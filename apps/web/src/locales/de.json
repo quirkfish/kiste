@@ -1,0 +1,13 @@
+{
+  "nav": { "menu": "Menü", "close": "Menü schließen", "projects": "Projekte" },
+  "projects": { "empty": "Noch keine Projekte" },
+  "search": { "placeholder": "Suchen …" },
+  "theme": { "toggle": "Hell/Dunkel umschalten" },
+  "language": { "toggle": "Switch to English", "other": "EN" },
+  "home": {
+    "title": "Willkommen bei Kiste",
+    "loading": "Verbinde mit dem Server …",
+    "serverVersion": "Server-Version {{version}}",
+    "serverUnreachable": "Server nicht erreichbar"
+  }
+}

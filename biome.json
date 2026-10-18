@@ -8,5 +8,13 @@
   "formatter": {
     "indentStyle": "space",
     "lineWidth": 100
+  },
+  "files": {
+    "includes": ["**", "!**/routeTree.gen.ts"]
+  },
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
+    }
   }
 }
