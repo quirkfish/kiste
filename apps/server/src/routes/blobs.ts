@@ -6,6 +6,7 @@ import { FileStore } from "@tus/file-store";
 import { Server as TusServer } from "@tus/server";
 import { bodyLimit } from "hono/body-limit";
 import type { Logger } from "pino";
+import { serveBlob } from "../download.ts";
 import { errorBody } from "../errors.ts";
 import { createRouter, errorResponses, json } from "../openapi.ts";
 
@@ -83,6 +84,41 @@ export function blobRoutes({
       const blob = getBlob(db, sha256);
       if (!blob) throw new Error("Blob nach dem Speichern nicht gefunden");
       return c.json(blob, before ? 200 : 201);
+    },
+  );
+
+  router.openapi(
+    createRoute({
+      method: "get",
+      path: "/blobs/{sha256}",
+      tags: ["Dateien"],
+      summary: "Datei per SHA-256 herunterladen (Range, ETag, unveränderlich cachebar)",
+      request: {
+        params: z.object({
+          sha256: z
+            .string()
+            .regex(/^[0-9a-f]{64}$/)
+            .openapi({ param: { name: "sha256", in: "path" } }),
+        }),
+        headers: z.object({ range: z.string().optional().openapi({ example: "bytes=0-1023" }) }),
+      },
+      responses: {
+        200: {
+          description: "Ganze Datei",
+          content: {
+            "application/octet-stream": { schema: z.string().openapi({ format: "binary" }) },
+          },
+        },
+        206: { description: "Teilbereich" },
+        304: { description: "Unverändert (ETag)" },
+        416: { description: "Bereich nicht erfüllbar" },
+        ...errorResponses(404),
+      },
+    }),
+    async (c) => {
+      const blob = getBlob(db, c.req.valid("param").sha256);
+      if (!blob) throw new DomainError("not_found", "Blob nicht gefunden");
+      return serveBlob(c, blobs, blob);
     },
   );
 

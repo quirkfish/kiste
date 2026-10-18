@@ -141,6 +141,8 @@ describe("OpenAPI", () => {
         "PATCH /assets/{id}/versions/{n}",
         "POST /assets/{id}/versions/{n}/make-current",
         "PUT /blobs",
+        "GET /blobs/{sha256}",
+        "GET /assets/{id}/versions/{n}/files/{path}",
         "POST /uploads",
       ].sort(),
     );

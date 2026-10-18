@@ -67,7 +67,7 @@ export function createApp({ logger, db, blobs, uploadDir, adminTokenHash, webDir
   api.openapi(healthRoute, (c) => c.json({ status: "ok" as const, version: pkg.version }, 200));
   api.route("/", projectRoutes(db));
   api.route("/", assetRoutes(db));
-  api.route("/", versionRoutes(db));
+  api.route("/", versionRoutes(db, blobs));
   api.route("/", blobRoutes({ db, blobs, uploadDir, logger }));
 
   api.doc31("/openapi.json", {

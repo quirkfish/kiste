@@ -1,0 +1,96 @@
+// Auslieferung gespeicherter Dateien: Range-Requests, ETag, sichere Header (N-4).
+import { Readable } from "node:stream";
+import type { BlobStore } from "@kiste/core/storage";
+import type { Context } from "hono";
+import { errorBody } from "./errors.ts";
+
+export type ByteRange = { start: number; end: number };
+
+/**
+ * Wertet einen `Range`-Header für eine Datei der Länge `size` aus.
+ * `undefined`: ganze Datei (kein oder nicht unterstützter Header, z. B. mehrere Bereiche);
+ * `null`: Bereich nicht erfüllbar (416).
+ */
+export function parseRange(header: string | undefined, size: number): ByteRange | null | undefined {
+  const match = header?.match(/^bytes=(\d*)-(\d*)$/);
+  if (!match) return undefined;
+  const [, from = "", to = ""] = match;
+  if (from === "" && to === "") return undefined;
+  if (from === "") {
+    // Suffix: die letzten N Bytes
+    const length = Number(to);
+    if (length === 0 || size === 0) return null;
+    return { start: Math.max(0, size - length), end: size - 1 };
+  }
+  const start = Number(from);
+  const end = to === "" ? size - 1 : Math.min(Number(to), size - 1);
+  if (start >= size || end < start) return null;
+  return { start, end };
+}
+
+// Typen, die ein Browser als Dokument mit Skripten ausführen könnte.
+const ACTIVE =
+  /^(text\/html|application\/xhtml\+xml|image\/svg\+xml|text\/xml|application\/xml|text\/javascript|application\/javascript)\b/i;
+
+/** `rumpf v2.glb` → `inline; filename="rumpf v2.glb"; filename*=UTF-8''rumpf%20v2.glb` */
+function contentDisposition(type: "inline" | "attachment", filename: string) {
+  const ascii = filename.replace(/[^\x20-\x7e]|["\\]/g, "_");
+  return `${type}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(filename)}`;
+}
+
+/**
+ * Liefert einen Blob aus. Nutzerdateien laufen nie als Dokument dieses Ursprungs:
+ * CSP `sandbox` verhindert Skripte (z. B. in SVG), aktive Typen kommen als Download.
+ */
+export async function serveBlob(
+  c: Context,
+  blobs: BlobStore,
+  blob: { sha256: string; size: number; mime: string },
+  filename?: string,
+) {
+  const etag = `"${blob.sha256}"`;
+  const active = ACTIVE.test(blob.mime);
+  const headers = new Headers({
+    "Content-Type": blob.mime,
+    ETag: etag,
+    "Cache-Control": "private, max-age=31536000, immutable",
+    "Accept-Ranges": "bytes",
+    "Content-Security-Policy":
+      "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'",
+    "X-Content-Type-Options": "nosniff",
+    "Cross-Origin-Resource-Policy": "same-origin",
+  });
+  if (filename || active) {
+    headers.set(
+      "Content-Disposition",
+      contentDisposition(active ? "attachment" : "inline", filename ?? blob.sha256),
+    );
+  }
+
+  if (
+    c.req
+      .header("if-none-match")
+      ?.split(",")
+      .some((t) => t.trim() === etag)
+  ) {
+    return new Response(null, { status: 304, headers });
+  }
+
+  const range = parseRange(c.req.header("range"), blob.size);
+  if (range === null) {
+    headers.set("Content-Range", `bytes */${blob.size}`);
+    return c.json(
+      errorBody("range_not_satisfiable", "Bereich liegt außerhalb der Datei"),
+      416,
+      Object.fromEntries(headers),
+    );
+  }
+  const { start, end } = range ?? { start: 0, end: blob.size - 1 };
+  headers.set("Content-Length", String(Math.max(0, end - start + 1)));
+  if (range) headers.set("Content-Range", `bytes ${start}-${end}/${blob.size}`);
+
+  const status = range ? 206 : 200;
+  if (c.req.method === "HEAD" || blob.size === 0) return new Response(null, { status, headers });
+  const stream = await blobs.get(blob.sha256, { start, end });
+  return new Response(Readable.toWeb(stream) as ReadableStream, { status, headers });
+}

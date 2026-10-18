@@ -1,5 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { VERSION_STATUSES } from "@kiste/core";
+import { DomainError, VERSION_STATUSES } from "@kiste/core";
 import {
   createVersion,
   type Db,
@@ -8,6 +8,8 @@ import {
   makeVersionCurrent,
   updateVersion,
 } from "@kiste/core/db";
+import type { BlobStore } from "@kiste/core/storage";
+import { serveBlob } from "../download.ts";
 import { createRouter, Description, errorResponses, json, jsonBody } from "../openapi.ts";
 import {
   AssetSchema,
@@ -28,7 +30,7 @@ const VersionParams = AssetParam.extend({
 });
 const tags = ["Versionen"];
 
-export function versionRoutes(db: Db) {
+export function versionRoutes(db: Db, blobs: BlobStore) {
   const router = createRouter();
 
   router.openapi(
@@ -116,6 +118,31 @@ export function versionRoutes(db: Db) {
       return c.json(toAssetDto(makeVersionCurrent(db, id, n)), 200);
     },
   );
+
+  // Pfade dürfen `/` enthalten (z. B. `textures/hull.png`), daher eigene Route statt createRoute.
+  router.get("/assets/:id/versions/:n{[0-9]+}/files/:path{.+}", async (c) => {
+    const version = getVersion(db, c.req.param("id"), Number(c.req.param("n")));
+    const path = c.req.param("path");
+    const file = version.files.find((f) => f.path === path);
+    if (!file) throw new DomainError("not_found", `Datei „${path}“ nicht gefunden`);
+    return serveBlob(c, blobs, file, path.split("/").at(-1));
+  });
+  router.openAPIRegistry.registerPath({
+    method: "get",
+    path: "/assets/{id}/versions/{n}/files/{path}",
+    tags,
+    summary: "Datei einer Version herunterladen (Range, ETag); `path` darf `/` enthalten",
+    request: {
+      params: VersionParams.extend({
+        path: z.string().openapi({ param: { name: "path", in: "path" } }),
+      }),
+    },
+    responses: {
+      200: { description: "Datei mit Content-Disposition-Dateinamen" },
+      206: { description: "Teilbereich" },
+      ...errorResponses(404),
+    },
+  });
 
   return router;
 }

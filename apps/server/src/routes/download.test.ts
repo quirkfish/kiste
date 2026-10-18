@@ -1,0 +1,127 @@
+import { describe, expect, test } from "vitest";
+import { TEST_TOKEN, testApp } from "../testing.ts";
+
+const auth = { Authorization: `Bearer ${TEST_TOKEN}` };
+
+async function setup() {
+  const t = testApp();
+  const get = (path: string, headers: Record<string, string> = {}, method = "GET") =>
+    t.app.request(`/api/v1${path}`, { method, headers: { ...auth, ...headers } });
+  return { ...t, get };
+}
+
+describe("GET /blobs/{sha256}", () => {
+  test("ganze Datei mit ETag und unveränderlichem Caching", async () => {
+    const { upload, get } = await setup();
+    const sha = await upload("0123456789", "text/plain");
+    const res = await get(`/blobs/${sha}`);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("0123456789");
+    expect(res.headers.get("etag")).toBe(`"${sha}"`);
+    expect(res.headers.get("cache-control")).toContain("immutable");
+    expect(res.headers.get("accept-ranges")).toBe("bytes");
+    expect(res.headers.get("content-length")).toBe("10");
+  });
+
+  test("Range-Requests liefern 206 mit den richtigen Bytes", async () => {
+    const { upload, get } = await setup();
+    const sha = await upload("0123456789");
+
+    const part = await get(`/blobs/${sha}`, { Range: "bytes=2-5" });
+    expect(part.status).toBe(206);
+    expect(part.headers.get("content-range")).toBe("bytes 2-5/10");
+    expect(part.headers.get("content-length")).toBe("4");
+    expect(await part.text()).toBe("2345");
+
+    const tail = await get(`/blobs/${sha}`, { Range: "bytes=-3" });
+    expect(await tail.text()).toBe("789");
+
+    const outside = await get(`/blobs/${sha}`, { Range: "bytes=20-" });
+    expect(outside.status).toBe(416);
+    expect(outside.headers.get("content-range")).toBe("bytes */10");
+  });
+
+  test("If-None-Match → 304, HEAD ohne Body", async () => {
+    const { upload, get } = await setup();
+    const sha = await upload("abc");
+    expect((await get(`/blobs/${sha}`, { "If-None-Match": `"${sha}"` })).status).toBe(304);
+    const head = await get(`/blobs/${sha}`, {}, "HEAD");
+    expect(head.status).toBe(200);
+    expect(head.headers.get("content-length")).toBe("3");
+    expect(await head.text()).toBe("");
+  });
+
+  test("unbekannt 404, kein Hash 400, ohne Token 401", async () => {
+    const { app, get } = await setup();
+    expect((await get(`/blobs/${"a".repeat(64)}`)).status).toBe(404);
+    expect((await get("/blobs/nicht-hex")).status).toBe(400);
+    expect((await app.request(`/api/v1/blobs/${"a".repeat(64)}`)).status).toBe(401);
+  });
+});
+
+describe("GET /assets/{id}/versions/{n}/files/{path}", () => {
+  test("liefert Dateien mit Unterpfad, Dateiname und Range", async () => {
+    const { api, upload, get } = await setup();
+    await api("POST", "/projects", { name: "P" });
+    const main = await upload("glb-daten", "model/gltf-binary");
+    const tex = await upload("textur-daten", "image/png");
+    const { body: asset } = await api("POST", "/assets", {
+      project: "p",
+      name: "Rumpf",
+      version: {
+        files: [
+          { path: "rumpf v2.glb", sha256: main, role: "main" },
+          { path: "textures/hüll.png", sha256: tex, role: "extra" },
+        ],
+      },
+    });
+
+    const glb = await get(
+      `/assets/${asset.id}/versions/1/files/${encodeURIComponent("rumpf v2.glb")}`,
+    );
+    expect(glb.status).toBe(200);
+    expect(glb.headers.get("content-type")).toBe("model/gltf-binary");
+    expect(glb.headers.get("content-disposition")).toBe(
+      `inline; filename="rumpf v2.glb"; filename*=UTF-8''rumpf%20v2.glb`,
+    );
+
+    const png = await get(
+      `/assets/${asset.id}/versions/1/files/textures/${encodeURIComponent("hüll.png")}`,
+      {
+        Range: "bytes=0-5",
+      },
+    );
+    expect(png.status).toBe(206);
+    expect(await png.text()).toBe("textur");
+    expect(png.headers.get("content-disposition")).toContain(
+      `filename="h_ll.png"; filename*=UTF-8''h%C3%BCll.png`,
+    );
+
+    expect((await get(`/assets/${asset.id}/versions/1/files/gibts.nicht`)).status).toBe(404);
+    expect((await get(`/assets/${asset.id}/versions/2/files/rumpf.glb`)).status).toBe(404);
+  });
+
+  test("SVG mit Skript wird nicht als Dokument ausgeführt", async () => {
+    const { api, upload, get } = await setup();
+    await api("POST", "/projects", { name: "P" });
+    const svg = await upload(
+      '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+      "image/svg+xml",
+    );
+    const { body: asset } = await api("POST", "/assets", {
+      project: "p",
+      name: "Logo",
+      version: { files: [{ path: "logo.svg", sha256: svg, role: "main" }] },
+    });
+
+    for (const res of [
+      await get(`/assets/${asset.id}/versions/1/files/logo.svg`),
+      await get(`/blobs/${svg}`),
+    ]) {
+      expect(res.headers.get("content-security-policy")).toMatch(/(^|;\s*)sandbox(;|$)/);
+      expect(res.headers.get("content-security-policy")).toContain("default-src 'none'");
+      expect(res.headers.get("content-disposition")).toMatch(/^attachment;/);
+      expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    }
+  });
+});
