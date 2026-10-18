@@ -3,7 +3,7 @@ import { buffer } from "node:stream/consumers";
 import { inflateSync } from "node:zlib";
 import { getBounds, NodeIO } from "@gltf-transform/core";
 import sharp from "sharp";
-import { type Conn, getVersion, setAutoMetadata } from "./db/index.ts";
+import { type Conn, getVersionById, setAutoMetadata } from "./db/index.ts";
 import type { BlobStore } from "./storage.ts";
 
 export type Generator = {
@@ -235,13 +235,8 @@ const timeout = (ms: number) =>
   );
 
 /** Liest die Hauptdatei einer Version aus und legt das Ergebnis unter `metadata.auto` ab. */
-export async function applyAutoMetadata(
-  db: Conn,
-  blobs: BlobStore,
-  assetId: string,
-  number: number,
-) {
-  const version = getVersion(db, assetId, number);
+export async function applyAutoMetadata(db: Conn, blobs: BlobStore, versionId: string) {
+  const version = getVersionById(db, versionId);
   const main = version.files.find((f) => f.role === "main");
   if (!main) return version;
 
@@ -262,5 +257,5 @@ export async function applyAutoMetadata(
   }
   if (Object.keys(auto).length === 0) return version;
   setAutoMetadata(db, version.id, auto);
-  return getVersion(db, assetId, number);
+  return getVersionById(db, versionId);
 }

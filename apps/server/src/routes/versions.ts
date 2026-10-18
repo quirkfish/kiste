@@ -8,13 +8,14 @@ import {
   makeVersionCurrent,
   updateVersion,
 } from "@kiste/core/db";
-import { applyAutoMetadata } from "@kiste/core/metadata";
+import { enqueueVersionJobs, regenerateRenditions, renditionStatus } from "@kiste/core/jobs";
 import type { BlobStore } from "@kiste/core/storage";
 import { serveBlob } from "../download.ts";
 import { createRouter, Description, errorResponses, json, jsonBody } from "../openapi.ts";
 import {
   AssetSchema,
   Json,
+  RenditionSchema,
   toAssetDto,
   toVersionDto,
   VersionCreate,
@@ -57,11 +58,12 @@ export function versionRoutes(db: Db, blobs: BlobStore) {
       request: { params: AssetParam, ...jsonBody(VersionCreate) },
       responses: { 201: json(VersionSchema, "Angelegt"), ...errorResponses(404, 422) },
     }),
-    async (c) => {
-      const assetId = c.req.valid("param").id;
-      const { number } = createVersion(db, { ...c.req.valid("json"), assetId });
-      // ponytail: synchron im Request; #13 verschiebt das in die Job-Queue.
-      const version = await applyAutoMetadata(db, blobs, assetId, number);
+    (c) => {
+      const version = createVersion(db, {
+        ...c.req.valid("json"),
+        assetId: c.req.valid("param").id,
+      });
+      enqueueVersionJobs(db, version.id);
       return c.json(toVersionDto(version), 201);
     },
   );
@@ -117,6 +119,48 @@ export function versionRoutes(db: Db, blobs: BlobStore) {
     (c) => {
       const { id, n } = c.req.valid("param");
       return c.json(toAssetDto(makeVersionCurrent(db, id, n)), 200);
+    },
+  );
+
+  const RenditionList = z
+    .object({
+      status: z.enum(["none", "pending", "done", "failed"]).openapi({
+        description: "Stand der automatischen Erzeugung; `none`: nichts zu erzeugen",
+      }),
+      error: z.string().optional(),
+      items: z.array(RenditionSchema),
+    })
+    .openapi("RenditionList");
+
+  router.openapi(
+    createRoute({
+      method: "get",
+      path: "/assets/{id}/versions/{n}/renditions",
+      tags,
+      summary: "Thumbnails und andere abgeleitete Dateien; Download über /blobs/{sha256}",
+      request: { params: VersionParams },
+      responses: { 200: json(RenditionList, "Renditions"), ...errorResponses(404) },
+    }),
+    (c) => {
+      const { id, n } = c.req.valid("param");
+      return c.json(renditionStatus(db, getVersion(db, id, n).id), 200);
+    },
+  );
+
+  router.openapi(
+    createRoute({
+      method: "post",
+      path: "/assets/{id}/versions/{n}/renditions/regenerate",
+      tags,
+      summary: "Erzeugte Renditions neu erzeugen; mitgelieferte bleiben",
+      request: { params: VersionParams },
+      responses: { 202: json(RenditionList, "Neu-Erzeugung eingeplant"), ...errorResponses(404) },
+    }),
+    (c) => {
+      const { id, n } = c.req.valid("param");
+      const { id: versionId } = getVersion(db, id, n);
+      regenerateRenditions(db, versionId);
+      return c.json(renditionStatus(db, versionId), 202);
     },
   );
 

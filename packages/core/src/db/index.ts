@@ -8,6 +8,7 @@ import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
 import * as schema from "./schema.ts";
 
 export * from "./catalog.ts";
+export * from "./jobs.ts";
 export { schema };
 
 export type Db = ReturnType<typeof openDb>;

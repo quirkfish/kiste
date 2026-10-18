@@ -143,6 +143,8 @@ describe("OpenAPI", () => {
         "PUT /blobs",
         "GET /blobs/{sha256}",
         "GET /assets/{id}/versions/{n}/files/{path}",
+        "GET /assets/{id}/versions/{n}/renditions",
+        "POST /assets/{id}/versions/{n}/renditions/regenerate",
         "POST /uploads",
       ].sort(),
     );

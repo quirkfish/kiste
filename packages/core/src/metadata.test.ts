@@ -103,13 +103,13 @@ describe("applyAutoMetadata", () => {
     registerBlob(db, { sha256, size, mime: "image/png" });
     const project = createProject(db, { name: "P" });
     const asset = createAsset(db, { project: project.id, name: "A" });
-    createVersion(db, {
+    const created = createVersion(db, {
       assetId: asset.id,
       files: [{ path: "a.png", sha256, role: "main" }],
       metadata: { stil: "lowpoly", auto: { generator: { tool: "comfyui", prompt: "vom Nutzer" } } },
     });
 
-    const version = await applyAutoMetadata(db, blobs, asset.id, 1);
+    const version = await applyAutoMetadata(db, blobs, created.id);
     const auto = version.metadata.auto as Record<string, { prompt?: string; width?: number }>;
     expect(version.metadata.stil).toBe("lowpoly");
     expect(auto.generator?.prompt).toBe("vom Nutzer");

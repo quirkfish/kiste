@@ -57,9 +57,29 @@ export const VersionFileInput = z
   })
   .openapi("VersionFileInput");
 
+export const RenditionInput = z
+  .object({
+    kind: z
+      .string()
+      .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)
+      .openapi({ example: "thumb-256" }),
+    sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  })
+  .openapi("RenditionInput");
+
+export const RenditionSchema = RenditionInput.extend({
+  source: z.enum(["generated", "uploaded"]),
+  size: z.number().int(),
+  mime: z.string(),
+}).openapi("Rendition");
+
 export const VersionCreate = z
   .object({
     files: z.array(VersionFileInput).min(1).max(1000),
+    renditions: z.array(RenditionInput).max(50).optional().openapi({
+      description:
+        "Mitgelieferte Renditions (z. B. `thumb-256`, `thumb-1024`); diese Arten werden nicht erzeugt",
+    }),
     note: Description.optional(),
     metadata: Json.optional(),
     provenance: Json.optional().openapi({ description: "Werkzeug, Prompt, Seed, Quell-Assets, …" }),

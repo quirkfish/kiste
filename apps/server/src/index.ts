@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import { openDb } from "@kiste/core/db";
+import { createWorker, versionJobHandlers } from "@kiste/core/jobs";
 import { createLocalBlobStore } from "@kiste/core/storage";
 import { pino } from "pino";
 import { createApp } from "./app.ts";
@@ -28,10 +29,23 @@ if (admin.generated) {
 }
 
 const webDir = fileURLToPath(new URL("../../web/dist", import.meta.url));
+const blobs = createLocalBlobStore(join(config.dataDir, "blobs"));
+const worker = createWorker({
+  db,
+  handlers: versionJobHandlers(db, blobs),
+  concurrency: config.jobConcurrency,
+  onError: (job, err) =>
+    logger.warn(
+      { err, job: { id: job.id, type: job.type, attempts: job.attempts } },
+      "Job fehlgeschlagen",
+    ),
+});
+worker.start();
+
 const app = createApp({
   logger,
   db,
-  blobs: createLocalBlobStore(join(config.dataDir, "blobs")),
+  blobs,
   uploadDir: join(config.dataDir, "uploads"),
   adminTokenHash: admin.hash,
   webDir: existsSync(webDir) ? webDir : undefined,
@@ -46,7 +60,8 @@ const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
 
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.on(signal, () =>
-    server.close(() => {
+    server.close(async () => {
+      await worker.stop();
       db.$client.close();
       process.exit(0);
     }),

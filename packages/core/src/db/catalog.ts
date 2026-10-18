@@ -22,7 +22,7 @@ import {
   type VersionStatus,
 } from "../index.ts";
 import type { Conn } from "./index.ts";
-import { assets, blobs, projects, versionFiles, versions } from "./schema.ts";
+import { assets, blobs, projects, renditions, versionFiles, versions } from "./schema.ts";
 
 /** Erster freier Slug: `base`, `base-2`, `base-3`, … */
 function freeSlug(base: string, taken: (slug: string) => boolean): string {
@@ -276,8 +276,12 @@ function checkPath(path: string) {
   }
 }
 
+export type RenditionInput = { kind: string; sha256: string };
+
 export type VersionInput = {
   files: VersionFileInput[];
+  /** Vom Uploader mitgelieferte Renditions (F-82); für diese Arten wird nichts erzeugt. */
+  renditions?: RenditionInput[];
   note?: string;
   metadata?: Record<string, unknown>;
   provenance?: Record<string, unknown>;
@@ -292,6 +296,15 @@ export function createVersion(db: Conn, input: VersionInput & { assetId: string 
     throw new DomainError("invalid", "Eine Version braucht genau eine Hauptdatei");
   }
   for (const f of files) checkPath(f.path);
+  const uploaded = input.renditions ?? [];
+  for (const r of uploaded) {
+    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(r.kind)) {
+      throw new DomainError("invalid", `Ungültige Rendition-Art „${r.kind}“`);
+    }
+  }
+  if (new Set(uploaded.map((r) => r.kind)).size !== uploaded.length) {
+    throw new DomainError("invalid", "Jede Rendition-Art nur einmal");
+  }
   if (new Set(files.map((f) => f.path)).size !== files.length) {
     throw new DomainError("invalid", "Dateipfade müssen eindeutig sein");
   }
@@ -305,7 +318,7 @@ export function createVersion(db: Conn, input: VersionInput & { assetId: string 
       .get();
     if (!asset) throw new DomainError("not_found", "Asset nicht gefunden");
 
-    const shas = [...new Set(files.map((f) => f.sha256))];
+    const shas = [...new Set([...files, ...uploaded].map((f) => f.sha256))];
     const known = tx.select().from(blobs).where(inArray(blobs.sha256, shas)).all();
     const missing = shas.filter((sha) => !known.some((k) => k.sha256 === sha));
     if (missing.length > 0) {
@@ -341,6 +354,18 @@ export function createVersion(db: Conn, input: VersionInput & { assetId: string 
       )
       .run();
 
+    if (uploaded.length > 0) {
+      tx.insert(renditions)
+        .values(
+          uploaded.map((r) => ({
+            versionId: version.id,
+            kind: r.kind,
+            blobSha256: r.sha256,
+            source: "uploaded" as const,
+          })),
+        )
+        .run();
+    }
     const mainMime = known.find((k) => k.sha256 === mainFile.sha256)?.mime ?? "";
     tx.update(assets)
       .set({
@@ -384,6 +409,12 @@ const versionFilesOf = (db: Conn, versionIds: string[]) =>
     .orderBy(desc(versionFiles.role), asc(versionFiles.path))
     .all();
 
+function withFiles(db: Conn, version: typeof versions.$inferSelect | undefined, label: string) {
+  if (!version) throw new DomainError("not_found", `Version ${label} nicht gefunden`);
+  const files = versionFilesOf(db, [version.id]).map(({ versionId: _, ...f }) => f);
+  return { ...version, files };
+}
+
 /** Version `number` eines Assets mit Dateien (Hauptdatei zuerst). */
 export function getVersion(db: Conn, assetId: string, number: number) {
   const version = db
@@ -391,9 +422,44 @@ export function getVersion(db: Conn, assetId: string, number: number) {
     .from(versions)
     .where(and(eq(versions.assetId, assetId), eq(versions.number, number)))
     .get();
-  if (!version) throw new DomainError("not_found", `Version ${number} nicht gefunden`);
-  const files = versionFilesOf(db, [version.id]).map(({ versionId: _, ...f }) => f);
-  return { ...version, files };
+  return withFiles(db, version, String(number));
+}
+
+export function getVersionById(db: Conn, id: string) {
+  return withFiles(db, db.select().from(versions).where(eq(versions.id, id)).get(), id);
+}
+
+export type Rendition = ReturnType<typeof listRenditions>[number];
+
+export function listRenditions(db: Conn, versionId: string) {
+  return db
+    .select({
+      kind: renditions.kind,
+      sha256: renditions.blobSha256,
+      source: renditions.source,
+      size: blobs.size,
+      mime: blobs.mime,
+    })
+    .from(renditions)
+    .innerJoin(blobs, eq(blobs.sha256, renditions.blobSha256))
+    .where(eq(renditions.versionId, versionId))
+    .orderBy(asc(renditions.kind))
+    .all();
+}
+
+/** Erzeugte Rendition speichern; eine vorhandene (z. B. mitgelieferte) bleibt unangetastet. */
+export function addGeneratedRendition(db: Conn, versionId: string, kind: string, sha256: string) {
+  db.insert(renditions)
+    .values({ versionId, kind, blobSha256: sha256, source: "generated" })
+    .onConflictDoNothing()
+    .run();
+}
+
+/** Vor dem Neu-Erzeugen: nur erzeugte Renditions entfernen, mitgelieferte behalten. */
+export function deleteGeneratedRenditions(db: Conn, versionId: string) {
+  db.delete(renditions)
+    .where(and(eq(renditions.versionId, versionId), eq(renditions.source, "generated")))
+    .run();
 }
 
 /** Alle Versionen eines Assets, älteste zuerst. */

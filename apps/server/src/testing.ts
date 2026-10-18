@@ -4,6 +4,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openDb } from "@kiste/core/db";
+import { createWorker, versionJobHandlers } from "@kiste/core/jobs";
 import { createLocalBlobStore } from "@kiste/core/storage";
 import { type Logger, pino } from "pino";
 import { createApp } from "./app.ts";
@@ -47,5 +48,7 @@ export function testApp(options: { logger?: Logger; webDir?: string } = {}) {
     return ((await res.json()) as { sha256: string }).sha256;
   }
 
-  return { app, db, blobs, dataDir, api, upload };
+  const worker = createWorker({ db, handlers: versionJobHandlers(db, blobs), backoffMs: 0 });
+
+  return { app, db, blobs, dataDir, api, upload, worker, drain: worker.drain };
 }

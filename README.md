@@ -47,4 +47,5 @@ Konfiguration über Umgebungsvariablen (`environment:` in `docker-compose.yml`):
 | `KISTE_DATA_DIR` | `/data` | Datenbank und Dateien |
 | `KISTE_LOG_LEVEL` | `info` | `fatal` … `trace`, `silent` |
 | `KISTE_PUBLIC_URL` | `http://localhost:<port>` | Öffentliche Adresse, z. B. hinter einem Reverse-Proxy |
+| `KISTE_JOB_CONCURRENCY` | `1` | Gleichzeitige Hintergrund-Jobs (Thumbnails, Metadaten), 1–16 |
 | `KISTE_ADMIN_TOKEN` | – | Token für die API (mind. 16 Zeichen). Ohne Angabe erzeugt Kiste beim ersten Start eines und schreibt es einmalig ins Log: `docker compose logs kiste \| grep adminToken` |
