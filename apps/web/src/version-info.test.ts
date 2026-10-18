@@ -4,10 +4,14 @@ import {
   autoFacts,
   FACT_KEYS,
   freeMetadata,
+  imageSize,
+  isSvg,
   mainFile,
   metadataWarnings,
+  mimeType,
   prettyJson,
   promptOf,
+  viewableImage,
 } from "@/lib/version-info";
 import de from "./locales/de.json";
 import en from "./locales/en.json";
@@ -144,6 +148,63 @@ test("Hauptdatei und lesbares JSON", () => {
   });
   expect(mainFile(v)?.path).toBe("hull.glb");
   expect(prettyJson({ a: [1] })).toBe('{\n  "a": [\n    1\n  ]\n}');
+});
+
+test("der Bild-Viewer zeigt die Hauptdatei nach ihrem Typ: PNG, JPEG, WebP, GIF, SVG", () => {
+  const main = (mime: string, role: "main" | "extra" = "main") =>
+    version(A, 1, { files: [{ path: "x", sha256: "d".repeat(64), role, size: 1, mime }] });
+  for (const mime of ["image/png", "image/jpeg", "image/webp", "image/gif", "image/svg+xml"]) {
+    expect(viewableImage(main(mime))?.mime).toBe(mime);
+  }
+  expect(viewableImage(main("IMAGE/PNG"))).toBeDefined();
+  // Der Server speichert den Content-Type samt Parametern; sie ändern nichts am Typ.
+  for (const mime of [
+    "image/png; charset=binary",
+    "image/png;charset=binary",
+    "image/svg+xml;charset=utf-8",
+    "Image/JPEG ; q=1",
+  ]) {
+    expect(viewableImage(main(mime))?.mime).toBe(mime);
+  }
+  expect(viewableImage(main("image/tiff; foo=image/png"))).toBeUndefined();
+  // Nicht darstellbar oder kein Bild: kein Treffer, auch wenn der Asset-Typ „image“ lautet.
+  for (const mime of [
+    "image/tiff",
+    "image/vnd.adobe.photoshop",
+    "model/gltf-binary",
+    "text/plain",
+  ]) {
+    expect(viewableImage(main(mime))).toBeUndefined();
+  }
+  // Maßgeblich ist die Hauptdatei, nicht irgendeine Datei der Version.
+  const extra = version(A, 1, {
+    files: [
+      { path: "a.png", sha256: "e".repeat(64), role: "extra", size: 1, mime: "image/png" },
+      { path: "b.zip", sha256: "f".repeat(64), role: "main", size: 1, mime: "application/zip" },
+    ],
+  });
+  expect(viewableImage(extra)).toBeUndefined();
+});
+
+test("MIME-Typ ohne Parameter und Erkennen von SVG", () => {
+  expect(mimeType("image/svg+xml;charset=utf-8")).toBe("image/svg+xml");
+  expect(mimeType(" Image/PNG ; charset=binary")).toBe("image/png");
+  expect(mimeType("application/octet-stream")).toBe("application/octet-stream");
+  expect(mimeType("")).toBe("");
+  expect(isSvg("image/svg+xml")).toBe(true);
+  expect(isSvg("image/svg+xml;charset=utf-8")).toBe(true);
+  expect(isSvg("IMAGE/SVG+XML; charset=UTF-8")).toBe(true);
+  expect(isSvg("image/png")).toBe(false);
+  expect(isSvg("image/svg+xml-like")).toBe(false);
+});
+
+test("Bildmaße aus den Metadaten; fehlende oder unsinnige Werte ergeben keine", () => {
+  const sized = (image: unknown) => version(A, 1, { metadata: { auto: { image } } });
+  expect(imageSize(sized({ width: 1024, height: 768 }))).toEqual({ width: 1024, height: 768 });
+  expect(imageSize(sized({ width: 0, height: 0 }))).toBeUndefined(); // Auslesen ohne Ergebnis
+  expect(imageSize(sized({ width: "1024", height: 768 }))).toBeUndefined();
+  expect(imageSize(sized({ width: 100 }))).toBeUndefined();
+  expect(imageSize(version(A, 1))).toBeUndefined();
 });
 
 test("Dateigrößen mit Einheit und Sprache", () => {

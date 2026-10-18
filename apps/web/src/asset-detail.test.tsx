@@ -160,13 +160,39 @@ test("Detailseite zeigt Kopf, Versionen (neueste zuerst, Mensch/Agent erkennbar)
     `/api/v1/blobs/${THUMB_2}`,
   );
 
-  // Ohne Viewer für den Typ: Dateiinfo und Download der Hauptdatei (F-33).
-  expect((await page.findByRole("link", { name: "Download" })).getAttribute("href")).toBe(
+  // Der Bild-Viewer zeigt die Hauptdatei mit den Maßen aus den Metadaten; ohne thumb-1024 lädt gleich das Original.
+  const viewer = within(await page.findByRole("application", { name: "Image view: Hull" }));
+  expect(viewer.getByRole("img", { name: "Hull" }).getAttribute("src")).toBe(
     `/api/v1/assets/${HULL.id}/versions/2/files/hull-v2.png`,
   );
-  expect(page.getByText("No preview for this file type yet.")).toBeTruthy();
+  expect(
+    within(page.getByRole("region", { name: "Image viewer" })).getByText("1,024 × 768 px"),
+  ).toBeTruthy();
+  expect(page.queryByText("No preview for this file type yet.")).toBeNull();
   expect(routes(calls)).toContain("GET /assets/by-ref");
   expect(calledWith(calls, "GET /assets/by-ref")?.query.get("ref")).toBe("space-boys/hull");
+});
+
+test("ohne Viewer für die Hauptdatei: Dateiinfo und Download (F-33)", async () => {
+  const archive = version(HULL.id, 2, {
+    files: [
+      {
+        path: "hull.zip",
+        sha256: "d".repeat(64),
+        role: "main",
+        size: 5000,
+        mime: "application/zip",
+      },
+    ],
+  });
+  server([V1, archive]);
+  const { page } = await detail();
+
+  expect((await page.findByRole("link", { name: "Download" })).getAttribute("href")).toBe(
+    `/api/v1/assets/${HULL.id}/versions/2/files/hull.zip`,
+  );
+  expect(page.getByText("No preview for this file type yet.")).toBeTruthy();
+  expect(page.queryByRole("application")).toBeNull();
 });
 
 test("Version wechseln: Die Adresse trägt ?v, Panels folgen, die Zurück-Taste kehrt zurück", async () => {

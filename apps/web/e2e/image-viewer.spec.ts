@@ -1,0 +1,400 @@
+import { unwrap } from "@kiste/api";
+import type { Locator, Page } from "@playwright/test";
+import { seed, setupAdmin } from "./data.ts";
+import { expect, test } from "./fixtures.ts";
+import { png, type Rgba } from "./png.ts";
+
+const BLACK: Rgba = [0, 0, 0, 255];
+const WHITE: Rgba = [255, 255, 255, 255];
+
+/** 32 × 32 Pixel: senkrechte Streifen, 4 Pixel breit, schwarz und weiß (harte Kanten, nichts dazwischen). */
+const STRIPES = png(32, 32, (x) => (Math.floor(x / 4) % 2 === 0 ? BLACK : WHITE));
+/** 2048 × 1536: so groß, dass es im Viewer eingepasst verkleinert wird; einfarbig, damit die Datei klein bleibt. */
+const LARGE = png(2048, 1536, () => [40, 120, 200, 255]);
+/** 64 × 64, durchsichtig bis auf ein rotes Quadrat in der Mitte. */
+const HOLEY = png(64, 64, (x, y) =>
+  x >= 24 && x < 40 && y >= 24 && y < 40 ? [255, 0, 0, 255] : [0, 0, 0, 0],
+);
+const blob = (data: Uint8Array<ArrayBuffer>) => new Blob([data], { type: "image/png" });
+
+const stageOf = (page: Page, name: string) =>
+  page.getByRole("application", { name: `Image view: ${name}` });
+const imageOf = (page: Page, name: string) => page.getByRole("img", { name, exact: true });
+const viewerOf = (page: Page) => page.getByRole("region", { name: "Image viewer" });
+const zoomOf = (page: Page) => page.getByText(/^[\d,]+%$/);
+const zoomValue = async (page: Page) =>
+  Number.parseInt((await zoomOf(page).textContent()) ?? "", 10);
+
+async function box(locator: Locator) {
+  const rect = await locator.boundingBox();
+  if (!rect) throw new Error("Element nicht sichtbar");
+  return rect;
+}
+
+/** Die verschiedenen Farben (als `r,g,b`) in einem Bereich der Seite, aus einem echten Screenshot. */
+async function colorsIn(page: Page, clip: { x: number; y: number; width: number; height: number }) {
+  const shot = (await page.screenshot({ clip })).toString("base64");
+  const reader = await page.context().newPage();
+  try {
+    return await reader.evaluate(async (data) => {
+      const response = await fetch(`data:image/png;base64,${data}`);
+      const bitmap = await createImageBitmap(await response.blob());
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Kein Canvas");
+      context.drawImage(bitmap, 0, 0);
+      const pixels = context.getImageData(0, 0, bitmap.width, bitmap.height).data;
+      const colors = new Set<string>();
+      for (let i = 0; i < pixels.length; i += 4) {
+        colors.add(`${pixels[i]},${pixels[i + 1]},${pixels[i + 2]}`);
+      }
+      return [...colors];
+    }, shot);
+  } finally {
+    await reader.close();
+  }
+}
+
+test.describe("on a high-resolution screen", () => {
+  test.use({ deviceScaleFactor: 2 });
+
+  test("image viewer: pixel art stays sharp at 1:1 and when zoomed in", async ({
+    page,
+    baseURL,
+  }) => {
+    await setupAdmin(page);
+    const data = seed(baseURL);
+    await data.createProject("Pixels");
+    await data.createFile("pixels", "Sprite", { path: "sprite.png", data: blob(STRIPES) });
+
+    await page.goto("/p/pixels/a/sprite");
+    const sprite = imageOf(page, "Sprite");
+    await expect(sprite).toHaveJSProperty("naturalWidth", 32);
+    await expect(viewerOf(page).getByText("32 × 32 px")).toBeVisible();
+
+    // Ein kleines Bild ist eingepasst schon 1:1. Auf dem 2×-Bildschirm sind das 2 × 2 Geräte-Pixel je Bildpixel:
+    // Ohne „pixelated“ würde der Browser die Kanten weichzeichnen.
+    await expect(zoomOf(page)).toHaveText("100%");
+    await expect(sprite).toHaveCSS("image-rendering", "pixelated");
+    await expect(page.getByRole("button", { name: "Actual size (1:1)" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect((await colorsIn(page, await box(sprite))).sort()).toEqual(["0,0,0", "255,255,255"]);
+
+    // Auch bei krummen Zoomstufen (hier 195 %) bleiben die Kanten hart: nur Schwarz und Weiß.
+    for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Zoom in" }).click();
+    await expect(zoomOf(page)).toHaveText("195%");
+    await expect(sprite).toHaveCSS("image-rendering", "pixelated");
+    const zoomed = await box(sprite);
+    expect(zoomed.width).toBeCloseTo(32 * 1.953125, 0);
+    expect((await colorsIn(page, zoomed)).sort()).toEqual(["0,0,0", "255,255,255"]);
+  });
+});
+
+// Der Server speichert den Content-Type samt Parametern; auch dann ist es ein SVG.
+for (const mime of ["image/svg+xml", "image/svg+xml;charset=utf-8"]) {
+  test(`image viewer: an SVG (${mime}) with an embedded script is shown as an image and the script never runs`, async ({
+    page,
+    baseURL,
+  }) => {
+    const beacon = `${baseURL}/svg-script-ran`;
+    // Das Skript meldet sich beim Server und ändert den Titel seines Dokuments, falls es je als Dokument liefe.
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><script>new Image().src = ${JSON.stringify(beacon)}; document.title = "svg script ran";</script><rect width="64" height="64" fill="#e11"/></svg>`;
+    const beacons: string[] = [];
+    page.context().on("request", (request) => {
+      if (request.url() === beacon) beacons.push(request.url());
+    });
+    await setupAdmin(page);
+    const data = seed(baseURL);
+    await data.createProject("Icons");
+    await data.createFile("icons", "Logo", {
+      path: "logo.svg",
+      data: new Blob([svg], { type: mime }),
+    });
+
+    await page.goto("/p/icons/a/logo");
+    const logo = imageOf(page, "Logo");
+    await expect(logo).toHaveJSProperty("naturalWidth", 64);
+    await expect(logo).toHaveAttribute(
+      "src",
+      /\/api\/v1\/assets\/[^/]+\/versions\/1\/files\/logo\.svg$/,
+    );
+    // Nur ein <img>: kein Objekt, Rahmen oder eingebettetes Markup, und es ist wirklich sichtbar gezeichnet.
+    await expect(page.locator("main object, main iframe, main embed")).toHaveCount(0);
+    await expect(stageOf(page, "Logo").locator("script")).toHaveCount(0);
+    expect(await colorsIn(page, await box(logo))).toEqual(["238,17,17"]); // das rote Rechteck des SVG
+    // Das Vektorbild bleibt auch bei starkem Zoom geglättet.
+    await page.getByRole("button", { name: "Zoom in" }).click();
+    await expect(logo).not.toHaveCSS("image-rendering", "pixelated");
+
+    // Dem Skript Gelegenheit geben, falls es liefe, dann prüfen: weder Anfrage noch geänderter Titel.
+    await page.waitForLoadState("networkidle");
+    expect(beacons).toEqual([]);
+    expect(await page.title()).not.toBe("svg script ran");
+
+    // Gegenprobe: Als eigenes Dokument geöffnet läuft dasselbe Skript, der Test misst also etwas.
+    const control = await page.context().newPage();
+    await control.goto(`data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`);
+    await expect.poll(() => beacons.length).toBeGreaterThan(0);
+    await expect(control).toHaveTitle("svg script ran");
+  });
+}
+
+test("image viewer: mouse wheel and keys zoom, dragging pans, the checkerboard switches light/dark", async ({
+  page,
+  baseURL,
+}) => {
+  await setupAdmin(page);
+  const data = seed(baseURL);
+  await data.createProject("Scans");
+  await data.createFile("scans", "Large", { path: "large.png", data: blob(LARGE) });
+  await data.createFile("scans", "Holey", { path: "holey.png", data: blob(HOLEY) });
+
+  await page.goto("/p/scans/a/large");
+  const stage = stageOf(page, "Large");
+  const large = imageOf(page, "Large");
+  await expect(large).toHaveJSProperty("naturalWidth", 2048);
+  await expect(viewerOf(page).getByText("2,048 × 1,536 px")).toBeVisible();
+
+  // Eingepasst: das ganze Bild liegt im Rahmen.
+  const fitZoom = await zoomValue(page);
+  expect(fitZoom).toBeLessThan(100);
+  const frame = await box(stage);
+  const fitted = await box(large);
+  expect(fitted.width).toBeLessThanOrEqual(frame.width);
+  expect(fitted.height).toBeLessThanOrEqual(frame.height);
+
+  // Mausrad: hinein; die Seite scrollt dabei nicht.
+  const center = { x: frame.x + frame.width / 2, y: frame.y + frame.height / 2 };
+  await page.mouse.move(center.x, center.y);
+  await page.mouse.wheel(0, -300);
+  await expect.poll(() => zoomValue(page)).toBeGreaterThan(fitZoom);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
+  // Taste 1: 100 %. Ziehen verschiebt das Bild um den Weg der Maus.
+  await stage.press("1");
+  await expect(zoomOf(page)).toHaveText("100%");
+  await expect(large).toHaveCSS("image-rendering", "pixelated");
+  const before = await box(large);
+  await page.mouse.move(center.x, center.y);
+  await page.mouse.down();
+  await page.mouse.move(center.x - 100, center.y - 50, { steps: 5 });
+  await page.mouse.up();
+  const dragged = await box(large);
+  expect(dragged.x - before.x).toBeCloseTo(-100, 0);
+  expect(dragged.y - before.y).toBeCloseTo(-50, 0);
+
+  // Pfeiltasten verschieben ebenfalls, 0 passt wieder ein.
+  await stage.press("ArrowRight");
+  expect((await box(large)).x - dragged.x).toBeCloseTo(-64, 0);
+  await stage.press("0");
+  await expect(zoomOf(page)).toHaveText(`${fitZoom}%`);
+  // Wieder genau wie zu Beginn, gemessen im Rahmen (der Fokus kann die Seite verschoben haben).
+  const refitted = await box(large);
+  const framed = await box(stage);
+  expect(refitted).toMatchObject({ width: fitted.width, height: fitted.height });
+  expect(refitted.x - framed.x).toBeCloseTo(fitted.x - frame.x, 0);
+  expect(refitted.y - framed.y).toBeCloseTo(fitted.y - frame.y, 0);
+
+  // Schachbrett: Die Lücken eines durchsichtigen Bildes zeigen hell oder dunkel.
+  await page.goto("/p/scans/a/holey");
+  const holey = imageOf(page, "Holey");
+  await expect(holey).toHaveJSProperty("naturalWidth", 64);
+  const lightest = async () =>
+    Math.max(
+      ...(await colorsIn(page, await box(holey)))
+        .filter((color) => color !== "255,0,0")
+        .flatMap((color) => color.split(",").map(Number)),
+    );
+  expect(await lightest()).toBeGreaterThan(200);
+  await page.getByRole("button", { name: "Dark checkerboard" }).click();
+  await expect(stageOf(page, "Holey")).toHaveAttribute("data-checker", "dark");
+  expect(await lightest()).toBeLessThan(100);
+  await page.getByRole("button", { name: "Dark checkerboard" }).click();
+  expect(await lightest()).toBeGreaterThan(200);
+});
+
+/** Ein Finger: Weg von `from` nach `to` (Pixel der Seite). */
+type Finger = { from: { x: number; y: number }; to: { x: number; y: number } };
+
+/**
+ * Echte Berührungen über CDP, durch dieselbe Eingabeverarbeitung wie ein Finger auf dem Handy (so gilt auch
+ * `touch-action`): Alle Finger setzen zugleich auf, bewegen sich in `steps` gleichen Schritten und heben ab.
+ */
+async function touch(page: Page, fingers: Finger[], steps = 12) {
+  const cdp = await page.context().newCDPSession(page);
+  const at = (t: number) =>
+    fingers.map(({ from, to }, id) => ({
+      x: from.x + (to.x - from.x) * t,
+      y: from.y + (to.y - from.y) * t,
+      id,
+    }));
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) });
+  for (let step = 1; step <= steps; step++) {
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: at(step / steps),
+    });
+  }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.detach();
+}
+
+type PointerLog = { __pointerLog: string[] };
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
+
+  async function openLarge(page: Page, baseURL: string) {
+    await setupAdmin(page);
+    const data = seed(baseURL);
+    await data.createProject("Scans");
+    await data.createFile("scans", "Large", { path: "large.png", data: blob(LARGE) });
+    await page.goto("/p/scans/a/large");
+    const stage = stageOf(page, "Large");
+    await expect(imageOf(page, "Large")).toHaveJSProperty("naturalWidth", 2048);
+    await stage.scrollIntoViewIfNeeded();
+    return stage;
+  }
+
+  test("image viewer: pinch zooms the image, not the page", async ({ page, baseURL }) => {
+    const stage = await openLarge(page, baseURL);
+    const fitZoom = await zoomValue(page);
+    expect(fitZoom).toBeLessThan(25);
+
+    // Zwei Finger um die Mitte des Rahmens auseinander ziehen (80 → 240 px).
+    const frame = await box(stage);
+    const center = { x: frame.x + frame.width / 2, y: frame.y + frame.height / 2 };
+    const spread = (from: number, to: number) =>
+      [-1, 1].map((side) => ({
+        from: { x: center.x + (side * from) / 2, y: center.y },
+        to: { x: center.x + (side * to) / 2, y: center.y },
+      }));
+    await touch(page, spread(80, 240));
+
+    // Der Abstand verdreifachte sich: Das Bild ist etwa dreimal so groß; der Browser selbst hat nicht gezoomt.
+    await expect.poll(() => zoomValue(page)).toBeGreaterThan(fitZoom * 2.5);
+    expect(await page.evaluate(() => window.visualViewport?.scale)).toBe(1);
+
+    // Und zurück: Zusammenziehen auf den Ausgangsabstand passt wieder ein.
+    await touch(page, spread(240, 60));
+    await expect(zoomOf(page)).toHaveText(`${fitZoom}%`);
+
+    // Das Handy-Layout läuft nicht über: Werkzeugleiste und Rahmen passen in die Breite.
+    const overflows = await page.evaluate(() => {
+      const main = document.querySelector("main");
+      return !main || main.scrollWidth > main.clientWidth;
+    });
+    expect(overflows).toBe(false);
+    await expect(page.getByRole("button", { name: "Dark checkerboard" })).toBeInViewport();
+  });
+
+  test("image viewer: a lopsided or drifting pinch at fit is not taken over by page scrolling", async ({
+    page,
+    baseURL,
+  }) => {
+    const stage = await openLarge(page, baseURL);
+    const fitZoom = await zoomValue(page);
+    // Die Seite scrollt in <main>; die Pointer-Ereignisse des Rahmens werden mitgeschrieben.
+    const scrolled = () => page.evaluate(() => document.querySelector("main")?.scrollTop ?? 0);
+    const pointerEvents = () =>
+      page.evaluate(() => (window as unknown as PointerLog).__pointerLog.splice(0));
+    await stage.evaluate((element) => {
+      const log: string[] = [];
+      for (const type of ["pointerdown", "pointerup", "pointercancel"]) {
+        element.addEventListener(type, () => log.push(type));
+      }
+      Object.assign(window, { __pointerLog: log });
+    });
+    const scrollable = await page.evaluate(() => {
+      const main = document.querySelector("main");
+      return !!main && main.scrollHeight > main.clientHeight;
+    });
+    expect(scrollable).toBe(true);
+
+    const resting = await scrolled();
+
+    // Pinch-Bewegungen, wie echte Finger sie machen: kein gleichmäßiges Auseinander um eine feste Mitte.
+    const frame = await box(stage);
+    const m = { x: frame.x + frame.width / 2, y: frame.y + frame.height / 2 };
+    const at = (dx: number, dy: number) => ({ x: m.x + dx, y: m.y + dy });
+    const pinches: Record<string, Finger[]> = {
+      // Der Daumen bleibt fast stehen, der Zeigefinger wandert weit schräg nach oben rechts.
+      "lopsided diagonal": [
+        { from: at(-30, 40), to: at(-40, 60) },
+        { from: at(20, -20), to: at(120, -140) },
+      ],
+      // Beide Finger wandern beim Spreizen nach oben (Mitte steigt um 70 px).
+      "both fingers drift up": [
+        { from: at(-30, 40), to: at(-110, -30) },
+        { from: at(30, 60), to: at(110, -10) },
+      ],
+      // Vor allem senkrechte Bewegung, wenig Spreizen.
+      "mostly vertical": [
+        { from: at(-20, 40), to: at(-40, -100) },
+        { from: at(20, 60), to: at(40, -20) },
+      ],
+    };
+    for (const [name, fingers] of Object.entries(pinches)) {
+      await touch(page, fingers);
+      await expect.poll(() => zoomValue(page), { message: name }).toBeGreaterThan(fitZoom * 2);
+      // Der Browser hat die Berührungen nicht abgebrochen, die Seite nicht gescrollt und nicht selbst gezoomt.
+      expect(await pointerEvents(), name).toEqual([
+        "pointerdown",
+        "pointerdown",
+        "pointerup",
+        "pointerup",
+      ]);
+      expect(await scrolled(), name).toBe(resting);
+      expect(await page.evaluate(() => window.visualViewport?.scale), name).toBe(1);
+      // Wieder eingepasst für den nächsten Fall.
+      await page.getByRole("button", { name: "Fit to window" }).click();
+      await expect(zoomOf(page)).toHaveText(`${fitZoom}%`);
+    }
+
+    // Gegenprobe (zuletzt, weil das Wischen nachrollt): Ein Finger, der auf dem eingepassten Bild senkrecht wischt,
+    // scrollt die Seite; der Browser übernimmt dann die Berührung (pointercancel). Damit misst der Test etwas,
+    // und das Wischen zum Scrollen der Seite bleibt erhalten, solange das Bild in den Rahmen passt.
+    const swipe = await box(stage);
+    const c = { x: swipe.x + swipe.width / 2, y: swipe.y + swipe.height / 2 };
+    await touch(page, [{ from: { x: c.x, y: c.y + 80 }, to: { x: c.x, y: c.y - 80 } }]);
+    await expect.poll(scrolled).toBeGreaterThan(resting);
+    expect(await pointerEvents()).toContain("pointercancel");
+  });
+});
+
+test("image viewer: a large PNG shows thumb-1024 first, then loads the original", async ({
+  page,
+  baseURL,
+}) => {
+  await setupAdmin(page);
+  const data = seed(baseURL);
+  await data.createProject("Scans");
+  const asset = await data.createFile("scans", "Large", { path: "large.png", data: blob(LARGE) });
+  // Die Thumbnails entstehen per Job; erst wenn thumb-1024 da ist, gibt es eine Vorschau.
+  const thumbnail = async () =>
+    unwrap(
+      await data.client.api.GET("/assets/{id}/versions/{n}/renditions", {
+        params: { path: { id: asset.id, n: 1 } },
+      }),
+    ).items.find((rendition) => rendition.kind === "thumb-1024");
+  await expect.poll(thumbnail).toBeTruthy();
+  const preview = `/api/v1/blobs/${(await thumbnail())?.sha256}`;
+  const original = `/api/v1/assets/${asset.id}/versions/1/files/large.png`;
+
+  const requested: string[] = [];
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (pathname === preview || pathname === original) requested.push(pathname);
+  });
+  await page.goto("/p/scans/a/large");
+
+  // Am Ende steht das Original da (2048 Pixel breit), die Vorschau (1024) ist weg.
+  await expect(imageOf(page, "Large")).toHaveJSProperty("naturalWidth", 2048);
+  await expect(page.locator("main img[src^='/api/v1/blobs/']")).toHaveCount(0);
+  await expect(page.getByRole("status")).toHaveCount(0);
+  // Die Vorschau wurde zuerst angefordert, das Original erst danach.
+  expect(requested).toEqual([preview, original]);
+  await expect(viewerOf(page).getByText("2,048 × 1,536 px")).toBeVisible();
+});

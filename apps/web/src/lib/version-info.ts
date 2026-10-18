@@ -16,6 +16,37 @@ const num = (value: unknown) =>
 export const mainFile = (version: Version): VersionFile | undefined =>
   version.files.find((file) => file.role === "main") ?? version.files[0];
 
+/**
+ * Der MIME-Typ ohne Parameter, klein geschrieben: `image/svg+xml;charset=utf-8` → `image/svg+xml`. Der Server
+ * speichert den Content-Type, wie er kam, auch mit Parametern; verglichen wird nur der Typ.
+ */
+export const mimeType = (mime: string) => (mime.split(";")[0] ?? "").trim().toLowerCase();
+
+/** Ist es ein SVG (Vektorbild)? */
+export const isSvg = (mime: string) => mimeType(mime) === "image/svg+xml";
+
+/** Bildformate, die der Bild-Viewer zeigt (F-30): Der Browser stellt sie als `<img>` dar. */
+const VIEWABLE_IMAGE_TYPES = [
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+  "image/svg+xml",
+];
+
+/** Die Hauptdatei, wenn sie ein Bild ist, das der Viewer zeigen kann (nach ihrem Typ, nicht nach dem Asset-Typ). */
+export const viewableImage = (version: Version): VersionFile | undefined => {
+  const file = mainFile(version);
+  return file && VIEWABLE_IMAGE_TYPES.includes(mimeType(file.mime)) ? file : undefined;
+};
+
+/** Breite und Höhe laut ausgelesenen Metadaten; `undefined`, wenn sie fehlen. */
+export function imageSize(version: Version): { width: number; height: number } | undefined {
+  const image = record(record(version.metadata.auto).image);
+  const [width, height] = [num(image.width), num(image.height)];
+  return width && height ? { width, height } : undefined;
+}
+
 /** Die Bezeichner der automatisch gelesenen Werte; die Oberfläche übersetzt sie. */
 export const FACT_KEYS = [
   "size",
@@ -46,7 +77,6 @@ const TOOLS: Record<string, string> = { comfyui: "ComfyUI", a1111: "Automatic111
 export function autoFacts(version: Version, locale?: string): Fact[] {
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
   const auto = record(version.metadata.auto);
-  const image = record(auto.image);
   const model = record(auto.model);
   const generator = record(auto.generator);
   const main = mainFile(version);
@@ -57,11 +87,13 @@ export function autoFacts(version: Version, locale?: string): Fact[] {
     }
   };
 
-  const [width, height] = [num(image.width), num(image.height)];
-  add("format", text(image.format)?.toUpperCase() ?? main?.mime);
+  const dimensions = imageSize(version);
+  add("format", text(record(auto.image).format)?.toUpperCase() ?? main?.mime);
   add(
     "dimensions",
-    width && height ? `${number.format(width)} × ${number.format(height)} px` : undefined,
+    dimensions
+      ? `${number.format(dimensions.width)} × ${number.format(dimensions.height)} px`
+      : undefined,
   );
 
   add("triangles", num(model.triangles));

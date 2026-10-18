@@ -55,6 +55,8 @@ export function seed(baseUrl: string) {
 
   return {
     client,
+    /** Asset mit einer beliebigen Hauptdatei; der Asset-Typ folgt aus ihrem MIME-Typ (`file.data.type`). */
+    createFile: createAsset,
     async createProject(name: string) {
       return unwrap(await client.api.POST("/projects", { body: { name } }));
     },

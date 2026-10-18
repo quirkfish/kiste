@@ -174,6 +174,21 @@
       "failed": "Das Erzeugen der Renditions ist fehlgeschlagen."
     }
   },
+  "viewer": {
+    "failed": "Die Vorschau konnte nicht angezeigt werden. Dateiinfo und Download sind weiterhin verfügbar.",
+    "image": {
+      "label": "Bildbetrachter",
+      "zoomIn": "Vergrößern",
+      "zoomOut": "Verkleinern",
+      "fit": "An Fenster anpassen",
+      "actual": "Originalgröße (1:1)",
+      "darkChecker": "Dunkles Schachbrett",
+      "stage": "Bildansicht: {{name}}",
+      "loadingFull": "Volle Auflösung wird geladen …",
+      "fullFailed": "Die volle Auflösung konnte nicht geladen werden.",
+      "failed": "Das Bild konnte nicht angezeigt werden."
+    }
+  },
   "notFound": {
     "title": "Seite nicht gefunden",
     "description": "Unter dieser Adresse gibt es nichts. Vielleicht ist sie falsch geschrieben oder das Projekt existiert nicht.",

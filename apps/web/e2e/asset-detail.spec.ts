@@ -48,9 +48,9 @@ test("asset detail: open from the list, see the prompt, switch version, add a ta
   await expect(metadata.getByText("ComfyUI", { exact: true })).toBeVisible();
   await expect(metadata.getByRole("button", { name: "Copy" })).toBeVisible();
   await expect(panel(page, "Files").getByText("hull-v2.png")).toBeVisible();
-  // Ohne Viewer für Bilder: Dateiinfo und Download der Hauptdatei.
-  await expect(page.getByRole("link", { name: "Download", exact: true })).toHaveAttribute(
-    "href",
+  // Der Bild-Viewer zeigt die Hauptdatei der Version.
+  await expect(page.getByRole("img", { name: "Hull", exact: true })).toHaveAttribute(
+    "src",
     /\/api\/v1\/assets\/[^/]+\/versions\/2\/files\/hull-v2\.png$/,
   );
 
@@ -114,7 +114,7 @@ test("asset detail: viewer above the panels on a phone, next to them on a deskto
     if (!rect) throw new Error("Element nicht sichtbar");
     return rect;
   };
-  const viewer = page.getByRole("link", { name: "Download", exact: true });
+  const viewer = page.getByRole("region", { name: "Image viewer" });
   const versions = panel(page, "Versions");
 
   await page.setViewportSize({ width: 375, height: 812 });
