@@ -3,3 +3,7 @@ packages:
   - packages/*
 allowBuilds:
   esbuild: false
+ignoredOptionalDependencies:
+  # Optionale Redis-Clients von @tus/server; Kiste nutzt keinen Redis-KV-Store.
+  - "@redis/client"
+  - ioredis
