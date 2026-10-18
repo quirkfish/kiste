@@ -137,3 +137,9 @@ export const assetTags = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.assetId, t.tagId] }), index("asset_tags_tag").on(t.tagId)],
 );
+
+/** Einzelwerte des Servers, z. B. der Hash des automatisch erzeugten Admin-Tokens. */
+export const settings = sqliteTable("settings", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+});

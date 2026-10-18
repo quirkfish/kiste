@@ -1,8 +1,12 @@
+import { createHash } from "node:crypto";
 import { pino } from "pino";
 import { describe, expect, test } from "vitest";
 import { createApp } from "./app.ts";
 
-const app = createApp(pino({ level: "silent" }));
+const app = createApp({
+  logger: pino({ level: "silent" }),
+  adminTokenHash: createHash("sha256").update("test-token-0123456789").digest(),
+});
 
 describe("API", () => {
   test("GET /api/v1/health", async () => {
@@ -26,7 +30,9 @@ describe("API", () => {
   });
 
   test("unbekannter Pfad liefert Fehlerformat", async () => {
-    const res = await app.request("/api/v1/gibt-es-nicht");
+    const res = await app.request("/api/v1/gibt-es-nicht", {
+      headers: { Authorization: "Bearer test-token-0123456789" },
+    });
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: { code: "not_found", message: "Nicht gefunden" } });
   });

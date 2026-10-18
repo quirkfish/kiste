@@ -6,26 +6,14 @@ import { type RequestIdVariables, requestId } from "hono/request-id";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Logger } from "pino";
 import pkg from "../package.json" with { type: "json" };
-
-export const ErrorSchema = z
-  .object({
-    error: z.object({
-      code: z.string(),
-      message: z.string(),
-      details: z.unknown().optional(),
-    }),
-  })
-  .openapi("Error");
-
-/** Einheitliches Fehlerformat aller API-Antworten. */
-export function errorBody(code: string, message: string, details?: unknown) {
-  return { error: { code, message, details } };
-}
+import { type AuthVariables, bearerAuth } from "./auth.ts";
+import { errorBody } from "./errors.ts";
 
 const healthRoute = createRoute({
   method: "get",
   path: "/health",
   tags: ["System"],
+  security: [],
   responses: {
     200: {
       description: "Server läuft",
@@ -38,9 +26,18 @@ const healthRoute = createRoute({
   },
 });
 
-/** `webDir`: gebaute Web-App (apps/web/dist); ohne sie liefert der Server nur die API. */
-export function createApp(logger: Logger, webDir?: string) {
-  const api = new OpenAPIHono({
+const PUBLIC_PATHS = new Set(["/api/v1/health", "/api/v1/openapi.json"]);
+
+export type AppOptions = {
+  logger: Logger;
+  /** SHA-256 des Admin-Tokens (siehe auth.ts). */
+  adminTokenHash: Buffer;
+  /** Gebaute Web-App (apps/web/dist); ohne sie liefert der Server nur die API. */
+  webDir?: string;
+};
+
+export function createApp({ logger, adminTokenHash, webDir }: AppOptions) {
+  const api = new OpenAPIHono<{ Variables: AuthVariables }>({
     defaultHook: (result, c) => {
       if (!result.success) {
         return c.json(
@@ -51,12 +48,20 @@ export function createApp(logger: Logger, webDir?: string) {
     },
   });
 
+  const auth = bearerAuth(adminTokenHash);
+  api.use("*", (c, next) => (PUBLIC_PATHS.has(c.req.path) ? next() : auth(c, next)));
+
   api.openapi(healthRoute, (c) => c.json({ status: "ok" as const, version: pkg.version }, 200));
 
   api.doc31("/openapi.json", {
     openapi: "3.1.0",
     info: { title: `${PRODUCT_NAME} API`, version: pkg.version },
     servers: [{ url: "/api/v1" }],
+    security: [{ bearerAuth: [] }],
+  });
+  api.openAPIRegistry.registerComponent("securitySchemes", "bearerAuth", {
+    type: "http",
+    scheme: "bearer",
   });
 
   const app = new OpenAPIHono<{ Variables: RequestIdVariables }>();

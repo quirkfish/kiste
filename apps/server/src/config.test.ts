@@ -21,6 +21,7 @@ describe("loadConfig", () => {
     ["KISTE_PORT", "70000"],
     ["KISTE_LOG_LEVEL", "laut"],
     ["KISTE_PUBLIC_URL", "ftp://x"],
+    ["KISTE_ADMIN_TOKEN", "zu-kurz"],
   ])("%s=%s bricht mit Meldung ab", (key, value) => {
     expect(() => loadConfig({ [key]: value })).toThrow(
       new RegExp(`Ungültige Konfiguration[\\s\\S]*${key}`),

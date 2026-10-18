@@ -31,10 +31,13 @@ describe("openDb", () => {
   });
 
   test("zweiter Start wendet keine Migration doppelt an", () => {
+    const count = (d: Db) =>
+      d.$client.prepare("select count(*) as n from __drizzle_migrations").get() as { n: number };
+    const first = count(db);
     db.$client.close();
     const again = openDb(dataDir);
-    const applied = again.$client.prepare("select count(*) as n from __drizzle_migrations").get();
-    expect(applied).toEqual({ n: 1 });
+    expect(first.n).toBeGreaterThan(0);
+    expect(count(again)).toEqual(first);
   });
 });
 

@@ -8,6 +8,7 @@ const envSchema = z.object({
     .enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"])
     .default("info"),
   KISTE_PUBLIC_URL: z.url({ protocol: /^https?$/ }).optional(),
+  KISTE_ADMIN_TOKEN: z.string().min(16, "mindestens 16 Zeichen").optional(),
 });
 
 export type Config = ReturnType<typeof loadConfig>;
@@ -24,5 +25,6 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     dataDir: resolve(e.KISTE_DATA_DIR),
     logLevel: e.KISTE_LOG_LEVEL,
     publicUrl: e.KISTE_PUBLIC_URL ?? `http://localhost:${e.KISTE_PORT}`,
+    adminToken: e.KISTE_ADMIN_TOKEN,
   };
 }

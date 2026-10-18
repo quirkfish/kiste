@@ -4,6 +4,7 @@ import { serve } from "@hono/node-server";
 import { openDb } from "@kiste/core/db";
 import { pino } from "pino";
 import { createApp } from "./app.ts";
+import { adminTokenHash } from "./auth.ts";
 import { type Config, loadConfig } from "./config.ts";
 
 let config: Config;
@@ -16,9 +17,20 @@ try {
 
 const logger = pino({ level: config.logLevel });
 const db = openDb(config.dataDir);
+const admin = adminTokenHash(db, config.adminToken);
+if (admin.generated) {
+  logger.warn(
+    { adminToken: admin.generated },
+    "Admin-Token erzeugt. Es wird nur dieses eine Mal angezeigt; KISTE_ADMIN_TOKEN setzt ein eigenes.",
+  );
+}
 
 const webDir = fileURLToPath(new URL("../../web/dist", import.meta.url));
-const app = createApp(logger, existsSync(webDir) ? webDir : undefined);
+const app = createApp({
+  logger,
+  adminTokenHash: admin.hash,
+  webDir: existsSync(webDir) ? webDir : undefined,
+});
 
 const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
   logger.info(
