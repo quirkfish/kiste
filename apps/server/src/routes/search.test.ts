@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { testApp } from "../testing.ts";
+import { TEST_TOKEN, testApp } from "../testing.ts";
 
 const comfyPng = new Uint8Array(
   readFileSync(new URL("../../../../packages/core/test/fixtures/comfyui.png", import.meta.url)),
@@ -52,6 +52,21 @@ describe("GET /search", () => {
       ref: "space-boys/rumpf",
       tags: ["schiff", "stil/lowpoly"],
     });
+  });
+
+  test("Treffer nennen das Thumbnail der aktuellen Version, das sich laden lässt", async () => {
+    const { api, app, rumpf } = await setup();
+    const { body } = await api("GET", "/search?sort=name");
+    const hit = (name: string) => body.items.find((a: { name: string }) => a.name === name);
+
+    expect(hit("Notiz").thumbnailSha256).toBeNull(); // Text: kein Thumbnail
+    const sha = hit("Rumpf").thumbnailSha256;
+    const renditions = (await api("GET", `/assets/${rumpf.id}/versions/1/renditions`)).body;
+    expect(sha).toBe(renditions.items.find((r: { kind: string }) => r.kind === "thumb-256").sha256);
+    const blob = await app.request(`/api/v1/blobs/${sha}`, {
+      headers: { Authorization: `Bearer ${TEST_TOKEN}` },
+    });
+    expect(blob.headers.get("content-type")).toBe("image/webp");
   });
 
   test("kombinierte Filter: Tag-Hierarchie, Typ, Status, Projekt, Zeitraum, Sortierung", async () => {

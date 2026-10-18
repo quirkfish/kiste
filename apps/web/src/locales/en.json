@@ -31,10 +31,61 @@
     "restoreLabel": "Restore {{name}}",
     "archived": "Archived",
     "showArchived": "Show archived ({{count}})",
-    "assetsPlaceholder": "The asset list is coming.",
     "errors": {
       "conflict": "This slug is already taken, including by archived projects.",
       "invalid": "Invalid slug"
+    }
+  },
+  "assets": {
+    "empty": "No assets yet",
+    "emptyHint": "Assets added to this project appear here.",
+    "noMatch": "No matching assets",
+    "noMatchHint": "Change the search or reset the filters.",
+    "archived": "Archived",
+    "tags": "Tags",
+    "prompt": "Prompt",
+    "type": {
+      "image": "Image",
+      "model": "3D model",
+      "video": "Video",
+      "audio": "Audio",
+      "text": "Text",
+      "other": "Other"
+    },
+    "status": {
+      "draft": "Draft",
+      "review": "In review",
+      "approved": "Approved",
+      "rejected": "Rejected"
+    },
+    "sort": {
+      "relevance": "Relevance",
+      "created": "Newest first",
+      "updated": "Recently updated",
+      "name": "Name (A–Z)"
+    },
+    "filters": {
+      "label": "Filter assets",
+      "q": "Search text",
+      "qPlaceholder": "Search name, description, tags, prompt …",
+      "toggle": "Filters",
+      "toggleActive": "Filters ({{count}})",
+      "type": "Type",
+      "anyType": "All types",
+      "status": "Status",
+      "anyStatus": "All statuses",
+      "tag": "Tag",
+      "tagPlaceholder": "e.g. style/lowpoly",
+      "tagCount_one": "{{count}} asset",
+      "tagCount_other": "{{count}} assets",
+      "creator": "Creator",
+      "creatorPlaceholder": "Handle",
+      "from": "Created from",
+      "to": "Created to",
+      "sort": "Sort by",
+      "archived": "Show archived",
+      "reset": "Reset filters",
+      "resetAll": "Clear search and filters"
     }
   },
   "notFound": {
@@ -43,7 +94,9 @@
     "back": "Back to projects"
   },
   "search": {
-    "placeholder": "Search …"
+    "label": "Search all projects",
+    "placeholder": "Search all projects …",
+    "title": "Search"
   },
   "theme": {
     "toggle": "Toggle light/dark"

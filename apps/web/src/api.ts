@@ -1,5 +1,6 @@
 import { createKisteClient, unwrap } from "@kiste/api";
-import { queryOptions } from "@tanstack/react-query";
+import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
+import { type AssetSearch, searchParams } from "@/lib/asset-search";
 
 /**
  * Client für die API desselben Servers. Das Session-Cookie geht automatisch mit (fetch sendet Cookies
@@ -42,3 +43,49 @@ export const projectQuery = (slug: string) =>
     queryFn: async () =>
       unwrap(await client.api.GET("/projects/{project}", { params: { path: { project: slug } } })),
   });
+
+/** Wurzel der Asset-Queries (Suche und Listen); wer Assets ändert, macht damit alle ungültig. */
+export const ASSETS_KEY = ["assets"] as const;
+
+/** Treffer pro Anfrage: durch 2, 3, 4 und 6 teilbar, damit die letzte Zeile des Rasters voll ist. */
+const SEARCH_PAGE_SIZE = 48;
+
+/**
+ * Assets nach Suchbegriff und Filtern, seitenweise per Cursor. Mit `project` nur dieses Projekt (Slug),
+ * sonst alle. Ein Wechsel der Filter ersetzt die Abfrage samt Seiten.
+ */
+export const assetSearchQuery = (search: AssetSearch, project?: string) => {
+  const params = searchParams(search, project);
+  return infiniteQueryOptions({
+    queryKey: [...ASSETS_KEY, "search", params],
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam, signal }) =>
+      unwrap(
+        await client.api.GET("/search", {
+          params: { query: { ...params, limit: SEARCH_PAGE_SIZE, cursor: pageParam } },
+          signal,
+        }),
+      ),
+    getNextPageParam: (last) => last.nextCursor,
+    // Ein Neuladen holt alle bisherigen Seiten nacheinander; bei vielen Seiten nicht bei jedem Fokus.
+    staleTime: 30_000,
+    refetchOnWindowFocus: false,
+  });
+};
+
+/** Tag-Vorschläge zu einem Anfang, häufigste zuerst. */
+export const tagSuggestionsQuery = (prefix: string) =>
+  queryOptions({
+    queryKey: ["tags", prefix],
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await client.api.GET("/tags", {
+          params: { query: { prefix: prefix || undefined, limit: 20 } },
+          signal,
+        }),
+      ).items,
+    staleTime: 60_000,
+  });
+
+/** Adresse einer gespeicherten Datei (Blob), z. B. eines Thumbnails; das Session-Cookie geht mit. */
+export const blobUrl = (sha256: string) => `/api/v1/blobs/${sha256}`;

@@ -1,10 +1,24 @@
 // Tags und Volltextsuche (F-40–F-43) mit SQLite FTS5.
 // Die exportierten Funktionen sind die Schnittstelle; eine Postgres-Variante (P2) ersetzt nur dieses Modul.
-import { and, asc, count, desc, eq, inArray, isNull, type SQL, sql } from "drizzle-orm";
-import { type AssetType, DomainError, newId, normalizeTag, type VersionStatus } from "../index.ts";
-import { type ArchiveFilter, type Asset, assetsByIds, getAsset, getProject } from "./catalog.ts";
+import { and, asc, count, desc, eq, inArray, isNull, or, type SQL, sql } from "drizzle-orm";
+import {
+  type AssetType,
+  DomainError,
+  newId,
+  normalizeTag,
+  type SearchSort,
+  type VersionStatus,
+} from "../index.ts";
+import {
+  type ArchiveFilter,
+  type Asset,
+  assetsByIds,
+  getAsset,
+  getProject,
+  thumbnailsOf,
+} from "./catalog.ts";
 import type { Conn } from "./index.ts";
-import { assets, assetTags, searchDocs, tags } from "./schema.ts";
+import { assets, assetTags, searchDocs, tags, users } from "./schema.ts";
 
 // ---------------------------------------------------------------- Tags
 
@@ -103,9 +117,6 @@ export function ensureSearchIndex(db: Conn) {
 
 // ---------------------------------------------------------------- Suche
 
-export const SEARCH_SORTS = ["relevance", "created", "updated", "name"] as const;
-export type SearchSort = (typeof SEARCH_SORTS)[number];
-
 export type SearchFilter = {
   q?: string;
   project?: string;
@@ -113,7 +124,7 @@ export type SearchFilter = {
   status?: VersionStatus;
   /** Trifft auch Unter-Tags: `stil` findet `stil/lowpoly`. */
   tag?: string;
-  /** Ersteller der aktuellen Version. */
+  /** Ersteller der aktuellen Version: Benutzer-ID oder Handle; ein unbekannter Benutzer trifft nichts. */
   creator?: string;
   /** Angelegt ab bzw. bis (einschließlich). */
   from?: Date;
@@ -125,7 +136,11 @@ export type SearchFilter = {
 };
 
 export type Highlights = Partial<Record<"name" | "description" | "tags" | "prompt", string>>;
-export type SearchHit = Asset & { highlights?: Highlights };
+export type SearchHit = Asset & {
+  highlights?: Highlights;
+  /** SHA-256 des Thumbnails der aktuellen Version (`LIST_THUMBNAIL_KIND`); `null`, solange keins vorliegt. */
+  thumbnailSha256: string | null;
+};
 
 /** Freitext → FTS5-Ausdruck: jedes Wort als Präfix, alle müssen vorkommen. Keine Operatoren von außen. */
 function ftsQuery(q: string): string | undefined {
@@ -178,7 +193,14 @@ export function searchAssets(db: Conn, f: SearchFilter = {}) {
   if (f.project) where.push(sql`a.project_id = ${getProject(db, f.project).id}`);
   if (f.type) where.push(sql`a.type = ${f.type}`);
   if (f.status) where.push(sql`v.status = ${f.status}`);
-  if (f.creator) where.push(sql`v.created_by = ${f.creator}`);
+  if (f.creator) {
+    const creator = db
+      .select({ id: users.id })
+      .from(users)
+      .where(or(eq(users.id, f.creator), eq(users.handle, f.creator.toLowerCase())))
+      .get();
+    where.push(creator ? sql`v.created_by = ${creator.id}` : sql`1 = 0`);
+  }
   if (f.from) where.push(sql`a.created_at >= ${f.from.getTime()}`);
   if (f.to) where.push(sql`a.created_at <= ${f.to.getTime()}`);
   if (f.tag) {
@@ -222,9 +244,21 @@ export function searchAssets(db: Conn, f: SearchFilter = {}) {
         page.map((r) => r.id),
       )
     : new Map<string, Highlights>();
+  const thumbnails = thumbnailsOf(
+    db,
+    page.map((r) => r.id),
+  );
   const items: SearchHit[] = page.flatMap((r) => {
     const asset = found.get(r.id);
-    return asset ? [{ ...asset, highlights: highlights.get(r.id) }] : [];
+    return asset
+      ? [
+          {
+            ...asset,
+            highlights: highlights.get(r.id),
+            thumbnailSha256: thumbnails.get(r.id) ?? null,
+          },
+        ]
+      : [];
   });
   const last = page.at(-1);
   return {

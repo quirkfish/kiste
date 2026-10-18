@@ -1,5 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { type Db, SEARCH_SORTS, searchAssets, setAssetTags, suggestTags } from "@kiste/core/db";
+import { SEARCH_SORTS } from "@kiste/core";
+import { type Db, searchAssets, setAssetTags, suggestTags } from "@kiste/core/db";
 import { Archive, createRouter, errorResponses, json, jsonBody } from "../openapi.ts";
 import { AssetSchema, AssetType, toAssetDto, VersionStatus } from "../schemas.ts";
 
@@ -16,6 +17,10 @@ const SearchHit = AssetSchema.extend({
     .openapi({
       description: "Fundstellen als HTML: Treffer in `<mark>`, alles andere bereits escaped",
     }),
+  thumbnailSha256: z.string().nullable().openapi({
+    description:
+      "SHA-256 der Rendition `thumb-256` der aktuellen Version (Download über /blobs/{sha256}); `null`, solange es keine gibt",
+  }),
 }).openapi("SearchHit");
 
 const DateParam = z.iso.datetime({ offset: true }).or(z.iso.date());
@@ -85,10 +90,9 @@ export function searchRoutes(db: Db) {
           type: AssetType.optional(),
           status: VersionStatus.optional(),
           tag: z.string().optional().openapi({ description: "`stil` trifft auch `stil/lowpoly`" }),
-          creator: z
-            .string()
-            .optional()
-            .openapi({ description: "Ersteller der aktuellen Version" }),
+          creator: z.string().optional().openapi({
+            description: "Ersteller der aktuellen Version: Benutzer-ID oder Handle",
+          }),
           from: DateParam.optional().openapi({
             description: "Angelegt ab (ISO-Datum oder -Zeitpunkt)",
           }),
@@ -122,7 +126,11 @@ export function searchRoutes(db: Db) {
       });
       return c.json(
         {
-          items: result.items.map((hit) => ({ ...toAssetDto(hit), highlights: hit.highlights })),
+          items: result.items.map((hit) => ({
+            ...toAssetDto(hit),
+            highlights: hit.highlights,
+            thumbnailSha256: hit.thumbnailSha256,
+          })),
           nextCursor: result.nextCursor,
         },
         200,

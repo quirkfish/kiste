@@ -1,0 +1,397 @@
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, expect, test } from "vitest";
+import { type Call, fakeServer, hit, project, renderApp, scrollToEnd, type } from "./test-utils";
+
+const SPACE = project("space-boys", { name: "Space Boys" });
+const MOON = project("moon-base", { name: "Moon Base" });
+const SHA = "a".repeat(64);
+
+const HULL = hit("space-boys", "Hull", {
+  tags: ["schiff", "stil/lowpoly"],
+  status: "approved",
+  thumbnailSha256: SHA,
+});
+const ANCHOR = hit("space-boys", "Anchor", { type: "model", tags: ["stil"], status: "review" });
+const CABIN = hit("moon-base", "Cabin", { type: "text", tags: ["wohnen"] });
+const LEGACY = hit("space-boys", "Legacy", { archivedAt: "2026-01-02T00:00:00.000Z" });
+const ASSETS = [HULL, ANCHOR, CABIN, LEGACY];
+
+afterEach(cleanup);
+
+const main = async () => within(await screen.findByRole("main"));
+/** Namen der Karten in der Reihenfolge der Liste (direkte DOM-Abfrage: Rollenabfragen sind bei 1.000 Karten zu langsam). */
+const cards = (_page?: unknown) =>
+  [...document.querySelectorAll("main h2")].map((heading) => heading.textContent);
+/** Die Karte mit diesem Namen. */
+const card = (name: string) => {
+  const heading = [...document.querySelectorAll("main h2")].find((h) => h.textContent === name);
+  return within(heading?.closest("li") as HTMLElement);
+};
+const thumbnails = () => [...document.querySelectorAll<HTMLImageElement>("main li img")];
+const searches = (calls: Call[]) => calls.filter((c) => c.route === "GET /search");
+const lastSearch = (calls: Call[]) => searches(calls).at(-1)?.query;
+
+test("Projektseite zeigt die Assets des Projekts als Karten, archivierte nicht", async () => {
+  const calls = fakeServer({ loggedIn: true, projects: [SPACE, MOON], assets: ASSETS });
+  renderApp("/p/space-boys");
+  const page = await main();
+
+  await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor"]));
+  const hull = card("Hull");
+  expect(hull.getByText("Image")).toBeTruthy();
+  expect(hull.getByText("Approved")).toBeTruthy();
+  expect(hull.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+    "schiff",
+    "stil/lowpoly",
+  ]);
+  const anchor = card("Anchor");
+  expect(anchor.getByText("3D model")).toBeTruthy();
+  expect(anchor.getByText("In review")).toBeTruthy();
+  // Im Projekt ist der Projektname am Treffer überflüssig.
+  expect(page.queryByRole("link", { name: "Space Boys" })).toBeNull();
+
+  expect(Object.fromEntries(lastSearch(calls) ?? [])).toEqual({
+    project: "space-boys",
+    sort: "created",
+    limit: "48",
+  });
+});
+
+test("Thumbnail lädt lazy aus den Blobs; ohne Thumbnail steht ein Platzhalter da", async () => {
+  fakeServer({ loggedIn: true, projects: [SPACE], assets: [HULL, ANCHOR] });
+  renderApp("/p/space-boys");
+  const page = await main();
+
+  await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor"]));
+  expect(thumbnails()).toHaveLength(1); // nur Hull hat ein Thumbnail
+  const img = thumbnails()[0] as HTMLImageElement;
+  expect(img.getAttribute("src")).toBe(`/api/v1/blobs/${SHA}`);
+  expect(img.getAttribute("loading")).toBe("lazy");
+
+  // Lädt das Bild nicht (mehr), erscheint der Platzhalter statt eines kaputten Bildes.
+  fireEvent.error(img);
+  expect(thumbnails()).toHaveLength(0);
+});
+
+test("Filter stehen in der Adresse und gehen an den Server; Zurücksetzen räumt auf", async () => {
+  const calls = fakeServer({ loggedIn: true, projects: [SPACE], assets: ASSETS });
+  const router = renderApp("/p/space-boys");
+  const page = await main();
+  await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor"]));
+
+  type("Type", "model");
+  await waitFor(() => expect(cards(page)).toEqual(["Anchor"]));
+  expect(router.state.location.search).toEqual({ type: "model" });
+  expect(lastSearch(calls)?.get("type")).toBe("model");
+
+  type("Status", "approved");
+  await waitFor(() => expect(page.getByText("No matching assets")).toBeTruthy());
+  expect(router.state.location.search).toEqual({ type: "model", status: "approved" });
+
+  fireEvent.click(page.getByRole("button", { name: "Reset filters" }));
+  await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor"]));
+  expect(router.state.location.search).toEqual({});
+
+  fireEvent.click(page.getByRole("checkbox", { name: "Show archived" }));
+  await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor", "Legacy"]));
+  expect(router.state.location.search).toEqual({ archived: true });
+  expect(lastSearch(calls)?.get("archive")).toBe("all");
+
+  type("Created from", "2026-01-01");
+  await waitFor(() => expect(lastSearch(calls)?.get("from")).toBe("2026-01-01"));
+  type("Created to", "2026-02-01");
+  await waitFor(() => expect(lastSearch(calls)?.get("to")).toBe("2026-02-01"));
+  expect(lastSearch(calls)?.get("from")).toBe("2026-01-01");
+
+  type("Sort by", "name");
+  await waitFor(() => expect(cards(page)).toEqual(["Anchor", "Hull", "Legacy"]));
+  expect(router.state.location.search).toMatchObject({ sort: "name", archived: true });
+});
+
+test("Tag-Filter „stil“ zeigt auch Assets mit dem Tag „stil/lowpoly“", async () => {
+  const calls = fakeServer({ loggedIn: true, projects: [SPACE], assets: [HULL, ANCHOR, CABIN] });
+  const router = renderApp("/");
+  await screen.findByRole("heading", { name: "Projects", level: 1 });
+  router.history.push("/search");
+  const page = await main();
+  await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor", "Cabin"]));
+
+  type("Tag", "stil");
+  await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor"]));
+  expect(router.state.location.search).toEqual({ tag: "stil" });
+  expect(lastSearch(calls)?.get("tag")).toBe("stil");
+});
+
+test("Tag-Vorschläge kommen beim Tippen vom Server", async () => {
+  const calls = fakeServer({ loggedIn: true, projects: [SPACE], assets: ASSETS });
+  renderApp("/p/space-boys");
+  const page = await main();
+  await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor"]));
+  // Vor der ersten Eingabe fragt die Ansicht keine Vorschläge ab.
+  expect(calls.some((c) => c.route === "GET /tags")).toBe(false);
+
+  const field = page.getByLabelText("Tag");
+  fireEvent.focus(field);
+  fireEvent.change(field, { target: { value: "sti" } });
+  await waitFor(() =>
+    expect(
+      [...document.querySelectorAll("datalist option")].map((o) => o.getAttribute("value")),
+    ).toEqual(["stil/lowpoly", "stil"]),
+  );
+  expect(
+    calls
+      .filter((c) => c.route === "GET /tags")
+      .at(-1)
+      ?.query.get("prefix"),
+  ).toBe("sti");
+  expect(document.querySelector("datalist option")?.getAttribute("label")).toBe("1 asset");
+});
+
+test("Zustand kommt aus der Adresse; Ungültiges fällt weg", async () => {
+  const calls = fakeServer({ loggedIn: true, projects: [SPACE], assets: ASSETS });
+  renderApp(
+    "/p/space-boys?type=model&status=review&tag=stil&creator=rainer&from=2026-01-01&sort=name&archived=true",
+  );
+  const page = await main();
+
+  await waitFor(() => expect(cards(page)).toEqual(["Anchor"]));
+  expect((page.getByLabelText("Type") as HTMLSelectElement).value).toBe("model");
+  expect((page.getByLabelText("Status") as HTMLSelectElement).value).toBe("review");
+  expect((page.getByLabelText("Tag") as HTMLInputElement).value).toBe("stil");
+  expect((page.getByLabelText("Creator") as HTMLInputElement).value).toBe("rainer");
+  expect((page.getByLabelText("Created from") as HTMLInputElement).value).toBe("2026-01-01");
+  expect((page.getByLabelText("Sort by") as HTMLSelectElement).value).toBe("name");
+  expect((page.getByRole("checkbox", { name: "Show archived" }) as HTMLInputElement).checked).toBe(
+    true,
+  );
+  expect(Object.fromEntries(lastSearch(calls) ?? [])).toMatchObject({
+    type: "model",
+    status: "review",
+    tag: "stil",
+    creator: "rainer",
+    from: "2026-01-01",
+    sort: "name",
+    archive: "all",
+  });
+  cleanup();
+
+  // Kaputte Werte (von Hand getippt oder aus alten Links) brechen die Seite nicht.
+  const bad = fakeServer({ loggedIn: true, projects: [SPACE], assets: ASSETS });
+  renderApp("/p/space-boys?type=bogus&sort=relevance&from=gestern&foo=bar");
+  await waitFor(() => expect(cards()).toEqual(["Hull", "Anchor"]));
+  expect((screen.getByLabelText("Type") as HTMLSelectElement).value).toBe("");
+  expect((screen.getByLabelText("Sort by") as HTMLSelectElement).value).toBe("created");
+  expect(Object.fromEntries(lastSearch(bad) ?? [])).toEqual({
+    project: "space-boys",
+    sort: "created",
+    limit: "48",
+  });
+});
+
+test("Zurück-Taste stellt den vorigen Filterzustand wieder her", async () => {
+  fakeServer({ loggedIn: true, projects: [SPACE], assets: ASSETS });
+  const router = renderApp("/p/space-boys");
+  const page = await main();
+  await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor"]));
+
+  type("Type", "model");
+  await waitFor(() => expect(cards(page)).toEqual(["Anchor"]));
+  type("Tag", "stil");
+  await waitFor(() => expect(router.state.location.search).toEqual({ type: "model", tag: "stil" }));
+
+  router.history.back();
+  await waitFor(() => expect(router.state.location.search).toEqual({ type: "model" }));
+  expect((page.getByLabelText("Tag") as HTMLInputElement).value).toBe("");
+
+  router.history.back();
+  await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor"]));
+  expect((page.getByLabelText("Type") as HTMLSelectElement).value).toBe("");
+  expect(router.state.location.search).toEqual({});
+});
+
+test("Enter im Suchfeld übernimmt den Text sofort, ohne die Ruhezeit abzuwarten", async () => {
+  const calls = fakeServer({ loggedIn: true, projects: [SPACE], assets: ASSETS });
+  const router = renderApp("/p/space-boys");
+  const page = await main();
+  await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor"]));
+
+  const field = page.getByRole("searchbox", { name: "Search text" });
+  fireEvent.change(field, { target: { value: "  hull " } });
+  fireEvent.submit(field.closest("form") as HTMLFormElement);
+  await waitFor(() => expect(router.state.location.search).toEqual({ q: "hull" }), {
+    timeout: 200,
+  });
+  await waitFor(() => expect(cards(page)).toEqual(["Hull"]));
+  // Mit Suchbegriff sortiert der Server standardmäßig nach Relevanz.
+  expect(lastSearch(calls)?.get("sort")).toBe("relevance");
+  expect((page.getByLabelText("Sort by") as HTMLSelectElement).value).toBe("relevance");
+});
+
+test("Suchfeld im Kopf: Enter zeigt Treffer über alle Projekte mit Hervorhebung und Projektname", async () => {
+  const hullDoor = hit("moon-base", "Hull Door", {
+    highlights: {
+      name: "<mark>Hull</mark> Door",
+      description: "…a &lt;b&gt;big&lt;/b&gt; &amp; heavy <mark>hull</mark> door…",
+      prompt: "orange spaceship <mark>hull</mark>",
+    },
+  });
+  const calls = fakeServer({
+    loggedIn: true,
+    projects: [SPACE, MOON],
+    assets: [
+      {
+        ...HULL,
+        highlights: { name: "<mark>Hull</mark>", tags: "<mark>schiff</mark> stil/lowpoly" },
+      },
+      hullDoor,
+      ANCHOR,
+    ],
+  });
+  const router = renderApp("/");
+
+  const box = await screen.findByRole("searchbox", { name: "Search all projects …" });
+  fireEvent.change(box, { target: { value: "hull" } });
+  fireEvent.submit(box.closest("form") as HTMLFormElement);
+
+  await screen.findByRole("heading", { name: "Search", level: 1 });
+  const page = await main();
+  await waitFor(() => expect(cards(page)).toEqual(["Hull", "Hull Door"]));
+  expect(router.state.location.pathname).toBe("/search");
+  expect(router.state.location.search).toEqual({ q: "hull" });
+  expect(lastSearch(calls)?.has("project")).toBe(false);
+  expect((box as HTMLInputElement).value).toBe("hull");
+
+  // Projektname am Treffer, verlinkt auf das Projekt.
+  const door = card("Hull Door");
+  expect(door.getByRole("link", { name: "Moon Base" }).getAttribute("href")).toBe("/p/moon-base");
+  // Treffer als <mark>; alles andere bleibt Text, auch wenn es wie HTML aussieht.
+  expect(door.getAllByText("hull", { selector: "mark" })).toHaveLength(2);
+  expect(door.getByText(/a <b>big<\/b> & heavy/)).toBeTruthy();
+  expect(door.getByText(/Prompt:/)).toBeTruthy();
+  expect(door.queryByRole("strong")).toBeNull();
+  expect(document.querySelector("main b")).toBeNull();
+  // Auch Tags werden hervorgehoben.
+  expect(card("Hull").getByText("schiff", { selector: "mark" })).toBeTruthy();
+});
+
+test("Relevanz ist nur mit Suchbegriff wählbar", async () => {
+  const calls = fakeServer({ loggedIn: true, projects: [SPACE], assets: ASSETS });
+  const router = renderApp("/search");
+  const page = await main();
+  await waitFor(() => expect(cards(page)).toHaveLength(3));
+
+  const sort = page.getByLabelText("Sort by") as HTMLSelectElement;
+  expect(sort.value).toBe("created");
+  expect((page.getByRole("option", { name: "Relevance" }) as HTMLOptionElement).disabled).toBe(
+    true,
+  );
+
+  // Mit Suchbegriff wird Relevanz Standard; fällt der Begriff weg, auch die Wahl „Relevanz“.
+  type("Search text", "hull");
+  await waitFor(() => expect(router.state.location.search).toEqual({ q: "hull" }));
+  await waitFor(() => expect(sort.value).toBe("relevance"));
+  fireEvent.change(sort, { target: { value: "relevance" } });
+  await waitFor(() =>
+    expect(router.state.location.search).toEqual({ q: "hull", sort: "relevance" }),
+  );
+  type("Search text", "");
+  await waitFor(() => expect(router.state.location.search).toEqual({}));
+  await waitFor(() => expect(sort.value).toBe("created"));
+  expect(lastSearch(calls)?.get("sort")).toBe("relevance"); // die Liste ohne Suchbegriff kam aus dem Cache
+});
+
+test("1.000 Assets laden seitenweise per Cursor, nur wenn man ans Ende scrollt", async () => {
+  const assets = Array.from({ length: 1000 }, (_, i) =>
+    hit("space-boys", `Asset ${String(i).padStart(4, "0")}`, { thumbnailSha256: SHA }),
+  );
+  const calls = fakeServer({ loggedIn: true, projects: [SPACE], assets });
+  renderApp("/p/space-boys");
+  const page = await main();
+
+  await waitFor(() => expect(cards(page)).toHaveLength(48));
+  // Nicht 1.000 Karten auf einmal, nur die erste Seite, und alle Bilder laden erst beim Scrollen.
+  expect(thumbnails()).toHaveLength(48);
+  for (const img of thumbnails()) {
+    expect(img.getAttribute("loading")).toBe("lazy");
+  }
+  expect(searches(calls)).toHaveLength(1);
+
+  scrollToEnd();
+  await waitFor(() => expect(cards(page)).toHaveLength(96));
+  expect(searches(calls)).toHaveLength(2);
+  expect(lastSearch(calls)?.get("cursor")).toBe("48");
+
+  // Bis zum Ende: 21 Seiten, jede mit begrenzter Größe, danach lädt nichts mehr nach.
+  for (let loaded = 96; loaded < 1000; loaded = Math.min(loaded + 48, 1000)) {
+    scrollToEnd();
+    await waitFor(() => expect(cards(page)).toHaveLength(Math.min(loaded + 48, 1000)));
+  }
+  scrollToEnd();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(searches(calls)).toHaveLength(21);
+  expect(searches(calls).map((c) => c.query.get("limit"))).toEqual(Array(21).fill("48"));
+  expect(new Set(cards(page)).size).toBe(1000); // keine Doppelten
+});
+
+test("Fehler beim Laden: Meldung, danach erneut versuchen", async () => {
+  const state = {
+    loggedIn: true,
+    projects: [SPACE],
+    assets: [HULL],
+    failing: ["GET /search"],
+  };
+  fakeServer(state);
+  renderApp("/p/space-boys");
+  const page = await main();
+
+  const alert = await page.findByRole("alert");
+  expect(alert.textContent).toContain("Internal server error");
+  state.failing = [];
+  fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(cards(page)).toEqual(["Hull"]));
+  expect(page.queryByRole("alert")).toBeNull();
+});
+
+test("Fehler beim Nachladen lässt die Karten stehen und lädt auf Wunsch weiter", async () => {
+  const assets = Array.from({ length: 60 }, (_, i) => hit("space-boys", `Asset ${i}`));
+  const state = { loggedIn: true, projects: [SPACE], assets, failing: [] as string[] };
+  const calls = fakeServer(state);
+  renderApp("/p/space-boys");
+  const page = await main();
+  await waitFor(() => expect(cards(page)).toHaveLength(48));
+
+  state.failing = ["GET /search"];
+  scrollToEnd();
+  const alert = await page.findByRole("alert");
+  expect(cards(page)).toHaveLength(48);
+
+  state.failing = [];
+  fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(cards(page)).toHaveLength(60));
+  expect(page.queryByRole("alert")).toBeNull();
+  expect(lastSearch(calls)?.get("cursor")).toBe("48");
+});
+
+test("leere Zustände: Projekt ohne Assets, Suche ohne Treffer mit Zurücksetzen", async () => {
+  fakeServer({ loggedIn: true, projects: [SPACE, MOON], assets: [HULL] });
+  const router = renderApp("/p/moon-base");
+  const page = await main();
+  await page.findByText("No assets yet");
+  expect(page.getByText("Assets added to this project appear here.")).toBeTruthy();
+  expect(page.queryByRole("button", { name: "Clear search and filters" })).toBeNull();
+
+  router.history.push("/search?q=gibtsnicht&type=image");
+  await page.findByText("No matching assets");
+  fireEvent.click(page.getByRole("button", { name: "Clear search and filters" }));
+  await waitFor(() => expect(cards(page)).toEqual(["Hull"]));
+  expect(router.state.location.search).toEqual({});
+});
+
+test("Ladezustand als Skeleton, bis die erste Seite da ist", async () => {
+  fakeServer({ loggedIn: true, projects: [SPACE], assets: [HULL] });
+  renderApp("/p/space-boys");
+  const page = await main();
+  expect(await page.findAllByRole("status", { name: "Loading …" })).toBeTruthy();
+  await waitFor(() => expect(cards(page)).toEqual(["Hull"]));
+  expect(page.queryByRole("status")).toBeNull();
+});

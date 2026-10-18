@@ -2,15 +2,22 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { projectQuery } from "@/api";
+import { AssetBrowser } from "@/components/asset-browser";
 import { ErrorState, LoadingState, NotFound } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
+import { parseAssetSearch } from "@/lib/asset-search";
 import { isNotFound } from "@/lib/errors";
 
-export const Route = createFileRoute("/_app/p/$project/")({ component: ProjectPage });
+export const Route = createFileRoute("/_app/p/$project/")({
+  validateSearch: parseAssetSearch,
+  component: ProjectPage,
+});
 
 function ProjectPage() {
   const { t } = useTranslation();
   const { project: slug } = Route.useParams();
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
   const project = useQuery(projectQuery(slug));
 
   if (project.isPending) return <LoadingState rows={1} className="max-w-md" />;
@@ -32,8 +39,13 @@ function ProjectPage() {
           {project.data.description}
         </p>
       )}
-      {/* Platzhalter, die Asset-Liste kommt mit #37 */}
-      <p className="mt-6 text-muted-foreground text-sm">{t("projects.assetsPlaceholder")}</p>
+      <div className="mt-6">
+        <AssetBrowser
+          project={slug}
+          search={search}
+          onSearchChange={(next) => void navigate({ search: next })}
+        />
+      </div>
     </>
   );
 }

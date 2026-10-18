@@ -1,0 +1,60 @@
+import { useEffect, useRef, useState } from "react";
+
+/** Wert, der dem Eingabewert erst folgt, wenn er `delay` ms ruhig war. */
+export function useDebounced<T>(value: T, delay = 200): T {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const id = setTimeout(() => setDebounced(value), delay);
+    return () => clearTimeout(id);
+  }, [value, delay]);
+  return debounced;
+}
+
+type Texts = Record<string, string>;
+
+const trimmed = <T extends Texts>(texts: T) =>
+  Object.fromEntries(Object.entries(texts).map(([key, text]) => [key, text.trim()])) as T;
+const same = (a: Texts, b: Texts) => Object.keys(a).every((key) => a[key] === b[key]);
+
+/**
+ * Texteingaben, deren Werte in der Adresse stehen: Die Entwürfe gehören den Feldern, übernommen werden
+ * sie gemeinsam (so überschreibt kein Feld die Änderung eines anderen) nach `delay` ms Ruhe oder sofort
+ * per `flush` (Enter, Verlassen eines Feldes). Ändern sich die Werte von außen (Zurück-Taste, Link),
+ * ersetzen sie die Entwürfe und verwerfen eine noch ausstehende Übernahme.
+ */
+export function useDraft<T extends Texts>(value: T, commit: (value: T) => void, delay = 300) {
+  const [draft, setDraft] = useState(value);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // Zuletzt selbst übernommene Werte: ihr Echo aus der Adresse darf neue Eingaben nicht überschreiben.
+  const committed = useRef(value);
+  const onCommit = useRef(commit);
+  onCommit.current = commit;
+
+  useEffect(() => {
+    if (same(value, committed.current)) return;
+    clearTimeout(timer.current);
+    committed.current = value;
+    setDraft(value);
+  });
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  function apply(next: T) {
+    clearTimeout(timer.current);
+    // Die Adresse speichert getrimmten Text; der Entwurf behält Leerzeichen, damit „foo “ beim Tippen bleibt.
+    const clean = trimmed(next);
+    if (same(clean, committed.current)) return;
+    committed.current = clean;
+    onCommit.current(clean);
+  }
+
+  return {
+    draft,
+    edit(patch: Partial<T>) {
+      const next = { ...draft, ...patch };
+      setDraft(next);
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => apply(next), delay);
+    },
+    flush: () => apply(draft),
+  };
+}

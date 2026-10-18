@@ -17,6 +17,7 @@ import {
   registerBlob,
   schema,
 } from "./db/index.ts";
+import { LIST_THUMBNAIL_KIND } from "./index.ts";
 import {
   createWorker,
   enqueueVersionJobs,
@@ -25,6 +26,7 @@ import {
   versionJobHandlers,
 } from "./jobs.ts";
 import { type BlobStore, createLocalBlobStore } from "./storage.ts";
+import { thumbnailKinds } from "./thumbnails.ts";
 
 let db: Db;
 let blobs: BlobStore;
@@ -139,6 +141,10 @@ describe("Thumbnails", () => {
     const meta = await sharp(await buffer(await blobs.get(sha256))).metadata();
     return [meta.format, meta.width, meta.height];
   };
+
+  test("erzeugt das Thumbnail, das Listen anzeigen", () => {
+    expect(thumbnailKinds).toContain(LIST_THUMBNAIL_KIND);
+  });
 
   test("erzeugt WebP mit 256 und 1024 px Kantenlänge und Metadaten", async () => {
     const version = await imageVersion(2000, 1000);

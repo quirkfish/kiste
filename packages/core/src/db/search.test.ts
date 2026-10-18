@@ -5,10 +5,12 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { normalizeTag } from "../index.ts";
 import {
   createAsset,
+  createFirstAdmin,
   createProject,
   createVersion,
   type Db,
   getAsset,
+  makeVersionCurrent,
   openDb,
   rebuildSearchIndex,
   registerBlob,
@@ -153,6 +155,55 @@ describe("searchAssets", () => {
       ),
     ).toEqual(["Anker", "Bergeschlepper Rumpf"]);
     expect(names(searchAssets(db, { from: new Date(Date.now() + 60_000) }))).toEqual([]);
+  });
+
+  test("Treffer tragen das Listen-Thumbnail der aktuellen Version", () => {
+    const p = createProject(db, { name: "P" });
+    const a = createAsset(db, { project: p.id, name: "Bild" });
+    const [main, thumb256, thumb1024] = ["a", "b", "c"].map((c) => c.repeat(64)) as [
+      string,
+      string,
+      string,
+    ];
+    for (const sha256 of [main, thumb256, thumb1024])
+      registerBlob(db, { sha256, size: 1, mime: "x/y" });
+    const files = [{ path: "a.png", sha256: main, role: "main" as const }];
+    const thumbnailOf = () => searchAssets(db).items[0]?.thumbnailSha256;
+
+    expect(thumbnailOf()).toBeNull(); // noch keine Version
+    createVersion(db, {
+      assetId: a.id,
+      files,
+      renditions: [
+        { kind: "thumb-256", sha256: thumb256 },
+        { kind: "thumb-1024", sha256: thumb1024 },
+      ],
+    });
+    expect(thumbnailOf()).toBe(thumb256);
+    createVersion(db, { assetId: a.id, files }); // Version 2 hat noch kein Thumbnail
+    expect(thumbnailOf()).toBeNull();
+    makeVersionCurrent(db, a.id, 1);
+    expect(thumbnailOf()).toBe(thumb256);
+  });
+
+  test("Ersteller-Filter nimmt Benutzer-ID oder Handle; ein Unbekannter trifft nichts", async () => {
+    const user = await createFirstAdmin(db, {
+      handle: "rainer",
+      name: "Rainer",
+      password: "geheimes-passwort",
+    });
+    const p = createProject(db, { name: "P" });
+    registerBlob(db, { sha256: "a".repeat(64), size: 1, mime: "image/png" });
+    const files = [{ path: "a.png", sha256: "a".repeat(64), role: "main" as const }];
+    const mine = createAsset(db, { project: p.id, name: "Von mir" });
+    createVersion(db, { assetId: mine.id, files, createdBy: user.id });
+    const other = createAsset(db, { project: p.id, name: "Von Agent" });
+    createVersion(db, { assetId: other.id, files });
+
+    expect(names(searchAssets(db, { creator: user.id }))).toEqual(["Von mir"]);
+    expect(names(searchAssets(db, { creator: "rainer" }))).toEqual(["Von mir"]);
+    expect(names(searchAssets(db, { creator: "Rainer" }))).toEqual(["Von mir"]);
+    expect(names(searchAssets(db, { creator: "niemand" }))).toEqual([]);
   });
 
   test("Index folgt Änderungen: Umbenennen, Status, neue Version", () => {

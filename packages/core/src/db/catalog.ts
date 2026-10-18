@@ -17,6 +17,7 @@ import {
   type AssetType,
   DomainError,
   deriveAssetType,
+  LIST_THUMBNAIL_KIND,
   newId,
   slugify,
   type VersionStatus,
@@ -158,6 +159,24 @@ export function assetsByIds(db: Conn, ids: string[]): Map<string, Asset> {
   return new Map(
     withTags(db, assetSelect(db).where(inArray(assets.id, ids)).all()).map((a) => [a.id, a]),
   );
+}
+
+/** SHA-256 des Listen-Thumbnails der aktuellen Version je Asset; Assets ohne Thumbnail fehlen. */
+export function thumbnailsOf(db: Conn, assetIds: string[]): Map<string, string> {
+  if (assetIds.length === 0) return new Map();
+  const rows = db
+    .select({ assetId: assets.id, sha256: renditions.blobSha256 })
+    .from(assets)
+    .innerJoin(
+      renditions,
+      and(
+        eq(renditions.versionId, assets.currentVersionId),
+        eq(renditions.kind, LIST_THUMBNAIL_KIND),
+      ),
+    )
+    .where(inArray(assets.id, assetIds))
+    .all();
+  return new Map(rows.map((r) => [r.assetId, r.sha256]));
 }
 
 /** Asset per Referenz `projekt-slug/asset-slug`. */

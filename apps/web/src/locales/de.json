@@ -31,10 +31,61 @@
     "restoreLabel": "{{name}} wiederherstellen",
     "archived": "Archiviert",
     "showArchived": "Archivierte anzeigen ({{count}})",
-    "assetsPlaceholder": "Die Asset-Liste folgt.",
     "errors": {
       "conflict": "Dieser Slug ist bereits vergeben, auch von archivierten Projekten.",
       "invalid": "Ungültiger Slug"
+    }
+  },
+  "assets": {
+    "empty": "Noch keine Assets",
+    "emptyHint": "Assets, die zu diesem Projekt hinzukommen, erscheinen hier.",
+    "noMatch": "Keine passenden Assets",
+    "noMatchHint": "Ändere die Suche oder setze die Filter zurück.",
+    "archived": "Archiviert",
+    "tags": "Tags",
+    "prompt": "Prompt",
+    "type": {
+      "image": "Bild",
+      "model": "3D-Modell",
+      "video": "Video",
+      "audio": "Audio",
+      "text": "Text",
+      "other": "Sonstiges"
+    },
+    "status": {
+      "draft": "Entwurf",
+      "review": "In Prüfung",
+      "approved": "Freigegeben",
+      "rejected": "Abgelehnt"
+    },
+    "sort": {
+      "relevance": "Relevanz",
+      "created": "Neueste zuerst",
+      "updated": "Zuletzt geändert",
+      "name": "Name (A–Z)"
+    },
+    "filters": {
+      "label": "Assets filtern",
+      "q": "Suchtext",
+      "qPlaceholder": "Name, Beschreibung, Tags, Prompt durchsuchen …",
+      "toggle": "Filter",
+      "toggleActive": "Filter ({{count}})",
+      "type": "Typ",
+      "anyType": "Alle Typen",
+      "status": "Status",
+      "anyStatus": "Alle Status",
+      "tag": "Tag",
+      "tagPlaceholder": "z. B. stil/lowpoly",
+      "tagCount_one": "{{count}} Asset",
+      "tagCount_other": "{{count}} Assets",
+      "creator": "Ersteller",
+      "creatorPlaceholder": "Handle",
+      "from": "Angelegt ab",
+      "to": "Angelegt bis",
+      "sort": "Sortierung",
+      "archived": "Archivierte anzeigen",
+      "reset": "Filter zurücksetzen",
+      "resetAll": "Suche und Filter löschen"
     }
   },
   "notFound": {
@@ -43,7 +94,9 @@
     "back": "Zu den Projekten"
   },
   "search": {
-    "placeholder": "Suchen …"
+    "label": "Alle Projekte durchsuchen",
+    "placeholder": "Alle Projekte durchsuchen …",
+    "title": "Suche"
   },
   "theme": {
     "toggle": "Hell/Dunkel umschalten"

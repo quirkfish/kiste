@@ -29,6 +29,13 @@ export const PASSWORD_MIN_LENGTH = 8;
 export const VERSION_STATUSES = ["draft", "review", "approved", "rejected"] as const;
 export type VersionStatus = (typeof VERSION_STATUSES)[number];
 
+/** Sortierungen der Suche; `relevance` braucht einen Suchbegriff. */
+export const SEARCH_SORTS = ["relevance", "created", "updated", "name"] as const;
+export type SearchSort = (typeof SEARCH_SORTS)[number];
+
+/** Rendition für Karten und Listen (F-81); `thumbnails.ts` erzeugt sie. */
+export const LIST_THUMBNAIL_KIND = "thumb-256";
+
 /** Fachlicher Fehler; die API bildet `code` auf einen HTTP-Status ab. */
 export class DomainError extends Error {
   readonly code: "not_found" | "conflict" | "invalid";

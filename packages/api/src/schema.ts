@@ -2031,7 +2031,7 @@ export interface paths {
                     status?: components["schemas"]["VersionStatus"];
                     /** @description `stil` trifft auch `stil/lowpoly` */
                     tag?: string;
-                    /** @description Ersteller der aktuellen Version */
+                    /** @description Ersteller der aktuellen Version: Benutzer-ID oder Handle */
                     creator?: string;
                     /** @description Angelegt ab (ISO-Datum oder -Zeitpunkt) */
                     from?: string;
@@ -2539,6 +2539,8 @@ export interface components {
                 tags?: string;
                 prompt?: string;
             };
+            /** @description SHA-256 der Rendition `thumb-256` der aktuellen Version (Download über /blobs/{sha256}); `null`, solange es keine gibt */
+            thumbnailSha256: string | null;
         };
         Blob: {
             sha256: string;

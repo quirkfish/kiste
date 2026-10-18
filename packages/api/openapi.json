@@ -753,8 +753,18 @@
                   }
                 },
                 "description": "Fundstellen als HTML: Treffer in `<mark>`, alles andere bereits escaped"
+              },
+              "thumbnailSha256": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "SHA-256 der Rendition `thumb-256` der aktuellen Version (Download über /blobs/{sha256}); `null`, solange es keine gibt"
               }
-            }
+            },
+            "required": [
+              "thumbnailSha256"
+            ]
           }
         ]
       },
@@ -2974,10 +2984,10 @@
           {
             "schema": {
               "type": "string",
-              "description": "Ersteller der aktuellen Version"
+              "description": "Ersteller der aktuellen Version: Benutzer-ID oder Handle"
             },
             "required": false,
-            "description": "Ersteller der aktuellen Version",
+            "description": "Ersteller der aktuellen Version: Benutzer-ID oder Handle",
             "name": "creator",
             "in": "query"
           },

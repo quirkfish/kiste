@@ -8,6 +8,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { client, meQuery } from "@/api";
 import { ProjectNav } from "@/components/project-nav";
+import { SearchBox } from "@/components/search-box";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -56,14 +57,7 @@ function AppShell() {
         <Link to="/" className="font-semibold">
           {PRODUCT_NAME}
         </Link>
-        {/* Platzhalter, die Suche kommt mit #37 */}
-        <input
-          type="search"
-          disabled
-          placeholder={t("search.placeholder")}
-          aria-label={t("search.placeholder")}
-          className="h-8 min-w-0 flex-1 rounded-lg border bg-background px-3 text-sm md:max-w-sm"
-        />
+        <SearchBox />
         <div className="ml-auto flex shrink-0 gap-1">
           <Button
             variant="ghost"
