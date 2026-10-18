@@ -2494,6 +2494,14 @@ export interface components {
                 [key: string]: unknown;
             };
             createdBy: string | null;
+            /** @description Wer die Version angelegt hat, Mensch oder Agent; `null`, wenn sie ohne Benutzer entstand (Admin-Token) */
+            creator: {
+                id: string;
+                handle: string;
+                name: string;
+                /** @enum {string} */
+                kind: "human" | "agent";
+            } | null;
             createdAt: string;
             files: components["schemas"]["VersionFile"][];
         };

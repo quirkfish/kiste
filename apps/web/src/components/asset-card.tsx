@@ -1,37 +1,12 @@
 import type { SearchHit } from "@kiste/api";
 import type { AssetType } from "@kiste/core";
 import { Link } from "@tanstack/react-router";
-import { cn } from "cn";
-import {
-  AudioLinesIcon,
-  BoxIcon,
-  FileIcon,
-  FileTextIcon,
-  ImageIcon,
-  type LucideIcon,
-  VideoIcon,
-} from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { blobUrl } from "@/api";
+import { StatusBadge, TYPE_ICONS } from "@/components/asset-badges";
 import { Highlight, plainText } from "@/components/highlight";
 import { Badge } from "@/components/ui/badge";
-
-const TYPE_ICONS: Record<AssetType, LucideIcon> = {
-  image: ImageIcon,
-  model: BoxIcon,
-  video: VideoIcon,
-  audio: AudioLinesIcon,
-  text: FileTextIcon,
-  other: FileIcon,
-};
-
-const STATUS_STYLES: Record<NonNullable<SearchHit["status"]>, string> = {
-  draft: "",
-  review: "bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-200",
-  approved: "bg-green-100 text-green-900 dark:bg-green-500/20 dark:text-green-200",
-  rejected: "bg-red-100 text-red-900 dark:bg-red-500/20 dark:text-red-200",
-};
 
 /** Vorschaubild; solange es keins gibt (oder es nicht lädt), steht das Symbol des Typs da. */
 function Thumbnail({ sha256, type }: { sha256: string | null; type: AssetType }) {
@@ -70,18 +45,25 @@ export function AssetCard({ hit, projectName }: { hit: SearchHit; projectName?: 
   const markedTags = tagHighlights(highlights?.tags);
 
   return (
-    <li className="flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card text-card-foreground">
+    <li className="relative flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card text-card-foreground">
       <Thumbnail sha256={hit.thumbnailSha256} type={hit.type} />
       <div className="flex min-w-0 flex-1 flex-col gap-1.5 p-3">
         <h2 className="line-clamp-2 break-words font-medium text-sm">
-          {highlights?.name ? <Highlight html={highlights.name} /> : hit.name}
+          {/* Der Link deckt per ::after die ganze Karte ab; Projektlink und Tags liegen darüber. */}
+          <Link
+            to="/p/$project/a/$asset"
+            params={{ project: hit.projectSlug, asset: hit.slug }}
+            className="after:absolute after:inset-0 hover:underline"
+          >
+            {highlights?.name ? <Highlight html={highlights.name} /> : hit.name}
+          </Link>
         </h2>
         {projectName && (
           <p className="truncate text-muted-foreground text-xs">
             <Link
               to="/p/$project"
               params={{ project: hit.projectSlug }}
-              className="hover:underline"
+              className="relative hover:underline"
             >
               {projectName}
             </Link>
@@ -89,11 +71,7 @@ export function AssetCard({ hit, projectName }: { hit: SearchHit; projectName?: 
         )}
         <div className="flex flex-wrap gap-1">
           <Badge>{t(`assets.type.${hit.type}`)}</Badge>
-          {hit.status && (
-            <Badge className={cn(STATUS_STYLES[hit.status])}>
-              {t(`assets.status.${hit.status}`)}
-            </Badge>
-          )}
+          {hit.status && <StatusBadge status={hit.status} />}
           {hit.archivedAt && <Badge>{t("assets.archived")}</Badge>}
         </div>
         {highlights?.description && (

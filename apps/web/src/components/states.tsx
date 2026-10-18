@@ -6,14 +6,22 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorText } from "@/lib/errors";
 
-/** Platzhalter während des Ladens: `rows` Zeilen gleicher Höhe. */
-export function LoadingState({ rows = 3, className }: { rows?: number; className?: string }) {
+/** Platzhalter während des Ladens: `rows` Zeilen gleicher Höhe (`rowClassName`, Standard `h-16`). */
+export function LoadingState({
+  rows = 3,
+  className,
+  rowClassName = "h-16",
+}: {
+  rows?: number;
+  className?: string;
+  rowClassName?: string;
+}) {
   const { t } = useTranslation();
   return (
     <div role="status" aria-label={t("common.loading")} className={cn("grid gap-3", className)}>
       {Array.from({ length: rows }, (_, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: statische Platzhalter ohne eigene Identität
-        <Skeleton key={i} className="h-16" />
+        <Skeleton key={i} className={rowClassName} />
       ))}
     </div>
   );

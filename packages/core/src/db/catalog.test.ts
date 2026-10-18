@@ -10,7 +10,9 @@ import {
   type Db,
   getAsset,
   getAssetByRef,
+  getVersion,
   listAssets,
+  listVersions,
   moveAsset,
   openDb,
   registerBlob,
@@ -86,6 +88,24 @@ describe("Projekt → Asset → Version → Dateien", () => {
     registerBlob(db, { sha256: sha("a"), size: 10, mime: "image/png" });
     registerBlob(db, { sha256: sha("a"), size: 10, mime: "image/png" });
     expect(db.select().from(schema.blobs).all()).toHaveLength(1);
+  });
+});
+
+describe("Ersteller einer Version", () => {
+  test("Mensch und Agent sind erkennbar; ohne Benutzer ist der Ersteller leer", () => {
+    const human = { id: "u-human", handle: "rainer", name: "Rainer", kind: "human" as const };
+    const agent = { id: "u-agent", handle: "comfy-bot", name: "ComfyUI", kind: "agent" as const };
+    db.insert(schema.users).values([human, agent]).run();
+    const asset = createAsset(db, { project: createProject(db, { name: "P" }).id, name: "A" });
+    registerBlob(db, { sha256: sha("a"), size: 1, mime: "image/png" });
+    const files = [{ path: "a.png", sha256: sha("a"), role: "main" as const }];
+    createVersion(db, { assetId: asset.id, files, createdBy: human.id });
+    createVersion(db, { assetId: asset.id, files, createdBy: agent.id });
+    createVersion(db, { assetId: asset.id, files });
+
+    expect(listVersions(db, asset.id).map((v) => v.creator)).toEqual([human, agent, null]);
+    expect(getVersion(db, asset.id, 2).creator).toEqual(agent);
+    expect(getVersion(db, asset.id, 3).creator).toBeNull();
   });
 });
 

@@ -1,0 +1,576 @@
+import type { RenditionList, Version } from "@kiste/api";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import {
+  type Call,
+  type FakeState,
+  fakeServer,
+  hit,
+  project,
+  renderApp,
+  type,
+  version,
+} from "./test-utils";
+
+const SPACE = project("space-boys", { name: "Space Boys" });
+const MOON = project("moon-base", { name: "Moon Base" });
+const OLD = project("old-stuff", { name: "Old Stuff", archivedAt: "2026-01-02T00:00:00.000Z" });
+
+const THUMB_1 = "1".repeat(64);
+const THUMB_2 = "2".repeat(64);
+const HULL = hit("space-boys", "Hull", {
+  description: "Hauptrumpf",
+  tags: ["schiff"],
+  status: "approved",
+  currentVersion: 2,
+  thumbnailSha256: THUMB_2,
+});
+// Ein weiteres Asset mit Tags: Quelle der Tag-Vorschläge.
+const ANCHOR = hit("space-boys", "Anchor", { tags: ["stil/lowpoly", "schiff", "stil"] });
+const RAINER = { id: "u1", handle: "rainer", name: "Rainer", kind: "human" } as const;
+const COMFY = { id: "u2", handle: "comfy-bot", name: "ComfyUI Bot", kind: "agent" } as const;
+
+const PROMPT = "lowpoly spaceship hull, orange paint";
+const V1 = version(HULL.id, 1, {
+  note: "first sketch",
+  creator: RAINER,
+  createdBy: RAINER.id,
+  createdAt: "2026-01-01T10:00:00.000Z",
+  files: [
+    { path: "hull.png", sha256: "a".repeat(64), role: "main", size: 2048, mime: "image/png" },
+  ],
+  metadata: { auto: { image: { width: 512, height: 512, format: "png", hasAlpha: false } } },
+});
+const V2 = version(HULL.id, 2, {
+  note: "with texture",
+  status: "approved",
+  creator: COMFY,
+  createdBy: COMFY.id,
+  createdAt: "2026-01-02T10:00:00.000Z",
+  files: [
+    {
+      path: "hull-v2.png",
+      sha256: "b".repeat(64),
+      role: "main",
+      size: 3 * 1024 * 1024,
+      mime: "image/png",
+    },
+    {
+      path: "textures/paint 1.png",
+      sha256: "c".repeat(64),
+      role: "extra",
+      size: 100,
+      mime: "image/png",
+    },
+  ],
+  metadata: {
+    stil: "lowpoly",
+    auto: {
+      image: { width: 1024, height: 768, format: "png", hasAlpha: false },
+      generator: { tool: "comfyui", prompt: PROMPT, negativePrompt: "blurry", seed: 42, steps: 20 },
+    },
+  },
+  provenance: { tool: "comfyui", sources: ["space-boys/sketch@1"] },
+});
+const rendition = (sha256: string): RenditionList => ({
+  status: "done",
+  items: [{ kind: "thumb-256", sha256, source: "generated", size: 900, mime: "image/webp" }],
+});
+const RENDITIONS = { [`${HULL.id}/1`]: rendition(THUMB_1), [`${HULL.id}/2`]: rendition(THUMB_2) };
+
+const server = (versions: Version[] = [V1, V2], extra: Partial<FakeState> = {}) =>
+  fakeServer({
+    loggedIn: true,
+    projects: [SPACE, MOON, OLD],
+    assets: [HULL, ANCHOR],
+    versions: { [HULL.id]: versions },
+    renditions: RENDITIONS,
+    ...extra,
+  });
+
+afterEach(() => {
+  cleanup();
+  Reflect.deleteProperty(navigator, "clipboard");
+});
+
+const main = async () => within(await screen.findByRole("main"));
+/** Die Seite ist geladen, sobald Kopf und Versionsliste da sind. */
+async function detail(path = "/p/space-boys/a/hull") {
+  const router = renderApp(path);
+  const page = await main();
+  await page.findByRole("heading", { name: "Hull", level: 1 });
+  await page.findByRole("region", { name: "Versions" });
+  return { router, page };
+}
+const panel = (page: ReturnType<typeof within>, name: string) =>
+  within(page.getByRole("region", { name }));
+const routes = (calls: Call[]) => calls.map((c) => c.route);
+const calledWith = (calls: Call[], route: string) => calls.find((c) => c.route === route);
+
+test("Detailseite zeigt Kopf, Versionen (neueste zuerst, Mensch/Agent erkennbar) und Dateien", async () => {
+  const calls = server();
+  const { page } = await detail();
+
+  // Kopf: Projekt, Beschreibung, Typ, Status der angezeigten (aktuellen) Version, Tags.
+  expect(page.getByRole("link", { name: "Space Boys" }).getAttribute("href")).toBe("/p/space-boys");
+  expect(page.getByText("Hauptrumpf")).toBeTruthy();
+  expect(page.getByText("Image")).toBeTruthy();
+  expect(page.getByText("Showing version 2 (current)")).toBeTruthy();
+  expect(page.getByRole("list", { name: "Tags" }).textContent).toBe("schiff");
+
+  // Versionsliste: neueste zuerst, markiert ist die angezeigte; Ersteller mit Art, Datum, Notiz, Status.
+  const versions = panel(page, "Versions");
+  const items = versions.getAllByRole("listitem");
+  expect(items.map((li) => li.textContent)).toEqual([
+    expect.stringContaining("Version 2"),
+    expect.stringContaining("Version 1"),
+  ]);
+  const [second, first] = items.map((li) => within(li)) as [
+    ReturnType<typeof within>,
+    ReturnType<typeof within>,
+  ];
+  expect(second.getByText("Current")).toBeTruthy();
+  expect(second.getByText("Approved")).toBeTruthy();
+  expect(second.getByText("ComfyUI Bot")).toBeTruthy();
+  expect(second.getByText("(agent)")).toBeTruthy();
+  expect(second.getByText("with texture")).toBeTruthy();
+  expect(second.getByRole("link", { name: "Version 2" }).getAttribute("aria-current")).toBeTruthy();
+  expect(first.getByText("Rainer")).toBeTruthy();
+  expect(first.getByText("(person)")).toBeTruthy();
+  expect(first.getByText("Draft")).toBeTruthy();
+  expect(first.queryByText("Current")).toBeNull();
+  expect(first.getByRole("link", { name: "Version 1" }).getAttribute("aria-current")).toBeNull();
+  const created = document.querySelector("time[datetime='2026-01-02T10:00:00.000Z']");
+  expect(created?.textContent).toMatch(/2026/);
+
+  // Dateien mit Größe und Download (Pfade mit Leerzeichen und `/` korrekt kodiert), Renditions aufgelistet.
+  const files = panel(page, "Files");
+  expect(files.getByText("hull-v2.png")).toBeTruthy();
+  expect(files.getByText("Main file")).toBeTruthy();
+  expect(files.getByText("image/png · 3 MB")).toBeTruthy();
+  expect(files.getByRole("link", { name: "Download hull-v2.png" }).getAttribute("href")).toBe(
+    `/api/v1/assets/${HULL.id}/versions/2/files/hull-v2.png`,
+  );
+  expect(
+    files.getByRole("link", { name: "Download textures/paint 1.png" }).getAttribute("href"),
+  ).toBe(`/api/v1/assets/${HULL.id}/versions/2/files/textures/paint%201.png`);
+  expect(await files.findByText("thumb-256")).toBeTruthy();
+  expect(files.getByText("generated · 900 B")).toBeTruthy();
+  expect(files.getByRole("link", { name: "Open rendition thumb-256" }).getAttribute("href")).toBe(
+    `/api/v1/blobs/${THUMB_2}`,
+  );
+
+  // Ohne Viewer für den Typ: Dateiinfo und Download der Hauptdatei (F-33).
+  expect((await page.findByRole("link", { name: "Download" })).getAttribute("href")).toBe(
+    `/api/v1/assets/${HULL.id}/versions/2/files/hull-v2.png`,
+  );
+  expect(page.getByText("No preview for this file type yet.")).toBeTruthy();
+  expect(routes(calls)).toContain("GET /assets/by-ref");
+  expect(calledWith(calls, "GET /assets/by-ref")?.query.get("ref")).toBe("space-boys/hull");
+});
+
+test("Version wechseln: Die Adresse trägt ?v, Panels folgen, die Zurück-Taste kehrt zurück", async () => {
+  const calls = server();
+  const { router, page } = await detail();
+
+  fireEvent.click(page.getByRole("link", { name: "Version 1" }));
+  await page.findByText("Showing version 1");
+  expect(router.state.location.search).toEqual({ v: 1 });
+  expect(page.getByRole("link", { name: "Version 1" }).getAttribute("aria-current")).toBeTruthy();
+  expect(page.getByRole("link", { name: "Version 2" }).getAttribute("aria-current")).toBeNull();
+  // Status, Dateien, Metadaten und Renditions sind die der Version 1.
+  expect(page.getByText("Draft", { selector: "header *" })).toBeTruthy();
+  expect(panel(page, "Files").getByText("hull.png")).toBeTruthy();
+  expect(panel(page, "Files").queryByText("hull-v2.png")).toBeNull();
+  expect(panel(page, "Metadata").getByText("512 × 512 px")).toBeTruthy();
+  expect(page.queryByText(PROMPT)).toBeNull();
+  await waitFor(() =>
+    expect(routes(calls)).toContain(`GET /assets/${HULL.id}/versions/1/renditions`),
+  );
+
+  router.history.back();
+  await page.findByText("Showing version 2 (current)");
+  expect(router.state.location.search).toEqual({});
+});
+
+test("?v in der Adresse: bekannte Version wird gezeigt, unbekannte und ungültige nicht verwechselt", async () => {
+  server();
+  const { router, page } = await detail("/p/space-boys/a/hull?v=1");
+  expect(page.getByText("Showing version 1")).toBeTruthy();
+  expect(panel(page, "Files").getByText("hull.png")).toBeTruthy();
+
+  // Version 9 gibt es nicht: Hinweis statt stiller Ersatz; der Link führt zur aktuellen Version.
+  router.history.push("/p/space-boys/a/hull?v=9");
+  await page.findByText("Version 9 does not exist");
+  expect(page.queryByRole("region", { name: "Files" })).toBeNull();
+  expect(page.getByRole("region", { name: "Versions" })).toBeTruthy(); // zur Auswahl bleibt die Liste
+  fireEvent.click(page.getByRole("link", { name: "Show current version" }));
+  await page.findByText("Showing version 2 (current)");
+  expect(router.state.location.search).toEqual({});
+
+  // Kein Zahlenwert: wie ohne Angabe die aktuelle Version, ohne Fehler.
+  router.history.push("/p/space-boys/a/hull?v=abc");
+  await page.findByText("Showing version 2 (current)");
+});
+
+test("ältere Version als aktuell markieren: Liste aktualisiert sich, die Asset-Liste zeigt ihr Thumbnail", async () => {
+  const calls = server();
+  const router = renderApp("/p/space-boys");
+  const page = await main();
+
+  // Von der Projektliste per Karte auf die Detailseite (Karten sind verlinkt).
+  const link = await page.findByRole("link", { name: "Hull" });
+  expect(link.getAttribute("href")).toBe("/p/space-boys/a/hull");
+  const thumbnail = () =>
+    document.querySelector<HTMLImageElement>("main li img")?.getAttribute("src");
+  await waitFor(() => expect(thumbnail()).toBe(`/api/v1/blobs/${THUMB_2}`));
+  fireEvent.click(link);
+  await page.findByRole("region", { name: "Versions" });
+  expect(router.state.location.pathname).toBe("/p/space-boys/a/hull");
+
+  fireEvent.click(page.getByRole("button", { name: "Make version 1 current" }));
+  const versions = () =>
+    panel(page, "Versions")
+      .getAllByRole("listitem")
+      .map((li) => within(li)) as [ReturnType<typeof within>, ReturnType<typeof within>];
+  await waitFor(() => expect(versions()[1].queryByText("Current")).toBeTruthy());
+  expect(calledWith(calls, `POST /assets/${HULL.id}/versions/1/make-current`)).toBeTruthy();
+  const [second, first] = versions();
+  expect(second.queryByText("Current")).toBeNull();
+  expect(second.getByRole("button", { name: "Make version 2 current" })).toBeTruthy();
+  expect(first.queryByRole("button")).toBeNull();
+
+  // Zurück zur Liste: Sie holt neu (statt den Cache von vorhin zu zeigen) und zeigt das Thumbnail der Version 1.
+  const searches = () => calls.filter((c) => c.route === "GET /search").length;
+  const before = searches();
+  fireEvent.click(page.getByRole("link", { name: "Space Boys" }));
+  await waitFor(() => expect(thumbnail()).toBe(`/api/v1/blobs/${THUMB_1}`));
+  expect(searches()).toBeGreaterThan(before);
+});
+
+test("Name und Beschreibung direkt bearbeiten; Esc verwirft; die Adresse bleibt", async () => {
+  const calls = server();
+  const { router, page } = await detail();
+
+  fireEvent.click(page.getByRole("button", { name: "Edit name" }));
+  const name = page.getByLabelText("Name") as HTMLInputElement;
+  expect(document.activeElement).toBe(name);
+  expect(name.value).toBe("Hull");
+  type("Name", "Bergeschlepper Rumpf");
+  fireEvent.keyDown(name, { key: "Escape" });
+  expect(page.getByRole("heading", { name: "Hull", level: 1 })).toBeTruthy();
+  expect(document.activeElement).toBe(page.getByRole("button", { name: "Edit name" }));
+  expect(routes(calls)).not.toContain(`PATCH /assets/${HULL.id}`);
+
+  fireEvent.click(page.getByRole("button", { name: "Edit name" }));
+  type("Name", "  Bergeschlepper Rumpf  ");
+  fireEvent.submit(page.getByLabelText("Name"));
+  await page.findByRole("heading", { name: "Bergeschlepper Rumpf", level: 1 });
+  expect(calledWith(calls, `PATCH /assets/${HULL.id}`)?.body).toEqual({
+    name: "Bergeschlepper Rumpf",
+  });
+  expect(router.state.location.pathname).toBe("/p/space-boys/a/hull"); // der Slug bleibt
+
+  fireEvent.click(page.getByRole("button", { name: "Edit description" }));
+  type("Description", "Neu\nzweite Zeile");
+  fireEvent.click(page.getByRole("button", { name: "Save" }));
+  await page.findByText(/zweite Zeile/);
+  expect(calls.filter((c) => c.route === `PATCH /assets/${HULL.id}`).at(-1)?.body).toEqual({
+    description: "Neu\nzweite Zeile",
+  });
+
+  // Beschreibung leeren: Platzhalter; unverändert speichern schickt nichts.
+  fireEvent.click(page.getByRole("button", { name: "Edit description" }));
+  type("Description", "");
+  fireEvent.click(page.getByRole("button", { name: "Save" }));
+  await page.findByText("No description");
+  const patches = () => routes(calls).filter((r) => r.startsWith("PATCH")).length;
+  const before = patches();
+  fireEvent.click(page.getByRole("button", { name: "Edit description" }));
+  fireEvent.click(page.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(page.queryByLabelText("Description")).toBeNull());
+  expect(patches()).toBe(before);
+});
+
+test("Fehler beim Speichern: Meldung, das Feld bleibt mit der Eingabe offen", async () => {
+  server([V1, V2], { failing: [`PATCH /assets/${HULL.id}`] });
+  const { page } = await detail();
+
+  fireEvent.click(page.getByRole("button", { name: "Edit name" }));
+  type("Name", "Neuer Name");
+  fireEvent.click(page.getByRole("button", { name: "Save" }));
+
+  expect((await page.findByRole("alert")).textContent).toBe("Internal server error");
+  expect((page.getByLabelText("Name") as HTMLInputElement).value).toBe("Neuer Name");
+  expect(page.queryByRole("heading", { name: "Neuer Name" })).toBeNull();
+});
+
+test("Tags: Vorschläge der vorhandenen Tags, hinzufügen (normalisiert), entfernen", async () => {
+  const calls = server();
+  const { page } = await detail();
+  const tags = () => page.queryByRole("list", { name: "Tags" })?.textContent;
+  const field = page.getByLabelText("Add tag");
+
+  // Vorschläge erst, wenn das Feld benutzt wird; ohne die Tags, die das Asset schon hat.
+  expect(routes(calls)).not.toContain("GET /tags");
+  fireEvent.focus(field);
+  fireEvent.change(field, { target: { value: "s" } });
+  await waitFor(() =>
+    expect(
+      [...document.querySelectorAll("datalist option")].map((o) => o.getAttribute("value")),
+    ).toEqual(["stil/lowpoly", "stil"]),
+  );
+
+  fireEvent.change(field, { target: { value: " Stil/Lowpoly " } });
+  fireEvent.click(page.getByRole("button", { name: "Add" }));
+  await waitFor(() => expect(tags()).toBe("schiffstil/lowpoly"));
+  expect(calledWith(calls, `PUT /assets/${HULL.id}/tags`)?.body).toEqual({
+    tags: ["schiff", "stil/lowpoly"],
+  });
+  expect((field as HTMLInputElement).value).toBe(""); // erst nach dem Speichern geleert
+
+  fireEvent.click(page.getByRole("button", { name: "Remove tag schiff" }));
+  await waitFor(() => expect(tags()).toBe("stil/lowpoly"));
+  expect(calls.filter((c) => c.route.startsWith("PUT")).at(-1)?.body).toEqual({
+    tags: ["stil/lowpoly"],
+  });
+  // Änderungen an Tags erneuern die Vorschläge (Häufigkeiten).
+  await waitFor(() =>
+    expect(routes(calls).filter((r) => r === "GET /tags").length).toBeGreaterThan(1),
+  );
+});
+
+test("Tags: Ungültiges und Doppeltes gehen nicht an den Server", async () => {
+  const calls = server();
+  const { page } = await detail();
+  const field = page.getByLabelText("Add tag");
+  const puts = () => routes(calls).filter((r) => r.startsWith("PUT")).length;
+
+  fireEvent.change(field, { target: { value: "no good!" } });
+  fireEvent.click(page.getByRole("button", { name: "Add" }));
+  expect((await page.findByRole("alert")).textContent).toContain("Tags may contain letters");
+  expect((field as HTMLInputElement).value).toBe("no good!");
+  fireEvent.change(field, { target: { value: "x" } });
+  expect(page.queryByRole("alert")).toBeNull();
+
+  fireEvent.change(field, { target: { value: "SCHIFF" } });
+  fireEvent.click(page.getByRole("button", { name: "Add" }));
+  await waitFor(() => expect((field as HTMLInputElement).value).toBe(""));
+  expect(puts()).toBe(0);
+});
+
+test("Verschieben ändert die Adresse; bei vergebenem Slug folgt sie dem neuen; ?v bleibt", async () => {
+  const taken = hit("moon-base", "Hull");
+  const calls = fakeServer({
+    loggedIn: true,
+    projects: [SPACE, MOON, OLD],
+    assets: [HULL, taken],
+    versions: { [HULL.id]: [V1, V2] },
+    renditions: RENDITIONS,
+  });
+  const { router, page } = await detail("/p/space-boys/a/hull?v=1");
+
+  fireEvent.click(page.getByRole("button", { name: "Move" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Move asset" }));
+  // Archivierte Projekte und das eigene stehen nicht zur Wahl.
+  expect(
+    [...(screen.getByLabelText("Target project") as HTMLSelectElement).options].map((o) => o.text),
+  ).toEqual(["Moon Base"]);
+  fireEvent.click(dialog.getByRole("button", { name: "Move" }));
+
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/moon-base/a/hull-2"));
+  expect(calledWith(calls, `POST /assets/${HULL.id}/move`)?.body).toEqual({ project: "moon-base" });
+  expect(router.state.location.search).toEqual({ v: 1 });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  // Die Seite zeigt das Asset unter der neuen Adresse, ohne 404 dazwischen.
+  expect(page.getByRole("heading", { name: "Hull", level: 1 })).toBeTruthy();
+  expect(page.getByRole("link", { name: "Moon Base" }).getAttribute("href")).toBe("/p/moon-base");
+  expect(page.getByText("Showing version 1")).toBeTruthy();
+  expect(page.queryByText("Page not found")).toBeNull();
+  expect(
+    calls.filter((c) => c.route === "GET /assets/by-ref").map((c) => c.query.get("ref")),
+  ).not.toContain("space-boys/hull-2");
+});
+
+test("Verschieben: ohne anderes aktives Projekt gibt es keine Wahl", async () => {
+  fakeServer({
+    loggedIn: true,
+    projects: [SPACE, OLD],
+    assets: [HULL],
+    versions: { [HULL.id]: [V1, V2] },
+  });
+  const { page } = await detail();
+
+  fireEvent.click(page.getByRole("button", { name: "Move" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.getByText("There is no other active project to move to.")).toBeTruthy();
+  expect((dialog.getByRole("button", { name: "Move" }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+test("Archivieren und Wiederherstellen", async () => {
+  const calls = server();
+  const { page } = await detail();
+  expect(page.queryByText("Archived")).toBeNull();
+
+  fireEvent.click(page.getByRole("button", { name: "Archive" }));
+  await page.findByText("Archived");
+  expect(routes(calls)).toContain(`POST /assets/${HULL.id}/archive`);
+
+  fireEvent.click(await page.findByRole("button", { name: "Restore" }));
+  await waitFor(() => expect(page.queryByText("Archived")).toBeNull());
+  expect(routes(calls)).toContain(`POST /assets/${HULL.id}/unarchive`);
+  expect(page.getByRole("button", { name: "Archive" })).toBeTruthy();
+});
+
+test("Metadaten: Prompt hervorgehoben und kopierbar, ausgelesene Werte, freie Metadaten und Herkunft als JSON", async () => {
+  server();
+  const { page } = await detail();
+  const metadata = panel(page, "Metadata");
+
+  expect(metadata.getByRole("heading", { name: "Prompt" })).toBeTruthy();
+  expect(metadata.getByText(PROMPT)).toBeTruthy();
+  expect(metadata.getByText("blurry")).toBeTruthy();
+  const facts = Object.fromEntries(
+    [...document.querySelectorAll("section dl dt")].map((dt) => [
+      dt.textContent,
+      dt.nextElementSibling?.textContent,
+    ]),
+  );
+  expect(facts).toEqual({
+    Size: "3 MB",
+    Format: "PNG",
+    Dimensions: "1,024 × 768 px",
+    Tool: "ComfyUI",
+    Seed: "42",
+    Steps: "20",
+  });
+  const json = [...document.querySelectorAll("section pre")].map((pre) => pre.textContent);
+  expect(json).toEqual([
+    JSON.stringify({ stil: "lowpoly" }, null, 2),
+    JSON.stringify(V2.provenance, null, 2),
+  ]);
+
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  fireEvent.click(metadata.getByRole("button", { name: "Copy" }));
+  await metadata.findByRole("button", { name: "Copied" });
+  expect(writeText).toHaveBeenCalledWith(PROMPT);
+});
+
+test("Metadaten: Prompt aus der Herkunft, wenn die Datei keinen hat; Hinweise des Auslesens", async () => {
+  const bare = version(HULL.id, 1, {
+    provenance: { prompt: "vom Agenten gesetzt" },
+    metadata: { auto: { warnings: ["Datei größer als 100 MB, keine automatischen Metadaten"] } },
+  });
+  server([bare], {});
+  const { page } = await detail("/p/space-boys/a/hull?v=1");
+  const metadata = panel(page, "Metadata");
+
+  expect(metadata.getByText("vom Agenten gesetzt", { selector: "p" })).toBeTruthy();
+  expect(metadata.getByText("Datei größer als 100 MB, keine automatischen Metadaten")).toBeTruthy();
+  // Keine freien Metadaten: kein leerer Block.
+  expect(metadata.queryByText("Free metadata")).toBeNull();
+});
+
+test("freie Metadaten, Herkunft und Prompt werden als Text angezeigt, nie als HTML", async () => {
+  const evil = "<img src=x onerror=alert(1)><script>alert(2)</script>";
+  const v = version(HULL.id, 1, {
+    metadata: { note: evil, auto: { generator: { prompt: evil } } },
+    provenance: { tool: evil },
+  });
+  server([v], {});
+  const { page } = await detail("/p/space-boys/a/hull?v=1");
+
+  expect(document.querySelector("main img[src='x']")).toBeNull();
+  expect(document.querySelector("main script")).toBeNull();
+  const pres = [...document.querySelectorAll("main pre")].map((pre) => pre.textContent);
+  expect(pres).toEqual([
+    JSON.stringify({ note: evil }, null, 2),
+    JSON.stringify({ tool: evil }, null, 2),
+  ]);
+  expect(panel(page, "Metadata").getByText(evil, { selector: "p" })).toBeTruthy();
+});
+
+test("Renditions: Stand der Erzeugung und Fehler werden angezeigt", async () => {
+  const pending: RenditionList = { status: "pending", items: [] };
+  const failed: RenditionList = { status: "failed", error: "Bild nicht lesbar", items: [] };
+  server([V1, V2], {
+    renditions: { [`${HULL.id}/1`]: pending, [`${HULL.id}/2`]: failed },
+  });
+  const { page } = await detail();
+
+  const files = panel(page, "Files");
+  expect((await files.findByRole("alert")).textContent).toContain(
+    "Generating the renditions failed.",
+  );
+  expect(files.getByText("Bild nicht lesbar")).toBeTruthy();
+  expect(files.queryByText("No renditions")).toBeNull();
+
+  fireEvent.click(page.getByRole("link", { name: "Version 1" }));
+  expect((await files.findByRole("status")).textContent).toBe("Renditions are being generated …");
+});
+
+test("Renditions werden nachgefragt, solange die Erzeugung läuft", async () => {
+  server([V1, V2], { renditions: { [`${HULL.id}/2`]: { status: "pending", items: [] } } });
+  const served = globalThis.fetch;
+  let polls = 0;
+  // Ab der zweiten Abfrage sind die Renditions fertig.
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (request: Request) =>
+      new URL(request.url).pathname.endsWith("/versions/2/renditions") && ++polls > 1
+        ? Response.json(rendition(THUMB_2))
+        : served(request),
+    ),
+  );
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const { page } = await detail();
+    const files = panel(page, "Files");
+    await files.findByText("Renditions are being generated …");
+
+    await vi.advanceTimersByTimeAsync(3100);
+    await files.findByText("thumb-256");
+    expect(files.queryByText("Renditions are being generated …")).toBeNull();
+    // Fertig: keine weitere Abfrage.
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(polls).toBe(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("Asset ohne Version: Hinweis, keine Panels", async () => {
+  const empty = hit("space-boys", "Hull", { currentVersion: null, status: null });
+  fakeServer({ loggedIn: true, projects: [SPACE], assets: [empty], versions: {} });
+  const router = renderApp("/p/space-boys/a/hull");
+  const page = await main();
+
+  await page.findByText("No versions yet");
+  expect(page.queryByRole("region")).toBeNull();
+  expect(page.getByRole("button", { name: "Move" })).toBeTruthy(); // Kopf und Aktionen gibt es trotzdem
+  router.history.push("/p/space-boys/a/hull?v=2");
+  await page.findByText("Version 2 does not exist");
+  expect(page.queryByRole("link", { name: "Show current version" })).toBeNull();
+});
+
+test("unbekanntes Asset oder Projekt: 404-Seite", async () => {
+  server();
+  const router = renderApp("/p/space-boys/a/gibt-es-nicht");
+  expect(await screen.findByRole("heading", { name: "Page not found" })).toBeTruthy();
+
+  router.history.push("/p/nirgends/a/hull");
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/nirgends/a/hull"));
+  expect(await screen.findByRole("heading", { name: "Page not found" })).toBeTruthy();
+});
+
+test("Fehler beim Laden der Versionen: Meldung mit „Try again“", async () => {
+  server([V1, V2], { failing: [`GET /assets/${HULL.id}/versions`] });
+  const router = renderApp("/p/space-boys/a/hull");
+  const page = await main();
+  await page.findByRole("heading", { name: "Hull", level: 1 });
+
+  expect((await page.findByRole("alert")).textContent).toContain("Internal server error");
+  expect(page.getByRole("button", { name: "Try again" })).toBeTruthy();
+  expect(router.state.location.pathname).toBe("/p/space-boys/a/hull");
+});

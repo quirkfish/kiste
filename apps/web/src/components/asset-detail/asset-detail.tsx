@@ -1,0 +1,67 @@
+import type { Asset } from "@kiste/api";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { useTranslation } from "react-i18next";
+import { versionsQuery } from "@/api";
+import { AssetHeader } from "@/components/asset-detail/asset-header";
+import { FilesPanel } from "@/components/asset-detail/files-panel";
+import { MetadataPanel } from "@/components/asset-detail/metadata-panel";
+import { VersionList } from "@/components/asset-detail/version-list";
+import { Viewer } from "@/components/asset-detail/viewer";
+import { EmptyState, ErrorState, LoadingState } from "@/components/states";
+import { Button } from "@/components/ui/button";
+
+/**
+ * Detailseite eines Assets: Kopf, darunter der Viewer und die Panels (Versionen, Metadaten, Dateien).
+ * Auf dem Handy steht der Viewer oben und die Panels folgen darunter, ab `lg` liegen sie daneben.
+ * `requested` ist die Version aus der Adresse; ohne sie gilt die aktuelle.
+ */
+export function AssetDetail({ asset, requested }: { asset: Asset; requested?: number }) {
+  const { t } = useTranslation();
+  const versions = useQuery(versionsQuery(asset.id));
+  const number = requested ?? asset.currentVersion;
+  const shown = versions.data?.find((version) => version.number === number);
+
+  return (
+    <div className="grid gap-4">
+      <AssetHeader asset={asset} version={shown} />
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="min-w-0">
+          {versions.isPending ? (
+            <LoadingState rows={1} rowClassName="aspect-video" />
+          ) : versions.isError ? (
+            <ErrorState error={versions.error} onRetry={() => versions.refetch()} />
+          ) : shown ? (
+            <Viewer asset={asset} version={shown} />
+          ) : number === null ? (
+            <EmptyState
+              title={t("assetDetail.noVersions")}
+              hint={t("assetDetail.noVersionsHint")}
+            />
+          ) : (
+            <EmptyState title={t("assetDetail.versionNotFound", { number })}>
+              {asset.currentVersion !== null && (
+                <Button asChild variant="outline">
+                  <Link
+                    to="/p/$project/a/$asset"
+                    params={{ project: asset.projectSlug, asset: asset.slug }}
+                    search={{ v: undefined }}
+                  >
+                    {t("assetDetail.showCurrent")}
+                  </Link>
+                </Button>
+              )}
+            </EmptyState>
+          )}
+        </div>
+        {versions.data && versions.data.length > 0 && (
+          <div className="grid min-w-0 gap-4">
+            <VersionList asset={asset} versions={versions.data} shown={shown?.number ?? null} />
+            {shown && <MetadataPanel version={shown} />}
+            {shown && <FilesPanel asset={asset} version={shown} />}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

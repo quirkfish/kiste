@@ -98,6 +98,18 @@ export const VersionSchema = z
     metadata: Json,
     provenance: Json,
     createdBy: z.string().nullable(),
+    creator: z
+      .object({
+        id: z.string(),
+        handle: z.string(),
+        name: z.string(),
+        kind: z.enum(["human", "agent"]),
+      })
+      .nullable()
+      .openapi({
+        description:
+          "Wer die Version angelegt hat, Mensch oder Agent; `null`, wenn sie ohne Benutzer entstand (Admin-Token)",
+      }),
     createdAt: z.string(),
     files: z.array(
       VersionFileInput.extend({ size: z.number().int(), mime: z.string() }).openapi("VersionFile"),
@@ -114,6 +126,7 @@ export const toVersionDto = (v: Version): z.infer<typeof VersionSchema> => ({
   metadata: v.metadata,
   provenance: v.provenance,
   createdBy: v.createdBy,
+  creator: v.creator,
   createdAt: v.createdAt.toISOString(),
   files: v.files,
 });

@@ -44,6 +44,10 @@ test("Projektseite zeigt die Assets des Projekts als Karten, archivierte nicht",
     "schiff",
     "stil/lowpoly",
   ]);
+  // Der Name der Karte führt zur Detailseite des Assets.
+  expect(hull.getByRole("link", { name: "Hull" }).getAttribute("href")).toBe(
+    "/p/space-boys/a/hull",
+  );
   const anchor = card("Anchor");
   expect(anchor.getByText("3D model")).toBeTruthy();
   expect(anchor.getByText("In review")).toBeTruthy();

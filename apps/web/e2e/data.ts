@@ -66,6 +66,13 @@ export function seed(baseUrl: string) {
         { path: `${name.toLowerCase()}.png`, data: new Blob([COMFY_PNG], { type: "image/png" }) },
         tags,
       ),
+    /** Weitere Version eines Assets (wird zur aktuellen): dasselbe ComfyUI-Bild unter anderem Dateinamen. */
+    addImageVersion: (assetId: string, path: string, note: string) =>
+      client.uploadVersion(
+        assetId,
+        [{ path, data: new Blob([COMFY_PNG], { type: "image/png" }) }],
+        { note },
+      ),
     createNote: (project: string, name: string, tags?: string[]) =>
       createAsset(
         project,

@@ -88,6 +88,92 @@
       "resetAll": "Suche und Filter löschen"
     }
   },
+  "assetDetail": {
+    "download": "Herunterladen",
+    "noPreview": "Für diesen Dateityp gibt es noch keine Vorschau.",
+    "name": "Name",
+    "editName": "Name bearbeiten",
+    "description": "Beschreibung",
+    "editDescription": "Beschreibung bearbeiten",
+    "noDescription": "Keine Beschreibung",
+    "shown": "Version {{number}} wird angezeigt",
+    "shown_current": "Version {{number}} wird angezeigt (aktuell)",
+    "archive": "Archivieren",
+    "unarchive": "Wiederherstellen",
+    "noVersions": "Noch keine Versionen",
+    "noVersionsHint": "Sobald Dateien hochgeladen sind, erscheint hier die erste Version.",
+    "versionNotFound": "Version {{number}} gibt es nicht",
+    "showCurrent": "Aktuelle Version anzeigen",
+    "move": {
+      "open": "Verschieben",
+      "title": "Asset verschieben",
+      "description": "Das Asset behält alle Versionen. Seine Adresse ändert sich, Links auf die alte Adresse funktionieren dann nicht mehr.",
+      "project": "Zielprojekt",
+      "noTarget": "Es gibt kein anderes aktives Projekt, in das verschoben werden könnte.",
+      "submit": "Verschieben"
+    },
+    "tags": {
+      "add": "Tag hinzufügen",
+      "placeholder": "Tag hinzufügen, z. B. stil/lowpoly",
+      "addButton": "Hinzufügen",
+      "remove": "Tag {{tag}} entfernen",
+      "invalid": "Tags dürfen Buchstaben, Ziffern, „-“ und „_“ enthalten; „/“ trennt Ebenen, z. B. stil/lowpoly."
+    },
+    "versions": {
+      "title": "Versionen",
+      "number": "Version {{number}}",
+      "current": "Aktuell",
+      "makeCurrent": "Als aktuell markieren",
+      "makeCurrentLabel": "Version {{number}} als aktuell markieren",
+      "creatorUnknown": "Ersteller unbekannt",
+      "kind": {
+        "human": "Person",
+        "agent": "Agent"
+      }
+    },
+    "metadata": {
+      "title": "Metadaten",
+      "negativePrompt": "Negativ-Prompt",
+      "free": "Freie Metadaten",
+      "provenance": "Herkunft",
+      "copy": {
+        "idle": "Kopieren",
+        "copied": "Kopiert",
+        "failed": "Kopieren fehlgeschlagen"
+      },
+      "fact": {
+        "size": "Größe",
+        "format": "Format",
+        "dimensions": "Abmessungen",
+        "triangles": "Dreiecke",
+        "meshes": "Meshes",
+        "materials": "Materialien",
+        "textures": "Texturen",
+        "animations": "Animationen",
+        "boundingBox": "Bounding Box",
+        "tool": "Werkzeug",
+        "model": "Modell",
+        "seed": "Seed",
+        "steps": "Schritte",
+        "sampler": "Sampler",
+        "cfg": "CFG-Skala"
+      }
+    },
+    "files": {
+      "title": "Dateien",
+      "main": "Hauptdatei",
+      "downloadFile": "{{path}} herunterladen",
+      "renditions": "Renditions",
+      "noRenditions": "Keine Renditions",
+      "source": {
+        "generated": "erzeugt",
+        "uploaded": "hochgeladen"
+      },
+      "openRendition": "Rendition {{kind}} öffnen",
+      "pending": "Renditions werden erzeugt …",
+      "failed": "Das Erzeugen der Renditions ist fehlgeschlagen."
+    }
+  },
   "notFound": {
     "title": "Seite nicht gefunden",
     "description": "Unter dieser Adresse gibt es nichts. Vielleicht ist sie falsch geschrieben oder das Projekt existiert nicht.",

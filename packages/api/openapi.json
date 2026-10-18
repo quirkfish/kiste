@@ -570,6 +570,37 @@
               "null"
             ]
           },
+          "creator": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "handle": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "human",
+                  "agent"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "handle",
+              "name",
+              "kind"
+            ],
+            "description": "Wer die Version angelegt hat, Mensch oder Agent; `null`, wenn sie ohne Benutzer entstand (Admin-Token)"
+          },
           "createdAt": {
             "type": "string"
           },
@@ -589,6 +620,7 @@
           "metadata",
           "provenance",
           "createdBy",
+          "creator",
           "createdAt",
           "files"
         ]

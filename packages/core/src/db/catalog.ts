@@ -23,7 +23,7 @@ import {
   type VersionStatus,
 } from "../index.ts";
 import type { Conn } from "./index.ts";
-import { assets, blobs, projects, renditions, versionFiles, versions } from "./schema.ts";
+import { assets, blobs, projects, renditions, users, versionFiles, versions } from "./schema.ts";
 import { indexAsset, tagsOf } from "./search.ts";
 
 /** Erster freier Slug: `base`, `base-2`, `base-3`, … */
@@ -433,6 +433,24 @@ export function createAssetWithVersion(
 
 export type Version = ReturnType<typeof getVersion>;
 
+/** Wer eine Version angelegt hat; `kind` unterscheidet Menschen von Agenten. */
+export type VersionCreator = Pick<typeof users.$inferSelect, "id" | "handle" | "name" | "kind">;
+
+/** Schlägt den Ersteller einer Version nach; wer ohne Benutzer anlegt (Admin-Token), hat keinen. */
+function creatorLookup(db: Conn, createdBy: (string | null)[]) {
+  const ids = [...new Set(createdBy.filter((id) => id !== null))];
+  const rows =
+    ids.length === 0
+      ? []
+      : db
+          .select({ id: users.id, handle: users.handle, name: users.name, kind: users.kind })
+          .from(users)
+          .where(inArray(users.id, ids))
+          .all();
+  const byId = new Map<string, VersionCreator>(rows.map((u) => [u.id, u]));
+  return (id: string | null) => (id ? byId.get(id) : undefined) ?? null;
+}
+
 const versionFilesOf = (db: Conn, versionIds: string[]) =>
   db
     .select({
@@ -452,7 +470,7 @@ const versionFilesOf = (db: Conn, versionIds: string[]) =>
 function withFiles(db: Conn, version: typeof versions.$inferSelect | undefined, label: string) {
   if (!version) throw new DomainError("not_found", `Version ${label} nicht gefunden`);
   const files = versionFilesOf(db, [version.id]).map(({ versionId: _, ...f }) => f);
-  return { ...version, files };
+  return { ...version, files, creator: creatorLookup(db, [version.createdBy])(version.createdBy) };
 }
 
 /** Version `number` eines Assets mit Dateien (Hauptdatei zuerst). */
@@ -515,9 +533,14 @@ export function listVersions(db: Conn, assetId: string): Version[] {
     db,
     rows.map((v) => v.id),
   );
+  const creatorOf = creatorLookup(
+    db,
+    rows.map((v) => v.createdBy),
+  );
   return rows.map((v) => ({
     ...v,
     files: files.filter((f) => f.versionId === v.id).map(({ versionId: _, ...f }) => f),
+    creator: creatorOf(v.createdBy),
   }));
 }
 

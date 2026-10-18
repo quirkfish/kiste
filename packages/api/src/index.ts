@@ -7,6 +7,9 @@ export type Project = components["schemas"]["Project"];
 export type Asset = components["schemas"]["Asset"];
 export type SearchHit = components["schemas"]["SearchHit"];
 export type Version = components["schemas"]["Version"];
+export type VersionFile = components["schemas"]["VersionFile"];
+export type RenditionList = components["schemas"]["RenditionList"];
+export type Rendition = components["schemas"]["Rendition"];
 export type BlobInfo = components["schemas"]["Blob"];
 export type User = components["schemas"]["User"];
 

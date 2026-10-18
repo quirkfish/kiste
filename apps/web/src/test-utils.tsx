@@ -1,6 +1,6 @@
 // Gemeinsame Helfer der Oberflächen-Tests: Fake-Server für fetch und Rendern der App ab einer Adresse.
 import "./i18n";
-import type { Project, SearchHit } from "@kiste/api";
+import type { Project, RenditionList, SearchHit, Version } from "@kiste/api";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { fireEvent, render, screen } from "@testing-library/react";
@@ -16,6 +16,10 @@ export type FakeState = {
   projects?: Project[];
   /** Assets für `GET /search`, neueste zuerst; der Fake filtert und blättert wie der Server, nur einfacher. */
   assets?: SearchHit[];
+  /** Versionen je Asset-ID, älteste zuerst (`GET /assets/{id}/versions`). */
+  versions?: Record<string, Version[]>;
+  /** Renditions je `<Asset-ID>/<Versionsnummer>`; ohne Eintrag antwortet der Fake mit `none` und keiner Rendition. */
+  renditions?: Record<string, RenditionList>;
   /** Routen (`GET /projects`), die mit 500 antworten, solange sie in der Liste stehen. */
   failing?: string[];
   /** `GET /projects` antwortet erst, wenn dieses Promise erfüllt ist (für den Ladezustand). */
@@ -67,6 +71,26 @@ export function hit(projectSlug: string, name: string, fields: Partial<SearchHit
   };
 }
 
+/** Version mit Standardwerten: eine Hauptdatei `hull.png`; `id` folgt aus Asset und Nummer. */
+export function version(assetId: string, number: number, fields: Partial<Version> = {}): Version {
+  return {
+    id: `${assetId}-v${number}`,
+    assetId,
+    number,
+    note: "",
+    status: "draft",
+    metadata: {},
+    provenance: {},
+    createdBy: null,
+    creator: null,
+    createdAt: NOW,
+    files: [
+      { path: "hull.png", sha256: "f".repeat(64), role: "main", size: 2048, mime: "image/png" },
+    ],
+    ...fields,
+  };
+}
+
 const error = (status: number, code: string) =>
   Response.json({ error: { code, message: code } }, { status });
 
@@ -100,6 +124,79 @@ function projectsApi(projects: Project[], route: string, body?: Record<string, s
   if (method === "POST" && action) {
     found.archivedAt = action === "archive" ? NOW : null;
     return Response.json(found);
+  }
+  return undefined;
+}
+
+/**
+ * Asset-Endpunkte wie der echte Server: Asset per Adresse, Ändern, Archivieren, Verschieben, Tags, Versionen
+ * und „als aktuell markieren“ (mit dem Thumbnail der Version in der Liste).
+ */
+function assetsApi(
+  state: Pick<FakeState, "versions" | "renditions">,
+  assets: SearchHit[],
+  projects: Project[],
+  route: string,
+  body: Record<string, unknown> | undefined,
+  query: URLSearchParams,
+) {
+  const [method, path = ""] = route.split(" ");
+  if (method === "GET" && path === "/assets/by-ref") {
+    const found = assets.find((a) => a.ref === query.get("ref"));
+    return found ? Response.json(found) : error(404, "not_found");
+  }
+  const match = path.match(/^\/assets\/([^/]+)\/(.+)$/) ?? path.match(/^\/assets\/([^/]+)()$/);
+  if (!match) return undefined;
+  const [, id, rest = ""] = match;
+  const asset = assets.find((a) => a.id === id);
+  if (!asset) return error(404, "not_found");
+  const versions = state.versions?.[asset.id] ?? [];
+  const call = `${method} ${rest}`;
+
+  if (call === "PATCH ") {
+    Object.assign(asset, body);
+    return Response.json(asset);
+  }
+  if (call === "POST archive" || call === "POST unarchive") {
+    asset.archivedAt = rest === "archive" ? NOW : null;
+    return Response.json(asset);
+  }
+  if (call === "POST move") {
+    const target = projects.find((p) => p.slug === body?.project || p.id === body?.project);
+    if (!target) return error(404, "not_found");
+    // Wie der Server: Ist der Slug im Zielprojekt vergeben, bekommt das Asset einen freien.
+    let slug = asset.slug;
+    for (
+      let i = 2;
+      assets.some((a) => a !== asset && a.projectId === target.id && a.slug === slug);
+      i++
+    ) {
+      slug = `${asset.slug}-${i}`;
+    }
+    Object.assign(asset, { projectId: target.id, projectSlug: target.slug, slug });
+    asset.ref = `${target.slug}/${slug}`;
+    return Response.json(asset);
+  }
+  if (call === "PUT tags") {
+    const tags = (body?.tags ?? []) as string[];
+    asset.tags = [...new Set(tags.map((tag) => tag.trim().toLowerCase()))].sort();
+    return Response.json(asset);
+  }
+  if (call === "GET versions") return Response.json({ items: versions });
+
+  const number = rest.match(/^versions\/(\d+)\/(make-current|renditions)$/);
+  const found = versions.find((v) => v.number === Number(number?.[1]));
+  if (!number) return undefined;
+  if (!found) return error(404, "not_found");
+  const renditions = state.renditions?.[`${asset.id}/${found.number}`];
+  if (method === "GET" && number[2] === "renditions") {
+    return Response.json(renditions ?? { status: "none", items: [] });
+  }
+  if (method === "POST" && number[2] === "make-current") {
+    asset.currentVersion = found.number;
+    asset.status = found.status;
+    asset.thumbnailSha256 = renditions?.items.find((r) => r.kind === "thumb-256")?.sha256 ?? null;
+    return Response.json(asset);
   }
   return undefined;
 }
@@ -146,6 +243,7 @@ export function fakeServer(state: FakeState) {
   // Kopie, damit Änderungen des Fake-Servers die Fixtures der Tests nicht verändern.
   const projects = structuredClone(state.projects ?? []);
   const assets = structuredClone(state.assets ?? []);
+  const detail = structuredClone({ versions: state.versions, renditions: state.renditions });
 
   vi.stubGlobal(
     "fetch",
@@ -179,6 +277,7 @@ export function fakeServer(state: FakeState) {
           if (!state.loggedIn) return error(401, "unauthorized");
           return (
             projectsApi(projects, route, body) ??
+            assetsApi(detail, assets, projects, route, body, url.searchParams) ??
             searchApi(assets, route, url.searchParams) ??
             error(404, "not_found")
           );

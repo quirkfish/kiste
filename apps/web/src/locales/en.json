@@ -88,6 +88,92 @@
       "resetAll": "Clear search and filters"
     }
   },
+  "assetDetail": {
+    "download": "Download",
+    "noPreview": "No preview for this file type yet.",
+    "name": "Name",
+    "editName": "Edit name",
+    "description": "Description",
+    "editDescription": "Edit description",
+    "noDescription": "No description",
+    "shown": "Showing version {{number}}",
+    "shown_current": "Showing version {{number}} (current)",
+    "archive": "Archive",
+    "unarchive": "Restore",
+    "noVersions": "No versions yet",
+    "noVersionsHint": "As soon as files are uploaded, the first version appears here.",
+    "versionNotFound": "Version {{number}} does not exist",
+    "showCurrent": "Show current version",
+    "move": {
+      "open": "Move",
+      "title": "Move asset",
+      "description": "The asset keeps all its versions. Its address changes, so links to the old address stop working.",
+      "project": "Target project",
+      "noTarget": "There is no other active project to move to.",
+      "submit": "Move"
+    },
+    "tags": {
+      "add": "Add tag",
+      "placeholder": "Add tag, e.g. style/lowpoly",
+      "addButton": "Add",
+      "remove": "Remove tag {{tag}}",
+      "invalid": "Tags may contain letters, digits, “-” and “_”; “/” separates levels, e.g. style/lowpoly."
+    },
+    "versions": {
+      "title": "Versions",
+      "number": "Version {{number}}",
+      "current": "Current",
+      "makeCurrent": "Make current",
+      "makeCurrentLabel": "Make version {{number}} current",
+      "creatorUnknown": "Unknown creator",
+      "kind": {
+        "human": "person",
+        "agent": "agent"
+      }
+    },
+    "metadata": {
+      "title": "Metadata",
+      "negativePrompt": "Negative prompt",
+      "free": "Free metadata",
+      "provenance": "Provenance",
+      "copy": {
+        "idle": "Copy",
+        "copied": "Copied",
+        "failed": "Copy failed"
+      },
+      "fact": {
+        "size": "Size",
+        "format": "Format",
+        "dimensions": "Dimensions",
+        "triangles": "Triangles",
+        "meshes": "Meshes",
+        "materials": "Materials",
+        "textures": "Textures",
+        "animations": "Animations",
+        "boundingBox": "Bounding box",
+        "tool": "Tool",
+        "model": "Model",
+        "seed": "Seed",
+        "steps": "Steps",
+        "sampler": "Sampler",
+        "cfg": "CFG scale"
+      }
+    },
+    "files": {
+      "title": "Files",
+      "main": "Main file",
+      "downloadFile": "Download {{path}}",
+      "renditions": "Renditions",
+      "noRenditions": "No renditions",
+      "source": {
+        "generated": "generated",
+        "uploaded": "uploaded"
+      },
+      "openRendition": "Open rendition {{kind}}",
+      "pending": "Renditions are being generated …",
+      "failed": "Generating the renditions failed."
+    }
+  },
   "notFound": {
     "title": "Page not found",
     "description": "There is nothing at this address. It may be misspelled, or the project does not exist.",

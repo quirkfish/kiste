@@ -258,7 +258,14 @@ test("Version, die ein angemeldeter Benutzer anlegt, hat ihn als createdBy", asy
   const mine = await http("POST", `/assets/${asset.body.id}/versions`, { cookie, body: { files } });
   expect(mine.status).toBe(201);
   expect(mine.body.createdBy).toBe(user.id);
+  // Die Antwort nennt Handle, Name und Art (Mensch/Agent), damit die Oberfläche sie anzeigen kann.
+  const creator = { id: user.id, handle: ADMIN.handle, name: ADMIN.name, kind: "human" };
+  expect(mine.body.creator).toEqual(creator);
 
   const viaToken = await api("POST", `/assets/${asset.body.id}/versions`, { files });
   expect(viaToken.body.createdBy).toBeNull();
+  expect(viaToken.body.creator).toBeNull();
+
+  const list = await api("GET", `/assets/${asset.body.id}/versions`);
+  expect(list.body.items.map((v: { creator: unknown }) => v.creator)).toEqual([creator, null]);
 });

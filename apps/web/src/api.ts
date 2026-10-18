@@ -73,10 +73,56 @@ export const assetSearchQuery = (search: AssetSearch, project?: string) => {
   });
 };
 
+/**
+ * Ein Asset per Adresse (`projekt-slug/asset-slug`); ein unbekanntes wirft einen `KisteApiError` mit Status
+ * 404. Liegt unter `ASSETS_KEY`, damit jede Änderung an Assets es mit auffrischt.
+ */
+export const assetQuery = (project: string, asset: string) =>
+  queryOptions({
+    queryKey: [...ASSETS_KEY, "detail", project, asset],
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await client.api.GET("/assets/by-ref", {
+          params: { query: { ref: `${project}/${asset}` } },
+          signal,
+        }),
+      ),
+  });
+
+/** Alle Versionen eines Assets mit Dateien, Metadaten und Herkunft, älteste zuerst. */
+export const versionsQuery = (assetId: string) =>
+  queryOptions({
+    queryKey: [...ASSETS_KEY, "versions", assetId],
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await client.api.GET("/assets/{id}/versions", {
+          params: { path: { id: assetId } },
+          signal,
+        }),
+      ).items,
+  });
+
+/** Renditions einer Version und der Stand ihrer Erzeugung; solange Jobs laufen, wird nachgefragt. */
+export const renditionsQuery = (assetId: string, version: number) =>
+  queryOptions({
+    queryKey: [...ASSETS_KEY, "renditions", assetId, version],
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await client.api.GET("/assets/{id}/versions/{n}/renditions", {
+          params: { path: { id: assetId, n: version } },
+          signal,
+        }),
+      ),
+    refetchInterval: (query) => (query.state.data?.status === "pending" ? 3000 : false),
+  });
+
+/** Wurzel der Tag-Vorschläge; wer Tags ändert, macht sie damit ungültig (die Häufigkeiten ändern sich). */
+export const TAGS_KEY = ["tags"] as const;
+
 /** Tag-Vorschläge zu einem Anfang, häufigste zuerst. */
 export const tagSuggestionsQuery = (prefix: string) =>
   queryOptions({
-    queryKey: ["tags", prefix],
+    queryKey: [...TAGS_KEY, prefix],
     queryFn: async ({ signal }) =>
       unwrap(
         await client.api.GET("/tags", {
@@ -89,3 +135,10 @@ export const tagSuggestionsQuery = (prefix: string) =>
 
 /** Adresse einer gespeicherten Datei (Blob), z. B. eines Thumbnails; das Session-Cookie geht mit. */
 export const blobUrl = (sha256: string) => `/api/v1/blobs/${sha256}`;
+
+/** Adresse einer Datei der Version `version`; `path` darf `/` enthalten (z. B. `textures/hull.png`). */
+export const fileUrl = (assetId: string, version: number, path: string) =>
+  `/api/v1/assets/${encodeURIComponent(assetId)}/versions/${version}/files/${path
+    .split("/")
+    .map(encodeURIComponent)
+    .join("/")}`;

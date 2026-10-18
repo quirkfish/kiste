@@ -1,0 +1,162 @@
+import { expect, test } from "vitest";
+import { formatBytes } from "@/lib/format";
+import {
+  autoFacts,
+  FACT_KEYS,
+  freeMetadata,
+  mainFile,
+  metadataWarnings,
+  prettyJson,
+  promptOf,
+} from "@/lib/version-info";
+import de from "./locales/de.json";
+import en from "./locales/en.json";
+import { version } from "./test-utils";
+
+const A = "a";
+const fact = (facts: ReturnType<typeof autoFacts>, key: string) =>
+  facts.find((f) => f.key === key)?.value;
+
+test("automatische Werte eines ComfyUI-Bildes: Größe, Format, Abmessungen, Einstellungen", () => {
+  const v = version(A, 1, {
+    metadata: {
+      auto: {
+        image: { width: 1024, height: 768, format: "png", hasAlpha: false },
+        generator: {
+          tool: "comfyui",
+          prompt: "lowpoly spaceship hull",
+          seed: 12345,
+          steps: 20,
+          sampler: "euler",
+          cfg: 7.5,
+          model: "sdxl.safetensors",
+        },
+      },
+    },
+  });
+  expect(autoFacts(v, "en")).toEqual([
+    { key: "size", value: "2 KB" },
+    { key: "format", value: "PNG" },
+    { key: "dimensions", value: "1,024 × 768 px" },
+    { key: "tool", value: "ComfyUI" },
+    { key: "model", value: "sdxl.safetensors" },
+    { key: "seed", value: "12345" },
+    { key: "steps", value: "20" },
+    { key: "sampler", value: "euler" },
+    { key: "cfg", value: "7.5" },
+  ]);
+  expect(autoFacts(v, "de")).toContainEqual({ key: "dimensions", value: "1.024 × 768 px" });
+});
+
+test("automatische Werte eines 3D-Modells: Polycount, Anzahlen und Bounding Box", () => {
+  const v = version(A, 1, {
+    files: [
+      {
+        path: "hull.glb",
+        sha256: A.repeat(64),
+        role: "main",
+        size: 5_000_000,
+        mime: "model/gltf-binary",
+      },
+    ],
+    metadata: {
+      auto: {
+        model: {
+          meshes: 3,
+          triangles: 12_345,
+          materials: 2,
+          textures: 1,
+          animations: 0,
+          boundingBox: { min: [0, 0, 0], max: [1.5, 2, 3.456], size: [1.5, 2, 3.456] },
+        },
+      },
+    },
+  });
+  const facts = autoFacts(v, "en");
+  expect(fact(facts, "size")).toBe("4.8 MB");
+  expect(fact(facts, "format")).toBe("model/gltf-binary"); // ohne Bildformat gilt der MIME-Typ
+  expect(fact(facts, "triangles")).toBe("12,345");
+  expect(fact(facts, "animations")).toBe("0");
+  expect(fact(facts, "boundingBox")).toBe("1.5 × 2 × 3.46 m");
+  expect(fact(facts, "dimensions")).toBeUndefined();
+});
+
+test("ohne ausgelesene Werte bleiben Größe und Format; Seeds über 2^53 bleiben Text", () => {
+  expect(autoFacts(version(A, 1), "en").map((f) => f.key)).toEqual(["size", "format"]);
+  const big = version(A, 1, {
+    metadata: { auto: { generator: { seed: "18446744073709551615" } } },
+  });
+  expect(fact(autoFacts(big, "en"), "seed")).toBe("18446744073709551615");
+});
+
+test("Unbrauchbares wird ignoriert, statt die Seite zu brechen", () => {
+  const v = version(A, 1, {
+    metadata: {
+      auto: {
+        image: { width: "breit", height: null, format: 7 },
+        model: { triangles: "viele", boundingBox: { size: [1, 2] } },
+        generator: ["kaputt"],
+        warnings: "kaputt",
+      },
+    },
+  });
+  expect(autoFacts(v, "en").map((f) => f.key)).toEqual(["size", "format"]);
+  expect(metadataWarnings(v)).toEqual([]);
+  expect(autoFacts(version(A, 1, { metadata: { auto: "kaputt" } }), "en")).toHaveLength(2);
+});
+
+test("Prompt kommt aus der Datei, sonst aus der Herkunft", () => {
+  const fromFile = version(A, 1, {
+    metadata: { auto: { generator: { prompt: "aus der Datei", negativePrompt: "blurry" } } },
+    provenance: { prompt: "vom Agenten" },
+  });
+  expect(promptOf(fromFile)).toEqual({ prompt: "aus der Datei", negativePrompt: "blurry" });
+  expect(promptOf(version(A, 1, { provenance: { prompt: "vom Agenten" } }))).toEqual({
+    prompt: "vom Agenten",
+    negativePrompt: undefined,
+  });
+  expect(promptOf(version(A, 1)).prompt).toBeUndefined();
+  expect(promptOf(version(A, 1, { provenance: { prompt: 42 } })).prompt).toBeUndefined();
+});
+
+test("freie Metadaten ohne die automatischen; Hinweise des Auslesens", () => {
+  expect(freeMetadata(version(A, 1))).toBeUndefined();
+  expect(freeMetadata(version(A, 1, { metadata: { auto: { image: {} } } }))).toBeUndefined();
+  const v = version(A, 1, {
+    metadata: { auto: { warnings: ["zu groß", "", 3] }, stil: "lowpoly", lod: 2 },
+  });
+  expect(freeMetadata(v)).toEqual({ stil: "lowpoly", lod: 2 });
+  expect(metadataWarnings(v)).toEqual(["zu groß"]);
+});
+
+test("Hauptdatei und lesbares JSON", () => {
+  const v = version(A, 1, {
+    files: [
+      { path: "tex/a.png", sha256: "b".repeat(64), role: "extra", size: 1, mime: "image/png" },
+      {
+        path: "hull.glb",
+        sha256: "c".repeat(64),
+        role: "main",
+        size: 1,
+        mime: "model/gltf-binary",
+      },
+    ],
+  });
+  expect(mainFile(v)?.path).toBe("hull.glb");
+  expect(prettyJson({ a: [1] })).toBe('{\n  "a": [\n    1\n  ]\n}');
+});
+
+test("Dateigrößen mit Einheit und Sprache", () => {
+  expect(formatBytes(0, "en")).toBe("0 B");
+  expect(formatBytes(1023, "en")).toBe("1,023 B");
+  expect(formatBytes(1536, "en")).toBe("1.5 KB");
+  expect(formatBytes(1536, "de")).toBe("1,5 KB");
+  expect(formatBytes(3 * 1024 ** 3, "en")).toBe("3 GB");
+  expect(formatBytes(5 * 1024 ** 5, "en")).toBe("5,120 TB");
+});
+
+test("jeder ausgelesene Wert hat eine Beschriftung auf Deutsch und Englisch", () => {
+  for (const labels of [en, de]) {
+    expect(Object.keys(labels.assetDetail.metadata.fact).sort()).toEqual([...FACT_KEYS].sort());
+  }
+});

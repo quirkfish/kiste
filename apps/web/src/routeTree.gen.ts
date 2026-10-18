@@ -17,6 +17,7 @@ import { Route as AppSplatRouteImport } from './routes/_app/$'
 import { Route as AppPasswordRouteImport } from './routes/_app/password'
 import { Route as AppSearchRouteImport } from './routes/_app/search'
 import { Route as AppPProjectIndexRouteImport } from './routes/_app/p/$project/index'
+import { Route as AppPProjectAAssetRouteImport } from './routes/_app/p/$project/a.$asset'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -57,6 +58,11 @@ const AppPProjectIndexRoute = AppPProjectIndexRouteImport.update({
   path: '/p/$project/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppPProjectAAssetRoute = AppPProjectAAssetRouteImport.update({
+  id: '/p/$project/a/$asset',
+  path: '/p/$project/a/$asset',
+  getParentRoute: () => AppRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -66,6 +72,7 @@ export interface FileRoutesByFullPath {
   '/password': typeof AppPasswordRoute
   '/search': typeof AppSearchRoute
   '/p/$project/': typeof AppPProjectIndexRoute
+  '/p/$project/a/$asset': typeof AppPProjectAAssetRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
@@ -75,6 +82,7 @@ export interface FileRoutesByTo {
   '/search': typeof AppSearchRoute
   '/': typeof AppIndexRoute
   '/p/$project': typeof AppPProjectIndexRoute
+  '/p/$project/a/$asset': typeof AppPProjectAAssetRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -86,13 +94,29 @@ export interface FileRoutesById {
   '/_app/search': typeof AppSearchRoute
   '/_app/': typeof AppIndexRoute
   '/_app/p/$project/': typeof AppPProjectIndexRoute
+  '/_app/p/$project/a/$asset': typeof AppPProjectAAssetRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/login' | '/setup' | '/$' | '/password' | '/search' | '/p/$project/'
+    | '/'
+    | '/login'
+    | '/setup'
+    | '/$'
+    | '/password'
+    | '/search'
+    | '/p/$project/'
+    | '/p/$project/a/$asset'
   fileRoutesByTo: FileRoutesByTo
-  to: '/login' | '/setup' | '/$' | '/password' | '/search' | '/' | '/p/$project'
+  to:
+    | '/login'
+    | '/setup'
+    | '/$'
+    | '/password'
+    | '/search'
+    | '/'
+    | '/p/$project'
+    | '/p/$project/a/$asset'
   id:
     | '__root__'
     | '/_app'
@@ -103,6 +127,7 @@ export interface FileRouteTypes {
     | '/_app/search'
     | '/_app/'
     | '/_app/p/$project/'
+    | '/_app/p/$project/a/$asset'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -169,6 +194,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppPProjectIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/p/$project/a/$asset': {
+      id: '/_app/p/$project/a/$asset'
+      path: '/p/$project/a/$asset'
+      fullPath: '/p/$project/a/$asset'
+      preLoaderRoute: typeof AppPProjectAAssetRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
@@ -178,6 +210,7 @@ interface AppRouteChildren {
   AppSearchRoute: typeof AppSearchRoute
   AppIndexRoute: typeof AppIndexRoute
   AppPProjectIndexRoute: typeof AppPProjectIndexRoute
+  AppPProjectAAssetRoute: typeof AppPProjectAAssetRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -186,6 +219,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppSearchRoute: AppSearchRoute,
   AppIndexRoute: AppIndexRoute,
   AppPProjectIndexRoute: AppPProjectIndexRoute,
+  AppPProjectAAssetRoute: AppPProjectAAssetRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
