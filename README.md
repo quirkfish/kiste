@@ -26,9 +26,12 @@ pnpm dev         # alle Apps im Watch-Modus
 pnpm lint        # Biome-Prüfung (pnpm format korrigiert)
 pnpm typecheck   # TypeScript
 pnpm test        # Vitest
+pnpm e2e         # E2E-Tests im Browser (Playwright), baut vorher die Web-App
 pnpm build       # Produktions-Build
 pnpm api:generate  # API-Client (packages/api) nach Änderungen an der API neu erzeugen
 ```
+
+E2E-Tests (`apps/web/e2e/`, Playwright mit Chromium) starten pro Test einen eigenen Server mit leerem Datenverzeichnis (`e2e/fixtures.ts`). Den Browser einmalig installieren: `pnpm --filter @kiste/web exec playwright install chromium`. Jedes Web-Feature ergänzt seinen Ablauf als `e2e/<name>.spec.ts`; nach einem Fehlschlag liegen Trace und Screenshot in `apps/web/test-results/` (in der CI als Artefakt).
 
 Die Web-UI läuft in der Entwicklung unter http://localhost:5173 (Vite, leitet `/api` an den Server weiter). Damit Anmeldung und Änderungen dort gehen, den Server mit `KISTE_PUBLIC_URL=http://localhost:5173` starten.
 

@@ -40,8 +40,40 @@ jobs:
       - name: Generierter API-Client passt zum Server
         run: pnpm api:generate && git diff --exit-code -- packages/api
 
-  docker:
+  # E2E-Tests im echten Browser (Playwright, nur Chromium). Das offizielle Playwright-Image bringt
+  # den Browser mit, damit er nicht bei jedem Lauf geladen wird. Die Version im Tag muss genau zur
+  # Version von @playwright/test in apps/web/package.json passen (beide zusammen anheben); sonst
+  # meldet Playwright, dass der Browser fehlt. Im Image läuft Node 24 wie im Job `check`.
+  # Ein roter E2E-Test macht den Job rot und hält über `docker` auch `automerge` auf.
+  e2e:
     needs: check
+    runs-on: [self-hosted, tnas]
+    timeout-minutes: 10
+    container:
+      image: mcr.microsoft.com/playwright:v1.64.1-noble
+      volumes:
+        - kiste-ci-cache:/cache
+    env:
+      COREPACK_HOME: /cache/corepack
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile --store-dir /cache/pnpm-store
+      # Baut die Web-App und startet pro Test einen Server mit leerem Datenverzeichnis.
+      - run: pnpm e2e
+      # Trace (trace.zip) und Screenshots der fehlgeschlagenen Tests: `pnpm exec playwright show-trace`.
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-test-results
+          path: apps/web/test-results/
+          retention-days: 7
+
+  docker:
+    needs: [check, e2e]
     runs-on: [self-hosted, tnas]
     timeout-minutes: 15
     steps:
