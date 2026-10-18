@@ -50,6 +50,8 @@ export const assets = sqliteTable(
     name: text("name").notNull(),
     description: text("description").notNull().default(""),
     type: text("type", { enum: ASSET_TYPES }).notNull(),
+    /** true: Typ folgt der Hauptdatei der aktuellen Version; false: vom Nutzer festgelegt. */
+    typeAuto: integer("type_auto", { mode: "boolean" }).notNull().default(true),
     currentVersionId: text("current_version_id").references((): AnySQLiteColumn => versions.id),
     archivedAt: integer("archived_at", { mode: "timestamp_ms" }),
     createdAt: createdAt(),

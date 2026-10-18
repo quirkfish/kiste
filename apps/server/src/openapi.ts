@@ -1,0 +1,61 @@
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import type { AuthVariables } from "./auth.ts";
+import { ErrorSchema, errorBody } from "./errors.ts";
+
+export type Env = { Variables: AuthVariables };
+
+/** Router mit einheitlicher Antwort auf Validierungsfehler (400). */
+export function createRouter() {
+  return new OpenAPIHono<Env>({
+    defaultHook: (result, c) => {
+      if (!result.success) {
+        return c.json(
+          errorBody("validation_failed", "Ungültige Anfrage", result.error.issues),
+          400,
+        );
+      }
+    },
+  });
+}
+
+const ERROR_DESCRIPTIONS = {
+  400: "Ungültige Anfrage",
+  401: "Token fehlt oder ist ungültig",
+  404: "Nicht gefunden",
+  409: "Konflikt, z. B. Slug vergeben",
+  422: "Fachlich ungültig",
+} as const;
+
+/** Fehlerantworten für die OpenAPI-Beschreibung einer Route. */
+export function errorResponses(...codes: (keyof typeof ERROR_DESCRIPTIONS)[]) {
+  return Object.fromEntries(
+    [400, 401, ...codes].map((code) => [
+      code,
+      {
+        description: ERROR_DESCRIPTIONS[code as keyof typeof ERROR_DESCRIPTIONS],
+        content: { "application/json": { schema: ErrorSchema } },
+      },
+    ]),
+  );
+}
+
+export const json = <T extends z.ZodType>(schema: T, description: string) => ({
+  description,
+  content: { "application/json": { schema } },
+});
+
+export const jsonBody = <T extends z.ZodType>(schema: T) => ({
+  body: { required: true, content: { "application/json": { schema } } },
+});
+
+export const Slug = z
+  .string()
+  .max(64)
+  .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)
+  .openapi({ example: "space-boys" });
+
+export const Name = z.string().trim().min(1).max(200);
+export const Description = z.string().max(10_000);
+export const Archive = z.enum(["active", "archived", "all"]).default("active").openapi({
+  description: "Nur aktive (Standard), nur archivierte oder alle",
+});

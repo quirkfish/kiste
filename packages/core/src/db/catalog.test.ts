@@ -8,9 +8,14 @@ import {
   createProject,
   createVersion,
   type Db,
+  getAsset,
+  getAssetByRef,
+  listAssets,
+  moveAsset,
   openDb,
   registerBlob,
   schema,
+  updateAsset,
 } from "./index.ts";
 
 const sha = (c: string) => c.repeat(64);
@@ -45,7 +50,7 @@ describe("Projekt → Asset → Version → Dateien", () => {
   test("legt alles an und zählt Versionen hoch", () => {
     const project = createProject(db, { name: "Space Boys" });
     const asset = createAsset(db, {
-      projectId: project.id,
+      project: project.id,
       name: "Bergeschlepper Rumpf",
       type: "model",
     });
@@ -90,9 +95,9 @@ describe("Slugs", () => {
     const b = createProject(db, { name: "Space Boys" });
     expect([a.slug, b.slug]).toEqual(["space-boys", "space-boys-2"]);
 
-    const inA = createAsset(db, { projectId: a.id, name: "Anker", type: "image" });
-    const inB = createAsset(db, { projectId: b.id, name: "Anker", type: "image" });
-    const inA2 = createAsset(db, { projectId: a.id, name: "Anker", type: "image" });
+    const inA = createAsset(db, { project: a.id, name: "Anker", type: "image" });
+    const inB = createAsset(db, { project: b.id, name: "Anker", type: "image" });
+    const inA2 = createAsset(db, { project: a.id, name: "Anker", type: "image" });
     expect([inA.slug, inB.slug, inA2.slug]).toEqual(["anker", "anker", "anker-2"]);
   });
 
@@ -107,7 +112,7 @@ describe("Slugs", () => {
 describe("ungültige Versionen", () => {
   const setup = () => {
     const project = createProject(db, { name: "P" });
-    const asset = createAsset(db, { projectId: project.id, name: "A", type: "image" });
+    const asset = createAsset(db, { project: project.id, name: "A", type: "image" });
     registerBlob(db, { sha256: sha("a"), size: 1, mime: "image/png" });
     return asset;
   };
@@ -137,5 +142,71 @@ describe("ungültige Versionen", () => {
         files: [{ path: "a", sha256: sha("a"), role: "main" }],
       }),
     ).toThrow(expect.objectContaining({ code: "not_found" }));
+  });
+});
+
+describe("Asset-Typ", () => {
+  test("folgt der Hauptdatei, bis er ausdrücklich gesetzt wird", () => {
+    const project = createProject(db, { name: "P" });
+    const asset = createAsset(db, { project: project.slug, name: "Ding" });
+    expect(asset.type).toBe("other");
+    registerBlob(db, { sha256: sha("a"), size: 1, mime: "image/png" });
+    registerBlob(db, { sha256: sha("b"), size: 1, mime: "application/octet-stream" });
+
+    createVersion(db, {
+      assetId: asset.id,
+      files: [{ path: "a.png", sha256: sha("a"), role: "main" }],
+    });
+    expect(getAsset(db, asset.id).type).toBe("image");
+    createVersion(db, {
+      assetId: asset.id,
+      files: [{ path: "a.glb", sha256: sha("b"), role: "main" }],
+    });
+    expect(getAsset(db, asset.id).type).toBe("model");
+
+    updateAsset(db, asset.id, { type: "text" });
+    createVersion(db, {
+      assetId: asset.id,
+      files: [{ path: "a.png", sha256: sha("a"), role: "main" }],
+    });
+    expect(getAsset(db, asset.id)).toMatchObject({
+      type: "text",
+      currentVersion: 3,
+      status: "draft",
+    });
+  });
+});
+
+describe("listAssets", () => {
+  test("Seiten bleiben stabil, auch wenn währenddessen Assets dazukommen", () => {
+    const project = createProject(db, { name: "P" });
+    const before = Array.from({ length: 5 }, (_, i) =>
+      createAsset(db, { project: project.id, name: `A${i}` }),
+    );
+    const page1 = listAssets(db, { limit: 2 });
+    createAsset(db, { project: project.id, name: "neu" });
+    const page2 = listAssets(db, { limit: 2, cursor: page1.nextCursor });
+    const page3 = listAssets(db, { limit: 2, cursor: page2.nextCursor });
+
+    const seen = [...page1.items, ...page2.items, ...page3.items].map((a) => a.name);
+    expect(seen).toEqual(["A4", "A3", "A2", "A1", "A0"]);
+    expect(page3.nextCursor).toBeUndefined();
+    expect(before).toHaveLength(5);
+  });
+});
+
+describe("Referenzen und Verschieben", () => {
+  test("projekt/asset findet das Asset; Verschieben macht den Slug frei", () => {
+    const a = createProject(db, { name: "Space Boys" });
+    const b = createProject(db, { name: "Archiv" });
+    const anker = createAsset(db, { project: a.id, name: "Anker" });
+    createAsset(db, { project: b.id, name: "Anker" });
+
+    expect(getAssetByRef(db, "space-boys/anker").id).toBe(anker.id);
+    expect(() => getAssetByRef(db, "space-boys/nix")).toThrow(DomainError);
+    expect(() => getAssetByRef(db, "kaputt")).toThrow(DomainError);
+
+    const moved = moveAsset(db, anker.id, "archiv");
+    expect(moved).toMatchObject({ projectSlug: "archiv", slug: "anker-2" });
   });
 });

@@ -1,12 +1,7 @@
-import { createHash } from "node:crypto";
-import { pino } from "pino";
 import { describe, expect, test } from "vitest";
-import { createApp } from "./app.ts";
+import { testApp } from "./testing.ts";
 
-const app = createApp({
-  logger: pino({ level: "silent" }),
-  adminTokenHash: createHash("sha256").update("test-token-0123456789").digest(),
-});
+const { app } = testApp();
 
 describe("API", () => {
   test("GET /api/v1/health", async () => {

@@ -68,8 +68,9 @@ describe("App", () => {
         done();
       },
     });
-    const { hash } = adminTokenHash(freshDb(), TOKEN);
-    const app = createApp({ logger: pino({ level: "trace" }, sink), adminTokenHash: hash });
+    const db = freshDb();
+    const { hash } = adminTokenHash(db, TOKEN);
+    const app = createApp({ logger: pino({ level: "trace" }, sink), db, adminTokenHash: hash });
 
     expect((await app.request("/api/v1/health")).status).toBe(200);
     expect((await app.request("/api/v1/openapi.json")).status).toBe(200);
@@ -84,8 +85,9 @@ describe("App", () => {
   });
 
   test("OpenAPI beschreibt Bearer-Auth, Health ist ausgenommen", async () => {
-    const { hash } = adminTokenHash(freshDb(), TOKEN);
-    const app = createApp({ logger: pino({ level: "silent" }), adminTokenHash: hash });
+    const db = freshDb();
+    const { hash } = adminTokenHash(db, TOKEN);
+    const app = createApp({ logger: pino({ level: "silent" }), db, adminTokenHash: hash });
     const doc = (await (await app.request("/api/v1/openapi.json")).json()) as {
       security: unknown;
       components: { securitySchemes: Record<string, unknown> };

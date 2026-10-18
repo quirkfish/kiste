@@ -6,6 +6,21 @@ export const PRODUCT_NAME = "Kiste";
 export const ASSET_TYPES = ["image", "model", "video", "audio", "text", "other"] as const;
 export type AssetType = (typeof ASSET_TYPES)[number];
 
+const MODEL_EXTENSIONS = /\.(glb|gltf|obj|fbx|stl|blend|usdz?)$/i;
+const TEXT_EXTENSIONS = /\.(md|txt|json|ya?ml|tscn|tres|gd|csv|xml)$/i;
+
+/** Asset-Typ aus MIME-Typ und Dateiname der Hauptdatei. */
+export function deriveAssetType(mime: string, path: string): AssetType {
+  if (mime.startsWith("image/")) return "image";
+  if (mime.startsWith("model/") || MODEL_EXTENSIONS.test(path)) return "model";
+  if (mime.startsWith("video/")) return "video";
+  if (mime.startsWith("audio/")) return "audio";
+  if (mime.startsWith("text/") || mime === "application/json" || TEXT_EXTENSIONS.test(path)) {
+    return "text";
+  }
+  return "other";
+}
+
 export const VERSION_STATUSES = ["draft", "review", "approved", "rejected"] as const;
 export type VersionStatus = (typeof VERSION_STATUSES)[number];
 
@@ -20,13 +35,28 @@ export class DomainError extends Error {
   }
 }
 
-/** UUIDv7: zeitlich sortierbar und in Postgres als `uuid` nutzbar. */
-export function newId(now = Date.now()): string {
+let lastMs = 0;
+let counter = 0;
+
+/**
+ * UUIDv7: zeitlich sortierbar und in Postgres als `uuid` nutzbar. Ein 12-Bit-Zähler (RFC 9562, Methode 1)
+ * hält IDs innerhalb einer Millisekunde und bei rückwärts laufender Uhr streng aufsteigend.
+ */
+export function newId(): string {
+  let ms = Date.now();
+  if (ms > lastMs) {
+    lastMs = ms;
+    counter = 0;
+  } else if (++counter > 0xfff) {
+    lastMs++;
+    counter = 0;
+  }
+  ms = lastMs;
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   const view = new DataView(bytes.buffer);
-  view.setUint32(0, Math.floor(now / 2 ** 16));
-  view.setUint16(4, now % 2 ** 16);
-  view.setUint8(6, (view.getUint8(6) & 0x0f) | 0x70);
+  view.setUint32(0, Math.floor(ms / 2 ** 16));
+  view.setUint16(4, ms % 2 ** 16);
+  view.setUint16(6, 0x7000 | counter);
   view.setUint8(8, (view.getUint8(8) & 0x3f) | 0x80);
   const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;

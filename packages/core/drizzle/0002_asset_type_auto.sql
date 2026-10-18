@@ -1,0 +1,1 @@
+ALTER TABLE `assets` ADD `type_auto` integer DEFAULT true NOT NULL;

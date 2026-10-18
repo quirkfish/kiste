@@ -28,6 +28,7 @@ if (admin.generated) {
 const webDir = fileURLToPath(new URL("../../web/dist", import.meta.url));
 const app = createApp({
   logger,
+  db,
   adminTokenHash: admin.hash,
   webDir: existsSync(webDir) ? webDir : undefined,
 });

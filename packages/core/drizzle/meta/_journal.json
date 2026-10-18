@@ -15,6 +15,13 @@
       "when": 1792351039910,
       "tag": "0001_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1792351258966,
+      "tag": "0002_asset_type_auto",
+      "breakpoints": true
     }
   ]
 }

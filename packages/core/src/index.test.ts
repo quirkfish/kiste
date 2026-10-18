@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { newId, slugify } from "./index.ts";
+import { deriveAssetType, newId, slugify } from "./index.ts";
 
 describe("newId", () => {
   test("liefert UUIDv7", () => {
@@ -8,9 +8,10 @@ describe("newId", () => {
     );
   });
 
-  test("ist zeitlich sortierbar", () => {
-    const ids = [newId(1_000), newId(2_000), newId(1_700_000_000_000)];
+  test("ist streng aufsteigend, auch viele pro Millisekunde", () => {
+    const ids = Array.from({ length: 10_000 }, () => newId());
     expect([...ids].sort()).toEqual(ids);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 });
 
@@ -23,5 +24,20 @@ describe("slugify", () => {
     ["a".repeat(80), "a".repeat(64)],
   ])("%s → %s", (name, slug) => {
     expect(slugify(name)).toBe(slug);
+  });
+});
+
+describe("deriveAssetType", () => {
+  test.each([
+    ["image/png", "a.png", "image"],
+    ["model/gltf-binary", "a.glb", "model"],
+    ["application/octet-stream", "schiff.blend", "model"],
+    ["video/mp4", "a.mp4", "video"],
+    ["audio/wav", "a.wav", "audio"],
+    ["application/octet-stream", "szene.tscn", "text"],
+    ["application/json", "a.json", "text"],
+    ["application/zip", "a.zip", "other"],
+  ])("%s %s → %s", (mime, path, type) => {
+    expect(deriveAssetType(mime, path)).toBe(type);
   });
 });

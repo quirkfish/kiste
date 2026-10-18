@@ -1,0 +1,141 @@
+import { describe, expect, test } from "vitest";
+import { testApp } from "../testing.ts";
+
+async function setup() {
+  const t = testApp();
+  await t.api("POST", "/projects", { name: "Space Boys" });
+  await t.api("POST", "/projects", { name: "Archiv" });
+  return t;
+}
+
+describe("/assets", () => {
+  test("anlegen, lesen per ID und Referenz, ändern", async () => {
+    const { api } = await setup();
+
+    const created = await api("POST", "/assets", {
+      project: "space-boys",
+      name: "Bergeschlepper Rumpf",
+    });
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({
+      ref: "space-boys/bergeschlepper-rumpf",
+      type: "other",
+      typeAuto: true,
+      status: null,
+      currentVersion: null,
+    });
+    const { id } = created.body;
+
+    expect((await api("GET", `/assets/${id}`)).body.name).toBe("Bergeschlepper Rumpf");
+    expect((await api("GET", "/assets/by-ref?ref=space-boys/bergeschlepper-rumpf")).body.id).toBe(
+      id,
+    );
+    expect((await api("GET", "/assets/by-ref?ref=space-boys/nix")).status).toBe(404);
+
+    const updated = await api("PATCH", `/assets/${id}`, { name: "Rumpf", type: "model" });
+    expect(updated.body).toMatchObject({
+      name: "Rumpf",
+      slug: "bergeschlepper-rumpf",
+      type: "model",
+      typeAuto: false,
+    });
+    expect((await api("PATCH", `/assets/${id}`, { slug: "rumpf" })).body.ref).toBe(
+      "space-boys/rumpf",
+    );
+  });
+
+  test("archivieren, wiederherstellen und verschieben", async () => {
+    const { api } = await setup();
+    const { body: anker } = await api("POST", "/assets", { project: "space-boys", name: "Anker" });
+    await api("POST", "/assets", { project: "archiv", name: "Anker" });
+
+    await api("POST", `/assets/${anker.id}/archive`);
+    expect((await api("GET", "/assets?project=space-boys")).body.items).toHaveLength(0);
+    expect(
+      (await api("GET", "/assets?project=space-boys&archive=archived")).body.items,
+    ).toHaveLength(1);
+    await api("POST", `/assets/${anker.id}/unarchive`);
+
+    const moved = await api("POST", `/assets/${anker.id}/move`, { project: "archiv" });
+    expect(moved.body).toMatchObject({ projectSlug: "archiv", ref: "archiv/anker-2" });
+    expect((await api("POST", `/assets/${anker.id}/move`, { project: "nix" })).status).toBe(404);
+  });
+
+  test("Liste: Filter und Cursor-Pagination", async () => {
+    const { api } = await setup();
+    for (const [project, name, type] of [
+      ["space-boys", "Bild 1", "image"],
+      ["space-boys", "Bild 2", "image"],
+      ["space-boys", "Modell", "model"],
+      ["archiv", "Bild 3", "image"],
+    ]) {
+      await api("POST", "/assets", { project, name, type });
+    }
+
+    const images = await api("GET", "/assets?type=image");
+    expect(images.body.items.map((a: { name: string }) => a.name)).toEqual([
+      "Bild 3",
+      "Bild 2",
+      "Bild 1",
+    ]);
+    const sb = await api("GET", "/assets?project=space-boys&type=image");
+    expect(sb.body.items).toHaveLength(2);
+    expect((await api("GET", "/assets?status=approved")).body.items).toEqual([]);
+
+    const page1 = await api("GET", "/assets?limit=3");
+    expect(page1.body.items).toHaveLength(3);
+    await api("POST", "/assets", { project: "archiv", name: "Neu" });
+    const page2 = await api("GET", `/assets?limit=3&cursor=${page1.body.nextCursor}`);
+    expect(page2.body.items.map((a: { name: string }) => a.name)).toEqual(["Bild 1"]);
+    expect(page2.body.nextCursor).toBeUndefined();
+
+    expect((await api("GET", "/assets?limit=0")).status).toBe(400);
+    expect((await api("GET", "/assets?project=nix")).status).toBe(404);
+  });
+
+  test("Fehler beim Anlegen: unbekanntes Projekt 404, Slug vergeben 409", async () => {
+    const { api } = await setup();
+    expect((await api("POST", "/assets", { project: "nix", name: "A" })).status).toBe(404);
+    await api("POST", "/assets", { project: "space-boys", name: "A", slug: "a" });
+    expect(
+      (await api("POST", "/assets", { project: "space-boys", name: "B", slug: "a" })).status,
+    ).toBe(409);
+  });
+
+  test("ohne Token 401", async () => {
+    const { app } = testApp();
+    expect((await app.request("/api/v1/assets")).status).toBe(401);
+    expect((await app.request("/api/v1/projects")).status).toBe(401);
+  });
+});
+
+describe("OpenAPI", () => {
+  test("dokumentiert alle Endpunkte für Projekte und Assets", async () => {
+    const { app } = testApp();
+    const doc = (await (await app.request("/api/v1/openapi.json")).json()) as {
+      paths: Record<string, Record<string, unknown>>;
+    };
+    const endpoints = Object.entries(doc.paths).flatMap(([path, ops]) =>
+      Object.keys(ops).map((method) => `${method.toUpperCase()} ${path}`),
+    );
+    expect(endpoints.sort()).toEqual(
+      [
+        "GET /health",
+        "GET /projects",
+        "POST /projects",
+        "GET /projects/{project}",
+        "PATCH /projects/{project}",
+        "POST /projects/{project}/archive",
+        "POST /projects/{project}/unarchive",
+        "GET /assets",
+        "POST /assets",
+        "GET /assets/by-ref",
+        "GET /assets/{id}",
+        "PATCH /assets/{id}",
+        "POST /assets/{id}/archive",
+        "POST /assets/{id}/unarchive",
+        "POST /assets/{id}/move",
+      ].sort(),
+    );
+  });
+});
