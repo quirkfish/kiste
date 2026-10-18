@@ -4,6 +4,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openDb } from "@kiste/core/db";
+import { createLocalBlobStore } from "@kiste/core/storage";
 import { type Logger, pino } from "pino";
 import { createApp } from "./app.ts";
 
@@ -12,9 +13,12 @@ export const TEST_TOKEN = "test-token-0123456789";
 export function testApp(options: { logger?: Logger; webDir?: string } = {}) {
   const dataDir = join(mkdtempSync(join(tmpdir(), "kiste-test-")), "data");
   const db = openDb(dataDir);
+  const blobs = createLocalBlobStore(join(dataDir, "blobs"));
   const app = createApp({
     logger: options.logger ?? pino({ level: "silent" }),
     db,
+    blobs,
+    uploadDir: join(dataDir, "uploads"),
     adminTokenHash: createHash("sha256").update(TEST_TOKEN).digest(),
     webDir: options.webDir,
   });
@@ -31,5 +35,17 @@ export function testApp(options: { logger?: Logger; webDir?: string } = {}) {
     return { status: res.status, body: (text ? JSON.parse(text) : undefined) as T, res };
   }
 
-  return { app, db, dataDir, api };
+  /** Lädt Bytes über PUT /blobs hoch und liefert den SHA-256. */
+  async function upload(data: string | Uint8Array, mime = "application/octet-stream") {
+    const res = await app.request("/api/v1/blobs", {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${TEST_TOKEN}`, "Content-Type": mime },
+      body: data,
+    });
+    if (res.status >= 300)
+      throw new Error(`Upload fehlgeschlagen: ${res.status} ${await res.text()}`);
+    return ((await res.json()) as { sha256: string }).sha256;
+  }
+
+  return { app, db, blobs, dataDir, api, upload };
 }

@@ -1,8 +1,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { ASSET_TYPES, VERSION_STATUSES } from "@kiste/core";
 import {
-  type Asset,
   createAsset,
+  createAssetWithVersion,
   type Db,
   getAsset,
   getAssetByRef,
@@ -21,49 +20,7 @@ import {
   Name,
   Slug,
 } from "../openapi.ts";
-
-const AssetType = z.enum(ASSET_TYPES).openapi("AssetType");
-const VersionStatus = z.enum(VERSION_STATUSES).openapi("VersionStatus");
-
-export const AssetSchema = z
-  .object({
-    id: z.string(),
-    ref: z
-      .string()
-      .openapi({ description: "Stabile Referenz `projekt/asset`", example: "space-boys/anker" }),
-    projectId: z.string(),
-    projectSlug: Slug,
-    slug: Slug,
-    name: z.string(),
-    description: z.string(),
-    type: AssetType,
-    typeAuto: z
-      .boolean()
-      .openapi({ description: "Typ folgt der Hauptdatei der aktuellen Version" }),
-    status: VersionStatus.nullable().openapi({ description: "Status der aktuellen Version" }),
-    currentVersion: z.number().int().nullable(),
-    archivedAt: z.string().nullable(),
-    createdAt: z.string(),
-    updatedAt: z.string(),
-  })
-  .openapi("Asset");
-
-export const toAssetDto = (a: Asset): z.infer<typeof AssetSchema> => ({
-  id: a.id,
-  ref: `${a.projectSlug}/${a.slug}`,
-  projectId: a.projectId,
-  projectSlug: a.projectSlug,
-  slug: a.slug,
-  name: a.name,
-  description: a.description,
-  type: a.type,
-  typeAuto: a.typeAuto,
-  status: a.status,
-  currentVersion: a.currentVersion,
-  archivedAt: a.archivedAt?.toISOString() ?? null,
-  createdAt: a.createdAt.toISOString(),
-  updatedAt: a.updatedAt.toISOString(),
-});
+import { AssetSchema, AssetType, toAssetDto, VersionCreate, VersionStatus } from "../schemas.ts";
 
 const AssetCreate = z
   .object({
@@ -75,6 +32,11 @@ const AssetCreate = z
   })
   .openapi("AssetCreate");
 const AssetUpdate = AssetCreate.omit({ project: true }).partial().openapi("AssetUpdate");
+const AssetCreateWithVersion = AssetCreate.extend({
+  version: VersionCreate.optional().openapi({
+    description: "Legt gleich die erste Version an (Kurzweg)",
+  }),
+}).openapi("AssetCreateWithVersion");
 const AssetParam = z.object({ id: z.string().openapi({ param: { name: "id", in: "path" } }) });
 
 const tags = ["Assets"];
@@ -116,10 +78,16 @@ export function assetRoutes(db: Db) {
       method: "post",
       path: "/assets",
       tags,
-      request: jsonBody(AssetCreate),
+      request: jsonBody(AssetCreateWithVersion),
       responses: { 201: json(AssetSchema, "Angelegt"), ...errorResponses(404, 409, 422) },
     }),
-    (c) => c.json(toAssetDto(createAsset(db, c.req.valid("json"))), 201),
+    (c) => {
+      const { version, ...asset } = c.req.valid("json");
+      const created = version
+        ? createAssetWithVersion(db, asset, version).asset
+        : createAsset(db, asset);
+      return c.json(toAssetDto(created), 201);
+    },
   );
 
   router.openapi(

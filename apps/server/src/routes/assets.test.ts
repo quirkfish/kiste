@@ -110,7 +110,7 @@ describe("/assets", () => {
 });
 
 describe("OpenAPI", () => {
-  test("dokumentiert alle Endpunkte für Projekte und Assets", async () => {
+  test("dokumentiert alle Endpunkte", async () => {
     const { app } = testApp();
     const doc = (await (await app.request("/api/v1/openapi.json")).json()) as {
       paths: Record<string, Record<string, unknown>>;
@@ -135,6 +135,13 @@ describe("OpenAPI", () => {
         "POST /assets/{id}/archive",
         "POST /assets/{id}/unarchive",
         "POST /assets/{id}/move",
+        "GET /assets/{id}/versions",
+        "POST /assets/{id}/versions",
+        "GET /assets/{id}/versions/{n}",
+        "PATCH /assets/{id}/versions/{n}",
+        "POST /assets/{id}/versions/{n}/make-current",
+        "PUT /blobs",
+        "POST /uploads",
       ].sort(),
     );
   });

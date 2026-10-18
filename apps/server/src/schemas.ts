@@ -1,0 +1,97 @@
+// API-Schemas, die mehrere Routen teilen.
+import { z } from "@hono/zod-openapi";
+import { ASSET_TYPES, VERSION_STATUSES } from "@kiste/core";
+import type { Asset, Version } from "@kiste/core/db";
+import { Description, Slug } from "./openapi.ts";
+
+export const AssetType = z.enum(ASSET_TYPES).openapi("AssetType");
+export const VersionStatus = z.enum(VERSION_STATUSES).openapi("VersionStatus");
+
+export const AssetSchema = z
+  .object({
+    id: z.string(),
+    ref: z
+      .string()
+      .openapi({ description: "Stabile Referenz `projekt/asset`", example: "space-boys/anker" }),
+    projectId: z.string(),
+    projectSlug: Slug,
+    slug: Slug,
+    name: z.string(),
+    description: z.string(),
+    type: AssetType,
+    typeAuto: z
+      .boolean()
+      .openapi({ description: "Typ folgt der Hauptdatei der aktuellen Version" }),
+    status: VersionStatus.nullable().openapi({ description: "Status der aktuellen Version" }),
+    currentVersion: z.number().int().nullable(),
+    archivedAt: z.string().nullable(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+  })
+  .openapi("Asset");
+
+export const toAssetDto = (a: Asset): z.infer<typeof AssetSchema> => ({
+  id: a.id,
+  ref: `${a.projectSlug}/${a.slug}`,
+  projectId: a.projectId,
+  projectSlug: a.projectSlug,
+  slug: a.slug,
+  name: a.name,
+  description: a.description,
+  type: a.type,
+  typeAuto: a.typeAuto,
+  status: a.status,
+  currentVersion: a.currentVersion,
+  archivedAt: a.archivedAt?.toISOString() ?? null,
+  createdAt: a.createdAt.toISOString(),
+  updatedAt: a.updatedAt.toISOString(),
+});
+
+export const Json = z.record(z.string(), z.unknown());
+
+export const VersionFileInput = z
+  .object({
+    path: z.string().min(1).max(1024).openapi({ example: "rumpf.glb" }),
+    sha256: z.string().regex(/^[0-9a-f]{64}$/),
+    role: z.enum(["main", "extra"]),
+  })
+  .openapi("VersionFileInput");
+
+export const VersionCreate = z
+  .object({
+    files: z.array(VersionFileInput).min(1).max(1000),
+    note: Description.optional(),
+    metadata: Json.optional(),
+    provenance: Json.optional().openapi({ description: "Werkzeug, Prompt, Seed, Quell-Assets, …" }),
+  })
+  .openapi("VersionCreate");
+
+export const VersionSchema = z
+  .object({
+    id: z.string(),
+    assetId: z.string(),
+    number: z.number().int(),
+    note: z.string(),
+    status: z.enum(VERSION_STATUSES),
+    metadata: Json,
+    provenance: Json,
+    createdBy: z.string().nullable(),
+    createdAt: z.string(),
+    files: z.array(
+      VersionFileInput.extend({ size: z.number().int(), mime: z.string() }).openapi("VersionFile"),
+    ),
+  })
+  .openapi("Version");
+
+export const toVersionDto = (v: Version): z.infer<typeof VersionSchema> => ({
+  id: v.id,
+  assetId: v.assetId,
+  number: v.number,
+  note: v.note,
+  status: v.status,
+  metadata: v.metadata,
+  provenance: v.provenance,
+  createdBy: v.createdBy,
+  createdAt: v.createdAt.toISOString(),
+  files: v.files,
+});

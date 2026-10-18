@@ -1,7 +1,9 @@
 import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import { openDb } from "@kiste/core/db";
+import { createLocalBlobStore } from "@kiste/core/storage";
 import { pino } from "pino";
 import { createApp } from "./app.ts";
 import { adminTokenHash } from "./auth.ts";
@@ -29,6 +31,8 @@ const webDir = fileURLToPath(new URL("../../web/dist", import.meta.url));
 const app = createApp({
   logger,
   db,
+  blobs: createLocalBlobStore(join(config.dataDir, "blobs")),
+  uploadDir: join(config.dataDir, "uploads"),
   adminTokenHash: admin.hash,
   webDir: existsSync(webDir) ? webDir : undefined,
 });

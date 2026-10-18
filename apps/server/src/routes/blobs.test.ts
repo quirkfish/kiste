@@ -1,0 +1,131 @@
+import { createHash } from "node:crypto";
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
+import { getBlob } from "@kiste/core/db";
+import { describe, expect, test } from "vitest";
+import { TEST_TOKEN, testApp } from "../testing.ts";
+
+const sha256 = (data: Uint8Array | string) => createHash("sha256").update(data).digest("hex");
+const auth = { Authorization: `Bearer ${TEST_TOKEN}` };
+
+describe("PUT /blobs", () => {
+  test("gleiche Datei zweimal → ein Blob", async () => {
+    const { app, db, blobs } = testApp();
+    const put = () =>
+      app.request("/api/v1/blobs", {
+        method: "PUT",
+        headers: { ...auth, "Content-Type": "image/png" },
+        body: "PNG-Inhalt",
+      });
+
+    const first = await put();
+    expect(first.status).toBe(201);
+    expect(await first.json()).toEqual({
+      sha256: sha256("PNG-Inhalt"),
+      size: 10,
+      mime: "image/png",
+    });
+    const second = await put();
+    expect(second.status).toBe(200);
+    expect(db.$client.prepare("select count(*) as n from blobs").get()).toEqual({ n: 1 });
+    expect(await blobs.has(sha256("PNG-Inhalt"))).toBe(true);
+  });
+
+  test("If-None-Match mit bekanntem Hash spart den Upload", async () => {
+    const { app, upload } = testApp();
+    const sha = await upload("schon da");
+    const res = await app.request("/api/v1/blobs", {
+      method: "PUT",
+      headers: { ...auth, "If-None-Match": `"${sha}"` },
+      body: "würde nicht gelesen",
+    });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { sha256: string }).sha256).toBe(sha);
+  });
+
+  test("über 50 MB → 413", async () => {
+    const { app } = testApp();
+    const res = await app.request("/api/v1/blobs", {
+      method: "PUT",
+      headers: { ...auth, "Content-Length": String(51 * 1024 * 1024) },
+      body: "x",
+    });
+    expect(res.status).toBe(413);
+  });
+});
+
+describe("tus-Upload unter /uploads", () => {
+  const tus = { ...auth, "Tus-Resumable": "1.0.0" };
+  const b64 = (s: string) => Buffer.from(s).toString("base64");
+
+  test("lässt sich nach Abbruch fortsetzen und landet als Blob im Speicher", async () => {
+    const { app, db, blobs, dataDir } = testApp();
+    const data = new Uint8Array(3 * 1024 * 1024).map((_, i) => (i * 7) % 256);
+    const half = 1024 * 1024 + 17;
+
+    const created = await app.request("/api/v1/uploads", {
+      method: "POST",
+      headers: {
+        ...tus,
+        "Upload-Length": String(data.length),
+        "Upload-Metadata": `filename ${b64("bild.png")},filetype ${b64("image/png")}`,
+      },
+    });
+    expect(created.status).toBe(201);
+    const location = created.headers.get("location") ?? "";
+    expect(location).toMatch(/^\/api\/v1\/uploads\/.+/);
+
+    // Verbindung bricht nach `half` Bytes ab.
+    const aborted = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(data.slice(0, half));
+        setTimeout(() => controller.error(new Error("Verbindung weg")), 20);
+      },
+    });
+    try {
+      await app.request(location, {
+        method: "PATCH",
+        headers: {
+          ...tus,
+          "Upload-Offset": "0",
+          "Content-Type": "application/offset+octet-stream",
+        },
+        body: aborted,
+        duplex: "half",
+      } as RequestInit);
+    } catch {
+      // Der Abbruch darf den Request scheitern lassen; entscheidend ist der Offset danach.
+    }
+
+    const head = await app.request(location, { method: "HEAD", headers: tus });
+    const offset = Number(head.headers.get("upload-offset"));
+    expect(offset).toBe(half);
+
+    const rest = await app.request(location, {
+      method: "PATCH",
+      headers: {
+        ...tus,
+        "Upload-Offset": String(offset),
+        "Content-Type": "application/offset+octet-stream",
+      },
+      body: data.slice(offset),
+    });
+    expect(rest.status).toBe(204);
+    const sha = rest.headers.get("kiste-blob-sha256");
+    expect(sha).toBe(sha256(data));
+
+    expect(getBlob(db, sha ?? "")).toEqual({ sha256: sha, size: data.length, mime: "image/png" });
+    expect(await blobs.stat(sha ?? "")).toEqual({ size: data.length });
+    // Die unfertige Datei ist aufgeräumt.
+    expect(readdirSync(join(dataDir, "uploads")).filter((f) => !f.endsWith(".json"))).toEqual([]);
+  });
+
+  test("ohne Token 401", async () => {
+    const { app } = testApp();
+    const res = await app.request("/api/v1/uploads", {
+      method: "POST",
+      headers: { "Tus-Resumable": "1.0.0", "Upload-Length": "1" },
+    });
+    expect(res.status).toBe(401);
+  });
+});

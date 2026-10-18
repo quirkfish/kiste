@@ -2,6 +2,7 @@
 // ponytail: synchron, weil better-sqlite3 nur synchrone Transaktionen kennt; für Postgres (P2) async machen.
 import {
   and,
+  asc,
   desc,
   eq,
   getTableColumns,
@@ -20,7 +21,7 @@ import {
   slugify,
   type VersionStatus,
 } from "../index.ts";
-import type { Db } from "./index.ts";
+import type { Conn } from "./index.ts";
 import { assets, blobs, projects, versionFiles, versions } from "./schema.ts";
 
 /** Erster freier Slug: `base`, `base-2`, `base-3`, … */
@@ -52,11 +53,11 @@ function archiveCondition(
 
 export type Project = typeof projects.$inferSelect;
 
-const projectSlugTaken = (db: Db, slug: string) =>
+const projectSlugTaken = (db: Conn, slug: string) =>
   db.select({ id: projects.id }).from(projects).where(eq(projects.slug, slug)).get() !== undefined;
 
 export function createProject(
-  db: Db,
+  db: Conn,
   input: { name: string; slug?: string; description?: string },
 ) {
   const slug = input.slug ?? freeSlug(slugify(input.name), (s) => projectSlugTaken(db, s));
@@ -69,7 +70,7 @@ export function createProject(
 }
 
 /** Projekt per ID oder Slug. */
-export function getProject(db: Db, idOrSlug: string): Project {
+export function getProject(db: Conn, idOrSlug: string): Project {
   const project = db
     .select()
     .from(projects)
@@ -79,7 +80,7 @@ export function getProject(db: Db, idOrSlug: string): Project {
   return project;
 }
 
-export function listProjects(db: Db, filter: { archive?: ArchiveFilter } = {}): Project[] {
+export function listProjects(db: Conn, filter: { archive?: ArchiveFilter } = {}): Project[] {
   return db
     .select()
     .from(projects)
@@ -89,7 +90,7 @@ export function listProjects(db: Db, filter: { archive?: ArchiveFilter } = {}): 
 }
 
 export function updateProject(
-  db: Db,
+  db: Conn,
   idOrSlug: string,
   patch: { name?: string; slug?: string; description?: string },
 ): Project {
@@ -101,7 +102,7 @@ export function updateProject(
   return db.update(projects).set(patch).where(eq(projects.id, project.id)).returning().get();
 }
 
-export function setProjectArchived(db: Db, idOrSlug: string, archived: boolean): Project {
+export function setProjectArchived(db: Conn, idOrSlug: string, archived: boolean): Project {
   const project = getProject(db, idOrSlug);
   return db
     .update(projects)
@@ -113,7 +114,7 @@ export function setProjectArchived(db: Db, idOrSlug: string, archived: boolean):
 
 // ---------------------------------------------------------------- Assets
 
-const assetSlugTaken = (db: Db, projectId: string, slug: string) =>
+const assetSlugTaken = (db: Conn, projectId: string, slug: string) =>
   db
     .select({ id: assets.id })
     .from(assets)
@@ -121,7 +122,7 @@ const assetSlugTaken = (db: Db, projectId: string, slug: string) =>
     .get() !== undefined;
 
 /** Asset mit Projekt-Slug und Status/Nummer der aktuellen Version. */
-const assetSelect = (db: Db) =>
+const assetSelect = (db: Conn) =>
   db
     .select({
       ...getTableColumns(assets),
@@ -135,14 +136,14 @@ const assetSelect = (db: Db) =>
 
 export type Asset = NonNullable<ReturnType<ReturnType<typeof assetSelect>["get"]>>;
 
-export function getAsset(db: Db, id: string): Asset {
+export function getAsset(db: Conn, id: string): Asset {
   const asset = assetSelect(db).where(eq(assets.id, id)).get();
   if (!asset) throw new DomainError("not_found", "Asset nicht gefunden");
   return asset;
 }
 
 /** Asset per Referenz `projekt-slug/asset-slug`. */
-export function getAssetByRef(db: Db, ref: string): Asset {
+export function getAssetByRef(db: Conn, ref: string): Asset {
   const [projectSlug, assetSlug, ...rest] = ref.split("/");
   const asset =
     projectSlug && assetSlug && rest.length === 0
@@ -155,7 +156,7 @@ export function getAssetByRef(db: Db, ref: string): Asset {
 }
 
 export function createAsset(
-  db: Db,
+  db: Conn,
   input: { project: string; name: string; type?: AssetType; slug?: string; description?: string },
 ): Asset {
   const project = getProject(db, input.project);
@@ -192,7 +193,7 @@ export type AssetFilter = {
  * Neueste zuerst. Die Seite endet vor `cursor`; da IDs zeitlich sortiert sind,
  * verschieben neu angelegte Assets keine späteren Seiten.
  */
-export function listAssets(db: Db, filter: AssetFilter = {}) {
+export function listAssets(db: Conn, filter: AssetFilter = {}) {
   const limit = filter.limit ?? 50;
   const projectId = filter.project ? getProject(db, filter.project).id : undefined;
   const rows = assetSelect(db)
@@ -213,7 +214,7 @@ export function listAssets(db: Db, filter: AssetFilter = {}) {
 }
 
 export function updateAsset(
-  db: Db,
+  db: Conn,
   id: string,
   patch: { name?: string; slug?: string; description?: string; type?: AssetType },
 ): Asset {
@@ -232,7 +233,7 @@ export function updateAsset(
   return getAsset(db, id);
 }
 
-export function setAssetArchived(db: Db, id: string, archived: boolean): Asset {
+export function setAssetArchived(db: Conn, id: string, archived: boolean): Asset {
   getAsset(db, id);
   db.update(assets)
     .set({ archivedAt: archived ? new Date() : null })
@@ -242,7 +243,7 @@ export function setAssetArchived(db: Db, id: string, archived: boolean): Asset {
 }
 
 /** Verschiebt ein Asset; ist der Slug im Zielprojekt vergeben, bekommt es einen freien. */
-export function moveAsset(db: Db, id: string, project: string): Asset {
+export function moveAsset(db: Conn, id: string, project: string): Asset {
   const asset = getAsset(db, id);
   const target = getProject(db, project);
   if (target.id !== asset.projectId) {
@@ -255,9 +256,14 @@ export function moveAsset(db: Db, id: string, project: string): Asset {
 // ---------------------------------------------------------------- Blobs und Versionen
 
 /** Legt den Datensatz zu einem gespeicherten Blob an; vorhandene Blobs bleiben unverändert. */
-export function registerBlob(db: Db, blob: { sha256: string; size: number; mime: string }) {
+export function registerBlob(db: Conn, blob: { sha256: string; size: number; mime: string }) {
   db.insert(blobs).values(blob).onConflictDoNothing().run();
   return db.select().from(blobs).where(eq(blobs.sha256, blob.sha256)).get();
+}
+
+export function getBlob(db: Conn, sha256: string) {
+  const blob = db.select().from(blobs).where(eq(blobs.sha256, sha256)).get();
+  return blob && { sha256: blob.sha256, size: blob.size, mime: blob.mime };
 }
 
 export type VersionFileInput = { path: string; sha256: string; role: "main" | "extra" };
@@ -270,18 +276,16 @@ function checkPath(path: string) {
   }
 }
 
+export type VersionInput = {
+  files: VersionFileInput[];
+  note?: string;
+  metadata?: Record<string, unknown>;
+  provenance?: Record<string, unknown>;
+  createdBy?: string;
+};
+
 /** Neue, unveränderliche Version; wird zur aktuellen Version des Assets. */
-export function createVersion(
-  db: Db,
-  input: {
-    assetId: string;
-    files: VersionFileInput[];
-    note?: string;
-    metadata?: Record<string, unknown>;
-    provenance?: Record<string, unknown>;
-    createdBy?: string;
-  },
-) {
+export function createVersion(db: Conn, input: VersionInput & { assetId: string }): Version {
   const { files } = input;
   const main = files.filter((f) => f.role === "main");
   if (main.length !== 1 || !main[0]) {
@@ -345,6 +349,89 @@ export function createVersion(
       })
       .where(eq(assets.id, input.assetId))
       .run();
-    return { ...version, files };
+    return getVersion(tx, input.assetId, version.number);
   });
+}
+
+/** Asset samt erster Version in einer Transaktion: scheitert die Version, gibt es auch kein Asset. */
+export function createAssetWithVersion(
+  db: Conn,
+  asset: Parameters<typeof createAsset>[1],
+  version: VersionInput,
+) {
+  return db.transaction((tx) => {
+    const { id } = createAsset(tx, asset);
+    const created = createVersion(tx, { ...version, assetId: id });
+    return { asset: getAsset(tx, id), version: created };
+  });
+}
+
+export type Version = ReturnType<typeof getVersion>;
+
+const versionFilesOf = (db: Conn, versionIds: string[]) =>
+  db
+    .select({
+      versionId: versionFiles.versionId,
+      path: versionFiles.path,
+      sha256: versionFiles.blobSha256,
+      role: versionFiles.role,
+      size: blobs.size,
+      mime: blobs.mime,
+    })
+    .from(versionFiles)
+    .innerJoin(blobs, eq(blobs.sha256, versionFiles.blobSha256))
+    .where(inArray(versionFiles.versionId, versionIds))
+    .orderBy(desc(versionFiles.role), asc(versionFiles.path))
+    .all();
+
+/** Version `number` eines Assets mit Dateien (Hauptdatei zuerst). */
+export function getVersion(db: Conn, assetId: string, number: number) {
+  const version = db
+    .select()
+    .from(versions)
+    .where(and(eq(versions.assetId, assetId), eq(versions.number, number)))
+    .get();
+  if (!version) throw new DomainError("not_found", `Version ${number} nicht gefunden`);
+  const files = versionFilesOf(db, [version.id]).map(({ versionId: _, ...f }) => f);
+  return { ...version, files };
+}
+
+/** Alle Versionen eines Assets, älteste zuerst. */
+export function listVersions(db: Conn, assetId: string): Version[] {
+  getAsset(db, assetId);
+  const rows = db
+    .select()
+    .from(versions)
+    .where(eq(versions.assetId, assetId))
+    .orderBy(asc(versions.number))
+    .all();
+  const files = versionFilesOf(
+    db,
+    rows.map((v) => v.id),
+  );
+  return rows.map((v) => ({
+    ...v,
+    files: files.filter((f) => f.versionId === v.id).map(({ versionId: _, ...f }) => f),
+  }));
+}
+
+/** Macht eine ältere Version wieder zur aktuellen (F-12); nichts wird gelöscht. */
+export function makeVersionCurrent(db: Conn, assetId: string, number: number): Asset {
+  const version = getVersion(db, assetId, number);
+  db.update(assets).set({ currentVersionId: version.id }).where(eq(assets.id, assetId)).run();
+  return getAsset(db, assetId);
+}
+
+/** Nur Status, Notiz und Metadaten sind änderbar; Dateien und Herkunft bleiben unveränderlich. */
+export function updateVersion(
+  db: Conn,
+  assetId: string,
+  number: number,
+  patch: { status?: VersionStatus; note?: string; metadata?: Record<string, unknown> },
+): Version {
+  const version = getVersion(db, assetId, number);
+  if (Object.keys(patch).length > 0) {
+    db.update(versions).set(patch).where(eq(versions.id, version.id)).run();
+  }
+  return getVersion(db, assetId, number);
 }

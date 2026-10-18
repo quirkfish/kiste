@@ -1,0 +1,129 @@
+import { createRoute, z } from "@hono/zod-openapi";
+import { DomainError } from "@kiste/core";
+import { type Db, getBlob, registerBlob } from "@kiste/core/db";
+import type { BlobStore } from "@kiste/core/storage";
+import { FileStore } from "@tus/file-store";
+import { Server as TusServer } from "@tus/server";
+import { bodyLimit } from "hono/body-limit";
+import type { Logger } from "pino";
+import { errorBody } from "../errors.ts";
+import { createRouter, errorResponses, json } from "../openapi.ts";
+
+export const MAX_DIRECT_UPLOAD = 50 * 1024 * 1024;
+
+export const BlobSchema = z
+  .object({ sha256: z.string(), size: z.number().int(), mime: z.string() })
+  .openapi("Blob");
+
+const MIME = /^[\w.+-]+\/[\w.+-]+(\s*;.*)?$/;
+const mimeOf = (value: string | null | undefined) =>
+  value && value.length < 256 && MIME.test(value) ? value : "application/octet-stream";
+
+/** `"abc…"` oder `abc…` → `abc…` */
+const unquote = (etag: string | undefined) =>
+  etag?.trim().replace(/^W\//, "").replace(/^"|"$/g, "");
+
+export function blobRoutes({
+  db,
+  blobs,
+  uploadDir,
+  logger,
+}: {
+  db: Db;
+  blobs: BlobStore;
+  uploadDir: string;
+  logger: Logger;
+}) {
+  const router = createRouter();
+
+  router.openapi(
+    createRoute({
+      method: "put",
+      path: "/blobs",
+      tags: ["Dateien"],
+      summary: "Kleine Datei direkt hochladen (bis 50 MB); große Dateien über /uploads (tus)",
+      middleware: [
+        bodyLimit({
+          maxSize: MAX_DIRECT_UPLOAD,
+          onError: (c) =>
+            c.json(errorBody("too_large", "Höchstens 50 MB; größere Dateien über /uploads"), 413),
+        }),
+      ] as const,
+      request: {
+        headers: z.object({
+          "if-none-match": z.string().optional().openapi({
+            description: "SHA-256 der Datei; existiert der Blob schon, wird der Body nicht gelesen",
+          }),
+        }),
+        body: {
+          required: true,
+          content: {
+            "application/octet-stream": { schema: z.string().openapi({ format: "binary" }) },
+          },
+        },
+      },
+      responses: {
+        200: json(BlobSchema, "Blob existierte bereits"),
+        201: json(BlobSchema, "Gespeichert"),
+        ...errorResponses(413, 422),
+      },
+    }),
+    async (c) => {
+      const known = unquote(c.req.valid("header")["if-none-match"]);
+      const existing = known ? getBlob(db, known) : undefined;
+      if (existing) {
+        await c.req.raw.body?.cancel();
+        return c.json(existing, 200);
+      }
+      const body = c.req.raw.body;
+      if (!body) throw new DomainError("invalid", "Leerer Body");
+      const { sha256, size } = await blobs.put(body);
+      const before = getBlob(db, sha256);
+      registerBlob(db, { sha256, size, mime: mimeOf(c.req.header("content-type")) });
+      const blob = getBlob(db, sha256);
+      if (!blob) throw new Error("Blob nach dem Speichern nicht gefunden");
+      return c.json(blob, before ? 200 : 201);
+    },
+  );
+
+  // Fortsetzbarer Upload nach tus 1.0 (https://tus.io). Fertige Uploads wandern in den BlobStore;
+  // der SHA-256 steht im Antwort-Header `Kiste-Blob-Sha256`.
+  const datastore = new FileStore({
+    directory: uploadDir,
+    expirationPeriodInMilliseconds: 7 * 24 * 60 * 60 * 1000,
+  });
+  const tus = new TusServer({
+    path: "/api/v1/uploads",
+    datastore,
+    relativeLocation: true,
+    async onUploadFinish(_req, upload) {
+      // ponytail: kopiert die fertige Datei in den BlobStore; bei sehr großen Dateien wäre Umbenennen schneller.
+      const { sha256, size } = await blobs.put(datastore.read(upload.id));
+      registerBlob(db, { sha256, size, mime: mimeOf(upload.metadata?.filetype) });
+      await datastore.remove(upload.id);
+      return { headers: { "Kiste-Blob-Sha256": sha256 } };
+    },
+  });
+  setInterval(
+    () =>
+      tus
+        .cleanUpExpiredUploads()
+        .catch((err) => logger.warn({ err }, "Aufräumen der Uploads fehlgeschlagen")),
+    60 * 60 * 1000,
+  ).unref();
+
+  router.all("/uploads", (c) => tus.handleWeb(c.req.raw));
+  router.all("/uploads/*", (c) => tus.handleWeb(c.req.raw));
+  router.openAPIRegistry.registerPath({
+    method: "post",
+    path: "/uploads",
+    tags: ["Dateien"],
+    summary:
+      "Fortsetzbaren Upload anlegen (tus 1.0, Erweiterungen creation, termination, expiration)",
+    description:
+      "Weitere Anfragen (HEAD, PATCH, DELETE) gehen an die URL aus dem `Location`-Header. Nach dem letzten PATCH enthält `Kiste-Blob-Sha256` den Hash des Blobs.",
+    responses: { 201: { description: "Upload angelegt" }, ...errorResponses() },
+  });
+
+  return router;
+}

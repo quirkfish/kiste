@@ -23,6 +23,7 @@ const ERROR_DESCRIPTIONS = {
   401: "Token fehlt oder ist ungültig",
   404: "Nicht gefunden",
   409: "Konflikt, z. B. Slug vergeben",
+  413: "Body zu groß",
   422: "Fachlich ungültig",
 } as const;
 

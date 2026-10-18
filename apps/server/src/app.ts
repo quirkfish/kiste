@@ -2,6 +2,8 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { DomainError, PRODUCT_NAME } from "@kiste/core";
 import type { Db } from "@kiste/core/db";
+import type { BlobStore } from "@kiste/core/storage";
+import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { type RequestIdVariables, requestId } from "hono/request-id";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
@@ -11,7 +13,9 @@ import { bearerAuth } from "./auth.ts";
 import { errorBody } from "./errors.ts";
 import { createRouter } from "./openapi.ts";
 import { assetRoutes } from "./routes/assets.ts";
+import { blobRoutes } from "./routes/blobs.ts";
 import { projectRoutes } from "./routes/projects.ts";
+import { versionRoutes } from "./routes/versions.ts";
 
 const healthRoute = createRoute({
   method: "get",
@@ -37,21 +41,34 @@ const DOMAIN_STATUS = { not_found: 404, conflict: 409, invalid: 422 } as const;
 export type AppOptions = {
   logger: Logger;
   db: Db;
+  blobs: BlobStore;
+  /** Verzeichnis für unfertige tus-Uploads. */
+  uploadDir: string;
   /** SHA-256 des Admin-Tokens (siehe auth.ts). */
   adminTokenHash: Buffer;
   /** Gebaute Web-App (apps/web/dist); ohne sie liefert der Server nur die API. */
   webDir?: string;
 };
 
-export function createApp({ logger, db, adminTokenHash, webDir }: AppOptions) {
+export function createApp({ logger, db, blobs, uploadDir, adminTokenHash, webDir }: AppOptions) {
   const api = createRouter();
 
   const auth = bearerAuth(adminTokenHash);
   api.use("*", (c, next) => (PUBLIC_PATHS.has(c.req.path) ? next() : auth(c, next)));
+  // JSON-Bodies klein halten; Dateien kommen über /blobs und /uploads mit eigenen Grenzen.
+  const jsonLimit = bodyLimit({
+    maxSize: 2 * 1024 * 1024,
+    onError: (c) => c.json(errorBody("too_large", "JSON-Body größer als 2 MB"), 413),
+  });
+  api.use("*", (c, next) =>
+    c.req.header("content-type")?.startsWith("application/json") ? jsonLimit(c, next) : next(),
+  );
 
   api.openapi(healthRoute, (c) => c.json({ status: "ok" as const, version: pkg.version }, 200));
   api.route("/", projectRoutes(db));
   api.route("/", assetRoutes(db));
+  api.route("/", versionRoutes(db));
+  api.route("/", blobRoutes({ db, blobs, uploadDir, logger }));
 
   api.doc31("/openapi.json", {
     openapi: "3.1.0",

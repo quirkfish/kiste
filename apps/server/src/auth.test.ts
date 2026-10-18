@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Writable } from "node:stream";
 import { openDb } from "@kiste/core/db";
+import { createLocalBlobStore } from "@kiste/core/storage";
 import { Hono } from "hono";
 import { pino } from "pino";
 import { describe, expect, test } from "vitest";
@@ -10,7 +11,12 @@ import { createApp } from "./app.ts";
 import { type AuthVariables, adminTokenHash, bearerAuth } from "./auth.ts";
 
 const TOKEN = "geheimes-admin-token-123";
-const freshDb = () => openDb(join(mkdtempSync(join(tmpdir(), "kiste-auth-")), "data"));
+const freshDir = () => join(mkdtempSync(join(tmpdir(), "kiste-auth-")), "data");
+const freshDb = () => openDb(freshDir());
+const storage = () => {
+  const dir = freshDir();
+  return { blobs: createLocalBlobStore(join(dir, "blobs")), uploadDir: join(dir, "uploads") };
+};
 
 describe("adminTokenHash", () => {
   test("erzeugt ohne Konfiguration einmalig ein Token und speichert nur den Hash", () => {
@@ -70,7 +76,12 @@ describe("App", () => {
     });
     const db = freshDb();
     const { hash } = adminTokenHash(db, TOKEN);
-    const app = createApp({ logger: pino({ level: "trace" }, sink), db, adminTokenHash: hash });
+    const app = createApp({
+      logger: pino({ level: "trace" }, sink),
+      db,
+      adminTokenHash: hash,
+      ...storage(),
+    });
 
     expect((await app.request("/api/v1/health")).status).toBe(200);
     expect((await app.request("/api/v1/openapi.json")).status).toBe(200);
@@ -87,7 +98,12 @@ describe("App", () => {
   test("OpenAPI beschreibt Bearer-Auth, Health ist ausgenommen", async () => {
     const db = freshDb();
     const { hash } = adminTokenHash(db, TOKEN);
-    const app = createApp({ logger: pino({ level: "silent" }), db, adminTokenHash: hash });
+    const app = createApp({
+      logger: pino({ level: "silent" }),
+      db,
+      adminTokenHash: hash,
+      ...storage(),
+    });
     const doc = (await (await app.request("/api/v1/openapi.json")).json()) as {
       security: unknown;
       components: { securitySchemes: Record<string, unknown> };

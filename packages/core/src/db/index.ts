@@ -1,15 +1,18 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import Database from "better-sqlite3";
+import Database, { type RunResult } from "better-sqlite3";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
+import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
 import * as schema from "./schema.ts";
 
 export * from "./catalog.ts";
 export { schema };
 
 export type Db = ReturnType<typeof openDb>;
+/** Datenbank oder laufende Transaktion; Services nehmen beides, damit sie sich kombinieren lassen. */
+export type Conn = BaseSQLiteDatabase<"sync", RunResult, typeof schema>;
 
 const migrationsFolder = new URL("../../drizzle", import.meta.url).pathname;
 
@@ -25,11 +28,11 @@ export function openDb(dataDir: string) {
   return db;
 }
 
-export function getSetting(db: Db, key: string): string | undefined {
+export function getSetting(db: Conn, key: string): string | undefined {
   return db.select().from(schema.settings).where(eq(schema.settings.key, key)).get()?.value;
 }
 
-export function setSetting(db: Db, key: string, value: string) {
+export function setSetting(db: Conn, key: string, value: string) {
   db.insert(schema.settings)
     .values({ key, value })
     .onConflictDoUpdate({ target: schema.settings.key, set: { value } })
