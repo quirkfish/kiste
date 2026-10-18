@@ -22,6 +22,7 @@ Alles andere ordnet sich diesem Kreislauf unter. Kiste soll **einfach** bleiben:
 | Viele Kandidaten aus einem Lauf | Eigenes Konzept **Kandidaten-Set** |
 | Blender-Vorschau | Hybrid: mitgelieferte Vorschau hat Vorrang, optionaler Blender-Worker füllt Lücken (Phase 2) |
 | Sprache | Durchgehend **TypeScript** (Server, Web, CLI, MCP) |
+| Web-Framework | **React** (Vite-SPA), siehe ADR 0001 |
 | Repository | GitHub, zunächst privat |
 | Name | **Kiste** (npm-Name `kiste` ist belegt → Pakete unter einem Scope, z. B. `@kiste/cli`) |
 
@@ -156,7 +157,7 @@ Priorität: **MVP** = erste nutzbare Version · **P2** = Phase 2 · **Später** 
 - N-8 KI-freundliche Entwicklung: klare Modulgrenzen, `CLAUDE.md` mit Regeln, Issues im festen Format.
 - N-9 Lizenz-Hygiene: nur Abhängigkeiten mit OSI-Lizenz, die zur späteren Projektlizenz passen.
 
-## 6. Architekturvorschlag (zur Entscheidung)
+## 6. Architektur (Details in `docs/decisions/0001-tech-stack.md`)
 
 - **Monorepo** mit pnpm-Workspaces:
   - `apps/server` – HTTP-API, Auth, Job-Queue, MCP-Endpunkt
@@ -165,8 +166,8 @@ Priorität: **MVP** = erste nutzbare Version · **P2** = Phase 2 · **Später** 
   - `packages/cli` – CLI `kiste`
   - `packages/core` – Domänenlogik und Typen, die Server und Worker teilen
   - `workers/blender` – optionaler Blender-Worker (P2)
-- **Server**: Node.js (LTS) mit Hono oder Fastify; Drizzle ORM (SQLite und Postgres); Zod für Validierung und OpenAPI-Erzeugung.
-- **Web**: SvelteKit oder React (Vite) – offen; three.js für 3D, wavesurfer.js für Audio.
+- **Server**: Node.js (LTS) mit Hono; Drizzle ORM (SQLite und Postgres); Zod für Validierung und OpenAPI-Erzeugung.
+- **Web**: React + Vite, TanStack Router/Query, Tailwind + shadcn/ui; `react-three-fiber` für 3D, wavesurfer.js für Audio. Der Server liefert die gebaute App aus.
 - **MCP**: offizielles TypeScript-SDK, Transport Streamable HTTP, im Server-Prozess.
 - **Suche**: SQLite FTS5 bzw. Postgres-Volltext hinter einer gemeinsamen Schnittstelle.
 - **Uploads**: tus-Protokoll oder S3-Multipart mit vorsignierten URLs.
@@ -194,7 +195,7 @@ Priorität: **MVP** = erste nutzbare Version · **P2** = Phase 2 · **Später** 
 
 ## 9. Offene Fragen
 
-1. Web-Framework: SvelteKit oder React?
+1. ~~Web-Framework~~ → React (18.10.2026).
 2. Lizenz für die Veröffentlichung: MIT/Apache-2.0 oder AGPL-3.0?
 3. Sollen Gäste über Freigabelinks kommentieren dürfen (ohne Konto)?
 4. Wie werden Assets benannt/adressiert, damit Agenten sie stabil referenzieren können (Slug pro Projekt, z. B. `space-boys/bergeschlepper-rumpf`, zusätzlich zur ID)?
