@@ -1,0 +1,201 @@
+# Kiste – Anforderungen
+
+Stand: 18.10.2026 · Entwurf v0.1
+
+Kiste ist ein web-basiertes Asset-Management für Spieleentwicklung und kreative Projekte. Es ist darauf ausgelegt, dass **KI-Agenten Assets erzeugen und ablegen** und **Menschen sie finden, ansehen, vergleichen, kommentieren und freigeben**. Später ggf. Open Source.
+
+## 1. Leitidee
+
+Der Kern ist ein Kreislauf:
+
+1. Ein Agent (oder Mensch) erzeugt Dateien und lädt sie hoch – mit Herkunft (Prompt, Seed, Werkzeug, Quell-Assets).
+2. Menschen sehen die Ergebnisse, vergleichen Kandidaten und Versionen, kommentieren und geben frei oder verwerfen.
+3. Der Agent liest das offene Feedback und liefert die nächste Version.
+
+Alles andere ordnet sich diesem Kreislauf unter. Kiste soll **einfach** bleiben: ein Container, wenig Konfiguration, kein Pipeline-Monster.
+
+## 2. Getroffene Entscheidungen
+
+| Thema | Entscheidung |
+|---|---|
+| Nutzerkreis | Mehrere Personen (kleines Team, Tester) plus Agenten |
+| Viele Kandidaten aus einem Lauf | Eigenes Konzept **Kandidaten-Set** |
+| Blender-Vorschau | Hybrid: mitgelieferte Vorschau hat Vorrang, optionaler Blender-Worker füllt Lücken (Phase 2) |
+| Sprache | Durchgehend **TypeScript** (Server, Web, CLI, MCP) |
+| Repository | GitHub, zunächst privat |
+| Name | **Kiste** (npm-Name `kiste` ist belegt → Pakete unter einem Scope, z. B. `@kiste/cli`) |
+
+## 3. Begriffe und Datenmodell
+
+- **Projekt**: oberste Klammer (z. B. „Space Boys“). Rechte werden pro Projekt vergeben.
+- **Asset**: ein logisches Ding (z. B. „Bergeschlepper Rumpf“). Hat Name, Beschreibung, Typ, Tags, Status, Metadaten.
+- **Version**: unveränderlicher Stand eines Assets. Besteht aus einer **Hauptdatei** und optional weiteren Dateien (z. B. `.blend` + Texturen). Ein Asset hat eine „aktuelle Version“.
+- **Datei (Blob)**: per SHA-256 adressiert; gleicher Inhalt wird nur einmal gespeichert.
+- **Abgeleitete Datei (Rendition)**: automatisch oder vom Uploader erzeugt – Thumbnail, Vorschau (`.glb` aus `.blend`), Waveform, Video-Poster. Gehört zu einer Version.
+- **Kandidaten-Set**: eine Gruppe von Varianten, die im selben Lauf entstanden sind (z. B. 41 ComfyUI-Bilder mit verschiedenen Seeds). Kandidaten werden gesichtet, markiert (Favorit / verworfen) und einer oder mehrere werden **übernommen** – als neues Asset oder als neue Version eines bestehenden Assets. Nicht übernommene Kandidaten bleiben archiviert und durchsuchbar.
+- **Sammlung (Board)**: frei zusammengestellte Liste von Assets oder Versionen (z. B. „Anker v5“), auch projektübergreifend lesbar.
+- **Herkunft (Provenance)**: Ersteller (Person oder Agent), Werkzeug, Prompt, Seed, Workflow, Quell-Assets/-Versionen (Lineage).
+- **Status**: Entwurf → im Review → freigegeben / verworfen. Gilt pro Version; der Status des Assets ergibt sich aus der aktuellen Version.
+- **Kommentar**: gehört zu einer Version (oder einem Kandidaten), kann verortet sein und hat den Zustand offen/erledigt.
+
+## 4. Funktionale Anforderungen
+
+Priorität: **MVP** = erste nutzbare Version · **P2** = Phase 2 · **Später** = Ideen.
+
+### 4.1 Assets und Upload
+- F-1 (MVP) Assets anlegen, umbenennen, beschreiben, verschieben (zwischen Projekten), archivieren.
+- F-2 (MVP) Upload per Web (Drag & Drop, mehrere Dateien), API und CLI.
+- F-3 (MVP) Große Dateien (mehrere GB) mit fortsetzbarem Upload.
+- F-4 (MVP) Deduplizierung über SHA-256.
+- F-5 (MVP) Metadaten automatisch auslesen: Bildgröße, Format, Dauer; ComfyUI-/A1111-Prompts aus PNG-Metadaten; Polycount und Bounding Box bei glTF.
+- F-6 (MVP) Freie Metadaten als JSON pro Version.
+- F-7 (P2) Mehrere Dateien pro Version mit relativen Pfaden (z. B. Modell + Texturen).
+- F-8 (Später) Ordner-Import (z. B. bestehender ComfyUI-Ausgabeordner).
+
+### 4.2 Versionierung
+- F-10 (MVP) Jeder Upload zu einem bestehenden Asset erzeugt eine neue, unveränderliche Version.
+- F-11 (MVP) Versionsliste mit Ersteller, Datum, Änderungsnotiz, Status.
+- F-12 (MVP) Ältere Version als aktuelle markieren (ohne Löschen).
+- F-13 (MVP) Vergleich zweier Versionen nebeneinander; bei Bildern zusätzlich Schieberegler-Überblendung.
+- F-14 (P2) Vergleich auch bei 3D (zwei Viewer, gekoppelte Kamera).
+- Nicht vorgesehen: Branching und Merging.
+
+### 4.3 Kandidaten-Sets
+- F-20 (MVP) Ein Agent legt ein Set an und lädt N Kandidaten mit je eigener Herkunft (Seed, Prompt) hoch.
+- F-21 (MVP) Rasteransicht („Kontaktabzug“) mit großer Einzelansicht und Tastatursteuerung (vor/zurück, Favorit, verwerfen).
+- F-22 (MVP) Kandidaten übernehmen → neues Asset oder neue Version eines gewählten Assets; Herkunft bleibt erhalten.
+- F-23 (MVP) Kommentare auch an Kandidaten.
+- F-24 (P2) Mehrere Personen bewerten unabhängig; Übersicht, wer was favorisiert hat.
+
+### 4.4 Viewer
+- F-30 (MVP) Bilder (PNG, JPG, WebP, GIF, SVG): Zoom, 1:1-Pixelansicht, Transparenz-Schachbrett, Metadaten-Panel.
+- F-31 (MVP) 3D (`.glb`/`.gltf`): Orbit-Kamera, Licht-Presets, Wireframe, Polycount, Bounding Box in Metern, Turntable.
+- F-32 (MVP) Text, Markdown, JSON, YAML, Godot-`.tscn`/`.tres` mit Syntax-Hervorhebung.
+- F-33 (MVP) Fallback: Dateiinfo und Download.
+- F-34 (P2) Video (MP4, WebM): Player, Einzelbild-Schritte, Poster-Frame.
+- F-35 (P2) Audio (WAV, OGG, MP3, FLAC): Waveform, Schleife, Lautstärke.
+- F-36 (P2) `.blend` über Vorschau (siehe 4.9); weitere 3D-Formate (`.obj`, `.fbx`, `.stl`) per Konvertierung oder direkt im Viewer.
+- F-37 (P2) PDF.
+- F-38 (Später) Spritesheets/Animationen als Abspielvorschau; Texturen auf Testkugel.
+
+### 4.5 Suchen und Finden
+- F-40 (MVP) Tags (auch hierarchisch, z. B. `stil/lowpoly`), Vorschläge beim Tippen.
+- F-41 (MVP) Filter: Projekt, Typ, Status, Tag, Ersteller (Person/Agent), Zeitraum, „hat offene Kommentare“.
+- F-42 (MVP) Volltextsuche über Name, Beschreibung, Metadaten (inkl. Prompts) und Kommentare.
+- F-43 (MVP) Sortierung nach Datum, Name, Aktivität.
+- F-44 (P2) Gespeicherte Suchen.
+- F-45 (Später) Ähnlichkeitssuche per Bild-Embeddings („ähnliche Assets“), auch für Agenten.
+
+### 4.6 Feedback und Review
+- F-50 (MVP) Kommentare pro Version als Threads, Markdown, @Erwähnungen.
+- F-51 (MVP) Kommentar-Zustand offen/erledigt; erledigt durch Person oder Agent (mit Verweis auf die Version, die es behebt).
+- F-52 (MVP) Freigeben/Verwerfen als eigene Aktion mit optionaler Begründung.
+- F-53 (P2) Verortete Kommentare: Markierung/Rechteck auf Bildern, Zeitstempel bei Video/Audio.
+- F-54 (P2) Benachrichtigungen in der Web-UI (Erwähnung, neues Feedback, neue Version).
+- F-55 (Später) Pins auf 3D-Oberflächen; E-Mail-/Webhook-Benachrichtigungen.
+
+### 4.7 Agenten-Zugang (API, CLI, MCP)
+- F-60 (MVP) REST-API mit OpenAPI-Spezifikation als einzige Schnittstelle; Web-UI, CLI und MCP nutzen sie ebenfalls.
+- F-61 (MVP) Upload/Download großer Dateien über vorsignierte URLs bzw. Streaming, nicht über JSON/Base64.
+- F-62 (MVP) CLI `kiste`: `login`, `push`, `pull`, `search`, `show`, `comment`, `feedback`, `status`, `set create|add|promote`. Ausgabe wahlweise menschenlesbar oder `--json`.
+- F-63 (MVP) MCP-Server (Streamable HTTP, Token-Auth) mit Werkzeugen: `search_assets`, `get_asset`, `list_versions`, `create_asset`, `upload_version` (liefert Upload-URL), `get_download_url`, `create_candidate_set`, `add_candidates`, `list_open_feedback`, `add_comment`, `resolve_comment`, `set_status`.
+- F-64 (MVP) `list_open_feedback` ist der zentrale Einstieg für Agenten: alle offenen Kommentare und Verwerfungen zu Assets, die der Agent erzeugt hat oder die ihm zugewiesen sind.
+- F-65 (P2) Webhooks (z. B. „Kommentar erstellt“), damit Agenten-Läufe angestoßen werden können.
+- F-66 (P2) CLI-Option `push --render` erzeugt Blender-Vorschauen lokal.
+
+### 4.8 Benutzer und Rechte (IAM)
+- F-70 (MVP) Lokale Benutzerkonten mit Passwort; der erste Benutzer wird Admin.
+- F-71 (MVP) Einladung per Link durch Admins; Passwort-Reset durch Admin (E-Mail-Versand optional, P2).
+- F-72 (MVP) Rollen pro Projekt: Betrachter, Kommentator, Bearbeiter, Projekt-Admin; dazu globaler Admin.
+- F-73 (MVP) Agenten als eigene Identitäten (Service-Accounts) mit API-Tokens: Scopes (lesen, schreiben, kommentieren), Projektbeschränkung, Ablaufdatum, widerrufbar, letzte Nutzung sichtbar.
+- F-74 (MVP) Persönliche Tokens für Menschen (CLI).
+- F-75 (P2) Audit-Log (wer hat was hoch-/runtergeladen, freigegeben, gelöscht).
+- F-76 (P2) Öffentliche, ablaufende Freigabelinks für einzelne Assets/Sammlungen (nur Ansicht, optional mit Kommentarfunktion für Gäste).
+- F-77 (Später) OIDC-Login (Authentik, Keycloak, GitHub, Google).
+
+### 4.9 Vorschau-Pipeline
+- F-80 (MVP) Job-Queue im Server (in der Datenbank, ohne zusätzlichen Dienst) für abgeleitete Dateien.
+- F-81 (MVP) Bild-Thumbnails in mehreren Größen.
+- F-82 (MVP) Vom Uploader mitgelieferte Renditions (Thumbnail, `.glb`-Vorschau) werden übernommen und haben Vorrang.
+- F-83 (P2) Video-Poster und Transkodierung (ffmpeg), Audio-Waveforms.
+- F-84 (P2) Optionaler Blender-Worker (eigener Container, eigenes Compose-Profil): `.blend` → `.glb` + Thumbnail + Turntable; Autoexec aus, isoliert, Blender-Version konfigurierbar; meldet Versionskonflikte verständlich.
+- F-85 (P2) Renditions lassen sich neu erzeugen (einzeln oder für alle Assets eines Typs).
+
+### 4.10 Speicher
+- F-90 (MVP) Speicher-Abstraktion mit Backend „lokales Dateisystem“.
+- F-91 (P2) Backend „S3-kompatibel“ (MinIO, Garage, Cloudflare R2, Hetzner, AWS) inkl. vorsignierter Uploads/Downloads.
+- F-92 (MVP) Dateien liegen nachvollziehbar abgelegt (`blobs/ab/cd/<sha256>`); Datenbank und Speicher zusammen ergeben ein vollständiges Backup.
+- F-93 (P2) Export eines Projekts als Ordnerstruktur mit lesbaren Dateinamen plus Metadaten-JSON.
+- F-94 (P2) Papierkorb mit Frist; endgültiges Löschen räumt nicht mehr referenzierte Blobs auf.
+
+### 4.11 Deployment und Betrieb
+- F-100 (MVP) Ein Docker-Image; `docker-compose.yml` als Standard-Installation.
+- F-101 (MVP) Standard: SQLite + lokales Dateisystem, keine weiteren Dienste nötig. Optional Postgres (P2).
+- F-102 (MVP) Konfiguration über Umgebungsvariablen; sinnvolle Defaults.
+- F-103 (MVP) Datenbank-Migrationen laufen beim Start automatisch.
+- F-104 (MVP) Health-Endpoint, strukturierte Logs.
+- F-105 (P2) Backup-Anleitung bzw. Befehl (`kiste backup`).
+- F-106 (Später) Helm-Chart; Single-Binary ohne Docker.
+
+### 4.12 Web-UI allgemein
+- F-110 (MVP) Responsiv: Sichten, Kommentieren und Freigeben funktionieren auf dem Handy.
+- F-111 (MVP) Hell/Dunkel-Modus.
+- F-112 (MVP) Oberfläche auf Deutsch und Englisch (i18n von Anfang an).
+- F-113 (MVP) Tastaturkürzel für Review-Ansichten.
+- F-114 (P2) Aktivitäts-Feed pro Projekt („Was ist neu seit meinem letzten Besuch?“).
+
+## 5. Nicht-funktionale Anforderungen
+
+- N-1 Einfachheit: Installation in unter 5 Minuten mit `docker compose up`.
+- N-2 Läuft auf einem Heim-NAS: Grundbetrieb mit 1 CPU-Kern und 512 MB RAM (ohne Blender-Worker).
+- N-3 Antwortzeiten: Listen- und Suchseiten < 300 ms bei 100.000 Versionen.
+- N-4 Sicherheit: Passwörter mit Argon2id; Tokens nur gehasht gespeichert; CSRF-Schutz; Upload-Dateien werden nie serverseitig ausgeführt; Content-Security-Policy für Viewer (insbesondere SVG und HTML).
+- N-5 Datenhoheit: keine Telemetrie; keine externen Dienste nötig.
+- N-6 API-Stabilität: versionierte API (`/api/v1`); OpenAPI-Spezifikation ist die Quelle für den generierten Client.
+- N-7 Testbarkeit: Unit- und Integrationstests; E2E-Tests für die wichtigsten Abläufe; CI auf jedem PR.
+- N-8 KI-freundliche Entwicklung: klare Modulgrenzen, `CLAUDE.md` mit Regeln, Issues im festen Format.
+- N-9 Lizenz-Hygiene: nur Abhängigkeiten mit OSI-Lizenz, die zur späteren Projektlizenz passen.
+
+## 6. Architekturvorschlag (zur Entscheidung)
+
+- **Monorepo** mit pnpm-Workspaces:
+  - `apps/server` – HTTP-API, Auth, Job-Queue, MCP-Endpunkt
+  - `apps/web` – Web-UI
+  - `packages/api` – OpenAPI-Spezifikation + generierter TypeScript-Client
+  - `packages/cli` – CLI `kiste`
+  - `packages/core` – Domänenlogik und Typen, die Server und Worker teilen
+  - `workers/blender` – optionaler Blender-Worker (P2)
+- **Server**: Node.js (LTS) mit Hono oder Fastify; Drizzle ORM (SQLite und Postgres); Zod für Validierung und OpenAPI-Erzeugung.
+- **Web**: SvelteKit oder React (Vite) – offen; three.js für 3D, wavesurfer.js für Audio.
+- **MCP**: offizielles TypeScript-SDK, Transport Streamable HTTP, im Server-Prozess.
+- **Suche**: SQLite FTS5 bzw. Postgres-Volltext hinter einer gemeinsamen Schnittstelle.
+- **Uploads**: tus-Protokoll oder S3-Multipart mit vorsignierten URLs.
+
+## 7. Abgrenzung (nicht im Umfang)
+
+- Kein Git-artiges Branching/Mergen von Assets.
+- Keine Bearbeitung von Assets im Browser (kein Bild- oder 3D-Editor).
+- Keine Echtzeit-Zusammenarbeit (Live-Cursor o. Ä.).
+- Keine DCC-Plugins (Blender-Addon, Godot-Plugin) im MVP – Kandidaten für später.
+- Keine Aufgabenverwaltung; dafür bleiben GitHub-Issues/Notion zuständig.
+
+## 8. Vorschlag Meilensteine
+
+| # | Name | Inhalt |
+|---|---|---|
+| M0 | Fundament | Monorepo, Lint/Format, CI, Docker-Image, Health-Endpoint, `CLAUDE.md`, ADR-Struktur |
+| M1 | Kern | Datenmodell, Speicher (lokal), Upload/Download, Versionen, Metadaten-Extraktion, Thumbnails, OpenAPI |
+| M2 | Sichten | Web-UI: Projekte, Asset-Liste, Asset-Detail, Bild-/3D-/Text-Viewer, Versionsvergleich, Tags, Suche |
+| M3 | Review | Kommentare, Status, Freigabe, Kandidaten-Sets mit Kontaktabzug und Übernahme |
+| M4 | Agenten | Service-Accounts und Tokens, CLI, MCP-Server, `list_open_feedback`; Praxistest mit ComfyUI- und Blender-Workflows |
+| M5 | Team | Mehrere Benutzer, Einladungen, Projektrollen, Audit-Log, Freigabelinks |
+| M6 | Medien & Speicher | S3, Video/Audio, Blender-Worker, verortete Kommentare |
+| M7 | Open Source | Lizenzwahl, Doku, Beispiel-Deployment, Demo-Daten, Sicherheitsreview |
+
+## 9. Offene Fragen
+
+1. Web-Framework: SvelteKit oder React?
+2. Lizenz für die Veröffentlichung: MIT/Apache-2.0 oder AGPL-3.0?
+3. Sollen Gäste über Freigabelinks kommentieren dürfen (ohne Konto)?
+4. Wie werden Assets benannt/adressiert, damit Agenten sie stabil referenzieren können (Slug pro Projekt, z. B. `space-boys/bergeschlepper-rumpf`, zusätzlich zur ID)?
+5. Löschen: Darf ein Bearbeiter Versionen endgültig löschen, oder nur Admins?
