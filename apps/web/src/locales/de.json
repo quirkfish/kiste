@@ -4,8 +4,43 @@
     "close": "Menü schließen",
     "projects": "Projekte"
   },
+  "common": {
+    "cancel": "Abbrechen",
+    "loading": "Lädt …",
+    "retry": "Erneut versuchen",
+    "save": "Speichern"
+  },
   "projects": {
-    "empty": "Noch keine Projekte"
+    "title": "Projekte",
+    "empty": "Noch keine Projekte",
+    "emptyHint": "Lege mit „{{action}}“ das erste an.",
+    "emptyActive": "Keine aktiven Projekte",
+    "new": "Neues Projekt",
+    "newDescription": "Der Slug steht in der Adresse des Projekts.",
+    "editTitle": "Projekt bearbeiten",
+    "editDescription": "Der Slug „{{slug}}“ bleibt unverändert, damit bestehende Links weiter funktionieren.",
+    "name": "Name",
+    "slug": "Slug",
+    "slugHint": "Kleinbuchstaben, Ziffern und Bindestriche",
+    "description": "Beschreibung",
+    "edit": "Bearbeiten",
+    "editLabel": "{{name}} bearbeiten",
+    "archive": "Archivieren",
+    "archiveLabel": "{{name}} archivieren",
+    "restore": "Wiederherstellen",
+    "restoreLabel": "{{name}} wiederherstellen",
+    "archived": "Archiviert",
+    "showArchived": "Archivierte anzeigen ({{count}})",
+    "assetsPlaceholder": "Die Asset-Liste folgt.",
+    "errors": {
+      "conflict": "Dieser Slug ist bereits vergeben, auch von archivierten Projekten.",
+      "invalid": "Ungültiger Slug"
+    }
+  },
+  "notFound": {
+    "title": "Seite nicht gefunden",
+    "description": "Unter dieser Adresse gibt es nichts. Vielleicht ist sie falsch geschrieben oder das Projekt existiert nicht.",
+    "back": "Zu den Projekten"
   },
   "search": {
     "placeholder": "Suchen …"
@@ -16,12 +51,6 @@
   "language": {
     "toggle": "Switch to English",
     "other": "EN"
-  },
-  "home": {
-    "title": "Willkommen bei Kiste",
-    "loading": "Verbinde mit dem Server …",
-    "serverVersion": "Server-Version {{version}}",
-    "serverUnreachable": "Server nicht erreichbar"
   },
   "auth": {
     "handle": "Handle",
@@ -64,6 +93,9 @@
     "conflict": "Kiste ist bereits eingerichtet",
     "validation_failed": "Eingaben ungültig, bitte prüfen",
     "forbidden": "Anfrage abgelehnt: Die Adresse passt nicht zu KISTE_PUBLIC_URL",
+    "not_found": "Nicht gefunden",
+    "invalid": "Ungültige Eingabe",
+    "internal_error": "Interner Fehler auf dem Server",
     "unknown": "Unbekannter Fehler"
   }
 }

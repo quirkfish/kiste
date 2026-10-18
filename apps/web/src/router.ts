@@ -18,6 +18,13 @@ export function createAppRouter(history?: RouterHistory) {
   const queryClient = new QueryClient({
     queryCache: new QueryCache({ onError }),
     mutationCache: new MutationCache({ onError }),
+    defaultOptions: {
+      queries: {
+        // Antworten 4xx (z. B. 404 für ein unbekanntes Projekt) ändern sich beim Wiederholen nicht.
+        retry: (failureCount, error) =>
+          !(error instanceof KisteApiError && error.status < 500) && failureCount < 1,
+      },
+    },
   });
   const router = createRouter({ routeTree, history, context: { queryClient } });
   return { router, queryClient };

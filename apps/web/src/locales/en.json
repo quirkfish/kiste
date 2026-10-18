@@ -4,8 +4,43 @@
     "close": "Close menu",
     "projects": "Projects"
   },
+  "common": {
+    "cancel": "Cancel",
+    "loading": "Loading …",
+    "retry": "Try again",
+    "save": "Save"
+  },
   "projects": {
-    "empty": "No projects yet"
+    "title": "Projects",
+    "empty": "No projects yet",
+    "emptyHint": "Create the first one with “{{action}}”.",
+    "emptyActive": "No active projects",
+    "new": "New project",
+    "newDescription": "The slug appears in the project's address.",
+    "editTitle": "Edit project",
+    "editDescription": "The slug “{{slug}}” stays unchanged so existing links keep working.",
+    "name": "Name",
+    "slug": "Slug",
+    "slugHint": "Lowercase letters, digits and hyphens",
+    "description": "Description",
+    "edit": "Edit",
+    "editLabel": "Edit {{name}}",
+    "archive": "Archive",
+    "archiveLabel": "Archive {{name}}",
+    "restore": "Restore",
+    "restoreLabel": "Restore {{name}}",
+    "archived": "Archived",
+    "showArchived": "Show archived ({{count}})",
+    "assetsPlaceholder": "The asset list is coming.",
+    "errors": {
+      "conflict": "This slug is already taken, including by archived projects.",
+      "invalid": "Invalid slug"
+    }
+  },
+  "notFound": {
+    "title": "Page not found",
+    "description": "There is nothing at this address. It may be misspelled, or the project does not exist.",
+    "back": "Back to projects"
   },
   "search": {
     "placeholder": "Search …"
@@ -16,12 +51,6 @@
   "language": {
     "toggle": "Auf Deutsch umschalten",
     "other": "DE"
-  },
-  "home": {
-    "title": "Welcome to Kiste",
-    "loading": "Connecting to the server …",
-    "serverVersion": "Server version {{version}}",
-    "serverUnreachable": "Server unreachable"
   },
   "auth": {
     "handle": "Handle",
@@ -64,6 +93,9 @@
     "conflict": "Kiste is already set up",
     "validation_failed": "Invalid input, please check",
     "forbidden": "Request rejected: the address does not match KISTE_PUBLIC_URL",
+    "not_found": "Not found",
+    "invalid": "Invalid input",
+    "internal_error": "Internal server error",
     "unknown": "Unknown error"
   }
 }

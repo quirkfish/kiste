@@ -7,6 +7,7 @@ import { CircleUser, Menu, Moon, Sun } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { client, meQuery } from "@/api";
+import { ProjectNav } from "@/components/project-nav";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -55,7 +56,7 @@ function AppShell() {
         <Link to="/" className="font-semibold">
           {PRODUCT_NAME}
         </Link>
-        {/* Platzhalter, Suche kommt mit M2 */}
+        {/* Platzhalter, die Suche kommt mit #37 */}
         <input
           type="search"
           disabled
@@ -82,14 +83,12 @@ function AppShell() {
       <div className="relative flex min-h-0 flex-1">
         <nav
           className={cn(
-            "absolute inset-y-0 left-0 z-20 w-60 border-r bg-sidebar p-3 text-sidebar-foreground transition-transform md:static md:translate-x-0",
-            menuOpen ? "translate-x-0" : "-translate-x-full",
+            "absolute inset-y-0 left-0 z-20 w-60 overflow-y-auto border-r bg-sidebar p-3 text-sidebar-foreground transition-[transform,visibility] md:static md:translate-x-0",
+            // Geschlossen und unsichtbar gehört auch aus der Tab-Reihenfolge.
+            menuOpen ? "translate-x-0" : "-translate-x-full max-md:invisible",
           )}
         >
-          <h2 className="px-2 pb-1 font-medium text-muted-foreground text-xs uppercase">
-            {t("nav.projects")}
-          </h2>
-          <p className="px-2 text-muted-foreground text-sm">{t("projects.empty")}</p>
+          <ProjectNav onNavigate={() => setMenuOpen(false)} />
         </nav>
         {menuOpen && (
           <button

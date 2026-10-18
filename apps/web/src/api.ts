@@ -21,3 +21,24 @@ export const meQuery = queryOptions({
 export function safeRedirect(target: string | undefined): string {
   return target && /^\/(?![/\\])/.test(target) ? target : "/";
 }
+
+/** Wurzel der Projekt-Queries; wer Projekte ändert, macht damit alle ungültig. */
+export const PROJECTS_KEY = ["projects"] as const;
+
+/**
+ * Alle Projekte einschließlich archivierter. Seitenleiste und Übersicht filtern selbst, damit beide
+ * einen Cache-Eintrag teilen und eine Änderung beide aktualisiert.
+ */
+export const projectsQuery = queryOptions({
+  queryKey: [...PROJECTS_KEY, "list"],
+  queryFn: async () =>
+    unwrap(await client.api.GET("/projects", { params: { query: { archive: "all" } } })).items,
+});
+
+/** Ein Projekt per Slug; ein unbekanntes Projekt wirft einen `KisteApiError` mit Status 404. */
+export const projectQuery = (slug: string) =>
+  queryOptions({
+    queryKey: [...PROJECTS_KEY, "detail", slug],
+    queryFn: async () =>
+      unwrap(await client.api.GET("/projects/{project}", { params: { path: { project: slug } } })),
+  });

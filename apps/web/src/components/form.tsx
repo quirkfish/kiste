@@ -1,9 +1,10 @@
-import { KisteApiError } from "@kiste/api";
 import { PRODUCT_NAME } from "@kiste/core";
 import { type ComponentProps, type ReactNode, useId } from "react";
 import { useTranslation } from "react-i18next";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { errorText } from "@/lib/errors";
 
 /** Seite ohne App-Rahmen für Einrichtung und Anmeldung. */
 export function AuthPage({ title, children }: { title: string; children: ReactNode }) {
@@ -18,17 +19,21 @@ export function AuthPage({ title, children }: { title: string; children: ReactNo
   );
 }
 
-/** Beschriftetes Eingabefeld mit optionalem Hinweis. */
-export function Field({
+/** Beschriftung und optionaler Hinweis um ein Eingabeelement; `children` bekommt die ARIA-Attribute. */
+function Labelled({
   label,
   hint,
-  ...props
-}: { label: string; hint?: string } & ComponentProps<"input">) {
+  children,
+}: {
+  label: string;
+  hint?: string;
+  children: (aria: { id: string; "aria-describedby"?: string }) => ReactNode;
+}) {
   const id = useId();
   return (
     <div className="grid gap-1.5">
       <Label htmlFor={id}>{label}</Label>
-      <Input id={id} aria-describedby={hint ? `${id}-hint` : undefined} {...props} />
+      {children({ id, "aria-describedby": hint ? `${id}-hint` : undefined })}
       {hint && (
         <p id={`${id}-hint`} className="text-muted-foreground text-xs">
           {hint}
@@ -38,14 +43,42 @@ export function Field({
   );
 }
 
-/** Übersetzte Meldung zu einem API-Fehler (`error.code`) oder einem eigenen Fehler (`error.message`). */
-export function FormError({ error }: { error: Error | null }) {
+/** Beschriftetes Eingabefeld mit optionalem Hinweis. */
+export function Field({
+  label,
+  hint,
+  ...props
+}: { label: string; hint?: string } & ComponentProps<"input">) {
+  return (
+    <Labelled label={label} hint={hint}>
+      {(aria) => <Input {...aria} {...props} />}
+    </Labelled>
+  );
+}
+
+/** Beschriftetes mehrzeiliges Eingabefeld mit optionalem Hinweis. */
+export function TextAreaField({
+  label,
+  hint,
+  ...props
+}: { label: string; hint?: string } & ComponentProps<"textarea">) {
+  return (
+    <Labelled label={label} hint={hint}>
+      {(aria) => <Textarea {...aria} {...props} />}
+    </Labelled>
+  );
+}
+
+/**
+ * Übersetzte Meldung zu einem API-Fehler (`error.code`) oder einem eigenen Fehler (`error.message`);
+ * `scope` erlaubt eigene Texte pro Bereich (siehe `errorText`).
+ */
+export function FormError({ error, scope }: { error: Error | null; scope?: string }) {
   const { t } = useTranslation();
   if (!error) return null;
-  const code = error instanceof KisteApiError ? error.code : error.message;
   return (
     <p role="alert" className="text-destructive text-sm">
-      {t(`errors.${code}`, { defaultValue: t("errors.unknown") })}
+      {errorText(t, error, scope)}
     </p>
   );
 }

@@ -1,0 +1,64 @@
+import type { Project } from "@kiste/api";
+import { Link } from "@tanstack/react-router";
+import { ArchiveIcon, ArchiveRestoreIcon, PencilIcon } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { ProjectDialog } from "@/components/project-dialog";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+
+/** Karte in der Projektübersicht mit Bearbeiten und Archivieren bzw. Wiederherstellen. */
+export function ProjectCard({
+  project,
+  busy,
+  onArchive,
+}: {
+  project: Project;
+  busy: boolean;
+  /** `true` archiviert, `false` stellt wieder her. */
+  onArchive: (archived: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  const archived = project.archivedAt !== null;
+  const name = project.name;
+
+  return (
+    <li className="flex min-w-0 flex-col gap-2 rounded-xl border bg-card p-4 text-card-foreground">
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <Link
+            to="/p/$project"
+            params={{ project: project.slug }}
+            className="block truncate font-medium hover:underline"
+          >
+            {name}
+          </Link>
+          <p className="truncate text-muted-foreground text-xs">{project.slug}</p>
+        </div>
+        {archived && <Badge>{t("projects.archived")}</Badge>}
+      </div>
+      {project.description && (
+        <p className="line-clamp-3 whitespace-pre-line text-muted-foreground text-sm">
+          {project.description}
+        </p>
+      )}
+      <div className="mt-auto flex flex-wrap gap-1 pt-1">
+        <ProjectDialog project={project}>
+          <Button variant="ghost" size="sm" aria-label={t("projects.editLabel", { name })}>
+            <PencilIcon />
+            {t("projects.edit")}
+          </Button>
+        </ProjectDialog>
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={busy}
+          aria-label={t(archived ? "projects.restoreLabel" : "projects.archiveLabel", { name })}
+          onClick={() => onArchive(!archived)}
+        >
+          {archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
+          {t(archived ? "projects.restore" : "projects.archive")}
+        </Button>
+      </div>
+    </li>
+  );
+}

@@ -1,75 +1,8 @@
-import "./i18n";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
-import { createAppRouter } from "./router";
-
-const ME = { id: "u1", handle: "rainer", name: "Rainer", isAdmin: true };
-const PASSWORD = "richtiges-passwort";
-
-/** Fake-Server für fetch: antwortet je nach Route und protokolliert die Requests. */
-function fakeServer(state: { loggedIn: boolean; setupRequired?: boolean }) {
-  const calls: { route: string; body?: Record<string, string>; headers: Headers }[] = [];
-  const error = (status: number, code: string) =>
-    Response.json({ error: { code, message: code } }, { status });
-
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (request: Request) => {
-      const route = `${request.method} ${new URL(request.url).pathname.replace("/api/v1", "")}`;
-      const text = await request.clone().text();
-      const body = text ? JSON.parse(text) : undefined;
-      calls.push({ route, body, headers: request.headers });
-      switch (route) {
-        case "GET /health":
-          return Response.json({ status: "ok", version: "1.2.3" });
-        case "GET /setup":
-          return Response.json({ required: state.setupRequired ?? false });
-        case "POST /setup":
-          state.loggedIn = true;
-          state.setupRequired = false;
-          return Response.json(ME, { status: 201 });
-        case "GET /auth/me":
-          return state.loggedIn ? Response.json(ME) : error(401, "unauthorized");
-        case "POST /auth/login":
-          if (body.password !== PASSWORD) return error(401, "invalid_credentials");
-          state.loggedIn = true;
-          return Response.json(ME);
-        case "POST /auth/logout":
-          state.loggedIn = false;
-          return new Response(null, { status: 204 });
-        case "POST /auth/password":
-          return state.loggedIn ? new Response(null, { status: 204 }) : error(401, "unauthorized");
-        default:
-          return error(404, "not_found");
-      }
-    }),
-  );
-  return calls;
-}
-
-function renderApp(path: string) {
-  window.scrollTo = vi.fn(); // jsdom kennt kein scrollTo, der Router ruft es auf
-  const { router, queryClient } = createAppRouter(createMemoryHistory({ initialEntries: [path] }));
-  render(
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
-  return router;
-}
-
-const type = (label: string, value: string) =>
-  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+import { cleanup, fireEvent, screen } from "@testing-library/react";
+import { afterEach, expect, test } from "vitest";
+import { fakeServer, PASSWORD, renderApp, type } from "./test-utils";
 
 afterEach(cleanup);
-
-test("Startseite zeigt die Server-Version", async () => {
-  fakeServer({ loggedIn: true });
-  renderApp("/");
-  expect(await screen.findByText(/1\.2\.3/)).toBeTruthy();
-});
 
 test("ohne Anmeldung zum Login, danach zurück zur gewünschten Seite", async () => {
   const calls = fakeServer({ loggedIn: false });
@@ -107,7 +40,7 @@ test("Einrichtung, solange es keinen Benutzer gibt; schickt das Admin-Token", as
 
   type("Repeat password", PASSWORD);
   fireEvent.click(screen.getByRole("button", { name: "Set up" }));
-  expect(await screen.findByText(/1\.2\.3/)).toBeTruthy();
+  await screen.findByRole("heading", { name: "Projects", level: 1 });
   const setup = calls.find((c) => c.route === "POST /setup");
   expect(setup?.headers.get("authorization")).toBe("Bearer admin-token-123");
   expect(setup?.body).toEqual({ name: "Rainer", handle: "rainer", password: PASSWORD });

@@ -3,6 +3,7 @@ import createClient from "openapi-fetch";
 import type { components, paths } from "./schema.ts";
 
 export type { components, paths };
+export type Project = components["schemas"]["Project"];
 export type Asset = components["schemas"]["Asset"];
 export type Version = components["schemas"]["Version"];
 export type BlobInfo = components["schemas"]["Blob"];
