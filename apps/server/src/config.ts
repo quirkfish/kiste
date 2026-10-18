@@ -1,0 +1,28 @@
+import { resolve } from "node:path";
+import { z } from "zod";
+
+const envSchema = z.object({
+  KISTE_PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+  KISTE_DATA_DIR: z.string().min(1).default("./data"),
+  KISTE_LOG_LEVEL: z
+    .enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"])
+    .default("info"),
+  KISTE_PUBLIC_URL: z.url({ protocol: /^https?$/ }).optional(),
+});
+
+export type Config = ReturnType<typeof loadConfig>;
+
+/** Liest die Konfiguration aus Umgebungsvariablen; wirft bei ungültigen Werten. */
+export function loadConfig(env: Record<string, string | undefined> = process.env) {
+  const result = envSchema.safeParse(env);
+  if (!result.success) {
+    throw new Error(`Ungültige Konfiguration:\n${z.prettifyError(result.error)}`);
+  }
+  const e = result.data;
+  return {
+    port: e.KISTE_PORT,
+    dataDir: resolve(e.KISTE_DATA_DIR),
+    logLevel: e.KISTE_LOG_LEVEL,
+    publicUrl: e.KISTE_PUBLIC_URL ?? `http://localhost:${e.KISTE_PORT}`,
+  };
+}

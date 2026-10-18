@@ -9,6 +9,11 @@
     "typecheck": "tsc"
   },
   "dependencies": {
-    "@kiste/core": "workspace:*"
+    "@hono/node-server": "^2.1.5",
+    "@hono/zod-openapi": "^1.6.3",
+    "@kiste/core": "workspace:*",
+    "hono": "^4.13.13",
+    "pino": "^10.4.0",
+    "zod": "^4.6.7"
   }
 }
