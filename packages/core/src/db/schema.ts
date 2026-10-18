@@ -1,0 +1,139 @@
+import {
+  type AnySQLiteColumn,
+  index,
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
+import { ASSET_TYPES, VERSION_STATUSES } from "../index.ts";
+
+// Zeitstempel als Millisekunden, im App-Code gesetzt (keine SQLite-Spezialitäten, Postgres bleibt möglich).
+// IDs als UUIDv7 (sortierbar, siehe ids.ts).
+const createdAt = () =>
+  integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date());
+const updatedAt = () =>
+  integer("updated_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date())
+    .$onUpdateFn(() => new Date());
+
+export const users = sqliteTable("users", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  email: text("email").unique(),
+  kind: text("kind", { enum: ["human", "agent"] }).notNull(),
+  createdAt: createdAt(),
+});
+
+export const projects = sqliteTable("projects", {
+  id: text("id").primaryKey(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  description: text("description").notNull().default(""),
+  archivedAt: integer("archived_at", { mode: "timestamp_ms" }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const assets = sqliteTable(
+  "assets",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id),
+    slug: text("slug").notNull(),
+    name: text("name").notNull(),
+    description: text("description").notNull().default(""),
+    type: text("type", { enum: ASSET_TYPES }).notNull(),
+    currentVersionId: text("current_version_id").references((): AnySQLiteColumn => versions.id),
+    archivedAt: integer("archived_at", { mode: "timestamp_ms" }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("assets_project_slug").on(t.projectId, t.slug)],
+);
+
+export const versions = sqliteTable(
+  "versions",
+  {
+    id: text("id").primaryKey(),
+    assetId: text("asset_id")
+      .notNull()
+      .references(() => assets.id),
+    number: integer("number").notNull(),
+    note: text("note").notNull().default(""),
+    status: text("status", { enum: VERSION_STATUSES }).notNull().default("draft"),
+    metadata: text("metadata", { mode: "json" }).$type<Record<string, unknown>>().notNull(),
+    provenance: text("provenance", { mode: "json" }).$type<Record<string, unknown>>().notNull(),
+    createdBy: text("created_by").references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("versions_asset_number").on(t.assetId, t.number)],
+);
+
+export const blobs = sqliteTable("blobs", {
+  sha256: text("sha256").primaryKey(),
+  size: integer("size").notNull(),
+  mime: text("mime").notNull(),
+  createdAt: createdAt(),
+});
+
+export const versionFiles = sqliteTable(
+  "version_files",
+  {
+    versionId: text("version_id")
+      .notNull()
+      .references(() => versions.id),
+    path: text("path").notNull(),
+    blobSha256: text("blob_sha256")
+      .notNull()
+      .references(() => blobs.sha256),
+    role: text("role", { enum: ["main", "extra"] }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.versionId, t.path] }),
+    index("version_files_blob").on(t.blobSha256),
+  ],
+);
+
+export const renditions = sqliteTable(
+  "renditions",
+  {
+    versionId: text("version_id")
+      .notNull()
+      .references(() => versions.id),
+    kind: text("kind").notNull(),
+    blobSha256: text("blob_sha256")
+      .notNull()
+      .references(() => blobs.sha256),
+    source: text("source", { enum: ["generated", "uploaded"] }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.versionId, t.kind] }),
+    index("renditions_blob").on(t.blobSha256),
+  ],
+);
+
+export const tags = sqliteTable("tags", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull().unique(),
+});
+
+export const assetTags = sqliteTable(
+  "asset_tags",
+  {
+    assetId: text("asset_id")
+      .notNull()
+      .references(() => assets.id),
+    tagId: text("tag_id")
+      .notNull()
+      .references(() => tags.id),
+  },
+  (t) => [primaryKey({ columns: [t.assetId, t.tagId] }), index("asset_tags_tag").on(t.tagId)],
+);

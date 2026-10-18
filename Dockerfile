@@ -19,12 +19,17 @@ RUN pnpm --filter @kiste/web build
 # node_modules, sonst führt Node ihre .ts-Dateien nicht aus (ADR 0002).
 FROM base AS server-deps
 RUN pnpm install --frozen-lockfile --prod --filter @kiste/server...
+# better-sqlite3 liefert C-Quellen und Binaries aller Plattformen mit (~25 MB); im Image reicht die eigene.
+RUN cd node_modules/.pnpm/better-sqlite3@*/node_modules/better-sqlite3 \
+  && rm -rf deps src \
+  && find prebuilds -type f ! -name "$(node -p 'process.platform + "-" + process.arch').node" -delete
 
 FROM node:24-slim
 ENV NODE_ENV=production KISTE_PORT=3000 KISTE_DATA_DIR=/data
 WORKDIR /app
 COPY --from=server-deps /app/node_modules node_modules
 COPY --from=server-deps /app/apps/server/node_modules apps/server/node_modules
+COPY --from=server-deps /app/packages/core/node_modules packages/core/node_modules
 COPY packages/core packages/core
 COPY apps/server/package.json apps/server/
 COPY apps/server/src apps/server/src
