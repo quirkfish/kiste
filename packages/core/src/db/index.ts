@@ -6,9 +6,11 @@ import { drizzle } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
 import * as schema from "./schema.ts";
+import { ensureSearchIndex } from "./search.ts";
 
 export * from "./catalog.ts";
 export * from "./jobs.ts";
+export * from "./search.ts";
 export { schema };
 
 export type Db = ReturnType<typeof openDb>;
@@ -26,6 +28,7 @@ export function openDb(dataDir: string) {
   sqlite.pragma("busy_timeout = 5000");
   const db = drizzle(sqlite, { schema });
   migrate(db, { migrationsFolder });
+  ensureSearchIndex(db);
   return db;
 }
 

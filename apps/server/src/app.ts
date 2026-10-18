@@ -15,6 +15,7 @@ import { createRouter } from "./openapi.ts";
 import { assetRoutes } from "./routes/assets.ts";
 import { blobRoutes } from "./routes/blobs.ts";
 import { projectRoutes } from "./routes/projects.ts";
+import { searchRoutes } from "./routes/search.ts";
 import { versionRoutes } from "./routes/versions.ts";
 
 const healthRoute = createRoute({
@@ -68,6 +69,7 @@ export function createApp({ logger, db, blobs, uploadDir, adminTokenHash, webDir
   api.route("/", projectRoutes(db));
   api.route("/", assetRoutes(db));
   api.route("/", versionRoutes(db, blobs));
+  api.route("/", searchRoutes(db));
   api.route("/", blobRoutes({ db, blobs, uploadDir, logger }));
 
   api.doc31("/openapi.json", {

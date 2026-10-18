@@ -76,3 +76,22 @@ export function slugify(name: string): string {
     .replace(/^-+|-+$/g, "");
   return slug || "item";
 }
+
+/** Tag normalisieren: klein, Teile per `/` (z. B. `stil/lowpoly`), Leerzeichen → `-`. */
+export function normalizeTag(tag: string): string {
+  const name = tag
+    .normalize("NFKC")
+    .toLowerCase()
+    .split("/")
+    .map((part) => part.trim().replace(/\s+/g, "-"))
+    .filter(Boolean)
+    .join("/");
+  if (
+    name.length === 0 ||
+    name.length > 100 ||
+    !/^[\p{L}\p{N}_-]+(\/[\p{L}\p{N}_-]+)*$/u.test(name)
+  ) {
+    throw new DomainError("invalid", `Ungültiger Tag „${tag}“`);
+  }
+  return name;
+}

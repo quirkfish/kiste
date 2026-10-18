@@ -23,6 +23,7 @@ import {
 } from "../index.ts";
 import type { Conn } from "./index.ts";
 import { assets, blobs, projects, renditions, versionFiles, versions } from "./schema.ts";
+import { indexAsset, tagsOf } from "./search.ts";
 
 /** Erster freier Slug: `base`, `base-2`, `base-3`, … */
 function freeSlug(base: string, taken: (slug: string) => boolean): string {
@@ -134,25 +135,42 @@ const assetSelect = (db: Conn) =>
     .innerJoin(projects, eq(projects.id, assets.projectId))
     .leftJoin(versions, eq(versions.id, assets.currentVersionId));
 
-export type Asset = NonNullable<ReturnType<ReturnType<typeof assetSelect>["get"]>>;
+type AssetRow = NonNullable<ReturnType<ReturnType<typeof assetSelect>["get"]>>;
+export type Asset = AssetRow & { tags: string[] };
+
+function withTags(db: Conn, rows: AssetRow[]): Asset[] {
+  const tags = tagsOf(
+    db,
+    rows.map((r) => r.id),
+  );
+  return rows.map((r) => ({ ...r, tags: tags.get(r.id) ?? [] }));
+}
 
 export function getAsset(db: Conn, id: string): Asset {
-  const asset = assetSelect(db).where(eq(assets.id, id)).get();
+  const [asset] = withTags(db, assetSelect(db).where(eq(assets.id, id)).all());
   if (!asset) throw new DomainError("not_found", "Asset nicht gefunden");
   return asset;
+}
+
+/** Mehrere Assets per ID, z. B. für Suchtreffer. */
+export function assetsByIds(db: Conn, ids: string[]): Map<string, Asset> {
+  if (ids.length === 0) return new Map();
+  return new Map(
+    withTags(db, assetSelect(db).where(inArray(assets.id, ids)).all()).map((a) => [a.id, a]),
+  );
 }
 
 /** Asset per Referenz `projekt-slug/asset-slug`. */
 export function getAssetByRef(db: Conn, ref: string): Asset {
   const [projectSlug, assetSlug, ...rest] = ref.split("/");
-  const asset =
+  const row =
     projectSlug && assetSlug && rest.length === 0
       ? assetSelect(db)
           .where(and(eq(projects.slug, projectSlug), eq(assets.slug, assetSlug)))
           .get()
       : undefined;
-  if (!asset) throw new DomainError("not_found", `Asset „${ref}“ nicht gefunden`);
-  return asset;
+  if (!row) throw new DomainError("not_found", `Asset „${ref}“ nicht gefunden`);
+  return getAsset(db, row.id);
 }
 
 export function createAsset(
@@ -176,6 +194,7 @@ export function createAsset(
     })
     .returning({ id: assets.id })
     .get();
+  indexAsset(db, id);
   return getAsset(db, id);
 }
 
@@ -209,7 +228,7 @@ export function listAssets(db: Conn, filter: AssetFilter = {}) {
     .orderBy(desc(assets.id))
     .limit(limit + 1)
     .all();
-  const items = rows.slice(0, limit);
+  const items = withTags(db, rows.slice(0, limit));
   return { items, nextCursor: rows.length > limit ? items.at(-1)?.id : undefined };
 }
 
@@ -229,6 +248,7 @@ export function updateAsset(
       .set({ ...patch, typeAuto })
       .where(eq(assets.id, id))
       .run();
+    indexAsset(db, id);
   }
   return getAsset(db, id);
 }
@@ -374,6 +394,7 @@ export function createVersion(db: Conn, input: VersionInput & { assetId: string 
       })
       .where(eq(assets.id, input.assetId))
       .run();
+    indexAsset(tx, input.assetId);
     return getVersion(tx, input.assetId, version.number);
   });
 }
@@ -485,6 +506,7 @@ export function listVersions(db: Conn, assetId: string): Version[] {
 export function makeVersionCurrent(db: Conn, assetId: string, number: number): Asset {
   const version = getVersion(db, assetId, number);
   db.update(assets).set({ currentVersionId: version.id }).where(eq(assets.id, assetId)).run();
+  indexAsset(db, assetId);
   return getAsset(db, assetId);
 }
 
@@ -501,6 +523,13 @@ export function setAutoMetadata(db: Conn, versionId: string, auto: Record<string
     .set({ metadata: { ...row.metadata, auto: { ...auto, ...userAuto } } })
     .where(eq(versions.id, versionId))
     .run();
+  // Der Prompt kommt oft erst hier an (Job); ist es die aktuelle Version, zählt er für die Suche.
+  const asset = db
+    .select({ id: assets.id })
+    .from(assets)
+    .where(eq(assets.currentVersionId, versionId))
+    .get();
+  if (asset) indexAsset(db, asset.id);
 }
 
 /**

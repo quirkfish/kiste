@@ -57,7 +57,12 @@ export const assets = sqliteTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [uniqueIndex("assets_project_slug").on(t.projectId, t.slug)],
+  (t) => [
+    uniqueIndex("assets_project_slug").on(t.projectId, t.slug),
+    index("assets_created").on(t.createdAt),
+    index("assets_updated").on(t.updatedAt),
+    index("assets_type").on(t.type),
+  ],
 );
 
 export const versions = sqliteTable(
@@ -169,3 +174,15 @@ export const jobs = sqliteTable(
   },
   (t) => [index("jobs_due").on(t.status, t.runAfter), index("jobs_ref").on(t.ref, t.type)],
 );
+
+/**
+ * Stabile Ganzzahl je Asset als `rowid` im Volltextindex `asset_fts` (FTS5, siehe Migration 0005).
+ * So bleiben Index-Updates auch bei vielen Assets O(log n).
+ */
+export const searchDocs = sqliteTable("search_docs", {
+  id: integer("id").primaryKey(),
+  assetId: text("asset_id")
+    .notNull()
+    .unique()
+    .references(() => assets.id),
+});

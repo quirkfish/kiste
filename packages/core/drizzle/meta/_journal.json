@@ -29,6 +29,20 @@
       "when": 1792352536032,
       "tag": "0003_jobs",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1792352952890,
+      "tag": "0004_search_docs",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1792352953222,
+      "tag": "0005_asset_fts",
+      "breakpoints": true
     }
   ]
 }

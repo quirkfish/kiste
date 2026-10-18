@@ -22,6 +22,7 @@ export const AssetSchema = z
     typeAuto: z
       .boolean()
       .openapi({ description: "Typ folgt der Hauptdatei der aktuellen Version" }),
+    tags: z.array(z.string()).openapi({ example: ["stil/lowpoly", "schiff"] }),
     status: VersionStatus.nullable().openapi({ description: "Status der aktuellen Version" }),
     currentVersion: z.number().int().nullable(),
     archivedAt: z.string().nullable(),
@@ -40,6 +41,7 @@ export const toAssetDto = (a: Asset): z.infer<typeof AssetSchema> => ({
   description: a.description,
   type: a.type,
   typeAuto: a.typeAuto,
+  tags: a.tags,
   status: a.status,
   currentVersion: a.currentVersion,
   archivedAt: a.archivedAt?.toISOString() ?? null,

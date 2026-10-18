@@ -146,6 +146,9 @@ describe("OpenAPI", () => {
         "GET /assets/{id}/versions/{n}/renditions",
         "POST /assets/{id}/versions/{n}/renditions/regenerate",
         "POST /uploads",
+        "PUT /assets/{id}/tags",
+        "GET /tags",
+        "GET /search",
       ].sort(),
     );
   });
