@@ -12,6 +12,9 @@
   "security": [
     {
       "bearerAuth": []
+    },
+    {
+      "cookieAuth": []
     }
   ],
   "components": {
@@ -19,6 +22,11 @@
       "bearerAuth": {
         "type": "http",
         "scheme": "bearer"
+      },
+      "cookieAuth": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "kiste_session"
       }
     },
     "schemas": {
@@ -38,6 +46,126 @@
         "required": [
           "status",
           "version"
+        ]
+      },
+      "SetupStatus": {
+        "type": "object",
+        "properties": {
+          "required": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "required"
+        ]
+      },
+      "User": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "handle": {
+            "type": "string",
+            "example": "rainer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "isAdmin": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "handle",
+          "name",
+          "isAdmin"
+        ]
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "details": {}
+            },
+            "required": [
+              "code",
+              "message"
+            ]
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "SetupInput": {
+        "type": "object",
+        "properties": {
+          "handle": {
+            "type": "string",
+            "maxLength": 32,
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "description": "Für Login und @Erwähnungen; klein, `a-z`, `0-9`, `-`"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "password": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "handle",
+          "name",
+          "password"
+        ]
+      },
+      "LoginInput": {
+        "type": "object",
+        "properties": {
+          "handle": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "handle",
+          "password"
+        ]
+      },
+      "PasswordChange": {
+        "type": "object",
+        "properties": {
+          "currentPassword": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "newPassword": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "currentPassword",
+          "newPassword"
         ]
       },
       "Project": {
@@ -79,30 +207,6 @@
           "archivedAt",
           "createdAt",
           "updatedAt"
-        ]
-      },
-      "Error": {
-        "type": "object",
-        "properties": {
-          "error": {
-            "type": "object",
-            "properties": {
-              "code": {
-                "type": "string"
-              },
-              "message": {
-                "type": "string"
-              },
-              "details": {}
-            },
-            "required": [
-              "code",
-              "message"
-            ]
-          }
-        },
-        "required": [
-          "error"
         ]
       },
       "ProjectCreate": {
@@ -697,6 +801,358 @@
         }
       }
     },
+    "/setup": {
+      "get": {
+        "tags": [
+          "Anmeldung"
+        ],
+        "security": [],
+        "summary": "Ob die Ersteinrichtung noch aussteht (es gibt noch keinen Menschen)",
+        "responses": {
+          "200": {
+            "description": "Status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupStatus"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Anmeldung"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Ersteinrichtung: ersten Benutzer als Admin anlegen und anmelden (nur mit Admin-Token)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Angelegt; Session-Cookie gesetzt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verboten, z. B. fremder Origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Konflikt, z. B. Slug vergeben",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fachlich ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "tags": [
+          "Anmeldung"
+        ],
+        "security": [],
+        "summary": "Mit Handle und Passwort anmelden; setzt das Session-Cookie",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Angemeldet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verboten, z. B. fremder Origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Zu viele Fehlversuche",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": [
+          "Anmeldung"
+        ],
+        "security": [],
+        "summary": "Abmelden: beendet die Session und löscht das Cookie",
+        "responses": {
+          "204": {
+            "description": "Abgemeldet"
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verboten, z. B. fremder Origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/me": {
+      "get": {
+        "tags": [
+          "Anmeldung"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Angemeldeter Benutzer",
+        "responses": {
+          "200": {
+            "description": "Benutzer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verboten, z. B. fremder Origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/password": {
+      "post": {
+        "tags": [
+          "Anmeldung"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Eigenes Passwort ändern; beendet alle anderen Sessions",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Geändert"
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verboten, z. B. fremder Origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fachlich ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Zu viele Fehlversuche",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/projects": {
       "get": {
         "tags": [
@@ -753,7 +1209,7 @@
             }
           },
           "401": {
-            "description": "Token fehlt oder ist ungültig",
+            "description": "Nicht angemeldet oder Token ungültig",
             "content": {
               "application/json": {
                 "schema": {
@@ -800,7 +1256,7 @@
             }
           },
           "401": {
-            "description": "Token fehlt oder ist ungültig",
+            "description": "Nicht angemeldet oder Token ungültig",
             "content": {
               "application/json": {
                 "schema": {
@@ -871,7 +1327,7 @@
             }
           },
           "401": {
-            "description": "Token fehlt oder ist ungültig",
+            "description": "Nicht angemeldet oder Token ungültig",
             "content": {
               "application/json": {
                 "schema": {
@@ -940,7 +1396,7 @@
             }
           },
           "401": {
-            "description": "Token fehlt oder ist ungültig",
+            "description": "Nicht angemeldet oder Token ungültig",
             "content": {
               "application/json": {
                 "schema": {
@@ -1021,7 +1477,7 @@
             }
           },
           "401": {
-            "description": "Token fehlt oder ist ungültig",
+            "description": "Nicht angemeldet oder Token ungültig",
             "content": {
               "application/json": {
                 "schema": {
@@ -1082,7 +1538,7 @@
             }
           },
           "401": {
-            "description": "Token fehlt oder ist ungültig",
+            "description": "Nicht angemeldet oder Token ungültig",
             "content": {
               "application/json": {
                 "schema": {
@@ -1210,7 +1666,7 @@
             }
           },
           "401": {
-            "description": "Token fehlt oder ist ungültig",
+            "description": "Nicht angemeldet oder Token ungültig",
             "content": {
               "application/json": {
                 "schema": {
@@ -1267,7 +1723,7 @@
             }
           },
           "401": {
-            "description": "Token fehlt oder ist ungültig",
+            "description": "Nicht angemeldet oder Token ungültig",
             "content": {
               "application/json": {
                 "schema": {
@@ -1347,7 +1803,7 @@
             }
           },
           "401": {
-            "description": "Token fehlt oder ist ungültig",
+            "description": "Nicht angemeldet oder Token ungültig",
             "content": {
               "application/json": {
                 "schema": {
@@ -1406,7 +1862,7 @@
             }
           },
           "401": {
-            "description": "Token fehlt oder ist ungültig",
+            "description": "Nicht angemeldet oder Token ungültig",
             "content": {
               "application/json": {
                 "schema": {
@@ -1473,7 +1929,7 @@
             }
           },
           "401": {
-            "description": "Token fehlt oder ist ungültig",
+            "description": "Nicht angemeldet oder Token ungültig",
             "content": {
               "application/json": {
                 "schema": {
@@ -1552,7 +2008,7 @@
             }
           },
           "401": {
-            "description": "Token fehlt oder ist ungültig",
+            "description": "Nicht angemeldet oder Token ungültig",
             "content": {
               "application/json": {
                 "schema": {
@@ -1611,7 +2067,7 @@
             }
           },
           "401": {
-            "description": "Token fehlt oder ist ungültig",
+            "description": "Nicht angemeldet oder Token ungültig",
             "content": {
               "application/json": {
                 "schema": {
@@ -1689,7 +2145,7 @@
             }
           },
           "401": {
-            "description": "Token fehlt oder ist ungültig",
+            "description": "Nicht angemeldet oder Token ungültig",
             "content": {
               "application/json": {
                 "schema": {
@@ -1759,7 +2215,7 @@
             }
           },
           "401": {
-            "description": "Token fehlt oder ist ungültig",
+            "description": "Nicht angemeldet oder Token ungültig",
             "content": {
               "application/json": {
                 "schema": {
@@ -1827,7 +2283,7 @@
             }
           },
           "401": {
-            "description": "Token fehlt oder ist ungültig",
+            "description": "Nicht angemeldet oder Token ungültig",
             "content": {
               "application/json": {
                 "schema": {
@@ -1907,7 +2363,7 @@
             }
           },
           "401": {
-            "description": "Token fehlt oder ist ungültig",
+            "description": "Nicht angemeldet oder Token ungültig",
             "content": {
               "application/json": {
                 "schema": {
@@ -1986,7 +2442,7 @@
             }
           },
           "401": {
-            "description": "Token fehlt oder ist ungültig",
+            "description": "Nicht angemeldet oder Token ungültig",
             "content": {
               "application/json": {
                 "schema": {
@@ -2056,7 +2512,7 @@
             }
           },
           "401": {
-            "description": "Token fehlt oder ist ungültig",
+            "description": "Nicht angemeldet oder Token ungültig",
             "content": {
               "application/json": {
                 "schema": {
@@ -2127,7 +2583,7 @@
             }
           },
           "401": {
-            "description": "Token fehlt oder ist ungültig",
+            "description": "Nicht angemeldet oder Token ungültig",
             "content": {
               "application/json": {
                 "schema": {
@@ -2198,7 +2654,7 @@
             }
           },
           "401": {
-            "description": "Token fehlt oder ist ungültig",
+            "description": "Nicht angemeldet oder Token ungültig",
             "content": {
               "application/json": {
                 "schema": {
@@ -2273,7 +2729,7 @@
             }
           },
           "401": {
-            "description": "Token fehlt oder ist ungültig",
+            "description": "Nicht angemeldet oder Token ungültig",
             "content": {
               "application/json": {
                 "schema": {
@@ -2343,7 +2799,7 @@
             }
           },
           "401": {
-            "description": "Token fehlt oder ist ungültig",
+            "description": "Nicht angemeldet oder Token ungültig",
             "content": {
               "application/json": {
                 "schema": {
@@ -2449,7 +2905,7 @@
             }
           },
           "401": {
-            "description": "Token fehlt oder ist ungültig",
+            "description": "Nicht angemeldet oder Token ungültig",
             "content": {
               "application/json": {
                 "schema": {
@@ -2637,7 +3093,7 @@
             }
           },
           "401": {
-            "description": "Token fehlt oder ist ungültig",
+            "description": "Nicht angemeldet oder Token ungültig",
             "content": {
               "application/json": {
                 "schema": {
@@ -2730,7 +3186,7 @@
             }
           },
           "401": {
-            "description": "Token fehlt oder ist ungültig",
+            "description": "Nicht angemeldet oder Token ungültig",
             "content": {
               "application/json": {
                 "schema": {
@@ -2817,7 +3273,7 @@
             }
           },
           "401": {
-            "description": "Token fehlt oder ist ungültig",
+            "description": "Nicht angemeldet oder Token ungültig",
             "content": {
               "application/json": {
                 "schema": {
@@ -2864,7 +3320,7 @@
             }
           },
           "401": {
-            "description": "Token fehlt oder ist ungültig",
+            "description": "Nicht angemeldet oder Token ungültig",
             "content": {
               "application/json": {
                 "schema": {

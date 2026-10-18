@@ -22,6 +22,7 @@ const app = createApp({
   blobs: createLocalBlobStore(join(dir, "blobs")),
   uploadDir: join(dir, "uploads"),
   adminTokenHash: Buffer.alloc(32),
+  publicUrl: "http://localhost:3000",
 });
 const spec = await (await app.request("/api/v1/openapi.json")).json();
 writeFileSync(target, `${JSON.stringify(spec, null, 2)}\n`);

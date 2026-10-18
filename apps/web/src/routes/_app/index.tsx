@@ -4,7 +4,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { client } from "@/api";
 
-export const Route = createFileRoute("/")({ component: Home });
+export const Route = createFileRoute("/_app/")({ component: Home });
 
 async function fetchHealth() {
   return unwrap(await client.api.GET("/health"));

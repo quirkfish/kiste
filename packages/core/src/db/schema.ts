@@ -23,11 +23,31 @@ const updatedAt = () =>
 
 export const users = sqliteTable("users", {
   id: text("id").primaryKey(),
+  /** Für Login und @Erwähnungen: eindeutig, klein, `[a-z0-9-]`. */
+  handle: text("handle").notNull().unique(),
   name: text("name").notNull(),
   email: text("email").unique(),
   kind: text("kind", { enum: ["human", "agent"] }).notNull(),
+  /** Argon2id im PHC-Format; leer bei Agenten. */
+  passwordHash: text("password_hash"),
+  isAdmin: integer("is_admin", { mode: "boolean" }).notNull().default(false),
   createdAt: createdAt(),
 });
+
+/** Web-Sessions (ADR 0004). Gespeichert wird nur der SHA-256 des Tokens aus dem Cookie. */
+export const sessions = sqliteTable(
+  "sessions",
+  {
+    tokenSha256: text("token_sha256").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    lastSeenAt: integer("last_seen_at", { mode: "timestamp_ms" }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("sessions_user").on(t.userId)],
+);
 
 export const projects = sqliteTable("projects", {
   id: text("id").primaryKey(),

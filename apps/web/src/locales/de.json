@@ -1,13 +1,69 @@
 {
-  "nav": { "menu": "Menü", "close": "Menü schließen", "projects": "Projekte" },
-  "projects": { "empty": "Noch keine Projekte" },
-  "search": { "placeholder": "Suchen …" },
-  "theme": { "toggle": "Hell/Dunkel umschalten" },
-  "language": { "toggle": "Switch to English", "other": "EN" },
+  "nav": {
+    "menu": "Menü",
+    "close": "Menü schließen",
+    "projects": "Projekte"
+  },
+  "projects": {
+    "empty": "Noch keine Projekte"
+  },
+  "search": {
+    "placeholder": "Suchen …"
+  },
+  "theme": {
+    "toggle": "Hell/Dunkel umschalten"
+  },
+  "language": {
+    "toggle": "Switch to English",
+    "other": "EN"
+  },
   "home": {
     "title": "Willkommen bei Kiste",
     "loading": "Verbinde mit dem Server …",
     "serverVersion": "Server-Version {{version}}",
     "serverUnreachable": "Server nicht erreichbar"
+  },
+  "auth": {
+    "handle": "Handle",
+    "name": "Name",
+    "password": "Passwort",
+    "passwordRepeat": "Passwort wiederholen",
+    "passwordHint": "Mindestens {{min}} Zeichen"
+  },
+  "login": {
+    "title": "Anmelden",
+    "submit": "Anmelden"
+  },
+  "setup": {
+    "title": "Einrichtung",
+    "intro": "Der erste Benutzer wird Admin. Zur Bestätigung wird das Admin-Token gebraucht.",
+    "adminToken": "Admin-Token",
+    "adminTokenHint": "Aus KISTE_ADMIN_TOKEN oder dem Server-Log beim ersten Start",
+    "handleHint": "Für Anmeldung und @Erwähnungen: Kleinbuchstaben, Ziffern, Bindestriche",
+    "submit": "Einrichten"
+  },
+  "userMenu": {
+    "label": "Benutzermenü",
+    "changePassword": "Passwort ändern",
+    "logout": "Abmelden"
+  },
+  "password": {
+    "title": "Passwort ändern",
+    "current": "Aktuelles Passwort",
+    "new": "Neues Passwort",
+    "repeat": "Neues Passwort wiederholen",
+    "submit": "Passwort ändern",
+    "changed": "Passwort geändert. Alle anderen Sitzungen sind abgemeldet."
+  },
+  "errors": {
+    "invalid_credentials": "Handle oder Passwort falsch",
+    "locked": "Zu viele Fehlversuche. Bitte in 15 Minuten erneut versuchen.",
+    "wrong_password": "Das aktuelle Passwort ist falsch",
+    "password_mismatch": "Die Passwörter stimmen nicht überein",
+    "unauthorized": "Admin-Token ungültig",
+    "conflict": "Kiste ist bereits eingerichtet",
+    "validation_failed": "Eingaben ungültig, bitte prüfen",
+    "forbidden": "Anfrage abgelehnt: Die Adresse passt nicht zu KISTE_PUBLIC_URL",
+    "unknown": "Unbekannter Fehler"
   }
 }

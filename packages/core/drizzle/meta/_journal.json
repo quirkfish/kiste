@@ -43,6 +43,13 @@
       "when": 1792352953222,
       "tag": "0005_asset_fts",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1792355346392,
+      "tag": "0006_users_sessions",
+      "breakpoints": true
     }
   ]
 }

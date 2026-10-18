@@ -121,6 +121,12 @@ describe("OpenAPI", () => {
     expect(endpoints.sort()).toEqual(
       [
         "GET /health",
+        "GET /setup",
+        "POST /setup",
+        "POST /auth/login",
+        "POST /auth/logout",
+        "GET /auth/me",
+        "POST /auth/password",
         "GET /projects",
         "POST /projects",
         "GET /projects/{project}",

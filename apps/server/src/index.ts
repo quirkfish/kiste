@@ -48,6 +48,7 @@ const app = createApp({
   blobs,
   uploadDir: join(config.dataDir, "uploads"),
   adminTokenHash: admin.hash,
+  publicUrl: config.publicUrl,
   webDir: existsSync(webDir) ? webDir : undefined,
 });
 

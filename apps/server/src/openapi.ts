@@ -20,11 +20,13 @@ export function createRouter() {
 
 const ERROR_DESCRIPTIONS = {
   400: "Ungültige Anfrage",
-  401: "Token fehlt oder ist ungültig",
+  401: "Nicht angemeldet oder Token ungültig",
+  403: "Verboten, z. B. fremder Origin (CSRF)",
   404: "Nicht gefunden",
   409: "Konflikt, z. B. Slug vergeben",
   413: "Body zu groß",
   422: "Fachlich ungültig",
+  429: "Zu viele Fehlversuche",
 } as const;
 
 /** Fehlerantworten für die OpenAPI-Beschreibung einer Route. */

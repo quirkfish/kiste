@@ -8,7 +8,7 @@ import { Hono } from "hono";
 import { pino } from "pino";
 import { describe, expect, test } from "vitest";
 import { createApp } from "./app.ts";
-import { type AuthVariables, adminTokenHash, bearerAuth } from "./auth.ts";
+import { type AuthVariables, adminTokenHash, authenticate } from "./auth.ts";
 
 const TOKEN = "geheimes-admin-token-123";
 const freshDir = () => join(mkdtempSync(join(tmpdir(), "kiste-auth-")), "data");
@@ -39,10 +39,18 @@ describe("adminTokenHash", () => {
   });
 });
 
-describe("bearerAuth", () => {
-  const { hash } = adminTokenHash(freshDb(), TOKEN);
+describe("authenticate mit Bearer-Token", () => {
+  const db = freshDb();
+  const { hash } = adminTokenHash(db, TOKEN);
   const app = new Hono<{ Variables: AuthVariables }>()
-    .use(bearerAuth(hash))
+    .use(
+      authenticate({
+        db,
+        adminTokenHash: hash,
+        publicUrl: "http://localhost:3000",
+        publicRoutes: new Set(),
+      }),
+    )
     .get("/wer", (c) => c.json(c.get("actor")));
 
   test.each([
@@ -54,7 +62,7 @@ describe("bearerAuth", () => {
     expect(res.status).toBe(401);
     expect(res.headers.get("www-authenticate")).toContain("Bearer");
     expect(await res.json()).toEqual({
-      error: { code: "unauthorized", message: "Token fehlt oder ist ungültig" },
+      error: { code: "unauthorized", message: "Nicht angemeldet oder Token ungültig" },
     });
   });
 
@@ -80,6 +88,7 @@ describe("App", () => {
       logger: pino({ level: "trace" }, sink),
       db,
       adminTokenHash: hash,
+      publicUrl: "http://localhost:3000",
       ...storage(),
     });
 
@@ -95,13 +104,14 @@ describe("App", () => {
     expect(log).not.toContain(TOKEN);
   });
 
-  test("OpenAPI beschreibt Bearer-Auth, Health ist ausgenommen", async () => {
+  test("OpenAPI beschreibt Bearer- und Cookie-Auth, Health ist ausgenommen", async () => {
     const db = freshDb();
     const { hash } = adminTokenHash(db, TOKEN);
     const app = createApp({
       logger: pino({ level: "silent" }),
       db,
       adminTokenHash: hash,
+      publicUrl: "http://localhost:3000",
       ...storage(),
     });
     const doc = (await (await app.request("/api/v1/openapi.json")).json()) as {
@@ -109,8 +119,13 @@ describe("App", () => {
       components: { securitySchemes: Record<string, unknown> };
       paths: Record<string, { get: { security?: unknown } }>;
     };
-    expect(doc.security).toEqual([{ bearerAuth: [] }]);
+    expect(doc.security).toEqual([{ bearerAuth: [] }, { cookieAuth: [] }]);
     expect(doc.components.securitySchemes.bearerAuth).toEqual({ type: "http", scheme: "bearer" });
+    expect(doc.components.securitySchemes.cookieAuth).toEqual({
+      type: "apiKey",
+      in: "cookie",
+      name: "kiste_session",
+    });
     expect(doc.paths["/health"]?.get.security).toEqual([]);
   });
 });

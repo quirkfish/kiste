@@ -39,6 +39,394 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ob die Ersteinrichtung noch aussteht (es gibt noch keinen Menschen) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Status */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SetupStatus"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Ersteinrichtung: ersten Benutzer als Admin anlegen und anmelden (nur mit Admin-Token) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SetupInput"];
+                };
+            };
+            responses: {
+                /** @description Angelegt; Session-Cookie gesetzt */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["User"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Konflikt, z. B. Slug vergeben */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Fachlich ungültig */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mit Handle und Passwort anmelden; setzt das Session-Cookie */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["LoginInput"];
+                };
+            };
+            responses: {
+                /** @description Angemeldet */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["User"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Zu viele Fehlversuche */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Abmelden: beendet die Session und löscht das Cookie */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Abgemeldet */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Angemeldeter Benutzer */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Benutzer */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["User"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Eigenes Passwort ändern; beendet alle anderen Sessions */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PasswordChange"];
+                };
+            };
+            responses: {
+                /** @description Geändert */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Fachlich ungültig */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Zu viele Fehlversuche */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects": {
         parameters: {
             query?: never;
@@ -78,7 +466,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Token fehlt oder ist ungültig */
+                /** @description Nicht angemeldet oder Token ungültig */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -121,7 +509,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Token fehlt oder ist ungültig */
+                /** @description Nicht angemeldet oder Token ungültig */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -193,7 +581,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Token fehlt oder ist ungültig */
+                /** @description Nicht angemeldet oder Token ungültig */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -252,7 +640,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Token fehlt oder ist ungültig */
+                /** @description Nicht angemeldet oder Token ungültig */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -331,7 +719,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Token fehlt oder ist ungültig */
+                /** @description Nicht angemeldet oder Token ungültig */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -396,7 +784,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Token fehlt oder ist ungültig */
+                /** @description Nicht angemeldet oder Token ungültig */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -469,7 +857,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Token fehlt oder ist ungültig */
+                /** @description Nicht angemeldet oder Token ungültig */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -521,7 +909,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Token fehlt oder ist ungültig */
+                /** @description Nicht angemeldet oder Token ungültig */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -601,7 +989,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Token fehlt oder ist ungültig */
+                /** @description Nicht angemeldet oder Token ungültig */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -665,7 +1053,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Token fehlt oder ist ungültig */
+                /** @description Nicht angemeldet oder Token ungültig */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -723,7 +1111,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Token fehlt oder ist ungültig */
+                /** @description Nicht angemeldet oder Token ungültig */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -801,7 +1189,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Token fehlt oder ist ungültig */
+                /** @description Nicht angemeldet oder Token ungültig */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -865,7 +1253,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Token fehlt oder ist ungültig */
+                /** @description Nicht angemeldet oder Token ungültig */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -936,7 +1324,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Token fehlt oder ist ungültig */
+                /** @description Nicht angemeldet oder Token ungültig */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -1000,7 +1388,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Token fehlt oder ist ungültig */
+                /** @description Nicht angemeldet oder Token ungültig */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -1055,7 +1443,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Token fehlt oder ist ungültig */
+                /** @description Nicht angemeldet oder Token ungültig */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -1128,7 +1516,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Token fehlt oder ist ungültig */
+                /** @description Nicht angemeldet oder Token ungültig */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -1189,7 +1577,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Token fehlt oder ist ungültig */
+                /** @description Nicht angemeldet oder Token ungültig */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -1251,7 +1639,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Token fehlt oder ist ungültig */
+                /** @description Nicht angemeldet oder Token ungültig */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -1316,7 +1704,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Token fehlt oder ist ungültig */
+                /** @description Nicht angemeldet oder Token ungültig */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -1385,7 +1773,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Token fehlt oder ist ungültig */
+                /** @description Nicht angemeldet oder Token ungültig */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -1456,7 +1844,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Token fehlt oder ist ungültig */
+                /** @description Nicht angemeldet oder Token ungültig */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -1526,7 +1914,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Token fehlt oder ist ungültig */
+                /** @description Nicht angemeldet oder Token ungültig */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -1605,7 +1993,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Token fehlt oder ist ungültig */
+                /** @description Nicht angemeldet oder Token ungültig */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -1680,7 +2068,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Token fehlt oder ist ungültig */
+                /** @description Nicht angemeldet oder Token ungültig */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -1769,7 +2157,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Token fehlt oder ist ungültig */
+                /** @description Nicht angemeldet oder Token ungültig */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -1858,7 +2246,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Token fehlt oder ist ungültig */
+                /** @description Nicht angemeldet oder Token ungültig */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -1931,7 +2319,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Token fehlt oder ist ungültig */
+                /** @description Nicht angemeldet oder Token ungültig */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -1957,6 +2345,37 @@ export interface components {
             status: "ok";
             version: string;
         };
+        SetupStatus: {
+            required: boolean;
+        };
+        User: {
+            id: string;
+            /** @example rainer */
+            handle: string;
+            name: string;
+            isAdmin: boolean;
+        };
+        Error: {
+            error: {
+                code: string;
+                message: string;
+                details?: unknown;
+            };
+        };
+        SetupInput: {
+            /** @description Für Login und @Erwähnungen; klein, `a-z`, `0-9`, `-` */
+            handle: string;
+            name: string;
+            password: string;
+        };
+        LoginInput: {
+            handle: string;
+            password: string;
+        };
+        PasswordChange: {
+            currentPassword: string;
+            newPassword: string;
+        };
         Project: {
             id: string;
             /** @example space-boys */
@@ -1966,13 +2385,6 @@ export interface components {
             archivedAt: string | null;
             createdAt: string;
             updatedAt: string;
-        };
-        Error: {
-            error: {
-                code: string;
-                message: string;
-                details?: unknown;
-            };
         };
         ProjectCreate: {
             name: string;

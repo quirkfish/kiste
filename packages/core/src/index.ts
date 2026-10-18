@@ -21,6 +21,11 @@ export function deriveAssetType(mime: string, path: string): AssetType {
   return "other";
 }
 
+/** Handle für Login und @Erwähnungen: klein, Ziffern, Bindestriche zwischen Teilen. */
+export const HANDLE_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+export const HANDLE_MAX_LENGTH = 32;
+export const PASSWORD_MIN_LENGTH = 8;
+
 export const VERSION_STATUSES = ["draft", "review", "approved", "rejected"] as const;
 export type VersionStatus = (typeof VERSION_STATUSES)[number];
 

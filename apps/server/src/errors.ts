@@ -14,3 +14,16 @@ export const ErrorSchema = z
 export function errorBody(code: string, message: string, details?: unknown) {
   return { error: { code, message, details } };
 }
+
+/** HTTP-Fehler mit eigenem Code; `app.onError` macht daraus das einheitliche Fehlerformat. */
+export class ApiError extends Error {
+  readonly status: 401 | 403 | 422 | 429;
+  readonly code: string;
+
+  constructor(status: ApiError["status"], code: string, message: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+  }
+}

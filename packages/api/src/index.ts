@@ -6,6 +6,7 @@ export type { components, paths };
 export type Asset = components["schemas"]["Asset"];
 export type Version = components["schemas"]["Version"];
 export type BlobInfo = components["schemas"]["Blob"];
+export type User = components["schemas"]["User"];
 
 /** Bis zu dieser Größe geht ein Upload direkt per PUT /blobs, darüber fortsetzbar per tus. */
 export const DIRECT_UPLOAD_LIMIT = 50 * 1024 * 1024;
@@ -23,12 +24,13 @@ export class KisteApiError extends Error {
   }
 }
 
-/** Ergebnis von `client.api.GET(…)` usw. auspacken; Fehler werden zu `KisteApiError`. */
+/** Ergebnis von `client.api.GET(…)` usw. auspacken; Fehler werden zu `KisteApiError`, 204 zu `undefined`. */
 export function unwrap<T>(result: { data?: T; error?: unknown; response: Response }): T {
-  if (result.error !== undefined || result.data === undefined) {
-    throw new KisteApiError(result.response.status, result.error);
+  const { data, response } = result;
+  if (!response.ok || (data === undefined && response.status !== 204)) {
+    throw new KisteApiError(response.status, result.error);
   }
-  return result.data;
+  return data as T;
 }
 
 export type ClientOptions = {

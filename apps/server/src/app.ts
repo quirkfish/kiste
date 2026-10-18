@@ -9,10 +9,11 @@ import { type RequestIdVariables, requestId } from "hono/request-id";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Logger } from "pino";
 import pkg from "../package.json" with { type: "json" };
-import { bearerAuth } from "./auth.ts";
-import { errorBody } from "./errors.ts";
+import { authenticate, SESSION_COOKIE } from "./auth.ts";
+import { ApiError, errorBody } from "./errors.ts";
 import { createRouter } from "./openapi.ts";
 import { assetRoutes } from "./routes/assets.ts";
+import { authRoutes, PUBLIC_AUTH_ROUTES } from "./routes/auth.ts";
 import { blobRoutes } from "./routes/blobs.ts";
 import { projectRoutes } from "./routes/projects.ts";
 import { searchRoutes } from "./routes/search.ts";
@@ -35,7 +36,11 @@ const healthRoute = createRoute({
   },
 });
 
-const PUBLIC_PATHS = new Set(["/api/v1/health", "/api/v1/openapi.json"]);
+const PUBLIC_ROUTES = new Set([
+  "GET /api/v1/health",
+  "GET /api/v1/openapi.json",
+  ...PUBLIC_AUTH_ROUTES,
+]);
 
 const DOMAIN_STATUS = { not_found: 404, conflict: 409, invalid: 422 } as const;
 
@@ -47,15 +52,17 @@ export type AppOptions = {
   uploadDir: string;
   /** SHA-256 des Admin-Tokens (siehe auth.ts). */
   adminTokenHash: Buffer;
+  /** KISTE_PUBLIC_URL: erlaubter Origin (CSRF) und `Secure`-Cookie bei HTTPS. */
+  publicUrl: string;
   /** Gebaute Web-App (apps/web/dist); ohne sie liefert der Server nur die API. */
   webDir?: string;
 };
 
-export function createApp({ logger, db, blobs, uploadDir, adminTokenHash, webDir }: AppOptions) {
+export function createApp(options: AppOptions) {
+  const { logger, db, blobs, uploadDir, adminTokenHash, publicUrl, webDir } = options;
   const api = createRouter();
 
-  const auth = bearerAuth(adminTokenHash);
-  api.use("*", (c, next) => (PUBLIC_PATHS.has(c.req.path) ? next() : auth(c, next)));
+  api.use("*", authenticate({ db, adminTokenHash, publicUrl, publicRoutes: PUBLIC_ROUTES }));
   // JSON-Bodies klein halten; Dateien kommen über /blobs und /uploads mit eigenen Grenzen.
   const jsonLimit = bodyLimit({
     maxSize: 2 * 1024 * 1024,
@@ -66,6 +73,7 @@ export function createApp({ logger, db, blobs, uploadDir, adminTokenHash, webDir
   );
 
   api.openapi(healthRoute, (c) => c.json({ status: "ok" as const, version: pkg.version }, 200));
+  api.route("/", authRoutes(db, publicUrl));
   api.route("/", projectRoutes(db));
   api.route("/", assetRoutes(db));
   api.route("/", versionRoutes(db, blobs));
@@ -76,11 +84,16 @@ export function createApp({ logger, db, blobs, uploadDir, adminTokenHash, webDir
     openapi: "3.1.0",
     info: { title: `${PRODUCT_NAME} API`, version: pkg.version },
     servers: [{ url: "/api/v1" }],
-    security: [{ bearerAuth: [] }],
+    security: [{ bearerAuth: [] }, { cookieAuth: [] }],
   });
   api.openAPIRegistry.registerComponent("securitySchemes", "bearerAuth", {
     type: "http",
     scheme: "bearer",
+  });
+  api.openAPIRegistry.registerComponent("securitySchemes", "cookieAuth", {
+    type: "apiKey",
+    in: "cookie",
+    name: SESSION_COOKIE,
   });
 
   const app = new OpenAPIHono<{ Variables: RequestIdVariables }>();
@@ -127,6 +140,10 @@ export function createApp({ logger, db, blobs, uploadDir, adminTokenHash, webDir
   app.onError((err, c) => {
     if (err instanceof DomainError) {
       return c.json(errorBody(err.code, err.message), DOMAIN_STATUS[err.code]);
+    }
+    if (err instanceof ApiError) {
+      if (err.status === 429) c.header("Retry-After", "900");
+      return c.json(errorBody(err.code, err.message), err.status);
     }
     if (err instanceof HTTPException) {
       return c.json(errorBody("http_error", err.message), err.status as ContentfulStatusCode);

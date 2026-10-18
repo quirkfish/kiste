@@ -10,8 +10,9 @@ import { type Logger, pino } from "pino";
 import { createApp } from "./app.ts";
 
 export const TEST_TOKEN = "test-token-0123456789";
+export const TEST_PUBLIC_URL = "http://localhost:3000";
 
-export function testApp(options: { logger?: Logger; webDir?: string } = {}) {
+export function testApp(options: { logger?: Logger; webDir?: string; publicUrl?: string } = {}) {
   const dataDir = join(mkdtempSync(join(tmpdir(), "kiste-test-")), "data");
   const db = openDb(dataDir);
   const blobs = createLocalBlobStore(join(dataDir, "blobs"));
@@ -21,6 +22,7 @@ export function testApp(options: { logger?: Logger; webDir?: string } = {}) {
     blobs,
     uploadDir: join(dataDir, "uploads"),
     adminTokenHash: createHash("sha256").update(TEST_TOKEN).digest(),
+    publicUrl: options.publicUrl ?? TEST_PUBLIC_URL,
     webDir: options.webDir,
   });
 

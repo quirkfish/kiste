@@ -11,6 +11,7 @@ import { ensureSearchIndex } from "./search.ts";
 export * from "./catalog.ts";
 export * from "./jobs.ts";
 export * from "./search.ts";
+export * from "./users.ts";
 export { schema };
 
 export type Db = ReturnType<typeof openDb>;

@@ -1,13 +1,69 @@
 {
-  "nav": { "menu": "Menu", "close": "Close menu", "projects": "Projects" },
-  "projects": { "empty": "No projects yet" },
-  "search": { "placeholder": "Search …" },
-  "theme": { "toggle": "Toggle light/dark" },
-  "language": { "toggle": "Auf Deutsch umschalten", "other": "DE" },
+  "nav": {
+    "menu": "Menu",
+    "close": "Close menu",
+    "projects": "Projects"
+  },
+  "projects": {
+    "empty": "No projects yet"
+  },
+  "search": {
+    "placeholder": "Search …"
+  },
+  "theme": {
+    "toggle": "Toggle light/dark"
+  },
+  "language": {
+    "toggle": "Auf Deutsch umschalten",
+    "other": "DE"
+  },
   "home": {
     "title": "Welcome to Kiste",
     "loading": "Connecting to the server …",
     "serverVersion": "Server version {{version}}",
     "serverUnreachable": "Server unreachable"
+  },
+  "auth": {
+    "handle": "Handle",
+    "name": "Name",
+    "password": "Password",
+    "passwordRepeat": "Repeat password",
+    "passwordHint": "At least {{min}} characters"
+  },
+  "login": {
+    "title": "Sign in",
+    "submit": "Sign in"
+  },
+  "setup": {
+    "title": "Setup",
+    "intro": "The first user becomes admin. The admin token is required to confirm.",
+    "adminToken": "Admin token",
+    "adminTokenHint": "From KISTE_ADMIN_TOKEN or the server log on first start",
+    "handleHint": "For sign-in and @mentions: lowercase letters, digits, hyphens",
+    "submit": "Set up"
+  },
+  "userMenu": {
+    "label": "User menu",
+    "changePassword": "Change password",
+    "logout": "Sign out"
+  },
+  "password": {
+    "title": "Change password",
+    "current": "Current password",
+    "new": "New password",
+    "repeat": "Repeat new password",
+    "submit": "Change password",
+    "changed": "Password changed. All other sessions have been signed out."
+  },
+  "errors": {
+    "invalid_credentials": "Wrong handle or password",
+    "locked": "Too many failed attempts. Please try again in 15 minutes.",
+    "wrong_password": "The current password is wrong",
+    "password_mismatch": "The passwords do not match",
+    "unauthorized": "Invalid admin token",
+    "conflict": "Kiste is already set up",
+    "validation_failed": "Invalid input, please check",
+    "forbidden": "Request rejected: the address does not match KISTE_PUBLIC_URL",
+    "unknown": "Unknown error"
   }
 }

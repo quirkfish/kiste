@@ -1,0 +1,180 @@
+import { createRoute, z } from "@hono/zod-openapi";
+import { HANDLE_MAX_LENGTH, HANDLE_PATTERN, PASSWORD_MIN_LENGTH } from "@kiste/core";
+import {
+  createFirstAdmin,
+  createSession,
+  type Db,
+  deleteSession,
+  getUser,
+  setPassword,
+  setupRequired,
+} from "@kiste/core/db";
+import { getCookie } from "hono/cookie";
+import { createPasswordGuard, SESSION_COOKIE, sessionCookie } from "../auth.ts";
+import { ApiError } from "../errors.ts";
+import { createRouter, errorResponses, json, jsonBody, Name } from "../openapi.ts";
+
+/** Diese Routen gehen ohne Anmeldung (siehe `authenticate`). */
+export const PUBLIC_AUTH_ROUTES = [
+  "GET /api/v1/setup",
+  "POST /api/v1/auth/login",
+  "POST /api/v1/auth/logout",
+];
+
+export const UserSchema = z
+  .object({
+    id: z.string(),
+    handle: z.string().openapi({ example: "rainer" }),
+    name: z.string(),
+    isAdmin: z.boolean(),
+  })
+  .openapi("User");
+
+const Handle = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(HANDLE_MAX_LENGTH)
+  .regex(HANDLE_PATTERN)
+  .openapi({ description: "Für Login und @Erwähnungen; klein, `a-z`, `0-9`, `-`" });
+const NewPassword = z.string().min(PASSWORD_MIN_LENGTH).max(1000);
+
+const tags = ["Anmeldung"];
+const userOnly = () => new ApiError(403, "forbidden", "Nur mit Anmeldung, nicht mit Admin-Token");
+const locked = () => new ApiError(429, "locked", "Zu viele Fehlversuche, bitte 15 Minuten warten");
+
+export function authRoutes(db: Db, publicUrl: string) {
+  const router = createRouter();
+  const cookie = sessionCookie(publicUrl);
+  const checkPassword = createPasswordGuard(db);
+
+  router.openapi(
+    createRoute({
+      method: "get",
+      path: "/setup",
+      tags,
+      security: [],
+      summary: "Ob die Ersteinrichtung noch aussteht (es gibt noch keinen Menschen)",
+      responses: {
+        200: json(z.object({ required: z.boolean() }).openapi("SetupStatus"), "Status"),
+      },
+    }),
+    (c) => c.json({ required: setupRequired(db) }, 200),
+  );
+
+  router.openapi(
+    createRoute({
+      method: "post",
+      path: "/setup",
+      tags,
+      security: [{ bearerAuth: [] }],
+      summary:
+        "Ersteinrichtung: ersten Benutzer als Admin anlegen und anmelden (nur mit Admin-Token)",
+      request: jsonBody(
+        z.object({ handle: Handle, name: Name, password: NewPassword }).openapi("SetupInput"),
+      ),
+      responses: {
+        201: json(UserSchema, "Angelegt; Session-Cookie gesetzt"),
+        ...errorResponses(403, 409, 422),
+      },
+    }),
+    async (c) => {
+      if (c.get("actor").kind !== "admin")
+        throw new ApiError(403, "forbidden", "Nur mit Admin-Token");
+      const user = await createFirstAdmin(db, c.req.valid("json"));
+      cookie.set(c, createSession(db, user.id));
+      return c.json(user, 201);
+    },
+  );
+
+  router.openapi(
+    createRoute({
+      method: "post",
+      path: "/auth/login",
+      tags,
+      security: [],
+      summary: "Mit Handle und Passwort anmelden; setzt das Session-Cookie",
+      request: jsonBody(
+        z
+          .object({
+            handle: z.string().trim().toLowerCase().max(100),
+            password: z.string().max(1000),
+          })
+          .openapi("LoginInput"),
+      ),
+      responses: {
+        200: json(UserSchema, "Angemeldet"),
+        ...errorResponses(403, 429),
+      },
+    }),
+    async (c) => {
+      const { handle, password } = c.req.valid("json");
+      const user = await checkPassword(handle, password);
+      if (user === "locked") throw locked();
+      if (!user) throw new ApiError(401, "invalid_credentials", "Handle oder Passwort falsch");
+      cookie.set(c, createSession(db, user.id));
+      return c.json(user, 200);
+    },
+  );
+
+  router.openapi(
+    createRoute({
+      method: "post",
+      path: "/auth/logout",
+      tags,
+      security: [],
+      summary: "Abmelden: beendet die Session und löscht das Cookie",
+      responses: { 204: { description: "Abgemeldet" }, ...errorResponses(403) },
+    }),
+    (c) => {
+      const token = getCookie(c, SESSION_COOKIE);
+      if (token) deleteSession(db, token);
+      cookie.clear(c);
+      return c.body(null, 204);
+    },
+  );
+
+  router.openapi(
+    createRoute({
+      method: "get",
+      path: "/auth/me",
+      tags,
+      security: [{ cookieAuth: [] }],
+      summary: "Angemeldeter Benutzer",
+      responses: { 200: json(UserSchema, "Benutzer"), ...errorResponses(403) },
+    }),
+    (c) => {
+      const actor = c.get("actor");
+      if (actor.kind !== "user") throw userOnly();
+      return c.json(getUser(db, actor.id), 200);
+    },
+  );
+
+  router.openapi(
+    createRoute({
+      method: "post",
+      path: "/auth/password",
+      tags,
+      security: [{ cookieAuth: [] }],
+      summary: "Eigenes Passwort ändern; beendet alle anderen Sessions",
+      request: jsonBody(
+        z
+          .object({ currentPassword: z.string().max(1000), newPassword: NewPassword })
+          .openapi("PasswordChange"),
+      ),
+      responses: { 204: { description: "Geändert" }, ...errorResponses(403, 422, 429) },
+    }),
+    async (c) => {
+      const actor = c.get("actor");
+      if (actor.kind !== "user") throw userOnly();
+      const { currentPassword, newPassword } = c.req.valid("json");
+      const result = await checkPassword(getUser(db, actor.id).handle, currentPassword);
+      if (result === "locked") throw locked();
+      if (!result) throw new ApiError(422, "wrong_password", "Aktuelles Passwort ist falsch");
+      await setPassword(db, actor.id, newPassword, getCookie(c, SESSION_COOKIE));
+      return c.body(null, 204);
+    },
+  );
+
+  return router;
+}

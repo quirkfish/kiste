@@ -59,9 +59,11 @@ export function versionRoutes(db: Db, blobs: BlobStore) {
       responses: { 201: json(VersionSchema, "Angelegt"), ...errorResponses(404, 422) },
     }),
     (c) => {
+      const actor = c.get("actor");
       const version = createVersion(db, {
         ...c.req.valid("json"),
         assetId: c.req.valid("param").id,
+        createdBy: actor.kind === "user" ? actor.id : undefined,
       });
       enqueueVersionJobs(db, version.id);
       return c.json(toVersionDto(version), 201);
