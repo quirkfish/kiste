@@ -10,6 +10,8 @@ import {
   setAssetArchived,
   updateAsset,
 } from "@kiste/core/db";
+import { applyAutoMetadata } from "@kiste/core/metadata";
+import type { BlobStore } from "@kiste/core/storage";
 import {
   Archive,
   createRouter,
@@ -41,7 +43,7 @@ const AssetParam = z.object({ id: z.string().openapi({ param: { name: "id", in: 
 
 const tags = ["Assets"];
 
-export function assetRoutes(db: Db) {
+export function assetRoutes(db: Db, blobs: BlobStore) {
   const router = createRouter();
 
   router.openapi(
@@ -81,12 +83,12 @@ export function assetRoutes(db: Db) {
       request: jsonBody(AssetCreateWithVersion),
       responses: { 201: json(AssetSchema, "Angelegt"), ...errorResponses(404, 409, 422) },
     }),
-    (c) => {
-      const { version, ...asset } = c.req.valid("json");
-      const created = version
-        ? createAssetWithVersion(db, asset, version).asset
-        : createAsset(db, asset);
-      return c.json(toAssetDto(created), 201);
+    async (c) => {
+      const { version, ...input } = c.req.valid("json");
+      if (!version) return c.json(toAssetDto(createAsset(db, input)), 201);
+      const { asset } = createAssetWithVersion(db, input, version);
+      await applyAutoMetadata(db, blobs, asset.id, 1);
+      return c.json(toAssetDto(asset), 201);
     },
   );
 

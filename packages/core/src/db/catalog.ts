@@ -422,7 +422,25 @@ export function makeVersionCurrent(db: Conn, assetId: string, number: number): A
   return getAsset(db, assetId);
 }
 
-/** Nur Status, Notiz und Metadaten sind änderbar; Dateien und Herkunft bleiben unveränderlich. */
+/** Schreibt automatisch ermittelte Metadaten nach `metadata.auto`; vom Nutzer gesetzte Werte dort gewinnen. */
+export function setAutoMetadata(db: Conn, versionId: string, auto: Record<string, unknown>) {
+  const row = db
+    .select({ metadata: versions.metadata })
+    .from(versions)
+    .where(eq(versions.id, versionId))
+    .get();
+  if (!row) throw new DomainError("not_found", "Version nicht gefunden");
+  const userAuto = (row.metadata.auto ?? {}) as Record<string, unknown>;
+  db.update(versions)
+    .set({ metadata: { ...row.metadata, auto: { ...auto, ...userAuto } } })
+    .where(eq(versions.id, versionId))
+    .run();
+}
+
+/**
+ * Nur Status, Notiz und Metadaten sind änderbar; Dateien und Herkunft bleiben unveränderlich.
+ * `metadata` ersetzt die Nutzer-Metadaten, `metadata.auto` bleibt erhalten, wenn es nicht mitkommt.
+ */
 export function updateVersion(
   db: Conn,
   assetId: string,
@@ -431,7 +449,11 @@ export function updateVersion(
 ): Version {
   const version = getVersion(db, assetId, number);
   if (Object.keys(patch).length > 0) {
-    db.update(versions).set(patch).where(eq(versions.id, version.id)).run();
+    const metadata = patch.metadata && { auto: version.metadata.auto, ...patch.metadata };
+    db.update(versions)
+      .set({ ...patch, ...(metadata ? { metadata } : {}) })
+      .where(eq(versions.id, version.id))
+      .run();
   }
   return getVersion(db, assetId, number);
 }

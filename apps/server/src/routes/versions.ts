@@ -8,6 +8,7 @@ import {
   makeVersionCurrent,
   updateVersion,
 } from "@kiste/core/db";
+import { applyAutoMetadata } from "@kiste/core/metadata";
 import type { BlobStore } from "@kiste/core/storage";
 import { serveBlob } from "../download.ts";
 import { createRouter, Description, errorResponses, json, jsonBody } from "../openapi.ts";
@@ -56,11 +57,11 @@ export function versionRoutes(db: Db, blobs: BlobStore) {
       request: { params: AssetParam, ...jsonBody(VersionCreate) },
       responses: { 201: json(VersionSchema, "Angelegt"), ...errorResponses(404, 422) },
     }),
-    (c) => {
-      const version = createVersion(db, {
-        ...c.req.valid("json"),
-        assetId: c.req.valid("param").id,
-      });
+    async (c) => {
+      const assetId = c.req.valid("param").id;
+      const { number } = createVersion(db, { ...c.req.valid("json"), assetId });
+      // ponytail: synchron im Request; #13 verschiebt das in die Job-Queue.
+      const version = await applyAutoMetadata(db, blobs, assetId, number);
       return c.json(toVersionDto(version), 201);
     },
   );
