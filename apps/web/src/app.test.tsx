@@ -20,5 +20,6 @@ test("Startseite zeigt die Server-Version", async () => {
   );
 
   expect(await screen.findByText(/1\.2\.3/)).toBeTruthy();
-  expect(fetch).toHaveBeenCalledWith("/api/v1/health");
+  const [request] = vi.mocked(fetch).mock.calls[0] ?? [];
+  expect((request as Request).url).toMatch(/\/api\/v1\/health$/);
 });

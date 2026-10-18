@@ -1,14 +1,13 @@
+import { unwrap } from "@kiste/api";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
+import { client } from "@/api";
 
 export const Route = createFileRoute("/")({ component: Home });
 
-// ponytail: Hand-geschriebener Aufruf, bis der generierte API-Client da ist (#15).
-async function fetchHealth(): Promise<{ status: string; version: string }> {
-  const res = await fetch("/api/v1/health");
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
+async function fetchHealth() {
+  return unwrap(await client.api.GET("/health"));
 }
 
 function Home() {

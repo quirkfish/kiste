@@ -12,7 +12,8 @@
     "typecheck": "pnpm -r --if-present run typecheck",
     "test": "vitest run",
     "lint": "biome check .",
-    "format": "biome check --write ."
+    "format": "biome check --write .",
+    "api:generate": "node apps/server/src/dump-openapi.ts packages/api/openapi.json && pnpm --filter @kiste/api exec openapi-typescript openapi.json -o src/schema.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.5.15",

@@ -27,6 +27,7 @@ pnpm lint        # Biome-Prüfung (pnpm format korrigiert)
 pnpm typecheck   # TypeScript
 pnpm test        # Vitest
 pnpm build       # Produktions-Build
+pnpm api:generate  # API-Client (packages/api) nach Änderungen an der API neu erzeugen
 ```
 
 Aufbau: `apps/server`, `apps/web`, `packages/core`, `packages/api`, `packages/cli` (siehe `docs/requirements.md`, Abschnitt 6).

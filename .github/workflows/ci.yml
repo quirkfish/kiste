@@ -37,6 +37,8 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      - name: Generierter API-Client passt zum Server
+        run: pnpm api:generate && git diff --exit-code -- packages/api
 
   docker:
     needs: check

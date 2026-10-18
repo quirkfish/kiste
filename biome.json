@@ -10,7 +10,13 @@
     "lineWidth": 100
   },
   "files": {
-    "includes": ["**", "!**/routeTree.gen.ts", "!**/drizzle/meta"]
+    "includes": [
+      "**",
+      "!**/routeTree.gen.ts",
+      "!**/drizzle/meta",
+      "!packages/api/openapi.json",
+      "!packages/api/src/schema.ts"
+    ]
   },
   "css": {
     "parser": {
