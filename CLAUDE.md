@@ -15,8 +15,8 @@
 1. Feature-Branch `<nummer>-<kurzname>` von aktuellem `main`.
 2. Umsetzen, Tests schreiben, lokal `pnpm lint && pnpm typecheck && pnpm test` grün.
 3. PR mit `Closes #<nummer>`, kurze Beschreibung, was und warum.
-4. Nach dem PR fragen, ob nach grünem CI automatisch gemergt werden soll (Standard: ja). Auto-Merge geht im privaten Free-Repo nicht.
-5. Merge als Squash.
+4. PR bekommt das Label `automerge` (`gh api repos/:owner/:repo/issues/<nummer>/labels -f 'labels[]=automerge'`). Der CI-Job `automerge` mergt nach grüner CI selbst per Squash, ohne Rückfrage. Ohne Label nur, wenn Rainer erst prüfen will.
+5. Merge als Squash; Titel ist der PR-Titel (Conventional Commit). Schlägt die CI fehl: Ursache beheben, pushen, der Job läuft erneut.
 
 ## Code
 - TypeScript `strict`, keine `any` ohne Kommentar mit Begründung.

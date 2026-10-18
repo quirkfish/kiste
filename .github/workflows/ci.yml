@@ -50,3 +50,47 @@ jobs:
           persist-credentials: false
       # Nur bauen, nicht veröffentlichen. Der Runner ist X64, das Image also amd64.
       - run: docker build -t kiste:ci .
+
+  # Ersatz für GitHub-Auto-Merge (im privaten Free-Repo nicht verfügbar): PRs mit Label `automerge`
+  # werden nach grüner CI per Squash gemergt (Entscheidung Rainer, 18.10.2026). Grenze: Merges mit
+  # GITHUB_TOKEN starten keinen CI-Lauf auf main; dafür bräuchte es ein eigenes Token als Secret.
+  automerge:
+    needs: [check, docker]
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    runs-on: [self-hosted, tnas]
+    timeout-minutes: 5
+    container:
+      image: node:24
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - run: |
+          node --input-type=module -e '
+          const { GH_TOKEN, REPO, PR, SHA } = process.env;
+          const api = async (path, init = {}) => {
+            const res = await fetch(`https://api.github.com/repos/${REPO}${path}`, {
+              ...init,
+              headers: { authorization: `Bearer ${GH_TOKEN}`, accept: "application/vnd.github+json" },
+            });
+            if (!res.ok) throw new Error(`${init.method ?? "GET"} ${path}: ${res.status} ${await res.text()}`);
+            return res.json();
+          };
+          // Label erst jetzt lesen: Es wird meist kurz nach dem Öffnen des PRs gesetzt.
+          const pr = await api(`/pulls/${PR}`);
+          if (!pr.labels.some((l) => l.name === "automerge")) {
+            console.log("Kein Label automerge, kein Merge.");
+            process.exit(0);
+          }
+          // sha: nur mergen, wenn der geprüfte Stand noch der aktuelle ist.
+          await api(`/pulls/${PR}/merge`, {
+            method: "PUT",
+            body: JSON.stringify({ merge_method: "squash", sha: SHA, commit_title: `${pr.title} (#${PR})` }),
+          });
+          console.log(`#${PR} gemergt.`);
+          '
