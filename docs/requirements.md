@@ -1,6 +1,6 @@
 # Kiste – Anforderungen
 
-Stand: 18.10.2026 · Entwurf v0.1
+Stand: 18.10.2026 · Entwurf v0.2
 
 Kiste ist ein web-basiertes Asset-Management für Spieleentwicklung und kreative Projekte. Es ist darauf ausgelegt, dass **KI-Agenten Assets erzeugen und ablegen** und **Menschen sie finden, ansehen, vergleichen, kommentieren und freigeben**. Später ggf. Open Source.
 
@@ -25,6 +25,9 @@ Alles andere ordnet sich diesem Kreislauf unter. Kiste soll **einfach** bleiben:
 | Web-Framework | **React** (Vite-SPA), siehe ADR 0001 |
 | Repository | GitHub, zunächst privat |
 | Name | **Kiste** (npm-Name `kiste` ist belegt → Pakete unter einem Scope, z. B. `@kiste/cli`) |
+| Login | Lokale Konten mit Login schon in M2 (Web-UI, Kommentar-Autoren und Tokens brauchen Identitäten); Einladungen und Rollen bleiben in M5 |
+| Feedback für Agenten | Ein Agent sieht offenes Feedback zu dem, was er hochgeladen hat, und Kommentare, in denen er @erwähnt wird – kein eigenes Zuweisungs-Konzept |
+| CLI-Verteilung | Eine gebündelte Datei, die der Kiste-Server zum Download anbietet (ADR folgt mit der Umsetzung in M4) |
 
 ## 3. Begriffe und Datenmodell
 
@@ -100,7 +103,7 @@ Priorität: **MVP** = erste nutzbare Version · **P2** = Phase 2 · **Später** 
 - F-61 (MVP) Upload/Download großer Dateien über vorsignierte URLs bzw. Streaming, nicht über JSON/Base64.
 - F-62 (MVP) CLI `kiste`: `login`, `push`, `pull`, `search`, `show`, `comment`, `feedback`, `status`, `set create|add|promote`. Ausgabe wahlweise menschenlesbar oder `--json`.
 - F-63 (MVP) MCP-Server (Streamable HTTP, Token-Auth) mit Werkzeugen: `search_assets`, `get_asset`, `list_versions`, `create_asset`, `upload_version` (liefert Upload-URL), `get_download_url`, `create_candidate_set`, `add_candidates`, `list_open_feedback`, `add_comment`, `resolve_comment`, `set_status`.
-- F-64 (MVP) `list_open_feedback` ist der zentrale Einstieg für Agenten: alle offenen Kommentare und Verwerfungen zu Assets, die der Agent erzeugt hat oder die ihm zugewiesen sind.
+- F-64 (MVP) `list_open_feedback` ist der zentrale Einstieg für Agenten: alle offenen Kommentare und Verwerfungen zu Versionen und Kandidaten, die der Agent hochgeladen hat, sowie offene Kommentare, in denen er @erwähnt wird. Eine Verwerfung ist offen, bis das Asset eine neuere Version hat.
 - F-65 (P2) Webhooks (z. B. „Kommentar erstellt“), damit Agenten-Läufe angestoßen werden können.
 - F-66 (P2) CLI-Option `push --render` erzeugt Blender-Vorschauen lokal.
 
@@ -186,10 +189,10 @@ Priorität: **MVP** = erste nutzbare Version · **P2** = Phase 2 · **Später** 
 |---|---|---|
 | M0 | Fundament | Monorepo, Lint/Format, CI, Docker-Image, Health-Endpoint, `CLAUDE.md`, ADR-Struktur |
 | M1 | Kern | Datenmodell, Speicher (lokal), Upload/Download, Versionen, Metadaten-Extraktion, Thumbnails, OpenAPI |
-| M2 | Sichten | Web-UI: Projekte, Asset-Liste, Asset-Detail, Bild-/3D-/Text-Viewer, Versionsvergleich, Tags, Suche |
+| M2 | Sichten | Login mit lokalen Konten, Web-UI: Projekte, Asset-Liste, Asset-Detail, Upload, Bild-/3D-/Text-Viewer, Versionsvergleich, Tags, Suche |
 | M3 | Review | Kommentare, Status, Freigabe, Kandidaten-Sets mit Kontaktabzug und Übernahme |
-| M4 | Agenten | Service-Accounts und Tokens, CLI, MCP-Server, `list_open_feedback`; Praxistest mit ComfyUI- und Blender-Workflows |
-| M5 | Team | Mehrere Benutzer, Einladungen, Projektrollen, Audit-Log, Freigabelinks |
+| M4 | Agenten | Service-Accounts und Tokens, vorsignierte URLs, CLI, MCP-Server, `list_open_feedback`; Praxistest mit ComfyUI- und Blender-Workflows |
+| M5 | Team | Weitere Benutzer, Einladungen, Projektrollen, Audit-Log, Freigabelinks |
 | M6 | Medien & Speicher | S3, Video/Audio, Blender-Worker, verortete Kommentare |
 | M7 | Open Source | Lizenzwahl, Doku, Beispiel-Deployment, Demo-Daten, Sicherheitsreview |
 
@@ -198,5 +201,5 @@ Priorität: **MVP** = erste nutzbare Version · **P2** = Phase 2 · **Später** 
 1. ~~Web-Framework~~ → React (18.10.2026).
 2. Lizenz für die Veröffentlichung: MIT/Apache-2.0 oder AGPL-3.0?
 3. Sollen Gäste über Freigabelinks kommentieren dürfen (ohne Konto)?
-4. Wie werden Assets benannt/adressiert, damit Agenten sie stabil referenzieren können (Slug pro Projekt, z. B. `space-boys/bergeschlepper-rumpf`, zusätzlich zur ID)?
+4. ~~Adressierung von Assets~~ → Slug pro Projekt zusätzlich zur ID, z. B. `space-boys/bergeschlepper-rumpf` (umgesetzt in #9, `GET /api/v1/assets/by-ref`).
 5. Löschen: Darf ein Bearbeiter Versionen endgültig löschen, oder nur Admins?
