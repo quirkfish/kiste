@@ -1,3 +1,4 @@
+import { serveStatic } from "@hono/node-server/serve-static";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { PRODUCT_NAME } from "@kiste/core";
 import { HTTPException } from "hono/http-exception";
@@ -37,7 +38,8 @@ const healthRoute = createRoute({
   },
 });
 
-export function createApp(logger: Logger) {
+/** `webDir`: gebaute Web-App (apps/web/dist); ohne sie liefert der Server nur die API. */
+export function createApp(logger: Logger, webDir?: string) {
   const api = new OpenAPIHono({
     defaultHook: (result, c) => {
       if (!result.success) {
@@ -63,7 +65,9 @@ export function createApp(logger: Logger) {
   app.use(async (c, next) => {
     const start = performance.now();
     await next();
-    logger.info(
+    // Healthchecks (Docker alle 30 s) nur auf debug, sonst fluten sie das Log.
+    const level = c.req.path === "/api/v1/health" ? "debug" : "info";
+    logger[level](
       {
         reqId: c.get("requestId"),
         method: c.req.method,
@@ -76,6 +80,24 @@ export function createApp(logger: Logger) {
   });
 
   app.route("/api/v1", api);
+
+  if (webDir) {
+    const isApi = (path: string) => path === "/api" || path.startsWith("/api/");
+    const files = serveStatic({ root: webDir });
+    const spaFallback = serveStatic({ root: webDir, path: "index.html" });
+    app.use("*", async (c, next) => {
+      await next();
+      if (isApi(c.req.path)) return;
+      // Dateien unter /assets/ tragen einen Hash im Namen; alles andere ist index.html.
+      const immutable = c.req.path.startsWith("/assets/");
+      c.res.headers.set(
+        "Cache-Control",
+        immutable ? "public, max-age=31536000, immutable" : "no-cache",
+      );
+    });
+    app.use("*", (c, next) => (isApi(c.req.path) ? next() : files(c, next)));
+    app.get("*", (c, next) => (isApi(c.req.path) ? next() : spaFallback(c, next)));
+  }
 
   app.notFound((c) => c.json(errorBody("not_found", "Nicht gefunden"), 404));
   app.onError((err, c) => {

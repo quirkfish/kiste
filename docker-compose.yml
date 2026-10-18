@@ -1,0 +1,12 @@
+services:
+  kiste:
+    build: .
+    image: kiste
+    ports:
+      - "3000:3000"
+    volumes:
+      - kiste-data:/data
+    restart: unless-stopped
+
+volumes:
+  kiste-data:

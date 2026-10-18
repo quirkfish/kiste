@@ -37,3 +37,14 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+
+  docker:
+    needs: check
+    runs-on: [self-hosted, tnas]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # Nur bauen, nicht veröffentlichen. Der Runner ist X64, das Image also amd64.
+      - run: docker build -t kiste:ci .

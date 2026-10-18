@@ -30,3 +30,20 @@ pnpm build       # Produktions-Build
 ```
 
 Aufbau: `apps/server`, `apps/web`, `packages/core`, `packages/api`, `packages/cli` (siehe `docs/requirements.md`, Abschnitt 6).
+
+## Betrieb mit Docker
+
+```bash
+docker compose up -d
+```
+
+Web-UI und API laufen dann unter http://localhost:3000. Daten liegen im Volume `kiste-data` (`/data` im Container). Anderer Port: in `docker-compose.yml` die linke Seite ändern, z. B. `"8080:3000"`.
+
+Konfiguration über Umgebungsvariablen (`environment:` in `docker-compose.yml`):
+
+| Variable | Standard | Bedeutung |
+|---|---|---|
+| `KISTE_PORT` | `3000` | Port im Container |
+| `KISTE_DATA_DIR` | `/data` | Datenbank und Dateien |
+| `KISTE_LOG_LEVEL` | `info` | `fatal` … `trace`, `silent` |
+| `KISTE_PUBLIC_URL` | `http://localhost:<port>` | Öffentliche Adresse, z. B. hinter einem Reverse-Proxy |

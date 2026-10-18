@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import { pino } from "pino";
 import { createApp } from "./app.ts";
@@ -13,7 +15,10 @@ try {
 
 const logger = pino({ level: config.logLevel });
 
-const server = serve({ fetch: createApp(logger).fetch, port: config.port }, (info) => {
+const webDir = fileURLToPath(new URL("../../web/dist", import.meta.url));
+const app = createApp(logger, existsSync(webDir) ? webDir : undefined);
+
+const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
   logger.info(
     { port: info.port, publicUrl: config.publicUrl, dataDir: config.dataDir },
     "gestartet",
