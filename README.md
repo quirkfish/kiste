@@ -15,3 +15,18 @@ Agenten erzeugen Bilder, 3D-Modelle, Audio und Video und legen sie mit Herkunft 
 - REST-API, CLI und MCP-Server für Agenten
 - Einfaches IAM mit Service-Accounts für Agenten
 - Ein Container, lokaler Speicher oder S3-kompatibel
+
+## Entwicklung
+
+Voraussetzungen: Node.js 24 (siehe `.nvmrc`) und pnpm (`corepack enable`).
+
+```bash
+pnpm install     # Abhängigkeiten
+pnpm dev         # alle Apps im Watch-Modus
+pnpm lint        # Biome-Prüfung (pnpm format korrigiert)
+pnpm typecheck   # TypeScript
+pnpm test        # Vitest
+pnpm build       # Produktions-Build
+```
+
+Aufbau: `apps/server`, `apps/web`, `packages/core`, `packages/api`, `packages/cli` (siehe `docs/requirements.md`, Abschnitt 6).

@@ -22,6 +22,7 @@
 - TypeScript `strict`, keine `any` ohne Kommentar mit Begründung.
 - Zod-Schemas sind die einzige Quelle für API-Typen; OpenAPI wird daraus erzeugt, der Client aus OpenAPI.
 - Domänenlogik in `packages/core`, nicht in Route-Handlern.
+- Node führt TypeScript direkt aus (ADR 0002): relative Imports mit `.ts`-Endung, keine `enum`/`namespace`/Parameter-Properties.
 - Dateien vom Nutzer werden nie ausgeführt oder ungeprüft als HTML ausgeliefert.
 - Keine neuen Abhängigkeiten ohne Grund; Lizenz muss OSI-kompatibel sein.
 - Kommentare und Commit-Nachrichten auf Deutsch oder Englisch, aber pro Datei einheitlich; Code-Bezeichner auf Englisch.
