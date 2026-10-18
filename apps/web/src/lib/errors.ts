@@ -14,3 +14,13 @@ export function errorText(t: TFunction, error: Error, scope?: string): string {
 
 /** Antwort 404 der API: die Ressource gibt es nicht. */
 export const isNotFound = (error: Error) => error instanceof KisteApiError && error.status === 404;
+
+/**
+ * Meldung zu einem fehlgeschlagenen Upload: Antworten des Servers nach ihrem Code, jeder andere Fehler ist ein
+ * Problem mit der Verbindung oder mit der Datei selbst (verschoben, gelöscht, geändert).
+ */
+export function uploadErrorText(t: TFunction, error: Error): string {
+  if (error instanceof KisteApiError) return errorText(t, error, "uploads");
+  const unreadable = error.name === "NotFoundError" || error.name === "NotReadableError";
+  return t(unreadable ? "uploads.errors.unreadable" : "uploads.errors.network");
+}

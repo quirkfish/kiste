@@ -15,7 +15,16 @@ import { Badge } from "@/components/ui/badge";
  * Kopf der Detailseite: Projekt, Name und Beschreibung (direkt bearbeitbar), Typ, Status der angezeigten
  * Version, Tags und die Aktionen am Asset.
  */
-export function AssetHeader({ asset, version }: { asset: Asset; version?: Version }) {
+export function AssetHeader({
+  asset,
+  version,
+  onUpload,
+}: {
+  asset: Asset;
+  version?: Version;
+  /** Die Datei, die jemand als neue Version wählt. */
+  onUpload: (files: File[]) => void;
+}) {
   const { t } = useTranslation();
   const update = useAssetUpdate();
   const projects = useQuery(projectsQuery);
@@ -69,7 +78,7 @@ export function AssetHeader({ asset, version }: { asset: Asset; version?: Versio
             )}
           </EditableText>
         </div>
-        <AssetActions asset={asset} />
+        <AssetActions asset={asset} onUpload={onUpload} />
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
         <Badge>{t(`assets.type.${asset.type}`)}</Badge>

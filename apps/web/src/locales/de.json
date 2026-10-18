@@ -223,6 +223,51 @@
     "submit": "Passwort ändern",
     "changed": "Passwort geändert. Alle anderen Sitzungen sind abgemeldet."
   },
+  "uploads": {
+    "title": "Uploads",
+    "choose": "Dateien hochladen",
+    "chooseVersion": "Neue Version hochladen",
+    "dropToProject": "Dateien hier ablegen, um sie zu „{{project}}“ hinzuzufügen",
+    "dropVersion": "Datei hier ablegen, um eine neue Version von „{{asset}}“ hochzuladen",
+    "notice": {
+      "folders": "Ordner lassen sich noch nicht hochladen, nur Dateien.",
+      "single": "Eine Version entsteht aus einer Datei. Bitte nur eine Datei ablegen.",
+      "dismiss": "Hinweis schließen"
+    },
+    "summary": {
+      "active": "Lädt hoch: {{done}} von {{total}} …",
+      "failed_one": "{{count}} Upload fehlgeschlagen",
+      "failed_other": "{{count}} Uploads fehlgeschlagen",
+      "done_one": "{{count}} Datei hochgeladen",
+      "done_other": "{{count}} Dateien hochgeladen"
+    },
+    "clear": "Fertige ausblenden",
+    "versionOf": "Neue Version von {{name}}",
+    "waiting": "Wartet …",
+    "progress": "{{sent}} von {{total}}",
+    "finishing": "Wird abgeschlossen …",
+    "createdAsset": "Hochgeladen",
+    "createdVersion": "Version {{number}} angelegt",
+    "open": "Öffnen",
+    "openLabel": "{{name}} öffnen",
+    "cancelLabel": "Upload von {{name}} abbrechen",
+    "dismissLabel": "{{name}} ausblenden",
+    "retryLabel": "Erneut versuchen: {{name}}",
+    "progressLabel": "Fortschritt des Uploads von {{name}}",
+    "version": {
+      "title": "Neue Version von {{name}}",
+      "file": "{{name}} ({{size}})",
+      "note": "Änderungsnotiz (optional)",
+      "submit": "Hochladen"
+    },
+    "errors": {
+      "unauthorized": "Die Sitzung ist abgelaufen. Bitte neu anmelden und dann erneut versuchen.",
+      "invalid": "Der Server hat die Datei abgelehnt (unbrauchbarer Dateiname oder leere Datei).",
+      "not_found": "Das Projekt oder Asset gibt es nicht mehr.",
+      "network": "Die Verbindung wurde unterbrochen. Beim erneuten Versuch geht es dort weiter, wo der Upload stehen geblieben ist.",
+      "unreadable": "Die Datei lässt sich nicht lesen. Wurde sie verschoben, gelöscht oder geändert?"
+    }
+  },
   "errors": {
     "invalid_credentials": "Handle oder Passwort falsch",
     "locked": "Zu viele Fehlversuche. Bitte in 15 Minuten erneut versuchen.",

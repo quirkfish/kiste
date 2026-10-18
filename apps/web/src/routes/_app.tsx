@@ -18,6 +18,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { UploadProvider } from "@/components/uploads/upload-provider";
 
 /** Alles unter `_app` braucht eine Anmeldung; sonst Einrichtung bzw. Login mit Rücksprung. */
 export const Route = createFileRoute("/_app")({
@@ -29,8 +30,17 @@ export const Route = createFileRoute("/_app")({
       required ? { to: "/setup" } : { to: "/login", search: { redirect: location.href } },
     );
   },
-  component: AppShell,
+  component: AppLayout,
 });
+
+/** Die Upload-Warteschlange umschließt den ganzen Rahmen, damit Uploads beim Seitenwechsel weiterlaufen. */
+function AppLayout() {
+  return (
+    <UploadProvider>
+      <AppShell />
+    </UploadProvider>
+  );
+}
 
 function toggleTheme() {
   const dark = document.documentElement.classList.toggle("dark");

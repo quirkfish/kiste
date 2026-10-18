@@ -540,6 +540,72 @@ test("Renditions werden nachgefragt, solange die Erzeugung läuft", async () => 
   }
 });
 
+test("Metadaten erscheinen ohne Neuladen, sobald die Erzeugung der Renditions endet", async () => {
+  const fresh = { ...V2, metadata: {} }; // der Metadaten-Job ist noch nicht durch
+  server([V1, fresh], { renditions: { [`${HULL.id}/2`]: { status: "pending", items: [] } } });
+  const served = globalThis.fetch;
+  let polls = 0;
+  let loads = 0;
+  // Ab der zweiten Abfrage sind die Renditions fertig, und die Versionen kommen mit den Metadaten.
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (request: Request) => {
+      const path = new URL(request.url).pathname;
+      if (path.endsWith("/versions/2/renditions") && ++polls > 1) {
+        return Response.json(rendition(THUMB_2));
+      }
+      if (path.endsWith(`/assets/${HULL.id}/versions`) && ++loads > 1) {
+        return Response.json({ items: [V1, V2] });
+      }
+      return served(request);
+    }),
+  );
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const { page } = await detail();
+    const metadata = panel(page, "Metadata");
+    await panel(page, "Files").findByText("Renditions are being generated …");
+    expect(metadata.queryByText(PROMPT)).toBeNull();
+    expect(loads).toBe(1);
+
+    await vi.advanceTimersByTimeAsync(3100);
+    await metadata.findByText(PROMPT, { exact: false });
+    expect(loads).toBe(2);
+    // Danach ist Ruhe: weder Renditions noch Versionen werden weiter abgefragt.
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect([polls, loads]).toEqual([2, 2]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("schlägt nur das Auffrischen fehl, bleibt die Seite mit dem letzten Stand stehen", async () => {
+  const failing: string[] = [];
+  const calls = server([V1, V2], { failing });
+  const router = renderApp("/p/space-boys/a/hull");
+  const page = await main();
+  await page.findByRole("heading", { name: "Hull", level: 1 });
+  await page.findByRole("region", { name: "Versions" });
+
+  // Beide Abfragen scheitern im Hintergrund (nach einem Wiederholen): Die Seite zeigt weiter alles.
+  failing.push("GET /assets/by-ref", `GET /assets/${HULL.id}/versions`);
+  const before = calls.length;
+  await router.options.context.queryClient.invalidateQueries();
+  await waitFor(
+    () => {
+      const failed = calls.slice(before).filter((c) => failing.includes(c.route));
+      expect(failed.length).toBeGreaterThanOrEqual(4); // zwei Abfragen, je mit einem Wiederholen
+    },
+    { timeout: 4000 },
+  );
+  await new Promise((resolve) => setTimeout(resolve, 50));
+
+  expect(page.queryByRole("alert")).toBeNull();
+  expect(page.getByRole("heading", { name: "Hull", level: 1 })).toBeTruthy();
+  expect(panel(page, "Versions").getAllByRole("listitem")).toHaveLength(2);
+  expect(panel(page, "Files").getByText("hull-v2.png")).toBeTruthy();
+});
+
 test("Asset ohne Version: Hinweis, keine Panels", async () => {
   const empty = hit("space-boys", "Hull", { currentVersion: null, status: null });
   fakeServer({ loggedIn: true, projects: [SPACE], assets: [empty], versions: {} });

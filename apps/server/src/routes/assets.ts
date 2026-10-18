@@ -85,7 +85,11 @@ export function assetRoutes(db: Db) {
     (c) => {
       const { version, ...input } = c.req.valid("json");
       if (!version) return c.json(toAssetDto(createAsset(db, input)), 201);
-      const created = createAssetWithVersion(db, input, version);
+      const actor = c.get("actor");
+      const created = createAssetWithVersion(db, input, {
+        ...version,
+        createdBy: actor.kind === "user" ? actor.id : undefined,
+      });
       enqueueVersionJobs(db, created.version.id);
       return c.json(toAssetDto(created.asset), 201);
     },

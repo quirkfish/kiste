@@ -17,7 +17,8 @@ function AssetPage() {
   const asset = useQuery(assetQuery(project, slug));
 
   if (asset.isPending) return <LoadingState rows={2} />;
-  if (asset.isError) {
+  // Schlägt nur das Auffrischen fehl (`isError` trotz Daten), bleibt die Seite mit dem letzten Stand stehen.
+  if (asset.isError && !asset.data) {
     return isNotFound(asset.error) ? (
       <NotFound />
     ) : (

@@ -223,6 +223,51 @@
     "submit": "Change password",
     "changed": "Password changed. All other sessions have been signed out."
   },
+  "uploads": {
+    "title": "Uploads",
+    "choose": "Upload files",
+    "chooseVersion": "Upload new version",
+    "dropToProject": "Drop files to add them to “{{project}}”",
+    "dropVersion": "Drop a file to upload a new version of “{{asset}}”",
+    "notice": {
+      "folders": "Folders can't be uploaded yet, only files.",
+      "single": "A version is made from one file. Please drop a single file.",
+      "dismiss": "Dismiss message"
+    },
+    "summary": {
+      "active": "Uploading {{done}} of {{total}} …",
+      "failed_one": "{{count}} upload failed",
+      "failed_other": "{{count}} uploads failed",
+      "done_one": "{{count}} file uploaded",
+      "done_other": "{{count}} files uploaded"
+    },
+    "clear": "Clear finished",
+    "versionOf": "New version of {{name}}",
+    "waiting": "Waiting …",
+    "progress": "{{sent}} of {{total}}",
+    "finishing": "Finishing …",
+    "createdAsset": "Uploaded",
+    "createdVersion": "Version {{number}} created",
+    "open": "Open",
+    "openLabel": "Open {{name}}",
+    "cancelLabel": "Cancel upload of {{name}}",
+    "dismissLabel": "Dismiss {{name}}",
+    "retryLabel": "Try again: {{name}}",
+    "progressLabel": "Upload progress of {{name}}",
+    "version": {
+      "title": "New version of {{name}}",
+      "file": "{{name}} ({{size}})",
+      "note": "Change note (optional)",
+      "submit": "Upload"
+    },
+    "errors": {
+      "unauthorized": "Your session has expired. Sign in again, then try again.",
+      "invalid": "The server rejected the file (unusable file name, or the file is empty).",
+      "not_found": "The project or asset no longer exists.",
+      "network": "The connection was interrupted. Trying again continues where it stopped.",
+      "unreadable": "The file can't be read. Was it moved, deleted or changed?"
+    }
+  },
   "errors": {
     "invalid_credentials": "Wrong handle or password",
     "locked": "Too many failed attempts. Please try again in 15 minutes.",

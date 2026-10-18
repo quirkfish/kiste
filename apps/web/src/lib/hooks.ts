@@ -58,3 +58,17 @@ export function useDraft<T extends Texts>(value: T, commit: (value: T) => void, 
     flush: () => apply(draft),
   };
 }
+
+/** Solange `active` gilt, warnt der Browser beim Schließen, Neuladen oder Verlassen der Seite. */
+export function useBeforeUnload(active: boolean) {
+  useEffect(() => {
+    if (!active) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      // Moderne Browser zeigen ihren eigenen Text; `returnValue` brauchen noch ältere für den Dialog.
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [active]);
+}

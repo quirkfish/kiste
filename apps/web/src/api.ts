@@ -1,5 +1,5 @@
-import { createKisteClient, unwrap } from "@kiste/api";
-import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
+import { createKisteClient, type RenditionList, unwrap } from "@kiste/api";
+import { infiniteQueryOptions, type QueryClient, queryOptions } from "@tanstack/react-query";
 import { type AssetSearch, searchParams } from "@/lib/asset-search";
 
 /**
@@ -102,19 +102,46 @@ export const versionsQuery = (assetId: string) =>
       ).items,
   });
 
-/** Renditions einer Version und der Stand ihrer Erzeugung; solange Jobs laufen, wird nachgefragt. */
-export const renditionsQuery = (assetId: string, version: number) =>
-  queryOptions({
-    queryKey: [...ASSETS_KEY, "renditions", assetId, version],
-    queryFn: async ({ signal }) =>
-      unwrap(
+/**
+ * Nach den Hintergrund-Jobs einer Version (Metadaten auslesen, Thumbnails erzeugen): alles auffrischen, was
+ * ihr Ergebnis zeigt, also Versionen mit ihren Metadaten sowie Liste und Suche mit den Thumbnails. Die
+ * Renditions selbst bleiben aus, denn sie liefern gerade den Anlass.
+ */
+export const refreshAfterJobs = (queryClient: QueryClient) =>
+  queryClient.invalidateQueries({
+    queryKey: ASSETS_KEY,
+    predicate: (query) => query.queryKey[1] !== "renditions",
+  });
+
+/**
+ * Renditions einer Version und der Stand ihrer Erzeugung; solange Jobs laufen, wird nachgefragt. Endet
+ * die Erzeugung, laden Versionen, Liste und Suche neu: Die Metadaten (Prompt, Auslesewerte) kommen aus
+ * demselben Hintergrund-Job-Lauf, aber nicht mit der ersten Antwort.
+ */
+export const renditionsQuery = (assetId: string, version: number) => {
+  const queryKey = [...ASSETS_KEY, "renditions", assetId, version];
+  return queryOptions({
+    queryKey,
+    queryFn: async ({ signal, client: queryClient }) => {
+      const list = unwrap(
         await client.api.GET("/assets/{id}/versions/{n}/renditions", {
           params: { path: { id: assetId, n: version } },
           signal,
         }),
-      ),
+      );
+      // Vor der Antwort steht im Cache noch der alte Stand; so löst der Übergang genau einmal aus,
+      // egal wie viele Stellen dieselbe Abfrage beobachten.
+      if (
+        queryClient.getQueryData<RenditionList>(queryKey)?.status === "pending" &&
+        list.status !== "pending"
+      ) {
+        void refreshAfterJobs(queryClient);
+      }
+      return list;
+    },
     refetchInterval: (query) => (query.state.data?.status === "pending" ? 3000 : false),
   });
+};
 
 /** Wurzel der Tag-Vorschläge; wer Tags ändert, macht sie damit ungültig (die Häufigkeiten ändern sich). */
 export const TAGS_KEY = ["tags"] as const;

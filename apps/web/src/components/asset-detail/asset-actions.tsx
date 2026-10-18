@@ -1,7 +1,7 @@
 import { type Asset, unwrap } from "@kiste/api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { ArchiveIcon, ArchiveRestoreIcon, FolderInputIcon } from "lucide-react";
+import { ArchiveIcon, ArchiveRestoreIcon, FolderInputIcon, UploadIcon } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { assetQuery, client, projectsQuery } from "@/api";
@@ -18,9 +18,16 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { FilePickerButton } from "@/components/uploads/file-input";
 
-/** Aktionen am Asset: in ein anderes Projekt verschieben, archivieren bzw. wiederherstellen. */
-export function AssetActions({ asset }: { asset: Asset }) {
+/** Aktionen am Asset: neue Version hochladen, in ein anderes Projekt verschieben, archivieren bzw. wiederherstellen. */
+export function AssetActions({
+  asset,
+  onUpload,
+}: {
+  asset: Asset;
+  onUpload: (files: File[]) => void;
+}) {
   const { t } = useTranslation();
   const update = useAssetUpdate();
   const archived = asset.archivedAt !== null;
@@ -39,6 +46,10 @@ export function AssetActions({ asset }: { asset: Asset }) {
 
   return (
     <div className="flex flex-wrap items-center gap-2">
+      <FilePickerButton onFiles={onUpload}>
+        <UploadIcon />
+        {t("uploads.chooseVersion")}
+      </FilePickerButton>
       <MoveDialog asset={asset} />
       <Button
         variant="outline"

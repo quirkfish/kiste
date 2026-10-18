@@ -1,6 +1,7 @@
 import type { Asset } from "@kiste/api";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { versionsQuery } from "@/api";
 import { AssetHeader } from "@/components/asset-detail/asset-header";
@@ -10,26 +11,33 @@ import { VersionList } from "@/components/asset-detail/version-list";
 import { Viewer } from "@/components/asset-detail/viewer";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
+import { FileDropZone } from "@/components/uploads/file-input";
+import { NewVersionDialog } from "@/components/uploads/new-version-dialog";
 
 /**
  * Detailseite eines Assets: Kopf, darunter der Viewer und die Panels (Versionen, Metadaten, Dateien).
  * Auf dem Handy steht der Viewer oben und die Panels folgen darunter, ab `lg` liegen sie daneben.
- * `requested` ist die Version aus der Adresse; ohne sie gilt die aktuelle.
+ * `requested` ist die Version aus der Adresse; ohne sie gilt die aktuelle. Eine Datei, die auf die Seite
+ * gezogen oder gewählt wird, wird nach Rückfrage nach einer Notiz eine neue Version.
  */
 export function AssetDetail({ asset, requested }: { asset: Asset; requested?: number }) {
   const { t } = useTranslation();
   const versions = useQuery(versionsQuery(asset.id));
   const number = requested ?? asset.currentVersion;
   const shown = versions.data?.find((version) => version.number === number);
+  const [newVersion, setNewVersion] = useState<File | null>(null);
+  const pick = ([file]: File[]) => file && setNewVersion(file);
 
   return (
     <div className="grid gap-4">
-      <AssetHeader asset={asset} version={shown} />
+      <FileDropZone single onFiles={pick} label={t("uploads.dropVersion", { asset: asset.name })} />
+      <NewVersionDialog asset={asset} file={newVersion} onClose={() => setNewVersion(null)} />
+      <AssetHeader asset={asset} version={shown} onUpload={pick} />
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="min-w-0">
           {versions.isPending ? (
             <LoadingState rows={1} rowClassName="aspect-video" />
-          ) : versions.isError ? (
+          ) : versions.isError && !versions.data ? (
             <ErrorState error={versions.error} onRetry={() => versions.refetch()} />
           ) : shown ? (
             <Viewer asset={asset} version={shown} />

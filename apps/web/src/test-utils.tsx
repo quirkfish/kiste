@@ -1,5 +1,6 @@
 // Gemeinsame Helfer der Oberflächen-Tests: Fake-Server für fetch und Rendern der App ab einer Adresse.
 import "./i18n";
+import { createHash, type Hash } from "node:crypto";
 import type { Project, RenditionList, SearchHit, Version } from "@kiste/api";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
@@ -24,10 +25,12 @@ export type FakeState = {
   failing?: string[];
   /** `GET /projects` antwortet erst, wenn dieses Promise erfüllt ist (für den Ladezustand). */
   projectsBlocked?: Promise<void>;
+  /** Uploads (`PUT /blobs`, `PATCH /uploads/…`) warten auf dieses Promise; ein Abbruch beendet das Warten. */
+  uploadsBlocked?: Promise<void>;
 };
 export type Call = {
   route: string;
-  body?: Record<string, string>;
+  body?: Record<string, unknown>;
   headers: Headers;
   query: URLSearchParams;
 };
@@ -237,20 +240,181 @@ function searchApi(assets: SearchHit[], route: string, query: URLSearchParams) {
   });
 }
 
+/** Dateien des Fake-Servers: fertige Blobs und angefangene tus-Uploads. */
+type FakeStorage = {
+  blobs: Map<string, { size: number; mime: string }>;
+  tus: Map<string, { length: number; offset: number; mime: string; hash: Hash }>;
+};
+
+/** Wartet auf `gate`; bricht der Aufrufer ab (`signal`), endet das Warten wie bei `fetch` mit einem Abbruchfehler. */
+function waitFor(gate: Promise<void> | undefined, signal: AbortSignal) {
+  if (!gate) return Promise.resolve();
+  return new Promise<void>((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    if (signal.aborted) return abort();
+    signal.addEventListener("abort", abort, { once: true });
+    void gate.then(resolve);
+  });
+}
+
+/**
+ * Upload-Endpunkte wie der echte Server: `PUT /blobs`, tus unter `/uploads` (Ids `u1`, `u2`, …) und das
+ * Anlegen von Assets und Versionen aus hochgeladenen Blobs. Neue Assets erscheinen in Suche und Versionsliste.
+ */
+async function uploadsApi(
+  storage: FakeStorage,
+  data: {
+    assets: SearchHit[];
+    projects: Project[];
+    versions: Record<string, Version[]>;
+  },
+  request: Request,
+  route: string,
+  body: Record<string, unknown> | undefined,
+  gate: Promise<void> | undefined,
+) {
+  const [method, path = ""] = route.split(" ");
+  const sha256Of = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+
+  if (route === "PUT /blobs") {
+    await waitFor(gate, request.signal);
+    const bytes = new Uint8Array(await request.arrayBuffer());
+    if (bytes.length === 0) return error(422, "invalid");
+    const sha256 = sha256Of(bytes);
+    const mime = request.headers.get("content-type") ?? "application/octet-stream";
+    const known = storage.blobs.has(sha256);
+    storage.blobs.set(sha256, { size: bytes.length, mime });
+    return Response.json({ sha256, size: bytes.length, mime }, { status: known ? 200 : 201 });
+  }
+
+  if (route === "POST /uploads") {
+    const id = `u${storage.tus.size + 1}`;
+    const mime = atob(request.headers.get("upload-metadata")?.split(" ")[1] ?? "");
+    const length = Number(request.headers.get("upload-length"));
+    storage.tus.set(id, { length, offset: 0, mime, hash: createHash("sha256") });
+    return new Response(null, { status: 201, headers: { location: `/api/v1/uploads/${id}` } });
+  }
+  const tus = path.match(/^\/uploads\/([^/]+)$/);
+  if (tus) {
+    const id = tus[1] ?? "";
+    const upload = storage.tus.get(id);
+    if (!upload) return error(404, "not_found");
+    if (method === "HEAD") {
+      return new Response(null, {
+        headers: { "upload-offset": String(upload.offset), "upload-length": String(upload.length) },
+      });
+    }
+    if (method === "DELETE") {
+      storage.tus.delete(id);
+      return new Response(null, { status: 204 });
+    }
+    if (method === "PATCH") {
+      await waitFor(gate, request.signal);
+      if (Number(request.headers.get("upload-offset")) !== upload.offset) {
+        return new Response(null, { status: 409 });
+      }
+      const bytes = new Uint8Array(await request.arrayBuffer());
+      upload.hash.update(bytes);
+      upload.offset += bytes.length;
+      const headers: Record<string, string> = { "upload-offset": String(upload.offset) };
+      if (upload.offset === upload.length) {
+        const sha256 = upload.hash.digest("hex");
+        storage.blobs.set(sha256, { size: upload.length, mime: upload.mime });
+        storage.tus.delete(id);
+        headers["kiste-blob-sha256"] = sha256;
+      }
+      return new Response(null, { status: 204, headers });
+    }
+    return undefined;
+  }
+
+  type FileInput = { path: string; sha256: string; role: "main" | "extra" };
+  /** Neue Version aus Blobs; wie der Server: unbekannter Blob heißt 422, die neue Version wird die aktuelle. */
+  function addVersion(asset: SearchHit, input: { files: FileInput[]; note?: string }) {
+    if (input.files.some((f) => !storage.blobs.has(f.sha256))) return error(422, "invalid");
+    const files = input.files.map((f) => ({
+      ...f,
+      size: storage.blobs.get(f.sha256)?.size ?? 0,
+      mime: storage.blobs.get(f.sha256)?.mime ?? "application/octet-stream",
+    }));
+    const versions = data.versions[asset.id] ?? [];
+    data.versions[asset.id] = versions;
+    const created = version(asset.id, versions.length + 1, {
+      note: input.note ?? "",
+      files,
+      creator: { id: ME.id, handle: ME.handle, name: ME.name, kind: "human" },
+      createdBy: ME.id,
+    });
+    versions.push(created);
+    Object.assign(asset, {
+      currentVersion: created.number,
+      status: "draft",
+      thumbnailSha256: null,
+    });
+    if (asset.typeAuto) {
+      const main = files.find((f) => f.role === "main");
+      asset.type = main?.mime.startsWith("image/") ? "image" : "other";
+    }
+    return created;
+  }
+
+  if (route === "POST /assets") {
+    const target = data.projects.find((p) => p.slug === body?.project || p.id === body?.project);
+    if (!target) return error(404, "not_found");
+    const name = String(body?.name);
+    // Wie der Server: Der Slug folgt dem Namen und bekommt bei Bedarf ein Zahlenende.
+    const base = name.toLowerCase().replace(/\W+/g, "-");
+    let slug = base;
+    for (let i = 2; data.assets.some((a) => a.projectId === target.id && a.slug === slug); i++) {
+      slug = `${base}-${i}`;
+    }
+    const asset = hit(target.slug, name, {
+      slug,
+      ref: `${target.slug}/${slug}`,
+      currentVersion: null,
+      status: null,
+    });
+    asset.id = `a-${target.slug}-${slug}`;
+    data.assets.unshift(asset);
+    const input = body?.version as { files: FileInput[]; note?: string } | undefined;
+    if (input) {
+      const created = addVersion(asset, input);
+      if (created instanceof Response) {
+        data.assets.shift();
+        return created;
+      }
+    }
+    return Response.json(asset, { status: 201 });
+  }
+  const versions = path.match(/^\/assets\/([^/]+)\/versions$/);
+  if (method === "POST" && versions) {
+    const asset = data.assets.find((a) => a.id === versions[1]);
+    if (!asset) return error(404, "not_found");
+    const created = addVersion(asset, body as { files: FileInput[]; note?: string });
+    return created instanceof Response ? created : Response.json(created, { status: 201 });
+  }
+  return undefined;
+}
+
 /** Fake-Server für fetch: antwortet je nach Route und protokolliert die Requests. */
 export function fakeServer(state: FakeState) {
   const calls: Call[] = [];
   // Kopie, damit Änderungen des Fake-Servers die Fixtures der Tests nicht verändern.
   const projects = structuredClone(state.projects ?? []);
   const assets = structuredClone(state.assets ?? []);
-  const detail = structuredClone({ versions: state.versions, renditions: state.renditions });
+  const detail = structuredClone({ versions: state.versions ?? {}, renditions: state.renditions });
+  const storage: FakeStorage = { blobs: new Map(), tus: new Map() };
 
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
+    // Der Client ruft `fetch(Adresse, Optionen)`, openapi-fetch `fetch(Request)`.
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init);
       const url = new URL(request.url);
       const route = `${request.method} ${url.pathname.replace("/api/v1", "")}`;
-      const text = await request.clone().text();
+      // Nur JSON lesen; Dateiinhalte (Uploads) gehören den Upload-Endpunkten.
+      const json = request.headers.get("content-type")?.includes("json");
+      const text = json ? await request.clone().text() : "";
       const body = text ? JSON.parse(text) : undefined;
       calls.push({ route, body, headers: request.headers, query: url.searchParams });
       if (route === "GET /projects") await state.projectsBlocked;
@@ -276,6 +440,14 @@ export function fakeServer(state: FakeState) {
         default:
           if (!state.loggedIn) return error(401, "unauthorized");
           return (
+            (await uploadsApi(
+              storage,
+              { assets, projects, versions: detail.versions },
+              request,
+              route,
+              body,
+              state.uploadsBlocked,
+            )) ??
             projectsApi(projects, route, body) ??
             assetsApi(detail, assets, projects, route, body, url.searchParams) ??
             searchApi(assets, route, url.searchParams) ??

@@ -269,3 +269,21 @@ test("Version, die ein angemeldeter Benutzer anlegt, hat ihn als createdBy", asy
   const list = await api("GET", `/assets/${asset.body.id}/versions`);
   expect(list.body.items.map((v: { creator: unknown }) => v.creator)).toEqual([creator, null]);
 });
+
+test("auch die erste Version, die mit dem Asset entsteht, hat den angemeldeten Benutzer als createdBy", async () => {
+  const { http, setup, api, upload } = setUp();
+  const { cookie, body: user } = await setup();
+  const project = await api("POST", "/projects", { name: "Space Boys" });
+  const files = [{ path: "a.txt", sha256: await upload("hallo"), role: "main" }];
+  const body = { project: project.body.slug, name: "Anker", version: { files } };
+
+  const mine = await http("POST", "/assets", { cookie, body });
+  expect(mine.status).toBe(201);
+  const versions = await api("GET", `/assets/${mine.body.id}/versions`);
+  expect(versions.body.items[0].createdBy).toBe(user.id);
+  expect(versions.body.items[0].creator).toMatchObject({ id: user.id, kind: "human" });
+
+  const viaToken = await api("POST", "/assets", { ...body, name: "Rumpf" });
+  const other = await api("GET", `/assets/${viaToken.body.id}/versions`);
+  expect(other.body.items[0].createdBy).toBeNull();
+});
