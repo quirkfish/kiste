@@ -55,8 +55,9 @@ export function createKisteClient(options: ClientOptions) {
   const doFetch: typeof fetch = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
   const api = createClient<paths>({ baseUrl: base, headers: auth, fetch: doFetch });
 
+  // Nur Pfade unter `base`, keine absoluten URLs: so geht das Token nie an einen fremden Server.
   async function request(path: string, init: RequestInit = {}) {
-    const res = await doFetch(path.startsWith("http") ? path : `${base}${path}`, {
+    const res = await doFetch(`${base}${path}`, {
       ...init,
       headers: { ...auth, ...(init.headers as Record<string, string> | undefined) },
     });
@@ -87,13 +88,27 @@ export function createKisteClient(options: ClientOptions) {
         "Upload-Metadata": `filetype ${btoa(mime)}`,
       },
     });
-    const url = new URL(created.headers.get("location") ?? "", base).toString();
+    // Location kommt vom Server (evtl. über einen Proxy): nur unterhalb von `base` folgen.
+    const root = new URL(base).href;
+    const location = new URL(created.headers.get("location") ?? "", base).href;
+    if (!location.startsWith(`${root}/`)) {
+      throw new Error(`Upload-Location außerhalb der API: ${location}`);
+    }
+    const path = location.slice(root.length);
+    /** Upload-Offset streng lesen: ganze Zahl von 0 bis zur Dateigröße. */
+    const readOffset = (res: Response) => {
+      const raw = res.headers.get("upload-offset") ?? "";
+      if (!/^\d+$/.test(raw) || Number(raw) > data.size) {
+        throw new Error(`Ungültiger Upload-Offset vom Server: "${raw}"`);
+      }
+      return Number(raw);
+    };
     let offset = 0;
     let sha256 = "";
     let failures = 0;
     while (offset < data.size) {
       try {
-        const res = await request(url, {
+        const res = await request(path, {
           method: "PATCH",
           headers: {
             ...tus,
@@ -102,13 +117,16 @@ export function createKisteClient(options: ClientOptions) {
           },
           body: data.slice(offset, offset + chunkSize),
         });
-        offset = Number(res.headers.get("upload-offset"));
-        sha256 = res.headers.get("kiste-blob-sha256") ?? sha256;
+        const next = readOffset(res);
+        // Nur echter Fortschritt setzt die Fehlerzählung zurück, sonst kreist der Upload endlos.
+        if (next <= offset) throw new Error(`Kein Fortschritt beim Upload (Offset ${next})`);
+        offset = next;
         failures = 0;
+        if (offset === data.size) sha256 = res.headers.get("kiste-blob-sha256") ?? "";
       } catch (err) {
         if (err instanceof KisteApiError || ++failures > 3) throw err;
-        const head = await request(url, { method: "HEAD", headers: tus });
-        offset = Number(head.headers.get("upload-offset"));
+        const head = await request(path, { method: "HEAD", headers: tus });
+        offset = readOffset(head);
       }
     }
     // ponytail: geht die allerletzte Antwort verloren, fehlt der Hash; dann den Upload wiederholen.
