@@ -72,6 +72,13 @@
           "name": {
             "type": "string"
           },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "human",
+              "agent"
+            ]
+          },
           "isAdmin": {
             "type": "boolean"
           }
@@ -80,6 +87,7 @@
           "id",
           "handle",
           "name",
+          "kind",
           "isAdmin"
         ]
       },
@@ -310,6 +318,10 @@
               "null"
             ]
           },
+          "openComments": {
+            "type": "integer",
+            "description": "Anzahl offener Wurzelkommentare über alle Versionen"
+          },
           "archivedAt": {
             "type": [
               "string",
@@ -336,6 +348,7 @@
           "tags",
           "status",
           "currentVersion",
+          "openComments",
           "archivedAt",
           "createdAt",
           "updatedAt"
@@ -572,33 +585,13 @@
             ]
           },
           "creator": {
-            "type": [
-              "object",
-              "null"
-            ],
-            "properties": {
-              "id": {
-                "type": "string"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserRef"
               },
-              "handle": {
-                "type": "string"
-              },
-              "name": {
-                "type": "string"
-              },
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "human",
-                  "agent"
-                ]
+              {
+                "type": "null"
               }
-            },
-            "required": [
-              "id",
-              "handle",
-              "name",
-              "kind"
             ],
             "description": "Wer die Version angelegt hat, Mensch oder Agent; `null`, wenn sie ohne Benutzer entstand (Admin-Token)"
           },
@@ -624,6 +617,35 @@
           "creator",
           "createdAt",
           "files"
+        ]
+      },
+      "UserRef": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "handle": {
+            "type": "string",
+            "example": "rainer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "human",
+              "agent"
+            ],
+            "description": "Mensch oder Agent"
+          }
+        },
+        "required": [
+          "id",
+          "handle",
+          "name",
+          "kind"
         ]
       },
       "VersionFile": {
@@ -783,6 +805,9 @@
                   },
                   "prompt": {
                     "type": "string"
+                  },
+                  "comments": {
+                    "type": "string"
                   }
                 },
                 "description": "Fundstellen als HTML: Treffer in `<mark>`, alles andere bereits escaped"
@@ -800,6 +825,171 @@
             ]
           }
         ]
+      },
+      "Comment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "assetId": {
+            "type": "string"
+          },
+          "versionId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "description": "Nummer der kommentierten Version"
+          },
+          "parentId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Wurzelkommentar, auf den dieser antwortet (eine Ebene); `null` bei Wurzelkommentaren"
+          },
+          "author": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`null`, wenn der Kommentar ohne Benutzer entstand (Admin-Token)"
+          },
+          "body": {
+            "type": "string",
+            "description": "Markdown"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CommentState"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nur Wurzelkommentare sind offen oder erledigt; Antworten haben `null`"
+          },
+          "mentions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Handles der @erwähnten Benutzer",
+            "example": [
+              "rainer"
+            ]
+          },
+          "resolvedBy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Wer erledigt hat; `null` bei offenen Kommentaren und beim Admin-Token"
+          },
+          "resolvedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resolvedInVersion": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Nummer der Version, die den Kommentar behebt"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "editedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Letzte Änderung des Texts; `null`, solange unverändert"
+          }
+        },
+        "required": [
+          "id",
+          "assetId",
+          "versionId",
+          "version",
+          "parentId",
+          "author",
+          "body",
+          "state",
+          "mentions",
+          "resolvedBy",
+          "resolvedAt",
+          "resolvedInVersion",
+          "createdAt",
+          "editedAt"
+        ]
+      },
+      "CommentState": {
+        "type": "string",
+        "enum": [
+          "open",
+          "resolved"
+        ]
+      },
+      "CommentCreate": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20000,
+            "description": "Markdown; `@handle` erwähnt einen Benutzer"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Nummer der kommentierten Version; Standard: die aktuelle. Antworten gehören zur Version ihres Kommentars"
+          },
+          "parentId": {
+            "type": "string",
+            "description": "Antwort auf diesen Wurzelkommentar (eine Ebene)"
+          }
+        },
+        "required": [
+          "body"
+        ]
+      },
+      "CommentUpdate": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20000,
+            "description": "Markdown; `@handle` erwähnt einen Benutzer"
+          }
+        },
+        "required": [
+          "body"
+        ]
+      },
+      "CommentResolve": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Nummer der Version desselben Assets, die den Kommentar behebt"
+          }
+        }
       },
       "Blob": {
         "type": "object",
@@ -916,7 +1106,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. fremder Origin (CSRF)",
+            "description": "Verboten, z. B. fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -997,7 +1187,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. fremder Origin (CSRF)",
+            "description": "Verboten, z. B. fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1051,7 +1241,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. fremder Origin (CSRF)",
+            "description": "Verboten, z. B. fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1106,7 +1296,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. fremder Origin (CSRF)",
+            "description": "Verboten, z. B. fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1164,7 +1354,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. fremder Origin (CSRF)",
+            "description": "Verboten, z. B. fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2965,7 +3155,7 @@
         "tags": [
           "Suche"
         ],
-        "summary": "Volltext über Name, Beschreibung, Tags und Prompt der aktuellen Version, mit Filtern",
+        "summary": "Volltext über Name, Beschreibung, Tags, Prompt der aktuellen Version und Kommentare, mit Filtern",
         "parameters": [
           {
             "schema": {
@@ -3022,6 +3212,20 @@
             "required": false,
             "description": "Ersteller der aktuellen Version: Benutzer-ID oder Handle",
             "name": "creator",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "description": "`true`: nur Assets mit offenen Kommentaren, `false`: nur ohne"
+            },
+            "required": false,
+            "description": "`true`: nur Assets mit offenen Kommentaren, `false`: nur ohne",
+            "name": "openComments",
             "in": "query"
           },
           {
@@ -3157,6 +3361,627 @@
           },
           "422": {
             "description": "Fachlich ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/assets/{id}/comments": {
+      "get": {
+        "tags": [
+          "Kommentare"
+        ],
+        "summary": "Kommentare aller Versionen, älteste zuerst; Antworten verweisen per `parentId`",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Nur Kommentare zu dieser Versionsnummer"
+            },
+            "required": false,
+            "description": "Nur Kommentare zu dieser Versionsnummer",
+            "name": "version",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/CommentState"
+                },
+                {
+                  "description": "Nur Threads in diesem Zustand (Wurzelkommentar samt Antworten)"
+                }
+              ]
+            },
+            "required": false,
+            "description": "Nur Threads in diesem Zustand (Wurzelkommentar samt Antworten)",
+            "name": "state",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Kommentare",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Comment"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Kommentare"
+        ],
+        "summary": "Kommentar zu einer Version oder Antwort auf einen Kommentar; zählt als Aktivität",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommentCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Angelegt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fachlich ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/comments/{id}": {
+      "get": {
+        "tags": [
+          "Kommentare"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Kommentar",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Kommentare"
+        ],
+        "summary": "Text ändern: nur eigene Kommentare, Admins auch fremde",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommentUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Geändert",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verboten, z. B. fremder Kommentar oder fremder Origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fachlich ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Kommentare"
+        ],
+        "summary": "Löschen: nur eigene Kommentare, Admins auch fremde; ein Wurzelkommentar nimmt seine Antworten mit",
+        "description": "Hat ein Wurzelkommentar Antworten anderer (auch des Admin-Tokens), löscht ihn nur ein Admin; sonst 409.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Gelöscht"
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verboten, z. B. fremder Kommentar oder fremder Origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Konflikt, z. B. Slug vergeben",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/comments/{id}/resolve": {
+      "post": {
+        "tags": [
+          "Kommentare"
+        ],
+        "summary": "Erledigen, optional mit der Version, die den Kommentar behebt; zählt als Aktivität",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommentResolve"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Erledigt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fachlich ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/comments/{id}/reopen": {
+      "post": {
+        "tags": [
+          "Kommentare"
+        ],
+        "summary": "Wieder öffnen; zählt als Aktivität",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Offen",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fachlich ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users": {
+      "get": {
+        "tags": [
+          "Benutzer"
+        ],
+        "summary": "Menschen und Agenten, z. B. für die @-Vervollständigung; nach Handle sortiert",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "description": "Handle oder Name beginnt damit (ohne Groß/klein); ein führendes `@` zählt nicht",
+              "example": "rai"
+            },
+            "required": false,
+            "description": "Handle oder Name beginnt damit (ohne Groß/klein); ein führendes `@` zählt nicht",
+            "name": "prefix",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Benutzer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/UserRef"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
             "content": {
               "application/json": {
                 "schema": {

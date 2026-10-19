@@ -8,7 +8,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { vi } from "vitest";
 import { createAppRouter } from "./router";
 
-export const ME = { id: "u1", handle: "rainer", name: "Rainer", isAdmin: true };
+export const ME = { id: "u1", handle: "rainer", name: "Rainer", kind: "human", isAdmin: true };
 export const PASSWORD = "richtiges-passwort";
 
 export type FakeState = {
@@ -70,6 +70,7 @@ export function hit(projectSlug: string, name: string, fields: Partial<SearchHit
     tags: [],
     status: "draft",
     currentVersion: 1,
+    openComments: 0,
     archivedAt: null,
     createdAt: NOW,
     updatedAt: NOW,

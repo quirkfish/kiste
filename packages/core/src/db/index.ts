@@ -9,6 +9,7 @@ import * as schema from "./schema.ts";
 import { ensureSearchIndex } from "./search.ts";
 
 export * from "./catalog.ts";
+export * from "./comments.ts";
 export * from "./jobs.ts";
 export * from "./search.ts";
 export * from "./users.ts";

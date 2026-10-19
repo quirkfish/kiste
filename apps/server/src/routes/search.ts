@@ -11,6 +11,7 @@ const SearchHit = AssetSchema.extend({
       description: z.string(),
       tags: z.string(),
       prompt: z.string(),
+      comments: z.string(),
     })
     .partial()
     .optional()
@@ -78,7 +79,7 @@ export function searchRoutes(db: Db) {
       path: "/search",
       tags: ["Suche"],
       summary:
-        "Volltext über Name, Beschreibung, Tags und Prompt der aktuellen Version, mit Filtern",
+        "Volltext über Name, Beschreibung, Tags, Prompt der aktuellen Version und Kommentare, mit Filtern",
       request: {
         query: z.object({
           q: z
@@ -92,6 +93,9 @@ export function searchRoutes(db: Db) {
           tag: z.string().optional().openapi({ description: "`stil` trifft auch `stil/lowpoly`" }),
           creator: z.string().optional().openapi({
             description: "Ersteller der aktuellen Version: Benutzer-ID oder Handle",
+          }),
+          openComments: z.enum(["true", "false"]).optional().openapi({
+            description: "`true`: nur Assets mit offenen Kommentaren, `false`: nur ohne",
           }),
           from: DateParam.optional().openapi({
             description: "Angelegt ab (ISO-Datum oder -Zeitpunkt)",
@@ -116,11 +120,12 @@ export function searchRoutes(db: Db) {
       },
     }),
     (c) => {
-      const { from, to, ...query } = c.req.valid("query");
+      const { from, to, openComments, ...query } = c.req.valid("query");
       // Ein reines Datum bei `to` gilt für den ganzen Tag.
       const toDate = to ? new Date(to.length === 10 ? `${to}T23:59:59.999Z` : to) : undefined;
       const result = searchAssets(db, {
         ...query,
+        openComments: openComments === undefined ? undefined : openComments === "true",
         from: from ? new Date(from) : undefined,
         to: toDate,
       });

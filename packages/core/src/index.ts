@@ -26,8 +26,18 @@ export const HANDLE_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 export const HANDLE_MAX_LENGTH = 32;
 export const PASSWORD_MIN_LENGTH = 8;
 
+/** Menschen melden sich mit Passwort an, Agenten (ab M4) mit Token. */
+export const USER_KINDS = ["human", "agent"] as const;
+export type UserKind = (typeof USER_KINDS)[number];
+
 export const VERSION_STATUSES = ["draft", "review", "approved", "rejected"] as const;
 export type VersionStatus = (typeof VERSION_STATUSES)[number];
+
+/** Zustand eines Wurzelkommentars (F-51); Antworten haben keinen eigenen. */
+export const COMMENT_STATES = ["open", "resolved"] as const;
+export type CommentState = (typeof COMMENT_STATES)[number];
+/** Höchstlänge eines Kommentars (Markdown) in Zeichen. */
+export const COMMENT_MAX_LENGTH = 20_000;
 
 /** Sortierungen der Suche; `relevance` braucht einen Suchbegriff. */
 export const SEARCH_SORTS = ["relevance", "created", "updated", "name"] as const;
@@ -44,7 +54,7 @@ export const PREVIEW_GLB_KIND = "preview-glb";
 
 /** Fachlicher Fehler; die API bildet `code` auf einen HTTP-Status ab. */
 export class DomainError extends Error {
-  readonly code: "not_found" | "conflict" | "invalid";
+  readonly code: "not_found" | "conflict" | "invalid" | "forbidden";
 
   constructor(code: DomainError["code"], message: string) {
     super(message);

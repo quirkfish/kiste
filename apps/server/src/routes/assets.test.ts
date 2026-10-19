@@ -155,6 +155,14 @@ describe("OpenAPI", () => {
         "PUT /assets/{id}/tags",
         "GET /tags",
         "GET /search",
+        "GET /assets/{id}/comments",
+        "POST /assets/{id}/comments",
+        "GET /comments/{id}",
+        "PATCH /comments/{id}",
+        "DELETE /comments/{id}",
+        "POST /comments/{id}/resolve",
+        "POST /comments/{id}/reopen",
+        "GET /users",
       ].sort(),
     );
   });

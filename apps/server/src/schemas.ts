@@ -1,11 +1,35 @@
 // API-Schemas, die mehrere Routen teilen.
 import { z } from "@hono/zod-openapi";
-import { ASSET_TYPES, PREVIEW_GLB_KIND, VERSION_STATUSES } from "@kiste/core";
-import type { Asset, Version } from "@kiste/core/db";
+import {
+  ASSET_TYPES,
+  COMMENT_STATES,
+  PREVIEW_GLB_KIND,
+  USER_KINDS,
+  VERSION_STATUSES,
+} from "@kiste/core";
+import type { Asset, Comment, Version } from "@kiste/core/db";
 import { Description, Slug } from "./openapi.ts";
 
 export const AssetType = z.enum(ASSET_TYPES).openapi("AssetType");
 export const VersionStatus = z.enum(VERSION_STATUSES).openapi("VersionStatus");
+export const CommentState = z.enum(COMMENT_STATES).openapi("CommentState");
+
+/**
+ * Benanntes Schema oder `null`. `.nullable()` an einem benannten Schema machte die Komponente selbst nullable
+ * (zod-to-openapi übernimmt den Namen in die Hülle), daher als Union mit `null`.
+ */
+const orNull = <T extends z.ZodType>(schema: T, description: string) =>
+  z.union([schema, z.null()]).openapi({ description });
+
+/** Kurzform eines Benutzers: Ersteller einer Version, Autor eines Kommentars, @-Vervollständigung. */
+export const UserRef = z
+  .object({
+    id: z.string(),
+    handle: z.string().openapi({ example: "rainer" }),
+    name: z.string(),
+    kind: z.enum(USER_KINDS).openapi({ description: "Mensch oder Agent" }),
+  })
+  .openapi("UserRef");
 
 export const AssetSchema = z
   .object({
@@ -25,6 +49,10 @@ export const AssetSchema = z
     tags: z.array(z.string()).openapi({ example: ["stil/lowpoly", "schiff"] }),
     status: VersionStatus.nullable().openapi({ description: "Status der aktuellen Version" }),
     currentVersion: z.number().int().nullable(),
+    openComments: z
+      .number()
+      .int()
+      .openapi({ description: "Anzahl offener Wurzelkommentare über alle Versionen" }),
     archivedAt: z.string().nullable(),
     createdAt: z.string(),
     updatedAt: z.string(),
@@ -44,6 +72,7 @@ export const toAssetDto = (a: Asset): z.infer<typeof AssetSchema> => ({
   tags: a.tags,
   status: a.status,
   currentVersion: a.currentVersion,
+  openComments: a.openComments,
   archivedAt: a.archivedAt?.toISOString() ?? null,
   createdAt: a.createdAt.toISOString(),
   updatedAt: a.updatedAt.toISOString(),
@@ -101,18 +130,10 @@ export const VersionSchema = z
     metadata: Json,
     provenance: Json,
     createdBy: z.string().nullable(),
-    creator: z
-      .object({
-        id: z.string(),
-        handle: z.string(),
-        name: z.string(),
-        kind: z.enum(["human", "agent"]),
-      })
-      .nullable()
-      .openapi({
-        description:
-          "Wer die Version angelegt hat, Mensch oder Agent; `null`, wenn sie ohne Benutzer entstand (Admin-Token)",
-      }),
+    creator: orNull(
+      UserRef,
+      "Wer die Version angelegt hat, Mensch oder Agent; `null`, wenn sie ohne Benutzer entstand (Admin-Token)",
+    ),
     createdAt: z.string(),
     files: z.array(
       VersionFileInput.extend({ size: z.number().int(), mime: z.string() }).openapi("VersionFile"),
@@ -132,4 +153,58 @@ export const toVersionDto = (v: Version): z.infer<typeof VersionSchema> => ({
   creator: v.creator,
   createdAt: v.createdAt.toISOString(),
   files: v.files,
+});
+
+export const CommentSchema = z
+  .object({
+    id: z.string(),
+    assetId: z.string(),
+    versionId: z.string(),
+    version: z.number().int().openapi({ description: "Nummer der kommentierten Version" }),
+    parentId: z.string().nullable().openapi({
+      description:
+        "Wurzelkommentar, auf den dieser antwortet (eine Ebene); `null` bei Wurzelkommentaren",
+    }),
+    author: orNull(UserRef, "`null`, wenn der Kommentar ohne Benutzer entstand (Admin-Token)"),
+    body: z.string().openapi({ description: "Markdown" }),
+    state: orNull(
+      CommentState,
+      "Nur Wurzelkommentare sind offen oder erledigt; Antworten haben `null`",
+    ),
+    mentions: z
+      .array(z.string())
+      .openapi({ description: "Handles der @erwähnten Benutzer", example: ["rainer"] }),
+    resolvedBy: orNull(
+      UserRef,
+      "Wer erledigt hat; `null` bei offenen Kommentaren und beim Admin-Token",
+    ),
+    resolvedAt: z.string().nullable(),
+    resolvedInVersion: z
+      .number()
+      .int()
+      .nullable()
+      .openapi({ description: "Nummer der Version, die den Kommentar behebt" }),
+    createdAt: z.string(),
+    editedAt: z
+      .string()
+      .nullable()
+      .openapi({ description: "Letzte Änderung des Texts; `null`, solange unverändert" }),
+  })
+  .openapi("Comment");
+
+export const toCommentDto = (c: Comment): z.infer<typeof CommentSchema> => ({
+  id: c.id,
+  assetId: c.assetId,
+  versionId: c.versionId,
+  version: c.version,
+  parentId: c.parentId,
+  author: c.author,
+  body: c.body,
+  state: c.state,
+  mentions: c.mentions,
+  resolvedBy: c.resolvedBy,
+  resolvedAt: c.resolvedAt?.toISOString() ?? null,
+  resolvedInVersion: c.resolvedInVersion,
+  createdAt: c.createdAt.toISOString(),
+  editedAt: c.editedAt?.toISOString() ?? null,
 });

@@ -109,7 +109,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. fremder Origin (CSRF) */
+                /** @description Verboten, z. B. fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -194,7 +194,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. fremder Origin (CSRF) */
+                /** @description Verboten, z. B. fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -264,7 +264,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. fremder Origin (CSRF) */
+                /** @description Verboten, z. B. fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -325,7 +325,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. fremder Origin (CSRF) */
+                /** @description Verboten, z. B. fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -392,7 +392,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. fremder Origin (CSRF) */
+                /** @description Verboten, z. B. fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -2019,7 +2019,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Volltext über Name, Beschreibung, Tags und Prompt der aktuellen Version, mit Filtern */
+        /** Volltext über Name, Beschreibung, Tags, Prompt der aktuellen Version und Kommentare, mit Filtern */
         get: {
             parameters: {
                 query?: {
@@ -2033,6 +2033,8 @@ export interface paths {
                     tag?: string;
                     /** @description Ersteller der aktuellen Version: Benutzer-ID oder Handle */
                     creator?: string;
+                    /** @description `true`: nur Assets mit offenen Kommentaren, `false`: nur ohne */
+                    openComments?: "true" | "false";
                     /** @description Angelegt ab (ISO-Datum oder -Zeitpunkt) */
                     from?: string;
                     /** @description Angelegt bis einschließlich */
@@ -2088,6 +2090,555 @@ export interface paths {
                 };
                 /** @description Fachlich ungültig */
                 422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assets/{id}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Kommentare aller Versionen, älteste zuerst; Antworten verweisen per `parentId` */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Nur Kommentare zu dieser Versionsnummer */
+                    version?: number;
+                    /** @description Nur Threads in diesem Zustand (Wurzelkommentar samt Antworten) */
+                    state?: components["schemas"]["CommentState"] & unknown;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Kommentare */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["Comment"][];
+                        };
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Kommentar zu einer Version oder Antwort auf einen Kommentar; zählt als Aktivität */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CommentCreate"];
+                };
+            };
+            responses: {
+                /** @description Angelegt */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Comment"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Fachlich ungültig */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comments/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Kommentar */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Comment"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        /**
+         * Löschen: nur eigene Kommentare, Admins auch fremde; ein Wurzelkommentar nimmt seine Antworten mit
+         * @description Hat ein Wurzelkommentar Antworten anderer (auch des Admin-Tokens), löscht ihn nur ein Admin; sonst 409.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Gelöscht */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Konflikt, z. B. Slug vergeben */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Text ändern: nur eigene Kommentare, Admins auch fremde */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CommentUpdate"];
+                };
+            };
+            responses: {
+                /** @description Geändert */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Comment"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Fachlich ungültig */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/comments/{id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Erledigen, optional mit der Version, die den Kommentar behebt; zählt als Aktivität */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["CommentResolve"];
+                };
+            };
+            responses: {
+                /** @description Erledigt */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Comment"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Fachlich ungültig */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comments/{id}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Wieder öffnen; zählt als Aktivität */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Offen */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Comment"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Fachlich ungültig */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Menschen und Agenten, z. B. für die @-Vervollständigung; nach Handle sortiert */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Handle oder Name beginnt damit (ohne Groß/klein); ein führendes `@` zählt nicht */
+                    prefix?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Benutzer */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["UserRef"][];
+                        };
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -2353,6 +2904,8 @@ export interface components {
             /** @example rainer */
             handle: string;
             name: string;
+            /** @enum {string} */
+            kind: "human" | "agent";
             isAdmin: boolean;
         };
         Error: {
@@ -2424,6 +2977,8 @@ export interface components {
             tags: string[];
             status: components["schemas"]["VersionStatus"];
             currentVersion: number | null;
+            /** @description Anzahl offener Wurzelkommentare über alle Versionen */
+            openComments: number;
             archivedAt: string | null;
             createdAt: string;
             updatedAt: string;
@@ -2498,15 +3053,20 @@ export interface components {
             };
             createdBy: string | null;
             /** @description Wer die Version angelegt hat, Mensch oder Agent; `null`, wenn sie ohne Benutzer entstand (Admin-Token) */
-            creator: {
-                id: string;
-                handle: string;
-                name: string;
-                /** @enum {string} */
-                kind: "human" | "agent";
-            } | null;
+            creator: components["schemas"]["UserRef"] | null;
             createdAt: string;
             files: components["schemas"]["VersionFile"][];
+        };
+        UserRef: {
+            id: string;
+            /** @example rainer */
+            handle: string;
+            name: string;
+            /**
+             * @description Mensch oder Agent
+             * @enum {string}
+             */
+            kind: "human" | "agent";
         };
         VersionFile: components["schemas"]["VersionFileInput"] & {
             size: number;
@@ -2549,9 +3109,58 @@ export interface components {
                 description?: string;
                 tags?: string;
                 prompt?: string;
+                comments?: string;
             };
             /** @description SHA-256 der Rendition `thumb-256` der aktuellen Version (Download über /blobs/{sha256}); `null`, solange es keine gibt */
             thumbnailSha256: string | null;
+        };
+        Comment: {
+            id: string;
+            assetId: string;
+            versionId: string;
+            /** @description Nummer der kommentierten Version */
+            version: number;
+            /** @description Wurzelkommentar, auf den dieser antwortet (eine Ebene); `null` bei Wurzelkommentaren */
+            parentId: string | null;
+            /** @description `null`, wenn der Kommentar ohne Benutzer entstand (Admin-Token) */
+            author: components["schemas"]["UserRef"] | null;
+            /** @description Markdown */
+            body: string;
+            /** @description Nur Wurzelkommentare sind offen oder erledigt; Antworten haben `null` */
+            state: components["schemas"]["CommentState"] | null;
+            /**
+             * @description Handles der @erwähnten Benutzer
+             * @example [
+             *       "rainer"
+             *     ]
+             */
+            mentions: string[];
+            /** @description Wer erledigt hat; `null` bei offenen Kommentaren und beim Admin-Token */
+            resolvedBy: components["schemas"]["UserRef"] | null;
+            resolvedAt: string | null;
+            /** @description Nummer der Version, die den Kommentar behebt */
+            resolvedInVersion: number | null;
+            createdAt: string;
+            /** @description Letzte Änderung des Texts; `null`, solange unverändert */
+            editedAt: string | null;
+        };
+        /** @enum {string} */
+        CommentState: "open" | "resolved";
+        CommentCreate: {
+            /** @description Markdown; `@handle` erwähnt einen Benutzer */
+            body: string;
+            /** @description Nummer der kommentierten Version; Standard: die aktuelle. Antworten gehören zur Version ihres Kommentars */
+            version?: number;
+            /** @description Antwort auf diesen Wurzelkommentar (eine Ebene) */
+            parentId?: string;
+        };
+        CommentUpdate: {
+            /** @description Markdown; `@handle` erwähnt einen Benutzer */
+            body: string;
+        };
+        CommentResolve: {
+            /** @description Nummer der Version desselben Assets, die den Kommentar behebt */
+            version?: number;
         };
         Blob: {
             sha256: string;

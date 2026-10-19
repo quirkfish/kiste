@@ -21,7 +21,7 @@ export function createRouter() {
 const ERROR_DESCRIPTIONS = {
   400: "Ungültige Anfrage",
   401: "Nicht angemeldet oder Token ungültig",
-  403: "Verboten, z. B. fremder Origin (CSRF)",
+  403: "Verboten, z. B. fremder Kommentar oder fremder Origin (CSRF)",
   404: "Nicht gefunden",
   409: "Konflikt, z. B. Slug vergeben",
   413: "Body zu groß",

@@ -22,9 +22,11 @@ import {
   slugify,
   type VersionStatus,
 } from "../index.ts";
+import { openCommentsOf } from "./comments.ts";
 import type { Conn } from "./index.ts";
-import { assets, blobs, projects, renditions, users, versionFiles, versions } from "./schema.ts";
+import { assets, blobs, projects, renditions, versionFiles, versions } from "./schema.ts";
 import { indexAsset, tagsOf } from "./search.ts";
+import { userRefLookup } from "./users.ts";
 
 /** Erster freier Slug: `base`, `base-2`, `base-3`, … */
 function freeSlug(base: string, taken: (slug: string) => boolean): string {
@@ -137,18 +139,19 @@ const assetSelect = (db: Conn) =>
     .leftJoin(versions, eq(versions.id, assets.currentVersionId));
 
 type AssetRow = NonNullable<ReturnType<ReturnType<typeof assetSelect>["get"]>>;
-export type Asset = AssetRow & { tags: string[] };
+/** `openComments`: Anzahl offener Wurzelkommentare über alle Versionen. */
+export type Asset = AssetRow & { tags: string[]; openComments: number };
 
-function withTags(db: Conn, rows: AssetRow[]): Asset[] {
-  const tags = tagsOf(
-    db,
-    rows.map((r) => r.id),
-  );
-  return rows.map((r) => ({ ...r, tags: tags.get(r.id) ?? [] }));
+/** Tags und Kommentarzähler für eine ganze Seite, je eine Abfrage. */
+function withDetails(db: Conn, rows: AssetRow[]): Asset[] {
+  const ids = rows.map((r) => r.id);
+  const tags = tagsOf(db, ids);
+  const open = openCommentsOf(db, ids);
+  return rows.map((r) => ({ ...r, tags: tags.get(r.id) ?? [], openComments: open.get(r.id) ?? 0 }));
 }
 
 export function getAsset(db: Conn, id: string): Asset {
-  const [asset] = withTags(db, assetSelect(db).where(eq(assets.id, id)).all());
+  const [asset] = withDetails(db, assetSelect(db).where(eq(assets.id, id)).all());
   if (!asset) throw new DomainError("not_found", "Asset nicht gefunden");
   return asset;
 }
@@ -157,7 +160,7 @@ export function getAsset(db: Conn, id: string): Asset {
 export function assetsByIds(db: Conn, ids: string[]): Map<string, Asset> {
   if (ids.length === 0) return new Map();
   return new Map(
-    withTags(db, assetSelect(db).where(inArray(assets.id, ids)).all()).map((a) => [a.id, a]),
+    withDetails(db, assetSelect(db).where(inArray(assets.id, ids)).all()).map((a) => [a.id, a]),
   );
 }
 
@@ -247,7 +250,7 @@ export function listAssets(db: Conn, filter: AssetFilter = {}) {
     .orderBy(desc(assets.id))
     .limit(limit + 1)
     .all();
-  const items = withTags(db, rows.slice(0, limit));
+  const items = withDetails(db, rows.slice(0, limit));
   return { items, nextCursor: rows.length > limit ? items.at(-1)?.id : undefined };
 }
 
@@ -270,6 +273,11 @@ export function updateAsset(
     indexAsset(db, id);
   }
   return getAsset(db, id);
+}
+
+/** Aktivität (F-43): Kommentare, Statuswechsel und Tags setzen `updated_at`, auf das die Sortierung `updated` schaut. */
+export function touchAsset(db: Conn, assetId: string) {
+  db.update(assets).set({ updatedAt: new Date() }).where(eq(assets.id, assetId)).run();
 }
 
 export function setAssetArchived(db: Conn, id: string, archived: boolean): Asset {
@@ -433,24 +441,6 @@ export function createAssetWithVersion(
 
 export type Version = ReturnType<typeof getVersion>;
 
-/** Wer eine Version angelegt hat; `kind` unterscheidet Menschen von Agenten. */
-export type VersionCreator = Pick<typeof users.$inferSelect, "id" | "handle" | "name" | "kind">;
-
-/** Schlägt den Ersteller einer Version nach; wer ohne Benutzer anlegt (Admin-Token), hat keinen. */
-function creatorLookup(db: Conn, createdBy: (string | null)[]) {
-  const ids = [...new Set(createdBy.filter((id) => id !== null))];
-  const rows =
-    ids.length === 0
-      ? []
-      : db
-          .select({ id: users.id, handle: users.handle, name: users.name, kind: users.kind })
-          .from(users)
-          .where(inArray(users.id, ids))
-          .all();
-  const byId = new Map<string, VersionCreator>(rows.map((u) => [u.id, u]));
-  return (id: string | null) => (id ? byId.get(id) : undefined) ?? null;
-}
-
 const versionFilesOf = (db: Conn, versionIds: string[]) =>
   db
     .select({
@@ -470,7 +460,7 @@ const versionFilesOf = (db: Conn, versionIds: string[]) =>
 function withFiles(db: Conn, version: typeof versions.$inferSelect | undefined, label: string) {
   if (!version) throw new DomainError("not_found", `Version ${label} nicht gefunden`);
   const files = versionFilesOf(db, [version.id]).map(({ versionId: _, ...f }) => f);
-  return { ...version, files, creator: creatorLookup(db, [version.createdBy])(version.createdBy) };
+  return { ...version, files, creator: userRefLookup(db, [version.createdBy])(version.createdBy) };
 }
 
 /** Version `number` eines Assets mit Dateien (Hauptdatei zuerst). */
@@ -533,7 +523,7 @@ export function listVersions(db: Conn, assetId: string): Version[] {
     db,
     rows.map((v) => v.id),
   );
-  const creatorOf = creatorLookup(
+  const creatorOf = userRefLookup(
     db,
     rows.map((v) => v.createdBy),
   );

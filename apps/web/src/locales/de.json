@@ -62,13 +62,13 @@
     "sort": {
       "relevance": "Relevanz",
       "created": "Neueste zuerst",
-      "updated": "Zuletzt geändert",
+      "updated": "Letzte Aktivität",
       "name": "Name (A–Z)"
     },
     "filters": {
       "label": "Assets filtern",
       "q": "Suchtext",
-      "qPlaceholder": "Name, Beschreibung, Tags, Prompt durchsuchen …",
+      "qPlaceholder": "Name, Beschreibung, Tags, Prompt, Kommentare durchsuchen …",
       "toggle": "Filter",
       "toggleActive": "Filter ({{count}})",
       "type": "Typ",

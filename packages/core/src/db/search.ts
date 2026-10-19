@@ -16,16 +16,21 @@ import {
   getAsset,
   getProject,
   thumbnailsOf,
+  touchAsset,
 } from "./catalog.ts";
 import type { Conn } from "./index.ts";
 import { assets, assetTags, searchDocs, tags, users } from "./schema.ts";
 
 // ---------------------------------------------------------------- Tags
 
-/** Ersetzt die Tags eines Assets. */
+/** Ersetzt die Tags eines Assets; eine Änderung zählt als Aktivität. */
 export function setAssetTags(db: Conn, assetId: string, names: string[]): Asset {
-  getAsset(db, assetId);
+  const asset = getAsset(db, assetId);
   const normalized = [...new Set(names.map(normalizeTag))];
+  const changed =
+    normalized.length !== asset.tags.length ||
+    normalized.some((name) => !asset.tags.includes(name));
+  if (!changed) return asset;
   db.transaction((tx) => {
     for (const name of normalized) {
       tx.insert(tags).values({ id: newId(), name }).onConflictDoNothing().run();
@@ -37,6 +42,7 @@ export function setAssetTags(db: Conn, assetId: string, names: string[]): Asset 
         .values(ids.map(({ id }) => ({ assetId, tagId: id })))
         .run();
     }
+    touchAsset(tx, assetId);
     indexAsset(tx, assetId);
   });
   return getAsset(db, assetId);
@@ -57,7 +63,8 @@ export function tagsOf(db: Conn, assetIds: string[]): Map<string, string[]> {
   return result;
 }
 
-const escapeLike = (value: string) => value.replace(/[\\%_]/g, (c) => `\\${c}`);
+/** `%`, `_` und `\\` für `LIKE … ESCAPE '\\'` maskieren. */
+export const escapeLike = (value: string) => value.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 /** Vorschläge beim Tippen: Tags mit Präfix, nach Häufigkeit unter aktiven Assets. */
 export function suggestTags(db: Conn, prefix = "", limit = 20) {
@@ -76,20 +83,24 @@ export function suggestTags(db: Conn, prefix = "", limit = 20) {
 
 // ---------------------------------------------------------------- Volltextindex
 
-/** Eine Quelle für Einzel- und Gesamt-Indizierung. Prompt aus Auto-Metadaten und Herkunft. */
+/**
+ * Eine Quelle für Einzel- und Gesamt-Indizierung. Prompt aus Auto-Metadaten und Herkunft der aktuellen Version,
+ * Kommentare aller Versionen (auch erledigte und Antworten).
+ */
 const indexRows = (where: SQL) => sql`
-  INSERT INTO asset_fts (rowid, name, description, tags, prompt)
+  INSERT INTO asset_fts (rowid, name, description, tags, prompt, comments)
   SELECT d.id, a.name, a.description,
     coalesce((SELECT group_concat(t.name, ' ') FROM asset_tags at JOIN tags t ON t.id = at.tag_id
               WHERE at.asset_id = a.id), ''),
     trim(coalesce(json_extract(v.metadata, '$.auto.generator.prompt'), '') || ' ' ||
-         coalesce(json_extract(v.provenance, '$.prompt'), ''))
+         coalesce(json_extract(v.provenance, '$.prompt'), '')),
+    coalesce((SELECT group_concat(c.body, char(10)) FROM comments c WHERE c.asset_id = a.id), '')
   FROM assets a
   JOIN search_docs d ON d.asset_id = a.id
   LEFT JOIN versions v ON v.id = a.current_version_id
   WHERE ${where}`;
 
-/** Asset neu indizieren; nach Änderungen an Name, Beschreibung, Tags oder aktueller Version. */
+/** Asset neu indizieren; nach Änderungen an Name, Beschreibung, Tags, Kommentaren oder aktueller Version. */
 export function indexAsset(db: Conn, assetId: string) {
   db.insert(searchDocs).values({ assetId }).onConflictDoNothing().run();
   db.run(
@@ -107,7 +118,10 @@ export function rebuildSearchIndex(db: Conn) {
   });
 }
 
-/** Baut den Index auf, wenn er nicht zu den Assets passt (z. B. nach dem Update auf diese Version). */
+/**
+ * Baut den Index auf, wenn er nicht zu den Assets passt, z. B. nach dem Update auf diese Version. Migrationen, die
+ * `asset_fts` neu anlegen (FTS5 kennt kein ALTER), hinterlassen eine leere Tabelle und lösen so den Neuaufbau aus.
+ */
 export function ensureSearchIndex(db: Conn) {
   const counts = db.get<{ assets: number; indexed: number }>(
     sql`SELECT (SELECT count(*) FROM assets) AS assets, (SELECT count(*) FROM asset_fts) AS indexed`,
@@ -126,6 +140,8 @@ export type SearchFilter = {
   tag?: string;
   /** Ersteller der aktuellen Version: Benutzer-ID oder Handle; ein unbekannter Benutzer trifft nichts. */
   creator?: string;
+  /** true: nur Assets mit offenen Kommentaren; false: nur ohne. */
+  openComments?: boolean;
   /** Angelegt ab bzw. bis (einschließlich). */
   from?: Date;
   to?: Date;
@@ -135,7 +151,8 @@ export type SearchFilter = {
   limit?: number;
 };
 
-export type Highlights = Partial<Record<"name" | "description" | "tags" | "prompt", string>>;
+const HIGHLIGHT_FIELDS = ["name", "description", "tags", "prompt", "comments"] as const;
+export type Highlights = Partial<Record<(typeof HIGHLIGHT_FIELDS)[number], string>>;
 export type SearchHit = Asset & {
   highlights?: Highlights;
   /** SHA-256 des Thumbnails der aktuellen Version (`LIST_THUMBNAIL_KIND`); `null`, solange keins vorliegt. */
@@ -178,7 +195,8 @@ export function searchAssets(db: Conn, f: SearchFilter = {}) {
     throw new DomainError("invalid", "Sortierung nach Relevanz braucht q");
 
   const key = {
-    relevance: sql`bm25(asset_fts, 10.0, 2.0, 5.0, 3.0)`,
+    // Gewichte in Spaltenreihenfolge: name, description, tags, prompt, comments.
+    relevance: sql`bm25(asset_fts, 10.0, 2.0, 5.0, 3.0, 1.0)`,
     created: sql`a.created_at`,
     updated: sql`a.updated_at`,
     name: sql`a.name COLLATE NOCASE`,
@@ -200,6 +218,10 @@ export function searchAssets(db: Conn, f: SearchFilter = {}) {
       .where(or(eq(users.id, f.creator), eq(users.handle, f.creator.toLowerCase())))
       .get();
     where.push(creator ? sql`v.created_by = ${creator.id}` : sql`1 = 0`);
+  }
+  if (f.openComments !== undefined) {
+    const open = sql`EXISTS (SELECT 1 FROM comments c WHERE c.state = 'open' AND c.asset_id = a.id)`;
+    where.push(f.openComments ? open : sql`NOT ${open}`);
   }
   if (f.from) where.push(sql`a.created_at >= ${f.from.getTime()}`);
   if (f.to) where.push(sql`a.created_at <= ${f.to.getTime()}`);
@@ -271,18 +293,14 @@ export function searchAssets(db: Conn, f: SearchFilter = {}) {
 function highlightsFor(db: Conn, match: string, ids: string[]) {
   const result = new Map<string, Highlights>();
   if (ids.length === 0) return result;
-  const rows = db.all<{
-    id: string;
-    name: string;
-    description: string;
-    tags: string;
-    prompt: string;
-  }>(sql`
+  // Spaltenindizes wie in Migration 0008: name, description, tags, prompt, comments.
+  const rows = db.all<{ id: string } & Record<(typeof HIGHLIGHT_FIELDS)[number], string>>(sql`
     SELECT d.asset_id AS id,
       highlight(asset_fts, 0, char(1), char(2)) AS name,
       snippet(asset_fts, 1, char(1), char(2), '…', 16) AS description,
       highlight(asset_fts, 2, char(1), char(2)) AS tags,
-      snippet(asset_fts, 3, char(1), char(2), '…', 16) AS prompt
+      snippet(asset_fts, 3, char(1), char(2), '…', 16) AS prompt,
+      snippet(asset_fts, 4, char(1), char(2), '…', 16) AS comments
     FROM asset_fts JOIN search_docs d ON d.id = asset_fts.rowid
     WHERE asset_fts MATCH ${match} AND d.asset_id IN (${sql.join(
       ids.map((id) => sql`${id}`),
@@ -290,7 +308,7 @@ function highlightsFor(db: Conn, match: string, ids: string[]) {
     )})`);
   for (const row of rows) {
     const h: Highlights = {};
-    for (const field of ["name", "description", "tags", "prompt"] as const) {
+    for (const field of HIGHLIGHT_FIELDS) {
       if (row[field]?.includes("\u0001")) h[field] = toMarkHtml(row[field]);
     }
     result.set(row.id, h);

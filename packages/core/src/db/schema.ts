@@ -7,7 +7,7 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
-import { ASSET_TYPES, VERSION_STATUSES } from "../index.ts";
+import { ASSET_TYPES, COMMENT_STATES, USER_KINDS, VERSION_STATUSES } from "../index.ts";
 
 // Zeitstempel als Millisekunden, im App-Code gesetzt (keine SQLite-Spezialitäten, Postgres bleibt möglich).
 // IDs als UUIDv7 (sortierbar, siehe ids.ts).
@@ -27,7 +27,7 @@ export const users = sqliteTable("users", {
   handle: text("handle").notNull().unique(),
   name: text("name").notNull(),
   email: text("email").unique(),
-  kind: text("kind", { enum: ["human", "agent"] }).notNull(),
+  kind: text("kind", { enum: USER_KINDS }).notNull(),
   /** Argon2id im PHC-Format; leer bei Agenten. */
   passwordHash: text("password_hash"),
   isAdmin: integer("is_admin", { mode: "boolean" }).notNull().default(false),
@@ -193,6 +193,58 @@ export const jobs = sqliteTable(
     updatedAt: updatedAt(),
   },
   (t) => [index("jobs_due").on(t.status, t.runAfter), index("jobs_ref").on(t.ref, t.type)],
+);
+
+/**
+ * Kommentare an Versionen (F-50, F-51). Antworten hängen an einem Wurzelkommentar (eine Ebene) und haben
+ * keinen eigenen Zustand (`state` leer). Autor und `resolved_by` sind leer, wenn das Admin-Token handelt.
+ */
+export const comments = sqliteTable(
+  "comments",
+  {
+    id: text("id").primaryKey(),
+    /** Denormalisiert aus der Version, damit Listen und Zähler je Asset ohne Join auskommen. */
+    assetId: text("asset_id")
+      .notNull()
+      .references(() => assets.id),
+    versionId: text("version_id")
+      .notNull()
+      .references(() => versions.id),
+    parentId: text("parent_id").references((): AnySQLiteColumn => comments.id),
+    authorId: text("author_id").references(() => users.id),
+    /** Markdown, höchstens `COMMENT_MAX_LENGTH` Zeichen. */
+    body: text("body").notNull(),
+    state: text("state", { enum: COMMENT_STATES }),
+    resolvedBy: text("resolved_by").references(() => users.id),
+    resolvedAt: integer("resolved_at", { mode: "timestamp_ms" }),
+    /** Version, die den Kommentar behebt; gehört zum selben Asset. */
+    resolvedInVersionId: text("resolved_in_version_id").references(() => versions.id),
+    createdAt: createdAt(),
+    /** Letzte Änderung des Texts; leer, solange er unverändert ist. */
+    editedAt: integer("edited_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [
+    index("comments_asset").on(t.assetId, t.createdAt),
+    index("comments_open").on(t.state, t.assetId),
+    index("comments_parent").on(t.parentId),
+  ],
+);
+
+/** Aufgelöste @Erwähnungen eines Kommentars; unbekannte Handles bleiben nur Text. */
+export const commentMentions = sqliteTable(
+  "comment_mentions",
+  {
+    commentId: text("comment_id")
+      .notNull()
+      .references(() => comments.id),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+  },
+  (t) => [
+    primaryKey({ columns: [t.commentId, t.userId] }),
+    index("comment_mentions_user").on(t.userId),
+  ],
 );
 
 /**

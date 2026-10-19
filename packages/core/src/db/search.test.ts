@@ -238,7 +238,9 @@ describe("searchAssets", () => {
     );
   });
 
-  test("100.000 Versionen: Suchen und Filtern unter 300 ms", { timeout: 120_000 }, () => {
+  test("100.000 Versionen, 10.000 Kommentare: Suchen und Filtern unter 300 ms", {
+    timeout: 120_000,
+  }, () => {
     const raw = db.$client;
     const words = [
       "orange",
@@ -266,6 +268,9 @@ describe("searchAssets", () => {
       );
       const setCurrent = raw.prepare("UPDATE assets SET current_version_id = ? WHERE id = ?");
       const insAssetTag = raw.prepare("INSERT INTO asset_tags (asset_id, tag_id) VALUES (?, ?)");
+      const insComment = raw.prepare(
+        "INSERT INTO comments (id, asset_id, version_id, parent_id, body, state, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      );
       for (let i = 0; i < 25_000; i++) {
         const id = `a${String(i).padStart(6, "0")}`;
         insAsset.run(
@@ -290,10 +295,18 @@ describe("searchAssets", () => {
         }
         setCurrent.run(`${id}v4`, id);
         insAssetTag.run(id, `t${i % 40}`);
+        // Jedes fünfte Asset hat einen Thread aus Kommentar und Antwort; jeder zweite Thread ist offen.
+        if (i % 5 === 0) {
+          const body = `bitte ${words[i % 10]} heller ${i === 775 ? "kompassrose" : ""}`;
+          const state = i % 10 === 0 ? "open" : "resolved";
+          insComment.run(`${id}c1`, id, `${id}v4`, null, body, state, now - i * 1000);
+          insComment.run(`${id}c2`, id, `${id}v4`, `${id}c1`, "erledigt", null, now - i * 1000);
+        }
       }
     })();
     rebuildSearchIndex(db);
     expect(raw.prepare("SELECT count(*) AS n FROM versions").get()).toEqual({ n: 100_000 });
+    expect(raw.prepare("SELECT count(*) AS n FROM comments").get()).toEqual({ n: 10_000 });
 
     const timed = (filter: Parameters<typeof searchAssets>[1]) => {
       searchAssets(db, filter); // Aufwärmen (Statements, Seiten-Cache)
@@ -308,9 +321,15 @@ describe("searchAssets", () => {
       tagFilter: timed({ tag: "stil/variante-7", status: "approved" }),
       tagHierarchie: timed({ tag: "stil", sort: "name" }),
       ohneSuche: timed({ type: "model", sort: "updated" }),
+      kommentarWort: timed({ q: "kompassrose" }),
+      offeneKommentare: timed({ openComments: true, sort: "updated" }),
+      offeneKommentareMitSuche: timed({ q: "spaceship", openComments: true }),
     };
     expect(names(cases.seltenesWort.result)).toEqual(["Asset 4242"]);
     expect(cases.haeufigesWort.result.items).toHaveLength(50);
+    expect(names(cases.kommentarWort.result)).toEqual(["Asset 775"]);
+    expect(cases.offeneKommentare.result.items).toHaveLength(50);
+    expect(cases.offeneKommentare.result.items.every((a) => a.openComments === 1)).toBe(true);
     for (const [name, { ms }] of Object.entries(cases)) {
       expect(ms, `${name}: ${ms.toFixed(1)} ms`).toBeLessThan(300);
     }

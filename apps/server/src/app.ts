@@ -15,8 +15,10 @@ import { createRouter } from "./openapi.ts";
 import { assetRoutes } from "./routes/assets.ts";
 import { authRoutes, PUBLIC_AUTH_ROUTES } from "./routes/auth.ts";
 import { blobRoutes } from "./routes/blobs.ts";
+import { commentRoutes } from "./routes/comments.ts";
 import { projectRoutes } from "./routes/projects.ts";
 import { searchRoutes } from "./routes/search.ts";
+import { userRoutes } from "./routes/users.ts";
 import { versionRoutes } from "./routes/versions.ts";
 
 const healthRoute = createRoute({
@@ -42,7 +44,7 @@ const PUBLIC_ROUTES = new Set([
   ...PUBLIC_AUTH_ROUTES,
 ]);
 
-const DOMAIN_STATUS = { not_found: 404, conflict: 409, invalid: 422 } as const;
+const DOMAIN_STATUS = { not_found: 404, conflict: 409, invalid: 422, forbidden: 403 } as const;
 
 export type AppOptions = {
   logger: Logger;
@@ -78,6 +80,8 @@ export function createApp(options: AppOptions) {
   api.route("/", assetRoutes(db));
   api.route("/", versionRoutes(db, blobs));
   api.route("/", searchRoutes(db));
+  api.route("/", commentRoutes(db));
+  api.route("/", userRoutes(db));
   api.route("/", blobRoutes({ db, blobs, uploadDir, logger }));
 
   api.doc31("/openapi.json", {

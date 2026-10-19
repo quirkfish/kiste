@@ -1,5 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { HANDLE_MAX_LENGTH, HANDLE_PATTERN, PASSWORD_MIN_LENGTH } from "@kiste/core";
+import { HANDLE_MAX_LENGTH, HANDLE_PATTERN, PASSWORD_MIN_LENGTH, USER_KINDS } from "@kiste/core";
 import {
   createFirstAdmin,
   createSession,
@@ -26,6 +26,7 @@ export const UserSchema = z
     id: z.string(),
     handle: z.string().openapi({ example: "rainer" }),
     name: z.string(),
+    kind: z.enum(USER_KINDS),
     isAdmin: z.boolean(),
   })
   .openapi("User");

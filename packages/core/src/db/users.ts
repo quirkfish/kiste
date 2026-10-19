@@ -2,12 +2,16 @@
 import { createHash, randomBytes } from "node:crypto";
 // Argon2id mit den Standardwerten von @node-rs/argon2 (19 MiB, 2 Durchläufe; OWASP-Empfehlung).
 import { hash, verify } from "@node-rs/argon2";
-import { and, eq, lt, ne } from "drizzle-orm";
-import { DomainError, HANDLE_MAX_LENGTH, HANDLE_PATTERN, newId } from "../index.ts";
+import { and, asc, eq, inArray, lt, ne, or, sql } from "drizzle-orm";
+import { DomainError, HANDLE_MAX_LENGTH, HANDLE_PATTERN, newId, type UserKind } from "../index.ts";
 import type { Conn } from "./index.ts";
 import { sessions, users } from "./schema.ts";
+import { escapeLike } from "./search.ts";
 
-export type User = { id: string; handle: string; name: string; isAdmin: boolean };
+export type User = { id: string; handle: string; name: string; kind: UserKind; isAdmin: boolean };
+
+/** Kurzform eines Benutzers, z. B. Ersteller einer Version oder Autor eines Kommentars; `kind` trennt Menschen von Agenten. */
+export type UserRef = Pick<User, "id" | "handle" | "name" | "kind">;
 
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 /** Die gleitende Verlängerung schreibt höchstens so oft (N-2: wenig Schreiblast). */
@@ -18,8 +22,42 @@ const toUser = (u: typeof users.$inferSelect): User => ({
   id: u.id,
   handle: u.handle,
   name: u.name,
+  kind: u.kind,
   isAdmin: u.isAdmin,
 });
+
+const userRefColumns = { id: users.id, handle: users.handle, name: users.name, kind: users.kind };
+
+/** Schlägt Benutzer zu IDs nach; leere IDs (Admin-Token, ohne Benutzer) und unbekannte ergeben `null`. */
+export function userRefLookup(db: Conn, ids: (string | null)[]) {
+  const unique = [...new Set(ids.filter((id) => id !== null))];
+  const rows =
+    unique.length === 0
+      ? []
+      : db.select(userRefColumns).from(users).where(inArray(users.id, unique)).all();
+  const byId = new Map<string, UserRef>(rows.map((u) => [u.id, u]));
+  return (id: string | null) => (id ? byId.get(id) : undefined) ?? null;
+}
+
+/** Benutzer für die @-Vervollständigung: Handle oder Name beginnt mit `prefix` (ohne Groß/klein), nach Handle. */
+export function listUsers(db: Conn, filter: { prefix?: string; limit?: number } = {}): UserRef[] {
+  const prefix = filter.prefix?.trim().replace(/^@/, "") ?? "";
+  const pattern = `${escapeLike(prefix)}%`;
+  return db
+    .select(userRefColumns)
+    .from(users)
+    .where(
+      prefix
+        ? or(
+            sql`${users.handle} LIKE ${pattern} ESCAPE '\\'`,
+            sql`${users.name} LIKE ${pattern} ESCAPE '\\'`,
+          )
+        : undefined,
+    )
+    .orderBy(asc(users.handle))
+    .limit(filter.limit ?? 20)
+    .all();
+}
 
 let dummyHash: Promise<string> | undefined;
 
