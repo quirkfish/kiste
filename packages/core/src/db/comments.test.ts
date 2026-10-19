@@ -19,7 +19,6 @@ import {
   listAssets,
   listComments,
   listUsers,
-  mentionedHandles,
   openDb,
   registerBlob,
   reopenComment,
@@ -118,7 +117,7 @@ describe("Kommentare anlegen und lesen", () => {
     const old = createComment(db, ADMIN_TOKEN, { assetId: anker.id, body: "Alt", version: 1 });
     expect(old).toMatchObject({ version: 1, author: null, state: "open" });
 
-    expect(listComments(db, anker.id).map((c) => c.body)).toEqual([
+    expect(listComments(db, anker.id).items.map((c) => c.body)).toEqual([
       "Zu dunkel",
       "Ich hellen es auf",
       "Alt",
@@ -127,7 +126,7 @@ describe("Kommentare anlegen und lesen", () => {
     expect(() => getComment(db, "gibts-nicht")).toThrow(
       expect.objectContaining({ code: "not_found" }),
     );
-    expect(() => listComments(db, "gibts-nicht")).toThrow(
+    expect(() => listComments(db, "gibts-nicht").items).toThrow(
       expect.objectContaining({ code: "not_found" }),
     );
   });
@@ -164,6 +163,35 @@ describe("Kommentare anlegen und lesen", () => {
     ).toHaveLength(COMMENT_MAX_LENGTH);
   });
 
+  test("seitenweise: alle Seiten zusammen ergeben die ganze Liste, auch bei gleicher Zeit", () => {
+    const { anker, anna } = seed();
+    const roots = Array.from({ length: 4 }, (_, i) =>
+      createComment(db, anna.actor, { assetId: anker.id, body: `Thread ${i}` }),
+    );
+    for (const root of roots) {
+      createComment(db, anna.actor, { assetId: anker.id, body: "Antwort", parentId: root.id });
+    }
+    // Gleiche Zeit für alle: Die ID entscheidet die Reihenfolge, der Cursor trägt beides.
+    db.$client.prepare("UPDATE comments SET created_at = 5000 WHERE asset_id = ?").run(anker.id);
+    const all = listComments(db, anker.id).items.map((c) => c.id);
+    expect(all).toHaveLength(8);
+
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = listComments(db, anker.id, { limit: 3, cursor });
+      expect(page.items.length).toBeLessThanOrEqual(3);
+      seen.push(...page.items.map((c) => c.id));
+      cursor = page.nextCursor;
+    } while (cursor);
+    expect(seen).toEqual(all);
+    // Die letzte volle Seite hat keinen Cursor mehr, wenn nichts folgt.
+    expect(listComments(db, anker.id, { limit: 8 }).nextCursor).toBeUndefined();
+    expect(() => listComments(db, anker.id, { cursor: "kaputt" })).toThrow(
+      expect.objectContaining({ code: "invalid" }),
+    );
+  });
+
   test("Filter nach Version und Zustand; Antworten folgen ihrem Thread", () => {
     const { anker, anna } = seed();
     const v1 = createComment(db, anna.actor, { assetId: anker.id, body: "v1", version: 1 });
@@ -174,7 +202,7 @@ describe("Kommentare anlegen und lesen", () => {
     resolveComment(db, anna.actor, done.id);
 
     const bodies = (filter: Parameters<typeof listComments>[2]) =>
-      listComments(db, anker.id, filter).map((c) => c.body);
+      listComments(db, anker.id, filter).items.map((c) => c.body);
     expect(bodies({ version: 1 })).toEqual(["v1"]);
     expect(bodies({ version: 2 })).toEqual(["offen", "Antwort offen", "erledigt", "Antwort erl."]);
     expect(bodies({ version: 9 })).toEqual([]);
@@ -185,18 +213,6 @@ describe("Kommentare anlegen und lesen", () => {
 });
 
 describe("@Erwähnungen", () => {
-  test.each([
-    ["Hallo @rainer und @Anna-B!", ["rainer", "anna-b"]],
-    ["@rainer, @rainer und @RAINER", ["rainer"]],
-    ["(@comfy-bot) bitte", ["comfy-bot"]],
-    ["mail@rainer.de", []],
-    ["@rainer_x @raineräx @-x", []],
-    ["Ende: @rainer- @rainer.", ["rainer"]],
-    [`@${"a".repeat(33)}`, []],
-  ])("%s → %j", (body, handles) => {
-    expect(mentionedHandles(body)).toEqual(handles);
-  });
-
   test("@rainer erzeugt einen Eintrag, @unbekannt nicht; Bearbeiten ersetzt die Menge", () => {
     const { anker, anna, rainer, bot } = seed();
     const c = createComment(db, anna.actor, {
@@ -219,6 +235,19 @@ describe("@Erwähnungen", () => {
 
     updateComment(db, anna.actor, c.id, "Niemand mehr");
     expect(mentionRows(c.id)).toEqual([]);
+  });
+
+  test("derselbe Parser wie die Web-UI: nicht in Code, Adressen und Paketnamen, kein Zurückfallen", () => {
+    const { anker, anna, rainer } = seed();
+    const c = createComment(db, anna.actor, {
+      assetId: anker.id,
+      body: "`@rainer` https://x.de/@rainer @rainer_x @kiste/core\n\n```\n@anna\n```",
+    });
+    expect(c.mentions).toEqual([]);
+    expect(mentionRows(c.id)).toEqual([]);
+    const edited = updateComment(db, anna.actor, c.id, `${c.body}\n\nAber @rainer.`);
+    expect(edited.mentions).toEqual(["rainer"]);
+    expect(mentionRows(c.id)).toEqual([{ user_id: rainer.id }]);
   });
 });
 
@@ -244,7 +273,7 @@ describe("Rechte", () => {
     expect(() => updateComment(db, anna.actor, token.id, "x")).toThrow(forbidden);
     deleteComment(db, rainer.actor, token.id);
     deleteComment(db, ADMIN_TOKEN, mine.id);
-    expect(listComments(db, anker.id)).toEqual([]);
+    expect(listComments(db, anker.id).items).toEqual([]);
 
     expect(() => updateComment(db, anna.actor, "gibts-nicht", "x")).toThrow(
       expect.objectContaining({ code: "not_found" }),
@@ -263,11 +292,11 @@ describe("Rechte", () => {
 
     // Eine Antwort allein löscht ihr Autor wie jeden eigenen Kommentar.
     deleteComment(db, bot.actor, reply.id);
-    expect(listComments(db, anker.id).map((c) => c.id)).toEqual([root.id, other.id]);
+    expect(listComments(db, anker.id).items.map((c) => c.id)).toEqual([root.id, other.id]);
 
     createComment(db, anna.actor, { assetId: anker.id, body: "@comfy-bot neu", parentId: root.id });
     deleteComment(db, anna.actor, root.id);
-    expect(listComments(db, anker.id).map((c) => c.id)).toEqual([other.id]);
+    expect(listComments(db, anker.id).items.map((c) => c.id)).toEqual([other.id]);
     expect(db.$client.prepare("SELECT count(*) AS n FROM comment_mentions").get()).toEqual({
       n: 0,
     });
@@ -279,11 +308,11 @@ describe("Rechte", () => {
     const root = createComment(db, anna.actor, { assetId: anker.id, body: "@comfy-bot bitte" });
     createComment(db, anna.actor, { assetId: anker.id, body: "eigene", parentId: root.id });
     createComment(db, bot.actor, { assetId: anker.id, body: "@anna fremde", parentId: root.id });
-    const before = listComments(db, anker.id);
+    const before = listComments(db, anker.id).items;
     const mentions = db.$client.prepare("SELECT count(*) AS n FROM comment_mentions").get();
 
     expect(() => deleteComment(db, anna.actor, root.id)).toThrow(conflict);
-    expect(listComments(db, anker.id)).toEqual(before);
+    expect(listComments(db, anker.id).items).toEqual(before);
     expect(db.$client.prepare("SELECT count(*) AS n FROM comment_mentions").get()).toEqual(
       mentions,
     );
@@ -292,7 +321,7 @@ describe("Rechte", () => {
     const second = createComment(db, anna.actor, { assetId: anker.id, body: "zweiter" });
     createComment(db, ADMIN_TOKEN, { assetId: anker.id, body: "Token", parentId: second.id });
     expect(() => deleteComment(db, anna.actor, second.id)).toThrow(conflict);
-    expect(listComments(db, anker.id)).toHaveLength(5);
+    expect(listComments(db, anker.id).items).toHaveLength(5);
   });
 
   test("Admins löschen einen Wurzelkommentar samt allen Antworten", () => {
@@ -303,7 +332,7 @@ describe("Rechte", () => {
       createComment(db, bot.actor, { assetId: anker.id, body: "@anna", parentId: root.id });
       createComment(db, ADMIN_TOKEN, { assetId: anker.id, body: "Token", parentId: root.id });
       deleteComment(db, admin, root.id);
-      expect(listComments(db, anker.id)).toEqual([]);
+      expect(listComments(db, anker.id).items).toEqual([]);
       expect(db.$client.prepare("SELECT count(*) AS n FROM comment_mentions").get()).toEqual({
         n: 0,
       });
@@ -344,6 +373,18 @@ describe("Erledigen und wieder öffnen", () => {
       resolvedInVersion: null,
     });
     expect(reopenComment(db, c.id)).toEqual(reopened);
+  });
+
+  test("behoben in einer älteren Version als der kommentierten: ungültig mit eigenem Grund", () => {
+    const { kabine, anna } = seed();
+    const c = createComment(db, anna.actor, { assetId: kabine.id, body: "Tür klemmt", version: 2 });
+    expect(() => resolveComment(db, anna.actor, c.id, { version: 1 })).toThrow(
+      expect.objectContaining({ code: "invalid", reason: "fixed_in_before_comment" }),
+    );
+    expect(getComment(db, c.id)).toMatchObject({ state: "open", resolvedInVersion: null });
+    // Die kommentierte Version selbst darf es sein (die Änderung kam ohne neue Version), eine spätere sowieso.
+    expect(resolveComment(db, anna.actor, c.id, { version: 2 }).resolvedInVersion).toBe(2);
+    expect(resolveComment(db, anna.actor, c.id, { version: 3 }).resolvedInVersion).toBe(3);
   });
 
   test("Antworten haben keinen Zustand", () => {

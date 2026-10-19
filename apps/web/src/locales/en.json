@@ -255,7 +255,8 @@
       "not_found": "This comment no longer exists.",
       "conflict": "This comment has replies from others; only an admin can delete it.",
       "invalid": "A comment must not be empty and at most 20,000 characters long.",
-      "validation_failed": "A comment must not be empty and at most 20,000 characters long."
+      "validation_failed": "A comment must not be empty and at most 20,000 characters long.",
+      "fixed_in_before_comment": "The version that fixes it is older than the commented version. Choose that version or a later one."
     }
   },
   "sets": {
@@ -358,7 +359,13 @@
     "errors": {
       "conflict": "A candidate was already promoted, or an asset with this name already exists. The overview has been refreshed.",
       "invalid": "The server rejected this. The target must be an asset of this project.",
-      "not_found": "The set or the target no longer exists."
+      "not_found": "The set or the target no longer exists.",
+      "set_archived": "This set is archived. Restore it to promote candidates.",
+      "target_archived": "The target asset is archived. Restore it or choose another one."
+    },
+    "move": {
+      "title": "Move candidate set",
+      "description": "The set keeps all its candidates. Its address changes, so links to the old address stop working."
     }
   },
   "compare": {

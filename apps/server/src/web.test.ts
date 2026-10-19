@@ -46,6 +46,23 @@ test("Strikte CSP: nur eigene Quellen, keine Inline-Skripte oder -Stile", () => 
   expect(directives.get("base-uri")).toBe("'none'");
   expect(APP_SHELL_CSP.replace("'unsafe-inline'", "")).not.toMatch(/unsafe-|\*|https?:/);
   expect(APP_SHELL_CSP.match(/unsafe-inline/g)).toHaveLength(1);
+  // Die ganze Policy wie in ADR 0007, Wort für Wort: Jede Änderung (auch eine neue Direktive oder eine andere
+  // Reihenfolge) fällt hier auf und braucht einen Nachtrag zum ADR.
+  expect(APP_SHELL_CSP).toBe(
+    [
+      "default-src 'self'",
+      "script-src 'self'",
+      "style-src 'self'",
+      "style-src-elem 'self' 'unsafe-inline'",
+      "img-src 'self' data: blob:",
+      "connect-src 'self' data: blob:",
+      "worker-src 'self' blob:",
+      "object-src 'none'",
+      "frame-ancestors 'none'",
+      "base-uri 'none'",
+      "form-action 'self'",
+    ].join("; "),
+  );
 });
 
 // index.html, eine Datei unter /assets/, eine Datei im Wurzelverzeichnis und der SPA-Fallback.

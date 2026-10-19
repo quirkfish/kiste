@@ -1318,6 +1318,33 @@ describe("set promote", () => {
     );
   });
 
+  test.each([
+    [
+      ["--new", "Anker"],
+      "set_archived",
+      "The candidate set is archived. Restore it in the web UI before promoting candidates.",
+    ],
+    [
+      ["--asset", "space/anker"],
+      "target_archived",
+      "The target asset is archived. Restore it in the web UI before promoting candidates into it.",
+    ],
+  ])(
+    "archiviert (%j): verständliche Meldung statt des Satzes vom Server, der Code bleibt für --json",
+    async (target, code, text) => {
+      const server = setServer({
+        existing: 3,
+        onPromote: () => json({ error: { code, message: "Das ist archiviert" } }, 409),
+      });
+      const args = ["set", "promote", "space/lauf-1", "1", ...target];
+      const result = await kiste(args, { env, fetch: server.fetch });
+      expect(result.code).toBe(1);
+      expect(result.stderr).toBe(`kiste: ${text} (HTTP 409)\n`);
+      const machine = await kiste([...args, "--json"], { env, fetch: server.fetch });
+      expect(JSON.parse(machine.stdout).error.code).toBe(code);
+    },
+  );
+
   test("das Token steht in keiner Ausgabe, auch wenn der Server es zitiert", async () => {
     const server = setServer({
       existing: 3,

@@ -29,6 +29,21 @@ export function AssetActions({
   onUpload: (files: File[]) => void;
 }) {
   const { t } = useTranslation();
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <FilePickerButton onFiles={onUpload}>
+        <UploadIcon />
+        {t("uploads.chooseVersion")}
+      </FilePickerButton>
+      <MoveDialog asset={asset} />
+      <ArchiveButton asset={asset} />
+    </div>
+  );
+}
+
+/** Archivieren bzw. wiederherstellen, mit der Meldung daneben, wenn es scheitert; für Assets und Kandidaten-Sets. */
+export function ArchiveButton({ asset }: { asset: Asset }) {
+  const { t } = useTranslation();
   const update = useAssetUpdate();
   const archived = asset.archivedAt !== null;
 
@@ -45,12 +60,7 @@ export function AssetActions({
   });
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <FilePickerButton onFiles={onUpload}>
-        <UploadIcon />
-        {t("uploads.chooseVersion")}
-      </FilePickerButton>
-      <MoveDialog asset={asset} />
+    <>
       <Button
         variant="outline"
         disabled={setArchived.isPending}
@@ -60,12 +70,15 @@ export function AssetActions({
         {t(archived ? "assetDetail.unarchive" : "assetDetail.archive")}
       </Button>
       <FormError error={setArchived.error} scope="assetDetail" />
-    </div>
+    </>
   );
 }
 
-/** Dialog zur Wahl des Zielprojekts; danach liegt das Asset unter einer neuen Adresse (der Slug kann sich ändern). */
-function MoveDialog({ asset }: { asset: Asset }) {
+/**
+ * Dialog zur Wahl des Zielprojekts; danach liegt das Asset unter einer neuen Adresse (der Slug kann sich ändern). Ein
+ * Kandidaten-Set öffnet sich danach im Kontaktabzug.
+ */
+export function MoveDialog({ asset }: { asset: Asset }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [target, setTarget] = useState<string>();
@@ -74,6 +87,8 @@ function MoveDialog({ asset }: { asset: Asset }) {
   const navigate = useNavigate();
   const update = useAssetUpdate();
   const targets = projects.data?.filter((p) => !p.archivedAt && p.slug !== asset.projectSlug) ?? [];
+  // Titel und Erklärung nennen, was wandert: ein Asset mit Versionen oder ein Set mit Kandidaten.
+  const texts = asset.kind === "candidate_set" ? "sets.move" : "assetDetail.move";
   const selected = target ?? targets[0]?.slug;
 
   const move = useMutation({
@@ -88,11 +103,17 @@ function MoveDialog({ asset }: { asset: Asset }) {
       // Die neue Adresse ist sofort bekannt; die alte würde nur noch mit 404 antworten und wird nicht mehr abgefragt.
       queryClient.setQueryData(assetQuery(moved.projectSlug, moved.slug).queryKey, moved);
       setOpen(false);
-      await navigate({
-        to: "/p/$project/a/$asset",
-        params: { project: moved.projectSlug, asset: moved.slug },
-        search: true,
-      });
+      await (moved.kind === "candidate_set"
+        ? navigate({
+            to: "/p/$project/sets/$set",
+            params: { project: moved.projectSlug, set: moved.slug },
+            search: true,
+          })
+        : navigate({
+            to: "/p/$project/a/$asset",
+            params: { project: moved.projectSlug, asset: moved.slug },
+            search: true,
+          }));
       update(moved);
     },
   });
@@ -116,8 +137,8 @@ function MoveDialog({ asset }: { asset: Asset }) {
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{t("assetDetail.move.title")}</DialogTitle>
-          <DialogDescription>{t("assetDetail.move.description")}</DialogDescription>
+          <DialogTitle>{t(`${texts}.title`)}</DialogTitle>
+          <DialogDescription>{t(`${texts}.description`)}</DialogDescription>
         </DialogHeader>
         <form
           className="grid gap-4"

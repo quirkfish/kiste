@@ -1,4 +1,5 @@
 import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { DESCRIPTION_MAX_LENGTH, NAME_MAX_LENGTH } from "@kiste/core";
 import type { AuthVariables } from "./auth.ts";
 import { ErrorSchema, errorBody } from "./errors.ts";
 
@@ -67,8 +68,8 @@ export const Slug = z
   .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)
   .openapi({ example: "space-boys" });
 
-export const Name = z.string().trim().min(1).max(200);
-export const Description = z.string().max(10_000);
+export const Name = z.string().trim().min(1).max(NAME_MAX_LENGTH);
+export const Description = z.string().max(DESCRIPTION_MAX_LENGTH);
 export const Archive = z.enum(["active", "archived", "all"]).default("active").openapi({
   description: "Nur aktive (Standard), nur archivierte oder alle",
 });

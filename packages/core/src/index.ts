@@ -75,6 +75,13 @@ export const HANDLE_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 export const HANDLE_MAX_LENGTH = 32;
 export const PASSWORD_MIN_LENGTH = 8;
 
+/**
+ * Höchstlängen in Zeichen: Name (Projekt, Asset, Kandidaten-Set, Agent) und Beschreibung bzw. Notiz einer Version. Die API
+ * prüft sie (`Name`, `Description`), die Web-UI begrenzt ihre Felder damit.
+ */
+export const NAME_MAX_LENGTH = 200;
+export const DESCRIPTION_MAX_LENGTH = 10_000;
+
 /** Menschen melden sich mit Passwort an, Agenten (ab M4) mit Token. */
 export const USER_KINDS = ["human", "agent"] as const;
 export type UserKind = (typeof USER_KINDS)[number];
@@ -110,6 +117,9 @@ export const COMMENT_STATES = ["open", "resolved"] as const;
 export type CommentState = (typeof COMMENT_STATES)[number];
 /** Höchstlänge eines Kommentars (Markdown) in Zeichen. */
 export const COMMENT_MAX_LENGTH = 20_000;
+/** Kommentare je Seite der Liste eines Assets: Standard und Höchstwert. */
+export const COMMENTS_PAGE_SIZE = 100;
+export const COMMENTS_MAX_PAGE_SIZE = 200;
 
 /** Warum ein Thread im offenen Feedback steht (#51): an einer eigenen Version oder mit einer @Erwähnung. */
 export const FEEDBACK_REASONS = ["own_version", "mentioned"] as const;

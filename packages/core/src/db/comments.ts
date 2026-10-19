@@ -1,14 +1,15 @@
 // Kommentare an Versionen (F-50, F-51): Threads mit einer Ebene Antworten, offen/erledigt, @Erwähnungen.
-import { and, asc, count, eq, getTableColumns, inArray, type SQL, sql } from "drizzle-orm";
+import { and, asc, count, eq, getTableColumns, gt, inArray, or, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import {
   COMMENT_MAX_LENGTH,
+  COMMENTS_MAX_PAGE_SIZE,
+  COMMENTS_PAGE_SIZE,
   type CommentState,
   DomainError,
-  HANDLE_MAX_LENGTH,
-  HANDLE_PATTERN,
   newId,
 } from "../index.ts";
+import { mentionedHandles } from "../mentions.ts";
 import { getAsset, touchAsset } from "./catalog.ts";
 import type { Conn } from "./index.ts";
 import { commentMentions, comments, users, versions } from "./schema.ts";
@@ -115,21 +116,41 @@ function commentRow(db: Conn, id: string) {
   return row;
 }
 
-/** Alle Kommentare eines Assets über alle Versionen, älteste zuerst; `state` filtert Threads (Antworten folgen ihrer Wurzel). */
+/** Position in der Liste: `createdAt` (ms) und ID des letzten Kommentars der vorigen Seite. */
+const CURSOR = /^(\d{1,15})-([0-9a-f-]{36})$/;
+const encodeCursor = (c: Comment) => `${c.createdAt.getTime()}-${c.id}`;
+
+/**
+ * Kommentare eines Assets über alle Versionen, älteste zuerst, seitenweise: `cursor` ist `nextCursor` der vorigen Seite,
+ * `limit` höchstens `COMMENTS_MAX_PAGE_SIZE`. `state` filtert Threads (Antworten folgen ihrer Wurzel). Eine Seite kann
+ * einen Thread teilen; die Antworten verweisen per `parentId` auf ihre Wurzel.
+ */
 export function listComments(
   db: Conn,
   assetId: string,
-  filter: { version?: number; state?: CommentState } = {},
-): Comment[] {
+  filter: { version?: number; state?: CommentState; cursor?: string; limit?: number } = {},
+): { items: Comment[]; nextCursor?: string } {
   getAsset(db, assetId);
+  const limit = Math.min(filter.limit ?? COMMENTS_PAGE_SIZE, COMMENTS_MAX_PAGE_SIZE);
   const where: (SQL | undefined)[] = [eq(comments.assetId, assetId)];
   if (filter.version !== undefined) where.push(eq(commentVersion.number, filter.version));
   if (filter.state) where.push(sql`coalesce(${parent.state}, ${comments.state}) = ${filter.state}`);
+  if (filter.cursor !== undefined) {
+    const [, ms, id] = CURSOR.exec(filter.cursor) ?? [];
+    if (ms === undefined || id === undefined) throw new DomainError("invalid", "Ungültiger Cursor");
+    const after = new Date(Number(ms));
+    where.push(
+      or(gt(comments.createdAt, after), and(eq(comments.createdAt, after), gt(comments.id, id))),
+    );
+  }
   const rows = commentSelect(db)
     .where(and(...where))
     .orderBy(asc(comments.createdAt), asc(comments.id))
+    .limit(limit + 1)
     .all();
-  return toComments(db, rows);
+  const items = toComments(db, rows.slice(0, limit));
+  const last = items.at(-1);
+  return { items, nextCursor: rows.length > limit && last ? encodeCursor(last) : undefined };
 }
 
 /** Anzahl offener Wurzelkommentare je Asset; Assets ohne offene fehlen. Eine Abfrage für eine ganze Seite. */
@@ -146,22 +167,11 @@ export function openCommentsOf(db: Conn, assetIds: string[]): Map<string, number
 
 // ---------------------------------------------------------------- Erwähnungen
 
-/** `@handle` wie `HANDLE_PATTERN`, nicht mitten in Wörtern oder E-Mail-Adressen. */
-const MENTION = /(?<![\p{L}\p{N}_.@-])@([a-z0-9]+(?:-[a-z0-9]+)*)(?![\p{L}\p{N}_])/giu;
-
-/** Erwähnte Handles in einem Text, klein geschrieben und ohne Doppelte; ob es sie gibt, prüft erst das Speichern. */
-export function mentionedHandles(body: string): string[] {
-  const handles = new Set<string>();
-  for (const [, match] of body.matchAll(MENTION)) {
-    const handle = match?.toLowerCase();
-    if (handle && handle.length <= HANDLE_MAX_LENGTH && HANDLE_PATTERN.test(handle)) {
-      handles.add(handle);
-    }
-  }
-  return [...handles];
-}
-
-/** Ersetzt die Erwähnungen eines Kommentars; unbekannte Handles bleiben nur Text. */
+/**
+ * Ersetzt die Erwähnungen eines Kommentars (`mentionedHandles` aus `@kiste/core/mentions`, derselbe Parser wie in der
+ * Web-UI); unbekannte Handles bleiben nur Text. Gespeicherte Erwähnungen älterer Kommentare bleiben, bis jemand den
+ * Text ändert.
+ */
 function saveMentions(db: Conn, commentId: string, body: string) {
   db.delete(commentMentions).where(eq(commentMentions.commentId, commentId)).run();
   const handles = mentionedHandles(body);
@@ -312,8 +322,9 @@ function rootRow(db: Conn, id: string) {
 }
 
 /**
- * Erledigen, optional mit der Nummer der Version, die den Kommentar behebt (muss zum selben Asset gehören).
- * Jeder darf erledigen (F-51: Person oder Agent); nochmals erledigen überschreibt Wer, Wann und Version.
+ * Erledigen, optional mit der Nummer der Version, die den Kommentar behebt: eine Version desselben Assets, mindestens
+ * die kommentierte (eine ältere kann nicht beheben, was erst danach auffiel; sonst `fixed_in_before_comment`). Jeder darf
+ * erledigen (F-51: Person oder Agent); nochmals erledigen überschreibt Wer, Wann und Version.
  */
 export function resolveComment(
   db: Conn,
@@ -325,6 +336,20 @@ export function resolveComment(
     const comment = rootRow(tx, id);
     const resolvedInVersionId =
       input.version === undefined ? null : versionIdOf(tx, comment.assetId, input.version);
+    if (input.version !== undefined) {
+      const commented = tx
+        .select({ number: versions.number })
+        .from(versions)
+        .where(eq(versions.id, comment.versionId))
+        .get();
+      if (commented && input.version < commented.number) {
+        throw new DomainError(
+          "invalid",
+          `Version ${input.version} ist älter als die kommentierte Version ${commented.number}`,
+          "fixed_in_before_comment",
+        );
+      }
+    }
     tx.update(comments)
       .set({
         state: "resolved",

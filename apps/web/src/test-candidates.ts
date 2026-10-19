@@ -1,7 +1,7 @@
 // Endpunkte der Kandidaten-Sets für den Fake-Server (siehe `test-utils.tsx`), nach dem Vorbild des echten Servers: Sets
 // eines Projekts mit Zählern, ein Set mit Kandidaten (Filter, Cursor), Markieren und Übernehmen (neues Asset oder neue
-// Versionen, 409 bei schon Übernommenem oder vergebenem Namen). Ein Set ist ein Asset der Art `candidate_set` in `assets`;
-// seine Kandidaten sind die Versionen in `versions` (`candidate()`), wie auf dem Server.
+// Versionen, 409 bei schon Übernommenem, vergebenem Namen, archiviertem Set oder Ziel). Ein Set ist ein Asset der Art
+// `candidate_set` in `assets`; seine Kandidaten sind die Versionen in `versions` (`candidate()`), wie auf dem Server.
 import type { Candidate, CandidateMark, Project, SearchHit, UserRef, Version } from "@kiste/api";
 import { countMarks } from "@/lib/candidates";
 
@@ -71,6 +71,8 @@ function setDto(set: SearchHit, candidates: Candidate[]) {
     previewSha256s: candidates
       .flatMap((c) => (c.thumbnailSha256 ? [c.thumbnailSha256] : []))
       .slice(0, 4),
+    // Der Fake kennt keine Jobs: Die Vorschau ist immer fertig.
+    previewPending: false,
   };
 }
 
@@ -85,10 +87,11 @@ export function candidatesApi(
   query: URLSearchParams,
 ) {
   const [method, path = ""] = route.split(" ");
+  // Die Liste eines Projekts zeigt wie der Server nur aktive Sets; ein archiviertes bleibt lesbar.
   const sets = (projectId?: string) =>
     data.assets.filter(
       (a) =>
-        a.kind === "candidate_set" && (!projectId || a.projectId === projectId) && !a.archivedAt,
+        a.kind === "candidate_set" && (!projectId || (a.projectId === projectId && !a.archivedAt)),
     );
   const candidatesOf = (set: SearchHit) => (data.versions[set.id] ?? []) as Candidate[];
 
@@ -148,6 +151,7 @@ export function candidatesApi(
   }
 
   if (action === "promote" && method === "POST") {
+    if (set.archivedAt) return error(409, "set_archived", "Das Set ist archiviert");
     const ids = (body?.ids ?? []) as string[];
     const chosen = ids.map((id) => candidates.find((c) => c.id === id));
     if (chosen.some((c) => !c)) return error(422, "invalid", "Keine Kandidaten dieses Sets");
@@ -186,6 +190,7 @@ export function candidatesApi(
       if (asset?.kind !== "asset" || asset.projectId !== set.projectId) {
         return error(422, "invalid", "Ziel-Asset muss im Projekt des Sets liegen");
       }
+      if (asset.archivedAt) return error(409, "target_archived", "Das Ziel-Asset ist archiviert");
     }
 
     const versions = data.versions[asset.id] ?? [];

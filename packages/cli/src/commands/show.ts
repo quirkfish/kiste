@@ -1,4 +1,5 @@
 import type { Asset, Comment, UserRef, Version } from "@kiste/api";
+import { COMMENTS_MAX_PAGE_SIZE } from "@kiste/core";
 import { parseRef, resolveAsset } from "../assets.ts";
 import { call, createApiClient, resolveConnection } from "../connection.ts";
 import { usageError } from "../errors.ts";
@@ -73,20 +74,31 @@ export const show: Command = {
     const client = createApiClient(ctx, connection);
 
     const asset = await resolveAsset(server, client, ref);
-    const params = { path: { id: asset.id } };
+    const path = { id: asset.id };
+    /** Alle offenen Kommentare: Die Liste kommt seitenweise, bis `nextCursor` fehlt. */
+    async function openComments() {
+      const items: Comment[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = await call(
+          server,
+          client.api.GET("/assets/{id}/comments", {
+            params: { path, query: { state: "open", limit: COMMENTS_MAX_PAGE_SIZE, cursor } },
+          }),
+        );
+        items.push(...page.items);
+        cursor = page.nextCursor;
+      } while (cursor);
+      return items;
+    }
     const [versions, comments] = await Promise.all([
-      call(server, client.api.GET("/assets/{id}/versions", { params })),
-      call(
-        server,
-        client.api.GET("/assets/{id}/comments", {
-          params: { ...params, query: { state: "open" } },
-        }),
-      ),
+      call(server, client.api.GET("/assets/{id}/versions", { params: { path } })),
+      openComments(),
     ]);
 
-    const openThreads = comments.items.filter((c) => c.parentId === null).length;
+    const openThreads = comments.filter((c) => c.parentId === null).length;
     ctx.out.result(
-      { asset, versions: versions.items, comments: comments.items },
+      { asset, versions: versions.items, comments },
       [
         describeAsset(asset),
         "",
@@ -94,7 +106,7 @@ export const show: Command = {
         describeVersions(asset, versions.items),
         "",
         `Open comments (${openThreads}):`,
-        describeComments(comments.items),
+        describeComments(comments),
       ].join("\n"),
     );
   },

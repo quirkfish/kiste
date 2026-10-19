@@ -268,13 +268,15 @@ describe("Kandidaten-Sets", () => {
     const { body: empty } = await api("POST", "/projects/space-boys/candidate-sets", {
       name: "Kabinen-Lauf",
     });
-    expect(empty).toMatchObject({ creator: null, previewSha256s: [] });
+    expect(empty).toMatchObject({ creator: null, previewSha256s: [], previewPending: false });
     await bot.request("POST", `/candidate-sets/${set.id}/candidates`, {
       candidates: await candidates(6),
     });
     await api("POST", `/candidate-sets/${set.id}/candidates`, {
       candidates: await candidates(1, 7), // über das Admin-Token: ändert den Ersteller nicht
     });
+    // Die Thumbnail-Jobs warten noch: Die Vorschau kann sich ändern, die Web-UI fragt nach.
+    expect((await api("GET", `/candidate-sets/${set.id}`)).body.previewPending).toBe(true);
     await drain(); // Thumbnails
 
     const detail = (await api("GET", `/candidate-sets/${set.id}`)).body;
@@ -285,9 +287,14 @@ describe("Kandidaten-Sets", () => {
 
     const list = (await api("GET", "/projects/space-boys/candidate-sets")).body.items;
     expect(list.map((s: { name: string }) => s.name)).toEqual(["Kabinen-Lauf", "Anker-Lauf"]);
-    expect(list[0]).toMatchObject({ creator: null, previewSha256s: [] });
+    expect(list[0]).toMatchObject({ creator: null, previewSha256s: [], previewPending: false });
     expect(list[1].creator).toMatchObject({ handle: "comfy-bot" });
     expect(list[1].previewSha256s).toEqual(thumbs.slice(0, 4));
+    expect(list[1].previewPending).toBe(false);
+    // Der Suchfilter `creator` meint denselben Ersteller wie die Karte.
+    const byCreator = async (creator: string) =>
+      (await api("GET", `/search?kind=candidate_set&creator=${creator}`)).body.items.length;
+    expect([await byCreator("comfy-bot"), await byCreator("gibt-es-nicht")]).toEqual([1, 0]);
   });
 
   test("GET /search?kind=candidate_set ignoriert den Status-Filter, Assets nicht", async () => {
@@ -336,6 +343,22 @@ describe("Kandidaten-Sets", () => {
     });
     expect(missing.status).toBe(422);
     expect(missing.body.error.message).toContain(unknown);
+    expect((await api("GET", `/candidate-sets/${set.id}`)).body.counts.total).toBe(0);
+
+    // Strikt (CandidatesCreate, VersionCreate je Kandidat, CandidateSetCreate): unbekannte Felder ergeben 400.
+    const strict = [
+      { candidates: one, mark: "favorite" },
+      { candidates: [{ ...one[0], seed: 42 }] },
+    ];
+    for (const body of strict) {
+      const res = await api("POST", `/candidate-sets/${set.id}/candidates`, body);
+      expect(res.status, JSON.stringify(body)).toBe(400);
+    }
+    expect(
+      (await api("POST", "/projects/space-boys/candidate-sets", { name: "Lauf", kind: "asset" }))
+        .status,
+    ).toBe(400);
+    expect((await api("GET", "/projects/space-boys/candidate-sets")).body.items).toHaveLength(1);
     expect((await api("GET", `/candidate-sets/${set.id}`)).body.counts.total).toBe(0);
 
     const { body: anker } = await api("POST", "/assets", { project: "space-boys", name: "Anker" });
@@ -396,6 +419,27 @@ describe("Kandidaten-Sets", () => {
     expect(again.status).toBe(409);
     expect((await api("GET", "/assets?project=space-boys")).body.items).toHaveLength(1);
   });
+
+  test("Übernehmen aus einem archivierten Set oder in ein archiviertes Asset → 409 mit eigenem Code", async () => {
+    const { api, set, candidates } = await setup();
+    const { body } = await api("POST", `/candidate-sets/${set.id}/candidates`, {
+      candidates: await candidates(1),
+    });
+    const [c1] = ids(body.items);
+    const { body: anker } = await api("POST", "/assets", { project: "space-boys", name: "Anker" });
+    const promote = (target: unknown) =>
+      api("POST", `/candidate-sets/${set.id}/promote`, { ids: [c1], target });
+
+    await api("POST", `/assets/${set.id}/archive`);
+    const fromArchived = await promote({ kind: "new-asset", name: "Neu" });
+    expect([fromArchived.status, fromArchived.body.error.code]).toEqual([409, "set_archived"]);
+    await api("POST", `/assets/${set.id}/unarchive`);
+
+    await api("POST", `/assets/${anker.id}/archive`);
+    const intoArchived = await promote({ kind: "new-version", assetId: anker.id });
+    expect([intoArchived.status, intoArchived.body.error.code]).toEqual([409, "target_archived"]);
+    expect((await api("GET", `/candidate-sets/${set.id}`)).body.counts.promoted).toBe(0);
+  });
 });
 
 describe("Listen ohne auto.raw", () => {
@@ -435,5 +479,20 @@ describe("Listen ohne auto.raw", () => {
     }
     expect(detail.body.candidates).toHaveLength(41);
     expect(versions.body.items).toHaveLength(41);
+
+    // Übernehmen liefert seine Versionen wie eine Liste ohne `raw`; die neue Version selbst hat es.
+    const promoted = await api("POST", `/candidate-sets/${set.id}/promote`, {
+      ids: detail.body.candidates.slice(0, 40).map((c: Item) => c.id),
+      target: { kind: "new-asset", name: "Anker" },
+    });
+    expect(promoted.status).toBe(201);
+    expect(promoted.body.versions).toHaveLength(40);
+    for (const v of promoted.body.versions) {
+      expect(v.metadata.auto.raw).toBeUndefined();
+      expect(v.metadata.auto.image).toMatchObject({ width: 64, height: 48 });
+    }
+    expect(JSON.stringify(promoted.body).length).toBeLessThan(100_000);
+    const target = (await api("GET", `/assets/${promoted.body.asset.id}/versions/7`)).body;
+    expect(target.metadata.auto.raw.workflow).toBe(single.metadata.auto.raw.workflow);
   });
 });

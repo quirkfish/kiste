@@ -1,5 +1,5 @@
 import { type Project, unwrap } from "@kiste/api";
-import { slugify } from "@kiste/core";
+import { DESCRIPTION_MAX_LENGTH, NAME_MAX_LENGTH, slugify } from "@kiste/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -82,7 +82,7 @@ function ProjectForm({ project, onSaved }: { project?: Project; onSaved: () => v
         label={t("projects.name")}
         value={name}
         onChange={(e) => setName(e.target.value)}
-        maxLength={200}
+        maxLength={NAME_MAX_LENGTH}
         required
       />
       {!project && (
@@ -102,7 +102,7 @@ function ProjectForm({ project, onSaved }: { project?: Project; onSaved: () => v
         label={t("projects.description")}
         value={description}
         onChange={(e) => setDescription(e.target.value)}
-        maxLength={10_000}
+        maxLength={DESCRIPTION_MAX_LENGTH}
         rows={3}
       />
       <FormError error={save.error} scope="projects" />

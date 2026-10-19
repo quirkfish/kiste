@@ -1,4 +1,5 @@
 import type { Comment } from "@kiste/api";
+import { COMMENTS_MAX_PAGE_SIZE } from "@kiste/core";
 import { describe, expect, test } from "vitest";
 import { ASSET, json, kiste, recordingFetch, SERVER, TOKEN, VERSION } from "../testing.ts";
 
@@ -94,9 +95,50 @@ describe("show", () => {
     );
     expect(result.stdout).not.toContain("\u001b");
     expect(result.stderr).toBe("");
-    // Die Kommentare werden auf offene beschränkt, vom Server.
+    // Die Kommentare werden auf offene beschränkt, vom Server, in großen Seiten.
     const commentRequest = requests.find((r) => r.path.endsWith("/comments"));
-    expect(Object.fromEntries(commentRequest?.query ?? [])).toEqual({ state: "open" });
+    expect(Object.fromEntries(commentRequest?.query ?? [])).toEqual({
+      state: "open",
+      limit: String(COMMENTS_MAX_PAGE_SIZE),
+    });
+  });
+
+  test("blättert durch alle Seiten der offenen Kommentare, nichts geht verloren", async () => {
+    // Drei Seiten: Thread c1 mit Antwort c2 über die Seitengrenze, dann c3.
+    const pages: Record<string, { items: Comment[]; nextCursor?: string }> = {
+      "": { items: comments.slice(0, 1), nextCursor: "p2" },
+      p2: { items: comments.slice(1, 2), nextCursor: "p3" },
+      p3: { items: comments.slice(2) },
+    };
+    const { fetch, requests } = recordingFetch({
+      [`GET ${API}/assets/by-ref`]: () => json(ASSET),
+      [`GET ${API}/assets/a1/versions`]: () => json({ items: [v1, v2] }),
+      [`GET ${API}/assets/a1/comments`]: (r) => json(pages[r.query.get("cursor") ?? ""]),
+    });
+    const result = await kiste(["show", "space/anker"], { env, fetch });
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain(
+      [
+        "Open comments (2):",
+        "  v2  @rainer, 2026-10-19 12:00: Bitte größer",
+        "        @bot, 2026-10-19 12:05: Mache ich. [2Jmorgen",
+        "  v1  @rainer, 2026-10-19 12:00: Noch ein Punkt",
+      ].join("\n"),
+    );
+    const cursors = requests
+      .filter((r) => r.path.endsWith("/comments"))
+      .map((r) => [r.query.get("cursor"), r.query.get("state")]);
+    expect(cursors).toEqual([
+      [null, "open"],
+      ["p2", "open"],
+      ["p3", "open"],
+    ]);
+    const machine = await kiste(["show", "space/anker", "--json"], { env, fetch });
+    expect(JSON.parse(machine.stdout).comments.map((c: { id: string }) => c.id)).toEqual([
+      "c1",
+      "c2",
+      "c3",
+    ]);
   });
 
   test("--json: Asset, Versionen und offene Kommentare, wie die API sie liefert", async () => {

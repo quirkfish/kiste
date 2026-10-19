@@ -1,6 +1,18 @@
 // Tags und Volltextsuche (F-40–F-43) mit SQLite FTS5.
 // Die exportierten Funktionen sind die Schnittstelle; eine Postgres-Variante (P2) ersetzt nur dieses Modul.
-import { and, asc, count, desc, eq, inArray, isNull, or, type SQL, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  notInArray,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import {
   type AssetKind,
   type AssetType,
@@ -20,7 +32,7 @@ import {
   touchAsset,
 } from "./catalog.ts";
 import type { Conn } from "./index.ts";
-import { assets, assetTags, searchDocs, tags, users } from "./schema.ts";
+import { assets, assetTags, searchDocs, tags, users, versions } from "./schema.ts";
 
 // ---------------------------------------------------------------- Tags
 
@@ -95,15 +107,11 @@ export function suggestTags(db: Conn, prefix = "", limit = 20, projectIds?: read
 
 // ---------------------------------------------------------------- Volltextindex
 
-/** Prompt einer Version: aus den Auto-Metadaten (z. B. ComfyUI-PNG) und aus der Herkunft. */
-const promptOf = (alias: string) =>
-  sql.raw(`trim(coalesce(json_extract(${alias}.metadata, '$.auto.generator.prompt'), '') || ' ' ||
-         coalesce(json_extract(${alias}.provenance, '$.prompt'), ''))`);
-
 /**
- * Eine Quelle für Einzel- und Gesamt-Indizierung. Prompt aus Auto-Metadaten und Herkunft der aktuellen Version,
- * bei Kandidaten-Sets die Prompts aller Kandidaten (gleiche nur einmal, ein Lauf hat oft nur einen); Kommentare
- * aller Versionen (auch erledigte und Antworten).
+ * Eine Quelle für Einzel- und Gesamt-Indizierung. Prompt der aktuellen Version (`versions.search_prompt`, aus
+ * Auto-Metadaten und Herkunft), bei Kandidaten-Sets die Prompts aller Kandidaten (gleiche nur einmal, ein Lauf hat oft
+ * nur einen); Kommentare aller Versionen (auch erledigte und Antworten). Die Metadaten selbst liest der Index nicht: Sie
+ * tragen bei ComfyUI-Bildern den ganzen Workflow (`auto.raw`).
  */
 const indexRows = (where: SQL) => sql`
   INSERT INTO asset_fts (rowid, name, description, tags, prompt, comments)
@@ -111,14 +119,43 @@ const indexRows = (where: SQL) => sql`
     coalesce((SELECT group_concat(t.name, ' ') FROM asset_tags at JOIN tags t ON t.id = at.tag_id
               WHERE at.asset_id = a.id), ''),
     CASE WHEN a.kind = 'candidate_set'
-      THEN coalesce((SELECT group_concat(DISTINCT nullif(${promptOf("cv")}, ''))
+      THEN coalesce((SELECT group_concat(DISTINCT nullif(cv.search_prompt, ''))
                      FROM versions cv WHERE cv.asset_id = a.id), '')
-      ELSE ${promptOf("v")} END,
+      ELSE coalesce(v.search_prompt, '') END,
     coalesce((SELECT group_concat(c.body, char(10)) FROM comments c WHERE c.asset_id = a.id), '')
   FROM assets a
   JOIN search_docs d ON d.asset_id = a.id
   LEFT JOIN versions v ON v.id = a.current_version_id
   WHERE ${where}`;
+
+/**
+ * Ändern Kandidaten (`versionId`, Prompt vorher und nachher, wie in `versions.search_prompt`) den Index ihres Sets? Dort
+ * stehen die verschiedenen Prompts aller Kandidaten (`indexRows`); er ändert sich nur, wenn ein Prompt dazukommt, den
+ * kein anderer Kandidat hat, oder einer wegfällt, den sonst keiner mehr hat. Ein Lauf mit einem Prompt und 100 Seeds
+ * indiziert so einmal statt 100-mal. Liest nur `search_prompt` über den Index `versions_asset_prompt`.
+ */
+export function setPromptsChanged(
+  db: Conn,
+  setId: string,
+  changes: { versionId: string; before: string; after: string }[],
+): boolean {
+  const changed = changes.map((c) => c.versionId);
+  const elsewhere = (prompt: string) =>
+    prompt === "" ||
+    db
+      .select({ id: versions.id })
+      .from(versions)
+      .where(
+        and(
+          eq(versions.assetId, setId),
+          eq(versions.searchPrompt, prompt),
+          notInArray(versions.id, changed),
+        ),
+      )
+      .limit(1)
+      .get() !== undefined;
+  return changes.some((c) => c.before !== c.after && !(elsewhere(c.after) && elsewhere(c.before)));
+}
 
 /** Asset neu indizieren; nach Änderungen an Name, Beschreibung, Tags, Kommentaren oder aktueller Version. */
 export function indexAsset(db: Conn, assetId: string) {
@@ -166,7 +203,10 @@ export type SearchFilter = {
   status?: VersionStatus;
   /** Trifft auch Unter-Tags: `stil` findet `stil/lowpoly`. */
   tag?: string;
-  /** Ersteller der aktuellen Version: Benutzer-ID oder Handle; ein unbekannter Benutzer trifft nichts. */
+  /**
+   * Ersteller der aktuellen Version: Benutzer-ID oder Handle; ein unbekannter Benutzer trifft nichts. Bei
+   * `kind = candidate_set` der Ersteller des Sets, also des ersten Kandidaten (wie `CandidateSet.creator`).
+   */
   creator?: string;
   /** true: nur Assets mit offenen Kommentaren; false: nur ohne. */
   openComments?: boolean;
@@ -250,7 +290,15 @@ export function searchAssets(db: Conn, f: SearchFilter = {}) {
       .from(users)
       .where(or(eq(users.id, f.creator), eq(users.handle, f.creator.toLowerCase())))
       .get();
-    where.push(creator ? sql`v.created_by = ${creator.id}` : sql`1 = 0`);
+    // Ein Set hat keinen eigenen Ersteller; es ist der des ersten Kandidaten, wie ihn die Karte zeigt (`creatorsOf`).
+    where.push(
+      !creator
+        ? sql`1 = 0`
+        : kind === "candidate_set"
+          ? sql`EXISTS (SELECT 1 FROM versions fv
+              WHERE fv.asset_id = a.id AND fv.number = 1 AND fv.created_by = ${creator.id})`
+          : sql`v.created_by = ${creator.id}`,
+    );
   }
   if (f.openComments !== undefined) {
     const open = sql`EXISTS (SELECT 1 FROM comments c WHERE c.state = 'open' AND c.asset_id = a.id)`;

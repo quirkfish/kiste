@@ -309,7 +309,7 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
           'Only with this tag; "style" also matches "style/lowpoly"',
         ),
         creator: SearchQuery.shape.creator.describe(
-          "Only assets whose current version was created by this user (handle or ID)",
+          "Only assets whose current version was created by this user (handle or ID); for candidate sets the creator of the set (of its first candidate)",
         ),
         openComments: SearchQuery.shape.openComments.describe(
           '"true": only assets with open comments, "false": only without',

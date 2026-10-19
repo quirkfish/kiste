@@ -5,6 +5,8 @@ import { ArrowUpRightIcon, ChevronLeftIcon, LayoutGridIcon } from "lucide-react"
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { candidateSetQuery } from "@/api";
+import { ArchiveButton, MoveDialog } from "@/components/asset-detail/asset-actions";
+import { AssetTitle } from "@/components/asset-detail/asset-title";
 import { CandidateGrid } from "@/components/sets/candidate-grid";
 import { CandidateView } from "@/components/sets/candidate-view";
 import { MarkFailures } from "@/components/sets/mark-failures";
@@ -37,6 +39,32 @@ import {
   toggledMark,
 } from "@/lib/candidates";
 import { hardError } from "@/lib/errors";
+
+/**
+ * Kopf des Kontaktabzugs wie bei einem Asset: Name und Beschreibung lassen sich an Ort und Stelle ändern (`AssetTitle`),
+ * das Set lässt sich verschieben und archivieren; darunter die Marken, ein archiviertes Set trägt „Archiviert“.
+ */
+function SetHeader({ set }: { set: Asset }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
+        <AssetTitle asset={set} />
+        <div className="flex flex-wrap items-center gap-2">
+          <MoveDialog asset={set} />
+          <ArchiveButton asset={set} />
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Badge className="gap-1 bg-violet-100 text-violet-900 dark:bg-violet-500/20 dark:text-violet-200">
+          <LayoutGridIcon className="size-3" aria-hidden />
+          {t("sets.kind")}
+        </Badge>
+        {set.archivedAt && <Badge>{t("assets.archived")}</Badge>}
+      </div>
+    </>
+  );
+}
 
 /** Die Reihenfolge der Filter: alle, offen (ohne Markierung), Favoriten, verworfen. */
 const FILTERS = ["all", "none", "favorite", "rejected"] as const;
@@ -220,18 +248,7 @@ export function ContactSheet({
           <ChevronLeftIcon className="size-4" aria-hidden />
           {t("sets.title")}
         </Link>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h1 className="break-words font-semibold text-2xl">{set.name}</h1>
-          <Badge className="gap-1 bg-violet-100 text-violet-900 dark:bg-violet-500/20 dark:text-violet-200">
-            <LayoutGridIcon className="size-3" aria-hidden />
-            {t("sets.kind")}
-          </Badge>
-        </div>
-        {set.description && (
-          <p className="max-w-prose whitespace-pre-line break-words text-muted-foreground">
-            {set.description}
-          </p>
-        )}
+        <SetHeader set={set} />
         {detail.data && (
           <div className="max-w-md">
             <SetProgress counts={counts} />

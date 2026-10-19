@@ -1,14 +1,13 @@
-import { type Asset, unwrap, type Version } from "@kiste/api";
+import type { Asset, Version } from "@kiste/api";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ChevronLeftIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { client, projectsQuery } from "@/api";
+import { projectsQuery } from "@/api";
 import { StatusBadge } from "@/components/asset-badges";
 import { AssetActions } from "@/components/asset-detail/asset-actions";
 import { AssetTags } from "@/components/asset-detail/asset-tags";
-import { EditableText } from "@/components/asset-detail/editable-text";
-import { useAssetUpdate } from "@/components/asset-detail/use-asset-update";
+import { AssetTitle } from "@/components/asset-detail/asset-title";
 import { StatusActions } from "@/components/status/status-actions";
 import { Badge } from "@/components/ui/badge";
 
@@ -27,16 +26,9 @@ export function AssetHeader({
   onUpload: (files: File[]) => void;
 }) {
   const { t } = useTranslation();
-  const update = useAssetUpdate();
   const projects = useQuery(projectsQuery);
   const projectName =
     projects.data?.find((project) => project.slug === asset.projectSlug)?.name ?? asset.projectSlug;
-
-  // Nur der geänderte Wert geht an den Server, der Slug bleibt: So halten bestehende Links.
-  const patch = async (body: { name: string } | { description: string }) =>
-    update(
-      unwrap(await client.api.PATCH("/assets/{id}", { params: { path: { id: asset.id } }, body })),
-    );
 
   return (
     <header className="grid min-w-0 gap-3">
@@ -49,36 +41,7 @@ export function AssetHeader({
         {projectName}
       </Link>
       <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
-        <div className="grid min-w-0 flex-1 basis-80 gap-1">
-          <EditableText
-            value={asset.name}
-            label={t("assetDetail.name")}
-            editLabel={t("assetDetail.editName")}
-            maxLength={200}
-            required
-            onSave={(name) => patch({ name })}
-          >
-            <h1 className="break-words font-semibold text-2xl">{asset.name}</h1>
-          </EditableText>
-          <EditableText
-            value={asset.description}
-            label={t("assetDetail.description")}
-            editLabel={t("assetDetail.editDescription")}
-            multiline
-            maxLength={10_000}
-            onSave={(description) => patch({ description })}
-          >
-            {asset.description ? (
-              <p className="max-w-prose whitespace-pre-line break-words text-muted-foreground">
-                {asset.description}
-              </p>
-            ) : (
-              <p className="text-muted-foreground/70 text-sm italic">
-                {t("assetDetail.noDescription")}
-              </p>
-            )}
-          </EditableText>
-        </div>
+        <AssetTitle asset={asset} />
         <AssetActions asset={asset} onUpload={onUpload} />
       </div>
       <div className="flex flex-wrap items-center gap-1.5">

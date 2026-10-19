@@ -6,6 +6,7 @@ import { CommentAuthor } from "@/components/comments/comment-author";
 import { CommentEditor } from "@/components/comments/comment-editor";
 import { CommentError } from "@/components/comments/comment-error";
 import { CommentItem, VersionRef } from "@/components/comments/comment-item";
+import { replyDraft, useCommentDrafts } from "@/components/comments/drafts";
 import {
   useCreateComment,
   useReopenComment,
@@ -47,6 +48,7 @@ function ResolvedInfo({ asset, root, shown }: { asset: Asset; root: Comment; sho
  * Ein Thread: der Wurzelkommentar mit seinen Antworten. Ein offener lässt sich beantworten und erledigen
  * (gibt es spätere Versionen, wahlweise mit der, die ihn behebt), ein erledigter wieder öffnen; erledigt oder
  * geöffnet wandert der Thread in die andere Liste, `onMoved` meldet das (der Fokus braucht dann ein neues Ziel).
+ * Angefangene Antworten und Änderungen überstehen den Umzug (`drafts.tsx`).
  */
 export function CommentThread({
   asset,
@@ -69,7 +71,14 @@ export function CommentThread({
   const resolved = root.state === "resolved";
   // Spätere Kandidaten eines Sets sind keine Fassungen, die etwas beheben: Dort gibt es nichts zu wählen.
   const fixes = asset.kind === "candidate_set" ? [] : fixingVersions(versions, root.version);
-  const [replying, setReplying] = useState(false);
+  const drafts = useCommentDrafts();
+  const replyKey = replyDraft(root.id);
+  // Neu aufgebaut (der Thread wechselte die Liste) ist eine angefangene Antwort noch offen.
+  const [replying, setReplying] = useState(() => drafts.has(replyKey));
+  const closeReply = () => {
+    drafts.delete(replyKey);
+    setReplying(false);
+  };
   const [resolving, setResolving] = useState(false);
   const [fixedIn, setFixedIn] = useState("");
   const replyButton = useRef<HTMLButtonElement>(null);
@@ -110,13 +119,12 @@ export function CommentThread({
       {replying && (
         <CommentEditor
           label={t("comments.replyLabel")}
+          draftKey={replyKey}
           submitLabel={t("comments.reply")}
           pending={create.isPending}
           error={create.error}
-          onSubmit={(body) =>
-            create.mutate({ body, parentId: root.id }, { onSuccess: () => setReplying(false) })
-          }
-          onCancel={() => setReplying(false)}
+          onSubmit={(body) => create.mutate({ body, parentId: root.id }, { onSuccess: closeReply })}
+          onCancel={closeReply}
         />
       )}
       {resolving && (

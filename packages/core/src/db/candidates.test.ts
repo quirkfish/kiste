@@ -13,10 +13,13 @@ import {
   createProject,
   createVersion,
   type Db,
+  enqueueJob,
+  finishJob,
   getAsset,
   getAssetByRef,
   getCandidateSet,
   getVersion,
+  JOB_TYPES,
   listAssets,
   listCandidateSets,
   listCandidates,
@@ -30,6 +33,7 @@ import {
   registerBlob,
   schema,
   searchAssets,
+  setAssetArchived,
   setAssetTags,
   setAutoMetadata,
   setVersionStatus,
@@ -399,6 +403,52 @@ describe("Ersteller und Vorschau eines Sets", () => {
     ).toMatchObject({ previewSha256s: [] });
   });
 
+  test("der Suchfilter `creator` meint denselben Ersteller wie die Karte: den des ersten Kandidaten", () => {
+    const { project, set } = seed(2);
+    const anna = addUser("anna");
+    // Der neueste Kandidat (die aktuelle Version des Sets) stammt von Anna, das Set vom Agenten.
+    addCandidates(db, set.id, inputs(1, 10), anna);
+    const annas = createCandidateSet(db, { project: project.id, name: "Annas Lauf" });
+    addCandidates(db, annas.id, inputs(1, 20), anna);
+
+    const sets = (creator: string) =>
+      searchAssets(db, { kind: "candidate_set", creator }).items.map((s) => s.name);
+    expect(getCandidateSet(db, set.id).creator?.handle).toBe("comfy-bot");
+    expect(sets("comfy-bot")).toEqual(["Anker-Lauf"]);
+    expect(sets("anna")).toEqual(["Annas Lauf"]);
+    // Bei Assets bleibt es die aktuelle Version.
+    const asset = createAsset(db, { project: project.id, name: "Anker" });
+    createVersion(db, { assetId: asset.id, files: at(inputs(1, 30), 0).files, createdBy: anna });
+    expect(searchAssets(db, { creator: "anna" }).items.map((a) => a.name)).toEqual(["Anker"]);
+  });
+
+  test("Vorschau fertig oder nicht: nur wartende Thumbnail-Jobs, die in die Vorschau gehören, halten sie offen", () => {
+    const { set, candidates } = seed(6);
+    const pending = () => getCandidateSet(db, set.id).previewPending;
+    const job = (n: number) =>
+      enqueueJob(db, {
+        type: JOB_TYPES.thumbnail,
+        ref: byNumber(candidates, n).id,
+        payload: { versionId: byNumber(candidates, n).id },
+      });
+    // Ohne Thumbnail-Job (z. B. 3D-Modelle) wartet nichts, auch wenn Bilder fehlen; ein Metadaten-Job zählt nicht.
+    expect(pending()).toBe(false);
+    enqueueJob(db, { type: JOB_TYPES.metadata, ref: byNumber(candidates, 1).id, payload: {} });
+    expect(pending()).toBe(false);
+
+    const first = job(1);
+    expect(pending()).toBe(true);
+    finishJob(db, first.id);
+    expect(pending()).toBe(false);
+
+    // Volle Vorschau aus den Kandidaten 2–5: ein Job von Kandidat 6 ändert sie nicht mehr, einer von 1 schon.
+    for (const n of [2, 3, 4, 5]) thumb(byNumber(candidates, n), n);
+    job(6);
+    expect(pending()).toBe(false);
+    job(1);
+    expect(listCandidateSets(db, { project: "space-boys" }).items[0]?.previewPending).toBe(true);
+  });
+
   test("eine Seite von Sets braucht nicht mehr Abfragen als ein einzelnes Set", () => {
     const { project, bot, set } = seed(5);
     for (let i = 0; i < 9; i++) {
@@ -475,6 +525,11 @@ describe("Kandidatenlisten ohne auto.raw", () => {
     });
     const promoted = getVersion(db, at(versions, 0).assetId, 1);
     expect((promoted.metadata.auto as { raw: { workflow: string } }).raw.workflow).toBe(workflow);
+    // Die Antwort selbst ist eine Liste von Versionen: ohne raw, wie die Versionsliste.
+    expect(at(versions, 0).metadata.auto).toEqual({
+      image: { width: 1024, height: 1024 },
+      generator: { tool: "comfyui", prompt: "anker 5" },
+    });
   });
 });
 
@@ -637,6 +692,35 @@ describe("Übernehmen", () => {
   });
 });
 
+describe("Übernehmen aus archivierten Sets und in archivierte Assets", () => {
+  test("ergibt conflict mit eigenem Grund und legt nichts an; nach dem Wiederherstellen geht es", () => {
+    const { project, set, candidates } = seed(2);
+    const c1 = byNumber(candidates, 1).id;
+    const anker = createAsset(db, { project: project.id, name: "Anker" });
+    const intoAnker: Parameters<typeof promoteCandidates>[2] = {
+      ids: [c1],
+      target: { kind: "new-version", assetId: anker.id },
+    };
+
+    setAssetArchived(db, set.id, true);
+    expect(() =>
+      promoteCandidates(db, set.id, { ids: [c1], target: { kind: "new-asset", name: "Neu" } }),
+    ).toThrow(expect.objectContaining({ code: "conflict", reason: "set_archived" }));
+    expect(listAssets(db, { project: project.id }).items.map((a) => a.name)).toEqual(["Anker"]);
+    setAssetArchived(db, set.id, false);
+
+    setAssetArchived(db, anker.id, true);
+    expect(() => promoteCandidates(db, set.id, intoAnker)).toThrow(
+      expect.objectContaining({ code: "conflict", reason: "target_archived" }),
+    );
+    expect(getAsset(db, anker.id).currentVersion).toBeNull();
+    expect(byNumber(listCandidates(db, set.id).items, 1).promoted).toBeNull();
+
+    setAssetArchived(db, anker.id, false);
+    expect(promoteCandidates(db, set.id, intoAnker).versions.map((v) => v.number)).toEqual([1]);
+  });
+});
+
 describe("Sets in Listen, Zählern und Suche", () => {
   test("normale Listen und Suche zeigen nur Assets; kind=candidate_set nur Sets", () => {
     const { project, set } = seed(2);
@@ -698,6 +782,78 @@ describe("Sets in Listen, Zählern und Suche", () => {
     expect(searchAssets(db, { kind: "candidate_set", q: "nebel" }).items.map((a) => a.id)).toEqual([
       set.id,
     ]);
+  });
+
+  test("neu indiziert wird ein Set nur, wenn es einen Prompt gewinnt oder verliert", () => {
+    const { set } = seed(0);
+    const [c1, c2, c3] = addCandidates(
+      db,
+      set.id,
+      inputs(3).map((input) => ({ ...input, provenance: { seed: input.provenance.seed } })),
+    );
+    if (!c1 || !c2 || !c3) throw new Error("Kandidaten fehlen");
+    const found = (q: string) => searchAssets(db, { kind: "candidate_set", q }).items.length > 0;
+    // Ein Name, der nur in `assets` steht und erst mit dem nächsten Neuindizieren in den Index kommt: So zeigt die Suche,
+    // ob neu indiziert wurde.
+    const rename = (name: string) =>
+      db.$client.prepare("UPDATE assets SET name = ? WHERE id = ?").run(name, set.id);
+    const prompt = (c: Candidate, text: string) =>
+      setAutoMetadata(db, c.id, { generator: { tool: "comfyui", prompt: text } });
+
+    rename("Erstname");
+    prompt(c1, "zeppelin im nebel");
+    expect(found("zeppelin")).toBe(true);
+    expect(found("Erstname")).toBe(true);
+
+    // Derselbe Prompt bei weiteren Kandidaten (ein Lauf, viele Seeds): kein Neuindizieren.
+    rename("Zweitname");
+    prompt(c2, "zeppelin im nebel");
+    addCandidates(db, set.id, [
+      { ...at(inputs(1, 9), 0), provenance: { prompt: "zeppelin im nebel" } },
+    ]);
+    expect(found("Zweitname")).toBe(false);
+
+    // Ein neuer Prompt kommt in den Index, ebenso über neue Kandidaten.
+    prompt(c3, "luftschiff");
+    expect(found("Zweitname")).toBe(true);
+    expect(found("luftschiff")).toBe(true);
+    addCandidates(db, set.id, [{ ...at(inputs(1, 10), 0), provenance: { prompt: "ballon" } }]);
+    expect(found("ballon")).toBe(true);
+
+    // Ebenso über den allgemeinen Weg (`POST /assets/{id}/versions`, eine Upload-Absicht an das Set).
+    rename("Drittname");
+    const files = (i: number) => at(inputs(1, i), 0).files;
+    createVersion(db, { assetId: set.id, files: files(11), provenance: { prompt: "ballon" } });
+    expect(found("Drittname")).toBe(false);
+    createVersion(db, { assetId: set.id, files: files(12), provenance: { prompt: "kompass" } });
+    expect(found("Drittname")).toBe(true);
+    expect(found("kompass")).toBe(true);
+
+    // Ersetzt eigene Auto-Metadaten den letzten Prompt „luftschiff“, fällt er heraus.
+    updateVersion(db, set.id, c3.number, {
+      metadata: { auto: { generator: { prompt: "zeppelin im nebel" } } },
+    });
+    expect(found("luftschiff")).toBe(false);
+    expect(found("zeppelin")).toBe(true);
+  });
+
+  test("der Index liest den Prompt aus `search_prompt`, nicht aus den Metadaten samt raw", () => {
+    const { set, candidates } = seed(1);
+    setAutoMetadata(db, at(candidates, 0).id, {
+      generator: { prompt: "zinnober" },
+      raw: { workflow: JSON.stringify({ text: "workflowwort" }) },
+    });
+    expect(
+      db.$client
+        .prepare("SELECT search_prompt FROM versions WHERE id = ?")
+        .get(at(candidates, 0).id),
+    ).toEqual({ search_prompt: "zinnober rostiger anker, lowpoly" });
+    db.$client
+      .prepare("UPDATE versions SET search_prompt = 'umbenannt' WHERE asset_id = ?")
+      .run(set.id);
+    rebuildSearchIndex(db);
+    const ids = (q: string) => searchAssets(db, { kind: "candidate_set", q }).items.length;
+    expect([ids("umbenannt"), ids("zinnober"), ids("workflowwort")]).toEqual([1, 0, 0]);
   });
 
   test("Tag-Vorschläge zählen nur Assets; offene Verwerfungen nur bei Assets", () => {

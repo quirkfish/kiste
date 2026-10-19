@@ -7,6 +7,7 @@ import { commentsQuery, meQuery, statusChangesQuery } from "@/api";
 import { Panel } from "@/components/asset-detail/panel";
 import { CommentEditor } from "@/components/comments/comment-editor";
 import { CommentThread } from "@/components/comments/comment-thread";
+import { CommentDraftsProvider, holdsDraft, useCommentDrafts } from "@/components/comments/drafts";
 import { useCreateComment } from "@/components/comments/use-comments";
 import { useShortcuts } from "@/components/shortcuts";
 import { ErrorState, LoadingState } from "@/components/states";
@@ -27,7 +28,21 @@ const COMPOSE_KEY = "c";
  * Threads. Statuswechsel mit Begründung stehen als eigene, nur lesbare Einträge zwischen den offenen Threads, nach Zeit
  * geordnet; Kommentare sind sie nicht.
  */
-export function CommentsPanel({
+export function CommentsPanel(props: {
+  asset: Asset;
+  versions: readonly Version[];
+  /** Die angezeigte Version. */
+  shown: Version;
+  className?: string;
+}) {
+  return (
+    <CommentDraftsProvider>
+      <Comments {...props} />
+    </CommentDraftsProvider>
+  );
+}
+
+function Comments({
   asset,
   versions,
   shown,
@@ -35,11 +50,11 @@ export function CommentsPanel({
 }: {
   asset: Asset;
   versions: readonly Version[];
-  /** Die angezeigte Version. */
   shown: Version;
   className?: string;
 }) {
   const { t } = useTranslation();
+  const drafts = useCommentDrafts();
   const me = useQuery(meQuery).data;
   const comments = useQuery(commentsQuery(asset.id));
   const statusChanges = useQuery(statusChangesQuery(asset.id)).data;
@@ -82,8 +97,20 @@ export function CommentsPanel({
   const openElsewhere = threads.filter(
     (thread) => thread.root.state !== "resolved" && thread.root.version !== shown.number,
   ).length;
-  // Erledigt, geöffnet oder gelöscht: Das Element, das den Fokus hatte, ist weg; er geht zum Editor-Knopf.
-  const focusCompose = () => composeButton.current?.focus();
+  // Wandert ein Thread mit offenem Editor in die eingeklappte Liste „erledigt“ (erledigt, während hier jemand schreibt),
+  // klappt sie auf, im selben Rendern: Der Text verschwindet nicht aus dem Blick. Nur beim Hineinwandern; danach gehört
+  // der Umschalter wieder der Person, auch solange der Editor offen ist (der Entwurf bleibt dann im Speicher).
+  const resolvedKey = resolved.map((thread) => thread.root.id).join(" ");
+  const [seenResolved, setSeenResolved] = useState(resolvedKey);
+  if (resolvedKey !== seenResolved) {
+    setSeenResolved(resolvedKey);
+    const before = new Set(seenResolved.split(" "));
+    const movedIn = resolved.filter((thread) => !before.has(thread.root.id));
+    if (movedIn.some((thread) => holdsDraft(drafts, thread))) setShowResolved(true);
+  }
+  // Erledigt, geöffnet oder gelöscht: Das Element, das den Fokus hatte, ist weg; er geht zum Editor-Knopf, oder, während
+  // ein neuer Kommentar entsteht (dann gibt es den Knopf nicht), in dessen Textfeld.
+  const focusCompose = () => (composeButton.current ?? textarea.current)?.focus();
 
   const renderThread = (thread: Thread) => (
     <CommentThread

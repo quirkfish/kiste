@@ -37,7 +37,7 @@ import {
   versionFiles,
   versions,
 } from "./schema.ts";
-import { indexAsset, tagsOf } from "./search.ts";
+import { indexAsset, setPromptsChanged, tagsOf } from "./search.ts";
 import { userRefLookup } from "./users.ts";
 
 /** Erster freier Slug: `base`, `base-2`, `base-3`, … */
@@ -470,10 +470,48 @@ export function missingBlobs(db: Conn, inputs: VersionInput[]): string[] {
   return shas.filter((sha) => !known.has(sha));
 }
 
+/** Text eines Werts, wenn er einer ist; alles andere (Zahl, Objekt, fehlt) zählt nicht. */
+const textOf = (value: unknown) => (typeof value === "string" ? value : "");
+const fieldOf = (value: unknown, key: string): unknown =>
+  typeof value === "object" && value !== null ? (value as Record<string, unknown>)[key] : undefined;
+
+/**
+ * Prompt einer Version für den Volltextindex (`versions.search_prompt`): `metadata.auto.generator.prompt` (aus der Datei
+ * ausgelesen, z. B. ComfyUI) und `provenance.prompt`, mit Leerzeichen dazwischen, außen ohne. Wie die Migration 0018,
+ * die ältere Zeilen damit füllt.
+ */
+export function searchPromptOf(
+  metadata: Record<string, unknown>,
+  provenance: Record<string, unknown>,
+): string {
+  const generated = textOf(fieldOf(fieldOf(metadata.auto, "generator"), "prompt"));
+  return `${generated} ${textOf(provenance.prompt)}`.replace(/^ +| +$/g, "");
+}
+
+/**
+ * Index nachführen, nachdem sich der Prompt einer Version geändert haben kann (`before` → `after`). Ein normales Asset
+ * zeigt den Prompt der aktuellen Version, ein Kandidaten-Set die aller Kandidaten (`setPromptsChanged`).
+ */
+function indexAfterPromptChange(db: Conn, versionId: string, before: string, after: string) {
+  if (before === after) return;
+  const asset = db
+    .select({ id: assets.id, kind: assets.kind, currentVersionId: assets.currentVersionId })
+    .from(versions)
+    .innerJoin(assets, eq(assets.id, versions.assetId))
+    .where(eq(versions.id, versionId))
+    .get();
+  if (!asset) return;
+  const changed =
+    asset.kind === "candidate_set"
+      ? setPromptsChanged(db, asset.id, [{ versionId, before, after }])
+      : asset.currentVersionId === versionId;
+  if (changed) indexAsset(db, asset.id);
+}
+
 /**
  * Legt eine Version an und macht sie zur aktuellen, ohne eigene Transaktion und ohne den Volltextindex
  * (`indexAsset`); beides ist Sache des Aufrufers. Bei einem Kandidaten-Set (ADR 0006) entsteht dazu der Kandidat,
- * und die gemeinsame Herkunft des Sets geht in seine ein (eigene Werte gewinnen).
+ * und die gemeinsame Herkunft des Sets geht in seine ein (eigene Werte gewinnen); `candidate` sagt es dem Aufrufer.
  */
 export function insertVersion(db: Conn, input: VersionInput & { assetId: string }) {
   const mainFile = checkVersionInput(input);
@@ -502,6 +540,10 @@ export function insertVersion(db: Conn, input: VersionInput & { assetId: string 
     .from(versions)
     .where(eq(versions.assetId, input.assetId))
     .get();
+  const metadata = input.metadata ?? {};
+  const provenance = isCandidate
+    ? { ...asset.sharedProvenance, ...input.provenance }
+    : (input.provenance ?? {});
   const version = db
     .insert(versions)
     .values({
@@ -509,13 +551,17 @@ export function insertVersion(db: Conn, input: VersionInput & { assetId: string 
       assetId: input.assetId,
       number: (last?.n ?? 0) + 1,
       note: input.note ?? "",
-      metadata: input.metadata ?? {},
-      provenance: isCandidate
-        ? { ...asset.sharedProvenance, ...input.provenance }
-        : (input.provenance ?? {}),
+      metadata,
+      provenance,
+      searchPrompt: searchPromptOf(metadata, provenance),
       createdBy: input.createdBy,
     })
-    .returning({ id: versions.id, number: versions.number, createdAt: versions.createdAt })
+    .returning({
+      id: versions.id,
+      number: versions.number,
+      searchPrompt: versions.searchPrompt,
+      createdAt: versions.createdAt,
+    })
     .get();
   db.insert(versionFiles)
     .values(
@@ -552,7 +598,7 @@ export function insertVersion(db: Conn, input: VersionInput & { assetId: string 
     })
     .where(eq(assets.id, input.assetId))
     .run();
-  return version;
+  return { ...version, candidate: isCandidate };
 }
 
 /**
@@ -562,7 +608,12 @@ export function insertVersion(db: Conn, input: VersionInput & { assetId: string 
 export function createVersion(db: Conn, input: VersionInput & { assetId: string }): Version {
   return db.transaction((tx) => {
     const version = insertVersion(tx, input);
-    indexAsset(tx, input.assetId);
+    // Ein Asset zeigt im Index die neue, jetzt aktuelle Version. Bei einem Set ändert ein neuer Kandidat den Index nur
+    // mit einem Prompt, den noch kein Kandidat hat (wie `addCandidates`).
+    const prompt = { versionId: version.id, before: "", after: version.searchPrompt };
+    if (!version.candidate || setPromptsChanged(tx, input.assetId, [prompt])) {
+      indexAsset(tx, input.assetId);
+    }
     return getVersion(tx, input.assetId, version.number);
   });
 }
@@ -709,27 +760,23 @@ export function makeVersionCurrent(db: Conn, assetId: string, number: number): A
 /** Schreibt automatisch ermittelte Metadaten nach `metadata.auto`; vom Nutzer gesetzte Werte dort gewinnen. */
 export function setAutoMetadata(db: Conn, versionId: string, auto: Record<string, unknown>) {
   const row = db
-    .select({ metadata: versions.metadata })
+    .select({
+      metadata: versions.metadata,
+      provenance: versions.provenance,
+      searchPrompt: versions.searchPrompt,
+    })
     .from(versions)
     .where(eq(versions.id, versionId))
     .get();
   if (!row) throw new DomainError("not_found", "Version nicht gefunden");
   const userAuto = (row.metadata.auto ?? {}) as Record<string, unknown>;
-  db.update(versions)
-    .set({ metadata: { ...row.metadata, auto: { ...auto, ...userAuto } } })
-    .where(eq(versions.id, versionId))
-    .run();
-  // Der Prompt kommt oft erst hier an (Job); er zählt für die Suche, wenn es die aktuelle Version ist oder ein
-  // Kandidat (bei Sets stehen die Prompts aller Kandidaten im Index).
-  const asset = db
-    .select({ id: assets.id, kind: assets.kind, currentVersionId: assets.currentVersionId })
-    .from(versions)
-    .innerJoin(assets, eq(assets.id, versions.assetId))
-    .where(eq(versions.id, versionId))
-    .get();
-  if (asset && (asset.kind === "candidate_set" || asset.currentVersionId === versionId)) {
-    indexAsset(db, asset.id);
-  }
+  const metadata = { ...row.metadata, auto: { ...auto, ...userAuto } };
+  const searchPrompt = searchPromptOf(metadata, row.provenance);
+  db.update(versions).set({ metadata, searchPrompt }).where(eq(versions.id, versionId)).run();
+  // Der Prompt kommt oft erst hier an (Job). Neu indiziert wird nur, wenn er sich ändert und im Index steht: bei der
+  // aktuellen Version, bei einem Kandidaten nur, wenn das Set damit einen Prompt gewinnt oder verliert. Sonst indizierte
+  // jeder Job eines Sets alle Kandidaten neu, bei einem Lauf mit 100 Bildern 100-mal.
+  indexAfterPromptChange(db, versionId, row.searchPrompt, searchPrompt);
 }
 
 /**
@@ -744,12 +791,18 @@ export function updateVersion(
   patch: { note?: string; metadata?: Record<string, unknown> },
 ): Version {
   const version = getVersion(db, assetId, number);
+  const metadata = patch.metadata && { auto: version.metadata.auto, ...patch.metadata };
+  const searchPrompt = metadata
+    ? searchPromptOf(metadata, version.provenance)
+    : version.searchPrompt;
   const set = {
     ...(patch.note === undefined ? {} : { note: patch.note }),
-    ...(patch.metadata ? { metadata: { auto: version.metadata.auto, ...patch.metadata } } : {}),
+    ...(metadata ? { metadata, searchPrompt } : {}),
   };
   if (Object.keys(set).length > 0) {
     db.update(versions).set(set).where(eq(versions.id, version.id)).run();
   }
+  // Eigene Werte in `metadata.auto` können den Prompt ersetzen.
+  indexAfterPromptChange(db, version.id, version.searchPrompt, searchPrompt);
   return getVersion(db, assetId, number);
 }

@@ -27,8 +27,9 @@ import {
   withVersionDetails,
 } from "./catalog.ts";
 import type { Conn } from "./index.ts";
-import { assets, candidates, projects, renditions, versions } from "./schema.ts";
-import { indexAsset } from "./search.ts";
+import { JOB_TYPES } from "./jobs.ts";
+import { assets, candidates, jobs, projects, renditions, versions } from "./schema.ts";
+import { indexAsset, setPromptsChanged } from "./search.ts";
 import { type UserRef, userRefLookup } from "./users.ts";
 
 /** Wer markiert: ein Benutzer oder das Admin-Token (`userId: null`). */
@@ -44,11 +45,15 @@ export type CandidateCounts = Record<CandidateMark, number> & { total: number; p
  *   `null` ohne Kandidaten oder ohne Benutzer (Admin-Token).
  * - `previewSha256s`: die Thumbnails (`LIST_THUMBNAIL_KIND`) der ersten Kandidaten, die eins haben, höchstens
  *   `SET_PREVIEW_SIZE`, nach Nummer; so braucht die Karte in der Liste keine Anfrage je Set.
+ * - `previewPending`: Die Vorschau kann sich noch ändern, weil ein Thumbnail-Job eines Kandidaten wartet oder läuft, der
+ *   in sie gehört (vor dem letzten Vorschaubild oder, solange sie nicht voll ist, irgendeiner). Kandidaten ohne
+ *   Thumbnail-Job (3D-Modelle, Audio) halten sie nicht offen.
  */
 export type CandidateSet = Asset & {
   counts: CandidateCounts;
   creator: UserRef | null;
   previewSha256s: string[];
+  previewPending: boolean;
 };
 
 /** Ein Kandidat ist eine Version; seine `metadata` hat kein `auto.raw` (siehe `listVersionColumns`). */
@@ -120,11 +125,18 @@ function creatorsOf(db: Conn, setIds: string[]): Map<string, UserRef | null> {
   return new Map(rows.map((r) => [r.setId, userOf(r.createdBy)]));
 }
 
-/** Die ersten `SET_PREVIEW_SIZE` Thumbnails je Set (nach Kandidaten-Nummer), eine Abfrage für alle Sets. */
-function previewsOf(db: Conn, setIds: string[]): Map<string, string[]> {
+/**
+ * Die ersten `SET_PREVIEW_SIZE` Thumbnails je Set (nach Kandidaten-Nummer) und ob noch eins dazukommen kann: zwei
+ * Abfragen für alle Sets.
+ */
+function previewsOf(
+  db: Conn,
+  setIds: string[],
+): Map<string, { sha256s: string[]; pending: boolean }> {
   const ranked = db
     .select({
       setId: versions.assetId,
+      number: versions.number,
       sha256: renditions.blobSha256,
       rank: sql<number>`row_number() over (partition by ${versions.assetId} order by ${versions.number})`.as(
         "rank",
@@ -135,13 +147,41 @@ function previewsOf(db: Conn, setIds: string[]): Map<string, string[]> {
     .where(and(inArray(versions.assetId, setIds), eq(renditions.kind, LIST_THUMBNAIL_KIND)))
     .as("ranked");
   const rows = db
-    .select({ setId: ranked.setId, sha256: ranked.sha256 })
+    .select({ setId: ranked.setId, number: ranked.number, sha256: ranked.sha256 })
     .from(ranked)
     .where(sql`${ranked.rank} <= ${SET_PREVIEW_SIZE}`)
     .orderBy(ranked.setId, sql`${ranked.rank}`)
     .all();
-  const result = new Map<string, string[]>();
-  for (const r of rows) result.set(r.setId, [...(result.get(r.setId) ?? []), r.sha256]);
+  const previews = new Map<string, { number: number; sha256: string }[]>();
+  for (const r of rows) previews.set(r.setId, [...(previews.get(r.setId) ?? []), r]);
+  // Wartende oder laufende Thumbnail-Jobs; ein gescheiterter liefert keins mehr (dann bleibt die Zelle leer).
+  const waiting = db
+    .select({ setId: versions.assetId, number: versions.number })
+    .from(jobs)
+    .innerJoin(versions, eq(versions.id, jobs.ref))
+    .where(
+      and(
+        inArray(versions.assetId, setIds),
+        eq(jobs.type, JOB_TYPES.thumbnail),
+        inArray(jobs.status, ["pending", "running"]),
+      ),
+    )
+    .all();
+  const firstWaiting = new Map<string, number>();
+  for (const w of waiting) {
+    firstWaiting.set(w.setId, Math.min(w.number, firstWaiting.get(w.setId) ?? w.number));
+  }
+  const result = new Map<string, { sha256s: string[]; pending: boolean }>();
+  for (const id of setIds) {
+    const shown = previews.get(id) ?? [];
+    const next = firstWaiting.get(id);
+    // Ist die Vorschau voll, ändert sie nur noch ein Kandidat vor ihrem letzten Bild.
+    const last = shown.length >= SET_PREVIEW_SIZE ? shown.at(-1)?.number : undefined;
+    result.set(id, {
+      sha256s: shown.map((p) => p.sha256),
+      pending: next !== undefined && (last === undefined || next < last),
+    });
+  }
   return result;
 }
 
@@ -156,7 +196,8 @@ const withSetDetails = (db: Conn, sets: Asset[]): CandidateSet[] => {
     ...s,
     counts: counts.get(s.id) ?? noCandidates(),
     creator: creators.get(s.id) ?? null,
-    previewSha256s: previews.get(s.id) ?? [],
+    previewSha256s: previews.get(s.id)?.sha256s ?? [],
+    previewPending: previews.get(s.id)?.pending ?? false,
   }));
 };
 
@@ -339,11 +380,17 @@ export function addCandidates(
     if (missing.length > 0) {
       throw new DomainError("invalid", `Unbekannte Blobs: ${missing.join(", ")}`);
     }
-    const ids = inputs.map(
-      (input) => insertVersion(tx, { ...input, assetId: setId, createdBy }).id,
+    const created = inputs.map((input) =>
+      insertVersion(tx, { ...input, assetId: setId, createdBy }),
     );
-    indexAsset(tx, setId);
-    return candidatesOf(tx, setId, ids);
+    // Nur ein neuer Prompt ändert den Index des Sets; meist kommt er ohnehin erst mit dem Metadaten-Job.
+    const prompts = created.map((v) => ({ versionId: v.id, before: "", after: v.searchPrompt }));
+    if (setPromptsChanged(tx, setId, prompts)) indexAsset(tx, setId);
+    return candidatesOf(
+      tx,
+      setId,
+      created.map((v) => v.id),
+    );
   });
 }
 
@@ -390,7 +437,9 @@ export type PromoteTarget =
  * Übernimmt Kandidaten (F-22) in der angegebenen Reihenfolge als neue Versionen des Ziels. Jede neue Version verweist
  * auf dieselben Blobs und bekommt Notiz, Metadaten (samt `auto`) und Renditions des Kandidaten, braucht also nichts
  * neu zu berechnen. Ihre Herkunft ist die des Kandidaten plus `candidate: { set, number }`, Ersteller bleibt, wer
- * den Kandidaten angelegt hat. Jeder Kandidat lässt sich nur einmal übernehmen.
+ * den Kandidaten angelegt hat. Jeder Kandidat lässt sich nur einmal übernehmen. Ein archiviertes Set und ein
+ * archiviertes Ziel-Asset ergeben `conflict` (`set_archived`, `target_archived`): erst wiederherstellen. Die gelieferten
+ * Versionen haben wie Listen kein `auto.raw` (siehe `listVersionColumns`).
  */
 export function promoteCandidates(
   db: Conn,
@@ -403,6 +452,13 @@ export function promoteCandidates(
   }
   return db.transaction((tx) => {
     const set = setOf(tx, setId);
+    if (set.archivedAt) {
+      throw new DomainError(
+        "conflict",
+        "Das Set ist archiviert; zum Übernehmen erst wiederherstellen",
+        "set_archived",
+      );
+    }
     const chosen = candidatesOf(tx, setId, input.ids);
     // Die Kandidaten aus `candidatesOf` haben keine `auto.raw`; die neue Version bekommt die Metadaten vollständig.
     const metadataOf = new Map(
@@ -433,7 +489,12 @@ export function promoteCandidates(
       targetId = createAsset(tx, { ...asset, project: set.projectId }).id;
     } else {
       const asset = tx
-        .select({ id: assets.id, kind: assets.kind, projectId: assets.projectId })
+        .select({
+          id: assets.id,
+          kind: assets.kind,
+          projectId: assets.projectId,
+          archivedAt: assets.archivedAt,
+        })
         .from(assets)
         .where(eq(assets.id, target.assetId))
         .get();
@@ -443,6 +504,13 @@ export function promoteCandidates(
       }
       if (asset.projectId !== set.projectId) {
         throw new DomainError("invalid", "Ziel-Asset muss im Projekt des Sets liegen");
+      }
+      if (asset.archivedAt) {
+        throw new DomainError(
+          "conflict",
+          "Das Ziel-Asset ist archiviert; zum Übernehmen erst wiederherstellen",
+          "target_archived",
+        );
       }
       targetId = asset.id;
     }
@@ -481,7 +549,12 @@ export function promoteCandidates(
     });
     indexAsset(tx, targetId);
     touchAsset(tx, setId);
-    const versionRows = tx.select().from(versions).where(inArray(versions.id, created)).all();
+    // Wie in Listen ohne `auto.raw`: Die Antwort nennt bis zu 100 Versionen; die rohen Chunks stehen in jeder einzeln.
+    const versionRows = tx
+      .select(listVersionColumns())
+      .from(versions)
+      .where(inArray(versions.id, created))
+      .all();
     const byId = new Map(withVersionDetails(tx, versionRows).map((v) => [v.id, v]));
     return {
       asset: getAsset(tx, targetId),

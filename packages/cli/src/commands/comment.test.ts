@@ -208,6 +208,31 @@ describe("comment --resolve <id>", () => {
     expect(rejected.stderr).toBe(`kiste: ${SERVER} answered HTTP 422: Version fehlt\n`);
   });
 
+  test("--fixed-in älter als die kommentierte Version: verständliche Meldung statt des Satzes vom Server", async () => {
+    const older = commentServer({
+      onResolve: () =>
+        json(
+          {
+            error: {
+              code: "fixed_in_before_comment",
+              message: "Version 1 ist älter als die kommentierte Version 2",
+            },
+          },
+          422,
+        ),
+    });
+    const args = ["comment", "--resolve", "c1", "--fixed-in", "1"];
+    const result = await kiste(args, { env, fetch: older.fetch });
+    expect(result.code).toBe(1);
+    expect(result.stderr).toBe(
+      "kiste: The version given with --fixed-in is older than the commented version. Name the commented version or a later one. (HTTP 422)\n",
+    );
+    // Mit --json bleibt der Code des Servers, damit Skripte darauf reagieren können.
+    const machine = await kiste([...args, "--json"], { env, fetch: older.fetch });
+    expect(machine.code).toBe(1);
+    expect(JSON.parse(machine.stdout).error.code).toBe("fixed_in_before_comment");
+  });
+
   test("ein Kommentar an einem Kandidaten: neutral „version“ (der Kommentar sagt nicht, ob sein Asset ein Set ist), nie „v“", async () => {
     const { fetch } = commentServer({
       onResolve: () => json(comment({ assetId: "s1", version: 4, state: "resolved" })),

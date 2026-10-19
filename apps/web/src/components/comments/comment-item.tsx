@@ -6,6 +6,7 @@ import { CommentAuthor } from "@/components/comments/comment-author";
 import { CommentBody } from "@/components/comments/comment-body";
 import { CommentEditor } from "@/components/comments/comment-editor";
 import { CommentError } from "@/components/comments/comment-error";
+import { editDraft, useCommentDrafts } from "@/components/comments/drafts";
 import { useDeleteComment, useUpdateComment } from "@/components/comments/use-comments";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -64,7 +65,14 @@ export function CommentItem({
   onRemoved: () => void;
 }) {
   const { t, i18n } = useTranslation();
-  const [editing, setEditing] = useState(false);
+  const drafts = useCommentDrafts();
+  const editKey = editDraft(comment.id);
+  // Neu aufgebaut (der Thread wechselte die Liste) ist eine angefangene Änderung noch offen.
+  const [editing, setEditing] = useState(() => drafts.has(editKey));
+  const closeEditor = () => {
+    drafts.delete(editKey);
+    setEditing(false);
+  };
   const [confirming, setConfirming] = useState(false);
   const editButton = useRef<HTMLButtonElement>(null);
   const deleteButton = useRef<HTMLButtonElement>(null);
@@ -86,16 +94,17 @@ export function CommentItem({
         <CommentEditor
           label={t("comments.editLabel")}
           initial={comment.body}
+          draftKey={editKey}
           submitLabel={t("common.save")}
           pending={update.isPending}
           error={update.error}
           onSubmit={(body) =>
             // Unverändert (der Editor reicht den Text getrimmt weiter): nichts zu speichern.
             body === comment.body.trim()
-              ? setEditing(false)
-              : update.mutate(body, { onSuccess: () => setEditing(false) })
+              ? closeEditor()
+              : update.mutate(body, { onSuccess: closeEditor })
           }
-          onCancel={() => setEditing(false)}
+          onCancel={closeEditor}
         />
       ) : (
         <CommentBody text={comment.body} mentions={comment.mentions} />

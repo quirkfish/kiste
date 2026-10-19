@@ -95,6 +95,7 @@ export const AssetCreate = z
     description: Description.optional(),
     type: AssetType.optional().openapi({ description: "Ohne Angabe folgt der Typ der Hauptdatei" }),
   })
+  .strict()
   .openapi("AssetCreate");
 
 export const toAssetDto = (a: Asset): z.infer<typeof AssetSchema> => ({
@@ -171,6 +172,7 @@ export const VersionCreate = z
     metadata: Json.optional(),
     provenance: Json.optional().openapi({ description: "Werkzeug, Prompt, Seed, Quell-Assets, …" }),
   })
+  .strict()
   .openapi("VersionCreate");
 
 export const VersionSchema = z
@@ -327,7 +329,7 @@ export const CandidateSetSchema = AssetSchema.extend({
     .openapi({ description: "Anzahl der Kandidaten je Markierung" }),
   creator: orNull(
     UserRef,
-    "Wer das Set angelegt hat. Ein Set hat keinen eigenen Ersteller, es ist der des ersten Kandidaten; `null` ohne Kandidaten oder wenn dieser ohne Benutzer entstand (Admin-Token)",
+    "Wer das Set angelegt hat. Ein Set hat keinen eigenen Ersteller, es ist der des ersten Kandidaten (danach filtert auch `creator` der Suche); `null` ohne Kandidaten oder wenn dieser ohne Benutzer entstand (Admin-Token)",
   ),
   previewSha256s: z
     .array(z.string())
@@ -335,6 +337,10 @@ export const CandidateSetSchema = AssetSchema.extend({
     .openapi({
       description: `SHA-256 der Rendition \`thumb-256\` (Download über /blobs/{sha256}) der ersten Kandidaten, die eins haben, höchstens ${SET_PREVIEW_SIZE}, nach Nummer: die Vorschau einer Karte in der Liste, ohne dass sie die Kandidaten laden muss`,
     }),
+  previewPending: z.boolean().openapi({
+    description:
+      "Die Vorschau kann sich noch ändern: Ein Thumbnail-Job eines Kandidaten wartet oder läuft, der in sie gehört (vor ihrem letzten Bild oder, solange sie nicht voll ist, irgendeiner). Kandidaten ohne Thumbnail (3D-Modelle, Audio) halten sie nicht offen; wer die Liste nachlädt, bis die Vorschau fertig ist, fragt solange nach.",
+  }),
 }).openapi("CandidateSet");
 
 export const toCandidateSetDto = (s: CandidateSet): z.infer<typeof CandidateSetSchema> => ({
@@ -343,6 +349,7 @@ export const toCandidateSetDto = (s: CandidateSet): z.infer<typeof CandidateSetS
   counts: s.counts,
   creator: s.creator,
   previewSha256s: s.previewSha256s,
+  previewPending: s.previewPending,
 });
 
 export const CandidateSchema = VersionSchema.extend({
@@ -768,6 +775,7 @@ export const CandidateSetCreate = z
         "Gemeinsame Herkunft aller Kandidaten, z. B. Werkzeug und Workflow; jeder Kandidat übernimmt sie, seine eigenen Werte gewinnen",
     }),
   })
+  .strict()
   .openapi("CandidateSetCreate");
 
 export const VersionNumber = z.number().int().min(1);
@@ -790,12 +798,14 @@ export const CommentCreate = z
       .optional()
       .openapi({ description: "Antwort auf diesen Wurzelkommentar (eine Ebene)" }),
   })
+  .strict()
   .openapi("CommentCreate");
 
 export const CommentResolve = z
   .object({
     version: VersionNumber.optional().openapi({
-      description: "Nummer der Version desselben Assets, die den Kommentar behebt",
+      description:
+        "Nummer der Version desselben Assets, die den Kommentar behebt; mindestens die kommentierte (sonst 422 `fixed_in_before_comment`)",
     }),
   })
   .openapi("CommentResolve");
@@ -820,7 +830,8 @@ export const SearchQuery = z.object({
   }),
   tag: z.string().optional().openapi({ description: "`stil` trifft auch `stil/lowpoly`" }),
   creator: z.string().optional().openapi({
-    description: "Ersteller der aktuellen Version: Benutzer-ID oder Handle",
+    description:
+      "Ersteller der aktuellen Version: Benutzer-ID oder Handle; bei `kind=candidate_set` der Ersteller des Sets (der des ersten Kandidaten, wie `CandidateSet.creator`)",
   }),
   openComments: z.enum(["true", "false"]).optional().openapi({
     description: "`true`: nur Assets mit offenen Kommentaren, `false`: nur ohne",

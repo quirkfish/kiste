@@ -114,6 +114,10 @@ describe("Kommentare", () => {
     expect((await api("GET", "/assets/gibts-nicht/comments")).status).toBe(404);
     expect((await api("GET", "/comments/gibts-nicht")).status).toBe(404);
     expect((await api("GET", `/assets/${anker.id}/comments?state=kaputt`)).status).toBe(400);
+    // Strikt (CommentCreate): Ein unbekanntes Feld ist ein Fehler, statt still zu verschwinden.
+    const unknown = await post({ body: "x", state: "resolved" });
+    expect(unknown.status).toBe(400);
+    expect(unknown.body.error.code).toBe("validation_failed");
   });
 
   test("@rainer erzeugt eine Erwähnung, @unbekannt nicht; Bearbeiten ersetzt sie", async () => {
@@ -234,6 +238,54 @@ describe("Kommentare", () => {
       parentId: c.id,
     });
     expect((await api("POST", `/comments/${reply.id}/resolve`, {})).status).toBe(422);
+  });
+
+  test("behoben in einer älteren Version als der kommentierten → 422 fixed_in_before_comment", async () => {
+    const { api, kabine } = await setup();
+    const { body: c } = await api("POST", `/assets/${kabine.id}/comments`, {
+      body: "Tür klemmt",
+      version: 2,
+    });
+    const older = await api("POST", `/comments/${c.id}/resolve`, { version: 1 });
+    expect(older.status).toBe(422);
+    expect(older.body.error.code).toBe("fixed_in_before_comment");
+    expect((await api("GET", `/comments/${c.id}`)).body.state).toBe("open");
+    const same = await api("POST", `/comments/${c.id}/resolve`, { version: 2 });
+    expect(same.body).toMatchObject({ state: "resolved", resolvedInVersion: 2 });
+  });
+
+  test("seitenweise mit limit und cursor: alle Seiten ergeben die ganze Liste, auch gefiltert", async () => {
+    const { api, anker } = await setup();
+    for (let i = 0; i < 5; i++) {
+      const { body: root } = await api("POST", `/assets/${anker.id}/comments`, { body: `T${i}` });
+      await api("POST", `/assets/${anker.id}/comments`, { body: `A${i}`, parentId: root.id });
+    }
+    const all = (await api("GET", `/assets/${anker.id}/comments`)).body;
+    expect(all.items).toHaveLength(10);
+    expect(all.nextCursor).toBeUndefined();
+
+    const pages = async (query: string) => {
+      const bodies: string[] = [];
+      let cursor: string | undefined;
+      do {
+        const { status, body } = await api(
+          "GET",
+          `/assets/${anker.id}/comments?limit=3&${query}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+        );
+        expect(status).toBe(200);
+        expect(body.items.length).toBeLessThanOrEqual(3);
+        bodies.push(...body.items.map((c: { body: string }) => c.body));
+        cursor = body.nextCursor;
+      } while (cursor);
+      return bodies;
+    };
+    expect(await pages("")).toEqual(all.items.map((c: { body: string }) => c.body));
+    expect(await pages("state=open&version=2")).toHaveLength(10);
+    const status = async (query: string) =>
+      (await api("GET", `/assets/${anker.id}/comments?${query}`)).status;
+    expect(await status("cursor=kaputt")).toBe(422);
+    expect(await status("limit=0")).toBe(400);
+    expect(await status("limit=201")).toBe(400);
   });
 
   test("Erledigen geht auch ganz ohne Body", async () => {

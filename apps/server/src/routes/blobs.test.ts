@@ -118,10 +118,14 @@ describe("tus-Upload unter /uploads", () => {
     expect(location).toMatch(/^\/api\/v1\/uploads\/.+/);
 
     // Die Verbindung bricht ab, nachdem der Server den ersten Abschnitt abgenommen hat: `pull()` kommt erst wieder dran,
-    // wenn der Leser ihn verbraucht hat, und fragt hier zusätzlich, ob davon schon etwas auf der Platte liegt. Ein Timer
+    // wenn der Leser ihn verbraucht hat, und wartet hier zusätzlich, bis davon etwas auf der Platte liegt. Ein Timer
     // bräche auch ab, bevor der Server etwas geschrieben hat; ein sofortiger Abbruch verwirft den Abschnitt im Puffer.
+    // Die Teildatei liegt dort, wo `FileStore` sie anlegt; schon jetzt, leer. Fehlt sie (anderes Dateilayout), soll der
+    // Test das sagen, statt still nur zu warten.
     const partial = join(dataDir, "uploads", location.split("/").at(-1) ?? "");
+    expect(statSync(partial).size).toBe(0);
     let sent = false;
+    let wroteBytes = false;
     const aborted = new ReadableStream<Uint8Array>({
       async pull(controller) {
         if (sent) {
@@ -129,6 +133,7 @@ describe("tus-Upload unter /uploads", () => {
             timeout: 2000,
             interval: 5,
           });
+          wroteBytes = true;
           return controller.error(new Error("Verbindung weg"));
         }
         sent = true;
@@ -149,6 +154,8 @@ describe("tus-Upload unter /uploads", () => {
     } catch {
       // Der Abbruch darf den Request scheitern lassen; entscheidend ist der Offset danach.
     }
+    // Der Abbruch kam, nachdem Bytes in der Teildatei lagen, nicht nach Ablauf der Wartezeit.
+    expect(wroteBytes).toBe(true);
 
     // Wie viel vom Abschnitt der Server behalten hat, entscheidet er: Es ist etwas da, aber nicht unbedingt alles.
     const head = await app.request(location, { method: "HEAD", headers: tus });

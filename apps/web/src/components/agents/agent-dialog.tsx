@@ -1,5 +1,5 @@
 import { type Agent, unwrap } from "@kiste/api";
-import { HANDLE_MAX_LENGTH, HANDLE_PATTERN } from "@kiste/core";
+import { HANDLE_MAX_LENGTH, HANDLE_PATTERN, NAME_MAX_LENGTH } from "@kiste/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -84,7 +84,7 @@ function AgentForm({ agent, onSaved }: { agent?: Agent; onSaved: () => void }) {
         hint={t("agents.nameHint")}
         value={name}
         onChange={(event) => setName(event.target.value)}
-        maxLength={200}
+        maxLength={NAME_MAX_LENGTH}
         required
       />
       {!agent && (

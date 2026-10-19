@@ -1,12 +1,11 @@
 // remark-Plugin für Kommentare: hebt `@handle` im Text hervor. Es entsteht nur ein `<span class="mention">` mit dem
-// Text der Erwähnung, kein Link und nie HTML aus dem Text.
-import { MENTION } from "@/lib/mentions";
+// Text der Erwähnung, kein Link und nie HTML aus dem Text. Welche Stellen Erwähnungen sind, entscheidet derselbe Parser
+// wie auf dem Server (`mentionsInText`, `MENTION_FREE_NODES` in `@kiste/core/mentions`): Der Server merkt sich genau die
+// Erwähnungen, die hier hervorgehoben sind.
+import { type MarkdownNode, MENTION_FREE_NODES, mentionsInText } from "@kiste/core/mentions";
 
-/** Ein Knoten des Markdown-Syntaxbaums (mdast), nur mit den Feldern, die das Plugin braucht. */
-type MdNode = { type: string; value?: string; children?: MdNode[]; data?: object };
-
-/** Knoten, in denen `@handle` Text bleibt: Code, Links (kein Link im Link) und rohes HTML. */
-const LITERAL = new Set(["code", "inlineCode", "html", "link", "linkReference", "definition"]);
+/** Ein Knoten des Markdown-Syntaxbaums (mdast) mit den Daten, aus denen mdast-util-to-hast ein Element baut. */
+type MdNode = MarkdownNode & { data?: object; children?: MdNode[] };
 
 const mention = (value: string): MdNode => ({
   type: "mention",
@@ -23,12 +22,11 @@ const mention = (value: string): MdNode => ({
 function split(value: string, allowed?: ReadonlySet<string>): MdNode[] {
   const nodes: MdNode[] = [];
   let end = 0;
-  for (const match of value.matchAll(MENTION)) {
-    const handle = match[1]?.toLowerCase();
-    if (!handle || (allowed && !allowed.has(handle))) continue;
-    if (match.index > end) nodes.push({ type: "text", value: value.slice(end, match.index) });
-    nodes.push(mention(match[0]));
-    end = match.index + match[0].length;
+  for (const match of mentionsInText(value)) {
+    if (allowed && !allowed.has(match.handle)) continue;
+    if (match.start > end) nodes.push({ type: "text", value: value.slice(end, match.start) });
+    nodes.push(mention(value.slice(match.start, match.end)));
+    end = match.end;
   }
   if (end < value.length) nodes.push({ type: "text", value: value.slice(end) });
   return nodes;
@@ -38,7 +36,7 @@ function visit(node: MdNode, allowed?: ReadonlySet<string>) {
   if (!node.children) return;
   node.children = node.children.flatMap((child) => {
     if (child.type === "text" && child.value) return split(child.value, allowed);
-    if (!LITERAL.has(child.type)) visit(child, allowed);
+    if (!MENTION_FREE_NODES.has(child.type)) visit(child, allowed);
     return [child];
   });
 }

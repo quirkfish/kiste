@@ -2,10 +2,12 @@ import {
   type Candidate,
   type CandidateSet,
   type CandidateSetDetail,
+  type Comment,
   createKisteClient,
   type RenditionList,
   unwrap,
 } from "@kiste/api";
+import { COMMENTS_MAX_PAGE_SIZE } from "@kiste/core";
 import { infiniteQueryOptions, type QueryClient, queryOptions } from "@tanstack/react-query";
 import { type AssetSearch, searchParams } from "@/lib/asset-search";
 import { awaitsPreviews, awaitsThumbnails, THUMBNAIL_POLLS } from "@/lib/candidates";
@@ -226,9 +228,9 @@ export const pollForThumbnails = (query: {
 const SETS_PAGE_SIZE = 24;
 
 /**
- * Intervall der Liste von Sets: alle 3 s, solange die Vorschau einer Karte noch unvollständig ist (die Thumbnails der
- * ersten Kandidaten entstehen per Job nach dem Anlegen), höchstens {@link THUMBNAIL_POLLS} Mal. Ob ein fehlendes
- * Thumbnail je kommt, weiß die Liste nicht (ein Modell bekommt nie eins); die Obergrenze beendet das Nachfragen.
+ * Intervall der Liste von Sets: alle 3 s, solange die Vorschau einer Karte noch entsteht (`previewPending`: Thumbnail-Jobs
+ * der ersten Kandidaten warten oder laufen), höchstens {@link THUMBNAIL_POLLS} Mal. Die Obergrenze bleibt für den Fall,
+ * dass Jobs hängen (der Worker steht).
  */
 export const pollForPreviews = (query: {
   state: {
@@ -346,18 +348,27 @@ export const COMMENTS_KEY = ["comments"] as const;
 
 /**
  * Alle Kommentare eines Assets über alle Versionen, älteste zuerst; Antworten verweisen per `parentId` auf ihren
- * Wurzelkommentar. Nach Version und Zustand filtert die Oberfläche selbst, so kostet ein Wechsel keine Anfrage.
+ * Wurzelkommentar. Nach Version und Zustand filtert die Oberfläche selbst, so kostet ein Wechsel keine Anfrage. Die
+ * Liste kommt seitenweise; die Abfrage holt alle Seiten, bis `nextCursor` fehlt (eine Seite kann einen Thread teilen).
  */
 export const commentsQuery = (assetId: string) =>
   queryOptions({
     queryKey: [...COMMENTS_KEY, assetId],
-    queryFn: async ({ signal }) =>
-      unwrap(
-        await client.api.GET("/assets/{id}/comments", {
-          params: { path: { id: assetId } },
-          signal,
-        }),
-      ).items,
+    queryFn: async ({ signal }) => {
+      const comments: Comment[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = unwrap(
+          await client.api.GET("/assets/{id}/comments", {
+            params: { path: { id: assetId }, query: { cursor, limit: COMMENTS_MAX_PAGE_SIZE } },
+            signal,
+          }),
+        );
+        comments.push(...page.items);
+        cursor = page.nextCursor;
+      } while (cursor);
+      return comments;
+    },
   });
 
 /**

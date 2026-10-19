@@ -59,6 +59,7 @@ const CandidatesCreate = z
         description: `Höchstens ${CANDIDATES_PER_REQUEST} je Request. Je Kandidat die Hauptdatei als Blob-SHA (vorher über /blobs oder /uploads hochgeladen), eigene Herkunft (z. B. Seed, Prompt), optional Metadaten und Renditions.`,
       }),
   })
+  .strict()
   .openapi("CandidatesCreate");
 
 const CandidateIds = z
@@ -270,7 +271,7 @@ export function candidateRoutes(db: Db) {
       tags,
       summary: "Kandidaten als neues Asset oder als neue Versionen eines Assets übernehmen",
       description:
-        "Die neuen Versionen verweisen auf dieselben Blobs und übernehmen Notiz, Metadaten und Renditions der Kandidaten (keine Neuberechnung). Ihre Herkunft ist die des Kandidaten plus `candidate: { set, number }`; Ersteller bleibt, wer den Kandidaten angelegt hat. Ein schon übernommener Kandidat ergibt 409.",
+        "Die neuen Versionen verweisen auf dieselben Blobs und übernehmen Notiz, Metadaten und Renditions der Kandidaten (keine Neuberechnung). Ihre Herkunft ist die des Kandidaten plus `candidate: { set, number }`; Ersteller bleibt, wer den Kandidaten angelegt hat. In der Antwort hat ihre `metadata` wie in Listen kein `auto.raw`; die neue Version selbst hat es (`GET /assets/{id}/versions/{n}`). 409: ein schon übernommener Kandidat (`conflict`), ein archiviertes Set (`set_archived`) oder ein archiviertes Ziel-Asset (`target_archived`); erst wiederherstellen.",
       middleware: [idempotent(db)] as const,
       request: { params: SetParam, ...jsonBody(CandidatesPromote), headers: IdempotencyHeaders },
       responses: {
@@ -283,7 +284,7 @@ export function candidateRoutes(db: Db) {
           ),
         ),
         ...errorResponses(404),
-        ...idempotencyErrors("Ein Kandidat ist schon übernommen"),
+        ...idempotencyErrors("Ein Kandidat ist schon übernommen, Set oder Ziel-Asset archiviert"),
       },
     }),
     (c) => {

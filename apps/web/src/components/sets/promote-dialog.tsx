@@ -1,4 +1,5 @@
 import type { Asset, Candidate } from "@kiste/api";
+import { NAME_MAX_LENGTH } from "@kiste/core";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
@@ -218,7 +219,7 @@ function PromoteContent({
                 label={t("sets.promote.name")}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                maxLength={200}
+                maxLength={NAME_MAX_LENGTH}
                 required
                 autoComplete="off"
               />

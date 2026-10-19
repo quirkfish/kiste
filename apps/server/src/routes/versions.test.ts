@@ -118,6 +118,14 @@ describe("Versionen", () => {
     });
     expect(twoMain.status).toBe(422);
     expect((await api("POST", `/assets/${asset.id}/versions`, { files: [] })).status).toBe(400);
+    // Strikt (VersionCreate): ein Tippfehler wie `provenace` geht nicht still verloren.
+    const typo = await api("POST", `/assets/${asset.id}/versions`, {
+      files: [{ path: "a", sha256: sha, role: "main" }],
+      provenace: { tool: "comfyui" },
+    });
+    expect(typo.status).toBe(400);
+    expect(typo.body.error.code).toBe("validation_failed");
+    expect((await api("GET", `/assets/${asset.id}/versions`)).body.items).toEqual([]);
     expect(
       (
         await api("POST", "/assets/nix/versions", {
@@ -152,5 +160,14 @@ describe("Kurzweg: Asset mit erster Version", () => {
     });
     expect(failed.status).toBe(422);
     expect((await api("GET", "/assets/by-ref?ref=p/kaputt")).status).toBe(404);
+
+    // Strikt auch in der mitgelieferten Version (VersionCreate): kein Asset ohne seine Version.
+    const unknown = await api("POST", "/assets", {
+      project: "p",
+      name: "Getippt",
+      version: { files: [{ path: "a.glb", sha256: sha, role: "main" }], provenace: {} },
+    });
+    expect([unknown.status, unknown.body.error.code]).toEqual([400, "validation_failed"]);
+    expect((await api("GET", "/assets/by-ref?ref=p/getippt")).status).toBe(404);
   });
 });

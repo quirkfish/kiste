@@ -87,3 +87,15 @@ test("isNetworkError erkennt, dass der Server nicht erreichbar ist, nicht aber a
   ];
   expect(other.map(isNetworkError)).toEqual([false, false, false, false]);
 });
+
+test("errorText: „behoben in“ älter als die kommentierte Version, in beiden Sprachen", () => {
+  const error = new KisteApiError(422, {
+    error: { code: "fixed_in_before_comment", message: "Version 1 ist älter als …" },
+  });
+  expect(errorText(i18n.getFixedT("en"), error, "comments")).toBe(
+    "The version that fixes it is older than the commented version. Choose that version or a later one.",
+  );
+  expect(errorText(i18n.getFixedT("de"), error, "comments")).toBe(
+    "Die Version, die es behebt, ist älter als die kommentierte. Wähle diese oder eine spätere.",
+  );
+});

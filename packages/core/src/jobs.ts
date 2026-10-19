@@ -7,6 +7,7 @@ import {
   failJob,
   finishJob,
   getVersionById,
+  JOB_TYPES,
   type Job,
   JobError,
   type JobFailure,
@@ -152,7 +153,7 @@ export function createWorker({
   };
 }
 
-export const JOB_TYPES = { metadata: "metadata.extract", thumbnail: "thumbnail.image" } as const;
+export { JOB_TYPES };
 
 /**
  * Zeitlimits der Jobs rund um Versionen für `createWorker`. Metadaten begrenzt `applyAutoMetadata` selbst (ein

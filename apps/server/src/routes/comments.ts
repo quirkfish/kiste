@@ -1,4 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
+import { COMMENTS_MAX_PAGE_SIZE, COMMENTS_PAGE_SIZE } from "@kiste/core";
 import {
   createComment,
   type Db,
@@ -32,7 +33,9 @@ export function commentRoutes(db: Db) {
       method: "get",
       path: "/assets/{id}/comments",
       tags,
-      summary: "Kommentare aller Versionen, älteste zuerst; Antworten verweisen per `parentId`",
+      summary:
+        "Kommentare aller Versionen, älteste zuerst, seitenweise; Antworten verweisen per `parentId`",
+      description: `Höchstens \`limit\` Kommentare je Seite (Standard ${COMMENTS_PAGE_SIZE}); fehlt \`nextCursor\`, war es die letzte. Eine Seite kann einen Thread teilen: Antworten stehen nach ihrem Wurzelkommentar, vielleicht auf der nächsten Seite.`,
       request: {
         params: AssetParam,
         query: z.object({
@@ -42,16 +45,41 @@ export function commentRoutes(db: Db) {
           state: CommentState.optional().openapi({
             description: "Nur Threads in diesem Zustand (Wurzelkommentar samt Antworten)",
           }),
+          cursor: z
+            .string()
+            .max(100)
+            .optional()
+            .openapi({ description: "`nextCursor` der vorigen Seite" }),
+          limit: z.coerce
+            .number()
+            .int()
+            .min(1)
+            .max(COMMENTS_MAX_PAGE_SIZE)
+            .default(COMMENTS_PAGE_SIZE)
+            .openapi({
+              description: `Kommentare je Seite, höchstens ${COMMENTS_MAX_PAGE_SIZE}; Standard ${COMMENTS_PAGE_SIZE}`,
+            }),
         }),
       },
       responses: {
-        200: json(z.object({ items: z.array(CommentSchema) }), "Kommentare"),
-        ...errorResponses(404),
+        200: json(
+          z
+            .object({
+              items: z.array(CommentSchema),
+              nextCursor: z
+                .string()
+                .optional()
+                .openapi({ description: "Nächste Seite (als `cursor`); fehlt auf der letzten" }),
+            })
+            .openapi("CommentList"),
+          "Kommentare",
+        ),
+        ...errorResponses(404, 422),
       },
     }),
     (c) => {
-      const items = listComments(db, c.req.valid("param").id, c.req.valid("query"));
-      return c.json({ items: items.map(toCommentDto) }, 200);
+      const page = listComments(db, c.req.valid("param").id, c.req.valid("query"));
+      return c.json({ items: page.items.map(toCommentDto), nextCursor: page.nextCursor }, 200);
     },
   );
 
@@ -131,6 +159,8 @@ export function commentRoutes(db: Db) {
       path: "/comments/{id}/resolve",
       tags,
       summary: "Erledigen, optional mit der Version, die den Kommentar behebt; zählt als Aktivität",
+      description:
+        "Die Version, die den Kommentar behebt, gehört zum selben Asset und ist mindestens die kommentierte; eine ältere ergibt 422 mit dem Code `fixed_in_before_comment`.",
       request: {
         params: CommentParam,
         body: {

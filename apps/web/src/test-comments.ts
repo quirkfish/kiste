@@ -2,6 +2,7 @@
 // Rechte (eigene Kommentare, Admins auch fremde), 409 beim Löschen eines Wurzelkommentars mit Antworten anderer,
 // Zähler `openComments` am Asset.
 import type { Comment, SearchHit, UserRef, Version } from "@kiste/api";
+import { mentionedHandles } from "@kiste/core/mentions";
 
 export type FakeUser = { id: string; handle: string; name: string; kind: string; isAdmin: boolean };
 
@@ -42,14 +43,9 @@ type Data = {
   me: FakeUser;
 };
 
-/** Wie auf dem Server: bekannte Handles aus `@handle` im Text, klein geschrieben und ohne Doppelte. */
-const mentionsIn = (body: string, users: UserRef[]) => [
-  ...new Set(
-    [...body.matchAll(/(?<![\w.@-])@([a-z0-9]+(?:-[a-z0-9]+)*)/gi)]
-      .map((match) => match[1]?.toLowerCase() ?? "")
-      .filter((handle) => users.some((user) => user.handle === handle)),
-  ),
-];
+/** Wie auf dem Server (derselbe Parser): bekannte Handles aus `@handle` im Text, klein geschrieben und ohne Doppelte. */
+const mentionsIn = (body: string, users: UserRef[]) =>
+  mentionedHandles(body).filter((handle) => users.some((user) => user.handle === handle));
 
 /** Zähler und Aktivität des Assets nach einer Änderung an seinen Kommentaren. */
 function touch(data: Data, assetId: string) {
@@ -88,10 +84,16 @@ export function commentsApi(
     if (!asset) return error(404, "not_found");
     if (method === "GET") {
       const version = query.get("version");
-      const items = data.comments.filter(
+      const all = data.comments.filter(
         (c) => c.assetId === asset.id && (!version || c.version === Number(version)),
       );
-      return Response.json({ items });
+      // Seitenweise wie der Server; der Cursor ist hier die Zahl der schon gelieferten Kommentare.
+      const start = Number(query.get("cursor") ?? 0);
+      const limit = Number(query.get("limit") ?? 100);
+      return Response.json({
+        items: all.slice(start, start + limit),
+        nextCursor: start + limit < all.length ? String(start + limit) : undefined,
+      });
     }
     if (method === "POST") {
       const text = String(body?.body ?? "");

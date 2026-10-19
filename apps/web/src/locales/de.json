@@ -255,7 +255,8 @@
       "not_found": "Den Kommentar gibt es nicht mehr.",
       "conflict": "Dieser Kommentar hat Antworten anderer; nur ein Admin kann ihn löschen.",
       "invalid": "Der Kommentar darf nicht leer sein und höchstens 20.000 Zeichen haben.",
-      "validation_failed": "Der Kommentar darf nicht leer sein und höchstens 20.000 Zeichen haben."
+      "validation_failed": "Der Kommentar darf nicht leer sein und höchstens 20.000 Zeichen haben.",
+      "fixed_in_before_comment": "Die Version, die es behebt, ist älter als die kommentierte. Wähle diese oder eine spätere."
     }
   },
   "sets": {
@@ -358,7 +359,13 @@
     "errors": {
       "conflict": "Ein Kandidat wurde schon übernommen, oder es gibt schon ein Asset mit diesem Namen. Die Übersicht wurde aktualisiert.",
       "invalid": "Der Server hat das abgelehnt. Das Ziel muss ein Asset dieses Projekts sein.",
-      "not_found": "Das Set oder das Ziel gibt es nicht mehr."
+      "not_found": "Das Set oder das Ziel gibt es nicht mehr.",
+      "set_archived": "Das Set ist archiviert. Zum Übernehmen erst wiederherstellen.",
+      "target_archived": "Das Ziel-Asset ist archiviert. Erst wiederherstellen oder ein anderes wählen."
+    },
+    "move": {
+      "title": "Kandidaten-Set verschieben",
+      "description": "Das Set behält alle Kandidaten. Seine Adresse ändert sich, Links auf die alte Adresse funktionieren dann nicht mehr."
     }
   },
   "compare": {

@@ -1,14 +1,14 @@
 // Migration 0017: `blobs.mime` wird normalisiert. Getestet wird der Weg eines Updates: Eine Datenbank im Stand davor
 // bekommt alte Zeilen, dann öffnet `openDb` sie mit allen Migrationen.
-import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
-import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { describe, expect, test } from "vitest";
+import { migrationsBefore } from "../../test/migrations.ts";
 import {
   createWorker,
   regenerateRenditions,
@@ -16,23 +16,9 @@ import {
   versionJobHandlers,
 } from "../jobs.ts";
 import { createLocalBlobStore } from "../storage.ts";
-import { createAsset, createProject, createVersion, getBlob, openDb, schema } from "./index.ts";
+import { getBlob, openDb, schema } from "./index.ts";
 
 const MIGRATION = "0017_normalize_blob_mime";
-const drizzleDir = fileURLToPath(new URL("../../drizzle", import.meta.url));
-
-/** Eine Kopie der Migrationen ohne `MIGRATION` und alles danach: der Stand, den ein Update vorfindet. */
-function migrationsBefore(tag: string, into: string) {
-  cpSync(drizzleDir, into, { recursive: true });
-  const journalPath = join(into, "meta", "_journal.json");
-  const journal = JSON.parse(readFileSync(journalPath, "utf8")) as {
-    entries: { idx: number; tag: string }[];
-  };
-  const at = journal.entries.find((e) => e.tag === tag)?.idx;
-  if (at === undefined) throw new Error(`Migration ${tag} fehlt im Journal`);
-  journal.entries = journal.entries.filter((e) => e.idx < at);
-  writeFileSync(journalPath, JSON.stringify(journal));
-}
 
 const sha = (c: string) => c.repeat(64);
 
@@ -68,11 +54,20 @@ describe("Migration: MIME-Typen in `blobs` angleichen", () => {
     for (const { sha256, before } of rows) {
       old.insert(schema.blobs).values({ sha256, size: 1, mime: before }).run();
     }
-    const asset = createAsset(old, { project: createProject(old, { name: "P" }).id, name: "Bild" });
-    const version = createVersion(old, {
-      assetId: asset.id,
-      files: [{ path: "bild.png", sha256: stored.sha256, role: "main" }],
-    });
+    // Asset und Version per SQL wie im Stand davor: Die Funktionen von heute setzen das Schema von heute voraus (etwa
+    // `versions.search_prompt` aus Migration 0018).
+    const now = Date.now();
+    const version = { id: "v1" };
+    sqlite.exec(`
+      INSERT INTO projects (id, slug, name, created_at, updated_at) VALUES ('p1', 'p', 'P', ${now}, ${now});
+      INSERT INTO assets (id, project_id, slug, name, type, created_at, updated_at)
+        VALUES ('a1', 'p1', 'bild', 'Bild', 'image', ${now}, ${now});
+      INSERT INTO versions (id, asset_id, number, metadata, provenance, created_at)
+        VALUES ('${version.id}', 'a1', 1, '{}', '{}', ${now});
+      INSERT INTO version_files (version_id, path, blob_sha256, role)
+        VALUES ('${version.id}', 'bild.png', '${stored.sha256}', 'main');
+      UPDATE assets SET current_version_id = '${version.id}' WHERE id = 'a1';
+    `);
     expect(
       old
         .select()

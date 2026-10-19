@@ -169,6 +169,18 @@ const EXPLAINED = new Map([
     "Agents may only set the status draft or review. Approving or rejecting a version is up to a human.",
   ],
   [
+    "fixed_in_before_comment",
+    "The version given with --fixed-in is older than the commented version. Name the commented version or a later one.",
+  ],
+  [
+    "set_archived",
+    "The candidate set is archived. Restore it in the web UI before promoting candidates.",
+  ],
+  [
+    "target_archived",
+    "The target asset is archived. Restore it in the web UI before promoting candidates into it.",
+  ],
+  [
     "idempotency_in_progress",
     "An earlier request with the same idempotency key is still running. Try again in a moment.",
   ],

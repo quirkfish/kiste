@@ -1041,6 +1041,64 @@ test("? nennt die Kürzel der Ansicht: im Raster mit Enter, in der Einzelansicht
   expect(single).not.toContain("Enter");
 });
 
+test("Kopf: Name und Beschreibung an Ort und Stelle ändern, der Slug bleibt", async () => {
+  const { calls } = await open();
+  fireEvent.click(screen.getByRole("button", { name: "Edit name" }));
+  const name = screen.getByRole("textbox", { name: "Name" });
+  fireEvent.change(name, { target: { value: "Anchor Run 2" } });
+  fireEvent.submit(name.closest("form") as HTMLFormElement);
+  expect(await screen.findByRole("heading", { name: "Anchor Run 2", level: 1 })).toBeTruthy();
+  expect(calls.filter((c) => c.route === "PATCH /assets/set1").map((c) => c.body)).toEqual([
+    { name: "Anchor Run 2" },
+  ]);
+
+  fireEvent.click(screen.getByRole("button", { name: "Edit description" }));
+  const description = screen.getByRole("textbox", { name: "Description" });
+  fireEvent.change(description, { target: { value: "Seeds 1001–1012" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(await screen.findByText("Seeds 1001–1012")).toBeTruthy();
+  // Die Adresse bleibt, das Raster auch.
+  expect(screen.getByRole("list", { name: "Candidates" })).toBeTruthy();
+});
+
+test("Kopf: archivieren kennzeichnet das Set, wiederherstellen nimmt die Marke zurück; Übernehmen meldet 409 verständlich", async () => {
+  await open();
+  const header = () =>
+    within(screen.getByRole("heading", { level: 1 }).closest("header") as HTMLElement);
+  expect(header().queryByText("Archived")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+  expect(await header().findByText("Archived")).toBeTruthy();
+  // Das Set bleibt lesbar; Übernehmen lehnt der Server ab, die Meldung sagt, was zu tun ist.
+  fireEvent.click(within(tile(1)).getByRole("checkbox"));
+  fireEvent.click(screen.getByRole("button", { name: "Promote selection" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  fireEvent.click(dialog.getByRole("button", { name: "Promote" }));
+  expect(
+    await dialog.findByText("This set is archived. Restore it to promote candidates."),
+  ).toBeTruthy();
+  fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+  await waitFor(() => expect(header().queryByText("Archived")).toBeNull());
+});
+
+test("Kopf: verschieben in ein anderes Projekt öffnet das Set unter der neuen Adresse", async () => {
+  const { calls, router } = await open(PATH, {
+    projects: [SPACE, project("moon-base", { name: "Moon Base" })],
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Move" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.getByRole("heading", { name: "Move candidate set" })).toBeTruthy();
+  fireEvent.change(dialog.getByLabelText("Target project"), { target: { value: "moon-base" } });
+  fireEvent.click(dialog.getByRole("button", { name: "Move" }));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/moon-base/sets/anchor-run"));
+  expect(calls.filter((c) => c.route === "POST /assets/set1/move").map((c) => c.body)).toEqual([
+    { project: "moon-base" },
+  ]);
+  expect(await screen.findByRole("list", { name: "Candidates" })).toBeTruthy();
+});
+
 test("alle Texte gibt es auf Deutsch", async () => {
   await openSingle(3, { versions: { set1: candidates({ 3: { mark: "favorite" } }) } });
   await i18n.changeLanguage("de");

@@ -2499,7 +2499,7 @@ export interface paths {
                     status?: components["schemas"]["VersionStatus"] & unknown;
                     /** @description `stil` trifft auch `stil/lowpoly` */
                     tag?: string;
-                    /** @description Ersteller der aktuellen Version: Benutzer-ID oder Handle */
+                    /** @description Ersteller der aktuellen Version: Benutzer-ID oder Handle; bei `kind=candidate_set` der Ersteller des Sets (der des ersten Kandidaten, wie `CandidateSet.creator`) */
                     creator?: string;
                     /** @description `true`: nur Assets mit offenen Kommentaren, `false`: nur ohne */
                     openComments?: "true" | "false";
@@ -2591,7 +2591,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Kommentare aller Versionen, älteste zuerst; Antworten verweisen per `parentId` */
+        /**
+         * Kommentare aller Versionen, älteste zuerst, seitenweise; Antworten verweisen per `parentId`
+         * @description Höchstens `limit` Kommentare je Seite (Standard 100); fehlt `nextCursor`, war es die letzte. Eine Seite kann einen Thread teilen: Antworten stehen nach ihrem Wurzelkommentar, vielleicht auf der nächsten Seite.
+         */
         get: {
             parameters: {
                 query?: {
@@ -2599,6 +2602,10 @@ export interface paths {
                     version?: number;
                     /** @description Nur Threads in diesem Zustand (Wurzelkommentar samt Antworten) */
                     state?: components["schemas"]["CommentState"] & unknown;
+                    /** @description `nextCursor` der vorigen Seite */
+                    cursor?: string;
+                    /** @description Kommentare je Seite, höchstens 200; Standard 100 */
+                    limit?: number;
                 };
                 header?: never;
                 path: {
@@ -2614,9 +2621,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            items: components["schemas"]["Comment"][];
-                        };
+                        "application/json": components["schemas"]["CommentList"];
                     };
                 };
                 /** @description Ungültige Anfrage */
@@ -2648,6 +2653,15 @@ export interface paths {
                 };
                 /** @description Nicht gefunden */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Fachlich ungültig */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -2957,7 +2971,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Erledigen, optional mit der Version, die den Kommentar behebt; zählt als Aktivität */
+        /**
+         * Erledigen, optional mit der Version, die den Kommentar behebt; zählt als Aktivität
+         * @description Die Version, die den Kommentar behebt, gehört zum selben Asset und ist mindestens die kommentierte; eine ältere ergibt 422 mit dem Code `fixed_in_before_comment`.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -3562,7 +3579,7 @@ export interface paths {
         put?: never;
         /**
          * Kandidaten als neues Asset oder als neue Versionen eines Assets übernehmen
-         * @description Die neuen Versionen verweisen auf dieselben Blobs und übernehmen Notiz, Metadaten und Renditions der Kandidaten (keine Neuberechnung). Ihre Herkunft ist die des Kandidaten plus `candidate: { set, number }`; Ersteller bleibt, wer den Kandidaten angelegt hat. Ein schon übernommener Kandidat ergibt 409.
+         * @description Die neuen Versionen verweisen auf dieselben Blobs und übernehmen Notiz, Metadaten und Renditions der Kandidaten (keine Neuberechnung). Ihre Herkunft ist die des Kandidaten plus `candidate: { set, number }`; Ersteller bleibt, wer den Kandidaten angelegt hat. In der Antwort hat ihre `metadata` wie in Listen kein `auto.raw`; die neue Version selbst hat es (`GET /assets/{id}/versions/{n}`). 409: ein schon übernommener Kandidat (`conflict`), ein archiviertes Set (`set_archived`) oder ein archiviertes Ziel-Asset (`target_archived`); erst wiederherstellen.
          */
         post: {
             parameters: {
@@ -3630,7 +3647,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Ein Kandidat ist schon übernommen, oder eine Anfrage mit demselben `Idempotency-Key` läuft noch (`idempotency_in_progress`) */
+                /** @description Ein Kandidat ist schon übernommen, Set oder Ziel-Asset archiviert, oder eine Anfrage mit demselben `Idempotency-Key` läuft noch (`idempotency_in_progress`) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -5645,6 +5662,11 @@ export interface components {
             /** @description SHA-256 der Rendition `thumb-256` der aktuellen Version (Download über /blobs/{sha256}); `null`, solange es keine gibt */
             thumbnailSha256: string | null;
         };
+        CommentList: {
+            items: components["schemas"]["Comment"][];
+            /** @description Nächste Seite (als `cursor`); fehlt auf der letzten */
+            nextCursor?: string;
+        };
         Comment: {
             id: string;
             assetId: string;
@@ -5690,7 +5712,7 @@ export interface components {
             body: string;
         };
         CommentResolve: {
-            /** @description Nummer der Version desselben Assets, die den Kommentar behebt */
+            /** @description Nummer der Version desselben Assets, die den Kommentar behebt; mindestens die kommentierte (sonst 422 `fixed_in_before_comment`) */
             version?: number;
         };
         CandidateSet: components["schemas"]["Asset"] & {
@@ -5707,10 +5729,12 @@ export interface components {
                 /** @description Davon übernommen */
                 promoted: number;
             };
-            /** @description Wer das Set angelegt hat. Ein Set hat keinen eigenen Ersteller, es ist der des ersten Kandidaten; `null` ohne Kandidaten oder wenn dieser ohne Benutzer entstand (Admin-Token) */
+            /** @description Wer das Set angelegt hat. Ein Set hat keinen eigenen Ersteller, es ist der des ersten Kandidaten (danach filtert auch `creator` der Suche); `null` ohne Kandidaten oder wenn dieser ohne Benutzer entstand (Admin-Token) */
             creator: components["schemas"]["UserRef"] | null;
             /** @description SHA-256 der Rendition `thumb-256` (Download über /blobs/{sha256}) der ersten Kandidaten, die eins haben, höchstens 4, nach Nummer: die Vorschau einer Karte in der Liste, ohne dass sie die Kandidaten laden muss */
             previewSha256s: string[];
+            /** @description Die Vorschau kann sich noch ändern: Ein Thumbnail-Job eines Kandidaten wartet oder läuft, der in sie gehört (vor ihrem letzten Bild oder, solange sie nicht voll ist, irgendeiner). Kandidaten ohne Thumbnail (3D-Modelle, Audio) halten sie nicht offen; wer die Liste nachlädt, bis die Vorschau fertig ist, fragt solange nach. */
+            previewPending: boolean;
         };
         CandidateSetCreate: {
             name: string;

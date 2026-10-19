@@ -7,6 +7,12 @@ import { jobs } from "./schema.ts";
 export type Job = typeof jobs.$inferSelect;
 
 /**
+ * Die Jobs rund um Versionen (`ref` ist die Versions-ID); die Handler stehen in `jobs.ts`. Hier, damit auch Abfragen der
+ * Datenbank (z. B. ob die Vorschau eines Sets noch entsteht) die Typen kennen.
+ */
+export const JOB_TYPES = { metadata: "metadata.extract", thumbnail: "thumbnail.image" } as const;
+
+/**
  * Warum ein Versuch scheiterte: Code mit Parametern für die Anzeige (ADR 0011) und die technische Meldung für Logs.
  * `final`: nicht wiederholen, weil ein neuer Versuch nichts ändert (Zeitlimit, Datei zu groß).
  */

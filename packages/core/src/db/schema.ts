@@ -145,6 +145,12 @@ export const versions = sqliteTable(
     status: text("status", { enum: VERSION_STATUSES }).notNull().default("draft"),
     metadata: text("metadata", { mode: "json" }).$type<Record<string, unknown>>().notNull(),
     provenance: text("provenance", { mode: "json" }).$type<Record<string, unknown>>().notNull(),
+    /**
+     * Prompt für den Volltextindex, abgeleitet aus `metadata.auto.generator.prompt` und `provenance.prompt`
+     * (`searchPromptOf`): Der Index liest ihn, statt die Metadaten samt `auto.raw` (bei ComfyUI der ganze Workflow) zu
+     * parsen, und ein Set prüft damit billig, ob ein Kandidat einen neuen Prompt bringt.
+     */
+    searchPrompt: text("search_prompt").notNull().default(""),
     createdBy: text("created_by").references(() => users.id),
     createdAt: createdAt(),
   },
@@ -152,6 +158,8 @@ export const versions = sqliteTable(
     uniqueIndex("versions_asset_number").on(t.assetId, t.number),
     // Offenes Feedback (#51): eigene Versionen eines Akteurs, mit dem Status gleich die verworfenen.
     index("versions_created_by").on(t.createdBy, t.status),
+    // Hat ein anderer Kandidat des Sets denselben Prompt? (`setPromptsChanged`), ohne die Zeilen zu lesen.
+    index("versions_asset_prompt").on(t.assetId, t.searchPrompt),
   ],
 );
 

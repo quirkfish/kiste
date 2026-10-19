@@ -15,6 +15,7 @@ import {
   rebuildSearchIndex,
   registerBlob,
   searchAssets,
+  searchPromptOf,
   setAssetTags,
   setAutoMetadata,
   setVersionStatus,
@@ -264,7 +265,7 @@ describe("searchAssets", () => {
         "INSERT INTO assets (id, project_id, slug, name, description, type, type_auto, created_at, updated_at) VALUES (?, ?, ?, ?, '', ?, 1, ?, ?)",
       );
       const insVersion = raw.prepare(
-        "INSERT INTO versions (id, asset_id, number, note, status, metadata, provenance, created_at) VALUES (?, ?, ?, '', ?, ?, '{}', ?)",
+        "INSERT INTO versions (id, asset_id, number, note, status, metadata, provenance, search_prompt, created_at) VALUES (?, ?, ?, '', ?, ?, '{}', ?, ?)",
       );
       const setCurrent = raw.prepare("UPDATE assets SET current_version_id = ? WHERE id = ?");
       const insAssetTag = raw.prepare("INSERT INTO asset_tags (asset_id, tag_id) VALUES (?, ?)");
@@ -285,12 +286,14 @@ describe("searchAssets", () => {
         );
         for (let n = 1; n <= 4; n++) {
           const prompt = `${words[(i + n) % 10]} ${words[(i * 7 + n) % 10]} ${i === 4242 ? "zeppelin" : ""}`;
+          const metadata = { auto: { generator: { tool: "comfyui", prompt } } };
           insVersion.run(
             `${id}v${n}`,
             id,
             n,
             n === 4 && i % 5 === 0 ? "approved" : "draft",
-            JSON.stringify({ auto: { generator: { tool: "comfyui", prompt } } }),
+            JSON.stringify(metadata),
+            searchPromptOf(metadata, {}),
             now - i * 1000,
           );
         }
@@ -314,12 +317,14 @@ describe("searchAssets", () => {
         for (let n = 1; n <= 40; n++) {
           // Häufige Wörter wie bei den Assets; „luftschiff“ nur in einem Kandidaten mitten im Set.
           const prompt = `${words[(i + n) % 10]} ${i === 33 && n === 17 ? "luftschiff" : ""}`;
+          const metadata = { auto: { generator: { tool: "comfyui", prompt } } };
           insVersion.run(
             `${id}v${n}`,
             id,
             n,
             "draft",
-            JSON.stringify({ auto: { generator: { tool: "comfyui", prompt } } }),
+            JSON.stringify(metadata),
+            searchPromptOf(metadata, {}),
             now - i * 1000,
           );
           insCandidate.run(`${id}v${n}`);

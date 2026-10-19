@@ -1,4 +1,5 @@
 import type { Asset } from "@kiste/api";
+import { DESCRIPTION_MAX_LENGTH } from "@kiste/core";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { TextAreaField } from "@/components/form";
@@ -66,7 +67,7 @@ function NewVersionForm({ asset, file, onDone }: { asset: Asset; file: File; onD
         label={t("uploads.version.note")}
         value={note}
         onChange={(e) => setNote(e.target.value)}
-        maxLength={10_000}
+        maxLength={DESCRIPTION_MAX_LENGTH}
         rows={3}
       />
       <DialogFooter>

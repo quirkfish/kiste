@@ -1,4 +1,5 @@
 import type { UserRef } from "@kiste/api";
+import { COMMENTS_MAX_PAGE_SIZE } from "@kiste/core";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import i18n from "i18next";
 import { afterEach, expect, test } from "vitest";
@@ -10,6 +11,7 @@ import {
   fakeServer,
   hit,
   project,
+  refetchOnce,
   renderApp,
   version,
 } from "./test-utils";
@@ -773,6 +775,194 @@ test("scheitert das Laden der Kommentare, zeigt das Panel den Fehler, der Rest d
   fireEvent.click(comments.getByRole("button", { name: "Try again" }));
   await waitFor(() => expect(calls(all, `GET ${asset}`).length).toBeGreaterThan(before));
 }, 30_000);
+
+test("viele Kommentare: das Panel holt alle Seiten, auch den Thread auf der letzten", async () => {
+  const resolved = Array.from({ length: COMMENTS_MAX_PAGE_SIZE }, (_, i) =>
+    comment(HULL.id, `r${i}`, { version: 2, state: "resolved", body: `Erledigt ${i}` }),
+  );
+  const last = comment(HULL.id, "last", { version: 2, body: "Ganz am Ende" });
+  const { comments, calls: all } = await open("/p/space-boys/a/hull", {
+    comments: [...resolved, last],
+  });
+  expect(await comments.findByText("Ganz am Ende")).toBeTruthy();
+  expect(
+    comments.getByRole("button", { name: `${COMMENTS_MAX_PAGE_SIZE} resolved threads` }),
+  ).toBeTruthy();
+  expect(calls(all, `GET ${asset}`).map((c) => c.query.get("cursor"))).toEqual([
+    null,
+    String(COMMENTS_MAX_PAGE_SIZE),
+  ]);
+});
+
+/** Ändert Kommentare, als täte es jemand anderes: direkt beim Fake-Server, ohne die Oberfläche. */
+async function elsewhere(method: string, path: string) {
+  await fetch(new URL(`/api/v1${path}`, window.location.origin), {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: method === "POST" ? "{}" : undefined,
+  });
+}
+
+test("Entwurf einer Änderung übersteht Erledigen und Wiederöffnen des Threads", async () => {
+  const { comments } = await open();
+  const t = thread(await comments.findByText("Textur sieht gut aus."));
+  fireEvent.click(t.getByRole("button", { name: "Edit" }));
+  write("Textur sieht noch besser aus.", "Edit comment");
+
+  // Erledigen verschiebt den Thread in die Liste „erledigt“: Der Entwurf geht mit, die Liste klappt dafür auf.
+  fireEvent.click(t.getByRole("button", { name: "Resolve" }));
+  await waitFor(() =>
+    expect(comments.queryByRole("list", { name: "Open threads and status changes" })).toBeNull(),
+  );
+  expect(field("Edit comment").value).toBe("Textur sieht noch besser aus.");
+  expect(
+    comments.getByRole("button", { name: "2 resolved threads" }).getAttribute("aria-expanded"),
+  ).toBe("true");
+  // Den Fokus hatte „Erledigen“; er geht zum Editor-Knopf, nicht ins Leere.
+  await waitFor(() => expect(document.activeElement).toBe(writeButton(comments)));
+
+  fireEvent.click(thread(field("Edit comment")).getByRole("button", { name: "Reopen" }));
+  await waitFor(() =>
+    expect(comments.getByRole("list", { name: "Open threads and status changes" })).toBeTruthy(),
+  );
+  expect(field("Edit comment").value).toBe("Textur sieht noch besser aus.");
+  // Speichern schließt den Editor und vergisst den Entwurf.
+  fireEvent.click(thread(field("Edit comment")).getByRole("button", { name: "Save" }));
+  expect(
+    await comments.findByText("Textur sieht noch besser aus.", { selector: "p" }),
+  ).toBeTruthy();
+  expect(screen.queryByRole("combobox", { name: "Edit comment" })).toBeNull();
+});
+
+test("erledigt jemand anderes den Thread, bleiben die angefangene Antwort und ihr Fokus", async () => {
+  const { comments, router } = await open();
+  const t = thread(await comments.findByText("Textur sieht gut aus."));
+  fireEvent.click(t.getByRole("button", { name: "Reply" }));
+  write("Halb fertige Antwort", "Reply");
+  await waitFor(() => expect(document.activeElement).toBe(field("Reply")));
+
+  await elsewhere("POST", "/comments/c3/resolve");
+  await refetchOnce(router.options.context.queryClient);
+
+  // Der Thread steht jetzt unter „erledigt“; die Liste ist offen, weil er einen Entwurf hat.
+  await waitFor(() =>
+    expect(comments.queryByRole("list", { name: "Open threads and status changes" })).toBeNull(),
+  );
+  expect(thread(field("Reply")).getByText("Resolved by")).toBeTruthy();
+  expect(field("Reply").value).toBe("Halb fertige Antwort");
+  await waitFor(() => expect(document.activeElement).toBe(field("Reply")));
+});
+
+/** Der Umschalter der Liste „erledigt“ und ob sie offen ist. */
+const resolvedToggle = (comments: ReturnType<typeof within>, count: number) =>
+  comments.getByRole("button", { name: `${count} resolved threads` });
+
+test("nach Erledigen mit offener Änderung und Speichern klappt der Umschalter die Liste wieder zu", async () => {
+  const { comments } = await open();
+  const t = thread(await comments.findByText("Textur sieht gut aus."));
+  fireEvent.click(t.getByRole("button", { name: "Edit" }));
+  write("Textur passt.", "Edit comment");
+  fireEvent.click(t.getByRole("button", { name: "Resolve" }));
+  await waitFor(() =>
+    expect(resolvedToggle(comments, 2).getAttribute("aria-expanded")).toBe("true"),
+  );
+
+  fireEvent.click(thread(field("Edit comment")).getByRole("button", { name: "Save" }));
+  expect(await comments.findByText("Textur passt.", { selector: "p" })).toBeTruthy();
+  await waitFor(() => expect(screen.queryByRole("combobox", { name: "Edit comment" })).toBeNull());
+
+  fireEvent.click(resolvedToggle(comments, 2));
+  expect(resolvedToggle(comments, 2).getAttribute("aria-expanded")).toBe("false");
+  expect(comments.queryByText("Textur passt.")).toBeNull();
+  fireEvent.click(resolvedToggle(comments, 2));
+  expect(await comments.findByText("Textur passt.", { selector: "p" })).toBeTruthy();
+});
+
+test("erledigt jemand anderes während einer Antwort: nach dem Abschicken klappt der Umschalter zu", async () => {
+  const { comments, router } = await open();
+  const t = thread(await comments.findByText("Textur sieht gut aus."));
+  fireEvent.click(t.getByRole("button", { name: "Reply" }));
+  write("Erledigt, danke", "Reply");
+  await elsewhere("POST", "/comments/c3/resolve");
+  await refetchOnce(router.options.context.queryClient);
+  await waitFor(() =>
+    expect(resolvedToggle(comments, 2).getAttribute("aria-expanded")).toBe("true"),
+  );
+
+  fireEvent.click(thread(field("Reply")).getByRole("button", { name: "Reply" }));
+  expect(await comments.findByText("Erledigt, danke", { selector: "p" })).toBeTruthy();
+  await waitFor(() => expect(screen.queryByRole("combobox", { name: "Reply" })).toBeNull());
+  fireEvent.click(resolvedToggle(comments, 2));
+  expect(resolvedToggle(comments, 2).getAttribute("aria-expanded")).toBe("false");
+  expect(comments.queryByText("Erledigt, danke")).toBeNull();
+});
+
+test("die Liste „erledigt“ lässt sich auch mit offenem Editor zuklappen; der Entwurf bleibt", async () => {
+  const { comments, router } = await open();
+  const t = thread(await comments.findByText("Textur sieht gut aus."));
+  fireEvent.click(t.getByRole("button", { name: "Reply" }));
+  write("Noch nicht fertig", "Reply");
+  await elsewhere("POST", "/comments/c3/resolve");
+  await refetchOnce(router.options.context.queryClient);
+  await waitFor(() =>
+    expect(resolvedToggle(comments, 2).getAttribute("aria-expanded")).toBe("true"),
+  );
+
+  // Zuklappen bleibt zu, auch wenn die Liste danach neu lädt; Aufklappen zeigt den Entwurf wieder.
+  fireEvent.click(resolvedToggle(comments, 2));
+  expect(screen.queryByRole("combobox", { name: "Reply" })).toBeNull();
+  await refetchOnce(router.options.context.queryClient);
+  expect(resolvedToggle(comments, 2).getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(resolvedToggle(comments, 2));
+  expect(field("Reply").value).toBe("Noch nicht fertig");
+  // Abbrechen schließt den Editor; die Liste bleibt, wie die Person sie gestellt hat.
+  fireEvent.click(thread(field("Reply")).getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("combobox", { name: "Reply" })).toBeNull();
+  fireEvent.click(resolvedToggle(comments, 2));
+  expect(resolvedToggle(comments, 2).getAttribute("aria-expanded")).toBe("false");
+});
+
+test("ein Thread ohne Fokus nimmt ihn nach dem Umzug niemandem weg", async () => {
+  const { comments, router } = await open();
+  const t = thread(await comments.findByText("Textur sieht gut aus."));
+  fireEvent.click(t.getByRole("button", { name: "Reply" }));
+  write("Antwort für später", "Reply");
+  // Jetzt schreibt die Person einen neuen Kommentar; die Antwort bleibt offen.
+  fireEvent.click(writeButton(comments));
+  write("Neuer Gedanke");
+  await waitFor(() => expect(document.activeElement).toBe(field()));
+
+  await elsewhere("POST", "/comments/c3/resolve");
+  await refetchOnce(router.options.context.queryClient);
+  await waitFor(() => expect(thread(field("Reply")).getByText("Resolved by")).toBeTruthy());
+  expect(field("Reply").value).toBe("Antwort für später");
+  expect(document.activeElement).toBe(field());
+  expect(field().value).toBe("Neuer Gedanke");
+});
+
+test("gelöschte Threads: der neue Kommentar bleibt mit Fokus, auch nach eigenem Löschen", async () => {
+  const { comments, router } = await open();
+  await comments.findByText("Textur sieht gut aus.");
+  fireEvent.click(writeButton(comments));
+  write("Entwurf bleibt");
+
+  // Jemand anderes löscht den Thread.
+  await elsewhere("DELETE", "/comments/c3");
+  await refetchOnce(router.options.context.queryClient);
+  await waitFor(() => expect(comments.queryByText("Textur sieht gut aus.")).toBeNull());
+  expect(field().value).toBe("Entwurf bleibt");
+  expect(document.activeElement).toBe(field());
+
+  // Ein eigener Thread wird gelöscht, während der neue Kommentar offen ist: Der Fokus geht in dessen Feld.
+  fireEvent.click(comments.getByRole("checkbox", { name: "All versions" }));
+  fireEvent.click(comments.getByRole("button", { name: "2 resolved threads" }));
+  const t = thread(await comments.findByText("Logo fehlt"));
+  fireEvent.click(t.getAllByRole("button", { name: "Delete" })[0] as HTMLElement);
+  fireEvent.click(confirmDelete(t));
+  await waitFor(() => expect(comments.queryByText("Logo fehlt")).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(field()));
+  expect(field().value).toBe("Entwurf bleibt");
+});
 
 test("neuer Kommentar zu einer älteren Version: er gehört zu der angezeigten", async () => {
   const { comments, calls: all } = await open("/p/space-boys/a/hull?v=1");

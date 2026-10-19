@@ -306,6 +306,9 @@ describe("Upload-Absichten", () => {
     expect(
       (await api("POST", "/upload-intents", { target, path: "a.png", mime: "kein mime" })).status,
     ).toBe(400);
+    // Strikt (UploadIntentCreate erbt von VersionCreate): ein unbekanntes Feld ist ein Fehler, keine Absicht entsteht.
+    const unknown = await api("POST", "/upload-intents", { target, path: "a.png", seed: 42 });
+    expect([unknown.status, unknown.body.error.code]).toEqual([400, "validation_failed"]);
   });
 
   test("abgelaufene oder manipulierte URL → 403; ohne Signatur 400", async () => {

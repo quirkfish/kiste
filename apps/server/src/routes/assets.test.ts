@@ -102,6 +102,22 @@ describe("/assets", () => {
     ).toBe(409);
   });
 
+  test("strikt (AssetCreate): ein unbekanntes Feld ergibt 400 und legt nichts an, auch beim Ändern", async () => {
+    const { api } = await setup();
+    const created = await api("POST", "/assets", {
+      project: "space-boys",
+      name: "Anker",
+      tags: ["schiff"],
+    });
+    expect(created.status).toBe(400);
+    expect(created.body.error.code).toBe("validation_failed");
+    expect((await api("GET", "/assets?project=space-boys")).body.items).toEqual([]);
+    const { body: asset } = await api("POST", "/assets", { project: "space-boys", name: "A" });
+    const patched = await api("PATCH", `/assets/${asset.id}`, { name: "B", status: "approved" });
+    expect(patched.status).toBe(400);
+    expect((await api("GET", `/assets/${asset.id}`)).body.name).toBe("A");
+  });
+
   test("ohne Token 401", async () => {
     const { app } = testApp();
     expect((await app.request("/api/v1/assets")).status).toBe(401);
