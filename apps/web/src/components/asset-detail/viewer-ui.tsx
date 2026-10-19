@@ -4,6 +4,8 @@ import { Button } from "@/components/ui/button";
 
 /** Größe des Rahmens: hoch genug zum Betrachten, aber nie höher als der Bildschirm. */
 export const STAGE_SIZE = "h-[min(70dvh,48rem)] min-h-72";
+/** Wie `STAGE_SIZE`, aber nur als Obergrenze: für Inhalt, der so hoch ist, wie er ist (Text), und dann scrollt. */
+export const STAGE_MAX_SIZE = "max-h-[min(70dvh,48rem)]";
 
 /**
  * Knopf der Werkzeugleiste; `label` ist Name und Tooltip, `hint` die Taste dazu. Mit `pressed` ist er ein

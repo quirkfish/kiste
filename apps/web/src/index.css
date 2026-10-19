@@ -142,3 +142,107 @@
     --checker-b: oklch(0.2 0 0);
   }
 }
+
+/*
+ * Text-Viewer. Die Zeilennummern kommen aus einem CSS-Zähler: Sie sind nicht auswählbar (beim Kopieren fehlen sie),
+ * und ein umbrochener Text rückt unter der Nummer ein. `--digits` ist die Stellenzahl der letzten Zeile.
+ */
+@layer components {
+  .code-lines {
+    --gutter: calc(var(--digits, 3) * 1ch + 1.5ch);
+    counter-reset: line;
+  }
+  .code-line {
+    display: block;
+    padding-left: var(--gutter);
+    text-indent: calc(var(--gutter) * -1);
+  }
+  .code-line::before {
+    content: counter(line);
+    counter-increment: line;
+    display: inline-block;
+    width: calc(var(--digits, 3) * 1ch);
+    margin-right: 1.5ch;
+    text-align: right;
+    text-indent: 0;
+    color: var(--muted-foreground);
+    user-select: none;
+  }
+  /* Jeder Token trägt die Farben beider Themes (Shiki, `--shiki-light` und `--shiki-dark`); die Seite wählt. */
+  .code-token {
+    color: var(--shiki-light);
+  }
+  .dark .code-token {
+    color: var(--shiki-dark);
+  }
+
+  /* Gerendertes Markdown: Tailwinds Preflight nimmt Überschriften, Listen und Tabellen jede Gestalt. */
+  .markdown {
+    overflow-wrap: anywhere;
+    line-height: 1.65;
+  }
+  .markdown > :first-child {
+    margin-top: 0;
+  }
+  .markdown > :last-child {
+    margin-bottom: 0;
+  }
+  .markdown :is(h1, h2, h3, h4, h5, h6) {
+    @apply mt-6 mb-3 font-semibold leading-snug;
+  }
+  .markdown :is(h1, h2) {
+    @apply border-b pb-1;
+  }
+  .markdown h1 {
+    @apply text-2xl;
+  }
+  .markdown h2 {
+    @apply text-xl;
+  }
+  .markdown h3 {
+    @apply text-lg;
+  }
+  .markdown :is(p, ul, ol, blockquote, pre, table, hr) {
+    @apply my-3;
+  }
+  .markdown ul {
+    @apply list-disc pl-6;
+  }
+  .markdown ol {
+    @apply list-decimal pl-6;
+  }
+  .markdown .contains-task-list {
+    @apply list-none pl-1;
+  }
+  .markdown input[type="checkbox"] {
+    @apply mr-2 align-middle;
+  }
+  .markdown li > :is(ul, ol, p) {
+    @apply my-1;
+  }
+  .markdown a {
+    @apply text-primary underline underline-offset-4;
+  }
+  .markdown blockquote {
+    @apply border-l-4 pl-4 text-muted-foreground;
+  }
+  .markdown code {
+    @apply rounded bg-muted px-1 py-0.5 font-mono text-[0.9em];
+  }
+  .markdown pre {
+    @apply overflow-x-auto rounded-lg bg-muted p-3 text-[0.85em] leading-normal;
+  }
+  .markdown pre code {
+    @apply rounded-none bg-transparent p-0 text-inherit;
+  }
+  /* Eine breite Tabelle scrollt für sich, statt die Seite zu weiten. */
+  .markdown table {
+    @apply block max-w-full overflow-x-auto border-collapse;
+  }
+  .markdown :is(th, td) {
+    @apply border px-3 py-1.5;
+  }
+  .markdown th {
+    @apply bg-muted text-left font-medium;
+  }
+}

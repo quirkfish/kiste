@@ -107,6 +107,8 @@ const panel = (page: ReturnType<typeof within>, name: string) =>
 const routes = (calls: Call[]) => calls.map((c) => c.route);
 const calledWith = (calls: Call[], route: string) => calls.find((c) => c.route === route);
 
+// Der erste Test der Datei lädt die Routen-Chunks kalt; auf dem NAS-Runner (viel langsamer, alle Dateien parallel)
+// braucht er dafür mehrere Sekunden. Darum ein großzügiges Timeout; die 5 s des Standards bleiben für alle anderen.
 test("Detailseite zeigt Kopf, Versionen (neueste zuerst, Mensch/Agent erkennbar) und Dateien", async () => {
   const calls = server();
   const { page } = await detail();
@@ -171,7 +173,7 @@ test("Detailseite zeigt Kopf, Versionen (neueste zuerst, Mensch/Agent erkennbar)
   expect(page.queryByText("No preview for this file type yet.")).toBeNull();
   expect(routes(calls)).toContain("GET /assets/by-ref");
   expect(calledWith(calls, "GET /assets/by-ref")?.query.get("ref")).toBe("space-boys/hull");
-});
+}, 30_000);
 
 test("ohne Viewer für die Hauptdatei: Dateiinfo und Download (F-33)", async () => {
   const archive = version(HULL.id, 2, {

@@ -204,6 +204,26 @@
       "triangles_other": "{{value}} Dreiecke",
       "loading": "Modell wird geladen …",
       "preview": "Gezeigt wird die mitgelieferte .glb-Vorschau; die Hauptdatei ist {{file}}."
+    },
+    "text": {
+      "label": "Textbetrachter",
+      "content": "Inhalt von {{name}}",
+      "source": "Quelltext",
+      "wrap": "Zeilen umbrechen",
+      "copy": {
+        "idle": "Text kopieren",
+        "copied": "Kopiert",
+        "failed": "Kopieren fehlgeschlagen"
+      },
+      "lines_one": "{{value}} Zeile",
+      "lines_other": "{{value}} Zeilen",
+      "truncatedBytes": "Von dieser Datei ({{size}}) werden nur die ersten {{shown}} gezeigt. Die vollständige Datei gibt es zum Download.",
+      "truncatedLines": "Es werden nur die ersten {{lines}} Zeilen gezeigt. Die vollständige Datei gibt es zum Download.",
+      "highlightOff": "Bei großen Dateien gibt es keine Syntaxhervorhebung.",
+      "renderOff": "Große Markdown-Dateien werden als Quelltext gezeigt.",
+      "empty": "Diese Datei ist leer.",
+      "imageBlocked": "Bild nicht angezeigt",
+      "imageExternal": "Externes Bild, nicht geladen: {{url}}"
     }
   },
   "notFound": {

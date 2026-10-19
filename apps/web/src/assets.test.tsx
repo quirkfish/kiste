@@ -31,6 +31,8 @@ const thumbnails = () => [...document.querySelectorAll<HTMLImageElement>("main l
 const searches = (calls: Call[]) => calls.filter((c) => c.route === "GET /search");
 const lastSearch = (calls: Call[]) => searches(calls).at(-1)?.query;
 
+// Der erste Test der Datei lädt die Routen-Chunks kalt; auf dem NAS-Runner (viel langsamer, alle Dateien parallel)
+// braucht er dafür mehrere Sekunden. Darum ein großzügiges Timeout; die 5 s des Standards bleiben für alle anderen.
 test("Projektseite zeigt die Assets des Projekts als Karten, archivierte nicht", async () => {
   const calls = fakeServer({ loggedIn: true, projects: [SPACE, MOON], assets: ASSETS });
   renderApp("/p/space-boys");
@@ -59,7 +61,7 @@ test("Projektseite zeigt die Assets des Projekts als Karten, archivierte nicht",
     sort: "created",
     limit: "48",
   });
-});
+}, 30_000);
 
 test("Thumbnail lädt lazy aus den Blobs; ohne Thumbnail steht ein Platzhalter da", async () => {
   fakeServer({ loggedIn: true, projects: [SPACE], assets: [HULL, ANCHOR] });
@@ -304,6 +306,8 @@ test("Relevanz ist nur mit Suchbegriff wählbar", async () => {
   expect(lastSearch(calls)?.get("sort")).toBe("relevance"); // die Liste ohne Suchbegriff kam aus dem Cache
 });
 
+// 21 Seiten mit zusammen 1.000 Karten im Dokument: lokal rund 1 s, auf dem NAS-Runner über 5 s (CI-Fehlschlag in #72).
+// Darum ein großzügiges Timeout; die 5 s des Standards bleiben für alle anderen.
 test("1.000 Assets laden seitenweise per Cursor, nur wenn man ans Ende scrollt", async () => {
   const assets = Array.from({ length: 1000 }, (_, i) =>
     hit("space-boys", `Asset ${String(i).padStart(4, "0")}`, { thumbnailSha256: SHA }),
@@ -335,7 +339,7 @@ test("1.000 Assets laden seitenweise per Cursor, nur wenn man ans Ende scrollt",
   expect(searches(calls)).toHaveLength(21);
   expect(searches(calls).map((c) => c.query.get("limit"))).toEqual(Array(21).fill("48"));
   expect(new Set(cards(page)).size).toBe(1000); // keine Doppelten
-});
+}, 30_000);
 
 test("Fehler beim Laden: Meldung, danach erneut versuchen", async () => {
   const state = {

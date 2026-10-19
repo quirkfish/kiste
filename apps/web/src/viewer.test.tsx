@@ -15,6 +15,9 @@ vi.mock("@/components/asset-detail/viewers/image-viewer", () => ({
 vi.mock("@/components/asset-detail/viewers/model-viewer", () => ({
   default: () => <p>model viewer</p>,
 }));
+vi.mock("@/components/asset-detail/viewers/text-viewer", () => ({
+  default: () => <p>text viewer</p>,
+}));
 
 afterEach(() => {
   cleanup();
@@ -33,9 +36,12 @@ const file = (mime: string, path = "hull.bin") => ({
 const withFile = (mime: string, number = 1, path?: string) =>
   version(ASSET.id, number, { files: [file(mime, path)] });
 
-test("pickViewer: Bilder zeigt der Bild-Viewer, Modelle der 3D-Viewer, alles andere die Dateiinfo", () => {
-  const picked = (mime: string, type: "image" | "model" | "other" = "image", path?: string) =>
-    pickViewer({ asset: { ...ASSET, type }, version: withFile(mime, 1, path) });
+test("pickViewer: Bilder zeigt der Bild-Viewer, Modelle der 3D-Viewer, Text der Text-Viewer, alles andere die Dateiinfo", () => {
+  const picked = (
+    mime: string,
+    type: "image" | "model" | "text" | "other" = "image",
+    path?: string,
+  ) => pickViewer({ asset: { ...ASSET, type }, version: withFile(mime, 1, path) });
   const imageViewerComponent = picked("image/png");
   expect(imageViewerComponent).not.toBe(FileInfoViewer);
   // Der Dateityp entscheidet, nicht die Bezeichnung des Assets.
@@ -57,6 +63,23 @@ test("pickViewer: Bilder zeigt der Bild-Viewer, Modelle der 3D-Viewer, alles and
   expect(picked("application/x-blender", "other", "ship.blend")).toBe(modelViewerComponent);
   expect(picked("application/octet-stream", "model", "ship.max")).toBe(modelViewerComponent);
   expect(picked("application/octet-stream", "other", "ship.max")).toBe(FileInfoViewer);
+
+  // Text nach MIME-Typ oder Endung; der Server hält für `.tscn`, `.gd` oder `.yaml` oft nur einen allgemeinen Typ.
+  const textViewerComponent = picked("text/plain", "text", "notes.txt");
+  expect(textViewerComponent).not.toBe(FileInfoViewer);
+  expect(textViewerComponent).not.toBe(imageViewerComponent);
+  expect(textViewerComponent).not.toBe(modelViewerComponent);
+  expect(picked("application/octet-stream", "other", "level.tscn")).toBe(textViewerComponent);
+  expect(picked("application/octet-stream", "other", "player.gd")).toBe(textViewerComponent);
+  expect(picked("text/markdown; charset=utf-8", "other", "notes.md")).toBe(textViewerComponent);
+  expect(picked("application/json", "other", "data")).toBe(textViewerComponent);
+  // Auch ein Asset, das jemand auf „Text“ gestellt hat, bekommt den Text-Viewer (er prüft beim Laden auf Binärdaten).
+  expect(picked("application/octet-stream", "text", "log.dat")).toBe(textViewerComponent);
+  expect(picked("application/octet-stream", "other", "log.dat")).toBe(FileInfoViewer);
+  expect(picked("application/zip", "other", "pack.zip")).toBe(FileInfoViewer);
+  // Bild und Modell gehen vor: SVG und glTF sind auch Text, aber der Viewer für sie ist der bessere.
+  expect(picked("image/svg+xml", "text", "logo.svg")).toBe(imageViewerComponent);
+  expect(picked("text/plain", "text", "hull.glb")).toBe(modelViewerComponent);
 });
 
 test("zeigt den gewählten Viewer, sobald er geladen ist", async () => {

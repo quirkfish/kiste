@@ -12,6 +12,7 @@ import { useTranslation } from "react-i18next";
 import FileInfoViewer from "@/components/asset-detail/viewers/file-info-viewer";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isModel } from "@/lib/model-source";
+import { isText } from "@/lib/text-source";
 import { viewableImage } from "@/lib/version-info";
 
 /**
@@ -43,6 +44,11 @@ const VIEWERS: ViewerEntry[] = [
     // glTF direkt; andere Modellformate über die Vorschau `preview-glb`, die der Viewer erst nachsieht.
     matches: ({ asset, version }) => isModel(asset, version),
     component: lazy(() => import("./viewers/model-viewer")),
+  },
+  {
+    // Textdateien jeder Art; was sich beim Laden als Binärdatei zeigt, fällt im Viewer auf die Dateiinfo zurück.
+    matches: ({ asset, version }) => isText(asset, version),
+    component: lazy(() => import("./viewers/text-viewer")),
   },
 ];
 

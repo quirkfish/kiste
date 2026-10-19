@@ -204,6 +204,26 @@
       "triangles_other": "{{value}} triangles",
       "loading": "Loading model …",
       "preview": "Showing the uploaded .glb preview; the main file is {{file}}."
+    },
+    "text": {
+      "label": "Text viewer",
+      "content": "Content of {{name}}",
+      "source": "Source",
+      "wrap": "Wrap lines",
+      "copy": {
+        "idle": "Copy text",
+        "copied": "Copied",
+        "failed": "Copy failed"
+      },
+      "lines_one": "{{value}} line",
+      "lines_other": "{{value}} lines",
+      "truncatedBytes": "Only the first {{shown}} of this {{size}} file are shown. The complete file is available for download.",
+      "truncatedLines": "Only the first {{lines}} lines are shown. The complete file is available for download.",
+      "highlightOff": "No syntax highlighting for large files.",
+      "renderOff": "Large Markdown files are shown as source.",
+      "empty": "This file is empty.",
+      "imageBlocked": "Image not shown",
+      "imageExternal": "External image, not loaded: {{url}}"
     }
   },
   "notFound": {
