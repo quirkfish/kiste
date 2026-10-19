@@ -149,6 +149,7 @@ export type SearchFilter = {
   kind?: AssetKind;
   project?: string;
   type?: AssetType;
+  /** Status der aktuellen Version; bei `kind = candidate_set` ohne Wirkung (ADR 0006: Status hat für Sets keine Bedeutung). */
   status?: VersionStatus;
   /** Trifft auch Unter-Tags: `stil` findet `stil/lowpoly`. */
   tag?: string;
@@ -217,14 +218,15 @@ export function searchAssets(db: Conn, f: SearchFilter = {}) {
   }[sort];
   const ascending = sort === "relevance" || sort === "name";
 
-  const where: SQL[] = [sql`a.kind = ${f.kind ?? "asset"}`];
+  const kind = f.kind ?? "asset";
+  const where: SQL[] = [sql`a.kind = ${kind}`];
   if (match) where.push(sql`asset_fts MATCH ${match}`);
   const archive = f.archive ?? "active";
   if (archive !== "all")
     where.push(archive === "active" ? sql`a.archived_at IS NULL` : sql`a.archived_at IS NOT NULL`);
   if (f.project) where.push(sql`a.project_id = ${getProject(db, f.project).id}`);
   if (f.type) where.push(sql`a.type = ${f.type}`);
-  if (f.status) where.push(sql`v.status = ${f.status}`);
+  if (f.status && kind === "asset") where.push(sql`v.status = ${f.status}`);
   if (f.creator) {
     const creator = db
       .select({ id: users.id })

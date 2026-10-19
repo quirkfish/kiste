@@ -1,5 +1,6 @@
 import {
   type Candidate,
+  type CandidateSet,
   type CandidateSetDetail,
   createKisteClient,
   type RenditionList,
@@ -7,7 +8,7 @@ import {
 } from "@kiste/api";
 import { infiniteQueryOptions, type QueryClient, queryOptions } from "@tanstack/react-query";
 import { type AssetSearch, searchParams } from "@/lib/asset-search";
-import { awaitsThumbnails, THUMBNAIL_POLLS } from "@/lib/candidates";
+import { awaitsPreviews, awaitsThumbnails, THUMBNAIL_POLLS } from "@/lib/candidates";
 
 /**
  * Client für die API desselben Servers. Das Session-Cookie geht automatisch mit (fetch sendet Cookies
@@ -191,8 +192,26 @@ export const pollForThumbnails = (query: {
 const SETS_PAGE_SIZE = 24;
 
 /**
- * Die Kandidaten-Sets eines Projekts (Slug) mit Anzahl je Markierung, neueste zuerst, seitenweise per Cursor. Sie liegen
- * unter `ASSETS_KEY`: Wer Assets auffrischt (Jobs, Übernahme), frischt auch sie auf.
+ * Intervall der Liste von Sets: alle 3 s, solange die Vorschau einer Karte noch unvollständig ist (die Thumbnails der
+ * ersten Kandidaten entstehen per Job nach dem Anlegen), höchstens {@link THUMBNAIL_POLLS} Mal. Ob ein fehlendes
+ * Thumbnail je kommt, weiß die Liste nicht (ein Modell bekommt nie eins); die Obergrenze beendet das Nachfragen.
+ */
+export const pollForPreviews = (query: {
+  state: {
+    data: { pages: { items: readonly CandidateSet[] }[] } | undefined;
+    dataUpdateCount: number;
+  };
+}) =>
+  query.state.data &&
+  query.state.dataUpdateCount < THUMBNAIL_POLLS &&
+  awaitsPreviews(query.state.data.pages.flatMap((page) => page.items))
+    ? 3000
+    : false;
+
+/**
+ * Die Kandidaten-Sets eines Projekts (Slug) mit Anzahl je Markierung, Ersteller und den Thumbnails der ersten Kandidaten,
+ * neueste zuerst, seitenweise per Cursor: Die Karten brauchen nichts weiter. Sie liegen unter `ASSETS_KEY`: Wer Assets
+ * auffrischt (Jobs, Übernahme), frischt auch sie auf. Fehlen Vorschaubilder noch, fragt sie nach (`pollForPreviews`).
  */
 export const candidateSetsQuery = (project: string) =>
   infiniteQueryOptions({
@@ -206,27 +225,7 @@ export const candidateSetsQuery = (project: string) =>
         }),
       ),
     getNextPageParam: (last) => last.nextCursor,
-  });
-
-/** So viele Kandidaten zeigt die Karte eines Sets in der Liste als Vorschau. */
-export const SET_PREVIEW_SIZE = 4;
-
-/**
- * Die ersten Kandidaten eines Sets für die Karte in der Liste: Vorschaubilder und, wer das Set angelegt hat (der
- * Ersteller des ersten Kandidaten; das Set selbst trägt ihn nicht). Eine Anfrage je Karte, eine Minute lang gültig.
- */
-export const candidateSetPreviewQuery = (setId: string) =>
-  queryOptions({
-    queryKey: [...ASSETS_KEY, "candidate-set-preview", setId],
-    queryFn: async ({ signal }) =>
-      unwrap(
-        await client.api.GET("/candidate-sets/{id}", {
-          params: { path: { id: setId }, query: { limit: SET_PREVIEW_SIZE } },
-          signal,
-        }),
-      ),
-    staleTime: 60_000,
-    refetchInterval: pollForThumbnails,
+    refetchInterval: pollForPreviews,
   });
 
 /** Kandidaten je Anfrage; das Maximum des Servers. */

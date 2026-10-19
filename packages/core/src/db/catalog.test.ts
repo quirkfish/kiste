@@ -17,6 +17,7 @@ import {
   openDb,
   registerBlob,
   schema,
+  setAutoMetadata,
   updateAsset,
 } from "./index.ts";
 
@@ -106,6 +107,40 @@ describe("Ersteller einer Version", () => {
     expect(listVersions(db, asset.id).map((v) => v.creator)).toEqual([human, agent, null]);
     expect(getVersion(db, asset.id, 2).creator).toEqual(agent);
     expect(getVersion(db, asset.id, 3).creator).toBeNull();
+  });
+});
+
+describe("Versionsliste ohne auto.raw", () => {
+  test("die Liste lässt die rohen PNG-Textchunks weg, die einzelne Version behält sie", () => {
+    const asset = createAsset(db, { project: createProject(db, { name: "P" }).id, name: "A" });
+    registerBlob(db, { sha256: sha("a"), size: 1, mime: "image/png" });
+    const files = [{ path: "a.png", sha256: sha("a"), role: "main" as const }];
+    const workflow = JSON.stringify({ nodes: "x".repeat(50_000) });
+    const v1 = createVersion(db, { assetId: asset.id, files, metadata: { palette: "warm" } });
+    setAutoMetadata(db, v1.id, {
+      image: { width: 8, height: 8 },
+      generator: { tool: "comfyui", prompt: "anker" },
+      raw: { prompt: "{}", workflow },
+    });
+    // Ohne `auto` und mit einem `auto`, das kein Objekt ist (frei befüllbar): bleibt, wie es ist.
+    createVersion(db, { assetId: asset.id, files });
+    createVersion(db, { assetId: asset.id, files, metadata: { auto: "von Hand" } });
+
+    const [first, second, third] = listVersions(db, asset.id);
+    expect(first?.metadata).toEqual({
+      palette: "warm",
+      auto: { image: { width: 8, height: 8 }, generator: { tool: "comfyui", prompt: "anker" } },
+    });
+    expect(second?.metadata).toEqual({});
+    expect(third?.metadata).toEqual({ auto: "von Hand" });
+    expect(JSON.stringify(listVersions(db, asset.id)).length).toBeLessThan(5_000);
+
+    const full = getVersion(db, asset.id, 1).metadata.auto as { raw: { workflow: string } };
+    expect(full.raw.workflow).toBe(workflow);
+    // Die Daten selbst bleiben unberührt.
+    expect(
+      db.select().from(schema.versions).all()[0]?.metadata.auto as { raw: unknown },
+    ).toHaveProperty("raw");
   });
 });
 

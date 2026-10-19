@@ -1,3 +1,4 @@
+import { crc32 } from "node:zlib";
 import { CANDIDATES_PER_REQUEST } from "@kiste/core";
 import sharp from "sharp";
 import { describe, expect, test } from "vitest";
@@ -11,6 +12,24 @@ const png = (i: number) =>
     .png()
     .toBuffer()
     .then((b) => new Uint8Array(b));
+
+/** Wie `png`, mit einem `workflow`-Textchunk von ~50 KB direkt hinter IHDR, wie ComfyUI ihn speichert. */
+async function pngWithWorkflow(i: number) {
+  const image = Buffer.from(await png(i));
+  const text = Buffer.from(
+    `workflow\0${JSON.stringify({ nodes: "x".repeat(50_000), i })}`,
+    "latin1",
+  );
+  const head = Buffer.alloc(8);
+  head.writeUInt32BE(text.length, 0);
+  head.write("tEXt", 4, "latin1");
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(Buffer.concat([head.subarray(4), text])));
+  const afterIhdr = 8 + 12 + image.readUInt32BE(8);
+  return new Uint8Array(
+    Buffer.concat([image.subarray(0, afterIhdr), head, text, crc, image.subarray(afterIhdr)]),
+  );
+}
 
 type Item = { id: string; number: number };
 
@@ -27,11 +46,11 @@ async function setup() {
   expect(status).toBe(201);
 
   /** Lädt `n` Bilder hoch (ab Nummer `from`) und liefert die Kandidaten-Eingaben mit Seed und Prompt. */
-  async function candidates(n: number, from = 1) {
+  async function candidates(n: number, from = 1, image = png) {
     return Promise.all(
       Array.from({ length: n }, async (_, k) => {
         const i = from + k;
-        const sha256 = await t.upload(await png(i), "image/png");
+        const sha256 = await t.upload(await image(i), "image/png");
         return {
           files: [{ path: `anker_${i}.png`, sha256, role: "main" }],
           provenance: {
@@ -244,6 +263,49 @@ describe("Kandidaten-Sets", () => {
     expect(current.status).toBe(422);
   });
 
+  test("Liste und Detail tragen Ersteller und die Thumbnails der ersten vier Kandidaten", async () => {
+    const { api, bot, set, candidates, drain } = await setup();
+    const { body: empty } = await api("POST", "/projects/space-boys/candidate-sets", {
+      name: "Kabinen-Lauf",
+    });
+    expect(empty).toMatchObject({ creator: null, previewSha256s: [] });
+    await bot.request("POST", `/candidate-sets/${set.id}/candidates`, {
+      candidates: await candidates(6),
+    });
+    await api("POST", `/candidate-sets/${set.id}/candidates`, {
+      candidates: await candidates(1, 7), // über das Admin-Token: ändert den Ersteller nicht
+    });
+    await drain(); // Thumbnails
+
+    const detail = (await api("GET", `/candidate-sets/${set.id}`)).body;
+    const thumbs = detail.candidates.map((c: { thumbnailSha256: string }) => c.thumbnailSha256);
+    expect(thumbs).toHaveLength(7);
+    expect(detail.creator).toMatchObject({ handle: "comfy-bot", kind: "agent" });
+    expect(detail.previewSha256s).toEqual(thumbs.slice(0, 4));
+
+    const list = (await api("GET", "/projects/space-boys/candidate-sets")).body.items;
+    expect(list.map((s: { name: string }) => s.name)).toEqual(["Kabinen-Lauf", "Anker-Lauf"]);
+    expect(list[0]).toMatchObject({ creator: null, previewSha256s: [] });
+    expect(list[1].creator).toMatchObject({ handle: "comfy-bot" });
+    expect(list[1].previewSha256s).toEqual(thumbs.slice(0, 4));
+  });
+
+  test("GET /search?kind=candidate_set ignoriert den Status-Filter, Assets nicht", async () => {
+    const { api, set, candidates } = await setup();
+    await api("POST", `/candidate-sets/${set.id}/candidates`, { candidates: await candidates(2) });
+    const { body: anker } = await api("POST", "/assets", { project: "space-boys", name: "Anker" });
+    const search = async (query: string) =>
+      (await api("GET", `/search?${query}`)).body.items.map((a: { id: string }) => a.id);
+
+    for (const status of ["draft", "review", "approved", "rejected"]) {
+      expect(await search(`kind=candidate_set&status=${status}`), status).toEqual([set.id]);
+    }
+    // Das Asset hat keine Version und damit keinen Status: Der Filter schließt es aus.
+    expect(await search("status=draft")).toEqual([]);
+    expect(await search("")).toEqual([anker.id]);
+    expect((await api("GET", "/search?kind=candidate_set&status=kaputt")).status).toBe(400);
+  });
+
   test("Cursor und Grenzen beim Lesen", async () => {
     const { api, set, candidates } = await setup();
     await api("POST", `/candidate-sets/${set.id}/candidates`, { candidates: await candidates(5) });
@@ -333,5 +395,45 @@ describe("Kandidaten-Sets", () => {
     const again = await promote({ ids: [c1], target: { kind: "new-asset", name: "Nochmal" } });
     expect(again.status).toBe(409);
     expect((await api("GET", "/assets?project=space-boys")).body.items).toHaveLength(1);
+  });
+});
+
+describe("Listen ohne auto.raw", () => {
+  test("41 Kandidaten mit je ~50 KB Workflow: Listen bleiben klein, die einzelne Version trägt ihn", async () => {
+    const { api, bot, set, candidates, drain } = await setup();
+    const added = await bot.request("POST", `/candidate-sets/${set.id}/candidates`, {
+      candidates: await candidates(41, 1, pngWithWorkflow),
+    });
+    expect(added.status).toBe(201);
+    await drain(); // der Metadaten-Job liest die Textchunks nach `metadata.auto.raw`
+
+    // Zum Vergleich: Die einzelne Version hat den ganzen Workflow.
+    const single = (await api("GET", `/assets/${set.id}/versions/7`)).body;
+    expect(single.metadata.auto.raw.workflow).toHaveLength(
+      JSON.stringify({ nodes: "x".repeat(50_000), i: 7 }).length,
+    );
+
+    // Set mit Kandidaten, Versionsliste und Markieren: nichts davon trägt `raw`, die übrigen Auslesewerte schon.
+    const detail = await api("GET", `/candidate-sets/${set.id}`);
+    const versions = await api("GET", `/assets/${set.id}/versions`);
+    const marked = await api("PATCH", `/candidate-sets/${set.id}/candidates`, {
+      ids: detail.body.candidates.slice(0, 40).map((c: Item) => c.id),
+      mark: "favorite",
+    });
+    for (const [name, list] of [
+      ["Set", detail.body.candidates],
+      ["Versionen", versions.body.items],
+      ["Markieren", marked.body.items],
+    ] as const) {
+      expect(list.length, name).toBeGreaterThan(0);
+      for (const item of list) {
+        expect(item.metadata.auto?.raw, name).toBeUndefined();
+        expect(item.metadata.auto?.image, name).toMatchObject({ width: 64, height: 48 });
+      }
+      // 41 × 50 KB wären über 2 MB; die Antwort bleibt weit darunter.
+      expect(JSON.stringify(list).length, name).toBeLessThan(100_000);
+    }
+    expect(detail.body.candidates).toHaveLength(41);
+    expect(versions.body.items).toHaveLength(41);
   });
 });

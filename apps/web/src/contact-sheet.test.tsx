@@ -6,6 +6,7 @@ import { afterEach, expect, test } from "vitest";
 import {
   type Call,
   candidate,
+  comment,
   type FakeState,
   fakeServer,
   hit,
@@ -257,6 +258,124 @@ test("Tastatur im Raster: Pfeile bewegen die Hervorhebung, Enter öffnet, Esc f�
   await screen.findByRole("list", { name: "Candidates" });
   expect(router.state.location.search.c).toBeUndefined();
   expect(highlighted()).toBe("6");
+});
+
+const heading = (n: number) =>
+  screen.findByRole("heading", { name: `Candidate ${n} of 12`, level: 2 });
+
+test("Fokus: Enter in die Einzelansicht setzt ihn auf die Überschrift und sagt den Wechsel an", async () => {
+  await open();
+  key("ArrowRight");
+  key("ArrowRight"); // 3
+  expect(announced()).toBe("Candidate 3");
+
+  key("Enter");
+  const title = await heading(3);
+  // Die Kachel mit dem Fokus ist verschwunden: Er liegt auf der Überschrift, die Tab-Reihenfolge bleibt unberührt.
+  await waitFor(() => expect(document.activeElement).toBe(title));
+  expect(title.getAttribute("tabindex")).toBe("-1");
+  expect(announced()).toBe("Candidate 3 of 12");
+  // Von dort geht es mit den Tasten weiter: Pfeile blättern, Esc führt zurück.
+  key("ArrowRight");
+  await heading(4);
+  key("Escape");
+  await screen.findByRole("list", { name: "Candidates" });
+});
+
+test("Fokus: auch ein Klick auf die Kachel setzt ihn auf die Überschrift; Blättern lässt ihn, wo er ist", async () => {
+  await open();
+  fireEvent.click(tileLink(5));
+  const title = await heading(5);
+  await waitFor(() => expect(document.activeElement).toBe(title));
+
+  // Die Schaltfläche „nächster Kandidat“ behält den Fokus, wenn sie ihn hat; die Überschrift holt ihn nicht zurück.
+  const next = screen.getByRole("link", { name: "Next candidate" });
+  act(() => next.focus());
+  fireEvent.click(next);
+  await heading(6);
+  expect(document.activeElement).toBe(screen.getByRole("link", { name: "Next candidate" }));
+});
+
+test("Fokus: Wer die Adresse öffnet, bekommt keinen gesetzt, weder im Raster noch in der Einzelansicht", async () => {
+  await open();
+  expect(document.activeElement).toBe(document.body);
+  cleanup();
+  await openSingle(5);
+  expect(document.activeElement).toBe(document.body);
+});
+
+test("Fokus: Esc zurück ins Raster fokussiert die hervorgehobene Kachel, auch nach dem Blättern", async () => {
+  await open();
+  for (let i = 0; i < 5; i++) key("ArrowRight"); // 6
+  key("Enter");
+  await heading(6);
+  key("ArrowRight");
+  await heading(7);
+
+  key("Escape");
+  await screen.findByRole("list", { name: "Candidates" });
+  expect(highlighted()).toBe("7");
+  await waitFor(() => expect(document.activeElement).toBe(tileLink(7)));
+  // Von dort geht es weiter: Der Fokus folgt der Hervorhebung wie bei jedem Wechsel im Raster.
+  key("ArrowLeft");
+  expect(document.activeElement).toBe(tileLink(6));
+});
+
+test("Fokus: die Schaltfläche „Back to overview“ und die Zurück-Taste des Browsers fokussieren die Kachel ebenso", async () => {
+  const { router } = await open();
+  key("ArrowRight"); // 2
+  key("Enter");
+  await heading(2);
+  fireEvent.click(screen.getByRole("button", { name: "Back to overview" }));
+  await screen.findByRole("list", { name: "Candidates" });
+  await waitFor(() => expect(document.activeElement).toBe(tileLink(2)));
+
+  // Ein Kandidat per Klick geöffnet, dann die Zurück-Taste des Browsers.
+  act(() => (document.activeElement as HTMLElement).blur());
+  fireEvent.click(tileLink(4));
+  await heading(4);
+  act(() => router.history.back());
+  await screen.findByRole("list", { name: "Candidates" });
+  await waitFor(() => expect(document.activeElement).toBe(tileLink(4)));
+});
+
+test("Fokus: Wer mit Fokus in einer Kachel markiert und sie damit aus dem Filter „Open“ fällt, bekommt die nächste fokussiert", async () => {
+  await open(`${PATH}?mark=none`);
+  act(() => tileLink(1).focus());
+  expect(highlighted()).toBe("1");
+
+  press(tileLink(1), { key: "f" }); // 1 fällt aus dem Filter, die Hervorhebung rückt auf 2
+  await waitFor(() => expect(numbers()).not.toContain(1));
+  expect(highlighted()).toBe("2");
+  expect(document.activeElement).toBe(tileLink(2));
+  // Auch ein verworfener Kandidat und der letzte der Liste: Der Fokus geht zum Vorgänger.
+  press(tileLink(2), { key: "x" });
+  await waitFor(() => expect(numbers()).not.toContain(2));
+  expect(document.activeElement).toBe(tileLink(3));
+  act(() => tileLink(12).focus());
+  press(tileLink(12), { key: "f" });
+  await waitFor(() => expect(numbers()).not.toContain(12));
+  expect(highlighted()).toBe("11");
+  expect(document.activeElement).toBe(tileLink(11));
+  // Ohne weiteres Zutun bleibt es dabei: Die Kürzel wirken weiter auf die neue Kachel.
+  press(tileLink(11), { key: "f" });
+  await waitFor(() => expect(numbers()).not.toContain(11));
+  expect(document.activeElement).toBe(tileLink(10));
+});
+
+test("Fokus: Liegt er nicht im Raster, holt ihn das Markieren auch nicht dorthin", async () => {
+  await open(`${PATH}?mark=none`);
+  const filter = screen.getByRole("button", { name: "Open (12)" });
+  act(() => filter.focus());
+
+  press(filter, { key: "f" }); // wirkt auf die hervorgehobene Kachel 1, die aus dem Filter fällt
+  await waitFor(() => expect(numbers()).not.toContain(1));
+  expect(highlighted()).toBe("2");
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: /^Open \(/ }));
+  // Auch die Pfeile ziehen den Fokus nicht ins Raster, solange er außerhalb liegt.
+  key("ArrowRight");
+  expect(highlighted()).toBe("3");
+  expect(document.activeElement).not.toBe(tileLink(3));
 });
 
 test("Enter und Esc häufen keine Einträge im Verlauf an: Esc geht einen Schritt zurück", async () => {
@@ -721,6 +840,22 @@ test("Kommentare an Kandidaten: ein neuer Kommentar gehört zur Nummer des Kandi
   await comments.findByText("Die Ankerkette ist zu dünn");
   const created = calls.find((c) => c.route === "POST /assets/set1/comments");
   expect(created?.body).toMatchObject({ body: "Die Ankerkette ist zu dünn", version: 7 });
+});
+
+test("Kommentare an Kandidaten: Erledigen ohne Auswahl „Fixed in“, auch wenn spätere Kandidaten da sind", async () => {
+  const { calls } = await openSingle(5, {
+    comments: [comment("set1", "cs1", { version: 5, body: "Die Ankerkette ist zu dünn" })],
+  });
+  const comments = within(await screen.findByRole("region", { name: "Comments" }));
+  await comments.findByText("Die Ankerkette ist zu dünn");
+
+  // Kandidaten 6–12 kommen nach dem fünften, sind aber keine Fassungen, die ihn beheben: ein Tipp erledigt.
+  fireEvent.click(comments.getByRole("button", { name: "Resolve" }));
+  await waitFor(() => expect(comments.queryByText("Die Ankerkette ist zu dünn")).toBeNull());
+  expect(comments.queryByLabelText("Fixed in")).toBeNull();
+  expect(calls.filter((c) => c.route === "POST /comments/cs1/resolve").map((c) => c.body)).toEqual([
+    {},
+  ]);
 });
 
 test("Auswahl mit der Leertaste: über Filter und Ansichten hinweg, nur noch nicht übernommene, in Reihenfolge der Auswahl", async () => {

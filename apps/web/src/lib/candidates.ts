@@ -1,7 +1,7 @@
 // Kandidaten-Sets (F-20–F-23): der Zustand des Kontaktabzugs in der Adresse (Filter, Einzelansicht, Kachelgröße) und die
 // Rechenregeln dahinter (Zähler, Nachbarn, Markierungen), ohne React.
 import type { Candidate, CandidateMark, CandidateSet, CandidateSetDetail } from "@kiste/api";
-import { CANDIDATE_MARKS } from "@kiste/core";
+import { CANDIDATE_MARKS, SET_PREVIEW_SIZE } from "@kiste/core";
 import type { TFunction } from "i18next";
 import { viewableImage } from "@/lib/version-info";
 
@@ -140,6 +140,13 @@ export const THUMBNAIL_POLLS = 40;
  */
 export const awaitsThumbnails = (candidates: readonly Candidate[]) =>
   candidates.some((candidate) => candidate.thumbnailSha256 === null && viewableImage(candidate));
+
+/**
+ * Fehlen einer Karte in der Liste noch Vorschaubilder? Sie zeigt die Thumbnails der ersten Kandidaten (`previewSha256s`,
+ * höchstens `SET_PREVIEW_SIZE`); sind es weniger als Kandidaten da sind, entstehen sie womöglich noch per Job.
+ */
+export const awaitsPreviews = (sets: readonly CandidateSet[]) =>
+  sets.some((set) => set.previewSha256s.length < Math.min(SET_PREVIEW_SIZE, set.counts.total));
 
 /**
  * Name eines Kandidaten für Screenreader: Nummer, Markierung und ob er schon übernommen ist, z. B.

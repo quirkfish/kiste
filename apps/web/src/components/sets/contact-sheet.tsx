@@ -50,6 +50,11 @@ const FILTERS = ["all", "none", "favorite", "rejected"] as const;
  * `f` Favorit, `x` verwerfen (dieselbe Taste noch einmal nimmt die Markierung zurück), Leertaste auswählen, Enter öffnet die
  * Einzelansicht, Esc führt zurück ins Raster, `p` übernimmt die Auswahl. Sie wirken auf den hervorgehobenen Kandidaten im
  * Raster bzw. auf den gezeigten in der Einzelansicht. Die Auswahl zum Übernehmen gilt über Filter und Ansichten hinweg.
+ *
+ * Fokus: Beim Wechsel zwischen Raster und Einzelansicht verschwindet das Element, auf dem er lag. Die Einzelansicht setzt ihn
+ * auf ihre Überschrift (Enter sagt den Wechsel zusätzlich an), das Raster auf die hervorgehobene Kachel; wer die Adresse
+ * öffnet, bekommt keinen gesetzt. Fällt die fokussierte Kachel durch Markieren aus dem Filter, übernimmt die neue
+ * hervorgehobene den Fokus (siehe `CandidateGrid`).
  */
 export function ContactSheet({
   set,
@@ -76,6 +81,11 @@ export function ContactSheet({
   // Hat diese Ansicht die Einzelansicht aus dem Raster geöffnet, liegt das Raster im Verlauf direkt darunter.
   const openedFromGrid = useRef(false);
   const previousC = useRef(search.c);
+  // Wechselt die Ansicht, verschwindet das Element, auf dem der Fokus lag (die Kachel, die Schaltfläche): Die neue Ansicht
+  // nimmt ihn. Das gilt nur für den Wechsel selbst; `previousC` wird erst nach dem Rendern nachgeführt, hier ist es noch
+  // der Wert davor. Wer die Adresse öffnet oder neu lädt, bekommt keinen Fokus gesetzt.
+  const enteringSingle = search.c !== undefined && previousC.current === undefined;
+  const returningToGrid = search.c === undefined && previousC.current !== undefined;
 
   useEffect(() => {
     // Wer einen Kandidaten öffnet oder in ihm blättert, findet ihn beim Zurück im Raster wieder.
@@ -157,7 +167,13 @@ export function ContactSheet({
                 {
                   key: "Enter",
                   description: "sets.shortcuts.open",
-                  handler: () => change({ c: active.number }),
+                  handler: () => {
+                    change({ c: active.number });
+                    // Der Fokus geht auf die Überschrift der Einzelansicht (`CandidateView`); angesagt wird der Wechsel.
+                    setAnnouncement(
+                      t("sets.single.title", { number: active.number, total: all.length }),
+                    );
+                  },
                 },
               ]),
           {
@@ -244,6 +260,7 @@ export function ContactSheet({
             next={adjacent(list, single.number, 1)}
             search={overview}
             selected={chosen.some((candidate) => candidate.number === single.number)}
+            focusHeading={enteringSingle}
             onMark={markActive}
             onToggleSelect={() => toggleSelect(single)}
             onBack={back}
@@ -295,6 +312,7 @@ export function ContactSheet({
               size={tileSizeOf(search)}
               cursor={highlighted?.number}
               selection={chosen.map((candidate) => candidate.number)}
+              focusCursor={returningToGrid}
               onCursor={setCursor}
               onToggleSelect={toggleSelect}
             />

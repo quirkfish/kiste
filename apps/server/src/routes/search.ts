@@ -92,7 +92,10 @@ export function searchRoutes(db: Db) {
           }),
           project: z.string().optional().openapi({ description: "ID oder Slug" }),
           type: AssetType.optional(),
-          status: VersionStatus.optional(),
+          status: VersionStatus.optional().openapi({
+            description:
+              "Status der aktuellen Version; bei `kind=candidate_set` ohne Wirkung (Status hat für Sets keine Bedeutung)",
+          }),
           tag: z.string().optional().openapi({ description: "`stil` trifft auch `stil/lowpoly`" }),
           creator: z.string().optional().openapi({
             description: "Ersteller der aktuellen Version: Benutzer-ID oder Handle",

@@ -6,6 +6,7 @@ import {
   CANDIDATE_MARKS,
   COMMENT_STATES,
   PREVIEW_GLB_KIND,
+  SET_PREVIEW_SIZE,
   STATUS_REASON_MAX_LENGTH,
   USER_KINDS,
   VERSION_STATUSES,
@@ -144,7 +145,10 @@ export const VersionSchema = z
     number: z.number().int(),
     note: z.string(),
     status: z.enum(VERSION_STATUSES),
-    metadata: Json,
+    metadata: Json.openapi({
+      description:
+        "Freie Metadaten und `auto` (automatisch ausgelesen: Bildgröße, KI-Herkunft, Kennzahlen eines 3D-Modells). `auto.raw`, die unveränderten PNG-Textchunks (bei ComfyUI der ganze Workflow), liefert nur der Abruf einer einzelnen Version (`GET /assets/{id}/versions/{n}`); in Listen (Versionen, Kandidaten) fehlt es, damit sie klein bleiben.",
+    }),
     provenance: Json,
     createdBy: z.string().nullable(),
     creator: orNull(
@@ -286,12 +290,24 @@ export const CandidateSetSchema = AssetSchema.extend({
       promoted: z.number().int().openapi({ description: "Davon übernommen" }),
     })
     .openapi({ description: "Anzahl der Kandidaten je Markierung" }),
+  creator: orNull(
+    UserRef,
+    "Wer das Set angelegt hat. Ein Set hat keinen eigenen Ersteller, es ist der des ersten Kandidaten; `null` ohne Kandidaten oder wenn dieser ohne Benutzer entstand (Admin-Token)",
+  ),
+  previewSha256s: z
+    .array(z.string())
+    .max(SET_PREVIEW_SIZE)
+    .openapi({
+      description: `SHA-256 der Rendition \`thumb-256\` (Download über /blobs/{sha256}) der ersten Kandidaten, die eins haben, höchstens ${SET_PREVIEW_SIZE}, nach Nummer: die Vorschau einer Karte in der Liste, ohne dass sie die Kandidaten laden muss`,
+    }),
 }).openapi("CandidateSet");
 
 export const toCandidateSetDto = (s: CandidateSet): z.infer<typeof CandidateSetSchema> => ({
   ...toAssetDto(s),
   provenance: s.sharedProvenance ?? {},
   counts: s.counts,
+  creator: s.creator,
+  previewSha256s: s.previewSha256s,
 });
 
 export const CandidateSchema = VersionSchema.extend({
@@ -318,7 +334,7 @@ export const CandidateSchema = VersionSchema.extend({
   }),
 }).openapi("Candidate", {
   description:
-    "Ein Kandidat ist eine Version des Sets (`assetId` ist die Set-ID, `id` die Kandidaten-ID); Dateien, Renditions und Kommentare laufen über die Versions-Routen des Sets.",
+    "Ein Kandidat ist eine Version des Sets (`assetId` ist die Set-ID, `id` die Kandidaten-ID); Dateien, Renditions und Kommentare laufen über die Versions-Routen des Sets. Seine `metadata` hat kein `auto.raw`; die vollständigen Metadaten liefert `GET /assets/{id}/versions/{n}` mit der Kandidaten-Nummer.",
 });
 
 export const toCandidateDto = (c: Candidate): z.infer<typeof CandidateSchema> => ({

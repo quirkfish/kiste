@@ -89,3 +89,15 @@ export function useFocusReturn(open: boolean, ref: RefObject<HTMLElement | null>
     wasOpen.current = open;
   }, [open, ref]);
 }
+
+/**
+ * Setzt den Fokus beim ersten Rendern auf das Element von `ref`, wenn `focus` gilt (nur der Wert dabei zählt). Wer eine
+ * Ansicht durch eine andere ersetzt, nimmt dem Fokus sonst seinen Platz: Das Element, auf dem er lag, ist weg, und
+ * die Tastatur und der Screenreader beginnen am Seitenanfang.
+ */
+export function useFocusOnMount(focus: boolean, ref: RefObject<HTMLElement | null>) {
+  const wanted = useRef(focus);
+  useEffect(() => {
+    if (wanted.current) ref.current?.focus();
+  }, [ref]);
+}

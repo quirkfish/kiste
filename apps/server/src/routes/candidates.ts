@@ -183,6 +183,8 @@ export function candidateRoutes(db: Db) {
       path: "/candidate-sets/{id}",
       tags,
       summary: "Set mit Kandidaten nach Nummer, optional nur mit einer Markierung",
+      description:
+        "Die `metadata` der Kandidaten hat kein `auto.raw` (die rohen PNG-Textchunks, bei ComfyUI der ganze Workflow), damit die Liste klein bleibt; es steht bei `GET /assets/{id}/versions/{n}` mit der Kandidaten-Nummer.",
       request: {
         params: SetParam,
         query: z.object({

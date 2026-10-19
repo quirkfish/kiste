@@ -2,7 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, test } from "vitest";
-import { CANDIDATES_PER_REQUEST, newId } from "../index.ts";
+import { CANDIDATES_PER_REQUEST, newId, SET_PREVIEW_SIZE } from "../index.ts";
 import {
   addCandidates,
   addGeneratedRendition,
@@ -16,6 +16,7 @@ import {
   getAsset,
   getAssetByRef,
   getCandidateSet,
+  getVersion,
   listAssets,
   listCandidateSets,
   listCandidates,
@@ -344,6 +345,139 @@ describe("Markieren und Lesen", () => {
   });
 });
 
+describe("Ersteller und Vorschau eines Sets", () => {
+  /** Thumbnail `sha(1000 + n)` für Kandidat `n` eines Sets. */
+  const thumb = (candidate: Candidate, n: number) => {
+    registerBlob(db, { sha256: sha(1000 + n), size: 10, mime: "image/webp" });
+    addGeneratedRendition(db, candidate.id, "thumb-256", sha(1000 + n));
+  };
+
+  test("Ersteller ist der des ersten Kandidaten, ohne Kandidaten oder ohne Benutzer null", () => {
+    const { project, bot, set } = seed(3);
+    const anna = addUser("anna");
+    addCandidates(db, set.id, inputs(1, 10), anna);
+    const empty = createCandidateSet(db, { project: project.id, name: "Leer" });
+    const admin = createCandidateSet(db, { project: project.id, name: "Per Token" });
+    addCandidates(db, admin.id, inputs(1, 20));
+
+    const byName = Object.fromEntries(
+      listCandidateSets(db, { project: "space-boys" }).items.map((s) => [s.name, s]),
+    );
+    expect(byName["Anker-Lauf"]?.creator).toEqual({
+      id: bot,
+      handle: "comfy-bot",
+      name: "comfy-bot",
+      kind: "human",
+    });
+    expect(byName.Leer?.creator).toBeNull();
+    expect(empty.creator).toBeNull();
+    expect(byName["Per Token"]?.creator).toBeNull();
+    expect(getCandidateSet(db, set.id).creator?.handle).toBe("comfy-bot");
+  });
+
+  test(`Vorschau: die ersten ${SET_PREVIEW_SIZE} Thumbnails nach Nummer, Kandidaten ohne Thumbnail zählen nicht`, () => {
+    const { project, set, candidates } = seed(8);
+    const other = createCandidateSet(db, { project: project.id, name: "Kabinen-Lauf" });
+    const [x] = addCandidates(db, other.id, inputs(1, 50));
+    thumb(x as Candidate, 50);
+    // Kandidaten 2, 3, 5, 6, 7, 8 haben ein Thumbnail (1 und 4 noch nicht).
+    for (const n of [8, 2, 6, 3, 5, 7]) thumb(byNumber(candidates, n), n);
+
+    const sets = listCandidateSets(db, { project: "space-boys" }).items;
+    const preview = (name: string) => sets.find((s) => s.name === name)?.previewSha256s;
+    expect(preview("Anker-Lauf")).toEqual([2, 3, 5, 6].map((n) => sha(1000 + n)));
+    expect(preview("Kabinen-Lauf")).toEqual([sha(1050)]);
+    expect(getCandidateSet(db, set.id).previewSha256s).toEqual(preview("Anker-Lauf"));
+    // Ein Kandidat, der später sein Thumbnail bekommt, rückt an seine Stelle.
+    thumb(byNumber(candidates, 1), 1);
+    expect(getCandidateSet(db, set.id).previewSha256s).toEqual(
+      [1, 2, 3, 5].map((n) => sha(1000 + n)),
+    );
+    // Ohne Thumbnails: leer.
+    expect(
+      getCandidateSet(db, createCandidateSet(db, { project: project.id, name: "N" }).id),
+    ).toMatchObject({ previewSha256s: [] });
+  });
+
+  test("eine Seite von Sets braucht nicht mehr Abfragen als ein einzelnes Set", () => {
+    const { project, bot, set } = seed(5);
+    for (let i = 0; i < 9; i++) {
+      const more = createCandidateSet(db, { project: project.id, name: `Lauf ${i}` });
+      addCandidates(db, more.id, inputs(2, 100 + i * 2), bot);
+    }
+    const prepare = db.$client.prepare.bind(db.$client);
+    let statements = 0;
+    db.$client.prepare = ((...args: Parameters<typeof prepare>) => {
+      statements++;
+      return prepare(...args);
+    }) as typeof db.$client.prepare;
+    const queries = (run: () => void) => {
+      statements = 0;
+      run();
+      return statements;
+    };
+
+    const one = queries(() => listCandidateSets(db, { project: "space-boys", limit: 1 }));
+    const page = queries(() => listCandidateSets(db, { project: "space-boys", limit: 10 }));
+    expect(listCandidateSets(db, { project: "space-boys", limit: 10 }).items).toHaveLength(10);
+    expect(page).toBe(one);
+    expect(queries(() => getCandidateSet(db, set.id))).toBeLessThanOrEqual(one);
+  });
+});
+
+describe("Kandidatenlisten ohne auto.raw", () => {
+  /** Ein ComfyUI-Workflow von ~50 KB, wie ihn PNG-Textchunks tragen. */
+  const workflow = JSON.stringify({ nodes: "x".repeat(50_000) });
+  const withRaw = () => {
+    const s = seed(41);
+    for (const c of s.candidates) {
+      setAutoMetadata(db, c.id, {
+        image: { width: 1024, height: 1024 },
+        generator: { tool: "comfyui", prompt: `anker ${c.number}` },
+        raw: { prompt: "{}", workflow },
+      });
+    }
+    return s;
+  };
+  const autoOf = (c: Candidate) => c.metadata.auto as Record<string, unknown>;
+
+  test("Liste, Anlegen und Markieren liefern kein raw, aber die übrigen Auslesewerte", () => {
+    const { set, candidates } = withRaw();
+    const listed = listCandidates(db, set.id, { limit: 100 }).items;
+
+    expect(listed).toHaveLength(41);
+    for (const c of listed) {
+      expect(autoOf(c)).toEqual({
+        image: { width: 1024, height: 1024 },
+        generator: { tool: "comfyui", prompt: `anker ${c.number}` },
+      });
+    }
+    // 41 × 50 KB blieben sonst in der Antwort.
+    expect(JSON.stringify(listed).length).toBeLessThan(100_000);
+
+    const marked = markCandidates(db, { userId: null }, set.id, {
+      ids: candidates.slice(0, 3).map((c) => c.id),
+      mark: "favorite",
+    });
+    expect(marked.map((c) => "raw" in autoOf(c))).toEqual([false, false, false]);
+    const added = addCandidates(db, set.id, inputs(1, 100));
+    expect(JSON.stringify(added).length).toBeLessThan(5_000);
+  });
+
+  test("die einzelne Version behält raw; Übernehmen kopiert es in die neue Version", () => {
+    const { set, candidates } = withRaw();
+    const raw = (getVersion(db, set.id, 5).metadata.auto as { raw: { workflow: string } }).raw;
+    expect(raw.workflow).toBe(workflow);
+
+    const { versions } = promoteCandidates(db, set.id, {
+      ids: [byNumber(candidates, 5).id],
+      target: { kind: "new-asset", name: "Anker" },
+    });
+    const promoted = getVersion(db, at(versions, 0).assetId, 1);
+    expect((promoted.metadata.auto as { raw: { workflow: string } }).raw.workflow).toBe(workflow);
+  });
+});
+
 describe("Übernehmen", () => {
   /** Kandidat 7 mit Thumbnails (eins erzeugt, eins mitgeliefert), Auto-Metadaten, Notiz und Nutzer-Metadaten. */
   function seedWithRenditions() {
@@ -517,6 +651,26 @@ describe("Sets in Listen, Zählern und Suche", () => {
     const sets = searchAssets(db, { kind: "candidate_set" }).items;
     expect(sets.map((a) => [a.id, a.kind])).toEqual([[set.id, "candidate_set"]]);
     expect(searchAssets(db, { q: "anker" }).items[0]?.kind).toBe("asset");
+  });
+
+  test("Status-Filter: wirkt auf Assets, bei Sets ohne Wirkung (ADR 0006)", () => {
+    const { project, set } = seed(2);
+    const anker = createAsset(db, { project: project.id, name: "Anker" });
+    registerBlob(db, { sha256: sha(900), size: 1, mime: "image/png" });
+    createVersion(db, {
+      assetId: anker.id,
+      files: [{ path: "anker.png", sha256: sha(900), role: "main" }],
+    });
+    setVersionStatus(db, { userId: null }, anker.id, 1, { status: "approved" });
+
+    const ids = (f: Parameters<typeof searchAssets>[1]) =>
+      searchAssets(db, f).items.map((a) => a.id);
+    expect(ids({ status: "approved" })).toEqual([anker.id]);
+    expect(ids({ status: "review" })).toEqual([]);
+    // Der neueste Kandidat ist `draft`; der Filter ändert trotzdem nichts, auch mit Suchbegriff.
+    expect(ids({ kind: "candidate_set", status: "approved" })).toEqual([set.id]);
+    expect(ids({ kind: "candidate_set", status: "review" })).toEqual([set.id]);
+    expect(ids({ kind: "candidate_set", status: "rejected", q: "anker" })).toEqual([set.id]);
   });
 
   test("Volltext: ein Set wird über das Prompt-Wort eines beliebigen Kandidaten gefunden", () => {

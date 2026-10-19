@@ -12,6 +12,7 @@ import {
   lt,
   max,
   or,
+  sql,
 } from "drizzle-orm";
 import {
   type AssetKind,
@@ -575,6 +576,19 @@ export function deleteGeneratedRenditions(db: Conn, versionId: string) {
     .run();
 }
 
+/**
+ * Spalten einer Version für Listen: `metadata` ohne `auto.raw`, die unveränderten PNG-Textchunks (bei ComfyUI der ganze
+ * Workflow, schnell Zehntausende Bytes je Bild). Eine Liste mit 100 Kandidaten wäre sonst Megabytes groß, und die
+ * Web-App lädt sie oft neu. SQLite entfernt den Schlüssel, `raw` gelangt gar nicht erst nach JavaScript. Vollständig
+ * steht `metadata` nur bei einer einzelnen Version (`getVersion`).
+ */
+export const listVersionColumns = () => ({
+  ...getTableColumns(versions),
+  metadata: sql<Record<string, unknown>>`json_remove(${versions.metadata}, '$.auto.raw')`.mapWith(
+    versions.metadata,
+  ),
+});
+
 /** Versionen mit Dateien (Hauptdatei zuerst) und Ersteller, je eine Abfrage für alle; Reihenfolge wie `rows`. */
 export function withVersionDetails(db: Conn, rows: (typeof versions.$inferSelect)[]): Version[] {
   if (rows.length === 0) return [];
@@ -592,11 +606,11 @@ export function withVersionDetails(db: Conn, rows: (typeof versions.$inferSelect
   return rows.map((v) => ({ ...v, files: files.get(v.id) ?? [], creator: creatorOf(v.createdBy) }));
 }
 
-/** Alle Versionen eines Assets, älteste zuerst. */
+/** Alle Versionen eines Assets, älteste zuerst; ihre `metadata` ohne `auto.raw` (siehe `listVersionColumns`). */
 export function listVersions(db: Conn, assetId: string): Version[] {
   getAsset(db, assetId);
   const rows = db
-    .select()
+    .select(listVersionColumns())
     .from(versions)
     .where(eq(versions.assetId, assetId))
     .orderBy(asc(versions.number))

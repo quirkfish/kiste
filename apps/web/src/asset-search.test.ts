@@ -179,6 +179,20 @@ test("Abfrage an den Server: Projekt, Standardsortierung, archivierte einblenden
   });
 });
 
+test("bei Sets gibt es keinen Status: Er fällt aus Adresse, Änderungen und Abfrage", () => {
+  // Aus der Adresse und beim Wechsel der Art; beim Zurück zu den Assets ist er weg.
+  expect(parseAssetSearch({ kind: "candidate_set", status: "approved" }).status).toBeUndefined();
+  const assets = parseAssetSearch({ status: "approved", type: "image" });
+  const sets = changeAssetSearch(assets, { kind: "candidate_set" });
+  expect(defined(sets)).toEqual({ kind: "candidate_set", type: "image" });
+  expect(activeFilters(sets)).toBe(2);
+  expect(changeAssetSearch(sets, { status: "review" }).status).toBeUndefined();
+  expect(defined(changeAssetSearch(sets, { kind: "" }))).toEqual({ type: "image" });
+  // Auch ein nicht bereinigter Zustand schickt ihn bei Sets nicht an den Server (die Zeile mit Sets unter den Assets).
+  expect(searchParams({ kind: "candidate_set", status: "approved" }).status).toBeUndefined();
+  expect(searchParams({ status: "approved" }).status).toBe("approved");
+});
+
 test("Fundstellen: Treffer als Stücke, HTML-Entities zurückgewandelt, nie als HTML", () => {
   expect(
     parseHighlight("orange <mark>hull</mark>, a &lt;b&gt; &amp; &quot;c&quot; &#39;d&#39;"),

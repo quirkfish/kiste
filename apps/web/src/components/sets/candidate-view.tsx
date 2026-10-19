@@ -8,6 +8,7 @@ import {
   StarIcon,
   XIcon,
 } from "lucide-react";
+import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { MetadataPanel } from "@/components/asset-detail/metadata-panel";
 import { VersionByline } from "@/components/asset-detail/version-byline";
@@ -17,6 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { CandidateSearch } from "@/lib/candidates";
 import { isPromotable } from "@/lib/candidates";
+import { useFocusOnMount } from "@/lib/hooks";
 import { seedOf } from "@/lib/version-info";
 
 /** Taste im Namen einer Schaltfläche: nur am Desktop, Screenreader hören `aria-keyshortcuts`. */
@@ -77,7 +79,8 @@ function StepButton({
  * darunter die Kommentare zu diesem Kandidaten. Darüber stehen die Schaltflächen für Favorit und Verwerfen (auf dem Handy
  * groß und über die ganze Breite), das Kästchen zum Auswählen, der Weg zurück ins Raster und zum vorigen und nächsten
  * Kandidaten. `previous` und `next` sind die Nachbarn im gefilterten Raster; fehlt einer, ist die Schaltfläche gesperrt.
- * Wer dem Kandidaten vorher übernommen wurde, bekommt den Link zum Ziel.
+ * Wer dem Kandidaten vorher übernommen wurde, bekommt den Link zum Ziel. Kommt die Ansicht aus dem Raster (`focusHeading`),
+ * nimmt ihre Überschrift den Fokus: Die Kachel, auf der er lag, ist verschwunden, und der Screenreader liest, wo er ist.
  */
 export function CandidateView({
   set,
@@ -87,6 +90,7 @@ export function CandidateView({
   next,
   search,
   selected,
+  focusHeading = false,
   onMark,
   onToggleSelect,
   onBack,
@@ -100,12 +104,16 @@ export function CandidateView({
   /** Adresse der Ansicht ohne die Einzelansicht. */
   search: CandidateSearch;
   selected: boolean;
+  /** Der Fokus geht beim Erscheinen auf die Überschrift (nur der Wert beim ersten Rendern zählt). */
+  focusHeading?: boolean;
   onMark: (mark: "favorite" | "rejected") => void;
   onToggleSelect: () => void;
   /** Zurück ins Raster (Esc). */
   onBack: () => void;
 }) {
   const { t } = useTranslation();
+  const heading = useRef<HTMLHeadingElement>(null);
+  useFocusOnMount(focusHeading, heading);
   const seed = seedOf(candidate);
   const [promotedProject = set.projectSlug, promotedAsset = ""] =
     candidate.promoted?.ref.split("/") ?? [];
@@ -125,7 +133,8 @@ export function CandidateView({
           <span className="max-md:sr-only">{t("sets.single.back")}</span>
           <Hint>Esc</Hint>
         </Button>
-        <h2 className="font-medium">
+        {/* `tabIndex={-1}`: fokussierbar per Programm, nicht in der Tab-Reihenfolge; ohne Rahmen, es ist keine Bedienfläche. */}
+        <h2 ref={heading} tabIndex={-1} className="font-medium outline-none">
           {t("sets.single.title", { number: candidate.number, total: candidates.length })}
         </h2>
         <div className="ml-auto flex gap-1">

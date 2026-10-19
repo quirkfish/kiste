@@ -1359,6 +1359,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Die `metadata` der Versionen hat kein `auto.raw` (die rohen PNG-Textchunks, bei ComfyUI der ganze Workflow); es steht nur bei `GET /assets/{id}/versions/{n}`. */
         get: {
             parameters: {
                 query?: never;
@@ -1487,6 +1488,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Mit vollständiger `metadata`, auch `auto.raw` (die rohen PNG-Textchunks); die Versionsliste lässt es weg. */
         get: {
             parameters: {
                 query?: never;
@@ -2251,7 +2253,8 @@ export interface paths {
                     /** @description ID oder Slug */
                     project?: string;
                     type?: components["schemas"]["AssetType"];
-                    status?: components["schemas"]["VersionStatus"];
+                    /** @description Status der aktuellen Version; bei `kind=candidate_set` ohne Wirkung (Status hat für Sets keine Bedeutung) */
+                    status?: components["schemas"]["VersionStatus"] & unknown;
                     /** @description `stil` trifft auch `stil/lowpoly` */
                     tag?: string;
                     /** @description Ersteller der aktuellen Version: Benutzer-ID oder Handle */
@@ -2970,7 +2973,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Set mit Kandidaten nach Nummer, optional nur mit einer Markierung */
+        /**
+         * Set mit Kandidaten nach Nummer, optional nur mit einer Markierung
+         * @description Die `metadata` der Kandidaten hat kein `auto.raw` (die rohen PNG-Textchunks, bei ComfyUI der ganze Workflow), damit die Liste klein bleibt; es steht bei `GET /assets/{id}/versions/{n}` mit der Kandidaten-Nummer.
+         */
         get: {
             parameters: {
                 query?: {
@@ -3731,6 +3737,7 @@ export interface components {
             note: string;
             /** @enum {string} */
             status: "draft" | "review" | "approved" | "rejected";
+            /** @description Freie Metadaten und `auto` (automatisch ausgelesen: Bildgröße, KI-Herkunft, Kennzahlen eines 3D-Modells). `auto.raw`, die unveränderten PNG-Textchunks (bei ComfyUI der ganze Workflow), liefert nur der Abruf einer einzelnen Version (`GET /assets/{id}/versions/{n}`); in Listen (Versionen, Kandidaten) fehlt es, damit sie klein bleiben. */
             metadata: {
                 [key: string]: unknown;
             };
@@ -3885,6 +3892,10 @@ export interface components {
                 /** @description Davon übernommen */
                 promoted: number;
             };
+            /** @description Wer das Set angelegt hat. Ein Set hat keinen eigenen Ersteller, es ist der des ersten Kandidaten; `null` ohne Kandidaten oder wenn dieser ohne Benutzer entstand (Admin-Token) */
+            creator: components["schemas"]["UserRef"] | null;
+            /** @description SHA-256 der Rendition `thumb-256` (Download über /blobs/{sha256}) der ersten Kandidaten, die eins haben, höchstens 4, nach Nummer: die Vorschau einer Karte in der Liste, ohne dass sie die Kandidaten laden muss */
+            previewSha256s: string[];
         };
         CandidateSetCreate: {
             name: string;
@@ -3904,7 +3915,7 @@ export interface components {
             candidates: components["schemas"]["Candidate"][];
             nextCursor?: string;
         };
-        /** @description Ein Kandidat ist eine Version des Sets (`assetId` ist die Set-ID, `id` die Kandidaten-ID); Dateien, Renditions und Kommentare laufen über die Versions-Routen des Sets. */
+        /** @description Ein Kandidat ist eine Version des Sets (`assetId` ist die Set-ID, `id` die Kandidaten-ID); Dateien, Renditions und Kommentare laufen über die Versions-Routen des Sets. Seine `metadata` hat kein `auto.raw`; die vollständigen Metadaten liefert `GET /assets/{id}/versions/{n}` mit der Kandidaten-Nummer. */
         Candidate: components["schemas"]["Version"] & {
             mark: components["schemas"]["CandidateMark"];
             /** @description Wer zuletzt markiert hat; `null` ohne Markierung oder beim Admin-Token */

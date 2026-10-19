@@ -8,6 +8,7 @@ import {
   type CandidateMark,
   DomainError,
   LIST_THUMBNAIL_KIND,
+  SET_PREVIEW_SIZE,
 } from "../index.ts";
 import {
   type ArchiveFilter,
@@ -18,6 +19,7 @@ import {
   getAsset,
   insertVersion,
   listAssets,
+  listVersionColumns,
   missingBlobs,
   touchAsset,
   type Version,
@@ -35,9 +37,21 @@ export type CandidateActor = { userId: string | null };
 /** Anzahl der Kandidaten je Markierung, insgesamt und übernommen. */
 export type CandidateCounts = Record<CandidateMark, number> & { total: number; promoted: number };
 
-/** Ein Set ist ein Asset; `sharedProvenance` ist seine gemeinsame Herkunft. */
-export type CandidateSet = Asset & { counts: CandidateCounts };
+/**
+ * Ein Set ist ein Asset; `sharedProvenance` ist seine gemeinsame Herkunft.
+ *
+ * - `creator`: Ein Set hat keinen eigenen Ersteller (nur Kandidaten haben `createdBy`); es ist der des ersten Kandidaten,
+ *   `null` ohne Kandidaten oder ohne Benutzer (Admin-Token).
+ * - `previewSha256s`: die Thumbnails (`LIST_THUMBNAIL_KIND`) der ersten Kandidaten, die eins haben, höchstens
+ *   `SET_PREVIEW_SIZE`, nach Nummer; so braucht die Karte in der Liste keine Anfrage je Set.
+ */
+export type CandidateSet = Asset & {
+  counts: CandidateCounts;
+  creator: UserRef | null;
+  previewSha256s: string[];
+};
 
+/** Ein Kandidat ist eine Version; seine `metadata` hat kein `auto.raw` (siehe `listVersionColumns`). */
 export type Candidate = Version & {
   mark: CandidateMark;
   /** `null`, solange niemand markiert hat oder wenn das Admin-Token markiert hat. */
@@ -92,17 +106,62 @@ function countsOf(db: Conn, setIds: string[]): Map<string, CandidateCounts> {
   return result;
 }
 
-const withCounts = (db: Conn, sets: Asset[]): CandidateSet[] => {
-  const counts = countsOf(
+/** Ersteller des ersten Kandidaten je Set, eine Abfrage für alle Sets. */
+function creatorsOf(db: Conn, setIds: string[]): Map<string, UserRef | null> {
+  const rows = db
+    .select({ setId: versions.assetId, createdBy: versions.createdBy })
+    .from(versions)
+    .where(and(inArray(versions.assetId, setIds), eq(versions.number, 1)))
+    .all();
+  const userOf = userRefLookup(
     db,
-    sets.map((s) => s.id),
+    rows.map((r) => r.createdBy),
   );
-  return sets.map((s) => ({ ...s, counts: counts.get(s.id) ?? noCandidates() }));
+  return new Map(rows.map((r) => [r.setId, userOf(r.createdBy)]));
+}
+
+/** Die ersten `SET_PREVIEW_SIZE` Thumbnails je Set (nach Kandidaten-Nummer), eine Abfrage für alle Sets. */
+function previewsOf(db: Conn, setIds: string[]): Map<string, string[]> {
+  const ranked = db
+    .select({
+      setId: versions.assetId,
+      sha256: renditions.blobSha256,
+      rank: sql<number>`row_number() over (partition by ${versions.assetId} order by ${versions.number})`.as(
+        "rank",
+      ),
+    })
+    .from(renditions)
+    .innerJoin(versions, eq(versions.id, renditions.versionId))
+    .where(and(inArray(versions.assetId, setIds), eq(renditions.kind, LIST_THUMBNAIL_KIND)))
+    .as("ranked");
+  const rows = db
+    .select({ setId: ranked.setId, sha256: ranked.sha256 })
+    .from(ranked)
+    .where(sql`${ranked.rank} <= ${SET_PREVIEW_SIZE}`)
+    .orderBy(ranked.setId, sql`${ranked.rank}`)
+    .all();
+  const result = new Map<string, string[]>();
+  for (const r of rows) result.set(r.setId, [...(result.get(r.setId) ?? []), r.sha256]);
+  return result;
+}
+
+/** Zähler, Ersteller und Vorschau für ganze Seiten von Sets: je eine Abfrage, unabhängig von der Zahl der Sets. */
+const withSetDetails = (db: Conn, sets: Asset[]): CandidateSet[] => {
+  if (sets.length === 0) return [];
+  const ids = sets.map((s) => s.id);
+  const counts = countsOf(db, ids);
+  const creators = creatorsOf(db, ids);
+  const previews = previewsOf(db, ids);
+  return sets.map((s) => ({
+    ...s,
+    counts: counts.get(s.id) ?? noCandidates(),
+    creator: creators.get(s.id) ?? null,
+    previewSha256s: previews.get(s.id) ?? [],
+  }));
 };
 
 export function getCandidateSet(db: Conn, id: string): CandidateSet {
-  const set = setOf(db, id);
-  return { ...set, counts: countsOf(db, [id]).get(id) ?? noCandidates() };
+  return withSetDetails(db, [setOf(db, id)])[0] as CandidateSet;
 }
 
 /**
@@ -128,7 +187,7 @@ export function listCandidateSets(
   filter: { project: string; archive?: ArchiveFilter; cursor?: string; limit?: number },
 ) {
   const page = listAssets(db, { ...filter, kind: "candidate_set" });
-  return { items: withCounts(db, page.items), nextCursor: page.nextCursor };
+  return { items: withSetDetails(db, page.items), nextCursor: page.nextCursor };
 }
 
 // ---------------------------------------------------------------- Kandidaten lesen
@@ -137,11 +196,14 @@ const promotedVersion = alias(versions, "promoted_version");
 const promotedAsset = alias(assets, "promoted_asset");
 const promotedProject = alias(projects, "promoted_project");
 
-/** Versionen samt Kandidaten-Zeile; `where` grenzt ein, sortiert wird nach Nummer. */
+/**
+ * Versionen samt Kandidaten-Zeile; `where` grenzt ein, sortiert wird nach Nummer. Die `metadata` kommt ohne `auto.raw`
+ * (siehe `listVersionColumns`); wer die vollständigen Metadaten braucht (Übernehmen), liest sie gesondert.
+ */
 const candidateSelect = (db: Conn) =>
   db
     .select({
-      version: versions,
+      version: listVersionColumns(),
       mark: candidates.mark,
       markedBy: candidates.markedBy,
       markedAt: candidates.markedAt,
@@ -342,6 +404,20 @@ export function promoteCandidates(
   return db.transaction((tx) => {
     const set = setOf(tx, setId);
     const chosen = candidatesOf(tx, setId, input.ids);
+    // Die Kandidaten aus `candidatesOf` haben keine `auto.raw`; die neue Version bekommt die Metadaten vollständig.
+    const metadataOf = new Map(
+      tx
+        .select({ id: versions.id, metadata: versions.metadata })
+        .from(versions)
+        .where(
+          inArray(
+            versions.id,
+            chosen.map((c) => c.id),
+          ),
+        )
+        .all()
+        .map((v) => [v.id, v.metadata]),
+    );
     const done = chosen.filter((c) => c.promoted !== null);
     if (done.length > 0) {
       throw new DomainError(
@@ -376,7 +452,7 @@ export function promoteCandidates(
         assetId: targetId,
         files: candidate.files.map((f) => ({ path: f.path, sha256: f.sha256, role: f.role })),
         note: candidate.note,
-        metadata: candidate.metadata,
+        metadata: metadataOf.get(candidate.id) ?? candidate.metadata,
         provenance: {
           ...candidate.provenance,
           candidate: { set: setId, number: candidate.number },

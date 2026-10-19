@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import { readdirSync } from "node:fs";
+import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { getBlob } from "@kiste/core/db";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { TEST_TOKEN, testApp } from "../testing.ts";
 
 const sha256 = (data: Uint8Array | string) => createHash("sha256").update(data).digest("hex");
@@ -75,11 +75,22 @@ describe("tus-Upload unter /uploads", () => {
     const location = created.headers.get("location") ?? "";
     expect(location).toMatch(/^\/api\/v1\/uploads\/.+/);
 
-    // Verbindung bricht nach `half` Bytes ab.
+    // Die Verbindung bricht ab, nachdem der Server den ersten Abschnitt abgenommen hat: `pull()` kommt erst wieder dran,
+    // wenn der Leser ihn verbraucht hat, und fragt hier zusätzlich, ob davon schon etwas auf der Platte liegt. Ein Timer
+    // bräche auch ab, bevor der Server etwas geschrieben hat; ein sofortiger Abbruch verwirft den Abschnitt im Puffer.
+    const partial = join(dataDir, "uploads", location.split("/").at(-1) ?? "");
+    let sent = false;
     const aborted = new ReadableStream<Uint8Array>({
-      start(controller) {
+      async pull(controller) {
+        if (sent) {
+          await vi.waitFor(() => expect(statSync(partial).size).toBeGreaterThan(0), {
+            timeout: 2000,
+            interval: 5,
+          });
+          return controller.error(new Error("Verbindung weg"));
+        }
+        sent = true;
         controller.enqueue(data.slice(0, half));
-        setTimeout(() => controller.error(new Error("Verbindung weg")), 20);
       },
     });
     try {
@@ -97,9 +108,11 @@ describe("tus-Upload unter /uploads", () => {
       // Der Abbruch darf den Request scheitern lassen; entscheidend ist der Offset danach.
     }
 
+    // Wie viel vom Abschnitt der Server behalten hat, entscheidet er: Es ist etwas da, aber nicht unbedingt alles.
     const head = await app.request(location, { method: "HEAD", headers: tus });
     const offset = Number(head.headers.get("upload-offset"));
-    expect(offset).toBe(half);
+    expect(offset).toBeGreaterThan(0);
+    expect(offset).toBeLessThanOrEqual(half);
 
     const rest = await app.request(location, {
       method: "PATCH",

@@ -67,7 +67,8 @@ export function CommentThread({
   const { t } = useTranslation();
   const { root, replies } = thread;
   const resolved = root.state === "resolved";
-  const fixes = fixingVersions(versions, root.version);
+  // Spätere Kandidaten eines Sets sind keine Fassungen, die etwas beheben: Dort gibt es nichts zu wählen.
+  const fixes = asset.kind === "candidate_set" ? [] : fixingVersions(versions, root.version);
   const [replying, setReplying] = useState(false);
   const [resolving, setResolving] = useState(false);
   const [fixedIn, setFixedIn] = useState("");

@@ -267,7 +267,8 @@ function searchApi(assets: SearchHit[], route: string, query: URLSearchParams) {
       // Wie der Server: Ohne `kind` nur Assets, mit `candidate_set` nur Sets.
       a.kind === (param("kind") ?? "asset") &&
       (!param("type") || a.type === param("type")) &&
-      (!param("status") || a.status === param("status")) &&
+      // Wie der Server: Bei Sets ohne Wirkung (ADR 0006).
+      (!param("status") || a.kind === "candidate_set" || a.status === param("status")) &&
       (!tag || a.tags.some((t) => t === tag || t.startsWith(`${tag}/`))) &&
       (!param("openComments") || a.openComments > 0 === (param("openComments") === "true")) &&
       (!q || a.name.toLowerCase().includes(q)) &&

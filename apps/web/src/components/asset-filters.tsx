@@ -63,6 +63,8 @@ export function AssetFilters({
     placeholderData: keepPreviousData,
   });
   const active = activeFilters(search);
+  // Ein Set hat keinen Status (ADR 0006): Bei „Art → Sets“ entfällt das Feld, und eine Spalte weniger bleibt.
+  const sets = search.kind === "candidate_set";
 
   return (
     // biome-ignore lint/a11y/useSemanticElements: <search> kennt nicht jeder Browser (und jsdom nicht)
@@ -106,7 +108,7 @@ export function AssetFilters({
         className={cn(
           open ? "grid" : "hidden",
           "grid-cols-2 items-end gap-3 md:grid md:grid-cols-3 lg:grid-cols-4",
-          showKind ? "xl:grid-cols-8" : "xl:grid-cols-7",
+          showKind && !sets ? "xl:grid-cols-8" : "xl:grid-cols-7",
         )}
       >
         {showKind && (
@@ -131,18 +133,20 @@ export function AssetFilters({
             </option>
           ))}
         </SelectField>
-        <SelectField
-          label={t("assets.filters.status")}
-          value={search.status ?? ""}
-          onChange={(e) => onChange({ status: e.target.value })}
-        >
-          <option value="">{t("assets.filters.anyStatus")}</option>
-          {VERSION_STATUSES.map((status) => (
-            <option key={status} value={status}>
-              {t(`assets.status.${status}`)}
-            </option>
-          ))}
-        </SelectField>
+        {!sets && (
+          <SelectField
+            label={t("assets.filters.status")}
+            value={search.status ?? ""}
+            onChange={(e) => onChange({ status: e.target.value })}
+          >
+            <option value="">{t("assets.filters.anyStatus")}</option>
+            {VERSION_STATUSES.map((status) => (
+              <option key={status} value={status}>
+                {t(`assets.status.${status}`)}
+              </option>
+            ))}
+          </SelectField>
+        )}
         <Field
           label={t("assets.filters.tag")}
           value={draft.tag}

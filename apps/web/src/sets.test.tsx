@@ -151,8 +151,78 @@ test("Liste der Sets: Anzahl, Fortschritt, Ersteller, Vorschau der ersten Kandid
   }
   // Das Set eines anderen Projekts steht nicht da.
   expect(page.queryByRole("heading", { name: "Backdrop Run" })).toBeNull();
-  const preview = calls.find((c) => c.route === "GET /candidate-sets/set1");
-  expect(preview?.query.get("limit")).toBe("4");
+  // Vorschau und Ersteller stehen schon in der Liste: keine Anfrage an das Set.
+  expect(calls.filter((c) => c.route.startsWith("GET /candidate-sets/"))).toEqual([]);
+});
+
+test("Liste der Sets: eine Anfrage für alle Karten, keine je Set", async () => {
+  const many = Array.from({ length: 6 }, (_, i) =>
+    hit("space-boys", `Run ${i + 1}`, { id: `many${i + 1}`, kind: "candidate_set" }),
+  );
+  const calls = server({
+    assets: many,
+    versions: Object.fromEntries(
+      many.map((set) => [set.id, [candidate(set.id, 1, { creator: COMFY }), candidate(set.id, 2)]]),
+    ),
+  });
+  renderApp("/p/space-boys/sets");
+  const page = await main();
+  for (const set of many) await page.findByRole("heading", { name: set.name, level: 2 });
+  // Jede Karte hat Vorschau und Ersteller.
+  expect(await page.findAllByText("ComfyUI Bot")).toHaveLength(6);
+  expect(
+    page.getAllByRole("listitem").flatMap((li) => [...li.querySelectorAll("img")]),
+  ).toHaveLength(12);
+  await new Promise((resolve) => setTimeout(resolve, 50)); // eine spätere Anfrage hätte Zeit
+
+  expect(calls.filter((c) => c.route.startsWith("GET /candidate-sets"))).toEqual([]);
+  expect(calls.filter((c) => c.route === "GET /projects/space-boys/candidate-sets")).toHaveLength(
+    1,
+  );
+});
+
+test("Karte eines Sets: Ersteller ist der des ersten Kandidaten, ohne Benutzer das Admin-Token, ohne Kandidaten keiner", async () => {
+  const byToken = hit("space-boys", "Per Token", { id: "set-t", kind: "candidate_set" });
+  const empty = hit("space-boys", "Leer", { id: "set-e", kind: "candidate_set" });
+  server({
+    assets: [empty, byToken, ANCHOR],
+    versions: {
+      "set-t": [candidate("set-t", 1)],
+      "set-e": [],
+      set1: ANCHOR_CANDIDATES,
+    },
+  });
+  renderApp("/p/space-boys/sets");
+  const page = await main();
+  const card = (name: string) =>
+    within(page.getByRole("heading", { name, level: 2 }).closest("li") as HTMLElement);
+  await page.findByRole("heading", { name: "Per Token", level: 2 });
+
+  expect(card("Anchor Run").getByText("ComfyUI Bot")).toBeTruthy();
+  expect(card("Per Token").getByText("Admin token")).toBeTruthy();
+  expect(card("Leer").queryByText("Created by")).toBeNull();
+  expect(card("Leer").queryByText("Admin token")).toBeNull();
+});
+
+test("Karte eines Sets: offene Kommentare als Marke, wie beim Suchtreffer", async () => {
+  const commented = hit("space-boys", "Kommentiert", {
+    id: "set-c",
+    kind: "candidate_set",
+    openComments: 2,
+  });
+  const quiet = hit("space-boys", "Ruhig", { id: "set-q", kind: "candidate_set" });
+  server({
+    assets: [quiet, commented],
+    versions: { "set-c": [candidate("set-c", 1)], "set-q": [candidate("set-q", 1)] },
+  });
+  renderApp("/p/space-boys/sets");
+  const page = await main();
+
+  const card = (name: string) =>
+    within(page.getByRole("heading", { name, level: 2 }).closest("li") as HTMLElement);
+  await page.findByRole("heading", { name: "Kommentiert", level: 2 });
+  expect(card("Kommentiert").getByText("2 open comments")).toBeTruthy();
+  expect(card("Ruhig").queryByText(/open comment/)).toBeNull();
 });
 
 test("Liste der Sets: leer, mit Fehler und mit „Mehr laden“", async () => {
@@ -326,6 +396,40 @@ test("der Filter „Kind“ gehört nur der Suche über alle Projekte; die Proje
   expect(page.queryByLabelText("Kind")).toBeNull();
   expect(page.queryByRole("heading", { name: "Anchor Run" })).toBeNull();
   expect(searches(calls).every((c) => !c.query.has("kind"))).toBe(true);
+});
+
+test("Status: bei „Art → Sets“ ist der Filter weg und der Status fällt aus der Adresse und der Anfrage", async () => {
+  const anchorAsset = hit("space-boys", "Anchor Hull", { status: "approved" });
+  const calls = server({ assets: [ANCHOR, HULL, BACKDROP, anchorAsset] });
+  const router = renderApp("/search?q=anchor&status=approved");
+  const page = await main();
+
+  // Bei Assets gibt es den Filter, und er wirkt; die Zeile mit den Sets fragt ohne Status (Sets haben keinen).
+  await page.findByRole("heading", { name: "Anchor Hull", level: 2 });
+  expect(page.getByLabelText("Status")).toHaveProperty("value", "approved");
+  const row = within(await page.findByRole("region", { name: "Candidate sets" }));
+  await row.findByRole("heading", { name: "Anchor Run", level: 3 });
+  const setRequest = searches(calls).find((c) => c.query.get("kind") === "candidate_set");
+  expect(setRequest?.query.has("status")).toBe(false);
+  expect(
+    searches(calls)
+      .find((c) => !c.query.has("kind"))
+      ?.query.get("status"),
+  ).toBe("approved");
+
+  // „Art → Sets“: Das Feld verschwindet, der Status auch aus der Adresse, und die Anfrage trägt ihn nicht.
+  fireEvent.change(page.getByLabelText("Kind"), { target: { value: "candidate_set" } });
+  await page.findByRole("heading", { name: "Anchor Run", level: 2 });
+  expect(page.queryByLabelText("Status")).toBeNull();
+  expect(router.state.location.search.status).toBeUndefined();
+  expect(searches(calls).at(-1)?.query.get("kind")).toBe("candidate_set");
+  expect(searches(calls).at(-1)?.query.has("status")).toBe(false);
+  expect(page.getByLabelText("Type")).toBeTruthy();
+
+  // Zurück zu den Assets: Das Feld ist wieder da, ohne Wert.
+  fireEvent.change(page.getByLabelText("Kind"), { target: { value: "" } });
+  await page.findByRole("heading", { name: "Anchor Hull", level: 2 });
+  expect(page.getByLabelText("Status")).toHaveProperty("value", "");
 });
 
 test("die Detailseite eines Sets leitet zum Kontaktabzug weiter; ?v= wird zum Kandidaten", async () => {

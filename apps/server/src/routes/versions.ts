@@ -40,6 +40,8 @@ export function versionRoutes(db: Db, blobs: BlobStore) {
       method: "get",
       path: "/assets/{id}/versions",
       tags,
+      description:
+        "Die `metadata` der Versionen hat kein `auto.raw` (die rohen PNG-Textchunks, bei ComfyUI der ganze Workflow); es steht nur bei `GET /assets/{id}/versions/{n}`.",
       request: { params: AssetParam },
       responses: {
         200: json(z.object({ items: z.array(VersionSchema) }), "Versionen, älteste zuerst"),
@@ -76,6 +78,8 @@ export function versionRoutes(db: Db, blobs: BlobStore) {
       method: "get",
       path: "/assets/{id}/versions/{n}",
       tags,
+      description:
+        "Mit vollständiger `metadata`, auch `auto.raw` (die rohen PNG-Textchunks); die Versionsliste lässt es weg.",
       request: { params: VersionParams },
       responses: { 200: json(VersionSchema, "Version"), ...errorResponses(404) },
     }),

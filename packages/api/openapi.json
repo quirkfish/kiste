@@ -584,7 +584,8 @@
           },
           "metadata": {
             "type": "object",
-            "additionalProperties": {}
+            "additionalProperties": {},
+            "description": "Freie Metadaten und `auto` (automatisch ausgelesen: Bildgröße, KI-Herkunft, Kennzahlen eines 3D-Modells). `auto.raw`, die unveränderten PNG-Textchunks (bei ComfyUI der ganze Workflow), liefert nur der Abruf einer einzelnen Version (`GET /assets/{id}/versions/{n}`); in Listen (Versionen, Kandidaten) fehlt es, damit sie klein bleiben."
           },
           "provenance": {
             "type": "object",
@@ -1141,11 +1142,32 @@
                   "promoted"
                 ],
                 "description": "Anzahl der Kandidaten je Markierung"
+              },
+              "creator": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/UserRef"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Wer das Set angelegt hat. Ein Set hat keinen eigenen Ersteller, es ist der des ersten Kandidaten; `null` ohne Kandidaten oder wenn dieser ohne Benutzer entstand (Admin-Token)"
+              },
+              "previewSha256s": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 4,
+                "description": "SHA-256 der Rendition `thumb-256` (Download über /blobs/{sha256}) der ersten Kandidaten, die eins haben, höchstens 4, nach Nummer: die Vorschau einer Karte in der Liste, ohne dass sie die Kandidaten laden muss"
               }
             },
             "required": [
               "provenance",
-              "counts"
+              "counts",
+              "creator",
+              "previewSha256s"
             ]
           }
         ]
@@ -1294,7 +1316,7 @@
             ]
           }
         ],
-        "description": "Ein Kandidat ist eine Version des Sets (`assetId` ist die Set-ID, `id` die Kandidaten-ID); Dateien, Renditions und Kommentare laufen über die Versions-Routen des Sets."
+        "description": "Ein Kandidat ist eine Version des Sets (`assetId` ist die Set-ID, `id` die Kandidaten-ID); Dateien, Renditions und Kommentare laufen über die Versions-Routen des Sets. Seine `metadata` hat kein `auto.raw`; die vollständigen Metadaten liefert `GET /assets/{id}/versions/{n}` mit der Kandidaten-Nummer."
       },
       "CandidateMark": {
         "type": "string",
@@ -2897,6 +2919,7 @@
         "tags": [
           "Versionen"
         ],
+        "description": "Die `metadata` der Versionen hat kein `auto.raw` (die rohen PNG-Textchunks, bei ComfyUI der ganze Workflow); es steht nur bei `GET /assets/{id}/versions/{n}`.",
         "parameters": [
           {
             "schema": {
@@ -3045,6 +3068,7 @@
         "tags": [
           "Versionen"
         ],
+        "description": "Mit vollständiger `metadata`, auch `auto.raw` (die rohen PNG-Textchunks); die Versionsliste lässt es weg.",
         "parameters": [
           {
             "schema": {
@@ -3921,9 +3945,17 @@
           },
           {
             "schema": {
-              "$ref": "#/components/schemas/VersionStatus"
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/VersionStatus"
+                },
+                {
+                  "description": "Status der aktuellen Version; bei `kind=candidate_set` ohne Wirkung (Status hat für Sets keine Bedeutung)"
+                }
+              ]
             },
             "required": false,
+            "description": "Status der aktuellen Version; bei `kind=candidate_set` ohne Wirkung (Status hat für Sets keine Bedeutung)",
             "name": "status",
             "in": "query"
           },
@@ -4845,6 +4877,7 @@
           "Kandidaten-Sets"
         ],
         "summary": "Set mit Kandidaten nach Nummer, optional nur mit einer Markierung",
+        "description": "Die `metadata` der Kandidaten hat kein `auto.raw` (die rohen PNG-Textchunks, bei ComfyUI der ganze Workflow), damit die Liste klein bleibt; es steht bei `GET /assets/{id}/versions/{n}` mit der Kandidaten-Nummer.",
         "parameters": [
           {
             "schema": {

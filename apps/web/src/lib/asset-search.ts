@@ -15,6 +15,7 @@ export type AssetSearch = {
   /** Nur Kandidaten-Sets statt Assets (in der Suche über alle Projekte; die Projektansicht hat dafür einen eigenen Reiter). */
   kind?: "candidate_set";
   type?: AssetType;
+  /** Status der aktuellen Version; bei Sets (`kind`) gibt es ihn nicht (ADR 0006), dort fällt er weg. */
   status?: VersionStatus;
   /** Trifft auch Unter-Tags: `stil` findet `stil/lowpoly`. */
   tag?: string;
@@ -82,10 +83,14 @@ function day(value: unknown) {
  */
 export const isPlausibleDay = (value: string) => value === "" || /^[1-9]\d{3}-/.test(value);
 
-/** Sortierung nach Relevanz gibt es nur mit Suchbegriff; ohne ihn fragt der Server sonst mit 422 ab. */
+/**
+ * Sortierung nach Relevanz gibt es nur mit Suchbegriff; ohne ihn fragt der Server sonst mit 422 ab. Ein Set hat keinen
+ * Status (ADR 0006): Mit `kind` fällt er weg, der Filter ist dort ausgeblendet und soll nicht unsichtbar weiterwirken.
+ */
 const normalize = (search: AssetSearch): AssetSearch => ({
   ...search,
   sort: search.sort === "relevance" && !search.q ? undefined : search.sort,
+  status: search.kind === "candidate_set" ? undefined : search.status,
 });
 
 /**
@@ -142,14 +147,14 @@ export function searchIssue(search: AssetSearch): SearchIssue | undefined {
 export const activeFilters = (search: AssetSearch) =>
   FILTER_KEYS.filter((key) => search[key] !== undefined).length;
 
-/** Query-Parameter für `GET /search` (ohne `cursor` und `limit`). */
+/** Query-Parameter für `GET /search` (ohne `cursor` und `limit`); den Status gibt es bei Sets nicht, er geht nicht mit. */
 export function searchParams(search: AssetSearch, project?: string) {
   return {
     q: search.q,
     project,
     kind: search.kind,
     type: search.type,
-    status: search.status,
+    status: search.kind === "candidate_set" ? undefined : search.status,
     tag: search.tag,
     creator: search.creator,
     from: search.from,

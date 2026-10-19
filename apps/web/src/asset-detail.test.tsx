@@ -1,6 +1,14 @@
 import type { Asset, RenditionList, Version } from "@kiste/api";
 import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
-import { cleanup, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { ASSETS_KEY, assetQuery, renditionsQuery } from "./api";
@@ -224,6 +232,36 @@ test("Version wechseln: Die Adresse trägt ?v, Panels folgen, die Zurück-Taste 
   router.history.back();
   await page.findByText("Showing version 2 (current)");
   expect(router.state.location.search).toEqual({});
+});
+
+test("Wechsel zu einem anderen Asset beginnt neu: ein angefangener Kommentar wandert nicht mit", async () => {
+  server([V1, V2], {
+    versions: { [HULL.id]: [V1, V2], [ANCHOR.id]: [version(ANCHOR.id, 1)] },
+  });
+  const { router, page } = await detail();
+  const go = (asset: string) =>
+    act(() =>
+      router.navigate({ to: "/p/$project/a/$asset", params: { project: "space-boys", asset } }),
+    );
+  // Beide Assets sind geladen, ein Wechsel kommt also ohne Ladezustand aus, in dem die Seite ohnehin neu begänne.
+  await go("anchor");
+  await page.findByRole("heading", { name: "Anchor", level: 1 });
+  await go("hull");
+  await page.findByRole("heading", { name: "Hull", level: 1 });
+
+  fireEvent.click(page.getByRole("button", { name: /Write a comment/ }));
+  fireEvent.change(page.getByRole("combobox", { name: "New comment" }), {
+    target: { value: "Entwurf zu Hull" },
+  });
+  await go("anchor");
+  await page.findByRole("heading", { name: "Anchor", level: 1 });
+  expect(page.queryByRole("combobox", { name: "New comment" })).toBeNull();
+  expect(page.getByRole("button", { name: /Write a comment/ })).toBeTruthy();
+
+  // Zurück zu Hull: auch dort ist der Entwurf weg.
+  await go("hull");
+  await page.findByRole("heading", { name: "Hull", level: 1 });
+  expect(page.queryByRole("combobox", { name: "New comment" })).toBeNull();
 });
 
 test("?v in der Adresse: bekannte Version wird gezeigt, unbekannte und ungültige nicht verwechselt", async () => {

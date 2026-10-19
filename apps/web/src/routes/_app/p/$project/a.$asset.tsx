@@ -23,7 +23,9 @@ function AssetPage() {
             replace
           />
         ) : (
-          <AssetDetail asset={asset} requested={v} />
+          // Mit `key`: Beim Wechsel zu einem anderen Asset (Link, Zurück-Taste) beginnt die Seite neu; ein angefangener
+          // Kommentar oder ein offener Dialog gehört zum Asset davor.
+          <AssetDetail key={asset.id} asset={asset} requested={v} />
         )
       }
     </AssetLoader>

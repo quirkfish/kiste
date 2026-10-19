@@ -2,7 +2,7 @@ import type { Asset, Candidate } from "@kiste/api";
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { CheckIcon, StarIcon, XIcon } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Thumbnail } from "@/components/asset-card";
 import { Badge } from "@/components/ui/badge";
@@ -27,6 +27,8 @@ type TileProps = {
   search: CandidateSearch;
   highlighted: boolean;
   selected: boolean;
+  /** Wird `true`, wenn die Kachel verschwindet, während der Fokus in ihr liegt. */
+  focusLost: RefObject<boolean>;
   onFocusTile: () => void;
   onToggleSelect: () => void;
 };
@@ -41,12 +43,23 @@ function Tile({
   search,
   highlighted,
   selected,
+  focusLost,
   onFocusTile,
   onToggleSelect,
 }: TileProps) {
   const { t } = useTranslation();
+  const item = useRef<HTMLLIElement>(null);
+  // Das Aufräumen beim Entfernen läuft, bevor React die Kachel aus dem Dokument nimmt: Der Fokus liegt dann noch in ihr
+  // (danach wäre er schon auf `body` gefallen, und ein Blur-Ereignis gibt es dafür nicht in jedem Browser).
+  useLayoutEffect(() => {
+    const li = item.current;
+    return () => {
+      if (li?.contains(document.activeElement)) focusLost.current = true;
+    };
+  }, [focusLost]);
   return (
     <li
+      ref={item}
       data-number={candidate.number}
       aria-current={highlighted ? "true" : undefined}
       className={cn(
@@ -109,7 +122,8 @@ function Tile({
  * Raster der Kandidaten (der Kontaktabzug): Kacheln nach Nummer, die Kachelgröße ab `sm` wählbar, auf dem Handy zwei
  * Spalten. Bilder laden erst, wenn sie ins Bild kommen. Eine Kachel (`cursor`, ihre Nummer) ist hervorgehoben: Auf sie
  * wirken die Tastenkürzel. Sie kommt beim Wechsel ins Bild; liegt der Fokus im Raster, folgt er ihr, und der Fokus in einer
- * Kachel macht diese zum Cursor.
+ * Kachel macht diese zum Cursor. Fällt die Kachel mit dem Fokus aus dem Raster (Markieren im Filter „Offen“), bekommt die
+ * neue hervorgehobene den Fokus: Er fiele sonst auf `body`, und die Tastatur finge am Seitenanfang neu an.
  */
 export function CandidateGrid({
   set,
@@ -118,6 +132,7 @@ export function CandidateGrid({
   size,
   cursor,
   selection,
+  focusCursor = false,
   onCursor,
   onToggleSelect,
 }: {
@@ -128,22 +143,34 @@ export function CandidateGrid({
   cursor: number | undefined;
   /** Nummern der gewählten Kandidaten. */
   selection: readonly number[];
+  /** Kommt das Raster aus der Einzelansicht zurück, nimmt die hervorgehobene Kachel beim Erscheinen den Fokus (nur der Wert beim ersten Rendern zählt). */
+  focusCursor?: boolean;
   onCursor: (number: number) => void;
   onToggleSelect: (candidate: Candidate) => void;
 }) {
   const { t } = useTranslation();
   const list = useRef<HTMLUListElement>(null);
+  const focusOnMount = useRef(focusCursor);
+  const focusLost = useRef(false);
 
   useEffect(() => {
     const tile = list.current?.querySelector<HTMLElement>(`[data-number="${cursor}"]`);
     if (!tile) return;
     tile.scrollIntoView?.({ block: "nearest" });
-    // Der Fokus folgt dem Cursor nur, wenn er schon im Raster liegt (Tab, Klick) und nicht in der Kachel selbst.
+    // Der Fokus folgt dem Cursor, wenn er schon im Raster liegt (Tab, Klick; nicht in der Kachel selbst), wenn die Kachel
+    // mit dem Fokus gerade verschwunden ist und beim Zurück aus der Einzelansicht.
     const { activeElement } = document;
-    if (activeElement && list.current?.contains(activeElement) && !tile.contains(activeElement)) {
+    const inGrid =
+      activeElement && list.current?.contains(activeElement) && !tile.contains(activeElement);
+    if (inGrid || focusLost.current || focusOnMount.current) {
       tile.querySelector("a")?.focus({ preventScroll: true });
     }
+    focusOnMount.current = false;
   }, [cursor]);
+  // Was der Effekt oben nicht verbraucht hat, gilt nicht für spätere Wechsel des Cursors.
+  useEffect(() => {
+    focusLost.current = false;
+  });
 
   return (
     <ul ref={list} aria-label={t("sets.grid")} className={cn("grid grid-cols-2 gap-3", GRID[size])}>
@@ -155,6 +182,7 @@ export function CandidateGrid({
           search={search}
           highlighted={candidate.number === cursor}
           selected={selection.includes(candidate.number)}
+          focusLost={focusLost}
           onFocusTile={() => onCursor(candidate.number)}
           onToggleSelect={() => onToggleSelect(candidate)}
         />

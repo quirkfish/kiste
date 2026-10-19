@@ -65,6 +65,8 @@ test("contact sheet: review 41 candidates with the keyboard only, promote 3, mar
   // Enter öffnet die Einzelansicht mit Seed, Prompt und Kommentaren; die Bühne bekommt nicht von selbst den Fokus.
   await keys(page, "Enter");
   await expect(page.getByRole("heading", { name: "Candidate 41 of 41" })).toBeVisible();
+  // Der Fokus liegt auf der Überschrift: Die Kachel, auf der er lag, ist mit dem Raster verschwunden.
+  await expect(page.getByRole("heading", { name: "Candidate 41 of 41" })).toBeFocused();
   await expect(page).toHaveURL(/\?c=41$/);
   await expect(page.getByText("1041", { exact: true })).toBeVisible();
   await expect(
@@ -88,6 +90,7 @@ test("contact sheet: review 41 candidates with the keyboard only, promote 3, mar
   await keys(page, "Escape");
   await expect(grid(page)).toBeVisible();
   await expect(highlighted(page)).toHaveAttribute("data-number", "41");
+  await expect(label(page, 41)).toBeFocused();
   await expect(page).toHaveURL(/\/sets\/anchor-run$/);
 
   // Drei Favoriten auswählen (Leertaste), die Reihenfolge der Auswahl wird die der Versionen: 41, 13, 2.
@@ -150,6 +153,30 @@ test("contact sheet: review 41 candidates with the keyboard only, promote 3, mar
   await expect(help.getByText("Space", { exact: true })).toBeVisible();
 });
 
+test("contact sheet: marking the focused tile out of the Open filter moves the focus to the next tile", async ({
+  page,
+  baseURL,
+}) => {
+  await setupAdmin(page);
+  const data = seed(baseURL);
+  await data.createProject("Moon Base");
+  await data.createCandidateSet("moon-base", "Anchor Run", 6);
+
+  await page.goto("/p/moon-base/sets/anchor-run?mark=none");
+  await expect(grid(page).getByRole("listitem")).toHaveCount(6);
+  await label(page, 1).focus();
+  await keys(page, "f"); // 1 fällt aus dem Filter
+  await expect(tile(page, 1)).toBeHidden();
+  await expect(label(page, 2)).toBeFocused();
+  await expect(highlighted(page)).toHaveAttribute("data-number", "2");
+  await keys(page, "x");
+  await expect(tile(page, 2)).toBeHidden();
+  await expect(label(page, 3)).toBeFocused();
+  // Die Tastatur macht dort weiter, wo der Fokus liegt.
+  await keys(page, "ArrowRight");
+  await expect(label(page, 4)).toBeFocused();
+});
+
 test("contact sheet: API set, favorite, promote — the new asset is in the asset list, the set is not", async ({
   page,
   baseURL,
@@ -178,7 +205,7 @@ test("contact sheet: API set, favorite, promote — the new asset is in the asse
   await expect(page).toHaveURL(/\/p\/moon-base\/sets$/);
   const wing = card(page, "Wing");
   await expect(wing.getByText("5 candidates")).toBeVisible();
-  // Die Vorschau zeigt die ersten Kandidaten, sobald ihre Thumbnails da sind (die Karte fragt nach).
+  // Die Vorschau zeigt die ersten Kandidaten, sobald ihre Thumbnails da sind (die Liste fragt nach).
   await expect
     .poll(() =>
       wing

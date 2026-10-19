@@ -57,10 +57,21 @@ type Data = {
 
 const slugOf = (name: string) => name.toLowerCase().replace(/\W+/g, "-");
 
-/** Das Set als `CandidateSet` der API: das Asset ohne Suchfelder, mit gemeinsamer Herkunft und Zählern. */
+/**
+ * Das Set als `CandidateSet` der API: das Asset ohne Suchfelder, mit gemeinsamer Herkunft, Zählern, dem Ersteller des
+ * ersten Kandidaten und den Thumbnails der ersten vier Kandidaten, die eins haben (wie der Server).
+ */
 function setDto(set: SearchHit, candidates: Candidate[]) {
   const { highlights: _, thumbnailSha256: __, ...asset } = set;
-  return { ...asset, provenance: {}, counts: countMarks(candidates) };
+  return {
+    ...asset,
+    provenance: {},
+    counts: countMarks(candidates),
+    creator: candidates[0]?.creator ?? null,
+    previewSha256s: candidates
+      .flatMap((c) => (c.thumbnailSha256 ? [c.thumbnailSha256] : []))
+      .slice(0, 4),
+  };
 }
 
 /**

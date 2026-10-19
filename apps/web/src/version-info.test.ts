@@ -136,6 +136,25 @@ test("freie Metadaten ohne die automatischen; Hinweise des Auslesens", () => {
   expect(metadataWarnings(v)).toEqual(["zu groß"]);
 });
 
+test("Listen tragen kein `auto.raw`: Werte, Prompt, Seed und freie Metadaten brauchen es nicht", () => {
+  const auto = {
+    image: { width: 8, height: 8, format: "png", hasAlpha: false },
+    generator: { tool: "comfyui", prompt: "anker", seed: 7, steps: 20 },
+  };
+  const full = version(A, 1, {
+    metadata: { palette: "warm", auto: { ...auto, raw: { workflow: "x".repeat(50_000) } } },
+  });
+  const list = version(A, 1, { metadata: { palette: "warm", auto } });
+
+  expect(autoFacts(list)).toEqual(autoFacts(full));
+  expect(promptOf(list)).toEqual(promptOf(full));
+  expect(seedOf(list)).toBe(seedOf(full));
+  expect(metadataWarnings(list)).toEqual(metadataWarnings(full));
+  // Die freien Metadaten zeigen `auto` nie, mit oder ohne `raw`.
+  expect(freeMetadata(list)).toEqual({ palette: "warm" });
+  expect(freeMetadata(full)).toEqual({ palette: "warm" });
+});
+
 test("Hauptdatei und lesbares JSON", () => {
   const v = version(A, 1, {
     files: [

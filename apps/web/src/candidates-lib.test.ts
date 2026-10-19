@@ -4,6 +4,7 @@ import { expect, test } from "vitest";
 import {
   adjacent,
   applyMarks,
+  awaitsPreviews,
   awaitsThumbnails,
   candidateLabel,
   changeCandidateSearch,
@@ -18,7 +19,7 @@ import {
   withCandidates,
 } from "@/lib/candidates";
 import "./i18n";
-import { candidateSetQuery, pollForThumbnails } from "./api";
+import { candidateSetQuery, candidateSetsQuery, pollForPreviews, pollForThumbnails } from "./api";
 import { candidate } from "./test-utils";
 
 const SET = "set";
@@ -131,6 +132,8 @@ function detail(): CandidateSetDetail {
     updatedAt: "2026-01-01T00:00:00.000Z",
     provenance: {},
     counts: { none: 5, favorite: 0, rejected: 0, total: 5, promoted: 0 },
+    creator: null,
+    previewSha256s: [],
     candidates: NUMBERS,
   };
 }
@@ -191,6 +194,34 @@ test("Thumbnails werden nur für Bild-Kandidaten erwartet", () => {
   // Ein Modell bekommt nie ein Thumbnail: Darauf wartet niemand.
   expect(awaitsThumbnails([withThumb, model])).toBe(false);
   expect(awaitsThumbnails([])).toBe(false);
+});
+
+test("die Liste der Sets fragt in Abständen nach, solange Vorschaubilder fehlen, und gibt nach 40 Anfragen auf", () => {
+  const set = (total: number, previews: number) => ({
+    ...detail(),
+    counts: { none: total, favorite: 0, rejected: 0, total, promoted: 0 },
+    previewSha256s: Array.from({ length: previews }, (_, i) => String(i).repeat(64)),
+  });
+  // Vorschau vollständig: so viele Bilder wie Kandidaten, höchstens vier. Ein leeres Set wartet auf nichts.
+  expect(awaitsPreviews([set(0, 0), set(2, 2), set(41, 4)])).toBe(false);
+  // Es fehlen noch: eins von zweien, oder keins von 41.
+  expect(awaitsPreviews([set(2, 1)])).toBe(true);
+  expect(awaitsPreviews([set(2, 2), set(41, 0)])).toBe(true);
+  expect(awaitsPreviews([])).toBe(false);
+
+  const page = (items: ReturnType<typeof set>[]) => ({
+    pages: [{ items: items.slice(0, 1) }, { items: items.slice(1) }],
+  });
+  const state = (data: ReturnType<typeof page> | undefined, dataUpdateCount: number) => ({
+    state: { data, dataUpdateCount },
+  });
+  // Auch Sets auf einer späteren Seite zählen.
+  expect(pollForPreviews(state(page([set(2, 2), set(3, 1)]), 1))).toBe(3000);
+  expect(pollForPreviews(state(page([set(2, 2), set(3, 3)]), 1))).toBe(false);
+  expect(pollForPreviews(state(undefined, 0))).toBe(false);
+  // Ein Modell bekommt nie ein Thumbnail: Nach 40 Anfragen ist Schluss.
+  expect(pollForPreviews(state(page([set(2, 0)]), THUMBNAIL_POLLS))).toBe(false);
+  expect(candidateSetsQuery("p").refetchInterval).toBe(pollForPreviews);
 });
 
 test("der Name einer Kachel nennt Nummer, Markierung und Übernahme", async () => {
