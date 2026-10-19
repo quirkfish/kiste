@@ -7,6 +7,7 @@ import {
   fakeServer,
   hit,
   project,
+  refetchOnce,
   renderApp,
   version,
 } from "./test-utils";
@@ -364,6 +365,25 @@ test("unbekannte Version: Hinweis mit der Nummer; sonstiger Fehler: Meldung mit 
   expect(again.page.getByRole("button", { name: "Try again" })).toBeTruthy();
 });
 
+test("schlägt nur das Auffrischen der Versionen fehl, bleibt der Vergleich mit dem letzten Stand stehen", async () => {
+  const failing: string[] = [];
+  server([V1, V2, V3], { failing });
+  const { router, page } = await open(`${COMPARE}?a=1&b=2`);
+
+  failing.push(`GET /assets/${HULL.id}/versions/1`, `GET /assets/${HULL.id}/versions/2`);
+  const queryClient = router.options.context.queryClient;
+  await refetchOnce(queryClient);
+
+  const failed = queryClient.getQueryCache().findAll({
+    predicate: (query) => query.state.status === "error",
+  });
+  expect(failed).toHaveLength(2); // beide Versionen gescheitert, ihre Daten noch da
+  expect(page.queryByRole("alert")).toBeNull();
+  expect(side(page, "Version 1").getByText("first sketch")).toBeTruthy();
+  expect(side(page, "Version 2").getByText("with texture")).toBeTruthy();
+  expect(page.getByRole("region", { name: "Differences in metadata" })).toBeTruthy();
+});
+
 test("unbekanntes Asset: 404-Seite", async () => {
   server();
   renderApp("/p/space-boys/a/nope/compare?a=1&b=2");
@@ -538,8 +558,9 @@ test("Schieberegler per Maus und Finger: Ziehen verschiebt die Linie, nicht das 
 
   // Das Bild blieb, wo es war.
   expect(layers(page)[0]?.transform).toBe(before);
-  // Der Griff hat eine große Trefferfläche und lässt dem Finger das Wischen: keine Seitenscroll-Geste.
-  expect(handle.className).toContain("touch-none");
+  // Der Griff hat eine große Trefferfläche; waagerechtes Wischen gehört ihm, senkrechtes scrollt die Seite.
+  expect(handle.className).toContain("touch-pan-y");
+  expect(handle.className).not.toContain("touch-none");
 });
 
 /** Zwei Hochformat-Bilder: Auf der Fläche 300 × 600 liegen sie im Rahmen 800 × 600 bei Pixel 250 bis 550. */

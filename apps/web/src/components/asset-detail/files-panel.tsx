@@ -8,6 +8,7 @@ import { ErrorState } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { hardError } from "@/lib/errors";
 import { formatBytes } from "@/lib/format";
 
 /** Renditions der Version (Thumbnails u. a.) mit dem Stand ihrer Erzeugung. */
@@ -16,7 +17,7 @@ function Renditions({ asset, version }: { asset: Asset; version: Version }) {
   const renditions = useQuery(renditionsQuery(asset.id, version.number));
 
   if (renditions.isPending) return <Skeleton className="h-8" />;
-  if (renditions.isError) {
+  if (hardError(renditions)) {
     return <ErrorState error={renditions.error} onRetry={() => renditions.refetch()} />;
   }
   const { status, error, items } = renditions.data;

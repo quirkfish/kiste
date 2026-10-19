@@ -253,6 +253,73 @@ test("upload: after a reload the same file continues where it stopped; the page 
   expect(file?.sha256).toBe(createHash("sha256").update(bytes).digest("hex"));
 });
 
+test("upload: signing out while an upload runs asks first; staying keeps the upload, confirming cancels it and signs out", async ({
+  page,
+  baseURL,
+}) => {
+  await setupAdmin(page);
+  const data = seed(baseURL);
+  await data.createProject("Moon Base");
+  await page.goto("/p/moon-base");
+  await expect(page.getByText("No assets yet")).toBeVisible();
+  // Der Server bekommt die Datei erst, wenn der Test es erlaubt.
+  let gate = Promise.resolve();
+  await page.route("**/api/v1/blobs", async (route) => {
+    await gate;
+    // Wurde die Anfrage inzwischen abgebrochen (Abmelden), gibt es nichts mehr fortzusetzen.
+    await route.continue().catch(() => {});
+  });
+  const signOut = async () => {
+    await page.getByRole("button", { name: "User menu" }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+  };
+  const dialog = page.getByRole("dialog", { name: "Sign out?" });
+
+  // Mit laufendem Upload fragt „Sign out“ erst nach; der Fokus liegt im Dialog auf der sicheren Wahl.
+  let release = () => {};
+  gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await dropFiles(page, [{ name: "Spaceship.png", type: "image/png", bytes: COMFY_PNG }]);
+  await expect(uploadBar(page).getByRole("progressbar")).toBeVisible();
+  await signOut();
+  await expect(dialog).toBeVisible();
+  await expect(
+    dialog.getByText("Uploads are still running. Signing out cancels them."),
+  ).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Stay signed in" })).toBeFocused();
+
+  // Esc schließt die Rückfrage; der Fokus kehrt zum Benutzermenü zurück, nichts ist passiert.
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("button", { name: "User menu" })).toBeFocused();
+  await expect(page).toHaveURL(/\/p\/moon-base$/);
+
+  // „Stay signed in“ ebenso; der Upload läuft weiter und wird fertig.
+  await signOut();
+  await dialog.getByRole("button", { name: "Stay signed in" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("button", { name: "User menu" })).toBeFocused();
+  release();
+  await expect(uploadBar(page).getByText("1 file uploaded")).toBeVisible();
+  await expect(card(page, "Spaceship")).toBeVisible();
+
+  // Bestätigen bricht den nächsten Upload ab und meldet ab; die Datei kommt nie an.
+  gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await dropFiles(page, [{ name: "Cruiser.png", type: "image/png", bytes: COMFY_PNG }]);
+  await expect(uploadBar(page).getByText("Uploading 1 of 2 …")).toBeVisible();
+  await signOut();
+  await dialog.getByRole("button", { name: "Sign out and cancel uploads" }).click();
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  release();
+  await page.waitForLoadState("networkidle");
+  expect((await data.search({ project: "moon-base" })).map((asset) => asset.name)).toEqual([
+    "Spaceship",
+  ]);
+});
+
 test("upload: on a phone the bar fits the screen and nothing overflows", async ({
   page,
   baseURL,

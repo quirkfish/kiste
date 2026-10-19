@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { projectsQuery } from "@/api";
 import { ErrorState } from "@/components/states";
 import { Skeleton } from "@/components/ui/skeleton";
+import { hardError } from "@/lib/errors";
 
 /** Seitenleiste: die aktiven Projekte, jedes verlinkt auf `/p/<slug>`. */
 export function ProjectNav({ onNavigate }: { onNavigate: () => void }) {
@@ -31,7 +32,7 @@ function ProjectLinks({ onNavigate }: { onNavigate: () => void }) {
       </div>
     );
   }
-  if (projects.isError) {
+  if (hardError(projects)) {
     return <ErrorState error={projects.error} onRetry={() => projects.refetch()} />;
   }
   const active = projects.data.filter((p) => !p.archivedAt);

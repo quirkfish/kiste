@@ -39,6 +39,7 @@
   "assets": {
     "empty": "Noch keine Assets",
     "emptyHint": "Assets, die zu diesem Projekt hinzukommen, erscheinen hier.",
+    "emptyHintSearch": "Assets aus allen Projekten erscheinen hier.",
     "noMatch": "Keine passenden Assets",
     "noMatchHint": "Ändere die Suche oder setze die Filter zurück.",
     "archived": "Archiviert",
@@ -290,12 +291,21 @@
     "adminToken": "Admin-Token",
     "adminTokenHint": "Aus KISTE_ADMIN_TOKEN oder dem Server-Log beim ersten Start",
     "handleHint": "Für Anmeldung und @Erwähnungen: Kleinbuchstaben, Ziffern, Bindestriche",
-    "submit": "Einrichten"
+    "submit": "Einrichten",
+    "errors": {
+      "unauthorized": "Admin-Token ungültig"
+    }
   },
   "userMenu": {
     "label": "Benutzermenü",
     "changePassword": "Passwort ändern",
-    "logout": "Abmelden"
+    "logout": "Abmelden",
+    "confirmLogout": {
+      "title": "Abmelden?",
+      "description": "Es laufen noch Uploads. Beim Abmelden werden sie abgebrochen.",
+      "stay": "Angemeldet bleiben",
+      "confirm": "Abmelden und Uploads abbrechen"
+    }
   },
   "password": {
     "title": "Passwort ändern",
@@ -350,18 +360,24 @@
       "unreadable": "Die Datei lässt sich nicht lesen. Wurde sie verschoben, gelöscht oder geändert?"
     }
   },
+  "routerError": {
+    "title": "Etwas ist schiefgelaufen",
+    "reload": "Seite neu laden"
+  },
   "errors": {
     "invalid_credentials": "Handle oder Passwort falsch",
     "locked": "Zu viele Fehlversuche. Bitte in 15 Minuten erneut versuchen.",
     "wrong_password": "Das aktuelle Passwort ist falsch",
     "password_mismatch": "Die Passwörter stimmen nicht überein",
-    "unauthorized": "Admin-Token ungültig",
+    "unauthorized": "Nicht angemeldet oder die Sitzung ist abgelaufen. Bitte neu anmelden.",
     "conflict": "Kiste ist bereits eingerichtet",
     "validation_failed": "Eingaben ungültig, bitte prüfen",
     "forbidden": "Anfrage abgelehnt: Die Adresse passt nicht zu KISTE_PUBLIC_URL",
     "not_found": "Nicht gefunden",
     "invalid": "Ungültige Eingabe",
     "internal_error": "Interner Fehler auf dem Server",
-    "unknown": "Unbekannter Fehler"
+    "unknown": "Unbekannter Fehler",
+    "chunk_load": "Ein Teil der Seite ließ sich nicht laden, vielleicht gibt es eine neuere Version von Kiste. Bitte die Seite neu laden.",
+    "network": "Keine Verbindung zum Server. Bitte Verbindung prüfen und erneut versuchen."
   }
 }

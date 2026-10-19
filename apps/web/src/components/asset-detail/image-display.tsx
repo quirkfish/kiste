@@ -98,7 +98,7 @@ export function ImageDisplay({ overlay, split = 0.5, children, ...source }: Imag
           <ToolButton
             label={t("viewer.image.zoomOut")}
             hint="-"
-            disabled={isFit}
+            atLimit={isFit}
             onClick={() => imageView.zoomBy(1 / ZOOM_STEP)}
           >
             <MinusIcon />
@@ -107,7 +107,7 @@ export function ImageDisplay({ overlay, split = 0.5, children, ...source }: Imag
           <ToolButton
             label={t("viewer.image.zoomIn")}
             hint="+"
-            disabled={scale >= MAX_SCALE}
+            atLimit={scale >= MAX_SCALE}
             onClick={() => imageView.zoomBy(ZOOM_STEP)}
           >
             <PlusIcon />

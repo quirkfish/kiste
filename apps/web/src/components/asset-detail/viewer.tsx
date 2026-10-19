@@ -65,7 +65,7 @@ function ViewerFailed(props: ViewerProps) {
       <p role="alert" className="text-destructive text-sm">
         {t("viewer.failed")}
       </p>
-      <FileInfoViewer {...props} />
+      <FileInfoViewer {...props} failed />
     </div>
   );
 }

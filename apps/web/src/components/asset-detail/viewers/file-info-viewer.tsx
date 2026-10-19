@@ -7,8 +7,16 @@ import { Button } from "@/components/ui/button";
 import { formatBytes } from "@/lib/format";
 import { mainFile } from "@/lib/version-info";
 
-/** Rückfall für alles, wofür es keinen Viewer gibt: Dateiinfo und Download der Hauptdatei (F-33). */
-export default function FileInfoViewer({ asset, version }: ViewerProps) {
+/**
+ * Rückfall für alles, wofür es keinen Viewer gibt: Dateiinfo und Download der Hauptdatei (F-33). Mit `failed`
+ * gibt es einen Viewer, er ist aber ausgefallen: Dann steht der Hinweis „noch keine Vorschau“ nicht dabei, den der
+ * Hinweis auf den Ausfall sonst widerspräche.
+ */
+export default function FileInfoViewer({
+  asset,
+  version,
+  failed,
+}: ViewerProps & { failed?: boolean }) {
   const { t, i18n } = useTranslation();
   const file = mainFile(version);
   const Icon = TYPE_ICONS[asset.type];
@@ -31,7 +39,7 @@ export default function FileInfoViewer({ asset, version }: ViewerProps) {
             </Button>
           </>
         )}
-        <p className="text-muted-foreground text-xs">{t("assetDetail.noPreview")}</p>
+        {!failed && <p className="text-muted-foreground text-xs">{t("assetDetail.noPreview")}</p>}
       </div>
     </div>
   );

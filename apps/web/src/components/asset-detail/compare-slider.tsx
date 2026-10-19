@@ -15,7 +15,8 @@ import { positionAt, type Rect, splitX, stepPosition } from "@/lib/compare-slide
  * (Pfeile ±1 %, Bild auf/ab ±10 %, Pos1/Ende). `position` ist der Anteil der sichtbaren Bildfläche `rect` (Pixel
  * des Rahmens): Die Linie wandert nur über das Bild, nicht über den leeren Rand daneben, und jeder Schritt
  * ändert, was zu sehen ist. Ragt das Bild über den Rahmen hinaus, ist `rect` der ganze Rahmen. Links der Linie
- * ist Version `a` zu sehen. Ohne `rect` (Rahmen noch nicht gemessen) gibt es noch nichts zu bedienen.
+ * ist Version `a` zu sehen. Ohne `rect` (Rahmen noch nicht gemessen) gibt es noch nichts zu bedienen. Auf dem
+ * Handy gehört dem Griff nur das waagerechte Wischen (`touch-pan-y`); senkrecht scrollt die Seite, auch über ihm.
  */
 function Divider({
   position,
@@ -71,7 +72,7 @@ function Divider({
         aria-valuemax={100}
         aria-valuenow={percent}
         aria-valuetext={t("compare.slider.value", { a, b, left: percent, right: 100 - percent })}
-        className="group pointer-events-auto absolute inset-y-0 w-11 -translate-x-1/2 cursor-ew-resize touch-none outline-none"
+        className="group pointer-events-auto absolute inset-y-0 w-11 -translate-x-1/2 cursor-ew-resize touch-pan-y outline-none"
         style={{ left: splitX(position, rect) }}
         onPointerDown={(event) => {
           // Maus: nur die linke Taste; Touch und Stift haben keine „falsche“ Taste.

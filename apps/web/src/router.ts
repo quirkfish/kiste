@@ -2,6 +2,7 @@ import { KisteApiError } from "@kiste/api";
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 import { createRouter, type RouterHistory } from "@tanstack/react-router";
 import { meQuery } from "./api";
+import { RouterError } from "./components/router-error";
 import { routeTree } from "./routeTree.gen";
 
 export type RouterContext = { queryClient: QueryClient };
@@ -26,7 +27,12 @@ export function createAppRouter(history?: RouterHistory) {
       },
     },
   });
-  const router = createRouter({ routeTree, history, context: { queryClient } });
+  const router = createRouter({
+    routeTree,
+    history,
+    context: { queryClient },
+    defaultErrorComponent: RouterError,
+  });
   return { router, queryClient };
 }
 

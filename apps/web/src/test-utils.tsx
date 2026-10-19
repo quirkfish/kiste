@@ -2,9 +2,9 @@
 import "./i18n";
 import { createHash, type Hash } from "node:crypto";
 import type { Project, RenditionList, SearchHit, Version } from "@kiste/api";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { vi } from "vitest";
 import { createAppRouter } from "./router";
 
@@ -23,6 +23,10 @@ export type FakeState = {
   renditions?: Record<string, RenditionList>;
   /** Routen (`GET /projects`), die mit 500 antworten, solange sie in der Liste stehen. */
   failing?: string[];
+  /** Routen, bei denen der Server nicht erreichbar ist (`fetch` wirft einen `TypeError`), solange sie in der Liste stehen. */
+  offline?: string[];
+  /** Admin-Token der Einrichtung: `POST /setup` mit einem anderen antwortet mit 401. Ohne Angabe gilt jedes. */
+  adminToken?: string;
   /** `GET /projects` antwortet erst, wenn dieses Promise erfüllt ist (für den Ladezustand). */
   projectsBlocked?: Promise<void>;
   /** Uploads (`PUT /blobs`, `PATCH /uploads/…`) warten auf dieses Promise; ein Abbruch beendet das Warten. */
@@ -420,10 +424,17 @@ export function fakeServer(state: FakeState) {
       calls.push({ route, body, headers: request.headers, query: url.searchParams });
       if (route === "GET /projects") await state.projectsBlocked;
       if (state.failing?.includes(route)) return error(500, "internal_error");
+      if (state.offline?.includes(route)) throw new TypeError("Failed to fetch");
       switch (route) {
         case "GET /setup":
           return Response.json({ required: state.setupRequired ?? false });
         case "POST /setup":
+          if (
+            state.adminToken &&
+            request.headers.get("authorization") !== `Bearer ${state.adminToken}`
+          ) {
+            return error(401, "unauthorized");
+          }
           state.loggedIn = true;
           state.setupRequired = false;
           return Response.json(ME, { status: 201 });
@@ -497,6 +508,21 @@ export function renderApp(path: string) {
     </QueryClientProvider>,
   );
   return router;
+}
+
+/**
+ * Lässt alle geladenen Abfragen im Hintergrund nachladen und wartet, bis das durch ist und die Seite es gezeigt hat.
+ * Ohne Wiederholen: Sonst wartet jedes gescheiterte Nachladen eine Sekunde (`retry` in `createAppRouter`).
+ */
+export async function refetchOnce(queryClient: QueryClient) {
+  for (const query of queryClient.getQueryCache().findAll()) {
+    query.setOptions({ ...query.options, retry: false });
+  }
+  await act(async () => {
+    await queryClient.invalidateQueries();
+    // React Query meldet den neuen Stand den Beobachtern erst im nächsten Takt.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
 }
 
 export const type = (label: string, value: string) =>

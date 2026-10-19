@@ -46,8 +46,19 @@ export function EmptyState({
   );
 }
 
-/** Fehler einer Abfrage in der Sprache der Oberfläche (`error.code` des einheitlichen API-Formats). */
-export function ErrorState({ error, onRetry }: { error: Error; onRetry?: () => void }) {
+/**
+ * Fehler einer Abfrage in der Sprache der Oberfläche (`error.code` des einheitlichen API-Formats), mit „Erneut
+ * versuchen“ und weiteren Aktionen (`children`) daneben.
+ */
+export function ErrorState({
+  error,
+  onRetry,
+  children,
+}: {
+  error: Error;
+  onRetry?: () => void;
+  children?: ReactNode;
+}) {
   const { t } = useTranslation();
   return (
     <div
@@ -55,10 +66,15 @@ export function ErrorState({ error, onRetry }: { error: Error; onRetry?: () => v
       className="grid justify-items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm"
     >
       <p className="text-destructive">{errorText(t, error)}</p>
-      {onRetry && (
-        <Button variant="outline" size="sm" onClick={onRetry}>
-          {t("common.retry")}
-        </Button>
+      {(onRetry || children) && (
+        <div className="flex flex-wrap gap-2">
+          {onRetry && (
+            <Button variant="outline" size="sm" onClick={onRetry}>
+              {t("common.retry")}
+            </Button>
+          )}
+          {children}
+        </div>
       )}
     </div>
   );

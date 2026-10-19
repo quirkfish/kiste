@@ -395,6 +395,16 @@ test("leere Zustände: Projekt ohne Assets, Suche ohne Treffer mit Zurücksetzen
   expect(router.state.location.search).toEqual({});
 });
 
+test("leere Suche über alle Projekte: der Hinweis spricht nicht von „diesem Projekt“", async () => {
+  fakeServer({ loggedIn: true, projects: [SPACE], assets: [] });
+  renderApp("/search");
+  const page = await main();
+
+  await page.findByText("No assets yet");
+  expect(page.getByText("Assets from all projects appear here.")).toBeTruthy();
+  expect(page.queryByText(/this project/)).toBeNull();
+});
+
 test("Ladezustand als Skeleton, bis die erste Seite da ist", async () => {
   fakeServer({ loggedIn: true, projects: [SPACE], assets: [HULL] });
   renderApp("/p/space-boys");

@@ -13,6 +13,7 @@ import {
   NO_FILTERS,
   type SearchPatch,
 } from "@/lib/asset-search";
+import { hardError } from "@/lib/errors";
 
 // Zwei Spalten auf dem Handy, ab `sm` so viele, wie mit mindestens 11rem Breite passen.
 const GRID = "grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]";
@@ -70,12 +71,18 @@ export function AssetBrowser({
       <AssetFilters search={search} onChange={change} />
       {results.isPending ? (
         <LoadingState rows={8} className={GRID} />
-      ) : results.isError && !results.data ? (
+      ) : hardError(results) ? (
         <ErrorState error={results.error} onRetry={() => results.refetch()} />
       ) : hits.length === 0 ? (
         <EmptyState
           title={t(narrowed ? "assets.noMatch" : "assets.empty")}
-          hint={t(narrowed ? "assets.noMatchHint" : "assets.emptyHint")}
+          hint={t(
+            narrowed
+              ? "assets.noMatchHint"
+              : project
+                ? "assets.emptyHint"
+                : "assets.emptyHintSearch",
+          )}
         >
           {narrowed && (
             <Button variant="outline" onClick={() => change({ q: undefined, ...NO_FILTERS })}>

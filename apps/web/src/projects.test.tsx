@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import i18n from "i18next";
 import { afterEach, expect, test } from "vitest";
-import { fakeServer, project, renderApp, type } from "./test-utils";
+import { projectQuery, projectsQuery } from "./api";
+import { fakeServer, project, refetchOnce, renderApp, type } from "./test-utils";
 
 const SPACE = project("space-boys", { name: "Space Boys", description: "Raumschiffe" });
 const OLD = project("old-stuff", { name: "Old Stuff", archivedAt: "2026-01-02T00:00:00.000Z" });
@@ -169,6 +170,74 @@ test("Fehler im einheitlichen API-Format, danach erneut versuchen", async () => 
   await screen.findByText("Raumschiffe");
   expect(screen.queryByRole("alert")).toBeNull();
 });
+
+/** Wie ein Nachladen im Hintergrund scheitert: Der Server antwortet mit 500, oder er ist nicht erreichbar. */
+const FAILURES = [
+  ["500", "failing"],
+  ["Netzwerkfehler", "offline"],
+] as const;
+
+test.each(FAILURES)(
+  "scheitert nur das Nachladen, behalten Übersicht und Seitenleiste ihre Projekte (%s)",
+  async (_kind, how) => {
+    const failures = { failing: [] as string[], offline: [] as string[] };
+    fakeServer({ loggedIn: true, projects: [SPACE], ...failures });
+    const router = renderApp("/");
+    const main = await page();
+    await main.findByText("Raumschiffe");
+    await sidebar().findByRole("link", { name: "Space Boys" });
+
+    failures[how].push("GET /projects");
+    const queryClient = router.options.context.queryClient;
+    await refetchOnce(queryClient);
+
+    const state = queryClient.getQueryState(projectsQuery.queryKey);
+    expect([state?.status, state?.data !== undefined]).toEqual(["error", true]); // gescheitert, Daten noch da
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(main.getByText("Raumschiffe")).toBeTruthy();
+    expect(sidebar().getByRole("link", { name: "Space Boys" })).toBeTruthy();
+  },
+);
+
+test.each(FAILURES)(
+  "scheitert nur das Nachladen, behält die Projektseite Name und Beschreibung (%s)",
+  async (_kind, how) => {
+    const failures = { failing: [] as string[], offline: [] as string[] };
+    fakeServer({ loggedIn: true, projects: [SPACE], assets: [], ...failures });
+    const router = renderApp("/p/space-boys");
+    await screen.findByRole("heading", { name: "Space Boys", level: 1 });
+
+    failures[how].push("GET /projects/space-boys");
+    const queryClient = router.options.context.queryClient;
+    await refetchOnce(queryClient);
+
+    const state = queryClient.getQueryState(projectQuery("space-boys").queryKey);
+    expect([state?.status, state?.data !== undefined]).toEqual(["error", true]);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Space Boys", level: 1 })).toBeTruthy();
+    expect(screen.getByText("Raumschiffe")).toBeTruthy();
+  },
+);
+
+test("Projektseite ohne Daten: Fehleranzeige statt der Seite, danach erneut versuchen", async () => {
+  const state = {
+    loggedIn: true,
+    projects: [SPACE],
+    assets: [],
+    failing: ["GET /projects/space-boys"],
+  };
+  fakeServer(state);
+  renderApp("/p/space-boys");
+
+  const alert = await (await page()).findByRole("alert");
+  expect(alert.textContent).toBe("Internal server errorTry again");
+  expect(screen.queryByRole("heading", { name: "Space Boys", level: 1 })).toBeNull();
+
+  state.failing = [];
+  fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+  await screen.findByRole("heading", { name: "Space Boys", level: 1 });
+  expect(screen.queryByRole("alert")).toBeNull();
+}, 15_000); // das Wiederholen der Abfrage wartet eine Sekunde, ehe sie aufgibt
 
 test("Projektseite per Adresse: Name, Beschreibung, Eintrag in der Seitenleiste markiert", async () => {
   fakeServer({ loggedIn: true, projects: [SPACE] });

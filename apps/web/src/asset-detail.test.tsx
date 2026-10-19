@@ -1,12 +1,14 @@
 import type { RenditionList, Version } from "@kiste/api";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
+import { renditionsQuery } from "./api";
 import {
   type Call,
   type FakeState,
   fakeServer,
   hit,
   project,
+  refetchOnce,
   renderApp,
   type,
   version,
@@ -537,6 +539,46 @@ test("Renditions: Stand der Erzeugung und Fehler werden angezeigt", async () => 
   fireEvent.click(page.getByRole("link", { name: "Version 1" }));
   expect((await files.findByRole("status")).textContent).toBe("Renditions are being generated …");
 });
+
+test.each([
+  ["500", "failing"],
+  ["Netzwerkfehler", "offline"],
+] as const)(
+  "scheitert nur das Nachladen der Renditions, bleiben sie im Dateien-Panel stehen (%s)",
+  async (_kind, how) => {
+    const failures = { failing: [] as string[], offline: [] as string[] };
+    server([V1, V2], failures);
+    const { router, page } = await detail();
+    const files = panel(page, "Files");
+    expect(await files.findByText("thumb-256")).toBeTruthy();
+
+    failures[how].push(`GET /assets/${HULL.id}/versions/2/renditions`);
+    const queryClient = router.options.context.queryClient;
+    await refetchOnce(queryClient);
+
+    const state = queryClient.getQueryState(renditionsQuery(HULL.id, 2).queryKey);
+    expect([state?.status, state?.data !== undefined]).toEqual(["error", true]); // gescheitert, Daten noch da
+    expect(files.queryByRole("alert")).toBeNull();
+    expect(files.getByText("thumb-256")).toBeTruthy();
+  },
+);
+
+test("Renditions ohne Daten: Fehleranzeige im Dateien-Panel, danach erneut versuchen", async () => {
+  const failing = [`GET /assets/${HULL.id}/versions/2/renditions`];
+  server([V1, V2], { failing });
+  const { page } = await detail();
+
+  const files = panel(page, "Files");
+  const alert = await files.findByRole("alert");
+  expect(alert.textContent).toBe("Internal server errorTry again");
+  expect(files.getByText("hull-v2.png")).toBeTruthy(); // der Rest des Panels bleibt
+  expect(files.queryByText("thumb-256")).toBeNull();
+
+  failing.length = 0;
+  fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+  expect(await files.findByText("thumb-256")).toBeTruthy();
+  expect(files.queryByRole("alert")).toBeNull();
+}, 15_000); // das Wiederholen der Abfrage wartet eine Sekunde, ehe sie aufgibt
 
 test("Renditions werden nachgefragt, solange die Erzeugung läuft", async () => {
   server([V1, V2], { renditions: { [`${HULL.id}/2`]: { status: "pending", items: [] } } });

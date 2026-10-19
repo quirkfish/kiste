@@ -236,5 +236,11 @@ test("modelStats: Dreiecke und Bounding Box aus den Metadaten, Unbrauchbares fä
   });
   expect(stats(undefined)).toEqual({ triangles: undefined, size: undefined });
   expect(formatMeters([2, 1, 0.5], "en")).toBe("2 × 1 × 0.5 m");
-  expect(formatMeters([12.345, 1, 0.005], "de")).toBe("12,35 × 1 × 0,01 m");
+  expect(formatMeters([12.345, 1, 1234.5], "de")).toBe("12,35 × 1 × 1.234,5 m");
+});
+
+test("formatMeters: kleine Maße werden nicht auf „0 m“ gerundet, sondern behalten zwei signifikante Stellen", () => {
+  expect(formatMeters([0.004, 0.0123, 0.5], "en")).toBe("0.004 × 0.012 × 0.5 m");
+  expect(formatMeters([0.005, 0.0004], "de")).toBe("0,005 × 0,0004 m");
+  expect(formatMeters([0, 0.25], "en")).toBe("0 × 0.25 m"); // wirklich null bleibt null
 });

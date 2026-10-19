@@ -59,7 +59,7 @@ describe("Einpassen, 1:1 und Zoom", () => {
     expect(button("Fit to window").getAttribute("aria-pressed")).toBe("true");
     expect(button("Actual size (1:1)").getAttribute("aria-pressed")).toBe("false");
     // Eingepasst gibt es nichts zu verkleinern; auf dem Handy bleibt senkrechtes Wischen bei der Seite.
-    expect((button("Zoom out") as HTMLButtonElement).disabled).toBe(true);
+    expect(button("Zoom out").getAttribute("aria-disabled")).toBe("true");
     expect(stage().style.touchAction).toBe("pan-y");
     expect(placement()).toEqual({ x: 0, y: 0, scale: 0.2 });
   });
@@ -88,16 +88,48 @@ describe("Einpassen, 1:1 und Zoom", () => {
     expect(button("Fit to window").getAttribute("aria-pressed")).toBe("true");
   });
 
-  test("Zoomknöpfe: schrittweise hinein und heraus, am Ende gesperrt", () => {
+  test("Zoomknöpfe: schrittweise hinein und heraus, am Ende ohne Wirkung", () => {
     photo();
     fireEvent.click(button("Zoom in"));
     expect(zoom()).toBe("25%");
     fireEvent.click(button("Zoom out"));
     expect(zoom()).toBe("20%");
-    expect((button("Zoom out") as HTMLButtonElement).disabled).toBe(true);
+    expect(button("Zoom out").getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(button("Zoom out")); // eingepasst: nichts mehr zu verkleinern
+    expect(zoom()).toBe("20%");
     for (let i = 0; i < 40; i++) fireEvent.click(button("Zoom in"));
     expect(zoom()).toBe("6,400%");
-    expect((button("Zoom in") as HTMLButtonElement).disabled).toBe(true);
+    expect(button("Zoom in").getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(button("Zoom in"));
+    expect(zoom()).toBe("6,400%");
+  });
+
+  test("erreicht ein Knopf seine Grenze, bleibt er im Fokus: gesperrt per aria-disabled, nicht per disabled", () => {
+    photo();
+    fireEvent.click(button("Zoom in"));
+    const out = button("Zoom out");
+    expect(out.getAttribute("aria-disabled")).toBeNull();
+    out.focus();
+    fireEvent.click(out); // zurück auf „eingepasst“: Verkleinern ist am Ende
+    expect(zoom()).toBe("20%");
+    // Ein `disabled`-Knopf verlöre hier den Fokus (und wäre für Tastatur und Screenreader weg).
+    expect((out as HTMLButtonElement).disabled).toBe(false);
+    expect(out.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(out);
+    expect(out.className).toContain("opacity-50"); // sieht gesperrt aus
+
+    // Dasselbe oben: Vergrößern am Anschlag.
+    const zoomIn = button("Zoom in");
+    zoomIn.focus();
+    for (let i = 0; i < 40; i++) fireEvent.click(zoomIn);
+    expect(zoom()).toBe("6,400%");
+    expect((zoomIn as HTMLButtonElement).disabled).toBe(false);
+    expect(zoomIn.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(zoomIn);
+    // Wieder frei, sobald es etwas zu tun gibt.
+    fireEvent.click(out);
+    expect(out.getAttribute("aria-disabled")).toBeNull();
+    expect(zoomIn.getAttribute("aria-disabled")).toBeNull();
   });
 
   test("ein kleines Bild bleibt eingepasst bei 100 %, auch pixelig scharf", () => {

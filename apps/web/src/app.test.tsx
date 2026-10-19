@@ -1,8 +1,15 @@
-import { cleanup, fireEvent, screen } from "@testing-library/react";
-import { afterEach, expect, test } from "vitest";
+import { createMemoryHistory, RouterContextProvider } from "@tanstack/react-router";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import i18n from "i18next";
+import { afterEach, expect, test, vi } from "vitest";
+import { RouterError } from "@/components/router-error";
+import { createAppRouter } from "./router";
 import { fakeServer, PASSWORD, renderApp, type } from "./test-utils";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 test("ohne Anmeldung zum Login, danach zurück zur gewünschten Seite", async () => {
   const calls = fakeServer({ loggedIn: false });
@@ -46,6 +53,20 @@ test("Einrichtung, solange es keinen Benutzer gibt; schickt das Admin-Token", as
   expect(setup?.body).toEqual({ name: "Rainer", handle: "rainer", password: PASSWORD });
 });
 
+test("Einrichtung mit falschem Admin-Token: Meldung zum Token, nicht die zur Sitzung", async () => {
+  fakeServer({ loggedIn: false, setupRequired: true, adminToken: "richtig" });
+  renderApp("/");
+
+  await screen.findByRole("heading", { name: "Setup" });
+  type("Admin token", "falsch");
+  type("Name", "Rainer");
+  type("Handle", "rainer");
+  type("Password", PASSWORD);
+  type("Repeat password", PASSWORD);
+  fireEvent.click(screen.getByRole("button", { name: "Set up" }));
+  expect((await screen.findByRole("alert")).textContent).toBe("Invalid admin token");
+});
+
 test("401 während der Arbeit führt zum Login mit Rücksprung", async () => {
   const state = { loggedIn: true };
   fakeServer(state);
@@ -71,4 +92,84 @@ test("Benutzermenü meldet ab", async () => {
 
   await screen.findByRole("heading", { name: "Sign in" });
   expect(calls.map((c) => c.route)).toContain("POST /auth/logout");
+});
+
+test("GET /auth/me mit 500: übersetzte Fehlerseite des Routers, „Try again“ lädt neu", async () => {
+  const state = { loggedIn: true, failing: ["GET /auth/me"] };
+  const calls = fakeServer(state);
+  renderApp("/");
+
+  // Erst nach dem Wiederholen der Abfrage (1 s Pause) gibt sie auf; dann die Seite statt der Standardseite des Routers.
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toBe("Internal server errorTry again");
+  expect(screen.getByRole("heading", { name: "Something went wrong", level: 1 })).toBeTruthy();
+
+  // Auch auf Deutsch.
+  try {
+    await i18n.changeLanguage("de");
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Interner Fehler auf dem ServerErneut versuchen",
+    );
+    expect(
+      screen.getByRole("heading", { name: "Etwas ist schiefgelaufen", level: 1 }),
+    ).toBeTruthy();
+  } finally {
+    await i18n.changeLanguage("en");
+  }
+
+  state.failing = [];
+  const before = calls.filter((c) => c.route === "GET /auth/me").length;
+  fireEvent.click(
+    within(await screen.findByRole("alert")).getByRole("button", { name: "Try again" }),
+  );
+  await screen.findByRole("heading", { name: "Projects", level: 1 });
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(calls.filter((c) => c.route === "GET /auth/me").length).toBe(before + 1);
+}, 15_000); // das Wiederholen der Abfrage wartet eine Sekunde, ehe sie aufgibt
+
+/** Die Fehlerseite des Routers mit einem Fehler, wie sie der Router aufruft (Router-Kontext, `reset`). */
+function renderRouterError(error: unknown) {
+  const { router } = createAppRouter(createMemoryHistory({ initialEntries: ["/"] }));
+  const invalidate = vi.spyOn(router, "invalidate").mockResolvedValue(undefined);
+  const reset = vi.fn();
+  render(
+    <RouterContextProvider router={router}>
+      <RouterError error={error} reset={reset} />
+    </RouterContextProvider>,
+  );
+  return { reset, invalidate };
+}
+
+test("Fehlerseite: „Try again“ setzt die Fehlergrenze zurück und lädt die Routen neu", () => {
+  const { reset, invalidate } = renderRouterError(new Error("kaputt"));
+  expect(screen.getByRole("alert").textContent).toBe("Unknown errorTry again");
+  expect(screen.queryByRole("button", { name: "Reload page" })).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(reset).toHaveBeenCalledTimes(1);
+  expect(invalidate).toHaveBeenCalledTimes(1);
+});
+
+test("Fehlerseite: Ließ sich ein Teil der App nicht laden, rät sie zum Neuladen der Seite", () => {
+  const reload = vi.fn();
+  vi.stubGlobal("location", { ...window.location, reload });
+  // So meldet Chrome ein fehlendes Chunk: als `TypeError` mit einer Meldung, die wie ein Netzfehler beginnt.
+  renderRouterError(
+    new TypeError(
+      "Failed to fetch dynamically imported module: https://kiste/assets/viewer-3f2a.js",
+    ),
+  );
+  expect(screen.getByRole("alert").textContent).toContain(
+    "Part of the page could not be loaded, maybe there is a newer version of Kiste. Please reload the page.",
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Reload page" }));
+  expect(reload).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+});
+
+test("Fehlerseite: Ist der Server nicht erreichbar, steht das da statt „Unknown error“", () => {
+  renderRouterError(new TypeError("Failed to fetch"));
+  expect(screen.getByRole("alert").textContent).toContain("No connection to the server.");
+  expect(screen.queryByRole("button", { name: "Reload page" })).toBeNull();
 });

@@ -108,6 +108,8 @@ test("wirft ein Viewer beim Rendern, bleibt der Rest der Seite stehen und die Da
   );
   expect(screen.getByText("hull-v2.png")).toBeTruthy();
   expect(screen.queryByText("image viewer")).toBeNull();
+  // Der Hinweis auf den Ausfall widerspricht nicht „noch keine Vorschau“: Es gibt einen Viewer, er ist nur ausgefallen.
+  expect(screen.queryByText("No preview for this file type yet.")).toBeNull();
   expect(log).toHaveBeenCalled();
 });
 

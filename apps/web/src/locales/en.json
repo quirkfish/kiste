@@ -39,6 +39,7 @@
   "assets": {
     "empty": "No assets yet",
     "emptyHint": "Assets added to this project appear here.",
+    "emptyHintSearch": "Assets from all projects appear here.",
     "noMatch": "No matching assets",
     "noMatchHint": "Change the search or reset the filters.",
     "archived": "Archived",
@@ -290,12 +291,21 @@
     "adminToken": "Admin token",
     "adminTokenHint": "From KISTE_ADMIN_TOKEN or the server log on first start",
     "handleHint": "For sign-in and @mentions: lowercase letters, digits, hyphens",
-    "submit": "Set up"
+    "submit": "Set up",
+    "errors": {
+      "unauthorized": "Invalid admin token"
+    }
   },
   "userMenu": {
     "label": "User menu",
     "changePassword": "Change password",
-    "logout": "Sign out"
+    "logout": "Sign out",
+    "confirmLogout": {
+      "title": "Sign out?",
+      "description": "Uploads are still running. Signing out cancels them.",
+      "stay": "Stay signed in",
+      "confirm": "Sign out and cancel uploads"
+    }
   },
   "password": {
     "title": "Change password",
@@ -350,18 +360,24 @@
       "unreadable": "The file can't be read. Was it moved, deleted or changed?"
     }
   },
+  "routerError": {
+    "title": "Something went wrong",
+    "reload": "Reload page"
+  },
   "errors": {
     "invalid_credentials": "Wrong handle or password",
     "locked": "Too many failed attempts. Please try again in 15 minutes.",
     "wrong_password": "The current password is wrong",
     "password_mismatch": "The passwords do not match",
-    "unauthorized": "Invalid admin token",
+    "unauthorized": "Not signed in, or your session has expired. Please sign in again.",
     "conflict": "Kiste is already set up",
     "validation_failed": "Invalid input, please check",
     "forbidden": "Request rejected: the address does not match KISTE_PUBLIC_URL",
     "not_found": "Not found",
     "invalid": "Invalid input",
     "internal_error": "Internal server error",
-    "unknown": "Unknown error"
+    "unknown": "Unknown error",
+    "chunk_load": "Part of the page could not be loaded, maybe there is a newer version of Kiste. Please reload the page.",
+    "network": "No connection to the server. Check your connection and try again."
   }
 }

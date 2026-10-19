@@ -13,6 +13,7 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { FileDropZone } from "@/components/uploads/file-input";
 import { NewVersionDialog } from "@/components/uploads/new-version-dialog";
+import { hardError } from "@/lib/errors";
 
 /**
  * Detailseite eines Assets: Kopf, darunter der Viewer und die Panels (Versionen, Metadaten, Dateien).
@@ -37,7 +38,7 @@ export function AssetDetail({ asset, requested }: { asset: Asset; requested?: nu
         <div className="min-w-0">
           {versions.isPending ? (
             <LoadingState rows={1} rowClassName="aspect-video" />
-          ) : versions.isError && !versions.data ? (
+          ) : hardError(versions) ? (
             <ErrorState error={versions.error} onRetry={() => versions.refetch()} />
           ) : shown ? (
             <Viewer asset={asset} version={shown} />

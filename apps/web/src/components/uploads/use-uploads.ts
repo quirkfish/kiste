@@ -1,5 +1,5 @@
 import { createContext, useContext, useSyncExternalStore } from "react";
-import type { UploadQueue } from "@/lib/upload-queue";
+import { isActive, type UploadQueue } from "@/lib/upload-queue";
 
 /** Die Warteschlange der App; gesetzt vom `UploadProvider`. */
 export const UploadContext = createContext<UploadQueue | null>(null);
@@ -15,4 +15,10 @@ export function useUploadQueue(): UploadQueue {
 export function useUploads() {
   const queue = useUploadQueue();
   return useSyncExternalStore(queue.subscribe, queue.getSnapshot);
+}
+
+/** Läuft oder wartet noch ein Upload? Rendert nur bei einem Wechsel neu, nicht bei jedem Fortschritt wie `useUploads`. */
+export function useUploadsActive() {
+  const queue = useUploadQueue();
+  return useSyncExternalStore(queue.subscribe, () => isActive(queue.getSnapshot()));
 }

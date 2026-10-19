@@ -26,7 +26,7 @@ F-32 verlangt, Text, Markdown, JSON, YAML und Godot-Ressourcen (`.tscn`, `.tres`
   | Text mit Hervorhebung | 256 KB | Jeder Token ist ein Element: 512 KB Quelltext ergeben 100 000 bis 200 000 |
   | Markdown, gerendert | 128 KB | react-markdown läuft in einem Zug und kostet gut 3 ms je KB (1 MB: 7 s); darüber gibt es den Quelltext |
   | Zeile mit Hervorhebung | unter 1 000 Zeichen | Die Auswertung wächst schneller als linear, bei YAML 3,5 ms für 1 000, 13 ms für 2 000 und 78 ms für 5 000 Zeichen; längere Zeilen bleiben ohne Farbe |
-  | Tokenisieren | Blöcke von höchstens 8 ms (Ziel), 50 Zeilen und 2 000 Zeichen, zusammen höchstens 4 s | Zwischen den Blöcken kommt die Oberfläche zum Zug; ein Block ist nie größer als ein paar Zeilen |
+  | Tokenisieren | Abschnitte von höchstens 8 ms (Ziel), darin Blöcke von höchstens 50 Zeilen und 2 000 Zeichen, zusammen höchstens 4 s | Zwischen den Abschnitten kommt die Oberfläche zum Zug; ein Block ist nie größer als ein paar Zeilen |
 
 - **Einzeiliges JSON** wird eingerückt, indem der Text umbrochen wird, nicht der Wert neu geschrieben: Zahlen wie `12345678901234567890` (Seeds), Schlüsselreihenfolge, doppelte Schlüssel und Escapes bleiben, was `JSON.parse` mit `JSON.stringify` verändern würde. Ungültiges oder abgeschnittenes JSON bleibt, wie es ist.
 - **Lizenzen:** Alle gebündelten Grammatiken einschließlich der mitgezogenen sind MIT: `csv` (mechatroner), `gdresource`, `gdscript` und `gdshader` (godot-vscode-plugin), `java`, `json`, `markdown` und `xml` (microsoft/vscode), `yaml` aus `textmate/yaml.tmbundle` (dessen `Syntaxes/YAML-license.txt` ist die MIT-Lizenz, Copyright (c) 2015 FichteFoll); die Themes `github-light` und `github-dark` (primer) ebenfalls MIT. Die neuen npm-Pakete: 111 MIT, 1 ISC (`@ungap/structured-clone`).
@@ -53,4 +53,4 @@ F-32 verlangt, Text, Markdown, JSON, YAML und Godot-Ressourcen (`.tscn`, `.tres`
 - Große Dateien sind nur teilweise zu sehen (erste 1 MiB, höchstens 30 000 Zeilen) und ab 256 KB ohne Farbe; ein abgeschnittenes, minifiziertes JSON erscheint als eine Zeile.
 - Eine neue Sprache braucht einen Eintrag in `GRAMMARS` (`lib/highlight.ts`) und in `BY_EXTENSION` (`lib/text-source.ts`); sie kostet erst, wenn eine Datei dieser Sprache geöffnet wird.
 - Im Haupt-Bundle wächst nur die Auswahl des Viewers (+1,2 KB). Eine Godot-Szene lädt einmalig rund 200 KB (65 KB gzip), gerendertes Markdown rund 138 KB (41 KB gzip).
-- Die Grenzen sind in Chromium gemessen; auf langsamen Geräten wirkt das Zeitbudget (8 ms je Block), die Zeichen- und Zeilengrenzen sorgen dafür, dass auch ein einzelner Block klein bleibt.
+- Die Grenzen sind in Chromium gemessen; auf langsamen Geräten wirkt das Zeitbudget (8 ms je Abschnitt), die Zeichen- und Zeilengrenzen sorgen dafür, dass auch ein einzelner Block klein bleibt.

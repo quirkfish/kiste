@@ -4,12 +4,21 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, Outlet, redirect, useNavigate } from "@tanstack/react-router";
 import { cn } from "cn";
 import { CircleUser, Menu, Moon, Sun } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { client, meQuery } from "@/api";
 import { ProjectNav } from "@/components/project-nav";
 import { SearchBox } from "@/components/search-box";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -19,6 +28,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { UploadProvider } from "@/components/uploads/upload-provider";
+import { useUploadQueue, useUploadsActive } from "@/components/uploads/use-uploads";
 
 /** Alles unter `_app` braucht eine Anmeldung; sonst Einrichtung bzw. Login mit Rücksprung. */
 export const Route = createFileRoute("/_app")({
@@ -115,8 +125,15 @@ function UserMenu() {
   const { me } = Route.useRouteContext();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const queue = useUploadQueue();
+  const uploading = useUploadsActive();
+  const [confirming, setConfirming] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
 
   async function logout() {
+    setConfirming(false);
+    // Abmelden bricht laufende Uploads ab; sie sollen nicht mehr senden, wenn die Sitzung endet.
+    queue.cancelAll();
     await client.api.POST("/auth/logout");
     queryClient.clear();
     queryClient.setQueryData(meQuery.queryKey, null);
@@ -124,21 +141,50 @@ function UserMenu() {
   }
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" aria-label={t("userMenu.label")}>
-          <CircleUser />
-          <span className="hidden sm:inline">{me.handle}</span>
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuLabel>{me.name}</DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem asChild>
-          <Link to="/password">{t("userMenu.changePassword")}</Link>
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={logout}>{t("userMenu.logout")}</DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button ref={trigger} variant="ghost" size="sm" aria-label={t("userMenu.label")}>
+            <CircleUser />
+            <span className="hidden sm:inline">{me.handle}</span>
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuLabel>{me.name}</DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem asChild>
+            <Link to="/password">{t("userMenu.changePassword")}</Link>
+          </DropdownMenuItem>
+          {/* Mit laufenden Uploads erst nach Rückfrage: Abmelden würde sie abbrechen. */}
+          <DropdownMenuItem onSelect={() => (uploading ? setConfirming(true) : void logout())}>
+            {t("userMenu.logout")}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <Dialog open={confirming} onOpenChange={setConfirming}>
+        <DialogContent
+          // Das Menü ist beim Öffnen schon zu, seinen Eintrag gibt es nicht mehr: Der Fokus kehrt sonst nicht zurück.
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            trigger.current?.focus();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{t("userMenu.confirmLogout.title")}</DialogTitle>
+            <DialogDescription>{t("userMenu.confirmLogout.description")}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button type="button" variant="outline">
+                {t("userMenu.confirmLogout.stay")}
+              </Button>
+            </DialogClose>
+            <Button type="button" variant="destructive" onClick={() => void logout()}>
+              {t("userMenu.confirmLogout.confirm")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

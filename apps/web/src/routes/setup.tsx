@@ -85,7 +85,7 @@ function SetupPage() {
           autoComplete="new-password"
           required
         />
-        <FormError error={setup.error} />
+        <FormError error={setup.error} scope="setup" />
         <Button type="submit" disabled={setup.isPending}>
           {t("setup.submit")}
         </Button>

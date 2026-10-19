@@ -112,6 +112,58 @@ for (const mime of ["image/svg+xml", "image/svg+xml;charset=utf-8"]) {
   });
 }
 
+test("image viewer: a zoom button that reaches its limit keeps the focus and ignores Enter, Space and clicks", async ({
+  page,
+  baseURL,
+}) => {
+  await setupAdmin(page);
+  const data = seed(baseURL);
+  await data.createProject("Scans");
+  await data.createFile("scans", "Large", { path: "large.png", data: blob(LARGE) });
+
+  await page.goto("/p/scans/a/large");
+  await expect(imageOf(page, "Large")).toHaveJSProperty("naturalWidth", 2048);
+  const fitZoom = await zoomValue(page);
+  const [zoomIn, zoomOut] = [
+    page.getByRole("button", { name: "Zoom in" }),
+    page.getByRole("button", { name: "Zoom out" }),
+  ];
+  // Eingepasst gibt es nichts zu verkleinern. Das sieht gesperrt aus und heißt für Screenreader „nicht verfügbar“, ist aber kein `disabled`.
+  await expect(zoomOut).toHaveAttribute("aria-disabled", "true");
+  await expect(zoomOut).toHaveCSS("opacity", "0.5");
+  expect(await zoomOut.evaluate((el) => (el as HTMLButtonElement).disabled)).toBe(false);
+
+  // Per Tastatur einen Schritt hinein und wieder heraus: Auf dem Weg zurück erreicht „Verkleinern“ seine Grenze,
+  // behält aber den Fokus (ein `disabled`-Knopf verlöre ihn).
+  await zoomIn.focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => zoomValue(page)).toBeGreaterThan(fitZoom);
+  await expect(zoomOut).not.toHaveAttribute("aria-disabled", "true");
+  await zoomOut.focus();
+  await page.keyboard.press("Space");
+  await expect.poll(() => zoomValue(page)).toBe(fitZoom);
+  await expect(zoomOut).toHaveAttribute("aria-disabled", "true");
+  await expect(zoomOut).toBeFocused();
+
+  // Enter, Leertaste und Klick tun nichts mehr, der Fokus bleibt.
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Space");
+  await zoomOut.click({ force: true });
+  expect(await zoomValue(page)).toBe(fitZoom);
+  await expect(zoomOut).toBeFocused();
+
+  // Am anderen Ende ebenso: Mit „Vergrößern“ bis zum Anschlag, der Fokus bleibt auf dem Knopf.
+  await zoomIn.focus();
+  while ((await zoomIn.getAttribute("aria-disabled")) !== "true")
+    await page.keyboard.press("Enter");
+  const maxZoom = await zoomValue(page);
+  await expect(zoomIn).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Space");
+  expect(await zoomValue(page)).toBe(maxZoom);
+  await expect(zoomIn).toBeFocused();
+});
+
 test("image viewer: mouse wheel and keys zoom, dragging pans, the checkerboard switches light/dark", async ({
   page,
   baseURL,

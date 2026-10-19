@@ -356,3 +356,72 @@ test("Uploads laufen weiter, wenn man zwischen den Seiten wechselt", async () =>
   expect(routes(calls)).toContain("POST /assets");
   expect(router.state.location.pathname).toBe("/p/moon-base/a/hull");
 });
+
+/** Öffnet das Benutzermenü und wählt „Sign out“. */
+async function chooseSignOut() {
+  fireEvent.keyDown(screen.getByRole("button", { name: "User menu" }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Sign out" }));
+}
+
+test("Abmelden mit laufendem Upload fragt nach; „Stay signed in“ und Esc lassen den Upload weiterlaufen", async () => {
+  const blocked = gate();
+  const { calls } = await projectPage({ loggedIn: true, uploadsBlocked: blocked.promise });
+  drop(file("a.png"));
+  await within(bar()).findByRole("progressbar");
+
+  await chooseSignOut();
+  const dialog = await screen.findByRole("dialog", { name: "Sign out?" });
+  expect(
+    within(dialog).getByText("Uploads are still running. Signing out cancels them."),
+  ).toBeTruthy();
+  // Die Rückfrage steht allein; noch ist nichts abgemeldet.
+  expect(routes(calls)).not.toContain("POST /auth/logout");
+
+  // Esc und „Stay signed in“ schließen die Rückfrage, ohne etwas zu ändern; der Fokus kehrt zum Benutzermenü zurück.
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await chooseSignOut();
+  fireEvent.click(await screen.findByRole("button", { name: "Stay signed in" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() =>
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "User menu" })),
+  );
+  expect(routes(calls)).not.toContain("POST /auth/logout");
+  expect(within(bar()).getByRole("progressbar")).toBeTruthy(); // der Upload läuft noch
+
+  // Der Upload läuft weiter und wird fertig; die Seite bleibt, der Benutzer angemeldet.
+  blocked.release();
+  await within(bar()).findByText("1 file uploaded");
+  expect(routes(calls)).toContain("POST /assets");
+  expect(routes(calls)).not.toContain("POST /auth/logout");
+  expect(screen.getByRole("heading", { name: "Moon Base", level: 1 })).toBeTruthy();
+});
+
+test("Abmelden mit laufendem Upload: Bestätigen bricht den Upload ab und meldet ab", async () => {
+  const blocked = gate();
+  const { calls } = await projectPage({ loggedIn: true, uploadsBlocked: blocked.promise });
+  drop(file("a.png"));
+  await within(bar()).findByRole("progressbar");
+
+  await chooseSignOut();
+  const dialog = await screen.findByRole("dialog", { name: "Sign out?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Sign out and cancel uploads" }));
+
+  await screen.findByRole("heading", { name: "Sign in" });
+  expect(routes(calls)).toContain("POST /auth/logout");
+  expect(screen.queryByRole("region", { name: "Uploads" })).toBeNull();
+  // Der abgebrochene Upload kommt nicht mehr beim Server an, auch wenn dessen Antwort jetzt frei wäre.
+  blocked.release();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(routes(calls)).not.toContain("POST /assets");
+});
+
+test("Abmelden ohne laufenden Upload fragt nicht nach, auch nicht mit fertigen in der Leiste", async () => {
+  const { calls } = await projectPage();
+  drop(file("a.png"));
+  await within(bar()).findByText("1 file uploaded");
+
+  await chooseSignOut();
+  await screen.findByRole("heading", { name: "Sign in" });
+  expect(routes(calls)).toContain("POST /auth/logout");
+});

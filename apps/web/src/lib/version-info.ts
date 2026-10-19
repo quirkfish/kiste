@@ -54,9 +54,16 @@ export function modelStats(version: Version): {
   };
 }
 
-/** Kantenlängen in Metern lesbar, z. B. `2 × 1 × 0.5 m`. */
+/**
+ * Kantenlängen in Metern lesbar, z. B. `2 × 1 × 0.5 m`. Zwei Nachkommastellen, bei kleinen Maßen aber mindestens
+ * zwei signifikante Stellen: Ein Bauteil von 4 mm wird zu `0.004 m`, nicht zu `0 m`.
+ */
 export const formatMeters = (size: readonly number[], locale?: string) => {
-  const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
+  const number = new Intl.NumberFormat(locale, {
+    maximumFractionDigits: 2,
+    maximumSignificantDigits: 2,
+    roundingPriority: "morePrecision",
+  });
   return `${size.map((v) => number.format(v)).join(" × ")} m`;
 };
 

@@ -12,7 +12,7 @@ import { Viewer } from "@/components/asset-detail/viewer";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { isNotFound } from "@/lib/errors";
+import { hardError, isNotFound } from "@/lib/errors";
 import { viewableImage } from "@/lib/version-info";
 
 const MODES = ["side", "slider"] as const;
@@ -92,13 +92,12 @@ function Versions({ asset, a, b }: { asset: Asset; a: number; b: number }) {
   const first = useVersion(asset.id, a);
   const second = useVersion(asset.id, b);
 
-  // Schlägt nur das Auffrischen fehl (`isError` trotz Daten), bleibt der Vergleich mit dem letzten Stand stehen.
-  const failed =
-    first.isError && !first.data
-      ? { query: first, number: a }
-      : second.isError && !second.data
-        ? { query: second, number: b }
-        : undefined;
+  // Schlägt nur das Auffrischen fehl, bleibt der Vergleich mit dem letzten Stand stehen (`hardError`).
+  const failed = hardError(first)
+    ? { query: first, number: a }
+    : hardError(second)
+      ? { query: second, number: b }
+      : undefined;
   if (failed) {
     return isNotFound(failed.query.error) ? (
       <EmptyState title={t("assetDetail.versionNotFound", { number: failed.number })} />

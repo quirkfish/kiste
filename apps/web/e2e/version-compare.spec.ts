@@ -367,6 +367,13 @@ test.describe("on a phone", () => {
     expect(moved).toBeGreaterThan(50);
     expect(await scrolled()).toBe(resting);
     await touch(page, [{ from: await center(slider), to: { x: 10, y: grip.y } }]);
-    expect(await percentOf(slider)).toBeLessThan(moved);
+    const left = await percentOf(slider);
+    expect(left).toBeLessThan(moved);
+
+    // Ein senkrechtes Wischen am Griff scrollt dagegen die Seite (`touch-pan-y`) und lässt die Linie, wo sie ist.
+    const handle = await center(slider);
+    await touch(page, [{ from: handle, to: { x: handle.x, y: handle.y - 150 } }]);
+    await expect.poll(scrolled).toBeGreaterThan(resting);
+    expect(await percentOf(slider)).toBe(left);
   });
 });

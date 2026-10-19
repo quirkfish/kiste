@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { FileDropZone, FilePickerButton } from "@/components/uploads/file-input";
 import { useUploadQueue } from "@/components/uploads/use-uploads";
 import { parseAssetSearch } from "@/lib/asset-search";
-import { isNotFound } from "@/lib/errors";
+import { hardError, isNotFound } from "@/lib/errors";
 
 export const Route = createFileRoute("/_app/p/$project/")({
   validateSearch: parseAssetSearch,
@@ -25,7 +25,7 @@ function ProjectPage() {
   const queue = useUploadQueue();
 
   if (project.isPending) return <LoadingState rows={1} className="max-w-md" />;
-  if (project.isError) {
+  if (hardError(project)) {
     return isNotFound(project.error) ? (
       <NotFound />
     ) : (

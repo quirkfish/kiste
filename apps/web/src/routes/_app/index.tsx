@@ -10,6 +10,7 @@ import { ProjectCard } from "@/components/project-card";
 import { ProjectDialog } from "@/components/project-dialog";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
+import { hardError } from "@/lib/errors";
 
 export const Route = createFileRoute("/_app/")({ component: ProjectsPage });
 
@@ -33,7 +34,7 @@ function ProjectsPage() {
       </div>
       {projects.isPending ? (
         <LoadingState className={GRID} />
-      ) : projects.isError ? (
+      ) : hardError(projects) ? (
         <ErrorState error={projects.error} onRetry={() => projects.refetch()} />
       ) : (
         <ProjectList projects={projects.data} />
