@@ -116,3 +116,10 @@ export function previewSize(preview: Size, declared?: Size): Size {
     Math.max(declared.width, declared.height) / Math.max(preview.width, preview.height);
   return { width: preview.width * factor, height: preview.height * factor };
 }
+
+/**
+ * Die Fläche, die zwei übereinandergelegte Bilder gemeinsam füllen (Versionsvergleich): die kleinste, in die
+ * beide ganz hineinpassen. Kennt man nur ein Maß, gilt dieses.
+ */
+export const commonSize = (a?: Size, b?: Size): Size | undefined =>
+  a && b ? { width: Math.max(a.width, b.width), height: Math.max(a.height, b.height) } : (a ?? b);

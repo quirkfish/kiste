@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import {
   clampView,
+  commonSize,
   fitScale,
   fitView,
   isActualSize,
@@ -171,4 +172,18 @@ test("Vorschau ohne Maße des Originals behält ihre; mit Maßen füllt sie dess
   expect(previewSize(thumb, { width: 4096, height: 3072 })).toEqual({ width: 4096, height: 3072 });
   // Metadaten eines gedrehten Fotos können Breite und Höhe vertauschen: Die Vorschau bleibt unverzerrt.
   expect(previewSize(thumb, { width: 3072, height: 4096 })).toEqual({ width: 4096, height: 3072 });
+});
+
+test("gemeinsame Fläche zweier Bilder: die kleinste, in die beide hineinpassen; ein unbekanntes Maß zählt nicht", () => {
+  expect(commonSize(PHOTO, PHOTO)).toEqual(PHOTO);
+  // Gleiches Seitenverhältnis: das größere Bild gibt die Fläche vor.
+  expect(commonSize(ICON, { width: 128, height: 128 })).toEqual({ width: 128, height: 128 });
+  // Verschiedene Form: weder Breite noch Höhe müssen schrumpfen.
+  expect(commonSize({ width: 1024, height: 512 }, { width: 512, height: 1024 })).toEqual({
+    width: 1024,
+    height: 1024,
+  });
+  expect(commonSize(ICON, undefined)).toEqual(ICON);
+  expect(commonSize(undefined, ICON)).toEqual(ICON);
+  expect(commonSize(undefined, undefined)).toBeUndefined();
 });

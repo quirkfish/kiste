@@ -18,6 +18,7 @@ import { Route as AppPasswordRouteImport } from './routes/_app/password'
 import { Route as AppSearchRouteImport } from './routes/_app/search'
 import { Route as AppPProjectIndexRouteImport } from './routes/_app/p/$project/index'
 import { Route as AppPProjectAAssetRouteImport } from './routes/_app/p/$project/a.$asset'
+import { Route as AppPProjectAAssetCompareRouteImport } from './routes/_app/p/$project/a.$asset_.compare'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -63,6 +64,12 @@ const AppPProjectAAssetRoute = AppPProjectAAssetRouteImport.update({
   path: '/p/$project/a/$asset',
   getParentRoute: () => AppRoute,
 } as any)
+const AppPProjectAAssetCompareRoute =
+  AppPProjectAAssetCompareRouteImport.update({
+    id: '/p/$project/a/$asset_/compare',
+    path: '/p/$project/a/$asset/compare',
+    getParentRoute: () => AppRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -73,6 +80,7 @@ export interface FileRoutesByFullPath {
   '/search': typeof AppSearchRoute
   '/p/$project/': typeof AppPProjectIndexRoute
   '/p/$project/a/$asset': typeof AppPProjectAAssetRoute
+  '/p/$project/a/$asset/compare': typeof AppPProjectAAssetCompareRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
@@ -83,6 +91,7 @@ export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
   '/p/$project': typeof AppPProjectIndexRoute
   '/p/$project/a/$asset': typeof AppPProjectAAssetRoute
+  '/p/$project/a/$asset/compare': typeof AppPProjectAAssetCompareRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -95,6 +104,7 @@ export interface FileRoutesById {
   '/_app/': typeof AppIndexRoute
   '/_app/p/$project/': typeof AppPProjectIndexRoute
   '/_app/p/$project/a/$asset': typeof AppPProjectAAssetRoute
+  '/_app/p/$project/a/$asset_/compare': typeof AppPProjectAAssetCompareRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -107,6 +117,7 @@ export interface FileRouteTypes {
     | '/search'
     | '/p/$project/'
     | '/p/$project/a/$asset'
+    | '/p/$project/a/$asset/compare'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
@@ -117,6 +128,7 @@ export interface FileRouteTypes {
     | '/'
     | '/p/$project'
     | '/p/$project/a/$asset'
+    | '/p/$project/a/$asset/compare'
   id:
     | '__root__'
     | '/_app'
@@ -128,6 +140,7 @@ export interface FileRouteTypes {
     | '/_app/'
     | '/_app/p/$project/'
     | '/_app/p/$project/a/$asset'
+    | '/_app/p/$project/a/$asset_/compare'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -201,6 +214,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppPProjectAAssetRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/p/$project/a/$asset_/compare': {
+      id: '/_app/p/$project/a/$asset_/compare'
+      path: '/p/$project/a/$asset/compare'
+      fullPath: '/p/$project/a/$asset/compare'
+      preLoaderRoute: typeof AppPProjectAAssetCompareRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
@@ -211,6 +231,7 @@ interface AppRouteChildren {
   AppIndexRoute: typeof AppIndexRoute
   AppPProjectIndexRoute: typeof AppPProjectIndexRoute
   AppPProjectAAssetRoute: typeof AppPProjectAAssetRoute
+  AppPProjectAAssetCompareRoute: typeof AppPProjectAAssetCompareRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -220,6 +241,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppIndexRoute: AppIndexRoute,
   AppPProjectIndexRoute: AppPProjectIndexRoute,
   AppPProjectAAssetRoute: AppPProjectAAssetRoute,
+  AppPProjectAAssetCompareRoute: AppPProjectAAssetCompareRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

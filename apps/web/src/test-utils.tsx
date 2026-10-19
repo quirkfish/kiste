@@ -133,7 +133,7 @@ function projectsApi(projects: Project[], route: string, body?: Record<string, s
 
 /**
  * Asset-Endpunkte wie der echte Server: Asset per Adresse, Ändern, Archivieren, Verschieben, Tags, Versionen
- * und „als aktuell markieren“ (mit dem Thumbnail der Version in der Liste).
+ * (alle und einzeln) und „als aktuell markieren“ (mit dem Thumbnail der Version in der Liste).
  */
 function assetsApi(
   state: Pick<FakeState, "versions" | "renditions">,
@@ -187,10 +187,11 @@ function assetsApi(
   }
   if (call === "GET versions") return Response.json({ items: versions });
 
-  const number = rest.match(/^versions\/(\d+)\/(make-current|renditions)$/);
+  const number = rest.match(/^versions\/(\d+)(?:\/(make-current|renditions))?$/);
   const found = versions.find((v) => v.number === Number(number?.[1]));
   if (!number) return undefined;
   if (!found) return error(404, "not_found");
+  if (method === "GET" && !number[2]) return Response.json(found);
   const renditions = state.renditions?.[`${asset.id}/${found.number}`];
   if (method === "GET" && number[2] === "renditions") {
     return Response.json(renditions ?? { status: "none", items: [] });

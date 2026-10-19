@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ImageDisplay, type ImageDisplayProps } from "@/components/asset-detail/image-display";
 import ImageViewer from "@/components/asset-detail/viewers/image-viewer";
+import type { Rect } from "@/lib/compare-slider";
 import { fakeServer, hit, version } from "./test-utils";
 
 /** Der Rahmen des Viewers hat in jsdom keine Größe; hier misst er 800 × 600. */
@@ -551,5 +552,187 @@ describe("Bild-Viewer der Detailseite", () => {
     // Kein Weg, auf dem Skripte der Datei laufen könnten.
     expect(view.container.querySelectorAll("object, iframe, embed, script")).toHaveLength(0);
     expect(view.container.querySelectorAll("img")).toHaveLength(1);
+  });
+});
+
+describe("zwei Bilder übereinander (Versionsvergleich)", () => {
+  const first = { src: "/a.png", width: 4000, height: 3000, alt: "Hull A" };
+  const second = { src: "/b.png", width: 2000, height: 1500, alt: "Hull B" };
+  const compare = (props: Partial<ImageDisplayProps> = {}) =>
+    render(
+      <ImageDisplay {...first} overlay={second} split={0.25} {...props}>
+        <button type="button">Griff</button>
+      </ImageDisplay>,
+    );
+  const imgA = () => screen.getByRole("img", { name: "Hull A" }) as HTMLImageElement;
+  const imgB = () => screen.getByRole("img", { name: "Hull B" }) as HTMLImageElement;
+  const surface = (img: HTMLElement) => img.parentElement as HTMLElement;
+  const clip = (img: HTMLElement) => (surface(img).parentElement as HTMLElement).style.clipPath;
+
+  test("ein Rahmen für beide: gemeinsame Bezeichnung, kein einzelnes Maß, Bedienelemente darüber", () => {
+    compare();
+    expect(screen.getByRole("region", { name: "Image comparison" })).toBeTruthy();
+    expect(
+      screen.getByRole("application", { name: "Image comparison: Hull A and Hull B" }),
+    ).toBeTruthy();
+    // Die Maße der einzelnen Bilder stehen nicht für das Ganze.
+    expect(screen.queryByText(/ px$/)).toBeNull();
+    // Die Kinder liegen im Rahmen (dort sitzt die Trennlinie).
+    expect(
+      screen.getByRole("button", { name: "Griff" }).closest("[role=application]"),
+    ).toBeTruthy();
+    // Alle Werkzeuge des Viewers bleiben.
+    expect(button("Zoom in")).toBeTruthy();
+    expect(button("Dark checkerboard")).toBeTruthy();
+  });
+
+  test("beide auf derselben Fläche (der größeren), mit gemeinsamer Lage; jedes zeigt nur seine Seite der Trennlinie", () => {
+    compare();
+    expect(surface(imgA()).style.width).toBe("4000px");
+    expect(surface(imgA()).style.height).toBe("3000px");
+    expect(surface(imgB()).style.width).toBe("4000px");
+    expect(surface(imgB()).style.transform).toBe(surface(imgA()).style.transform);
+    expect(surface(imgA()).style.transform).toContain("scale(0.2)");
+    expect(imgA().className).toContain("object-contain");
+    expect(imgB().className).toContain("object-contain");
+    // Das Bild füllt den Rahmen (800 px): Links von 25 % (Pixel 200) das erste, rechts davon das zweite.
+    // Durchsichtiges im oberen lässt das untere nicht durchscheinen.
+    expect(clip(imgA())).toBe("inset(0 600px 0 0)");
+    expect(clip(imgB())).toBe("inset(0 0 0 200px)");
+
+    // Der Zoom gilt für beide.
+    fireEvent.click(button("Actual size (1:1)"));
+    expect(surface(imgA()).style.transform).toContain("scale(1)");
+    expect(surface(imgB()).style.transform).toBe(surface(imgA()).style.transform);
+  });
+
+  test("die Trennlinie wandert nur über das Bild: schmaler als der Rahmen sind dessen Ränder tabu", () => {
+    // Hochformat 300 × 600 im Rahmen 800 × 600: Es bleibt 1:1 und liegt bei Pixel 250 bis 550.
+    const seen: (Rect | undefined)[] = [];
+    const portrait = { width: 300, height: 600 };
+    const view = (split: number) =>
+      render(
+        <ImageDisplay
+          src="/a.png"
+          alt="Hull A"
+          {...portrait}
+          overlay={{ src: "/b.png", alt: "Hull B", width: 150, height: 300 }}
+          split={split}
+        >
+          {(visible) => {
+            seen.push(visible);
+            return null;
+          }}
+        </ImageDisplay>,
+      );
+
+    view(0.5);
+    expect(seen.at(-1)).toEqual({ left: 250, top: 0, width: 300, height: 600 });
+    // Mitte des Bildes (Pixel 400), nicht des Rahmens (ebenfalls 400, hier fällt es zusammen).
+    expect(clip(imgA())).toBe("inset(0 400px 0 0)");
+    expect(clip(imgB())).toBe("inset(0 0 0 400px)");
+    cleanup();
+
+    // An den Rändern des Bildes, nicht denen des Rahmens: bei 0 sieht man nur das zweite, bei 1 nur das erste.
+    view(0);
+    expect(clip(imgA())).toBe("inset(0 550px 0 0)");
+    expect(clip(imgB())).toBe("inset(0 0 0 250px)");
+    cleanup();
+    view(1);
+    expect(clip(imgA())).toBe("inset(0 250px 0 0)");
+    expect(clip(imgB())).toBe("inset(0 0 0 550px)");
+    cleanup();
+
+    // Jeder Schritt von 10 % ändert den Zuschnitt, es gibt keine tote Strecke.
+    const clips = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1].map((split) => {
+      view(split);
+      const one = clip(imgA());
+      cleanup();
+      return one;
+    });
+    expect(new Set(clips).size).toBe(11);
+  });
+
+  test("gezoomt über den Rahmen hinaus ist die sichtbare Fläche der Rahmen, Zoom und Verschieben bleiben gemeinsam", () => {
+    const seen: (Rect | undefined)[] = [];
+    render(
+      <ImageDisplay
+        src="/a.png"
+        alt="Hull A"
+        width={300}
+        height={600}
+        overlay={{ src: "/b.png", alt: "Hull B", width: 150, height: 300 }}
+        split={0.25}
+      >
+        {(visible) => {
+          seen.push(visible);
+          return null;
+        }}
+      </ImageDisplay>,
+    );
+    // Auf 1:1 und 3× (Breite 900 > 800) gezoomt: Dann bedeckt das Bild den Rahmen.
+    for (let i = 0; i < 4; i++) fireEvent.click(button("Zoom in"));
+    expect(seen.at(-1)?.left).toBe(Math.round((800 - 300 * 1.25 ** 4) / 2));
+    expect(clip(imgA())).not.toBe("inset(0 600px 0 0)");
+    fireEvent.click(button("Zoom in"));
+    expect(seen.at(-1)).toEqual({ left: 0, top: 0, width: 800, height: 600 });
+    // Wie bei einem Bild, das den Rahmen füllt: ein Viertel der Rahmenbreite.
+    expect(clip(imgA())).toBe("inset(0 600px 0 0)");
+    expect(clip(imgB())).toBe("inset(0 0 0 200px)");
+    // Verschoben bleibt es der Rahmen, solange das Bild ihn bedeckt.
+    fireEvent.keyDown(screen.getByRole("application"), { key: "ArrowRight" });
+    const panned = seen.at(-1);
+    expect(panned).toMatchObject({ left: 0, top: 0, height: 600 });
+    // Bis auf den halben Pixel, den das Runden der Bildecke am rechten Rand lässt (das Bild liegt auf ganzen Pixeln).
+    expect(Math.abs((panned?.width ?? 0) - 800)).toBeLessThan(1);
+    expect(surface(imgB()).style.transform).toBe(surface(imgA()).style.transform);
+  });
+
+  test("ein Bild, das nur halb so groß ist, wird früher pixelig als das große", () => {
+    compare();
+    loaded(imgA());
+    loaded(imgB());
+    // Eingepasst (20 %): Das kleine Bild ist doppelt vergrößert (40 %), noch geglättet.
+    expect(imgA().style.imageRendering).toBe("");
+    expect(imgB().style.imageRendering).toBe("");
+    // Nach fünf Zoomschritten (61 %) füllt ein Pixel des kleinen Bildes mehr als einen Bildschirmpixel, ein Pixel des großen nicht.
+    for (let i = 0; i < 5; i++) fireEvent.click(button("Zoom in"));
+    expect(zoom()).toBe("61%");
+    expect(imgA().style.imageRendering).toBe("");
+    expect(imgB().style.imageRendering).toBe("pixelated");
+  });
+
+  test("Maße fehlen: Die Fläche folgt den geladenen Bildern, sobald beide da sind", () => {
+    compare({ width: undefined, height: undefined, overlay: { src: "/b.png", alt: "Hull B" } });
+    // Noch unbekannt: nichts ist gezeichnet.
+    expect(surface(imgA()).style.width).toBe("");
+    loaded(imgA(), { width: 1000, height: 500 });
+    expect(surface(imgA()).style.width).toBe("1000px");
+    loaded(imgB(), { width: 500, height: 1000 });
+    // Die kleinste Fläche, in die beide passen.
+    expect(surface(imgA()).style.width).toBe("1000px");
+    expect(surface(imgA()).style.height).toBe("1000px");
+    expect(surface(imgB()).style.height).toBe("1000px");
+  });
+
+  test("Ladezustand und Fehler nennen das Bild, das gemeint ist", () => {
+    compare();
+    expect(screen.getAllByRole("status").map((s) => s.textContent)).toEqual([
+      "Hull A: Loading …",
+      "Hull B: Loading …",
+    ]);
+    fireEvent.error(imgB());
+    expect(screen.getByRole("alert").textContent).toBe("Hull B: The image could not be displayed.");
+    // Das andere Bild lädt weiter und bleibt.
+    expect(screen.getAllByRole("status").map((s) => s.textContent)).toEqual(["Hull A: Loading …"]);
+    expect(imgA()).toBeTruthy();
+  });
+
+  test("ohne zweites Bild bleibt alles wie bei einem einzelnen: Bezeichnung, Maß, keine Zuschneide-Ebene", () => {
+    photo();
+    expect(screen.getByRole("region", { name: "Image viewer" })).toBeTruthy();
+    expect(screen.getByText("4,000 × 3,000 px")).toBeTruthy();
+    expect(original().parentElement?.parentElement?.style.clipPath).toBeFalsy();
+    expect(original().className).not.toContain("object-contain");
   });
 });

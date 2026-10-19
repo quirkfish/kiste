@@ -1,80 +1,98 @@
 import { cn } from "cn";
 import { ContrastIcon, MaximizeIcon, MinusIcon, PlusIcon, ScalingIcon } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+import {
+  ImageLayer,
+  type ImageLayerState,
+  type ImageSource,
+  useImageLayer,
+} from "@/components/asset-detail/image-layer";
 import { useImageGestures } from "@/components/asset-detail/use-image-gestures";
 import { useImageView } from "@/components/asset-detail/use-image-view";
 import { STAGE_SIZE, ToolButton } from "@/components/asset-detail/viewer-ui";
-import {
-  isActualSize,
-  isPixelated,
-  MAX_SCALE,
-  previewSize,
-  type Size,
-  ZOOM_STEP,
-} from "@/lib/image-view";
+import { type Rect, splitClips, visibleRect } from "@/lib/compare-slider";
+import { commonSize, isActualSize, MAX_SCALE, ZOOM_STEP } from "@/lib/image-view";
 
-/** Ladestand eines `<img>`. */
-type Load = "loading" | "loaded" | "failed";
-
-/** Ein Bild, dessen Abmessungen unbekannt bleiben (z. B. SVG ohne Größe), bekommt diese Fläche. */
-const FALLBACK_SIZE: Size = { width: 512, height: 512 };
 /** Kantenlänge eines Schachbrett-Quadrats in Bildschirmpixeln, unabhängig vom Zoom. */
 const CHECKER = 8;
 
-const naturalSize = (img: HTMLImageElement): Size | undefined =>
-  img.naturalWidth > 0 && img.naturalHeight > 0
-    ? { width: img.naturalWidth, height: img.naturalHeight }
-    : undefined;
-
-export type ImageDisplayProps = {
-  /** Das Bild in voller Auflösung. */
-  src: string;
-  /** Kleinere Fassung: Sie wird zuerst geladen und gezeigt, das Original erst danach (große PNGs). */
-  previewSrc?: string;
-  /** Abmessungen des Originals, wenn bekannt (z. B. aus den Metadaten); sonst gelten die des geladenen Bildes. */
-  width?: number;
-  height?: number;
-  alt: string;
-  /** Vektorbild (SVG): bleibt auch stark vergrößert geglättet. */
-  vector?: boolean;
+export type ImageDisplayProps = ImageSource & {
+  /**
+   * Zweites Bild über dem ersten (Versionsvergleich): Es ist rechts der Trennlinie `split` zu sehen, das erste
+   * links davon. Beide Bilder bekommen dieselbe Anzeigegröße und teilen Zoom und Lage.
+   */
+  overlay?: ImageSource;
+  /**
+   * Lage der Trennlinie als Anteil der sichtbaren Bildfläche (0 bis 1, siehe `visibleRect`); nur mit `overlay`.
+   * Sie bleibt also auf dem Bild, auch wenn es schmaler ist als der Rahmen.
+   */
+  split?: number;
+  /**
+   * Bedienelemente im Rahmen, z. B. die Trennlinie; sie liegen über den Bildern. Als Funktion bekommen sie die
+   * sichtbare Bildfläche in Pixeln des Rahmens (`undefined`, solange Rahmen oder Bildgröße unbekannt sind).
+   */
+  children?: ReactNode | ((visible: Rect | undefined) => ReactNode);
 };
+
+/** Die Meldung (Ladefehler) und der Hinweis (Laden läuft) zu einem Bild, als Text-Schlüssel; `undefined`, wenn es nichts zu sagen gibt. */
+function noteKeys(layer: ImageLayerState) {
+  return {
+    message:
+      layer.full === "failed"
+        ? layer.preview === "loaded"
+          ? "viewer.image.fullFailed"
+          : "viewer.image.failed"
+        : undefined,
+    status:
+      layer.full === "loading"
+        ? layer.preview === "loaded"
+          ? "viewer.image.loadingFull"
+          : "common.loading"
+        : undefined,
+  } as const;
+}
 
 /**
  * Bild mit Zoom, Verschieben, Transparenz-Schachbrett und Anzeige von Größe und Zoomstufe. Es kennt nur
- * Adressen und Abmessungen, nicht das Asset; der Vergleich von Versionen kann es ebenso verwenden. Bei
- * einer neuen `src` mit `key` neu beginnen. Bilder sind immer ein `<img>`, nie ein Dokument (N-4).
+ * Adressen und Abmessungen, nicht das Asset; der Vergleich von Versionen legt mit `overlay` ein zweites Bild
+ * darüber. Bei einer neuen `src` mit `key` neu beginnen. Bilder sind immer ein `<img>`, nie ein Dokument (N-4).
  */
-export function ImageDisplay({ src, previewSrc, width, height, alt, vector }: ImageDisplayProps) {
+export function ImageDisplay({ overlay, split = 0.5, children, ...source }: ImageDisplayProps) {
   const { t, i18n } = useTranslation();
-  const [preview, setPreview] = useState<Load>("loading");
-  const [full, setFull] = useState<Load>("loading");
-  const [previewNatural, setPreviewNatural] = useState<Size>();
-  const [fullNatural, setFullNatural] = useState<Size>();
   const [dark, setDark] = useState(false);
+  const base = useImageLayer(source);
+  const top = useImageLayer(overlay);
 
-  // Maßgeblich ist, was der Browser darstellt (mit EXIF-Drehung); davor die Vorschau auf der Fläche des Originals.
-  const declared = width && height ? { width, height } : undefined;
-  const image = fullNatural ?? (previewNatural ? previewSize(previewNatural, declared) : declared);
+  // Mit zwei Bildern gilt die Fläche, in die beide hineinpassen; jedes behält darauf sein Seitenverhältnis.
+  const image = overlay ? commonSize(base.size, top.size) : base.size;
   const imageView = useImageView(image);
   const gestures = useImageGestures(imageView);
-  const { view, isFit, canPan } = imageView;
+  const { view, frame, isFit, canPan } = imageView;
   const scale = view?.scale ?? 1;
+  const placement = view && image ? { canvas: image, view } : undefined;
+  const visible = view && image && frame ? visibleRect(view, image, frame) : undefined;
+  const clips = splitClips(split, visible, frame?.width);
   const position = view && `translate(${Math.round(view.x)}px, ${Math.round(view.y)}px)`;
 
   const number = new Intl.NumberFormat(i18n.resolvedLanguage);
   const percent = new Intl.NumberFormat(i18n.resolvedLanguage, { style: "percent" });
-  const message =
-    full === "failed"
-      ? t(preview === "loaded" ? "viewer.image.fullFailed" : "viewer.image.failed")
-      : undefined;
-  const status =
-    full === "loading"
-      ? t(preview === "loaded" ? "viewer.image.loadingFull" : "common.loading")
-      : undefined;
+  // Bei zwei Bildern nennt jede Meldung, welches gemeint ist.
+  const notes = (overlay ? [source, overlay] : [source]).flatMap((one, index) => {
+    const keys = noteKeys(index === 0 ? base : top);
+    const say = (key: string) =>
+      overlay ? t("viewer.image.named", { name: one.alt, text: t(key) }) : t(key);
+    return [
+      keys.message && { src: one.src, role: "alert" as const, text: say(keys.message) },
+      keys.status && { src: one.src, role: "status" as const, text: say(keys.status) },
+    ].filter((note) => !!note);
+  });
 
   return (
-    <section aria-label={t("viewer.image.label")} className="grid gap-2">
+    <section
+      aria-label={t(overlay ? "viewer.image.compareLabel" : "viewer.image.label")}
+      className="grid gap-2"
+    >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
         <div className="flex items-center gap-1">
           <ToolButton
@@ -118,7 +136,8 @@ export function ImageDisplay({ src, previewSrc, width, height, alt, vector }: Im
         >
           <ContrastIcon />
         </ToolButton>
-        {image && (
+        {/* Mit zwei Bildern gibt es nicht „das“ Maß; die Unterschiede stehen in der Tabelle der Metadaten. */}
+        {image && !overlay && (
           <span className="ml-auto text-muted-foreground tabular-nums">
             {number.format(Math.round(image.width))} × {number.format(Math.round(image.height))} px
           </span>
@@ -131,7 +150,11 @@ export function ImageDisplay({ src, previewSrc, width, height, alt, vector }: Im
         role="application"
         // biome-ignore lint/a11y/noNoninteractiveTabindex: eigenes Bedienelement; es muss den Fokus bekommen, um Tasten anzunehmen
         tabIndex={0}
-        aria-label={t("viewer.image.stage", { name: alt })}
+        aria-label={
+          overlay
+            ? t("viewer.image.compareStage", { a: source.alt, b: overlay.alt })
+            : t("viewer.image.stage", { name: source.alt })
+        }
         aria-keyshortcuts="+ - 0 1 ArrowLeft ArrowRight ArrowUp ArrowDown"
         data-checker={dark ? "dark" : "light"}
         className={cn(
@@ -143,7 +166,7 @@ export function ImageDisplay({ src, previewSrc, width, height, alt, vector }: Im
         {...gestures.props}
       >
         {/* Das Schachbrett liegt nur unter dem Bild, in Bildschirmgröße (nicht mitskaliert). */}
-        {view && image && (preview === "loaded" || full === "loaded") && (
+        {view && image && (base.visible || top.visible) && (
           <div
             data-slot="checkerboard"
             aria-hidden
@@ -156,64 +179,36 @@ export function ImageDisplay({ src, previewSrc, width, height, alt, vector }: Im
             }}
           />
         )}
-        <div
-          className={cn("absolute top-0 left-0 origin-top-left", !(view && image) && "invisible")}
-          style={
-            view && image
-              ? {
-                  width: image.width,
-                  height: image.height,
-                  transform: `${position} scale(${view.scale})`,
-                }
-              : undefined
+        {/* Mit zwei Bildern zeigt jedes nur seine Seite der Trennlinie: Durchsichtiges im oberen lässt das untere nicht durchscheinen. */}
+        <ImageLayer
+          source={source}
+          layer={base}
+          placement={placement}
+          contain={!!overlay}
+          clip={overlay && clips.before}
+        />
+        {overlay && (
+          <ImageLayer
+            source={overlay}
+            layer={top}
+            placement={placement}
+            contain
+            clip={clips.after}
+          />
+        )}
+        {typeof children === "function" ? children(visible) : children}
+      </div>
+      {notes.map((note) => (
+        <p
+          key={`${note.role}-${note.src}`}
+          role={note.role}
+          className={
+            note.role === "alert" ? "text-destructive text-sm" : "text-muted-foreground text-sm"
           }
         >
-          {previewSrc && full !== "loaded" && preview !== "failed" && (
-            <img
-              src={previewSrc}
-              alt=""
-              draggable={false}
-              className={cn(
-                "absolute inset-0 size-full max-w-none",
-                preview !== "loaded" && "opacity-0",
-              )}
-              onLoad={(event) => {
-                setPreviewNatural(naturalSize(event.currentTarget));
-                setPreview("loaded");
-              }}
-              onError={() => setPreview("failed")}
-            />
-          )}
-          {/* Das Original lädt erst, wenn die Vorschau da ist (oder fehlt): Sie soll nicht mit ihm um die Leitung konkurrieren. */}
-          {(!previewSrc || preview !== "loading") && full !== "failed" && (
-            <img
-              src={src}
-              alt={alt}
-              draggable={false}
-              className={cn(
-                "absolute inset-0 size-full max-w-none",
-                full !== "loaded" && "opacity-0",
-              )}
-              style={isPixelated(scale) && !vector ? { imageRendering: "pixelated" } : undefined}
-              onLoad={(event) => {
-                setFullNatural(naturalSize(event.currentTarget) ?? declared ?? FALLBACK_SIZE);
-                setFull("loaded");
-              }}
-              onError={() => setFull("failed")}
-            />
-          )}
-        </div>
-      </div>
-      {message && (
-        <p role="alert" className="text-destructive text-sm">
-          {message}
+          {note.text}
         </p>
-      )}
-      {status && (
-        <p role="status" className="text-muted-foreground text-sm">
-          {status}
-        </p>
-      )}
+      ))}
     </section>
   );
 }

@@ -67,6 +67,8 @@ export function useImageView(image: Size | undefined) {
     /** Gehört an das Element, das den Rahmen bildet; es wird gemessen. */
     stage,
     view,
+    /** Größe des Rahmens; `undefined`, solange Rahmen oder Bild unbekannt sind (wie bei `view`). */
+    frame: known?.frame,
     isFit: !known || !view || isFit(view, known.frame, known.image),
     /** Ragt das Bild über den Rahmen hinaus (dann lässt es sich verschieben)? */
     canPan:

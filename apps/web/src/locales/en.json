@@ -129,7 +129,10 @@
       "kind": {
         "human": "person",
         "agent": "agent"
-      }
+      },
+      "select": "Select version {{number}} for comparison",
+      "compareHint": "Select two versions to compare them.",
+      "compare": "Compare versions {{a}} and {{b}}"
     },
     "metadata": {
       "title": "Metadata",
@@ -174,6 +177,30 @@
       "failed": "Generating the renditions failed."
     }
   },
+  "compare": {
+    "title": "Compare versions of {{name}}",
+    "back": "Back to {{name}}",
+    "choose": "Choose two versions to compare",
+    "chooseHint": "Select two different versions in the version list of the asset.",
+    "versionName": "{{name}} (version {{number}})",
+    "mode": {
+      "label": "View",
+      "side": "Side by side",
+      "slider": "Slider"
+    },
+    "slider": {
+      "label": "Comparison slider: version {{a}} on the left, version {{b}} on the right",
+      "value": "{{left}}% version {{a}}, {{right}}% version {{b}}"
+    },
+    "diff": {
+      "title": "Differences in metadata",
+      "property": "Property",
+      "none": "The metadata of both versions is identical.",
+      "missing": "not available",
+      "more": "Show all",
+      "less": "Show less"
+    }
+  },
   "viewer": {
     "failed": "The preview could not be shown. File info and download are still available.",
     "image": {
@@ -186,7 +213,10 @@
       "stage": "Image view: {{name}}",
       "loadingFull": "Loading full resolution …",
       "fullFailed": "The full resolution could not be loaded.",
-      "failed": "The image could not be displayed."
+      "failed": "The image could not be displayed.",
+      "compareLabel": "Image comparison",
+      "compareStage": "Image comparison: {{a}} and {{b}}",
+      "named": "{{name}}: {{text}}"
     },
     "model": {
       "label": "3D viewer",

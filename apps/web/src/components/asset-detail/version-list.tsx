@@ -2,34 +2,25 @@ import { type Asset, unwrap, type Version } from "@kiste/api";
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
-import { BotIcon, UserIcon } from "lucide-react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { client } from "@/api";
 import { StatusBadge } from "@/components/asset-badges";
 import { Panel } from "@/components/asset-detail/panel";
 import { useAssetUpdate } from "@/components/asset-detail/use-asset-update";
+import { VersionByline, VersionNote } from "@/components/asset-detail/version-byline";
 import { FormError } from "@/components/form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { formatDateTime } from "@/lib/format";
+import { compareSearch } from "@/lib/asset-compare";
 
-/** Wer die Version angelegt hat; Mensch und Agent unterscheiden sich durch Symbol und Text. */
-function Creator({ creator }: { creator: Version["creator"] }) {
-  const { t } = useTranslation();
-  if (!creator) return <span>{t("assetDetail.versions.creatorUnknown")}</span>;
-  const Icon = creator.kind === "agent" ? BotIcon : UserIcon;
-  return (
-    <span className="inline-flex min-w-0 items-center gap-1">
-      <Icon className="size-3.5 shrink-0" aria-hidden />
-      <span className="truncate">{creator.name}</span>
-      <span className="sr-only">({t(`assetDetail.versions.kind.${creator.kind}`)})</span>
-    </span>
-  );
-}
+/** So viele Versionen lassen sich zum Vergleich wählen. */
+const COMPARE_COUNT = 2;
 
 /**
  * Versionen des Assets, neueste zuerst (F-11): Ein Klick zeigt sie an (`?v=`), „Als aktuell markieren“
- * macht eine ältere wieder zur aktuellen (F-12); nichts wird gelöscht.
+ * macht eine ältere wieder zur aktuellen (F-12); nichts wird gelöscht. Zwei Versionen lassen sich ankreuzen
+ * und vergleichen (F-13).
  */
 export function VersionList({
   asset,
@@ -41,8 +32,14 @@ export function VersionList({
   /** Nummer der angezeigten Version. */
   shown: number | null;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const update = useAssetUpdate();
+  // Die zum Vergleich angekreuzten Versionsnummern; ist das Maximum erreicht, sind die übrigen gesperrt.
+  const [chosen, setChosen] = useState<number[]>([]);
+  const toggle = (number: number) =>
+    setChosen((old) => (old.includes(number) ? old.filter((n) => n !== number) : [...old, number]));
+  const comparable = versions.length >= COMPARE_COUNT;
+  const [first, second] = chosen;
   const makeCurrent = useMutation({
     mutationFn: async (number: number) =>
       unwrap(
@@ -66,6 +63,16 @@ export function VersionList({
               className={cn("grid gap-1 rounded-lg border p-2 text-sm", isShown && "bg-muted")}
             >
               <div className="flex flex-wrap items-center gap-1.5">
+                {comparable && (
+                  <input
+                    type="checkbox"
+                    className="size-5 accent-primary"
+                    checked={chosen.includes(version.number)}
+                    disabled={!chosen.includes(version.number) && chosen.length >= COMPARE_COUNT}
+                    aria-label={t("assetDetail.versions.select", { number: version.number })}
+                    onChange={() => toggle(version.number)}
+                  />
+                )}
                 <Link
                   to="/p/$project/a/$asset"
                   params={{ project: asset.projectSlug, asset: asset.slug }}
@@ -93,21 +100,26 @@ export function VersionList({
                   </Button>
                 )}
               </div>
-              <p className="flex min-w-0 flex-wrap items-center gap-x-2 text-muted-foreground text-xs">
-                <Creator creator={version.creator} />
-                <time dateTime={version.createdAt}>
-                  {formatDateTime(version.createdAt, i18n.resolvedLanguage)}
-                </time>
-              </p>
-              {version.note && (
-                <p className="max-h-20 overflow-y-auto whitespace-pre-line break-words text-xs">
-                  {version.note}
-                </p>
-              )}
+              <VersionByline version={version} />
+              <VersionNote version={version} />
             </li>
           );
         })}
       </ol>
+      {comparable &&
+        (first !== undefined && second !== undefined ? (
+          <Button asChild variant="outline" size="sm" className="justify-self-start">
+            <Link
+              to="/p/$project/a/$asset/compare"
+              params={{ project: asset.projectSlug, asset: asset.slug }}
+              search={compareSearch(first, second)}
+            >
+              {t("assetDetail.versions.compare", compareSearch(first, second))}
+            </Link>
+          </Button>
+        ) : (
+          <p className="text-muted-foreground text-xs">{t("assetDetail.versions.compareHint")}</p>
+        ))}
     </Panel>
   );
 }

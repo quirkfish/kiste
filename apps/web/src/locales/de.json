@@ -129,7 +129,10 @@
       "kind": {
         "human": "Person",
         "agent": "Agent"
-      }
+      },
+      "select": "Version {{number}} zum Vergleich auswählen",
+      "compareHint": "Wähle zwei Versionen aus, um sie zu vergleichen.",
+      "compare": "Versionen {{a}} und {{b}} vergleichen"
     },
     "metadata": {
       "title": "Metadaten",
@@ -174,6 +177,30 @@
       "failed": "Das Erzeugen der Renditions ist fehlgeschlagen."
     }
   },
+  "compare": {
+    "title": "Versionen von {{name}} vergleichen",
+    "back": "Zurück zu {{name}}",
+    "choose": "Wähle zwei Versionen zum Vergleich",
+    "chooseHint": "Wähle in der Versionsliste des Assets zwei verschiedene Versionen aus.",
+    "versionName": "{{name}} (Version {{number}})",
+    "mode": {
+      "label": "Ansicht",
+      "side": "Nebeneinander",
+      "slider": "Schieberegler"
+    },
+    "slider": {
+      "label": "Vergleichsregler: Version {{a}} links, Version {{b}} rechts",
+      "value": "{{left}} % Version {{a}}, {{right}} % Version {{b}}"
+    },
+    "diff": {
+      "title": "Unterschiede in den Metadaten",
+      "property": "Eigenschaft",
+      "none": "Die Metadaten beider Versionen sind gleich.",
+      "missing": "nicht vorhanden",
+      "more": "Alles zeigen",
+      "less": "Weniger zeigen"
+    }
+  },
   "viewer": {
     "failed": "Die Vorschau konnte nicht angezeigt werden. Dateiinfo und Download sind weiterhin verfügbar.",
     "image": {
@@ -186,7 +213,10 @@
       "stage": "Bildansicht: {{name}}",
       "loadingFull": "Volle Auflösung wird geladen …",
       "fullFailed": "Die volle Auflösung konnte nicht geladen werden.",
-      "failed": "Das Bild konnte nicht angezeigt werden."
+      "failed": "Das Bild konnte nicht angezeigt werden.",
+      "compareLabel": "Bildvergleich",
+      "compareStage": "Bildvergleich: {{a}} und {{b}}",
+      "named": "{{name}}: {{text}}"
     },
     "model": {
       "label": "3D-Viewer",

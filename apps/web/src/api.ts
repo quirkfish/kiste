@@ -103,6 +103,26 @@ export const versionsQuery = (assetId: string) =>
   });
 
 /**
+ * Eine einzelne Version eines Assets (für den Vergleich, der nur zwei braucht). Der Schlüssel erweitert den der
+ * Liste: Wer die Versionen eines Assets auffrischt (Änderungen, Hintergrund-Jobs), macht auch diese ungültig;
+ * eine unbekannte Nummer wirft einen `KisteApiError` mit Status 404.
+ */
+export const versionQuery = (assetId: string, number: number) =>
+  queryOptions({
+    queryKey: [...versionsQuery(assetId).queryKey, number],
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await client.api.GET("/assets/{id}/versions/{n}", {
+          params: { path: { id: assetId, n: number } },
+          signal,
+        }),
+      ),
+    // Kommt der Vergleich von der Detailseite, stammt die Version aus deren frischer Liste (siehe `useVersion`): Sie wird
+    // nicht gleich noch einmal geholt.
+    staleTime: 30_000,
+  });
+
+/**
  * Nach den Hintergrund-Jobs einer Version (Metadaten auslesen, Thumbnails erzeugen): alles auffrischen, was
  * ihr Ergebnis zeigt, also Versionen mit ihren Metadaten sowie Liste und Suche mit den Thumbnails. Die
  * Renditions selbst bleiben aus, denn sie liefern gerade den Anlass.

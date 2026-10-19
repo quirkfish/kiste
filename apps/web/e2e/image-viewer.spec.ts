@@ -1,7 +1,8 @@
 import { unwrap } from "@kiste/api";
-import type { Locator, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { seed, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
+import { box, colorsIn, type Finger, touch } from "./helpers.ts";
 import { png, type Rgba } from "./png.ts";
 
 const BLACK: Rgba = [0, 0, 0, 255];
@@ -24,36 +25,6 @@ const viewerOf = (page: Page) => page.getByRole("region", { name: "Image viewer"
 const zoomOf = (page: Page) => page.getByText(/^[\d,]+%$/);
 const zoomValue = async (page: Page) =>
   Number.parseInt((await zoomOf(page).textContent()) ?? "", 10);
-
-async function box(locator: Locator) {
-  const rect = await locator.boundingBox();
-  if (!rect) throw new Error("Element nicht sichtbar");
-  return rect;
-}
-
-/** Die verschiedenen Farben (als `r,g,b`) in einem Bereich der Seite, aus einem echten Screenshot. */
-async function colorsIn(page: Page, clip: { x: number; y: number; width: number; height: number }) {
-  const shot = (await page.screenshot({ clip })).toString("base64");
-  const reader = await page.context().newPage();
-  try {
-    return await reader.evaluate(async (data) => {
-      const response = await fetch(`data:image/png;base64,${data}`);
-      const bitmap = await createImageBitmap(await response.blob());
-      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-      const context = canvas.getContext("2d");
-      if (!context) throw new Error("Kein Canvas");
-      context.drawImage(bitmap, 0, 0);
-      const pixels = context.getImageData(0, 0, bitmap.width, bitmap.height).data;
-      const colors = new Set<string>();
-      for (let i = 0; i < pixels.length; i += 4) {
-        colors.add(`${pixels[i]},${pixels[i + 1]},${pixels[i + 2]}`);
-      }
-      return [...colors];
-    }, shot);
-  } finally {
-    await reader.close();
-  }
-}
 
 test.describe("on a high-resolution screen", () => {
   test.use({ deviceScaleFactor: 2 });
@@ -214,32 +185,6 @@ test("image viewer: mouse wheel and keys zoom, dragging pans, the checkerboard s
   await page.getByRole("button", { name: "Dark checkerboard" }).click();
   expect(await lightest()).toBeGreaterThan(200);
 });
-
-/** Ein Finger: Weg von `from` nach `to` (Pixel der Seite). */
-type Finger = { from: { x: number; y: number }; to: { x: number; y: number } };
-
-/**
- * Echte Berührungen über CDP, durch dieselbe Eingabeverarbeitung wie ein Finger auf dem Handy (so gilt auch
- * `touch-action`): Alle Finger setzen zugleich auf, bewegen sich in `steps` gleichen Schritten und heben ab.
- */
-async function touch(page: Page, fingers: Finger[], steps = 12) {
-  const cdp = await page.context().newCDPSession(page);
-  const at = (t: number) =>
-    fingers.map(({ from, to }, id) => ({
-      x: from.x + (to.x - from.x) * t,
-      y: from.y + (to.y - from.y) * t,
-      id,
-    }));
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) });
-  for (let step = 1; step <= steps; step++) {
-    await cdp.send("Input.dispatchTouchEvent", {
-      type: "touchMove",
-      touchPoints: at(step / steps),
-    });
-  }
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  await cdp.detach();
-}
 
 type PointerLog = { __pointerLog: string[] };
 
