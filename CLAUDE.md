@@ -26,7 +26,7 @@
 - Dateien vom Nutzer werden nie ausgeführt oder ungeprüft als HTML ausgeliefert.
 - Keine neuen Abhängigkeiten ohne Grund; Lizenz muss OSI-kompatibel sein.
 - Kommentare auf Deutsch oder Englisch, aber pro Datei einheitlich; Code-Bezeichner auf Englisch.
-- Commit-Nachrichten (auch Squash-Merges) als Conventional Commits auf Englisch, z. B. `feat(server): add health endpoint`.
+- Commit-Nachrichten (auch Squash-Merges) als Conventional Commits auf Englisch, z. B. `feat(server): add health endpoint`. Keine `Co-authored-by`-Zeilen am Ende.
 
 ## Umgebung
 - In Cloud-Sessions geht `gh` nur über die REST-API (`gh api …`), GraphQL (z. B. `gh pr create`, `gh issue list`) ist gesperrt.

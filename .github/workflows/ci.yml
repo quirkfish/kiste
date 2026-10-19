@@ -119,10 +119,18 @@ jobs:
             console.log("Kein Label automerge, kein Merge.");
             process.exit(0);
           }
+          // Eigener Text statt GitHubs Vorgabe: nur die Betreffzeilen der Commits, keine Co-authored-by-Zeilen.
+          const commits = await api(`/pulls/${PR}/commits?per_page=100`);
+          const message = commits.map((c) => `* ${c.commit.message.split("\n")[0]}`).join("\n");
           // sha: nur mergen, wenn der geprüfte Stand noch der aktuelle ist.
           await api(`/pulls/${PR}/merge`, {
             method: "PUT",
-            body: JSON.stringify({ merge_method: "squash", sha: SHA, commit_title: `${pr.title} (#${PR})` }),
+            body: JSON.stringify({
+              merge_method: "squash",
+              sha: SHA,
+              commit_title: `${pr.title} (#${PR})`,
+              commit_message: message,
+            }),
           });
           console.log(`#${PR} gemergt.`);
           '
