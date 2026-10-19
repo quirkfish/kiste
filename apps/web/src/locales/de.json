@@ -37,6 +37,13 @@
       "invalid": "Ungültiger Slug"
     }
   },
+  "project": {
+    "views": "Ansichten des Projekts",
+    "tabs": {
+      "assets": "Assets",
+      "sets": "Kandidaten-Sets"
+    }
+  },
   "assets": {
     "empty": "Noch keine Assets",
     "emptyHint": "Assets, die zu diesem Projekt hinzukommen, erscheinen hier.",
@@ -75,6 +82,9 @@
       "qPlaceholder": "Name, Beschreibung, Tags, Prompt, Kommentare durchsuchen …",
       "toggle": "Filter",
       "toggleActive": "Filter ({{count}})",
+      "kind": "Art",
+      "kindAsset": "Assets",
+      "kindSet": "Sets",
       "type": "Typ",
       "anyType": "Alle Typen",
       "status": "Status",
@@ -237,6 +247,109 @@
       "validation_failed": "Der Kommentar darf nicht leer sein und höchstens 20.000 Zeichen haben."
     }
   },
+  "sets": {
+    "title": "Kandidaten-Sets",
+    "showAll": "Alle Kandidaten-Sets zeigen",
+    "kind": "Kandidaten-Set",
+    "empty": "Noch keine Kandidaten-Sets",
+    "emptyHint": "Agenten legen hier die Varianten eines Laufs ab, zum Beispiel ComfyUI-Bilder mit verschiedenen Seeds. Du sichtest sie und übernimmst die besten.",
+    "loadMore": "Mehr laden",
+    "count_one": "{{count}} Kandidat",
+    "count_other": "{{count}} Kandidaten",
+    "progress": "{{open}} offen · {{favorite}} favorisiert · {{rejected}} verworfen",
+    "promotedCount_one": "{{count}} übernommen",
+    "promotedCount_other": "{{count}} übernommen",
+    "createdBy": "Angelegt von",
+    "candidate": "Kandidat {{number}}",
+    "promoted": "Übernommen",
+    "promotedTo": "Übernommen als",
+    "grid": "Kandidaten",
+    "noCandidates": "Dieses Set hat noch keine Kandidaten",
+    "noMatch": "Keine Kandidaten mit dieser Markierung",
+    "mark": {
+      "favorite": "Favorit",
+      "rejected": "Verworfen"
+    },
+    "action": {
+      "favorite": "Favorit",
+      "reject": "Verwerfen"
+    },
+    "marked_none": "Kandidat {{number}}: keine Markierung",
+    "marked_favorite": "Kandidat {{number}}: Favorit",
+    "marked_rejected": "Kandidat {{number}}: verworfen",
+    "markFailed_one": "Die Markierung von Kandidat {{numbers}} konnte nicht gespeichert werden.",
+    "markFailed_other": "Die Markierungen von Kandidaten {{numbers}} konnten nicht gespeichert werden.",
+    "dismiss": "Ausblenden",
+    "filter": {
+      "label": "Nach Markierung filtern",
+      "all": "Alle",
+      "none": "Offen",
+      "favorite": "Favoriten",
+      "rejected": "Verworfen",
+      "showAll": "Alle anzeigen"
+    },
+    "size": {
+      "label": "Kachelgröße",
+      "s": "Kleine Kacheln",
+      "m": "Mittlere Kacheln",
+      "l": "Große Kacheln"
+    },
+    "tile": {
+      "select": "Kandidat {{number}} auswählen"
+    },
+    "single": {
+      "back": "Zurück zur Übersicht",
+      "title": "Kandidat {{number}} von {{total}}",
+      "previous": "Voriger Kandidat",
+      "next": "Nächster Kandidat",
+      "select": "Zum Übernehmen auswählen",
+      "notFound": "Kandidat {{number}} gibt es nicht"
+    },
+    "selection": {
+      "label": "Auswahl",
+      "count_one": "{{count}} Kandidat ausgewählt",
+      "count_other": "{{count}} Kandidaten ausgewählt",
+      "clear": "Auswahl aufheben",
+      "promote": "Auswahl übernehmen"
+    },
+    "promote": {
+      "title_one": "{{count}} Kandidat übernehmen",
+      "title_other": "{{count}} Kandidaten übernehmen",
+      "description": "Die Kandidaten bleiben im Set und gelten als übernommen. Die neuen Versionen nutzen dieselben Dateien, es wird nichts kopiert.",
+      "target": "Übernehmen als",
+      "newAsset": "Neues Asset",
+      "name": "Name des neuen Assets",
+      "newVersion": "Neue Version eines bestehenden Assets",
+      "search": "Assets dieses Projekts suchen",
+      "results": "Passende Assets",
+      "noAssets": "Keine passenden Assets in diesem Projekt.",
+      "selected": "Ausgewählt: {{name}}",
+      "order": "Reihenfolge der neuen Versionen",
+      "orderHint": "In der Reihenfolge deiner Auswahl; die letzte wird die aktuelle Version.",
+      "none": "Keiner der ausgewählten Kandidaten lässt sich noch übernehmen.",
+      "submit": "Übernehmen",
+      "doneTitle_one": "{{count}} Kandidat übernommen",
+      "doneTitle_other": "{{count}} Kandidaten übernommen",
+      "doneDescription": "Die neuen Versionen sind angelegt.",
+      "openAsset": "{{name}} öffnen",
+      "newVersions": "Neue Versionen"
+    },
+    "shortcuts": {
+      "previous": "Voriger Kandidat",
+      "next": "Nächster Kandidat",
+      "open": "Kandidaten groß öffnen",
+      "back": "Zurück zur Übersicht",
+      "favorite": "Als Favorit markieren (nochmal: Markierung entfernen)",
+      "reject": "Verwerfen (nochmal: Markierung entfernen)",
+      "select": "Zum Übernehmen auswählen",
+      "promote": "Auswahl übernehmen"
+    },
+    "errors": {
+      "conflict": "Ein Kandidat wurde schon übernommen, oder es gibt schon ein Asset mit diesem Namen. Die Übersicht wurde aktualisiert.",
+      "invalid": "Der Server hat das abgelehnt. Das Ziel muss ein Asset dieses Projekts sein.",
+      "not_found": "Das Set oder das Ziel gibt es nicht mehr."
+    }
+  },
   "compare": {
     "title": "Versionen von {{name}} vergleichen",
     "back": "Zurück zu {{name}}",
@@ -342,7 +455,14 @@
     "title": "Tastenkürzel",
     "description": "Diese Kürzel gelten auf dieser Seite, solange kein Eingabefeld den Fokus hat.",
     "hint": "Tastenkürzel anzeigen",
-    "help": "Diese Übersicht anzeigen"
+    "help": "Diese Übersicht anzeigen",
+    "keys": {
+      "space": "Leertaste",
+      "enter": "Eingabe",
+      "escape": "Esc",
+      "left": "←",
+      "right": "→"
+    }
   },
   "notFound": {
     "title": "Seite nicht gefunden",

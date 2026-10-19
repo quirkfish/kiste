@@ -9,8 +9,12 @@ import { StatusBadge, TYPE_ICONS } from "@/components/asset-badges";
 import { Highlight, plainText } from "@/components/highlight";
 import { Badge } from "@/components/ui/badge";
 
+/** Raster der Karten in der Liste und der Suche: zwei Spalten auf dem Handy, ab `sm` so viele, wie mit mindestens 11rem Breite passen. */
+export const CARD_GRID =
+  "grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]";
+
 /** Vorschaubild; solange es keins gibt (oder es nicht lädt), steht das Symbol des Typs da. */
-function Thumbnail({ sha256, type }: { sha256: string | null; type: AssetType }) {
+export function Thumbnail({ sha256, type }: { sha256: string | null; type: AssetType }) {
   const [failed, setFailed] = useState(false);
   const Icon = TYPE_ICONS[type];
   return (
@@ -36,6 +40,46 @@ function tagHighlights(html: string | undefined) {
   return new Map((html?.split(" ") ?? []).map((tag) => [plainText(tag), tag]));
 }
 
+/** Fundstellen im Treffer (Beschreibung, Prompt, Kommentare) und seine Tags, wie sie Karten von Assets und Sets teilen. */
+export function HitDetails({ hit }: { hit: SearchHit }) {
+  const { t } = useTranslation();
+  const { highlights } = hit;
+  const markedTags = tagHighlights(highlights?.tags);
+  return (
+    <>
+      {highlights?.description && (
+        <p className="line-clamp-2 break-words text-muted-foreground text-xs">
+          <Highlight html={highlights.description} />
+        </p>
+      )}
+      {highlights?.prompt && (
+        <p className="line-clamp-2 break-words text-muted-foreground text-xs">
+          <span className="font-medium">{t("assets.prompt")}: </span>
+          <Highlight html={highlights.prompt} />
+        </p>
+      )}
+      {highlights?.comments && (
+        <p className="line-clamp-2 break-words text-muted-foreground text-xs">
+          <span className="font-medium">{t("assets.comment")}: </span>
+          <Highlight html={highlights.comments} />
+        </p>
+      )}
+      {hit.tags.length > 0 && (
+        <ul className="mt-auto flex flex-wrap gap-1 pt-1" aria-label={t("assets.tags")}>
+          {hit.tags.map((tag) => {
+            const marked = markedTags.get(tag);
+            return (
+              <li key={tag}>
+                <Badge className="font-mono">{marked ? <Highlight html={marked} /> : tag}</Badge>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </>
+  );
+}
+
 /**
  * Karte eines Assets in der Liste: Vorschau, Name, Typ, Status der aktuellen Version, die Zahl offener Kommentare,
  * Tags und bei einer Suche die Fundstellen. `projectName` zeigt das Projekt an, wenn die Liste mehrere Projekte umfasst.
@@ -43,7 +87,6 @@ function tagHighlights(html: string | undefined) {
 export function AssetCard({ hit, projectName }: { hit: SearchHit; projectName?: string }) {
   const { t } = useTranslation();
   const { highlights } = hit;
-  const markedTags = tagHighlights(highlights?.tags);
 
   return (
     <li className="relative flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card text-card-foreground">
@@ -81,35 +124,7 @@ export function AssetCard({ hit, projectName }: { hit: SearchHit; projectName?: 
             </Badge>
           )}
         </div>
-        {highlights?.description && (
-          <p className="line-clamp-2 break-words text-muted-foreground text-xs">
-            <Highlight html={highlights.description} />
-          </p>
-        )}
-        {highlights?.prompt && (
-          <p className="line-clamp-2 break-words text-muted-foreground text-xs">
-            <span className="font-medium">{t("assets.prompt")}: </span>
-            <Highlight html={highlights.prompt} />
-          </p>
-        )}
-        {highlights?.comments && (
-          <p className="line-clamp-2 break-words text-muted-foreground text-xs">
-            <span className="font-medium">{t("assets.comment")}: </span>
-            <Highlight html={highlights.comments} />
-          </p>
-        )}
-        {hit.tags.length > 0 && (
-          <ul className="mt-auto flex flex-wrap gap-1 pt-1" aria-label={t("assets.tags")}>
-            {hit.tags.map((tag) => {
-              const marked = markedTags.get(tag);
-              return (
-                <li key={tag}>
-                  <Badge className="font-mono">{marked ? <Highlight html={marked} /> : tag}</Badge>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+        <HitDetails hit={hit} />
       </div>
     </li>
   );

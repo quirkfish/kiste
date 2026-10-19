@@ -70,6 +70,7 @@ test("jeder Schlüssel steht im Ergebnis, damit der Router Ungültiges überschr
       "archived",
       "creator",
       "from",
+      "kind",
       "openComments",
       "q",
       "sort",

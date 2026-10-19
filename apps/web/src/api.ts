@@ -1,6 +1,13 @@
-import { createKisteClient, type RenditionList, unwrap } from "@kiste/api";
+import {
+  type Candidate,
+  type CandidateSetDetail,
+  createKisteClient,
+  type RenditionList,
+  unwrap,
+} from "@kiste/api";
 import { infiniteQueryOptions, type QueryClient, queryOptions } from "@tanstack/react-query";
 import { type AssetSearch, searchParams } from "@/lib/asset-search";
+import { awaitsThumbnails, THUMBNAIL_POLLS } from "@/lib/candidates";
 
 /**
  * Client für die API desselben Servers. Das Session-Cookie geht automatisch mit (fetch sendet Cookies
@@ -160,6 +167,140 @@ export const renditionsQuery = (assetId: string, version: number) => {
       return list;
     },
     refetchInterval: (query) => (query.state.data?.status === "pending" ? 3000 : false),
+  });
+};
+
+/**
+ * Intervall der Abfragen von Kandidaten: alle 3 s, solange Bild-Kandidaten noch auf ihre Thumbnails warten (sie entstehen
+ * per Job nach dem Anlegen), höchstens {@link THUMBNAIL_POLLS} Mal.
+ */
+export const pollForThumbnails = (query: {
+  state: { data: CandidateSetDetail | undefined; dataUpdateCount: number };
+}) =>
+  query.state.data &&
+  query.state.dataUpdateCount < THUMBNAIL_POLLS &&
+  awaitsThumbnails(query.state.data.candidates)
+    ? 3000
+    : false;
+
+/** Kandidaten-Sets je Seite der Liste eines Projekts. */
+const SETS_PAGE_SIZE = 24;
+
+/**
+ * Die Kandidaten-Sets eines Projekts (Slug) mit Anzahl je Markierung, neueste zuerst, seitenweise per Cursor. Sie liegen
+ * unter `ASSETS_KEY`: Wer Assets auffrischt (Jobs, Übernahme), frischt auch sie auf.
+ */
+export const candidateSetsQuery = (project: string) =>
+  infiniteQueryOptions({
+    queryKey: [...ASSETS_KEY, "candidate-sets", project],
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam, signal }) =>
+      unwrap(
+        await client.api.GET("/projects/{project}/candidate-sets", {
+          params: { path: { project }, query: { cursor: pageParam, limit: SETS_PAGE_SIZE } },
+          signal,
+        }),
+      ),
+    getNextPageParam: (last) => last.nextCursor,
+  });
+
+/** So viele Kandidaten zeigt die Karte eines Sets in der Liste als Vorschau. */
+export const SET_PREVIEW_SIZE = 4;
+
+/**
+ * Die ersten Kandidaten eines Sets für die Karte in der Liste: Vorschaubilder und, wer das Set angelegt hat (der
+ * Ersteller des ersten Kandidaten; das Set selbst trägt ihn nicht). Eine Anfrage je Karte, eine Minute lang gültig.
+ */
+export const candidateSetPreviewQuery = (setId: string) =>
+  queryOptions({
+    queryKey: [...ASSETS_KEY, "candidate-set-preview", setId],
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await client.api.GET("/candidate-sets/{id}", {
+          params: { path: { id: setId }, query: { limit: SET_PREVIEW_SIZE } },
+          signal,
+        }),
+      ),
+    staleTime: 60_000,
+    refetchInterval: pollForThumbnails,
+  });
+
+/** Kandidaten je Anfrage; das Maximum des Servers. */
+const CANDIDATES_PAGE_SIZE = 200;
+
+/**
+ * Ein Set mit allen seinen Kandidaten (nach Nummer), ohne Filter: Raster, Zähler und Einzelansicht rechnen mit derselben
+ * Liste, so wirkt eine Markierung sofort überall. Große Sets lädt die Abfrage seitenweise, bis sie vollständig sind.
+ * Fehlen Bild-Kandidaten noch die Thumbnails, fragt sie nach (`pollForThumbnails`). Mit `paused` (solange Markierungen zum
+ * Server unterwegs sind) fragt sie weder in Abständen noch beim Fokuswechsel oder bei neuer Verbindung nach: Eine Antwort,
+ * die vor einer Markierung losging, brächte deren alten Stand zurück.
+ */
+export const candidateSetQuery = (setId: string, { paused = false }: { paused?: boolean } = {}) =>
+  queryOptions({
+    queryKey: [...ASSETS_KEY, "candidates", setId],
+    queryFn: async ({ signal }): Promise<CandidateSetDetail> => {
+      const page = (cursor?: string) =>
+        client.api
+          .GET("/candidate-sets/{id}", {
+            params: { path: { id: setId }, query: { cursor, limit: CANDIDATES_PAGE_SIZE } },
+            signal,
+          })
+          .then(unwrap);
+      const first = await page();
+      const candidates: Candidate[] = [...first.candidates];
+      for (let next = first.nextCursor; next; ) {
+        const more = await page(next);
+        candidates.push(...more.candidates);
+        next = more.nextCursor;
+      }
+      return { ...first, candidates, nextCursor: undefined };
+    },
+    refetchInterval: paused ? false : pollForThumbnails,
+    refetchOnWindowFocus: !paused,
+    refetchOnReconnect: !paused,
+  });
+
+/** Assets für „neue Version von …“ beim Übernehmen: aktive Assets des Projekts (keine Sets), nach Suchbegriff oder neueste zuerst. */
+export const promoteTargetsQuery = (project: string, q: string) =>
+  queryOptions({
+    queryKey: [...ASSETS_KEY, "promote-targets", project, q],
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await client.api.GET("/search", {
+          params: {
+            query: {
+              project,
+              q: q || undefined,
+              kind: "asset",
+              sort: q ? "relevance" : "created",
+              limit: 8,
+            },
+          },
+          signal,
+        }),
+      ).items,
+    staleTime: 30_000,
+  });
+
+/** So viele Set-Treffer zeigt die Suche über alle Projekte als Zeile über den Assets. */
+export const SET_HITS_ROW = 4;
+
+/**
+ * Die ersten Kandidaten-Sets zu einer Suche (dieselben Suchbegriffe und Filter wie die Asset-Treffer, `kind` ist
+ * `candidate_set`): Die Suche zeigt sie als eigene Zeile, solange `kind` nicht gewählt ist und der Server Assets liefert.
+ */
+export const setHitsQuery = (search: AssetSearch) => {
+  const params = searchParams({ ...search, kind: "candidate_set" });
+  return queryOptions({
+    queryKey: [...ASSETS_KEY, "search-sets", params],
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await client.api.GET("/search", {
+          params: { query: { ...params, limit: SET_HITS_ROW } },
+          signal,
+        }),
+      ).items,
+    staleTime: 30_000,
   });
 };
 

@@ -1,0 +1,219 @@
+import type { Asset, Candidate } from "@kiste/api";
+import { Link } from "@tanstack/react-router";
+import {
+  CheckIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  LayoutGridIcon,
+  StarIcon,
+  XIcon,
+} from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { MetadataPanel } from "@/components/asset-detail/metadata-panel";
+import { VersionByline } from "@/components/asset-detail/version-byline";
+import { Viewer } from "@/components/asset-detail/viewer";
+import { CommentsPanel } from "@/components/comments/comments-panel";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import type { CandidateSearch } from "@/lib/candidates";
+import { isPromotable } from "@/lib/candidates";
+import { seedOf } from "@/lib/version-info";
+
+/** Taste im Namen einer Schaltfläche: nur am Desktop, Screenreader hören `aria-keyshortcuts`. */
+function Hint({ children }: { children: string }) {
+  return (
+    <kbd
+      aria-hidden
+      className="ml-1 hidden rounded border bg-background/60 px-1 font-mono text-muted-foreground text-xs md:inline"
+    >
+      {children}
+    </kbd>
+  );
+}
+
+/**
+ * Schaltfläche zum vorigen oder nächsten Kandidaten: ein Link, der den Eintrag der Einzelansicht im Verlauf ersetzt (die
+ * Zurück-Taste führt so ins Raster, nicht durch alle gesehenen Kandidaten). Ohne Ziel gesperrt.
+ */
+function StepButton({
+  set,
+  search,
+  target,
+  direction,
+  label,
+}: {
+  set: Asset;
+  search: CandidateSearch;
+  target?: Candidate;
+  direction: "previous" | "next";
+  label: string;
+}) {
+  const Icon = direction === "previous" ? ChevronLeftIcon : ChevronRightIcon;
+  if (!target) {
+    return (
+      <Button variant="outline" size="icon" className="max-md:size-10" disabled aria-label={label}>
+        <Icon />
+      </Button>
+    );
+  }
+  return (
+    <Button asChild variant="outline" size="icon" className="max-md:size-10">
+      <Link
+        to="/p/$project/sets/$set"
+        params={{ project: set.projectSlug, set: set.slug }}
+        search={{ ...search, c: target.number }}
+        replace
+        aria-label={label}
+        aria-keyshortcuts={direction === "previous" ? "ArrowLeft" : "ArrowRight"}
+      >
+        <Icon />
+      </Link>
+    </Button>
+  );
+}
+
+/**
+ * Einzelansicht eines Kandidaten (F-21, F-23): das Bild groß (der Viewer der Detailseite), Seed, Herkunft und Prompt,
+ * darunter die Kommentare zu diesem Kandidaten. Darüber stehen die Schaltflächen für Favorit und Verwerfen (auf dem Handy
+ * groß und über die ganze Breite), das Kästchen zum Auswählen, der Weg zurück ins Raster und zum vorigen und nächsten
+ * Kandidaten. `previous` und `next` sind die Nachbarn im gefilterten Raster; fehlt einer, ist die Schaltfläche gesperrt.
+ * Wer dem Kandidaten vorher übernommen wurde, bekommt den Link zum Ziel.
+ */
+export function CandidateView({
+  set,
+  candidate,
+  candidates,
+  previous,
+  next,
+  search,
+  selected,
+  onMark,
+  onToggleSelect,
+  onBack,
+}: {
+  set: Asset;
+  candidate: Candidate;
+  /** Alle Kandidaten des Sets (für die Versionen im Kommentarbereich und die Gesamtzahl). */
+  candidates: readonly Candidate[];
+  previous?: Candidate;
+  next?: Candidate;
+  /** Adresse der Ansicht ohne die Einzelansicht. */
+  search: CandidateSearch;
+  selected: boolean;
+  onMark: (mark: "favorite" | "rejected") => void;
+  onToggleSelect: () => void;
+  /** Zurück ins Raster (Esc). */
+  onBack: () => void;
+}) {
+  const { t } = useTranslation();
+  const seed = seedOf(candidate);
+  const [promotedProject = set.projectSlug, promotedAsset = ""] =
+    candidate.promoted?.ref.split("/") ?? [];
+
+  return (
+    <div className="grid gap-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          className="max-md:size-10"
+          aria-keyshortcuts="Escape"
+          onClick={onBack}
+        >
+          <LayoutGridIcon />
+          {/* Auf dem Handy nur das Symbol: Der Platz gehört dem Titel und den Pfeilen. */}
+          <span className="max-md:sr-only">{t("sets.single.back")}</span>
+          <Hint>Esc</Hint>
+        </Button>
+        <h2 className="font-medium">
+          {t("sets.single.title", { number: candidate.number, total: candidates.length })}
+        </h2>
+        <div className="ml-auto flex gap-1">
+          <StepButton
+            set={set}
+            search={search}
+            target={previous}
+            direction="previous"
+            label={t("sets.single.previous")}
+          />
+          <StepButton
+            set={set}
+            search={search}
+            target={next}
+            direction="next"
+            label={t("sets.single.next")}
+          />
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          variant={candidate.mark === "favorite" ? "default" : "outline"}
+          aria-pressed={candidate.mark === "favorite"}
+          aria-keyshortcuts="f"
+          className="max-md:h-11 max-md:min-w-0 max-md:flex-1"
+          onClick={() => onMark("favorite")}
+        >
+          <StarIcon className={candidate.mark === "favorite" ? "fill-current" : undefined} />
+          {t("sets.action.favorite")}
+          <Hint>f</Hint>
+        </Button>
+        <Button
+          type="button"
+          variant={candidate.mark === "rejected" ? "destructive" : "outline"}
+          aria-pressed={candidate.mark === "rejected"}
+          aria-keyshortcuts="x"
+          className="max-md:h-11 max-md:min-w-0 max-md:flex-1"
+          onClick={() => onMark("rejected")}
+        >
+          <XIcon />
+          {t("sets.action.reject")}
+          <Hint>x</Hint>
+        </Button>
+        {candidate.promoted ? (
+          <Badge className="gap-1 bg-green-100 px-2 py-1 text-green-900 text-sm dark:bg-green-500/20 dark:text-green-200">
+            <CheckIcon className="size-3.5" aria-hidden />
+            {t("sets.promotedTo")}
+            <Link
+              to="/p/$project/a/$asset"
+              params={{ project: promotedProject, asset: promotedAsset }}
+              className="font-medium underline"
+            >
+              {candidate.promoted.ref}
+            </Link>
+          </Badge>
+        ) : (
+          <label className="flex min-h-10 items-center gap-2 text-sm max-md:w-full md:min-h-8">
+            <input
+              type="checkbox"
+              className="size-5 accent-primary"
+              checked={selected}
+              disabled={!isPromotable(candidate)}
+              onChange={onToggleSelect}
+            />
+            {t("sets.single.select")}
+          </label>
+        )}
+      </div>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+        {seed && (
+          <p>
+            <span className="text-muted-foreground">{t("assetDetail.metadata.fact.seed")} </span>
+            <span className="font-medium font-mono">{seed}</span>
+          </p>
+        )}
+        <VersionByline version={candidate} />
+      </div>
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="min-w-0">
+          <Viewer asset={set} version={candidate} />
+        </div>
+        <div className="grid min-w-0 gap-4">
+          <MetadataPanel version={candidate} />
+          {/* Mit `key`: Ein angefangener Kommentar gehört zu diesem Kandidaten, nicht zum nächsten, zu dem man blättert. */}
+          <CommentsPanel key={candidate.id} asset={set} versions={candidates} shown={candidate} />
+        </div>
+      </div>
+    </div>
+  );
+}

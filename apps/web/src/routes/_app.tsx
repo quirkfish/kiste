@@ -102,6 +102,7 @@ function AppShell() {
       </header>
       <div className="relative flex min-h-0 flex-1">
         <nav
+          aria-label={t("nav.projects")}
           className={cn(
             "absolute inset-y-0 left-0 z-20 w-60 overflow-y-auto border-r bg-sidebar p-3 text-sidebar-foreground transition-[transform,visibility] md:static md:translate-x-0",
             // Geschlossen und unsichtbar gehört auch aus der Tab-Reihenfolge.

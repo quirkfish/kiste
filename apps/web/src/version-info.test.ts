@@ -13,6 +13,7 @@ import {
   modelStats,
   prettyJson,
   promptOf,
+  seedOf,
   viewableImage,
 } from "@/lib/version-info";
 import de from "./locales/de.json";
@@ -243,4 +244,20 @@ test("formatMeters: kleine Maße werden nicht auf „0 m“ gerundet, sondern be
   expect(formatMeters([0.004, 0.0123, 0.5], "en")).toBe("0.004 × 0.012 × 0.5 m");
   expect(formatMeters([0.005, 0.0004], "de")).toBe("0,005 × 0,0004 m");
   expect(formatMeters([0, 0.25], "en")).toBe("0 × 0.25 m"); // wirklich null bleibt null
+});
+
+test("Seed: aus der Herkunft des Agenten, sonst aus der Datei; Seeds über 2^53 bleiben Text", () => {
+  expect(seedOf(version(A, 1))).toBeUndefined();
+  expect(seedOf(version(A, 1, { provenance: { seed: 1012 } }))).toBe("1012");
+  expect(seedOf(version(A, 1, { provenance: { seed: "0042" } }))).toBe("0042");
+  const fromFile = { auto: { generator: { seed: 777 } } };
+  expect(seedOf(version(A, 1, { metadata: fromFile }))).toBe("777");
+  // Der Agent gewinnt, wie beim Prompt.
+  expect(seedOf(version(A, 1, { metadata: fromFile, provenance: { seed: 5 } }))).toBe("5");
+  const huge = { auto: { generator: { seed: "18446744073709551615" } } };
+  expect(seedOf(version(A, 1, { metadata: huge }))).toBe("18446744073709551615");
+  // Unbrauchbares wird ignoriert.
+  expect(seedOf(version(A, 1, { provenance: { seed: { x: 1 } } }))).toBeUndefined();
+  expect(seedOf(version(A, 1, { provenance: { seed: "  " }, metadata: fromFile }))).toBe("777");
+  expect(seedOf(version(A, 1, { provenance: { seed: Number.NaN } }))).toBeUndefined();
 });

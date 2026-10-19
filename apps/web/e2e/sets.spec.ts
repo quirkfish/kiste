@@ -1,0 +1,341 @@
+import type { Locator, Page } from "@playwright/test";
+import { seed, setupAdmin } from "./data.ts";
+import { expect, test } from "./fixtures.ts";
+
+const tile = (page: Page, n: number) => page.locator(`li[data-number="${n}"]`);
+const label = (page: Page, n: number) => tile(page, n).getByRole("link");
+/** Die Kachel, auf die die Tasten wirken. */
+const highlighted = (page: Page) => page.locator('li[aria-current="true"]');
+const grid = (page: Page) => page.getByRole("list", { name: "Candidates" });
+/** Karte eines Assets in der Liste. */
+const card = (page: Page, name: string) =>
+  page
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("heading", { name, level: 2, exact: true }) });
+/** Die Schaltfläche tippen (auf dem Handy) oder anklicken. */
+const press = (button: Locator, phone: boolean) => (phone ? button.tap() : button.click());
+
+/** Drückt `key` `times` Mal nacheinander. */
+async function keys(page: Page, key: string, times = 1) {
+  for (let i = 0; i < times; i++) await page.keyboard.press(key);
+}
+
+test("contact sheet: review 41 candidates with the keyboard only, promote 3, marks survive a reload", async ({
+  page,
+  baseURL,
+}) => {
+  // 41 Bilder anlegen, ihre Thumbnails abwarten und über 150 Tasten drücken: auf dem NAS-Runner deutlich länger als hier.
+  test.setTimeout(120_000);
+  await setupAdmin(page);
+  const data = seed(baseURL);
+  await data.createProject("Moon Base");
+  const { set } = await data.createCandidateSet("moon-base", "Anchor Run", 41);
+
+  await page.goto("/p/moon-base/sets/anchor-run");
+  await expect(page.getByRole("heading", { name: "Anchor Run", level: 1 })).toBeVisible();
+  await expect(grid(page).getByRole("listitem")).toHaveCount(41);
+  await expect(page.getByText("41 open · 0 favorited · 0 rejected")).toBeVisible();
+  await expect(highlighted(page)).toHaveAttribute("data-number", "1");
+  // Die Thumbnails entstehen per Job; die Ansicht fragt nach, bis sie da sind (ohne Neuladen).
+  await expect
+    .poll(() =>
+      tile(page, 41)
+        .locator("img")
+        .evaluate((img: HTMLImageElement) => img.naturalWidth),
+    )
+    .toBeGreaterThan(0);
+
+  // Sichten: von der ersten bis zur letzten Kachel. Nichts wird mit der Maus angefasst; die Tasten gehen an die Seite.
+  await keys(page, "ArrowRight"); // 2
+  await keys(page, "f");
+  await expect(label(page, 2)).toHaveAttribute("aria-label", "Candidate 2, Favorite");
+  await keys(page, "ArrowRight", 11); // 13
+  await keys(page, "f");
+  await keys(page, "ArrowRight"); // 14
+  await keys(page, "x");
+  await expect(label(page, 14)).toHaveAttribute("aria-label", "Candidate 14, Rejected");
+  await keys(page, "x"); // noch einmal: zurück
+  await expect(label(page, 14)).toHaveAttribute("aria-label", "Candidate 14");
+  await keys(page, "x");
+  await keys(page, "ArrowRight", 27); // 41
+  await keys(page, "f");
+  await expect(highlighted(page)).toHaveAttribute("data-number", "41");
+  await expect(page.getByText("37 open · 3 favorited · 1 rejected")).toBeVisible();
+
+  // Enter öffnet die Einzelansicht mit Seed, Prompt und Kommentaren; die Bühne bekommt nicht von selbst den Fokus.
+  await keys(page, "Enter");
+  await expect(page.getByRole("heading", { name: "Candidate 41 of 41" })).toBeVisible();
+  await expect(page).toHaveURL(/\?c=41$/);
+  await expect(page.getByText("1041", { exact: true })).toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: "Metadata" })
+      .getByText("Anchor Run variante 41", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("region", { name: "Comments" })).toBeVisible();
+  const stage = page.getByRole("application", { name: "Image view: Anchor Run" });
+  await expect(stage).toBeVisible();
+  await expect(stage).not.toBeFocused();
+  await expect(page.getByRole("button", { name: "Favorite" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  // Blättern in der Einzelansicht, dann Esc zurück ins Raster auf die Kachel, die zuletzt zu sehen war.
+  await keys(page, "ArrowLeft");
+  await expect(page.getByRole("heading", { name: "Candidate 40 of 41" })).toBeVisible();
+  await keys(page, "ArrowRight");
+  await expect(page.getByRole("heading", { name: "Candidate 41 of 41" })).toBeVisible();
+  await keys(page, "Escape");
+  await expect(grid(page)).toBeVisible();
+  await expect(highlighted(page)).toHaveAttribute("data-number", "41");
+  await expect(page).toHaveURL(/\/sets\/anchor-run$/);
+
+  // Drei Favoriten auswählen (Leertaste), die Reihenfolge der Auswahl wird die der Versionen: 41, 13, 2.
+  await keys(page, "Space");
+  await keys(page, "ArrowLeft", 28); // 13
+  await keys(page, "Space");
+  await keys(page, "ArrowLeft", 11); // 2
+  await keys(page, "Space");
+  await expect(page.getByText("3 candidates selected")).toBeVisible();
+
+  // Übernehmen: `p` öffnet den Dialog; der Name ist vorbelegt, Tab geht ins Feld, Enter schickt ab.
+  await keys(page, "p");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("heading", { name: "Promote 3 candidates" })).toBeVisible();
+  await expect(dialog.getByLabel("Name of the new asset")).toHaveValue("Anchor Run 41");
+  await keys(page, "Tab");
+  await expect(dialog.getByLabel("Name of the new asset")).toBeFocused();
+  await keys(page, "ControlOrMeta+a");
+  await page.keyboard.type("Anchor Final");
+  await keys(page, "Enter");
+  await expect(dialog.getByRole("heading", { name: "Promoted 3 candidates" })).toBeVisible();
+  await expect(dialog.getByRole("link", { name: "Open Anchor Final" })).toHaveAttribute(
+    "href",
+    "/p/moon-base/a/anchor-final",
+  );
+  await keys(page, "Escape");
+  await expect(dialog).toBeHidden();
+  for (const n of [2, 13, 41]) {
+    await expect(label(page, n)).toHaveAttribute(
+      "aria-label",
+      `Candidate ${n}, Favorite, Promoted`,
+    );
+  }
+  await expect(page.getByRole("region", { name: "Selection" })).toBeHidden();
+
+  // Die Markierungen sind am Server: Nach dem Neuladen stehen sie wieder da.
+  await expect
+    .poll(async () => (await data.candidateSet(set.id, "favorite")).candidates.length)
+    .toBe(3);
+  await page.reload();
+  await expect(grid(page).getByRole("listitem")).toHaveCount(41);
+  await expect(label(page, 2)).toHaveAttribute("aria-label", "Candidate 2, Favorite, Promoted");
+  await expect(label(page, 14)).toHaveAttribute("aria-label", "Candidate 14, Rejected");
+  await expect(label(page, 13)).toHaveAttribute("aria-label", "Candidate 13, Favorite, Promoted");
+  await expect(label(page, 3)).toHaveAttribute("aria-label", "Candidate 3");
+  await expect(page.getByText("37 open · 3 favorited · 1 rejected · 3 promoted")).toBeVisible();
+
+  // Das Ergebnis: ein Asset mit drei Versionen in der Reihenfolge der Auswahl; sie verweisen auf ihre Kandidaten.
+  const [promoted] = await data.search({ project: "moon-base" });
+  expect(promoted?.name).toBe("Anchor Final");
+  const versions = await data.versions(promoted?.id ?? "");
+  expect(
+    versions.map((v) => (v.provenance.candidate as { number: number } | undefined)?.number),
+  ).toEqual([41, 13, 2]);
+
+  // `?` zeigt die Kürzel der Ansicht.
+  await page.keyboard.press("Shift+?");
+  const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  await expect(help.getByText("Mark as favorite (again: remove the mark)")).toBeVisible();
+  await expect(help.getByText("Space", { exact: true })).toBeVisible();
+});
+
+test("contact sheet: API set, favorite, promote — the new asset is in the asset list, the set is not", async ({
+  page,
+  baseURL,
+}) => {
+  await setupAdmin(page);
+  const data = seed(baseURL);
+  await data.createProject("Moon Base");
+  await data.createImage("moon-base", "Hull");
+  await data.createCandidateSet("moon-base", "Wing", 5);
+
+  // Die Asset-Liste zeigt keine Sets; der Reiter „Candidate sets“ schon.
+  await page.goto("/p/moon-base");
+  await expect(card(page, "Hull")).toBeVisible();
+  await expect(card(page, "Wing")).toBeHidden();
+  const tabs = page.getByRole("navigation", { name: "Project views" });
+  await expect(tabs.getByRole("link", { name: "Assets" })).toHaveAttribute("aria-current", "page");
+  // Auch mit Filtern in der Adresse bleibt der Reiter „Assets“ der aktive.
+  await page.goto("/p/moon-base?q=hull&sort=name");
+  await expect(card(page, "Hull")).toBeVisible();
+  await expect(tabs.getByRole("link", { name: "Assets" })).toHaveAttribute("aria-current", "page");
+  await expect(tabs.getByRole("link", { name: "Candidate sets" })).not.toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await tabs.getByRole("link", { name: "Candidate sets" }).click();
+  await expect(page).toHaveURL(/\/p\/moon-base\/sets$/);
+  const wing = card(page, "Wing");
+  await expect(wing.getByText("5 candidates")).toBeVisible();
+  // Die Vorschau zeigt die ersten Kandidaten, sobald ihre Thumbnails da sind (die Karte fragt nach).
+  await expect
+    .poll(() =>
+      wing
+        .locator("img")
+        .first()
+        .evaluate((img: HTMLImageElement) => img.naturalWidth),
+    )
+    .toBeGreaterThan(0);
+  await expect(wing.getByText("5 open · 0 favorited · 0 rejected")).toBeVisible();
+  await wing.getByRole("link", { name: "Wing", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Wing", level: 1 })).toBeVisible();
+
+  // Einzelansicht per Klick, Favorit per Schaltfläche, auswählen, übernehmen.
+  await label(page, 3).click();
+  await expect(page.getByRole("heading", { name: "Candidate 3 of 5" })).toBeVisible();
+  await page.getByRole("button", { name: "Favorite" }).click();
+  await expect(page.getByRole("button", { name: "Favorite" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.getByLabel("Select for promotion").check();
+  await page.getByRole("button", { name: "Promote selection" }).click();
+  await page.getByLabel("Name of the new asset").fill("Wing final");
+  await page.getByRole("dialog").getByRole("button", { name: "Promote", exact: true }).click();
+  await page.getByRole("link", { name: "Open Wing final" }).click();
+  await expect(page.getByRole("heading", { name: "Wing final", level: 1 })).toBeVisible();
+  await expect(page.getByText("Version 1", { exact: true }).first()).toBeVisible();
+
+  // In der Liste steht das neue Asset (ein Bild, dessen Thumbnail aus dem Kandidaten stammt), das Set nicht.
+  await page.goto("/p/moon-base");
+  await expect(card(page, "Wing final")).toBeVisible();
+  await expect(card(page, "Hull")).toBeVisible();
+  await expect(card(page, "Wing")).toBeHidden();
+  // Die Suche über alle Projekte zeigt die Assets und darüber eine Zeile mit den passenden Sets.
+  await page.goto("/search?q=wing");
+  await expect(card(page, "Wing final")).toBeVisible();
+  await expect(card(page, "Wing")).toBeHidden();
+  const row = page.getByRole("region", { name: "Candidate sets" });
+  await expect(row.getByRole("link", { name: "Wing", exact: true })).toBeVisible();
+  await expect(row.getByText("Candidate set", { exact: true })).toBeVisible();
+  // „Alle zeigen“ setzt den Filter „Kind“: Die Sets sind die Treffer, die Zeile und die Assets sind weg.
+  await row.getByRole("link", { name: "Show all candidate sets" }).click();
+  await expect(page).toHaveURL(/kind=candidate_set/);
+  await expect(page.getByLabel("Kind")).toHaveValue("candidate_set");
+  await expect(card(page, "Wing")).toBeVisible();
+  await expect(card(page, "Wing").getByText("Candidate set")).toBeVisible();
+  await expect(card(page, "Wing final")).toBeHidden();
+  await expect(row).toBeHidden();
+  await card(page, "Wing").getByRole("link", { name: "Wing", exact: true }).click();
+  await expect(page).toHaveURL(/\/p\/moon-base\/sets\/wing$/);
+  await expect(label(page, 3)).toHaveAttribute("aria-label", "Candidate 3, Favorite, Promoted");
+  // Die Detailseite des Sets leitet zum Kontaktabzug.
+  await page.goto("/p/moon-base/a/wing?v=2");
+  await expect(page.getByRole("heading", { name: "Candidate 2 of 5" })).toBeVisible();
+  await expect(page).toHaveURL(/\/p\/moon-base\/sets\/wing\?c=2$/);
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 375, height: 812 }, hasTouch: true });
+
+  test("contact sheet: review and mark with taps at 375 px, two columns, nothing overflows", async ({
+    page,
+    baseURL,
+  }) => {
+    await setupAdmin(page);
+    const data = seed(baseURL);
+    await data.createProject("Moon Base");
+    const { set } = await data.createCandidateSet("moon-base", "Anchor Run", 6);
+    const overflows = () =>
+      page.evaluate(() => {
+        const main = document.querySelector("main");
+        return !main || main.scrollWidth > main.clientWidth;
+      });
+
+    await page.goto("/p/moon-base/sets/anchor-run");
+    await expect(grid(page).getByRole("listitem")).toHaveCount(6);
+    expect(await overflows()).toBe(false);
+    // Zwei Spalten; die Wahl der Kachelgröße gibt es hier nicht.
+    const [first, second, third] = await Promise.all(
+      [1, 2, 3].map((n) => tile(page, n).boundingBox()),
+    );
+    expect(first && second && third).toBeTruthy();
+    if (first && second && third) {
+      expect(second.y).toBe(first.y);
+      expect(second.x).toBeGreaterThan(first.x);
+      expect(third.y).toBeGreaterThan(first.y);
+      expect(third.x).toBe(first.x);
+      expect(second.x + second.width).toBeLessThanOrEqual(375);
+    }
+    await expect(page.getByRole("group", { name: "Tile size" })).toBeHidden();
+
+    // Antippen öffnet die Einzelansicht; Favorit und Verwerfen sind große Schaltflächen, ohne Scrollen erreichbar.
+    await label(page, 2).tap();
+    await expect(page.getByRole("heading", { name: "Candidate 2 of 6" })).toBeVisible();
+    const favorite = page.getByRole("button", { name: "Favorite" });
+    const reject = page.getByRole("button", { name: "Reject" });
+    for (const button of [favorite, reject]) {
+      const rect = await button.boundingBox();
+      expect(
+        rect && rect.height >= 40 && rect.y + rect.height <= 812 && rect.x + rect.width <= 375,
+      ).toBe(true);
+    }
+    expect(await overflows()).toBe(false);
+    await favorite.tap();
+    await expect(favorite).toHaveAttribute("aria-pressed", "true");
+    await expect
+      .poll(async () =>
+        (await data.candidateSet(set.id, "favorite")).candidates.map((c) => c.number),
+      )
+      .toEqual([2]);
+
+    // Weiter zum nächsten Kandidaten und verwerfen; das Bild steht über dem Rest.
+    await page.getByRole("link", { name: "Next candidate" }).tap();
+    await expect(page.getByRole("heading", { name: "Candidate 3 of 6" })).toBeVisible();
+    await reject.tap();
+    await expect(reject).toHaveAttribute("aria-pressed", "true");
+    await expect
+      .poll(async () =>
+        (await data.candidateSet(set.id, "rejected")).candidates.map((c) => c.number),
+      )
+      .toEqual([3]);
+    const [stage, comments] = await Promise.all([
+      page.getByRole("application", { name: "Image view: Anchor Run" }).boundingBox(),
+      page.getByRole("region", { name: "Comments" }).boundingBox(),
+    ]);
+    expect(stage && comments && stage.y < comments.y).toBe(true);
+    expect(await overflows()).toBe(false);
+
+    // Zurück ins Raster: Die Markierungen sind zu sehen, auch nach dem Neuladen.
+    await page.getByRole("button", { name: "Back to overview" }).tap();
+    await expect(grid(page)).toBeVisible();
+    await expect(label(page, 2)).toHaveAttribute("aria-label", "Candidate 2, Favorite");
+    await expect(label(page, 3)).toHaveAttribute("aria-label", "Candidate 3, Rejected");
+    await page.reload();
+    await expect(label(page, 2)).toHaveAttribute("aria-label", "Candidate 2, Favorite");
+    await expect(label(page, 3)).toHaveAttribute("aria-label", "Candidate 3, Rejected");
+
+    // Auswählen per Tipp auf das Kästchen: Die Leiste klebt am unteren Rand, der Dialog passt auf den Bildschirm.
+    await tile(page, 2).getByRole("checkbox").tap();
+    const bar = page.getByRole("region", { name: "Selection" });
+    await expect(bar.getByText("1 candidate selected")).toBeVisible();
+    const barRect = await bar.boundingBox();
+    expect(
+      barRect &&
+        barRect.y + barRect.height <= 812 &&
+        barRect.x >= 0 &&
+        barRect.x + barRect.width <= 375,
+    ).toBe(true);
+    await press(bar.getByRole("button", { name: "Promote selection" }), true);
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("heading", { name: "Promote 1 candidate" })).toBeVisible();
+    const dialogRect = await dialog.boundingBox();
+    expect(dialogRect && dialogRect.x >= 0 && dialogRect.x + dialogRect.width <= 375).toBe(true);
+    await dialog.getByRole("button", { name: "Promote", exact: true }).tap();
+    await expect(dialog.getByRole("heading", { name: "Promoted 1 candidate" })).toBeVisible();
+    await dialog.getByRole("button", { name: "Close" }).tap();
+    await expect(label(page, 2)).toHaveAttribute("aria-label", "Candidate 2, Favorite, Promoted");
+    expect(await overflows()).toBe(false);
+  });
+});

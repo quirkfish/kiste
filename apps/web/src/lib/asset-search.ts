@@ -11,6 +11,8 @@ import {
 
 export type AssetSearch = {
   q?: string;
+  /** Nur Kandidaten-Sets statt Assets (in der Suche über alle Projekte; die Projektansicht hat dafür einen eigenen Reiter). */
+  kind?: "candidate_set";
   type?: AssetType;
   status?: VersionStatus;
   /** Trifft auch Unter-Tags: `stil` findet `stil/lowpoly`. */
@@ -32,6 +34,7 @@ export type SearchPatch = { [K in keyof AssetSearch]?: unknown };
 
 /** Die Filter ohne Suchbegriff und Sortierung. */
 export const FILTER_KEYS = [
+  "kind",
   "type",
   "status",
   "tag",
@@ -73,6 +76,7 @@ const normalize = (search: AssetSearch): AssetSearch => ({
 export function parseAssetSearch(raw: Record<string, unknown>): AssetSearch {
   return normalize({
     q: text(raw.q),
+    kind: raw.kind === "candidate_set" ? "candidate_set" : undefined,
     type: oneOf(ASSET_TYPES, raw.type),
     status: oneOf(VERSION_STATUSES, raw.status),
     tag: text(raw.tag),
@@ -104,6 +108,7 @@ export function searchParams(search: AssetSearch, project?: string) {
   return {
     q: search.q,
     project,
+    kind: search.kind,
     type: search.type,
     status: search.status,
     tag: search.tag,

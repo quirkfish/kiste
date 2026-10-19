@@ -18,16 +18,22 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { HELP_KEY, ignoresShortcuts, type Shortcut } from "@/lib/shortcuts";
+import { HELP_KEY, ignoresShortcuts, KEY_NAMES, type Shortcut } from "@/lib/shortcuts";
 
 /** Liefert die Kürzel einer Stelle der Seite, so wie sie in diesem Moment gelten. */
 type Source = () => readonly Shortcut[];
 
 const Registry = createContext<((source: Source) => () => void) | null>(null);
 
-/** Taste, wie sie in der Hilfe steht. */
+/** Taste, wie sie in der Hilfe steht: Zeichen selbst, Leertaste, Enter, Esc und Pfeile mit ihrem Namen. */
 function Key({ children }: { children: string }) {
-  return <kbd className="rounded border bg-muted px-1.5 py-0.5 font-mono text-xs">{children}</kbd>;
+  const { t } = useTranslation();
+  const name = KEY_NAMES[children];
+  return (
+    <kbd className="rounded border bg-muted px-1.5 py-0.5 font-mono text-xs">
+      {name ? t(`shortcuts.keys.${name}`) : children}
+    </kbd>
+  );
 }
 
 /**
@@ -59,7 +65,7 @@ function ShortcutHelp({
         <dl className="grid gap-2">
           {[...list.values(), { key: HELP_KEY, description: "shortcuts.help" }].map((shortcut) => (
             <div key={shortcut.key} className="flex items-center gap-3">
-              <dt className="w-8 shrink-0">
+              <dt className="w-16 shrink-0">
                 <Key>{shortcut.key}</Key>
               </dt>
               <dd>{t(shortcut.description)}</dd>

@@ -15,9 +15,11 @@ import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { vi } from "vitest";
 import { createAppRouter } from "./router";
+import { candidatesApi } from "./test-candidates";
 import { commentsApi } from "./test-comments";
 import { statusApi } from "./test-status";
 
+export { candidate, THUMB } from "./test-candidates";
 export { CONFLICT_MESSAGE, comment } from "./test-comments";
 export { statusChange } from "./test-status";
 
@@ -30,7 +32,10 @@ export type FakeState = {
   projects?: Project[];
   /** Assets für `GET /search`, neueste zuerst; der Fake filtert und blättert wie der Server, nur einfacher. */
   assets?: SearchHit[];
-  /** Versionen je Asset-ID, älteste zuerst (`GET /assets/{id}/versions`). */
+  /**
+   * Versionen je Asset-ID, älteste zuerst (`GET /assets/{id}/versions`). Bei einem Kandidaten-Set (ein Asset mit
+   * `kind: "candidate_set"` in `assets`) sind es seine Kandidaten (`candidate()`); die Routen der Sets lesen sie hier.
+   */
   versions?: Record<string, Version[]>;
   /** Renditions je `<Asset-ID>/<Versionsnummer>`; ohne Eintrag antwortet der Fake mit `none` und keiner Rendition. */
   renditions?: Record<string, RenditionList>;
@@ -50,6 +55,10 @@ export type FakeState = {
   adminToken?: string;
   /** `GET /projects` antwortet erst, wenn dieses Promise erfüllt ist (für den Ladezustand). */
   projectsBlocked?: Promise<void>;
+  /** Markierungen (`PATCH /candidate-sets/{id}/candidates`) antworten erst, wenn dieses Promise erfüllt ist (für sofort sichtbare Markierungen). */
+  marksBlocked?: Promise<void>;
+  /** Eine Markierung scheitert mit 500 (nach `marksBlocked`), wenn diese Funktion für ihren Body `true` gibt: So scheitert eine Anfrage und die nächste nicht. */
+  marksFail?: (body: { ids: string[]; mark: string }) => boolean;
   /** Uploads (`PUT /blobs`, `PATCH /uploads/…`) warten auf dieses Promise; ein Abbruch beendet das Warten. */
   uploadsBlocked?: Promise<void>;
 };
@@ -255,6 +264,8 @@ function searchApi(assets: SearchHit[], route: string, query: URLSearchParams) {
   const matching = assets.filter(
     (a) =>
       (!project || a.projectSlug === project || a.projectId === project) &&
+      // Wie der Server: Ohne `kind` nur Assets, mit `candidate_set` nur Sets.
+      a.kind === (param("kind") ?? "asset") &&
       (!param("type") || a.type === param("type")) &&
       (!param("status") || a.status === param("status")) &&
       (!tag || a.tags.some((t) => t === tag || t.startsWith(`${tag}/`))) &&
@@ -455,7 +466,11 @@ export function fakeServer(state: FakeState) {
       const body = text ? JSON.parse(text) : undefined;
       calls.push({ route, body, headers: request.headers, query: url.searchParams });
       if (route === "GET /projects") await state.projectsBlocked;
+      if (route.startsWith("PATCH /candidate-sets/")) await state.marksBlocked;
       if (state.failing?.includes(route)) return error(500, "internal_error");
+      if (route.startsWith("PATCH /candidate-sets/") && state.marksFail?.(body)) {
+        return error(500, "internal_error");
+      }
       if (state.offline?.includes(route)) throw new TypeError("Failed to fetch");
       switch (route) {
         case "GET /setup":
@@ -502,6 +517,12 @@ export function fakeServer(state: FakeState) {
               { assets, versions: detail.versions, statusChanges, comments, me },
               route,
               body,
+            ) ??
+            candidatesApi(
+              { assets, projects, versions: detail.versions, me },
+              route,
+              body,
+              url.searchParams,
             ) ??
             projectsApi(projects, route, body) ??
             assetsApi(detail, assets, projects, route, body, url.searchParams) ??

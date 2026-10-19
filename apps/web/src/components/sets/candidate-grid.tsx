@@ -1,0 +1,164 @@
+import type { Asset, Candidate } from "@kiste/api";
+import { Link } from "@tanstack/react-router";
+import { cn } from "cn";
+import { CheckIcon, StarIcon, XIcon } from "lucide-react";
+import { useEffect, useRef } from "react";
+import { useTranslation } from "react-i18next";
+import { Thumbnail } from "@/components/asset-card";
+import { Badge } from "@/components/ui/badge";
+import {
+  type CandidateSearch,
+  candidateLabel,
+  isPromotable,
+  type TileSize,
+} from "@/lib/candidates";
+
+// Zwei Spalten auf dem Handy, ab `sm` so viele, wie mit der Mindestbreite der Kachelgröße passen.
+const GRID: Record<TileSize, string> = {
+  s: "sm:grid-cols-[repeat(auto-fill,minmax(7rem,1fr))]",
+  m: "sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]",
+  l: "sm:grid-cols-[repeat(auto-fill,minmax(16rem,1fr))]",
+};
+
+type TileProps = {
+  set: Asset;
+  candidate: Candidate;
+  /** Adresse der Ansicht ohne die Einzelansicht; der Link der Kachel setzt `c`. */
+  search: CandidateSearch;
+  highlighted: boolean;
+  selected: boolean;
+  onFocusTile: () => void;
+  onToggleSelect: () => void;
+};
+
+/**
+ * Eine Kachel: Vorschau (der Link öffnet die Einzelansicht), Nummer, Markierung (Favorit, verworfen), „übernommen“ und
+ * das Kästchen zum Auswählen. Der Name der Kachel für Screenreader nennt Nummer, Markierung und Übernahme.
+ */
+function Tile({
+  set,
+  candidate,
+  search,
+  highlighted,
+  selected,
+  onFocusTile,
+  onToggleSelect,
+}: TileProps) {
+  const { t } = useTranslation();
+  return (
+    <li
+      data-number={candidate.number}
+      aria-current={highlighted ? "true" : undefined}
+      className={cn(
+        "relative min-w-0 overflow-hidden rounded-xl border bg-card text-card-foreground",
+        highlighted && "ring-2 ring-primary ring-offset-2 ring-offset-background",
+        selected && "border-primary bg-primary/5",
+        candidate.mark === "rejected" && "opacity-60",
+      )}
+    >
+      <Link
+        to="/p/$project/sets/$set"
+        params={{ project: set.projectSlug, set: set.slug }}
+        search={{ ...search, c: candidate.number }}
+        aria-label={candidateLabel(t, candidate)}
+        onFocus={onFocusTile}
+        className="block rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      >
+        <Thumbnail sha256={candidate.thumbnailSha256} type={set.type} />
+        <Badge aria-hidden className="absolute bottom-1 left-1 bg-background/80 tabular-nums">
+          {candidate.number}
+        </Badge>
+      </Link>
+      <label className="absolute top-1 left-1 grid size-9 cursor-pointer place-items-center rounded-lg bg-background/80 has-disabled:cursor-not-allowed has-disabled:opacity-50">
+        <input
+          type="checkbox"
+          className="size-5 accent-primary"
+          checked={selected}
+          disabled={!isPromotable(candidate)}
+          onFocus={onFocusTile}
+          onChange={onToggleSelect}
+        />
+        <span className="sr-only">{t("sets.tile.select", { number: candidate.number })}</span>
+      </label>
+      {candidate.mark !== "none" && (
+        <span
+          aria-hidden
+          className="absolute top-1 right-1 grid size-7 place-items-center rounded-full bg-background/80"
+        >
+          {candidate.mark === "favorite" ? (
+            <StarIcon className="size-4 fill-amber-400 text-amber-500" />
+          ) : (
+            <XIcon className="size-4 text-red-500" />
+          )}
+        </span>
+      )}
+      {candidate.promoted && (
+        <Badge
+          aria-hidden
+          className="absolute right-1 bottom-1 gap-1 bg-green-100 text-green-900 dark:bg-green-500/20 dark:text-green-200"
+        >
+          <CheckIcon className="size-3" />
+          {t("sets.promoted")}
+        </Badge>
+      )}
+    </li>
+  );
+}
+
+/**
+ * Raster der Kandidaten (der Kontaktabzug): Kacheln nach Nummer, die Kachelgröße ab `sm` wählbar, auf dem Handy zwei
+ * Spalten. Bilder laden erst, wenn sie ins Bild kommen. Eine Kachel (`cursor`, ihre Nummer) ist hervorgehoben: Auf sie
+ * wirken die Tastenkürzel. Sie kommt beim Wechsel ins Bild; liegt der Fokus im Raster, folgt er ihr, und der Fokus in einer
+ * Kachel macht diese zum Cursor.
+ */
+export function CandidateGrid({
+  set,
+  candidates,
+  search,
+  size,
+  cursor,
+  selection,
+  onCursor,
+  onToggleSelect,
+}: {
+  set: Asset;
+  candidates: readonly Candidate[];
+  search: CandidateSearch;
+  size: TileSize;
+  cursor: number | undefined;
+  /** Nummern der gewählten Kandidaten. */
+  selection: readonly number[];
+  onCursor: (number: number) => void;
+  onToggleSelect: (candidate: Candidate) => void;
+}) {
+  const { t } = useTranslation();
+  const list = useRef<HTMLUListElement>(null);
+
+  useEffect(() => {
+    const tile = list.current?.querySelector<HTMLElement>(`[data-number="${cursor}"]`);
+    if (!tile) return;
+    tile.scrollIntoView?.({ block: "nearest" });
+    // Der Fokus folgt dem Cursor nur, wenn er schon im Raster liegt (Tab, Klick) und nicht in der Kachel selbst.
+    const { activeElement } = document;
+    if (activeElement && list.current?.contains(activeElement) && !tile.contains(activeElement)) {
+      tile.querySelector("a")?.focus({ preventScroll: true });
+    }
+  }, [cursor]);
+
+  return (
+    <ul ref={list} aria-label={t("sets.grid")} className={cn("grid grid-cols-2 gap-3", GRID[size])}>
+      {candidates.map((candidate) => (
+        <Tile
+          key={candidate.id}
+          set={set}
+          candidate={candidate}
+          search={search}
+          highlighted={candidate.number === cursor}
+          selected={selection.includes(candidate.number)}
+          onFocusTile={() => onCursor(candidate.number)}
+          onToggleSelect={() => onToggleSelect(candidate)}
+        />
+      ))}
+    </ul>
+  );
+}

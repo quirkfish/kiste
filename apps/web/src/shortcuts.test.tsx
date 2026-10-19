@@ -217,3 +217,85 @@ test("ohne ShortcutsProvider ist useShortcuts ein Nichtstun", () => {
   press(document.body, { key: "c" });
   expect(onCompose).not.toHaveBeenCalled();
 });
+
+test("Enter und Leertaste gehören dem fokussierten Element, das sie auslöst; Buchstaben und Pfeile nicht", () => {
+  const onKey = vi.fn();
+  function Keys() {
+    useShortcuts(
+      ["Enter", " ", "ArrowRight", "x"].map((key) => ({
+        key,
+        description: "common.save",
+        handler: () => onKey(key),
+      })),
+    );
+    return (
+      <main>
+        <button type="button">Button</button>
+        <a href="/somewhere">Go somewhere</a>
+        <input type="checkbox" aria-label="Box" />
+        <input type="radio" aria-label="Radio" />
+        <details>
+          <summary>Summary</summary>
+        </details>
+        {/* biome-ignore lint/a11y/useSemanticElements: gerade das ARIA-Kästchen ohne <input> ist hier der Fall */}
+        <div role="checkbox" aria-checked="false" tabIndex={0} aria-label="Custom box" />
+        <p>Text</p>
+      </main>
+    );
+  }
+  render(
+    <ShortcutsProvider>
+      <Keys />
+    </ShortcutsProvider>,
+  );
+  const fired = (target: Element, key: string) => {
+    onKey.mockClear();
+    const notHandled = press(target, { key });
+    return { fired: onKey.mock.calls.length === 1, defaultAllowed: notHandled };
+  };
+
+  // Auf der Seite selbst gelten sie als Kürzel (und halten die Seite vom Scrollen ab) …
+  expect(fired(screen.getByText("Text"), " ")).toEqual({ fired: true, defaultAllowed: false });
+  expect(fired(screen.getByText("Text"), "Enter")).toEqual({ fired: true, defaultAllowed: false });
+  // … auf Schaltflächen löst Enter aus (nativ), Leertaste ebenso, ohne dass ein Kürzel dazwischenfährt.
+  const button = screen.getByRole("button", { name: "Button" });
+  expect(fired(button, "Enter")).toEqual({ fired: false, defaultAllowed: true });
+  expect(fired(button, " ")).toEqual({ fired: false, defaultAllowed: true });
+  // Ein Link löst nur Enter aus; die Leertaste bleibt ein Kürzel.
+  const link = screen.getByRole("link", { name: "Go somewhere" });
+  expect(fired(link, "Enter")).toEqual({ fired: false, defaultAllowed: true });
+  expect(fired(link, " ")).toEqual({ fired: true, defaultAllowed: false });
+  // Kästchen und Auswahlknöpfe schaltet die Leertaste; Enter bewirkt dort nichts und bleibt Kürzel.
+  for (const name of ["Box", "Radio", "Custom box"]) {
+    const control = screen.getByLabelText(name);
+    expect(fired(control, " "), name).toEqual({ fired: false, defaultAllowed: true });
+    expect(fired(control, "Enter"), name).toEqual({ fired: true, defaultAllowed: false });
+  }
+  expect(fired(screen.getByText("Summary"), " ")).toEqual({ fired: false, defaultAllowed: true });
+  // Pfeile und Buchstaben behalten ihr Kürzel auch auf Schaltflächen.
+  expect(fired(button, "ArrowRight")).toEqual({ fired: true, defaultAllowed: false });
+  expect(fired(button, "x")).toEqual({ fired: true, defaultAllowed: false });
+});
+
+test("die Übersicht nennt Leertaste, Enter, Esc und Pfeile mit ihrem Namen statt eines leeren Feldes", () => {
+  function Keys() {
+    useShortcuts(
+      [" ", "Enter", "Escape", "ArrowLeft", "ArrowRight", "f"].map((key) => ({
+        key,
+        description: "common.save",
+        handler: () => {},
+      })),
+    );
+    return null;
+  }
+  render(
+    <ShortcutsProvider>
+      <Keys />
+    </ShortcutsProvider>,
+  );
+  press(document.body, { key: "?", shiftKey: true });
+  const keys = within(screen.getByRole("dialog"))
+    .getAllByRole("term")
+    .map((term) => term.textContent);
+  expect(keys).toEqual(["Space", "Enter", "Esc", "←", "→", "f", "?"]);
+});

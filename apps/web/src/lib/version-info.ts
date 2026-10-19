@@ -155,6 +155,15 @@ export function promptOf(version: Version): { prompt?: string; negativePrompt?: 
   };
 }
 
+/** Der Seed der KI-Erzeugung: vom Agenten in der Herkunft gesetzt, sonst aus der Datei gelesen; Seeds über 2^53 stehen als Text da. */
+export function seedOf(version: Version): string | undefined {
+  const generator = record(record(version.metadata.auto).generator);
+  const seed = [version.provenance.seed, generator.seed].find(
+    (value) => num(value) !== undefined || text(value) !== undefined,
+  );
+  return seed === undefined ? undefined : String(seed);
+}
+
 /** Hinweise des Auslesens, z. B. „Datei zu groß“; sie erklären, warum Werte fehlen. */
 export function metadataWarnings(version: Version): string[] {
   const warnings = record(version.metadata.auto).warnings;

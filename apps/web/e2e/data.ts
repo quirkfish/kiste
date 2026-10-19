@@ -175,6 +175,14 @@ export function seed(baseUrl: string) {
       }
       return { set, candidates };
     },
+    /** Ein Kandidaten-Set mit seinen Kandidaten (Markierungen, Übernahme, Thumbnails), optional nur mit einer Markierung. */
+    async candidateSet(id: string, mark?: "none" | "favorite" | "rejected") {
+      return unwrap(
+        await client.api.GET("/candidate-sets/{id}", {
+          params: { path: { id }, query: { mark, limit: 200 } },
+        }),
+      );
+    },
     /** Die Versionen eines Assets mit ihren Metadaten, z. B. um auf das Auslesen zu warten. */
     async versions(assetId: string) {
       return unwrap(

@@ -25,9 +25,12 @@ import { useDebounced, useDraft } from "@/lib/hooks";
 export function AssetFilters({
   search,
   onChange,
+  showKind = false,
 }: {
   search: AssetSearch;
   onChange: (patch: SearchPatch) => void;
+  /** Den Filter „Art“ anbieten (Assets oder Kandidaten-Sets). */
+  showKind?: boolean;
 }) {
   const { t } = useTranslation();
   const panelId = useId();
@@ -89,9 +92,20 @@ export function AssetFilters({
         id={panelId}
         className={cn(
           open ? "grid" : "hidden",
-          "grid-cols-2 items-end gap-3 md:grid md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7",
+          "grid-cols-2 items-end gap-3 md:grid md:grid-cols-3 lg:grid-cols-4",
+          showKind ? "xl:grid-cols-8" : "xl:grid-cols-7",
         )}
       >
+        {showKind && (
+          <SelectField
+            label={t("assets.filters.kind")}
+            value={search.kind ?? ""}
+            onChange={(e) => onChange({ kind: e.target.value })}
+          >
+            <option value="">{t("assets.filters.kindAsset")}</option>
+            <option value="candidate_set">{t("assets.filters.kindSet")}</option>
+          </SelectField>
+        )}
         <SelectField
           label={t("assets.filters.type")}
           value={search.type ?? ""}

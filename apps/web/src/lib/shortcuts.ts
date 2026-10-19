@@ -7,6 +7,18 @@ export type Shortcut = { key: string; description: string; handler: () => void }
 /** Die Taste, die die Hilfe mit den Kürzeln der Seite öffnet. */
 export const HELP_KEY = "?";
 
+/**
+ * Tasten, die sich nicht als Zeichen schreiben lassen (`KeyboardEvent.key` → Schlüssel unter `shortcuts.keys` in den
+ * Übersetzungen): In der Hilfe steht ihr Name oder Pfeil statt eines leeren Feldes oder eines Wortes wie `ArrowLeft`.
+ */
+export const KEY_NAMES: Readonly<Record<string, string>> = {
+  " ": "space",
+  Enter: "enter",
+  Escape: "escape",
+  ArrowLeft: "left",
+  ArrowRight: "right",
+};
+
 /** `<input>`-Arten, in die man nichts tippt: Tasten darin gehören weiter den Kürzeln. */
 const NON_TEXT_INPUTS = "button checkbox color file image radio range reset submit";
 
@@ -28,6 +40,16 @@ const OWN_KEYS = [
   '[role="listbox"]',
 ].join(",");
 
+/**
+ * Wo Enter und Leertaste dem fokussierten Element gehören, weil sie es auslösen: Schaltflächen und Links (Enter),
+ * Schaltflächen, Kästchen und Auswahlknöpfe (Leertaste). Ein Kürzel auf diesen Tasten würde sonst die Schaltfläche
+ * stumm schalten, auf der der Fokus liegt. Buchstaben und Pfeile berührt das nicht.
+ */
+const ENTER_ACTIVATES =
+  'button, a[href], summary, [role="button"], [role="link"], [role="tab"], [role="menuitem"]';
+const SPACE_ACTIVATES =
+  'button, summary, input, [role="button"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"]';
+
 function isTextInput(element: Element) {
   return (
     element instanceof HTMLInputElement &&
@@ -38,13 +60,15 @@ function isTextInput(element: Element) {
 /**
  * Gehört diese Taste nicht den Kürzeln? Das gilt für Tasten mit Strg, Meta oder Alt (Browser- und
  * Systemkürzel; Umschalt bleibt erlaubt, `?` braucht es), für Wiederholungen und Eingaben per IME, für Tasten,
- * die schon jemand behandelt hat, und für Tasten, die in einem Eingabefeld, einer Viewer-Bühne oder einem
- * Dialog ankommen.
+ * die schon jemand behandelt hat, für Tasten, die in einem Eingabefeld, einer Viewer-Bühne oder einem
+ * Dialog ankommen, und für Enter und Leertaste auf einem Element, das sie auslösen (siehe `ENTER_ACTIVATES`).
  */
 export function ignoresShortcuts(event: KeyboardEvent): boolean {
   if (event.defaultPrevented || event.isComposing || event.repeat) return true;
   if (event.ctrlKey || event.metaKey || event.altKey) return true;
   const { target } = event;
   if (!(target instanceof Element)) return false;
+  if (event.key === "Enter" && target.closest(ENTER_ACTIVATES)) return true;
+  if (event.key === " " && target.closest(SPACE_ACTIVATES)) return true;
   return isTextInput(target) || target.closest(OWN_KEYS) !== null;
 }

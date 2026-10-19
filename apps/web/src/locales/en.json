@@ -37,6 +37,13 @@
       "invalid": "Invalid slug"
     }
   },
+  "project": {
+    "views": "Project views",
+    "tabs": {
+      "assets": "Assets",
+      "sets": "Candidate sets"
+    }
+  },
   "assets": {
     "empty": "No assets yet",
     "emptyHint": "Assets added to this project appear here.",
@@ -75,6 +82,9 @@
       "qPlaceholder": "Search name, description, tags, prompt, comments …",
       "toggle": "Filters",
       "toggleActive": "Filters ({{count}})",
+      "kind": "Kind",
+      "kindAsset": "Assets",
+      "kindSet": "Sets",
       "type": "Type",
       "anyType": "All types",
       "status": "Status",
@@ -237,6 +247,109 @@
       "validation_failed": "A comment must not be empty and at most 20,000 characters long."
     }
   },
+  "sets": {
+    "title": "Candidate sets",
+    "showAll": "Show all candidate sets",
+    "kind": "Candidate set",
+    "empty": "No candidate sets yet",
+    "emptyHint": "Agents drop the variants of a run here, for example ComfyUI images with different seeds. You review them and promote the best.",
+    "loadMore": "Load more",
+    "count_one": "{{count}} candidate",
+    "count_other": "{{count}} candidates",
+    "progress": "{{open}} open · {{favorite}} favorited · {{rejected}} rejected",
+    "promotedCount_one": "{{count}} promoted",
+    "promotedCount_other": "{{count}} promoted",
+    "createdBy": "Created by",
+    "candidate": "Candidate {{number}}",
+    "promoted": "Promoted",
+    "promotedTo": "Promoted to",
+    "grid": "Candidates",
+    "noCandidates": "This set has no candidates yet",
+    "noMatch": "No candidates with this mark",
+    "mark": {
+      "favorite": "Favorite",
+      "rejected": "Rejected"
+    },
+    "action": {
+      "favorite": "Favorite",
+      "reject": "Reject"
+    },
+    "marked_none": "Candidate {{number}}: no mark",
+    "marked_favorite": "Candidate {{number}}: favorite",
+    "marked_rejected": "Candidate {{number}}: rejected",
+    "markFailed_one": "Could not save the mark of candidate {{numbers}}.",
+    "markFailed_other": "Could not save the marks of candidates {{numbers}}.",
+    "dismiss": "Dismiss",
+    "filter": {
+      "label": "Filter by mark",
+      "all": "All",
+      "none": "Open",
+      "favorite": "Favorites",
+      "rejected": "Rejected",
+      "showAll": "Show all"
+    },
+    "size": {
+      "label": "Tile size",
+      "s": "Small tiles",
+      "m": "Medium tiles",
+      "l": "Large tiles"
+    },
+    "tile": {
+      "select": "Select candidate {{number}}"
+    },
+    "single": {
+      "back": "Back to overview",
+      "title": "Candidate {{number}} of {{total}}",
+      "previous": "Previous candidate",
+      "next": "Next candidate",
+      "select": "Select for promotion",
+      "notFound": "Candidate {{number}} does not exist"
+    },
+    "selection": {
+      "label": "Selection",
+      "count_one": "{{count}} candidate selected",
+      "count_other": "{{count}} candidates selected",
+      "clear": "Clear selection",
+      "promote": "Promote selection"
+    },
+    "promote": {
+      "title_one": "Promote {{count}} candidate",
+      "title_other": "Promote {{count}} candidates",
+      "description": "The candidates stay in the set, marked as promoted. The new versions use the same files; nothing is copied.",
+      "target": "Promote to",
+      "newAsset": "New asset",
+      "name": "Name of the new asset",
+      "newVersion": "New version of an existing asset",
+      "search": "Search assets in this project",
+      "results": "Matching assets",
+      "noAssets": "No matching assets in this project.",
+      "selected": "Selected: {{name}}",
+      "order": "Order of the new versions",
+      "orderHint": "In the order you selected them; the last one becomes the current version.",
+      "none": "None of the selected candidates can be promoted any more.",
+      "submit": "Promote",
+      "doneTitle_one": "Promoted {{count}} candidate",
+      "doneTitle_other": "Promoted {{count}} candidates",
+      "doneDescription": "The new versions are ready.",
+      "openAsset": "Open {{name}}",
+      "newVersions": "New versions"
+    },
+    "shortcuts": {
+      "previous": "Previous candidate",
+      "next": "Next candidate",
+      "open": "Open the candidate large",
+      "back": "Back to the overview",
+      "favorite": "Mark as favorite (again: remove the mark)",
+      "reject": "Reject (again: remove the mark)",
+      "select": "Select for promotion",
+      "promote": "Promote the selection"
+    },
+    "errors": {
+      "conflict": "A candidate was already promoted, or an asset with this name already exists. The overview has been refreshed.",
+      "invalid": "The server rejected this. The target must be an asset of this project.",
+      "not_found": "The set or the target no longer exists."
+    }
+  },
   "compare": {
     "title": "Compare versions of {{name}}",
     "back": "Back to {{name}}",
@@ -342,7 +455,14 @@
     "title": "Keyboard shortcuts",
     "description": "These shortcuts work on this page while no input field has focus.",
     "hint": "Show keyboard shortcuts",
-    "help": "Show this overview"
+    "help": "Show this overview",
+    "keys": {
+      "space": "Space",
+      "enter": "Enter",
+      "escape": "Esc",
+      "left": "←",
+      "right": "→"
+    }
   },
   "notFound": {
     "title": "Page not found",

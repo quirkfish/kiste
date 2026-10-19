@@ -1,9 +1,12 @@
+import type { SearchHit } from "@kiste/api";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { assetSearchQuery, projectsQuery } from "@/api";
-import { AssetCard } from "@/components/asset-card";
+import { AssetCard, CARD_GRID } from "@/components/asset-card";
 import { AssetFilters } from "@/components/asset-filters";
+import { SetHitCard } from "@/components/sets/set-hit-card";
+import { SetHitRow } from "@/components/sets/set-hit-row";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,9 +17,6 @@ import {
   type SearchPatch,
 } from "@/lib/asset-search";
 import { hardError } from "@/lib/errors";
-
-// Zwei Spalten auf dem Handy, ab `sm` so viele, wie mit mindestens 11rem Breite passen.
-const GRID = "grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]";
 
 /** Ruft `onVisible` auf, solange das Element im sichtbaren Bereich oder bis 24 rem davor liegt. */
 function useLoadMore(onVisible: () => void, enabled: boolean) {
@@ -39,12 +39,13 @@ function useLoadMore(onVisible: () => void, enabled: boolean) {
 
 /**
  * Projektansicht und Suche in einem: Filterleiste und Raster mit endlosem Scrollen. Mit `project` (Slug)
- * zeigt sie dessen Assets, ohne alle Projekte (dann mit Projektname am Treffer). Der Zustand `search`
- * gehört der Adresse; `onSearchChange` bekommt den neuen.
+ * zeigt sie dessen Assets, ohne alle Projekte (dann mit Projektname am Treffer und dem Filter „Art“, mit dem die
+ * Suche statt Assets Kandidaten-Sets findet; die Projektansicht hat für Sets einen eigenen Reiter). Der Zustand
+ * `search` gehört der Adresse; `onSearchChange` bekommt den neuen.
  */
 export function AssetBrowser({
   project,
-  search,
+  search: requested,
   onSearchChange,
 }: {
   project?: string;
@@ -52,6 +53,8 @@ export function AssetBrowser({
   onSearchChange: (search: AssetSearch) => void;
 }) {
   const { t } = useTranslation();
+  // Ein `kind` in der Adresse einer Projektansicht gilt dort nicht.
+  const search = project ? { ...requested, kind: undefined } : requested;
   const results = useInfiniteQuery(assetSearchQuery(search, project));
   // Für den Projektnamen am Treffer; die Seitenleiste hat die Projekte schon geladen.
   const projects = useQuery({ ...projectsQuery, enabled: !project });
@@ -65,12 +68,17 @@ export function AssetBrowser({
 
   const hits = results.data?.pages.flatMap((page) => page.items) ?? [];
   const narrowed = Boolean(search.q) || activeFilters(search) > 0;
+  // Die Suche über alle Projekte liefert ohne `kind` nur Assets: Passende Sets stehen daher als eigene Zeile darüber.
+  const projectNameOf = (hit: SearchHit) =>
+    projects.data?.find((p) => p.slug === hit.projectSlug)?.name ?? hit.projectSlug;
+  const withSetRow = !project && Boolean(search.q) && search.kind === undefined;
 
   return (
     <>
-      <AssetFilters search={search} onChange={change} />
+      <AssetFilters search={search} onChange={change} showKind={!project} />
+      {withSetRow && <SetHitRow search={search} projectName={projectNameOf} />}
       {results.isPending ? (
-        <LoadingState rows={8} className={GRID} />
+        <LoadingState rows={8} className={CARD_GRID} />
       ) : hardError(results) ? (
         <ErrorState error={results.error} onRetry={() => results.refetch()} />
       ) : hits.length === 0 ? (
@@ -92,19 +100,15 @@ export function AssetBrowser({
         </EmptyState>
       ) : (
         <>
-          <ul className={GRID}>
-            {hits.map((hit) => (
-              <AssetCard
-                key={hit.id}
-                hit={hit}
-                projectName={
-                  project
-                    ? undefined
-                    : (projects.data?.find((p) => p.slug === hit.projectSlug)?.name ??
-                      hit.projectSlug)
-                }
-              />
-            ))}
+          <ul className={CARD_GRID}>
+            {hits.map((hit) => {
+              const projectName = project ? undefined : projectNameOf(hit);
+              return hit.kind === "candidate_set" ? (
+                <SetHitCard key={hit.id} hit={hit} projectName={projectName} />
+              ) : (
+                <AssetCard key={hit.id} hit={hit} projectName={projectName} />
+              );
+            })}
           </ul>
           {hasNextPage && !isFetchNextPageError && (
             // Liegt 24 rem höher, als er steht: So beginnt das Nachladen vor dem Ende der Liste.

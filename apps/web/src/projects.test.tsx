@@ -9,7 +9,8 @@ const OLD = project("old-stuff", { name: "Old Stuff", archivedAt: "2026-01-02T00
 
 afterEach(cleanup);
 
-const sidebar = () => within(screen.getByRole("navigation"));
+// Die Projektseite hat daneben die Reiter („Ansichten des Projekts“): Die Seitenleiste ist die Navigation „Projects“.
+const sidebar = () => within(screen.getByRole("navigation", { name: "Projects" }));
 /** Hauptbereich der Seite; erst da, wenn der Rahmen nach Anmeldung und Routen-Chunks gerendert ist. */
 const page = async () => within(await screen.findByRole("main"));
 const dialog = () => within(screen.getByRole("dialog"));
