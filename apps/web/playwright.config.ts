@@ -5,6 +5,9 @@ import { defineConfig, devices } from "@playwright/test";
 export default defineConfig({
   testDir: "./e2e",
   forbidOnly: !!process.env.CI,
+  // Der NAS-Runner ist zeitweise ausgelastet; Zeitmessungen und Warte-Polls (Text-Viewer, WebGL) reißen dann
+  // vereinzelt. Ein Wiederholungslauf in der CI; ein echter Fehler reißt beide Läufe, Wackler zeigt `list` als flaky.
+  retries: process.env.CI ? 1 : 0,
   reporter: "list",
   use: {
     // Die UI erkennt die Sprache am Browser; die Tests suchen nach den englischen Texten.

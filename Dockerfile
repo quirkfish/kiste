@@ -9,11 +9,12 @@ COPY packages/core/package.json packages/core/
 COPY packages/api/package.json packages/api/
 COPY packages/cli/package.json packages/cli/
 
-# Web-App bauen (braucht alle Abhängigkeiten).
-FROM base AS web
+# Web-App und CLI bauen (brauchen alle Abhängigkeiten). Die CLI ist ein einzelnes Bundle, das der Server unter
+# /cli/kiste.mjs ausliefert (ADR 0010).
+FROM base AS build
 RUN pnpm install --frozen-lockfile
 COPY . .
-RUN pnpm --filter @kiste/web build
+RUN pnpm --filter @kiste/web --filter @kiste/cli build
 
 # Nur Laufzeit-Abhängigkeiten des Servers. Workspace-Pakete bleiben Symlinks außerhalb von
 # node_modules, sonst führt Node ihre .ts-Dateien nicht aus (ADR 0002).
@@ -36,7 +37,11 @@ COPY --from=server-deps /app/packages/core/node_modules packages/core/node_modul
 COPY packages/core packages/core
 COPY apps/server/package.json apps/server/
 COPY apps/server/src apps/server/src
-COPY --from=web /app/apps/web/dist apps/web/dist
+COPY --from=build /app/apps/web/dist apps/web/dist
+# Dieser Pfad ist mit `cliBundle` in apps/server/src/index.ts gekoppelt: Der Server sucht das Bundle unter
+# `../../../packages/cli/dist/kiste.mjs` relativ zu apps/server/src, im Image also hier. Ändert sich eines, ändert sich
+# das andere und der Schritt `kiste.mjs --version` im Job `docker` (.github/workflows/ci.yml).
+COPY --from=build /app/packages/cli/dist/kiste.mjs packages/cli/dist/kiste.mjs
 # UID 1000 wie der node-Nutzer im früheren Slim-Image, damit bestehende Volumes beschreibbar bleiben.
 COPY --from=server-deps --chown=1000:1000 /data /data
 VOLUME /data

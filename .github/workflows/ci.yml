@@ -82,6 +82,11 @@ jobs:
           persist-credentials: false
       # Nur bauen, nicht veröffentlichen. Der Runner ist X64, das Image also amd64.
       - run: docker build -t kiste:ci .
+      # Die CLI liegt im Image (ADR 0010) und läuft auf dem Node des Laufzeit-Images: dessen ENTRYPOINT ist `node`,
+      # das Image hat keine Shell. Der Pfad ist mit dem `COPY` im Dockerfile und mit `cliBundle` in
+      # apps/server/src/index.ts gekoppelt. Der Schritt zeigt nur, dass die Datei im Image liegt und läuft, nicht, dass
+      # der Server sie von dort ausliefert; Route und Bundle prüft `apps/server/src/cli.e2e.test.ts` (Job `check`).
+      - run: docker run --rm kiste:ci /app/packages/cli/dist/kiste.mjs --version | grep -Eq '^kiste [0-9]'
 
   # Ersatz für GitHub-Auto-Merge (im privaten Free-Repo nicht verfügbar): PRs mit Label `automerge`
   # werden nach grüner CI per Squash gemergt (Entscheidung Rainer, 18.10.2026). Grenze: Merges mit

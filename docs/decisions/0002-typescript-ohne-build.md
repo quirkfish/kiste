@@ -14,6 +14,7 @@ Server, Core, API-Paket und CLI laufen auf Node.js 24. Node entfernt TypeScript-
 - `tsc` prüft nur Typen (`noEmit`). Pflicht-Optionen: `erasableSyntaxOnly`, `verbatimModuleSyntax`, `allowImportingTsExtensions`.
 - Folge für den Code: relative Imports mit `.ts`-Endung; keine `enum`, `namespace` oder Parameter-Properties.
 - Die Web-App wird weiterhin von Vite gebaut.
+- Ausnahme: Die CLI wird zu einer Datei gebündelt, die der Server ausliefert (ADR 0010).
 
 ## Konsequenzen
 

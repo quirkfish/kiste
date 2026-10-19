@@ -27,7 +27,7 @@ pnpm lint        # Biome-Prüfung (pnpm format korrigiert)
 pnpm typecheck   # TypeScript
 pnpm test        # Vitest
 pnpm e2e         # E2E-Tests im Browser (Playwright), baut vorher die Web-App
-pnpm build       # Produktions-Build
+pnpm build       # Produktions-Build: Web-App (apps/web/dist) und CLI-Bundle (packages/cli/dist/kiste.mjs)
 pnpm api:generate  # API-Client (packages/api) nach Änderungen an der API neu erzeugen
 ```
 
@@ -36,6 +36,8 @@ E2E-Tests (`apps/web/e2e/`, Playwright mit Chromium) starten pro Test einen eige
 Die Web-UI läuft in der Entwicklung unter http://localhost:5173 (Vite, leitet `/api` an den Server weiter). Damit Anmeldung und Änderungen dort gehen, den Server mit `KISTE_PUBLIC_URL=http://localhost:5173` starten.
 
 Aufbau: `apps/server`, `apps/web`, `packages/core`, `packages/api`, `packages/cli` (siehe `docs/requirements.md`, Abschnitt 6).
+
+Die CLI (`packages/cli`) läuft in der Entwicklung direkt aus dem Quelltext: `pnpm --filter @kiste/cli start whoami`. Ein neuer Befehl ist eine Datei in `packages/cli/src/commands/` und ein Eintrag in `commands/index.ts`. Der Server liefert das gebaute Bundle erst nach `pnpm build` aus (sonst 404).
 
 ## Betrieb mit Docker
 
@@ -58,3 +60,23 @@ Konfiguration über Umgebungsvariablen (`environment:` in `docker-compose.yml`):
 | `KISTE_ADMIN_TOKEN` | – | Token für die API (mind. 16 Zeichen). Ohne Angabe erzeugt Kiste beim ersten Start eines und schreibt es einmalig ins Log: `docker compose logs kiste \| grep adminToken` |
 
 Beim ersten Aufruf der Web-UI legt die Seite „Einrichtung“ den ersten Benutzer als Admin an; dafür wird das Admin-Token gebraucht.
+
+## Kommandozeile
+
+Die CLI `kiste` ist eine einzelne Datei, die der eigene Server ausliefert. Sie braucht nur Node.js 24, weder das Repo noch npm:
+
+```bash
+curl -fsSo kiste.mjs http://localhost:3000/cli/kiste.mjs
+node kiste.mjs login http://localhost:3000   # fragt das Token ohne Echo ab, prüft es und speichert es
+node kiste.mjs whoami
+```
+
+Wer sie oft braucht, legt `kiste.mjs` in ein Verzeichnis im `PATH` (`chmod +x kiste.mjs`, dann genügt `kiste.mjs whoami`) oder setzt `alias kiste='node /pfad/zu/kiste.mjs'`. Die Datei ist ein Programm vom Server: Außerhalb von `localhost` gehört Kiste hinter `https`, sonst kann jemand im Netz sie austauschen und das Token mitlesen.
+
+- **Token:** ein API-Token (`kiste_…`, ADR 0008) oder das Admin-Token. Für Skripte geht es über stdin: `printf %s "$TOKEN" | node kiste.mjs login http://localhost:3000`. Als Argument nimmt die CLI es nicht an (Prozessliste, Shell-History).
+- **Gespeichert** wird in `$XDG_CONFIG_HOME/kiste/config.json`, sonst `~/.config/kiste/config.json` (Windows: `%APPDATA%\kiste\config.json`), mit Rechten 0600 (Verzeichnis 0700). Das gespeicherte Token geht nur an den Server, für den es gespeichert wurde.
+- **Umgebung:** `KISTE_SERVER` und `KISTE_TOKEN` haben Vorrang vor der Datei, `--server <url>` vor `KISTE_SERVER`. So braucht ein Agent kein `login`.
+- **Optionen für alle Befehle:** `--server <url>`, `--json`, `--quiet`, `--help`, `--version`. Mit `--json` ist stdout genau ein JSON-Dokument, auch bei Fehlern (`{"error": {"code": "…", "message": "…"}}`); `--quiet` gibt nur Fehler aus (und `--json`), `kiste whoami --quiet` prüft also nur den Exit-Code. `kiste --version` warnt, wenn die Version des Servers (`/health`) von der der CLI abweicht.
+- **Exit-Codes:** 0 ok, 1 Fehler (Netz, Server, Anmeldung), 2 falsche Benutzung. Das Token steht in keiner Ausgabe.
+
+Befehle: `login [url]`, `whoami`; `kiste --help` listet alle. Hintergrund: ADR 0010.

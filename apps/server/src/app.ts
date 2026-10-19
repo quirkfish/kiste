@@ -12,6 +12,7 @@ import type { Logger } from "pino";
 import pkg from "../package.json" with { type: "json" };
 import { apiMiddleware, authorize, endpointKey } from "./access.ts";
 import { authenticate, SESSION_COOKIE } from "./auth.ts";
+import { CLI_BUNDLE_PATH, cliBundleRoute } from "./cli-bundle.ts";
 import { DEFAULT_MAX_UPLOAD_BYTES } from "./config.ts";
 import { ApiError, errorBody } from "./errors.ts";
 import { createRouter } from "./openapi.ts";
@@ -86,10 +87,12 @@ export type AppOptions = {
   maxUploadBytes?: number;
   /** Gebaute Web-App (apps/web/dist); ohne sie liefert der Server nur die API. */
   webDir?: string;
+  /** Gebündelte CLI (packages/cli/dist/kiste.mjs) für `GET /cli/kiste.mjs`; fehlt sie, antwortet die Route mit 404. */
+  cliBundle?: string;
 };
 
 export function createApp(options: AppOptions) {
-  const { logger, db, blobs, uploadDir, adminTokenHash, publicUrl, webDir } = options;
+  const { logger, db, blobs, uploadDir, adminTokenHash, publicUrl, webDir, cliBundle } = options;
   const maxUploadBytes = options.maxUploadBytes ?? DEFAULT_MAX_UPLOAD_BYTES;
   const api = createRouter();
 
@@ -175,6 +178,9 @@ export function createApp(options: AppOptions) {
   });
 
   app.route("/api/v1", api);
+
+  // Vor dem SPA-Fallback und ohne Anmeldung (ADR 0010). Außerhalb von /api/v1, deshalb nicht in `ROUTE_ACCESS`.
+  app.get(CLI_BUNDLE_PATH, cliBundleRoute(cliBundle));
 
   if (webDir) {
     const isApi = (path: string) => path === "/api" || path.startsWith("/api/");

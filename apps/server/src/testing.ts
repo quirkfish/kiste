@@ -21,7 +21,13 @@ async function bodyOf(res: Response) {
 }
 
 export function testApp(
-  options: { logger?: Logger; webDir?: string; publicUrl?: string; maxUploadBytes?: number } = {},
+  options: {
+    logger?: Logger;
+    webDir?: string;
+    cliBundle?: string;
+    publicUrl?: string;
+    maxUploadBytes?: number;
+  } = {},
 ) {
   const dataDir = join(mkdtempSync(join(tmpdir(), "kiste-test-")), "data");
   const db = openDb(dataDir);
@@ -35,6 +41,7 @@ export function testApp(
     publicUrl: options.publicUrl ?? TEST_PUBLIC_URL,
     maxUploadBytes: options.maxUploadBytes,
     webDir: options.webDir,
+    cliBundle: options.cliBundle,
   });
 
   /** JSON-Request an /api/v1 mit Token; liefert Status und geparsten Body. */

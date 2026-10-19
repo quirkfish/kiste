@@ -1,0 +1,185 @@
+// Mit welchem Server und welchem Token die CLI spricht, und wie sie ihn anspricht: einziger Weg für HTTP ist der
+// generierte Client `@kiste/api`.
+import { createKisteClient, type KisteClient } from "@kiste/api";
+import type { Context } from "./context.ts";
+import { CliError, usageError } from "./errors.ts";
+
+/**
+ * Adresse eines Servers vereinheitlicht (ohne `/` am Ende), oder `undefined`, wenn sie keine ist: nur `http` und
+ * `https`, ohne Zugangsdaten, Query oder Fragment (Zugangsdaten in der Adresse würden in Ausgaben auftauchen).
+ */
+export function normalizeServerUrl(input: string): string | undefined {
+  let url: URL;
+  try {
+    url = new URL(input.trim());
+  } catch {
+    return undefined;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return undefined;
+  if (url.username || url.password || url.search || url.hash) return undefined;
+  return `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
+}
+
+/** Der Server aus `--server`, `KISTE_SERVER` oder der gespeicherten Anmeldung (in dieser Reihenfolge), falls einer bekannt ist. */
+export async function resolveServer(ctx: Context): Promise<string | undefined> {
+  const given = (value: string | undefined, where: string) => {
+    const server = normalizeServerUrl(value ?? "");
+    if (!server) {
+      throw usageError(
+        `${where} is not a valid server URL (expected http:// or https://, e.g. http://localhost:3000)`,
+      );
+    }
+    return server;
+  };
+  if (ctx.flags.server !== undefined) return given(ctx.flags.server, "--server");
+  if (ctx.rt.env.KISTE_SERVER) return given(ctx.rt.env.KISTE_SERVER, "KISTE_SERVER");
+  const saved = (await ctx.loadConfig())?.server;
+  if (!saved) return undefined;
+  const server = normalizeServerUrl(saved);
+  if (!server) {
+    throw new CliError(
+      "config",
+      `The saved server URL in ${ctx.configPath} is not valid. Run "kiste login <url>" again.`,
+    );
+  }
+  return server;
+}
+
+export type Connection = { server: string; token: string };
+
+/**
+ * Server und Token für Befehle, die angemeldet sein müssen. `KISTE_TOKEN` hat Vorrang vor der gespeicherten Anmeldung.
+ * Deren Token gilt nur für den Server, für den es gespeichert wurde: Ein anderer Server (etwa ein vertippter
+ * `--server`) bekommt es nie zu sehen.
+ */
+export async function resolveConnection(ctx: Context): Promise<Connection> {
+  const server = await resolveServer(ctx);
+  if (!server) {
+    throw new CliError(
+      "not_logged_in",
+      'No server configured. Run "kiste login <url>", or set KISTE_SERVER and KISTE_TOKEN.',
+    );
+  }
+  // Getrimmt: Ein Zeilenumbruch am Ende (`KISTE_TOKEN=$(cat datei)`) wäre sonst ein ungültiger Header-Wert.
+  const fromEnv = ctx.rt.env.KISTE_TOKEN?.trim();
+  if (fromEnv) {
+    ctx.out.addSecret(fromEnv);
+    return { server, token: fromEnv };
+  }
+  const saved = await ctx.loadConfig();
+  if (saved?.token && saved.server && normalizeServerUrl(saved.server) === server) {
+    return { server, token: saved.token };
+  }
+  throw new CliError(
+    "not_logged_in",
+    saved?.token
+      ? `Not logged in to ${server} (the saved login is for another server). Run "kiste login ${server}".`
+      : `Not logged in to ${server}. Run "kiste login ${server}", or set KISTE_TOKEN.`,
+  );
+}
+
+const DEFAULT_TIMEOUT_MS = 30_000;
+
+/**
+ * Client für `connection.server`. Eine Anfrage bricht nach `timeoutMs` ab (Standard 30 s, 0: nie), statt ewig zu
+ * warten; ein Signal des Aufrufers bricht sie ebenfalls ab. Beides ist ein `CliError` (`timeout`, `cancelled`), auch
+ * bei Aufrufen, die nicht über `call` laufen (Uploads).
+ */
+export function createApiClient(
+  ctx: Context,
+  connection: { server: string; token?: string },
+  options: { timeoutMs?: number } = {},
+): KisteClient {
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const doFetch = ctx.rt.fetch;
+  return createKisteClient({
+    baseUrl: connection.server,
+    token: connection.token,
+    fetch: async (input, init) => {
+      // Signale des Aufrufers (Abbruch eines Uploads): an `init`, oder an der `Request`, wenn der Client sie
+      // selbst baut (openapi-fetch ruft `fetch(request)`). Sie bleiben wirksam, die Frist kommt dazu.
+      const caller = [init?.signal, input instanceof Request ? input.signal : undefined].filter(
+        (signal) => signal != null,
+      );
+      const deadline = timeoutMs > 0 ? AbortSignal.timeout(timeoutMs) : undefined;
+      const signals = deadline ? [...caller, deadline] : caller;
+      if (signals.length === 0) return doFetch(input, init);
+      try {
+        return await doFetch(input, { ...init, signal: AbortSignal.any(signals) });
+      } catch (err) {
+        // Was es war, entscheiden die Signale, nicht der Fehler: Ein Aufrufer kann mit jedem Grund abbrechen
+        // (`abort(new Error(…))`), und die Frist meldet `TimeoutError`.
+        if (caller.some((signal) => signal.aborted)) throw new CliError("cancelled", "Cancelled");
+        if (deadline?.aborted) {
+          throw new CliError("timeout", `${connection.server} did not answer in time`);
+        }
+        throw err;
+      }
+    },
+  });
+}
+
+/** Meldung des Servers aus dem Fehlerobjekt `{ error: { message } }`, wenn es eines ist; Text (z. B. HTML eines Proxys) nie. */
+function serverMessage(error: unknown): string | undefined {
+  const message = (error as { error?: { message?: unknown } } | undefined)?.error?.message;
+  return typeof message === "string" ? message : undefined;
+}
+
+/**
+ * Wartet auf eine Anfrage des Clients (`call(server, client.api.GET("/auth/me"))`) und liefert ihre Daten. Alles, was
+ * schiefgehen kann, wird ein `CliError` mit verständlicher Meldung; unverändert weitergegeben wird nichts, denn
+ * Fehlerobjekte von `fetch` und der HTTP-Antwort könnten mehr enthalten, als der Benutzer sehen soll.
+ */
+export async function call<T>(
+  server: string,
+  request: Promise<{ data?: T; error?: unknown; response: Response }>,
+): Promise<T> {
+  let result: Awaited<typeof request>;
+  try {
+    result = await request;
+  } catch (err) {
+    throw describeFailure(server, err);
+  }
+  const { data, error, response } = result;
+  if (response.ok && (data !== undefined || response.status === 204)) return data as T;
+  const message = serverMessage(error);
+  if (response.status === 401) {
+    throw new CliError(
+      "unauthorized",
+      `The server rejected the token (HTTP 401). Run "kiste login ${server}" to sign in again.`,
+    );
+  }
+  if (response.status === 403) {
+    throw new CliError("forbidden", `Not allowed (HTTP 403)${message ? `: ${message}` : ""}`);
+  }
+  throw new CliError(
+    "server",
+    `${server} answered HTTP ${response.status}${message ? `: ${message}` : ""}`,
+  );
+}
+
+/** Aus einem Fehler von `fetch` (kein Antwort-Objekt) die Meldung machen. */
+function describeFailure(server: string, err: unknown): CliError {
+  // Abbruch und Frist während der Anfrage kommen schon als `CliError` aus `createApiClient`.
+  if (err instanceof CliError) return err;
+  // Trifft sie erst das Lesen des Bodys, ist `fetch` schon fertig und es bleibt nur der Name des Fehlers.
+  const name = (err as Error | undefined)?.name;
+  if (name === "TimeoutError") return new CliError("timeout", `${server} did not answer in time`);
+  if (name === "AbortError") return new CliError("cancelled", "Cancelled");
+  if (err instanceof SyntaxError) {
+    return new CliError(
+      "server",
+      `${server} did not answer like a Kiste server. Check the server URL.`,
+    );
+  }
+  if (err instanceof TypeError) {
+    // `fetch failed` mit dem eigentlichen Grund (ECONNREFUSED, ENOTFOUND, Zertifikatsfehler …) in `cause`.
+    const cause = (err as { cause?: { code?: unknown; message?: unknown } }).cause;
+    const reason = cause?.code ?? cause?.message ?? err.message;
+    return new CliError("network", `Cannot connect to ${server} (${String(reason)})`);
+  }
+  return new CliError(
+    "internal",
+    `Request to ${server} failed: ${err instanceof Error ? err.message : String(err)}`,
+  );
+}

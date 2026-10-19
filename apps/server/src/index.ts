@@ -29,6 +29,9 @@ if (admin.generated) {
 }
 
 const webDir = fileURLToPath(new URL("../../web/dist", import.meta.url));
+// Die gebaute CLI (`pnpm build`). Im Image liegt sie an derselben Stelle relativ zum Server: Der Pfad ist mit dem
+// `COPY … kiste.mjs` im Dockerfile gekoppelt (und mit dem Schritt `kiste.mjs --version` im Job `docker`).
+const cliBundle = fileURLToPath(new URL("../../../packages/cli/dist/kiste.mjs", import.meta.url));
 const blobs = createLocalBlobStore(join(config.dataDir, "blobs"));
 const worker = createWorker({
   db,
@@ -51,6 +54,7 @@ const app = createApp({
   publicUrl: config.publicUrl,
   maxUploadBytes: config.maxUploadBytes,
   webDir: existsSync(webDir) ? webDir : undefined,
+  cliBundle,
 });
 
 const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
