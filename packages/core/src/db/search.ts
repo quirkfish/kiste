@@ -2,6 +2,7 @@
 // Die exportierten Funktionen sind die Schnittstelle; eine Postgres-Variante (P2) ersetzt nur dieses Modul.
 import { and, asc, count, desc, eq, inArray, isNull, or, type SQL, sql } from "drizzle-orm";
 import {
+  type AssetKind,
   type AssetType,
   DomainError,
   newId,
@@ -66,14 +67,17 @@ export function tagsOf(db: Conn, assetIds: string[]): Map<string, string[]> {
 /** `%`, `_` und `\\` für `LIKE … ESCAPE '\\'` maskieren. */
 export const escapeLike = (value: string) => value.replace(/[\\%_]/g, (c) => `\\${c}`);
 
-/** Vorschläge beim Tippen: Tags mit Präfix, nach Häufigkeit unter aktiven Assets. */
+/** Vorschläge beim Tippen: Tags mit Präfix, nach Häufigkeit unter aktiven Assets (ohne Kandidaten-Sets). */
 export function suggestTags(db: Conn, prefix = "", limit = 20) {
   const clean = prefix.normalize("NFKC").toLowerCase().trim();
   return db
     .select({ name: tags.name, count: count(assets.id) })
     .from(tags)
     .innerJoin(assetTags, eq(assetTags.tagId, tags.id))
-    .innerJoin(assets, and(eq(assets.id, assetTags.assetId), isNull(assets.archivedAt)))
+    .innerJoin(
+      assets,
+      and(eq(assets.id, assetTags.assetId), isNull(assets.archivedAt), eq(assets.kind, "asset")),
+    )
     .where(clean ? sql`${tags.name} LIKE ${`${escapeLike(clean)}%`} ESCAPE '\\'` : undefined)
     .groupBy(tags.id)
     .orderBy(desc(count(assets.id)), asc(tags.name))
@@ -83,17 +87,25 @@ export function suggestTags(db: Conn, prefix = "", limit = 20) {
 
 // ---------------------------------------------------------------- Volltextindex
 
+/** Prompt einer Version: aus den Auto-Metadaten (z. B. ComfyUI-PNG) und aus der Herkunft. */
+const promptOf = (alias: string) =>
+  sql.raw(`trim(coalesce(json_extract(${alias}.metadata, '$.auto.generator.prompt'), '') || ' ' ||
+         coalesce(json_extract(${alias}.provenance, '$.prompt'), ''))`);
+
 /**
  * Eine Quelle für Einzel- und Gesamt-Indizierung. Prompt aus Auto-Metadaten und Herkunft der aktuellen Version,
- * Kommentare aller Versionen (auch erledigte und Antworten).
+ * bei Kandidaten-Sets die Prompts aller Kandidaten (gleiche nur einmal, ein Lauf hat oft nur einen); Kommentare
+ * aller Versionen (auch erledigte und Antworten).
  */
 const indexRows = (where: SQL) => sql`
   INSERT INTO asset_fts (rowid, name, description, tags, prompt, comments)
   SELECT d.id, a.name, a.description,
     coalesce((SELECT group_concat(t.name, ' ') FROM asset_tags at JOIN tags t ON t.id = at.tag_id
               WHERE at.asset_id = a.id), ''),
-    trim(coalesce(json_extract(v.metadata, '$.auto.generator.prompt'), '') || ' ' ||
-         coalesce(json_extract(v.provenance, '$.prompt'), '')),
+    CASE WHEN a.kind = 'candidate_set'
+      THEN coalesce((SELECT group_concat(DISTINCT nullif(${promptOf("cv")}, ''))
+                     FROM versions cv WHERE cv.asset_id = a.id), '')
+      ELSE ${promptOf("v")} END,
     coalesce((SELECT group_concat(c.body, char(10)) FROM comments c WHERE c.asset_id = a.id), '')
   FROM assets a
   JOIN search_docs d ON d.asset_id = a.id
@@ -133,6 +145,8 @@ export function ensureSearchIndex(db: Conn) {
 
 export type SearchFilter = {
   q?: string;
+  /** Standard `asset`; `candidate_set` sucht nur Kandidaten-Sets (ADR 0006). */
+  kind?: AssetKind;
   project?: string;
   type?: AssetType;
   status?: VersionStatus;
@@ -203,7 +217,7 @@ export function searchAssets(db: Conn, f: SearchFilter = {}) {
   }[sort];
   const ascending = sort === "relevance" || sort === "name";
 
-  const where: SQL[] = [sql`1 = 1`];
+  const where: SQL[] = [sql`a.kind = ${f.kind ?? "asset"}`];
   if (match) where.push(sql`asset_fts MATCH ${match}`);
   const archive = f.archive ?? "active";
   if (archive !== "all")

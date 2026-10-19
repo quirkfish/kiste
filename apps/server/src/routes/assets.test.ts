@@ -166,6 +166,12 @@ describe("OpenAPI", () => {
         "POST /comments/{id}/resolve",
         "POST /comments/{id}/reopen",
         "GET /users",
+        "POST /projects/{project}/candidate-sets",
+        "GET /projects/{project}/candidate-sets",
+        "GET /candidate-sets/{id}",
+        "POST /candidate-sets/{id}/candidates",
+        "PATCH /candidate-sets/{id}/candidates",
+        "POST /candidate-sets/{id}/promote",
       ].sort(),
     );
   });

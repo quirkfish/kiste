@@ -14,6 +14,7 @@ import {
   or,
 } from "drizzle-orm";
 import {
+  type AssetKind,
   type AssetType,
   DomainError,
   deriveAssetType,
@@ -24,7 +25,15 @@ import {
 } from "../index.ts";
 import { openCommentsOf } from "./comments.ts";
 import type { Conn } from "./index.ts";
-import { assets, blobs, projects, renditions, versionFiles, versions } from "./schema.ts";
+import {
+  assets,
+  blobs,
+  candidates,
+  projects,
+  renditions,
+  versionFiles,
+  versions,
+} from "./schema.ts";
 import { indexAsset, tagsOf } from "./search.ts";
 import { userRefLookup } from "./users.ts";
 
@@ -195,9 +204,18 @@ export function getAssetByRef(db: Conn, ref: string): Asset {
   return getAsset(db, row.id);
 }
 
+export type AssetInput = {
+  project: string;
+  name: string;
+  type?: AssetType;
+  slug?: string;
+  description?: string;
+};
+
+/** Neues Asset; `kind` und `sharedProvenance` setzt nur `createCandidateSet` (ADR 0006). */
 export function createAsset(
   db: Conn,
-  input: { project: string; name: string; type?: AssetType; slug?: string; description?: string },
+  input: AssetInput & { kind?: AssetKind; sharedProvenance?: Record<string, unknown> },
 ): Asset {
   const project = getProject(db, input.project);
   const slug =
@@ -213,6 +231,8 @@ export function createAsset(
       type: input.type ?? "other",
       typeAuto: input.type === undefined,
       description: input.description ?? "",
+      kind: input.kind ?? "asset",
+      sharedProvenance: input.sharedProvenance,
     })
     .returning({ id: assets.id })
     .get();
@@ -222,6 +242,8 @@ export function createAsset(
 
 export type AssetFilter = {
   project?: string;
+  /** Standard `asset`: Kandidaten-Sets erscheinen nur, wenn ausdrücklich verlangt (ADR 0006). */
+  kind?: AssetKind;
   type?: AssetType;
   status?: VersionStatus;
   archive?: ArchiveFilter;
@@ -241,6 +263,7 @@ export function listAssets(db: Conn, filter: AssetFilter = {}) {
     .where(
       and(
         projectId ? eq(assets.projectId, projectId) : undefined,
+        eq(assets.kind, filter.kind ?? "asset"),
         filter.type ? eq(assets.type, filter.type) : undefined,
         filter.status ? eq(versions.status, filter.status) : undefined,
         archiveCondition(assets.archivedAt, filter.archive ?? "active"),
@@ -335,8 +358,8 @@ export type VersionInput = {
   createdBy?: string;
 };
 
-/** Neue, unveränderliche Version; wird zur aktuellen Version des Assets. */
-export function createVersion(db: Conn, input: VersionInput & { assetId: string }): Version {
+/** Prüft eine Version ohne Datenbank: genau eine Hauptdatei, gültige und eindeutige Pfade und Rendition-Arten. */
+function checkVersionInput(input: VersionInput) {
   const { files } = input;
   const main = files.filter((f) => f.role === "main");
   if (main.length !== 1 || !main[0]) {
@@ -355,83 +378,125 @@ export function createVersion(db: Conn, input: VersionInput & { assetId: string 
   if (new Set(files.map((f) => f.path)).size !== files.length) {
     throw new DomainError("invalid", "Dateipfade müssen eindeutig sein");
   }
-  const mainFile = main[0];
+  return main[0];
+}
 
-  return db.transaction((tx) => {
-    const asset = tx
-      .select({ id: assets.id, typeAuto: assets.typeAuto })
-      .from(assets)
-      .where(eq(assets.id, input.assetId))
-      .get();
-    if (!asset) throw new DomainError("not_found", "Asset nicht gefunden");
+/** Blobs, die (noch) nicht hochgeladen sind, unter den Dateien und Renditions einer oder mehrerer Versionen. */
+export function missingBlobs(db: Conn, inputs: VersionInput[]): string[] {
+  const shas = [
+    ...new Set(inputs.flatMap((v) => [...v.files, ...(v.renditions ?? [])].map((f) => f.sha256))),
+  ];
+  if (shas.length === 0) return [];
+  const known = new Set(
+    db
+      .select({ sha256: blobs.sha256 })
+      .from(blobs)
+      .where(inArray(blobs.sha256, shas))
+      .all()
+      .map((b) => b.sha256),
+  );
+  return shas.filter((sha) => !known.has(sha));
+}
 
-    const shas = [...new Set([...files, ...uploaded].map((f) => f.sha256))];
-    const known = tx.select().from(blobs).where(inArray(blobs.sha256, shas)).all();
-    const missing = shas.filter((sha) => !known.some((k) => k.sha256 === sha));
-    if (missing.length > 0) {
-      throw new DomainError("invalid", `Unbekannte Blobs: ${missing.join(", ")}`);
-    }
+/**
+ * Legt eine Version an und macht sie zur aktuellen, ohne eigene Transaktion und ohne den Volltextindex
+ * (`indexAsset`); beides ist Sache des Aufrufers. Bei einem Kandidaten-Set (ADR 0006) entsteht dazu der Kandidat,
+ * und die gemeinsame Herkunft des Sets geht in seine ein (eigene Werte gewinnen).
+ */
+export function insertVersion(db: Conn, input: VersionInput & { assetId: string }) {
+  const mainFile = checkVersionInput(input);
+  const { files } = input;
+  const uploaded = input.renditions ?? [];
+  const asset = db
+    .select({
+      id: assets.id,
+      typeAuto: assets.typeAuto,
+      kind: assets.kind,
+      sharedProvenance: assets.sharedProvenance,
+    })
+    .from(assets)
+    .where(eq(assets.id, input.assetId))
+    .get();
+  if (!asset) throw new DomainError("not_found", "Asset nicht gefunden");
 
-    const last = tx
-      .select({ n: max(versions.number) })
-      .from(versions)
-      .where(eq(versions.assetId, input.assetId))
-      .get();
-    const version = tx
-      .insert(versions)
-      .values({
-        id: newId(),
-        assetId: input.assetId,
-        number: (last?.n ?? 0) + 1,
-        note: input.note ?? "",
-        metadata: input.metadata ?? {},
-        provenance: input.provenance ?? {},
-        createdBy: input.createdBy,
-      })
-      .returning()
-      .get();
-    tx.insert(versionFiles)
+  const missing = missingBlobs(db, [input]);
+  if (missing.length > 0) {
+    throw new DomainError("invalid", `Unbekannte Blobs: ${missing.join(", ")}`);
+  }
+
+  const isCandidate = asset.kind === "candidate_set";
+  const last = db
+    .select({ n: max(versions.number) })
+    .from(versions)
+    .where(eq(versions.assetId, input.assetId))
+    .get();
+  const version = db
+    .insert(versions)
+    .values({
+      id: newId(),
+      assetId: input.assetId,
+      number: (last?.n ?? 0) + 1,
+      note: input.note ?? "",
+      metadata: input.metadata ?? {},
+      provenance: isCandidate
+        ? { ...asset.sharedProvenance, ...input.provenance }
+        : (input.provenance ?? {}),
+      createdBy: input.createdBy,
+    })
+    .returning({ id: versions.id, number: versions.number })
+    .get();
+  db.insert(versionFiles)
+    .values(
+      files.map((f) => ({
+        versionId: version.id,
+        path: f.path,
+        blobSha256: f.sha256,
+        role: f.role,
+      })),
+    )
+    .run();
+
+  if (uploaded.length > 0) {
+    db.insert(renditions)
       .values(
-        files.map((f) => ({
+        uploaded.map((r) => ({
           versionId: version.id,
-          path: f.path,
-          blobSha256: f.sha256,
-          role: f.role,
+          kind: r.kind,
+          blobSha256: r.sha256,
+          source: "uploaded" as const,
         })),
       )
       .run();
+  }
+  if (isCandidate) db.insert(candidates).values({ versionId: version.id }).run();
 
-    if (uploaded.length > 0) {
-      tx.insert(renditions)
-        .values(
-          uploaded.map((r) => ({
-            versionId: version.id,
-            kind: r.kind,
-            blobSha256: r.sha256,
-            source: "uploaded" as const,
-          })),
-        )
-        .run();
-    }
-    const mainMime = known.find((k) => k.sha256 === mainFile.sha256)?.mime ?? "";
-    tx.update(assets)
-      .set({
-        currentVersionId: version.id,
-        ...(asset.typeAuto ? { type: deriveAssetType(mainMime, mainFile.path) } : {}),
-      })
-      .where(eq(assets.id, input.assetId))
-      .run();
+  const mainMime =
+    db.select({ mime: blobs.mime }).from(blobs).where(eq(blobs.sha256, mainFile.sha256)).get()
+      ?.mime ?? "";
+  db.update(assets)
+    .set({
+      currentVersionId: version.id,
+      ...(asset.typeAuto ? { type: deriveAssetType(mainMime, mainFile.path) } : {}),
+    })
+    .where(eq(assets.id, input.assetId))
+    .run();
+  return version;
+}
+
+/**
+ * Neue, unveränderliche Version; wird zur aktuellen Version des Assets. Bei einem Kandidaten-Set ist sie ein neuer
+ * Kandidat (siehe `insertVersion`).
+ */
+export function createVersion(db: Conn, input: VersionInput & { assetId: string }): Version {
+  return db.transaction((tx) => {
+    const version = insertVersion(tx, input);
     indexAsset(tx, input.assetId);
     return getVersion(tx, input.assetId, version.number);
   });
 }
 
 /** Asset samt erster Version in einer Transaktion: scheitert die Version, gibt es auch kein Asset. */
-export function createAssetWithVersion(
-  db: Conn,
-  asset: Parameters<typeof createAsset>[1],
-  version: VersionInput,
-) {
+export function createAssetWithVersion(db: Conn, asset: AssetInput, version: VersionInput) {
   return db.transaction((tx) => {
     const { id } = createAsset(tx, asset);
     const created = createVersion(tx, { ...version, assetId: id });
@@ -510,6 +575,23 @@ export function deleteGeneratedRenditions(db: Conn, versionId: string) {
     .run();
 }
 
+/** Versionen mit Dateien (Hauptdatei zuerst) und Ersteller, je eine Abfrage für alle; Reihenfolge wie `rows`. */
+export function withVersionDetails(db: Conn, rows: (typeof versions.$inferSelect)[]): Version[] {
+  if (rows.length === 0) return [];
+  const files = new Map<string, Version["files"]>();
+  for (const { versionId, ...f } of versionFilesOf(
+    db,
+    rows.map((v) => v.id),
+  )) {
+    files.set(versionId, [...(files.get(versionId) ?? []), f]);
+  }
+  const creatorOf = userRefLookup(
+    db,
+    rows.map((v) => v.createdBy),
+  );
+  return rows.map((v) => ({ ...v, files: files.get(v.id) ?? [], creator: creatorOf(v.createdBy) }));
+}
+
 /** Alle Versionen eines Assets, älteste zuerst. */
 export function listVersions(db: Conn, assetId: string): Version[] {
   getAsset(db, assetId);
@@ -519,23 +601,20 @@ export function listVersions(db: Conn, assetId: string): Version[] {
     .where(eq(versions.assetId, assetId))
     .orderBy(asc(versions.number))
     .all();
-  const files = versionFilesOf(
-    db,
-    rows.map((v) => v.id),
-  );
-  const creatorOf = userRefLookup(
-    db,
-    rows.map((v) => v.createdBy),
-  );
-  return rows.map((v) => ({
-    ...v,
-    files: files.filter((f) => f.versionId === v.id).map(({ versionId: _, ...f }) => f),
-    creator: creatorOf(v.createdBy),
-  }));
+  return withVersionDetails(db, rows);
 }
 
-/** Macht eine ältere Version wieder zur aktuellen (F-12); nichts wird gelöscht. */
+/**
+ * Macht eine ältere Version wieder zur aktuellen (F-12); nichts wird gelöscht. Ein Kandidaten-Set hat keine
+ * fachlich aktuelle Version, dort ist das ungültig.
+ */
 export function makeVersionCurrent(db: Conn, assetId: string, number: number): Asset {
+  if (getAsset(db, assetId).kind === "candidate_set") {
+    throw new DomainError(
+      "invalid",
+      "Ein Kandidaten-Set hat keine aktuelle Version; Kandidaten werden übernommen, nicht als aktuell markiert",
+    );
+  }
   const version = getVersion(db, assetId, number);
   db.update(assets).set({ currentVersionId: version.id }).where(eq(assets.id, assetId)).run();
   indexAsset(db, assetId);
@@ -555,13 +634,17 @@ export function setAutoMetadata(db: Conn, versionId: string, auto: Record<string
     .set({ metadata: { ...row.metadata, auto: { ...auto, ...userAuto } } })
     .where(eq(versions.id, versionId))
     .run();
-  // Der Prompt kommt oft erst hier an (Job); ist es die aktuelle Version, zählt er für die Suche.
+  // Der Prompt kommt oft erst hier an (Job); er zählt für die Suche, wenn es die aktuelle Version ist oder ein
+  // Kandidat (bei Sets stehen die Prompts aller Kandidaten im Index).
   const asset = db
-    .select({ id: assets.id })
-    .from(assets)
-    .where(eq(assets.currentVersionId, versionId))
+    .select({ id: assets.id, kind: assets.kind, currentVersionId: assets.currentVersionId })
+    .from(versions)
+    .innerJoin(assets, eq(assets.id, versions.assetId))
+    .where(eq(versions.id, versionId))
     .get();
-  if (asset) indexAsset(db, asset.id);
+  if (asset && (asset.kind === "candidate_set" || asset.currentVersionId === versionId)) {
+    indexAsset(db, asset.id);
+  }
 }
 
 /**

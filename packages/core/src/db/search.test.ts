@@ -238,7 +238,7 @@ describe("searchAssets", () => {
     );
   });
 
-  test("100.000 Versionen, 10.000 Kommentare: Suchen und Filtern unter 300 ms", {
+  test("100.000 Versionen, 10.000 Kommentare, 50 Kandidaten-Sets: Suchen und Filtern unter 300 ms", {
     timeout: 120_000,
   }, () => {
     const raw = db.$client;
@@ -271,7 +271,8 @@ describe("searchAssets", () => {
       const insComment = raw.prepare(
         "INSERT INTO comments (id, asset_id, version_id, parent_id, body, state, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
       );
-      for (let i = 0; i < 25_000; i++) {
+      // 24.500 Assets mit je 4 Versionen und 50 Sets mit je 40 Kandidaten: zusammen 100.000 Versionen.
+      for (let i = 0; i < 24_500; i++) {
         const id = `a${String(i).padStart(6, "0")}`;
         insAsset.run(
           id,
@@ -303,6 +304,34 @@ describe("searchAssets", () => {
           insComment.run(`${id}c2`, id, `${id}v4`, `${id}c1`, "erledigt", null, now - i * 1000);
         }
       }
+      const insSet = raw.prepare(
+        "INSERT INTO assets (id, project_id, slug, name, description, type, type_auto, kind, shared_provenance, created_at, updated_at) VALUES (?, ?, ?, ?, '', 'image', 1, 'candidate_set', '{}', ?, ?)",
+      );
+      const insCandidate = raw.prepare("INSERT INTO candidates (version_id) VALUES (?)");
+      for (let i = 0; i < 50; i++) {
+        const id = `s${String(i).padStart(6, "0")}`;
+        insSet.run(id, project.id, id, `Lauf ${i}`, now - i * 1000, now - i * 500);
+        for (let n = 1; n <= 40; n++) {
+          // Häufige Wörter wie bei den Assets; „luftschiff“ nur in einem Kandidaten mitten im Set.
+          const prompt = `${words[(i + n) % 10]} ${i === 33 && n === 17 ? "luftschiff" : ""}`;
+          insVersion.run(
+            `${id}v${n}`,
+            id,
+            n,
+            "draft",
+            JSON.stringify({ auto: { generator: { tool: "comfyui", prompt } } }),
+            now - i * 1000,
+          );
+          insCandidate.run(`${id}v${n}`);
+        }
+        setCurrent.run(`${id}v40`, id);
+        // Je Set zwei Threads an Kandidaten, einer offen: zusammen wieder 10.000 Kommentare.
+        for (const n of [5, 25]) {
+          const state = n === 5 ? "open" : "resolved";
+          insComment.run(`${id}c${n}`, id, `${id}v${n}`, null, "seed passt", state, now - i * 1000);
+          insComment.run(`${id}r${n}`, id, `${id}v${n}`, `${id}c${n}`, "ok", null, now - i * 1000);
+        }
+      }
     })();
     rebuildSearchIndex(db);
     expect(raw.prepare("SELECT count(*) AS n FROM versions").get()).toEqual({ n: 100_000 });
@@ -324,12 +353,22 @@ describe("searchAssets", () => {
       kommentarWort: timed({ q: "kompassrose" }),
       offeneKommentare: timed({ openComments: true, sort: "updated" }),
       offeneKommentareMitSuche: timed({ q: "spaceship", openComments: true }),
+      setPromptWort: timed({ kind: "candidate_set", q: "luftschiff" }),
+      setsHaeufigesWort: timed({ kind: "candidate_set", q: "spaceship" }),
+      setsOhneSuche: timed({ kind: "candidate_set", sort: "updated" }),
     };
     expect(names(cases.seltenesWort.result)).toEqual(["Asset 4242"]);
     expect(cases.haeufigesWort.result.items).toHaveLength(50);
+    expect(cases.haeufigesWort.result.items.every((a) => a.kind === "asset")).toBe(true);
+    expect(names(cases.setPromptWort.result)).toEqual(["Lauf 33"]);
+    expect(searchAssets(db, { q: "luftschiff" }).items).toEqual([]);
+    expect(cases.setsHaeufigesWort.result.items).toHaveLength(50);
+    expect(cases.setsOhneSuche.result.items).toHaveLength(50);
+    expect(cases.setsOhneSuche.result.items.every((a) => a.kind === "candidate_set")).toBe(true);
     expect(names(cases.kommentarWort.result)).toEqual(["Asset 775"]);
     expect(cases.offeneKommentare.result.items).toHaveLength(50);
     expect(cases.offeneKommentare.result.items.every((a) => a.openComments === 1)).toBe(true);
+    expect(cases.offeneKommentare.result.items.every((a) => a.kind === "asset")).toBe(true);
     for (const [name, { ms }] of Object.entries(cases)) {
       expect(ms, `${name}: ${ms.toFixed(1)} ms`).toBeLessThan(300);
     }

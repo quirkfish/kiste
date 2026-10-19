@@ -2,9 +2,10 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createKisteClient, unwrap } from "@kiste/api";
-import { PREVIEW_GLB_KIND } from "@kiste/core";
+import { CANDIDATES_PER_REQUEST, PREVIEW_GLB_KIND, slugify } from "@kiste/core";
 import { expect, type Page } from "@playwright/test";
 import { ADMIN_TOKEN } from "./fixtures.ts";
+import { png } from "./png.ts";
 
 /** Zugangsdaten des ersten Admins nur für den Wegwerf-Server eines Tests. */
 export const ADMIN = { name: "E2E Admin", handle: "e2e-admin", password: "e2e-password-1234" };
@@ -132,6 +133,47 @@ export function seed(baseUrl: string) {
           body: { body, ...options },
         }),
       );
+    },
+    /**
+     * Kandidaten-Set wie aus einem ComfyUI-Lauf mit `n` Bildern (64 × 48): je Kandidat ein eigenes PNG mit eigener
+     * Farbe, Seed `1000 + i` und Prompt `<name> variante <i>` in der Herkunft, der Workflow als gemeinsame Herkunft.
+     * Thumbnails entstehen per Job. Mehr als `CANDIDATES_PER_REQUEST` Kandidaten gehen in mehreren Requests.
+     */
+    async createCandidateSet(project: string, name: string, n: number) {
+      const slug = slugify(name);
+      const set = unwrap(
+        await client.api.POST("/projects/{project}/candidate-sets", {
+          params: { path: { project } },
+          body: { name, provenance: { tool: "comfyui", workflow: `${slug}.json` } },
+        }),
+      );
+      const inputs = await Promise.all(
+        Array.from({ length: n }, async (_, k) => {
+          const i = k + 1;
+          // Eigene Farbe je Kandidat; das erste Pixel trägt die Nummer, damit jeder Kandidat ein eigener Blob ist.
+          const image = png(64, 48, (x, y) =>
+            x === 0 && y === 0
+              ? [i % 256, Math.floor(i / 256) % 256, 0, 255]
+              : [(i * 47) % 256, (i * 101) % 256, 160, 255],
+          );
+          const blob = await client.uploadBlob(new Blob([image], { type: "image/png" }));
+          return {
+            files: [{ path: `${slug}_${i}.png`, sha256: blob.sha256, role: "main" as const }],
+            provenance: { seed: 1000 + i, prompt: `${name} variante ${i}` },
+          };
+        }),
+      );
+      const candidates = [];
+      for (let k = 0; k < inputs.length; k += CANDIDATES_PER_REQUEST) {
+        const added = unwrap(
+          await client.api.POST("/candidate-sets/{id}/candidates", {
+            params: { path: { id: set.id } },
+            body: { candidates: inputs.slice(k, k + CANDIDATES_PER_REQUEST) },
+          }),
+        );
+        candidates.push(...added.items);
+      }
+      return { set, candidates };
     },
     /** Die Versionen eines Assets mit ihren Metadaten, z. B. um auf das Auslesen zu warten. */
     async versions(assetId: string) {

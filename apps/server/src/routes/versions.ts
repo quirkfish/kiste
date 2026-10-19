@@ -54,7 +54,8 @@ export function versionRoutes(db: Db, blobs: BlobStore) {
       method: "post",
       path: "/assets/{id}/versions",
       tags,
-      summary: "Neue Version aus hochgeladenen Blobs; wird zur aktuellen",
+      summary:
+        "Neue Version aus hochgeladenen Blobs; wird zur aktuellen. Bei einem Kandidaten-Set ein neuer Kandidat",
       request: { params: AssetParam, ...jsonBody(VersionCreate) },
       responses: { 201: json(VersionSchema, "Angelegt"), ...errorResponses(404, 422) },
     }),
@@ -115,10 +116,11 @@ export function versionRoutes(db: Db, blobs: BlobStore) {
       method: "post",
       path: "/assets/{id}/versions/{n}/make-current",
       tags,
+      summary: "Ältere Version wieder zur aktuellen machen; bei Kandidaten-Sets 422",
       request: { params: VersionParams },
       responses: {
         200: json(AssetSchema, "Asset mit neuer aktueller Version"),
-        ...errorResponses(404),
+        ...errorResponses(404, 422),
       },
     }),
     (c) => {

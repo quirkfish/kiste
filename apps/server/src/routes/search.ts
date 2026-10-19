@@ -2,7 +2,7 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { SEARCH_SORTS } from "@kiste/core";
 import { type Db, searchAssets, setAssetTags, suggestTags } from "@kiste/core/db";
 import { Archive, createRouter, errorResponses, json, jsonBody } from "../openapi.ts";
-import { AssetSchema, AssetType, toAssetDto, VersionStatus } from "../schemas.ts";
+import { AssetKind, AssetSchema, AssetType, toAssetDto, VersionStatus } from "../schemas.ts";
 
 const SearchHit = AssetSchema.extend({
   highlights: z
@@ -79,7 +79,7 @@ export function searchRoutes(db: Db) {
       path: "/search",
       tags: ["Suche"],
       summary:
-        "Volltext über Name, Beschreibung, Tags, Prompt der aktuellen Version und Kommentare, mit Filtern",
+        "Volltext über Name, Beschreibung, Tags, Prompt der aktuellen Version (bei Kandidaten-Sets: aller Kandidaten) und Kommentare, mit Filtern",
       request: {
         query: z.object({
           q: z
@@ -87,6 +87,9 @@ export function searchRoutes(db: Db) {
             .max(500)
             .optional()
             .openapi({ description: "Alle Wörter müssen vorkommen (auch als Wortanfang)" }),
+          kind: AssetKind.default("asset").openapi({
+            description: "Standard `asset`; `candidate_set` sucht nur Kandidaten-Sets",
+          }),
           project: z.string().optional().openapi({ description: "ID oder Slug" }),
           type: AssetType.optional(),
           status: VersionStatus.optional(),

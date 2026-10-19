@@ -145,8 +145,8 @@ export type OpenRejection = {
  * Offene Verwerfungen (F-52, Feedback für Agenten): Eine Verwerfung ist offen, solange die verworfene Version die
  * aktuelle Version ihres Assets ist. Mit einer neuen Version (sie wird automatisch aktuell) oder wenn eine andere
  * Version zur aktuellen wird, ist sie erledigt; nichts davon muss gespeichert werden, die Regel folgt aus dem
- * Stand. `createdBy` (Benutzer-ID) beschränkt auf Versionen, die dieser Benutzer angelegt hat. Neueste Verwerfung
- * zuerst.
+ * Stand. Nur normale Assets, keine Kandidaten-Sets. `createdBy` (Benutzer-ID) beschränkt auf Versionen, die dieser
+ * Benutzer angelegt hat. Neueste Verwerfung zuerst.
  */
 export function openRejections(db: Conn, filter: { createdBy?: string } = {}): OpenRejection[] {
   const rows = db
@@ -165,6 +165,8 @@ export function openRejections(db: Conn, filter: { createdBy?: string } = {}): O
     .where(
       and(
         eq(versions.status, "rejected"),
+        // Kandidaten-Sets haben keine fachlich aktuelle Version (ADR 0006); verworfene Kandidaten sind Markierungen.
+        eq(assets.kind, "asset"),
         filter.createdBy === undefined ? undefined : eq(versions.createdBy, filter.createdBy),
       ),
     )

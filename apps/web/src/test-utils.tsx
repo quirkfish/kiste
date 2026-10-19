@@ -86,6 +86,7 @@ export function hit(projectSlug: string, name: string, fields: Partial<SearchHit
     slug,
     name,
     description: "",
+    kind: "asset",
     type: "image",
     typeAuto: true,
     tags: [],

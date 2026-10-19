@@ -6,6 +6,19 @@ export const PRODUCT_NAME = "Kiste";
 export const ASSET_TYPES = ["image", "model", "video", "audio", "text", "other"] as const;
 export type AssetType = (typeof ASSET_TYPES)[number];
 
+/**
+ * Art eines Assets (ADR 0006): ein normales Asset oder ein Kandidaten-Set, dessen Versionen die Kandidaten sind.
+ * Listen, Zähler und Suche zeigen ohne ausdrücklichen Filter nur `asset`.
+ */
+export const ASSET_KINDS = ["asset", "candidate_set"] as const;
+export type AssetKind = (typeof ASSET_KINDS)[number];
+
+/** Markierung eines Kandidaten beim Sichten (F-21). */
+export const CANDIDATE_MARKS = ["none", "favorite", "rejected"] as const;
+export type CandidateMark = (typeof CANDIDATE_MARKS)[number];
+/** Höchstzahl der Kandidaten, die ein Request anlegt. */
+export const CANDIDATES_PER_REQUEST = 100;
+
 const MODEL_EXTENSIONS = /\.(glb|gltf|obj|fbx|stl|blend|usdz?)$/i;
 const TEXT_EXTENSIONS = /\.(md|txt|json|ya?ml|tscn|tres|gd|csv|xml)$/i;
 

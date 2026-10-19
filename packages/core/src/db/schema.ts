@@ -7,7 +7,14 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
-import { ASSET_TYPES, COMMENT_STATES, USER_KINDS, VERSION_STATUSES } from "../index.ts";
+import {
+  ASSET_KINDS,
+  ASSET_TYPES,
+  CANDIDATE_MARKS,
+  COMMENT_STATES,
+  USER_KINDS,
+  VERSION_STATUSES,
+} from "../index.ts";
 
 // Zeitstempel als Millisekunden, im App-Code gesetzt (keine SQLite-Spezialitäten, Postgres bleibt möglich).
 // IDs als UUIDv7 (sortierbar, siehe ids.ts).
@@ -72,6 +79,13 @@ export const assets = sqliteTable(
     type: text("type", { enum: ASSET_TYPES }).notNull(),
     /** true: Typ folgt der Hauptdatei der aktuellen Version; false: vom Nutzer festgelegt. */
     typeAuto: integer("type_auto", { mode: "boolean" }).notNull().default(true),
+    /** `candidate_set`: Kandidaten-Set, jede Version ist ein Kandidat (ADR 0006). */
+    kind: text("kind", { enum: ASSET_KINDS }).notNull().default("asset"),
+    /**
+     * Nur bei Kandidaten-Sets: gemeinsame Herkunft aller Kandidaten (z. B. Workflow). Sie geht beim Anlegen in die
+     * Herkunft jedes Kandidaten ein; dessen eigene Werte gewinnen.
+     */
+    sharedProvenance: text("shared_provenance", { mode: "json" }).$type<Record<string, unknown>>(),
     currentVersionId: text("current_version_id").references((): AnySQLiteColumn => versions.id),
     archivedAt: integer("archived_at", { mode: "timestamp_ms" }),
     createdAt: createdAt(),
@@ -258,6 +272,21 @@ export const statusChanges = sqliteTable(
     index("status_changes_asset").on(t.assetId, t.createdAt),
   ],
 );
+
+/**
+ * Kandidaten eines Kandidaten-Sets (F-20–F-22, ADR 0006): je Version eines Sets genau eine Zeile mit der Markierung
+ * und, nach dem Übernehmen, der daraus entstandenen Version eines normalen Assets. `marked_by` ist leer, solange
+ * niemand markiert hat oder wenn das Admin-Token markiert hat.
+ */
+export const candidates = sqliteTable("candidates", {
+  versionId: text("version_id")
+    .primaryKey()
+    .references(() => versions.id),
+  mark: text("mark", { enum: CANDIDATE_MARKS }).notNull().default("none"),
+  promotedVersionId: text("promoted_version_id").references(() => versions.id),
+  markedBy: text("marked_by").references(() => users.id),
+  markedAt: integer("marked_at", { mode: "timestamp_ms" }),
+});
 
 /** Aufgelöste @Erwähnungen eines Kommentars; unbekannte Handles bleiben nur Text. */
 export const commentMentions = sqliteTable(

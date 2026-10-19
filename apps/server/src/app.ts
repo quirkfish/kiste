@@ -15,6 +15,7 @@ import { createRouter } from "./openapi.ts";
 import { assetRoutes } from "./routes/assets.ts";
 import { authRoutes, PUBLIC_AUTH_ROUTES } from "./routes/auth.ts";
 import { blobRoutes } from "./routes/blobs.ts";
+import { candidateRoutes } from "./routes/candidates.ts";
 import { commentRoutes } from "./routes/comments.ts";
 import { projectRoutes } from "./routes/projects.ts";
 import { searchRoutes } from "./routes/search.ts";
@@ -83,6 +84,7 @@ export function createApp(options: AppOptions) {
   api.route("/", statusRoutes(db));
   api.route("/", searchRoutes(db));
   api.route("/", commentRoutes(db));
+  api.route("/", candidateRoutes(db));
   api.route("/", userRoutes(db));
   api.route("/", blobRoutes({ db, blobs, uploadDir, logger }));
 

@@ -1,17 +1,31 @@
 // API-Schemas, die mehrere Routen teilen.
 import { z } from "@hono/zod-openapi";
 import {
+  ASSET_KINDS,
   ASSET_TYPES,
+  CANDIDATE_MARKS,
   COMMENT_STATES,
   PREVIEW_GLB_KIND,
   STATUS_REASON_MAX_LENGTH,
   USER_KINDS,
   VERSION_STATUSES,
 } from "@kiste/core";
-import type { Asset, Comment, StatusChange, Version } from "@kiste/core/db";
+import type {
+  Asset,
+  Candidate,
+  CandidateSet,
+  Comment,
+  StatusChange,
+  Version,
+} from "@kiste/core/db";
 import { Description, Slug } from "./openapi.ts";
 
 export const AssetType = z.enum(ASSET_TYPES).openapi("AssetType");
+export const AssetKind = z.enum(ASSET_KINDS).openapi("AssetKind", {
+  description:
+    "`asset`: normales Asset; `candidate_set`: Kandidaten-Set, dessen Versionen die Kandidaten sind",
+});
+export const CandidateMark = z.enum(CANDIDATE_MARKS).openapi("CandidateMark");
 export const VersionStatus = z.enum(VERSION_STATUSES).openapi("VersionStatus");
 export const CommentState = z.enum(COMMENT_STATES).openapi("CommentState");
 
@@ -43,6 +57,7 @@ export const AssetSchema = z
     slug: Slug,
     name: z.string(),
     description: z.string(),
+    kind: AssetKind,
     type: AssetType,
     typeAuto: z
       .boolean()
@@ -68,6 +83,7 @@ export const toAssetDto = (a: Asset): z.infer<typeof AssetSchema> => ({
   slug: a.slug,
   name: a.name,
   description: a.description,
+  kind: a.kind,
   type: a.type,
   typeAuto: a.typeAuto,
   tags: a.tags,
@@ -254,4 +270,62 @@ export const toCommentDto = (c: Comment): z.infer<typeof CommentSchema> => ({
   resolvedInVersion: c.resolvedInVersion,
   createdAt: c.createdAt.toISOString(),
   editedAt: c.editedAt?.toISOString() ?? null,
+});
+
+export const CandidateSetSchema = AssetSchema.extend({
+  provenance: Json.openapi({
+    description:
+      "Gemeinsame Herkunft aller Kandidaten (z. B. Werkzeug, Workflow); geht beim Anlegen in jeden Kandidaten ein",
+  }),
+  counts: z
+    .object({
+      none: z.number().int(),
+      favorite: z.number().int(),
+      rejected: z.number().int(),
+      total: z.number().int(),
+      promoted: z.number().int().openapi({ description: "Davon übernommen" }),
+    })
+    .openapi({ description: "Anzahl der Kandidaten je Markierung" }),
+}).openapi("CandidateSet");
+
+export const toCandidateSetDto = (s: CandidateSet): z.infer<typeof CandidateSetSchema> => ({
+  ...toAssetDto(s),
+  provenance: s.sharedProvenance ?? {},
+  counts: s.counts,
+});
+
+export const CandidateSchema = VersionSchema.extend({
+  mark: CandidateMark,
+  markedBy: orNull(
+    UserRef,
+    "Wer zuletzt markiert hat; `null` ohne Markierung oder beim Admin-Token",
+  ),
+  markedAt: z.string().nullable(),
+  promoted: z
+    .object({
+      versionId: z.string(),
+      assetId: z.string(),
+      ref: z.string().openapi({ description: "`projekt/asset`", example: "space-boys/anker" }),
+      version: z.number().int().openapi({ description: "Nummer der entstandenen Version" }),
+    })
+    .nullable()
+    .openapi({
+      description: "Die Version, die beim Übernehmen entstand; `null`, solange nicht übernommen",
+    }),
+  thumbnailSha256: z.string().nullable().openapi({
+    description:
+      "SHA-256 der Rendition `thumb-256` (Download über /blobs/{sha256}); `null`, solange es keine gibt",
+  }),
+}).openapi("Candidate", {
+  description:
+    "Ein Kandidat ist eine Version des Sets (`assetId` ist die Set-ID, `id` die Kandidaten-ID); Dateien, Renditions und Kommentare laufen über die Versions-Routen des Sets.",
+});
+
+export const toCandidateDto = (c: Candidate): z.infer<typeof CandidateSchema> => ({
+  ...toVersionDto(c),
+  mark: c.mark,
+  markedBy: c.markedBy,
+  markedAt: c.markedAt?.toISOString() ?? null,
+  promoted: c.promoted,
+  thumbnailSha256: c.thumbnailSha256,
 });

@@ -292,6 +292,9 @@
           "description": {
             "type": "string"
           },
+          "kind": {
+            "$ref": "#/components/schemas/AssetKind"
+          },
           "type": {
             "$ref": "#/components/schemas/AssetType"
           },
@@ -343,6 +346,7 @@
           "slug",
           "name",
           "description",
+          "kind",
           "type",
           "typeAuto",
           "tags",
@@ -353,6 +357,14 @@
           "createdAt",
           "updatedAt"
         ]
+      },
+      "AssetKind": {
+        "type": "string",
+        "enum": [
+          "asset",
+          "candidate_set"
+        ],
+        "description": "`asset`: normales Asset; `candidate_set`: Kandidaten-Set, dessen Versionen die Kandidaten sind"
       },
       "AssetType": {
         "type": "string",
@@ -1087,6 +1099,373 @@
             "description": "Nummer der Version desselben Assets, die den Kommentar behebt"
           }
         }
+      },
+      "CandidateSet": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Asset"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "provenance": {
+                "type": "object",
+                "additionalProperties": {},
+                "description": "Gemeinsame Herkunft aller Kandidaten (z. B. Werkzeug, Workflow); geht beim Anlegen in jeden Kandidaten ein"
+              },
+              "counts": {
+                "type": "object",
+                "properties": {
+                  "none": {
+                    "type": "integer"
+                  },
+                  "favorite": {
+                    "type": "integer"
+                  },
+                  "rejected": {
+                    "type": "integer"
+                  },
+                  "total": {
+                    "type": "integer"
+                  },
+                  "promoted": {
+                    "type": "integer",
+                    "description": "Davon übernommen"
+                  }
+                },
+                "required": [
+                  "none",
+                  "favorite",
+                  "rejected",
+                  "total",
+                  "promoted"
+                ],
+                "description": "Anzahl der Kandidaten je Markierung"
+              }
+            },
+            "required": [
+              "provenance",
+              "counts"
+            ]
+          }
+        ]
+      },
+      "CandidateSetCreate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "slug": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "example": "space-boys"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 10000
+          },
+          "provenance": {
+            "type": "object",
+            "additionalProperties": {},
+            "description": "Gemeinsame Herkunft aller Kandidaten, z. B. Werkzeug und Workflow; jeder Kandidat übernimmt sie, seine eigenen Werte gewinnen"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "CandidateSetList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CandidateSet"
+            }
+          },
+          "nextCursor": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "CandidateSetDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/CandidateSet"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "candidates": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Candidate"
+                }
+              },
+              "nextCursor": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "candidates"
+            ]
+          }
+        ]
+      },
+      "Candidate": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Version"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "mark": {
+                "$ref": "#/components/schemas/CandidateMark"
+              },
+              "markedBy": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/UserRef"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Wer zuletzt markiert hat; `null` ohne Markierung oder beim Admin-Token"
+              },
+              "markedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "promoted": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "versionId": {
+                    "type": "string"
+                  },
+                  "assetId": {
+                    "type": "string"
+                  },
+                  "ref": {
+                    "type": "string",
+                    "description": "`projekt/asset`",
+                    "example": "space-boys/anker"
+                  },
+                  "version": {
+                    "type": "integer",
+                    "description": "Nummer der entstandenen Version"
+                  }
+                },
+                "required": [
+                  "versionId",
+                  "assetId",
+                  "ref",
+                  "version"
+                ],
+                "description": "Die Version, die beim Übernehmen entstand; `null`, solange nicht übernommen"
+              },
+              "thumbnailSha256": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "SHA-256 der Rendition `thumb-256` (Download über /blobs/{sha256}); `null`, solange es keine gibt"
+              }
+            },
+            "required": [
+              "mark",
+              "markedBy",
+              "markedAt",
+              "promoted",
+              "thumbnailSha256"
+            ]
+          }
+        ],
+        "description": "Ein Kandidat ist eine Version des Sets (`assetId` ist die Set-ID, `id` die Kandidaten-ID); Dateien, Renditions und Kommentare laufen über die Versions-Routen des Sets."
+      },
+      "CandidateMark": {
+        "type": "string",
+        "enum": [
+          "none",
+          "favorite",
+          "rejected"
+        ]
+      },
+      "CandidateList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Candidate"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "CandidatesCreate": {
+        "type": "object",
+        "properties": {
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VersionCreate"
+            },
+            "minItems": 1,
+            "maxItems": 100,
+            "description": "Höchstens 100 je Request. Je Kandidat die Hauptdatei als Blob-SHA (vorher über /blobs oder /uploads hochgeladen), eigene Herkunft (z. B. Seed, Prompt), optional Metadaten und Renditions."
+          }
+        },
+        "required": [
+          "candidates"
+        ]
+      },
+      "CandidatesMark": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 1000,
+            "description": "Kandidaten-IDs (`Candidate.id`)"
+          },
+          "mark": {
+            "$ref": "#/components/schemas/CandidateMark"
+          }
+        },
+        "required": [
+          "ids",
+          "mark"
+        ],
+        "additionalProperties": false
+      },
+      "PromoteResult": {
+        "type": "object",
+        "properties": {
+          "asset": {
+            "$ref": "#/components/schemas/Asset"
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Version"
+            }
+          }
+        },
+        "required": [
+          "asset",
+          "versions"
+        ]
+      },
+      "CandidatesPromote": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 100,
+            "description": "Kandidaten-IDs; mehrere werden Versionen in dieser Reihenfolge. Jeder Kandidat lässt sich nur einmal übernehmen."
+          },
+          "target": {
+            "$ref": "#/components/schemas/PromoteTarget"
+          }
+        },
+        "required": [
+          "ids",
+          "target"
+        ],
+        "additionalProperties": false
+      },
+      "PromoteTarget": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/PromoteToNewAsset"
+          },
+          {
+            "$ref": "#/components/schemas/PromoteToNewVersion"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "kind",
+          "mapping": {
+            "new-asset": "#/components/schemas/PromoteToNewAsset",
+            "new-version": "#/components/schemas/PromoteToNewVersion"
+          }
+        }
+      },
+      "PromoteToNewAsset": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "new-asset"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "slug": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "example": "space-boys"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 10000
+          }
+        },
+        "required": [
+          "kind",
+          "name"
+        ],
+        "additionalProperties": false,
+        "description": "Neues Asset im Projekt des Sets"
+      },
+      "PromoteToNewVersion": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "new-version"
+            ]
+          },
+          "assetId": {
+            "type": "string",
+            "description": "Asset im Projekt des Sets"
+          }
+        },
+        "required": [
+          "kind",
+          "assetId"
+        ],
+        "additionalProperties": false,
+        "description": "Neue Versionen eines bestehenden Assets"
       },
       "Blob": {
         "type": "object",
@@ -1908,6 +2287,22 @@
           },
           {
             "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/AssetKind"
+                },
+                {
+                  "description": "Standard `asset`; Kandidaten-Sets nur mit `candidate_set`"
+                }
+              ]
+            },
+            "required": false,
+            "description": "Standard `asset`; Kandidaten-Sets nur mit `candidate_set`",
+            "name": "kind",
+            "in": "query"
+          },
+          {
+            "schema": {
               "$ref": "#/components/schemas/AssetType"
             },
             "required": false,
@@ -2570,7 +2965,7 @@
         "tags": [
           "Versionen"
         ],
-        "summary": "Neue Version aus hochgeladenen Blobs; wird zur aktuellen",
+        "summary": "Neue Version aus hochgeladenen Blobs; wird zur aktuellen. Bei einem Kandidaten-Set ein neuer Kandidat",
         "parameters": [
           {
             "schema": {
@@ -2800,6 +3195,7 @@
         "tags": [
           "Versionen"
         ],
+        "summary": "Ältere Version wieder zur aktuellen machen; bei Kandidaten-Sets 422",
         "parameters": [
           {
             "schema": {
@@ -2854,6 +3250,16 @@
           },
           "404": {
             "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fachlich ungültig",
             "content": {
               "application/json": {
                 "schema": {
@@ -3466,7 +3872,7 @@
         "tags": [
           "Suche"
         ],
-        "summary": "Volltext über Name, Beschreibung, Tags, Prompt der aktuellen Version und Kommentare, mit Filtern",
+        "summary": "Volltext über Name, Beschreibung, Tags, Prompt der aktuellen Version (bei Kandidaten-Sets: aller Kandidaten) und Kommentare, mit Filtern",
         "parameters": [
           {
             "schema": {
@@ -3477,6 +3883,22 @@
             "required": false,
             "description": "Alle Wörter müssen vorkommen (auch als Wortanfang)",
             "name": "q",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/AssetKind"
+                },
+                {
+                  "description": "Standard `asset`; `candidate_set` sucht nur Kandidaten-Sets"
+                }
+              ]
+            },
+            "required": false,
+            "description": "Standard `asset`; `candidate_set` sucht nur Kandidaten-Sets",
+            "name": "kind",
             "in": "query"
           },
           {
@@ -4207,6 +4629,551 @@
           },
           "404": {
             "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fachlich ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/candidate-sets": {
+      "post": {
+        "tags": [
+          "Kandidaten-Sets"
+        ],
+        "summary": "Neues, leeres Kandidaten-Set; Kandidaten folgen über POST /candidate-sets/{id}/candidates",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "ID oder Slug"
+            },
+            "required": true,
+            "description": "ID oder Slug",
+            "name": "project",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CandidateSetCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Angelegt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateSet"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Konflikt, z. B. Slug vergeben",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fachlich ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Kandidaten-Sets"
+        ],
+        "summary": "Kandidaten-Sets eines Projekts mit Anzahl je Markierung, neueste zuerst",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "ID oder Slug"
+            },
+            "required": true,
+            "description": "ID oder Slug",
+            "name": "project",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "archived",
+                "all"
+              ],
+              "default": "active",
+              "description": "Nur aktive (Standard), nur archivierte oder alle"
+            },
+            "required": false,
+            "description": "Nur aktive (Standard), nur archivierte oder alle",
+            "name": "archive",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "`nextCursor` der vorigen Seite"
+            },
+            "required": false,
+            "description": "`nextCursor` der vorigen Seite",
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sets",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateSetList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/candidate-sets/{id}": {
+      "get": {
+        "tags": [
+          "Kandidaten-Sets"
+        ],
+        "summary": "Set mit Kandidaten nach Nummer, optional nur mit einer Markierung",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "ID des Sets"
+            },
+            "required": true,
+            "description": "ID des Sets",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/CandidateMark"
+            },
+            "required": false,
+            "name": "mark",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "`nextCursor` der vorigen Seite (Nummer des letzten Kandidaten)"
+            },
+            "required": false,
+            "description": "`nextCursor` der vorigen Seite (Nummer des letzten Kandidaten)",
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 100
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Set mit Kandidaten",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateSetDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fachlich ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/candidate-sets/{id}/candidates": {
+      "post": {
+        "tags": [
+          "Kandidaten-Sets"
+        ],
+        "summary": "Bis zu 100 Kandidaten anlegen, alle oder keiner; Metadaten und Thumbnails folgen per Job",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "ID des Sets"
+            },
+            "required": true,
+            "description": "ID des Sets",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CandidatesCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Angelegte Kandidaten in Reihenfolge des Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fachlich ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Kandidaten-Sets"
+        ],
+        "summary": "Einen oder mehrere Kandidaten markieren (Favorit, verworfen, keine)",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "ID des Sets"
+            },
+            "required": true,
+            "description": "ID des Sets",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CandidatesMark"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Die Kandidaten mit ihrer Markierung",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fachlich ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/candidate-sets/{id}/promote": {
+      "post": {
+        "tags": [
+          "Kandidaten-Sets"
+        ],
+        "summary": "Kandidaten als neues Asset oder als neue Versionen eines Assets übernehmen",
+        "description": "Die neuen Versionen verweisen auf dieselben Blobs und übernehmen Notiz, Metadaten und Renditions der Kandidaten (keine Neuberechnung). Ihre Herkunft ist die des Kandidaten plus `candidate: { set, number }`; Ersteller bleibt, wer den Kandidaten angelegt hat. Ein schon übernommener Kandidat ergibt 409.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "ID des Sets"
+            },
+            "required": true,
+            "description": "ID des Sets",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CandidatesPromote"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Das Ziel-Asset und die neuen Versionen in Reihenfolge des Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromoteResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Konflikt, z. B. Slug vergeben",
             "content": {
               "application/json": {
                 "schema": {

@@ -822,6 +822,8 @@ export interface paths {
                 query?: {
                     /** @description ID oder Slug */
                     project?: string;
+                    /** @description Standard `asset`; Kandidaten-Sets nur mit `candidate_set` */
+                    kind?: components["schemas"]["AssetKind"] & unknown;
                     type?: components["schemas"]["AssetType"];
                     status?: components["schemas"]["VersionStatus"];
                     /** @description Nur aktive (Standard), nur archivierte oder alle */
@@ -1409,7 +1411,7 @@ export interface paths {
             };
         };
         put?: never;
-        /** Neue Version aus hochgeladenen Blobs; wird zur aktuellen */
+        /** Neue Version aus hochgeladenen Blobs; wird zur aktuellen. Bei einem Kandidaten-Set ein neuer Kandidat */
         post: {
             parameters: {
                 query?: never;
@@ -1611,6 +1613,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Ältere Version wieder zur aktuellen machen; bei Kandidaten-Sets 422 */
         post: {
             parameters: {
                 query?: never;
@@ -1653,6 +1656,15 @@ export interface paths {
                 };
                 /** @description Nicht gefunden */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Fachlich ungültig */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -2228,12 +2240,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Volltext über Name, Beschreibung, Tags, Prompt der aktuellen Version und Kommentare, mit Filtern */
+        /** Volltext über Name, Beschreibung, Tags, Prompt der aktuellen Version (bei Kandidaten-Sets: aller Kandidaten) und Kommentare, mit Filtern */
         get: {
             parameters: {
                 query?: {
                     /** @description Alle Wörter müssen vorkommen (auch als Wortanfang) */
                     q?: string;
+                    /** @description Standard `asset`; `candidate_set` sucht nur Kandidaten-Sets */
+                    kind?: components["schemas"]["AssetKind"] & unknown;
                     /** @description ID oder Slug */
                     project?: string;
                     type?: components["schemas"]["AssetType"];
@@ -2805,6 +2819,463 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{project}/candidate-sets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Kandidaten-Sets eines Projekts mit Anzahl je Markierung, neueste zuerst */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Nur aktive (Standard), nur archivierte oder alle */
+                    archive?: "active" | "archived" | "all";
+                    /** @description `nextCursor` der vorigen Seite */
+                    cursor?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    /** @description ID oder Slug */
+                    project: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Sets */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CandidateSetList"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Neues, leeres Kandidaten-Set; Kandidaten folgen über POST /candidate-sets/{id}/candidates */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID oder Slug */
+                    project: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CandidateSetCreate"];
+                };
+            };
+            responses: {
+                /** @description Angelegt */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CandidateSet"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Konflikt, z. B. Slug vergeben */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Fachlich ungültig */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/candidate-sets/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Set mit Kandidaten nach Nummer, optional nur mit einer Markierung */
+        get: {
+            parameters: {
+                query?: {
+                    mark?: components["schemas"]["CandidateMark"];
+                    /** @description `nextCursor` der vorigen Seite (Nummer des letzten Kandidaten) */
+                    cursor?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    /** @description ID des Sets */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Set mit Kandidaten */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CandidateSetDetail"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Fachlich ungültig */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/candidate-sets/{id}/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Bis zu 100 Kandidaten anlegen, alle oder keiner; Metadaten und Thumbnails folgen per Job */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID des Sets */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CandidatesCreate"];
+                };
+            };
+            responses: {
+                /** @description Angelegte Kandidaten in Reihenfolge des Requests */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CandidateList"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Fachlich ungültig */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Einen oder mehrere Kandidaten markieren (Favorit, verworfen, keine) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID des Sets */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CandidatesMark"];
+                };
+            };
+            responses: {
+                /** @description Die Kandidaten mit ihrer Markierung */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CandidateList"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Fachlich ungültig */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/candidate-sets/{id}/promote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Kandidaten als neues Asset oder als neue Versionen eines Assets übernehmen
+         * @description Die neuen Versionen verweisen auf dieselben Blobs und übernehmen Notiz, Metadaten und Renditions der Kandidaten (keine Neuberechnung). Ihre Herkunft ist die des Kandidaten plus `candidate: { set, number }`; Ersteller bleibt, wer den Kandidaten angelegt hat. Ein schon übernommener Kandidat ergibt 409.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID des Sets */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CandidatesPromote"];
+                };
+            };
+            responses: {
+                /** @description Das Ziel-Asset und die neuen Versionen in Reihenfolge des Requests */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PromoteResult"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Konflikt, z. B. Slug vergeben */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Fachlich ungültig */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/users": {
         parameters: {
             query?: never;
@@ -3174,6 +3645,7 @@ export interface components {
             slug: string;
             name: string;
             description: string;
+            kind: components["schemas"]["AssetKind"];
             type: components["schemas"]["AssetType"];
             /** @description Typ folgt der Hauptdatei der aktuellen Version */
             typeAuto: boolean;
@@ -3192,6 +3664,11 @@ export interface components {
             createdAt: string;
             updatedAt: string;
         };
+        /**
+         * @description `asset`: normales Asset; `candidate_set`: Kandidaten-Set, dessen Versionen die Kandidaten sind
+         * @enum {string}
+         */
+        AssetKind: "asset" | "candidate_set";
         /** @enum {string} */
         AssetType: "image" | "model" | "video" | "audio" | "text" | "other";
         /**
@@ -3393,6 +3870,106 @@ export interface components {
         CommentResolve: {
             /** @description Nummer der Version desselben Assets, die den Kommentar behebt */
             version?: number;
+        };
+        CandidateSet: components["schemas"]["Asset"] & {
+            /** @description Gemeinsame Herkunft aller Kandidaten (z. B. Werkzeug, Workflow); geht beim Anlegen in jeden Kandidaten ein */
+            provenance: {
+                [key: string]: unknown;
+            };
+            /** @description Anzahl der Kandidaten je Markierung */
+            counts: {
+                none: number;
+                favorite: number;
+                rejected: number;
+                total: number;
+                /** @description Davon übernommen */
+                promoted: number;
+            };
+        };
+        CandidateSetCreate: {
+            name: string;
+            /** @example space-boys */
+            slug?: string;
+            description?: string;
+            /** @description Gemeinsame Herkunft aller Kandidaten, z. B. Werkzeug und Workflow; jeder Kandidat übernimmt sie, seine eigenen Werte gewinnen */
+            provenance?: {
+                [key: string]: unknown;
+            };
+        };
+        CandidateSetList: {
+            items: components["schemas"]["CandidateSet"][];
+            nextCursor?: string;
+        };
+        CandidateSetDetail: components["schemas"]["CandidateSet"] & {
+            candidates: components["schemas"]["Candidate"][];
+            nextCursor?: string;
+        };
+        /** @description Ein Kandidat ist eine Version des Sets (`assetId` ist die Set-ID, `id` die Kandidaten-ID); Dateien, Renditions und Kommentare laufen über die Versions-Routen des Sets. */
+        Candidate: components["schemas"]["Version"] & {
+            mark: components["schemas"]["CandidateMark"];
+            /** @description Wer zuletzt markiert hat; `null` ohne Markierung oder beim Admin-Token */
+            markedBy: components["schemas"]["UserRef"] | null;
+            markedAt: string | null;
+            /** @description Die Version, die beim Übernehmen entstand; `null`, solange nicht übernommen */
+            promoted: {
+                versionId: string;
+                assetId: string;
+                /**
+                 * @description `projekt/asset`
+                 * @example space-boys/anker
+                 */
+                ref: string;
+                /** @description Nummer der entstandenen Version */
+                version: number;
+            } | null;
+            /** @description SHA-256 der Rendition `thumb-256` (Download über /blobs/{sha256}); `null`, solange es keine gibt */
+            thumbnailSha256: string | null;
+        };
+        /** @enum {string} */
+        CandidateMark: "none" | "favorite" | "rejected";
+        CandidateList: {
+            items: components["schemas"]["Candidate"][];
+        };
+        CandidatesCreate: {
+            /** @description Höchstens 100 je Request. Je Kandidat die Hauptdatei als Blob-SHA (vorher über /blobs oder /uploads hochgeladen), eigene Herkunft (z. B. Seed, Prompt), optional Metadaten und Renditions. */
+            candidates: components["schemas"]["VersionCreate"][];
+        };
+        CandidatesMark: {
+            /** @description Kandidaten-IDs (`Candidate.id`) */
+            ids: string[];
+            mark: components["schemas"]["CandidateMark"];
+        };
+        PromoteResult: {
+            asset: components["schemas"]["Asset"];
+            versions: components["schemas"]["Version"][];
+        };
+        CandidatesPromote: {
+            /** @description Kandidaten-IDs; mehrere werden Versionen in dieser Reihenfolge. Jeder Kandidat lässt sich nur einmal übernehmen. */
+            ids: string[];
+            target: components["schemas"]["PromoteTarget"];
+        };
+        PromoteTarget: components["schemas"]["PromoteToNewAsset"] | components["schemas"]["PromoteToNewVersion"];
+        /** @description Neues Asset im Projekt des Sets */
+        PromoteToNewAsset: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "new-asset";
+            name: string;
+            /** @example space-boys */
+            slug?: string;
+            description?: string;
+        };
+        /** @description Neue Versionen eines bestehenden Assets */
+        PromoteToNewVersion: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "new-version";
+            /** @description Asset im Projekt des Sets */
+            assetId: string;
         };
         Blob: {
             sha256: string;

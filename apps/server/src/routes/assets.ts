@@ -21,7 +21,14 @@ import {
   Name,
   Slug,
 } from "../openapi.ts";
-import { AssetSchema, AssetType, toAssetDto, VersionCreate, VersionStatus } from "../schemas.ts";
+import {
+  AssetKind,
+  AssetSchema,
+  AssetType,
+  toAssetDto,
+  VersionCreate,
+  VersionStatus,
+} from "../schemas.ts";
 
 const AssetCreate = z
   .object({
@@ -53,6 +60,9 @@ export function assetRoutes(db: Db) {
       request: {
         query: z.object({
           project: z.string().optional().openapi({ description: "ID oder Slug" }),
+          kind: AssetKind.default("asset").openapi({
+            description: "Standard `asset`; Kandidaten-Sets nur mit `candidate_set`",
+          }),
           type: AssetType.optional(),
           status: VersionStatus.optional(),
           archive: Archive,

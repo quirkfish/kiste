@@ -1,0 +1,415 @@
+// Kandidaten-Sets (F-20–F-22, ADR 0006): Ein Set ist ein Asset der Art `candidate_set`, jeder Kandidat eine Version
+// davon. Metadaten, Thumbnails, Renditions, Kommentare und Volltext laufen dadurch wie bei jeder Version.
+import { and, asc, count, eq, gt, inArray, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
+import {
+  CANDIDATE_MARKS,
+  CANDIDATES_PER_REQUEST,
+  type CandidateMark,
+  DomainError,
+  LIST_THUMBNAIL_KIND,
+} from "../index.ts";
+import {
+  type ArchiveFilter,
+  type Asset,
+  type AssetInput,
+  assetsByIds,
+  createAsset,
+  getAsset,
+  insertVersion,
+  listAssets,
+  missingBlobs,
+  touchAsset,
+  type Version,
+  type VersionInput,
+  withVersionDetails,
+} from "./catalog.ts";
+import type { Conn } from "./index.ts";
+import { assets, candidates, projects, renditions, versions } from "./schema.ts";
+import { indexAsset } from "./search.ts";
+import { type UserRef, userRefLookup } from "./users.ts";
+
+/** Wer markiert: ein Benutzer oder das Admin-Token (`userId: null`). */
+export type CandidateActor = { userId: string | null };
+
+/** Anzahl der Kandidaten je Markierung, insgesamt und übernommen. */
+export type CandidateCounts = Record<CandidateMark, number> & { total: number; promoted: number };
+
+/** Ein Set ist ein Asset; `sharedProvenance` ist seine gemeinsame Herkunft. */
+export type CandidateSet = Asset & { counts: CandidateCounts };
+
+export type Candidate = Version & {
+  mark: CandidateMark;
+  /** `null`, solange niemand markiert hat oder wenn das Admin-Token markiert hat. */
+  markedBy: UserRef | null;
+  markedAt: Date | null;
+  /** Die Version, die beim Übernehmen entstand; `ref` ist `projekt/asset`. */
+  promoted: { versionId: string; assetId: string; ref: string; version: number } | null;
+  /** SHA-256 des Listen-Thumbnails (`LIST_THUMBNAIL_KIND`); `null`, solange keins vorliegt. */
+  thumbnailSha256: string | null;
+};
+
+const notFound = () => new DomainError("not_found", "Kandidaten-Set nicht gefunden");
+
+/** Das Set; ein normales Asset mit dieser ID gilt als nicht gefunden. */
+function setOf(db: Conn, id: string): Asset {
+  const asset = assetsByIds(db, [id]).get(id);
+  if (asset?.kind !== "candidate_set") throw notFound();
+  return asset;
+}
+
+const noCandidates = (): CandidateCounts => ({
+  none: 0,
+  favorite: 0,
+  rejected: 0,
+  total: 0,
+  promoted: 0,
+});
+
+/** Zähler für eine ganze Seite von Sets, eine Abfrage. */
+function countsOf(db: Conn, setIds: string[]): Map<string, CandidateCounts> {
+  const result = new Map(setIds.map((id) => [id, noCandidates()]));
+  if (setIds.length === 0) return result;
+  const rows = db
+    .select({
+      setId: versions.assetId,
+      mark: candidates.mark,
+      n: count(),
+      promoted: count(candidates.promotedVersionId),
+    })
+    .from(candidates)
+    .innerJoin(versions, eq(versions.id, candidates.versionId))
+    .where(inArray(versions.assetId, setIds))
+    .groupBy(versions.assetId, candidates.mark)
+    .all();
+  for (const r of rows) {
+    const counts = result.get(r.setId);
+    if (!counts) continue;
+    counts[r.mark] = r.n;
+    counts.total += r.n;
+    counts.promoted += r.promoted;
+  }
+  return result;
+}
+
+const withCounts = (db: Conn, sets: Asset[]): CandidateSet[] => {
+  const counts = countsOf(
+    db,
+    sets.map((s) => s.id),
+  );
+  return sets.map((s) => ({ ...s, counts: counts.get(s.id) ?? noCandidates() }));
+};
+
+export function getCandidateSet(db: Conn, id: string): CandidateSet {
+  const set = setOf(db, id);
+  return { ...set, counts: countsOf(db, [id]).get(id) ?? noCandidates() };
+}
+
+/**
+ * Neues, leeres Set in einem Projekt. `provenance` ist die gemeinsame Herkunft (z. B. Werkzeug, Workflow); sie geht
+ * in jeden Kandidaten ein, der später dazukommt.
+ */
+export function createCandidateSet(
+  db: Conn,
+  input: Omit<AssetInput, "type"> & { provenance?: Record<string, unknown> },
+): CandidateSet {
+  const { provenance, ...asset } = input;
+  const created = createAsset(db, {
+    ...asset,
+    kind: "candidate_set",
+    sharedProvenance: provenance ?? {},
+  });
+  return getCandidateSet(db, created.id);
+}
+
+/** Sets eines Projekts, neueste zuerst, mit Zählern; blättert wie `listAssets`. */
+export function listCandidateSets(
+  db: Conn,
+  filter: { project: string; archive?: ArchiveFilter; cursor?: string; limit?: number },
+) {
+  const page = listAssets(db, { ...filter, kind: "candidate_set" });
+  return { items: withCounts(db, page.items), nextCursor: page.nextCursor };
+}
+
+// ---------------------------------------------------------------- Kandidaten lesen
+
+const promotedVersion = alias(versions, "promoted_version");
+const promotedAsset = alias(assets, "promoted_asset");
+const promotedProject = alias(projects, "promoted_project");
+
+/** Versionen samt Kandidaten-Zeile; `where` grenzt ein, sortiert wird nach Nummer. */
+const candidateSelect = (db: Conn) =>
+  db
+    .select({
+      version: versions,
+      mark: candidates.mark,
+      markedBy: candidates.markedBy,
+      markedAt: candidates.markedAt,
+      promotedVersionId: candidates.promotedVersionId,
+      promotedAssetId: promotedAsset.id,
+      promotedRef: sql<string | null>`${promotedProject.slug} || '/' || ${promotedAsset.slug}`,
+      promotedNumber: promotedVersion.number,
+    })
+    .from(versions)
+    .innerJoin(candidates, eq(candidates.versionId, versions.id))
+    .leftJoin(promotedVersion, eq(promotedVersion.id, candidates.promotedVersionId))
+    .leftJoin(promotedAsset, eq(promotedAsset.id, promotedVersion.assetId))
+    .leftJoin(promotedProject, eq(promotedProject.id, promotedAsset.projectId));
+
+type CandidateRow = ReturnType<ReturnType<typeof candidateSelect>["all"]>[number];
+
+/** Dateien, Ersteller, Markierende und Thumbnails für alle Zeilen auf einmal. */
+function toCandidates(db: Conn, rows: CandidateRow[]): Candidate[] {
+  if (rows.length === 0) return [];
+  const details = withVersionDetails(
+    db,
+    rows.map((r) => r.version),
+  );
+  const markerOf = userRefLookup(
+    db,
+    rows.map((r) => r.markedBy),
+  );
+  const thumbs = new Map(
+    db
+      .select({ versionId: renditions.versionId, sha256: renditions.blobSha256 })
+      .from(renditions)
+      .where(
+        and(
+          inArray(
+            renditions.versionId,
+            rows.map((r) => r.version.id),
+          ),
+          eq(renditions.kind, LIST_THUMBNAIL_KIND),
+        ),
+      )
+      .all()
+      .map((t) => [t.versionId, t.sha256]),
+  );
+  return rows.map((r, i) => {
+    const version = details[i] as Version;
+    return {
+      ...version,
+      mark: r.mark,
+      markedBy: markerOf(r.markedBy),
+      markedAt: r.markedAt,
+      promoted:
+        r.promotedVersionId && r.promotedAssetId && r.promotedRef && r.promotedNumber !== null
+          ? {
+              versionId: r.promotedVersionId,
+              assetId: r.promotedAssetId,
+              ref: r.promotedRef,
+              version: r.promotedNumber,
+            }
+          : null,
+      thumbnailSha256: thumbs.get(r.version.id) ?? null,
+    };
+  });
+}
+
+/** Kandidaten per ID in der Reihenfolge von `ids`; jede muss zum Set gehören. */
+function candidatesOf(db: Conn, setId: string, ids: string[]): Candidate[] {
+  const unique = [...new Set(ids)];
+  const rows = candidateSelect(db)
+    .where(and(eq(versions.assetId, setId), inArray(versions.id, unique)))
+    .all();
+  const found = new Set(rows.map((r) => r.version.id));
+  const missing = unique.filter((id) => !found.has(id));
+  if (missing.length > 0) {
+    throw new DomainError("invalid", `Keine Kandidaten dieses Sets: ${missing.join(", ")}`);
+  }
+  const byId = new Map(toCandidates(db, rows).map((c) => [c.id, c]));
+  return unique.map((id) => byId.get(id) as Candidate);
+}
+
+/**
+ * Kandidaten eines Sets nach Nummer (älteste zuerst), optional nur mit einer Markierung. `cursor` ist die Nummer des
+ * letzten Kandidaten der vorigen Seite.
+ */
+export function listCandidates(
+  db: Conn,
+  setId: string,
+  filter: { mark?: CandidateMark; cursor?: string; limit?: number } = {},
+) {
+  setOf(db, setId);
+  const limit = filter.limit ?? 100;
+  if (filter.cursor !== undefined && !/^\d{1,9}$/.test(filter.cursor)) {
+    throw new DomainError("invalid", "Ungültiger Cursor");
+  }
+  const rows = candidateSelect(db)
+    .where(
+      and(
+        eq(versions.assetId, setId),
+        filter.mark ? eq(candidates.mark, filter.mark) : undefined,
+        filter.cursor === undefined ? undefined : gt(versions.number, Number(filter.cursor)),
+      ),
+    )
+    .orderBy(asc(versions.number))
+    .limit(limit + 1)
+    .all();
+  const items = toCandidates(db, rows.slice(0, limit));
+  const last = items.at(-1);
+  return { items, nextCursor: rows.length > limit && last ? String(last.number) : undefined };
+}
+
+// ---------------------------------------------------------------- Kandidaten anlegen und markieren
+
+/**
+ * Legt bis zu `CANDIDATES_PER_REQUEST` Kandidaten in einem Zug an (alle oder keiner); die Blobs müssen hochgeladen
+ * sein. Die gemeinsame Herkunft des Sets geht in jede Kandidaten-Herkunft ein, deren eigene Werte gewinnen.
+ */
+export function addCandidates(
+  db: Conn,
+  setId: string,
+  inputs: VersionInput[],
+  createdBy?: string,
+): Candidate[] {
+  if (inputs.length === 0) throw new DomainError("invalid", "Mindestens ein Kandidat");
+  if (inputs.length > CANDIDATES_PER_REQUEST) {
+    throw new DomainError(
+      "invalid",
+      `Höchstens ${CANDIDATES_PER_REQUEST} Kandidaten je Request, es waren ${inputs.length}`,
+    );
+  }
+  return db.transaction((tx) => {
+    setOf(tx, setId);
+    // Alle fehlenden Blobs auf einmal melden, nicht nur die des ersten Kandidaten.
+    const missing = missingBlobs(tx, inputs);
+    if (missing.length > 0) {
+      throw new DomainError("invalid", `Unbekannte Blobs: ${missing.join(", ")}`);
+    }
+    const ids = inputs.map(
+      (input) => insertVersion(tx, { ...input, assetId: setId, createdBy }).id,
+    );
+    indexAsset(tx, setId);
+    return candidatesOf(tx, setId, ids);
+  });
+}
+
+/**
+ * Markiert einen oder mehrere Kandidaten (Favorit, verworfen oder wieder `none`). Kandidaten, die schon so markiert
+ * sind, bleiben unverändert; eine Änderung zählt als Aktivität des Sets.
+ */
+export function markCandidates(
+  db: Conn,
+  actor: CandidateActor,
+  setId: string,
+  input: { ids: string[]; mark: CandidateMark },
+): Candidate[] {
+  if (!CANDIDATE_MARKS.includes(input.mark)) {
+    throw new DomainError("invalid", `Ungültige Markierung „${input.mark}“`);
+  }
+  return db.transaction((tx) => {
+    setOf(tx, setId);
+    const changed = candidatesOf(tx, setId, input.ids).filter((c) => c.mark !== input.mark);
+    if (changed.length > 0) {
+      tx.update(candidates)
+        .set({ mark: input.mark, markedBy: actor.userId, markedAt: new Date() })
+        .where(
+          inArray(
+            candidates.versionId,
+            changed.map((c) => c.id),
+          ),
+        )
+        .run();
+      touchAsset(tx, setId);
+    }
+    return candidatesOf(tx, setId, input.ids);
+  });
+}
+
+// ---------------------------------------------------------------- Übernehmen
+
+/** Ziel beim Übernehmen: ein neues Asset im Projekt des Sets oder neue Versionen eines bestehenden Assets. */
+export type PromoteTarget =
+  | { kind: "new-asset"; name: string; slug?: string; description?: string }
+  | { kind: "new-version"; assetId: string };
+
+/**
+ * Übernimmt Kandidaten (F-22) in der angegebenen Reihenfolge als neue Versionen des Ziels. Jede neue Version verweist
+ * auf dieselben Blobs und bekommt Notiz, Metadaten (samt `auto`) und Renditions des Kandidaten, braucht also nichts
+ * neu zu berechnen. Ihre Herkunft ist die des Kandidaten plus `candidate: { set, number }`, Ersteller bleibt, wer
+ * den Kandidaten angelegt hat. Jeder Kandidat lässt sich nur einmal übernehmen.
+ */
+export function promoteCandidates(
+  db: Conn,
+  setId: string,
+  input: { ids: string[]; target: PromoteTarget },
+): { asset: Asset; versions: Version[] } {
+  if (input.ids.length === 0) throw new DomainError("invalid", "Mindestens ein Kandidat");
+  if (new Set(input.ids).size !== input.ids.length) {
+    throw new DomainError("invalid", "Jeden Kandidaten nur einmal angeben");
+  }
+  return db.transaction((tx) => {
+    const set = setOf(tx, setId);
+    const chosen = candidatesOf(tx, setId, input.ids);
+    const done = chosen.filter((c) => c.promoted !== null);
+    if (done.length > 0) {
+      throw new DomainError(
+        "conflict",
+        `Bereits übernommen: Kandidat ${done.map((c) => c.number).join(", ")}`,
+      );
+    }
+
+    let targetId: string;
+    const { target } = input;
+    if (target.kind === "new-asset") {
+      const { kind: _, ...asset } = target;
+      targetId = createAsset(tx, { ...asset, project: set.projectId }).id;
+    } else {
+      const asset = tx
+        .select({ id: assets.id, kind: assets.kind, projectId: assets.projectId })
+        .from(assets)
+        .where(eq(assets.id, target.assetId))
+        .get();
+      if (!asset) throw new DomainError("invalid", "Ziel-Asset nicht gefunden");
+      if (asset.kind !== "asset") {
+        throw new DomainError("invalid", "Ziel muss ein Asset sein, kein Kandidaten-Set");
+      }
+      if (asset.projectId !== set.projectId) {
+        throw new DomainError("invalid", "Ziel-Asset muss im Projekt des Sets liegen");
+      }
+      targetId = asset.id;
+    }
+
+    const created = chosen.map((candidate) => {
+      const version = insertVersion(tx, {
+        assetId: targetId,
+        files: candidate.files.map((f) => ({ path: f.path, sha256: f.sha256, role: f.role })),
+        note: candidate.note,
+        metadata: candidate.metadata,
+        provenance: {
+          ...candidate.provenance,
+          candidate: { set: setId, number: candidate.number },
+        },
+        createdBy: candidate.createdBy ?? undefined,
+      });
+      const copies = tx
+        .select({
+          kind: renditions.kind,
+          blobSha256: renditions.blobSha256,
+          source: renditions.source,
+        })
+        .from(renditions)
+        .where(eq(renditions.versionId, candidate.id))
+        .all();
+      if (copies.length > 0) {
+        tx.insert(renditions)
+          .values(copies.map((r) => ({ ...r, versionId: version.id })))
+          .run();
+      }
+      tx.update(candidates)
+        .set({ promotedVersionId: version.id })
+        .where(eq(candidates.versionId, candidate.id))
+        .run();
+      return version.id;
+    });
+    indexAsset(tx, targetId);
+    touchAsset(tx, setId);
+    const versionRows = tx.select().from(versions).where(inArray(versions.id, created)).all();
+    const byId = new Map(withVersionDetails(tx, versionRows).map((v) => [v.id, v]));
+    return {
+      asset: getAsset(tx, targetId),
+      versions: created.map((id) => byId.get(id) as Version),
+    };
+  });
+}
