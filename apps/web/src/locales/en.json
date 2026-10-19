@@ -9,7 +9,12 @@
     "close": "Close",
     "loading": "Loading …",
     "retry": "Try again",
-    "save": "Save"
+    "save": "Save",
+    "copy": {
+      "idle": "Copy",
+      "copied": "Copied",
+      "failed": "Copy failed"
+    }
   },
   "projects": {
     "title": "Projects",
@@ -516,6 +521,9 @@
   "userMenu": {
     "label": "User menu",
     "changePassword": "Change password",
+    "tokens": "My tokens",
+    "admin": "Administration",
+    "agents": "Agents",
     "logout": "Sign out",
     "confirmLogout": {
       "title": "Sign out?",
@@ -531,6 +539,131 @@
     "repeat": "Repeat new password",
     "submit": "Change password",
     "changed": "Password changed. All other sessions have been signed out."
+  },
+  "tokens": {
+    "title": "My tokens",
+    "intro": "Personal tokens let the command line and AI clients such as Claude Code work in Kiste as you. A token never has admin rights and cannot manage tokens or agents.",
+    "new": "New token",
+    "dialog": {
+      "title": "New token",
+      "titleAgent": "New token for {{name}}",
+      "description": "The token acts as you, but only with the scopes and projects you choose.",
+      "descriptionAgent": "The token acts as this agent, but only with the scopes and projects you choose."
+    },
+    "form": {
+      "name": "Name",
+      "nameHint": "What it is for, e.g. “Laptop CLI” or “ComfyUI workstation”",
+      "scopes": "Scopes",
+      "scopesHint": "Choose at least one.",
+      "projects": "Projects",
+      "projectsNone": "There are no projects yet. The token can access all projects, including future ones.",
+      "projectsAll": "Nothing selected: the token can access all projects, including ones created later.",
+      "projectsSome_one": "Only the selected project. A token restricted to projects cannot create new projects.",
+      "projectsSome_other": "Only the {{count}} selected projects. A token restricted to projects cannot create new projects.",
+      "expires": "Expires",
+      "submit": "Create token",
+      "submitting": "Creating …"
+    },
+    "scope": {
+      "read": "Read",
+      "write": "Write",
+      "comment": "Comment"
+    },
+    "scopeDescription": {
+      "read": "View projects, assets, files, comments and history",
+      "write": "Create and change assets, upload files, set the status, mark candidates and promote them",
+      "comment": "Write, edit and resolve comments"
+    },
+    "expiry": {
+      "30": "In 30 days",
+      "90": "In 90 days",
+      "365": "In 1 year",
+      "never": "Never"
+    },
+    "created": {
+      "title": "Token created",
+      "description": "Copy “{{name}}” now: it is shown only once and cannot be retrieved later. If you lose it, revoke it and create a new one.",
+      "token": "Token",
+      "copyToken": "Copy token",
+      "login": "Sign in with the CLI",
+      "loginHint": "The CLI asks for the token; paste it there.",
+      "copyLogin": "Copy the sign-in command",
+      "env": "Environment variables",
+      "envHint": "For the CLI and scripts, without signing in.",
+      "copyEnv": "Copy the environment variables",
+      "mcp": "MCP in Claude Code",
+      "mcpHint": "Registers Kiste as an MCP server.",
+      "copyMcp": "Copy the MCP command",
+      "done": "Done"
+    },
+    "list": {
+      "label": "API tokens",
+      "empty": "No tokens yet",
+      "emptyHint": "Create a token to give a tool access to Kiste.",
+      "scopes": "Scopes",
+      "projects": "Projects",
+      "allProjects": "All projects",
+      "expires": "Expires",
+      "neverExpires": "Never",
+      "lastUsed": "Last used",
+      "neverUsed": "Never",
+      "revokedAt": "Revoked",
+      "state": {
+        "revoked": "Revoked",
+        "expired": "Expired"
+      },
+      "revoke": "Revoke",
+      "revokeLabel": "Revoke token {{name}}"
+    },
+    "revoke": {
+      "title": "Revoke token “{{name}}”?",
+      "description": "Everything that uses this token loses access immediately. This cannot be undone.",
+      "confirm": "Revoke token"
+    },
+    "errors": {
+      "conflict": "This agent is disabled and cannot get new tokens.",
+      "invalid": "The server rejected the token. Check the name, the scopes and the projects; the expiry must lie in the future."
+    }
+  },
+  "agents": {
+    "title": "Agents",
+    "intro": "Agents are identities for tools such as ComfyUI or scripts. They have no password and work with tokens only, are never admin, and can only set the status “Draft” or “In review”. Their work shows up under their name.",
+    "new": "New agent",
+    "newDescription": "Create an identity for a tool. The handle appears in @mentions and cannot be changed later.",
+    "renameTitle": "Rename agent",
+    "renameDescription": "Only the name changes. The handle “@{{handle}}” stays, because @mentions, history and the creator search use it.",
+    "name": "Name",
+    "nameHint": "How the agent appears in the history and in comments, e.g. “ComfyUI”",
+    "handle": "Handle",
+    "handleHint": "Lowercase letters, digits and hyphens; fixed after creation",
+    "list": "Agents",
+    "empty": "No agents yet",
+    "emptyHint": "Create an agent for each tool that works in Kiste on its own, then give it a token.",
+    "created": "Created {{date}}",
+    "disabled": "Disabled",
+    "disabledHint": "A disabled agent gets no new tokens, and its existing ones do not work. Enable it to use them again.",
+    "rename": "Rename",
+    "renameLabel": "Rename {{name}}",
+    "enable": "Enable",
+    "enableLabel": "Enable {{name}}",
+    "disable": "Disable",
+    "disableLabel": "Disable {{name}}",
+    "tokens": "Tokens",
+    "tokensOf": "Tokens of {{name}}",
+    "disableDialog": {
+      "title": "Disable {{name}}?",
+      "description": "None of its tokens works while it is disabled, and it no longer appears in the @ suggestions. Its earlier work stays. Enable it again and its tokens that are neither revoked nor expired work again.",
+      "confirm": "Disable agent"
+    },
+    "enableDialog": {
+      "title": "Enable {{name}}?",
+      "description": "Its tokens that are neither revoked nor expired work again.",
+      "confirm": "Enable agent"
+    },
+    "errors": {
+      "conflict": "This handle is already taken, also by people.",
+      "invalid": "Invalid input: check the name and the handle."
+    }
   },
   "uploads": {
     "title": "Uploads",

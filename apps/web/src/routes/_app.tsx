@@ -168,6 +168,20 @@ function UserMenu() {
           <DropdownMenuItem asChild>
             <Link to="/password">{t("userMenu.changePassword")}</Link>
           </DropdownMenuItem>
+          <DropdownMenuItem asChild>
+            <Link to="/tokens">{t("userMenu.tokens")}</Link>
+          </DropdownMenuItem>
+          {/* Der Admin-Bereich nur für Admins; die Route und der Server sperren ihn auch (ADR 0008). */}
+          {me.isAdmin && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel>{t("userMenu.admin")}</DropdownMenuLabel>
+              <DropdownMenuItem asChild>
+                <Link to="/admin/agents">{t("userMenu.agents")}</Link>
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          )}
           {/* Mit laufenden Uploads erst nach Rückfrage: Abmelden würde sie abbrechen. */}
           <DropdownMenuItem onSelect={() => (uploading ? setConfirming(true) : void logout())}>
             {t("userMenu.logout")}

@@ -16,6 +16,8 @@ import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppSplatRouteImport } from './routes/_app/$'
 import { Route as AppPasswordRouteImport } from './routes/_app/password'
 import { Route as AppSearchRouteImport } from './routes/_app/search'
+import { Route as AppTokensRouteImport } from './routes/_app/tokens'
+import { Route as AppAdminAgentsRouteImport } from './routes/_app/admin/agents'
 import { Route as AppPProjectIndexRouteImport } from './routes/_app/p/$project/index'
 import { Route as AppPProjectAAssetRouteImport } from './routes/_app/p/$project/a.$asset'
 import { Route as AppPProjectSetsIndexRouteImport } from './routes/_app/p/$project/sets.index'
@@ -56,6 +58,16 @@ const AppSearchRoute = AppSearchRouteImport.update({
   path: '/search',
   getParentRoute: () => AppRoute,
 } as any)
+const AppTokensRoute = AppTokensRouteImport.update({
+  id: '/tokens',
+  path: '/tokens',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAdminAgentsRoute = AppAdminAgentsRouteImport.update({
+  id: '/admin/agents',
+  path: '/admin/agents',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppPProjectIndexRoute = AppPProjectIndexRouteImport.update({
   id: '/p/$project/',
   path: '/p/$project/',
@@ -90,6 +102,8 @@ export interface FileRoutesByFullPath {
   '/$': typeof AppSplatRoute
   '/password': typeof AppPasswordRoute
   '/search': typeof AppSearchRoute
+  '/tokens': typeof AppTokensRoute
+  '/admin/agents': typeof AppAdminAgentsRoute
   '/p/$project/': typeof AppPProjectIndexRoute
   '/p/$project/a/$asset': typeof AppPProjectAAssetRoute
   '/p/$project/sets/$set': typeof AppPProjectSetsSetRoute
@@ -102,7 +116,9 @@ export interface FileRoutesByTo {
   '/$': typeof AppSplatRoute
   '/password': typeof AppPasswordRoute
   '/search': typeof AppSearchRoute
+  '/tokens': typeof AppTokensRoute
   '/': typeof AppIndexRoute
+  '/admin/agents': typeof AppAdminAgentsRoute
   '/p/$project': typeof AppPProjectIndexRoute
   '/p/$project/a/$asset': typeof AppPProjectAAssetRoute
   '/p/$project/sets/$set': typeof AppPProjectSetsSetRoute
@@ -117,7 +133,9 @@ export interface FileRoutesById {
   '/_app/$': typeof AppSplatRoute
   '/_app/password': typeof AppPasswordRoute
   '/_app/search': typeof AppSearchRoute
+  '/_app/tokens': typeof AppTokensRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/admin/agents': typeof AppAdminAgentsRoute
   '/_app/p/$project/': typeof AppPProjectIndexRoute
   '/_app/p/$project/a/$asset': typeof AppPProjectAAssetRoute
   '/_app/p/$project/sets/$set': typeof AppPProjectSetsSetRoute
@@ -133,6 +151,8 @@ export interface FileRouteTypes {
     | '/$'
     | '/password'
     | '/search'
+    | '/tokens'
+    | '/admin/agents'
     | '/p/$project/'
     | '/p/$project/a/$asset'
     | '/p/$project/sets/$set'
@@ -145,7 +165,9 @@ export interface FileRouteTypes {
     | '/$'
     | '/password'
     | '/search'
+    | '/tokens'
     | '/'
+    | '/admin/agents'
     | '/p/$project'
     | '/p/$project/a/$asset'
     | '/p/$project/sets/$set'
@@ -159,7 +181,9 @@ export interface FileRouteTypes {
     | '/_app/$'
     | '/_app/password'
     | '/_app/search'
+    | '/_app/tokens'
     | '/_app/'
+    | '/_app/admin/agents'
     | '/_app/p/$project/'
     | '/_app/p/$project/a/$asset'
     | '/_app/p/$project/sets/$set'
@@ -224,6 +248,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSearchRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/tokens': {
+      id: '/_app/tokens'
+      path: '/tokens'
+      fullPath: '/tokens'
+      preLoaderRoute: typeof AppTokensRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/admin/agents': {
+      id: '/_app/admin/agents'
+      path: '/admin/agents'
+      fullPath: '/admin/agents'
+      preLoaderRoute: typeof AppAdminAgentsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/p/$project/': {
       id: '/_app/p/$project/'
       path: '/p/$project'
@@ -266,7 +304,9 @@ interface AppRouteChildren {
   AppSplatRoute: typeof AppSplatRoute
   AppPasswordRoute: typeof AppPasswordRoute
   AppSearchRoute: typeof AppSearchRoute
+  AppTokensRoute: typeof AppTokensRoute
   AppIndexRoute: typeof AppIndexRoute
+  AppAdminAgentsRoute: typeof AppAdminAgentsRoute
   AppPProjectIndexRoute: typeof AppPProjectIndexRoute
   AppPProjectAAssetRoute: typeof AppPProjectAAssetRoute
   AppPProjectSetsSetRoute: typeof AppPProjectSetsSetRoute
@@ -278,7 +318,9 @@ const AppRouteChildren: AppRouteChildren = {
   AppSplatRoute: AppSplatRoute,
   AppPasswordRoute: AppPasswordRoute,
   AppSearchRoute: AppSearchRoute,
+  AppTokensRoute: AppTokensRoute,
   AppIndexRoute: AppIndexRoute,
+  AppAdminAgentsRoute: AppAdminAgentsRoute,
   AppPProjectIndexRoute: AppPProjectIndexRoute,
   AppPProjectAAssetRoute: AppPProjectAAssetRoute,
   AppPProjectSetsSetRoute: AppPProjectSetsSetRoute,

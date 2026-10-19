@@ -2,6 +2,8 @@
 import "./i18n";
 import { createHash, type Hash } from "node:crypto";
 import type {
+  Agent,
+  ApiToken,
   Comment,
   Project,
   RenditionList,
@@ -18,10 +20,12 @@ import { createAppRouter } from "./router";
 import { candidatesApi } from "./test-candidates";
 import { commentsApi } from "./test-comments";
 import { statusApi } from "./test-status";
+import { type TokenData, tokensApi } from "./test-tokens";
 
 export { candidate, THUMB } from "./test-candidates";
 export { CONFLICT_MESSAGE, comment } from "./test-comments";
 export { statusChange } from "./test-status";
+export { agent, apiToken, secretOf } from "./test-tokens";
 
 export const ME = { id: "u1", handle: "rainer", name: "Rainer", kind: "human", isAdmin: true };
 export const PASSWORD = "richtiges-passwort";
@@ -45,6 +49,12 @@ export type FakeState = {
   statusChanges?: StatusChange[];
   /** Benutzer für `GET /users` (@-Vervollständigung). */
   users?: UserRef[];
+  /** Agenten für `GET /agents` (nur für Admins, wie beim Server). */
+  agents?: Agent[];
+  /** Eigene API-Tokens der angemeldeten Person (`GET /tokens`), neueste zuerst. */
+  tokens?: ApiToken[];
+  /** API-Tokens je Agenten-ID (`GET /agents/{id}/tokens`), neueste zuerst. */
+  agentTokens?: Record<string, ApiToken[]>;
   /** Abweichungen des angemeldeten Benutzers von `ME`, z. B. `{ isAdmin: false }`. */
   me?: Partial<typeof ME>;
   /** Routen (`GET /projects`), die mit 500 antworten, solange sie in der Liste stehen. */
@@ -55,6 +65,8 @@ export type FakeState = {
   adminToken?: string;
   /** `GET /projects` antwortet erst, wenn dieses Promise erfüllt ist (für den Ladezustand). */
   projectsBlocked?: Promise<void>;
+  /** Das Anlegen von Tokens (`POST /tokens`, `POST /agents/{id}/tokens`) antwortet erst, wenn dieses Promise erfüllt ist (für die laufende Anfrage). */
+  tokensBlocked?: Promise<void>;
   /** Markierungen (`PATCH /candidate-sets/{id}/candidates`) antworten erst, wenn dieses Promise erfüllt ist (für sofort sichtbare Markierungen). */
   marksBlocked?: Promise<void>;
   /** Eine Markierung scheitert mit 500 (nach `marksBlocked`), wenn diese Funktion für ihren Body `true` gibt: So scheitert eine Anfrage und die nächste nicht. */
@@ -452,6 +464,16 @@ export function fakeServer(state: FakeState) {
   const users = structuredClone(state.users ?? []);
   const statusChanges = structuredClone(state.statusChanges ?? []);
   const me = { ...ME, ...state.me };
+  const tokenData: TokenData = {
+    ...structuredClone({
+      agents: state.agents ?? [],
+      tokens: state.tokens ?? [],
+      agentTokens: state.agentTokens ?? {},
+    }),
+    projects,
+    me: { handle: me.handle, isAdmin: me.isAdmin },
+    created: { count: 0 },
+  };
   const storage: FakeStorage = { blobs: new Map(), tus: new Map() };
 
   vi.stubGlobal(
@@ -468,6 +490,9 @@ export function fakeServer(state: FakeState) {
       calls.push({ route, body, headers: request.headers, query: url.searchParams });
       if (route === "GET /projects") await state.projectsBlocked;
       if (route.startsWith("PATCH /candidate-sets/")) await state.marksBlocked;
+      if (route === "POST /tokens" || /^POST \/agents\/[^/]+\/tokens$/.test(route)) {
+        await state.tokensBlocked;
+      }
       if (state.failing?.includes(route)) return error(500, "internal_error");
       if (route.startsWith("PATCH /candidate-sets/") && state.marksFail?.(body)) {
         return error(500, "internal_error");
@@ -534,6 +559,7 @@ export function fakeServer(state: FakeState) {
               body,
               url.searchParams,
             ) ??
+            tokensApi(tokenData, route, body) ??
             projectsApi(projects, route, body) ??
             assetsApi(detail, assets, projects, route, body, url.searchParams) ??
             searchApi(assets, route, url.searchParams) ??

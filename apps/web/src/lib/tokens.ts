@@ -1,0 +1,43 @@
+import type { ApiToken, Project } from "@kiste/api";
+
+/** Wahl der Laufzeit beim Anlegen eines Tokens: Tage oder `never`. */
+export const EXPIRY_CHOICES = ["30", "90", "365", "never"] as const;
+export type ExpiryChoice = (typeof EXPIRY_CHOICES)[number];
+/** Vorbelegung: Ein Token, das irgendwann abläuft, ist die sicherere Voreinstellung. */
+export const DEFAULT_EXPIRY: ExpiryChoice = "90";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Ablaufzeitpunkt (ISO) zur Wahl, ab `now`; `null` heißt: läuft nicht ab. */
+export function expiryDate(choice: ExpiryChoice, now = Date.now()): string | null {
+  return choice === "never" ? null : new Date(now + Number(choice) * DAY_MS).toISOString();
+}
+
+export type TokenState = "active" | "revoked" | "expired";
+
+/** Widerrufen geht vor abgelaufen: Ein widerrufenes Token bleibt es, auch nach seinem Ablauf. */
+export function tokenState(
+  token: Pick<ApiToken, "revokedAt" | "expiresAt">,
+  now = Date.now(),
+): TokenState {
+  if (token.revokedAt) return "revoked";
+  return token.expiresAt && Date.parse(token.expiresAt) <= now ? "expired" : "active";
+}
+
+/**
+ * Fertige Schnipsel für ein neues Token: Anmeldung der CLI (sie fragt nach dem Token), Umgebungsvariablen für CLI und
+ * Skripte, MCP für Claude Code. `server` ist die Adresse dieser Kiste (`window.location.origin`). Das Token besteht
+ * aus `[A-Za-z0-9_-]`; es braucht in keiner Shell Anführungszeichen.
+ */
+export function tokenSnippets(server: string, token: string) {
+  return {
+    login: `kiste login ${server}`,
+    env: `KISTE_SERVER=${server} KISTE_TOKEN=${token}`,
+    mcp: `claude mcp add --transport http kiste ${server}/mcp --header "Authorization: Bearer ${token}"`,
+  };
+}
+
+/** Namen der Projekte eines Tokens; ein unbekanntes (die Liste ist noch nicht da) zeigt seine ID. */
+export function projectNames(ids: readonly string[], projects: readonly Project[] | undefined) {
+  return ids.map((id) => projects?.find((p) => p.id === id)?.name ?? id);
+}

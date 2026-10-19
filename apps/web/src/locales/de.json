@@ -9,7 +9,12 @@
     "close": "Schließen",
     "loading": "Lädt …",
     "retry": "Erneut versuchen",
-    "save": "Speichern"
+    "save": "Speichern",
+    "copy": {
+      "idle": "Kopieren",
+      "copied": "Kopiert",
+      "failed": "Kopieren fehlgeschlagen"
+    }
   },
   "projects": {
     "title": "Projekte",
@@ -516,6 +521,9 @@
   "userMenu": {
     "label": "Benutzermenü",
     "changePassword": "Passwort ändern",
+    "tokens": "Meine Tokens",
+    "admin": "Verwaltung",
+    "agents": "Agenten",
     "logout": "Abmelden",
     "confirmLogout": {
       "title": "Abmelden?",
@@ -531,6 +539,131 @@
     "repeat": "Neues Passwort wiederholen",
     "submit": "Passwort ändern",
     "changed": "Passwort geändert. Alle anderen Sitzungen sind abgemeldet."
+  },
+  "tokens": {
+    "title": "Meine Tokens",
+    "intro": "Mit persönlichen Tokens arbeiten die Kommandozeile und KI-Clients wie Claude Code als du in Kiste. Ein Token hat nie Admin-Rechte und kann keine Tokens oder Agenten verwalten.",
+    "new": "Neues Token",
+    "dialog": {
+      "title": "Neues Token",
+      "titleAgent": "Neues Token für {{name}}",
+      "description": "Das Token handelt als du, aber nur mit den Scopes und Projekten, die du wählst.",
+      "descriptionAgent": "Das Token handelt als dieser Agent, aber nur mit den Scopes und Projekten, die du wählst."
+    },
+    "form": {
+      "name": "Name",
+      "nameHint": "Wofür es ist, z. B. „Laptop-CLI“ oder „ComfyUI-Rechner“",
+      "scopes": "Scopes",
+      "scopesHint": "Wähle mindestens einen.",
+      "projects": "Projekte",
+      "projectsNone": "Es gibt noch keine Projekte. Das Token kann auf alle Projekte zugreifen, auch auf künftige.",
+      "projectsAll": "Nichts gewählt: Das Token kann auf alle Projekte zugreifen, auch auf später angelegte.",
+      "projectsSome_one": "Nur das gewählte Projekt. Ein auf Projekte beschränktes Token kann keine neuen Projekte anlegen.",
+      "projectsSome_other": "Nur die {{count}} gewählten Projekte. Ein auf Projekte beschränktes Token kann keine neuen Projekte anlegen.",
+      "expires": "Läuft ab",
+      "submit": "Token anlegen",
+      "submitting": "Wird angelegt …"
+    },
+    "scope": {
+      "read": "Lesen",
+      "write": "Schreiben",
+      "comment": "Kommentieren"
+    },
+    "scopeDescription": {
+      "read": "Projekte, Assets, Dateien, Kommentare und Verlauf ansehen",
+      "write": "Assets anlegen und ändern, Dateien hochladen, Status setzen, Kandidaten markieren und übernehmen",
+      "comment": "Kommentare schreiben, ändern und erledigen"
+    },
+    "expiry": {
+      "30": "In 30 Tagen",
+      "90": "In 90 Tagen",
+      "365": "In 1 Jahr",
+      "never": "Nie"
+    },
+    "created": {
+      "title": "Token angelegt",
+      "description": "Kopiere „{{name}}“ jetzt: Es wird nur einmal angezeigt und lässt sich später nicht abrufen. Geht es verloren, widerrufe es und lege ein neues an.",
+      "token": "Token",
+      "copyToken": "Token kopieren",
+      "login": "Mit der CLI anmelden",
+      "loginHint": "Die CLI fragt nach dem Token; füge es dort ein.",
+      "copyLogin": "Anmeldebefehl kopieren",
+      "env": "Umgebungsvariablen",
+      "envHint": "Für die CLI und Skripte, ohne Anmeldung.",
+      "copyEnv": "Umgebungsvariablen kopieren",
+      "mcp": "MCP in Claude Code",
+      "mcpHint": "Richtet Kiste als MCP-Server ein.",
+      "copyMcp": "MCP-Befehl kopieren",
+      "done": "Fertig"
+    },
+    "list": {
+      "label": "API-Tokens",
+      "empty": "Noch keine Tokens",
+      "emptyHint": "Lege ein Token an, damit ein Werkzeug auf Kiste zugreifen kann.",
+      "scopes": "Scopes",
+      "projects": "Projekte",
+      "allProjects": "Alle Projekte",
+      "expires": "Läuft ab",
+      "neverExpires": "Nie",
+      "lastUsed": "Zuletzt benutzt",
+      "neverUsed": "Nie",
+      "revokedAt": "Widerrufen",
+      "state": {
+        "revoked": "Widerrufen",
+        "expired": "Abgelaufen"
+      },
+      "revoke": "Widerrufen",
+      "revokeLabel": "Token {{name}} widerrufen"
+    },
+    "revoke": {
+      "title": "Token „{{name}}“ widerrufen?",
+      "description": "Alles, was dieses Token benutzt, verliert sofort den Zugriff. Das lässt sich nicht rückgängig machen.",
+      "confirm": "Token widerrufen"
+    },
+    "errors": {
+      "conflict": "Dieser Agent ist deaktiviert und bekommt keine neuen Tokens.",
+      "invalid": "Der Server hat das Token abgelehnt. Prüfe Namen, Scopes und Projekte; der Ablauf muss in der Zukunft liegen."
+    }
+  },
+  "agents": {
+    "title": "Agenten",
+    "intro": "Agenten sind Identitäten für Werkzeuge wie ComfyUI oder Skripte. Sie haben kein Passwort und arbeiten nur mit Tokens, sind nie Admin und setzen nur den Status „Entwurf“ oder „In Prüfung“. Ihre Arbeit erscheint unter ihrem Namen.",
+    "new": "Neuer Agent",
+    "newDescription": "Lege eine Identität für ein Werkzeug an. Der Handle steht in @Erwähnungen und lässt sich später nicht ändern.",
+    "renameTitle": "Agent umbenennen",
+    "renameDescription": "Nur der Name ändert sich. Der Handle „@{{handle}}“ bleibt, weil @Erwähnungen, der Verlauf und die Ersteller-Suche ihn verwenden.",
+    "name": "Name",
+    "nameHint": "So erscheint der Agent im Verlauf und in Kommentaren, z. B. „ComfyUI“",
+    "handle": "Handle",
+    "handleHint": "Kleinbuchstaben, Ziffern und Bindestriche; nach dem Anlegen fest",
+    "list": "Agenten",
+    "empty": "Noch keine Agenten",
+    "emptyHint": "Lege für jedes Werkzeug, das selbstständig in Kiste arbeitet, einen Agenten an und gib ihm ein Token.",
+    "created": "Angelegt am {{date}}",
+    "disabled": "Deaktiviert",
+    "disabledHint": "Ein deaktivierter Agent bekommt keine neuen Tokens, und seine vorhandenen gelten nicht. Aktiviere ihn, damit sie wieder gelten.",
+    "rename": "Umbenennen",
+    "renameLabel": "{{name}} umbenennen",
+    "enable": "Aktivieren",
+    "enableLabel": "{{name}} aktivieren",
+    "disable": "Deaktivieren",
+    "disableLabel": "{{name}} deaktivieren",
+    "tokens": "Tokens",
+    "tokensOf": "Tokens von {{name}}",
+    "disableDialog": {
+      "title": "{{name}} deaktivieren?",
+      "description": "Kein Token des Agenten gilt, solange er deaktiviert ist, und er erscheint nicht mehr in den @-Vorschlägen. Seine bisherige Arbeit bleibt. Wird er wieder aktiviert, gelten seine nicht widerrufenen, nicht abgelaufenen Tokens wieder.",
+      "confirm": "Agent deaktivieren"
+    },
+    "enableDialog": {
+      "title": "{{name}} aktivieren?",
+      "description": "Seine nicht widerrufenen, nicht abgelaufenen Tokens gelten wieder.",
+      "confirm": "Agent aktivieren"
+    },
+    "errors": {
+      "conflict": "Dieser Handle ist bereits vergeben, auch an Menschen.",
+      "invalid": "Ungültige Eingabe: Prüfe den Namen und den Handle."
+    }
   },
   "uploads": {
     "title": "Uploads",

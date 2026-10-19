@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createKisteClient, unwrap } from "@kiste/api";
 import { CANDIDATES_PER_REQUEST, PREVIEW_GLB_KIND, slugify } from "@kiste/core";
+import { openDb, schema } from "@kiste/core/db";
 import { expect, type Page } from "@playwright/test";
 import { ADMIN_TOKEN } from "./fixtures.ts";
 import { png } from "./png.ts";
@@ -52,6 +53,38 @@ export async function setupAdmin(page: Page) {
     data: ADMIN,
   });
   expect(res.status()).toBe(201);
+}
+
+/** Zugangsdaten eines Menschen ohne Admin-Rechte (siehe `createMember`): dasselbe Passwort wie der Admin. */
+export const MEMBER = { name: "E2E Member", handle: "e2e-member", password: ADMIN.password };
+
+/**
+ * Legt einen zweiten Menschen ohne Admin-Rechte an, direkt in der Datenbank des Test-Servers: Die API kennt bis zur
+ * Benutzerverwaltung (M5) nur den ersten Admin. Er bekommt das Passwort des Admins (der Hash wird kopiert, `setupAdmin`
+ * muss vorher gelaufen sein). SQLite im WAL-Modus verträgt den zweiten Schreiber neben dem Server.
+ */
+export function createMember(dataDir: string) {
+  const db = openDb(dataDir);
+  try {
+    const admin = db
+      .select()
+      .from(schema.users)
+      .all()
+      .find((user) => user.handle === ADMIN.handle);
+    expect(admin?.passwordHash).toBeTruthy();
+    db.insert(schema.users)
+      .values({
+        id: "e2e-member",
+        handle: MEMBER.handle,
+        name: MEMBER.name,
+        kind: "human",
+        passwordHash: admin?.passwordHash,
+        isAdmin: false,
+      })
+      .run();
+  } finally {
+    db.$client.close();
+  }
 }
 
 export function seed(baseUrl: string) {

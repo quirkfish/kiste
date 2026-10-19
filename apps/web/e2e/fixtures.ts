@@ -60,7 +60,7 @@ async function startServer(port: number) {
     await stop();
     throw err;
   }
-  return { url, stop };
+  return { url, dataDir, stop };
 }
 
 /** Name der Funktion, über die jede Seite eine CSP-Verletzung an den Test meldet. */
@@ -76,16 +76,24 @@ const CSP_REPORT = "__kisteReportCspViolation";
  * Workern) lässt ihn fehlschlagen, ohne dass die Specs davon wissen müssen. Ein Test, der eine
  * Blockade bewusst auslösen will, nähme `test` aus `@playwright/test` statt dieser Fixture.
  */
-export const test = base.extend<{ baseURL: string; cspGuard: undefined }>({
+export const test = base.extend<{
+  server: { url: string; dataDir: string };
+  baseURL: string;
+  dataDir: string;
+  cspGuard: undefined;
+}>({
   // biome-ignore lint/correctness/noEmptyPattern: Playwright verlangt hier ein Destrukturierungsmuster.
-  baseURL: async ({}, use, testInfo) => {
+  server: async ({}, use, testInfo) => {
     const server = await startServer(FIRST_PORT + testInfo.parallelIndex);
     try {
-      await use(server.url);
+      await use(server);
     } finally {
       await server.stop();
     }
   },
+  baseURL: async ({ server }, use) => use(server.url),
+  /** Datenverzeichnis des Test-Servers, für Testdaten, die keine API anlegen kann (siehe `createMember`). */
+  dataDir: async ({ server }, use) => use(server.dataDir),
 
   cspGuard: [
     async ({ context }, use) => {

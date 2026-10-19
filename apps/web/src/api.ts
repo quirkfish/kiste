@@ -408,6 +408,37 @@ export const tagSuggestionsQuery = (prefix: string) =>
     staleTime: 60_000,
   });
 
+/** Wurzel der Token-Queries (eigene und die der Agenten); wer Tokens anlegt oder widerruft, macht damit alle ungültig. */
+export const TOKENS_KEY = ["tokens"] as const;
+
+/**
+ * Eigene API-Tokens, neueste zuerst, auch widerrufene und abgelaufene. Das Klartext-Token enthält die Liste nie: Es steht
+ * nur in der Antwort auf das Anlegen und nirgends im Cache (siehe `TokenDialog`).
+ */
+export const tokensQuery = queryOptions({
+  queryKey: [...TOKENS_KEY, "own"],
+  queryFn: async ({ signal }) => unwrap(await client.api.GET("/tokens", { signal })).items,
+});
+
+/** Wurzel der Agenten-Queries; wer Agenten anlegt, umbenennt oder deaktiviert, macht damit die Liste ungültig. */
+export const AGENTS_KEY = ["agents"] as const;
+
+/** Alle Agenten, auch deaktivierte, nach Handle; nur für Admins (sonst 403 `admin_required`). */
+export const agentsQuery = queryOptions({
+  queryKey: [...AGENTS_KEY, "list"],
+  queryFn: async ({ signal }) => unwrap(await client.api.GET("/agents", { signal })).items,
+});
+
+/** Tokens eines Agenten, neueste zuerst; liegt unter `TOKENS_KEY`, damit Anlegen und Widerrufen sie mit auffrischen. */
+export const agentTokensQuery = (agentId: string) =>
+  queryOptions({
+    queryKey: [...TOKENS_KEY, "agent", agentId],
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await client.api.GET("/agents/{id}/tokens", { params: { path: { id: agentId } }, signal }),
+      ).items,
+  });
+
 /** Adresse einer gespeicherten Datei (Blob), z. B. eines Thumbnails; das Session-Cookie geht mit. */
 export const blobUrl = (sha256: string) => `/api/v1/blobs/${sha256}`;
 
