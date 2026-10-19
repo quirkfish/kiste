@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { hardError } from "@/lib/errors";
 import { formatBytes } from "@/lib/format";
+import { noticeOf, noticeText } from "@/lib/notices";
 
 /** Renditions der Version (Thumbnails u. a.) mit dem Stand ihrer Erzeugung. */
 function Renditions({ asset, version }: { asset: Asset; version: Version }) {
@@ -20,7 +21,8 @@ function Renditions({ asset, version }: { asset: Asset; version: Version }) {
   if (hardError(renditions)) {
     return <ErrorState error={renditions.error} onRetry={() => renditions.refetch()} />;
   }
-  const { status, error, items } = renditions.data;
+  const { status, items } = renditions.data;
+  const error = noticeOf(renditions.data.error);
   return (
     <div className="grid gap-2">
       <h3 className="font-medium text-sm">{t("assetDetail.files.renditions")}</h3>
@@ -60,7 +62,7 @@ function Renditions({ asset, version }: { asset: Asset; version: Version }) {
       {status === "failed" && (
         <p role="alert" className="text-destructive text-sm">
           {t("assetDetail.files.failed")}
-          {error && <span className="block break-words text-xs">{error}</span>}
+          {error && <span className="block break-words text-xs">{noticeText(t, error)}</span>}
         </p>
       )}
     </div>

@@ -50,6 +50,10 @@ export interface BlobStore {
 
 const SHA256 = /^[0-9a-f]{64}$/;
 
+/** Ob `BlobStore.get` scheiterte, weil die Datei fehlt, obwohl es ihre Zeile in `blobs` gibt (`DomainError` `not_found`). */
+export const isBlobMissing = (err: unknown) =>
+  err instanceof DomainError && err.code === "not_found";
+
 /** Ablage unter `<root>/ab/cd/<sha256>`; Schreiben über eine temporäre Datei mit atomarem Umbenennen. */
 export function createLocalBlobStore(root: string): BlobStore {
   const tmpDir = join(root, ".tmp");
@@ -132,6 +136,7 @@ export function createLocalBlobStore(root: string): BlobStore {
       };
     },
 
+    // Nur diesen `DomainError` wirft `get` (siehe `isBlobMissing`).
     async get(sha256, range) {
       if (!(await statOf(sha256))) throw new DomainError("not_found", "Blob nicht gefunden");
       return createReadStream(pathOf(sha256), range);

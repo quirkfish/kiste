@@ -267,6 +267,24 @@ test("derselbe Upload wird beim Wiederholen mit denselben Daten erneut gestartet
     [big, version],
     [big, version],
   ]);
+  // Derselbe Idempotency-Key bei jedem Versuch; ein anderer Upload hat einen eigenen.
+  expect(calls[1]?.upload.key).toBe(calls[0]?.upload.key);
+  queue.add([file("other.bin")], version);
+  expect(named("other.bin").upload.key).not.toBe(calls[0]?.upload.key);
+});
+
+test("retryFailed versucht nur die Fehlgeschlagenen, deren Fehler passt", async () => {
+  const { run, calls, named } = manualRunner();
+  const queue = createUploadQueue({ run });
+  queue.add([file("netz"), file("abgelehnt"), file("läuft")], PROJECT);
+  named("netz").fail(new TypeError("Failed to fetch"));
+  named("abgelehnt").fail(new Error("ungültig"));
+  await tick();
+
+  queue.retryFailed((error) => error instanceof TypeError);
+  expect(states(queue)).toEqual({ netz: "uploading", abgelehnt: "error", läuft: "uploading" });
+  expect(calls.filter((c) => c.upload.file.name === "netz")).toHaveLength(2);
+  expect(calls.filter((c) => c.upload.file.name === "läuft")).toHaveLength(1);
 });
 
 test("fertige Uploads lassen sich ausblenden, offene bleiben", async () => {

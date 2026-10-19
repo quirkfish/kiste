@@ -706,8 +706,9 @@
       "unauthorized": "Your session has expired. Sign in again, then try again.",
       "invalid": "The server rejected the file (unusable file name, or the file is empty).",
       "not_found": "The project or asset no longer exists.",
-      "network": "The connection was interrupted. Trying again continues where it stopped.",
-      "unreadable": "The file can't be read. Was it moved, deleted or changed?"
+      "network": "The connection was interrupted. The upload continues where it stopped once the connection is back, or with “Try again”.",
+      "unreadable": "The file can't be read. Was it moved, deleted or changed?",
+      "protocol": "The server answered unexpectedly. Trying again starts the upload anew."
     }
   },
   "routerError": {
@@ -732,6 +733,24 @@
     "internal_error": "Internal server error",
     "unknown": "Unknown error",
     "chunk_load": "Part of the page could not be loaded, maybe there is a newer version of Kiste. Please reload the page.",
-    "network": "No connection to the server. Check your connection and try again."
+    "network": "No connection to the server. Check your connection and try again.",
+    "idempotency_in_progress": "An earlier attempt is still running. Try again in a moment.",
+    "idempotency_key_reused": "This request does not match the earlier attempt with the same key.",
+    "invalid_idempotency_key": "Invalid Idempotency-Key: 1 to 255 visible ASCII characters without spaces."
+  },
+  "notices": {
+    "blob_missing": "The file is missing from storage",
+    "file_too_large": "File larger than {{maxMb}} MB, no metadata read",
+    "metadata_timeout": "Reading the metadata took longer than {{seconds}} s",
+    "metadata_unreadable": "Metadata not readable ({{detail}})",
+    "image_unreadable": "Image not readable ({{detail}})",
+    "generator_unreadable": "AI metadata not readable ({{detail}})",
+    "model_unreadable": "3D model not readable ({{detail}})",
+    "image_too_large": "Image larger than {{maxMb}} MB, no thumbnails",
+    "job_timeout": "Took longer than {{seconds}} s and was stopped",
+    "job_interrupted": "Interrupted repeatedly (server restart or crash), not tried again",
+    "unknown_job_type": "Unknown job type “{{type}}”",
+    "job_failed": "Failed: {{detail}}",
+    "unknown": "Unknown notice ({{code}})"
   }
 }

@@ -641,19 +641,48 @@ test("Metadaten: Prompt hervorgehoben und kopierbar, ausgelesene Werte, freie Me
   expect(writeText).toHaveBeenCalledWith(PROMPT);
 });
 
-test("Metadaten: Prompt aus der Herkunft, wenn die Datei keinen hat; Hinweise des Auslesens", async () => {
+test("Metadaten: Prompt aus der Herkunft, wenn die Datei keinen hat; Hinweise des Auslesens auf Englisch", async () => {
   const bare = version(HULL.id, 1, {
     provenance: { prompt: "vom Agenten gesetzt" },
-    metadata: { auto: { warnings: ["Datei größer als 100 MB, keine automatischen Metadaten"] } },
+    metadata: {
+      auto: {
+        warnings: [
+          { code: "image_unreadable", params: { detail: "unsupported image format" } },
+          // Von vor den Codes: Der deutsche Satz wird erkannt und übersetzt.
+          "Datei größer als 100 MB, keine automatischen Metadaten",
+        ],
+      },
+    },
   });
   server([bare], {});
   const { page } = await detail("/p/space-boys/a/hull?v=1");
   const metadata = panel(page, "Metadata");
 
   expect(metadata.getByText("vom Agenten gesetzt", { selector: "p" })).toBeTruthy();
-  expect(metadata.getByText("Datei größer als 100 MB, keine automatischen Metadaten")).toBeTruthy();
+  expect([...metadata.getAllByRole("listitem")].map((item) => item.textContent)).toEqual([
+    "Image not readable (unsupported image format)",
+    "File larger than 100 MB, no metadata read",
+  ]);
+  // Die englische Oberfläche zeigt keine deutschen Hinweise.
+  expect(metadata.queryByText(/nicht lesbar|größer als/)).toBeNull();
   // Keine freien Metadaten: kein leerer Block.
   expect(metadata.queryByText("Free metadata")).toBeNull();
+});
+
+test("Datei fehlt im Speicher: Hinweis und Fehler der Renditions auf Englisch, nichts Deutsches", async () => {
+  const missing = version(HULL.id, 1, {
+    metadata: { auto: { warnings: [{ code: "blob_missing" }] } },
+  });
+  const failed: RenditionList = { status: "failed", error: { code: "blob_missing" }, items: [] };
+  server([missing], { renditions: { [`${HULL.id}/1`]: failed } });
+  const { page } = await detail("/p/space-boys/a/hull?v=1");
+
+  const metadata = panel(page, "Metadata");
+  expect(metadata.getByText("The file is missing from storage")).toBeTruthy();
+  const files = panel(page, "Files");
+  await files.findByRole("alert");
+  expect(files.getByText("The file is missing from storage")).toBeTruthy();
+  expect(page.queryByText(/fehlt|nicht gefunden|nicht lesbar/)).toBeNull();
 });
 
 test("freie Metadaten, Herkunft und Prompt werden als Text angezeigt, nie als HTML", async () => {
@@ -677,7 +706,11 @@ test("freie Metadaten, Herkunft und Prompt werden als Text angezeigt, nie als HT
 
 test("Renditions: Stand der Erzeugung und Fehler werden angezeigt", async () => {
   const pending: RenditionList = { status: "pending", items: [] };
-  const failed: RenditionList = { status: "failed", error: "Bild nicht lesbar", items: [] };
+  const failed: RenditionList = {
+    status: "failed",
+    error: { code: "job_timeout", params: { seconds: 120 } },
+    items: [],
+  };
   server([V1, V2], {
     renditions: { [`${HULL.id}/1`]: pending, [`${HULL.id}/2`]: failed },
   });
@@ -687,7 +720,7 @@ test("Renditions: Stand der Erzeugung und Fehler werden angezeigt", async () => 
   expect((await files.findByRole("alert")).textContent).toContain(
     "Generating the renditions failed.",
   );
-  expect(files.getByText("Bild nicht lesbar")).toBeTruthy();
+  expect(files.getByText("Took longer than 120 s and was stopped")).toBeTruthy();
   expect(files.queryByText("No renditions")).toBeNull();
 
   fireEvent.click(page.getByRole("link", { name: "Version 1" }));

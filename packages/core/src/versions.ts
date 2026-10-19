@@ -8,6 +8,8 @@ import {
   claimUploadIntent,
   createAssetWithVersion,
   createVersion,
+  type PromoteTarget,
+  promoteCandidates,
   registerBlob,
   type UploadIntent,
   type Version,
@@ -68,6 +70,23 @@ export function createVersions<T extends VersionTarget>(
     for (const version of versions) enqueueVersionJobs(tx, version.id);
     // `insert` liefert die Art des Ziels; TypeScript verbindet `T["kind"]` und das Ergebnis nicht von selbst.
     return created as Created<T>;
+  });
+}
+
+/**
+ * Übernimmt Kandidaten (`promoteCandidates`) und reiht für jede neue Version die Jobs ein, in einer Transaktion wie
+ * `createVersions`. Die Thumbnails sind meist schon da (kopiert); fehlen sie, weil der Job des Kandidaten noch nicht
+ * fertig war, holt der Job sie für die neue Version nach.
+ */
+export function promote(
+  db: Conn,
+  setId: string,
+  input: { ids: string[]; target: PromoteTarget },
+): { asset: Asset; versions: Version[] } {
+  return db.transaction((tx) => {
+    const result = promoteCandidates(tx, setId, input);
+    for (const version of result.versions) enqueueVersionJobs(tx, version.id);
+    return result;
   });
 }
 

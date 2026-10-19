@@ -12,10 +12,12 @@ import type { BlobStore } from "@kiste/core/storage";
 import { createVersions } from "@kiste/core/versions";
 import { actingUser } from "../auth.ts";
 import { serveBlob } from "../download.ts";
+import { IdempotencyHeaders, idempotencyErrors, idempotent, replayable } from "../idempotency.ts";
 import { createRouter, Description, errorResponses, json, jsonBody } from "../openapi.ts";
 import {
   AssetSchema,
   Json,
+  NoticeSchema,
   RenditionSchema,
   toAssetDto,
   toVersionDto,
@@ -59,8 +61,13 @@ export function versionRoutes(db: Db, blobs: BlobStore) {
       tags,
       summary:
         "Neue Version aus hochgeladenen Blobs; wird zur aktuellen. Bei einem Kandidaten-Set ein neuer Kandidat",
-      request: { params: AssetParam, ...jsonBody(VersionCreate) },
-      responses: { 201: json(VersionSchema, "Angelegt"), ...errorResponses(404, 422) },
+      middleware: [idempotent(db)] as const,
+      request: { params: AssetParam, ...jsonBody(VersionCreate), headers: IdempotencyHeaders },
+      responses: {
+        201: replayable(json(VersionSchema, "Angelegt")),
+        ...errorResponses(404),
+        ...idempotencyErrors(),
+      },
     }),
     (c) => {
       const { version } = createVersions(
@@ -137,7 +144,10 @@ export function versionRoutes(db: Db, blobs: BlobStore) {
       status: z.enum(["none", "pending", "done", "failed"]).openapi({
         description: "Stand der automatischen Erzeugung; `none`: nichts zu erzeugen",
       }),
-      error: z.string().optional(),
+      error: z.union([NoticeSchema, z.string()]).optional().openapi({
+        description:
+          "Bei `failed`: der Fehler als Code mit Parametern; bei Fehlern von vor den Codes deren Text (Deutsch)",
+      }),
       items: z.array(RenditionSchema),
     })
     .openapi("RenditionList");

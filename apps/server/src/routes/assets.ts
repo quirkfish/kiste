@@ -12,6 +12,7 @@ import {
 import { createVersions } from "@kiste/core/versions";
 import { accessibleProject, allowedProjects } from "../access.ts";
 import { actingUser } from "../auth.ts";
+import { IdempotencyHeaders, idempotencyErrors, idempotent, replayable } from "../idempotency.ts";
 import { Archive, createRouter, errorResponses, json, jsonBody } from "../openapi.ts";
 import {
   AssetCreate,
@@ -74,8 +75,13 @@ export function assetRoutes(db: Db) {
       method: "post",
       path: "/assets",
       tags,
-      request: jsonBody(AssetCreateWithVersion),
-      responses: { 201: json(AssetSchema, "Angelegt"), ...errorResponses(404, 409, 422) },
+      middleware: [idempotent(db)] as const,
+      request: { ...jsonBody(AssetCreateWithVersion), headers: IdempotencyHeaders },
+      responses: {
+        201: replayable(json(AssetSchema, "Angelegt")),
+        ...errorResponses(404),
+        ...idempotencyErrors("Slug vergeben"),
+      },
     }),
     (c) => {
       const { version, ...input } = c.req.valid("json");

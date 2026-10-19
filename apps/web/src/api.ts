@@ -145,10 +145,44 @@ export const refreshAfterJobs = (queryClient: QueryClient) =>
     predicate: (query) => query.queryKey[1] !== "renditions",
   });
 
+/** Nachfragen bei laufender Erzeugung der Renditions: Abstand von–bis und wann es aufhört (`renditionPollInterval`). */
+export const RENDITION_POLL = { minMs: 2000, maxMs: 30_000, giveUpMs: 15 * 60_000 };
+
 /**
- * Renditions einer Version und der Stand ihrer Erzeugung; solange Jobs laufen, wird nachgefragt. Endet
- * die Erzeugung, laden Versionen, Liste und Suche neu: Die Metadaten (Prompt, Auslesewerte) kommen aus
- * demselben Hintergrund-Job-Lauf, aber nicht mit der ersten Antwort.
+ * Abstand der nächsten Abfrage, wenn die Erzeugung seit `pendingForMs` läuft: ein Viertel davon, mindestens 2 s,
+ * höchstens 30 s, nach 15 Minuten keine mehr (Backoff mit Obergrenze). Der Thumbnail-Job hat ein Zeitlimit von
+ * 2 Minuten; dauert es länger, warten viele Jobs vor ihm, und dafür genügt seltener Nachfragen. Ein Fokuswechsel fragt
+ * trotzdem nach (Standard von TanStack Query).
+ */
+export function renditionPollInterval(pendingForMs: number): number | false {
+  if (pendingForMs >= RENDITION_POLL.giveUpMs) return false;
+  return Math.min(Math.max(RENDITION_POLL.minMs, pendingForMs / 4), RENDITION_POLL.maxMs);
+}
+
+/** Seit wann (Zeit der Antwort) eine Abfrage der Renditions `pending` meldet; je Eintrag im Cache. */
+const pendingSince = new WeakMap<object, number>();
+
+/**
+ * Intervall der Abfrage der Renditions: solange `pending`, mit Backoff ab der ersten solchen Antwort, die ein Beobachter
+ * sah. Gezählt wird die Zeit, nicht die Abfragen: Auch der Wächter nach Uploads (`createJobWatcher`) fragt denselben
+ * Eintrag ab, und wer danach die Seite öffnet, soll nicht schon am Ende angekommen sein.
+ */
+export const pollForRenditions = (query: {
+  state: { data: RenditionList | undefined; dataUpdatedAt: number };
+}) => {
+  if (query.state.data?.status !== "pending") {
+    pendingSince.delete(query);
+    return false;
+  }
+  const since = pendingSince.get(query) ?? query.state.dataUpdatedAt;
+  pendingSince.set(query, since);
+  return renditionPollInterval(query.state.dataUpdatedAt - since);
+};
+
+/**
+ * Renditions einer Version und der Stand ihrer Erzeugung; solange Jobs laufen, wird nachgefragt
+ * (`pollForRenditions`). Endet die Erzeugung, laden Versionen, Liste und Suche neu: Die Metadaten (Prompt,
+ * Auslesewerte) kommen aus demselben Hintergrund-Job-Lauf, aber nicht mit der ersten Antwort.
  */
 export const renditionsQuery = (assetId: string, version: number) => {
   const queryKey = [...ASSETS_KEY, "renditions", assetId, version];
@@ -171,7 +205,7 @@ export const renditionsQuery = (assetId: string, version: number) => {
       }
       return list;
     },
-    refetchInterval: (query) => (query.state.data?.status === "pending" ? 3000 : false),
+    refetchInterval: pollForRenditions,
   });
 };
 

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import { openDb } from "@kiste/core/db";
-import { createWorker, versionJobHandlers } from "@kiste/core/jobs";
+import { createWorker, VERSION_JOB_TIME_LIMITS, versionJobHandlers } from "@kiste/core/jobs";
 import { createLocalBlobStore } from "@kiste/core/storage";
 import { pino } from "pino";
 import { createApp } from "./app.ts";
@@ -36,6 +36,7 @@ const blobs = createLocalBlobStore(join(config.dataDir, "blobs"));
 const worker = createWorker({
   db,
   handlers: versionJobHandlers(db, blobs),
+  timeLimits: VERSION_JOB_TIME_LIMITS,
   concurrency: config.jobConcurrency,
   onError: (job, err) =>
     logger.warn(

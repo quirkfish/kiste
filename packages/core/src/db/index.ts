@@ -12,6 +12,7 @@ export * from "./candidates.ts";
 export * from "./catalog.ts";
 export * from "./comments.ts";
 export * from "./feedback.ts";
+export * from "./idempotency.ts";
 export * from "./jobs.ts";
 export * from "./search.ts";
 export * from "./status.ts";

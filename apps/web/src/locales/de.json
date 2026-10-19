@@ -706,8 +706,9 @@
       "unauthorized": "Die Sitzung ist abgelaufen. Bitte neu anmelden und dann erneut versuchen.",
       "invalid": "Der Server hat die Datei abgelehnt (unbrauchbarer Dateiname oder leere Datei).",
       "not_found": "Das Projekt oder Asset gibt es nicht mehr.",
-      "network": "Die Verbindung wurde unterbrochen. Beim erneuten Versuch geht es dort weiter, wo der Upload stehen geblieben ist.",
-      "unreadable": "Die Datei lässt sich nicht lesen. Wurde sie verschoben, gelöscht oder geändert?"
+      "network": "Die Verbindung wurde unterbrochen. Sobald sie wieder da ist, geht der Upload dort weiter, wo er stehen geblieben ist, ebenso mit „Erneut versuchen“.",
+      "unreadable": "Die Datei lässt sich nicht lesen. Wurde sie verschoben, gelöscht oder geändert?",
+      "protocol": "Der Server hat unerwartet geantwortet. Ein neuer Versuch beginnt den Upload von vorn."
     }
   },
   "routerError": {
@@ -732,6 +733,24 @@
     "internal_error": "Interner Fehler auf dem Server",
     "unknown": "Unbekannter Fehler",
     "chunk_load": "Ein Teil der Seite ließ sich nicht laden, vielleicht gibt es eine neuere Version von Kiste. Bitte die Seite neu laden.",
-    "network": "Keine Verbindung zum Server. Bitte Verbindung prüfen und erneut versuchen."
+    "network": "Keine Verbindung zum Server. Bitte Verbindung prüfen und erneut versuchen.",
+    "idempotency_in_progress": "Ein früherer Versuch läuft noch. Bitte gleich noch einmal versuchen.",
+    "idempotency_key_reused": "Diese Anfrage passt nicht zum früheren Versuch mit demselben Schlüssel.",
+    "invalid_idempotency_key": "Ungültiger Idempotency-Key: 1 bis 255 sichtbare ASCII-Zeichen ohne Leerzeichen."
+  },
+  "notices": {
+    "blob_missing": "Die Datei fehlt im Speicher",
+    "file_too_large": "Datei größer als {{maxMb}} MB, keine Metadaten ausgelesen",
+    "metadata_timeout": "Das Auslesen der Metadaten dauerte länger als {{seconds}} s",
+    "metadata_unreadable": "Metadaten nicht lesbar ({{detail}})",
+    "image_unreadable": "Bild nicht lesbar ({{detail}})",
+    "generator_unreadable": "KI-Metadaten nicht lesbar ({{detail}})",
+    "model_unreadable": "3D-Modell nicht lesbar ({{detail}})",
+    "image_too_large": "Bild größer als {{maxMb}} MB, keine Thumbnails",
+    "job_timeout": "Dauerte länger als {{seconds}} s und wurde abgebrochen",
+    "job_interrupted": "Mehrfach unterbrochen (Neustart oder Absturz des Servers), kein weiterer Versuch",
+    "unknown_job_type": "Unbekannter Job-Typ „{{type}}“",
+    "job_failed": "Fehlgeschlagen: {{detail}}",
+    "unknown": "Unbekannter Hinweis ({{code}})"
   }
 }

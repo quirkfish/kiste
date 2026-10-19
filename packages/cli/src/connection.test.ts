@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { call, createApiClient, normalizeServerUrl } from "./connection.ts";
+import { call, createApiClient, describeFailure, normalizeServerUrl } from "./connection.ts";
 import { createContext } from "./context.ts";
 import { CliError } from "./errors.ts";
 import { createOutput } from "./output.ts";
@@ -194,6 +194,40 @@ describe("call", () => {
     await expect(call(SERVER, api.GET("/health"))).rejects.toMatchObject({
       code: "forbidden",
       message: "Not allowed (HTTP 403): Kein Zugriff",
+    });
+  });
+
+  // Die Hilfen des Clients (Uploads, #54) werfen eigene Fehlerarten (ADR 0011); die CLI meldet sie wie bei `call`.
+  test("Fehler der Upload-Hilfen: Netzwerk, Protokoll und HTTP wie bei `call`, ohne Inhalt der Antwort", async () => {
+    const refused = Object.assign(new TypeError("fetch failed"), {
+      cause: { code: "ECONNREFUSED" },
+    });
+    const responses: Record<string, typeof globalThis.fetch> = {
+      network: async () => {
+        throw refused;
+      },
+      protocol: async () => new Response("<html>SECRET-PAGE</html>", { status: 200 }),
+      server: async () => json({ error: { code: "too_large", message: "Zu groß" } }, 413),
+      proxy: async () => new Response("<html>SECRET-PAGE</html>", { status: 502 }),
+      unauthorized: async () => json({ error: { code: "unauthorized", message: "x" } }, 401),
+    };
+    const failures: Record<string, unknown> = {};
+    for (const [name, fetch] of Object.entries(responses)) {
+      const client = createApiClient(context(fetch), { server: SERVER });
+      const err = await client
+        .uploadBlob(new Blob(["x"]), { retries: 0 })
+        .catch((e: unknown) => describeFailure(SERVER, e));
+      failures[name] = { code: (err as CliError).code, message: (err as CliError).message };
+    }
+    expect(failures).toEqual({
+      network: { code: "network", message: `Cannot connect to ${SERVER} (ECONNREFUSED)` },
+      protocol: {
+        code: "server",
+        message: `${SERVER} did not answer like a Kiste server. Check the server URL.`,
+      },
+      server: { code: "server", message: `${SERVER} answered HTTP 413: Zu groß` },
+      proxy: { code: "server", message: `${SERVER} answered HTTP 502` },
+      unauthorized: { code: "unauthorized", message: expect.stringContaining("HTTP 401") },
     });
   });
 });

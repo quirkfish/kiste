@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { KisteNetworkError, KisteProtocolError } from "@kiste/api";
 import { afterEach, expect, test, vi } from "vitest";
 import { client } from "./api";
 import { createResumeStore } from "./lib/resume-store";
@@ -23,8 +24,9 @@ const hooks = (signal = new AbortController().signal) => {
   const value: UploadHooks = { signal, onProgress: (sent) => progress.push(sent) };
   return { hooks: value, progress };
 };
-const upload = (f: File, target: UploadTarget): Upload => ({
+const upload = (f: File, target: UploadTarget, key = "vorgang-1"): Upload => ({
   id: 1,
+  key,
   file: f,
   target,
   status: "uploading",
@@ -135,7 +137,7 @@ test("nach einer Unterbrechung setzt der nächste Versuch an derselben Stelle fo
   const big = file(content, "big.bin");
 
   // Erster Versuch: zwei Abschnitte kommen an, dann ist die Verbindung länger weg als die Wiederholungen reichen.
-  await expect(run(upload(big, PROJECT), hooks().hooks)).rejects.toThrow(TypeError);
+  await expect(run(upload(big, PROJECT), hooks().hooks)).rejects.toThrow(KisteNetworkError);
   expect(calls.filter((c) => c.route === "POST /assets")).toHaveLength(0);
 
   connection.reconnect();
@@ -159,7 +161,7 @@ test("nach dem Neuladen der Seite setzt die erneut gewählte Datei den Upload fo
   const content = "0123456789abcdefghijklmnopqrstuvwxyz";
   const connection = interruptAfter(2);
   await expect(runner()(upload(file(content, "big.bin"), PROJECT), hooks().hooks)).rejects.toThrow(
-    TypeError,
+    KisteNetworkError,
   );
   expect(localStorage.length).toBe(1);
 
@@ -211,13 +213,63 @@ test("scheitert nur das Anlegen des Assets, sendet der nächste Versuch die Date
   expect(calls.filter((c) => c.route === "POST /assets")).toHaveLength(2);
 });
 
+test("das Anlegen trägt den Idempotency-Key des Uploads, bei jedem Versuch denselben", async () => {
+  const failing = ["POST /assets"];
+  const calls = fakeServer({ loggedIn: true, projects: [MOON], assets: [HULL], failing });
+  const run = runner();
+  const image = file("bytes", "hull.png", "image/png");
+
+  await expect(run(upload(image, PROJECT, "vorgang-7"), hooks().hooks)).rejects.toThrow();
+  failing.length = 0;
+  await run(upload(image, PROJECT, "vorgang-7"), hooks().hooks);
+  const version: UploadTarget = {
+    kind: "version",
+    asset: { id: HULL.id, name: "Hull", slug: "hull", projectSlug: "moon-base" },
+  };
+  await run(upload(image, version, "vorgang-8"), hooks().hooks);
+
+  const keys = calls
+    .filter((c) => c.route.startsWith("POST /assets"))
+    .map((c) => [c.route.replace(HULL.id, "{id}"), c.headers.get("idempotency-key")]);
+  expect(keys).toEqual([
+    ["POST /assets", "vorgang-7"],
+    ["POST /assets", "vorgang-7"],
+    ["POST /assets/{id}/versions", "vorgang-8"],
+  ]);
+});
+
+test("ein Protokollfehler beim Fortsetzen vergisst den Stand: der nächste Versuch beginnt von vorn", async () => {
+  const calls = fakeServer({ loggedIn: true, projects: [MOON], assets: [] });
+  const served = globalThis.fetch;
+  let broken = true;
+  // Der Server bestätigt den letzten Abschnitt ohne Hash (die Antwort ging halb verloren).
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const res = await served(input, init);
+      if (!broken || res.headers.get("kiste-blob-sha256") === null) return res;
+      const headers = new Headers(res.headers);
+      headers.delete("kiste-blob-sha256");
+      return new Response(null, { status: res.status, headers });
+    }),
+  );
+  const run = runner();
+  const big = file("0123456789abcdefghij", "big.bin");
+  await expect(run(upload(big, PROJECT), hooks().hooks)).rejects.toThrow(KisteProtocolError);
+  expect(localStorage.length).toBe(0);
+
+  broken = false;
+  await run(upload(big, PROJECT), hooks().hooks);
+  expect(calls.filter((c) => c.route === "POST /uploads")).toHaveLength(2);
+});
+
 test("eine andere Datei mit demselben Namen setzt den Upload der ersten nicht fort", async () => {
   const calls = fakeServer({ loggedIn: true, projects: [MOON], assets: [] });
   const connection = interruptAfter(1);
   const run = runner();
   await expect(
     run(upload(file("AAAAAAAAAAAAAAAAAAAA", "big.bin"), PROJECT), hooks().hooks),
-  ).rejects.toThrow(TypeError);
+  ).rejects.toThrow(KisteNetworkError);
   connection.reconnect();
 
   // Gleicher Name, gleiche Größe, gleiche Änderungszeit, aber anderer Inhalt.

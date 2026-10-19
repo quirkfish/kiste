@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Panel } from "@/components/asset-detail/panel";
 import { Button } from "@/components/ui/button";
 import { copyText } from "@/lib/clipboard";
+import { noticeText } from "@/lib/notices";
 import {
   autoFacts,
   freeMetadata,
@@ -92,8 +93,9 @@ export function MetadataPanel({ version }: { version: Version }) {
       </dl>
       {warnings.length > 0 && (
         <ul className="grid gap-1 text-amber-800 text-xs dark:text-amber-300">
-          {warnings.map((warning) => (
-            <li key={warning}>{warning}</li>
+          {warnings.map((warning, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: Die Liste ändert sich nur mit der Version, als Ganzes.
+            <li key={i}>{noticeText(t, warning)}</li>
           ))}
         </ul>
       )}

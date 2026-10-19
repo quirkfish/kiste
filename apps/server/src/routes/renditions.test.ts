@@ -92,4 +92,39 @@ describe("Renditions", () => {
     });
     expect(bad.status).toBe(422);
   });
+
+  test("gescheiterte Erzeugung: Fehler als Code mit Parametern, kein Satz", async () => {
+    const { api, upload, drain } = testApp();
+    await api("POST", "/projects", { name: "P" });
+    const broken = await upload("kein bild", "image/png");
+    const { body: asset } = await api("POST", "/assets", {
+      project: "p",
+      name: "Kaputt",
+      version: { files: [{ path: "kaputt.png", sha256: broken, role: "main" }] },
+    });
+    await drain(); // Backoff 0: alle Versuche sofort
+    expect((await api("GET", `/assets/${asset.id}/versions/1/renditions`)).body).toEqual({
+      status: "failed",
+      error: { code: "job_failed", params: { detail: expect.any(String) } },
+      items: [],
+    });
+  });
+
+  test("Datei fehlt im Speicher: Hinweis und Fehler als `blob_missing`, ohne deutschen Satz", async () => {
+    const { api, upload, drain, blobs } = testApp();
+    await api("POST", "/projects", { name: "P" });
+    const sha = await upload(await png(20, 20), "image/png");
+    await blobs.delete(sha); // die Zeile in `blobs` bleibt, die Datei ist weg
+    const { body: asset } = await api("POST", "/assets", {
+      project: "p",
+      name: "Weg",
+      version: { files: [{ path: "weg.png", sha256: sha, role: "main" }] },
+    });
+    await drain();
+    const renditions = (await api("GET", `/assets/${asset.id}/versions/1/renditions`)).body;
+    const version = (await api("GET", `/assets/${asset.id}/versions/1`)).body;
+    expect(renditions.error).toEqual({ code: "blob_missing" });
+    expect(version.metadata.auto).toEqual({ warnings: [{ code: "blob_missing" }] });
+    expect(JSON.stringify([renditions, version.metadata])).not.toMatch(/nicht gefunden|fehlt/);
+  });
 });

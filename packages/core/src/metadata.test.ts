@@ -11,7 +11,7 @@ import {
   registerBlob,
   updateVersion,
 } from "./db/index.ts";
-import { applyAutoMetadata, extractMetadata, parseA1111 } from "./metadata.ts";
+import { applyAutoMetadata, extractMetadata, MAX_METADATA_BYTES, parseA1111 } from "./metadata.ts";
 import { createLocalBlobStore } from "./storage.ts";
 
 const fixture = (name: string) =>
@@ -77,14 +77,20 @@ describe("extractMetadata", () => {
     });
   });
 
-  test("kaputte Dateien ergeben Hinweise statt Fehler", async () => {
+  test("kaputte Dateien ergeben Hinweise als Codes statt Fehler, die Meldung der Bibliothek als `detail`", async () => {
     const png = await extractMetadata(fixture("broken.png"), { mime: "image/png", path: "a.png" });
-    expect(png.warnings?.[0]).toMatch(/^Bild nicht lesbar/);
+    expect(png.warnings).toEqual([
+      { code: "image_unreadable", params: { detail: expect.any(String) } },
+    ]);
     const glb = await extractMetadata(Buffer.from("kein glb"), {
       mime: "model/gltf-binary",
       path: "a.glb",
     });
-    expect(glb.warnings?.[0]).toMatch(/^3D-Modell nicht lesbar/);
+    expect(glb.warnings).toEqual([
+      { code: "model_unreadable", params: { detail: expect.any(String) } },
+    ]);
+    // Kein Satz auf Deutsch: Den Text wählt die Web-UI je nach Sprache.
+    expect(JSON.stringify([png.warnings, glb.warnings])).not.toMatch(/nicht lesbar/);
   });
 
   test("andere Dateien ergeben nichts", async () => {
@@ -117,5 +123,23 @@ describe("applyAutoMetadata", () => {
 
     const patched = updateVersion(db, asset.id, 1, { metadata: { stil: "realistisch" } });
     expect(patched.metadata).toMatchObject({ stil: "realistisch", auto: { image: { width: 64 } } });
+  });
+
+  test("zu große Datei: Hinweis als Code mit der Grenze", async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "kiste-meta-"));
+    const db = openDb(dataDir);
+    const blobs = createLocalBlobStore(join(dataDir, "blobs"));
+    // Nur die Zeile zählt: Die Datei wird gar nicht erst gelesen.
+    registerBlob(db, { sha256: "f".repeat(64), size: MAX_METADATA_BYTES + 1, mime: "image/png" });
+    const project = createProject(db, { name: "P" });
+    const asset = createAsset(db, { project: project.id, name: "A" });
+    const created = createVersion(db, {
+      assetId: asset.id,
+      files: [{ path: "a.png", sha256: "f".repeat(64), role: "main" }],
+    });
+    const version = await applyAutoMetadata(db, blobs, created.id);
+    expect(version.metadata.auto).toEqual({
+      warnings: [{ code: "file_too_large", params: { maxMb: 100 } }],
+    });
   });
 });

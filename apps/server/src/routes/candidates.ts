@@ -10,12 +10,11 @@ import {
   listCandidates,
   markCandidates,
   owningProjectId,
-  promoteCandidates,
 } from "@kiste/core/db";
-import { enqueueVersionJobs } from "@kiste/core/jobs";
-import { createVersions } from "@kiste/core/versions";
+import { createVersions, promote } from "@kiste/core/versions";
 import { mayAccessProject } from "../access.ts";
 import { actingUser } from "../auth.ts";
+import { IdempotencyHeaders, idempotencyErrors, idempotent, replayable } from "../idempotency.ts";
 import {
   Archive,
   createRouter,
@@ -225,10 +224,12 @@ export function candidateRoutes(db: Db) {
       path: "/candidate-sets/{id}/candidates",
       tags,
       summary: `Bis zu ${CANDIDATES_PER_REQUEST} Kandidaten anlegen, alle oder keiner; Metadaten und Thumbnails folgen per Job`,
-      request: { params: SetParam, ...jsonBody(CandidatesCreate) },
+      middleware: [idempotent(db)] as const,
+      request: { params: SetParam, ...jsonBody(CandidatesCreate), headers: IdempotencyHeaders },
       responses: {
-        201: json(CandidateList, "Angelegte Kandidaten in Reihenfolge des Requests"),
-        ...errorResponses(404, 422),
+        201: replayable(json(CandidateList, "Angelegte Kandidaten in Reihenfolge des Requests")),
+        ...errorResponses(404),
+        ...idempotencyErrors(),
       },
     }),
     (c) => {
@@ -276,15 +277,19 @@ export function candidateRoutes(db: Db) {
       summary: "Kandidaten als neues Asset oder als neue Versionen eines Assets übernehmen",
       description:
         "Die neuen Versionen verweisen auf dieselben Blobs und übernehmen Notiz, Metadaten und Renditions der Kandidaten (keine Neuberechnung). Ihre Herkunft ist die des Kandidaten plus `candidate: { set, number }`; Ersteller bleibt, wer den Kandidaten angelegt hat. Ein schon übernommener Kandidat ergibt 409.",
-      request: { params: SetParam, ...jsonBody(CandidatesPromote) },
+      middleware: [idempotent(db)] as const,
+      request: { params: SetParam, ...jsonBody(CandidatesPromote), headers: IdempotencyHeaders },
       responses: {
-        201: json(
-          z
-            .object({ asset: AssetSchema, versions: z.array(VersionSchema) })
-            .openapi("PromoteResult"),
-          "Das Ziel-Asset und die neuen Versionen in Reihenfolge des Requests",
+        201: replayable(
+          json(
+            z
+              .object({ asset: AssetSchema, versions: z.array(VersionSchema) })
+              .openapi("PromoteResult"),
+            "Das Ziel-Asset und die neuen Versionen in Reihenfolge des Requests",
+          ),
         ),
-        ...errorResponses(404, 409, 422),
+        ...errorResponses(404),
+        ...idempotencyErrors("Ein Kandidat ist schon übernommen"),
       },
     }),
     (c) => {
@@ -297,10 +302,7 @@ export function candidateRoutes(db: Db) {
           throw new DomainError("invalid", "Ziel-Asset nicht gefunden");
         }
       }
-      const result = promoteCandidates(db, c.req.valid("param").id, input);
-      // Thumbnails sind schon da (kopiert); fehlen sie noch, weil der Job des Kandidaten nicht fertig war, holt der
-      // Job sie für die neue Version nach.
-      for (const version of result.versions) enqueueVersionJobs(db, version.id);
+      const result = promote(db, c.req.valid("param").id, input);
       return c.json(
         { asset: toAssetDto(result.asset), versions: result.versions.map(toVersionDto) },
         201,

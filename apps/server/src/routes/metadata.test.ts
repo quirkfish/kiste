@@ -60,6 +60,8 @@ describe("automatische Metadaten nach dem Anlegen einer Version (Job)", () => {
     expect(v.status).toBe(201);
     await drain();
     const after = await api("GET", `/assets/${asset.id}/versions/1`);
-    expect(after.body.metadata.auto.warnings[0]).toMatch(/^Bild nicht lesbar/);
+    expect(after.body.metadata.auto.warnings).toEqual([
+      { code: "image_unreadable", params: { detail: expect.any(String) } },
+    ]);
   });
 });

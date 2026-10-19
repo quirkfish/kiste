@@ -19,7 +19,8 @@ import { allowedProjects, mayAccessProject } from "../access.ts";
 import { type Issuer, issuerActor, issuerOf } from "../auth.ts";
 import { serveBlob } from "../download.ts";
 import { ApiError } from "../errors.ts";
-import { createRouter, errorResponses, json, jsonBody } from "../openapi.ts";
+import { IdempotencyHeaders, idempotencyErrors, idempotent, replayable } from "../idempotency.ts";
+import { createRouter, errorResponse, errorResponses, json, jsonBody } from "../openapi.ts";
 import type { Presigner } from "../presign.ts";
 import {
   AssetCreate,
@@ -179,6 +180,12 @@ function decodeGrant(id: string): DownloadGrant | undefined {
 const invalidSignature = () =>
   new ApiError(403, "invalid_signature", "Ungültige oder veränderte URL");
 const expired = () => new ApiError(403, "url_expired", "Die URL ist abgelaufen");
+const intentExpired = () =>
+  new ApiError(
+    410,
+    "intent_expired",
+    "Die Upload-Absicht zu diesem Idempotency-Key ist abgelaufen; mit neuem Schlüssel eine neue anlegen",
+  );
 
 /** Upload über dem Limit: abbrechen, bevor weiter gelesen wird; die Teildatei entfernt `BlobStore.stage`. */
 class TooLarge extends Error {}
@@ -232,6 +239,14 @@ export function presignedRoutes({
     }
   }
 
+  /** Antwort auf das Anlegen einer Absicht, mit der signierten URL. */
+  const intentResponse = (intent: UploadIntent) => ({
+    id: intent.id,
+    url: `${base}/upload-intents/${intent.id}?sig=${presigner.sign("upload", intent.id)}`,
+    method: "PUT" as const,
+    expiresAt: intent.expiresAt.toISOString(),
+  });
+
   // Wie die Route `POST /upload-intents` (Scope-Tabelle): Hochladen ist Schreiben.
   const authorizeUpload = (intent: UploadIntent) =>
     authorizeIssuer(
@@ -247,8 +262,29 @@ export function presignedRoutes({
       tags,
       summary: "Vorsignierte Upload-URL für eine Datei (1 Stunde gültig, einmal nutzbar)",
       description: UPLOAD_INTENT_DESCRIPTION,
-      request: jsonBody(UploadIntentCreate),
-      responses: { 201: json(UploadIntentSchema, "Angelegt"), ...errorResponses(404, 422) },
+      // Gespeichert wird nur die ID, nie die URL mit Signatur; eine Wiederholung leitet sie aus der Absicht neu ab.
+      middleware: [
+        idempotent(db, {
+          stored: (body) => ({ id: (body as { id: string }).id }),
+          replayed: (stored) => {
+            const intent = getUploadIntent(db, (stored as { id: string }).id);
+            // Benutzt: dieselbe URL, ihr PUT meldet `url_used`, so erfährt der Client, dass die Datei ankam. Abgelaufen
+            // (unbenutzt) oder weg: Mit dieser URL geht nichts mehr, für eine neue Absicht braucht es einen neuen Schlüssel.
+            if (!intent || (!intent.usedAt && intent.expiresAt <= new Date()))
+              throw intentExpired();
+            return intentResponse(intent);
+          },
+        }),
+      ] as const,
+      request: { ...jsonBody(UploadIntentCreate), headers: IdempotencyHeaders },
+      responses: {
+        201: replayable(json(UploadIntentSchema, "Angelegt")),
+        ...errorResponses(404),
+        ...idempotencyErrors(),
+        410: errorResponse(
+          "Die Upload-Absicht zu diesem `Idempotency-Key` ist abgelaufen (`intent_expired`); mit neuem Schlüssel eine neue anlegen",
+        ),
+      },
     }),
     (c) => {
       const actor = c.get("actor");
@@ -263,16 +299,7 @@ export function presignedRoutes({
         },
         allowedProjects(actor),
       );
-      const sig = presigner.sign("upload", intent.id);
-      return c.json(
-        {
-          id: intent.id,
-          url: `${base}/upload-intents/${intent.id}?sig=${sig}`,
-          method: "PUT" as const,
-          expiresAt: intent.expiresAt.toISOString(),
-        },
-        201,
-      );
+      return c.json(intentResponse(intent), 201);
     },
   );
 

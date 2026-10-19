@@ -4,7 +4,8 @@ import { inflateSync } from "node:zlib";
 import { getBounds, NodeIO } from "@gltf-transform/core";
 import sharp from "sharp";
 import { type Conn, getVersionById, setAutoMetadata } from "./db/index.ts";
-import type { BlobStore } from "./storage.ts";
+import { errorDetail, type MetadataWarningCode, type Notice } from "./index.ts";
+import { type BlobStore, isBlobMissing } from "./storage.ts";
 
 export type Generator = {
   tool: "comfyui" | "a1111";
@@ -32,8 +33,17 @@ export type AutoMetadata = {
   generator?: Generator;
   /** Unveränderte PNG-Textchunks, z. B. ComfyUI-`workflow`. */
   raw?: Record<string, string>;
-  warnings?: string[];
+  /** Warum Werte fehlen, als Codes (ADR 0011); ältere Versionen haben hier deutsche Sätze. */
+  warnings?: MetadataWarning[];
 };
+
+export type MetadataWarning = Notice<MetadataWarningCode>;
+
+/** Hinweis mit der Meldung des Fehlers als `detail` (`errorDetail`); sie stammt meist von sharp oder glTF-Transform. */
+const failed = (code: MetadataWarningCode, err: unknown): MetadataWarning => ({
+  code,
+  params: { detail: errorDetail(err) },
+});
 
 /** Größere Dateien werden nicht für Metadaten in den Speicher geladen (N-2: wenig RAM). */
 export const MAX_METADATA_BYTES = 100 * 1024 * 1024;
@@ -187,7 +197,7 @@ export async function extractMetadata(
   file: { mime: string; path: string },
 ): Promise<AutoMetadata> {
   const result: AutoMetadata = {};
-  const warnings: string[] = [];
+  const warnings: MetadataWarning[] = [];
   const isPng = data.subarray(0, 8).equals(PNG_SIGNATURE);
   const isGltf = /\.gltf$/i.test(file.path) || file.mime === "model/gltf+json";
   const isGlb = /\.glb$/i.test(file.path) || file.mime === "model/gltf-binary";
@@ -202,7 +212,7 @@ export async function extractMetadata(
         hasAlpha: meta.hasAlpha ?? false,
       };
     } catch (err) {
-      warnings.push(`Bild nicht lesbar: ${(err as Error).message}`);
+      warnings.push(failed("image_unreadable", err));
     }
   }
 
@@ -213,7 +223,7 @@ export async function extractMetadata(
       if (text.prompt) result.generator = parseComfyUi(text.prompt);
       else if (text.parameters) result.generator = parseA1111(text.parameters);
     } catch (err) {
-      warnings.push(`KI-Metadaten nicht lesbar: ${(err as Error).message}`);
+      warnings.push(failed("generator_unreadable", err));
     }
   }
 
@@ -221,7 +231,7 @@ export async function extractMetadata(
     try {
       result.model = await modelInfo(data, isGltf);
     } catch (err) {
-      warnings.push(`3D-Modell nicht lesbar: ${(err as Error).message}`);
+      warnings.push(failed("model_unreadable", err));
     }
   }
 
@@ -229,13 +239,21 @@ export async function extractMetadata(
   return result;
 }
 
-const timeout = (ms: number) =>
-  new Promise<never>((_, reject) =>
-    setTimeout(() => reject(new Error(`Zeitlimit von ${ms / 1000} s überschritten`)), ms).unref(),
-  );
+class MetadataTimeout extends Error {}
 
-/** Liest die Hauptdatei einer Version aus und legt das Ergebnis unter `metadata.auto` ab. */
-export async function applyAutoMetadata(db: Conn, blobs: BlobStore, versionId: string) {
+const timeout = (ms: number) =>
+  new Promise<never>((_, reject) => setTimeout(() => reject(new MetadataTimeout()), ms).unref());
+
+/**
+ * Liest die Hauptdatei einer Version aus und legt das Ergebnis unter `metadata.auto` ab; nach `signal` (Zeitlimit des
+ * Workers) nicht mehr.
+ */
+export async function applyAutoMetadata(
+  db: Conn,
+  blobs: BlobStore,
+  versionId: string,
+  signal?: AbortSignal,
+) {
   const version = getVersionById(db, versionId);
   const main = version.files.find((f) => f.role === "main");
   if (!main) return version;
@@ -243,19 +261,27 @@ export async function applyAutoMetadata(db: Conn, blobs: BlobStore, versionId: s
   let auto: AutoMetadata;
   if (main.size > MAX_METADATA_BYTES) {
     auto = {
-      warnings: [
-        `Datei größer als ${MAX_METADATA_BYTES / 1024 / 1024} MB, keine automatischen Metadaten`,
-      ],
+      warnings: [{ code: "file_too_large", params: { maxMb: MAX_METADATA_BYTES / 1024 / 1024 } }],
     };
   } else {
     try {
       const data = await buffer(await blobs.get(main.sha256));
       auto = await Promise.race([extractMetadata(data, main), timeout(METADATA_TIMEOUT_MS)]);
     } catch (err) {
-      auto = { warnings: [`Metadaten nicht lesbar: ${(err as Error).message}`] };
+      // Einen `DomainError` wirft hier nur der Speicher, wenn die Datei fehlt.
+      auto = {
+        warnings: [
+          err instanceof MetadataTimeout
+            ? { code: "metadata_timeout", params: { seconds: METADATA_TIMEOUT_MS / 1000 } }
+            : isBlobMissing(err)
+              ? { code: "blob_missing" }
+              : failed("metadata_unreadable", err),
+        ],
+      };
     }
   }
   if (Object.keys(auto).length === 0) return version;
+  signal?.throwIfAborted();
   setAutoMetadata(db, version.id, auto);
   return getVersionById(db, versionId);
 }

@@ -31,15 +31,15 @@ function recordConsoleProblems(page: Page) {
   return problems;
 }
 
-/** Ein Ausschnitt der Seite, sobald er sich nicht mehr ändert. */
-async function stableShot(
-  page: Page,
-  clip: { x: number; y: number; width: number; height: number },
-) {
-  let last = await page.screenshot({ clip });
+/** Ein Bildschirmfoto eines Ausschnitts. */
+type Shot = () => Promise<Buffer>;
+
+/** Das Foto, sobald es sich nicht mehr ändert. */
+async function stableShot(shot: Shot) {
+  let last = await shot();
   await expect
     .poll(async () => {
-      const next = await page.screenshot({ clip });
+      const next = await shot();
       const same = next.equals(last);
       last = next;
       return same;
@@ -49,31 +49,34 @@ async function stableShot(
 }
 
 /**
+ * Die Mitte der Ansicht (40 × 40 px). Wo sie liegt, wird vor jedem Foto neu gemessen: Playwright scrollt vor einem Klick
+ * sein Ziel ins Bild („Rebuild view“ unter der Ansicht, „Wireframe“ über ihr). Ein einmal gemessener Ausschnitt zeigte
+ * danach je nach Höhe der Seite etwas anderes als die Ansicht, etwa die Tag-Zeile darüber.
+ */
+const centerOf =
+  (page: Page, stage: Locator): Shot =>
+  async () => {
+    const box = await stage.boundingBox();
+    if (!box) throw new Error("Ansicht nicht sichtbar");
+    const clip = { x: box.x + box.width / 2 - 20, y: box.y + box.height / 2 - 20 };
+    return page.screenshot({ clip: { ...clip, width: 40, height: 40 } });
+  };
+
+/**
  * Zeichnet die Szene das Modell? Die Mitte der Ansicht zeigt das Modell (die Kamera zielt auf seine Mitte); mit
  * Drahtgitter sieht sie anders aus und danach wieder wie vorher. Ohne Modell änderte das Umschalten nichts.
  */
 async function expectModelDrawn(page: Page, stage: Locator) {
   await expect(stage).toHaveAttribute("aria-busy", "false"); // das erste Bild steht
-  const box = await stage.boundingBox();
-  if (!box) throw new Error("Ansicht nicht sichtbar");
-  const clip = {
-    x: box.x + box.width / 2 - 20,
-    y: box.y + box.height / 2 - 20,
-    width: 40,
-    height: 40,
-  };
-  const solid = await stableShot(page, clip);
+  const center = centerOf(page, stage);
+  const solid = await stableShot(center);
   const wireframe = page.getByRole("button", { name: "Wireframe" });
   await wireframe.click();
   await expect(wireframe).toHaveAttribute("aria-pressed", "true");
-  await expect.poll(async () => (await page.screenshot({ clip })).equals(solid)).toBe(false);
-  const lines = await stableShot(page, clip);
+  await expect.poll(async () => (await center()).equals(solid)).toBe(false);
   await wireframe.click();
   await expect(wireframe).toHaveAttribute("aria-pressed", "false");
-  // Zurück zur Fläche: Das Bild muss sich vom Drahtgitter lösen. Nicht pixelgleich mit `solid` vergleichen – auf dem
-  // ausgelasteten NAS-Runner zeichnet die Szene nach einem neuen Kontext gelegentlich noch nach, nachdem `solid`
-  // schon „stabil“ war, und der Vergleich riss dann trotz richtig gezeichnetem Modell.
-  await expect.poll(async () => (await page.screenshot({ clip })).equals(lines)).toBe(false);
+  await expect.poll(async () => (await center()).equals(solid)).toBe(true);
 }
 
 test("3D viewer: box.glb shows with its triangles and size in meters, without foreign requests", async ({
@@ -130,7 +133,12 @@ test("3D viewer: a lost WebGL context shows a notice, the model is drawn again a
   await setupAdmin(page);
   const data = seed(baseURL);
   await data.createProject("Models");
-  await data.createBox("models", "Box");
+  const box = await data.createBox("models", "Box");
+  // Erst die Metadaten abwarten: Mit ihnen ist die Seite immer gleich hoch, statt je nach Tempo des Jobs. Dann scrollt
+  // der Klick auf „Rebuild view“ die Werkzeugleiste aus dem Bild und der auf „Wireframe“ wieder zurück (`centerOf`).
+  await expect
+    .poll(async () => (await data.versions(box.id))[0]?.metadata.auto)
+    .toMatchObject({ model: { triangles: 12 } });
 
   await page.goto("/p/models/a/box");
   const stage = stageOf(page, "Box");
@@ -249,7 +257,7 @@ test.describe("on a phone with touch", () => {
 
     // Ein Finger, der auf der Bühne senkrecht nach oben zieht (das scrollte die Seite nach unten, wenn die Bühne es zuließe),
     // dreht das Modell und scrollt die Seite nicht. Das Nachrollen eines Wischens abwarten, bevor gemessen wird.
-    const before = await stableShot(page, frame);
+    const before = await stableShot(() => page.screenshot({ clip: frame }));
     const c = { x: frame.x + frame.width / 2, y: frame.y + frame.height / 2 };
     await touch(page, [{ from: { x: c.x, y: c.y + 80 }, to: { x: c.x, y: c.y - 80 } }]);
     await expect
@@ -258,7 +266,7 @@ test.describe("on a phone with touch", () => {
     await page.waitForTimeout(500);
     expect(await scrolled()).toBe(0);
     // Auch waagerecht, wie vorher.
-    const tilted = await stableShot(page, frame);
+    const tilted = await stableShot(() => page.screenshot({ clip: frame }));
     await touch(page, [{ from: { x: c.x - 80, y: c.y }, to: { x: c.x + 80, y: c.y } }]);
     await expect
       .poll(async () => (await page.screenshot({ clip: frame })).equals(tilted))

@@ -114,6 +114,20 @@ export const toAssetDto = (a: Asset): z.infer<typeof AssetSchema> => ({
 
 export const Json = z.record(z.string(), z.unknown());
 
+/**
+ * Hinweis oder Fehler als Code mit Parametern (ADR 0011), etwa in `metadata.auto.warnings` und `RenditionList.error`;
+ * die Web-UI übersetzt ihn. Codes: `METADATA_WARNING_CODES` und `JOB_ERROR_CODES` in `@kiste/core`.
+ */
+export const NoticeSchema = z
+  .object({
+    code: z.string().openapi({ example: "job_timeout" }),
+    params: z
+      .record(z.string(), z.union([z.string(), z.number()]))
+      .optional()
+      .openapi({ example: { seconds: 120 } }),
+  })
+  .openapi("Notice");
+
 export const VersionFileInput = z
   .object({
     path: z.string().min(1).max(1024).openapi({ example: "rumpf.glb" }),

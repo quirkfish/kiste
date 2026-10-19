@@ -1,6 +1,12 @@
 // Was ein einzelner Upload tut: Datei zum Server bringen (direkt oder fortsetzbar), dann ein Asset mit
 // erster Version oder eine neue Version anlegen.
-import { type BlobInfo, type KisteClient, type UploadOptions, unwrap } from "@kiste/api";
+import {
+  type BlobInfo,
+  type KisteClient,
+  KisteProtocolError,
+  type UploadOptions,
+  unwrap,
+} from "@kiste/api";
 import { fingerprint, type ResumeStore } from "@/lib/resume-store";
 import type { Upload, UploadHooks, UploadResult, UploadRunner } from "@/lib/upload-queue";
 
@@ -8,9 +14,11 @@ const MB = 1024 * 1024;
 
 /**
  * Im Browser früher auf tus umsteigen und in kleineren Abschnitten senden als der Standard des Clients:
- * Ein Abschnitt ist die kleinste Einheit, nach der der Server den Fortschritt bestätigt.
+ * Ein Abschnitt ist die kleinste Einheit, nach der der Server den Fortschritt bestätigt. Mehr Wiederholungen als der
+ * Standard (6 statt 3, zusammen rund eine Minute), damit ein Neustart des Servers einen Upload nicht scheitern lässt;
+ * dauert es länger, setzt die Leiste ihn fort, sobald der Browser wieder online ist.
  */
-export const WEB_UPLOAD: UploadOptions = { directLimit: 8 * MB, chunkSize: 4 * MB };
+export const WEB_UPLOAD: UploadOptions = { directLimit: 8 * MB, chunkSize: 4 * MB, retries: 6 };
 
 /** Asset-Name aus dem Dateinamen ohne Endung (`rumpf.v2.glb` wird `rumpf.v2`), höchstens 200 Zeichen. */
 export function assetName(fileName: string): string {
@@ -58,6 +66,9 @@ export function createUploader({
         store.delete(key);
         if (url) client.cancelUpload(url).catch(() => {}); // ponytail: bleibt er liegen, räumt ihn der Server nach 7 Tagen auf
       }
+      // Passt der Stand des Servers nicht zum Protokoll (etwa fertig, aber ohne Hash), führte ein Fortsetzen wieder
+      // dorthin: Der nächste Versuch beginnt von vorn.
+      if (error instanceof KisteProtocolError) store.delete(key);
       throw error;
     }
   }
@@ -70,10 +81,13 @@ export function createUploader({
       uploaded.set(file, blob);
     }
     const files = [{ path: file.name, sha256: blob.sha256, role: "main" as const }];
+    // Derselbe Schlüssel bei jedem Versuch dieses Uploads: Kam die Antwort nicht an, legt der nächste nichts doppelt an.
+    const header = { "idempotency-key": upload.key };
 
     if (target.kind === "asset") {
       const asset = unwrap(
         await client.api.POST("/assets", {
+          params: { header },
           body: { project: target.project, name: assetName(file.name), version: { files } },
           signal: hooks.signal,
         }),
@@ -87,7 +101,7 @@ export function createUploader({
     }
     const version = unwrap(
       await client.api.POST("/assets/{id}/versions", {
-        params: { path: { id: target.asset.id } },
+        params: { path: { id: target.asset.id }, header },
         body: { files, note: target.note?.trim() || undefined },
         signal: hooks.signal,
       }),

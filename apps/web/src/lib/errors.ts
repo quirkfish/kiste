@@ -1,4 +1,4 @@
-import { KisteApiError } from "@kiste/api";
+import { isTransient, KisteApiError, KisteNetworkError, KisteProtocolError } from "@kiste/api";
 import type { TFunction } from "i18next";
 
 /**
@@ -39,20 +39,32 @@ export const isChunkError = (error: Error) =>
     `${error.name}: ${error.message}`,
   );
 
-/** Der Browser kam nicht bis zum Server: `fetch` wirft einen `TypeError` („Failed to fetch“, „Load failed“, …). */
+/**
+ * Der Browser kam nicht bis zum Server: `fetch` wirft einen `TypeError` („Failed to fetch“, „Load failed“, …), die
+ * Hilfen des Clients (Uploads) machen daraus einen `KisteNetworkError`.
+ */
 export const isNetworkError = (error: Error) =>
-  error instanceof TypeError &&
-  /^(failed to fetch|load failed)$|^networkerror/i.test(error.message);
+  error instanceof KisteNetworkError ||
+  (error instanceof TypeError &&
+    /^(failed to fetch|load failed)$|^networkerror/i.test(error.message));
 
 /** Antwort 404 der API: die Ressource gibt es nicht. */
 export const isNotFound = (error: Error) => error instanceof KisteApiError && error.status === 404;
 
 /**
- * Meldung zu einem fehlgeschlagenen Upload: Antworten des Servers nach ihrem Code, jeder andere Fehler ist ein
- * Problem mit der Verbindung oder mit der Datei selbst (verschoben, gelöscht, geändert).
+ * Meldung zu einem fehlgeschlagenen Upload: Antworten des Servers nach ihrem Code, eine unpassende Antwort als solche,
+ * jeder andere Fehler ist ein Problem mit der Verbindung oder mit der Datei selbst (verschoben, gelöscht, geändert).
  */
 export function uploadErrorText(t: TFunction, error: Error): string {
   if (error instanceof KisteApiError) return errorText(t, error, "uploads");
+  if (error instanceof KisteProtocolError) return t("uploads.errors.protocol");
   const unreadable = error.name === "NotFoundError" || error.name === "NotReadableError";
   return t(unreadable ? "uploads.errors.unreadable" : "uploads.errors.network");
 }
+
+/**
+ * Setzt die Upload-Leiste einen fehlgeschlagenen Upload von selbst fort, sobald der Browser wieder online ist? Nur, wenn
+ * es an der Verbindung lag oder an einer Antwort, die sich beim Wiederholen ändert (`isTransient`: 502–504, eine noch
+ * laufende Anfrage mit demselben Schlüssel); eine Ablehnung des Servers oder eine unlesbare Datei bleibt stehen.
+ */
+export const isResumable = (error: Error) => isTransient(error) || isNetworkError(error);

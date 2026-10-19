@@ -1,6 +1,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { sql } from "drizzle-orm";
 import { beforeEach, describe, expect, test } from "vitest";
 import {
   createAgent,
@@ -12,6 +13,7 @@ import {
   getAsset,
   getBlob,
   getUploadIntent,
+  listCandidates,
   listVersions,
   openDb,
   registerBlob,
@@ -19,7 +21,7 @@ import {
 } from "./db/index.ts";
 import { DomainError } from "./index.ts";
 import { JOB_TYPES } from "./jobs.ts";
-import { createVersions, fulfilUploadIntent } from "./versions.ts";
+import { createVersions, fulfilUploadIntent, promote } from "./versions.ts";
 
 let db: Db;
 let project: string;
@@ -119,6 +121,63 @@ describe("createVersions", () => {
     ).toEqual(["Anker"]);
     expect(listVersions(db, asset.id)).toEqual([]);
     expect(jobs()).toEqual([]);
+  });
+});
+
+/** Lässt das Einreihen ab dem `n`-ten Job scheitern, wie ein Fehler mitten in der Transaktion. */
+const failJobInsertFrom = (n: number) =>
+  db.run(
+    sql.raw(
+      `CREATE TRIGGER jobs_fail BEFORE INSERT ON jobs WHEN (SELECT count(*) FROM jobs) >= ${n - 1} BEGIN SELECT RAISE(ABORT, 'Job kaputt'); END`,
+    ),
+  );
+
+describe("Jobs in derselben Transaktion", () => {
+  test("mehrere Kandidaten: scheitert der Job des zweiten, gibt es keinen Kandidaten und keinen Job", () => {
+    const set = createCandidateSet(db, { project, name: "Lauf 1" });
+    failJobInsertFrom(3); // Metadaten und Thumbnail des ersten gehen, der Metadaten-Job des zweiten nicht
+    expect(() =>
+      createVersions(db, {
+        kind: "candidates",
+        setId: set.id,
+        candidates: [main(png, "1.png"), main(png, "2.png")],
+      }),
+    ).toThrow(/Job kaputt/);
+    expect(listCandidates(db, set.id, {}).items).toEqual([]);
+    expect(jobs()).toEqual([]);
+  });
+
+  test("Übernehmen reiht die Jobs der neuen Versionen ein; scheitert das, ist nichts übernommen", () => {
+    const set = createCandidateSet(db, { project, name: "Lauf 1" });
+    const { candidates } = createVersions(db, {
+      kind: "candidates",
+      setId: set.id,
+      candidates: [main(png, "1.png"), main(txt, "2.txt")],
+    });
+    const ids = candidates.map((c) => c.id);
+    db.delete(schema.jobs).run();
+
+    failJobInsertFrom(2);
+    expect(() =>
+      promote(db, set.id, { ids, target: { kind: "new-asset", name: "Rumpf" } }),
+    ).toThrow(/Job kaputt/);
+    expect(listCandidates(db, set.id, {}).items.map((c) => c.promoted)).toEqual([null, null]);
+    expect(
+      db
+        .select()
+        .from(schema.assets)
+        .all()
+        .map((a) => a.name),
+    ).toEqual(["Lauf 1"]);
+
+    db.run(sql`DROP TRIGGER jobs_fail`);
+    const result = promote(db, set.id, { ids, target: { kind: "new-asset", name: "Rumpf" } });
+    // Das Bild hat schon keine kopierten Thumbnails (der Job des Kandidaten lief nie): Er wird nachgeholt.
+    expect(jobs()).toEqual([
+      [JOB_TYPES.metadata, result.versions[0]?.id],
+      [JOB_TYPES.thumbnail, result.versions[0]?.id],
+      [JOB_TYPES.metadata, result.versions[1]?.id],
+    ]);
   });
 });
 

@@ -1,5 +1,6 @@
 // Warteschlange für Uploads: begrenzt die gleichzeitigen, führt Buch über Stand und Fortschritt und kennt
 // weder das Netz noch React. Was ein einzelner Upload tut, bestimmt der `run`, den der Aufrufer mitgibt.
+import { newIdempotencyKey } from "@kiste/api";
 
 /** Wohin eine Datei soll: als neues Asset in ein Projekt oder als neue Version eines Assets. */
 export type UploadTarget =
@@ -17,6 +18,11 @@ export type UploadStatus = "queued" | "uploading" | "done" | "error";
 
 export type Upload = {
   id: number;
+  /**
+   * Kennung des Vorgangs für den Server (`Idempotency-Key`, ADR 0011): bleibt über Wiederholungen gleich, damit ein
+   * Versuch nach verlorener Antwort kein zweites Asset anlegt.
+   */
+  key: string;
   file: File;
   target: UploadTarget;
   status: UploadStatus;
@@ -142,8 +148,16 @@ export function createUploadQueue(options: {
         const same = [...uploads, ...added].find(
           (upload) => upload.status !== "done" && isSame(upload, file, target),
         );
-        if (!same) added.push({ id: nextId++, file, target, status: "queued", sent: 0 });
-        else if (same.status === "error") failed.push(same.id);
+        if (!same) {
+          added.push({
+            id: nextId++,
+            key: newIdempotencyKey(),
+            file,
+            target,
+            status: "queued",
+            sent: 0,
+          });
+        } else if (same.status === "error") failed.push(same.id);
       }
       set([...uploads, ...added]);
       for (const id of failed) retry(id);
@@ -159,6 +173,15 @@ export function createUploadQueue(options: {
 
     /** Versucht einen fehlgeschlagenen Upload noch einmal. */
     retry,
+
+    /** Versucht alle fehlgeschlagenen Uploads noch einmal, deren Fehler `resumable` ist (z. B. wieder online). */
+    retryFailed(resumable: (error: Error) => boolean) {
+      for (const upload of uploads) {
+        if (upload.status === "error" && upload.error && resumable(upload.error)) {
+          retry(upload.id);
+        }
+      }
+    },
 
     /** Nimmt die fertigen Uploads aus der Liste. */
     clearFinished() {

@@ -1,6 +1,12 @@
 // Mit welchem Server und welchem Token die CLI spricht, und wie sie ihn anspricht: einziger Weg für HTTP ist der
 // generierte Client `@kiste/api`.
-import { createKisteClient, type KisteClient } from "@kiste/api";
+import {
+  createKisteClient,
+  KisteApiError,
+  type KisteClient,
+  KisteNetworkError,
+  KisteProtocolError,
+} from "@kiste/api";
 import type { Context } from "./context.ts";
 import { CliError, usageError } from "./errors.ts";
 
@@ -142,44 +148,60 @@ export async function call<T>(
   }
   const { data, error, response } = result;
   if (response.ok && (data !== undefined || response.status === 204)) return data as T;
-  const message = serverMessage(error);
-  if (response.status === 401) {
-    throw new CliError(
+  throw httpFailure(server, response.status, serverMessage(error));
+}
+
+/** Eine Fehlerantwort des Servers; seine Meldung (`error.message`) nur, wenn er eine schickte. */
+function httpFailure(server: string, status: number, message: string | undefined): CliError {
+  if (status === 401) {
+    return new CliError(
       "unauthorized",
       `The server rejected the token (HTTP 401). Run "kiste login ${server}" to sign in again.`,
     );
   }
-  if (response.status === 403) {
-    throw new CliError("forbidden", `Not allowed (HTTP 403)${message ? `: ${message}` : ""}`);
+  if (status === 403) {
+    return new CliError("forbidden", `Not allowed (HTTP 403)${message ? `: ${message}` : ""}`);
   }
-  throw new CliError(
+  return new CliError(
     "server",
-    `${server} answered HTTP ${response.status}${message ? `: ${message}` : ""}`,
+    `${server} answered HTTP ${status}${message ? `: ${message}` : ""}`,
   );
 }
 
-/** Aus einem Fehler von `fetch` (kein Antwort-Objekt) die Meldung machen. */
-function describeFailure(server: string, err: unknown): CliError {
+const notKiste = (server: string) =>
+  new CliError("server", `${server} did not answer like a Kiste server. Check the server URL.`);
+
+/**
+ * Aus einem Fehler ohne Antwort-Objekt die Meldung machen: von `fetch` (bei `call`) oder von einer Hilfe des Clients
+ * (`uploadBlob`, `uploadVersion`, `createUploadIntent`), die `KisteApiError`, `KisteNetworkError` und
+ * `KisteProtocolError` wirft (ADR 0011). Deren Meldungen kommen nicht in die Ausgabe: Sie können Werte aus der Antwort
+ * zitieren (Upload-Offset, Location).
+ */
+export function describeFailure(server: string, err: unknown): CliError {
   // Abbruch und Frist während der Anfrage kommen schon als `CliError` aus `createApiClient`.
   if (err instanceof CliError) return err;
+  if (err instanceof KisteApiError) {
+    // `code` gibt es nur, wenn der Server ein Fehlerobjekt schickte; sonst ist die Meldung bloß „HTTP …“.
+    return httpFailure(server, err.status, err.code === undefined ? undefined : err.message);
+  }
+  if (err instanceof KisteNetworkError) return networkFailure(server, err.cause);
+  if (err instanceof KisteProtocolError) return notKiste(server);
   // Trifft sie erst das Lesen des Bodys, ist `fetch` schon fertig und es bleibt nur der Name des Fehlers.
   const name = (err as Error | undefined)?.name;
   if (name === "TimeoutError") return new CliError("timeout", `${server} did not answer in time`);
   if (name === "AbortError") return new CliError("cancelled", "Cancelled");
-  if (err instanceof SyntaxError) {
-    return new CliError(
-      "server",
-      `${server} did not answer like a Kiste server. Check the server URL.`,
-    );
-  }
-  if (err instanceof TypeError) {
-    // `fetch failed` mit dem eigentlichen Grund (ECONNREFUSED, ENOTFOUND, Zertifikatsfehler …) in `cause`.
-    const cause = (err as { cause?: { code?: unknown; message?: unknown } }).cause;
-    const reason = cause?.code ?? cause?.message ?? err.message;
-    return new CliError("network", `Cannot connect to ${server} (${String(reason)})`);
-  }
+  if (err instanceof SyntaxError) return notKiste(server);
+  if (err instanceof TypeError) return networkFailure(server, err);
   return new CliError(
     "internal",
     `Request to ${server} failed: ${err instanceof Error ? err.message : String(err)}`,
   );
+}
+
+/** `fetch failed` mit dem eigentlichen Grund (ECONNREFUSED, ENOTFOUND, Zertifikatsfehler …) in `cause`. */
+function networkFailure(server: string, err: unknown): CliError {
+  const cause = (err as { cause?: { code?: unknown; message?: unknown } } | undefined)?.cause;
+  const reason =
+    cause?.code ?? cause?.message ?? (err instanceof Error ? err.message : String(err));
+  return new CliError("network", `Cannot connect to ${server} (${String(reason)})`);
 }

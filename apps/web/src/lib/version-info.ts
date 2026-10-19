@@ -1,8 +1,9 @@
 // Werte aus den Metadaten einer Version für die Detailseite. `metadata` und `provenance` sind frei
 // befüllbar (Agenten setzen sie per API), auch `metadata.auto` kann der Nutzer überschreiben: Alles
 // wird deshalb defensiv gelesen, statt einem Typ zu vertrauen.
-import type { Version, VersionFile } from "@kiste/api";
+import type { Notice, Version, VersionFile } from "@kiste/api";
 import { formatBytes } from "@/lib/format";
+import { noticeOf } from "@/lib/notices";
 
 type Json = Record<string, unknown>;
 
@@ -164,10 +165,15 @@ export function seedOf(version: Version): string | undefined {
   return seed === undefined ? undefined : String(seed);
 }
 
-/** Hinweise des Auslesens, z. B. „Datei zu groß“; sie erklären, warum Werte fehlen. */
-export function metadataWarnings(version: Version): string[] {
+/**
+ * Hinweise des Auslesens, z. B. „Datei zu groß“; sie erklären, warum Werte fehlen. Als Codes (ADR 0011), bei älteren
+ * Versionen als Sätze; anzeigen mit `noticeText`.
+ */
+export function metadataWarnings(version: Version): (Notice | string)[] {
   const warnings = record(version.metadata.auto).warnings;
-  return Array.isArray(warnings) ? warnings.filter((w): w is string => text(w) !== undefined) : [];
+  return Array.isArray(warnings)
+    ? warnings.flatMap((w) => (typeof w === "string" && !text(w) ? [] : (noticeOf(w) ?? [])))
+    : [];
 }
 
 /** Freie Metadaten ohne die automatisch gelesenen; `undefined`, wenn es keine gibt. */

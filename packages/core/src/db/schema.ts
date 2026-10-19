@@ -240,7 +240,11 @@ export const jobs = sqliteTable(
       .notNull()
       .$defaultFn(() => new Date()),
     lockedUntil: integer("locked_until", { mode: "timestamp_ms" }),
+    /** Technische Meldung des letzten Fehlers, für Logs; ältere Zeilen haben nur sie, auf Deutsch. */
     error: text("error"),
+    /** Der letzte Fehler als Code mit Parametern (`JOB_ERROR_CODES`, ADR 0011); die Web-UI übersetzt ihn. */
+    errorCode: text("error_code"),
+    errorParams: text("error_params", { mode: "json" }).$type<Record<string, string | number>>(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -391,3 +395,32 @@ export const uploadIntents = sqliteTable("upload_intents", {
   usedAt: integer("used_at", { mode: "timestamp_ms" }),
   createdAt: createdAt(),
 });
+
+/**
+ * Antworten zu `Idempotency-Key` (ADR 0011): je Akteur, Route und Schlüssel höchstens eine Zeile. Solange die erste
+ * Anfrage läuft, fehlt die Antwort (`response_status` leer) und `claim` ist die Kennung dieses Laufs; danach steht hier
+ * die Antwort der erfolgreichen Anfrage, 24 Stunden lang. Gescheiterte Anfragen hinterlassen keine Zeile. Die Antwort
+ * enthält keine Geheimnisse: Vorsignierte URLs leitet die Route bei einer Wiederholung neu ab.
+ */
+export const idempotencyKeys = sqliteTable(
+  "idempotency_keys",
+  {
+    /** `admin`, `user:<id>` (Session) oder `token:<Benutzer>:<Token>`. */
+    actor: text("actor").notNull(),
+    /** Methode und registrierter Pfad der Route, wie in der Scope-Tabelle. */
+    route: text("route").notNull(),
+    key: text("key").notNull(),
+    claim: text("claim").notNull(),
+    /** SHA-256 über Methode, Pfad und Body der ersten Anfrage; gesetzt mit der Antwort. */
+    fingerprint: text("fingerprint"),
+    responseStatus: integer("response_status"),
+    responseBody: text("response_body", { mode: "json" }).$type<unknown>(),
+    /** Ablauf der Antwort, bei einer laufenden Anfrage ihrer Belegung. */
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.actor, t.route, t.key] }),
+    index("idempotency_keys_expires").on(t.expiresAt),
+  ],
+);

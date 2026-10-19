@@ -101,6 +101,53 @@ export const SET_PREVIEW_SIZE = 4;
 export const PREVIEW_GLB_KIND = "preview-glb";
 
 /**
+ * Hinweis oder Fehler als Code mit Parametern statt als Satz (ADR 0011): Server und Datenbank speichern keinen Text in
+ * einer Sprache, die Web-UI übersetzt `notices.<code>` (de/en). Parameter sind Werte (Zahlen, Namen, die technische
+ * Meldung einer Bibliothek als `detail`), keine Sätze.
+ */
+export type Notice<Code extends string = string> = {
+  code: Code;
+  params?: Record<string, string | number>;
+};
+
+/**
+ * Hinweise beim automatischen Auslesen der Metadaten (`metadata.auto.warnings`). Ein neuer Code kommt hierher und mit
+ * Texten nach `notices.<code>` in beide Sprachdateien der Web-UI; ein Test dort prüft, dass es sie gibt. Hinweise und
+ * Job-Fehler teilen sich die Texte: Ein Code in beiden Listen bedeutet dasselbe.
+ */
+export const METADATA_WARNING_CODES = [
+  /** Die Datei fehlt im Speicher (die Zeile in `blobs` gibt es). */
+  "blob_missing",
+  /** Größer als `maxMb`, nicht ausgelesen. */
+  "file_too_large",
+  /** Auslesen dauerte länger als `seconds`. */
+  "metadata_timeout",
+  /** Auslesen gescheitert (`detail`). */
+  "metadata_unreadable",
+  "image_unreadable",
+  "generator_unreadable",
+  "model_unreadable",
+] as const;
+export type MetadataWarningCode = (typeof METADATA_WARNING_CODES)[number];
+
+/** Fehler eines Hintergrund-Jobs (`RenditionList.error`); neue Codes wie bei `METADATA_WARNING_CODES`. */
+export const JOB_ERROR_CODES = [
+  /** Die Datei fehlt im Speicher. */
+  "blob_missing",
+  /** Bild größer als `maxMb`. */
+  "image_too_large",
+  /** Lief länger als sein Zeitlimit (`seconds`). */
+  "job_timeout",
+  /** Der Worker war mitten im Job weg (Neustart, Absturz, hängende Sperre), die Versuche sind aufgebraucht; ohne Parameter. */
+  "job_interrupted",
+  /** Unbekannter Job-Typ (`type`). */
+  "unknown_job_type",
+  /** Unerwarteter Fehler (`detail`, siehe `errorDetail`). */
+  "job_failed",
+] as const;
+export type JobErrorCode = (typeof JOB_ERROR_CODES)[number];
+
+/**
  * Fachlicher Fehler; die API bildet `code` auf einen HTTP-Status ab. `reason` ist ein genauerer, maschinenlesbarer
  * Grund (z. B. `agent_status_forbidden`), den die API dann statt `code` als Fehlercode meldet.
  */
@@ -114,6 +161,16 @@ export class DomainError extends Error {
     this.code = code;
     this.reason = reason;
   }
+}
+
+/**
+ * Technische Meldung eines Fehlers als Parameter `detail` eines `Notice` (ADR 0011): bei einem fremden Fehler seine
+ * Meldung (meist Englisch, von einer Bibliothek), bei einem `DomainError` nur sein Code. Dessen Meldung ist ein deutscher
+ * Satz von Kiste und stünde sonst in jeder Sprache der Oberfläche.
+ */
+export function errorDetail(err: unknown): string {
+  if (err instanceof DomainError) return err.reason ?? err.code;
+  return err instanceof Error ? err.message : String(err);
 }
 
 let lastMs = 0;

@@ -801,7 +801,15 @@
             "description": "Stand der automatischen Erzeugung; `none`: nichts zu erzeugen"
           },
           "error": {
-            "type": "string"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Notice"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "description": "Bei `failed`: der Fehler als Code mit Parametern; bei Fehlern von vor den Codes deren Text (Deutsch)"
           },
           "items": {
             "type": "array",
@@ -813,6 +821,34 @@
         "required": [
           "status",
           "items"
+        ]
+      },
+      "Notice": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "job_timeout"
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            },
+            "example": {
+              "seconds": 120
+            }
+          }
+        },
+        "required": [
+          "code"
         ]
       },
       "Rendition": {
@@ -3386,6 +3422,20 @@
         "tags": [
           "Assets"
         ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[\\x21-\\x7e]{1,255}$",
+              "description": "Eigener, zufälliger Schlüssel je Vorgang (z. B. eine UUID), bei Wiederholungen derselbe. Dann legt die Route nichts noch einmal an, sondern antwortet wie beim ersten Mal (24 Stunden lang, Header `Idempotent-Replayed: true`). Derselbe Schlüssel mit anderem Body: 422 `idempotency_key_reused`; läuft die erste Anfrage noch: 409 `idempotency_in_progress`. Fehlerantworten werden nicht gespeichert.",
+              "example": "0f8c4c4e-2f0b-4b52-9a59-5f6d2d1b7e10"
+            },
+            "required": false,
+            "description": "Eigener, zufälliger Schlüssel je Vorgang (z. B. eine UUID), bei Wiederholungen derselbe. Dann legt die Route nichts noch einmal an, sondern antwortet wie beim ersten Mal (24 Stunden lang, Header `Idempotent-Replayed: true`). Derselbe Schlüssel mit anderem Body: 422 `idempotency_key_reused`; läuft die erste Anfrage noch: 409 `idempotency_in_progress`. Fehlerantworten werden nicht gespeichert.",
+            "name": "idempotency-key",
+            "in": "header"
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -3399,6 +3449,17 @@
         "responses": {
           "201": {
             "description": "Angelegt",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true`, wenn die Antwort die gespeicherte einer früheren Anfrage mit demselben `Idempotency-Key` ist; sonst fehlt er",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3408,7 +3469,7 @@
             }
           },
           "400": {
-            "description": "Ungültige Anfrage",
+            "description": "Ungültige Anfrage, auch ein ungültiger `Idempotency-Key` (`invalid_idempotency_key`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -3448,7 +3509,7 @@
             }
           },
           "409": {
-            "description": "Konflikt, z. B. Slug vergeben",
+            "description": "Slug vergeben, oder eine Anfrage mit demselben `Idempotency-Key` läuft noch (`idempotency_in_progress`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -3458,7 +3519,7 @@
             }
           },
           "422": {
-            "description": "Fachlich ungültig",
+            "description": "Fachlich ungültig, oder derselbe `Idempotency-Key` gehört zu einer anderen Anfrage (`idempotency_key_reused`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4025,6 +4086,18 @@
             "required": true,
             "name": "id",
             "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[\\x21-\\x7e]{1,255}$",
+              "description": "Eigener, zufälliger Schlüssel je Vorgang (z. B. eine UUID), bei Wiederholungen derselbe. Dann legt die Route nichts noch einmal an, sondern antwortet wie beim ersten Mal (24 Stunden lang, Header `Idempotent-Replayed: true`). Derselbe Schlüssel mit anderem Body: 422 `idempotency_key_reused`; läuft die erste Anfrage noch: 409 `idempotency_in_progress`. Fehlerantworten werden nicht gespeichert.",
+              "example": "0f8c4c4e-2f0b-4b52-9a59-5f6d2d1b7e10"
+            },
+            "required": false,
+            "description": "Eigener, zufälliger Schlüssel je Vorgang (z. B. eine UUID), bei Wiederholungen derselbe. Dann legt die Route nichts noch einmal an, sondern antwortet wie beim ersten Mal (24 Stunden lang, Header `Idempotent-Replayed: true`). Derselbe Schlüssel mit anderem Body: 422 `idempotency_key_reused`; läuft die erste Anfrage noch: 409 `idempotency_in_progress`. Fehlerantworten werden nicht gespeichert.",
+            "name": "idempotency-key",
+            "in": "header"
           }
         ],
         "requestBody": {
@@ -4040,6 +4113,17 @@
         "responses": {
           "201": {
             "description": "Angelegt",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true`, wenn die Antwort die gespeicherte einer früheren Anfrage mit demselben `Idempotency-Key` ist; sonst fehlt er",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -4049,7 +4133,7 @@
             }
           },
           "400": {
-            "description": "Ungültige Anfrage",
+            "description": "Ungültige Anfrage, auch ein ungültiger `Idempotency-Key` (`invalid_idempotency_key`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4088,8 +4172,18 @@
               }
             }
           },
+          "409": {
+            "description": "Konflikt: eine Anfrage mit demselben `Idempotency-Key` läuft noch (`idempotency_in_progress`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "422": {
-            "description": "Fachlich ungültig",
+            "description": "Fachlich ungültig, oder derselbe `Idempotency-Key` gehört zu einer anderen Anfrage (`idempotency_key_reused`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -6227,6 +6321,18 @@
             "description": "ID des Sets",
             "name": "id",
             "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[\\x21-\\x7e]{1,255}$",
+              "description": "Eigener, zufälliger Schlüssel je Vorgang (z. B. eine UUID), bei Wiederholungen derselbe. Dann legt die Route nichts noch einmal an, sondern antwortet wie beim ersten Mal (24 Stunden lang, Header `Idempotent-Replayed: true`). Derselbe Schlüssel mit anderem Body: 422 `idempotency_key_reused`; läuft die erste Anfrage noch: 409 `idempotency_in_progress`. Fehlerantworten werden nicht gespeichert.",
+              "example": "0f8c4c4e-2f0b-4b52-9a59-5f6d2d1b7e10"
+            },
+            "required": false,
+            "description": "Eigener, zufälliger Schlüssel je Vorgang (z. B. eine UUID), bei Wiederholungen derselbe. Dann legt die Route nichts noch einmal an, sondern antwortet wie beim ersten Mal (24 Stunden lang, Header `Idempotent-Replayed: true`). Derselbe Schlüssel mit anderem Body: 422 `idempotency_key_reused`; läuft die erste Anfrage noch: 409 `idempotency_in_progress`. Fehlerantworten werden nicht gespeichert.",
+            "name": "idempotency-key",
+            "in": "header"
           }
         ],
         "requestBody": {
@@ -6242,6 +6348,17 @@
         "responses": {
           "201": {
             "description": "Angelegte Kandidaten in Reihenfolge des Requests",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true`, wenn die Antwort die gespeicherte einer früheren Anfrage mit demselben `Idempotency-Key` ist; sonst fehlt er",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -6251,7 +6368,7 @@
             }
           },
           "400": {
-            "description": "Ungültige Anfrage",
+            "description": "Ungültige Anfrage, auch ein ungültiger `Idempotency-Key` (`invalid_idempotency_key`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -6290,8 +6407,18 @@
               }
             }
           },
+          "409": {
+            "description": "Konflikt: eine Anfrage mit demselben `Idempotency-Key` läuft noch (`idempotency_in_progress`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "422": {
-            "description": "Fachlich ungültig",
+            "description": "Fachlich ungültig, oder derselbe `Idempotency-Key` gehört zu einer anderen Anfrage (`idempotency_key_reused`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -6410,6 +6537,18 @@
             "description": "ID des Sets",
             "name": "id",
             "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[\\x21-\\x7e]{1,255}$",
+              "description": "Eigener, zufälliger Schlüssel je Vorgang (z. B. eine UUID), bei Wiederholungen derselbe. Dann legt die Route nichts noch einmal an, sondern antwortet wie beim ersten Mal (24 Stunden lang, Header `Idempotent-Replayed: true`). Derselbe Schlüssel mit anderem Body: 422 `idempotency_key_reused`; läuft die erste Anfrage noch: 409 `idempotency_in_progress`. Fehlerantworten werden nicht gespeichert.",
+              "example": "0f8c4c4e-2f0b-4b52-9a59-5f6d2d1b7e10"
+            },
+            "required": false,
+            "description": "Eigener, zufälliger Schlüssel je Vorgang (z. B. eine UUID), bei Wiederholungen derselbe. Dann legt die Route nichts noch einmal an, sondern antwortet wie beim ersten Mal (24 Stunden lang, Header `Idempotent-Replayed: true`). Derselbe Schlüssel mit anderem Body: 422 `idempotency_key_reused`; läuft die erste Anfrage noch: 409 `idempotency_in_progress`. Fehlerantworten werden nicht gespeichert.",
+            "name": "idempotency-key",
+            "in": "header"
           }
         ],
         "requestBody": {
@@ -6425,6 +6564,17 @@
         "responses": {
           "201": {
             "description": "Das Ziel-Asset und die neuen Versionen in Reihenfolge des Requests",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true`, wenn die Antwort die gespeicherte einer früheren Anfrage mit demselben `Idempotency-Key` ist; sonst fehlt er",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -6434,7 +6584,7 @@
             }
           },
           "400": {
-            "description": "Ungültige Anfrage",
+            "description": "Ungültige Anfrage, auch ein ungültiger `Idempotency-Key` (`invalid_idempotency_key`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -6474,7 +6624,7 @@
             }
           },
           "409": {
-            "description": "Konflikt, z. B. Slug vergeben",
+            "description": "Ein Kandidat ist schon übernommen, oder eine Anfrage mit demselben `Idempotency-Key` läuft noch (`idempotency_in_progress`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -6484,7 +6634,7 @@
             }
           },
           "422": {
-            "description": "Fachlich ungültig",
+            "description": "Fachlich ungültig, oder derselbe `Idempotency-Key` gehört zu einer anderen Anfrage (`idempotency_key_reused`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -7775,6 +7925,20 @@
         ],
         "summary": "Vorsignierte Upload-URL für eine Datei (1 Stunde gültig, einmal nutzbar)",
         "description": "Für Agenten und Skripte, die eine Datei ohne Token im Request, ohne tus und ohne JSON übertragen (F-61). Die Antwort enthält eine URL, an die genau eine Datei per `PUT` geht, ohne Anmeldung:\n\n```sh\nURL=$(curl -fsS -H \"Authorization: Bearer $KISTE_TOKEN\" -H \"Content-Type: application/json\" \\\n  -d '{\"target\":{\"kind\":\"version\",\"assetId\":\"…\"},\"path\":\"bild.png\",\"mime\":\"image/png\"}' \\\n  \"$KISTE_URL/api/v1/upload-intents\" | jq -r .url)\ncurl -fsS -T bild.png \"$URL\"\n```\n\nDie URL gilt eine Stunde und lässt sich einmal einlösen. Das Einlösen legt an, was `target` beschreibt (neue Version, neues Asset mit erster Version oder Kandidat eines Sets), mit Notiz, Metadaten, Herkunft und mitgelieferten Renditions (schon hochgeladene Blobs) dieser Absicht; die Datei ist die Hauptdatei unter `path`. Dabei zählen die Rechte des Ausstellers von dann: Token nicht widerrufen oder abgelaufen, Benutzer aktiv, Scope `write` und Zugriff auf das Projekt. Ein unbekanntes oder fremdes Ziel ergibt hier 404 wie bei den REST-Routen.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[\\x21-\\x7e]{1,255}$",
+              "description": "Eigener, zufälliger Schlüssel je Vorgang (z. B. eine UUID), bei Wiederholungen derselbe. Dann legt die Route nichts noch einmal an, sondern antwortet wie beim ersten Mal (24 Stunden lang, Header `Idempotent-Replayed: true`). Derselbe Schlüssel mit anderem Body: 422 `idempotency_key_reused`; läuft die erste Anfrage noch: 409 `idempotency_in_progress`. Fehlerantworten werden nicht gespeichert.",
+              "example": "0f8c4c4e-2f0b-4b52-9a59-5f6d2d1b7e10"
+            },
+            "required": false,
+            "description": "Eigener, zufälliger Schlüssel je Vorgang (z. B. eine UUID), bei Wiederholungen derselbe. Dann legt die Route nichts noch einmal an, sondern antwortet wie beim ersten Mal (24 Stunden lang, Header `Idempotent-Replayed: true`). Derselbe Schlüssel mit anderem Body: 422 `idempotency_key_reused`; läuft die erste Anfrage noch: 409 `idempotency_in_progress`. Fehlerantworten werden nicht gespeichert.",
+            "name": "idempotency-key",
+            "in": "header"
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -7788,6 +7952,17 @@
         "responses": {
           "201": {
             "description": "Angelegt",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "`true`, wenn die Antwort die gespeicherte einer früheren Anfrage mit demselben `Idempotency-Key` ist; sonst fehlt er",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -7797,7 +7972,7 @@
             }
           },
           "400": {
-            "description": "Ungültige Anfrage",
+            "description": "Ungültige Anfrage, auch ein ungültiger `Idempotency-Key` (`invalid_idempotency_key`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -7836,8 +8011,28 @@
               }
             }
           },
+          "409": {
+            "description": "Konflikt: eine Anfrage mit demselben `Idempotency-Key` läuft noch (`idempotency_in_progress`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Die Upload-Absicht zu diesem `Idempotency-Key` ist abgelaufen (`intent_expired`); mit neuem Schlüssel eine neue anlegen",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "422": {
-            "description": "Fachlich ungültig",
+            "description": "Fachlich ungültig, oder derselbe `Idempotency-Key` gehört zu einer anderen Anfrage (`idempotency_key_reused`)",
             "content": {
               "application/json": {
                 "schema": {

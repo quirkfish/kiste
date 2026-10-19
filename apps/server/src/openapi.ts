@@ -24,6 +24,7 @@ const ERROR_DESCRIPTIONS = {
   403: "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
   404: "Nicht gefunden",
   409: "Konflikt, z. B. Slug vergeben",
+  410: "Nicht mehr gültig",
   413: "Body zu groß",
   422: "Fachlich ungültig",
   429: "Zu viele Fehlversuche",
@@ -41,6 +42,12 @@ export function errorResponses(...codes: (keyof typeof ERROR_DESCRIPTIONS)[]) {
     ]),
   );
 }
+
+/** Eine Fehlerantwort mit eigener Beschreibung, etwa statt der allgemeinen aus `errorResponses`. */
+export const errorResponse = (description: string) => ({
+  description,
+  content: { "application/json": { schema: ErrorSchema } },
+});
 
 export const json = <T extends z.ZodType>(schema: T, description: string) => ({
   description,

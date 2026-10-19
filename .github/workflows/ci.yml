@@ -35,7 +35,9 @@ jobs:
       - run: pnpm install --frozen-lockfile --store-dir /cache/pnpm-store
       - run: pnpm lint
       - run: pnpm typecheck
-      - run: pnpm test
+      # Der NAS-Runner hängt zeitweise mehrere Sekunden (selbst ein 10×10-PNG-Test brauchte 8,8 s). Hier 20 s je Test,
+      # lokal bleibt Vitests Grenze von 5 s, damit wirklich langsame Tests auffallen.
+      - run: pnpm test --testTimeout=20000
       - run: pnpm build
       - name: Generierter API-Client passt zum Server
         run: pnpm api:generate && git diff --exit-code -- packages/api

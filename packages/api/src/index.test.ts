@@ -1,6 +1,12 @@
 // tus-Upload gegen einen gefälschten Server: Location und Offsets kommen vom Server und werden geprüft.
 import { afterEach, expect, test, vi } from "vitest";
-import { createKisteClient } from "./index.ts";
+import {
+  createKisteClient,
+  isTransient,
+  KisteApiError,
+  KisteNetworkError,
+  KisteProtocolError,
+} from "./index.ts";
 
 const HASH = "a".repeat(64);
 const data = new Blob(["12345678"]);
@@ -25,7 +31,7 @@ function fakeServer(patch: Patch, location = "/api/v1/uploads/u1", head = "0") {
   };
   const client = createKisteClient({ baseUrl: "http://nas:3000", token: "geheim", fetch });
   const upload = () => client.uploadBlob(data, { directLimit: 0, chunkSize: 4, retryDelayMs: 0 });
-  return { calls, upload };
+  return { calls, upload, client };
 }
 
 const honest: Patch = (offset) => {
@@ -266,7 +272,7 @@ test("ein Aufruf mit uploadUrl setzt nach langem Ausfall fort statt neu zu begin
   };
   await expect(
     client.uploadBlob(bytes, { ...tusOptions, onUploadUrl: (u) => (url = u) }),
-  ).rejects.toThrow(TypeError);
+  ).rejects.toThrow(KisteNetworkError);
   expect(url).toBe("/uploads/u1");
   const before = calls.length;
 
@@ -351,4 +357,167 @@ test("cancelUpload verwirft den Upload auf dem Server; ein unbekannter ist kein 
   await client.cancelUpload(url);
   expect(uploads.has("u1")).toBe(false);
   await expect(client.cancelUpload(url)).resolves.toBeUndefined();
+});
+
+// Fehlerarten, Wiederholungsbudget und Idempotency-Key (ADR 0011).
+
+test("Fehlerarten: ohne Antwort Netzwerk, unpassende Antwort Protokoll, Fehlerstatus HTTP", async () => {
+  const lost = new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } });
+  const offline = createKisteClient({
+    baseUrl: "http://nas:3000",
+    fetch: async () => {
+      throw lost;
+    },
+  });
+  const network = await offline.uploadBlob(bytes, { retries: 0 }).catch((err: unknown) => err);
+  expect(network).toBeInstanceOf(KisteNetworkError);
+  expect(network).toMatchObject({ kind: "network", cause: lost });
+
+  const { upload } = fakeServer(() => ({ "upload-offset": "abc" }));
+  await expect(upload()).rejects.toMatchObject({ kind: "protocol", name: "KisteProtocolError" });
+  const foreign = fakeServer(honest, "https://evil.example/u");
+  const refusedLocation = await foreign.upload().catch((err: unknown) => err);
+  expect(refusedLocation).toBeInstanceOf(KisteProtocolError);
+  // Eine fremde Location kommt bei jedem Versuch wieder: kein Wiederholen, kein Fortsetzen, nur ein tus-Upload.
+  expect(isTransient(refusedLocation)).toBe(false);
+  expect(foreign.calls.map((c) => c.method)).toEqual(["POST"]);
+  expect(isTransient(new KisteProtocolError("HTML eines Proxys"))).toBe(true);
+
+  const html = createKisteClient({
+    baseUrl: "http://nas:3000",
+    fetch: async () => new Response("<html>Login</html>", { status: 200 }),
+  });
+  await expect(html.uploadBlob(bytes, { retryDelayMs: 0 })).rejects.toBeInstanceOf(
+    KisteProtocolError,
+  );
+  await expect(
+    html.createDownloadUrl({ assetId: "a", version: 1, path: "x" }),
+  ).rejects.toBeInstanceOf(KisteProtocolError);
+
+  const refused = createKisteClient({
+    baseUrl: "http://nas:3000",
+    fetch: async () =>
+      Response.json({ error: { code: "too_large", message: "zu groß" } }, { status: 413 }),
+  });
+  await expect(refused.uploadBlob(bytes)).rejects.toMatchObject({
+    kind: "http",
+    status: 413,
+    code: "too_large",
+  });
+  await expect(refused.uploadBlob(bytes)).rejects.toBeInstanceOf(KisteApiError);
+});
+
+test("das Wiederholungsbudget ist einstellbar; die Wartezeit wächst bis höchstens 30 s", async () => {
+  // Standard: 1 + 3 Versuche je Abschnitt (siehe „Offset ohne Fortschritt“); mit `retries: 1` nur 1 + 1.
+  const { calls, client } = fakeServer((offset) => ({ "upload-offset": String(offset) }));
+  await expect(
+    client.uploadBlob(data, { directLimit: 0, chunkSize: 4, retryDelayMs: 0, retries: 1 }),
+  ).rejects.toThrow(/Fortschritt/);
+  expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(2);
+
+  vi.useFakeTimers();
+  const { client: tus, state } = memoryTus();
+  const start = Date.now();
+  const times: number[] = [];
+  // Die ersten sieben Anfragen nach dem ersten Abschnitt scheitern: Wartezeiten 1, 2, 4, 8, 16, 30, 30 s.
+  state.onRequest = (n) => {
+    times.push(Date.now() - start);
+    state.down = n >= 3 && n <= 9;
+  };
+  const done = expect(
+    tus.uploadBlob(bytes, { directLimit: 0, chunkSize: 4, retries: 7 }),
+  ).resolves.toMatchObject({
+    sha256: bytesSha,
+  });
+  await vi.advanceTimersByTimeAsync(200_000);
+  await done;
+  const waits = times.slice(3, 10).map((t, i) => t - (times[i + 2] ?? 0));
+  expect(waits).toEqual([1000, 2000, 4000, 8000, 16_000, 30_000, 30_000]);
+});
+
+test("PUT /blobs wird nach einem Verbindungsfehler wiederholt", async () => {
+  let attempts = 0;
+  const client = createKisteClient({
+    baseUrl: "http://nas:3000",
+    fetch: async () => {
+      if (++attempts < 3) throw new TypeError("fetch failed");
+      return Response.json({ sha256: bytesSha, size: 16, mime: "text/plain" });
+    },
+  });
+  await expect(client.uploadBlob(bytes, { retryDelayMs: 0 })).resolves.toMatchObject({
+    sha256: bytesSha,
+  });
+  expect(attempts).toBe(3);
+});
+
+test("uploadVersion: Idempotency-Key beim Anlegen; nach verlorener Antwort derselbe Schlüssel", async () => {
+  const keys: (string | null)[] = [];
+  let posts = 0;
+  const client = createKisteClient({
+    baseUrl: "http://nas:3000",
+    token: "geheim",
+    fetch: async (input, init) => {
+      const request = input instanceof Request ? input : new Request(String(input), init);
+      if (request.method === "PUT")
+        return Response.json({ sha256: bytesSha, size: 16, mime: "text/plain" });
+      keys.push(request.headers.get("idempotency-key"));
+      // Der Server legt beim ersten Mal an, die Antwort geht unterwegs verloren.
+      if (++posts === 1) throw new TypeError("fetch failed");
+      return Response.json({ id: "v1", number: 1 }, { status: 201 });
+    },
+  });
+  const version = await client.uploadVersion(
+    "a1",
+    [{ path: "a.txt", data: bytes }],
+    {},
+    { retryDelayMs: 0 },
+  );
+  expect(version).toMatchObject({ id: "v1", number: 1 });
+  expect(keys).toHaveLength(2);
+  expect(keys[0]).toMatch(/^[0-9a-f]{32}$/);
+  expect(keys[1]).toBe(keys[0]);
+
+  // Ein eigener Schlüssel gilt über Aufrufe hinweg; ein neuer Aufruf ohne bekommt einen neuen.
+  posts = 1;
+  keys.length = 0;
+  await client.uploadVersion(
+    "a1",
+    [{ path: "a.txt", data: bytes }],
+    {},
+    { idempotencyKey: "mein-vorgang" },
+  );
+  await client.uploadVersion("a1", [{ path: "a.txt", data: bytes }]);
+  expect(keys[0]).toBe("mein-vorgang");
+  expect(keys[1]).not.toBe("mein-vorgang");
+});
+
+test("createUploadIntent: Idempotency-Key, Wiederholen solange die erste Anfrage noch läuft", async () => {
+  const keys: (string | null)[] = [];
+  const client = createKisteClient({
+    baseUrl: "http://nas:3000",
+    fetch: async (input, init) => {
+      const request = input instanceof Request ? input : new Request(String(input), init);
+      keys.push(request.headers.get("idempotency-key"));
+      return keys.length === 1
+        ? Response.json(
+            { error: { code: "idempotency_in_progress", message: "läuft noch" } },
+            { status: 409 },
+          )
+        : Response.json(
+            {
+              id: "i1",
+              url: "http://nas:3000/x?sig=s",
+              method: "PUT",
+              expiresAt: "2026-10-19T12:00:00Z",
+            },
+            { status: 201 },
+          );
+    },
+  });
+  const intent = await client.createUploadIntent(
+    { target: { kind: "version", assetId: "a1" }, path: "a.png" },
+    { idempotencyKey: "k1", retryDelayMs: 0 },
+  );
+  expect(intent.id).toBe("i1");
+  expect(keys).toEqual(["k1", "k1"]);
 });

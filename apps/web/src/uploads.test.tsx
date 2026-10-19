@@ -157,20 +157,63 @@ test("Fehler zeigt die Meldung und „Try again“ lädt die Datei erneut hoch",
   expect(routes(calls).filter((r) => r === "POST /assets")).toHaveLength(1);
 });
 
-test("ein Verbindungsabbruch zeigt eine verständliche Meldung", async () => {
+test("ein Verbindungsabbruch zeigt nach den Wiederholungen eine verständliche Meldung", async () => {
   await projectPage();
   const served = globalThis.fetch;
+  let puts = 0;
+  // Jeder PUT scheitert wie bei abgerissener Verbindung; gezählt, um die Wiederholungen zu prüfen.
   vi.stubGlobal(
     "fetch",
-    vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
-      init?.method === "PUT" ? Promise.reject(new TypeError("fetch failed")) : served(input, init),
-    ),
+    vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method !== "PUT") return served(input, init);
+      puts++;
+      return Promise.reject(new TypeError("fetch failed"));
+    }),
   );
+  vi.useFakeTimers({ shouldAdvanceTime: true });
   drop(file("a.png"));
+  // Sechs Wiederholungen mit wachsender Wartezeit (1 s bis 30 s, zusammen 61 s), dann die Meldung.
+  await vi.advanceTimersByTimeAsync(61_000);
   expect((await within(bar()).findByRole("alert")).textContent).toContain(
     "The connection was interrupted",
   );
-});
+  expect(puts).toBe(7);
+}, 15_000); // sieben Anfragen samt Rendern zwischen den Wartezeiten; der CI-Runner auf dem NAS ist langsam
+
+test("wieder online: an der Verbindung gescheiterte Uploads laufen von selbst weiter, andere nicht", async () => {
+  const failing = ["POST /assets"];
+  const { calls } = await projectPage({ loggedIn: true, failing });
+  const served = globalThis.fetch;
+  let offline = false;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
+      offline && init?.method === "PUT"
+        ? Promise.reject(new TypeError("fetch failed"))
+        : served(input, init),
+    ),
+  );
+  // a.png scheitert am Server (500, bleibt stehen), b.png an der Verbindung.
+  drop(file("a.png"));
+  await within(bar()).findByText("1 upload failed");
+  offline = true;
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  drop(file("b.png", "andere bytes"));
+  await vi.advanceTimersByTimeAsync(61_000);
+  await within(bar()).findByText("2 uploads failed");
+  vi.useRealTimers();
+
+  offline = false;
+  failing.length = 0;
+  window.dispatchEvent(new Event("online"));
+  await within(bar()).findByText("1 upload failed");
+  expect(within(bar()).getByRole("button", { name: "Try again: a.png" })).toBeTruthy();
+  expect(within(bar()).queryByRole("button", { name: "Try again: b.png" })).toBeNull();
+  expect(calls.filter((c) => c.route === "POST /assets").map((c) => c.body?.name)).toEqual([
+    "a",
+    "b",
+  ]);
+}, 15_000); // zwei Uploads, einer davon mit allen Wiederholungen; der CI-Runner auf dem NAS ist langsam
 
 test("große Datei: Fortschritt je Abschnitt, nach einem Fehler setzt „Try again“ an derselben Stelle fort", async () => {
   const { calls } = await projectPage();
