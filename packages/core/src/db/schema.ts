@@ -374,7 +374,8 @@ export const searchDocs = sqliteTable("search_docs", {
  * Renditions (schon hochgeladene Blobs). Aussteller sind die Art der Anmeldung (`issuer_kind`), der Benutzer (leer beim
  * Admin-Token) und das Token, mit dem er die Absicht anlegte (leer bei Session und Admin-Token); beim Einlösen zählen
  * ihre Rechte von dann, und passen die drei nicht zusammen, gilt die Absicht nicht. `used_at` setzt das Einlösen, das
- * die Version anlegt.
+ * die Version anlegt, und in derselben Transaktion `version_id`: So erfährt, wer die Antwort auf den Upload verlor, bei
+ * einem zweiten `PUT` (`url_used`), welche Version entstand (#56).
  */
 export const uploadIntents = sqliteTable("upload_intents", {
   id: text("id").primaryKey(),
@@ -393,6 +394,8 @@ export const uploadIntents = sqliteTable("upload_intents", {
   tokenId: text("token_id").references(() => apiTokens.id),
   expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
   usedAt: integer("used_at", { mode: "timestamp_ms" }),
+  /** Die angelegte Version bzw. der Kandidat; leer, solange unbenutzt, und bei Absichten, die vor #56 benutzt wurden. */
+  versionId: text("version_id").references(() => versions.id),
   createdAt: createdAt(),
 });
 

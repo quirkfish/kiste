@@ -29,8 +29,8 @@ import {
   AssetSchema,
   CandidateMark,
   CandidateSchema,
+  CandidateSetCreate,
   CandidateSetSchema,
-  Json,
   toAssetDto,
   toCandidateDto,
   toCandidateSetDto,
@@ -48,18 +48,6 @@ const SetParam = z.object({
   id: z.string().openapi({ param: { name: "id", in: "path" }, description: "ID des Sets" }),
 });
 const tags = ["Kandidaten-Sets"];
-
-const CandidateSetCreate = z
-  .object({
-    name: Name,
-    slug: Slug.optional(),
-    description: Description.optional(),
-    provenance: Json.optional().openapi({
-      description:
-        "Gemeinsame Herkunft aller Kandidaten, z. B. Werkzeug und Workflow; jeder Kandidat übernimmt sie, seine eigenen Werte gewinnen",
-    }),
-  })
-  .openapi("CandidateSetCreate");
 
 const CandidatesCreate = z
   .object({

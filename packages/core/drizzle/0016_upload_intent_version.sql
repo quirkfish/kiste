@@ -1,0 +1,1 @@
+ALTER TABLE `upload_intents` ADD `version_id` text REFERENCES versions(id);

@@ -159,6 +159,52 @@ describe("Upload-Absichten", () => {
     expect((await api("GET", `/assets/${asset.id}/versions`)).body.items).toHaveLength(1);
   });
 
+  test("Antwort verloren: ein zweiter PUT meldet `url_used` samt angelegter Version bzw. Kandidat", async () => {
+    const { put, versionIntent, intent, asset, project, api, agent, token } = await setup();
+    const created = await versionIntent({ mime: "image/png" });
+    const version = await json(await put(created.url, png));
+    const again = await put(created.url, png);
+    expect(again.status).toBe(403);
+    expect((await json(again)).error).toEqual({
+      code: "url_used",
+      message: "Die URL wurde schon benutzt",
+      details: {
+        kind: "version",
+        versionId: version.id,
+        assetId: asset.id,
+        ref: `${project.slug}/${asset.slug}`,
+        number: 1,
+      },
+    });
+    // Der zweite PUT legt nichts an.
+    expect((await api("GET", `/assets/${asset.id}/versions`)).body.items).toHaveLength(1);
+
+    const set = (await api("POST", `/projects/${project.slug}/candidate-sets`, { name: "Lauf" }))
+      .body;
+    const asCandidate = await intent({
+      target: { kind: "candidate", setId: set.id },
+      path: "1.png",
+    });
+    const candidate = await json(await put(asCandidate.url, png));
+    expect((await json(await put(asCandidate.url, png))).error.details).toEqual({
+      kind: "candidate",
+      versionId: candidate.id,
+      assetId: set.id,
+      ref: `${project.slug}/${set.slug}`,
+      number: 1,
+    });
+
+    // Darf der Aussteller nicht mehr (Token widerrufen), bleibt es bei `url_used` ohne Angaben.
+    const bot = agent("comfy-bot");
+    const client = token(bot.id);
+    const botIntent = await versionIntent({}, client.request);
+    expect((await put(botIntent.url, png)).status).toBe(201);
+    await api("POST", `/agents/${bot.id}/tokens/${client.id}/revoke`);
+    expect(await json(await put(botIntent.url, png))).toEqual({
+      error: { code: "url_used", message: "Die URL wurde schon benutzt" },
+    });
+  });
+
   test("Ziel neues Asset oder Kandidat; Renditions als schon hochgeladene Blobs", async () => {
     const { put, intent, project, api, upload } = await setup();
     const thumb = await upload("vorschau", "image/webp");

@@ -110,11 +110,17 @@ const sessionActor = (user: User): Actor => ({
   projectIds: null,
 });
 
+/** Das Token aus `Authorization: Bearer …`; leer bei einem anderen Schema. */
+export const bearerToken = (header: string) =>
+  header.startsWith("Bearer ") ? header.slice("Bearer ".length) : "";
+
 /**
  * Akteur zu einem Bearer-Token: zuerst das Admin-Token, in konstanter Zeit verglichen; jedes andere ist ein API-Token
- * (`kiste_…`). Unbekannt, widerrufen, abgelaufen oder Benutzer deaktiviert: `undefined`, alles dieselbe Antwort.
+ * (`kiste_…`). Unbekannt, widerrufen, abgelaufen oder Benutzer deaktiviert: `undefined`, alles dieselbe Antwort. Auch
+ * für den MCP-Endpunkt (`mcp.ts`), der außerhalb der API liegt.
  */
-function bearerActor(db: Db, adminTokenHash: Buffer, token: string): Actor | undefined {
+export function bearerActor(db: Db, adminTokenHash: Buffer, token: string): Actor | undefined {
+  if (!token) return undefined;
   if (timingSafeEqual(sha256(token), adminTokenHash)) return ADMIN;
   const found = verifyApiToken(db, token);
   return found && tokenActor(found);
@@ -181,8 +187,7 @@ export function authenticate(options: {
 
     const header = c.req.header("authorization");
     if (header !== undefined) {
-      const token = header.startsWith("Bearer ") ? header.slice("Bearer ".length) : "";
-      const actor = token ? bearerActor(db, adminTokenHash, token) : undefined;
+      const actor = bearerActor(db, adminTokenHash, bearerToken(header));
       if (!actor) return unauthorized();
       c.set("actor", actor);
       return next();

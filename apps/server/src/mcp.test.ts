@@ -1,0 +1,766 @@
+// Der MCP-Endpunkt (F-63, #56) mit dem MCP-Client des SDK, ohne Netzwerk: Der Client schickt seine Requests an
+// `app.fetch`. Über echtes HTTP mit `curl`-artigem Upload: `mcp.e2e.test.ts`.
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import type { TokenScope } from "@kiste/core";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { afterAll, afterEach, describe, expect, test } from "vitest";
+import { APP_SHELL_CSP } from "./app.ts";
+import { TEST_PUBLIC_URL, TEST_TOKEN, testApp } from "./testing.ts";
+
+const png = readFileSync(
+  new URL("../../../packages/core/test/fixtures/comfyui.png", import.meta.url),
+);
+
+const TOOLS = [
+  "add_candidates",
+  "add_comment",
+  "create_asset",
+  "create_candidate_set",
+  "get_asset",
+  "get_download_url",
+  "list_open_feedback",
+  "list_versions",
+  "resolve_comment",
+  "search_assets",
+  "set_status",
+  "upload_version",
+];
+
+/** Ein gültiger erster Request eines MCP-Clients, für Requests ohne SDK. */
+const INITIALIZE = JSON.stringify({
+  jsonrpc: "2.0",
+  id: 1,
+  method: "initialize",
+  params: {
+    protocolVersion: "2025-06-18",
+    capabilities: {},
+    clientInfo: { name: "test", version: "1" },
+  },
+});
+const MCP_HEADERS = {
+  "Content-Type": "application/json",
+  Accept: "application/json, text/event-stream",
+};
+
+const apps: ReturnType<typeof testApp>[] = [];
+const clients: Client[] = [];
+const webDir = mkdtempSync(join(tmpdir(), "kiste-mcp-web-"));
+writeFileSync(join(webDir, "index.html"), "<!doctype html><title>Kiste</title>");
+
+afterEach(async () => {
+  for (const client of clients.splice(0)) await client.close();
+});
+
+afterAll(() => {
+  for (const t of apps) {
+    t.db.$client.close();
+    rmSync(dirname(t.dataDir), { recursive: true, force: true });
+  }
+  rmSync(webDir, { recursive: true, force: true });
+});
+
+const errorCode = async (res: Response) =>
+  ((await res.json()) as { error: { code: string } }).error.code;
+
+/** Pfad und Query einer absoluten URL, für `app.request`. */
+const local = (url: string) => {
+  const { pathname, search } = new URL(url);
+  return pathname + search;
+};
+
+/**
+ * Projekt Space Boys, der Agent `comfy-bot` mit einem Token (Standard: alle Scopes, alle Projekte) und `mcp`, das einen
+ * MCP-Client mit einem Token verbindet.
+ */
+async function setup(options: Parameters<typeof testApp>[0] = {}) {
+  const t = testApp(options);
+  apps.push(t);
+  const project = (await t.api("POST", "/projects", { name: "Space Boys" })).body;
+  const bot = t.agent("comfy-bot");
+
+  async function mcp(token: string) {
+    const client = new Client({ name: "kiste-test", version: "1" });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(`${TEST_PUBLIC_URL}/mcp`), {
+        fetch: async (url, init) => t.app.fetch(new Request(url, init)),
+        requestInit: { headers: { Authorization: `Bearer ${token}` } },
+      }),
+    );
+    clients.push(client);
+    /**
+     * Ruft ein Werkzeug auf; `value` ist das JSON-Ergebnis, `error` der Text eines Fehlers und `partial` das Ergebnis
+     * eines Teilerfolgs (zweiter Inhalt eines Fehlers).
+     */
+    const call = async (name: string, args: Record<string, unknown> = {}) => {
+      const result = await client.callTool({ name, arguments: args });
+      const [content, extra] = result.content as { type: string; text: string }[];
+      if (!content) throw new Error(`${name}: leere Antwort`);
+      // biome-ignore lint/suspicious/noExplicitAny: Tests lesen beliebige JSON-Ergebnisse.
+      const parse = (json: string) => JSON.parse(json) as any;
+      return result.isError
+        ? { error: content.text, partial: extra && parse(extra.text) }
+        : { value: parse(content.text) };
+    };
+    /** Ergebnis eines Werkzeugs, das gelingen muss. */
+    const ok = async (name: string, args: Record<string, unknown> = {}) => {
+      const result = await call(name, args);
+      expect(result.error, name).toBeUndefined();
+      return result.value;
+    };
+    /** Fehlertext eines Werkzeugs, das scheitern muss. */
+    const fails = async (name: string, args: Record<string, unknown> = {}) => {
+      const result = await call(name, args);
+      expect(result.value, name).toBeUndefined();
+      return result.error ?? "";
+    };
+    return { client, call, ok, fails };
+  }
+
+  /** Token für den Agenten und ein MCP-Client damit. */
+  const agentMcp = (options: { scopes?: TokenScope[]; projects?: string[] } = {}) =>
+    mcp(t.token(bot.id, options).token);
+
+  /** PUT an eine vorsignierte URL wie `curl -T`: ohne Anmeldung und Content-Type. */
+  const put = (url: string, body: Uint8Array | string) =>
+    t.app.request(local(url), { method: "PUT", body });
+
+  return { ...t, project, bot, mcp, agentMcp, put };
+}
+
+/** Zwei Millisekunden warten: Offenes Feedback meldet nur, was vor dem Abruf geschah (siehe feedback.test.ts). */
+const tick = () => sleep(2);
+
+describe("Endpunkt /mcp", () => {
+  test("Cookie ohne Bearer → 401, auch mit eigenem Origin; ungültiges Token → 401", async () => {
+    const t = await setup();
+    const rainer = t.user("rainer", { isAdmin: true });
+    for (const headers of [
+      { Cookie: rainer.cookie, Origin: TEST_PUBLIC_URL },
+      { Cookie: rainer.cookie },
+      // Ein gültiges Cookie rettet kein ungültiges Token.
+      {
+        Cookie: rainer.cookie,
+        Origin: TEST_PUBLIC_URL,
+        Authorization: "Bearer kiste_gibt-es-nicht",
+      },
+      {},
+      { Authorization: "Bearer kiste_gibt-es-nicht" },
+      { Authorization: `Basic ${Buffer.from("rainer:x").toString("base64")}` },
+    ]) {
+      const res = await t.app.request("/mcp", {
+        method: "POST",
+        headers: { ...MCP_HEADERS, ...headers },
+        body: INITIALIZE,
+      });
+      expect(res.status, JSON.stringify(headers)).toBe(401);
+      expect(res.headers.get("www-authenticate")).toBe('Bearer realm="kiste"');
+      expect(await errorCode(res)).toBe("unauthorized");
+    }
+    // Auch der SDK-Client scheitert beim Verbinden.
+    await expect(t.mcp("kiste_gibt-es-nicht")).rejects.toThrow();
+  });
+
+  test("ein widerrufenes Token kommt nicht mehr hinein", async () => {
+    const t = await setup();
+    const token = t.token(t.bot.id);
+    const { ok } = await t.mcp(token.token);
+    await ok("search_assets");
+    await t.api("POST", `/agents/${t.bot.id}/tokens/${token.id}/revoke`);
+    const res = await t.app.request("/mcp", {
+      method: "POST",
+      headers: { ...MCP_HEADERS, Authorization: `Bearer ${token.token}` },
+      body: INITIALIZE,
+    });
+    expect(res.status).toBe(401);
+  });
+
+  test("Admin-Token → 403 api_token_required", async () => {
+    const t = await setup();
+    const res = await t.app.request("/mcp", {
+      method: "POST",
+      headers: { ...MCP_HEADERS, Authorization: `Bearer ${TEST_TOKEN}` },
+      body: INITIALIZE,
+    });
+    expect(res.status).toBe(403);
+    expect(await errorCode(res)).toBe("api_token_required");
+  });
+
+  test("ohne Sitzung nur POST: GET und DELETE → 405", async () => {
+    const t = await setup();
+    const { token } = t.token(t.bot.id);
+    for (const method of ["GET", "DELETE", "PUT"]) {
+      const res = await t.app.request("/mcp", {
+        method,
+        headers: { Authorization: `Bearer ${token}`, Accept: "text/event-stream" },
+      });
+      expect(res.status, method).toBe(405);
+      expect(res.headers.get("allow")).toBe("POST");
+    }
+    // Erst die Anmeldung, dann die Methode; auch ein CORS-Preflight bekommt 401 und keine CORS-Header.
+    expect((await t.app.request("/mcp")).status).toBe(401);
+    const preflight = await t.app.request("/mcp", {
+      method: "OPTIONS",
+      headers: { Origin: "https://evil.example", "Access-Control-Request-Method": "POST" },
+    });
+    expect(preflight.status).toBe(401);
+    expect(preflight.headers.get("access-control-allow-origin")).toBeNull();
+  });
+
+  test("Body über 2 MB → 413, bevor etwas geparst wird", async () => {
+    const t = await setup();
+    const { token } = t.token(t.bot.id);
+    const big = JSON.stringify({ ...JSON.parse(INITIALIZE), padding: "x".repeat(2 * 1024 * 1024) });
+    const res = await t.app.request("/mcp", {
+      method: "POST",
+      headers: { ...MCP_HEADERS, Authorization: `Bearer ${token}` },
+      body: big,
+    });
+    expect(res.status).toBe(413);
+  });
+
+  test("geht vor dem SPA-Fallback: JSON, nie index.html, ohne CSP der App-Shell", async () => {
+    const t = await setup({ webDir });
+    const { token } = t.token(t.bot.id);
+    const ok = await t.app.request("/mcp", {
+      method: "POST",
+      headers: { ...MCP_HEADERS, Authorization: `Bearer ${token}` },
+      body: INITIALIZE,
+    });
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get("content-type")).toContain("application/json");
+    const initialized = (await ok.json()) as { result: { serverInfo: { name: string } } };
+    expect(initialized.result.serverInfo.name).toBe("kiste");
+    for (const res of [
+      ok,
+      await t.app.request("/mcp"),
+      await t.app.request("/mcp", { headers: { Authorization: `Bearer ${token}` } }),
+    ]) {
+      expect(res.headers.get("content-type")).toContain("application/json");
+      expect(res.headers.get("content-security-policy")).toBeNull();
+    }
+    // Die Web-App hat ihre CSP weiterhin.
+    expect((await t.app.request("/")).headers.get("content-security-policy")).toBe(APP_SHELL_CSP);
+  });
+
+  test("/.well-known/ → 404 als JSON, nie die App-Shell (OAuth-Suche von MCP-Clients nach einem 401)", async () => {
+    const t = await setup({ webDir });
+    for (const [method, path] of [
+      ["GET", "/.well-known/oauth-protected-resource"],
+      ["GET", "/.well-known/oauth-protected-resource/mcp"],
+      ["GET", "/.well-known/oauth-authorization-server"],
+      ["GET", "/.well-known/openid-configuration"],
+      ["POST", "/.well-known/oauth-authorization-server"],
+      ["GET", "/.well-known/"],
+      ["GET", "/.well-known"],
+    ] as const) {
+      const res = await t.app.request(path, { method });
+      expect(res.status, `${method} ${path}`).toBe(404);
+      expect(res.headers.get("content-type")).toContain("application/json");
+      expect(res.headers.get("content-security-policy")).toBeNull();
+      expect(await errorCode(res)).toBe("not_found");
+    }
+    // Der 401 von /mcp bleibt eine schlichte Bearer-Aufforderung, ohne Verweis auf OAuth-Metadaten.
+    const res = await t.app.request("/mcp", {
+      method: "POST",
+      headers: MCP_HEADERS,
+      body: INITIALIZE,
+    });
+    expect(res.headers.get("www-authenticate")).toBe('Bearer realm="kiste"');
+  });
+
+  test("listet genau die Werkzeuge des Issues, alle mit Beschreibung, keine Verwaltung", async () => {
+    const t = await setup();
+    const { client } = await t.agentMcp();
+    expect(client.getServerVersion()?.name).toBe("kiste");
+    expect(client.getInstructions()).toContain("curl -fsS -T");
+    const { tools } = await client.listTools();
+    expect(tools.map((tool) => tool.name).sort()).toEqual(TOOLS);
+    for (const tool of tools) {
+      expect(tool.description, tool.name).toBeTruthy();
+      const properties = Object.entries(tool.inputSchema.properties ?? {});
+      for (const [name, schema] of properties) {
+        expect(
+          (schema as { description?: string }).description,
+          `${tool.name}.${name}`,
+        ).toBeTruthy();
+      }
+    }
+    const upload = tools.find((tool) => tool.name === "upload_version");
+    expect(upload?.description).toContain('curl -fsS -T <file> "<url>"');
+    expect(upload?.description).toContain("url_used");
+    expect(upload?.inputSchema.required).toEqual(["asset", "path", "mime"]);
+    expect(tools.find((tool) => tool.name === "set_status")?.description).toContain(
+      "Agents may only set draft or review",
+    );
+  });
+});
+
+describe("Rechte wie bei der API", () => {
+  test("Werkzeug ohne passenden Scope → verständlicher Fehler mit Code; erlaubte gehen", async () => {
+    const t = await setup();
+    const files = [{ path: "anker.png", sha256: await t.upload(png, "image/png"), role: "main" }];
+    const anker = (
+      await t.api("POST", "/assets", { project: "space-boys", name: "Anker", version: { files } })
+    ).body;
+    const reader = await t.agentMcp({ scopes: ["read"] });
+    const error = await reader.fails("create_asset", { project: "space-boys", name: "Rumpf" });
+    expect(error).toContain("Error insufficient_scope (HTTP 403)");
+    expect(error).toContain("„write“");
+    expect(error).toContain("Ask a human for a token with that scope");
+    expect((await reader.ok("get_asset", { asset: "space-boys/anker" })).name).toBe("Anker");
+    expect(await reader.fails("add_comment", { asset: "space-boys/anker", body: "x" })).toContain(
+      "insufficient_scope",
+    );
+
+    // Nur `comment`: Erledigen geht (eine Route), Kommentieren über eine Referenz braucht auch `read` (Auflösen).
+    const thread = (await t.api("POST", `/assets/${anker.id}/comments`, { body: "Hm" })).body;
+    const commenter = await t.agentMcp({ scopes: ["comment"] });
+    expect(
+      await commenter.fails("add_comment", { asset: "space-boys/anker", body: "x" }),
+    ).toContain("insufficient_scope");
+    expect((await commenter.ok("resolve_comment", { commentId: thread.id })).state).toBe(
+      "resolved",
+    );
+  });
+
+  test("Projektbeschränkung: Fremdes sieht aus wie Unbekanntes", async () => {
+    const t = await setup();
+    const other = (await t.api("POST", "/projects", { name: "Andere" })).body;
+    const foreign = (await t.api("POST", "/assets", { project: other.id, name: "Fremd" })).body;
+    await t.api("POST", "/assets", { project: "space-boys", name: "Anker" });
+    await t.api("POST", `/projects/${other.slug}/candidate-sets`, { name: "Lauf" });
+    const { ok, fails } = await t.agentMcp({ projects: [t.project.id] });
+
+    expect((await ok("search_assets")).items.map((a: { ref: string }) => a.ref)).toEqual([
+      "space-boys/anker",
+    ]);
+    for (const [tool, args] of [
+      ["get_asset", { asset: "andere/fremd" }],
+      ["get_asset", { asset: foreign.id }],
+      ["list_versions", { asset: foreign.id }],
+      ["upload_version", { asset: foreign.id, path: "a.png", mime: "image/png" }],
+      ["set_status", { asset: "andere/fremd", version: 1, status: "review" }],
+      ["add_comment", { asset: "andere/fremd", body: "x" }],
+      [
+        "add_candidates",
+        { set: "andere/lauf", candidates: [{ path: "a.png", mime: "image/png" }] },
+      ],
+      ["create_asset", { project: other.slug, name: "X" }],
+      ["create_candidate_set", { project: other.slug, name: "X" }],
+      ["list_open_feedback", { project: other.slug }],
+    ] as const) {
+      const error = await fails(tool, args);
+      expect(error, `${tool} ${JSON.stringify(args)}`).toMatch(/^Error not_found \(HTTP 404\)/);
+    }
+  });
+
+  test("ein Cookie neben dem Token zählt nicht: Die Werkzeuge haben die Rechte des Tokens", async () => {
+    const t = await setup();
+    const other = (await t.api("POST", "/projects", { name: "Andere" })).body;
+    await t.api("POST", "/assets", { project: other.id, name: "Fremd" });
+    const admin = t.user("rainer", { isAdmin: true });
+    const { token } = t.token(t.bot.id, { projects: [t.project.id], scopes: ["read"] });
+    const client = new Client({ name: "kiste-test", version: "1" });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(`${TEST_PUBLIC_URL}/mcp`), {
+        fetch: async (url, init) => t.app.fetch(new Request(url, init)),
+        requestInit: {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Cookie: admin.cookie,
+            Origin: TEST_PUBLIC_URL,
+          },
+        },
+      }),
+    );
+    clients.push(client);
+    const result = await client.callTool({
+      name: "get_asset",
+      arguments: { asset: "andere/fremd" },
+    });
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result.content)).toContain("not_found");
+  });
+
+  test("Agent setzt approved → agent_status_forbidden; review geht", async () => {
+    const t = await setup();
+    const { ok, fails } = await t.agentMcp();
+    await ok("create_asset", { project: "space-boys", name: "Anker" });
+    expect(await fails("set_status", { asset: "space-boys/anker", status: "review" })).toBe(
+      "Error no_version: space-boys/anker has no version yet; upload one with upload_version.",
+    );
+    const { url } = await ok("upload_version", {
+      asset: "space-boys/anker",
+      path: "anker.png",
+      mime: "image/png",
+    });
+    expect((await t.put(url, png)).status).toBe(201);
+    for (const status of ["approved", "rejected"]) {
+      const error = await fails("set_status", { asset: "space-boys/anker", status });
+      expect(error).toContain("Error agent_status_forbidden (HTTP 403)");
+      expect(error).toContain("approving and rejecting is up to a human");
+    }
+    expect(await ok("set_status", { asset: "space-boys/anker", status: "review" })).toEqual({
+      asset: "space-boys/anker",
+      version: 1,
+      status: "review",
+      url: `${TEST_PUBLIC_URL}/p/space-boys/a/anker?v=1`,
+    });
+    // Ein Mensch mit persönlichem Token darf freigeben: Die Regel hängt am Benutzer, nicht an MCP.
+    const rainer = t.user("rainer");
+    const human = await t.mcp(t.token(rainer.id).token);
+    expect(
+      (await human.ok("set_status", { asset: "space-boys/anker", status: "approved" })).status,
+    ).toBe("approved");
+  });
+});
+
+describe("Werkzeuge", () => {
+  test("Wiederholung mit demselben idempotencyKey legt nichts doppelt an", async () => {
+    const t = await setup();
+    const { ok, fails } = await t.agentMcp();
+    const asset = { project: "space-boys", name: "Anker", idempotencyKey: "asset-1" };
+    const first = await ok("create_asset", asset);
+    expect((await ok("create_asset", asset)).id).toBe(first.id);
+    expect((await t.api("GET", "/assets")).body.items).toHaveLength(1);
+    expect(await fails("create_asset", { ...asset, name: "Rumpf" })).toContain(
+      "idempotency_key_reused",
+    );
+
+    const upload = {
+      asset: "space-boys/anker",
+      path: "a.png",
+      mime: "image/png",
+      idempotencyKey: "upload-1",
+    };
+    expect((await ok("upload_version", upload)).url).toBe((await ok("upload_version", upload)).url);
+
+    const set = { project: "space-boys", name: "Lauf", idempotencyKey: "set-1" };
+    const created = await ok("create_candidate_set", set);
+    expect(await ok("create_candidate_set", set)).toEqual(created);
+    const sets = await t.api("GET", "/projects/space-boys/candidate-sets");
+    expect(sets.body.items.map((s: { slug: string }) => s.slug)).toEqual(["lauf"]);
+
+    const candidates = {
+      set: created.ref,
+      candidates: [
+        { path: "1.png", mime: "image/png", provenance: { seed: 1 } },
+        { path: "2.png", mime: "image/png", provenance: { seed: 2 } },
+      ],
+      idempotencyKey: "kandidaten-1",
+    };
+    const urls = (await ok("add_candidates", candidates)).uploads.map(
+      (u: { url: string }) => u.url,
+    );
+    expect(new Set(urls).size).toBe(2);
+    expect(
+      (await ok("add_candidates", candidates)).uploads.map((u: { url: string }) => u.url),
+    ).toEqual(urls);
+  });
+
+  test("Schlüssel je Werkzeug: upload_version und add_candidates teilen sich keine", async () => {
+    const t = await setup();
+    const { ok } = await t.agentMcp();
+    await ok("create_asset", { project: "space-boys", name: "Anker" });
+    const set = await ok("create_candidate_set", { project: "space-boys", name: "Lauf" });
+    // Beide rufen POST /upload-intents auf; ohne Werkzeugname wäre `x-1` hier der erste Eintrag von `x` dort.
+    for (const key of ["x-1", "x:1"]) {
+      const version = await ok("upload_version", {
+        asset: "space-boys/anker",
+        path: "a.png",
+        mime: "image/png",
+        idempotencyKey: key,
+      });
+      const candidates = await ok("add_candidates", {
+        set: set.ref,
+        candidates: [{ path: "1.png", mime: "image/png" }],
+        idempotencyKey: "x",
+      });
+      expect(candidates.uploads[0].url).not.toBe(version.url);
+    }
+    // Auch dieselbe Zeichenkette in zwei Werkzeugen sind zwei Vorgänge.
+    const asset = await ok("create_asset", {
+      project: "space-boys",
+      name: "B",
+      idempotencyKey: "k",
+    });
+    const other = await ok("create_candidate_set", {
+      project: "space-boys",
+      name: "C",
+      idempotencyKey: "k",
+    });
+    expect([asset.ref, other.ref]).toEqual(["space-boys/b", "space-boys/c"]);
+  });
+
+  test("ein abgelehnter Eintrag: Fehler samt den schon ausgestellten URLs; mit demselben Schlüssel weiter", async () => {
+    const t = await setup();
+    const { call, ok } = await t.agentMcp();
+    const set = await ok("create_candidate_set", { project: "space-boys", name: "Lauf" });
+    const list = [
+      { path: "1.png", mime: "image/png" },
+      { path: "2.png", mime: "image/png" },
+      { path: "../böse.png", mime: "image/png" },
+    ];
+
+    // Ohne Schlüssel: Die ausgestellten URLs kommen mit dem Fehler und gelten.
+    const failed = await call("add_candidates", { set: set.ref, candidates: list });
+    expect(failed.error).toMatch(/^Error invalid \(HTTP 422\): File 3 \(\.\.\/böse\.png\): /);
+    expect(failed.partial).toMatchObject({
+      set: set.ref,
+      failed: { file: 3, path: "../böse.png" },
+      next: expect.stringContaining("call again with the remaining files only"),
+    });
+    expect(failed.partial.uploads.map((u: { path: string }) => u.path)).toEqual(["1.png", "2.png"]);
+    expect((await t.put(failed.partial.uploads[0].url, png)).status).toBe(201);
+
+    // Mit Schlüssel: den Eintrag berichtigen und mit demselben Schlüssel noch einmal, die ersten URLs bleiben.
+    const first = await call("add_candidates", {
+      set: set.ref,
+      candidates: list,
+      idempotencyKey: "lauf-2",
+    });
+    expect(first.partial.next).toContain("call again with the same idempotencyKey");
+    const issued = first.partial.uploads.map((u: { url: string }) => u.url);
+    const fixed = await ok("add_candidates", {
+      set: set.ref,
+      candidates: [...list.slice(0, 2), { path: "3.png", mime: "image/png" }],
+      idempotencyKey: "lauf-2",
+    });
+    expect(fixed.uploads.map((u: { path: string }) => u.path)).toEqual(["1.png", "2.png", "3.png"]);
+    expect(fixed.uploads.slice(0, 2).map((u: { url: string }) => u.url)).toEqual(issued);
+    for (const { url } of fixed.uploads) expect((await t.put(url, png)).status).toBe(201);
+    expect((await t.api("GET", `/candidate-sets/${set.id}`)).body.counts.total).toBe(4);
+
+    // Scheitert schon der erste Eintrag, gibt es nichts mitzuliefern.
+    const none = await call("add_candidates", { set: set.ref, candidates: list.slice(2) });
+    expect(none.error).toContain("File 1 (../böse.png)");
+    expect(none.partial).toBeUndefined();
+  });
+
+  test("Kandidaten: Set anlegen, eine URL je Datei, hochladen; Sets und Assets nicht verwechseln", async () => {
+    const t = await setup();
+    const { ok, fails } = await t.agentMcp();
+    const set = await ok("create_candidate_set", {
+      project: "space-boys",
+      name: "Lauf 7",
+      provenance: { tool: "comfyui" },
+    });
+    expect(set).toMatchObject({
+      ref: "space-boys/lauf-7",
+      name: "Lauf 7",
+      url: `${TEST_PUBLIC_URL}/p/space-boys/sets/lauf-7`,
+    });
+    const { uploads } = await ok("add_candidates", {
+      set: set.ref,
+      candidates: [
+        { path: "1.png", mime: "image/png", provenance: { seed: 1 } },
+        { path: "2.png", mime: "image/png", provenance: { seed: 2 } },
+      ],
+    });
+    expect(uploads.map((u: { path: string }) => u.path)).toEqual(["1.png", "2.png"]);
+    // Solange das Set keine Kandidaten hat, braucht ein Download die Nummer; danach gilt wie bei `kiste pull` der jüngste.
+    expect(await fails("get_download_url", { asset: set.ref })).toBe(
+      "Error no_version: space-boys/lauf-7 is a candidate set without candidates yet; add some with add_candidates.",
+    );
+    for (const { url } of uploads) expect((await t.put(url, png)).status).toBe(201);
+
+    const versions = await ok("list_versions", { asset: set.ref });
+    expect(versions.kind).toBe("candidate_set");
+    expect(
+      versions.items.map((v: { number: number; provenance: unknown; url: string }) => [
+        v.number,
+        v.provenance,
+        v.url,
+      ]),
+    ).toEqual([
+      [1, { tool: "comfyui", seed: 1 }, `${TEST_PUBLIC_URL}/p/space-boys/sets/lauf-7?c=1`],
+      [2, { tool: "comfyui", seed: 2 }, `${TEST_PUBLIC_URL}/p/space-boys/sets/lauf-7?c=2`],
+    ]);
+
+    expect(await ok("get_download_url", { asset: set.ref, version: 1 })).toMatchObject({
+      asset: set.ref,
+      version: 1,
+      path: "1.png",
+    });
+
+    await ok("create_asset", { project: "space-boys", name: "Anker" });
+    expect(
+      await fails("upload_version", { asset: set.ref, path: "a.png", mime: "image/png" }),
+    ).toContain("add_candidates");
+    expect(
+      await fails("add_candidates", {
+        set: "space-boys/anker",
+        candidates: [{ path: "a.png", mime: "image/png" }],
+      }),
+    ).toContain("not_a_candidate_set");
+
+    // Eine ID bleibt ein Pfadsegment, auch `..` führt nicht zu einer anderen Route.
+    for (const id of ["..", ".", "%2e%2E"]) {
+      expect(await fails("resolve_comment", { commentId: id })).toContain("Error invalid_id");
+      expect(await fails("create_candidate_set", { project: id, name: "X" })).toContain(
+        "Error invalid_id",
+      );
+    }
+    expect(await fails("get_asset", { asset: "a%2Fb" })).toContain("Error not_found");
+  });
+
+  test("kompakte Ausgaben: ohne auto.raw, mit absoluten Links in die Web-UI", async () => {
+    const t = await setup();
+    const { ok } = await t.agentMcp();
+    const asset = await ok("create_asset", {
+      project: "space-boys",
+      name: "Anker",
+      description: "Ein Anker",
+    });
+    expect(asset).toEqual({
+      ref: "space-boys/anker",
+      id: asset.id,
+      kind: "asset",
+      name: "Anker",
+      type: "other",
+      status: null,
+      currentVersion: null,
+      tags: [],
+      openComments: 0,
+      archived: false,
+      url: `${TEST_PUBLIC_URL}/p/space-boys/a/anker`,
+      updatedAt: asset.updatedAt,
+      description: "Ein Anker",
+    });
+    const workflow = {
+      nodes: Array.from({ length: 100 }, (_, i) => ({ id: i, type: "KSampler" })),
+    };
+    const { url } = await ok("upload_version", {
+      asset: asset.ref,
+      path: "anker.png",
+      mime: "image/png",
+      note: "erster Wurf",
+      provenance: { seed: 42, workflow },
+      metadata: { stil: "lowpoly" },
+    });
+    expect((await t.put(url, png)).status).toBe(201);
+    await t.drain();
+
+    // Die REST-Route für eine Version liefert die rohen PNG-Textchunks (ComfyUI-Workflow), das Werkzeug nie.
+    const full = (await t.api("GET", `/assets/${asset.id}/versions/1`)).body;
+    expect(full.metadata.auto.raw).toBeDefined();
+    const { items } = await ok("list_versions", { asset: asset.ref });
+    expect(items).toHaveLength(1);
+    const [version] = items;
+    expect(version).toMatchObject({
+      number: 1,
+      status: "draft",
+      note: "erster Wurf",
+      creator: "comfy-bot",
+      files: [{ path: "anker.png", role: "main", size: png.length, mime: "image/png" }],
+      url: `${TEST_PUBLIC_URL}/p/space-boys/a/anker?v=1`,
+    });
+    // Lange freie Werte (hier ein ganzer Workflow) werden zu einem Hinweis, kurze bleiben.
+    const length = JSON.stringify(workflow).length;
+    expect(length).toBeGreaterThan(2000);
+    expect(version.provenance).toEqual({
+      seed: 42,
+      workflow: `[${length} characters omitted, see the web link]`,
+    });
+    expect(version.metadata.stil).toBe("lowpoly");
+    expect(version.metadata.auto).toMatchObject({
+      image: { format: "png" },
+      generator: { tool: "comfyui" },
+    });
+    expect(JSON.stringify(items)).not.toContain('"raw"');
+
+    const found = await ok("search_assets", { q: "anker" });
+    expect(Object.keys(found.items[0]).sort()).toEqual(
+      [
+        "archived",
+        "currentVersion",
+        "id",
+        "kind",
+        "name",
+        "openComments",
+        "ref",
+        "status",
+        "tags",
+        "type",
+        "updatedAt",
+        "url",
+      ].sort(),
+    );
+    expect(found.items[0]).toMatchObject({
+      ref: "space-boys/anker",
+      type: "image",
+      currentVersion: 1,
+    });
+
+    // Download: Standard ist die Hauptdatei der aktuellen Version; oder eine Rendition.
+    const download = await ok("get_download_url", { asset: asset.ref });
+    expect(download).toMatchObject({ asset: asset.ref, version: 1, path: "anker.png" });
+    const file = await t.app.request(local(download.url));
+    expect(Buffer.from(await file.arrayBuffer()).equals(png)).toBe(true);
+    const thumb = await ok("get_download_url", { asset: asset.id, rendition: "thumb-256" });
+    expect((await t.app.request(local(thumb.url))).headers.get("content-type")).toBe("image/webp");
+  });
+
+  test("Feedback lesen, antworten, erledigen", async () => {
+    const t = await setup();
+    const { ok } = await t.agentMcp();
+    await ok("create_asset", { project: "space-boys", name: "Anker" });
+    const { url } = await ok("upload_version", {
+      asset: "space-boys/anker",
+      path: "anker.png",
+      mime: "image/png",
+    });
+    const version = (await (await t.put(url, png)).json()) as { assetId: string };
+    const anna = t.user("anna");
+    const comment = await anna.request("POST", `/assets/${version.assetId}/comments`, {
+      body: "Der Rost ist zu **orange**",
+    });
+    expect(comment.status).toBe(201);
+
+    await tick();
+    const feedback = await ok("list_open_feedback");
+    expect(feedback.items).toHaveLength(1);
+    const [group] = feedback.items;
+    expect(group).toMatchObject({
+      kind: "asset",
+      ref: "space-boys/anker",
+      url: `${TEST_PUBLIC_URL}/p/space-boys/a/anker`,
+    });
+    expect(group.threads).toMatchObject([
+      {
+        id: comment.body.id,
+        version: 1,
+        reasons: ["own_version"],
+        url: `${TEST_PUBLIC_URL}/p/space-boys/a/anker?v=1`,
+        comments: [{ author: "anna", body: "Der Rost ist zu **orange**" }],
+      },
+    ]);
+
+    const reply = await ok("add_comment", {
+      asset: "space-boys/anker",
+      parentId: comment.body.id,
+      body: "Ist in Version 2 heller. @anna",
+    });
+    expect(reply).toMatchObject({
+      asset: "space-boys/anker",
+      version: 1,
+      parentId: comment.body.id,
+      author: "comfy-bot",
+      state: null,
+      mentions: ["anna"],
+      url: `${TEST_PUBLIC_URL}/p/space-boys/a/anker?v=1`,
+    });
+    expect(await ok("resolve_comment", { commentId: comment.body.id })).toMatchObject({
+      id: comment.body.id,
+      state: "resolved",
+    });
+
+    await tick();
+    expect((await ok("list_open_feedback", { since: feedback.nextSince })).items).toEqual([]);
+    expect((await ok("list_open_feedback")).items).toEqual([]);
+  });
+});

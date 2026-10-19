@@ -11,7 +11,7 @@ import {
   type RenditionInput,
 } from "./catalog.ts";
 import type { Conn } from "./index.ts";
-import { uploadIntents } from "./schema.ts";
+import { assets, projects, uploadIntents, versions } from "./schema.ts";
 
 /** So lange gilt eine Upload-URL ab dem Anlegen der Absicht. */
 export const UPLOAD_INTENT_TTL_MS = 60 * 60 * 1000;
@@ -170,4 +170,54 @@ export function claimUploadIntent(
     .where(and(eq(uploadIntents.id, id), isNull(uploadIntents.usedAt)))
     .returning()
     .get();
+}
+
+/** Hält fest, welche Version (bzw. welchen Kandidaten) das Einlösen der Absicht angelegt hat; in dessen Transaktion. */
+export function setUploadIntentVersion(db: Conn, id: string, versionId: string): void {
+  db.update(uploadIntents).set({ versionId }).where(eq(uploadIntents.id, id)).run();
+}
+
+/**
+ * Was das Einlösen einer Absicht angelegt hat, wie es jetzt ist: eine Version oder, in einem Kandidaten-Set, ein
+ * Kandidat (`assetId` ist dann die Set-ID), mit der Referenz `projekt/asset` und dem Projekt für die Rechteprüfung.
+ * `undefined`, solange die Absicht unbenutzt ist, und bei Absichten, die vor #56 benutzt wurden.
+ */
+export function uploadIntentResult(
+  db: Conn,
+  intent: UploadIntent,
+):
+  | {
+      kind: "version" | "candidate";
+      versionId: string;
+      assetId: string;
+      ref: string;
+      number: number;
+      projectId: string;
+    }
+  | undefined {
+  if (!intent.versionId) return undefined;
+  const row = db
+    .select({
+      versionId: versions.id,
+      assetId: versions.assetId,
+      number: versions.number,
+      kind: assets.kind,
+      slug: assets.slug,
+      projectId: assets.projectId,
+      projectSlug: projects.slug,
+    })
+    .from(versions)
+    .innerJoin(assets, eq(assets.id, versions.assetId))
+    .innerJoin(projects, eq(projects.id, assets.projectId))
+    .where(eq(versions.id, intent.versionId))
+    .get();
+  if (!row) return undefined;
+  return {
+    kind: row.kind === "candidate_set" ? "candidate" : "version",
+    versionId: row.versionId,
+    assetId: row.assetId,
+    ref: `${row.projectSlug}/${row.slug}`,
+    number: row.number,
+    projectId: row.projectId,
+  };
 }

@@ -4,6 +4,9 @@ import { ErrorSchema, errorBody } from "./errors.ts";
 
 export type Env = { Variables: AuthVariables };
 
+/** Höchstgröße eines JSON-Bodys der API und des MCP-Endpunkts; Dateien gehen über eigene Routen mit eigenen Grenzen. */
+export const JSON_BODY_LIMIT = 2 * 1024 * 1024;
+
 /** Router mit einheitlicher Antwort auf Validierungsfehler (400). */
 export function createRouter() {
   return new OpenAPIHono<Env>({

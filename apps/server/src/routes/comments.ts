@@ -1,5 +1,4 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { COMMENT_MAX_LENGTH } from "@kiste/core";
 import {
   createComment,
   type Db,
@@ -12,31 +11,17 @@ import {
 } from "@kiste/core/db";
 import { actingUser } from "../auth.ts";
 import { createRouter, errorResponses, json, jsonBody } from "../openapi.ts";
-import { CommentSchema, CommentState, toCommentDto } from "../schemas.ts";
+import {
+  CommentBody,
+  CommentCreate,
+  CommentResolve,
+  CommentSchema,
+  CommentState,
+  toCommentDto,
+} from "../schemas.ts";
 
 const AssetParam = z.object({ id: z.string().openapi({ param: { name: "id", in: "path" } }) });
 const CommentParam = z.object({ id: z.string().openapi({ param: { name: "id", in: "path" } }) });
-const VersionNumber = z.number().int().min(1);
-const Body = z
-  .string()
-  .min(1)
-  .max(COMMENT_MAX_LENGTH)
-  .openapi({ description: "Markdown; `@handle` erwähnt einen Benutzer" });
-
-const CommentCreate = z
-  .object({
-    body: Body,
-    version: VersionNumber.optional().openapi({
-      description:
-        "Nummer der kommentierten Version; Standard: die aktuelle. Antworten gehören zur Version ihres Kommentars",
-    }),
-    parentId: z
-      .string()
-      .optional()
-      .openapi({ description: "Antwort auf diesen Wurzelkommentar (eine Ebene)" }),
-  })
-  .openapi("CommentCreate");
-
 const tags = ["Kommentare"];
 
 export function commentRoutes(db: Db) {
@@ -107,7 +92,7 @@ export function commentRoutes(db: Db) {
       summary: "Text ändern: nur eigene Kommentare, Admins auch fremde",
       request: {
         params: CommentParam,
-        ...jsonBody(z.object({ body: Body }).openapi("CommentUpdate")),
+        ...jsonBody(z.object({ body: CommentBody }).openapi("CommentUpdate")),
       },
       responses: { 200: json(CommentSchema, "Geändert"), ...errorResponses(403, 404, 422) },
     }),
@@ -151,15 +136,7 @@ export function commentRoutes(db: Db) {
         body: {
           required: false,
           content: {
-            "application/json": {
-              schema: z
-                .object({
-                  version: VersionNumber.optional().openapi({
-                    description: "Nummer der Version desselben Assets, die den Kommentar behebt",
-                  }),
-                })
-                .openapi("CommentResolve"),
-            },
+            "application/json": { schema: CommentResolve },
           },
         },
       },

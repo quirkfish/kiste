@@ -11,6 +11,7 @@ import {
   type PromoteTarget,
   promoteCandidates,
   registerBlob,
+  setUploadIntentVersion,
   type UploadIntent,
   type Version,
   type VersionInput,
@@ -118,7 +119,8 @@ function uploadTarget(intent: UploadIntent, sha256: string): VersionTarget {
  * er es nicht mehr darf), den Blob registrieren, anlegen, was die Absicht beschreibt, mit Jobs, und zuletzt
  * `upload.commit` die Datei in den Speicher legen lassen (`StagedBlob`). Scheitert etwas davor, bleibt die Absicht
  * unbenutzt und die Datei kommt nie in den Speicher; scheitert `commit`, gibt es keine Version. Von zwei Einlösungen
- * gewinnt genau eine; die andere und jede spätere ergibt `forbidden` (`url_used`), eine abgelaufene `url_expired`.
+ * gewinnt genau eine; die andere und jede spätere ergibt `forbidden` (`url_used`), eine abgelaufene `url_expired`. Die
+ * Absicht merkt sich die angelegte Version (`uploadIntentResult`), damit ein späteres `url_used` sie nennen kann.
  */
 export function fulfilUploadIntent(
   db: Conn,
@@ -143,6 +145,9 @@ export function fulfilUploadIntent(
       uploadTarget(intent, blob.sha256),
       intent.issuedBy ?? undefined,
     );
+    const [version] = created.kind === "candidates" ? created.candidates : [created.version];
+    if (!version) throw new Error("Upload-Absicht ohne angelegte Version eingelöst");
+    setUploadIntentVersion(tx, id, version.id);
     commit();
     return created;
   });

@@ -19,9 +19,12 @@ import { errorResponse } from "./openapi.ts";
 /** Sichtbare ASCII-Zeichen ohne Leerzeichen, höchstens 255: eine UUID, ein Hash oder eine eigene Kennung. */
 const KEY_PATTERN = /^[\x21-\x7e]{1,255}$/;
 
+/** Ein gültiger `Idempotency-Key`, etwa als Eingabe der MCP-Werkzeuge, die ihn an die Route weiterreichen. */
+export const IdempotencyKey = z.string().regex(KEY_PATTERN);
+
 /** Der Header für die OpenAPI-Beschreibung (`request.headers`); geprüft wird er in `idempotent`. */
 export const IdempotencyHeaders = z.object({
-  "idempotency-key": z.string().regex(KEY_PATTERN).optional().openapi({
+  "idempotency-key": IdempotencyKey.optional().openapi({
     description:
       "Eigener, zufälliger Schlüssel je Vorgang (z. B. eine UUID), bei Wiederholungen derselbe. Dann legt die Route nichts noch einmal an, sondern antwortet wie beim ersten Mal (24 Stunden lang, Header `Idempotent-Replayed: true`). Derselbe Schlüssel mit anderem Body: 422 `idempotency_key_reused`; läuft die erste Anfrage noch: 409 `idempotency_in_progress`. Fehlerantworten werden nicht gespeichert.",
     example: "0f8c4c4e-2f0b-4b52-9a59-5f6d2d1b7e10",

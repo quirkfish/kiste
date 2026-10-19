@@ -1,12 +1,17 @@
-// API-Schemas, die mehrere Routen teilen.
+// API-Schemas, die mehrere Routen teilen, und die Eingaben, die die MCP-Werkzeuge mit den Routen teilen (#56).
 import { z } from "@hono/zod-openapi";
 import {
   ASSET_KINDS,
   ASSET_TYPES,
+  type AssetKind as AssetKindValue,
   CANDIDATE_MARKS,
+  COMMENT_MAX_LENGTH,
   COMMENT_STATES,
+  FEEDBACK_MAX_PAGE_SIZE,
+  FEEDBACK_PAGE_SIZE,
   FEEDBACK_REASONS,
   PREVIEW_GLB_KIND,
+  SEARCH_SORTS,
   SET_PREVIEW_SIZE,
   STATUS_REASON_MAX_LENGTH,
   TOKEN_NAME_MAX_LENGTH,
@@ -25,7 +30,7 @@ import type {
   StatusChange,
   Version,
 } from "@kiste/core/db";
-import { Description, Name, Slug } from "./openapi.ts";
+import { Archive, Description, Name, Slug } from "./openapi.ts";
 
 export const AssetType = z.enum(ASSET_TYPES).openapi("AssetType");
 export const AssetKind = z.enum(ASSET_KINDS).openapi("AssetKind", {
@@ -447,6 +452,25 @@ const assetPath = (projectSlug: string, slug: string) =>
 const setPath = (projectSlug: string, slug: string) =>
   `/p/${encodeURIComponent(projectSlug)}/sets/${encodeURIComponent(slug)}`;
 
+/**
+ * Asset bzw. Kandidaten-Set in der Web-UI, mit `version` die Version (`?v=`) bzw. den Kandidaten im Kontaktabzug
+ * (`?c=`); absolut über `publicUrl` (`KISTE_PUBLIC_URL`).
+ */
+export function assetWebUrl(
+  publicUrl: string,
+  asset: { kind: AssetKindValue; projectSlug: string; slug: string },
+  version?: number,
+) {
+  const isSet = asset.kind === "candidate_set";
+  const page = isSet
+    ? setPath(asset.projectSlug, asset.slug)
+    : assetPath(asset.projectSlug, asset.slug);
+  return webUrl(
+    publicUrl,
+    version === undefined ? page : `${page}?${isSet ? "c" : "v"}=${version}`,
+  );
+}
+
 export const FeedbackReason = z.enum(FEEDBACK_REASONS).openapi("FeedbackReason", {
   description:
     "`own_version`: an einer Version oder einem Kandidaten des Akteurs; `mentioned`: jemand anderes erwähnt den Akteur",
@@ -582,10 +606,8 @@ const toFeedbackGroupDto = (
   g: FeedbackGroup,
   publicUrl: string,
 ): z.infer<typeof FeedbackGroupSchema> => {
-  const isSet = g.kind === "candidate_set";
-  const page = isSet ? setPath(g.projectSlug, g.slug) : assetPath(g.projectSlug, g.slug);
   // Ein Kandidat öffnet sich im Kontaktabzug mit `?c=`, eine Version auf der Asset-Seite mit `?v=`.
-  const versionUrl = (n: number) => webUrl(publicUrl, `${page}?${isSet ? "c" : "v"}=${n}`);
+  const versionUrl = (n: number) => assetWebUrl(publicUrl, g, n);
   const iso = (d: Date | null) => d?.toISOString() ?? null;
   return {
     kind: g.kind,
@@ -594,7 +616,7 @@ const toFeedbackGroupDto = (
     name: g.name,
     currentVersion: g.currentVersion,
     status: g.status,
-    url: webUrl(publicUrl, page),
+    url: assetWebUrl(publicUrl, g),
     oldestAt: g.oldestAt.toISOString(),
     threads: g.threads.map((t) => ({
       id: t.id,
@@ -653,4 +675,187 @@ export const toOpenFeedbackDto = (
   items: f.items.map((g) => toFeedbackGroupDto(g, publicUrl)),
   nextCursor: f.nextCursor,
   nextSince: f.nextSince.toISOString(),
+});
+
+// ---------------------------------------------------------------- Eingaben, die Routen und MCP-Werkzeuge teilen (#56)
+
+/** Ein MIME-Typ, wie ihn ein Uploader angeben darf (`type/subtype`, optional mit Parametern). */
+export const MIME = /^[\w.+-]+\/[\w.+-]+(\s*;.*)?$/;
+
+export const UploadTarget = z
+  .discriminatedUnion("kind", [
+    z
+      .object({ kind: z.literal("version"), assetId: z.string() })
+      .strict()
+      .openapi("UploadToNewVersion", {
+        description:
+          "Neue Version eines Assets, wird zur aktuellen; bei einem Kandidaten-Set ein neuer Kandidat",
+      }),
+    AssetCreate.extend({ kind: z.literal("asset") })
+      .strict()
+      .openapi("UploadToNewAsset", {
+        description: "Neues Asset im Projekt, die Datei ist seine erste Version",
+      }),
+    z
+      .object({ kind: z.literal("candidate"), setId: z.string() })
+      .strict()
+      .openapi("UploadToCandidateSet", { description: "Neuer Kandidat eines Kandidaten-Sets" }),
+  ])
+  .openapi("UploadTarget");
+
+export const UploadIntentCreate = VersionCreate.omit({ files: true })
+  .extend({
+    target: UploadTarget,
+    path: VersionFileInput.shape.path.openapi({
+      description: "Pfad der hochgeladenen Datei in der Version (Hauptdatei)",
+      example: "bild.png",
+    }),
+    mime: z.string().max(255).regex(MIME).optional().openapi({
+      description:
+        "MIME-Typ der Datei; ohne Angabe der `Content-Type` des Uploads, sonst `application/octet-stream` (`curl -T` schickt keinen)",
+      example: "image/png",
+    }),
+  })
+  .openapi("UploadIntentCreate");
+
+export const PresignedUrl = z.object({
+  url: z.string().openapi({
+    description:
+      "Absolute URL samt Signatur (`?sig=…`), ohne Anmeldung nutzbar; wie ein Token geheim halten",
+  }),
+  expiresAt: z.string().openapi({ description: "Bis dahin gilt die URL" }),
+});
+
+export const UploadIntentSchema = PresignedUrl.extend({
+  id: z.string(),
+  method: z.literal("PUT"),
+}).openapi("UploadIntent");
+
+export const DownloadUrlCreate = z
+  .object({
+    assetId: z.string().openapi({ description: "ID des Assets bzw. Kandidaten-Sets" }),
+    version: z
+      .number()
+      .int()
+      .min(1)
+      .openapi({ description: "Nummer der Version bzw. des Kandidaten" }),
+    path: VersionFileInput.shape.path.optional().openapi({
+      description: "Datei der Version; oder `rendition`",
+      example: "textures/hull.png",
+    }),
+    rendition: RenditionInput.shape.kind.optional().openapi({
+      description: "Art einer Rendition der Version; oder `path`",
+      example: "thumb-1024",
+    }),
+  })
+  .strict()
+  .refine((body) => (body.path === undefined) !== (body.rendition === undefined), {
+    message: "Genau eins von `path` und `rendition`",
+  })
+  .openapi("DownloadUrlCreate");
+
+export const DownloadUrlSchema = PresignedUrl.extend({ method: z.literal("GET") }).openapi(
+  "DownloadUrl",
+);
+
+export const CandidateSetCreate = z
+  .object({
+    name: Name,
+    slug: Slug.optional(),
+    description: Description.optional(),
+    provenance: Json.optional().openapi({
+      description:
+        "Gemeinsame Herkunft aller Kandidaten, z. B. Werkzeug und Workflow; jeder Kandidat übernimmt sie, seine eigenen Werte gewinnen",
+    }),
+  })
+  .openapi("CandidateSetCreate");
+
+export const VersionNumber = z.number().int().min(1);
+
+export const CommentBody = z
+  .string()
+  .min(1)
+  .max(COMMENT_MAX_LENGTH)
+  .openapi({ description: "Markdown; `@handle` erwähnt einen Benutzer" });
+
+export const CommentCreate = z
+  .object({
+    body: CommentBody,
+    version: VersionNumber.optional().openapi({
+      description:
+        "Nummer der kommentierten Version; Standard: die aktuelle. Antworten gehören zur Version ihres Kommentars",
+    }),
+    parentId: z
+      .string()
+      .optional()
+      .openapi({ description: "Antwort auf diesen Wurzelkommentar (eine Ebene)" }),
+  })
+  .openapi("CommentCreate");
+
+export const CommentResolve = z
+  .object({
+    version: VersionNumber.optional().openapi({
+      description: "Nummer der Version desselben Assets, die den Kommentar behebt",
+    }),
+  })
+  .openapi("CommentResolve");
+
+const DateParam = z.iso.datetime({ offset: true }).or(z.iso.date());
+
+/** Query von `GET /search`, auch Eingabe von `search_assets` (MCP). */
+export const SearchQuery = z.object({
+  q: z
+    .string()
+    .max(500)
+    .optional()
+    .openapi({ description: "Alle Wörter müssen vorkommen (auch als Wortanfang)" }),
+  kind: AssetKind.default("asset").openapi({
+    description: "Standard `asset`; `candidate_set` sucht nur Kandidaten-Sets",
+  }),
+  project: z.string().optional().openapi({ description: "ID oder Slug" }),
+  type: AssetType.optional(),
+  status: VersionStatus.optional().openapi({
+    description:
+      "Status der aktuellen Version; bei `kind=candidate_set` ohne Wirkung (Status hat für Sets keine Bedeutung)",
+  }),
+  tag: z.string().optional().openapi({ description: "`stil` trifft auch `stil/lowpoly`" }),
+  creator: z.string().optional().openapi({
+    description: "Ersteller der aktuellen Version: Benutzer-ID oder Handle",
+  }),
+  openComments: z.enum(["true", "false"]).optional().openapi({
+    description: "`true`: nur Assets mit offenen Kommentaren, `false`: nur ohne",
+  }),
+  from: DateParam.optional().openapi({
+    description: "Angelegt ab (ISO-Datum oder -Zeitpunkt)",
+  }),
+  to: DateParam.optional().openapi({ description: "Angelegt bis einschließlich" }),
+  sort: z.enum(SEARCH_SORTS).optional().openapi({
+    description: "Standard: `relevance` mit `q`, sonst `created` (neueste zuerst)",
+  }),
+  archive: Archive,
+  cursor: z.string().optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+
+/** Query von `GET /feedback/open`, auch Eingabe von `list_open_feedback` (MCP). */
+export const FeedbackQuery = z.object({
+  project: z.string().optional().openapi({
+    description: "Nur dieses Projekt: ID oder Slug; mit `cursor` ohne Wirkung",
+  }),
+  since: z.iso.datetime({ offset: true }).optional().openapi({
+    description:
+      "ISO-Zeitpunkt, meist `nextSince` des vorigen Abrufs: nur, was sich seitdem geändert hat (einschließlich); mit `cursor` ohne Wirkung",
+    example: "2026-10-19T08:00:00.000Z",
+  }),
+  limit: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(FEEDBACK_MAX_PAGE_SIZE)
+    .default(FEEDBACK_PAGE_SIZE)
+    .openapi({ description: "Gruppen (Assets bzw. Sets) je Seite" }),
+  cursor: z.string().max(500).optional().openapi({
+    description:
+      "`nextCursor` der vorigen Seite; trägt Abrufzeit, `since` und `project` der ersten Seite",
+  }),
 });

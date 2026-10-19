@@ -1,6 +1,6 @@
 # ADR 0009: Vorsignierte Upload- und Download-URLs
 
-- Status: angenommen (Umsetzung #52)
+- Status: angenommen (Umsetzung #52; `url_used` mit Angaben seit #56)
 - Datum: 19.10.2026
 
 ## Kontext
@@ -45,6 +45,7 @@ curl -fsS -o bild.png "$URL"
 
 - **Upload-URLs gelten eine Stunde** ab dem Anlegen. Maßgeblich ist der Beginn des Uploads; ein Upload, der vorher beginnt, darf danach fertig werden. Die Route prüft das vor dem Lesen des Bodys, `fulfilUploadIntent` noch einmal in der Transaktion des Einlösens gegen die übergebene Startzeit: Auch ein anderer Aufrufer der Domänenlogik kann keine abgelaufene Absicht einlösen.
 - **Einmal nutzbar:** `used_at` wird in derselben Transaktion gesetzt, in der die Version entsteht, mit `UPDATE … WHERE used_at IS NULL`. Von zwei Einlösungen gewinnt so genau eine; jede spätere bekommt 403 `url_used`, und zwar vor dem Lesen des Bodys.
+- **`url_used` nennt, was entstand** (#56): In derselben Transaktion merkt sich die Absicht die angelegte Version bzw. den Kandidaten (`upload_intents.version_id`). Ein späterer `PUT` mit gültiger Signatur bekommt weiter 403 `url_used`, jetzt mit `error.details` = `{ kind: "version" | "candidate", versionId, assetId, ref, number }`, so wie es jetzt ist (nach einem Umzug die neue Referenz; bei einem Kandidaten ist `assetId` die Set-ID). Wer die Antwort auf seinen Upload verlor, wiederholt einfach den `PUT` und erfährt so, dass die Datei ankam und welche Version entstand. `details` gibt es nur, solange der Aussteller das Projekt, in dem die Version jetzt liegt, noch beschreiben darf (dieselbe Prüfung wie beim Einlösen); sonst bleibt es bei `url_used` ohne Angaben, wie die URL dann auch sonst nichts mehr verrät. Absichten, die vor #56 eingelöst wurden, haben keine `version_id` und melden `url_used` ohne `details`.
 - **Höchstens ein Upload je Absicht zur Zeit:** Bevor der Server den Body liest, belegt er die Absicht in einer Sperre im Prozess (ein `Set`, synchron geprüft und gesetzt, also atomar). Ein zweiter Upload an dieselbe URL, solange der erste läuft, bekommt 409 `upload_in_progress`, ohne dass ein Byte gelesen oder geschrieben wird. Endet der erste, ob mit Erfolg oder ohne, ist die Sperre wieder frei. Die Sperre begrenzt nur, was gleichzeitig geschrieben wird; dass eine URL einmal gilt, sichert weiter das `UPDATE`.
 - **Ein gescheiterter Versuch verbraucht die URL nicht:** zu groß (413), falscher Hash (422), Abbruch, fehlende Rechte (403), Konflikt beim Anlegen (409). Der Agent kann es innerhalb der Stunde noch einmal versuchen; im Speicher bleibt davon nichts (siehe unten).
 - **Download-URLs gelten 15 Minuten** und beliebig oft: `Range` und fortgesetzte Downloads brauchen mehrere Requests.
@@ -76,7 +77,7 @@ curl -fsS -o bild.png "$URL"
 
 ### Eine Funktion für das Anlegen
 
-`createVersions` (`packages/core/src/versions.ts`) legt eine Version, ein Asset mit erster Version oder Kandidaten an und reiht ihre Jobs ein, in einer Transaktion. `POST /assets/{id}/versions`, `POST /assets` mit Version, `POST /candidate-sets/{id}/candidates` und das Einlösen einer Absicht (`fulfilUploadIntent`) nutzen sie; die MCP-Werkzeuge (#56) erweitern sie.
+`createVersions` (`packages/core/src/versions.ts`) legt eine Version, ein Asset mit erster Version oder Kandidaten an und reiht ihre Jobs ein, in einer Transaktion. `POST /assets/{id}/versions`, `POST /assets` mit Version, `POST /candidate-sets/{id}/candidates` und das Einlösen einer Absicht (`fulfilUploadIntent`) nutzen sie; die MCP-Werkzeuge (#56) über diese Routen (ADR 0008, Abschnitt MCP).
 
 ### Später: S3 (F-91)
 
@@ -102,7 +103,7 @@ Mit einem S3-Backend kann `POST /download-urls` direkt eine vorsignierte GET-URL
 
 ## Konsequenzen
 
-- Neu: Tabelle `upload_intents`, Einstellung `presign_hmac_secret`, Konfiguration `KISTE_MAX_UPLOAD_BYTES`, Fehlercodes `invalid_signature`, `url_expired`, `url_used`, `issuer_not_authorized` (403), `upload_in_progress` (409), `too_large` (413 auch hier) und `sha256_mismatch` (422); `BlobStore.stage` neben `put`.
+- Neu: Tabelle `upload_intents` (mit #56 auch `version_id`), Einstellung `presign_hmac_secret`, Konfiguration `KISTE_MAX_UPLOAD_BYTES`, Fehlercodes `invalid_signature`, `url_expired`, `url_used`, `issuer_not_authorized` (403), `upload_in_progress` (409), `too_large` (413 auch hier) und `sha256_mismatch` (422); `BlobStore.stage` neben `put`.
 - **`KISTE_PUBLIC_URL` muss stimmen**, sonst zeigen die URLs ins Leere.
 - Wer eine URL hat, kann sie nutzen: Sie ist bis zum Ablauf ein Geheimnis wie ein Token, nur für eine Datei.
 - Das Request-Log enthält die IDs, bei Downloads also Version, Pfad, Benutzer- und Token-ID in base64url, aber nie eine Signatur.

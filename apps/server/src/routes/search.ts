@@ -1,9 +1,8 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { SEARCH_SORTS } from "@kiste/core";
 import { type Db, searchAssets, setAssetTags, suggestTags } from "@kiste/core/db";
 import { allowedProjects } from "../access.ts";
-import { Archive, createRouter, errorResponses, json, jsonBody } from "../openapi.ts";
-import { AssetKind, AssetSchema, AssetType, toAssetDto, VersionStatus } from "../schemas.ts";
+import { createRouter, errorResponses, json, jsonBody } from "../openapi.ts";
+import { AssetSchema, SearchQuery, toAssetDto } from "../schemas.ts";
 
 const SearchHit = AssetSchema.extend({
   highlights: z
@@ -24,8 +23,6 @@ const SearchHit = AssetSchema.extend({
       "SHA-256 der Rendition `thumb-256` der aktuellen Version (Download über /blobs/{sha256}); `null`, solange es keine gibt",
   }),
 }).openapi("SearchHit");
-
-const DateParam = z.iso.datetime({ offset: true }).or(z.iso.date());
 
 export function searchRoutes(db: Db) {
   const router = createRouter();
@@ -85,39 +82,7 @@ export function searchRoutes(db: Db) {
       summary:
         "Volltext über Name, Beschreibung, Tags, Prompt der aktuellen Version (bei Kandidaten-Sets: aller Kandidaten) und Kommentare, mit Filtern",
       request: {
-        query: z.object({
-          q: z
-            .string()
-            .max(500)
-            .optional()
-            .openapi({ description: "Alle Wörter müssen vorkommen (auch als Wortanfang)" }),
-          kind: AssetKind.default("asset").openapi({
-            description: "Standard `asset`; `candidate_set` sucht nur Kandidaten-Sets",
-          }),
-          project: z.string().optional().openapi({ description: "ID oder Slug" }),
-          type: AssetType.optional(),
-          status: VersionStatus.optional().openapi({
-            description:
-              "Status der aktuellen Version; bei `kind=candidate_set` ohne Wirkung (Status hat für Sets keine Bedeutung)",
-          }),
-          tag: z.string().optional().openapi({ description: "`stil` trifft auch `stil/lowpoly`" }),
-          creator: z.string().optional().openapi({
-            description: "Ersteller der aktuellen Version: Benutzer-ID oder Handle",
-          }),
-          openComments: z.enum(["true", "false"]).optional().openapi({
-            description: "`true`: nur Assets mit offenen Kommentaren, `false`: nur ohne",
-          }),
-          from: DateParam.optional().openapi({
-            description: "Angelegt ab (ISO-Datum oder -Zeitpunkt)",
-          }),
-          to: DateParam.optional().openapi({ description: "Angelegt bis einschließlich" }),
-          sort: z.enum(SEARCH_SORTS).optional().openapi({
-            description: "Standard: `relevance` mit `q`, sonst `created` (neueste zuerst)",
-          }),
-          archive: Archive,
-          cursor: z.string().optional(),
-          limit: z.coerce.number().int().min(1).max(200).default(50),
-        }),
+        query: SearchQuery,
       },
       responses: {
         200: json(

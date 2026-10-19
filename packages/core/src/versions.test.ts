@@ -15,9 +15,11 @@ import {
   getUploadIntent,
   listCandidates,
   listVersions,
+  moveAsset,
   openDb,
   registerBlob,
   schema,
+  uploadIntentResult,
 } from "./db/index.ts";
 import { DomainError } from "./index.ts";
 import { JOB_TYPES } from "./jobs.ts";
@@ -219,8 +221,18 @@ describe("fulfilUploadIntent", () => {
     });
     expect(getBlob(db, upload.sha256)).toEqual(blob);
     expect(commits).toBe(1);
-    expect(getUploadIntent(db, intent.id)?.usedAt).toEqual(now);
+    const used = getUploadIntent(db, intent.id);
+    expect(used?.usedAt).toEqual(now);
     expect(jobs().map(([type]) => type)).toEqual([JOB_TYPES.metadata, JOB_TYPES.thumbnail]);
+    // Die Absicht merkt sich, was entstand (für `url_used`).
+    expect(used && uploadIntentResult(db, used)).toEqual({
+      kind: "version",
+      versionId: created.version.id,
+      assetId: created.asset.id,
+      ref: "space-boys/rumpf",
+      number: 1,
+      projectId: project,
+    });
 
     expect(() => fulfilUploadIntent(db, intent.id, upload, allow, new Date())).toThrow(
       expect.objectContaining({ code: "forbidden", reason: "url_used" }),
@@ -243,7 +255,9 @@ describe("fulfilUploadIntent", () => {
     expect(() => fulfilUploadIntent(db, intent.id, upload, deny, new Date())).toThrow(
       "nicht mehr erlaubt",
     );
-    expect(getUploadIntent(db, intent.id)?.usedAt).toBeNull();
+    const unused = getUploadIntent(db, intent.id);
+    expect(unused?.usedAt).toBeNull();
+    expect(unused && uploadIntentResult(db, unused)).toBeUndefined();
     expect(getBlob(db, upload.sha256)).toBeUndefined();
 
     // Der Slug ist inzwischen vergeben: 409, die Absicht bleibt für einen neuen Versuch.
@@ -323,5 +337,17 @@ describe("fulfilUploadIntent", () => {
     expect(created.candidates.map((c) => [c.number, c.provenance])).toEqual([
       [1, { tool: "comfyui", seed: 7 }],
     ]);
+    // Ergebnis wie es jetzt ist: Nach dem Umzug des Sets zählen dessen neues Projekt und seine neue Referenz.
+    const other = createProject(db, { name: "Andere" }).id;
+    moveAsset(db, set.id, other);
+    const used = getUploadIntent(db, intent.id);
+    expect(used && uploadIntentResult(db, used)).toEqual({
+      kind: "candidate",
+      versionId: created.candidates[0]?.id,
+      assetId: set.id,
+      ref: `andere/${set.slug}`,
+      number: 1,
+      projectId: other,
+    });
   });
 });

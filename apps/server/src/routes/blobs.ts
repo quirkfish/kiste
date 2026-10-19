@@ -9,6 +9,7 @@ import type { Logger } from "pino";
 import { serveBlob } from "../download.ts";
 import { errorBody } from "../errors.ts";
 import { createRouter, errorResponses, json } from "../openapi.ts";
+import { MIME } from "../schemas.ts";
 
 export const MAX_DIRECT_UPLOAD = 50 * 1024 * 1024;
 
@@ -16,7 +17,6 @@ export const BlobSchema = z
   .object({ sha256: z.string(), size: z.number().int(), mime: z.string() })
   .openapi("Blob");
 
-export const MIME = /^[\w.+-]+\/[\w.+-]+(\s*;.*)?$/;
 /** MIME-Typ aus einem Header oder einer Angabe des Uploaders; Unbrauchbares wird `application/octet-stream`. */
 export const mimeOf = (value: string | null | undefined) =>
   value && value.length < 256 && MIME.test(value) ? value : "application/octet-stream";

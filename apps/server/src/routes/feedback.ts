@@ -1,13 +1,12 @@
 // Offenes Feedback (F-64, #51): der zentrale Einstieg für Agenten, Grundlage für `kiste feedback` und das
 // MCP-Werkzeug `list_open_feedback`. Die Domänenlogik steckt in `openFeedback` (core); hier kommen Akteur,
 // Projektbeschränkung und die Links in die Web-UI dazu.
-import { createRoute, z } from "@hono/zod-openapi";
-import { FEEDBACK_MAX_PAGE_SIZE, FEEDBACK_PAGE_SIZE } from "@kiste/core";
+import { createRoute } from "@hono/zod-openapi";
 import { type Db, openFeedback } from "@kiste/core/db";
 import { allowedProjects } from "../access.ts";
 import { ApiError } from "../errors.ts";
 import { createRouter, errorResponses, json } from "../openapi.ts";
-import { OpenFeedbackSchema, toOpenFeedbackDto } from "../schemas.ts";
+import { FeedbackQuery, OpenFeedbackSchema, toOpenFeedbackDto } from "../schemas.ts";
 
 const DESCRIPTION = `Was der Akteur als Nächstes bearbeiten soll, Agent oder Mensch, mit Session oder Token:
 
@@ -44,27 +43,7 @@ export function feedbackRoutes(db: Db, publicUrl: string) {
         "Offenes Feedback des Akteurs: Kommentare, Verwerfungen und Sichtung, gruppiert nach Asset bzw. Set",
       description: DESCRIPTION,
       request: {
-        query: z.object({
-          project: z.string().optional().openapi({
-            description: "Nur dieses Projekt: ID oder Slug; mit `cursor` ohne Wirkung",
-          }),
-          since: z.iso.datetime({ offset: true }).optional().openapi({
-            description:
-              "ISO-Zeitpunkt, meist `nextSince` des vorigen Abrufs: nur, was sich seitdem geändert hat (einschließlich); mit `cursor` ohne Wirkung",
-            example: "2026-10-19T08:00:00.000Z",
-          }),
-          limit: z.coerce
-            .number()
-            .int()
-            .min(1)
-            .max(FEEDBACK_MAX_PAGE_SIZE)
-            .default(FEEDBACK_PAGE_SIZE)
-            .openapi({ description: "Gruppen (Assets bzw. Sets) je Seite" }),
-          cursor: z.string().max(500).optional().openapi({
-            description:
-              "`nextCursor` der vorigen Seite; trägt Abrufzeit, `since` und `project` der ersten Seite",
-          }),
-        }),
+        query: FeedbackQuery,
       },
       responses: {
         200: json(OpenFeedbackSchema, "Offenes Feedback"),

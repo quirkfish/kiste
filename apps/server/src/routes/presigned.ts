@@ -11,10 +11,11 @@ import {
   listRenditions,
   owningProjectId,
   type UploadIntent,
+  uploadIntentResult,
   uploadTargetProject,
 } from "@kiste/core/db";
 import type { BlobStore, StagedBlob } from "@kiste/core/storage";
-import { fulfilUploadIntent } from "@kiste/core/versions";
+import { type CreatedVersions, fulfilUploadIntent } from "@kiste/core/versions";
 import { allowedProjects, mayAccessProject } from "../access.ts";
 import { type Issuer, issuerActor, issuerOf } from "../auth.ts";
 import { serveBlob } from "../download.ts";
@@ -23,16 +24,16 @@ import { IdempotencyHeaders, idempotencyErrors, idempotent, replayable } from ".
 import { createRouter, errorResponse, errorResponses, json, jsonBody } from "../openapi.ts";
 import type { Presigner } from "../presign.ts";
 import {
-  AssetCreate,
   CandidateSchema,
-  RenditionInput,
+  DownloadUrlCreate,
+  DownloadUrlSchema,
   toCandidateDto,
   toVersionDto,
-  VersionCreate,
-  VersionFileInput,
+  UploadIntentCreate,
+  UploadIntentSchema,
   VersionSchema,
 } from "../schemas.ts";
-import { MIME, mimeOf } from "./blobs.ts";
+import { mimeOf } from "./blobs.ts";
 
 /** So lange gilt eine Download-URL. */
 export const DOWNLOAD_URL_TTL_MS = 15 * 60 * 1000;
@@ -40,80 +41,6 @@ export const DOWNLOAD_URL_TTL_MS = 15 * 60 * 1000;
 const tags = ["Dateien"];
 
 // ---------------------------------------------------------------- Schemas
-
-const UploadTarget = z
-  .discriminatedUnion("kind", [
-    z
-      .object({ kind: z.literal("version"), assetId: z.string() })
-      .strict()
-      .openapi("UploadToNewVersion", {
-        description:
-          "Neue Version eines Assets, wird zur aktuellen; bei einem Kandidaten-Set ein neuer Kandidat",
-      }),
-    AssetCreate.extend({ kind: z.literal("asset") })
-      .strict()
-      .openapi("UploadToNewAsset", {
-        description: "Neues Asset im Projekt, die Datei ist seine erste Version",
-      }),
-    z
-      .object({ kind: z.literal("candidate"), setId: z.string() })
-      .strict()
-      .openapi("UploadToCandidateSet", { description: "Neuer Kandidat eines Kandidaten-Sets" }),
-  ])
-  .openapi("UploadTarget");
-
-const UploadIntentCreate = VersionCreate.omit({ files: true })
-  .extend({
-    target: UploadTarget,
-    path: VersionFileInput.shape.path.openapi({
-      description: "Pfad der hochgeladenen Datei in der Version (Hauptdatei)",
-      example: "bild.png",
-    }),
-    mime: z.string().max(255).regex(MIME).optional().openapi({
-      description:
-        "MIME-Typ der Datei; ohne Angabe der `Content-Type` des Uploads, sonst `application/octet-stream` (`curl -T` schickt keinen)",
-      example: "image/png",
-    }),
-  })
-  .openapi("UploadIntentCreate");
-
-const PresignedUrl = z.object({
-  url: z.string().openapi({
-    description:
-      "Absolute URL samt Signatur (`?sig=…`), ohne Anmeldung nutzbar; wie ein Token geheim halten",
-  }),
-  expiresAt: z.string().openapi({ description: "Bis dahin gilt die URL" }),
-});
-
-const UploadIntentSchema = PresignedUrl.extend({
-  id: z.string(),
-  method: z.literal("PUT"),
-}).openapi("UploadIntent");
-
-const DownloadUrlCreate = z
-  .object({
-    assetId: z.string().openapi({ description: "ID des Assets bzw. Kandidaten-Sets" }),
-    version: z
-      .number()
-      .int()
-      .min(1)
-      .openapi({ description: "Nummer der Version bzw. des Kandidaten" }),
-    path: VersionFileInput.shape.path.optional().openapi({
-      description: "Datei der Version; oder `rendition`",
-      example: "textures/hull.png",
-    }),
-    rendition: RenditionInput.shape.kind.optional().openapi({
-      description: "Art einer Rendition der Version; oder `path`",
-      example: "thumb-1024",
-    }),
-  })
-  .strict()
-  .refine((body) => (body.path === undefined) !== (body.rendition === undefined), {
-    message: "Genau eins von `path` und `rendition`",
-  })
-  .openapi("DownloadUrlCreate");
-
-const DownloadUrlSchema = PresignedUrl.extend({ method: z.literal("GET") }).openapi("DownloadUrl");
 
 /** Die Signatur aus der URL; nie selbst bilden. Fehler nennen sie nie, das Request-Log schreibt keine Query. */
 const Signature = z
@@ -138,7 +65,7 @@ Die URL gilt eine Stunde und lässt sich einmal einlösen. Das Einlösen legt an
 
 const UPLOAD_DESCRIPTION = `Ohne Anmeldung, die Signatur in der URL genügt (z. B. \`curl -fsS -T bild.png "$URL"\`). Der Body ist die Datei, roh und gestreamt, höchstens \`KISTE_MAX_UPLOAD_BYTES\` (Standard 4 GiB), sonst 413. Mit \`X-Content-SHA256\` prüft der Server den Inhalt, bei Abweichung 422 \`sha256_mismatch\`.
 
-Antwort wie bei den REST-Routen: die neue Version, bei Ziel \`candidate\` der Kandidat; Metadaten und Thumbnails folgen per Job. 403 bei falscher Signatur (\`invalid_signature\`), abgelaufener (\`url_expired\`) oder schon benutzter URL (\`url_used\`) und wenn der Aussteller es nicht mehr darf (\`issuer_not_authorized\`). Ein zweiter Upload an dieselbe URL, solange einer läuft, ergibt 409 \`upload_in_progress\`, ohne dass der Server etwas liest. Ein gescheiterter Versuch (409, 413, 422, Abbruch) verbraucht die URL nicht und hinterlässt keine Datei.`;
+Antwort wie bei den REST-Routen: die neue Version, bei Ziel \`candidate\` der Kandidat; Metadaten und Thumbnails folgen per Job. 403 bei falscher Signatur (\`invalid_signature\`), abgelaufener (\`url_expired\`) oder schon benutzter URL (\`url_used\`) und wenn der Aussteller es nicht mehr darf (\`issuer_not_authorized\`). Bei \`url_used\` nennt \`error.details\`, was der erste Upload anlegte: \`{ kind: "version" | "candidate", versionId, assetId, ref, number }\` (bei einem Kandidaten ist \`versionId\` die Kandidaten-ID, \`assetId\` die Set-ID). Wer die Antwort auf seinen Upload verlor, erfährt so mit einem zweiten \`PUT\`, dass die Datei ankam; \`details\` fehlt, wenn der Aussteller das Projekt nicht mehr beschreiben darf. Ein zweiter Upload an dieselbe URL, solange einer läuft, ergibt 409 \`upload_in_progress\`, ohne dass der Server etwas liest. Ein gescheiterter Versuch (409, 413, 422, Abbruch) verbraucht die URL nicht und hinterlässt keine Datei.`;
 
 const DOWNLOAD_URL_DESCRIPTION = `Eine URL, die die Datei ohne Anmeldung ausliefert, 15 Minuten lang und beliebig oft (auch mit \`Range\`), z. B. \`curl -fsS -o bild.png "$URL"\`. Beim Abruf zählen die Rechte des Ausstellers von dann (Token, Benutzer, Scope \`read\`, Projekt).`;
 
@@ -220,17 +147,22 @@ export function presignedRoutes({
   const uploading = new Set<string>();
 
   /**
-   * Prüft die Rechte des Ausstellers so, wie sie jetzt sind (ADR 0008): Token und Benutzer gelten noch, der Scope passt,
+   * Ob der Aussteller es so, wie er jetzt dasteht, noch darf (ADR 0008): Token und Benutzer gelten noch, der Scope passt,
    * das Projekt des Ziels ist erlaubt. Fail closed: Lässt sich das Projekt nicht ermitteln (`undefined`), gilt das wie
    * ein nicht erlaubtes.
    */
-  function authorizeIssuer(issuer: Issuer, scope: TokenScope, projectId: string | undefined) {
+  function issuerMay(issuer: Issuer, scope: TokenScope, projectId: string | undefined) {
     const actor = issuerActor(db, issuer);
-    if (
-      !actor?.scopes.includes(scope) ||
-      projectId === undefined ||
-      !mayAccessProject(actor, projectId)
-    ) {
+    return (
+      !!actor?.scopes.includes(scope) &&
+      projectId !== undefined &&
+      mayAccessProject(actor, projectId)
+    );
+  }
+
+  /** Wie `issuerMay`, wirft aber 403 `issuer_not_authorized`. */
+  function authorizeIssuer(issuer: Issuer, scope: TokenScope, projectId: string | undefined) {
+    if (!issuerMay(issuer, scope, projectId)) {
       throw new ApiError(
         403,
         "issuer_not_authorized",
@@ -247,13 +179,41 @@ export function presignedRoutes({
     expiresAt: intent.expiresAt.toISOString(),
   });
 
+  const intentIssuer = (intent: UploadIntent): Issuer => ({
+    kind: intent.issuerKind,
+    userId: intent.issuedBy,
+    tokenId: intent.tokenId,
+  });
+
   // Wie die Route `POST /upload-intents` (Scope-Tabelle): Hochladen ist Schreiben.
   const authorizeUpload = (intent: UploadIntent) =>
-    authorizeIssuer(
-      { kind: intent.issuerKind, userId: intent.issuedBy, tokenId: intent.tokenId },
-      "write",
-      uploadTargetProject(db, intent.target),
+    authorizeIssuer(intentIssuer(intent), "write", uploadTargetProject(db, intent.target));
+
+  /**
+   * 403 `url_used` für eine schon eingelöste Absicht. `details` nennt, was das Einlösen anlegte (#56): So erfährt ein
+   * Agent, dessen Antwort auf den Upload verloren ging, dass die Datei ankam und welche Version entstand. Nur, solange
+   * der Aussteller das Projekt, in dem sie jetzt liegt, noch beschreiben darf; sonst verrät die URL nichts mehr, wie bei
+   * `issuer_not_authorized`.
+   */
+  function urlUsed(id: string) {
+    const intent = getUploadIntent(db, id);
+    const result = intent && uploadIntentResult(db, intent);
+    const visible = intent && result && issuerMay(intentIssuer(intent), "write", result.projectId);
+    return new ApiError(
+      403,
+      "url_used",
+      "Die URL wurde schon benutzt",
+      visible
+        ? {
+            kind: result.kind,
+            versionId: result.versionId,
+            assetId: result.assetId,
+            ref: result.ref,
+            number: result.number,
+          }
+        : undefined,
     );
+  }
 
   router.openapi(
     createRoute({
@@ -352,8 +312,7 @@ export function presignedRoutes({
       if (!presigner.verify("upload", id, c.req.valid("query").sig)) throw invalidSignature();
       const intent = getUploadIntent(db, id);
       if (!intent) throw invalidSignature();
-      if (intent.usedAt)
-        throw new DomainError("forbidden", "Die URL wurde schon benutzt", "url_used");
+      if (intent.usedAt) throw urlUsed(id);
       // Früh, damit kein abgelaufener Upload läuft; `fulfilUploadIntent` prüft es in der Transaktion noch einmal.
       if (intent.expiresAt <= startedAt) throw expired();
       authorizeUpload(intent);
@@ -390,18 +349,25 @@ export function presignedRoutes({
         }
         // Einmalnutzung, erneute Rechteprüfung, Anlegen und zuletzt das Ablegen der Datei in einer Transaktion: Was
         // davor scheitert, hinterlässt keine Datei im Speicher.
-        const created = fulfilUploadIntent(
-          db,
-          id,
-          {
-            sha256: staged.sha256,
-            size: staged.size,
-            mime: intent.mime ?? mimeOf(c.req.header("content-type")),
-            commit: staged.commit,
-          },
-          authorizeUpload,
-          startedAt,
-        );
+        let created: CreatedVersions;
+        try {
+          created = fulfilUploadIntent(
+            db,
+            id,
+            {
+              sha256: staged.sha256,
+              size: staged.size,
+              mime: intent.mime ?? mimeOf(c.req.header("content-type")),
+              commit: staged.commit,
+            },
+            authorizeUpload,
+            startedAt,
+          );
+        } catch (err) {
+          // Ein anderer Upload hat die Absicht seit der Prüfung oben eingelöst: dieselbe Antwort wie dort.
+          if (err instanceof DomainError && err.reason === "url_used") throw urlUsed(id);
+          throw err;
+        }
         if (created.kind !== "candidates") return c.json(toVersionDto(created.version), 201);
         const [candidate] = created.candidates;
         if (!candidate) throw new Error("Upload-Absicht ohne Kandidat eingelöst");

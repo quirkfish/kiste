@@ -1,0 +1,762 @@
+// Die MCP-Werkzeuge (F-63, #56): Jedes Werkzeug ist eine Folge von Aufrufen der REST-API mit dem Token des Agenten
+// (`Api`, siehe `mcp.ts`). Scopes, Projektbeschränkung, Statusregel, Idempotenz, Validierung und Fehlercodes sind damit
+// die der Routen (ADR 0008); hier stehen nur die Beschreibungen für Agenten, das Auflösen von `projekt/asset` und die
+// kompakten Ausgaben. Texte für Agenten sind Englisch wie die Ausgaben der CLI.
+import { z } from "@hono/zod-openapi";
+import { CANDIDATES_PER_REQUEST } from "@kiste/core";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { IdempotencyKey } from "./idempotency.ts";
+import {
+  AssetCreate,
+  type AssetSchema,
+  assetWebUrl,
+  CandidateSetCreate,
+  type CandidateSetSchema,
+  CommentCreate,
+  CommentResolve,
+  type CommentSchema,
+  DownloadUrlCreate,
+  type DownloadUrlSchema,
+  FeedbackQuery,
+  type OpenFeedbackSchema,
+  SearchQuery,
+  StatusUpdate,
+  UploadIntentCreate,
+  type UploadIntentSchema,
+  VersionNumber,
+  type VersionSchema,
+} from "./schemas.ts";
+
+type AssetDto = z.infer<typeof AssetSchema>;
+type VersionDto = z.infer<typeof VersionSchema>;
+type CommentDto = z.infer<typeof CommentSchema>;
+type CandidateSetDto = z.infer<typeof CandidateSetSchema>;
+type OpenFeedbackDto = z.infer<typeof OpenFeedbackSchema>;
+type UploadIntentDto = z.infer<typeof UploadIntentSchema>;
+type DownloadUrlDto = z.infer<typeof DownloadUrlSchema>;
+
+// ---------------------------------------------------------------- Aufrufe der API
+
+/** Ein Aufruf der REST-API unter `/api/v1`, wie ihn ein Werkzeug braucht. */
+export type ApiRequest = {
+  method: "GET" | "POST";
+  /** Pfad unter `/api/v1`, Parameter schon kodiert (`segment`). */
+  path: string;
+  query?: Record<string, string | number | undefined>;
+  body?: unknown;
+  idempotencyKey?: string;
+};
+
+/**
+ * Führt einen Aufruf mit dem Token des Agenten aus und liefert den JSON-Body einer erfolgreichen Antwort; sonst
+ * `ApiCallError`. `T` ist der Typ, den die Route laut ihrem Schema liefert.
+ */
+export type Api = <T>(request: ApiRequest) => Promise<T>;
+
+/** Fehlerantwort der API: Status, Code, Meldung und `details` wie im einheitlichen Fehlerformat. */
+export class ApiCallError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly details: unknown;
+
+  constructor(status: number, code: string, message: string, details?: unknown) {
+    super(message);
+    this.name = "ApiCallError";
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+/**
+ * Ein Fehler nach einem Teilerfolg: `error` ist der Fehler, `partial` das, was bis dahin entstand und weiter gilt (etwa
+ * die schon ausgestellten Upload-URLs von `add_candidates`). Der Agent bekommt beides.
+ */
+class PartialFailure extends Error {
+  readonly error: ApiCallError;
+  readonly partial: unknown;
+
+  constructor(error: ApiCallError, partial: unknown) {
+    super(error.message);
+    this.name = "PartialFailure";
+    this.error = error;
+    this.partial = partial;
+  }
+}
+
+/** Ein Fehler, den das Werkzeug selbst erkennt, bevor oder ohne dass die API etwas sagt. */
+class ToolError extends Error {
+  readonly code: string;
+
+  constructor(code: string, message: string) {
+    super(message);
+    this.name = "ToolError";
+    this.code = code;
+  }
+}
+
+/**
+ * Ein Pfadsegment aus der Eingabe des Agenten (ID oder Slug) bleibt ein Segment: `/` wird kodiert, und `.` und `..`
+ * gibt es als ID nicht (der URL-Parser machte daraus einen Schritt nach oben, auch kodiert).
+ */
+function segment(value: string | number) {
+  const text = String(value);
+  if (/^(\.|%2e){1,2}$/i.test(text)) throw new ToolError("invalid_id", `"${text}" is not an ID`);
+  return encodeURIComponent(text);
+}
+
+// ---------------------------------------------------------------- Ausgaben
+
+/** Was ein Agent zu einem Fehlercode wissen sollte; die Meldung des Servers ist Deutsch und allgemein. */
+const HINTS: Record<string, string> = {
+  unauthorized: "The token is unknown, revoked or expired, or its user is disabled.",
+  insufficient_scope:
+    "The token lacks the scope this tool needs (read, write or comment). Ask a human for a token with that scope.",
+  not_found:
+    "Not found, or in a project this token may not use. Check the reference (project/asset) or ID.",
+  agent_status_forbidden:
+    "Agents may only set draft or review; approving and rejecting is up to a human.",
+  validation_failed: "The input was rejected; details name the fields.",
+  idempotency_in_progress:
+    "A call with the same idempotencyKey is still running. Retry later with the same key.",
+  idempotency_key_reused:
+    "This idempotencyKey belongs to a different call. Use a new key for a new operation.",
+  intent_expired:
+    "The upload URL for this idempotencyKey expired unused. Call again with a new idempotencyKey.",
+};
+
+const text = (value: string): CallToolResult => ({ content: [{ type: "text", text: value }] });
+
+/**
+ * Fehler als Text mit Code, Hinweis und `details`; `isError`, damit der Agent ihn als gescheitert erkennt. Nach einem
+ * Teilerfolg folgt dessen Ergebnis als zweiter Inhalt (JSON).
+ */
+function failure(err: ApiCallError | ToolError, partial?: unknown): CallToolResult {
+  const head =
+    err instanceof ApiCallError
+      ? `Error ${err.code} (HTTP ${err.status}): ${err.message}`
+      : `Error ${err.code}: ${err.message}`;
+  const hint = HINTS[err.code];
+  const details =
+    err instanceof ApiCallError && err.details !== undefined
+      ? `Details: ${JSON.stringify(err.details)}`
+      : undefined;
+  const message = [head, hint, details].filter(Boolean).join("\n");
+  const content: CallToolResult["content"] = [{ type: "text", text: message }];
+  if (partial !== undefined) content.push({ type: "text", text: JSON.stringify(partial) });
+  return { content, isError: true };
+}
+
+/** Ergebnis eines Werkzeugs als kompaktes JSON; Fehler der API und des Werkzeugs als `failure`. */
+async function respond(run: () => Promise<unknown>): Promise<CallToolResult> {
+  try {
+    return text(JSON.stringify(await run()));
+  } catch (err) {
+    if (err instanceof ApiCallError || err instanceof ToolError) return failure(err);
+    if (err instanceof PartialFailure) return failure(err.error, err.partial);
+    throw err;
+  }
+}
+
+const handle = (user: { handle: string } | null) => user?.handle ?? null;
+
+/** Ab so vielen Zeichen (als JSON) ersetzt ein Hinweis einen freien Wert in der Ausgabe. */
+const LONG_VALUE = 2_000;
+
+/**
+ * Freie Angaben (Herkunft, eigene Metadaten) mit kurzen Werten: Ein langer, etwa ein ganzer ComfyUI-Workflow in der
+ * Herkunft, wird zu einem Hinweis, sonst sprengen hundert Kandidaten die Antwort. Die Web-UI zeigt alles.
+ */
+function shorten(values: Record<string, unknown>) {
+  return Object.fromEntries(
+    Object.entries(values).map(([key, value]) => {
+      const length = JSON.stringify(value)?.length ?? 0;
+      return [
+        key,
+        length > LONG_VALUE ? `[${length} characters omitted, see the web link]` : value,
+      ];
+    }),
+  );
+}
+
+/**
+ * Metadaten kompakt: `auto` (ausgelesen: Bildgröße, Prompt, Seed, Kennzahlen) ohne `auto.raw`, die rohen PNG-Textchunks
+ * (bei ComfyUI der ganze Workflow); die eigenen Werte wie bei `shorten`.
+ */
+function compactMetadata({ auto, ...own }: Record<string, unknown>) {
+  if (typeof auto !== "object" || auto === null) return shorten(own);
+  const { raw: _, ...extracted } = auto as Record<string, unknown>;
+  return { ...shorten(own), auto: extracted };
+}
+
+// ---------------------------------------------------------------- Eingaben
+
+const AssetRef = z
+  .string()
+  .min(1)
+  .max(300)
+  .describe('Asset reference "project/asset" (e.g. "space-boys/anchor") or asset ID');
+const SetRef = z
+  .string()
+  .min(1)
+  .max(300)
+  .describe('Candidate set reference "project/set" or set ID');
+/** Höchstlänge eines `idempotencyKey`: Mit Werkzeugname und Nummer (`toolKey`) bleibt der Schlüssel unter 255 Zeichen. */
+const KEY_MAX_LENGTH = 200;
+const Key = IdempotencyKey.max(KEY_MAX_LENGTH).describe(
+  `Optional: a random key per operation (e.g. a UUID, at most ${KEY_MAX_LENGTH} characters). Send the same key when you retry after an error or timeout; the server then returns the first result instead of creating a second one (for 24 hours). Kiste keeps it per tool ("<tool>:<key>"), so the same key in another tool is another operation.`,
+);
+
+/**
+ * Der `Idempotency-Key` an der Route: je Werkzeug ein eigener Namensraum (`<werkzeug>:<schlüssel>`), bei einem Werkzeug
+ * mit einer Anfrage je Eintrag dazu dessen Nummer (`<werkzeug>:<schlüssel>:<n>`). `upload_version` und `add_candidates`
+ * rufen dieselbe Route mit demselben Akteur auf; ohne Werkzeugname wäre `x-1` bei dem einen der erste Eintrag von `x`
+ * beim anderen (ADR 0011: Schlüssel je Akteur und Route).
+ */
+const toolKey = (tool: string, key: string | undefined, entry?: number) =>
+  key === undefined ? undefined : `${tool}:${key}${entry === undefined ? "" : `:${entry}`}`;
+
+const SERVER_INSTRUCTIONS = `Kiste stores the assets of creative projects (images, 3D models, audio, text) with versions, a review status, comment threads and candidate sets. Humans review in the web UI; every result links there.
+
+- Refer to assets and candidate sets as "project/asset" (e.g. "space-boys/anchor") or by ID; comments by ID.
+- Start with list_open_feedback: it lists what to work on next (comments on your uploads, @mentions, rejections, marks on your candidates). Pass its nextSince as since in the next call.
+- Files never go through MCP. upload_version and add_candidates return presigned URLs: upload with curl -fsS -T <file> "<url>" (no token). get_download_url returns a URL for curl -fsSo <file> "<url>".
+- Status of a version: draft, review, approved, rejected. Agents set only draft or review; approving and rejecting is up to humans.
+- Tools that create something take an optional idempotencyKey: one random key per operation, the same key when retrying.
+- Errors are text with a code, e.g. "Error insufficient_scope (HTTP 403): …".`;
+
+const READ_ONLY = { readOnlyHint: true, openWorldHint: false } as const;
+const WRITES = { readOnlyHint: false, destructiveHint: false, openWorldHint: false } as const;
+
+// ---------------------------------------------------------------- Werkzeuge
+
+/** Ein MCP-Server mit allen Werkzeugen; je Anfrage ein neuer (zustandslos), mit dem `Api` dieses Agenten. */
+export function createMcpServer(api: Api, options: { publicUrl: string; version: string }) {
+  const { publicUrl } = options;
+  const server = new McpServer(
+    { name: "kiste", version: options.version },
+    { instructions: SERVER_INSTRUCTIONS },
+  );
+
+  /** Asset oder Kandidaten-Set zu `projekt/asset` oder einer ID (beides `GET`, Scope `read`). */
+  const resolveAsset = (ref: string) =>
+    ref.includes("/")
+      ? api<AssetDto>({ method: "GET", path: "/assets/by-ref", query: { ref } })
+      : api<AssetDto>({ method: "GET", path: `/assets/${segment(ref)}` });
+
+  /**
+   * Die gewünschte Version, sonst die aktuelle (bei einem Kandidaten-Set der jüngste Kandidat, wie bei `kiste pull`);
+   * ohne beides ein Fehler.
+   */
+  function versionOf(asset: AssetDto, requested: number | undefined) {
+    if (requested !== undefined) return requested;
+    if (asset.currentVersion === null) {
+      throw new ToolError(
+        "no_version",
+        asset.kind === "candidate_set"
+          ? `${asset.ref} is a candidate set without candidates yet; add some with add_candidates.`
+          : `${asset.ref} has no version yet; upload one with upload_version.`,
+      );
+    }
+    return asset.currentVersion;
+  }
+
+  const compactAsset = (a: AssetDto) => ({
+    ref: a.ref,
+    id: a.id,
+    kind: a.kind,
+    name: a.name,
+    type: a.type,
+    status: a.status,
+    currentVersion: a.currentVersion,
+    tags: a.tags,
+    openComments: a.openComments,
+    archived: a.archivedAt !== null,
+    url: assetWebUrl(publicUrl, a),
+    updatedAt: a.updatedAt,
+  });
+
+  const compactComment = (asset: AssetDto, c: CommentDto) => ({
+    id: c.id,
+    asset: asset.ref,
+    version: c.version,
+    parentId: c.parentId,
+    author: handle(c.author),
+    state: c.state,
+    mentions: c.mentions,
+    createdAt: c.createdAt,
+    url: assetWebUrl(publicUrl, asset, c.version),
+  });
+
+  server.registerTool(
+    "search_assets",
+    {
+      title: "Search assets",
+      description:
+        "Search assets (or candidate sets with kind=candidate_set) by full text over name, description, tags, the prompt of the current version and comments, with filters. Returns compact hits with reference and web link, newest first without q; page with cursor=nextCursor. Needs scope read.",
+      inputSchema: z.object({
+        q: SearchQuery.shape.q.describe(
+          "Words that must all occur (also as word prefix); omit to list by filters only",
+        ),
+        kind: SearchQuery.shape.kind.describe('"asset" (default) or "candidate_set"'),
+        project: SearchQuery.shape.project.describe("Only this project (slug or ID)"),
+        type: SearchQuery.shape.type.describe("Only this asset type"),
+        status: SearchQuery.shape.status.describe(
+          "Only assets whose current version has this status",
+        ),
+        tag: SearchQuery.shape.tag.describe(
+          'Only with this tag; "style" also matches "style/lowpoly"',
+        ),
+        creator: SearchQuery.shape.creator.describe(
+          "Only assets whose current version was created by this user (handle or ID)",
+        ),
+        openComments: SearchQuery.shape.openComments.describe(
+          '"true": only assets with open comments, "false": only without',
+        ),
+        from: SearchQuery.shape.from.describe("Created on or after (ISO date or timestamp)"),
+        to: SearchQuery.shape.to.describe(
+          "Created on or before (ISO date or timestamp, inclusive)",
+        ),
+        sort: SearchQuery.shape.sort.describe(
+          "Default: relevance with q, otherwise created (newest first)",
+        ),
+        archive: SearchQuery.shape.archive.describe('"active" (default), "archived" or "all"'),
+        cursor: SearchQuery.shape.cursor.describe("nextCursor of the previous page"),
+        limit: SearchQuery.shape.limit.describe("Hits per page (default 50, at most 200)"),
+      }),
+      annotations: READ_ONLY,
+    },
+    (query) =>
+      respond(async () => {
+        const result = await api<{ items: AssetDto[]; nextCursor?: string }>({
+          method: "GET",
+          path: "/search",
+          query,
+        });
+        return { items: result.items.map(compactAsset), nextCursor: result.nextCursor };
+      }),
+  );
+
+  server.registerTool(
+    "get_asset",
+    {
+      title: "Get an asset",
+      description:
+        "Get one asset or candidate set: name, description, type, tags, status and number of the current version, number of open comment threads, web link. Needs scope read.",
+      inputSchema: z.object({ asset: AssetRef }),
+      annotations: READ_ONLY,
+    },
+    ({ asset }) =>
+      respond(async () => {
+        const a = await resolveAsset(asset);
+        return { ...compactAsset(a), description: a.description, createdAt: a.createdAt };
+      }),
+  );
+
+  server.registerTool(
+    "list_versions",
+    {
+      title: "List versions",
+      description:
+        "List the versions of an asset, oldest first (for a candidate set: its candidates): number, status, note, creator, files (path, size, MIME type), metadata (auto: read from the file, e.g. image size, prompt, seed; without raw PNG chunks), provenance and web link. Values over 2000 characters (e.g. a whole workflow) are replaced by a note; the web UI shows them. Needs scope read.",
+      inputSchema: z.object({ asset: AssetRef }),
+      annotations: READ_ONLY,
+    },
+    ({ asset }) =>
+      respond(async () => {
+        const a = await resolveAsset(asset);
+        const { items } = await api<{ items: VersionDto[] }>({
+          method: "GET",
+          path: `/assets/${segment(a.id)}/versions`,
+        });
+        return {
+          asset: a.ref,
+          kind: a.kind,
+          currentVersion: a.currentVersion,
+          items: items.map((v) => ({
+            number: v.number,
+            status: v.status,
+            note: v.note,
+            creator: handle(v.creator),
+            createdAt: v.createdAt,
+            files: v.files.map((f) => ({ path: f.path, role: f.role, size: f.size, mime: f.mime })),
+            metadata: compactMetadata(v.metadata),
+            provenance: shorten(v.provenance),
+            url: assetWebUrl(publicUrl, a, v.number),
+          })),
+        };
+      }),
+  );
+
+  server.registerTool(
+    "create_asset",
+    {
+      title: "Create an asset",
+      description:
+        "Create an empty asset in a project; then add its first file with upload_version. Returns the asset with its reference project/asset. Needs scope write.",
+      inputSchema: z.object({
+        project: AssetCreate.shape.project.describe("Project slug or ID"),
+        name: AssetCreate.shape.name.describe("Display name"),
+        slug: AssetCreate.shape.slug.describe(
+          "Optional: the asset part of the reference (lowercase, digits, hyphens); derived from the name if omitted",
+        ),
+        description: AssetCreate.shape.description.describe("Optional description (Markdown)"),
+        type: AssetCreate.shape.type.describe(
+          "Optional; without it the type follows the main file of the current version",
+        ),
+        idempotencyKey: Key.optional(),
+      }),
+      annotations: WRITES,
+    },
+    ({ idempotencyKey, ...body }) =>
+      respond(async () => {
+        const a = await api<AssetDto>({
+          method: "POST",
+          path: "/assets",
+          body,
+          idempotencyKey: toolKey("create_asset", idempotencyKey),
+        });
+        return { ...compactAsset(a), description: a.description };
+      }),
+  );
+
+  const upload = UploadIntentCreate.shape;
+  /** Was eine hochgeladene Datei wird: Pfad, MIME-Typ (Pflicht, `curl -T` schickt keinen), Notiz, Metadaten, Herkunft. */
+  const UploadFile = {
+    path: upload.path.describe(
+      'File name (or path) of the file in the version, e.g. "anchor.png" or "textures/hull.png"',
+    ),
+    mime: upload.mime
+      .unwrap()
+      .describe(
+        'MIME type of the file, e.g. "image/png" or "model/gltf-binary". curl -T sends none; without the right type there are no thumbnails or metadata.',
+      ),
+    note: upload.note.describe("Optional note: what changed, e.g. which comment this addresses"),
+    metadata: upload.metadata.describe("Optional free metadata (JSON object)"),
+    provenance: upload.provenance.describe(
+      "Optional provenance (JSON object): tool, model, prompt, seed, source assets, …",
+    ),
+  };
+
+  server.registerTool(
+    "upload_version",
+    {
+      title: "Upload a new version",
+      description: `Get a presigned URL to upload one file as the new current version of an asset (for a candidate set use add_candidates). Then upload it without a token:
+
+curl -fsS -T <file> "<url>"
+
+The response is the new version as JSON; metadata and thumbnails follow in the background. The URL is valid for one hour and works once. A failed upload (network error, 409, 413, 422) does not use it up: just run curl again. If the response of a successful upload got lost, running curl again answers 403 url_used, and its error.details name the version that was created ({ kind, versionId, assetId, ref, number }): the file arrived. Needs scopes read and write.`,
+      inputSchema: z.object({ asset: AssetRef, ...UploadFile, idempotencyKey: Key.optional() }),
+      annotations: WRITES,
+    },
+    ({ asset, idempotencyKey, ...file }) =>
+      respond(async () => {
+        const a = await resolveAsset(asset);
+        if (a.kind === "candidate_set") {
+          throw new ToolError(
+            "candidate_set",
+            `${a.ref} is a candidate set; add files to it with add_candidates.`,
+          );
+        }
+        const intent = await api<UploadIntentDto>({
+          method: "POST",
+          path: "/upload-intents",
+          body: { target: { kind: "version", assetId: a.id }, ...file },
+          idempotencyKey: toolKey("upload_version", idempotencyKey),
+        });
+        return {
+          asset: a.ref,
+          url: intent.url,
+          method: intent.method,
+          expiresAt: intent.expiresAt,
+        };
+      }),
+  );
+
+  const download = DownloadUrlCreate.shape;
+  server.registerTool(
+    "get_download_url",
+    {
+      title: "Get a download URL",
+      description:
+        'Get a URL to download a file of a version (default: the main file of the current version) or one of its renditions (e.g. "thumb-1024"), valid for 15 minutes, without a token: curl -fsSo <file> "<url>". For a candidate set, version is the candidate number. Needs scope read.',
+      inputSchema: z.object({
+        asset: AssetRef,
+        version: download.version
+          .optional()
+          .describe("Version number (candidate number in a set); default: the current version"),
+        path: download.path.describe("A file of the version; default: its main file"),
+        rendition: download.rendition.describe(
+          'Instead of a file: a rendition, e.g. "thumb-256", "thumb-1024" or "preview-glb"',
+        ),
+      }),
+      annotations: READ_ONLY,
+    },
+    ({ asset, version, path, rendition }) =>
+      respond(async () => {
+        const a = await resolveAsset(asset);
+        const number = versionOf(a, version);
+        let file = path;
+        if (file === undefined && rendition === undefined) {
+          const v = await api<VersionDto>({
+            method: "GET",
+            path: `/assets/${segment(a.id)}/versions/${segment(number)}`,
+          });
+          file = v.files.find((f) => f.role === "main")?.path;
+        }
+        const url = await api<DownloadUrlDto>({
+          method: "POST",
+          path: "/download-urls",
+          body: { assetId: a.id, version: number, path: file, rendition },
+        });
+        return {
+          asset: a.ref,
+          version: number,
+          path: file,
+          rendition,
+          url: url.url,
+          expiresAt: url.expiresAt,
+        };
+      }),
+  );
+
+  server.registerTool(
+    "create_candidate_set",
+    {
+      title: "Create a candidate set",
+      description:
+        "Create an empty candidate set in a project: a contact sheet for many variants of one generation run (e.g. seeds of a ComfyUI workflow). Humans mark favorites and promote the good ones to assets. Add files with add_candidates. Needs scope write.",
+      inputSchema: z.object({
+        project: AssetCreate.shape.project.describe("Project slug or ID"),
+        name: CandidateSetCreate.shape.name.describe("Display name, e.g. the run"),
+        slug: CandidateSetCreate.shape.slug.describe(
+          "Optional: the set part of the reference; derived from the name if omitted",
+        ),
+        description: CandidateSetCreate.shape.description.describe("Optional description"),
+        provenance: CandidateSetCreate.shape.provenance.describe(
+          "Optional provenance shared by all candidates (tool, workflow, model); a candidate's own values win",
+        ),
+        idempotencyKey: Key.optional(),
+      }),
+      annotations: WRITES,
+    },
+    ({ project, idempotencyKey, ...body }) =>
+      respond(async () => {
+        const set = await api<CandidateSetDto>({
+          method: "POST",
+          path: `/projects/${segment(project)}/candidate-sets`,
+          body,
+          idempotencyKey: toolKey("create_candidate_set", idempotencyKey),
+        });
+        return { ref: set.ref, id: set.id, name: set.name, url: assetWebUrl(publicUrl, set) };
+      }),
+  );
+
+  server.registerTool(
+    "add_candidates",
+    {
+      title: "Add candidates",
+      description: `Get one presigned upload URL per file for new candidates of a candidate set (at most ${CANDIDATES_PER_REQUEST} per call). Upload each file without a token:
+
+curl -fsS -T <file> "<url>"
+
+Each upload creates one candidate; the response is the candidate as JSON. The URLs are valid for one hour and work once; a failed upload does not use one up. If the response of a successful upload got lost, running curl again answers 403 url_used, and its error.details name the candidate that was created. If an entry is rejected, the error comes with the URLs issued for the entries before it (second content, JSON). Needs scopes read and write. With idempotencyKey, calling again with the same key and the same list returns the same URLs.`,
+      inputSchema: z.object({
+        set: SetRef,
+        candidates: z
+          .array(z.object(UploadFile))
+          .min(1)
+          .max(CANDIDATES_PER_REQUEST)
+          .describe("One entry per file, in upload order"),
+        idempotencyKey: IdempotencyKey.max(KEY_MAX_LENGTH)
+          .optional()
+          .describe(
+            `Optional: a random key per operation (at most ${KEY_MAX_LENGTH} characters). Send the same key with the same list when you retry; the URLs already issued come back instead of new ones. Kiste keeps one key per entry, "add_candidates:<key>:<n>" (n = position in the list, from 1).`,
+          ),
+      }),
+      annotations: WRITES,
+    },
+    ({ set, candidates, idempotencyKey }) =>
+      respond(async () => {
+        const s = await resolveAsset(set);
+        if (s.kind !== "candidate_set") {
+          throw new ToolError(
+            "not_a_candidate_set",
+            `${s.ref} is an asset, not a candidate set; add a version to it with upload_version.`,
+          );
+        }
+        const uploads: { path: string; url: string; expiresAt: string }[] = [];
+        for (const [i, file] of candidates.entries()) {
+          try {
+            const intent = await api<UploadIntentDto>({
+              method: "POST",
+              path: "/upload-intents",
+              body: { target: { kind: "candidate", setId: s.id }, ...file },
+              // Je Eintrag eine eigene Anfrage, also ein eigener Schlüssel; derselbe bei derselben Liste.
+              idempotencyKey: toolKey("add_candidates", idempotencyKey, i + 1),
+            });
+            uploads.push({ path: file.path, url: intent.url, expiresAt: intent.expiresAt });
+          } catch (err) {
+            if (!(err instanceof ApiCallError)) throw err;
+            const error = new ApiCallError(
+              err.status,
+              err.code,
+              `File ${i + 1} (${file.path}): ${err.message}`,
+              err.details,
+            );
+            if (i === 0) throw error;
+            // Die URLs davor gelten: Der Agent bekommt sie mit dem Fehler, statt dass sie unbenutzt verfallen.
+            throw new PartialFailure(error, {
+              set: s.ref,
+              url: assetWebUrl(publicUrl, s),
+              uploads,
+              failed: { file: i + 1, path: file.path },
+              next: idempotencyKey
+                ? `The ${i} upload URL(s) above work. Fix file ${i + 1} and call again with the same idempotencyKey and list: the same URLs come back for these files, new ones for the rest.`
+                : `The ${i} upload URL(s) above work: upload those files, then call again with the remaining files only (the same list again would issue new URLs for them).`,
+            });
+          }
+        }
+        return { set: s.ref, url: assetWebUrl(publicUrl, s), uploads };
+      }),
+  );
+
+  const feedback = FeedbackQuery.shape;
+  server.registerTool(
+    "list_open_feedback",
+    {
+      title: "List open feedback",
+      description:
+        "Your open feedback, the main entry point for agents: open comment threads on versions and candidates you created or that @mention you, open rejections of your versions (open while the rejected version is the current one), and marks and promotions of your candidates by others. Grouped by asset or set, oldest first, with web links; comments are Markdown. Poll in a loop: first call without since; afterwards pass since = nextSince of the previous call to get only what changed. If nextCursor is present, call again with cursor = nextCursor until it is absent; only then move since forward. Reply with add_comment (parentId = thread id), mark a thread done with resolve_comment, upload a fix with upload_version and set it to review with set_status. Needs scope read.",
+      inputSchema: z.object({
+        project: feedback.project.describe("Only this project (slug or ID)"),
+        since: feedback.since.describe(
+          "nextSince of the previous call: only what changed since then (ISO timestamp)",
+        ),
+        limit: feedback.limit.describe("Groups (assets or sets) per page"),
+        cursor: feedback.cursor.describe(
+          "nextCursor of the previous page; it carries since and project",
+        ),
+      }),
+      annotations: READ_ONLY,
+    },
+    (query) =>
+      respond(async () => {
+        const f = await api<OpenFeedbackDto>({ method: "GET", path: "/feedback/open", query });
+        return {
+          items: f.items.map((g) => ({
+            ...g,
+            threads: g.threads.map((t) => ({
+              ...t,
+              comments: t.comments.map((c) => ({ ...c, author: handle(c.author) })),
+            })),
+            rejection: g.rejection && {
+              ...g.rejection,
+              rejectedBy: handle(g.rejection.rejectedBy),
+            },
+            marks: g.marks.map((m) => ({ ...m, markedBy: handle(m.markedBy) })),
+          })),
+          nextCursor: f.nextCursor,
+          nextSince: f.nextSince,
+        };
+      }),
+  );
+
+  server.registerTool(
+    "add_comment",
+    {
+      title: "Comment",
+      description:
+        "Comment on a version of an asset (default: the current version; in a candidate set pass the candidate number as version), or reply to a thread with parentId (the thread id from list_open_feedback). Markdown; @handle mentions a user. Needs scopes read and comment.",
+      inputSchema: z.object({
+        asset: AssetRef,
+        body: CommentCreate.shape.body.describe("The comment in Markdown"),
+        version: CommentCreate.shape.version.describe(
+          "Version number (candidate number in a set); default: the current version. Replies belong to the version of their thread.",
+        ),
+        parentId: CommentCreate.shape.parentId.describe(
+          "Reply to this thread (id of its root comment)",
+        ),
+      }),
+      annotations: WRITES,
+    },
+    ({ asset, ...body }) =>
+      respond(async () => {
+        const a = await resolveAsset(asset);
+        const comment = await api<CommentDto>({
+          method: "POST",
+          path: `/assets/${segment(a.id)}/comments`,
+          body,
+        });
+        return compactComment(a, comment);
+      }),
+  );
+
+  server.registerTool(
+    "resolve_comment",
+    {
+      title: "Resolve a comment thread",
+      description:
+        "Mark a comment thread as resolved, optionally naming the version that fixes it. Use the thread id from list_open_feedback. Returns the thread's id, assetId, version and new state, but no reference or web link: those would need another call with scope read, and this tool needs only scope comment.",
+      inputSchema: z.object({
+        commentId: z.string().min(1).max(100).describe("Id of the thread (its root comment)"),
+        version: CommentResolve.shape.version.describe(
+          "Optional: number of the version that fixes it",
+        ),
+      }),
+      annotations: WRITES,
+    },
+    ({ commentId, version }) =>
+      respond(async () => {
+        const c = await api<CommentDto>({
+          method: "POST",
+          path: `/comments/${segment(commentId)}/resolve`,
+          body: { version },
+        });
+        return {
+          id: c.id,
+          assetId: c.assetId,
+          version: c.version,
+          state: c.state,
+          resolvedInVersion: c.resolvedInVersion,
+          resolvedAt: c.resolvedAt,
+        };
+      }),
+  );
+
+  server.registerTool(
+    "set_status",
+    {
+      title: "Set the status of a version",
+      description:
+        "Set the review status of a version (default: the current version), optionally with a reason. Agents may only set draft or review; approved and rejected are up to humans (error agent_status_forbidden). Typical: after uploading a fix, set it to review. Needs scopes read and write.",
+      inputSchema: z.object({
+        asset: AssetRef,
+        version: VersionNumber.optional().describe("Version number; default: the current version"),
+        status: StatusUpdate.shape.status.describe("draft, review, approved or rejected"),
+        reason: StatusUpdate.shape.reason.describe("Optional reason, shown in the status history"),
+      }),
+      annotations: WRITES,
+    },
+    ({ asset, version, ...body }) =>
+      respond(async () => {
+        const a = await resolveAsset(asset);
+        const number = versionOf(a, version);
+        const v = await api<VersionDto>({
+          method: "POST",
+          path: `/assets/${segment(a.id)}/versions/${segment(number)}/status`,
+          body,
+        });
+        return {
+          asset: a.ref,
+          version: v.number,
+          status: v.status,
+          url: assetWebUrl(publicUrl, a, v.number),
+        };
+      }),
+  );
+
+  return server;
+}

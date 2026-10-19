@@ -15,7 +15,8 @@ import { authenticate, SESSION_COOKIE } from "./auth.ts";
 import { CLI_BUNDLE_PATH, cliBundleRoute } from "./cli-bundle.ts";
 import { DEFAULT_MAX_UPLOAD_BYTES } from "./config.ts";
 import { ApiError, errorBody } from "./errors.ts";
-import { createRouter } from "./openapi.ts";
+import { MCP_PATH, mcpRoute } from "./mcp.ts";
+import { createRouter, JSON_BODY_LIMIT } from "./openapi.ts";
 import { createPresigner, presignSecret } from "./presign.ts";
 import { agentRoutes } from "./routes/agents.ts";
 import { assetRoutes } from "./routes/assets.ts";
@@ -103,8 +104,9 @@ export function createApp(options: AppOptions) {
   // JSON-Bodies klein halten; Dateien kommen über /blobs, /uploads und vorsignierte URLs mit eigenen Grenzen. Dort ist
   // auch eine JSON-Datei kein JSON-Body (`RAW_BODY_ROUTES`).
   const jsonLimit = bodyLimit({
-    maxSize: 2 * 1024 * 1024,
-    onError: (c) => c.json(errorBody("too_large", "JSON-Body größer als 2 MB"), 413),
+    maxSize: JSON_BODY_LIMIT,
+    onError: (c) =>
+      c.json(errorBody("too_large", `JSON-Body größer als ${JSON_BODY_LIMIT / 1024 ** 2} MB`), 413),
   });
   api.use(
     "*",
@@ -181,6 +183,24 @@ export function createApp(options: AppOptions) {
 
   // Vor dem SPA-Fallback und ohne Anmeldung (ADR 0010). Außerhalb von /api/v1, deshalb nicht in `ROUTE_ACCESS`.
   app.get(CLI_BUNDLE_PATH, cliBundleRoute(cliBundle));
+  // MCP (ADR 0001, ADR 0008): ebenfalls vor dem SPA-Fallback (keine CSP der App-Shell, nie HTML) und außerhalb der
+  // Scope-Tabelle. Der Endpunkt prüft das Bearer-Token selbst; jedes Werkzeug ruft die API mit diesem Token auf.
+  app.all(
+    MCP_PATH,
+    mcpRoute({
+      db,
+      adminTokenHash,
+      publicUrl,
+      version: pkg.version,
+      request: (path, init) => app.request(path, init),
+    }),
+  );
+  // `/.well-known/` gehört nicht der Web-App: MCP-Clients wie Claude Code suchen nach einem 401 dort OAuth-Metadaten
+  // (`oauth-protected-resource`, `oauth-authorization-server`). Kiste hat keine; die Antwort ist 404 als JSON, nie die
+  // App-Shell, die als 200 mit HTML wie kaputte Metadaten aussähe.
+  const wellKnownNotFound = (c: Context) => c.json(errorBody("not_found", "Nicht gefunden"), 404);
+  app.all("/.well-known", wellKnownNotFound);
+  app.all("/.well-known/*", wellKnownNotFound);
 
   if (webDir) {
     const isApi = (path: string) => path === "/api" || path.startsWith("/api/");
@@ -210,7 +230,7 @@ export function createApp(options: AppOptions) {
     }
     if (err instanceof ApiError) {
       if (err.status === 429) c.header("Retry-After", "900");
-      return c.json(errorBody(err.code, err.message), err.status);
+      return c.json(errorBody(err.code, err.message, err.details), err.status);
     }
     if (err instanceof HTTPException) {
       return c.json(errorBody("http_error", err.message), err.status as ContentfulStatusCode);

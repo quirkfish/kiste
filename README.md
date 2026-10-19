@@ -115,3 +115,19 @@ kiste comment --resolve <id> --fixed-in 3           # erledigt; --fixed-in nennt
 - **`set promote`** nimmt die Nummern der Kandidaten (die Versionsnummern in `kiste show projekt/set`, das `#` in `kiste feedback`); eine unbekannte Nummer bricht ab, ohne etwas zu übernehmen. `set` arbeitet nur an Kandidaten-Sets, ein Asset (und `push` an einem Set) wird mit Hinweis abgelehnt.
 
 Hintergrund: ADR 0010.
+
+## MCP (Claude Code und andere Agenten)
+
+Kiste ist ein MCP-Server (Streamable HTTP) unter `<KISTE_PUBLIC_URL>/mcp`. Claude Code bindet ihn so ein:
+
+```bash
+claude mcp add --transport http kiste http://localhost:3000/mcp --header "Authorization: Bearer kiste_…"
+```
+
+- **Token:** ein API-Token, am besten das eines Agenten (Web-UI → Agenten) mit den Scopes, die er braucht, und nur seinen Projekten; ein persönliches Token geht auch. Das Admin-Token lehnt `/mcp` ab (403 `api_token_required`): Es hat keinen Benutzer, dem Kiste Uploads und Kommentare zuordnen könnte. Ein Cookie der Web-UI genügt nie (401).
+- **Ins Repo gehört das Token nicht.** In einer geteilten `.mcp.json` steht stattdessen `"headers": {"Authorization": "Bearer ${KISTE_TOKEN}"}`; Claude Code setzt die Umgebungsvariable ein.
+- **Werkzeuge:** `search_assets`, `get_asset`, `list_versions`, `create_asset`, `upload_version`, `get_download_url`, `create_candidate_set`, `add_candidates`, `list_open_feedback`, `add_comment`, `resolve_comment`, `set_status`. Jedes ist eine Folge von API-Aufrufen mit diesem Token: Es darf über MCP genau, was es über die API darf (Scopes, Projekte; Agenten setzen nur `draft` und `review`). Werkzeuge mit `projekt/asset` lösen die Referenz über die API auf und brauchen dafür auch `read`.
+- **Dateien** gehen nie durch MCP: `upload_version` und `add_candidates` liefern vorsignierte URLs für `curl -fsS -T <datei> "<url>"`, `get_download_url` eine für `curl -fsSo <datei> "<url>"` (ADR 0009).
+- Der Einstieg für Agenten ist `list_open_feedback`: Kommentare an ihren Versionen, Erwähnungen, Verwerfungen und die Sichtung ihrer Kandidaten.
+
+Hintergrund: ADR 0008 (Abschnitt MCP).
