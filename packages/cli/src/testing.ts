@@ -159,6 +159,64 @@ export function recordingFetch(
   return { fetch, requests };
 }
 
+const TUS_API = "/api/v1";
+/** Der Hash, den die Attrappe `tusRoutes` für jeden fertigen tus-Upload meldet. */
+export const TUS_BLOB_SHA = "b".repeat(64);
+
+/**
+ * Die Routen eines tus-Servers im Speicher (`POST/HEAD/PATCH /uploads`, dazu `PUT /blobs` für kleine Dateien), für
+ * `recordingFetch`. `hooks` greifen nach dem n-ten angenommenen Abschnitt, lassen HEAD und PATCH wie bei abgerissener
+ * Leitung scheitern (`down`) oder HEAD mit einem Status antworten (`headStatus`, der Server lehnt die Adresse ab).
+ */
+export function tusRoutes() {
+  const uploads = new Map<string, { offset: number; length: number }>();
+  const hooks = {
+    onPatch: (_n: number) => {},
+    down: false,
+    headStatus: undefined as number | undefined,
+  };
+  let created = 0;
+  let patches = 0;
+  const idOf = (request: Recorded) => request.path.split("/").pop() ?? "";
+  const routes: Record<string, (request: Recorded) => Response | Promise<Response>> = {
+    [`POST ${TUS_API}/uploads`]: (r) => {
+      const id = `u${++created}`;
+      uploads.set(id, { offset: 0, length: Number(r.headers.get("upload-length")) });
+      return new Response(null, { status: 201, headers: { location: `${TUS_API}/uploads/${id}` } });
+    },
+    [`HEAD ${TUS_API}/uploads/*`]: (r) => {
+      if (hooks.down) throw new TypeError("fetch failed");
+      if (hooks.headStatus) {
+        return json({ error: { code: "forbidden", message: "Nein" } }, hooks.headStatus);
+      }
+      const upload = uploads.get(idOf(r));
+      if (!upload) return json({ error: { code: "not_found", message: "weg" } }, 404);
+      return new Response(null, {
+        headers: { "upload-offset": String(upload.offset), "upload-length": String(upload.length) },
+      });
+    },
+    [`PATCH ${TUS_API}/uploads/*`]: (r) => {
+      if (hooks.down) throw new TypeError("fetch failed");
+      const upload = uploads.get(idOf(r));
+      if (!upload) return json({ error: { code: "not_found", message: "weg" } }, 404);
+      if (Number(r.headers.get("upload-offset")) !== upload.offset)
+        return new Response(null, { status: 409 });
+      upload.offset += r.body.length;
+      hooks.onPatch(++patches);
+      return new Response(null, {
+        status: 204,
+        headers: {
+          "upload-offset": String(upload.offset),
+          ...(upload.offset === upload.length ? { "kiste-blob-sha256": TUS_BLOB_SHA } : {}),
+        },
+      });
+    },
+    [`PUT ${TUS_API}/blobs`]: (r) =>
+      json({ sha256: "c".repeat(64), size: r.body.length, mime: "application/octet-stream" }, 201),
+  };
+  return { routes, uploads, hooks };
+}
+
 /**
  * Führt `run` aus, ohne die Wartezeiten zwischen Wiederholungen (bis zu einer Minute) abzuwarten: Die Zeit läuft nur
  * so schnell, wie `run` sie braucht. Echte Ein- und Ausgabe (Dateien) läuft normal weiter.

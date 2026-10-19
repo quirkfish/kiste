@@ -3193,7 +3193,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Eigener, zufälliger Schlüssel je Vorgang (z. B. eine UUID), bei Wiederholungen derselbe. Dann legt die Route nichts noch einmal an, sondern antwortet wie beim ersten Mal (24 Stunden lang, Header `Idempotent-Replayed: true`). Derselbe Schlüssel mit anderem Body: 422 `idempotency_key_reused`; läuft die erste Anfrage noch: 409 `idempotency_in_progress`. Fehlerantworten werden nicht gespeichert. */
+                    "idempotency-key"?: string;
+                };
                 path: {
                     /** @description ID oder Slug */
                     project: string;
@@ -3209,13 +3212,15 @@ export interface paths {
                 /** @description Angelegt */
                 201: {
                     headers: {
+                        /** @description `true`, wenn die Antwort die gespeicherte einer früheren Anfrage mit demselben `Idempotency-Key` ist; sonst fehlt er */
+                        "Idempotent-Replayed"?: "true";
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": components["schemas"]["CandidateSet"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Ungültige Anfrage, auch ein ungültiger `Idempotency-Key` (`invalid_idempotency_key`) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -3251,7 +3256,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Konflikt, z. B. Slug vergeben */
+                /** @description Slug vergeben, oder eine Anfrage mit demselben `Idempotency-Key` läuft noch (`idempotency_in_progress`) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -3260,7 +3265,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Fachlich ungültig */
+                /** @description Fachlich ungültig, oder derselbe `Idempotency-Key` gehört zu einer anderen Anfrage (`idempotency_key_reused`) */
                 422: {
                     headers: {
                         [name: string]: unknown;

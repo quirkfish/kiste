@@ -1,5 +1,5 @@
-// Gemeinsame Hilfen der Befehle, die mit einem Asset arbeiten (`push`, `pull`, `show`, `status`, später `set`):
-// die Referenz `projekt/asset` auflösen und aus 404 eine verständliche Meldung machen.
+// Gemeinsame Hilfen der Befehle, die mit einem Asset oder Kandidaten-Set arbeiten (`push`, `pull`, `show`, `status`,
+// `comment`, `set`): die Referenz `projekt/asset` auflösen und aus 404 eine verständliche Meldung machen.
 import type { Asset, KisteClient } from "@kiste/api";
 import { call } from "./connection.ts";
 import { CliError, usageError } from "./errors.ts";
@@ -41,6 +41,25 @@ export async function resolveAsset(
       `Asset ${ref} not found. Check the reference (project/asset) and that your token may use the project.`,
     );
   }
+}
+
+/**
+ * Das Kandidaten-Set zu `projekt/set`: das Gegenstück zu `push`, das ein Set ablehnt. `set …` arbeitet nur an Sets; ein
+ * normales Asset teilt sich den Namensraum mit ihnen, und an ihm legte `set add` keine Kandidaten an.
+ */
+export async function resolveCandidateSet(
+  server: string,
+  client: KisteClient,
+  ref: string,
+): Promise<Asset> {
+  const asset = await resolveAsset(server, client, ref);
+  if (asset.kind !== "candidate_set") {
+    throw new CliError(
+      "not_a_candidate_set",
+      `${asset.ref} is an asset, not a candidate set. "kiste set" works on candidate sets only; add a version to an asset with "kiste push".`,
+    );
+  }
+  return asset;
 }
 
 /** Die gewünschte Versionsnummer, sonst die aktuelle des Assets; ein Asset ohne aktuelle Version braucht eine Angabe. */

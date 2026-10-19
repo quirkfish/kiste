@@ -20,6 +20,10 @@ export type CandidateSet = components["schemas"]["CandidateSet"];
 export type CandidateSetDetail = components["schemas"]["CandidateSetDetail"];
 export type Candidate = components["schemas"]["Candidate"];
 export type CandidateMark = components["schemas"]["CandidateMark"];
+export type CandidateSetCreate = components["schemas"]["CandidateSetCreate"];
+export type CandidatesPromote = components["schemas"]["CandidatesPromote"];
+export type PromoteResult = components["schemas"]["PromoteResult"];
+export type VersionCreate = components["schemas"]["VersionCreate"];
 export type Me = components["schemas"]["Me"];
 export type TokenScope = components["schemas"]["TokenScope"];
 export type ApiToken = components["schemas"]["ApiToken"];
@@ -174,7 +178,7 @@ export type CreateOptions = Pick<UploadOptions, "signal" | "retries" | "retryDel
  */
 export type FileUploadOptions = Pick<UploadOptions, "uploadUrl" | "onUploadUrl" | "onProgress">;
 
-/** Eine Datei für `uploadVersion` und `uploadAsset`; die erste ist die Hauptdatei. */
+/** Eine Datei für `uploadVersion`, `uploadAsset` und `uploadCandidates`; die erste ist die Hauptdatei. */
 export type UploadFile = {
   path: string;
   data: Blob;
@@ -185,7 +189,7 @@ export type UploadFile = {
 };
 
 /**
- * Optionen von `uploadVersion` und `uploadAsset`, für alle Dateien gleich (Abbruch, Größen, Wiederholen); was zu einer
+ * Optionen von `uploadVersion`, `uploadAsset` und `uploadCandidates`, für alle Dateien gleich (Abbruch, Größen, Wiederholen); was zu einer
  * Datei gehört, steht an `UploadFile.upload`. Dazu der `Idempotency-Key` des Anlegens.
  */
 export type UploadFilesOptions = Omit<UploadOptions, keyof FileUploadOptions | "mime"> &
@@ -528,6 +532,79 @@ export function createKisteClient(options: ClientOptions) {
             params: { header: { "idempotency-key": idempotencyKey } },
             body: { ...asset, version: { ...details, files: uploaded } },
             signal: options.signal,
+          }),
+        ),
+      );
+    },
+
+    /**
+     * Ein neues, leeres Kandidaten-Set in einem Projekt (ID oder Slug). Mit `Idempotency-Key` und Wiederholen wie
+     * `uploadVersion`: Ging die Antwort verloren, entsteht trotzdem nur ein Set, kein `lauf-2`.
+     */
+    async createCandidateSet(
+      project: string,
+      body: CandidateSetCreate,
+      options: CreateOptions = {},
+    ): Promise<CandidateSet> {
+      const { idempotencyKey = newIdempotencyKey(), signal } = options;
+      return withRetries(options, () =>
+        call(
+          helperApi.POST("/projects/{project}/candidate-sets", {
+            params: { path: { project }, header: { "idempotency-key": idempotencyKey } },
+            body,
+            signal,
+          }),
+        ),
+      );
+    },
+
+    /**
+     * Dateien hochladen und daraus Kandidaten eines Sets machen, je Eintrag von `candidates` einen (die erste Datei ist
+     * seine Hauptdatei). Alle in einem Aufruf, höchstens 100 (`CANDIDATES_PER_REQUEST`, sonst lehnt der Server ab); sie
+     * entstehen alle oder keiner. Das Anlegen trägt einen `Idempotency-Key` und wird nach vorübergehenden Fehlern
+     * wiederholt, wie bei `uploadVersion`: Ging die Antwort verloren, entstehen die Kandidaten trotzdem nur einmal. Wer
+     * viele Dateien in Stapeln anlegt, braucht je Stapel einen eigenen Schlüssel. Liefert die Kandidaten in der
+     * Reihenfolge von `candidates`.
+     */
+    async uploadCandidates(
+      setId: string,
+      candidates: { files: UploadFile[]; details?: Omit<VersionCreate, "files"> }[],
+      upload: UploadFilesOptions = {},
+    ): Promise<Candidate[]> {
+      const { idempotencyKey = newIdempotencyKey(), ...options } = upload;
+      const created: VersionCreate[] = [];
+      for (const candidate of candidates) {
+        created.push({ ...candidate.details, files: await uploadFiles(candidate.files, options) });
+      }
+      const list = await withRetries(options, () =>
+        call(
+          helperApi.POST("/candidate-sets/{id}/candidates", {
+            params: { path: { id: setId }, header: { "idempotency-key": idempotencyKey } },
+            body: { candidates: created },
+            signal: options.signal,
+          }),
+        ),
+      );
+      return list.items;
+    },
+
+    /**
+     * Kandidaten (IDs, nicht Nummern) als neues Asset oder als neue Versionen eines Assets übernehmen. Mit
+     * `Idempotency-Key` und Wiederholen wie `uploadVersion`: Ging die Antwort verloren, kommt beim Wiederholen mit
+     * demselben Schlüssel die erste Antwort statt „schon übernommen“ (409).
+     */
+    async promoteCandidates(
+      setId: string,
+      body: CandidatesPromote,
+      options: CreateOptions = {},
+    ): Promise<PromoteResult> {
+      const { idempotencyKey = newIdempotencyKey(), signal } = options;
+      return withRetries(options, () =>
+        call(
+          helperApi.POST("/candidate-sets/{id}/promote", {
+            params: { path: { id: setId }, header: { "idempotency-key": idempotencyKey } },
+            body,
+            signal,
           }),
         ),
       );

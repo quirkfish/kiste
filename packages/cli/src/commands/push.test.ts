@@ -587,6 +587,30 @@ describe("push: Aufruffehler (Exit 2, ohne Anfrage)", () => {
       /must be a JSON object/,
     ],
     [
+      "--provenance mit einer ganzen Zahl über 2^53 (ein Seed): als Zeichenkette schreiben",
+      (a: string) => [
+        "push",
+        a,
+        "--asset",
+        "p/a",
+        "--provenance",
+        '{"seed": 18446744073709551615}',
+      ],
+      /--provenance has the integer 18446744073709551615.*Write such numbers, e\.g\. a seed, as strings/,
+    ],
+    [
+      "--meta mit einer ganzen Zahl über 2^53, auch verschachtelt und negativ",
+      (a: string) => [
+        "push",
+        a,
+        "--asset",
+        "p/a",
+        "--meta",
+        '{"a": {"b": [1, -9007199254740993]}}',
+      ],
+      /--meta has the integer -9007199254740993/,
+    ],
+    [
       "--provenance aus unlesbarer Datei",
       (a: string) => ["push", a, "--asset", "p/a", "--provenance", "@/gibt/es/nicht.json"],
       /cannot read the file/,
@@ -625,6 +649,24 @@ describe("push: Aufruffehler (Exit 2, ohne Anfrage)", () => {
     expect(result.code).toBe(2);
     expect(result.stderr).toContain("kaputt.json");
     expect(result.stderr).not.toContain("nope");
+  });
+
+  test("große Zahlen als Zeichenkette, Gleitkommazahlen und die größte sichere ganze Zahl gehen durch, unverändert", async () => {
+    const { a } = dirs();
+    const { fetch, requests } = pushServer();
+    const provenance =
+      '{"seed": "18446744073709551615", "cfg": 7.5, "big": 1e30, "max": 9007199254740991}';
+    const result = await kiste(["push", a, "--asset", "space/anker", "--provenance", provenance], {
+      env,
+      fetch,
+    });
+    expect(result.code).toBe(0);
+    expect(jsonBody(requests.at(-1)).provenance).toEqual({
+      seed: "18446744073709551615",
+      cfg: 7.5,
+      big: 1e30,
+      max: 9007199254740991,
+    });
   });
 
   test("ohne Anmeldung: Exit 1, nichts gesendet", async () => {

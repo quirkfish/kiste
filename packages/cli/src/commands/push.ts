@@ -1,32 +1,21 @@
-import { openAsBlob } from "node:fs";
-import { stat } from "node:fs/promises";
-import { basename, extname, resolve } from "node:path";
-import {
-  type Asset,
-  DIRECT_UPLOAD_LIMIT,
-  type FileUploadOptions,
-  isTransient,
-  KisteApiError,
-  newIdempotencyKey,
-} from "@kiste/api";
+import { basename, extname } from "node:path";
+import { type Asset, isTransient, newIdempotencyKey } from "@kiste/api";
 import { explainNotFound, parseRef, resolveAsset } from "../assets.ts";
 import { createApiClient, describeFailure, resolveConnection } from "../connection.ts";
 import { CliError, usageError } from "../errors.ts";
 import { formatSize, plain } from "../format.ts";
 import { optionsHelp } from "../help.ts";
-import { mimeOfPath } from "../mime.ts";
 import { jsonObjectOption, stringOption, stringsOption } from "../options.ts";
-import { createUploadStore, type UploadKey, type UploadStore } from "../state.ts";
+import { createUploadStore } from "../state.ts";
+import {
+  checkIdempotencyKey,
+  createResumption,
+  localFile,
+  UPLOAD_RETRIES,
+  withHint,
+} from "../uploads.ts";
 import type { Command, CommandArgs } from "./command.ts";
 
-/**
- * Wiederholungen je Schritt nach Netzwerkfehlern und 502/503/504, wie in der Web-UI (ADR 0011): zusammen rund eine
- * Minute, damit ein Neustart des Servers einen Upload nicht scheitern lässt. Der Standard des Clients (3) gibt nach 7 s auf.
- */
-const UPLOAD_RETRIES = 6;
-
-/** Sichtbare ASCII-Zeichen ohne Leerzeichen, höchstens 255: Was der Server als `Idempotency-Key` annimmt. */
-const IDEMPOTENCY_KEY = /^[\x21-\x7e]{1,255}$/;
 /** Art einer Rendition, wie der Server sie prüft. */
 const RENDITION_KIND = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
@@ -35,66 +24,6 @@ function assetName(path: string): string {
   const file = basename(path);
   const name = file.slice(0, file.length - extname(file).length);
   return (name.trim() || file).slice(0, 200);
-}
-
-type LocalFile = Awaited<ReturnType<typeof localFile>>;
-
-/** Eine Datei, die hochgeladen werden soll: gelesen wird erst beim Senden und in Abschnitten, nie ganz im Speicher. */
-async function localFile(path: string, what: string) {
-  const info = await stat(path).catch(() => undefined);
-  if (!info?.isFile()) throw usageError(`${what}: "${path}" is not a file.`);
-  if (info.size === 0)
-    throw usageError(`${what}: "${path}" is empty; Kiste does not store empty files.`);
-  return {
-    path,
-    absolute: resolve(path),
-    size: info.size,
-    mtimeMs: info.mtimeMs,
-    data: await openAsBlob(path, { type: mimeOfPath(path) }),
-  };
-}
-
-/**
- * Wie ein Upload einer Datei an einen früheren anknüpft. Nur Dateien über 50 MB gehen in tus-Abschnitten und lassen sich
- * fortsetzen; kleinere gehen in einem `PUT`, da gibt es nichts fortzusetzen. Der Stand liegt in `state.ts`.
- */
-function createResumption(store: UploadStore, server: string, note: (text: string) => void) {
-  const keys: UploadKey[] = [];
-  return {
-    /** Die Optionen für `uploadBlob` bzw. `UploadFile.upload`; ohne etwas Fortsetzbares keine. */
-    async optionsFor(file: LocalFile): Promise<FileUploadOptions | undefined> {
-      if (file.size <= DIRECT_UPLOAD_LIMIT) return undefined;
-      const key = { server, path: file.absolute, size: file.size, mtimeMs: file.mtimeMs };
-      keys.push(key);
-      const uploadUrl = await store.find(key);
-      if (uploadUrl) note(`Resuming the earlier upload of ${basename(file.path)}…`);
-      return {
-        uploadUrl,
-        // Jeden neuen Upload merken (auch den, der an die Stelle eines vom Server vergessenen tritt) ...
-        onUploadUrl: (url) => void store.save(key, url),
-        // ... und vergessen, sobald der Server alles hat: Danach führt die Adresse ins Leere.
-        onProgress: (sent, total) => {
-          if (sent >= total) void store.forget(key);
-        },
-      };
-    },
-
-    /**
-     * Nach einem Fehler: Der Stand bleibt, wenn ein neuer Lauf dort weitermachen kann (Verbindung weg, Strg+C, abgelaufene
-     * Anmeldung); sonst gilt er als abgelehnt und der nächste Lauf beginnt von vorn.
-     */
-    async afterFailure(err: unknown) {
-      const resumable =
-        isTransient(err) ||
-        (err instanceof CliError && err.code === "cancelled") ||
-        (err instanceof KisteApiError && err.status === 401);
-      if (!resumable) await Promise.all(keys.map((key) => store.forget(key)));
-      await store.settled();
-    },
-
-    /** Wartet, bis der Stand geschrieben ist (vor dem Ende des Befehls). */
-    settled: () => store.settled(),
-  };
 }
 
 /** `--rendition <art>=<datei>`, mehrfach erlaubt; jede Art nur einmal. */
@@ -203,12 +132,7 @@ export const push: Command = {
     }
     const target = parseTarget(values);
     const givenKey = stringOption(values, "idempotency-key");
-    const key = givenKey ?? newIdempotencyKey();
-    if (!IDEMPOTENCY_KEY.test(key)) {
-      throw usageError(
-        "--idempotency-key must be 1 to 255 visible ASCII characters without spaces.",
-      );
-    }
+    const key = checkIdempotencyKey(givenKey ?? newIdempotencyKey());
     const metadata = await jsonObjectOption(values, "meta");
     const provenance = await jsonObjectOption(values, "provenance");
     const file = await localFile(path, "File");
@@ -302,12 +226,9 @@ export const push: Command = {
           : failure;
       // Ohne Antwort weiß niemand, ob der Server angelegt hat: Wer es noch einmal versucht, nimmt denselben Schlüssel.
       if (givenKey === undefined && isTransient(err)) {
-        const sentence = /[.!?]$/.test(explained.message)
-          ? explained.message
-          : `${explained.message}.`;
-        throw new CliError(
-          explained.code,
-          `${sentence} Run the same command again with --idempotency-key ${key} to be sure nothing is created twice.`,
+        throw withHint(
+          explained,
+          `Run the same command again with --idempotency-key ${key} to be sure nothing is created twice.`,
         );
       }
       throw explained;

@@ -13,7 +13,9 @@ import {
   recordingFetch,
   SERVER,
   TOKEN,
+  TUS_BLOB_SHA,
   tempDir,
+  tusRoutes,
   VERSION,
   withFakeTime,
 } from "../testing.ts";
@@ -24,57 +26,13 @@ const MIB = 1024 * 1024;
 /** Knapp über der Grenze: tus, in 8-MiB-Abschnitten (sechs ganze und ein Rest). */
 const BIG = DIRECT_UPLOAD_LIMIT + 1;
 const CHUNK = 8 * MIB;
-const BLOB_SHA = "b".repeat(64);
 
-/** Ein tus-Server im Speicher; `hooks` greifen nach dem n-ten angenommenen Abschnitt bzw. lassen Anfragen scheitern. */
+/** Ein tus-Server im Speicher (`tusRoutes`), dazu das Asset `space/anker` mit dem Anlegen einer Version. */
 function tusServer() {
-  const uploads = new Map<string, { offset: number; length: number }>();
-  const hooks = {
-    onPatch: (_n: number) => {},
-    /** Die Verbindung ist weg: HEAD und PATCH scheitern wie bei abgerissener Leitung. */
-    down: false,
-    /** Antwortet auf HEAD mit diesem Status (der Server lehnt die Adresse ab). */
-    headStatus: undefined as number | undefined,
-  };
-  let created = 0;
-  let patches = 0;
-  const idOf = (request: Recorded) => request.path.split("/").pop() ?? "";
+  const { routes, uploads, hooks } = tusRoutes();
   const server = recordingFetch({
     [`GET ${API}/assets/by-ref`]: () => json(ASSET),
-    [`POST ${API}/uploads`]: (r) => {
-      const id = `u${++created}`;
-      uploads.set(id, { offset: 0, length: Number(r.headers.get("upload-length")) });
-      return new Response(null, { status: 201, headers: { location: `${API}/uploads/${id}` } });
-    },
-    [`HEAD ${API}/uploads/*`]: (r) => {
-      if (hooks.down) throw new TypeError("fetch failed");
-      if (hooks.headStatus) {
-        return json({ error: { code: "forbidden", message: "Nein" } }, hooks.headStatus);
-      }
-      const upload = uploads.get(idOf(r));
-      if (!upload) return json({ error: { code: "not_found", message: "weg" } }, 404);
-      return new Response(null, {
-        headers: { "upload-offset": String(upload.offset), "upload-length": String(upload.length) },
-      });
-    },
-    [`PATCH ${API}/uploads/*`]: (r) => {
-      if (hooks.down) throw new TypeError("fetch failed");
-      const upload = uploads.get(idOf(r));
-      if (!upload) return json({ error: { code: "not_found", message: "weg" } }, 404);
-      if (Number(r.headers.get("upload-offset")) !== upload.offset)
-        return new Response(null, { status: 409 });
-      upload.offset += r.body.length;
-      hooks.onPatch(++patches);
-      return new Response(null, {
-        status: 204,
-        headers: {
-          "upload-offset": String(upload.offset),
-          ...(upload.offset === upload.length ? { "kiste-blob-sha256": BLOB_SHA } : {}),
-        },
-      });
-    },
-    [`PUT ${API}/blobs`]: (r) =>
-      json({ sha256: "c".repeat(64), size: r.body.length, mime: "application/octet-stream" }, 201),
+    ...routes,
     [`POST ${API}/assets/a1/versions`]: () => json({ ...VERSION, number: 3 }, 201),
   });
   return { ...server, uploads, hooks };
@@ -327,7 +285,7 @@ describe("push: große Dateien über mehrere Läufe fortsetzen", { timeout: 60_0
     const { fetch, requests } = recordingFetch({
       [`GET ${API}/assets/by-ref`]: () => json(ASSET),
       [`PUT ${API}/blobs`]: () =>
-        json({ sha256: BLOB_SHA, size: 5, mime: "application/octet-stream" }, 201),
+        json({ sha256: TUS_BLOB_SHA, size: 5, mime: "application/octet-stream" }, 201),
       [`POST ${API}/assets/a1/versions`]: () => json({ ...VERSION, number: 3 }, 201),
     });
     const result = await kiste(["push", small, "--asset", "space/anker"], { dir, env, fetch });

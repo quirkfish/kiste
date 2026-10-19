@@ -127,10 +127,16 @@ export function candidateRoutes(db: Db) {
       tags,
       summary:
         "Neues, leeres Kandidaten-Set; Kandidaten folgen über POST /candidate-sets/{id}/candidates",
-      request: { params: ProjectParam, ...jsonBody(CandidateSetCreate) },
+      middleware: [idempotent(db)] as const,
+      request: {
+        params: ProjectParam,
+        ...jsonBody(CandidateSetCreate),
+        headers: IdempotencyHeaders,
+      },
       responses: {
-        201: json(CandidateSetSchema, "Angelegt"),
-        ...errorResponses(404, 409, 422),
+        201: replayable(json(CandidateSetSchema, "Angelegt")),
+        ...errorResponses(404),
+        ...idempotencyErrors("Slug vergeben"),
       },
     }),
     (c) => {

@@ -1,11 +1,25 @@
 import type { Command } from "./command.ts";
+import { comment } from "./comment.ts";
+import { feedback } from "./feedback.ts";
 import { login } from "./login.ts";
 import { pull } from "./pull.ts";
 import { push } from "./push.ts";
 import { search } from "./search.ts";
+import { set } from "./set.ts";
 import { show } from "./show.ts";
 import { status } from "./status.ts";
 import { whoami } from "./whoami.ts";
 
 /** Alle Befehle. Ein neuer Befehl ist eine Datei in diesem Ordner und ein Eintrag hier. */
-export const COMMANDS: readonly Command[] = [login, whoami, push, pull, search, show, status];
+export const COMMANDS: readonly Command[] = [
+  login,
+  whoami,
+  push,
+  pull,
+  search,
+  show,
+  status,
+  comment,
+  feedback,
+  set,
+];

@@ -690,3 +690,368 @@ describe("kiste.mjs: Asset-Befehle", { timeout: 120_000 }, () => {
     },
   );
 });
+
+// Der Feedback-Kreislauf (F-62, F-64) über die Kommandozeile gegen den echten Server, mit dem gebauten Bundle: Der Agent
+// arbeitet nur mit `kiste`, der Mensch (Session) über die API. Jeder Test startet viele Node-Prozesse; 120 s statt der 5 s
+// von Vitest, weil der CI-Runner (NAS) langsam ist.
+describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () => {
+  let cli: Awaited<ReturnType<typeof download>>;
+  beforeAll(async () => {
+    cli = await download();
+    await t.api("POST", "/projects", { name: "Review" });
+  }, 60_000);
+
+  /** Dateien neben `kiste.mjs` (das Arbeitsverzeichnis der Aufrufe), auf der Kommandozeile mit ihrem Namen angegeben. */
+  const write = (name: string, data: Uint8Array | string) => {
+    writeFileSync(join(cli.dir, name), data);
+    return typeof data === "string" ? sha256Of(Buffer.from(data)) : sha256Of(data);
+  };
+  /** Ein Agent mit eigenem Token: der Akteur von `kiste feedback`. */
+  function agent(handle: string) {
+    const bot = t.agent(handle);
+    const { token } = t.token(bot.id);
+    return {
+      bot,
+      token,
+      run: (args: string[]) =>
+        kiste(cli.dir, args, { env: { KISTE_SERVER: baseUrl, KISTE_TOKEN: token } }),
+    };
+  }
+  /** `kiste … --json` ausführen und das Dokument lesen; Exit 0 und leeres stderr gehören dazu. */
+  async function json(run: ReturnType<typeof agent>["run"], args: string[]) {
+    const result = await run([...args, "--json"]);
+    expect({
+      code: result.code,
+      stderr: result.stderr,
+      stdout: result.stdout.slice(0, 300),
+    }).toMatchObject({
+      code: 0,
+      stderr: "",
+    });
+    return JSON.parse(result.stdout);
+  }
+
+  test("Set mit 5 Bildern anlegen → Mensch favorisiert → promote → Mensch kommentiert → feedback zeigt es → antworten → push neue Version → comment --resolve → feedback leer", async () => {
+    const bot = agent("review-bot");
+    const rainer = t.user("rainer");
+    const outputs: string[] = [];
+    const seen = async (args: string[]) => {
+      const result = await bot.run(args);
+      outputs.push(result.stdout, result.stderr);
+      return result;
+    };
+
+    // 1. Das Set und fünf Bilder, drei mit eigener Herkunft aus einer JSONL-Datei.
+    const set = JSON.parse(
+      (
+        await seen([
+          "set",
+          "create",
+          "review",
+          "Lauf 1",
+          "--provenance",
+          '{"tool": "comfyui"}',
+          "--json",
+        ])
+      ).stdout,
+    );
+    expect(set).toMatchObject({ ref: "review/lauf-1", kind: "candidate_set" });
+    const names = [1, 2, 3, 4, 5].map((n) => `bild-${n}.png`);
+    for (const name of names) write(name, randomBytes(2000));
+    write(
+      "herkunft.jsonl",
+      [1, 2, 3]
+        .map((n) =>
+          JSON.stringify({ file: `./bild-${n}.png`, seed: 100 + n, prompt: `Anker ${n}` }),
+        )
+        .join("\n"),
+    );
+    const added = await seen([
+      "set",
+      "add",
+      "review/lauf-1",
+      ...names,
+      "--provenance-from",
+      "herkunft.jsonl",
+      "--json",
+    ]);
+    expect(added.code).toBe(0);
+    const { items } = JSON.parse(added.stdout);
+    expect(items.map((c: { number: number }) => c.number)).toEqual([1, 2, 3, 4, 5]);
+    const stored = await t.api("GET", `/candidate-sets/${set.id}`);
+    expect(stored.body.candidates).toHaveLength(5);
+    expect(stored.body.candidates[1].provenance).toMatchObject({
+      tool: "comfyui",
+      seed: 102,
+      prompt: "Anker 2",
+    });
+    expect(stored.body.candidates[4].provenance).toMatchObject({ tool: "comfyui" });
+    expect(stored.body.candidates[4].provenance.seed).toBeUndefined();
+
+    // 2. Der Mensch favorisiert zwei Kandidaten.
+    const marked = await rainer.request("PATCH", `/candidate-sets/${set.id}/candidates`, {
+      ids: [items[1].id, items[3].id],
+      mark: "favorite",
+    });
+    expect(marked.status).toBe(200);
+
+    // 3. Der Agent sieht die Sichtung (menschenlesbar und als JSON) …
+    const review = await json(bot.run, ["feedback"]);
+    expect(review.groups).toHaveLength(1);
+    expect(review.groups[0]).toMatchObject({
+      ref: "review/lauf-1",
+      kind: "candidate_set",
+      threads: [],
+    });
+    expect(
+      review.groups[0].marks.map(
+        (m: { number: number; mark: string; markedBy: { handle: string } }) => [
+          m.number,
+          m.mark,
+          m.markedBy.handle,
+        ],
+      ),
+    ).toEqual([
+      [2, "favorite", "rainer"],
+      [4, "favorite", "rainer"],
+    ]);
+    expect(review.groups[0].marks[0]).toMatchObject({ seed: "102", prompt: "Anker 2" });
+    const human = await seen(["feedback"]);
+    expect(human.stdout).toContain("review/lauf-1  Lauf 1  (candidate set)");
+    expect(human.stdout).toMatch(/#2\s+favorite\s+@rainer/);
+    expect(human.stdout).toMatch(/\nNext call: kiste feedback --since \d{4}-\d\d-\d\dT[\d:.]+Z\n$/);
+
+    // 4. … und übernimmt die Favoriten: Nummern werden auf IDs abgebildet, Reihenfolge der Kommandozeile gilt.
+    const promoted = JSON.parse(
+      (await seen(["set", "promote", "review/lauf-1", "4", "2", "--new", "Anker", "--json"]))
+        .stdout,
+    );
+    expect(promoted.asset).toMatchObject({ ref: "review/anker", currentVersion: 2 });
+    expect(
+      promoted.versions.map(
+        (v: { provenance: { candidate: { number: number } } }) => v.provenance.candidate.number,
+      ),
+    ).toEqual([4, 2]);
+    const again = await seen([
+      "set",
+      "promote",
+      "review/lauf-1",
+      "2",
+      "--new",
+      "Nochmal",
+      "--json",
+    ]);
+    expect(again.code).toBe(1);
+    expect(JSON.parse(again.stdout).error.message).toContain("Bereits übernommen");
+
+    // 5. Der Mensch kommentiert die übernommene Version 2.
+    const root = await rainer.request("POST", `/assets/${promoted.asset.id}/comments`, {
+      body: "Der Rost ist **zu orange**",
+      version: 2,
+    });
+    expect(root.status).toBe(201);
+
+    // 6. `feedback --since` zeigt den Kommentar (und die Übernahme, die dazukam), jeweils einmal.
+    const pending = await json(bot.run, ["feedback", "--since", review.nextSince]);
+    const anker = pending.groups.find((g: { ref: string }) => g.ref === "review/anker");
+    expect(anker.threads).toHaveLength(1);
+    expect(anker.threads[0]).toMatchObject({
+      id: root.body.id,
+      version: 2,
+      reasons: ["own_version"],
+    });
+    expect(anker.threads[0].comments[0].body).toBe("Der Rost ist **zu orange**");
+    const lauf = pending.groups.find((g: { ref: string }) => g.ref === "review/lauf-1");
+    // Nach der Zeit der Übernahme sortiert (Kandidat 4 kam zuerst), nicht nach Nummer.
+    expect(
+      lauf.marks
+        .map((m: { number: number; promoted: { ref: string } }) => [m.number, m.promoted.ref])
+        .sort(),
+    ).toEqual([
+      [2, "review/anker"],
+      [4, "review/anker"],
+    ]);
+    const thread = await seen(["feedback", "--since", review.nextSince]);
+    expect(thread.stdout).toContain(`Thread ${root.body.id}  v2  (yours)`);
+    expect(thread.stdout).toContain("      Der Rost ist **zu orange**");
+
+    // 7. Der Agent antwortet im Thread, schiebt eine neue Version nach und erledigt den Thread damit.
+    const reply = await json(bot.run, ["comment", "--reply", root.body.id, "Wird dunkler"]);
+    expect(reply).toMatchObject({
+      parentId: root.body.id,
+      version: 2,
+      author: { handle: "review-bot" },
+    });
+    write("anker-v3.png", randomBytes(3000));
+    const pushed = await json(bot.run, ["push", "anker-v3.png", "--asset", "review/anker"]);
+    expect(pushed.number).toBe(3);
+    const resolved = await json(bot.run, ["comment", "--resolve", root.body.id, "--fixed-in", "3"]);
+    expect(resolved).toMatchObject({ id: root.body.id, state: "resolved", resolvedInVersion: 3 });
+    expect((await t.api("GET", `/comments/${root.body.id}`)).body).toMatchObject({
+      state: "resolved",
+      resolvedInVersion: 3,
+    });
+
+    // 8. Nichts mehr offen: `feedback` seit dem letzten Abruf ist leer, und der Thread fehlt auch ohne `--since`.
+    const empty = await json(bot.run, ["feedback", "--since", pending.nextSince]);
+    expect(empty.groups).toEqual([]);
+    const all = await json(bot.run, ["feedback"]);
+    expect(all.groups.find((g: { ref: string }) => g.ref === "review/anker")).toBeUndefined();
+    for (const output of outputs) expect(output).not.toContain(bot.token);
+  });
+
+  test("feedback --since <nextSince> zeigt die Sichtung nur einmal; was danach geschieht, genau einmal", async () => {
+    const bot = agent("sichter-bot");
+    const rainer = t.user("sichter");
+    for (const name of ["s-1.png", "s-2.png", "s-3.png"]) write(name, randomBytes(500));
+    const set = await json(bot.run, ["set", "create", "review", "Lauf 2"]);
+    const { items } = await json(bot.run, ["set", "add", set.ref, "s-1.png", "s-2.png", "s-3.png"]);
+    const mark = (index: number, mark: "favorite" | "rejected") =>
+      rainer.request("PATCH", `/candidate-sets/${set.id}/candidates`, {
+        ids: [items[index].id],
+        mark,
+      });
+    const marks = (feedback: { groups: { marks: { number: number; mark: string }[] }[] }) =>
+      feedback.groups.flatMap((g) => g.marks.map((m) => `${m.number}:${m.mark}`));
+
+    await mark(0, "favorite");
+    const first = await json(bot.run, ["feedback"]);
+    expect(marks(first)).toEqual(["1:favorite"]);
+
+    // Derselbe Zeitpunkt noch einmal: Die Sichtung kam schon, es kommt nichts.
+    const second = await json(bot.run, ["feedback", "--since", first.nextSince]);
+    expect(second.groups).toEqual([]);
+
+    await mark(1, "rejected");
+    const third = await json(bot.run, ["feedback", "--since", second.nextSince]);
+    expect(marks(third)).toEqual(["2:rejected"]);
+    const fourth = await json(bot.run, ["feedback", "--since", third.nextSince]);
+    expect(fourth.groups).toEqual([]);
+  });
+
+  test("101 Dateien sind zwei Stapel; derselbe Befehl mit demselben Schlüssel legt nichts doppelt an", async () => {
+    const bot = agent("stapel-bot");
+    const set = await json(bot.run, ["set", "create", "review", "Lauf 3"]);
+    const names = Array.from({ length: 101 }, (_, i) => `stapel-${String(i).padStart(3, "0")}.png`);
+    for (const [i, name] of names.entries())
+      write(name, `Bild ${i} ${randomBytes(8).toString("hex")}`);
+    const argv = ["set", "add", set.ref, ...names, "--idempotency-key", "stapel-lauf"];
+
+    requestLog.length = 0;
+    const first = await json(bot.run, argv);
+    expect(first.items).toHaveLength(101);
+    const posts = () =>
+      requestLog.filter(
+        (r) => r.method === "POST" && r.path === `/api/v1/candidate-sets/${set.id}/candidates`,
+      );
+    expect(posts()).toHaveLength(2);
+    expect(
+      (await t.api("GET", `/candidate-sets/${set.id}?limit=200`)).body.candidates,
+    ).toHaveLength(101);
+
+    // Der Befehl noch einmal, als wäre die Antwort verloren gegangen: Es kommen die gespeicherten Antworten.
+    const second = await json(bot.run, argv);
+    expect(second.items.map((c: { id: string }) => c.id)).toEqual(
+      first.items.map((c: { id: string }) => c.id),
+    );
+    expect(
+      (await t.api("GET", `/candidate-sets/${set.id}?limit=200`)).body.candidates,
+    ).toHaveLength(101);
+    expect(posts()).toHaveLength(4);
+  });
+
+  test("set create: derselbe --idempotency-key in einem neuen Lauf gibt dasselbe Set zurück, ohne Schlüssel entsteht ein zweites", async () => {
+    const bot = agent("anleg-bot");
+    const argv = ["set", "create", "review", "Lauf 6", "--idempotency-key", "anlegen-1"];
+    const first = await json(bot.run, argv);
+    const again = await json(bot.run, argv);
+    expect(again.id).toBe(first.id);
+    expect(first.ref).toBe("review/lauf-6");
+    const sets = () => t.api("GET", "/projects/review/candidate-sets?limit=200");
+    expect(
+      (await sets()).body.items.filter((s: { slug: string }) => s.slug.startsWith("lauf-6")),
+    ).toHaveLength(1);
+
+    // Der neue Lauf mit anderem Namen, aber demselben Schlüssel, ist ein Fehler, kein zweites Set.
+    const reused = await bot.run([
+      "set",
+      "create",
+      "review",
+      "Anderer Name",
+      "--idempotency-key",
+      "anlegen-1",
+    ]);
+    expect(reused.code).toBe(1);
+    expect(reused.stderr).toContain(
+      "This idempotency key was already used for a different request",
+    );
+
+    const second = await json(bot.run, ["set", "create", "review", "Lauf 6"]);
+    expect(second.ref).toBe("review/lauf-6-2");
+    expect(reused.stdout + reused.stderr).not.toContain(bot.token);
+  });
+
+  test("ein Set ist kein Asset und umgekehrt: push und set add lehnen es ab, nichts wird hochgeladen", async () => {
+    const bot = agent("grenz-bot");
+    write("grenze.png", randomBytes(300));
+    const set = await json(bot.run, ["set", "create", "review", "Lauf 4"]);
+    const asset = await json(bot.run, [
+      "push",
+      "grenze.png",
+      "--new",
+      "review",
+      "--name",
+      "Grenze",
+    ]);
+    const blobsBefore = t.db.select().from(schema.blobs).all().length;
+    write("neu.png", randomBytes(300));
+
+    const toSet = await bot.run(["push", "neu.png", "--asset", set.ref]);
+    expect(toSet.code).toBe(1);
+    expect(toSet.stderr).toContain('"kiste set add"');
+    const toAsset = await bot.run(["set", "add", asset.ref, "neu.png"]);
+    expect(toAsset.code).toBe(1);
+    expect(toAsset.stderr).toContain('"kiste push"');
+    const promote = await bot.run(["set", "promote", asset.ref, "1", "--new", "x"]);
+    expect(promote.code).toBe(1);
+    expect(promote.stderr).toContain('"kiste push"');
+    expect(t.db.select().from(schema.blobs).all().length).toBe(blobsBefore);
+    for (const output of [toSet, toAsset, promote]) {
+      expect(output.stdout + output.stderr).not.toContain(bot.token);
+    }
+  });
+
+  test("das Admin-Token hat kein Feedback: Exit 1 mit der Meldung des Servers; unbekannte Nummer bei promote: Exit 2", async () => {
+    const admin = (args: string[]) => kiste(cli.dir, args, { env: adminEnv() });
+    const feedback = await admin(["feedback", "--json"]);
+    expect(feedback.code).toBe(1);
+    expect(JSON.parse(feedback.stdout).error.code).toBe("forbidden");
+
+    const set = JSON.parse((await admin(["set", "create", "review", "Lauf 5", "--json"])).stdout);
+    write("e-1.png", randomBytes(100));
+    expect((await admin(["set", "add", set.ref, "e-1.png"])).code).toBe(0);
+    const unknown = await admin(["set", "promote", set.ref, "1", "7", "--new", "Nichts"]);
+    expect(unknown.code).toBe(2);
+    expect(unknown.stderr).toContain(`${set.ref} has no candidate 7. Nothing was promoted.`);
+    // Ein 64-Bit-Seed als Zahl würde von JSON gerundet: Die CLI lehnt ihn ab, bevor etwas hochgeladen wird.
+    write("u-1.png", randomBytes(50));
+    write("u-1.jsonl", '{"file": "u-1.png", "seed": 18446744073709551615}');
+    const rounded = await admin([
+      "set",
+      "add",
+      set.ref,
+      "u-1.png",
+      "--provenance-from",
+      "u-1.jsonl",
+    ]);
+    expect(rounded.code).toBe(2);
+    expect(rounded.stderr).toContain(
+      'Write such numbers, e.g. a seed, as strings: "seed": "18446744073709551615".',
+    );
+    // Nichts ist übernommen: Kandidat 1 lässt sich noch übernehmen.
+    expect((await admin(["set", "promote", set.ref, "1", "--new", "Eins"])).code).toBe(0);
+    for (const output of [feedback, unknown]) {
+      expect(output.stdout + output.stderr).not.toContain(TEST_TOKEN);
+    }
+  });
+});

@@ -79,7 +79,7 @@ Wer sie oft braucht, legt `kiste.mjs` in ein Verzeichnis im `PATH` (`chmod +x ki
 - **Optionen für alle Befehle:** `--server <url>`, `--json`, `--quiet`, `--help`, `--version`. Mit `--json` ist stdout genau ein JSON-Dokument, auch bei Fehlern (`{"error": {"code": "…", "message": "…"}}`); `--quiet` gibt nur Fehler aus (und `--json`), `kiste whoami --quiet` prüft also nur den Exit-Code. `kiste --version` warnt, wenn die Version des Servers (`/health`) von der der CLI abweicht.
 - **Exit-Codes:** 0 ok, 1 Fehler (Netz, Server, Anmeldung), 2 falsche Benutzung. Das Token steht in keiner Ausgabe.
 
-Befehle: `login [url]`, `whoami` und die Asset-Befehle; `kiste --help` listet alle, `kiste <befehl> --help` erklärt einen. Ein Asset heißt `projekt/asset`, wie im Pfad der Web-UI.
+Befehle: `login [url]`, `whoami`, die Asset-Befehle und die für Review und Kandidaten (unten); `kiste --help` listet alle, `kiste <befehl> --help` erklärt einen. Ein Asset heißt `projekt/asset`, wie im Pfad der Web-UI.
 
 ```bash
 kiste push anker.png --new space-boys                        # neues Asset (Name aus dem Dateinamen, oder --name)
@@ -95,5 +95,23 @@ kiste status space-boys/anker review --reason "bitte prüfen" # draft, review, a
 - **`pull`** schreibt erst in eine Temp-Datei und benennt sie um, wenn der SHA-256 stimmt; eine bestehende Datei ersetzt es nur mit `--force`.
 - **Agenten** dürfen nur `draft` und `review` setzen; bei `approved` und `rejected` antwortet `status` mit einer Erklärung (HTTP 403).
 - Ausgabe für Menschen sind Tabellen und einzelne Zeilen; mit `--json` kommen stattdessen die API-Objekte.
+
+**Review und Kandidaten** (F-62, F-64): Der Kreislauf „hochladen → Mensch sichtet und kommentiert → nacharbeiten“ geht ganz über die Kommandozeile.
+
+```bash
+kiste set create space-boys "Anker, Lauf 1" --provenance '{"tool": "comfyui"}'   # gibt space-boys/anker-lauf-1 aus
+kiste set add space-boys/anker-lauf-1 bild-*.png --provenance-from herkunft.jsonl # je Datei ein Kandidat
+kiste feedback                                      # offenes Feedback: Kommentare, Verwerfungen, Sichtung deiner Kandidaten
+kiste feedback --since 2026-10-19T08:00:00.000Z     # nur, was sich seitdem geändert hat
+kiste set promote space-boys/anker-lauf-1 2 4 --new "Anker"   # Kandidaten Nr. 2 und 4; oder --asset space-boys/anker
+kiste comment space-boys/anker "Rost zu orange" --version 2   # neuer Kommentar (ohne --version: die aktuelle Version)
+kiste comment --reply <id> "Mache ich"              # <id>: die Thread-ID aus `kiste feedback`
+kiste comment --resolve <id> --fixed-in 3           # erledigt; --fixed-in nennt die Version, die es behebt
+```
+
+- **`feedback`** zeigt, was der Benutzer des Tokens als Nächstes bearbeiten soll, gruppiert nach Asset bzw. Set und mit Link in die Web-UI. Die CLI holt alle Seiten und gibt ein `nextSince` aus (`--json`: `{groups, nextSince}`); kommt eine Gruppe beim Blättern zweimal, vereinigt sie beide Fassungen (nichts geht verloren, ein eben erledigter Thread steht höchstens einmal noch als offen da). Die CLI merkt sich nichts: Wer in einer Schleife fragt, übergibt das `nextSince` des letzten Abrufs als `--since` des nächsten, dann erscheint jede Änderung in genau einem Abruf. Ohne `--since` kommt alles Offene und die Sichtung der letzten 7 Tage. Das Admin-Token hat keinen Benutzer und deshalb kein Feedback.
+- **`set create`** trägt wie `push`, `set add` und `set promote` einen `Idempotency-Key`; nach einem Fehler ohne Antwort, nach Strg+C und nach einer Zeitüberschreitung nennt die Meldung den Schlüssel, mit dem `--idempotency-key` den neuen Lauf gefahrlos macht (kein zweites Set, keine doppelte Übernahme).
+- **`set add`** legt je Datei einen Kandidaten an, in Stapeln zu 100. `--provenance-from` ist eine JSONL-Datei, je Zeile ein Objekt mit `file` (der Pfad wie auf der Kommandozeile) und der Herkunft dieser Datei: `{"file": "bild-1.png", "seed": 7, "prompt": "ein Anker"}`. Ganze Zahlen über 2^53 (ein ComfyUI-Seed hat bis zu 64 Bit) lehnt die CLI ab, weil JSON sie rundet; sie gehören als Zeichenkette hinein (`"seed": "18446744073709551615"`), ebenso in `--meta` und `--provenance` von `push`. Dateien ohne Zeile bekommen keine eigene Herkunft (die PNG-Metadaten liest der Server); eine Zeile für eine Datei, die nicht auf der Kommandozeile steht, bricht ab, bevor etwas hochgeladen wird. Wiederholt man einen abgebrochenen Lauf mit demselben `--idempotency-key`, legt `set add` die schon angelegten Stapel nicht noch einmal an (die Meldung nennt den Schlüssel); ohne ihn entstünden sie doppelt. Hochladen und Fortsetzen großer Dateien wie bei `push`.
+- **`set promote`** nimmt die Nummern der Kandidaten (die Versionsnummern in `kiste show projekt/set`, das `#` in `kiste feedback`); eine unbekannte Nummer bricht ab, ohne etwas zu übernehmen. `set` arbeitet nur an Kandidaten-Sets, ein Asset (und `push` an einem Set) wird mit Hinweis abgelehnt.
 
 Hintergrund: ADR 0010.

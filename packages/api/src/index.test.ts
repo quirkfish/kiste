@@ -654,3 +654,115 @@ test("uploadAsset: ein Aufruf mit Idempotency-Key legt Asset und erste Version a
   });
   expect(requests[1]?.body).toEqual(requests[0]?.body);
 });
+
+test("uploadCandidates: je Eintrag eine Datei mit eigener Herkunft, ein Aufruf mit Idempotency-Key; nach verlorener Antwort derselbe Schlüssel", async () => {
+  let posts = 0;
+  const { client, requests } = memoryTusWithCreate(() => {
+    // Der Server legt beim ersten Mal an, die Antwort geht unterwegs verloren.
+    if (++posts === 1) throw new TypeError("fetch failed");
+    return Response.json(
+      {
+        items: [
+          { id: "c1", number: 1 },
+          { id: "c2", number: 2 },
+        ],
+      },
+      { status: 201 },
+    );
+  });
+  const candidates = await client.uploadCandidates(
+    "s1",
+    [
+      { files: [{ path: "a.png", data: bytes }], details: { provenance: { seed: 1 } } },
+      { files: [{ path: "b.png", data: bytes }] },
+    ],
+    { ...tusOptions, idempotencyKey: "lauf-1-1" },
+  );
+  expect(candidates.map((c) => c.number)).toEqual([1, 2]);
+  expect(requests).toHaveLength(2);
+  expect(requests.map((r) => r.key)).toEqual(["lauf-1-1", "lauf-1-1"]);
+  expect(requests[1]).toMatchObject({
+    method: "POST",
+    path: "/api/v1/candidate-sets/s1/candidates",
+    body: {
+      candidates: [
+        { provenance: { seed: 1 }, files: [{ path: "a.png", sha256: bytesSha, role: "main" }] },
+        { files: [{ path: "b.png", sha256: bytesSha, role: "main" }] },
+      ],
+    },
+  });
+  expect(requests[1]?.body).toEqual(requests[0]?.body);
+  // Ohne eigenen Schlüssel bekommt jeder Aufruf einen neuen.
+  await client.uploadCandidates("s1", [{ files: [{ path: "a.png", data: bytes }] }], tusOptions);
+  expect(requests[2]?.key).toMatch(/^[0-9a-f]{32}$/);
+});
+
+test("promoteCandidates: Idempotency-Key, Wiederholen solange die erste Anfrage noch läuft", async () => {
+  const seen: { key: string | null; path: string; body: unknown }[] = [];
+  const client = createKisteClient({
+    baseUrl: "http://nas:3000",
+    fetch: async (input, init) => {
+      const request = input instanceof Request ? input : new Request(String(input), init);
+      seen.push({
+        key: request.headers.get("idempotency-key"),
+        path: new URL(request.url).pathname,
+        body: await request.json(),
+      });
+      return seen.length === 1
+        ? Response.json(
+            { error: { code: "idempotency_in_progress", message: "läuft noch" } },
+            { status: 409 },
+          )
+        : Response.json({ asset: { id: "a1" }, versions: [{ number: 1 }] }, { status: 201 });
+    },
+  });
+  const result = await client.promoteCandidates(
+    "s1",
+    { ids: ["c1", "c2"], target: { kind: "new-asset", name: "Anker" } },
+    { idempotencyKey: "k1", retryDelayMs: 0 },
+  );
+  expect(result.versions).toEqual([{ number: 1 }]);
+  expect(seen.map((s) => s.key)).toEqual(["k1", "k1"]);
+  expect(seen[1]).toEqual({
+    key: "k1",
+    path: "/api/v1/candidate-sets/s1/promote",
+    body: { ids: ["c1", "c2"], target: { kind: "new-asset", name: "Anker" } },
+  });
+});
+
+test("createCandidateSet: Idempotency-Key, nach verlorener Antwort derselbe Schlüssel; Projekt ID oder Slug im Pfad", async () => {
+  const seen: { key: string | null; path: string; body: unknown }[] = [];
+  const client = createKisteClient({
+    baseUrl: "http://nas:3000",
+    fetch: async (input, init) => {
+      const request = input instanceof Request ? input : new Request(String(input), init);
+      seen.push({
+        key: request.headers.get("idempotency-key"),
+        path: new URL(request.url).pathname,
+        body: await request.json(),
+      });
+      // Der Server legt beim ersten Mal an, die Antwort geht unterwegs verloren.
+      if (seen.length === 1) throw new TypeError("fetch failed");
+      return Response.json({ id: "s1", ref: "space/lauf" }, { status: 201 });
+    },
+  });
+  const set = await client.createCandidateSet(
+    "space",
+    { name: "Lauf", provenance: { tool: "comfyui" } },
+    { retryDelayMs: 0 },
+  );
+  expect(set).toMatchObject({ id: "s1", ref: "space/lauf" });
+  expect(seen).toHaveLength(2);
+  expect(seen[0]?.key).toMatch(/^[0-9a-f]{32}$/);
+  expect(seen[1]?.key).toBe(seen[0]?.key);
+  expect(seen[1]).toMatchObject({
+    path: "/api/v1/projects/space/candidate-sets",
+    body: { name: "Lauf", provenance: { tool: "comfyui" } },
+  });
+
+  // Ein eigener Schlüssel gilt über Aufrufe hinweg; ein neuer Aufruf ohne bekommt einen neuen.
+  await client.createCandidateSet("space", { name: "Lauf" }, { idempotencyKey: "mein-vorgang" });
+  await client.createCandidateSet("space", { name: "Lauf" });
+  expect(seen[2]?.key).toBe("mein-vorgang");
+  expect(seen[3]?.key).not.toBe("mein-vorgang");
+});

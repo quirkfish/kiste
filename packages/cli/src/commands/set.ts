@@ -1,0 +1,37 @@
+import { usageError } from "../errors.ts";
+import type { Command, Subcommand } from "./command.ts";
+import { setAdd } from "./set-add.ts";
+import { setCreate } from "./set-create.ts";
+import { setPromote } from "./set-promote.ts";
+
+const SUBCOMMANDS: readonly Subcommand[] = [setCreate, setAdd, setPromote];
+
+export const set: Command = {
+  name: "set",
+  summary: "Work with candidate sets: create one, add candidates, promote the chosen ones",
+  usage: "set <create|add|promote> …",
+  details: [
+    "A candidate set collects the results of a run (images, models), each with its own provenance, for review",
+    "in the web UI. Commands:",
+    "",
+    ...SUBCOMMANDS.flatMap((sub) => [sub.help, ""]),
+    "Sets are referenced like assets (project/set). Their options go after the subcommand name.",
+  ].join("\n"),
+  // `parseArgs` kennt eine Liste je Befehl; `run` lässt nur zu, was zum gewählten Unterbefehl gehört.
+  options: Object.fromEntries(SUBCOMMANDS.flatMap((sub) => Object.entries(sub.options))),
+  async run(ctx, { values, positionals }) {
+    const [name, ...rest] = positionals;
+    const sub = SUBCOMMANDS.find((candidate) => candidate.name === name);
+    if (!sub) {
+      throw usageError(
+        `set needs a subcommand: ${SUBCOMMANDS.map((s) => s.name).join(", ")}${name === undefined ? "" : `, not "${name}"`}. Run "kiste set --help" for usage.`,
+      );
+    }
+    for (const option of Object.keys(values)) {
+      if (option in (set.options ?? {}) && !(option in sub.options)) {
+        throw usageError(`--${option} does not go with "set ${sub.name}".`);
+      }
+    }
+    await sub.run(ctx, { values, positionals: rest });
+  },
+};

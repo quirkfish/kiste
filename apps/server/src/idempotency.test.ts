@@ -48,6 +48,61 @@ async function setup() {
   return { ...t, project, sha, send, assetNames, versionCount, main };
 }
 
+/**
+ * Eine Anfrage mit `Idempotency-Key`, deren Body erst nach `release()` ankommt: Sie hat den Schlüssel belegt, ist aber nicht
+ * fertig.
+ */
+function slowRequest(
+  app: ReturnType<typeof testApp>["app"],
+  path: string,
+  json: unknown,
+  key: string,
+) {
+  const body = JSON.stringify(json);
+  let release = () => {};
+  const open = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let sent = false;
+  const slow = new ReadableStream<Uint8Array>(
+    {
+      async pull(controller) {
+        if (sent) return controller.close();
+        sent = true;
+        await open;
+        controller.enqueue(new TextEncoder().encode(body));
+      },
+    },
+    { highWaterMark: 0 },
+  );
+  const response = app.request(`/api/v1${path}`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${TEST_TOKEN}`,
+      "Content-Type": "application/json",
+      "Idempotency-Key": key,
+      // Wie jeder Browser und `fetch`: Mit Länge liest das JSON-Limit den Body nicht vorab.
+      "Content-Length": String(new TextEncoder().encode(body).length),
+    },
+    body: slow,
+    duplex: "half",
+  } as RequestInit);
+  return { response, release };
+}
+
+/**
+ * Wartet, bis die Anfrage den Schlüssel belegt hat (noch ohne Antwort). Großzügig: Auf dem langsamen CI-Runner kann der
+ * Weg bis zur Middleware länger als die Standardsekunde dauern.
+ */
+const claimed = (db: Awaited<ReturnType<typeof setup>>["db"], key: string) =>
+  vi.waitFor(
+    () =>
+      expect(db.select().from(schema.idempotencyKeys).all()).toMatchObject([
+        { key, responseStatus: null },
+      ]),
+    { timeout: 10_000 },
+  );
+
 describe("Wiederholung nach verlorener Antwort", () => {
   test("ohne Schlüssel entsteht ein zweites Asset, mit demselben Schlüssel die erste Antwort", async () => {
     const { send, project, assetNames, main } = await setup();
@@ -103,6 +158,28 @@ describe("Wiederholung nach verlorener Antwort", () => {
     expect(versionCount()).toBe(5);
   });
 
+  test("Set anlegen: ohne Schlüssel entsteht ein zweites Set, mit demselben Schlüssel die erste Antwort", async () => {
+    const { send, project, assetNames } = await setup();
+    const path = `/projects/${project.id}/candidate-sets`;
+
+    // Das Problem: Die Wiederholung legt `lauf-2` an.
+    await send("POST", path, { name: "Lauf" }, undefined);
+    await send("POST", path, { name: "Lauf" }, undefined);
+    expect(assetNames()).toEqual(["lauf", "lauf-2"]);
+
+    const body = { name: "Rumpf", provenance: { tool: "comfyui" } };
+    const first = await send("POST", path, body, "s-1");
+    expect(first.status).toBe(201);
+    expect(first.res.headers.get("idempotent-replayed")).toBeNull();
+    // Die Antwort geht verloren, der Client wiederholt mit demselben Schlüssel.
+    const again = await send("POST", path, body, "s-1");
+    expect(again.status).toBe(201);
+    expect(again.res.headers.get("idempotent-replayed")).toBe("true");
+    expect(again.body).toEqual(first.body);
+    expect(again.body).toMatchObject({ kind: "candidate_set", slug: "rumpf" });
+    expect(assetNames()).toEqual(["lauf", "lauf-2", "rumpf"]);
+  });
+
   test("Upload-Absicht: dieselbe Absicht und URL, ohne Signatur in der Datenbank", async () => {
     const { send, api, project, db } = await setup();
     const asset = (await api("POST", "/assets", { project: project.id, name: "Anker" })).body;
@@ -135,6 +212,32 @@ describe("Regeln", () => {
     const otherPath = await send("POST", `/assets/${b.id}/versions`, main(), "k");
     expect([otherPath.status, otherPath.body.error.code]).toEqual([422, "idempotency_key_reused"]);
     expect(versionCount()).toBe(1);
+    // Ein Set: anderer Body oder anderes Projekt mit demselben Schlüssel ist 422, nichts entsteht.
+    const other = (await api("POST", "/projects", { name: "Anderes" })).body;
+    expect(
+      (await send("POST", `/projects/${project.id}/candidate-sets`, { name: "Lauf" }, "set-k"))
+        .status,
+    ).toBe(201);
+    const setBody = await send(
+      "POST",
+      `/projects/${project.id}/candidate-sets`,
+      { name: "Anders" },
+      "set-k",
+    );
+    expect([setBody.status, setBody.body.error.code]).toEqual([422, "idempotency_key_reused"]);
+    const setPath = await send(
+      "POST",
+      `/projects/${other.id}/candidate-sets`,
+      { name: "Lauf" },
+      "set-k",
+    );
+    expect([setPath.status, setPath.body.error.code]).toEqual([422, "idempotency_key_reused"]);
+    expect(
+      (await api("GET", `/projects/${project.id}/candidate-sets`)).body.items.map(
+        (set: { slug: string }) => set.slug,
+      ),
+    ).toEqual(["lauf"]);
+    expect((await api("GET", `/projects/${other.id}/candidate-sets`)).body.items).toEqual([]);
     // Je Route ein eigener Namensraum: Derselbe Schlüssel an einer anderen Route ist ein anderer Vorgang.
     const set = (await api("POST", `/projects/${project.id}/candidate-sets`, { name: "Lauf" }))
       .body;
@@ -149,55 +252,38 @@ describe("Regeln", () => {
     timeout: 20_000,
   }, async () => {
     const { app, db, send, project, main, assetNames } = await setup();
-    const body = JSON.stringify({ project: project.id, name: "Anker", version: main() });
-    let release = () => {};
-    const open = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    let sent = false;
-    // Der Body der ersten Anfrage kommt erst nach `release`: Sie hat den Schlüssel, ist aber nicht fertig.
-    const slow = new ReadableStream<Uint8Array>(
-      {
-        async pull(controller) {
-          if (sent) return controller.close();
-          sent = true;
-          await open;
-          controller.enqueue(new TextEncoder().encode(body));
-        },
-      },
-      { highWaterMark: 0 },
-    );
-    const first = app.request("/api/v1/assets", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${TEST_TOKEN}`,
-        "Content-Type": "application/json",
-        "Idempotency-Key": "gleichzeitig",
-        // Wie jeder Browser und `fetch`: Mit Länge liest das JSON-Limit den Body nicht vorab.
-        "Content-Length": String(new TextEncoder().encode(body).length),
-      },
-      body: slow,
-      duplex: "half",
-    } as RequestInit);
-    // Erst wenn die erste den Schlüssel belegt hat (noch ohne Antwort), kommt die zweite. Großzügig: Auf dem langsamen
-    // CI-Runner kann der Weg bis zur Middleware länger als die Standardsekunde dauern.
-    await vi.waitFor(
-      () =>
-        expect(db.select().from(schema.idempotencyKeys).all()).toMatchObject([
-          { key: "gleichzeitig", responseStatus: null },
-        ]),
-      { timeout: 10_000 },
-    );
+    const body = { project: project.id, name: "Anker", version: main() };
+    const { response, release } = slowRequest(app, "/assets", body, "gleichzeitig");
+    await claimed(db, "gleichzeitig");
 
-    const second = await send("POST", "/assets", JSON.parse(body), "gleichzeitig");
+    const second = await send("POST", "/assets", body, "gleichzeitig");
     expect([second.status, second.body.error.code]).toEqual([409, "idempotency_in_progress"]);
     expect(assetNames()).toEqual([]);
 
     release();
-    expect((await first).status).toBe(201);
-    const third = await send("POST", "/assets", JSON.parse(body), "gleichzeitig");
+    expect((await response).status).toBe(201);
+    const third = await send("POST", "/assets", body, "gleichzeitig");
     expect([third.status, third.res.headers.get("idempotent-replayed")]).toEqual([201, "true"]);
     expect(assetNames()).toEqual(["anker"]);
+  });
+
+  test("Set anlegen gleichzeitig mit demselben Schlüssel: die zweite → 409, es entsteht nur ein Set", {
+    timeout: 20_000,
+  }, async () => {
+    const { app, db, send, project, assetNames } = await setup();
+    const path = `/projects/${project.id}/candidate-sets`;
+    const { response, release } = slowRequest(app, path, { name: "Lauf" }, "set-gleichzeitig");
+    await claimed(db, "set-gleichzeitig");
+
+    const second = await send("POST", path, { name: "Lauf" }, "set-gleichzeitig");
+    expect([second.status, second.body.error.code]).toEqual([409, "idempotency_in_progress"]);
+    expect(assetNames()).toEqual([]);
+
+    release();
+    expect((await response).status).toBe(201);
+    const third = await send("POST", path, { name: "Lauf" }, "set-gleichzeitig");
+    expect([third.status, third.res.headers.get("idempotent-replayed")]).toEqual([201, "true"]);
+    expect(assetNames()).toEqual(["lauf"]);
   });
 
   test("ein anderer Akteur hat eigene Schlüssel, auch ein anderes Token desselben Agenten", async () => {

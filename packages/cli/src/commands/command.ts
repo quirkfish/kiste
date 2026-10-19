@@ -24,3 +24,17 @@ export type Command = {
   options?: ParseArgsOptionsConfig;
   run(ctx: Context, args: CommandArgs): Promise<void>;
 };
+
+/**
+ * Ein Unterbefehl eines Befehls wie `set` (`set create`, `set add`, …): eine Datei in `commands/` und ein Eintrag in der
+ * Liste des Befehls. Die Optionen aller Unterbefehle gelten zusammen für den Befehl (`parseArgs` kennt nur eine
+ * Liste); der Befehl lehnt eine Option ab, die nicht zum gewählten Unterbefehl gehört.
+ */
+export type Subcommand = {
+  name: string;
+  /** Hilfetext des Unterbefehls für die Hilfe des Befehls: erst die Zeile mit dem Aufruf, dann die Erklärung. */
+  help: string;
+  options: ParseArgsOptionsConfig;
+  /** `positionals` sind die Argumente nach dem Namen des Unterbefehls. */
+  run(ctx: Context, args: CommandArgs): Promise<void>;
+};
