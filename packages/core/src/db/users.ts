@@ -1,8 +1,8 @@
-// Lokale Benutzerkonten und Web-Sessions (F-70, N-4, ADR 0004).
+// Lokale Benutzerkonten, Agenten und Web-Sessions (F-70, F-73, N-4, ADR 0004, ADR 0008).
 import { createHash, randomBytes } from "node:crypto";
 // Argon2id mit den Standardwerten von @node-rs/argon2 (19 MiB, 2 Durchläufe; OWASP-Empfehlung).
 import { hash, verify } from "@node-rs/argon2";
-import { and, asc, eq, inArray, lt, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { DomainError, HANDLE_MAX_LENGTH, HANDLE_PATTERN, newId, type UserKind } from "../index.ts";
 import type { Conn } from "./index.ts";
 import { sessions, users } from "./schema.ts";
@@ -39,7 +39,10 @@ export function userRefLookup(db: Conn, ids: (string | null)[]) {
   return (id: string | null) => (id ? byId.get(id) : undefined) ?? null;
 }
 
-/** Benutzer für die @-Vervollständigung: Handle oder Name beginnt mit `prefix` (ohne Groß/klein), nach Handle. */
+/**
+ * Aktive Benutzer für die @-Vervollständigung: Handle oder Name beginnt mit `prefix` (ohne Groß/klein), nach Handle.
+ * Deaktivierte fehlen.
+ */
 export function listUsers(db: Conn, filter: { prefix?: string; limit?: number } = {}): UserRef[] {
   const prefix = filter.prefix?.trim().replace(/^@/, "") ?? "";
   const pattern = `${escapeLike(prefix)}%`;
@@ -47,12 +50,15 @@ export function listUsers(db: Conn, filter: { prefix?: string; limit?: number } 
     .select(userRefColumns)
     .from(users)
     .where(
-      prefix
-        ? or(
-            sql`${users.handle} LIKE ${pattern} ESCAPE '\\'`,
-            sql`${users.name} LIKE ${pattern} ESCAPE '\\'`,
-          )
-        : undefined,
+      and(
+        isNull(users.disabledAt),
+        prefix
+          ? or(
+              sql`${users.handle} LIKE ${pattern} ESCAPE '\\'`,
+              sql`${users.name} LIKE ${pattern} ESCAPE '\\'`,
+            )
+          : undefined,
+      ),
     )
     .orderBy(asc(users.handle))
     .limit(filter.limit ?? 20)
@@ -72,14 +78,18 @@ export function setupRequired(db: Conn): boolean {
   return !db.select({ id: users.id }).from(users).where(eq(users.kind, "human")).limit(1).get();
 }
 
+function checkHandle(handle: string) {
+  if (!HANDLE_PATTERN.test(handle) || handle.length > HANDLE_MAX_LENGTH) {
+    throw new DomainError("invalid", `Ungültiger Handle „${handle}“`);
+  }
+}
+
 /** Ersteinrichtung: legt den ersten Menschen als Admin an; danach `conflict`. */
 export async function createFirstAdmin(
   db: Conn,
   input: { handle: string; name: string; password: string },
 ): Promise<User> {
-  if (!HANDLE_PATTERN.test(input.handle) || input.handle.length > HANDLE_MAX_LENGTH) {
-    throw new DomainError("invalid", `Ungültiger Handle „${input.handle}“`);
-  }
+  checkHandle(input.handle);
   const passwordHash = await hash(input.password);
   return db.transaction((tx) => {
     if (!setupRequired(tx)) throw new DomainError("conflict", "Kiste ist bereits eingerichtet");
@@ -94,7 +104,8 @@ export async function createFirstAdmin(
 
 /**
  * Benutzer zu Handle und Passwort oder `undefined`. Unbekannte Handles prüfen gegen einen Dummy-Hash,
- * damit die Laufzeit nicht verrät, ob es den Handle gibt.
+ * damit die Laufzeit nicht verrät, ob es den Handle gibt. Deaktivierte Benutzer bekommen dieselbe Antwort wie bei
+ * einem falschen Passwort.
  */
 export async function verifyPassword(
   db: Conn,
@@ -104,7 +115,7 @@ export async function verifyPassword(
   const user = db.select().from(users).where(eq(users.handle, handle)).get();
   dummyHash ??= hash(randomBytes(16).toString("hex"));
   const ok = await verify(user?.passwordHash ?? (await dummyHash), password);
-  return ok && user?.passwordHash ? toUser(user) : undefined;
+  return ok && user?.passwordHash && !user.disabledAt ? toUser(user) : undefined;
 }
 
 /** Setzt ein neues Passwort und beendet alle Sessions des Benutzers außer `keepSessionToken`. */
@@ -142,8 +153,8 @@ export function createSession(db: Conn, userId: string, now = new Date()): strin
 }
 
 /**
- * Benutzer zur Session oder `undefined`. Die Laufzeit verlängert sich gleitend auf 30 Tage ab jetzt,
- * geschrieben wird aber höchstens einmal pro Stunde; dann ist `renewed` true (Cookie neu setzen).
+ * Benutzer zur Session oder `undefined`, auch wenn er deaktiviert ist. Die Laufzeit verlängert sich gleitend auf
+ * 30 Tage ab jetzt, geschrieben wird aber höchstens einmal pro Stunde; dann ist `renewed` true (Cookie neu setzen).
  */
 export function getSession(
   db: Conn,
@@ -156,7 +167,7 @@ export function getSession(
     .innerJoin(users, eq(users.id, sessions.userId))
     .where(eq(sessions.tokenSha256, sha256(token)))
     .get();
-  if (!row || row.session.expiresAt <= now) return undefined;
+  if (!row || row.session.expiresAt <= now || row.user.disabledAt) return undefined;
   const renewed = now.getTime() - row.session.lastSeenAt.getTime() >= SESSION_TOUCH_MS;
   if (renewed) {
     db.update(sessions)
@@ -171,4 +182,91 @@ export function deleteSession(db: Conn, token: string) {
   db.delete(sessions)
     .where(eq(sessions.tokenSha256, sha256(token)))
     .run();
+}
+
+// ---------------------------------------------------------------- Agenten
+
+/** Agent (Service-Account, F-73) für die Verwaltung; `disabledAt` ist gesetzt, solange er deaktiviert ist. */
+export type Agent = Pick<User, "id" | "handle" | "name"> & {
+  disabledAt: Date | null;
+  createdAt: Date;
+};
+
+const agentColumns = {
+  id: users.id,
+  handle: users.handle,
+  name: users.name,
+  disabledAt: users.disabledAt,
+  createdAt: users.createdAt,
+};
+
+function checkName(name: string) {
+  if (name.trim().length === 0) throw new DomainError("invalid", "Der Name darf nicht leer sein");
+}
+
+/** Agent per ID; Menschen gelten als nicht gefunden. */
+export function getAgent(db: Conn, id: string): Agent {
+  const agent = db
+    .select(agentColumns)
+    .from(users)
+    .where(and(eq(users.id, id), eq(users.kind, "agent")))
+    .get();
+  if (!agent) throw new DomainError("not_found", "Agent nicht gefunden");
+  return agent;
+}
+
+/** Alle Agenten, auch deaktivierte, nach Handle. */
+export function listAgents(db: Conn): Agent[] {
+  return db
+    .select(agentColumns)
+    .from(users)
+    .where(eq(users.kind, "agent"))
+    .orderBy(asc(users.handle))
+    .all();
+}
+
+/** Neuer Agent ohne Passwort und nie Admin; er arbeitet nur mit Tokens. Ein vergebener Handle ergibt `conflict`. */
+export function createAgent(db: Conn, input: { handle: string; name: string }): Agent {
+  checkHandle(input.handle);
+  checkName(input.name);
+  return db.transaction((tx) => {
+    const taken = tx.select({ id: users.id }).from(users).where(eq(users.handle, input.handle));
+    if (taken.get()) {
+      throw new DomainError("conflict", `Der Handle „${input.handle}“ ist bereits vergeben`);
+    }
+    const id = newId();
+    tx.insert(users)
+      .values({ id, handle: input.handle, name: input.name, kind: "agent", isAdmin: false })
+      .run();
+    return getAgent(tx, id);
+  });
+}
+
+/**
+ * Nur der Name ist änderbar. Der Handle bleibt, weil @Erwähnungen in Kommentaren und die Ersteller-Suche ihn
+ * verwenden.
+ */
+export function renameAgent(db: Conn, id: string, name: string): Agent {
+  checkName(name);
+  getAgent(db, id);
+  db.update(users).set({ name }).where(eq(users.id, id)).run();
+  return getAgent(db, id);
+}
+
+/**
+ * Deaktiviert einen Agenten oder aktiviert ihn wieder. Solange er deaktiviert ist, gilt keines seiner Tokens; sie
+ * bleiben aber erhalten und gelten nach dem Aktivieren wieder, sofern nicht widerrufen oder abgelaufen. Sessions
+ * (die Agenten normalerweise nicht haben) enden.
+ */
+export function setAgentDisabled(db: Conn, id: string, disabled: boolean): Agent {
+  return db.transaction((tx) => {
+    const agent = getAgent(tx, id);
+    if (disabled === (agent.disabledAt !== null)) return agent;
+    tx.update(users)
+      .set({ disabledAt: disabled ? new Date() : null })
+      .where(eq(users.id, id))
+      .run();
+    if (disabled) tx.delete(sessions).where(eq(sessions.userId, id)).run();
+    return getAgent(tx, id);
+  });
 }

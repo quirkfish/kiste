@@ -1,7 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { COMMENT_MAX_LENGTH } from "@kiste/core";
 import {
-  type CommentActor,
   createComment,
   type Db,
   deleteComment,
@@ -11,7 +10,7 @@ import {
   resolveComment,
   updateComment,
 } from "@kiste/core/db";
-import type { Actor } from "../auth.ts";
+import { actingUser } from "../auth.ts";
 import { createRouter, errorResponses, json, jsonBody } from "../openapi.ts";
 import { CommentSchema, CommentState, toCommentDto } from "../schemas.ts";
 
@@ -39,12 +38,6 @@ const CommentCreate = z
   .openapi("CommentCreate");
 
 const tags = ["Kommentare"];
-
-/** Das Admin-Token handelt ohne Benutzer, darf aber wie ein Admin auch fremde Kommentare ändern. */
-const commentActor = (actor: Actor): CommentActor =>
-  actor.kind === "admin"
-    ? { userId: null, isAdmin: true }
-    : { userId: actor.id, isAdmin: actor.isAdmin };
 
 export function commentRoutes(db: Db) {
   const router = createRouter();
@@ -87,7 +80,7 @@ export function commentRoutes(db: Db) {
       responses: { 201: json(CommentSchema, "Angelegt"), ...errorResponses(404, 422) },
     }),
     (c) => {
-      const comment = createComment(db, commentActor(c.get("actor")), {
+      const comment = createComment(db, actingUser(c.get("actor")), {
         ...c.req.valid("json"),
         assetId: c.req.valid("param").id,
       });
@@ -121,7 +114,7 @@ export function commentRoutes(db: Db) {
     (c) => {
       const comment = updateComment(
         db,
-        commentActor(c.get("actor")),
+        actingUser(c.get("actor")),
         c.req.valid("param").id,
         c.req.valid("json").body,
       );
@@ -142,7 +135,7 @@ export function commentRoutes(db: Db) {
       responses: { 204: { description: "Gelöscht" }, ...errorResponses(403, 404, 409) },
     }),
     (c) => {
-      deleteComment(db, commentActor(c.get("actor")), c.req.valid("param").id);
+      deleteComment(db, actingUser(c.get("actor")), c.req.valid("param").id);
       return c.body(null, 204);
     },
   );
@@ -175,7 +168,7 @@ export function commentRoutes(db: Db) {
     (c) => {
       const comment = resolveComment(
         db,
-        commentActor(c.get("actor")),
+        actingUser(c.get("actor")),
         c.req.valid("param").id,
         c.req.valid("json"),
       );

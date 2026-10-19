@@ -8,10 +8,13 @@ import {
   PREVIEW_GLB_KIND,
   SET_PREVIEW_SIZE,
   STATUS_REASON_MAX_LENGTH,
+  TOKEN_NAME_MAX_LENGTH,
+  TOKEN_SCOPES,
   USER_KINDS,
   VERSION_STATUSES,
 } from "@kiste/core";
 import type {
+  ApiToken,
   Asset,
   Candidate,
   CandidateSet,
@@ -345,3 +348,65 @@ export const toCandidateDto = (c: Candidate): z.infer<typeof CandidateSchema> =>
   promoted: c.promoted,
   thumbnailSha256: c.thumbnailSha256,
 });
+
+export const TokenScope = z.enum(TOKEN_SCOPES).openapi("TokenScope", {
+  description:
+    "`read`: lesen; `write`: anlegen, hochladen, ändern, Status setzen, markieren, übernehmen; `comment`: kommentieren",
+});
+
+export const ApiTokenSchema = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    prefix: z.string().openapi({
+      description: "Die ersten acht Zeichen nach `kiste_`, um ein Token wiederzuerkennen",
+      example: "Xk3v9QaB",
+    }),
+    scopes: z.array(TokenScope),
+    projectIds: z.array(z.string()).openapi({ description: "Erlaubte Projekte; leer: alle" }),
+    expiresAt: z.string().nullable().openapi({ description: "`null`: läuft nicht ab" }),
+    revokedAt: z.string().nullable(),
+    lastUsedAt: z
+      .string()
+      .nullable()
+      .openapi({ description: "Letzte Nutzung, auf eine Minute genau; `null`: nie benutzt" }),
+    createdAt: z.string(),
+  })
+  .openapi("ApiToken");
+
+export const toApiTokenDto = (t: ApiToken): z.infer<typeof ApiTokenSchema> => ({
+  id: t.id,
+  name: t.name,
+  prefix: t.prefix,
+  scopes: t.scopes,
+  projectIds: t.projectIds,
+  expiresAt: t.expiresAt?.toISOString() ?? null,
+  revokedAt: t.revokedAt?.toISOString() ?? null,
+  lastUsedAt: t.lastUsedAt?.toISOString() ?? null,
+  createdAt: t.createdAt.toISOString(),
+});
+
+export const ApiTokenCreate = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(1)
+      .max(TOKEN_NAME_MAX_LENGTH)
+      .openapi({ example: "Laptop", description: "Wofür das Token ist" }),
+    scopes: z.array(TokenScope).min(1).max(TOKEN_SCOPES.length),
+    projects: z.array(z.string().max(200)).max(100).optional().openapi({
+      description: "IDs oder Slugs der erlaubten Projekte; leer oder ohne Angabe: alle Projekte",
+    }),
+    expiresAt: z.iso.datetime({ offset: true }).nullable().optional().openapi({
+      description: "Ablauf, muss in der Zukunft liegen; ohne Angabe oder `null`: läuft nicht ab",
+    }),
+  })
+  .strict()
+  .openapi("ApiTokenCreate");
+
+export const ApiTokenCreated = ApiTokenSchema.extend({
+  token: z.string().openapi({
+    description: "Das Token, `kiste_…`; nur in dieser Antwort, danach ist es nicht mehr abrufbar",
+  }),
+}).openapi("ApiTokenCreated");

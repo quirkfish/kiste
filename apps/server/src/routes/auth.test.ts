@@ -56,7 +56,9 @@ describe("Ersteinrichtung", () => {
     expect(first.status).toBe(201);
     expect(first.body).toMatchObject({ handle: "rainer", name: "Rainer", isAdmin: true });
     // Gleich angemeldet
-    expect((await http("GET", "/auth/me", { cookie: first.cookie })).body.handle).toBe("rainer");
+    expect((await http("GET", "/auth/me", { cookie: first.cookie })).body.user.handle).toBe(
+      "rainer",
+    );
 
     const second = await setup();
     expect(second.status).toBe(409);
@@ -129,10 +131,28 @@ describe("Anmelden und Abmelden", () => {
     expect(wrong.body.error.code).toBe("invalid_credentials");
   });
 
-  test("ohne Anmeldung 401; Admin-Token hat keinen Benutzer", async () => {
-    const { http } = setUp();
+  test("ohne Anmeldung 401; /auth/me nennt Art, Rechte und Benutzer, beim Admin-Token keinen", async () => {
+    const { http, setup } = setUp();
     expect((await http("GET", "/projects")).status).toBe(401);
-    expect((await http("GET", "/auth/me", { bearer: TEST_TOKEN })).status).toBe(403);
+    expect((await http("GET", "/auth/me")).status).toBe(401);
+    const all = ["read", "write", "comment"];
+    expect((await http("GET", "/auth/me", { bearer: TEST_TOKEN })).body).toEqual({
+      auth: "admin",
+      user: null,
+      isAdmin: true,
+      scopes: all,
+      projectIds: [],
+      token: null,
+    });
+    const { cookie, body: user } = await setup();
+    expect((await http("GET", "/auth/me", { cookie })).body).toEqual({
+      auth: "session",
+      user,
+      isAdmin: true,
+      scopes: all,
+      projectIds: [],
+      token: null,
+    });
   });
 
   test("Session verlängert sich gleitend und setzt das Cookie neu", async () => {

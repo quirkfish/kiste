@@ -30,6 +30,7 @@ import {
   assets,
   blobs,
   candidates,
+  comments,
   projects,
   renditions,
   versionFiles,
@@ -83,24 +84,73 @@ export function createProject(
     .get();
 }
 
-/** Projekt per ID oder Slug. */
-export function getProject(db: Conn, idOrSlug: string): Project {
+/**
+ * Projekt per ID oder Slug. Mit `allowed` (erlaubte Projekt-IDs eines beschränkten Tokens, ADR 0008) gilt ein
+ * anderes Projekt als nicht gefunden, mit derselben Meldung, damit nichts über fremde Projekte durchsickert.
+ */
+export function getProject(db: Conn, idOrSlug: string, allowed?: readonly string[]): Project {
   const project = db
     .select()
     .from(projects)
     .where(or(eq(projects.id, idOrSlug), eq(projects.slug, idOrSlug)))
     .get();
-  if (!project) throw new DomainError("not_found", "Projekt nicht gefunden");
+  if (!project || (allowed && !allowed.includes(project.id))) {
+    throw new DomainError("not_found", "Projekt nicht gefunden");
+  }
   return project;
 }
 
-export function listProjects(db: Conn, filter: { archive?: ArchiveFilter } = {}): Project[] {
+/** Projekte nach Name; `ids` beschränkt auf diese (erlaubte Projekte eines Tokens). */
+export function listProjects(
+  db: Conn,
+  filter: { archive?: ArchiveFilter; ids?: readonly string[] } = {},
+): Project[] {
   return db
     .select()
     .from(projects)
-    .where(archiveCondition(projects.archivedAt, filter.archive ?? "active"))
+    .where(
+      and(
+        archiveCondition(projects.archivedAt, filter.archive ?? "active"),
+        filter.ids ? inArray(projects.id, [...filter.ids]) : undefined,
+      ),
+    )
     .orderBy(projects.name)
     .all();
+}
+
+/** Worauf eine Route verweist: Projekt (ID oder Slug), Asset, Kandidaten-Set oder Kommentar. */
+export type ProjectBound = "project" | "asset" | "candidate_set" | "comment";
+
+/**
+ * ID des Projekts, zu dem das Objekt gehört, oder `undefined`, wenn es das Objekt nicht gibt. Grundlage der
+ * Projektbeschränkung von Tokens (ADR 0008); ein Kandidaten-Set ist nur ein Asset der Art `candidate_set`.
+ */
+export function owningProjectId(db: Conn, kind: ProjectBound, id: string): string | undefined {
+  if (kind === "project") {
+    return db
+      .select({ id: projects.id })
+      .from(projects)
+      .where(or(eq(projects.id, id), eq(projects.slug, id)))
+      .get()?.id;
+  }
+  if (kind === "comment") {
+    return db
+      .select({ projectId: assets.projectId })
+      .from(comments)
+      .innerJoin(assets, eq(assets.id, comments.assetId))
+      .where(eq(comments.id, id))
+      .get()?.projectId;
+  }
+  return db
+    .select({ projectId: assets.projectId })
+    .from(assets)
+    .where(
+      and(
+        eq(assets.id, id),
+        kind === "candidate_set" ? eq(assets.kind, "candidate_set") : undefined,
+      ),
+    )
+    .get()?.projectId;
 }
 
 export function updateProject(
@@ -192,8 +242,8 @@ export function thumbnailsOf(db: Conn, assetIds: string[]): Map<string, string> 
   return new Map(rows.map((r) => [r.assetId, r.sha256]));
 }
 
-/** Asset per Referenz `projekt-slug/asset-slug`. */
-export function getAssetByRef(db: Conn, ref: string): Asset {
+/** Asset per Referenz `projekt-slug/asset-slug`; mit `allowed` gilt eines aus einem anderen Projekt als nicht gefunden. */
+export function getAssetByRef(db: Conn, ref: string, allowed?: readonly string[]): Asset {
   const [projectSlug, assetSlug, ...rest] = ref.split("/");
   const row =
     projectSlug && assetSlug && rest.length === 0
@@ -201,7 +251,9 @@ export function getAssetByRef(db: Conn, ref: string): Asset {
           .where(and(eq(projects.slug, projectSlug), eq(assets.slug, assetSlug)))
           .get()
       : undefined;
-  if (!row) throw new DomainError("not_found", `Asset „${ref}“ nicht gefunden`);
+  if (!row || (allowed && !allowed.includes(row.projectId))) {
+    throw new DomainError("not_found", `Asset „${ref}“ nicht gefunden`);
+  }
   return getAsset(db, row.id);
 }
 
@@ -243,6 +295,11 @@ export function createAsset(
 
 export type AssetFilter = {
   project?: string;
+  /**
+   * Nur Assets dieser Projekte (erlaubte Projekte eines Tokens, ADR 0008); nicht Teil der API. Ein anderes `project`
+   * gilt als nicht gefunden.
+   */
+  projectIds?: readonly string[];
   /** Standard `asset`: Kandidaten-Sets erscheinen nur, wenn ausdrücklich verlangt (ADR 0006). */
   kind?: AssetKind;
   type?: AssetType;
@@ -259,11 +316,14 @@ export type AssetFilter = {
  */
 export function listAssets(db: Conn, filter: AssetFilter = {}) {
   const limit = filter.limit ?? 50;
-  const projectId = filter.project ? getProject(db, filter.project).id : undefined;
+  const projectId = filter.project
+    ? getProject(db, filter.project, filter.projectIds).id
+    : undefined;
   const rows = assetSelect(db)
     .where(
       and(
         projectId ? eq(assets.projectId, projectId) : undefined,
+        filter.projectIds ? inArray(assets.projectId, [...filter.projectIds]) : undefined,
         eq(assets.kind, filter.kind ?? "asset"),
         filter.type ? eq(assets.type, filter.type) : undefined,
         filter.status ? eq(versions.status, filter.status) : undefined,

@@ -487,7 +487,16 @@ export function fakeServer(state: FakeState) {
           state.setupRequired = false;
           return Response.json(ME, { status: 201 });
         case "GET /auth/me":
-          return state.loggedIn ? Response.json(me) : error(401, "unauthorized");
+          return state.loggedIn
+            ? Response.json({
+                auth: "session",
+                user: me,
+                isAdmin: me.isAdmin,
+                scopes: ["read", "write", "comment"],
+                projectIds: [],
+                token: null,
+              })
+            : error(401, "unauthorized");
         case "POST /auth/login":
           if (body.password !== PASSWORD) return error(401, "invalid_credentials");
           state.loggedIn = true;

@@ -109,7 +109,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -194,7 +194,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -264,7 +264,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -288,7 +288,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Angemeldeter Benutzer */
+        /**
+         * Wer anfragt: Benutzer, Art der Anmeldung, Admin-Rechte, Scopes und Projekte
+         * @description Geht mit jeder Anmeldung, auch mit einem API-Token ohne passenden Scope (z. B. für `kiste whoami`).
+         */
         get: {
             parameters: {
                 query?: never;
@@ -298,40 +301,13 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Benutzer */
+                /** @description Akteur */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["User"];
-                    };
-                };
-                /** @description Ungültige Anfrage */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Nicht angemeldet oder Token ungültig */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Verboten, z. B. fremder Kommentar oder fremder Origin (CSRF) */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
+                        "application/json": components["schemas"]["Me"];
                     };
                 };
             };
@@ -392,7 +368,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -446,7 +422,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Projekte, nach Name sortiert */
+                /** @description Projekte, nach Name sortiert; bei einem beschränkten Token nur seine */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -475,9 +451,19 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
             };
         };
         put?: never;
+        /** @description Ein auf Projekte beschränktes Token kann keine Projekte anlegen (403). */
         post: {
             parameters: {
                 query?: never;
@@ -511,6 +497,15 @@ export interface paths {
                 };
                 /** @description Nicht angemeldet oder Token ungültig */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -590,6 +585,15 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
                 /** @description Nicht gefunden */
                 404: {
                     headers: {
@@ -642,6 +646,15 @@ export interface paths {
                 };
                 /** @description Nicht angemeldet oder Token ungültig */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -728,6 +741,15 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
                 /** @description Nicht gefunden */
                 404: {
                     headers: {
@@ -786,6 +808,15 @@ export interface paths {
                 };
                 /** @description Nicht angemeldet oder Token ungültig */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -868,6 +899,15 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
                 /** @description Nicht gefunden */
                 404: {
                     headers: {
@@ -913,6 +953,15 @@ export interface paths {
                 };
                 /** @description Nicht angemeldet oder Token ungültig */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -1000,6 +1049,15 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
                 /** @description Nicht gefunden */
                 404: {
                     headers: {
@@ -1064,6 +1122,15 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
                 /** @description Nicht gefunden */
                 404: {
                     headers: {
@@ -1115,6 +1182,15 @@ export interface paths {
                 };
                 /** @description Nicht angemeldet oder Token ungültig */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -1200,6 +1276,15 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
                 /** @description Nicht gefunden */
                 404: {
                     headers: {
@@ -1257,6 +1342,15 @@ export interface paths {
                 };
                 /** @description Nicht angemeldet oder Token ungültig */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -1335,6 +1429,15 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
                 /** @description Nicht gefunden */
                 404: {
                     headers: {
@@ -1400,6 +1503,15 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
                 /** @description Nicht gefunden */
                 404: {
                     headers: {
@@ -1448,6 +1560,15 @@ export interface paths {
                 };
                 /** @description Nicht angemeldet oder Token ungültig */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -1529,6 +1650,15 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
                 /** @description Nicht gefunden */
                 404: {
                     headers: {
@@ -1593,6 +1723,15 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
                 /** @description Nicht gefunden */
                 404: {
                     headers: {
@@ -1649,6 +1788,15 @@ export interface paths {
                 };
                 /** @description Nicht angemeldet oder Token ungültig */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -1730,6 +1878,15 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
                 /** @description Nicht gefunden */
                 404: {
                     headers: {
@@ -1792,6 +1949,15 @@ export interface paths {
                 };
                 /** @description Nicht angemeldet oder Token ungültig */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -1870,6 +2036,15 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
                 /** @description Nicht gefunden */
                 404: {
                     headers: {
@@ -1900,7 +2075,7 @@ export interface paths {
         put?: never;
         /**
          * Status einer Version setzen (draft, review, approved, rejected), optional mit Begründung; zählt als Aktivität
-         * @description Jeder Wechsel zu einem anderen Status ist erlaubt. Beim gleichen Status ändert sich nichts: keine Verlaufszeile, 200 mit der unveränderten Version. Eine Verwerfung ist offen, solange die verworfene Version die aktuelle des Assets ist.
+         * @description Jeder Wechsel zu einem anderen Status ist erlaubt. Beim gleichen Status ändert sich nichts: keine Verlaufszeile, 200 mit der unveränderten Version. Eine Verwerfung ist offen, solange die verworfene Version die aktuelle des Assets ist. Agenten setzen nur `draft` und `review`; `approved` und `rejected` ergeben für sie 403 mit dem Code `agent_status_forbidden`.
          */
         post: {
             parameters: {
@@ -1939,6 +2114,15 @@ export interface paths {
                 };
                 /** @description Nicht angemeldet oder Token ungültig */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -2011,6 +2195,15 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
                 /** @description Nicht gefunden */
                 404: {
                     headers: {
@@ -2069,6 +2262,15 @@ export interface paths {
                 };
                 /** @description Nicht angemeldet oder Token ungültig */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -2139,6 +2341,15 @@ export interface paths {
                 };
                 /** @description Nicht angemeldet oder Token ungültig */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -2225,6 +2436,15 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
             };
         };
         put?: never;
@@ -2298,6 +2518,15 @@ export interface paths {
                 };
                 /** @description Nicht angemeldet oder Token ungültig */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -2386,6 +2615,15 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
                 /** @description Nicht gefunden */
                 404: {
                     headers: {
@@ -2434,6 +2672,15 @@ export interface paths {
                 };
                 /** @description Nicht angemeldet oder Token ungültig */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -2512,6 +2759,15 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
                 /** @description Nicht gefunden */
                 404: {
                     headers: {
@@ -2565,7 +2821,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -2639,7 +2895,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -2722,6 +2978,15 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
                 /** @description Nicht gefunden */
                 404: {
                     headers: {
@@ -2789,6 +3054,15 @@ export interface paths {
                 };
                 /** @description Nicht angemeldet oder Token ungültig */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -2875,6 +3149,15 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
                 /** @description Nicht gefunden */
                 404: {
                     headers: {
@@ -2924,6 +3207,15 @@ export interface paths {
                 };
                 /** @description Nicht angemeldet oder Token ungültig */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -3021,6 +3313,15 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
                 /** @description Nicht gefunden */
                 404: {
                     headers: {
@@ -3102,6 +3403,15 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
                 /** @description Nicht gefunden */
                 404: {
                     headers: {
@@ -3162,6 +3472,15 @@ export interface paths {
                 };
                 /** @description Nicht angemeldet oder Token ungültig */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -3240,6 +3559,15 @@ export interface paths {
                 };
                 /** @description Nicht angemeldet oder Token ungültig */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -3332,10 +3660,846 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
             };
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Eigene API-Tokens, neueste zuerst, auch widerrufene und abgelaufene */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Tokens */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiTokenList"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Eigenes API-Token anlegen, z. B. für CLI oder MCP; das Token steht nur in dieser Antwort
+         * @description Ein Token ist nie Admin, auch nicht das eines Admins, und kann keine Tokens oder Agenten verwalten.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ApiTokenCreate"];
+                };
+            };
+            responses: {
+                /** @description Angelegt */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiTokenCreated"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Fachlich ungültig */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tokens/{id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Eigenes Token widerrufen; es gilt sofort nicht mehr. Nochmals widerrufen ändert nichts */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID des Tokens */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Widerrufen */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiToken"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Alle Agenten, auch deaktivierte, nach Handle
+         * @description Nur mit Admin-Anmeldung oder Admin-Token.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Agenten */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AgentList"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Agenten anlegen: eigene Identität ohne Passwort, arbeitet nur mit Tokens
+         * @description Nur mit Admin-Anmeldung oder Admin-Token. Der Handle ist danach fest (siehe `PATCH /agents/{id}`).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AgentCreate"];
+                };
+            };
+            responses: {
+                /** @description Angelegt */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Agent"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Konflikt, z. B. Slug vergeben */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Fachlich ungültig */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Agenten umbenennen; nur der Name ändert sich
+         * @description Nur mit Admin-Anmeldung oder Admin-Token. Der Handle bleibt stabil, weil @Erwähnungen in Kommentaren, der Verlauf und die Ersteller-Suche ihn verwenden; ein `handle` im Body lehnt die Route mit 400 ab.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID des Agenten */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AgentUpdate"];
+                };
+            };
+            responses: {
+                /** @description Geändert */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Agent"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Fachlich ungültig */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/agents/{id}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Agenten deaktivieren: keines seiner Tokens gilt mehr, er fehlt in `GET /users`
+         * @description Nur mit Admin-Anmeldung oder Admin-Token.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID des Agenten */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deaktiviert */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Agent"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{id}/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Agenten wieder aktivieren: seine nicht widerrufenen, nicht abgelaufenen Tokens gelten wieder
+         * @description Nur mit Admin-Anmeldung oder Admin-Token.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID des Agenten */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Aktiviert */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Agent"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{id}/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tokens eines Agenten, neueste zuerst, auch widerrufene und abgelaufene
+         * @description Nur mit Admin-Anmeldung oder Admin-Token.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID des Agenten */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Tokens */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiTokenList"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Token für einen Agenten anlegen; das Token steht nur in dieser Antwort
+         * @description Nur mit Admin-Anmeldung oder Admin-Token. Ein deaktivierter Agent bekommt kein Token (409).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID des Agenten */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ApiTokenCreate"];
+                };
+            };
+            responses: {
+                /** @description Angelegt */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiTokenCreated"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Konflikt, z. B. Slug vergeben */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Fachlich ungültig */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{id}/tokens/{tokenId}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Token eines Agenten widerrufen; es gilt sofort nicht mehr
+         * @description Nur mit Admin-Anmeldung oder Admin-Token.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID des Agenten */
+                    id: string;
+                    tokenId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Widerrufen */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiToken"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -3396,6 +4560,15 @@ export interface paths {
                 };
                 /** @description Nicht angemeldet oder Token ungültig */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -3492,6 +4665,15 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
                 /** @description Nicht gefunden */
                 404: {
                     headers: {
@@ -3565,6 +4747,15 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
             };
         };
         delete?: never;
@@ -3611,6 +4802,33 @@ export interface components {
             handle: string;
             password: string;
         };
+        Me: {
+            /**
+             * @description Wie der Request angemeldet ist: Session-Cookie (Web-UI), API-Token oder das Admin-Token (ohne Benutzer)
+             * @enum {string}
+             */
+            auth: "session" | "token" | "admin";
+            /** @description `null` beim Admin-Token */
+            user: components["schemas"]["User"] | null;
+            /** @description Admin-Rechte dieses Requests: Admin-Session oder Admin-Token; ein API-Token nie, auch nicht das eines Admins */
+            isAdmin: boolean;
+            /** @description Bei Session und Admin-Token alle */
+            scopes: components["schemas"]["TokenScope"][];
+            /** @description Erlaubte Projekte; leer: alle */
+            projectIds: string[];
+            /** @description Das benutzte API-Token; `null` bei Session und Admin-Token */
+            token: {
+                id: string;
+                name: string;
+                prefix: string;
+                expiresAt: string | null;
+            } | null;
+        };
+        /**
+         * @description `read`: lesen; `write`: anlegen, hochladen, ändern, Status setzen, markieren, übernehmen; `comment`: kommentieren
+         * @enum {string}
+         */
+        TokenScope: "read" | "write" | "comment";
         PasswordChange: {
             currentPassword: string;
             newPassword: string;
@@ -3981,6 +5199,66 @@ export interface components {
             kind: "new-version";
             /** @description Asset im Projekt des Sets */
             assetId: string;
+        };
+        ApiTokenList: {
+            items: components["schemas"]["ApiToken"][];
+        };
+        ApiToken: {
+            id: string;
+            name: string;
+            /**
+             * @description Die ersten acht Zeichen nach `kiste_`, um ein Token wiederzuerkennen
+             * @example Xk3v9QaB
+             */
+            prefix: string;
+            scopes: components["schemas"]["TokenScope"][];
+            /** @description Erlaubte Projekte; leer: alle */
+            projectIds: string[];
+            /** @description `null`: läuft nicht ab */
+            expiresAt: string | null;
+            revokedAt: string | null;
+            /** @description Letzte Nutzung, auf eine Minute genau; `null`: nie benutzt */
+            lastUsedAt: string | null;
+            createdAt: string;
+        };
+        ApiTokenCreated: components["schemas"]["ApiToken"] & {
+            /** @description Das Token, `kiste_…`; nur in dieser Antwort, danach ist es nicht mehr abrufbar */
+            token: string;
+        };
+        ApiTokenCreate: {
+            /**
+             * @description Wofür das Token ist
+             * @example Laptop
+             */
+            name: string;
+            scopes: components["schemas"]["TokenScope"][];
+            /** @description IDs oder Slugs der erlaubten Projekte; leer oder ohne Angabe: alle Projekte */
+            projects?: string[];
+            /**
+             * Format: date-time
+             * @description Ablauf, muss in der Zukunft liegen; ohne Angabe oder `null`: läuft nicht ab
+             */
+            expiresAt?: string | null;
+        };
+        AgentList: {
+            items: components["schemas"]["Agent"][];
+        };
+        Agent: {
+            id: string;
+            /** @example comfy-bot */
+            handle: string;
+            name: string;
+            /** @description Gesetzt, solange der Agent deaktiviert ist */
+            disabledAt: string | null;
+            createdAt: string;
+        };
+        AgentCreate: {
+            /** @description Für Login und @Erwähnungen; klein, `a-z`, `0-9`, `-` */
+            handle: string;
+            name: string;
+        };
+        AgentUpdate: {
+            name: string;
         };
         Blob: {
             sha256: string;

@@ -4,15 +4,24 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, test } from "vitest";
 import {
+  createAgent,
+  createApiToken,
   createFirstAdmin,
   createSession,
   type Db,
   deleteSession,
+  getAgent,
   getSession,
+  listAgents,
+  listUsers,
   openDb,
+  renameAgent,
   SESSION_TTL_MS,
+  schema,
+  setAgentDisabled,
   setPassword,
   setupRequired,
+  verifyApiToken,
   verifyPassword,
 } from "./index.ts";
 
@@ -104,4 +113,72 @@ test("setPassword beendet alle anderen Sessions", async () => {
   expect(getSession(db, other)).toBeUndefined();
   expect(await verifyPassword(db, "rainer", admin.password)).toBeUndefined();
   expect(await verifyPassword(db, "rainer", "ganz-neues-passwort")).toBeDefined();
+});
+
+describe("Agenten", () => {
+  test("anlegen: ohne Passwort, nie Admin, Handle eindeutig auch gegenüber Menschen", async () => {
+    await createFirstAdmin(db, admin);
+    const bot = createAgent(db, { handle: "comfy-bot", name: "Comfy" });
+    expect(bot).toMatchObject({ handle: "comfy-bot", name: "Comfy", disabledAt: null });
+    const row = db.$client.prepare("select * from users where id = ?").get(bot.id);
+    expect(row).toMatchObject({ kind: "agent", password_hash: null, is_admin: 0 });
+
+    for (const handle of ["comfy-bot", "rainer"]) {
+      expect(() => createAgent(db, { handle, name: "X" })).toThrow(
+        expect.objectContaining({ code: "conflict" }),
+      );
+    }
+    expect(() => createAgent(db, { handle: "Comfy Bot", name: "X" })).toThrow(
+      expect.objectContaining({ code: "invalid" }),
+    );
+    expect(() => createAgent(db, { handle: "leer", name: "  " })).toThrow(
+      expect.objectContaining({ code: "invalid" }),
+    );
+    // Ein Agent ist kein Mensch: Die Ersteinrichtung steht weiter aus, solange es keinen Menschen gibt.
+    const fresh = openDb(join(mkdtempSync(join(tmpdir(), "kiste-users-")), "data"));
+    createAgent(fresh, { handle: "bot", name: "Bot" });
+    expect(setupRequired(fresh)).toBe(true);
+  });
+
+  test("umbenennen ändert nur den Namen; Menschen sind keine Agenten", async () => {
+    const human = await createFirstAdmin(db, admin);
+    const bot = createAgent(db, { handle: "comfy-bot", name: "Comfy" });
+    expect(renameAgent(db, bot.id, "ComfyUI-Bot")).toMatchObject({
+      handle: "comfy-bot",
+      name: "ComfyUI-Bot",
+    });
+    expect(() => renameAgent(db, human.id, "X")).toThrow(
+      expect.objectContaining({ code: "not_found" }),
+    );
+    expect(() => getAgent(db, human.id)).toThrow(expect.objectContaining({ code: "not_found" }));
+    expect(listAgents(db).map((a) => a.handle)).toEqual(["comfy-bot"]);
+  });
+
+  test("deaktivieren: Tokens gelten nicht, Sessions enden, fehlt in listUsers; aktivieren stellt Tokens wieder her", () => {
+    const bot = createAgent(db, { handle: "comfy-bot", name: "Comfy" });
+    const { token } = createApiToken(db, { userId: bot.id, name: "ci", scopes: ["read"] });
+    const session = createSession(db, bot.id);
+    expect(verifyApiToken(db, token)).toBeDefined();
+
+    const disabled = setAgentDisabled(db, bot.id, true);
+    expect(disabled.disabledAt).toBeInstanceOf(Date);
+    expect(setAgentDisabled(db, bot.id, true).disabledAt).toEqual(disabled.disabledAt);
+    expect(verifyApiToken(db, token)).toBeUndefined();
+    expect(getSession(db, session)).toBeUndefined();
+    expect(db.$client.prepare("select count(*) as n from sessions").get()).toEqual({ n: 0 });
+    expect(listUsers(db).map((u) => u.handle)).toEqual([]);
+    expect(listAgents(db).map((a) => a.handle)).toEqual(["comfy-bot"]);
+
+    expect(setAgentDisabled(db, bot.id, false).disabledAt).toBeNull();
+    expect(verifyApiToken(db, token)?.user.handle).toBe("comfy-bot");
+    expect(listUsers(db).map((u) => u.handle)).toEqual(["comfy-bot"]);
+  });
+});
+
+test("deaktivierte Menschen: kein Login, keine Session, wie ein falsches Passwort", async () => {
+  const user = await createFirstAdmin(db, admin);
+  const session = createSession(db, user.id);
+  db.update(schema.users).set({ disabledAt: new Date() }).run();
+  expect(await verifyPassword(db, "rainer", admin.password)).toBeUndefined();
+  expect(getSession(db, session)).toBeUndefined();
 });

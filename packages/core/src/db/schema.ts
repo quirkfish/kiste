@@ -12,6 +12,7 @@ import {
   ASSET_TYPES,
   CANDIDATE_MARKS,
   COMMENT_STATES,
+  type TokenScope,
   USER_KINDS,
   VERSION_STATUSES,
 } from "../index.ts";
@@ -38,6 +39,8 @@ export const users = sqliteTable("users", {
   /** Argon2id im PHC-Format; leer bei Agenten. */
   passwordHash: text("password_hash"),
   isAdmin: integer("is_admin", { mode: "boolean" }).notNull().default(false),
+  /** Deaktiviert: keine Anmeldung, keine gültigen Tokens, fehlt in `GET /users` (ADR 0008). */
+  disabledAt: integer("disabled_at", { mode: "timestamp_ms" }),
   createdAt: createdAt(),
 });
 
@@ -54,6 +57,33 @@ export const sessions = sqliteTable(
     createdAt: createdAt(),
   },
   (t) => [index("sessions_user").on(t.userId)],
+);
+
+/**
+ * API-Tokens für Menschen (CLI, MCP) und Agenten (F-73, F-74, ADR 0008). Gespeichert wird nur der SHA-256 des Tokens;
+ * `prefix` sind die ersten Zeichen nach `kiste_`, damit man ein Token in Listen wiedererkennt. Leere `project_ids`
+ * heißen: alle Projekte.
+ */
+export const apiTokens = sqliteTable(
+  "api_tokens",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    name: text("name").notNull(),
+    tokenSha256: text("token_sha256").notNull().unique(),
+    prefix: text("prefix").notNull(),
+    scopes: text("scopes", { mode: "json" }).$type<TokenScope[]>().notNull(),
+    projectIds: text("project_ids", { mode: "json" }).$type<string[]>().notNull(),
+    /** Leer: läuft nicht ab. */
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }),
+    revokedAt: integer("revoked_at", { mode: "timestamp_ms" }),
+    /** Höchstens einmal pro Minute geschrieben (N-2: wenig Schreiblast). */
+    lastUsedAt: integer("last_used_at", { mode: "timestamp_ms" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("api_tokens_user").on(t.userId)],
 );
 
 export const projects = sqliteTable("projects", {

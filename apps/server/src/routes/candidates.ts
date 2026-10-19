@@ -1,7 +1,7 @@
 // Kandidaten-Sets (F-20–F-22, ADR 0006). Ein Set ist ein Asset der Art `candidate_set`; seine Kandidaten sind
 // Versionen, deshalb gelten für Dateien, Renditions, Status und Kommentare die Routen unter /assets/{id}/versions.
 import { createRoute, z } from "@hono/zod-openapi";
-import { CANDIDATES_PER_REQUEST } from "@kiste/core";
+import { CANDIDATES_PER_REQUEST, DomainError } from "@kiste/core";
 import {
   addCandidates,
   createCandidateSet,
@@ -10,10 +10,12 @@ import {
   listCandidateSets,
   listCandidates,
   markCandidates,
+  owningProjectId,
   promoteCandidates,
 } from "@kiste/core/db";
 import { enqueueVersionJobs } from "@kiste/core/jobs";
-import type { Actor } from "../auth.ts";
+import { mayAccessProject } from "../access.ts";
+import { actingUser } from "../auth.ts";
 import {
   Archive,
   createRouter,
@@ -115,9 +117,6 @@ const CandidatesPromote = z
   .openapi("CandidatesPromote");
 
 const CandidateList = z.object({ items: z.array(CandidateSchema) }).openapi("CandidateList");
-
-/** Das Admin-Token handelt ohne Benutzer. */
-const userIdOf = (actor: Actor) => (actor.kind === "user" ? actor.id : null);
 
 export function candidateRoutes(db: Db) {
   const router = createRouter();
@@ -237,7 +236,7 @@ export function candidateRoutes(db: Db) {
         db,
         c.req.valid("param").id,
         c.req.valid("json").candidates,
-        userIdOf(c.get("actor")) ?? undefined,
+        actingUser(c.get("actor")).userId ?? undefined,
       );
       for (const candidate of created) enqueueVersionJobs(db, candidate.id);
       return c.json({ items: created.map(toCandidateDto) }, 201);
@@ -259,7 +258,7 @@ export function candidateRoutes(db: Db) {
     (c) => {
       const marked = markCandidates(
         db,
-        { userId: userIdOf(c.get("actor")) },
+        actingUser(c.get("actor")),
         c.req.valid("param").id,
         c.req.valid("json"),
       );
@@ -287,7 +286,16 @@ export function candidateRoutes(db: Db) {
       },
     }),
     (c) => {
-      const result = promoteCandidates(db, c.req.valid("param").id, c.req.valid("json"));
+      const input = c.req.valid("json");
+      // Das Set prüft `authorize` (Pfad). Ein Ziel-Asset aus einem fremden Projekt sieht für ein beschränktes Token
+      // aus wie ein unbekanntes, mit derselben Meldung wie in `promoteCandidates`.
+      if (input.target.kind === "new-version") {
+        const projectId = owningProjectId(db, "asset", input.target.assetId);
+        if (projectId && !mayAccessProject(c.get("actor"), projectId)) {
+          throw new DomainError("invalid", "Ziel-Asset nicht gefunden");
+        }
+      }
+      const result = promoteCandidates(db, c.req.valid("param").id, input);
       // Thumbnails sind schon da (kopiert); fehlen sie noch, weil der Job des Kandidaten nicht fertig war, holt der
       // Job sie für die neue Version nach.
       for (const version of result.versions) enqueueVersionJobs(db, version.id);

@@ -19,6 +19,11 @@ export type CandidateSet = components["schemas"]["CandidateSet"];
 export type CandidateSetDetail = components["schemas"]["CandidateSetDetail"];
 export type Candidate = components["schemas"]["Candidate"];
 export type CandidateMark = components["schemas"]["CandidateMark"];
+export type Me = components["schemas"]["Me"];
+export type TokenScope = components["schemas"]["TokenScope"];
+export type ApiToken = components["schemas"]["ApiToken"];
+export type ApiTokenCreated = components["schemas"]["ApiTokenCreated"];
+export type Agent = components["schemas"]["Agent"];
 
 /** Bis zu dieser Größe geht ein Upload direkt per PUT /blobs, darüber fortsetzbar per tus. */
 export const DIRECT_UPLOAD_LIMIT = 50 * 1024 * 1024;

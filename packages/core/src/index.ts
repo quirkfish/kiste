@@ -43,8 +43,22 @@ export const PASSWORD_MIN_LENGTH = 8;
 export const USER_KINDS = ["human", "agent"] as const;
 export type UserKind = (typeof USER_KINDS)[number];
 
+/**
+ * Rechte eines API-Tokens (F-73, ADR 0008): `read` liest, `write` legt an, lädt hoch, ändert, setzt Status, markiert
+ * und übernimmt, `comment` kommentiert.
+ */
+export const TOKEN_SCOPES = ["read", "write", "comment"] as const;
+export type TokenScope = (typeof TOKEN_SCOPES)[number];
+/** Jedes API-Token beginnt so; danach folgen 32 Zufallsbytes als base64url. */
+export const TOKEN_PREFIX = "kiste_";
+/** So viele Zeichen nach `kiste_` zeigen Listen als Präfix, damit man ein Token wiedererkennt. */
+export const TOKEN_PREFIX_LENGTH = 8;
+export const TOKEN_NAME_MAX_LENGTH = 100;
+
 export const VERSION_STATUSES = ["draft", "review", "approved", "rejected"] as const;
 export type VersionStatus = (typeof VERSION_STATUSES)[number];
+/** Agenten setzen nur diese Status; Freigeben und Verwerfen bleibt Menschen vorbehalten (ADR 0008). */
+export const AGENT_STATUSES: readonly VersionStatus[] = ["draft", "review"];
 /** Höchstlänge der Begründung zu einem Statuswechsel in Zeichen. */
 export const STATUS_REASON_MAX_LENGTH = 2_000;
 
@@ -70,14 +84,19 @@ export const SET_PREVIEW_SIZE = 4;
  */
 export const PREVIEW_GLB_KIND = "preview-glb";
 
-/** Fachlicher Fehler; die API bildet `code` auf einen HTTP-Status ab. */
+/**
+ * Fachlicher Fehler; die API bildet `code` auf einen HTTP-Status ab. `reason` ist ein genauerer, maschinenlesbarer
+ * Grund (z. B. `agent_status_forbidden`), den die API dann statt `code` als Fehlercode meldet.
+ */
 export class DomainError extends Error {
   readonly code: "not_found" | "conflict" | "invalid" | "forbidden";
+  readonly reason?: string;
 
-  constructor(code: DomainError["code"], message: string) {
+  constructor(code: DomainError["code"], message: string, reason?: string) {
     super(message);
     this.name = "DomainError";
     this.code = code;
+    this.reason = reason;
   }
 }
 

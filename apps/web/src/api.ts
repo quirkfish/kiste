@@ -16,12 +16,12 @@ import { awaitsPreviews, awaitsThumbnails, THUMBNAIL_POLLS } from "@/lib/candida
  */
 export const client = createKisteClient({ baseUrl: window.location.origin });
 
-/** Angemeldeter Benutzer oder `null`. */
+/** Angemeldeter Benutzer oder `null`. Die Web-UI meldet sich per Session an, dort gibt es immer einen Benutzer. */
 export const meQuery = queryOptions({
   queryKey: ["me"],
   queryFn: async () => {
     const result = await client.api.GET("/auth/me");
-    return result.response.status === 401 ? null : unwrap(result);
+    return result.response.status === 401 ? null : unwrap(result).user;
   },
   staleTime: Number.POSITIVE_INFINITY,
 });

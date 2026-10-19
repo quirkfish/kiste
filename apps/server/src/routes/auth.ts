@@ -5,21 +5,16 @@ import {
   createSession,
   type Db,
   deleteSession,
+  getApiToken,
   getUser,
   setPassword,
   setupRequired,
 } from "@kiste/core/db";
 import { getCookie } from "hono/cookie";
-import { createPasswordGuard, SESSION_COOKIE, sessionCookie } from "../auth.ts";
+import { type Actor, createPasswordGuard, SESSION_COOKIE, sessionCookie } from "../auth.ts";
 import { ApiError } from "../errors.ts";
 import { createRouter, errorResponses, json, jsonBody, Name } from "../openapi.ts";
-
-/** Diese Routen gehen ohne Anmeldung (siehe `authenticate`). */
-export const PUBLIC_AUTH_ROUTES = [
-  "GET /api/v1/setup",
-  "POST /api/v1/auth/login",
-  "POST /api/v1/auth/logout",
-];
+import { TokenScope } from "../schemas.ts";
 
 export const UserSchema = z
   .object({
@@ -31,7 +26,7 @@ export const UserSchema = z
   })
   .openapi("User");
 
-const Handle = z
+export const Handle = z
   .string()
   .trim()
   .toLowerCase()
@@ -40,8 +35,52 @@ const Handle = z
   .openapi({ description: "Für Login und @Erwähnungen; klein, `a-z`, `0-9`, `-`" });
 const NewPassword = z.string().min(PASSWORD_MIN_LENGTH).max(1000);
 
+const MeSchema = z
+  .object({
+    auth: z.enum(["session", "token", "admin"]).openapi({
+      description:
+        "Wie der Request angemeldet ist: Session-Cookie (Web-UI), API-Token oder das Admin-Token (ohne Benutzer)",
+    }),
+    user: z.union([UserSchema, z.null()]).openapi({ description: "`null` beim Admin-Token" }),
+    isAdmin: z.boolean().openapi({
+      description:
+        "Admin-Rechte dieses Requests: Admin-Session oder Admin-Token; ein API-Token nie, auch nicht das eines Admins",
+    }),
+    scopes: z.array(TokenScope).openapi({ description: "Bei Session und Admin-Token alle" }),
+    projectIds: z.array(z.string()).openapi({ description: "Erlaubte Projekte; leer: alle" }),
+    token: z
+      .object({
+        id: z.string(),
+        name: z.string(),
+        prefix: z.string(),
+        expiresAt: z.string().nullable(),
+      })
+      .nullable()
+      .openapi({ description: "Das benutzte API-Token; `null` bei Session und Admin-Token" }),
+  })
+  .openapi("Me");
+
+function toMe(db: Db, actor: Actor): z.infer<typeof MeSchema> {
+  const token = actor.kind === "token" ? getApiToken(db, actor.tokenId) : undefined;
+  return {
+    auth: actor.kind,
+    user: actor.user,
+    isAdmin: actor.isAdmin,
+    scopes: [...actor.scopes],
+    projectIds: [...(actor.projectIds ?? [])],
+    token: token
+      ? {
+          id: token.id,
+          name: token.name,
+          prefix: token.prefix,
+          expiresAt: token.expiresAt?.toISOString() ?? null,
+        }
+      : null,
+  };
+}
+
 const tags = ["Anmeldung"];
-const userOnly = () => new ApiError(403, "forbidden", "Nur mit Anmeldung, nicht mit Admin-Token");
+const userOnly = () => new ApiError(403, "forbidden", "Nur mit Anmeldung, nicht mit einem Token");
 const locked = () => new ApiError(429, "locked", "Zu viele Fehlversuche, bitte 15 Minuten warten");
 
 export function authRoutes(db: Db, publicUrl: string) {
@@ -140,15 +179,12 @@ export function authRoutes(db: Db, publicUrl: string) {
       method: "get",
       path: "/auth/me",
       tags,
-      security: [{ cookieAuth: [] }],
-      summary: "Angemeldeter Benutzer",
-      responses: { 200: json(UserSchema, "Benutzer"), ...errorResponses(403) },
+      summary: "Wer anfragt: Benutzer, Art der Anmeldung, Admin-Rechte, Scopes und Projekte",
+      description:
+        "Geht mit jeder Anmeldung, auch mit einem API-Token ohne passenden Scope (z. B. für `kiste whoami`).",
+      responses: { 200: json(MeSchema, "Akteur") },
     }),
-    (c) => {
-      const actor = c.get("actor");
-      if (actor.kind !== "user") throw userOnly();
-      return c.json(getUser(db, actor.id), 200);
-    },
+    (c) => c.json(toMe(db, c.get("actor")), 200),
   );
 
   router.openapi(
@@ -167,12 +203,12 @@ export function authRoutes(db: Db, publicUrl: string) {
     }),
     async (c) => {
       const actor = c.get("actor");
-      if (actor.kind !== "user") throw userOnly();
+      if (actor.kind !== "session") throw userOnly();
       const { currentPassword, newPassword } = c.req.valid("json");
-      const result = await checkPassword(getUser(db, actor.id).handle, currentPassword);
+      const result = await checkPassword(getUser(db, actor.user.id).handle, currentPassword);
       if (result === "locked") throw locked();
       if (!result) throw new ApiError(422, "wrong_password", "Aktuelles Passwort ist falsch");
-      await setPassword(db, actor.id, newPassword, getCookie(c, SESSION_COOKIE));
+      await setPassword(db, actor.user.id, newPassword, getCookie(c, SESSION_COOKIE));
       return c.body(null, 204);
     },
   );

@@ -10,6 +10,7 @@ import {
 } from "@kiste/core/db";
 import { enqueueVersionJobs, regenerateRenditions, renditionStatus } from "@kiste/core/jobs";
 import type { BlobStore } from "@kiste/core/storage";
+import { actingUser } from "../auth.ts";
 import { serveBlob } from "../download.ts";
 import { createRouter, Description, errorResponses, json, jsonBody } from "../openapi.ts";
 import {
@@ -62,11 +63,10 @@ export function versionRoutes(db: Db, blobs: BlobStore) {
       responses: { 201: json(VersionSchema, "Angelegt"), ...errorResponses(404, 422) },
     }),
     (c) => {
-      const actor = c.get("actor");
       const version = createVersion(db, {
         ...c.req.valid("json"),
         assetId: c.req.valid("param").id,
-        createdBy: actor.kind === "user" ? actor.id : undefined,
+        createdBy: actingUser(c.get("actor")).userId ?? undefined,
       });
       enqueueVersionJobs(db, version.id);
       return c.json(toVersionDto(version), 201);

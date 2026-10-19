@@ -2,14 +2,23 @@
 // Verwerfungen, die Agenten als Feedback lesen (#51).
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
-import { DomainError, newId, STATUS_REASON_MAX_LENGTH, type VersionStatus } from "../index.ts";
+import {
+  AGENT_STATUSES,
+  DomainError,
+  newId,
+  STATUS_REASON_MAX_LENGTH,
+  type VersionStatus,
+} from "../index.ts";
 import { getAsset, getVersion, touchAsset } from "./catalog.ts";
 import type { Conn } from "./index.ts";
-import { assets, projects, statusChanges, versions } from "./schema.ts";
+import { assets, projects, statusChanges, users, versions } from "./schema.ts";
 import { indexAsset } from "./search.ts";
 import { type UserRef, userRefLookup } from "./users.ts";
 
-/** Wer den Status setzt: ein Benutzer oder das Admin-Token (`userId: null`). Rechte folgen mit den Rollen (M5). */
+/**
+ * Wer den Status setzt: ein Benutzer oder das Admin-Token (`userId: null`). Agenten setzen nur `AGENT_STATUSES`;
+ * weitere Rechte folgen mit den Rollen (M5).
+ */
 export type StatusActor = { userId: string | null };
 
 export type StatusChange = {
@@ -60,7 +69,8 @@ function checkReason(reason: string | undefined): string | null {
  * Setzt den Status der Version `number` und schreibt den Wechsel in den Verlauf. Jeder Wechsel zu einem anderen
  * Status ist erlaubt (kein Zustandsautomat); beim gleichen Status ändert sich nichts, es gibt weder einen Eintrag
  * noch Aktivität. Ein Wechsel zählt als Aktivität des Assets (F-43), auch bei einer Version, die nicht die
- * aktuelle ist.
+ * aktuelle ist. Agenten dürfen nur `draft` und `review` setzen, Freigeben und Verwerfen bleibt Menschen vorbehalten
+ * (ADR 0008); sonst `forbidden` mit dem Grund `agent_status_forbidden`, auch wenn sich nichts ändern würde.
  */
 export function setVersionStatus(
   db: Conn,
@@ -72,6 +82,20 @@ export function setVersionStatus(
   const reason = checkReason(input.reason);
   return db.transaction((tx) => {
     const version = getVersion(tx, assetId, number);
+    if (actor.userId !== null && !AGENT_STATUSES.includes(input.status)) {
+      const user = tx
+        .select({ kind: users.kind })
+        .from(users)
+        .where(eq(users.id, actor.userId))
+        .get();
+      if (user?.kind === "agent") {
+        throw new DomainError(
+          "forbidden",
+          `Agenten setzen nur ${AGENT_STATUSES.join(" oder ")}; Freigeben und Verwerfen bleibt Menschen vorbehalten`,
+          "agent_status_forbidden",
+        );
+      }
+    }
     if (version.status === input.status) return version;
     tx.update(versions).set({ status: input.status }).where(eq(versions.id, version.id)).run();
     tx.insert(statusChanges)

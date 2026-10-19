@@ -67,8 +67,11 @@ export function tagsOf(db: Conn, assetIds: string[]): Map<string, string[]> {
 /** `%`, `_` und `\\` für `LIKE … ESCAPE '\\'` maskieren. */
 export const escapeLike = (value: string) => value.replace(/[\\%_]/g, (c) => `\\${c}`);
 
-/** Vorschläge beim Tippen: Tags mit Präfix, nach Häufigkeit unter aktiven Assets (ohne Kandidaten-Sets). */
-export function suggestTags(db: Conn, prefix = "", limit = 20) {
+/**
+ * Vorschläge beim Tippen: Tags mit Präfix, nach Häufigkeit unter aktiven Assets (ohne Kandidaten-Sets). `projectIds`
+ * zählt nur Assets dieser Projekte (erlaubte Projekte eines Tokens, ADR 0008); Tags, die es nur anderswo gibt, fehlen.
+ */
+export function suggestTags(db: Conn, prefix = "", limit = 20, projectIds?: readonly string[]) {
   const clean = prefix.normalize("NFKC").toLowerCase().trim();
   return db
     .select({ name: tags.name, count: count(assets.id) })
@@ -76,7 +79,12 @@ export function suggestTags(db: Conn, prefix = "", limit = 20) {
     .innerJoin(assetTags, eq(assetTags.tagId, tags.id))
     .innerJoin(
       assets,
-      and(eq(assets.id, assetTags.assetId), isNull(assets.archivedAt), eq(assets.kind, "asset")),
+      and(
+        eq(assets.id, assetTags.assetId),
+        isNull(assets.archivedAt),
+        eq(assets.kind, "asset"),
+        projectIds ? inArray(assets.projectId, [...projectIds]) : undefined,
+      ),
     )
     .where(clean ? sql`${tags.name} LIKE ${`${escapeLike(clean)}%`} ESCAPE '\\'` : undefined)
     .groupBy(tags.id)
@@ -148,6 +156,11 @@ export type SearchFilter = {
   /** Standard `asset`; `candidate_set` sucht nur Kandidaten-Sets (ADR 0006). */
   kind?: AssetKind;
   project?: string;
+  /**
+   * Nur Assets dieser Projekte (erlaubte Projekte eines Tokens, ADR 0008); nicht Teil der API. Ein anderes `project`
+   * gilt als nicht gefunden.
+   */
+  projectIds?: readonly string[];
   type?: AssetType;
   /** Status der aktuellen Version; bei `kind = candidate_set` ohne Wirkung (ADR 0006: Status hat für Sets keine Bedeutung). */
   status?: VersionStatus;
@@ -224,7 +237,11 @@ export function searchAssets(db: Conn, f: SearchFilter = {}) {
   const archive = f.archive ?? "active";
   if (archive !== "all")
     where.push(archive === "active" ? sql`a.archived_at IS NULL` : sql`a.archived_at IS NOT NULL`);
-  if (f.project) where.push(sql`a.project_id = ${getProject(db, f.project).id}`);
+  if (f.project) where.push(sql`a.project_id = ${getProject(db, f.project, f.projectIds).id}`);
+  if (f.projectIds) {
+    const ids = f.projectIds.map((id) => sql`${id}`);
+    where.push(ids.length > 0 ? sql`a.project_id IN (${sql.join(ids, sql`, `)})` : sql`1 = 0`);
+  }
   if (f.type) where.push(sql`a.type = ${f.type}`);
   if (f.status && kind === "asset") where.push(sql`v.status = ${f.status}`);
   if (f.creator) {

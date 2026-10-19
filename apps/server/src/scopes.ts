@@ -1,0 +1,135 @@
+// Welche API-Route welches Recht braucht (ADR 0008): eine Tabelle für alle Routen unter /api/v1, auch die
+// handregistrierten (Dateien einer Version, tus-Uploads). `access.test.ts` prüft, dass jede registrierte Route einen
+// Eintrag hat und jeder Eintrag eine Route; zur Laufzeit bekommt ein API-Token ohne Eintrag 403 (fail closed).
+//
+// Schlüssel ist die Methode, mit der die Route registriert ist (`ALL` bei `router.all`), und ihr Pfad, wie Hono ihn
+// kennt (`c.req.routePath`): mit `/api/v1` davor und `:param` statt `{param}`.
+import type { TokenScope } from "@kiste/core";
+
+/** Woher die Projektbeschränkung eines Tokens das Projekt einer Route nimmt. */
+export type ProjectRule =
+  /**
+   * Aus dem Pfad: `/projects/{project}…`, `/assets/{id}…`, `/candidate-sets/{id}…`, `/comments/{id}…`. Prüft die
+   * Middleware `authorize`, bevor der Handler läuft.
+   */
+  | "path"
+  /** Aus Query oder Body, oder die Route filtert eine Liste; das erledigt der Handler (Hilfen in `access.ts`). */
+  | "handler"
+  /** Die Route hat kein Projekt: Dateien per SHA-256, Uploads, Benutzer. */
+  | "none";
+
+export type RouteAccess =
+  /** Ohne Anmeldung. */
+  | "public"
+  /** Jeder angemeldete Akteur, auch ein Token ohne passenden Scope (`GET /auth/me` für `kiste whoami`). */
+  | "any"
+  /**
+   * Nie mit einem API-Token: eigenes Konto, Tokens, Agenten, Ersteinrichtung. Ob Session oder Admin-Token genügt,
+   * prüft die Route.
+   */
+  | "no-token"
+  /** Ein Token braucht diesen Scope; Admin-Token und Session haben alle. */
+  | { scope: TokenScope; project: ProjectRule };
+
+const read = (project: ProjectRule) => ({ scope: "read", project }) as const;
+const write = (project: ProjectRule) => ({ scope: "write", project }) as const;
+const comment = (project: ProjectRule) => ({ scope: "comment", project }) as const;
+
+export const ROUTE_ACCESS: ReadonlyMap<string, RouteAccess> = new Map(
+  Object.entries({
+    // System und Anmeldung
+    "GET /api/v1/health": "public",
+    "GET /api/v1/openapi.json": "public",
+    "GET /api/v1/setup": "public",
+    "POST /api/v1/setup": "no-token",
+    "POST /api/v1/auth/login": "public",
+    "POST /api/v1/auth/logout": "public",
+    "GET /api/v1/auth/me": "any",
+    "POST /api/v1/auth/password": "no-token",
+
+    // Tokens und Agenten: Tokens verwalten weder Tokens noch Agenten.
+    "GET /api/v1/tokens": "no-token",
+    "POST /api/v1/tokens": "no-token",
+    "POST /api/v1/tokens/:id/revoke": "no-token",
+    "GET /api/v1/agents": "no-token",
+    "POST /api/v1/agents": "no-token",
+    "PATCH /api/v1/agents/:id": "no-token",
+    "POST /api/v1/agents/:id/disable": "no-token",
+    "POST /api/v1/agents/:id/enable": "no-token",
+    "GET /api/v1/agents/:id/tokens": "no-token",
+    "POST /api/v1/agents/:id/tokens": "no-token",
+    "POST /api/v1/agents/:id/tokens/:tokenId/revoke": "no-token",
+
+    // Projekte: Die Liste filtert, beschränkte Tokens legen keine Projekte an.
+    "GET /api/v1/projects": read("handler"),
+    "POST /api/v1/projects": write("handler"),
+    "GET /api/v1/projects/:project": read("path"),
+    "PATCH /api/v1/projects/:project": write("path"),
+    "POST /api/v1/projects/:project/archive": write("path"),
+    "POST /api/v1/projects/:project/unarchive": write("path"),
+
+    // Assets: Liste und Referenz filtern bzw. prüfen im Handler, ebenso das Projekt im Body.
+    "GET /api/v1/assets": read("handler"),
+    "POST /api/v1/assets": write("handler"),
+    "GET /api/v1/assets/by-ref": read("handler"),
+    "GET /api/v1/assets/:id": read("path"),
+    "PATCH /api/v1/assets/:id": write("path"),
+    "POST /api/v1/assets/:id/archive": write("path"),
+    "POST /api/v1/assets/:id/unarchive": write("path"),
+    // Quelle aus dem Pfad; das Zielprojekt im Body prüft der Handler.
+    "POST /api/v1/assets/:id/move": write("path"),
+
+    // Versionen und Dateien
+    "GET /api/v1/assets/:id/versions": read("path"),
+    "POST /api/v1/assets/:id/versions": write("path"),
+    "GET /api/v1/assets/:id/versions/:n": read("path"),
+    "PATCH /api/v1/assets/:id/versions/:n": write("path"),
+    "POST /api/v1/assets/:id/versions/:n/make-current": write("path"),
+    "GET /api/v1/assets/:id/versions/:n/renditions": read("path"),
+    "POST /api/v1/assets/:id/versions/:n/renditions/regenerate": write("path"),
+    "GET /api/v1/assets/:id/versions/:n{[0-9]+}/files/:path{.+}": read("path"),
+
+    // Status
+    "POST /api/v1/assets/:id/versions/:n/status": write("path"),
+    "GET /api/v1/assets/:id/versions/:n/status-history": read("path"),
+    "GET /api/v1/assets/:id/status-history": read("path"),
+
+    // Tags und Suche
+    "PUT /api/v1/assets/:id/tags": write("path"),
+    "GET /api/v1/tags": read("handler"),
+    "GET /api/v1/search": read("handler"),
+
+    // Kommentare
+    "GET /api/v1/assets/:id/comments": read("path"),
+    "POST /api/v1/assets/:id/comments": comment("path"),
+    "GET /api/v1/comments/:id": read("path"),
+    "PATCH /api/v1/comments/:id": comment("path"),
+    "DELETE /api/v1/comments/:id": comment("path"),
+    "POST /api/v1/comments/:id/resolve": comment("path"),
+    "POST /api/v1/comments/:id/reopen": comment("path"),
+
+    // Kandidaten-Sets: Markieren und Übernehmen sind Schreiben.
+    "POST /api/v1/projects/:project/candidate-sets": write("path"),
+    "GET /api/v1/projects/:project/candidate-sets": read("path"),
+    "GET /api/v1/candidate-sets/:id": read("path"),
+    "POST /api/v1/candidate-sets/:id/candidates": write("path"),
+    "PATCH /api/v1/candidate-sets/:id/candidates": write("path"),
+    // Set aus dem Pfad; ein bestehendes Ziel-Asset prüft der Handler.
+    "POST /api/v1/candidate-sets/:id/promote": write("path"),
+
+    // Benutzer: global, für @Erwähnungen.
+    "GET /api/v1/users": read("none"),
+
+    // Dateien und Uploads haben kein Projekt (ADR 0008): Lesen braucht `read`, Schreiben `write`.
+    "PUT /api/v1/blobs": write("none"),
+    "GET /api/v1/blobs/:sha256": read("none"),
+    // tus: Anlegen, Fortsetzen (HEAD), Hochladen (PATCH) und Abbrechen gehören alle zum Schreiben.
+    "ALL /api/v1/uploads": write("none"),
+    "ALL /api/v1/uploads/*": write("none"),
+  } satisfies Record<string, RouteAccess>),
+);
+
+/** Routen ohne Anmeldung (siehe `authenticate`); sie haben keine Pfadparameter, der Pfad ist also genau dieser. */
+export const PUBLIC_ROUTES: ReadonlySet<string> = new Set(
+  [...ROUTE_ACCESS].filter(([, access]) => access === "public").map(([key]) => key),
+);

@@ -8,6 +8,7 @@ import {
   setProjectArchived,
   updateProject,
 } from "@kiste/core/db";
+import { allowedProjects, assertMayCreateProject } from "../access.ts";
 import {
   Archive,
   createRouter,
@@ -63,13 +64,17 @@ export function projectRoutes(db: Db) {
       tags,
       request: { query: z.object({ archive: Archive }) },
       responses: {
-        200: json(z.object({ items: z.array(ProjectSchema) }), "Projekte, nach Name sortiert"),
+        200: json(
+          z.object({ items: z.array(ProjectSchema) }),
+          "Projekte, nach Name sortiert; bei einem beschränkten Token nur seine",
+        ),
         ...errorResponses(),
       },
     }),
     (c) => {
       const { archive } = c.req.valid("query");
-      return c.json({ items: listProjects(db, { archive }).map(toProjectDto) }, 200);
+      const items = listProjects(db, { archive, ids: allowedProjects(c.get("actor")) });
+      return c.json({ items: items.map(toProjectDto) }, 200);
     },
   );
 
@@ -78,10 +83,14 @@ export function projectRoutes(db: Db) {
       method: "post",
       path: "/projects",
       tags,
+      description: "Ein auf Projekte beschränktes Token kann keine Projekte anlegen (403).",
       request: jsonBody(ProjectCreate),
       responses: { 201: json(ProjectSchema, "Angelegt"), ...errorResponses(409, 422) },
     }),
-    (c) => c.json(toProjectDto(createProject(db, c.req.valid("json"))), 201),
+    (c) => {
+      assertMayCreateProject(c.get("actor"));
+      return c.json(toProjectDto(createProject(db, c.req.valid("json"))), 201);
+    },
   );
 
   router.openapi(

@@ -312,6 +312,6 @@ describe("Benutzer", () => {
     expect(await handles("?limit=1")).toEqual(["anna"]);
 
     const me = await rainer.request("GET", "/auth/me");
-    expect(me.body).toMatchObject({ handle: "rainer", kind: "human", isAdmin: true });
+    expect(me.body.user).toMatchObject({ handle: "rainer", kind: "human", isAdmin: true });
   });
 });

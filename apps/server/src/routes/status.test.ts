@@ -107,8 +107,8 @@ describe("Status setzen", () => {
         .status,
     ).toBe(200);
     await bot.request("POST", `/assets/${anker.id}/versions/2/status`, {
-      status: "rejected",
-      reason: "Falsche Farbe",
+      status: "draft",
+      reason: "Noch nicht fertig",
     });
     await api("POST", `/assets/${anker.id}/versions/2/status`, { status: "approved" });
 

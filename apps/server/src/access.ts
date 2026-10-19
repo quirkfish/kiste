@@ -1,0 +1,155 @@
+// Was ein Akteur darf (ADR 0008): Scopes je Route aus `scopes.ts` und die Projektbeschränkung von Tokens.
+import { DomainError } from "@kiste/core";
+import { type Db, getProject, owningProjectId, type ProjectBound } from "@kiste/core/db";
+import type { Context, MiddlewareHandler } from "hono";
+import { createMiddleware } from "hono/factory";
+import { matchedRoutes } from "hono/route";
+import type { RouterRoute } from "hono/types";
+import type { Actor, AuthVariables } from "./auth.ts";
+import { ApiError, errorBody } from "./errors.ts";
+import { ROUTE_ACCESS } from "./scopes.ts";
+
+export const API_PREFIX = "/api/v1";
+
+// biome-ignore lint/complexity/noBannedTypes: Hono-Handler sind beliebige Funktionen; hier zählt nur ihre Identität.
+const apiMiddlewares = new WeakSet<Function>();
+
+/**
+ * Markiert eine Middleware, die per `api.use("*", …)` vor allen API-Routen läuft. Sie ist keine Route der
+ * Scope-Tabelle; alles andere unter `/api/v1`, auch ein `router.all("/*", …)`, braucht einen Eintrag.
+ */
+export function apiMiddleware<T extends MiddlewareHandler>(handler: T): T {
+  apiMiddlewares.add(handler);
+  return handler;
+}
+
+/** Eine registrierte API-Route (keine der markierten Middlewares). */
+export const isApiRoute = (route: RouterRoute) =>
+  route.path.startsWith(`${API_PREFIX}/`) && !apiMiddlewares.has(route.handler);
+
+/** Schlüssel der Scope-Tabelle: registrierte Methode (`ALL` bei `router.all`) und Pfad der Route. */
+export const routeKey = (route: RouterRoute) => `${route.method} ${route.path}`;
+
+/**
+ * Die Route, die den Request beantwortet: die erste passende API-Route. Hono führt passende Routen in der Reihenfolge
+ * der Registrierung aus, und keine ruft `next()`; so gewinnt z. B. `/assets/by-ref` vor `/assets/{id}`.
+ */
+const endpointOf = (c: Context) => matchedRoutes(c).find(isApiRoute);
+
+/** Ob der Akteur das Projekt sehen darf: Session und Admin-Token immer, ein Token nur seine Projekte. */
+export const mayAccessProject = (actor: Actor, projectId: string) =>
+  actor.projectIds === null || actor.projectIds.includes(projectId);
+
+/** Erlaubte Projekt-IDs für die Filter der Core-Funktionen; `undefined` heißt: alle. */
+export const allowedProjects = (actor: Actor) => actor.projectIds ?? undefined;
+
+/** Projekt per ID oder Slug, wenn der Akteur es sehen darf; sonst 404 wie bei einem unbekannten Projekt. */
+export const accessibleProject = (db: Db, actor: Actor, idOrSlug: string) =>
+  getProject(db, idOrSlug, allowedProjects(actor));
+
+/** Beschränkte Tokens legen keine Projekte an: Sie kämen an das neue Projekt danach selbst nicht heran. */
+export function assertMayCreateProject(actor: Actor) {
+  if (actor.projectIds !== null) {
+    throw new ApiError(
+      403,
+      "token_not_allowed",
+      "Ein auf Projekte beschränktes Token kann keine Projekte anlegen",
+    );
+  }
+}
+
+/**
+ * Admin-Aktionen brauchen eine Admin-Session oder das Admin-Token; ein Token ist nie Admin. Als `middleware` einer
+ * Route, damit die Prüfung vor der Validierung des Bodys kommt.
+ */
+export const adminOnly = createMiddleware<{ Variables: AuthVariables }>(async (c, next) => {
+  if (!c.get("actor").isAdmin) {
+    throw new ApiError(403, "admin_required", "Nur für Admins (Admin-Anmeldung oder Admin-Token)");
+  }
+  await next();
+});
+
+/**
+ * Objekte, die ein Pfad direkt nennt, an zweiter Stelle nach `/api/v1`, mit der Meldung, die ihre Route für ein
+ * unbekanntes Objekt gibt: Ein fremdes sieht für ein beschränktes Token genauso aus wie eines, das es nicht gibt.
+ */
+const PATH_OBJECTS: Record<string, { kind: ProjectBound; notFound: string }> = {
+  projects: { kind: "project", notFound: "Projekt nicht gefunden" },
+  assets: { kind: "asset", notFound: "Asset nicht gefunden" },
+  "candidate-sets": { kind: "candidate_set", notFound: "Kandidaten-Set nicht gefunden" },
+  comments: { kind: "comment", notFound: "Kommentar nicht gefunden" },
+};
+
+/** Stelle des Objekts im Pfad: `["", "api", "v1", "assets", ":id", …]`. */
+const OBJECT_SEGMENT = 4;
+
+/**
+ * Was ein Pfad der Regel `path` nennt, z. B. `/api/v1/assets/:id/…` ein Asset. Eine Route, deren Pfad so nichts
+ * nennt, ist ein Fehler der Tabelle (der Test fängt ihn ab, zur Laufzeit wird daraus ein 500, kein Durchlassen).
+ */
+export function pathObject(routePath: string) {
+  const parts = routePath.split("/");
+  const object = PATH_OBJECTS[parts[OBJECT_SEGMENT - 1] ?? ""];
+  if (!object || !/^:(id|project)$/.test(parts[OBJECT_SEGMENT] ?? "")) {
+    throw new Error(
+      `Route ${routePath}: Projekt laut Scope-Tabelle im Pfad, dort aber nicht zu finden`,
+    );
+  }
+  return object;
+}
+
+const decode = (segment: string) => {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+};
+
+/**
+ * Prüft nach der Anmeldung Scope und Projekt (ADR 0008). Session und Admin-Token gehen durch, ihre Rechte prüfen
+ * die Routen. Ein API-Token braucht den Scope aus `ROUTE_ACCESS`; fehlt der Eintrag, ist die Route für Tokens
+ * gesperrt. Bei der Regel `path` muss das Objekt im Pfad zu einem erlaubten Projekt gehören, sonst 404.
+ */
+export function authorize(db: Db) {
+  return apiMiddleware(
+    createMiddleware<{ Variables: AuthVariables }>(async (c, next) => {
+      const actor = c.get("actor");
+      if (actor?.kind !== "token") return next();
+      const route = endpointOf(c);
+      // Keine API-Route: 404 wie für alle.
+      if (!route) return next();
+
+      const access = ROUTE_ACCESS.get(routeKey(route));
+      if (access === "public" || access === "any") return next();
+      if (access === undefined || access === "no-token") {
+        return c.json(
+          errorBody(
+            "token_not_allowed",
+            "Mit einem API-Token nicht erlaubt, nur mit Anmeldung oder Admin-Token",
+          ),
+          403,
+        );
+      }
+      if (!actor.scopes.includes(access.scope)) {
+        c.header(
+          "WWW-Authenticate",
+          `Bearer realm="kiste", error="insufficient_scope", scope="${access.scope}"`,
+        );
+        return c.json(
+          errorBody("insufficient_scope", `Dem Token fehlt der Scope „${access.scope}“`),
+          403,
+        );
+      }
+      if (access.project === "path" && actor.projectIds !== null) {
+        const object = pathObject(route.path);
+        const value = decode(c.req.path.split("/")[OBJECT_SEGMENT] ?? "");
+        const projectId = owningProjectId(db, object.kind, value);
+        if (projectId === undefined || !mayAccessProject(actor, projectId)) {
+          throw new DomainError("not_found", object.notFound);
+        }
+      }
+      return next();
+    }),
+  );
+}

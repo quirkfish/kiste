@@ -21,7 +21,7 @@ export function createRouter() {
 const ERROR_DESCRIPTIONS = {
   400: "Ungültige Anfrage",
   401: "Nicht angemeldet oder Token ungültig",
-  403: "Verboten, z. B. fremder Kommentar oder fremder Origin (CSRF)",
+  403: "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
   404: "Nicht gefunden",
   409: "Konflikt, z. B. Slug vergeben",
   413: "Body zu groß",
@@ -32,7 +32,7 @@ const ERROR_DESCRIPTIONS = {
 /** Fehlerantworten für die OpenAPI-Beschreibung einer Route. */
 export function errorResponses(...codes: (keyof typeof ERROR_DESCRIPTIONS)[]) {
   return Object.fromEntries(
-    [400, 401, ...codes].map((code) => [
+    [400, 401, 403, ...codes].map((code) => [
       code,
       {
         description: ERROR_DESCRIPTIONS[code as keyof typeof ERROR_DESCRIPTIONS],

@@ -1,5 +1,7 @@
-// Authentifizierung (ADR 0004): Web-UI per Session-Cookie, Skripte und Agenten per Bearer-Token.
+// Authentifizierung (ADR 0004, ADR 0008): Web-UI per Session-Cookie, Skripte und Agenten per Bearer-Token
+// (Admin-Token oder API-Token). Was ein Akteur darf, prüft `access.ts`.
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { TOKEN_SCOPES, type TokenScope } from "@kiste/core";
 import {
   type Db,
   getSession,
@@ -7,6 +9,7 @@ import {
   SESSION_TTL_MS,
   setSetting,
   type User,
+  verifyApiToken,
   verifyPassword,
 } from "@kiste/core/db";
 import type { Context } from "hono";
@@ -14,9 +17,39 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";
 import { errorBody } from "./errors.ts";
 
-/** Wer einen Request stellt: das Admin-Token (Skripte, Ersteinrichtung) oder ein angemeldeter Benutzer. */
-export type Actor = { kind: "admin"; id: "admin" } | { kind: "user"; id: string; isAdmin: boolean };
+/**
+ * Wer einen Request stellt (ADR 0008):
+ * - `admin`: das Admin-Token (Skripte, Ersteinrichtung), ohne Benutzer;
+ * - `session`: ein in der Web-UI angemeldeter Mensch;
+ * - `token`: ein API-Token eines Menschen (CLI, MCP) oder Agenten.
+ *
+ * `scopes` und `projectIds` (`null`: alle Projekte) beschränken nur Tokens; Admin-Token und Session haben alle.
+ * `isAdmin` sind die Admin-Rechte dieses Requests: Admin-Token oder Admin-Session, nie ein Token, auch nicht das
+ * persönliche Token eines Admins. `user.isAdmin` ist dagegen nur das Merkmal des Kontos.
+ */
+export type Actor = { scopes: readonly TokenScope[]; projectIds: readonly string[] | null } & (
+  | { kind: "admin"; user: null; isAdmin: true }
+  | { kind: "session"; user: User; isAdmin: boolean }
+  | { kind: "token"; user: User; isAdmin: false; tokenId: string }
+);
 export type AuthVariables = { actor: Actor };
+
+const ADMIN: Actor = {
+  kind: "admin",
+  user: null,
+  isAdmin: true,
+  scopes: TOKEN_SCOPES,
+  projectIds: null,
+};
+
+/**
+ * Der Akteur für die Domänenlogik: der handelnde Benutzer (`null` beim Admin-Token) und ob er Admin-Rechte hat. Als
+ * `createdBy`, Autor, Markierender oder Akteur eines Statuswechsels.
+ */
+export const actingUser = (actor: Actor) => ({
+  userId: actor.user?.id ?? null,
+  isAdmin: actor.isAdmin,
+});
 
 export const SESSION_COOKIE = "kiste_session";
 
@@ -55,7 +88,26 @@ export function sessionCookie(publicUrl: string) {
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 /**
- * Setzt `actor` aus `Authorization: Bearer …` (Admin-Token) oder dem Session-Cookie.
+ * Akteur zu einem Bearer-Token: zuerst das Admin-Token, in konstanter Zeit verglichen; jedes andere ist ein API-Token
+ * (`kiste_…`). Unbekannt, widerrufen, abgelaufen oder Benutzer deaktiviert: `undefined`, alles dieselbe Antwort.
+ */
+function bearerActor(db: Db, adminTokenHash: Buffer, token: string): Actor | undefined {
+  if (timingSafeEqual(sha256(token), adminTokenHash)) return ADMIN;
+  const found = verifyApiToken(db, token);
+  if (!found) return undefined;
+  const { apiToken, user } = found;
+  return {
+    kind: "token",
+    user,
+    isAdmin: false,
+    tokenId: apiToken.id,
+    scopes: apiToken.scopes,
+    projectIds: apiToken.projectIds.length > 0 ? apiToken.projectIds : null,
+  };
+}
+
+/**
+ * Setzt `actor` aus `Authorization: Bearer …` (Admin-Token oder API-Token) oder dem Session-Cookie.
  * `publicRoutes` (z. B. `POST /api/v1/auth/login`) gehen auch ohne Anmeldung durch.
  *
  * CSRF (N-4): Ändernde Requests mit Cookie oder `Origin` müssen vom eigenen Origin kommen. Anders als
@@ -66,7 +118,7 @@ export function authenticate(options: {
   db: Db;
   adminTokenHash: Buffer;
   publicUrl: string;
-  publicRoutes: Set<string>;
+  publicRoutes: ReadonlySet<string>;
 }) {
   const { db, adminTokenHash, publicRoutes } = options;
   const origin = new URL(options.publicUrl).origin;
@@ -81,8 +133,9 @@ export function authenticate(options: {
     const header = c.req.header("authorization");
     if (header !== undefined) {
       const token = header.startsWith("Bearer ") ? header.slice("Bearer ".length) : "";
-      if (!token || !timingSafeEqual(sha256(token), adminTokenHash)) return unauthorized();
-      c.set("actor", { kind: "admin", id: "admin" });
+      const actor = token ? bearerActor(db, adminTokenHash, token) : undefined;
+      if (!actor) return unauthorized();
+      c.set("actor", actor);
       return next();
     }
 
@@ -98,7 +151,13 @@ export function authenticate(options: {
     const session = token ? getSession(db, token) : undefined;
     if (session && token) {
       if (session.renewed) cookie.set(c, token);
-      c.set("actor", { kind: "user", id: session.user.id, isAdmin: session.user.isAdmin });
+      c.set("actor", {
+        kind: "session",
+        user: session.user,
+        isAdmin: session.user.isAdmin,
+        scopes: TOKEN_SCOPES,
+        projectIds: null,
+      });
     } else if (!publicRoutes.has(`${c.req.method} ${c.req.path}`)) {
       return unauthorized();
     }

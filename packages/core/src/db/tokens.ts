@@ -1,0 +1,190 @@
+// API-Tokens für Menschen (CLI, MCP) und Agenten (F-73, F-74, ADR 0008). Wie bei Sessions liegt nur der SHA-256 des
+// Tokens in der Datenbank (N-4); das Token selbst gibt es genau einmal, beim Anlegen.
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { and, desc, eq } from "drizzle-orm";
+import {
+  DomainError,
+  newId,
+  TOKEN_NAME_MAX_LENGTH,
+  TOKEN_PREFIX,
+  TOKEN_PREFIX_LENGTH,
+  TOKEN_SCOPES,
+  type TokenScope,
+} from "../index.ts";
+import { getProject } from "./catalog.ts";
+import type { Conn } from "./index.ts";
+import { apiTokens, users } from "./schema.ts";
+import type { User } from "./users.ts";
+
+/** `last_used_at` wird höchstens so oft geschrieben (N-2: wenig Schreiblast), wie `last_seen_at` bei Sessions. */
+const TOKEN_TOUCH_MS = 60 * 1000;
+
+/** Ein Token ohne seinen Hash. Leere `projectIds` heißen: alle Projekte. */
+export type ApiToken = Omit<typeof apiTokens.$inferSelect, "tokenSha256">;
+
+const sha256 = (token: string) => createHash("sha256").update(token).digest();
+
+const tokenColumns = {
+  id: apiTokens.id,
+  userId: apiTokens.userId,
+  name: apiTokens.name,
+  prefix: apiTokens.prefix,
+  scopes: apiTokens.scopes,
+  projectIds: apiTokens.projectIds,
+  expiresAt: apiTokens.expiresAt,
+  revokedAt: apiTokens.revokedAt,
+  lastUsedAt: apiTokens.lastUsedAt,
+  createdAt: apiTokens.createdAt,
+};
+
+export type ApiTokenInput = {
+  userId: string;
+  name: string;
+  /** Mindestens ein Scope; doppelte zählen einmal. */
+  scopes: TokenScope[];
+  /** IDs oder Slugs der erlaubten Projekte; leer oder ohne Angabe: alle Projekte. */
+  projects?: string[];
+  /** Ohne Angabe läuft das Token nicht ab. */
+  expiresAt?: Date | null;
+};
+
+/**
+ * Legt ein Token an und liefert es im Klartext, das einzige Mal. Das Token ist `kiste_` plus 32 Zufallsbytes als
+ * base64url; gespeichert werden sein SHA-256 und die ersten acht Zeichen nach `kiste_` als Präfix. Projekte müssen
+ * existieren, ein deaktivierter Benutzer bekommt kein Token (`conflict`).
+ */
+export function createApiToken(
+  db: Conn,
+  input: ApiTokenInput,
+  now = new Date(),
+): { token: string; apiToken: ApiToken } {
+  const name = input.name.trim();
+  if (name.length === 0 || name.length > TOKEN_NAME_MAX_LENGTH) {
+    throw new DomainError("invalid", `Der Name braucht 1 bis ${TOKEN_NAME_MAX_LENGTH} Zeichen`);
+  }
+  const scopes = TOKEN_SCOPES.filter((scope) => input.scopes.includes(scope));
+  if (scopes.length === 0 || input.scopes.some((s) => !TOKEN_SCOPES.includes(s))) {
+    throw new DomainError("invalid", `Scopes: mindestens einer aus ${TOKEN_SCOPES.join(", ")}`);
+  }
+  if (input.expiresAt && input.expiresAt <= now) {
+    throw new DomainError("invalid", "Das Ablaufdatum muss in der Zukunft liegen");
+  }
+  return db.transaction((tx) => {
+    const user = tx
+      .select({ disabledAt: users.disabledAt })
+      .from(users)
+      .where(eq(users.id, input.userId))
+      .get();
+    if (!user) throw new DomainError("not_found", "Benutzer nicht gefunden");
+    if (user.disabledAt) throw new DomainError("conflict", "Der Benutzer ist deaktiviert");
+    const projectIds = [...new Set((input.projects ?? []).map((p) => resolveProject(tx, p)))];
+
+    const token = `${TOKEN_PREFIX}${randomBytes(32).toString("base64url")}`;
+    const apiToken = tx
+      .insert(apiTokens)
+      .values({
+        id: newId(),
+        userId: input.userId,
+        name,
+        tokenSha256: sha256(token).toString("hex"),
+        prefix: token.slice(TOKEN_PREFIX.length, TOKEN_PREFIX.length + TOKEN_PREFIX_LENGTH),
+        scopes,
+        projectIds,
+        expiresAt: input.expiresAt ?? null,
+        createdAt: now,
+      })
+      .returning(tokenColumns)
+      .get();
+    return { token, apiToken };
+  });
+}
+
+/** Projekt-ID zu ID oder Slug; ein unbekanntes Projekt ist eine ungültige Eingabe, kein fehlendes Objekt der Route. */
+function resolveProject(db: Conn, idOrSlug: string): string {
+  try {
+    return getProject(db, idOrSlug).id;
+  } catch (err) {
+    if (err instanceof DomainError && err.code === "not_found") {
+      throw new DomainError("invalid", `Unbekanntes Projekt „${idOrSlug}“`);
+    }
+    throw err;
+  }
+}
+
+/** Alle Tokens eines Benutzers, auch widerrufene und abgelaufene, neueste zuerst. */
+export function listApiTokens(db: Conn, userId: string): ApiToken[] {
+  return db
+    .select(tokenColumns)
+    .from(apiTokens)
+    .where(eq(apiTokens.userId, userId))
+    .orderBy(desc(apiTokens.id))
+    .all();
+}
+
+export function getApiToken(db: Conn, id: string): ApiToken {
+  const token = db.select(tokenColumns).from(apiTokens).where(eq(apiTokens.id, id)).get();
+  if (!token) throw new DomainError("not_found", "Token nicht gefunden");
+  return token;
+}
+
+/**
+ * Widerruft ein Token des Benutzers `userId`; ein Token eines anderen gilt als nicht gefunden. Ein schon
+ * widerrufenes bleibt unverändert.
+ */
+export function revokeApiToken(db: Conn, userId: string, id: string, now = new Date()): ApiToken {
+  return db.transaction((tx) => {
+    const token = tx
+      .select(tokenColumns)
+      .from(apiTokens)
+      .where(and(eq(apiTokens.id, id), eq(apiTokens.userId, userId)))
+      .get();
+    if (!token) throw new DomainError("not_found", "Token nicht gefunden");
+    if (token.revokedAt) return token;
+    return tx
+      .update(apiTokens)
+      .set({ revokedAt: now })
+      .where(eq(apiTokens.id, id))
+      .returning(tokenColumns)
+      .get();
+  });
+}
+
+/**
+ * Token und Benutzer zu einem Token im Klartext oder `undefined`: unbekannt, widerrufen, abgelaufen oder der Benutzer
+ * ist deaktiviert. Alle Fälle sehen für den Aufrufer gleich aus (kein Orakel). Gesucht wird über den SHA-256 (der
+ * Index verrät per Laufzeit höchstens Teile des Hashes, nicht des Tokens); der Treffer wird wie beim Admin-Token in
+ * konstanter Zeit verglichen. `lastUsedAt` wird höchstens einmal pro Minute geschrieben.
+ */
+export function verifyApiToken(
+  db: Conn,
+  token: string,
+  now = new Date(),
+): { apiToken: ApiToken; user: User } | undefined {
+  const hash = sha256(token);
+  const row = db
+    .select({ token: tokenColumns, hash: apiTokens.tokenSha256, user: users })
+    .from(apiTokens)
+    .innerJoin(users, eq(users.id, apiTokens.userId))
+    .where(eq(apiTokens.tokenSha256, hash.toString("hex")))
+    .get();
+  if (!row || !timingSafeEqual(Buffer.from(row.hash, "hex"), hash)) return undefined;
+  const { token: apiToken, user } = row;
+  const expired = apiToken.expiresAt !== null && apiToken.expiresAt <= now;
+  if (apiToken.revokedAt || expired || user.disabledAt) return undefined;
+
+  const last = apiToken.lastUsedAt?.getTime();
+  if (last === undefined || now.getTime() - last >= TOKEN_TOUCH_MS) {
+    db.update(apiTokens).set({ lastUsedAt: now }).where(eq(apiTokens.id, apiToken.id)).run();
+    apiToken.lastUsedAt = now;
+  }
+  return {
+    apiToken,
+    user: {
+      id: user.id,
+      handle: user.handle,
+      name: user.name,
+      kind: user.kind,
+      isAdmin: user.isAdmin,
+    },
+  };
+}

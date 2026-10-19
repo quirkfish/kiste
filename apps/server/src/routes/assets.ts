@@ -11,6 +11,8 @@ import {
   updateAsset,
 } from "@kiste/core/db";
 import { enqueueVersionJobs } from "@kiste/core/jobs";
+import { accessibleProject, allowedProjects } from "../access.ts";
+import { actingUser } from "../auth.ts";
 import {
   Archive,
   createRouter,
@@ -79,7 +81,8 @@ export function assetRoutes(db: Db) {
       },
     }),
     (c) => {
-      const page = listAssets(db, c.req.valid("query"));
+      const projectIds = allowedProjects(c.get("actor"));
+      const page = listAssets(db, { ...c.req.valid("query"), projectIds });
       return c.json({ items: page.items.map(toAssetDto), nextCursor: page.nextCursor }, 200);
     },
   );
@@ -94,11 +97,12 @@ export function assetRoutes(db: Db) {
     }),
     (c) => {
       const { version, ...input } = c.req.valid("json");
-      if (!version) return c.json(toAssetDto(createAsset(db, input)), 201);
       const actor = c.get("actor");
+      accessibleProject(db, actor, input.project);
+      if (!version) return c.json(toAssetDto(createAsset(db, input)), 201);
       const created = createAssetWithVersion(db, input, {
         ...version,
-        createdBy: actor.kind === "user" ? actor.id : undefined,
+        createdBy: actingUser(actor).userId ?? undefined,
       });
       enqueueVersionJobs(db, created.version.id);
       return c.json(toAssetDto(created.asset), 201);
@@ -115,7 +119,10 @@ export function assetRoutes(db: Db) {
       },
       responses: { 200: json(AssetSchema, "Asset"), ...errorResponses(404) },
     }),
-    (c) => c.json(toAssetDto(getAssetByRef(db, c.req.valid("query").ref)), 200),
+    (c) => {
+      const { ref } = c.req.valid("query");
+      return c.json(toAssetDto(getAssetByRef(db, ref, allowedProjects(c.get("actor")))), 200);
+    },
   );
 
   router.openapi(
@@ -175,8 +182,11 @@ export function assetRoutes(db: Db) {
       },
       responses: { 200: json(AssetSchema, "Verschoben"), ...errorResponses(404) },
     }),
-    (c) =>
-      c.json(toAssetDto(moveAsset(db, c.req.valid("param").id, c.req.valid("json").project)), 200),
+    (c) => {
+      // Die Quelle prüft `authorize` (Pfad), das Ziel gilt bei einem beschränkten Token nur, wenn es seins ist.
+      const target = accessibleProject(db, c.get("actor"), c.req.valid("json").project);
+      return c.json(toAssetDto(moveAsset(db, c.req.valid("param").id, target.id)), 200);
+    },
   );
 
   return router;

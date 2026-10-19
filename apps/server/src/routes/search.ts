@@ -1,6 +1,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { SEARCH_SORTS } from "@kiste/core";
 import { type Db, searchAssets, setAssetTags, suggestTags } from "@kiste/core/db";
+import { allowedProjects } from "../access.ts";
 import { Archive, createRouter, errorResponses, json, jsonBody } from "../openapi.ts";
 import { AssetKind, AssetSchema, AssetType, toAssetDto, VersionStatus } from "../schemas.ts";
 
@@ -69,7 +70,10 @@ export function searchRoutes(db: Db) {
     }),
     (c) => {
       const { prefix, limit } = c.req.valid("query");
-      return c.json({ items: suggestTags(db, prefix, limit) }, 200);
+      return c.json(
+        { items: suggestTags(db, prefix, limit, allowedProjects(c.get("actor"))) },
+        200,
+      );
     },
   );
 
@@ -131,6 +135,7 @@ export function searchRoutes(db: Db) {
       const toDate = to ? new Date(to.length === 10 ? `${to}T23:59:59.999Z` : to) : undefined;
       const result = searchAssets(db, {
         ...query,
+        projectIds: allowedProjects(c.get("actor")),
         openComments: openComments === undefined ? undefined : openComments === "true",
         from: from ? new Date(from) : undefined,
         to: toDate,

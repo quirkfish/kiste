@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { type Db, listStatusChanges, setVersionStatus } from "@kiste/core/db";
-import type { Actor } from "../auth.ts";
+import { actingUser } from "../auth.ts";
 import { createRouter, errorResponses, json, jsonBody } from "../openapi.ts";
 import {
   StatusChangeSchema,
@@ -22,9 +22,6 @@ const tags = ["Status"];
 
 const StatusHistory = z.object({ items: z.array(StatusChangeSchema) }).openapi("StatusHistory");
 
-/** Das Admin-Token handelt ohne Benutzer; der Verlauf zeigt dann keinen Akteur. */
-const statusActor = (actor: Actor) => ({ userId: actor.kind === "admin" ? null : actor.id });
-
 export function statusRoutes(db: Db) {
   const router = createRouter();
 
@@ -36,7 +33,7 @@ export function statusRoutes(db: Db) {
       summary:
         "Status einer Version setzen (draft, review, approved, rejected), optional mit Begründung; zählt als Aktivität",
       description:
-        "Jeder Wechsel zu einem anderen Status ist erlaubt. Beim gleichen Status ändert sich nichts: keine Verlaufszeile, 200 mit der unveränderten Version. Eine Verwerfung ist offen, solange die verworfene Version die aktuelle des Assets ist.",
+        "Jeder Wechsel zu einem anderen Status ist erlaubt. Beim gleichen Status ändert sich nichts: keine Verlaufszeile, 200 mit der unveränderten Version. Eine Verwerfung ist offen, solange die verworfene Version die aktuelle des Assets ist. Agenten setzen nur `draft` und `review`; `approved` und `rejected` ergeben für sie 403 mit dem Code `agent_status_forbidden`.",
       request: { params: VersionParams, ...jsonBody(StatusUpdate) },
       responses: {
         200: json(VersionSchema, "Version mit dem neuen Status"),
@@ -45,7 +42,7 @@ export function statusRoutes(db: Db) {
     }),
     (c) => {
       const { id, n } = c.req.valid("param");
-      const version = setVersionStatus(db, statusActor(c.get("actor")), id, n, c.req.valid("json"));
+      const version = setVersionStatus(db, actingUser(c.get("actor")), id, n, c.req.valid("json"));
       return c.json(toVersionDto(version), 200);
     },
   );

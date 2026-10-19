@@ -9,19 +9,23 @@ import { type RequestIdVariables, requestId } from "hono/request-id";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Logger } from "pino";
 import pkg from "../package.json" with { type: "json" };
+import { apiMiddleware, authorize } from "./access.ts";
 import { authenticate, SESSION_COOKIE } from "./auth.ts";
 import { ApiError, errorBody } from "./errors.ts";
 import { createRouter } from "./openapi.ts";
+import { agentRoutes } from "./routes/agents.ts";
 import { assetRoutes } from "./routes/assets.ts";
-import { authRoutes, PUBLIC_AUTH_ROUTES } from "./routes/auth.ts";
+import { authRoutes } from "./routes/auth.ts";
 import { blobRoutes } from "./routes/blobs.ts";
 import { candidateRoutes } from "./routes/candidates.ts";
 import { commentRoutes } from "./routes/comments.ts";
 import { projectRoutes } from "./routes/projects.ts";
 import { searchRoutes } from "./routes/search.ts";
 import { statusRoutes } from "./routes/status.ts";
+import { tokenRoutes } from "./routes/tokens.ts";
 import { userRoutes } from "./routes/users.ts";
 import { versionRoutes } from "./routes/versions.ts";
+import { PUBLIC_ROUTES } from "./scopes.ts";
 
 const healthRoute = createRoute({
   method: "get",
@@ -39,12 +43,6 @@ const healthRoute = createRoute({
     },
   },
 });
-
-const PUBLIC_ROUTES = new Set([
-  "GET /api/v1/health",
-  "GET /api/v1/openapi.json",
-  ...PUBLIC_AUTH_ROUTES,
-]);
 
 /**
  * Sicherheits-Header der App-Shell (`index.html`, `/assets/`, `theme.js`), ADR 0007. Die API und die Dateiantworten
@@ -87,14 +85,22 @@ export function createApp(options: AppOptions) {
   const { logger, db, blobs, uploadDir, adminTokenHash, publicUrl, webDir } = options;
   const api = createRouter();
 
-  api.use("*", authenticate({ db, adminTokenHash, publicUrl, publicRoutes: PUBLIC_ROUTES }));
+  // Erst wer (Session, Admin-Token, API-Token), dann was: Scope und Projekt eines Tokens (ADR 0008, `scopes.ts`).
+  api.use(
+    "*",
+    apiMiddleware(authenticate({ db, adminTokenHash, publicUrl, publicRoutes: PUBLIC_ROUTES })),
+  );
+  api.use("*", authorize(db));
   // JSON-Bodies klein halten; Dateien kommen über /blobs und /uploads mit eigenen Grenzen.
   const jsonLimit = bodyLimit({
     maxSize: 2 * 1024 * 1024,
     onError: (c) => c.json(errorBody("too_large", "JSON-Body größer als 2 MB"), 413),
   });
-  api.use("*", (c, next) =>
-    c.req.header("content-type")?.startsWith("application/json") ? jsonLimit(c, next) : next(),
+  api.use(
+    "*",
+    apiMiddleware((c, next) =>
+      c.req.header("content-type")?.startsWith("application/json") ? jsonLimit(c, next) : next(),
+    ),
   );
 
   api.openapi(healthRoute, (c) => c.json({ status: "ok" as const, version: pkg.version }, 200));
@@ -107,6 +113,8 @@ export function createApp(options: AppOptions) {
   api.route("/", commentRoutes(db));
   api.route("/", candidateRoutes(db));
   api.route("/", userRoutes(db));
+  api.route("/", tokenRoutes(db));
+  api.route("/", agentRoutes(db));
   api.route("/", blobRoutes({ db, blobs, uploadDir, logger }));
 
   api.doc31("/openapi.json", {
@@ -171,7 +179,7 @@ export function createApp(options: AppOptions) {
   app.notFound((c) => c.json(errorBody("not_found", "Nicht gefunden"), 404));
   app.onError((err, c) => {
     if (err instanceof DomainError) {
-      return c.json(errorBody(err.code, err.message), DOMAIN_STATUS[err.code]);
+      return c.json(errorBody(err.reason ?? err.code, err.message), DOMAIN_STATUS[err.code]);
     }
     if (err instanceof ApiError) {
       if (err.status === 429) c.header("Retry-After", "900");

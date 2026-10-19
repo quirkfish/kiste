@@ -94,12 +94,36 @@ describe("Status setzen", () => {
 
   test("Admin-Token ohne Akteur; Agenten erscheinen als Agent", () => {
     const { anker, bot } = seed();
-    setVersionStatus(db, ADMIN_TOKEN, anker.id, 2, { status: "review" });
-    setVersionStatus(db, bot.actor, anker.id, 2, { status: "approved" });
+    setVersionStatus(db, bot.actor, anker.id, 2, { status: "review" });
+    setVersionStatus(db, ADMIN_TOKEN, anker.id, 2, { status: "approved" });
     expect(listStatusChanges(db, anker.id).map((c) => c.actor)).toEqual([
-      null,
       { id: bot.id, handle: "comfy-bot", name: "Comfy-bot", kind: "agent" },
+      null,
     ]);
+  });
+
+  test("Agenten setzen nur draft und review; Freigeben und Verwerfen bleibt Menschen", () => {
+    const { anker, anna, bot } = seed();
+    expect(setVersionStatus(db, bot.actor, anker.id, 2, { status: "review" }).status).toBe(
+      "review",
+    );
+    expect(setVersionStatus(db, bot.actor, anker.id, 2, { status: "draft" }).status).toBe("draft");
+    for (const status of ["approved", "rejected"] as const) {
+      expect(() => setVersionStatus(db, bot.actor, anker.id, 2, { status })).toThrow(
+        expect.objectContaining({ code: "forbidden", reason: "agent_status_forbidden" }),
+      );
+    }
+    expect(statusOf(anker.id, 2)).toBe("draft");
+    expect(listStatusChanges(db, anker.id)).toHaveLength(2);
+
+    // Auch wenn sich nichts ändern würde: Ein Agent bestätigt keine Freigabe.
+    setVersionStatus(db, anna.actor, anker.id, 2, { status: "approved" });
+    expect(() => setVersionStatus(db, bot.actor, anker.id, 2, { status: "approved" })).toThrow(
+      expect.objectContaining({ reason: "agent_status_forbidden" }),
+    );
+    // Menschen und das Admin-Token dürfen alles.
+    setVersionStatus(db, ADMIN_TOKEN, anker.id, 2, { status: "rejected" });
+    expect(statusOf(anker.id, 2)).toBe("rejected");
   });
 
   test("jeder Wechsel zu einem anderen Status ist erlaubt, auch zurück; ohne Begründung `null`", () => {

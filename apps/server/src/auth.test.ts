@@ -69,7 +69,13 @@ describe("authenticate mit Bearer-Token", () => {
   test("richtiges Token setzt den Actor", async () => {
     const res = await app.request("/wer", { headers: { Authorization: `Bearer ${TOKEN}` } });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ kind: "admin", id: "admin" });
+    expect(await res.json()).toEqual({
+      kind: "admin",
+      user: null,
+      isAdmin: true,
+      scopes: ["read", "write", "comment"],
+      projectIds: null,
+    });
   });
 });
 
