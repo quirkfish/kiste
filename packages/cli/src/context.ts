@@ -3,6 +3,7 @@
 import { configFilePath, loadConfig, type StoredConfig } from "./config.ts";
 import type { Output, Writer } from "./output.ts";
 import type { Input } from "./prompt.ts";
+import { stateFilePath } from "./state.ts";
 
 export type Runtime = {
   env: Record<string, string | undefined>;
@@ -13,6 +14,8 @@ export type Runtime = {
   platform: NodeJS.Platform;
   /** Home des Benutzers; `undefined`, wenn sich keines bestimmen lässt (z. B. UID ohne Eintrag im Container). */
   homedir: string | undefined;
+  /** Bricht laufende Anfragen ab (Strg+C, SIGTERM): Sie enden als `cancelled`. Ohne: nicht abbrechbar. */
+  signal?: AbortSignal;
 };
 
 export type Context = {
@@ -22,6 +25,8 @@ export type Context = {
   readonly flags: { server?: string; json: boolean; quiet: boolean };
   /** Pfad der Konfigurationsdatei (siehe `configFilePath`). */
   readonly configPath: string | undefined;
+  /** Pfad der Datei mit dem Stand angefangener Uploads (siehe `stateFilePath`). */
+  readonly statePath: string | undefined;
   /** Die gespeicherte Anmeldung, höchstens einmal gelesen; ihr Token ist als Geheimnis vermerkt. */
   loadConfig(): Promise<StoredConfig | undefined>;
 };
@@ -34,6 +39,7 @@ export function createContext(rt: Runtime, out: Output, flags: Context["flags"])
     out,
     flags,
     configPath,
+    statePath: stateFilePath(rt.env, rt.platform, rt.homedir),
     loadConfig() {
       config ??= loadConfig(configPath).then((loaded) => {
         if (loaded?.token) out.addSecret(loaded.token);

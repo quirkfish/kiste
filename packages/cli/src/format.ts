@@ -1,0 +1,86 @@
+// Menschenlesbare Ausgabe: Tabellen mit ausgerichteten Spalten, Größen, Zeitpunkte. Keine Tabellen-Bibliothek.
+
+// Zeichen, die ein Terminal steuern oder Text verbergen und umordnen: C0 samt ESC (Farben, Cursor, Fenstertitel), DEL,
+// C1 (auch der 8-Bit-Befehlsbeginn U+009B), Zero-Width und Richtungszeichen (U+200B bis U+200F, U+202A bis U+202E,
+// U+2066 bis U+2069), Zeilen- und Absatztrenner (U+2028, U+2029), unsichtbare Formatzeichen (U+2060 bis U+206F, U+061C,
+// U+FEFF) und die Tag-Zeichen (U+E0000 bis U+E007F), in denen sich Text verstecken lässt. Namen, Notizen, Kommentare
+// und Fehlermeldungen kommen von anderen Benutzern, Agenten und dem Server und dürfen das Terminal des Lesers nicht steuern.
+const HIDDEN =
+  "\\u007f-\\u009f\\u061c\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ufeff\\u{e0000}-\\u{e007f}";
+const CONTROL_CHARACTERS = new RegExp(`[\\u0000-\\u001f${HIDDEN}]`, "gu");
+const HIDDEN_CHARACTERS = new RegExp(`[${HIDDEN}]`, "gu");
+
+/** Text aus Daten für eine Tabellenzelle oder Zeile: Steuerzeichen (auch Zeilenumbrüche) werden zu Leerzeichen. */
+export const plain = (text: string): string => text.replace(CONTROL_CHARACTERS, " ");
+
+const hex = (code: number, width: number) => code.toString(16).padStart(width, "0");
+
+/**
+ * Text für ein Terminal: Steuer- und versteckende Zeichen erscheinen sichtbar als `\x1b`, `\u202e` usw., statt zu wirken.
+ * Tabulator und, mit `keepLines`, Zeilenumbruch bleiben (mehrzeiliges Ergebnis); eine Meldung ist eine Zeile.
+ */
+export function escapeControl(text: string, keepLines: boolean): string {
+  return text.replace(CONTROL_CHARACTERS, (char) => {
+    if (char === "\t" || (keepLines && char === "\n")) return char;
+    if (char === "\n") return "\\n";
+    if (char === "\r") return "\\r";
+    const code = char.codePointAt(0) ?? 0;
+    if (code <= 0xff) return `\\x${hex(code, 2)}`;
+    return code <= 0xffff ? `\\u${hex(code, 4)}` : `\\u{${code.toString(16)}}`;
+  });
+}
+
+/**
+ * JSON-Text für ein Terminal: Die versteckenden Zeichen (die `JSON.stringify` nicht schreibt, anders als die aus C0)
+ * stehen als `\uXXXX` in den Zeichenketten. Für einen Parser ist das derselbe JSON-Wert.
+ */
+export function escapeJsonText(json: string): string {
+  return json.replace(HIDDEN_CHARACTERS, (char) =>
+    Array.from({ length: char.length }, (_, i) => `\\u${hex(char.charCodeAt(i), 4)}`).join(""),
+  );
+}
+
+/** Höchstens `max` Zeichen, einzeilig, mit `…` bei einem Schnitt. */
+export function excerpt(text: string, max: number): string {
+  const line = plain(text).replace(/\s+/g, " ").trim();
+  return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;
+}
+
+/**
+ * Spalten ausgerichtet, durch zwei Leerzeichen getrennt; die letzte Spalte läuft frei, damit lange Namen keine
+ * Leerzeichen am Zeilenende hinterlassen. Zellen laufen durch `plain`.
+ */
+export function renderTable(header: string[], rows: string[][]): string {
+  const cells = [header, ...rows].map((row) => row.map(plain));
+  const widths = header.map((_, column) =>
+    Math.max(...cells.map((row) => row[column]?.length ?? 0)),
+  );
+  return cells
+    .map((row) =>
+      row
+        .map((cell, column) =>
+          column === row.length - 1 ? cell : cell.padEnd(widths[column] ?? 0),
+        )
+        .join("  ")
+        .trimEnd(),
+    )
+    .join("\n");
+}
+
+/** `1234567` wird `1.2 MB` (1024er-Schritte, wie `ls -h`). */
+export function formatSize(bytes: number): string {
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  return unit === 0 ? `${value} B` : `${value.toFixed(value < 10 ? 1 : 0)} ${units[unit]}`;
+}
+
+/** `2026-10-19T12:34:56.789Z` wird `2026-10-19 12:34` (UTC; die Spaltenköpfe sagen es). */
+export const formatTime = (iso: string): string => plain(iso.slice(0, 16).replace("T", " "));
+
+/** Die ersten Stellen eines SHA-256, zum Wiedererkennen. */
+export const shortHash = (sha256: string): string => plain(sha256.slice(0, 12));

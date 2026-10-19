@@ -63,25 +63,20 @@ export async function loadConfig(path: string | undefined): Promise<StoredConfig
 }
 
 /**
- * Schreibt die Anmeldung atomar: in eine neue Temp-Datei neben dem Ziel (mit 0600 von der ersten Sekunde an, `wx`
- * folgt keinem Symlink), dann umbenennen. So ist die Datei nie lesbar für andere und nie halb geschrieben, und eine
- * ältere Datei mit weiteren Rechten wird ersetzt statt weiterverwendet. Das Verzeichnis bekommt 0700.
+ * Schreibt `text` atomar und nur für den Benutzer lesbar: in eine neue Temp-Datei neben dem Ziel (mit 0600 von der ersten
+ * Sekunde an, `wx` folgt keinem Symlink), dann umbenennen. So ist die Datei nie lesbar für andere und nie halb
+ * geschrieben, und eine ältere Datei mit weiteren Rechten wird ersetzt statt weiterverwendet. Das Verzeichnis bekommt
+ * 0700. Fehler des Dateisystems gehen unverändert weiter.
  */
-export async function saveConfig(path: string | undefined, config: Required<StoredConfig>) {
-  if (!path) {
-    throw new CliError(
-      "config",
-      "Cannot find a directory for the login. Set XDG_CONFIG_HOME (or HOME) and try again.",
-    );
-  }
+export async function writePrivateFile(path: string, text: string) {
   const dir = dirname(path);
-  const temp = join(dir, `.config.${process.pid}.${randomBytes(6).toString("hex")}.tmp`);
+  const temp = join(dir, `.kiste.${process.pid}.${randomBytes(6).toString("hex")}.tmp`);
   try {
     await mkdir(dir, { recursive: true, mode: 0o700 });
     await chmod(dir, 0o700);
     const file = await open(temp, "wx", 0o600);
     try {
-      await file.writeFile(`${JSON.stringify(config, null, 2)}\n`);
+      await file.writeFile(text);
       await file.sync();
     } finally {
       await file.close();
@@ -89,6 +84,21 @@ export async function saveConfig(path: string | undefined, config: Required<Stor
     await rename(temp, path);
   } catch (err) {
     await rm(temp, { force: true }).catch(() => undefined);
+    throw err;
+  }
+}
+
+/** Schreibt die Anmeldung (siehe `writePrivateFile`); ohne Pfad und bei Fehlern ein `CliError`, der nur den Code nennt. */
+export async function saveConfig(path: string | undefined, config: Required<StoredConfig>) {
+  if (!path) {
+    throw new CliError(
+      "config",
+      "Cannot find a directory for the login. Set XDG_CONFIG_HOME (or HOME) and try again.",
+    );
+  }
+  try {
+    await writePrivateFile(path, `${JSON.stringify(config, null, 2)}\n`);
+  } catch (err) {
     throw new CliError("config", `Cannot write ${path} (${errnoCode(err)})`);
   }
 }

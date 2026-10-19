@@ -34,7 +34,7 @@ describe("normalizeServerUrl", () => {
 
 describe("call", () => {
   const noop = { write: () => undefined };
-  const context = (fetch: typeof globalThis.fetch) =>
+  const context = (fetch: typeof globalThis.fetch, signal?: AbortSignal) =>
     createContext(
       {
         env: {},
@@ -44,6 +44,7 @@ describe("call", () => {
         fetch,
         platform: "linux",
         homedir: undefined,
+        signal,
       },
       createOutput({ stdout: noop, stderr: noop, json: false, quiet: false }),
       { json: false, quiet: false },
@@ -122,6 +123,20 @@ describe("call", () => {
       }
     });
 
+    test("das Signal des Prozesses (Strg+C) bricht jede Anfrage ab, auch ohne eigenes Signal und ohne Frist", async () => {
+      const interrupt = new AbortController();
+      const client = createApiClient(
+        context(hangingUntilAborted, interrupt.signal),
+        { server: SERVER },
+        { timeoutMs: 0 },
+      );
+      const lookup = call(SERVER, client.api.GET("/health"));
+      const download = client.downloadFile("a1", 1, "x.glb");
+      interrupt.abort();
+      await expect(lookup).rejects.toMatchObject({ code: "cancelled", message: "Cancelled" });
+      await expect(download).rejects.toMatchObject({ code: "cancelled" });
+    });
+
     test("ein schon abgebrochenes Signal bricht sofort ab", async () => {
       const api = createApiClient(context(hangingUntilAborted), { server: SERVER }).api;
       await expect(
@@ -195,6 +210,64 @@ describe("call", () => {
       code: "forbidden",
       message: "Not allowed (HTTP 403): Kein Zugriff",
     });
+  });
+
+  test("ein Code des Servers, der nur wie ein Eigenschaftsname aussieht, wird nicht erklärt", async () => {
+    const answer = async () =>
+      json({ error: { code: "constructor", message: "Deutscher Satz" } }, 403);
+    const api = createApiClient(context(answer), { server: SERVER }).api;
+    await expect(call(SERVER, api.GET("/health"))).rejects.toMatchObject({
+      code: "forbidden",
+      message: "Not allowed (HTTP 403): Deutscher Satz",
+    });
+  });
+
+  test("404 wird `not_found`, mit dem Server und seinem Satz; bei einer fremden Seite nur mit dem Server", async () => {
+    const missing = async () => json({ error: { code: "not_found", message: "Asset weg" } }, 404);
+    const api = createApiClient(context(missing), { server: SERVER }).api;
+    await expect(call(SERVER, api.GET("/health"))).rejects.toMatchObject({
+      code: "not_found",
+      message: `${SERVER} answered HTTP 404: Asset weg`,
+    });
+    const page = async () => new Response("<html>SECRET-PAGE</html>", { status: 404 });
+    const foreign = createApiClient(context(page), { server: SERVER }).api;
+    await expect(call(SERVER, foreign.GET("/health"))).rejects.toMatchObject({
+      code: "not_found",
+      message: `${SERVER} answered HTTP 404`,
+    });
+  });
+
+  test("Codes, die die CLI erklärt, ersetzen den Satz des Servers und bleiben der Code des Fehlers", async () => {
+    const cases: [number, string][] = [
+      [403, "agent_status_forbidden"],
+      [409, "idempotency_in_progress"],
+      [422, "idempotency_key_reused"],
+    ];
+    const seen: Record<string, string> = {};
+    for (const [status, code] of cases) {
+      const answer = async () => json({ error: { code, message: "Deutscher Satz" } }, status);
+      const api = createApiClient(context(answer), { server: SERVER }).api;
+      const err = await call(SERVER, api.GET("/health")).catch((e) => e);
+      expect(err.code).toBe(code);
+      expect(err.message).toMatch(new RegExp(`\\(HTTP ${status}\\)$`));
+      expect(err.message).not.toContain("Deutscher Satz");
+      seen[code] = err.message;
+    }
+    expect(seen.agent_status_forbidden).toBe(
+      "Agents may only set the status draft or review. Approving or rejecting a version is up to a human. (HTTP 403)",
+    );
+    // Dasselbe über die Hilfen des Clients (`KisteApiError` trägt den Code).
+    const client = createApiClient(
+      context(async () => json({ error: { code: "idempotency_in_progress", message: "x" } }, 409)),
+      { server: SERVER },
+    );
+    const err = await client
+      .createUploadIntent(
+        { target: { kind: "version", assetId: "a1" }, path: "a.png" },
+        { retries: 0 },
+      )
+      .catch((e: unknown) => describeFailure(SERVER, e));
+    expect(err).toMatchObject({ code: "idempotency_in_progress" });
   });
 
   // Die Hilfen des Clients (Uploads, #54) werfen eigene Fehlerarten (ADR 0011); die CLI meldet sie wie bei `call`.

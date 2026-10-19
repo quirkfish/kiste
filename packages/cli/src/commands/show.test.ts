@@ -1,0 +1,153 @@
+import type { Comment } from "@kiste/api";
+import { describe, expect, test } from "vitest";
+import { ASSET, json, kiste, recordingFetch, SERVER, TOKEN, VERSION } from "../testing.ts";
+
+const env = { KISTE_SERVER: SERVER, KISTE_TOKEN: TOKEN };
+const API = "/api/v1";
+
+const rainer = { id: "u1", handle: "rainer", name: "Rainer", kind: "human" } as const;
+const bot = { id: "u2", handle: "bot", name: "Bot", kind: "agent" } as const;
+
+const v1 = {
+  ...VERSION,
+  id: "v1",
+  number: 1,
+  note: "erste Fassung",
+  creator: bot,
+  createdAt: "2026-10-19T10:00:00.000Z",
+  status: "approved",
+};
+const v2 = { ...VERSION, note: "größer\nund blauer", creator: rainer };
+
+const comment = (overrides: Partial<Comment>): Comment => ({
+  id: "c1",
+  assetId: "a1",
+  versionId: "v2",
+  version: 2,
+  parentId: null,
+  author: rainer,
+  body: "Bitte größer",
+  state: "open",
+  mentions: [],
+  resolvedBy: null,
+  resolvedAt: null,
+  resolvedInVersion: null,
+  createdAt: "2026-10-19T12:00:00.000Z",
+  editedAt: null,
+  ...overrides,
+});
+
+const comments = [
+  comment({}),
+  comment({
+    id: "c2",
+    parentId: "c1",
+    state: null,
+    author: bot,
+    body: "Mache ich.\n\u001b[2Jmorgen",
+    createdAt: "2026-10-19T12:05:00.000Z",
+  }),
+  comment({ id: "c3", version: 1, body: "Noch ein Punkt" }),
+];
+
+function showServer(options: { asset?: unknown; versions?: unknown[]; comments?: unknown[] } = {}) {
+  return recordingFetch({
+    [`GET ${API}/assets/by-ref`]: () =>
+      json(
+        options.asset ?? {
+          ...ASSET,
+          tags: ["schiff", "stil/lowpoly"],
+          description: "Der Anker\nder Flotte",
+        },
+      ),
+    [`GET ${API}/assets/a1/versions`]: () => json({ items: options.versions ?? [v1, v2] }),
+    [`GET ${API}/assets/a1/comments`]: () => json({ items: options.comments ?? comments }),
+  });
+}
+
+describe("show", () => {
+  test("Asset, Versionen mit Markierung der aktuellen, offene Kommentare mit Antworten", async () => {
+    const { fetch, requests } = showServer();
+    const result = await kiste(["show", "space/anker"], { env, fetch });
+    expect(result.code).toBe(0);
+    expect(result.stdout).toBe(
+      [
+        "space/anker  Anker",
+        "Kind:      asset, model",
+        "Status:    draft (version 2)",
+        "Tags:      schiff, stil/lowpoly",
+        "Created:   2026-10-19 10:00 UTC",
+        "Updated:   2026-10-19 11:30 UTC",
+        "About:     Der Anker der Flotte",
+        "",
+        "Versions (2):",
+        "VERSION  STATUS    FILE       SIZE  BY       CREATED (UTC)     NOTE",
+        "v1       approved  anker.glb  5 B   @bot     2026-10-19 10:00  erste Fassung",
+        "v2*      draft     anker.glb  5 B   @rainer  2026-10-19 11:30  größer und blauer",
+        "",
+        "Open comments (2):",
+        "  v2  @rainer, 2026-10-19 12:00: Bitte größer",
+        "        @bot, 2026-10-19 12:05: Mache ich. [2Jmorgen",
+        "  v1  @rainer, 2026-10-19 12:00: Noch ein Punkt",
+        "",
+      ].join("\n"),
+    );
+    expect(result.stdout).not.toContain("\u001b");
+    expect(result.stderr).toBe("");
+    // Die Kommentare werden auf offene beschränkt, vom Server.
+    const commentRequest = requests.find((r) => r.path.endsWith("/comments"));
+    expect(Object.fromEntries(commentRequest?.query ?? [])).toEqual({ state: "open" });
+  });
+
+  test("--json: Asset, Versionen und offene Kommentare, wie die API sie liefert", async () => {
+    const result = await kiste(["show", "space/anker", "--json"], {
+      env,
+      fetch: showServer().fetch,
+    });
+    const parsed = JSON.parse(result.stdout);
+    expect(Object.keys(parsed)).toEqual(["asset", "versions", "comments"]);
+    expect(parsed.asset.ref).toBe("space/anker");
+    expect(parsed.versions.map((v: { number: number }) => v.number)).toEqual([1, 2]);
+    expect(parsed.comments.map((c: { id: string }) => c.id)).toEqual(["c1", "c2", "c3"]);
+    expect(result.stderr).toBe("");
+  });
+
+  test("ohne Versionen und ohne Kommentare", async () => {
+    const { fetch } = showServer({
+      asset: { ...ASSET, status: null, currentVersion: null, description: "" },
+      versions: [],
+      comments: [],
+    });
+    const result = await kiste(["show", "space/anker"], { env, fetch });
+    expect(result.stdout).toContain("Status:    -");
+    expect(result.stdout).toContain("Tags:      -");
+    expect(result.stdout).toContain("Versions (0):\nNo versions.");
+    expect(result.stdout).toContain("Open comments (0):\nNo open comments.");
+  });
+
+  test("ein Kandidaten-Set ist lesbar; seine Versionen sind die Kandidaten", async () => {
+    const { fetch } = showServer({
+      asset: { ...ASSET, kind: "candidate_set", status: null, currentVersion: null },
+      comments: [],
+    });
+    const result = await kiste(["show", "space/anker"], { env, fetch });
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain("Kind:      candidate set (its versions are the candidates)");
+    expect(result.stdout).toContain("v1 ");
+    expect(result.stdout).not.toContain("v1*");
+  });
+
+  test("unbekanntes Asset: Exit 1; Aufruffehler: Exit 2", async () => {
+    const { fetch, requests } = recordingFetch({
+      [`GET ${API}/assets/by-ref`]: () =>
+        json({ error: { code: "not_found", message: "weg" } }, 404),
+    });
+    const unknown = await kiste(["show", "space/gibtsnicht"], { env, fetch });
+    expect(unknown.code).toBe(1);
+    expect(unknown.stderr).toContain("Asset space/gibtsnicht not found");
+    expect(requests).toHaveLength(1);
+    for (const argv of [["show"], ["show", "a/b", "c/d"], ["show", "anker"]]) {
+      expect((await kiste(argv, { env, fetch })).code).toBe(2);
+    }
+  });
+});

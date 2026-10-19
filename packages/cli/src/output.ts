@@ -1,9 +1,13 @@
-// Alle Ausgaben der CLI laufen hier durch. Zwei Regeln:
+// Alle Ausgaben der CLI laufen hier durch. Drei Regeln:
 // - Mit `--json` ist stdout genau ein JSON-Dokument, auch bei Fehlern (`{"error": {"code", "message"}}`, wie die API);
 //   stderr bleibt leer, damit stdout und stderr zusammengelesen (`2>&1`) parsebar bleiben.
 // - Das Token steht nie in einer Ausgabe: Jeder Text läuft vor dem Schreiben durch `redact`, auch wenn eine Meldung
 //   (Netzwerkfehler, Serverantwort) es doch enthielte.
+// - Kein Text steuert das Terminal: Danach läuft jeder Text für Menschen durch `escapeControl` (ESC, andere Steuer-,
+//   Zero-Width- und Richtungszeichen erscheinen sichtbar als `\x1b`, `\u202e`), denn Meldungen des Servers, Namen,
+//   Pfade und Kommentare stammen von anderen. Mit `--json` stehen die versteckenden Zeichen als `\uXXXX` im Text.
 import type { CliError } from "./errors.ts";
+import { escapeControl, escapeJsonText } from "./format.ts";
 
 export type Writer = { write(chunk: string): unknown };
 
@@ -45,19 +49,22 @@ export function createOutput(options: {
       if (secret) secrets.add(secret);
     },
     result(data, human) {
-      if (json) stdout.write(`${redact(JSON.stringify(data, null, 2))}\n`);
-      else if (!quiet) stdout.write(`${redact(human)}\n`);
+      if (json) stdout.write(`${escapeJsonText(redact(JSON.stringify(data, null, 2)))}\n`);
+      else if (!quiet) stdout.write(`${escapeControl(redact(human), true)}\n`);
     },
     note(text) {
-      if (!json && !quiet) stderr.write(`${redact(text)}\n`);
+      if (!json && !quiet) stderr.write(`${escapeControl(redact(text), false)}\n`);
     },
     error(err) {
       if (json) {
-        stdout.write(
-          `${redact(JSON.stringify({ error: { code: err.code, message: err.message } }, null, 2))}\n`,
+        const document = JSON.stringify(
+          { error: { code: err.code, message: err.message } },
+          null,
+          2,
         );
+        stdout.write(`${escapeJsonText(redact(document))}\n`);
       } else {
-        stderr.write(`${redact(`kiste: ${err.message}`)}\n`);
+        stderr.write(`${escapeControl(redact(`kiste: ${err.message}`), false)}\n`);
       }
     },
   };

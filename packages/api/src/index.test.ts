@@ -521,3 +521,136 @@ test("createUploadIntent: Idempotency-Key, Wiederholen solange die erste Anfrage
   expect(intent.id).toBe("i1");
   expect(keys).toEqual(["k1", "k1"]);
 });
+
+// Optionen je Datei: Jede Datei einer Version hat ihren eigenen tus-Upload, ihren Fortschritt und ihren Stand zum Fortsetzen.
+
+/** tus-Server im Speicher, dazu die Antwort auf das Anlegen (die der generierte Client als `Request` schickt). */
+function memoryTusWithCreate(create: (request: Request) => Response | Promise<Response>) {
+  const tus = memoryTus();
+  const requests: { method: string; path: string; key: string | null; body: unknown }[] = [];
+  const client = createKisteClient({
+    baseUrl: "http://nas:3000",
+    fetch: async (input, init) => {
+      if (!(input instanceof Request)) return tus.fetchWith(input, init);
+      const body: unknown = input.body ? await input.clone().json() : undefined;
+      requests.push({
+        method: input.method,
+        path: new URL(input.url).pathname,
+        key: input.headers.get("idempotency-key"),
+        body,
+      });
+      return create(input);
+    },
+  });
+  return { ...tus, client, requests };
+}
+
+test("uploadVersion: Fortschritt, tus-Adresse und Fortsetzen gelten je Datei, nicht für alle", async () => {
+  const { client, calls, requests } = memoryTusWithCreate(() =>
+    Response.json({ id: "v1", number: 2 }, { status: 201 }),
+  );
+  const progress: Record<string, number[]> = { hull: [], texture: [] };
+  const urls: Record<string, string[]> = { hull: [], texture: [] };
+  const version = await client.uploadVersion(
+    "a1",
+    [
+      {
+        path: "hull.glb",
+        data: bytes,
+        // Der Stand eines früheren Versuchs gehört zu dieser Datei und nur zu ihr.
+        upload: {
+          uploadUrl: "/uploads/gone",
+          onProgress: (sent) => progress.hull?.push(sent),
+          onUploadUrl: (url) => urls.hull?.push(url),
+        },
+      },
+      {
+        path: "texture.png",
+        data: bytes,
+        upload: {
+          onProgress: (sent) => progress.texture?.push(sent),
+          onUploadUrl: (url) => urls.texture?.push(url),
+        },
+      },
+    ],
+    { note: "zwei Dateien" },
+    tusOptions,
+  );
+  expect(version).toMatchObject({ number: 2 });
+  expect(progress).toEqual({ hull: [0, 0, 4, 8, 12, 16], texture: [0, 4, 8, 12, 16] });
+  expect(urls).toEqual({ hull: ["/uploads/u1"], texture: ["/uploads/u2"] });
+  // Die zweite Datei fragt nicht nach dem Stand der ersten (`HEAD /uploads/gone`), sie beginnt einen eigenen Upload.
+  expect(summary(calls).filter((c) => !c.startsWith("PATCH"))).toEqual([
+    "HEAD /uploads/gone",
+    "POST /uploads",
+    "POST /uploads",
+  ]);
+  expect(requests).toMatchObject([
+    {
+      method: "POST",
+      path: "/api/v1/assets/a1/versions",
+      body: {
+        note: "zwei Dateien",
+        files: [
+          { path: "hull.glb", sha256: bytesSha, role: "main" },
+          { path: "texture.png", sha256: bytesSha, role: "extra" },
+        ],
+      },
+    },
+  ]);
+});
+
+test("uploadVersion: gemeinsame Optionen (Abbruch, Abschnittsgröße) gelten für jede Datei", async () => {
+  const created = () => Response.json({ id: "v1", number: 1 }, { status: 201 });
+  const files = [
+    { path: "a.bin", data: bytes },
+    { path: "b.bin", data: bytes },
+  ];
+  const { client, calls } = memoryTusWithCreate(created);
+  await client.uploadVersion("a1", files, {}, { ...tusOptions, chunkSize: 8 });
+  // chunkSize 8: zwei Abschnitte je Datei.
+  expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(4);
+
+  const controller = new AbortController();
+  const abortable = memoryTusWithCreate(created);
+  abortable.state.onPatch = () => controller.abort();
+  await expect(
+    abortable.client.uploadVersion("a1", files, {}, { ...tusOptions, signal: controller.signal }),
+  ).rejects.toMatchObject({ name: "AbortError" });
+  // Nach dem Abbruch beginnt keine zweite Datei und wird nichts angelegt.
+  expect(abortable.calls.filter((c) => c.method === "POST")).toHaveLength(1);
+  expect(abortable.requests).toEqual([]);
+});
+
+test("uploadAsset: ein Aufruf mit Idempotency-Key legt Asset und erste Version an; nach verlorener Antwort derselbe Schlüssel", async () => {
+  let posts = 0;
+  const { client, requests } = memoryTusWithCreate(() => {
+    // Der Server legt beim ersten Mal an, die Antwort geht unterwegs verloren.
+    if (++posts === 1) throw new TypeError("fetch failed");
+    return Response.json({ id: "a9", ref: "space/anker", currentVersion: 1 }, { status: 201 });
+  });
+  const asset = await client.uploadAsset(
+    { project: "space", name: "Anker" },
+    [{ path: "anker.glb", data: bytes }],
+    { note: "erste", renditions: [{ kind: "preview-glb", sha256: "c".repeat(64) }] },
+    tusOptions,
+  );
+  expect(asset).toMatchObject({ id: "a9", ref: "space/anker" });
+  expect(requests).toHaveLength(2);
+  expect(requests[0]?.key).toMatch(/^[0-9a-f]{32}$/);
+  expect(requests[1]?.key).toBe(requests[0]?.key);
+  expect(requests[1]).toMatchObject({
+    method: "POST",
+    path: "/api/v1/assets",
+    body: {
+      project: "space",
+      name: "Anker",
+      version: {
+        note: "erste",
+        files: [{ path: "anker.glb", sha256: bytesSha, role: "main" }],
+        renditions: [{ kind: "preview-glb", sha256: "c".repeat(64) }],
+      },
+    },
+  });
+  expect(requests[1]?.body).toEqual(requests[0]?.body);
+});

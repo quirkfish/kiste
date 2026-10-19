@@ -1,0 +1,101 @@
+import type { Asset, Comment, UserRef, Version } from "@kiste/api";
+import { parseRef, resolveAsset } from "../assets.ts";
+import { call, createApiClient, resolveConnection } from "../connection.ts";
+import { usageError } from "../errors.ts";
+import { excerpt, formatSize, formatTime, plain, renderTable } from "../format.ts";
+import type { Command } from "./command.ts";
+
+const handle = (user: UserRef | null) => (user ? `@${plain(user.handle)}` : "-");
+
+function describeAsset(asset: Asset): string {
+  const lines = [
+    `${plain(asset.ref)}  ${plain(asset.name)}`,
+    `Kind:      ${asset.kind === "candidate_set" ? "candidate set (its versions are the candidates)" : `asset, ${plain(asset.type)}`}`,
+    `Status:    ${asset.status && asset.currentVersion !== null ? `${plain(asset.status)} (version ${asset.currentVersion})` : "-"}`,
+    `Tags:      ${asset.tags.length > 0 ? plain(asset.tags.join(", ")) : "-"}`,
+    `Created:   ${formatTime(asset.createdAt)} UTC`,
+    `Updated:   ${formatTime(asset.updatedAt)} UTC`,
+  ];
+  if (asset.archivedAt) lines.push(`Archived:  ${formatTime(asset.archivedAt)} UTC`);
+  if (asset.description) lines.push(`About:     ${excerpt(asset.description, 200)}`);
+  return lines.join("\n");
+}
+
+function describeVersions(asset: Asset, versions: Version[]): string {
+  if (versions.length === 0) return "No versions.";
+  const rows = versions.map((v) => {
+    const main = v.files.find((f) => f.role === "main");
+    return [
+      // Ein Stern: die aktuelle Version.
+      `v${v.number}${v.number === asset.currentVersion ? "*" : ""}`,
+      v.status,
+      main ? main.path : "-",
+      main ? formatSize(main.size) : "-",
+      handle(v.creator),
+      formatTime(v.createdAt),
+      excerpt(v.note, 60),
+    ];
+  });
+  return renderTable(["VERSION", "STATUS", "FILE", "SIZE", "BY", "CREATED (UTC)", "NOTE"], rows);
+}
+
+/** Offene Threads: der Wurzelkommentar, darunter seine Antworten eingerückt. */
+function describeComments(comments: Comment[]): string {
+  const roots = comments.filter((c) => c.parentId === null);
+  if (roots.length === 0) return "No open comments.";
+  const line = (c: Comment) =>
+    `${handle(c.author)}, ${formatTime(c.createdAt)}: ${excerpt(c.body, 200)}`;
+  return roots
+    .flatMap((root) => [
+      `  v${root.version}  ${line(root)}`,
+      ...comments.filter((c) => c.parentId === root.id).map((reply) => `        ${line(reply)}`),
+    ])
+    .join("\n");
+}
+
+export const show: Command = {
+  name: "show",
+  summary: "Show an asset with its versions and open comments",
+  usage: "show <project/asset>",
+  details: [
+    "Shows the asset, all its versions (the current one marked with *) and the open comment threads.",
+    "Also works for a candidate set; its versions are the candidates.",
+    "With --json the output is {asset, versions, comments}, where comments are the open threads as the API returns",
+    "them (a thread's replies follow it with parentId set).",
+  ].join("\n"),
+  async run(ctx, { positionals }) {
+    if (positionals.length !== 1) {
+      throw usageError("show takes exactly one argument: the asset (project/asset).");
+    }
+    const ref = parseRef(positionals[0]);
+    const connection = await resolveConnection(ctx);
+    const { server } = connection;
+    const client = createApiClient(ctx, connection);
+
+    const asset = await resolveAsset(server, client, ref);
+    const params = { path: { id: asset.id } };
+    const [versions, comments] = await Promise.all([
+      call(server, client.api.GET("/assets/{id}/versions", { params })),
+      call(
+        server,
+        client.api.GET("/assets/{id}/comments", {
+          params: { ...params, query: { state: "open" } },
+        }),
+      ),
+    ]);
+
+    const openThreads = comments.items.filter((c) => c.parentId === null).length;
+    ctx.out.result(
+      { asset, versions: versions.items, comments: comments.items },
+      [
+        describeAsset(asset),
+        "",
+        `Versions (${versions.items.length}):`,
+        describeVersions(asset, versions.items),
+        "",
+        `Open comments (${openThreads}):`,
+        describeComments(comments.items),
+      ].join("\n"),
+    );
+  },
+};

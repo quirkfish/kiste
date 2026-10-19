@@ -1,12 +1,14 @@
 // Hilfen für Tests: eine `Runtime` mit Attrappen für Prozess und Netz, damit `run` ohne Kindprozess läuft.
+import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
-import type { Me } from "@kiste/api";
-import { onTestFinished } from "vitest";
+import type { Asset, Me, Version } from "@kiste/api";
+import { onTestFinished, vi } from "vitest";
 import type { Runtime } from "./context.ts";
 import { run } from "./run.ts";
+import { stateFilePath } from "./state.ts";
 
 export const SERVER = "http://kiste.test:3000";
 /** Sieht aus wie ein API-Token; die Tests prüfen, dass es nirgends ausgegeben wird. */
@@ -63,6 +65,121 @@ export function stubServer(options: { version?: string; me?: unknown; validToken
   });
 }
 
+export const sha256Of = (bytes: Uint8Array | string) =>
+  createHash("sha256").update(bytes).digest("hex");
+
+export const ASSET = {
+  id: "a1",
+  ref: "space/anker",
+  projectId: "p1",
+  projectSlug: "space",
+  slug: "anker",
+  name: "Anker",
+  description: "",
+  kind: "asset",
+  type: "model",
+  typeAuto: true,
+  tags: [],
+  status: "draft",
+  currentVersion: 2,
+  openComments: 0,
+  archivedAt: null,
+  createdAt: "2026-10-19T10:00:00.000Z",
+  updatedAt: "2026-10-19T11:30:00.000Z",
+} satisfies Asset;
+
+export const VERSION = {
+  id: "v2",
+  assetId: "a1",
+  number: 2,
+  note: "",
+  status: "draft",
+  metadata: {},
+  provenance: {},
+  createdBy: null,
+  creator: null,
+  createdAt: "2026-10-19T11:30:00.000Z",
+  files: [
+    {
+      path: "anker.glb",
+      sha256: sha256Of("anker"),
+      role: "main",
+      size: 5,
+      mime: "model/gltf-binary",
+    },
+  ],
+} satisfies Version;
+
+export type Recorded = {
+  method: string;
+  path: string;
+  query: URLSearchParams;
+  headers: Headers;
+  body: Buffer;
+};
+
+/**
+ * Wie `stubFetch`, nur dass die Handler die Anfrage samt Body bekommen und alle Anfragen (mit Body) in `requests`
+ * stehen. Ein Handler, der nichts liefert, antwortet mit 404. Der Schlüssel `<METHODE> <Pfad>/*` gilt für alles, was
+ * unter dem Pfad liegt (ein Teil mehr), wenn es keinen genaueren gibt. Wie das echte `fetch` sendet eine Anfrage mit
+ * abgebrochenem Signal nichts und endet eine laufende, sobald ihr Signal abbricht, auch wenn der Handler nie antwortet.
+ */
+export function recordingFetch(
+  routes: Record<string, (request: Recorded) => Response | Promise<Response>>,
+) {
+  const requests: Recorded[] = [];
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    const request = input instanceof Request ? input : new Request(input, init);
+    const signal = init?.signal ?? request.signal;
+    if (signal.aborted) throw signal.reason;
+    const url = new URL(request.url);
+    const recorded: Recorded = {
+      method: request.method,
+      path: url.pathname,
+      query: url.searchParams,
+      headers: request.headers,
+      body: request.body ? Buffer.from(await request.arrayBuffer()) : Buffer.alloc(0),
+    };
+    requests.push(recorded);
+    const handler =
+      routes[`${request.method} ${url.pathname}`] ??
+      routes[`${request.method} ${url.pathname.replace(/[^/]+$/, "*")}`];
+    const answer = Promise.resolve(
+      handler ? handler(recorded) : json({ error: { code: "not_found", message: "x" } }, 404),
+    );
+    // Hat der Handler selbst abgebrochen (Strg+C mitten in der Anfrage), kommt kein „abort“-Ereignis mehr.
+    if (signal.aborted) throw signal.reason;
+    return Promise.race([
+      answer,
+      new Promise<never>((_, reject) =>
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true }),
+      ),
+    ]);
+  };
+  return { fetch, requests };
+}
+
+/**
+ * Führt `run` aus, ohne die Wartezeiten zwischen Wiederholungen (bis zu einer Minute) abzuwarten: Die Zeit läuft nur
+ * so schnell, wie `run` sie braucht. Echte Ein- und Ausgabe (Dateien) läuft normal weiter.
+ */
+export async function withFakeTime<T>(run: () => Promise<T>): Promise<T> {
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  try {
+    let done = false;
+    const result = run().finally(() => {
+      done = true;
+    });
+    // Begrenzt nach echter Zeit (die Uhr `Date` läuft weiter), damit ein hängender Lauf den Test nicht endlos im
+    // Hintergrund weiterdrehen lässt; eine Zahl von Schritten reichte nicht, denn Dateizugriffe brauchen echte Zeit.
+    const giveUp = Date.now() + 120_000;
+    while (!done && Date.now() < giveUp) await vi.advanceTimersByTimeAsync(1000);
+    return await result;
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
 /** Leeres Verzeichnis, das nach dem Test verschwindet. */
 export function tempDir() {
   const dir = mkdtempSync(join(tmpdir(), "kiste-cli-test-"));
@@ -78,6 +195,8 @@ type TestOptions = {
   /** Inhalt von stdin; nicht-interaktiv, `""` wie ein geschlossenes stdin. */
   stdin?: string;
   homedir?: string | undefined;
+  /** Bricht laufende Anfragen ab, wie Strg+C. */
+  signal?: AbortSignal;
 };
 
 /** Führt `kiste <argv>` mit Attrappen aus. */
@@ -93,6 +212,7 @@ export async function kiste(argv: string[], options: TestOptions = {}) {
     fetch: options.fetch ?? stubServer().fetch,
     platform: process.platform,
     homedir: "homedir" in options ? options.homedir : dir,
+    signal: options.signal,
   };
   const code = await run(argv, rt);
   return {
@@ -101,5 +221,7 @@ export async function kiste(argv: string[], options: TestOptions = {}) {
     stdout: stdout.join(""),
     stderr: stderr.join(""),
     configFile: join(dir, "kiste", "config.json"),
+    /** Die Datei mit dem Stand angefangener Uploads (siehe `state.ts`); liegt unter `dir`, nie im echten Zuhause. */
+    stateFile: stateFilePath(rt.env, rt.platform, rt.homedir),
   };
 }

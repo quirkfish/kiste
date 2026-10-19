@@ -342,6 +342,30 @@ describe("Hilfe", () => {
     expect((await kiste(["login", "--help"])).stdout).toContain(
       "Usage: kiste [options] login [url]",
     );
+    for (const command of ["push", "pull", "search", "show", "status"]) {
+      expect(root.stdout).toMatch(new RegExp(`^  ${command} `, "m"));
+    }
+  });
+
+  test("push --help nennt Ziele und Optionen; pull und status ersetzen das globale --version durch ihr eigenes", async () => {
+    const push = (await kiste(["push", "--help"])).stdout;
+    for (const option of [
+      "--asset",
+      "--new",
+      "--rendition",
+      "--idempotency-key",
+      "kiste set add",
+    ]) {
+      expect(push).toContain(option);
+    }
+    for (const command of ["pull", "status"]) {
+      const help = (await kiste([command, "--help"])).stdout;
+      expect(help).toContain("--version <n>");
+      expect(help).not.toContain("Print the CLI version");
+      expect(help).toContain("Global options:");
+    }
+    // Wo es kein eigenes gibt, bleibt das globale.
+    expect((await kiste(["search", "--help"])).stdout).toContain("Print the CLI version");
   });
 });
 

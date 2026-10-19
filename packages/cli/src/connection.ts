@@ -88,8 +88,8 @@ const DEFAULT_TIMEOUT_MS = 30_000;
 
 /**
  * Client für `connection.server`. Eine Anfrage bricht nach `timeoutMs` ab (Standard 30 s, 0: nie), statt ewig zu
- * warten; ein Signal des Aufrufers bricht sie ebenfalls ab. Beides ist ein `CliError` (`timeout`, `cancelled`), auch
- * bei Aufrufen, die nicht über `call` laufen (Uploads).
+ * warten; ein Signal des Aufrufers und das des Prozesses (`Runtime.signal`, Strg+C) brechen sie ebenfalls ab. Beides
+ * ist ein `CliError` (`timeout`, `cancelled`), auch bei Aufrufen, die nicht über `call` laufen (Uploads, Downloads).
  */
 export function createApiClient(
   ctx: Context,
@@ -103,10 +103,13 @@ export function createApiClient(
     token: connection.token,
     fetch: async (input, init) => {
       // Signale des Aufrufers (Abbruch eines Uploads): an `init`, oder an der `Request`, wenn der Client sie
-      // selbst baut (openapi-fetch ruft `fetch(request)`). Sie bleiben wirksam, die Frist kommt dazu.
-      const caller = [init?.signal, input instanceof Request ? input.signal : undefined].filter(
-        (signal) => signal != null,
-      );
+      // selbst baut (openapi-fetch ruft `fetch(request)`). Dazu das des Prozesses (Strg+C). Sie bleiben wirksam, die
+      // Frist kommt dazu.
+      const caller = [
+        init?.signal,
+        input instanceof Request ? input.signal : undefined,
+        ctx.rt.signal,
+      ].filter((signal) => signal != null);
       const deadline = timeoutMs > 0 ? AbortSignal.timeout(timeoutMs) : undefined;
       const signals = deadline ? [...caller, deadline] : caller;
       if (signals.length === 0) return doFetch(input, init);
@@ -125,10 +128,15 @@ export function createApiClient(
   });
 }
 
-/** Meldung des Servers aus dem Fehlerobjekt `{ error: { message } }`, wenn es eines ist; Text (z. B. HTML eines Proxys) nie. */
-function serverMessage(error: unknown): string | undefined {
-  const message = (error as { error?: { message?: unknown } } | undefined)?.error?.message;
-  return typeof message === "string" ? message : undefined;
+type ServerError = { code?: string; message?: string };
+
+/** Code und Meldung des Servers aus dem Fehlerobjekt `{ error: { code, message } }`, wenn es eines ist; Text (z. B. HTML eines Proxys) nie. */
+function serverError(error: unknown): ServerError {
+  const body = (error as { error?: { code?: unknown; message?: unknown } } | undefined)?.error;
+  return {
+    code: typeof body?.code === "string" ? body.code : undefined,
+    message: typeof body?.message === "string" ? body.message : undefined,
+  };
 }
 
 /**
@@ -148,19 +156,46 @@ export async function call<T>(
   }
   const { data, error, response } = result;
   if (response.ok && (data !== undefined || response.status === 204)) return data as T;
-  throw httpFailure(server, response.status, serverMessage(error));
+  throw httpFailure(server, response.status, serverError(error));
 }
 
+/**
+ * Codes des Servers, die die CLI selbst erklärt, statt den Satz des Servers (Deutsch) zu zeigen. Der Code bleibt der
+ * Code des Fehlers, damit Skripte mit `--json` darauf reagieren können.
+ */
+const EXPLAINED = new Map([
+  [
+    "agent_status_forbidden",
+    "Agents may only set the status draft or review. Approving or rejecting a version is up to a human.",
+  ],
+  [
+    "idempotency_in_progress",
+    "An earlier request with the same idempotency key is still running. Try again in a moment.",
+  ],
+  [
+    "idempotency_key_reused",
+    "This idempotency key was already used for a different request. Use a new key for a new upload.",
+  ],
+]);
+
 /** Eine Fehlerantwort des Servers; seine Meldung (`error.message`) nur, wenn er eine schickte. */
-function httpFailure(server: string, status: number, message: string | undefined): CliError {
+function httpFailure(server: string, status: number, { code, message }: ServerError): CliError {
   if (status === 401) {
     return new CliError(
       "unauthorized",
       `The server rejected the token (HTTP 401). Run "kiste login ${server}" to sign in again.`,
     );
   }
+  const explained = code === undefined ? undefined : EXPLAINED.get(code);
+  if (code !== undefined && explained) {
+    return new CliError(code, `${explained} (HTTP ${status})`);
+  }
   if (status === 403) {
     return new CliError("forbidden", `Not allowed (HTTP 403)${message ? `: ${message}` : ""}`);
+  }
+  if (status === 404) {
+    // Mit dem Server in der Meldung: Bei einer falschen Adresse (ein Proxy ohne Kiste dahinter) hilft das mehr als „Not found“.
+    return new CliError("not_found", `${server} answered HTTP 404${message ? `: ${message}` : ""}`);
   }
   return new CliError(
     "server",
@@ -182,7 +217,10 @@ export function describeFailure(server: string, err: unknown): CliError {
   if (err instanceof CliError) return err;
   if (err instanceof KisteApiError) {
     // `code` gibt es nur, wenn der Server ein Fehlerobjekt schickte; sonst ist die Meldung bloß „HTTP …“.
-    return httpFailure(server, err.status, err.code === undefined ? undefined : err.message);
+    return httpFailure(server, err.status, {
+      code: err.code,
+      message: err.code === undefined ? undefined : err.message,
+    });
   }
   if (err instanceof KisteNetworkError) return networkFailure(server, err.cause);
   if (err instanceof KisteProtocolError) return notKiste(server);

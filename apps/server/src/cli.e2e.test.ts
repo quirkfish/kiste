@@ -2,13 +2,15 @@
 // (`GET /cli/kiste.mjs`) und in einem leeren Verzeichnis mit `node kiste.mjs …` ausführen, ohne Repo und ohne npm.
 // Das Bundle entsteht hier selbst (in einem Temp-Verzeichnis, `packages/cli/dist` bleibt unberührt), damit `pnpm test`
 // ohne vorheriges `pnpm build` auskommt und der Test den Bau mitprüft.
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -19,6 +21,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
+import { DIRECT_UPLOAD_LIMIT } from "@kiste/api";
+import { schema } from "@kiste/core/db";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import cliPkg from "../../../packages/cli/package.json" with { type: "json" };
 import pkg from "../package.json" with { type: "json" };
@@ -53,11 +57,27 @@ function buildCli(outDir: string) {
   });
 }
 
+/** Jede Anfrage an den Server, damit Tests sehen, was die CLI gesendet hat (`offset`: `Upload-Offset` bei tus). */
+const requestLog: { method: string; path: string; offset: string | null }[] = [];
+/** Greift in eine Anfrage ein: Eine Antwort ersetzt die des Servers, `undefined` lässt sie durch. */
+let interceptor: ((req: Request) => Promise<Response | undefined> | undefined) | undefined;
+
 beforeAll(async () => {
   const bundleDir = join(root, "build");
   await buildCli(bundleDir);
   t = testApp({ cliBundle: join(bundleDir, "kiste.mjs") });
-  server = serve({ fetch: (req, env) => t.app.fetch(req, env), port: 0, hostname: "127.0.0.1" });
+  server = serve({
+    fetch: async (req, env) => {
+      requestLog.push({
+        method: req.method,
+        path: new URL(req.url).pathname,
+        offset: req.headers.get("upload-offset"),
+      });
+      return (await interceptor?.(req)) ?? t.app.fetch(req, env);
+    },
+    port: 0,
+    hostname: "127.0.0.1",
+  });
   await new Promise((resolve) => server.once("listening", resolve));
   baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }, 120_000);
@@ -87,7 +107,13 @@ async function download() {
 function kiste(
   dir: string,
   args: string[],
-  options: { env?: Record<string, string>; stdin?: string; config?: string } = {},
+  options: {
+    env?: Record<string, string>;
+    stdin?: string;
+    config?: string;
+    /** Bekommt den Kindprozess gleich nach dem Start, etwa um ihm ein Signal zu schicken. */
+    onStart?: (child: ChildProcess) => void;
+  } = {},
 ) {
   return new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve, reject) => {
     const child = spawn(process.execPath, ["kiste.mjs", ...args], {
@@ -106,6 +132,7 @@ function kiste(
     child.on("error", reject);
     child.on("close", (code) => resolve({ code, stdout, stderr }));
     child.stdin.end(options.stdin ?? "");
+    options.onStart?.(child);
   });
 }
 
@@ -234,4 +261,432 @@ describe("kiste.mjs, vom Server geladen", { timeout: 60_000 }, () => {
     expect(same.stderr).toBe("");
     expect(existsSync(join(dir, ".config", "kiste"))).toBe(false);
   });
+});
+
+const sha256Of = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+
+/** Der Pfad der Datei im Blob-Speicher des Testservers (`<data>/blobs/ab/cd/<sha256>`). */
+const blobPath = (sha256: string) =>
+  join(t.dataDir, "blobs", sha256.slice(0, 2), sha256.slice(2, 4), sha256);
+
+// Die Asset-Befehle (F-62) gegen den echten Server, mit dem gebauten Bundle in einem leeren Verzeichnis. Jeder Test startet
+// mehrere Node-Prozesse und lädt echte Dateien hoch; 120 s statt der 5 s von Vitest, weil der CI-Runner (NAS) langsam ist.
+describe("kiste.mjs: Asset-Befehle", { timeout: 120_000 }, () => {
+  let cli: Awaited<ReturnType<typeof download>>;
+  beforeAll(async () => {
+    cli = await download();
+  }, 60_000);
+
+  /** Dateien neben `kiste.mjs` (das Arbeitsverzeichnis der Aufrufe). */
+  const write = (name: string, data: Uint8Array | string) => {
+    writeFileSync(join(cli.dir, name), data);
+    return typeof data === "string" ? sha256Of(Buffer.from(data)) : sha256Of(data);
+  };
+  const run = (args: string[], env: Record<string, string> = adminEnv()) =>
+    kiste(cli.dir, args, { env });
+
+  test("push → search → show → pull: die geholte Datei hat denselben Hash wie die hochgeladene", async () => {
+    await t.api("POST", "/projects", { name: "Flow" });
+    const original = randomBytes(300_000);
+    const sha256 = write("anker.bin", original);
+
+    const pushed = await run([
+      "push",
+      "anker.bin",
+      "--new",
+      "flow",
+      "--note",
+      "erste Fassung",
+      "--provenance",
+      '{"prompt": "ein blauer Anker"}',
+      "--json",
+    ]);
+    expect(pushed.code).toBe(0);
+    expect(pushed.stderr).toBe("");
+    expect(JSON.parse(pushed.stdout)).toMatchObject({
+      ref: "flow/anker",
+      name: "anker",
+      currentVersion: 1,
+    });
+
+    // Gefunden über den Prompt der Version, in beiden Ausgabeformen.
+    const found = await run(["search", "blauer", "--project", "flow", "--json"]);
+    expect(JSON.parse(found.stdout).items.map((hit: { ref: string }) => hit.ref)).toEqual([
+      "flow/anker",
+    ]);
+    const table = await run(["search", "blauer"]);
+    expect(table.code).toBe(0);
+    expect(table.stdout).toMatch(/^REF\s+TYPE\s+STATUS\s+VERSION\s+COMMENTS\s+TAGS\s+NAME\n/);
+    expect(table.stdout).toMatch(/flow\/anker\s+other\s+draft\s+v1\s+0\s+anker\n$/);
+
+    const shown = await run(["show", "flow/anker", "--json"]);
+    expect(shown.code).toBe(0);
+    const { asset, versions, comments } = JSON.parse(shown.stdout);
+    expect(asset).toMatchObject({ ref: "flow/anker", status: "draft", currentVersion: 1 });
+    expect(versions).toHaveLength(1);
+    expect(versions[0]).toMatchObject({
+      number: 1,
+      note: "erste Fassung",
+      provenance: { prompt: "ein blauer Anker" },
+      files: [{ path: "anker.bin", sha256, size: original.length, role: "main" }],
+    });
+    expect(comments).toEqual([]);
+    expect((await run(["show", "flow/anker"])).stdout).toContain("v1*      draft");
+
+    // Holen in ein anderes, leeres Verzeichnis: der Name der Datei kommt von der Version.
+    const other = await download();
+    const pulled = await kiste(other.dir, ["pull", "flow/anker", "--json"], { env: adminEnv() });
+    expect(pulled.code).toBe(0);
+    const out = join(other.dir, "anker.bin");
+    expect(JSON.parse(pulled.stdout)).toMatchObject({
+      ref: "flow/anker",
+      version: 1,
+      file: "anker.bin",
+      size: original.length,
+      sha256,
+    });
+    expect(sha256Of(readFileSync(out))).toBe(sha256);
+    // Keine Temp-Datei bleibt neben ihr liegen.
+    expect(readdirSync(other.dir).sort()).toEqual([".config", "anker.bin", "kiste.mjs"]);
+
+    // Eine zweite Version; die erste bleibt unter --version abrufbar, und ohne --force wird nichts überschrieben.
+    write("anker.bin", randomBytes(1000));
+    const second = await run(["push", "anker.bin", "--asset", "flow/anker", "--json"]);
+    expect(second.code).toBe(0);
+    expect(JSON.parse(second.stdout)).toMatchObject({ number: 2, status: "draft" });
+    const again = await kiste(other.dir, ["pull", "flow/anker"], { env: adminEnv() });
+    expect(again.code).toBe(1);
+    expect(again.stderr).toContain("already exists");
+    expect(sha256Of(readFileSync(out))).toBe(sha256);
+    const first = await kiste(other.dir, ["pull", "flow/anker", "--version", "1", "--force"], {
+      env: adminEnv(),
+    });
+    expect(first.code).toBe(0);
+    expect(sha256Of(readFileSync(out))).toBe(sha256);
+    for (const output of [pushed, found, table, shown, pulled, second, again, first]) {
+      expect(output.stdout + output.stderr).not.toContain(TEST_TOKEN);
+    }
+  });
+
+  test(".blend mit --rendition preview-glb=…: die Version trägt die Rendition mit dem richtigen Hash", async () => {
+    await t.api("POST", "/projects", { name: "Modelle" });
+    // Der Inhalt ist nur ein Platzhalter; niemand liest ihn. Die Anzeige im 3D-Viewer prüft der E2E-Test der Web-App
+    // („a .blend main file shows its uploaded preview-glb“), hier geht es um den Weg bis zur Rendition.
+    const blendSha = write(
+      "schiff.blend",
+      Buffer.concat([Buffer.from("BLENDER-v400"), randomBytes(100)]),
+    );
+    const glbSha = write("schiff-vorschau.glb", randomBytes(2000));
+
+    const pushed = await run([
+      "push",
+      "schiff.blend",
+      "--new",
+      "modelle",
+      "--rendition",
+      "preview-glb=schiff-vorschau.glb",
+      "--json",
+    ]);
+    expect(pushed.code).toBe(0);
+    const asset = JSON.parse(pushed.stdout);
+    expect(asset).toMatchObject({ ref: "modelle/schiff", type: "model", currentVersion: 1 });
+
+    const renditions = await t.api("GET", `/assets/${asset.id}/versions/1/renditions`);
+    expect(renditions.body.items).toEqual([
+      {
+        kind: "preview-glb",
+        sha256: glbSha,
+        source: "uploaded",
+        size: 2000,
+        mime: "model/gltf-binary",
+      },
+    ]);
+    const version = await t.api("GET", `/assets/${asset.id}/versions/1`);
+    expect(version.body.files).toMatchObject([
+      { path: "schiff.blend", sha256: blendSha, role: "main", mime: "application/x-blender" },
+    ]);
+
+    // Dasselbe als neue Version eines bestehenden Assets.
+    const next = await run([
+      "push",
+      "schiff.blend",
+      "--asset",
+      "modelle/schiff",
+      "--rendition",
+      "preview-glb=schiff-vorschau.glb",
+      "--json",
+    ]);
+    expect(next.code).toBe(0);
+    const second = await t.api("GET", `/assets/${asset.id}/versions/2/renditions`);
+    expect(second.body.items).toMatchObject([{ kind: "preview-glb", sha256: glbSha }]);
+  });
+
+  test("push auf ein Kandidaten-Set bricht mit Hinweis ab und lädt nichts hoch", async () => {
+    await t.api("POST", "/projects", { name: "Entwürfe" });
+    const created = await t.api("POST", "/projects/entwuerfe/candidate-sets", { name: "Lauf 1" });
+    expect(created.status).toBe(201);
+    const set = created.body;
+    const sha256 = write("kandidat.bin", randomBytes(500));
+    const blobsBefore = t.db.select().from(schema.blobs).all().length;
+
+    const result = await run(["push", "kandidat.bin", "--asset", set.ref]);
+    expect(result.code).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain(`${set.ref} is a candidate set`);
+    expect(result.stderr).toContain('"kiste set add"');
+    // Nichts hochgeladen: kein neuer Blob, kein Kandidat.
+    expect(t.db.select().from(schema.blobs).all().length).toBe(blobsBefore);
+    expect(
+      t.db
+        .select()
+        .from(schema.blobs)
+        .all()
+        .some((b) => b.sha256 === sha256),
+    ).toBe(false);
+    expect((await t.api("GET", `/assets/${set.id}/versions`)).body.items).toEqual([]);
+  });
+
+  test("ein Agent setzt review, aber nicht approved: verständliche Meldung bei 403", async () => {
+    await t.api("POST", "/projects", { name: "Freigabe" });
+    const bot = t.agent("status-bot");
+    const { token } = t.token(bot.id, { scopes: ["read", "write"] });
+    const agent = { KISTE_SERVER: baseUrl, KISTE_TOKEN: token };
+    write("fahne.bin", randomBytes(100));
+    expect((await run(["push", "fahne.bin", "--new", "freigabe"], agent)).code).toBe(0);
+
+    const review = await run(
+      ["status", "freigabe/fahne", "review", "--reason", "bitte prüfen"],
+      agent,
+    );
+    expect(review.code).toBe(0);
+    expect(review.stdout).toBe(
+      "Status of freigabe/fahne version 1 is now review (bitte prüfen).\n",
+    );
+
+    const approved = await run(["status", "freigabe/fahne", "approved"], agent);
+    expect(approved.code).toBe(1);
+    expect(approved.stderr).toBe(
+      "kiste: Agents may only set the status draft or review. Approving or rejecting a version is up to a human. (HTTP 403)\n",
+    );
+    const machine = await run(["status", "freigabe/fahne", "rejected", "--json"], agent);
+    expect(JSON.parse(machine.stdout).error.code).toBe("agent_status_forbidden");
+
+    // Der Admin-Token (kein Agent) darf es.
+    const human = await run(["status", "freigabe/fahne", "approved", "--reason", "gut"]);
+    expect(human.code).toBe(0);
+    expect(human.stdout).toContain("is now approved");
+    for (const output of [review, approved, machine, human]) {
+      expect(output.stdout + output.stderr).not.toContain(token);
+    }
+  });
+
+  test("derselbe --idempotency-key in einem neuen Lauf legt kein zweites Asset an", async () => {
+    await t.api("POST", "/projects", { name: "Doppelt" });
+    write("einmal.bin", randomBytes(200));
+    const args = [
+      "push",
+      "einmal.bin",
+      "--new",
+      "doppelt",
+      "--idempotency-key",
+      "lauf-0815",
+      "--json",
+    ];
+    const first = await run(args);
+    const second = await run(args);
+    expect(first.code).toBe(0);
+    expect(second.code).toBe(0);
+    expect(JSON.parse(second.stdout).id).toBe(JSON.parse(first.stdout).id);
+    const listed = await t.api("GET", "/assets?project=doppelt");
+    expect(listed.body.items.map((a: { ref: string }) => a.ref)).toEqual(["doppelt/einmal"]);
+
+    // Ohne Schlüssel ist jeder Lauf ein neuer Vorgang (zwei Uploads derselben Datei sind erlaubt).
+    const plain = ["push", "einmal.bin", "--new", "doppelt", "--json"];
+    expect(JSON.parse((await run(plain)).stdout).ref).toBe("doppelt/einmal-2");
+  });
+
+  test("pull: ein beschädigter Blob im Speicher wird erkannt, es bleibt weder Datei noch Temp-Datei", async () => {
+    await t.api("POST", "/projects", { name: "Schaden" });
+    const original = randomBytes(5000);
+    const sha256 = write("heil.bin", original);
+    expect((await run(["push", "heil.bin", "--new", "schaden"])).code).toBe(0);
+    // Gleiche Größe, anderer Inhalt: Der Server liefert, was auf der Platte liegt.
+    writeFileSync(blobPath(sha256), randomBytes(5000));
+
+    const target = await download();
+    const result = await kiste(target.dir, ["pull", "schaden/heil", "-o", "kaputt.bin"], {
+      env: adminEnv(),
+    });
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("does not match the SHA-256");
+    expect(result.stderr).toContain("Nothing was saved");
+    expect(readdirSync(target.dir).sort()).toEqual([".config", "kiste.mjs"]);
+  });
+
+  // Der Server erlaubt in Dateipfaden jedes Zeichen außer `\\`, `..` und leeren Teilen, auch ESC und Zeilenumbrüche. Was
+  // er liefert, darf das Terminal nicht steuern (zentral in `Output`, siehe ADR 0010).
+  test("Dateipfade mit Terminal-Steuerzeichen erreichen stdout und stderr nur maskiert", async () => {
+    await t.api("POST", "/projects", { name: "Terminal" });
+    const esc = String.fromCharCode(0x1b);
+    const evil = `x/${esc}[2J${esc}]0;pwned${String.fromCharCode(7)}\nkiste: gefaelscht.png`;
+    const created = await t.api("POST", "/assets", {
+      project: "terminal",
+      name: "Falle",
+      version: {
+        files: [
+          { path: "ok.bin", sha256: await t.upload("haupt"), role: "main" },
+          { path: evil, sha256: await t.upload("extra"), role: "extra" },
+        ],
+      },
+    });
+    expect(created.status).toBe(201);
+    const out = join(cli.dir, "falle-out");
+    mkdirSync(out);
+
+    const pulled = await run(["pull", "terminal/falle", "-o", out]);
+    const shown = await run(["show", "terminal/falle"]);
+    for (const result of [pulled, shown]) {
+      expect(result.code).toBe(0);
+      expect(result.stdout + result.stderr).not.toContain(esc);
+      expect(result.stdout + result.stderr).not.toContain("\u0007");
+    }
+    expect(pulled.stderr).toContain("pull saves only the main file");
+    expect(pulled.stderr.trimEnd().split("\n")).toHaveLength(1);
+    // Mit --json bleibt der Wert, wie er ist (JSON maskiert die Zeichen selbst).
+    const machine = await run(["show", "terminal/falle", "--json"]);
+    expect(machine.stdout).not.toContain(esc);
+    expect(
+      JSON.parse(machine.stdout).versions[0].files.map((f: { path: string }) => f.path),
+    ).toEqual(["ok.bin", evil]);
+  });
+
+  // Der Stand angefangener Uploads (`state.ts`): `HOME` der Aufrufe ist `cli.dir`, also liegt er hier.
+  const stateFile = () => join(cli.dir, ".local", "state", "kiste", "uploads.json");
+
+  // Über 50 MB geht der Upload nicht mehr in einem PUT (der Server lehnt das mit 413 ab), sondern in tus-Abschnitten.
+  // 300 s, denn die Datei läuft durch Server, Festplatte und Hash, und der CI-Runner (NAS) ist langsam.
+  test("eine Datei über 50 MB geht fortsetzbar hoch (tus) und kommt mit demselben Hash zurück", async () => {
+    await t.api("POST", "/projects", { name: "Gross" });
+    const big = randomBytes(DIRECT_UPLOAD_LIMIT + 1024 * 1024);
+    const sha256 = write("gross.bin", big);
+
+    const pushed = await run(["push", "gross.bin", "--new", "gross", "--json"]);
+    expect(pushed.code).toBe(0);
+    expect(JSON.parse(pushed.stdout)).toMatchObject({ ref: "gross/gross", currentVersion: 1 });
+    const stored = await t.api("GET", `/assets/${JSON.parse(pushed.stdout).id}/versions/1`);
+    expect(stored.body.files).toMatchObject([{ sha256, size: big.length }]);
+
+    const target = await download();
+    const pulled = await kiste(target.dir, ["pull", "gross/gross", "--json"], { env: adminEnv() });
+    expect(pulled.code).toBe(0);
+    expect(JSON.parse(pulled.stdout)).toMatchObject({ size: big.length, sha256 });
+    expect(sha256Of(readFileSync(join(target.dir, "gross.bin")))).toBe(sha256);
+    // Fertig: Von dem angefangenen Upload bleibt kein Stand zurück.
+    expect(existsSync(stateFile())).toBe(false);
+  }, 300_000);
+
+  // Der Server hält die Antwort auf den dritten Abschnitt zurück; solange wartet die CLI, und Strg+C (ein echtes SIGINT)
+  // trifft sie dort. Er hat dann genau zwei Abschnitte (16 MiB). 300 s wie beim Test davor: 60 MiB durch Server und Platte
+  // auf dem langsamen CI-Runner (NAS), und zwar zweimal.
+  test.skipIf(!posix)(
+    "Strg+C mitten im Upload einer großen Datei: derselbe Befehl noch einmal setzt fort statt von vorn",
+    async () => {
+      await t.api("POST", "/projects", { name: "Fortsetzen" });
+      const MiB = 1024 * 1024;
+      const big = randomBytes(DIRECT_UPLOAD_LIMIT + 10 * MiB);
+      const sha256 = write("lang.bin", big);
+      const argv = ["push", "lang.bin", "--new", "fortsetzen", "--json"];
+
+      let held!: () => void;
+      const reachedThird = new Promise<void>((resolve) => {
+        held = resolve;
+      });
+      let release: (response: Response) => void = () => {};
+      let patches = 0;
+      interceptor = async (req) => {
+        if (req.method !== "PATCH" || ++patches !== 3) return undefined;
+        held();
+        return new Promise<Response>((resolve) => {
+          release = resolve;
+        });
+      };
+      requestLog.length = 0;
+      let first: Awaited<ReturnType<typeof run>>;
+      try {
+        first = await kiste(cli.dir, argv, {
+          env: adminEnv(),
+          onStart: (child) => void reachedThird.then(() => child.kill("SIGINT")),
+        });
+      } finally {
+        interceptor = undefined;
+        // Der Prozess ist weg; die Antwort geht ins Leere, der Abschnitt wurde nie angenommen.
+        release(new Response(null, { status: 500 }));
+      }
+      expect(first.code).toBe(1);
+      expect(JSON.parse(first.stdout).error.code).toBe("cancelled");
+      expect(JSON.parse(readFileSync(stateFile(), "utf8")).uploads).toMatchObject([
+        // Der Prozess kennt sein Verzeichnis aufgelöst (macOS: /private/var statt /var).
+        { path: join(realpathSync(cli.dir), "lang.bin"), size: big.length },
+      ]);
+      expect(requestLog.filter((r) => r.method === "PATCH").map((r) => r.offset)).toEqual([
+        "0",
+        String(8 * MiB),
+        String(16 * MiB),
+      ]);
+
+      requestLog.length = 0;
+      const second = await run(argv);
+      expect(second.code).toBe(0);
+      expect(second.stderr).toBe("");
+      const uploads = requestLog.filter(
+        (r) => r.path === "/api/v1/uploads" || r.path.startsWith("/api/v1/uploads/"),
+      );
+      // Kein neuer Upload (`POST /uploads`), kein Byte vor 16 MiB noch einmal.
+      expect(uploads.map((r) => r.method)).not.toContain("POST");
+      expect(uploads[0]?.method).toBe("HEAD");
+      // 60 MiB in Abschnitten zu 8 MiB: Die ersten zwei hat der Server, es folgen die Abschnitte ab 16 MiB.
+      expect(uploads.filter((r) => r.method === "PATCH").map((r) => r.offset)).toEqual(
+        [16, 24, 32, 40, 48, 56].map((mib) => String(mib * MiB)),
+      );
+      const asset = JSON.parse(second.stdout);
+      const stored = await t.api("GET", `/assets/${asset.id}/versions/1`);
+      expect(stored.body.files).toMatchObject([{ sha256, size: big.length }]);
+      expect(existsSync(stateFile())).toBe(false);
+    },
+    300_000,
+  );
+
+  // `process.once("SIGINT")` im Bundle: Strg+C bricht die laufende Anfrage ab, statt den Prozess zu töten oder zu hängen.
+  test.skipIf(!posix)(
+    "Strg+C bricht eine Anfrage ab, die der Server nie beantwortet: Exit 1, „Cancelled“",
+    async () => {
+      const sockets = new Set<import("node:net").Socket>();
+      let connected: () => void = () => {};
+      const connection = new Promise<void>((resolve) => {
+        connected = resolve;
+      });
+      const hanging = createServer((socket) => {
+        sockets.add(socket);
+        connected();
+      });
+      await new Promise<void>((resolve) => hanging.listen(0, "127.0.0.1", resolve));
+      const { port } = hanging.address() as AddressInfo;
+      try {
+        write("hang.bin", "x");
+        const result = await kiste(cli.dir, ["push", "hang.bin", "--asset", "a/b"], {
+          env: {
+            KISTE_SERVER: `http://127.0.0.1:${port}`,
+            KISTE_TOKEN: "irgendein-token-0123456789",
+          },
+          onStart: (child) => void connection.then(() => child.kill("SIGINT")),
+        });
+        expect(result.code).toBe(1);
+        expect(result.stderr).toBe("kiste: Cancelled\n");
+        expect(result.stdout).toBe("");
+      } finally {
+        for (const socket of sockets) socket.destroy();
+        await new Promise((resolve) => hanging.close(resolve));
+      }
+    },
+  );
 });

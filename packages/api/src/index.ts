@@ -5,6 +5,7 @@ import type { components, paths } from "./schema.ts";
 export type { components, paths };
 export type Project = components["schemas"]["Project"];
 export type Asset = components["schemas"]["Asset"];
+export type AssetCreate = components["schemas"]["AssetCreate"];
 export type SearchHit = components["schemas"]["SearchHit"];
 export type Version = components["schemas"]["Version"];
 export type VersionFile = components["schemas"]["VersionFile"];
@@ -166,6 +167,29 @@ export type CreateOptions = Pick<UploadOptions, "signal" | "retries" | "retryDel
    */
   idempotencyKey?: string;
 };
+
+/**
+ * Optionen, die zu einer einzelnen Datei gehören: Jede hat ihren eigenen tus-Upload (`uploadUrl`, `onUploadUrl`) und ihren
+ * eigenen Fortschritt (`onProgress`).
+ */
+export type FileUploadOptions = Pick<UploadOptions, "uploadUrl" | "onUploadUrl" | "onProgress">;
+
+/** Eine Datei für `uploadVersion` und `uploadAsset`; die erste ist die Hauptdatei. */
+export type UploadFile = {
+  path: string;
+  data: Blob;
+  mime?: string;
+  role?: "main" | "extra";
+  /** Nur für diese Datei, siehe `FileUploadOptions`. */
+  upload?: FileUploadOptions;
+};
+
+/**
+ * Optionen von `uploadVersion` und `uploadAsset`, für alle Dateien gleich (Abbruch, Größen, Wiederholen); was zu einer
+ * Datei gehört, steht an `UploadFile.upload`. Dazu der `Idempotency-Key` des Anlegens.
+ */
+export type UploadFilesOptions = Omit<UploadOptions, keyof FileUploadOptions | "mime"> &
+  Pick<CreateOptions, "idempotencyKey">;
 
 /** Wartet `ms`; ein Abbruch beendet das Warten sofort mit dem Grund des Signals. */
 function sleep(ms: number, signal?: AbortSignal) {
@@ -421,17 +445,36 @@ export function createKisteClient(options: ClientOptions) {
     return { sha256, size: data.size, mime };
   }
 
+  /** Datei hochladen; liefert den Blob mit SHA-256. Gleicher Inhalt wird nur einmal gespeichert. */
+  function uploadBlob(data: Blob, upload: UploadOptions = {}): Promise<BlobInfo> {
+    const mime = upload.mime ?? (data.type || "application/octet-stream");
+    return data.size <= (upload.directLimit ?? DIRECT_UPLOAD_LIMIT)
+      ? uploadDirect(data, mime, upload)
+      : uploadTus(data, mime, upload.chunkSize ?? 8 * 1024 * 1024, upload);
+  }
+
+  /** Dateien nacheinander hochladen. `options` gilt für alle, `UploadFile.upload` nur für die jeweilige Datei. */
+  async function uploadFiles(
+    files: UploadFile[],
+    options: Omit<UploadFilesOptions, "idempotencyKey">,
+  ) {
+    const uploaded: components["schemas"]["VersionFileInput"][] = [];
+    for (const [i, file] of files.entries()) {
+      const blob = await uploadBlob(file.data, { ...options, ...file.upload, mime: file.mime });
+      uploaded.push({
+        path: file.path,
+        sha256: blob.sha256,
+        role: file.role ?? (i === 0 ? "main" : "extra"),
+      });
+    }
+    return uploaded;
+  }
+
   return {
     /** Der typisierte Client für alle Endpunkte, z. B. `api.GET("/assets/{id}", …)`. */
     api,
 
-    /** Datei hochladen; liefert den Blob mit SHA-256. Gleicher Inhalt wird nur einmal gespeichert. */
-    uploadBlob(data: Blob, upload: UploadOptions = {}): Promise<BlobInfo> {
-      const mime = upload.mime ?? (data.type || "application/octet-stream");
-      return data.size <= (upload.directLimit ?? DIRECT_UPLOAD_LIMIT)
-        ? uploadDirect(data, mime, upload)
-        : uploadTus(data, mime, upload.chunkSize ?? 8 * 1024 * 1024, upload);
-    },
+    uploadBlob,
 
     /** Einen angefangenen tus-Upload verwerfen (`url` aus `onUploadUrl`), damit er keinen Platz belegt. */
     async cancelUpload(url: string): Promise<void> {
@@ -445,29 +488,45 @@ export function createKisteClient(options: ClientOptions) {
     /**
      * Dateien hochladen und daraus eine neue Version machen. Die erste Datei ist die Hauptdatei. Das Anlegen trägt einen
      * `Idempotency-Key` und wird nach vorübergehenden Fehlern wiederholt: Ging die Antwort verloren, entsteht trotzdem
-     * nur eine Version. Fehler sind `KisteApiError`, `KisteNetworkError` oder `KisteProtocolError`.
+     * nur eine Version. Fehler sind `KisteApiError`, `KisteNetworkError` oder `KisteProtocolError`. Bei einem
+     * Kandidaten-Set entsteht stillschweigend ein Kandidat (ADR 0006); wer das nicht will, prüft `Asset.kind` vorher.
      */
     async uploadVersion(
       assetId: string,
-      files: { path: string; data: Blob; mime?: string; role?: "main" | "extra" }[],
+      files: UploadFile[],
       details: Omit<components["schemas"]["VersionCreate"], "files"> = {},
-      upload: UploadOptions & Pick<CreateOptions, "idempotencyKey"> = {},
+      upload: UploadFilesOptions = {},
     ): Promise<Version> {
       const { idempotencyKey = newIdempotencyKey(), ...options } = upload;
-      const uploaded: components["schemas"]["VersionFileInput"][] = [];
-      for (const [i, file] of files.entries()) {
-        const blob = await this.uploadBlob(file.data, { ...options, mime: file.mime });
-        uploaded.push({
-          path: file.path,
-          sha256: blob.sha256,
-          role: file.role ?? (i === 0 ? "main" : "extra"),
-        });
-      }
+      const uploaded = await uploadFiles(files, options);
       return withRetries(options, () =>
         call(
           helperApi.POST("/assets/{id}/versions", {
             params: { path: { id: assetId }, header: { "idempotency-key": idempotencyKey } },
             body: { ...details, files: uploaded },
+            signal: options.signal,
+          }),
+        ),
+      );
+    },
+
+    /**
+     * Wie `uploadVersion`, nur für ein neues Asset mit erster Version (`POST /assets` mit `version`, ein Aufruf, ein
+     * `Idempotency-Key`): Ging die Antwort verloren, entsteht trotzdem nur ein Asset, kein `anker-2`.
+     */
+    async uploadAsset(
+      asset: AssetCreate,
+      files: UploadFile[],
+      details: Omit<components["schemas"]["VersionCreate"], "files"> = {},
+      upload: UploadFilesOptions = {},
+    ): Promise<Asset> {
+      const { idempotencyKey = newIdempotencyKey(), ...options } = upload;
+      const uploaded = await uploadFiles(files, options);
+      return withRetries(options, () =>
+        call(
+          helperApi.POST("/assets", {
+            params: { header: { "idempotency-key": idempotencyKey } },
+            body: { ...asset, version: { ...details, files: uploaded } },
             signal: options.signal,
           }),
         ),

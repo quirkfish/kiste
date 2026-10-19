@@ -9,7 +9,8 @@
     "typecheck": "tsc"
   },
   "dependencies": {
-    "@kiste/api": "workspace:*"
+    "@kiste/api": "workspace:*",
+    "@kiste/core": "workspace:*"
   },
   "devDependencies": {
     "vite": "^8.3.4"

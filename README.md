@@ -79,4 +79,21 @@ Wer sie oft braucht, legt `kiste.mjs` in ein Verzeichnis im `PATH` (`chmod +x ki
 - **Optionen für alle Befehle:** `--server <url>`, `--json`, `--quiet`, `--help`, `--version`. Mit `--json` ist stdout genau ein JSON-Dokument, auch bei Fehlern (`{"error": {"code": "…", "message": "…"}}`); `--quiet` gibt nur Fehler aus (und `--json`), `kiste whoami --quiet` prüft also nur den Exit-Code. `kiste --version` warnt, wenn die Version des Servers (`/health`) von der der CLI abweicht.
 - **Exit-Codes:** 0 ok, 1 Fehler (Netz, Server, Anmeldung), 2 falsche Benutzung. Das Token steht in keiner Ausgabe.
 
-Befehle: `login [url]`, `whoami`; `kiste --help` listet alle. Hintergrund: ADR 0010.
+Befehle: `login [url]`, `whoami` und die Asset-Befehle; `kiste --help` listet alle, `kiste <befehl> --help` erklärt einen. Ein Asset heißt `projekt/asset`, wie im Pfad der Web-UI.
+
+```bash
+kiste push anker.png --new space-boys                        # neues Asset (Name aus dem Dateinamen, oder --name)
+kiste push anker-v2.png --asset space-boys/anker --note "größer"   # neue Version
+kiste push schiff.blend --asset space-boys/schiff --rendition preview-glb=schiff.glb   # mit 3D-Vorschau
+kiste search anker --project space-boys --status review      # auch --type, --tag, --limit
+kiste show space-boys/anker                                  # Asset, Versionen, offene Kommentare
+kiste pull space-boys/anker -o anker.png                     # prüft den SHA-256; --version n, --force
+kiste status space-boys/anker review --reason "bitte prüfen" # draft, review, approved, rejected
+```
+
+- **`push`** lädt Dateien über 50 MB in fortsetzbaren Abschnitten hoch und wiederholt nach Verbindungsabbrüchen eine Minute lang. Bricht ein Lauf ab (Strg+C, längerer Ausfall), macht derselbe Befehl mit derselben unveränderten Datei dort weiter; den Stand merkt sich die CLI in `$XDG_STATE_HOME/kiste/uploads.json` (sonst `~/.local/state/kiste/`, Windows `%LOCALAPPDATA%\kiste\`), ohne das Token. Ein Kandidaten-Set ist kein Ziel (`kiste set add`). Jeder Aufruf trägt einen `Idempotency-Key` (ADR 0011); scheitert er ohne Antwort, nennt die Meldung den Schlüssel, mit dem `--idempotency-key` den neuen Lauf gefahrlos macht.
+- **`pull`** schreibt erst in eine Temp-Datei und benennt sie um, wenn der SHA-256 stimmt; eine bestehende Datei ersetzt es nur mit `--force`.
+- **Agenten** dürfen nur `draft` und `review` setzen; bei `approved` und `rejected` antwortet `status` mit einer Erklärung (HTTP 403).
+- Ausgabe für Menschen sind Tabellen und einzelne Zeilen; mit `--json` kommen stattdessen die API-Objekte.
+
+Hintergrund: ADR 0010.
