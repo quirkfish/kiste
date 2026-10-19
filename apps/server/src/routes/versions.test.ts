@@ -49,7 +49,7 @@ describe("Versionen", () => {
     expect((await api("GET", `/assets/${asset.id}/versions/9`)).status).toBe(404);
   });
 
-  test("ältere Version wieder aktuell machen, Status und Notiz ändern", async () => {
+  test("ältere Version wieder aktuell machen, Notiz und Metadaten ändern", async () => {
     const { api, upload, asset } = await setup();
     const sha = await upload("x", "image/png");
     for (let i = 0; i < 2; i++) {
@@ -62,15 +62,43 @@ describe("Versionen", () => {
     expect(current.body.currentVersion).toBe(1);
 
     const patched = await api("PATCH", `/assets/${asset.id}/versions/1`, {
-      status: "approved",
       note: "passt",
+      metadata: { stil: "lowpoly" },
     });
-    expect(patched.body).toMatchObject({ status: "approved", note: "passt" });
-    expect((await api("GET", `/assets/${asset.id}`)).body.status).toBe("approved");
+    expect(patched.body).toMatchObject({
+      status: "draft",
+      note: "passt",
+      metadata: { stil: "lowpoly" },
+    });
+  });
 
-    // Dateien sind unveränderlich: unbekannte Felder werden ignoriert, Dateien bleiben.
-    const ignored = await api("PATCH", `/assets/${asset.id}/versions/1`, { files: [] });
-    expect(ignored.body.files).toHaveLength(1);
+  test("PATCH ist strikt: `status` und andere unbekannte Felder ergeben 400, nichts ändert sich", async () => {
+    const { api, upload, asset } = await setup();
+    const sha = await upload("x", "image/png");
+    await api("POST", `/assets/${asset.id}/versions`, {
+      files: [{ path: "a.png", sha256: sha, role: "main" }],
+    });
+    const patch = (body: unknown) => api("PATCH", `/assets/${asset.id}/versions/1`, body);
+
+    for (const body of [
+      { status: "approved" },
+      { status: "approved", note: "passt" },
+      { files: [] },
+      { note: "x", unbekannt: 1 },
+    ]) {
+      const res = await patch(body);
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe("validation_failed");
+    }
+    const version = (await api("GET", `/assets/${asset.id}/versions/1`)).body;
+    expect(version).toMatchObject({ status: "draft", note: "" });
+    expect(version.files).toHaveLength(1);
+    expect((await api("GET", `/assets/${asset.id}/versions/1/status-history`)).body.items).toEqual(
+      [],
+    );
+    // Ein leerer Body und die erlaubten Felder gehen weiter durch.
+    expect((await patch({})).status).toBe(200);
+    expect((await patch({ note: "ok" })).body.note).toBe("ok");
   });
 
   test("Version mit unbekanntem Blob → 422, ungültige Eingaben → 400/422", async () => {

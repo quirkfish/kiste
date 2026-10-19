@@ -64,6 +64,13 @@
       "when": 1792390205896,
       "tag": "0008_asset_fts_comments",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1792394763931,
+      "tag": "0009_status_changes",
+      "breakpoints": true
     }
   ]
 }

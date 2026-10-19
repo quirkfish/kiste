@@ -61,7 +61,7 @@
       "draft": "Entwurf",
       "review": "In Prüfung",
       "approved": "Freigegeben",
-      "rejected": "Abgelehnt"
+      "rejected": "Verworfen"
     },
     "sort": {
       "relevance": "Relevanz",
@@ -138,7 +138,9 @@
       },
       "select": "Version {{number}} zum Vergleich auswählen",
       "compareHint": "Wähle zwei Versionen aus, um sie zu vergleichen.",
-      "compare": "Versionen {{a}} und {{b}} vergleichen"
+      "compare": "Versionen {{a}} und {{b}} vergleichen",
+      "shortcutPrevious": "Vorige Version anzeigen",
+      "shortcutNext": "Nächste Version anzeigen"
     },
     "metadata": {
       "title": "Metadaten",
@@ -209,7 +211,7 @@
       "agent": "Agent"
     },
     "replies": "Antworten",
-    "open": "Offene Threads",
+    "timeline": "Offene Threads und Statuswechsel",
     "resolved_one": "{{count}} erledigter Thread",
     "resolved_other": "{{count}} erledigte Threads",
     "resolve": "Erledigen",
@@ -313,6 +315,28 @@
       "imageBlocked": "Bild nicht angezeigt",
       "imageExternal": "Externes Bild, nicht geladen: {{url}}"
     }
+  },
+  "status": {
+    "group": "Status von Version {{number}}",
+    "actions": {
+      "review": "Zur Prüfung",
+      "approve": "Freigeben",
+      "reject": "Verwerfen"
+    },
+    "changed": "Version {{number}} hat jetzt den Status: {{status}}.",
+    "shortcutApprove": "Angezeigte Version freigeben",
+    "shortcutReject": "Angezeigte Version verwerfen (fragt nach einer Begründung)",
+    "rejectDialog": {
+      "title": "Version {{number}} verwerfen",
+      "description": "Die Begründung steht im Verlauf der Version und bei den Kommentaren, damit die nächste Version weiß, was sich ändern soll.",
+      "reason": "Begründung (optional)",
+      "hint": "Höchstens {{max}} Zeichen.",
+      "submit": "Verwerfen"
+    },
+    "setTo": "hat den Status gesetzt auf",
+    "to": "zu",
+    "history_one": "Statusverlauf ({{count}} Änderung)",
+    "history_other": "Statusverlauf ({{count}} Änderungen)"
   },
   "shortcuts": {
     "title": "Tastenkürzel",

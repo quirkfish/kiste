@@ -3,7 +3,8 @@ import { createHash } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openDb } from "@kiste/core/db";
+import { newId } from "@kiste/core";
+import { createSession, openDb, schema } from "@kiste/core/db";
 import { createWorker, versionJobHandlers } from "@kiste/core/jobs";
 import { createLocalBlobStore } from "@kiste/core/storage";
 import { type Logger, pino } from "pino";
@@ -50,7 +51,36 @@ export function testApp(options: { logger?: Logger; webDir?: string; publicUrl?:
     return ((await res.json()) as { sha256: string }).sha256;
   }
 
+  /**
+   * Legt einen Benutzer direkt in der Datenbank an (die Verwaltung folgt mit M5) und liefert einen Fake-Browser
+   * mit seinem Session-Cookie.
+   */
+  function user(handle: string, options: { isAdmin?: boolean; kind?: "human" | "agent" } = {}) {
+    const id = newId();
+    db.insert(schema.users)
+      .values({
+        id,
+        handle,
+        name: handle,
+        kind: options.kind ?? "human",
+        isAdmin: !!options.isAdmin,
+      })
+      .run();
+    const cookie = `kiste_session=${createSession(db, id)}`;
+    // biome-ignore lint/suspicious/noExplicitAny: Tests lesen beliebige JSON-Antworten.
+    const request = async (method: string, path: string, body?: unknown): Promise<any> => {
+      const res = await app.request(`/api/v1${path}`, {
+        method,
+        headers: { Cookie: cookie, Origin: TEST_PUBLIC_URL, "Content-Type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      const text = await res.text();
+      return { status: res.status, body: text ? JSON.parse(text) : undefined };
+    };
+    return { id, cookie, request };
+  }
+
   const worker = createWorker({ db, handlers: versionJobHandlers(db, blobs), backoffMs: 0 });
 
-  return { app, db, blobs, dataDir, api, upload, worker, drain: worker.drain };
+  return { app, db, blobs, dataDir, api, upload, user, worker, drain: worker.drain };
 }

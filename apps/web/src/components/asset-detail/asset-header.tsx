@@ -9,11 +9,12 @@ import { AssetActions } from "@/components/asset-detail/asset-actions";
 import { AssetTags } from "@/components/asset-detail/asset-tags";
 import { EditableText } from "@/components/asset-detail/editable-text";
 import { useAssetUpdate } from "@/components/asset-detail/use-asset-update";
+import { StatusActions } from "@/components/status/status-actions";
 import { Badge } from "@/components/ui/badge";
 
 /**
  * Kopf der Detailseite: Projekt, Name und Beschreibung (direkt bearbeitbar), Typ, Status der angezeigten
- * Version, Tags und die Aktionen am Asset.
+ * Version mit den Aktionen am Status (Prüfung, Freigabe, Verwerfen), Tags und die Aktionen am Asset.
  */
 export function AssetHeader({
   asset,
@@ -93,6 +94,7 @@ export function AssetHeader({
           </span>
         )}
       </div>
+      {version && <StatusActions asset={asset} version={version} />}
       <AssetTags asset={asset} />
     </header>
   );

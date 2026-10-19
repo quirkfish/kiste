@@ -17,9 +17,9 @@ import {
   searchAssets,
   setAssetTags,
   setAutoMetadata,
+  setVersionStatus,
   suggestTags,
   updateAsset,
-  updateVersion,
 } from "./index.ts";
 
 let db: Db;
@@ -210,7 +210,7 @@ describe("searchAssets", () => {
     const { anker } = seed();
     updateAsset(db, anker.id, { name: "Bootsanker" });
     expect(names(searchAssets(db, { q: "bootsanker" }))).toEqual(["Bootsanker"]);
-    updateVersion(db, anker.id, 1, { status: "approved" });
+    setVersionStatus(db, { userId: null }, anker.id, 1, { status: "approved" });
     expect(names(searchAssets(db, { status: "approved" }))).toEqual(["Bootsanker"]);
   });
 

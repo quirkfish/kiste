@@ -1,15 +1,25 @@
 // Gemeinsame Helfer der Oberflächen-Tests: Fake-Server für fetch und Rendern der App ab einer Adresse.
 import "./i18n";
 import { createHash, type Hash } from "node:crypto";
-import type { Comment, Project, RenditionList, SearchHit, UserRef, Version } from "@kiste/api";
+import type {
+  Comment,
+  Project,
+  RenditionList,
+  SearchHit,
+  StatusChange,
+  UserRef,
+  Version,
+} from "@kiste/api";
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { vi } from "vitest";
 import { createAppRouter } from "./router";
 import { commentsApi } from "./test-comments";
+import { statusApi } from "./test-status";
 
 export { CONFLICT_MESSAGE, comment } from "./test-comments";
+export { statusChange } from "./test-status";
 
 export const ME = { id: "u1", handle: "rainer", name: "Rainer", kind: "human", isAdmin: true };
 export const PASSWORD = "richtiges-passwort";
@@ -26,6 +36,8 @@ export type FakeState = {
   renditions?: Record<string, RenditionList>;
   /** Kommentare aller Assets, älteste zuerst (`GET /assets/{id}/comments` und die Änderungen daran, wie der Server). */
   comments?: Comment[];
+  /** Statuswechsel aller Assets, älteste zuerst (`GET /assets/{id}/status-history`; der Fake führt sie bei Änderungen fort). */
+  statusChanges?: StatusChange[];
   /** Benutzer für `GET /users` (@-Vervollständigung). */
   users?: UserRef[];
   /** Abweichungen des angemeldeten Benutzers von `ME`, z. B. `{ isAdmin: false }`. */
@@ -425,6 +437,7 @@ export function fakeServer(state: FakeState) {
   const detail = structuredClone({ versions: state.versions ?? {}, renditions: state.renditions });
   const comments = structuredClone(state.comments ?? []);
   const users = structuredClone(state.users ?? []);
+  const statusChanges = structuredClone(state.statusChanges ?? []);
   const me = { ...ME, ...state.me };
   const storage: FakeStorage = { blobs: new Map(), tus: new Map() };
 
@@ -483,6 +496,11 @@ export function fakeServer(state: FakeState) {
               route,
               body,
               url.searchParams,
+            ) ??
+            statusApi(
+              { assets, versions: detail.versions, statusChanges, comments, me },
+              route,
+              body,
             ) ??
             projectsApi(projects, route, body) ??
             assetsApi(detail, assets, projects, route, body, url.searchParams) ??

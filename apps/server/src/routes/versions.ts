@@ -1,5 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { DomainError, VERSION_STATUSES } from "@kiste/core";
+import { DomainError } from "@kiste/core";
 import {
   createVersion,
   type Db,
@@ -89,13 +89,16 @@ export function versionRoutes(db: Db, blobs: BlobStore) {
       method: "patch",
       path: "/assets/{id}/versions/{n}",
       tags,
-      summary: "Status, Notiz oder Metadaten ändern (Dateien und Herkunft sind unveränderlich)",
+      summary:
+        "Notiz oder Metadaten ändern (Dateien und Herkunft sind unveränderlich; den Status setzt `POST …/status`)",
+      description: "Unbekannte Felder, auch `status`, lehnt die Route mit 400 ab.",
       request: {
         params: VersionParams,
         ...jsonBody(
           z
-            .object({ status: z.enum(VERSION_STATUSES), note: Description, metadata: Json })
+            .object({ note: Description, metadata: Json })
             .partial()
+            .strict()
             .openapi("VersionUpdate"),
         ),
       },

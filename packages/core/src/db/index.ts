@@ -12,6 +12,7 @@ export * from "./catalog.ts";
 export * from "./comments.ts";
 export * from "./jobs.ts";
 export * from "./search.ts";
+export * from "./status.ts";
 export * from "./users.ts";
 export { schema };
 

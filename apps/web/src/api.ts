@@ -195,6 +195,38 @@ export const refreshAfterComment = (queryClient: QueryClient) =>
     }),
   ]);
 
+/** Wurzel der Status-Queries (je Asset ein Verlauf); wer einen Status ändert, macht damit alle ungültig. */
+export const STATUS_KEY = ["status-changes"] as const;
+
+/**
+ * Alle Statuswechsel eines Assets über alle Versionen, älteste zuerst. Versions-Panel (Verlauf) und Kommentar-Zeitleiste
+ * (Wechsel mit Begründung) filtern selbst, so teilen sie sich eine Anfrage.
+ */
+export const statusChangesQuery = (assetId: string) =>
+  queryOptions({
+    queryKey: [...STATUS_KEY, assetId],
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await client.api.GET("/assets/{id}/status-history", {
+          params: { path: { id: assetId } },
+          signal,
+        }),
+      ).items,
+  });
+
+/**
+ * Nach einer Statusänderung: Verlauf und alles auffrischen, was den Status zeigt, also Versionen, Asset sowie Liste und
+ * Suche (Aktivität, Status-Filter). Die Renditions bleiben unberührt.
+ */
+export const refreshAfterStatus = (queryClient: QueryClient) =>
+  Promise.all([
+    queryClient.invalidateQueries({ queryKey: STATUS_KEY }),
+    queryClient.invalidateQueries({
+      queryKey: ASSETS_KEY,
+      predicate: (query) => query.queryKey[1] !== "renditions",
+    }),
+  ]);
+
 /** Wurzel der Benutzer-Vorschläge. */
 export const USERS_KEY = ["users"] as const;
 

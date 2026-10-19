@@ -673,15 +673,6 @@
       "VersionUpdate": {
         "type": "object",
         "properties": {
-          "status": {
-            "type": "string",
-            "enum": [
-              "draft",
-              "review",
-              "approved",
-              "rejected"
-            ]
-          },
           "note": {
             "type": "string",
             "maxLength": 10000
@@ -690,7 +681,8 @@
             "type": "object",
             "additionalProperties": {}
           }
-        }
+        },
+        "additionalProperties": false
       },
       "RenditionList": {
         "type": "object",
@@ -748,6 +740,111 @@
               "mime"
             ]
           }
+        ]
+      },
+      "StatusUpdate": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "review",
+              "approved",
+              "rejected"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "Begründung, höchstens 2000 Zeichen; leer oder nur Leerzeichen gilt als keine"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "StatusHistory": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatusChange"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "StatusChange": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "assetId": {
+            "type": "string"
+          },
+          "versionId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "description": "Nummer der Version, deren Status sich änderte"
+          },
+          "from": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "review",
+              "approved",
+              "rejected"
+            ]
+          },
+          "to": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "review",
+              "approved",
+              "rejected"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`null`, wenn keine angegeben wurde"
+          },
+          "actor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Wer den Status gesetzt hat; `null` beim Admin-Token"
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "assetId",
+          "versionId",
+          "version",
+          "from",
+          "to",
+          "reason",
+          "actor",
+          "createdAt"
         ]
       },
       "TagsUpdate": {
@@ -2621,7 +2718,8 @@
         "tags": [
           "Versionen"
         ],
-        "summary": "Status, Notiz oder Metadaten ändern (Dateien und Herkunft sind unveränderlich)",
+        "summary": "Notiz oder Metadaten ändern (Dateien und Herkunft sind unveränderlich; den Status setzt `POST …/status`)",
+        "description": "Unbekannte Felder, auch `status`, lehnt die Route mit 400 ab.",
         "parameters": [
           {
             "schema": {
@@ -2950,6 +3048,219 @@
           },
           "206": {
             "description": "Teilbereich"
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/assets/{id}/versions/{n}/status": {
+      "post": {
+        "tags": [
+          "Status"
+        ],
+        "summary": "Status einer Version setzen (draft, review, approved, rejected), optional mit Begründung; zählt als Aktivität",
+        "description": "Jeder Wechsel zu einem anderen Status ist erlaubt. Beim gleichen Status ändert sich nichts: keine Verlaufszeile, 200 mit der unveränderten Version. Eine Verwerfung ist offen, solange die verworfene Version die aktuelle des Assets ist.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Versionsnummer"
+            },
+            "required": true,
+            "description": "Versionsnummer",
+            "name": "n",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatusUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Version mit dem neuen Status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Version"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/assets/{id}/versions/{n}/status-history": {
+      "get": {
+        "tags": [
+          "Status"
+        ],
+        "summary": "Statuswechsel einer Version mit Akteur, Zeit und Begründung, älteste zuerst",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Versionsnummer"
+            },
+            "required": true,
+            "description": "Versionsnummer",
+            "name": "n",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Verlauf",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusHistory"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/assets/{id}/status-history": {
+      "get": {
+        "tags": [
+          "Status"
+        ],
+        "summary": "Statuswechsel aller Versionen eines Assets, älteste zuerst",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Verlauf",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusHistory"
+                }
+              }
+            }
           },
           "400": {
             "description": "Ungültige Anfrage",

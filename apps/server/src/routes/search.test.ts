@@ -78,7 +78,7 @@ describe("GET /search", () => {
     expect(await search("tag=stil&type=image&project=space-boys")).toEqual(["Rumpf"]);
     expect(await search("q=orange&tag=stil/lowpoly")).toEqual(["Rumpf"]);
 
-    await api("PATCH", `/assets/${notiz.id}/versions/1`, { status: "approved" });
+    await api("POST", `/assets/${notiz.id}/versions/1/status`, { status: "approved" });
     expect(await search("status=approved")).toEqual(["Notiz"]);
     expect(await search("tag=stil&status=draft&sort=name")).toEqual(["Fremdes Bild", "Rumpf"]);
 

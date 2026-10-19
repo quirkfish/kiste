@@ -565,22 +565,23 @@ export function setAutoMetadata(db: Conn, versionId: string, auto: Record<string
 }
 
 /**
- * Nur Status, Notiz und Metadaten sind änderbar; Dateien und Herkunft bleiben unveränderlich.
- * `metadata` ersetzt die Nutzer-Metadaten, `metadata.auto` bleibt erhalten, wenn es nicht mitkommt.
+ * Nur Notiz und Metadaten sind änderbar; Dateien und Herkunft bleiben unveränderlich, der Status ändert sich
+ * allein über `setVersionStatus` (mit Verlauf). `metadata` ersetzt die Nutzer-Metadaten, `metadata.auto` bleibt
+ * erhalten, wenn es nicht mitkommt.
  */
 export function updateVersion(
   db: Conn,
   assetId: string,
   number: number,
-  patch: { status?: VersionStatus; note?: string; metadata?: Record<string, unknown> },
+  patch: { note?: string; metadata?: Record<string, unknown> },
 ): Version {
   const version = getVersion(db, assetId, number);
-  if (Object.keys(patch).length > 0) {
-    const metadata = patch.metadata && { auto: version.metadata.auto, ...patch.metadata };
-    db.update(versions)
-      .set({ ...patch, ...(metadata ? { metadata } : {}) })
-      .where(eq(versions.id, version.id))
-      .run();
+  const set = {
+    ...(patch.note === undefined ? {} : { note: patch.note }),
+    ...(patch.metadata ? { metadata: { auto: version.metadata.auto, ...patch.metadata } } : {}),
+  };
+  if (Object.keys(set).length > 0) {
+    db.update(versions).set(set).where(eq(versions.id, version.id)).run();
   }
   return getVersion(db, assetId, number);
 }

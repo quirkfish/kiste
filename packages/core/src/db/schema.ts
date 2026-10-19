@@ -230,6 +230,35 @@ export const comments = sqliteTable(
   ],
 );
 
+/**
+ * Verlauf der Statuswechsel einer Version (F-52): jeder Wechsel zu einem anderen Status mit Akteur, Zeitpunkt und
+ * optionaler Begründung. Der Akteur ist leer, wenn das Admin-Token handelt. `from`/`to` heißen in SQL
+ * `from_status`/`to_status`, weil `from` und `to` Schlüsselwörter sind.
+ */
+export const statusChanges = sqliteTable(
+  "status_changes",
+  {
+    id: text("id").primaryKey(),
+    versionId: text("version_id")
+      .notNull()
+      .references(() => versions.id),
+    /** Denormalisiert aus der Version, damit der Verlauf eines Assets ohne Join auskommt. */
+    assetId: text("asset_id")
+      .notNull()
+      .references(() => assets.id),
+    from: text("from_status", { enum: VERSION_STATUSES }).notNull(),
+    to: text("to_status", { enum: VERSION_STATUSES }).notNull(),
+    /** Höchstens `STATUS_REASON_MAX_LENGTH` Zeichen; leer, wenn keine angegeben wurde. */
+    reason: text("reason"),
+    actorId: text("actor_id").references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("status_changes_version").on(t.versionId, t.createdAt),
+    index("status_changes_asset").on(t.assetId, t.createdAt),
+  ],
+);
+
 /** Aufgelöste @Erwähnungen eines Kommentars; unbekannte Handles bleiben nur Text. */
 export const commentMentions = sqliteTable(
   "comment_mentions",

@@ -138,7 +138,9 @@
       },
       "select": "Select version {{number}} for comparison",
       "compareHint": "Select two versions to compare them.",
-      "compare": "Compare versions {{a}} and {{b}}"
+      "compare": "Compare versions {{a}} and {{b}}",
+      "shortcutPrevious": "Show the previous version",
+      "shortcutNext": "Show the next version"
     },
     "metadata": {
       "title": "Metadata",
@@ -209,7 +211,7 @@
       "agent": "Agent"
     },
     "replies": "Replies",
-    "open": "Open threads",
+    "timeline": "Open threads and status changes",
     "resolved_one": "{{count}} resolved thread",
     "resolved_other": "{{count}} resolved threads",
     "resolve": "Resolve",
@@ -313,6 +315,28 @@
       "imageBlocked": "Image not shown",
       "imageExternal": "External image, not loaded: {{url}}"
     }
+  },
+  "status": {
+    "group": "Status of version {{number}}",
+    "actions": {
+      "review": "To review",
+      "approve": "Approve",
+      "reject": "Reject"
+    },
+    "changed": "Version {{number}} is now: {{status}}.",
+    "shortcutApprove": "Approve the shown version",
+    "shortcutReject": "Reject the shown version (asks for a reason)",
+    "rejectDialog": {
+      "title": "Reject version {{number}}",
+      "description": "The reason appears in the version's history and among the comments, so the next version knows what to change.",
+      "reason": "Reason (optional)",
+      "hint": "At most {{max}} characters.",
+      "submit": "Reject"
+    },
+    "setTo": "set the status to",
+    "to": "to",
+    "history_one": "Status history ({{count}} change)",
+    "history_other": "Status history ({{count}} changes)"
   },
   "shortcuts": {
     "title": "Keyboard shortcuts",

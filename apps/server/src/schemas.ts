@@ -4,10 +4,11 @@ import {
   ASSET_TYPES,
   COMMENT_STATES,
   PREVIEW_GLB_KIND,
+  STATUS_REASON_MAX_LENGTH,
   USER_KINDS,
   VERSION_STATUSES,
 } from "@kiste/core";
-import type { Asset, Comment, Version } from "@kiste/core/db";
+import type { Asset, Comment, StatusChange, Version } from "@kiste/core/db";
 import { Description, Slug } from "./openapi.ts";
 
 export const AssetType = z.enum(ASSET_TYPES).openapi("AssetType");
@@ -153,6 +154,52 @@ export const toVersionDto = (v: Version): z.infer<typeof VersionSchema> => ({
   creator: v.creator,
   createdAt: v.createdAt.toISOString(),
   files: v.files,
+});
+
+// Nicht das benannte `VersionStatus`: Dessen Komponente ist wegen `Asset.status` nullable, ein Status hier nie.
+const Status = z.enum(VERSION_STATUSES);
+
+export const StatusUpdate = z
+  .object({
+    status: Status,
+    reason: z
+      .string()
+      .max(STATUS_REASON_MAX_LENGTH)
+      .optional()
+      .openapi({
+        description: `Begründung, höchstens ${STATUS_REASON_MAX_LENGTH} Zeichen; leer oder nur Leerzeichen gilt als keine`,
+      }),
+  })
+  .strict()
+  .openapi("StatusUpdate");
+
+export const StatusChangeSchema = z
+  .object({
+    id: z.string(),
+    assetId: z.string(),
+    versionId: z.string(),
+    version: z
+      .number()
+      .int()
+      .openapi({ description: "Nummer der Version, deren Status sich änderte" }),
+    from: Status,
+    to: Status,
+    reason: z.string().nullable().openapi({ description: "`null`, wenn keine angegeben wurde" }),
+    actor: orNull(UserRef, "Wer den Status gesetzt hat; `null` beim Admin-Token"),
+    createdAt: z.string(),
+  })
+  .openapi("StatusChange");
+
+export const toStatusChangeDto = (c: StatusChange): z.infer<typeof StatusChangeSchema> => ({
+  id: c.id,
+  assetId: c.assetId,
+  versionId: c.versionId,
+  version: c.version,
+  from: c.from,
+  to: c.to,
+  reason: c.reason,
+  actor: c.actor,
+  createdAt: c.createdAt.toISOString(),
 });
 
 export const CommentSchema = z

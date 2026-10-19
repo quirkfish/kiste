@@ -1,18 +1,22 @@
 import { type Asset, unwrap, type Version } from "@kiste/api";
-import { useMutation } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { cn } from "cn";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { client } from "@/api";
+import { client, statusChangesQuery } from "@/api";
 import { StatusBadge } from "@/components/asset-badges";
 import { Panel } from "@/components/asset-detail/panel";
 import { useAssetUpdate } from "@/components/asset-detail/use-asset-update";
 import { VersionByline, VersionNote } from "@/components/asset-detail/version-byline";
 import { FormError } from "@/components/form";
+import { useShortcuts } from "@/components/shortcuts";
+import { StatusHistory } from "@/components/status/status-history";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { compareSearch } from "@/lib/asset-compare";
+import { hardError } from "@/lib/errors";
+import { neighbour } from "@/lib/status";
 
 /** So viele Versionen lassen sich zum Vergleich wählen. */
 const COMPARE_COUNT = 2;
@@ -20,7 +24,8 @@ const COMPARE_COUNT = 2;
 /**
  * Versionen des Assets, neueste zuerst (F-11): Ein Klick zeigt sie an (`?v=`), „Als aktuell markieren“
  * macht eine ältere wieder zur aktuellen (F-12); nichts wird gelöscht. Zwei Versionen lassen sich ankreuzen
- * und vergleichen (F-13).
+ * und vergleichen (F-13). Unter jeder Version steht der Verlauf ihrer Statuswechsel (F-52); `j` und `k` zeigen die
+ * vorige und die nächste Version.
  */
 export function VersionList({
   asset,
@@ -34,6 +39,8 @@ export function VersionList({
 }) {
   const { t } = useTranslation();
   const update = useAssetUpdate();
+  const navigate = useNavigate();
+  const statusChanges = useQuery(statusChangesQuery(asset.id));
   // Die zum Vergleich angekreuzten Versionsnummern; ist das Maximum erreicht, sind die übrigen gesperrt.
   const [chosen, setChosen] = useState<number[]>([]);
   const toggle = (number: number) =>
@@ -50,9 +57,24 @@ export function VersionList({
     onSuccess: update,
   });
 
+  function show(step: -1 | 1) {
+    const number = shown === null ? undefined : neighbour(versions, shown, step);
+    if (number === undefined) return;
+    void navigate({
+      to: "/p/$project/a/$asset",
+      params: { project: asset.projectSlug, asset: asset.slug },
+      search: { v: number },
+    });
+  }
+  useShortcuts([
+    { key: "j", description: "assetDetail.versions.shortcutPrevious", handler: () => show(-1) },
+    { key: "k", description: "assetDetail.versions.shortcutNext", handler: () => show(1) },
+  ]);
+
   return (
     <Panel title={t("assetDetail.versions.title")}>
       <FormError error={makeCurrent.error} scope="assetDetail" />
+      <FormError error={hardError(statusChanges) ? statusChanges.error : null} scope="status" />
       <ol className="grid gap-1.5">
         {[...versions].reverse().map((version) => {
           const isShown = version.number === shown;
@@ -102,6 +124,9 @@ export function VersionList({
               </div>
               <VersionByline version={version} />
               <VersionNote version={version} />
+              <StatusHistory
+                changes={(statusChanges.data ?? []).filter((c) => c.version === version.number)}
+              />
             </li>
           );
         })}

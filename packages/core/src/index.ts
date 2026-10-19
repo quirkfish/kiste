@@ -32,6 +32,8 @@ export type UserKind = (typeof USER_KINDS)[number];
 
 export const VERSION_STATUSES = ["draft", "review", "approved", "rejected"] as const;
 export type VersionStatus = (typeof VERSION_STATUSES)[number];
+/** Höchstlänge der Begründung zu einem Statuswechsel in Zeichen. */
+export const STATUS_REASON_MAX_LENGTH = 2_000;
 
 /** Zustand eines Wurzelkommentars (F-51); Antworten haben keinen eigenen. */
 export const COMMENT_STATES = ["open", "resolved"] as const;

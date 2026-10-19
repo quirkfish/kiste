@@ -123,7 +123,7 @@ const writeButton = (comments: ReturnType<typeof within>) =>
 test("zeigt die Threads der angezeigten Version; erledigte sind eingeklappt, andere Versionen nur ein Hinweis", async () => {
   const { comments } = await open();
 
-  const openList = comments.getByRole("list", { name: "Open threads" });
+  const openList = comments.getByRole("list", { name: "Open threads and status changes" });
   expect(within(openList).getAllByRole("listitem")).toHaveLength(1);
   expect(await comments.findByText("Textur sieht gut aus.")).toBeTruthy();
   // Autor mit Art (für Screenreader), Zeit und Versionsbezug.
@@ -205,7 +205,7 @@ test("„Alle Versionen“ zeigt die Threads aller Versionen mit Link zur jeweil
 test("ohne Kommentare steht ein Hinweis da; mit dem Umschalter für alle Versionen ein anderer", async () => {
   const { comments } = await open("/p/space-boys/a/hull", { comments: [] });
   expect(await comments.findByText("No comments on version 2 yet.")).toBeTruthy();
-  expect(comments.queryByRole("list", { name: "Open threads" })).toBeNull();
+  expect(comments.queryByRole("list", { name: "Open threads and status changes" })).toBeNull();
   fireEvent.click(comments.getByRole("checkbox", { name: "All versions" }));
   expect(comments.getByText("No comments yet.")).toBeTruthy();
 });
@@ -422,7 +422,7 @@ test("erledigen ohne spätere Version geht mit einem Tipp; wieder öffnen holt d
   await waitFor(() => expect(comments.queryByText("Textur sieht gut aus.")).toBeNull());
   expect(calls(all, "POST /comments/c3/resolve").map((c) => c.body)).toEqual([{}]);
   await waitFor(() => expect(document.activeElement).toBe(writeButton(comments)));
-  expect(comments.queryByRole("list", { name: "Open threads" })).toBeNull();
+  expect(comments.queryByRole("list", { name: "Open threads and status changes" })).toBeNull();
 
   // Jetzt unter „erledigt“, mit Wer und Wann; wieder öffnen bringt ihn zurück.
   fireEvent.click(comments.getByRole("button", { name: "2 resolved threads" }));
@@ -431,7 +431,7 @@ test("erledigen ohne spätere Version geht mit einem Tipp; wieder öffnen holt d
   fireEvent.click(resolved.getByRole("button", { name: "Reopen" }));
   await waitFor(() =>
     expect(
-      within(comments.getByRole("list", { name: "Open threads" })).getByText(
+      within(comments.getByRole("list", { name: "Open threads and status changes" })).getByText(
         "Textur sieht gut aus.",
       ),
     ).toBeTruthy(),

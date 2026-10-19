@@ -14,6 +14,7 @@ export type BlobInfo = components["schemas"]["Blob"];
 export type User = components["schemas"]["User"];
 export type UserRef = components["schemas"]["UserRef"];
 export type Comment = components["schemas"]["Comment"];
+export type StatusChange = components["schemas"]["StatusChange"];
 
 /** Bis zu dieser Größe geht ein Upload direkt per PUT /blobs, darüber fortsetzbar per tus. */
 export const DIRECT_UPLOAD_LIMIT = 50 * 1024 * 1024;

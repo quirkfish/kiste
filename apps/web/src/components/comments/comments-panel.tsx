@@ -3,17 +3,19 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronDownIcon, ChevronRightIcon, MessageSquarePlusIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { commentsQuery, meQuery } from "@/api";
+import { commentsQuery, meQuery, statusChangesQuery } from "@/api";
 import { Panel } from "@/components/asset-detail/panel";
 import { CommentEditor } from "@/components/comments/comment-editor";
 import { CommentThread } from "@/components/comments/comment-thread";
 import { useCreateComment } from "@/components/comments/use-comments";
 import { useShortcuts } from "@/components/shortcuts";
 import { ErrorState, LoadingState } from "@/components/states";
+import { StatusEntry } from "@/components/status/status-entry";
 import { Button } from "@/components/ui/button";
 import { buildThreads, type Thread } from "@/lib/comments";
 import { hardError } from "@/lib/errors";
 import { useFocusReturn } from "@/lib/hooks";
+import { timeline } from "@/lib/status";
 
 /** Taste, die den Editor öffnet. */
 const COMPOSE_KEY = "c";
@@ -22,7 +24,8 @@ const COMPOSE_KEY = "c";
  * Kommentare zum Asset (F-50, F-51): die Threads der angezeigten Version, mit dem Umschalter „Alle Versionen“ die
  * aller Versionen; erledigte Threads sind eingeklappt. Hier entsteht auch ein neuer Kommentar zur angezeigten
  * Version, per Schaltfläche oder mit `c`. Antworten, Ändern, Löschen, Erledigen und Wiederöffnen stehen an den
- * Threads.
+ * Threads. Statuswechsel mit Begründung stehen als eigene, nur lesbare Einträge zwischen den offenen Threads, nach Zeit
+ * geordnet; Kommentare sind sie nicht.
  */
 export function CommentsPanel({
   asset,
@@ -39,6 +42,7 @@ export function CommentsPanel({
   const { t } = useTranslation();
   const me = useQuery(meQuery).data;
   const comments = useQuery(commentsQuery(asset.id));
+  const statusChanges = useQuery(statusChangesQuery(asset.id)).data;
   const create = useCreateComment(asset.id);
   const [allVersions, setAllVersions] = useState(false);
   const [composing, setComposing] = useState(false);
@@ -71,24 +75,27 @@ export function CommentsPanel({
     : threads.filter((thread) => thread.root.version === shown.number);
   const open = visible.filter((thread) => thread.root.state !== "resolved");
   const resolved = visible.filter((thread) => thread.root.state === "resolved");
+  const entries = timeline(
+    open,
+    (statusChanges ?? []).filter((change) => allVersions || change.version === shown.number),
+  );
   const openElsewhere = threads.filter(
     (thread) => thread.root.state !== "resolved" && thread.root.version !== shown.number,
   ).length;
   // Erledigt, geöffnet oder gelöscht: Das Element, das den Fokus hatte, ist weg; er geht zum Editor-Knopf.
   const focusCompose = () => composeButton.current?.focus();
 
-  const renderThreads = (list: Thread[]) =>
-    list.map((thread) => (
-      <CommentThread
-        key={thread.root.id}
-        asset={asset}
-        thread={thread}
-        versions={versions}
-        shown={shown.number}
-        me={me}
-        onMoved={focusCompose}
-      />
-    ));
+  const renderThread = (thread: Thread) => (
+    <CommentThread
+      key={thread.root.id}
+      asset={asset}
+      thread={thread}
+      versions={versions}
+      shown={shown.number}
+      me={me}
+      onMoved={focusCompose}
+    />
+  );
 
   return (
     <Panel title={t("comments.title")} className={className}>
@@ -155,9 +162,21 @@ export function CommentsPanel({
               {t("comments.elsewhere", { count: openElsewhere })}
             </p>
           )}
-          {open.length > 0 && (
-            <ul className="grid gap-3" aria-label={t("comments.open")}>
-              {renderThreads(open)}
+          {entries.length > 0 && (
+            <ul className="grid gap-3" aria-label={t("comments.timeline")}>
+              {entries.map((entry) =>
+                entry.kind === "thread" ? (
+                  renderThread(entry.thread)
+                ) : (
+                  <StatusEntry
+                    key={entry.change.id}
+                    asset={asset}
+                    change={entry.change}
+                    shown={shown.number}
+                    showVersion={allVersions}
+                  />
+                ),
+              )}
             </ul>
           )}
           {resolved.length > 0 && (
@@ -177,7 +196,7 @@ export function CommentsPanel({
                 {t("comments.resolved", { count: resolved.length })}
               </button>
               <ul id={resolvedId} hidden={!showResolved} className="grid gap-3">
-                {showResolved && renderThreads(resolved)}
+                {showResolved && resolved.map(renderThread)}
               </ul>
             </div>
           )}

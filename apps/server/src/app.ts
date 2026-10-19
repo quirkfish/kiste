@@ -18,6 +18,7 @@ import { blobRoutes } from "./routes/blobs.ts";
 import { commentRoutes } from "./routes/comments.ts";
 import { projectRoutes } from "./routes/projects.ts";
 import { searchRoutes } from "./routes/search.ts";
+import { statusRoutes } from "./routes/status.ts";
 import { userRoutes } from "./routes/users.ts";
 import { versionRoutes } from "./routes/versions.ts";
 
@@ -79,6 +80,7 @@ export function createApp(options: AppOptions) {
   api.route("/", projectRoutes(db));
   api.route("/", assetRoutes(db));
   api.route("/", versionRoutes(db, blobs));
+  api.route("/", statusRoutes(db));
   api.route("/", searchRoutes(db));
   api.route("/", commentRoutes(db));
   api.route("/", userRoutes(db));

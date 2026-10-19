@@ -1541,7 +1541,10 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Status, Notiz oder Metadaten ändern (Dateien und Herkunft sind unveränderlich) */
+        /**
+         * Notiz oder Metadaten ändern (Dateien und Herkunft sind unveränderlich; den Status setzt `POST …/status`)
+         * @description Unbekannte Felder, auch `status`, lehnt die Route mit 400 ab.
+         */
         patch: {
             parameters: {
                 query?: never;
@@ -1834,6 +1837,212 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content?: never;
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assets/{id}/versions/{n}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Status einer Version setzen (draft, review, approved, rejected), optional mit Begründung; zählt als Aktivität
+         * @description Jeder Wechsel zu einem anderen Status ist erlaubt. Beim gleichen Status ändert sich nichts: keine Verlaufszeile, 200 mit der unveränderten Version. Eine Verwerfung ist offen, solange die verworfene Version die aktuelle des Assets ist.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    /** @description Versionsnummer */
+                    n: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["StatusUpdate"];
+                };
+            };
+            responses: {
+                /** @description Version mit dem neuen Status */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Version"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assets/{id}/versions/{n}/status-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Statuswechsel einer Version mit Akteur, Zeit und Begründung, älteste zuerst */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    /** @description Versionsnummer */
+                    n: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Verlauf */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StatusHistory"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assets/{id}/status-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Statuswechsel aller Versionen eines Assets, älteste zuerst */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Verlauf */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StatusHistory"];
+                    };
                 };
                 /** @description Ungültige Anfrage */
                 400: {
@@ -3073,8 +3282,6 @@ export interface components {
             mime: string;
         };
         VersionUpdate: {
-            /** @enum {string} */
-            status?: "draft" | "review" | "approved" | "rejected";
             note?: string;
             metadata?: {
                 [key: string]: unknown;
@@ -3094,6 +3301,31 @@ export interface components {
             source: "generated" | "uploaded";
             size: number;
             mime: string;
+        };
+        StatusUpdate: {
+            /** @enum {string} */
+            status: "draft" | "review" | "approved" | "rejected";
+            /** @description Begründung, höchstens 2000 Zeichen; leer oder nur Leerzeichen gilt als keine */
+            reason?: string;
+        };
+        StatusHistory: {
+            items: components["schemas"]["StatusChange"][];
+        };
+        StatusChange: {
+            id: string;
+            assetId: string;
+            versionId: string;
+            /** @description Nummer der Version, deren Status sich änderte */
+            version: number;
+            /** @enum {string} */
+            from: "draft" | "review" | "approved" | "rejected";
+            /** @enum {string} */
+            to: "draft" | "review" | "approved" | "rejected";
+            /** @description `null`, wenn keine angegeben wurde */
+            reason: string | null;
+            /** @description Wer den Status gesetzt hat; `null` beim Admin-Token */
+            actor: components["schemas"]["UserRef"] | null;
+            createdAt: string;
         };
         TagsUpdate: {
             tags: string[];
