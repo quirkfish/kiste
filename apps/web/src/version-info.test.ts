@@ -3,12 +3,14 @@ import { formatBytes } from "@/lib/format";
 import {
   autoFacts,
   FACT_KEYS,
+  formatMeters,
   freeMetadata,
   imageSize,
   isSvg,
   mainFile,
   metadataWarnings,
   mimeType,
+  modelStats,
   prettyJson,
   promptOf,
   viewableImage,
@@ -220,4 +222,19 @@ test("jeder ausgelesene Wert hat eine Beschriftung auf Deutsch und Englisch", ()
   for (const labels of [en, de]) {
     expect(Object.keys(labels.assetDetail.metadata.fact).sort()).toEqual([...FACT_KEYS].sort());
   }
+});
+
+test("modelStats: Dreiecke und Bounding Box aus den Metadaten, Unbrauchbares fällt weg", () => {
+  const stats = (model: unknown) => modelStats(version(A, 1, { metadata: { auto: { model } } }));
+  expect(stats({ triangles: 12, boundingBox: { size: [2, 1, 0.5] } })).toEqual({
+    triangles: 12,
+    size: [2, 1, 0.5],
+  });
+  expect(stats({ triangles: "12", boundingBox: { size: [2, 1] } })).toEqual({
+    triangles: undefined,
+    size: undefined,
+  });
+  expect(stats(undefined)).toEqual({ triangles: undefined, size: undefined });
+  expect(formatMeters([2, 1, 0.5], "en")).toBe("2 × 1 × 0.5 m");
+  expect(formatMeters([12.345, 1, 0.005], "de")).toBe("12,35 × 1 × 0,01 m");
 });

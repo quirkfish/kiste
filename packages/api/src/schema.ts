@@ -2441,7 +2441,7 @@ export interface components {
         /** @description Legt gleich die erste Version an (Kurzweg) */
         VersionCreate: {
             files: components["schemas"]["VersionFileInput"][];
-            /** @description Mitgelieferte Renditions (z. B. `thumb-256`, `thumb-1024`); diese Arten werden nicht erzeugt */
+            /** @description Mitgelieferte Renditions (z. B. `thumb-256`, `thumb-1024`, `preview-glb`); diese Arten werden nicht erzeugt */
             renditions?: components["schemas"]["RenditionInput"][];
             note?: string;
             metadata?: {
@@ -2460,7 +2460,10 @@ export interface components {
             role: "main" | "extra";
         };
         RenditionInput: {
-            /** @example thumb-256 */
+            /**
+             * @description Art der Rendition, frei wählbar. Feste Bedeutung haben `thumb-256` und `thumb-1024` (Thumbnails; fehlen sie, erzeugt der Server sie aus Bildern) sowie `preview-glb`: die 3D-Vorschau der Version als `.glb`, z. B. zu einer `.blend`-Hauptdatei. Der 3D-Viewer zeigt sie, wenn die Hauptdatei selbst kein glTF ist.
+             * @example thumb-256
+             */
             kind: string;
             sha256: string;
         };

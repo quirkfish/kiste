@@ -187,6 +187,23 @@
       "loadingFull": "Volle Auflösung wird geladen …",
       "fullFailed": "Die volle Auflösung konnte nicht geladen werden.",
       "failed": "Das Bild konnte nicht angezeigt werden."
+    },
+    "model": {
+      "label": "3D-Viewer",
+      "stage": "3D-Ansicht: {{name}}",
+      "reset": "Kamera zurücksetzen",
+      "turntable": "Turntable (automatisch drehen)",
+      "wireframe": "Drahtgitter",
+      "lighting": "Licht",
+      "light": {
+        "studio": "Studio",
+        "outdoor": "Außen",
+        "neutral": "Neutral"
+      },
+      "triangles_one": "{{value}} Dreieck",
+      "triangles_other": "{{value}} Dreiecke",
+      "loading": "Modell wird geladen …",
+      "preview": "Gezeigt wird die mitgelieferte .glb-Vorschau; die Hauptdatei ist {{file}}."
     }
   },
   "notFound": {

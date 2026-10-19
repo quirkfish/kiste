@@ -36,6 +36,12 @@ export type SearchSort = (typeof SEARCH_SORTS)[number];
 /** Rendition für Karten und Listen (F-81); `thumbnails.ts` erzeugt sie. */
 export const LIST_THUMBNAIL_KIND = "thumb-256";
 
+/**
+ * Rendition mit der 3D-Vorschau einer Version als `.glb` (F-82), z. B. zu einer `.blend`-Hauptdatei. Der Uploader
+ * liefert sie mit; der 3D-Viewer zeigt sie, wenn die Hauptdatei selbst kein glTF ist.
+ */
+export const PREVIEW_GLB_KIND = "preview-glb";
+
 /** Fachlicher Fehler; die API bildet `code` auf einen HTTP-Status ab. */
 export class DomainError extends Error {
   readonly code: "not_found" | "conflict" | "invalid";

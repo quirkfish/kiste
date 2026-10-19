@@ -8,6 +8,10 @@ export default defineConfig({
   resolve: {
     alias: { "@": new URL("./src", import.meta.url).pathname },
   },
+  build: {
+    // Der Chunk des 3D-Viewers (three.js, ~1 MB) liegt darüber; er wird erst geladen, wenn ein Modell zu sehen ist.
+    chunkSizeWarningLimit: 1100,
+  },
   server: {
     proxy: { "/api": "http://localhost:3000" },
   },

@@ -1,0 +1,138 @@
+import { cn } from "cn";
+import { Grid3x3Icon, Rotate3dIcon, RotateCcwIcon } from "lucide-react";
+import { useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { ModelScene } from "@/components/asset-detail/model-scene";
+import { useModel } from "@/components/asset-detail/use-model";
+import type { ViewerProps } from "@/components/asset-detail/viewer";
+import { STAGE_SIZE, ToolButton } from "@/components/asset-detail/viewer-ui";
+import type { ModelSource } from "@/lib/model-source";
+import {
+  applyViewKey,
+  type KeyControls,
+  LIGHT_PRESETS,
+  type LightPreset,
+  VIEW_KEYS,
+} from "@/lib/model-view";
+import { formatMeters, mainFile, modelStats } from "@/lib/version-info";
+
+export type ModelDisplayProps = ViewerProps & { source: ModelSource };
+
+/**
+ * 3D-Viewer (F-31): Werkzeugleiste mit Kamera, Turntable, Drahtgitter und Licht, darunter die Szene. Einstieg des
+ * eigenen Chunks mit three.js; `viewers/model-viewer` lädt ihn erst, wenn es ein Modell zu zeigen gibt.
+ */
+export default function ModelDisplay({ asset, version, source }: ModelDisplayProps) {
+  const { t, i18n } = useTranslation();
+  const model = useModel(source);
+  // Bis das erste Bild steht, gilt die Ansicht als beschäftigt (auch für Screenreader und Tests).
+  const [drawn, setDrawn] = useState(false);
+  const controls = useRef<KeyControls | null>(null);
+  const [turntable, setTurntable] = useState(false);
+  const [wireframe, setWireframe] = useState(false);
+  const [lighting, setLighting] = useState<LightPreset>("studio");
+  // Kennzahlen aus den Metadaten der Hauptdatei; zur Vorschau eines `.blend` gibt es (noch) keine.
+  const { triangles, size } = modelStats(version);
+  const locale = i18n.resolvedLanguage;
+  const main = mainFile(version);
+
+  return (
+    <section aria-label={t("viewer.model.label")} className="grid gap-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+        <div className="flex items-center gap-1">
+          <ToolButton
+            label={t("viewer.model.reset")}
+            hint="0"
+            onClick={() => controls.current?.reset()}
+          >
+            <RotateCcwIcon />
+          </ToolButton>
+          <ToolButton
+            label={t("viewer.model.turntable")}
+            pressed={turntable}
+            onClick={() => setTurntable((on) => !on)}
+          >
+            <Rotate3dIcon />
+          </ToolButton>
+          <ToolButton
+            label={t("viewer.model.wireframe")}
+            pressed={wireframe}
+            onClick={() => setWireframe((on) => !on)}
+          >
+            <Grid3x3Icon />
+          </ToolButton>
+        </div>
+        <fieldset className="flex items-center gap-1">
+          <legend className="sr-only">{t("viewer.model.lighting")}</legend>
+          {LIGHT_PRESETS.map((preset) => (
+            <ToolButton
+              key={preset}
+              size="sm"
+              label={t(`viewer.model.light.${preset}`)}
+              pressed={lighting === preset}
+              onClick={() => setLighting(preset)}
+            >
+              {t(`viewer.model.light.${preset}`)}
+            </ToolButton>
+          ))}
+        </fieldset>
+        {(triangles !== undefined || size) && (
+          <span className="ml-auto flex flex-wrap gap-x-3 text-muted-foreground tabular-nums">
+            {triangles !== undefined && (
+              <span>
+                {t("viewer.model.triangles", {
+                  count: triangles,
+                  value: new Intl.NumberFormat(locale).format(triangles),
+                })}
+              </span>
+            )}
+            {size && (
+              <span title={t("assetDetail.metadata.fact.boundingBox")}>
+                {formatMeters(size, locale)}
+              </span>
+            )}
+          </span>
+        )}
+      </div>
+
+      {/* Ziehen dreht, Rad und zwei Finger zoomen, rechte Maustaste verschiebt; mit Fokus gehen die Tasten. */}
+      <div
+        role="application"
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: eigenes Bedienelement; es muss den Fokus bekommen, um Tasten anzunehmen
+        tabIndex={0}
+        aria-label={t("viewer.model.stage", { name: asset.name })}
+        aria-keyshortcuts={VIEW_KEYS}
+        aria-busy={!drawn}
+        className={cn(
+          STAGE_SIZE,
+          "relative select-none overflow-hidden rounded-xl border bg-muted/40 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+        )}
+        onKeyDown={(event) => {
+          if (event.altKey || event.ctrlKey || event.metaKey) return;
+          if (controls.current && applyViewKey(event.key, controls.current)) event.preventDefault();
+        }}
+      >
+        {model && (
+          <ModelScene
+            model={model}
+            wireframe={wireframe}
+            turntable={turntable}
+            lighting={lighting}
+            controls={controls}
+            onDrawn={() => setDrawn(true)}
+          />
+        )}
+      </div>
+      {source.preview && main && (
+        <p className="text-muted-foreground text-xs">
+          {t("viewer.model.preview", { file: main.path })}
+        </p>
+      )}
+      {!drawn && (
+        <p role="status" className="text-muted-foreground text-sm">
+          {t("viewer.model.loading")}
+        </p>
+      )}
+    </section>
+  );
+}

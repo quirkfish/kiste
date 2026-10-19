@@ -40,6 +40,26 @@ export const viewableImage = (version: Version): VersionFile | undefined => {
   return file && VIEWABLE_IMAGE_TYPES.includes(mimeType(file.mime)) ? file : undefined;
 };
 
+/** Kennzahlen eines 3D-Modells laut ausgelesenen Metadaten (glTF): Dreiecke und Kantenlängen der Bounding Box in Metern. */
+export function modelStats(version: Version): {
+  triangles?: number;
+  size?: [number, number, number];
+} {
+  const model = record(record(version.metadata.auto).model);
+  const size = record(model.boundingBox).size;
+  const valid = Array.isArray(size) && size.length === 3 && size.every((v) => num(v) !== undefined);
+  return {
+    triangles: num(model.triangles),
+    size: valid ? (size as [number, number, number]) : undefined,
+  };
+}
+
+/** Kantenlängen in Metern lesbar, z. B. `2 × 1 × 0.5 m`. */
+export const formatMeters = (size: readonly number[], locale?: string) => {
+  const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
+  return `${size.map((v) => number.format(v)).join(" × ")} m`;
+};
+
 /** Breite und Höhe laut ausgelesenen Metadaten; `undefined`, wenn sie fehlen. */
 export function imageSize(version: Version): { width: number; height: number } | undefined {
   const image = record(record(version.metadata.auto).image);
@@ -96,15 +116,13 @@ export function autoFacts(version: Version, locale?: string): Fact[] {
       : undefined,
   );
 
-  add("triangles", num(model.triangles));
+  const stats = modelStats(version);
+  add("triangles", stats.triangles);
   add("meshes", num(model.meshes));
   add("materials", num(model.materials));
   add("textures", num(model.textures));
   add("animations", num(model.animations));
-  const size = record(model.boundingBox).size;
-  if (Array.isArray(size) && size.length === 3 && size.every((v) => num(v) !== undefined)) {
-    add("boundingBox", `${size.map((v) => number.format(v)).join(" × ")} m`);
-  }
+  add("boundingBox", stats.size && formatMeters(stats.size, locale));
 
   const tool = text(generator.tool);
   add("tool", tool && (TOOLS[tool] ?? tool));

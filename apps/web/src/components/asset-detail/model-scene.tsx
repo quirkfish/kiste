@@ -1,0 +1,142 @@
+import { Grid, OrbitControls } from "@react-three/drei";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import {
+  type ComponentRef,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+} from "react";
+import { type PerspectiveCamera, setConsoleFunction } from "three";
+import { Lighting } from "@/components/asset-detail/model-lighting";
+import { type LoadedModel, setWireframe } from "@/lib/load-model";
+import {
+  FOV,
+  frameBounds,
+  gridSpacing,
+  type KeyControls,
+  type LightPreset,
+} from "@/lib/model-view";
+
+// R3F 9 legt intern noch eine `THREE.Clock` an, die three.js seit r183 bei jedem Canvas als veraltet meldet. Diese
+// eine Meldung betrifft R3F, nicht Kiste, und fällt weg; alle anderen gehen wie gewohnt auf die Konsole.
+// Entfernen, sobald R3F `THREE.Timer` nutzt.
+setConsoleFunction((type, message, ...params) => {
+  if (type === "warn" && message.startsWith("THREE.Clock: This module has been deprecated")) return;
+  console[type](message, ...params);
+});
+
+/** Umdrehungsgeschwindigkeit der OrbitControls im Turntable: eine Runde in 20 s (bei 60 Bildern/s). */
+const TURNTABLE_SPEED = 3;
+
+export type ModelSceneProps = {
+  model: LoadedModel;
+  wireframe: boolean;
+  turntable: boolean;
+  lighting: LightPreset;
+  /** Bekommt die Kamerasteuerung, für Tasten und „Kamera zurücksetzen“. */
+  controls: RefObject<KeyControls | null>;
+  /** Meldet, dass das erste Bild mit dem Modell gezeichnet ist. */
+  onDrawn: () => void;
+};
+
+/**
+ * Die 3D-Szene: Modell, Licht, Bodengitter und Orbit-Kamera. Gezeichnet wird nur, wenn sich etwas ändert
+ * (`frameloop="demand"`), im Turntable also laufend, sonst nicht: Das schont Akku und schwache Rechner.
+ */
+export function ModelScene({ lighting, ...view }: ModelSceneProps) {
+  return (
+    <Canvas frameloop="demand" camera={{ fov: FOV }}>
+      <Lighting preset={lighting} />
+      <View {...view} />
+    </Canvas>
+  );
+}
+
+type Orbit = ComponentRef<typeof OrbitControls>;
+
+function View({
+  model,
+  wireframe,
+  turntable,
+  controls,
+  onDrawn,
+}: Omit<ModelSceneProps, "lighting">) {
+  const get = useThree((state) => state.get);
+  const invalidate = useThree((state) => state.invalidate);
+  const orbit = useRef<Orbit | null>(null);
+  const drawn = useRef(false);
+  // Läuft vor dem Zeichnen eines Bildes; gemeldet wird deshalb erst zum nächsten, wenn dieses auf dem Schirm ist.
+  useFrame(() => {
+    if (drawn.current) return;
+    drawn.current = true;
+    requestAnimationFrame(onDrawn);
+  });
+  const attach = useCallback(
+    (instance: Orbit | null) => {
+      orbit.current = instance;
+      controls.current = instance;
+    },
+    [controls],
+  );
+  // Höhe und Größe hängen nicht vom Seitenverhältnis ab; das braucht erst die Kamera.
+  const { floor, radius } = frameBounds(model.bounds, 1);
+  const grid = gridSpacing(radius);
+
+  // Startansicht; „Kamera zurücksetzen“ kehrt zu ihr zurück (`saveState`). Eine Größenänderung des Rahmens behält
+  // die Ansicht des Nutzers bei.
+  useLayoutEffect(() => {
+    const { size, camera, scene } = get();
+    const perspective = camera as PerspectiveCamera;
+    const frame = frameBounds(model.bounds, size.width / size.height, perspective.fov);
+    perspective.position.set(...frame.position);
+    perspective.near = frame.near;
+    perspective.far = frame.far;
+    perspective.updateProjectionMatrix();
+    const current = orbit.current;
+    if (current) {
+      current.target.set(...frame.target);
+      current.minDistance = frame.minDistance;
+      current.maxDistance = frame.maxDistance;
+      current.update();
+      current.saveState();
+    }
+    // Das Gitter liest im ersten Bild seine Weltmatrix, die three.js sonst erst beim Zeichnen berechnet.
+    scene.updateMatrixWorld();
+    invalidate();
+  }, [model, get, invalidate]);
+
+  useEffect(() => {
+    setWireframe(model, wireframe);
+    invalidate();
+  }, [model, wireframe, invalidate]);
+
+  // Beim Einschalten das erste Bild anstoßen; danach meldet die Steuerung jede Drehung selbst.
+  useEffect(() => {
+    if (turntable) invalidate();
+  }, [turntable, invalidate]);
+
+  return (
+    <>
+      <primitive object={model.scene} />
+      <Grid
+        // Knapp unter der Unterkante, damit Gitter und Bodenfläche des Modells nicht flimmern.
+        position={[0, floor - radius / 1000, 0]}
+        infiniteGrid
+        cellSize={grid.cell}
+        sectionSize={grid.section}
+        cellColor="#8b919c"
+        sectionColor="#5f6672"
+        fadeDistance={radius * 30}
+        fadeStrength={1.5}
+      />
+      <OrbitControls
+        ref={attach}
+        makeDefault
+        autoRotate={turntable}
+        autoRotateSpeed={TURNTABLE_SPEED}
+      />
+    </>
+  );
+}

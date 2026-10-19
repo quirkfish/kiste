@@ -12,6 +12,9 @@ vi.mock("@/components/asset-detail/viewers/image-viewer", () => ({
     return <p>image viewer</p>;
   },
 }));
+vi.mock("@/components/asset-detail/viewers/model-viewer", () => ({
+  default: () => <p>model viewer</p>,
+}));
 
 afterEach(() => {
   cleanup();
@@ -30,9 +33,9 @@ const file = (mime: string, path = "hull.bin") => ({
 const withFile = (mime: string, number = 1, path?: string) =>
   version(ASSET.id, number, { files: [file(mime, path)] });
 
-test("pickViewer: Bilder zeigt der Bild-Viewer, alles andere die Dateiinfo", () => {
-  const picked = (mime: string, type: "image" | "other" = "image") =>
-    pickViewer({ asset: { ...ASSET, type }, version: withFile(mime) });
+test("pickViewer: Bilder zeigt der Bild-Viewer, Modelle der 3D-Viewer, alles andere die Dateiinfo", () => {
+  const picked = (mime: string, type: "image" | "model" | "other" = "image", path?: string) =>
+    pickViewer({ asset: { ...ASSET, type }, version: withFile(mime, 1, path) });
   const imageViewerComponent = picked("image/png");
   expect(imageViewerComponent).not.toBe(FileInfoViewer);
   // Der Dateityp entscheidet, nicht die Bezeichnung des Assets.
@@ -43,7 +46,17 @@ test("pickViewer: Bilder zeigt der Bild-Viewer, alles andere die Dateiinfo", () 
   expect(picked("image/svg+xml;charset=utf-8", "other")).toBe(imageViewerComponent);
   expect(picked("image/tiff")).toBe(FileInfoViewer);
   expect(picked("application/zip")).toBe(FileInfoViewer);
-  expect(picked("model/gltf-binary", "other")).toBe(FileInfoViewer);
+
+  // glTF nach MIME-Typ (auch mit Parametern) oder Endung; andere Modellformate ebenso, denn der 3D-Viewer sieht
+  // dort nach der Vorschau `preview-glb` und fällt sonst selbst auf die Dateiinfo zurück.
+  const modelViewerComponent = picked("model/gltf-binary", "other");
+  expect(modelViewerComponent).not.toBe(FileInfoViewer);
+  expect(modelViewerComponent).not.toBe(imageViewerComponent);
+  expect(picked("model/gltf+json; charset=utf-8", "other")).toBe(modelViewerComponent);
+  expect(picked("application/octet-stream", "other", "hull.glb")).toBe(modelViewerComponent);
+  expect(picked("application/x-blender", "other", "ship.blend")).toBe(modelViewerComponent);
+  expect(picked("application/octet-stream", "model", "ship.max")).toBe(modelViewerComponent);
+  expect(picked("application/octet-stream", "other", "ship.max")).toBe(FileInfoViewer);
 });
 
 test("zeigt den gewählten Viewer, sobald er geladen ist", async () => {

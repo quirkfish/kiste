@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createKisteClient, unwrap } from "@kiste/api";
+import { PREVIEW_GLB_KIND } from "@kiste/core";
 import { expect, type Page } from "@playwright/test";
 import { ADMIN_TOKEN } from "./fixtures.ts";
 
@@ -14,6 +15,11 @@ export const ADMIN = { name: "E2E Admin", handle: "e2e-admin", password: "e2e-pa
  */
 export const COMFY_PNG = readFileSync(
   fileURLToPath(new URL("../../../packages/core/test/fixtures/comfyui.png", import.meta.url)),
+);
+
+/** Quader 2 m × 1 m × 0,5 m aus 12 Dreiecken (glTF-Binary) aus den Core-Tests. */
+export const BOX_GLB = readFileSync(
+  fileURLToPath(new URL("../../../packages/core/test/fixtures/box.glb", import.meta.url)),
 );
 
 /** Richtet den ersten Admin per API ein; die Antwort setzt das Session-Cookie im Browser der Seite. */
@@ -82,6 +88,41 @@ export function seed(baseUrl: string) {
         { path: `${name.toLowerCase()}.txt`, data: new Blob(["Notiz"], { type: "text/plain" }) },
         tags,
       ),
+    /** box.glb als Hauptdatei; nach dem Job stehen Polycount und Bounding Box in den Metadaten. */
+    createBox: (project: string, name: string) =>
+      createAsset(project, name, {
+        path: `${name.toLowerCase()}.glb`,
+        data: new Blob([BOX_GLB], { type: "model/gltf-binary" }),
+      }),
+    /**
+     * Wie aus Blender: `.blend` als Hauptdatei, dazu box.glb als mitgelieferte 3D-Vorschau (Rendition
+     * `preview-glb`). Der Inhalt der `.blend` ist nur ein Platzhalter; niemand liest ihn.
+     */
+    async createBlendWithPreview(project: string, name: string) {
+      const blend = await client.uploadBlob(
+        new Blob(["BLENDER-v400 placeholder"], { type: "application/x-blender" }),
+      );
+      const preview = await client.uploadBlob(new Blob([BOX_GLB], { type: "model/gltf-binary" }));
+      const asset = unwrap(
+        await client.api.POST("/assets", {
+          body: {
+            project,
+            name,
+            version: {
+              files: [{ path: `${name.toLowerCase()}.blend`, sha256: blend.sha256, role: "main" }],
+              renditions: [{ kind: PREVIEW_GLB_KIND, sha256: preview.sha256 }],
+            },
+          },
+        }),
+      );
+      return { asset, previewSha256: preview.sha256 };
+    },
+    /** Die Versionen eines Assets mit ihren Metadaten, z. B. um auf das Auslesen zu warten. */
+    async versions(assetId: string) {
+      return unwrap(
+        await client.api.GET("/assets/{id}/versions", { params: { path: { id: assetId } } }),
+      ).items;
+    },
     /** Treffer der Suche (`GET /search`), z. B. um auf die Hintergrund-Jobs zu warten. */
     async search(query: Record<string, string>) {
       return unwrap(await client.api.GET("/search", { params: { query } })).items;

@@ -1,10 +1,10 @@
 import { cn } from "cn";
 import { ContrastIcon, MaximizeIcon, MinusIcon, PlusIcon, ScalingIcon } from "lucide-react";
-import { type ComponentProps, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useImageGestures } from "@/components/asset-detail/use-image-gestures";
 import { useImageView } from "@/components/asset-detail/use-image-view";
-import { Button } from "@/components/ui/button";
+import { STAGE_SIZE, ToolButton } from "@/components/asset-detail/viewer-ui";
 import {
   isActualSize,
   isPixelated,
@@ -19,8 +19,6 @@ type Load = "loading" | "loaded" | "failed";
 
 /** Ein Bild, dessen Abmessungen unbekannt bleiben (z. B. SVG ohne Größe), bekommt diese Fläche. */
 const FALLBACK_SIZE: Size = { width: 512, height: 512 };
-/** Größe des Rahmens: hoch genug zum Betrachten, aber nie höher als der Bildschirm. */
-export const STAGE_SIZE = "h-[min(70dvh,48rem)] min-h-72";
 /** Kantenlänge eines Schachbrett-Quadrats in Bildschirmpixeln, unabhängig vom Zoom. */
 const CHECKER = 8;
 
@@ -28,32 +26,6 @@ const naturalSize = (img: HTMLImageElement): Size | undefined =>
   img.naturalWidth > 0 && img.naturalHeight > 0
     ? { width: img.naturalWidth, height: img.naturalHeight }
     : undefined;
-
-/**
- * Knopf der Werkzeugleiste; `label` ist Name und Tooltip, `hint` die Taste dazu. Mit `pressed` ist er ein
- * Schalter: Der Zustand steht in `aria-pressed` und zeigt sich als ausgefüllter Knopf.
- */
-function ToolButton({
-  label,
-  hint,
-  pressed,
-  ...props
-}: { label: string; hint?: string; pressed?: boolean } & Omit<
-  ComponentProps<typeof Button>,
-  "aria-label" | "aria-pressed"
->) {
-  return (
-    <Button
-      type="button"
-      variant={pressed ? "default" : "outline"}
-      size="icon-sm"
-      aria-label={label}
-      aria-pressed={pressed}
-      title={hint ? `${label} (${hint})` : label}
-      {...props}
-    />
-  );
-}
 
 export type ImageDisplayProps = {
   /** Das Bild in voller Auflösung. */

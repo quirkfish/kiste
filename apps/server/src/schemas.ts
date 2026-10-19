@@ -1,6 +1,6 @@
 // API-Schemas, die mehrere Routen teilen.
 import { z } from "@hono/zod-openapi";
-import { ASSET_TYPES, VERSION_STATUSES } from "@kiste/core";
+import { ASSET_TYPES, PREVIEW_GLB_KIND, VERSION_STATUSES } from "@kiste/core";
 import type { Asset, Version } from "@kiste/core/db";
 import { Description, Slug } from "./openapi.ts";
 
@@ -64,7 +64,10 @@ export const RenditionInput = z
     kind: z
       .string()
       .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)
-      .openapi({ example: "thumb-256" }),
+      .openapi({
+        example: "thumb-256",
+        description: `Art der Rendition, frei wählbar. Feste Bedeutung haben \`thumb-256\` und \`thumb-1024\` (Thumbnails; fehlen sie, erzeugt der Server sie aus Bildern) sowie \`${PREVIEW_GLB_KIND}\`: die 3D-Vorschau der Version als \`.glb\`, z. B. zu einer \`.blend\`-Hauptdatei. Der 3D-Viewer zeigt sie, wenn die Hauptdatei selbst kein glTF ist.`,
+      }),
     sha256: z.string().regex(/^[0-9a-f]{64}$/),
   })
   .openapi("RenditionInput");
@@ -80,7 +83,7 @@ export const VersionCreate = z
     files: z.array(VersionFileInput).min(1).max(1000),
     renditions: z.array(RenditionInput).max(50).optional().openapi({
       description:
-        "Mitgelieferte Renditions (z. B. `thumb-256`, `thumb-1024`); diese Arten werden nicht erzeugt",
+        "Mitgelieferte Renditions (z. B. `thumb-256`, `thumb-1024`, `preview-glb`); diese Arten werden nicht erzeugt",
     }),
     note: Description.optional(),
     metadata: Json.optional(),

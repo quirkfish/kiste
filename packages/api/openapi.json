@@ -398,7 +398,7 @@
               "$ref": "#/components/schemas/RenditionInput"
             },
             "maxItems": 50,
-            "description": "Mitgelieferte Renditions (z. B. `thumb-256`, `thumb-1024`); diese Arten werden nicht erzeugt"
+            "description": "Mitgelieferte Renditions (z. B. `thumb-256`, `thumb-1024`, `preview-glb`); diese Arten werden nicht erzeugt"
           },
           "note": {
             "type": "string",
@@ -452,7 +452,8 @@
           "kind": {
             "type": "string",
             "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
-            "example": "thumb-256"
+            "example": "thumb-256",
+            "description": "Art der Rendition, frei wählbar. Feste Bedeutung haben `thumb-256` und `thumb-1024` (Thumbnails; fehlen sie, erzeugt der Server sie aus Bildern) sowie `preview-glb`: die 3D-Vorschau der Version als `.glb`, z. B. zu einer `.blend`-Hauptdatei. Der 3D-Viewer zeigt sie, wenn die Hauptdatei selbst kein glTF ist."
           },
           "sha256": {
             "type": "string",

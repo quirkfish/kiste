@@ -11,6 +11,7 @@ import { useTranslation } from "react-i18next";
 // Statisch statt `lazy`: Der Rückfall muss auch dann erscheinen, wenn ein Chunk nicht lädt.
 import FileInfoViewer from "@/components/asset-detail/viewers/file-info-viewer";
 import { Skeleton } from "@/components/ui/skeleton";
+import { isModel } from "@/lib/model-source";
 import { viewableImage } from "@/lib/version-info";
 
 /**
@@ -28,7 +29,7 @@ type ViewerEntry = {
  * Die Viewer in der Reihenfolge der Prüfung; der erste Treffer zeigt die Version. Ein neuer Viewer braucht eine
  * Komponente unter `viewers/` (als Default-Export) und hier einen Eintrag, z. B.
  *
- *   { matches: ({ version }) => mainFile(version)?.path.endsWith(".glb"), component: lazy(() => import("./viewers/model-viewer")) }
+ *   { matches: ({ version }) => isAudio(version), component: lazy(() => import("./viewers/audio-viewer")) }
  *
  * Wer nichts trifft, bekommt die Dateiinfo mit Download (F-33).
  */
@@ -37,6 +38,11 @@ const VIEWERS: ViewerEntry[] = [
     // Nach dem Typ der Hauptdatei, nicht nach dem Asset-Typ: Der Browser muss die Datei darstellen können.
     matches: ({ version }) => viewableImage(version) !== undefined,
     component: lazy(() => import("./viewers/image-viewer")),
+  },
+  {
+    // glTF direkt; andere Modellformate über die Vorschau `preview-glb`, die der Viewer erst nachsieht.
+    matches: ({ asset, version }) => isModel(asset, version),
+    component: lazy(() => import("./viewers/model-viewer")),
   },
 ];
 

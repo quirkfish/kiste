@@ -187,6 +187,23 @@
       "loadingFull": "Loading full resolution …",
       "fullFailed": "The full resolution could not be loaded.",
       "failed": "The image could not be displayed."
+    },
+    "model": {
+      "label": "3D viewer",
+      "stage": "3D view: {{name}}",
+      "reset": "Reset camera",
+      "turntable": "Turntable (rotate automatically)",
+      "wireframe": "Wireframe",
+      "lighting": "Lighting",
+      "light": {
+        "studio": "Studio",
+        "outdoor": "Outdoor",
+        "neutral": "Neutral"
+      },
+      "triangles_one": "{{value}} triangle",
+      "triangles_other": "{{value}} triangles",
+      "loading": "Loading model …",
+      "preview": "Showing the uploaded .glb preview; the main file is {{file}}."
     }
   },
   "notFound": {

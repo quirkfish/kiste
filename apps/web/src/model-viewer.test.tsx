@@ -1,0 +1,320 @@
+import type { RenditionList, Version } from "@kiste/api";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import i18n from "i18next";
+import { useEffect } from "react";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import type { ModelSceneProps } from "@/components/asset-detail/model-scene";
+import { Viewer } from "@/components/asset-detail/viewer";
+import ModelViewer from "@/components/asset-detail/viewers/model-viewer";
+import type { LoadedModel } from "@/lib/load-model";
+import type { KeyControls } from "@/lib/model-view";
+import { fakeServer, hit, version } from "./test-utils";
+
+// Ohne WebGL: Die Szene ist ein Stellvertreter, der zeigt, was die Werkzeugleiste ihr übergibt, und der
+// Werkzeugleiste eine Kamerasteuerung zum Nachzählen gibt. Das Laden ist steuerbar.
+const fake = vi.hoisted(() => ({
+  controls: {
+    getAzimuthalAngle: () => 1,
+    setAzimuthalAngle: vi.fn(),
+    getPolarAngle: () => 1,
+    setPolarAngle: vi.fn(),
+    dollyIn: vi.fn(),
+    dollyOut: vi.fn(),
+    reset: vi.fn(),
+  },
+  loadModel: vi.fn(),
+  disposeModel: vi.fn(),
+}));
+vi.mock("@/components/asset-detail/model-scene", () => ({
+  ModelScene: ({ model, wireframe, turntable, lighting, controls, onDrawn }: ModelSceneProps) => {
+    (controls as { current: KeyControls | null }).current = fake.controls;
+    useEffect(() => onDrawn(), [onDrawn]); // „das erste Bild steht“
+    return (
+      <div
+        data-testid="scene"
+        data-model={(model as unknown as { id: string }).id}
+        data-wireframe={wireframe}
+        data-turntable={turntable}
+        data-lighting={lighting}
+      />
+    );
+  },
+}));
+vi.mock("@/lib/load-model", () => ({
+  loadModel: fake.loadModel,
+  disposeModel: fake.disposeModel,
+}));
+
+/** Ein geladenes Modell als Stellvertreter; die Szene oben liest nur seine Kennung. */
+const loaded = (id: string) => ({ id }) as unknown as LoadedModel;
+/** Ein Laden, das erst auf Zuruf fertig wird. */
+function deferred() {
+  let resolve: (model: LoadedModel) => void = () => {};
+  let reject: (error: Error) => void = () => {};
+  const promise = new Promise<LoadedModel>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  fake.loadModel.mockReturnValueOnce(promise);
+  return { resolve, reject };
+}
+
+beforeEach(() => {
+  fake.loadModel.mockResolvedValue(loaded("box"));
+});
+afterEach(async () => {
+  cleanup();
+  vi.clearAllMocks();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  await i18n.changeLanguage("en");
+});
+
+const ASSET = hit("space-boys", "Hull", { type: "model" });
+const BOX_META = {
+  auto: {
+    model: {
+      meshes: 1,
+      triangles: 12,
+      materials: 1,
+      textures: 0,
+      animations: 0,
+      boundingBox: { min: [-1, -0.5, -0.25], max: [1, 0.5, 0.25], size: [2, 1, 0.5] },
+    },
+  },
+};
+const glb = version(ASSET.id, 1, {
+  files: [
+    {
+      path: "hull.glb",
+      sha256: "a".repeat(64),
+      role: "main",
+      size: 896,
+      mime: "model/gltf-binary",
+    },
+  ],
+  metadata: BOX_META,
+});
+const blend = version(ASSET.id, 2, {
+  files: [
+    {
+      path: "ship.blend",
+      sha256: "d".repeat(64),
+      role: "main",
+      size: 9000,
+      mime: "application/x-blender",
+    },
+  ],
+});
+const PREVIEW = "e".repeat(64);
+const withPreview: RenditionList = {
+  status: "done",
+  items: [
+    {
+      kind: "preview-glb",
+      sha256: PREVIEW,
+      source: "uploaded",
+      size: 896,
+      mime: "model/gltf-binary",
+    },
+  ],
+};
+
+function show(shown: Version, renditions?: RenditionList, viewer = ModelViewer) {
+  const calls = fakeServer({
+    loggedIn: true,
+    assets: [ASSET],
+    versions: { [ASSET.id]: [glb, blend] },
+    renditions: renditions && { [`${ASSET.id}/${shown.number}`]: renditions },
+  });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const View = viewer;
+  const result = render(
+    <QueryClientProvider client={client}>
+      <View asset={ASSET} version={shown} />
+    </QueryClientProvider>,
+  );
+  return { calls, ...result };
+}
+
+const scene = () => screen.getByTestId("scene");
+const button = (name: string) => screen.getByRole("button", { name });
+const pressed = (name: string) => button(name).getAttribute("aria-pressed");
+const stage = () => screen.getByRole("application", { name: "3D view: Hull" });
+
+describe("welches Modell der Viewer lädt", () => {
+  test("ein .glb als Hauptdatei direkt, ohne auf die Renditions zu warten", async () => {
+    const { calls } = show(glb);
+    expect(await screen.findByTestId("scene")).toBeTruthy();
+    expect(fake.loadModel).toHaveBeenCalledExactlyOnceWith({
+      url: `/api/v1/assets/${ASSET.id}/versions/1/files/hull.glb`,
+      base: `/api/v1/assets/${ASSET.id}/versions/1/files/`,
+      preview: false,
+    });
+    expect(calls.some((call) => call.route.endsWith("/renditions"))).toBe(false);
+    expect(screen.queryByText(/uploaded .glb preview/)).toBeNull();
+  });
+
+  test(".blend mit Rendition preview-glb: die Vorschau, mit Hinweis auf die Hauptdatei", async () => {
+    show(blend, withPreview);
+    expect(await screen.findByTestId("scene")).toBeTruthy();
+    expect(fake.loadModel).toHaveBeenCalledExactlyOnceWith({
+      url: `/api/v1/blobs/${PREVIEW}`,
+      preview: true,
+    });
+    expect(
+      screen.getByText("Showing the uploaded .glb preview; the main file is ship.blend."),
+    ).toBeTruthy();
+    // Kennzahlen gibt es nur aus den Metadaten eines glTF, nicht zum .blend.
+    expect(screen.queryByText(/triangles/)).toBeNull();
+  });
+
+  test(".blend ohne Vorschau: Dateiinfo mit Download, three.js wird gar nicht erst geladen", async () => {
+    show(blend, { status: "none", items: [] });
+    expect(await screen.findByRole("link", { name: "Download" })).toBeTruthy();
+    expect(screen.getByText("No preview for this file type yet.")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "3D viewer" })).toBeNull();
+    expect(fake.loadModel).not.toHaveBeenCalled();
+  });
+
+  test("scheitert das Laden, erscheint statt des Viewers die Dateiinfo", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    fake.loadModel.mockRejectedValueOnce(
+      new Error("THREE.GLTFLoader: No DRACOLoader instance provided."),
+    );
+    show(glb, undefined, Viewer);
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "The preview could not be shown",
+    );
+    expect(screen.getByRole("link", { name: "Download" }).getAttribute("href")).toBe(
+      `/api/v1/assets/${ASSET.id}/versions/1/files/hull.glb`,
+    );
+    expect(log).toHaveBeenCalled();
+  });
+});
+
+describe("Werkzeugleiste", () => {
+  test("während des Ladens: Hinweis, noch keine Szene; danach die Szene mit den Startwerten", async () => {
+    const load = deferred();
+    show(glb);
+    expect((await screen.findByRole("status")).textContent).toBe("Loading model …");
+    expect(stage().getAttribute("aria-busy")).toBe("true");
+    expect(screen.queryByTestId("scene")).toBeNull();
+
+    await act(async () => load.resolve(loaded("box")));
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(stage().getAttribute("aria-busy")).toBe("false");
+    expect(scene().dataset).toMatchObject({
+      model: "box",
+      wireframe: "false",
+      turntable: "false",
+      lighting: "studio",
+    });
+    expect(pressed("Turntable (rotate automatically)")).toBe("false");
+    expect(pressed("Wireframe")).toBe("false");
+    expect(pressed("Studio")).toBe("true");
+    expect(pressed("Outdoor")).toBe("false");
+    expect(pressed("Neutral")).toBe("false");
+  });
+
+  test("Turntable und Drahtgitter schalten um; ein Licht-Preset ist immer gewählt", async () => {
+    show(glb);
+    await screen.findByTestId("scene");
+
+    fireEvent.click(button("Turntable (rotate automatically)"));
+    expect(pressed("Turntable (rotate automatically)")).toBe("true");
+    expect(scene().dataset.turntable).toBe("true");
+    fireEvent.click(button("Wireframe"));
+    expect(pressed("Wireframe")).toBe("true");
+    expect(scene().dataset.wireframe).toBe("true");
+
+    fireEvent.click(button("Outdoor"));
+    expect(scene().dataset.lighting).toBe("outdoor");
+    expect([pressed("Studio"), pressed("Outdoor"), pressed("Neutral")]).toEqual([
+      "false",
+      "true",
+      "false",
+    ]);
+    fireEvent.click(button("Outdoor")); // nochmal: bleibt gewählt
+    expect(pressed("Outdoor")).toBe("true");
+    fireEvent.click(button("Neutral"));
+    expect(scene().dataset.lighting).toBe("neutral");
+
+    fireEvent.click(button("Turntable (rotate automatically)"));
+    fireEvent.click(button("Wireframe"));
+    expect(scene().dataset).toMatchObject({ turntable: "false", wireframe: "false" });
+    expect(screen.getByRole("group", { name: "Lighting" })).toBeTruthy();
+  });
+
+  test("Kamera zurücksetzen per Knopf und per Taste; Pfeile drehen, andere Tasten bleiben bei der Seite", async () => {
+    show(glb);
+    await screen.findByTestId("scene");
+    fireEvent.click(button("Reset camera"));
+    expect(fake.controls.reset).toHaveBeenCalledOnce();
+
+    expect(stage().getAttribute("aria-keyshortcuts")).toBe(
+      "ArrowLeft ArrowRight ArrowUp ArrowDown + - 0",
+    );
+    expect(fireEvent.keyDown(stage(), { key: "ArrowLeft" })).toBe(false); // verarbeitet: kein Scrollen
+    expect(fake.controls.setAzimuthalAngle).toHaveBeenCalledWith(1 - Math.PI / 12);
+    fireEvent.keyDown(stage(), { key: "+" });
+    expect(fake.controls.dollyIn).toHaveBeenCalledOnce();
+    fireEvent.keyDown(stage(), { key: "0" });
+    expect(fake.controls.reset).toHaveBeenCalledTimes(2);
+    expect(fireEvent.keyDown(stage(), { key: "Tab" })).toBe(true);
+    expect(fireEvent.keyDown(stage(), { key: "0", ctrlKey: true })).toBe(true);
+    expect(fake.controls.reset).toHaveBeenCalledTimes(2);
+  });
+
+  test("Polycount und Bounding Box in Metern aus den Metadaten, je nach Sprache formatiert", async () => {
+    const big = version(ASSET.id, 1, {
+      files: glb.files,
+      metadata: {
+        auto: { model: { triangles: 12345, boundingBox: { size: [2, 1, 0.5] } } },
+      },
+    });
+    show(big);
+    await screen.findByTestId("scene");
+    expect(screen.getByText("12,345 triangles")).toBeTruthy();
+    const size = screen.getByText("2 × 1 × 0.5 m");
+    expect(size.getAttribute("title")).toBe("Bounding box");
+
+    await act(() => i18n.changeLanguage("de"));
+    expect(screen.getByText("12.345 Dreiecke")).toBeTruthy();
+    expect(screen.getByText("2 × 1 × 0,5 m")).toBeTruthy();
+  });
+
+  test("ein einzelnes Dreieck steht im Singular; ohne Metadaten keine Kennzahlen", async () => {
+    const one = version(ASSET.id, 1, {
+      files: glb.files,
+      metadata: { auto: { model: { triangles: 1 } } },
+    });
+    show(one);
+    await screen.findByTestId("scene");
+    expect(screen.getByText("1 triangle")).toBeTruthy();
+    expect(screen.queryByText(/ m$/)).toBeNull();
+  });
+});
+
+describe("Freigeben", () => {
+  test("beim Verlassen wird das Modell freigegeben", async () => {
+    const model = loaded("box");
+    fake.loadModel.mockResolvedValueOnce(model);
+    const { unmount } = show(glb);
+    await screen.findByTestId("scene");
+    expect(fake.disposeModel).not.toHaveBeenCalled();
+    unmount();
+    expect(fake.disposeModel).toHaveBeenCalledExactlyOnceWith(model);
+  });
+
+  test("kommt das Modell erst nach dem Verlassen an, wird es sofort freigegeben", async () => {
+    const load = deferred();
+    const { unmount } = show(glb);
+    await screen.findByRole("status");
+    unmount();
+    const late = loaded("late");
+    await act(async () => load.resolve(late));
+    await waitFor(() => expect(fake.disposeModel).toHaveBeenCalledExactlyOnceWith(late));
+  });
+});
