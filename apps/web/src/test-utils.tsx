@@ -1,12 +1,15 @@
 // Gemeinsame Helfer der Oberflächen-Tests: Fake-Server für fetch und Rendern der App ab einer Adresse.
 import "./i18n";
 import { createHash, type Hash } from "node:crypto";
-import type { Project, RenditionList, SearchHit, Version } from "@kiste/api";
+import type { Comment, Project, RenditionList, SearchHit, UserRef, Version } from "@kiste/api";
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { vi } from "vitest";
 import { createAppRouter } from "./router";
+import { commentsApi } from "./test-comments";
+
+export { CONFLICT_MESSAGE, comment } from "./test-comments";
 
 export const ME = { id: "u1", handle: "rainer", name: "Rainer", kind: "human", isAdmin: true };
 export const PASSWORD = "richtiges-passwort";
@@ -21,6 +24,12 @@ export type FakeState = {
   versions?: Record<string, Version[]>;
   /** Renditions je `<Asset-ID>/<Versionsnummer>`; ohne Eintrag antwortet der Fake mit `none` und keiner Rendition. */
   renditions?: Record<string, RenditionList>;
+  /** Kommentare aller Assets, älteste zuerst (`GET /assets/{id}/comments` und die Änderungen daran, wie der Server). */
+  comments?: Comment[];
+  /** Benutzer für `GET /users` (@-Vervollständigung). */
+  users?: UserRef[];
+  /** Abweichungen des angemeldeten Benutzers von `ME`, z. B. `{ isAdmin: false }`. */
+  me?: Partial<typeof ME>;
   /** Routen (`GET /projects`), die mit 500 antworten, solange sie in der Liste stehen. */
   failing?: string[];
   /** Routen, bei denen der Server nicht erreichbar ist (`fetch` wirft einen `TypeError`), solange sie in der Liste stehen. */
@@ -210,7 +219,10 @@ function assetsApi(
   return undefined;
 }
 
-/** `GET /search` und `GET /tags`: Filter wie beim Server, der Suchbegriff trifft nur den Namen. */
+/**
+ * `GET /search` und `GET /tags`: Filter wie beim Server, der Suchbegriff trifft nur den Namen; Sortierung nach Name
+ * und letzter Aktivität.
+ */
 function searchApi(assets: SearchHit[], route: string, query: URLSearchParams) {
   const param = (name: string) => query.get(name) ?? undefined;
   if (route === "GET /tags") {
@@ -233,10 +245,12 @@ function searchApi(assets: SearchHit[], route: string, query: URLSearchParams) {
       (!param("type") || a.type === param("type")) &&
       (!param("status") || a.status === param("status")) &&
       (!tag || a.tags.some((t) => t === tag || t.startsWith(`${tag}/`))) &&
+      (!param("openComments") || a.openComments > 0 === (param("openComments") === "true")) &&
       (!q || a.name.toLowerCase().includes(q)) &&
       (param("archive") === "all" || !a.archivedAt),
   );
   if (param("sort") === "name") matching.sort((a, b) => a.name.localeCompare(b.name));
+  if (param("sort") === "updated") matching.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   // Der Cursor ist hier die Anzahl der schon gelieferten Treffer.
   const start = Number(param("cursor") ?? 0);
   const limit = Number(param("limit") ?? 50);
@@ -409,6 +423,9 @@ export function fakeServer(state: FakeState) {
   const projects = structuredClone(state.projects ?? []);
   const assets = structuredClone(state.assets ?? []);
   const detail = structuredClone({ versions: state.versions ?? {}, renditions: state.renditions });
+  const comments = structuredClone(state.comments ?? []);
+  const users = structuredClone(state.users ?? []);
+  const me = { ...ME, ...state.me };
   const storage: FakeStorage = { blobs: new Map(), tus: new Map() };
 
   vi.stubGlobal(
@@ -440,7 +457,7 @@ export function fakeServer(state: FakeState) {
           state.setupRequired = false;
           return Response.json(ME, { status: 201 });
         case "GET /auth/me":
-          return state.loggedIn ? Response.json(ME) : error(401, "unauthorized");
+          return state.loggedIn ? Response.json(me) : error(401, "unauthorized");
         case "POST /auth/login":
           if (body.password !== PASSWORD) return error(401, "invalid_credentials");
           state.loggedIn = true;
@@ -461,6 +478,12 @@ export function fakeServer(state: FakeState) {
               body,
               state.uploadsBlocked,
             )) ??
+            commentsApi(
+              { assets, comments, users, versions: detail.versions, me },
+              route,
+              body,
+              url.searchParams,
+            ) ??
             projectsApi(projects, route, body) ??
             assetsApi(detail, assets, projects, route, body, url.searchParams) ??
             searchApi(assets, route, url.searchParams) ??

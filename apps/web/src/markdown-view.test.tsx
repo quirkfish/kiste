@@ -117,3 +117,71 @@ test("Überschriften, Listen, Zitate und Code werden zu den passenden Elementen"
   expect(container.querySelector("pre code")?.textContent).toBe("block\n");
   expect(screen.getByText("inline").tagName).toBe("CODE");
 });
+
+test("die schlichte Variante hat keine Karte; der Textbetrachter behält sie und kennt keine Erwähnungen", () => {
+  const card = render(<MarkdownView text="Hallo @rainer" />).container;
+  expect(card.firstElementChild?.className).toContain("rounded-xl");
+  expect(card.firstElementChild?.className).toContain("border");
+  expect(card.querySelector(".mention")).toBeNull();
+  cleanup();
+
+  const compact = render(<MarkdownView compact text="Hallo @rainer" />).container;
+  expect(compact.firstElementChild?.className).toContain("markdown-compact");
+  expect(compact.firstElementChild?.className).not.toContain("border");
+  expect(compact.firstElementChild?.className).not.toContain("bg-card");
+});
+
+test("schlicht: dieselben Schutzmaßnahmen wie in der Karte, Überschriften nur als fetter Text", () => {
+  const { container } = render(<MarkdownView compact text={EVIL} />);
+
+  expect(container.querySelector("script, img, iframe, object, embed, style, form")).toBeNull();
+  expect(container.querySelector("[onerror], [onclick], [onload]")).toBeNull();
+  expect(screen.getByText(/<script>window\.__pwned = 1<\/script>/)).toBeTruthy();
+  for (const link of links(container)) {
+    expect(link.getAttribute("href"), link.textContent ?? "").toMatch(/^https?:\/\//);
+  }
+  expect(screen.queryByRole("link", { name: "a" })).toBeNull();
+  expect(screen.getByRole("link", { name: "Pixel" }).getAttribute("title")).toContain("not loaded");
+  // Eine Überschrift gliedert die Seite nicht: kein h1 im Kommentar, sondern ein fetter Absatz.
+  expect(screen.queryByRole("heading")).toBeNull();
+  expect(screen.getByText("Titel").tagName).toBe("P");
+  expect(screen.getByText("Titel").className).toContain("font-semibold");
+});
+
+test("schlicht: @handle ist hervorgehobener Text, kein Link, und nur im Fließtext", () => {
+  const text = [
+    "@rainer und @Comfy-Bot, **@anna**",
+    "mail@host.de, a@b, @@x, @-y",
+    "`@code` und [@link](https://example.com) und ![@bild](https://tracker.example/p.png)",
+    "```\n@block\n```",
+  ].join("\n\n");
+  const { container } = render(<MarkdownView compact text={text} />);
+
+  const marked = [...container.querySelectorAll(".mention")];
+  expect(marked.map((el) => el.textContent)).toEqual(["@rainer", "@Comfy-Bot", "@anna"]);
+  for (const el of marked) {
+    expect(el.tagName).toBe("SPAN");
+    expect(el.closest("a")).toBeNull();
+    expect(el.children).toHaveLength(0); // nur Text, keine weiteren Elemente
+    expect(el.getAttributeNames()).toEqual(["class"]);
+  }
+  // In Fett bleibt die Erwähnung hervorgehoben.
+  expect(marked[2]?.closest("strong")).toBeTruthy();
+});
+
+test("schlicht: mit `mentions` sind nur die vom Server erkannten Handles hervorgehoben, ohne Groß/klein", () => {
+  const { container } = render(
+    <MarkdownView compact text="@rainer @Anna @niemand @rainer" mentions={["rainer", "anna"]} />,
+  );
+  expect([...container.querySelectorAll(".mention")].map((el) => el.textContent)).toEqual([
+    "@rainer",
+    "@Anna",
+    "@rainer",
+  ]);
+  cleanup();
+
+  // Eine leere Liste heißt: keine Erwähnung erkannt.
+  const none = render(<MarkdownView compact text="@rainer" mentions={[]} />).container;
+  expect(none.querySelector(".mention")).toBeNull();
+  expect(none.textContent).toBe("@rainer");
+});

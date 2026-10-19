@@ -175,6 +175,14 @@ export function AssetFilters({
           <label className="flex items-center gap-2 text-sm">
             <input
               type="checkbox"
+              checked={search.openComments === true}
+              onChange={(e) => onChange({ openComments: e.target.checked || undefined })}
+            />
+            {t("assets.filters.openComments")}
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
               checked={search.archived === true}
               onChange={(e) => onChange({ archived: e.target.checked || undefined })}
             />

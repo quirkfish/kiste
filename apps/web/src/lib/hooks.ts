@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 
 /** Wert, der dem Eingabewert erst folgt, wenn er `delay` ms ruhig war. */
 export function useDebounced<T>(value: T, delay = 200): T {
@@ -71,4 +71,17 @@ export function useBeforeUnload(active: boolean) {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [active]);
+}
+
+/**
+ * Geht ein Formular zu (`open` wechselt von `true` zu `false`), das eine Schaltfläche geöffnet hat, kehrt der Fokus
+ * zu ihr zurück (`ref`): Tastatur und Screenreader verlieren sonst ihren Platz. Beim ersten Rendern bleibt der
+ * Fokus, wo er ist.
+ */
+export function useFocusReturn(open: boolean, ref: RefObject<HTMLElement | null>) {
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (wasOpen.current && !open) ref.current?.focus();
+    wasOpen.current = open;
+  }, [open, ref]);
 }

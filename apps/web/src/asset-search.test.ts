@@ -24,7 +24,8 @@ test("Adresse lesen: gültige Werte bleiben, Ungültiges und Unbekanntes fällt 
         creator: "rainer",
         from: "2026-01-01",
         to: "2026-01-31",
-        sort: "name",
+        sort: "updated",
+        openComments: true,
         archived: true,
       }),
     ),
@@ -36,7 +37,8 @@ test("Adresse lesen: gültige Werte bleiben, Ungültiges und Unbekanntes fällt 
     creator: "rainer",
     from: "2026-01-01",
     to: "2026-01-31",
-    sort: "name",
+    sort: "updated",
+    openComments: true,
     archived: true,
   });
 
@@ -49,6 +51,7 @@ test("Adresse lesen: gültige Werte bleiben, Ungültiges und Unbekanntes fällt 
         to: "2026-1-1",
         sort: "activity",
         archived: "yes",
+        openComments: "true",
         q: "   ",
         foo: "bar",
       }),
@@ -63,7 +66,18 @@ test("der Router liest `?q=2024` als Zahl; sie bleibt ein Suchbegriff", () => {
 
 test("jeder Schlüssel steht im Ergebnis, damit der Router Ungültiges überschreibt", () => {
   expect(Object.keys(parseAssetSearch({})).sort()).toEqual(
-    ["archived", "creator", "from", "q", "sort", "status", "tag", "to", "type"].sort(),
+    [
+      "archived",
+      "creator",
+      "from",
+      "openComments",
+      "q",
+      "sort",
+      "status",
+      "tag",
+      "to",
+      "type",
+    ].sort(),
   );
 });
 
@@ -89,6 +103,15 @@ test("Änderungen: ersetzen, entfernen und Filter zurücksetzen", () => {
   expect(defined(changeAssetSearch(current, NO_FILTERS))).toEqual({ q: "hull", sort: "relevance" });
   expect(activeFilters(current)).toBe(2);
   expect(activeFilters(parseAssetSearch({ q: "x", sort: "name" }))).toBe(0);
+  // „Mit offenen Kommentaren“ ist ein Filter wie die anderen: zählt, und das Zurücksetzen räumt ihn weg.
+  const commented = changeAssetSearch(current, { openComments: true });
+  expect(commented.openComments).toBe(true);
+  expect(activeFilters(commented)).toBe(3);
+  expect(changeAssetSearch(commented, { openComments: undefined }).openComments).toBeUndefined();
+  expect(defined(changeAssetSearch(commented, NO_FILTERS))).toEqual({
+    q: "hull",
+    sort: "relevance",
+  });
 });
 
 test("Abfrage an den Server: Projekt, Standardsortierung, archivierte einblenden", () => {
@@ -102,6 +125,10 @@ test("Abfrage an den Server: Projekt, Standardsortierung, archivierte einblenden
     archive: "all",
     tag: "stil",
     sort: "name",
+  });
+  expect(defined(searchParams({ openComments: true, sort: "updated" }))).toEqual({
+    openComments: "true",
+    sort: "updated",
   });
 });
 

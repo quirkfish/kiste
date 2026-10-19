@@ -117,6 +117,22 @@ export function seed(baseUrl: string) {
       );
       return { asset, previewSha256: preview.sha256 };
     },
+    /**
+     * Kommentar zur aktuellen (oder per `version` gewählten) Version, oder Antwort auf einen Wurzelkommentar
+     * (`parentId`). Er entsteht mit dem Admin-Token und hat daher keinen Autor.
+     */
+    async createComment(
+      assetId: string,
+      body: string,
+      options: { version?: number; parentId?: string } = {},
+    ) {
+      return unwrap(
+        await client.api.POST("/assets/{id}/comments", {
+          params: { path: { id: assetId } },
+          body: { body, ...options },
+        }),
+      );
+    },
     /** Die Versionen eines Assets mit ihren Metadaten, z. B. um auf das Auslesen zu warten. */
     async versions(assetId: string) {
       return unwrap(

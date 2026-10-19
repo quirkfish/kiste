@@ -6,6 +6,7 @@
   },
   "common": {
     "cancel": "Cancel",
+    "close": "Close",
     "loading": "Loading …",
     "retry": "Try again",
     "save": "Save"
@@ -45,6 +46,9 @@
     "archived": "Archived",
     "tags": "Tags",
     "prompt": "Prompt",
+    "comment": "Comment",
+    "openComments_one": "{{count}} open comment",
+    "openComments_other": "{{count}} open comments",
     "type": {
       "image": "Image",
       "model": "3D model",
@@ -85,6 +89,7 @@
       "to": "Created to",
       "sort": "Sort by",
       "archived": "Show archived",
+      "openComments": "With open comments",
       "reset": "Reset filters",
       "resetAll": "Clear search and filters"
     }
@@ -178,6 +183,58 @@
       "failed": "Generating the renditions failed."
     }
   },
+  "comments": {
+    "title": "Comments",
+    "write": "Write a comment",
+    "shortcut": "Write a comment",
+    "allVersions": "All versions",
+    "newLabel": "New comment",
+    "editLabel": "Edit comment",
+    "replyLabel": "Reply",
+    "forVersion": "Comment on version {{number}}. Markdown is supported; @handle mentions someone.",
+    "submit": "Comment",
+    "reply": "Reply",
+    "preview": "Preview",
+    "previewLabel": "Comment preview",
+    "previewEmpty": "Nothing to preview",
+    "edit": "Edit",
+    "delete": "Delete",
+    "deleteConfirm": "Delete this comment?",
+    "deleteConfirmReplies_one": "Delete this comment with {{count}} reply?",
+    "deleteConfirmReplies_other": "Delete this comment with {{count}} replies?",
+    "edited": "edited",
+    "adminToken": "Admin token",
+    "kind": {
+      "human": "Person",
+      "agent": "Agent"
+    },
+    "replies": "Replies",
+    "open": "Open threads",
+    "resolved_one": "{{count}} resolved thread",
+    "resolved_other": "{{count}} resolved threads",
+    "resolve": "Resolve",
+    "reopen": "Reopen",
+    "resolvedBy": "Resolved by",
+    "fixedInVersion": "fixed in",
+    "fixedIn": "Fixed in",
+    "fixedInNone": "Not specified",
+    "empty": "No comments on version {{number}} yet.",
+    "empty_all": "No comments yet.",
+    "elsewhere_one": "{{count}} open thread on other versions.",
+    "elsewhere_other": "{{count}} open threads on other versions.",
+    "mentions": {
+      "label": "People and agents",
+      "count_one": "{{count}} suggestion",
+      "count_other": "{{count}} suggestions"
+    },
+    "errors": {
+      "forbidden": "You cannot change this: only your own comments, admins also those of others.",
+      "not_found": "This comment no longer exists.",
+      "conflict": "This comment has replies from others; only an admin can delete it.",
+      "invalid": "A comment must not be empty and at most 20,000 characters long.",
+      "validation_failed": "A comment must not be empty and at most 20,000 characters long."
+    }
+  },
   "compare": {
     "title": "Compare versions of {{name}}",
     "back": "Back to {{name}}",
@@ -256,6 +313,12 @@
       "imageBlocked": "Image not shown",
       "imageExternal": "External image, not loaded: {{url}}"
     }
+  },
+  "shortcuts": {
+    "title": "Keyboard shortcuts",
+    "description": "These shortcuts work on this page while no input field has focus.",
+    "hint": "Show keyboard shortcuts",
+    "help": "Show this overview"
   },
   "notFound": {
     "title": "Page not found",

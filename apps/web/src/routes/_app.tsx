@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { client, meQuery } from "@/api";
 import { ProjectNav } from "@/components/project-nav";
 import { SearchBox } from "@/components/search-box";
+import { ShortcutsProvider } from "@/components/shortcuts";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -43,11 +44,16 @@ export const Route = createFileRoute("/_app")({
   component: AppLayout,
 });
 
-/** Die Upload-Warteschlange umschließt den ganzen Rahmen, damit Uploads beim Seitenwechsel weiterlaufen. */
+/**
+ * Die Upload-Warteschlange umschließt den ganzen Rahmen, damit Uploads beim Seitenwechsel weiterlaufen; die Tastenkürzel
+ * (`useShortcuts`) gelten für die Seite, die gerade da ist.
+ */
 function AppLayout() {
   return (
     <UploadProvider>
-      <AppShell />
+      <ShortcutsProvider>
+        <AppShell />
+      </ShortcutsProvider>
     </UploadProvider>
   );
 }

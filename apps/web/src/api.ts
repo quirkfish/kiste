@@ -163,6 +163,58 @@ export const renditionsQuery = (assetId: string, version: number) => {
   });
 };
 
+/** Wurzel der Kommentar-Queries (je Asset eine Liste); wer Kommentare ändert, macht damit alle ungültig. */
+export const COMMENTS_KEY = ["comments"] as const;
+
+/**
+ * Alle Kommentare eines Assets über alle Versionen, älteste zuerst; Antworten verweisen per `parentId` auf ihren
+ * Wurzelkommentar. Nach Version und Zustand filtert die Oberfläche selbst, so kostet ein Wechsel keine Anfrage.
+ */
+export const commentsQuery = (assetId: string) =>
+  queryOptions({
+    queryKey: [...COMMENTS_KEY, assetId],
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await client.api.GET("/assets/{id}/comments", {
+          params: { path: { id: assetId } },
+          signal,
+        }),
+      ).items,
+  });
+
+/**
+ * Nach einer Änderung an Kommentaren: Kommentarlisten und alles auffrischen, was ihre Folgen zeigt, also das Asset
+ * (Zähler `openComments`, Aktivität) sowie Liste und Suche. Versionen und Renditions bleiben unberührt.
+ */
+export const refreshAfterComment = (queryClient: QueryClient) =>
+  Promise.all([
+    queryClient.invalidateQueries({ queryKey: COMMENTS_KEY }),
+    queryClient.invalidateQueries({
+      queryKey: ASSETS_KEY,
+      predicate: (query) => query.queryKey[1] === "detail" || query.queryKey[1] === "search",
+    }),
+  ]);
+
+/** Wurzel der Benutzer-Vorschläge. */
+export const USERS_KEY = ["users"] as const;
+
+/** Treffer pro Anfrage der @-Vervollständigung. */
+const USER_SUGGESTIONS = 8;
+
+/** Menschen und Agenten, deren Handle oder Name mit `prefix` beginnt, nach Handle sortiert (@-Vervollständigung). */
+export const userSuggestionsQuery = (prefix: string) =>
+  queryOptions({
+    queryKey: [...USERS_KEY, prefix],
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await client.api.GET("/users", {
+          params: { query: { prefix: prefix || undefined, limit: USER_SUGGESTIONS } },
+          signal,
+        }),
+      ).items,
+    staleTime: 60_000,
+  });
+
 /** Wurzel der Tag-Vorschläge; wer Tags ändert, macht sie damit ungültig (die Häufigkeiten ändern sich). */
 export const TAGS_KEY = ["tags"] as const;
 

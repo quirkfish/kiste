@@ -9,6 +9,7 @@ import { FilesPanel } from "@/components/asset-detail/files-panel";
 import { MetadataPanel } from "@/components/asset-detail/metadata-panel";
 import { VersionList } from "@/components/asset-detail/version-list";
 import { Viewer } from "@/components/asset-detail/viewer";
+import { CommentsPanel } from "@/components/comments/comments-panel";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { FileDropZone } from "@/components/uploads/file-input";
@@ -16,8 +17,9 @@ import { NewVersionDialog } from "@/components/uploads/new-version-dialog";
 import { hardError } from "@/lib/errors";
 
 /**
- * Detailseite eines Assets: Kopf, darunter der Viewer und die Panels (Versionen, Metadaten, Dateien).
- * Auf dem Handy steht der Viewer oben und die Panels folgen darunter, ab `lg` liegen sie daneben.
+ * Detailseite eines Assets: Kopf, darunter der Viewer und die Panels (Versionen, Kommentare, Metadaten, Dateien).
+ * Auf dem Handy steht der Viewer oben und die Panels folgen darunter (die Kommentare zuerst), ab `lg` liegen sie
+ * daneben.
  * `requested` ist die Version aus der Adresse; ohne sie gilt die aktuelle. Eine Datei, die auf die Seite
  * gezogen oder gewählt wird, wird nach Rückfrage nach einer Notiz eine neue Version.
  */
@@ -66,6 +68,15 @@ export function AssetDetail({ asset, requested }: { asset: Asset; requested?: nu
         {versions.data && versions.data.length > 0 && (
           <div className="grid min-w-0 gap-4">
             <VersionList asset={asset} versions={versions.data} shown={shown?.number ?? null} />
+            {/* Auf dem Handy gleich unter dem Viewer, daneben nach den Versionen. */}
+            {shown && (
+              <CommentsPanel
+                asset={asset}
+                versions={versions.data}
+                shown={shown}
+                className="order-first lg:order-none"
+              />
+            )}
             {shown && <MetadataPanel version={shown} />}
             {shown && <FilesPanel asset={asset} version={shown} />}
           </div>

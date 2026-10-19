@@ -1,6 +1,7 @@
 import type { SearchHit } from "@kiste/api";
 import type { AssetType } from "@kiste/core";
 import { Link } from "@tanstack/react-router";
+import { MessageSquareIcon } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { blobUrl } from "@/api";
@@ -36,8 +37,8 @@ function tagHighlights(html: string | undefined) {
 }
 
 /**
- * Karte eines Assets in der Liste: Vorschau, Name, Typ, Status der aktuellen Version, Tags und bei einer
- * Suche die Fundstellen. `projectName` zeigt das Projekt an, wenn die Liste mehrere Projekte umfasst.
+ * Karte eines Assets in der Liste: Vorschau, Name, Typ, Status der aktuellen Version, die Zahl offener Kommentare,
+ * Tags und bei einer Suche die Fundstellen. `projectName` zeigt das Projekt an, wenn die Liste mehrere Projekte umfasst.
  */
 export function AssetCard({ hit, projectName }: { hit: SearchHit; projectName?: string }) {
   const { t } = useTranslation();
@@ -73,6 +74,12 @@ export function AssetCard({ hit, projectName }: { hit: SearchHit; projectName?: 
           <Badge>{t(`assets.type.${hit.type}`)}</Badge>
           {hit.status && <StatusBadge status={hit.status} />}
           {hit.archivedAt && <Badge>{t("assets.archived")}</Badge>}
+          {hit.openComments > 0 && (
+            <Badge className="gap-1 bg-sky-100 text-sky-900 dark:bg-sky-500/20 dark:text-sky-200">
+              <MessageSquareIcon className="size-3" aria-hidden />
+              {t("assets.openComments", { count: hit.openComments })}
+            </Badge>
+          )}
         </div>
         {highlights?.description && (
           <p className="line-clamp-2 break-words text-muted-foreground text-xs">
@@ -83,6 +90,12 @@ export function AssetCard({ hit, projectName }: { hit: SearchHit; projectName?: 
           <p className="line-clamp-2 break-words text-muted-foreground text-xs">
             <span className="font-medium">{t("assets.prompt")}: </span>
             <Highlight html={highlights.prompt} />
+          </p>
+        )}
+        {highlights?.comments && (
+          <p className="line-clamp-2 break-words text-muted-foreground text-xs">
+            <span className="font-medium">{t("assets.comment")}: </span>
+            <Highlight html={highlights.comments} />
           </p>
         )}
         {hit.tags.length > 0 && (

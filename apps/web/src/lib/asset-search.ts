@@ -21,6 +21,8 @@ export type AssetSearch = {
   from?: string;
   to?: string;
   sort?: SearchSort;
+  /** Nur Assets mit offenen Kommentaren. */
+  openComments?: true;
   /** Archivierte Assets einblenden. */
   archived?: true;
 };
@@ -29,7 +31,16 @@ export type AssetSearch = {
 export type SearchPatch = { [K in keyof AssetSearch]?: unknown };
 
 /** Die Filter ohne Suchbegriff und Sortierung. */
-export const FILTER_KEYS = ["type", "status", "tag", "creator", "from", "to", "archived"] as const;
+export const FILTER_KEYS = [
+  "type",
+  "status",
+  "tag",
+  "creator",
+  "from",
+  "to",
+  "openComments",
+  "archived",
+] as const;
 
 /** Alle Filter abwählen. */
 export const NO_FILTERS: SearchPatch = Object.fromEntries(
@@ -69,6 +80,7 @@ export function parseAssetSearch(raw: Record<string, unknown>): AssetSearch {
     from: day(raw.from),
     to: day(raw.to),
     sort: oneOf(SEARCH_SORTS, raw.sort),
+    openComments: raw.openComments === true ? true : undefined,
     archived: raw.archived === true ? true : undefined,
   });
 }
@@ -99,6 +111,7 @@ export function searchParams(search: AssetSearch, project?: string) {
     from: search.from,
     to: search.to,
     sort: sortOf(search),
+    openComments: search.openComments ? ("true" as const) : undefined,
     archive: search.archived ? ("all" as const) : undefined,
   };
 }

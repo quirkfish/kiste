@@ -6,6 +6,7 @@
   },
   "common": {
     "cancel": "Abbrechen",
+    "close": "Schließen",
     "loading": "Lädt …",
     "retry": "Erneut versuchen",
     "save": "Speichern"
@@ -45,6 +46,9 @@
     "archived": "Archiviert",
     "tags": "Tags",
     "prompt": "Prompt",
+    "comment": "Kommentar",
+    "openComments_one": "{{count}} offener Kommentar",
+    "openComments_other": "{{count}} offene Kommentare",
     "type": {
       "image": "Bild",
       "model": "3D-Modell",
@@ -85,6 +89,7 @@
       "to": "Angelegt bis",
       "sort": "Sortierung",
       "archived": "Archivierte anzeigen",
+      "openComments": "Mit offenen Kommentaren",
       "reset": "Filter zurücksetzen",
       "resetAll": "Suche und Filter löschen"
     }
@@ -178,6 +183,58 @@
       "failed": "Das Erzeugen der Renditions ist fehlgeschlagen."
     }
   },
+  "comments": {
+    "title": "Kommentare",
+    "write": "Kommentar schreiben",
+    "shortcut": "Kommentar schreiben",
+    "allVersions": "Alle Versionen",
+    "newLabel": "Neuer Kommentar",
+    "editLabel": "Kommentar bearbeiten",
+    "replyLabel": "Antwort",
+    "forVersion": "Kommentar zu Version {{number}}. Markdown wird unterstützt, mit @handle erwähnst du jemanden.",
+    "submit": "Kommentieren",
+    "reply": "Antworten",
+    "preview": "Vorschau",
+    "previewLabel": "Vorschau des Kommentars",
+    "previewEmpty": "Nichts zur Vorschau",
+    "edit": "Bearbeiten",
+    "delete": "Löschen",
+    "deleteConfirm": "Diesen Kommentar löschen?",
+    "deleteConfirmReplies_one": "Diesen Kommentar mit {{count}} Antwort löschen?",
+    "deleteConfirmReplies_other": "Diesen Kommentar mit {{count}} Antworten löschen?",
+    "edited": "bearbeitet",
+    "adminToken": "Admin-Token",
+    "kind": {
+      "human": "Person",
+      "agent": "Agent"
+    },
+    "replies": "Antworten",
+    "open": "Offene Threads",
+    "resolved_one": "{{count}} erledigter Thread",
+    "resolved_other": "{{count}} erledigte Threads",
+    "resolve": "Erledigen",
+    "reopen": "Wieder öffnen",
+    "resolvedBy": "Erledigt von",
+    "fixedInVersion": "behoben in",
+    "fixedIn": "Behoben in",
+    "fixedInNone": "Keine Angabe",
+    "empty": "Noch keine Kommentare zu Version {{number}}.",
+    "empty_all": "Noch keine Kommentare.",
+    "elsewhere_one": "In anderen Versionen gibt es {{count}} offenen Thread.",
+    "elsewhere_other": "In anderen Versionen gibt es {{count}} offene Threads.",
+    "mentions": {
+      "label": "Personen und Agenten",
+      "count_one": "{{count}} Vorschlag",
+      "count_other": "{{count}} Vorschläge"
+    },
+    "errors": {
+      "forbidden": "Das darfst du nicht ändern: Nur eigene Kommentare, Admins auch fremde.",
+      "not_found": "Den Kommentar gibt es nicht mehr.",
+      "conflict": "Dieser Kommentar hat Antworten anderer; nur ein Admin kann ihn löschen.",
+      "invalid": "Der Kommentar darf nicht leer sein und höchstens 20.000 Zeichen haben.",
+      "validation_failed": "Der Kommentar darf nicht leer sein und höchstens 20.000 Zeichen haben."
+    }
+  },
   "compare": {
     "title": "Versionen von {{name}} vergleichen",
     "back": "Zurück zu {{name}}",
@@ -256,6 +313,12 @@
       "imageBlocked": "Bild nicht angezeigt",
       "imageExternal": "Externes Bild, nicht geladen: {{url}}"
     }
+  },
+  "shortcuts": {
+    "title": "Tastenkürzel",
+    "description": "Diese Kürzel gelten auf dieser Seite, solange kein Eingabefeld den Fokus hat.",
+    "hint": "Tastenkürzel anzeigen",
+    "help": "Diese Übersicht anzeigen"
   },
   "notFound": {
     "title": "Seite nicht gefunden",

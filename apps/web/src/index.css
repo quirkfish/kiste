@@ -245,4 +245,14 @@
   .markdown th {
     @apply bg-muted text-left font-medium;
   }
+  /* Kommentare: enger gesetzt, und eine Erwähnung ist hervorgehobener Text (kein Link). */
+  .markdown-compact {
+    line-height: 1.5;
+  }
+  .markdown-compact :is(p, ul, ol, blockquote, pre, table, hr) {
+    @apply my-2;
+  }
+  .markdown .mention {
+    @apply rounded bg-primary/10 px-1 font-medium text-foreground;
+  }
 }
