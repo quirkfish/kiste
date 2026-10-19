@@ -126,6 +126,8 @@ export const assets = sqliteTable(
     index("assets_created").on(t.createdAt),
     index("assets_updated").on(t.updatedAt),
     index("assets_type").on(t.type),
+    // Offene Verwerfungen: Ist die verworfene Version noch die aktuelle ihres Assets? (#51)
+    index("assets_current_version").on(t.currentVersionId),
   ],
 );
 
@@ -144,7 +146,11 @@ export const versions = sqliteTable(
     createdBy: text("created_by").references(() => users.id),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex("versions_asset_number").on(t.assetId, t.number)],
+  (t) => [
+    uniqueIndex("versions_asset_number").on(t.assetId, t.number),
+    // Offenes Feedback (#51): eigene Versionen eines Akteurs, mit dem Status gleich die verworfenen.
+    index("versions_created_by").on(t.createdBy, t.status),
+  ],
 );
 
 export const blobs = sqliteTable("blobs", {
@@ -263,6 +269,8 @@ export const comments = sqliteTable(
     resolvedAt: integer("resolved_at", { mode: "timestamp_ms" }),
     /** Version, die den Kommentar behebt; gehört zum selben Asset. */
     resolvedInVersionId: text("resolved_in_version_id").references(() => versions.id),
+    /** Letztes Wiederöffnen (nur Wurzelkommentare); zählt im offenen Feedback als Änderung des Threads (#51). */
+    reopenedAt: integer("reopened_at", { mode: "timestamp_ms" }),
     createdAt: createdAt(),
     /** Letzte Änderung des Texts; leer, solange er unverändert ist. */
     editedAt: integer("edited_at", { mode: "timestamp_ms" }),
@@ -308,15 +316,22 @@ export const statusChanges = sqliteTable(
  * und, nach dem Übernehmen, der daraus entstandenen Version eines normalen Assets. `marked_by` ist leer, solange
  * niemand markiert hat oder wenn das Admin-Token markiert hat.
  */
-export const candidates = sqliteTable("candidates", {
-  versionId: text("version_id")
-    .primaryKey()
-    .references(() => versions.id),
-  mark: text("mark", { enum: CANDIDATE_MARKS }).notNull().default("none"),
-  promotedVersionId: text("promoted_version_id").references(() => versions.id),
-  markedBy: text("marked_by").references(() => users.id),
-  markedAt: integer("marked_at", { mode: "timestamp_ms" }),
-});
+export const candidates = sqliteTable(
+  "candidates",
+  {
+    versionId: text("version_id")
+      .primaryKey()
+      .references(() => versions.id),
+    mark: text("mark", { enum: CANDIDATE_MARKS }).notNull().default("none"),
+    promotedVersionId: text("promoted_version_id").references(() => versions.id),
+    /** Zeitpunkt des Übernehmens, zugleich `created_at` der entstandenen Version. */
+    promotedAt: integer("promoted_at", { mode: "timestamp_ms" }),
+    markedBy: text("marked_by").references(() => users.id),
+    markedAt: integer("marked_at", { mode: "timestamp_ms" }),
+  },
+  // Sichtung im offenen Feedback (#51): Markierungen und Übernahmen seit einem Zeitpunkt.
+  (t) => [index("candidates_marked").on(t.markedAt), index("candidates_promoted").on(t.promotedAt)],
+);
 
 /** Aufgelöste @Erwähnungen eines Kommentars; unbekannte Handles bleiben nur Text. */
 export const commentMentions = sqliteTable(

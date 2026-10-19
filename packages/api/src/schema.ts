@@ -3610,6 +3610,120 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/feedback/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Offenes Feedback des Akteurs: Kommentare, Verwerfungen und Sichtung, gruppiert nach Asset bzw. Set
+         * @description Was der Akteur als Nächstes bearbeiten soll, Agent oder Mensch, mit Session oder Token:
+         *
+         *     - offene Threads an Versionen und Kandidaten, die er angelegt hat (auch an übernommenen Versionen); ein eigener Wurzelkommentar erst, wenn jemand anderes geantwortet hat,
+         *     - offene Threads, in denen ihn jemand anderes @erwähnt (im Wurzelkommentar oder in einer Antwort),
+         *     - offene Verwerfungen eigener Versionen: offen, solange die verworfene Version die aktuelle ist,
+         *     - die Sichtung eigener Kandidaten: Markierungen anderer (Favorit, verworfen, zurückgenommen) und Übernahmen.
+         *
+         *     Ein Thread kommt nur einmal, `reasons` nennt die Gründe. Nur aktive Assets in aktiven Projekten; ein auf Projekte beschränktes Token sieht nur seine.
+         *
+         *     **Abrufen im Kreis.** Der erste Abruf ohne `since` liefert alles Offene und die Sichtung der letzten 7 Tage. Danach jeweils `since` = `nextSince` des vorigen Abrufs: Dann kommt nur, was sich seitdem geändert hat. `nextSince` ist die Serverzeit zu Beginn des Abrufs; ein Abruf meldet nur Änderungen vor dieser Zeit, `since` schließt seinen Zeitpunkt ein. So fällt jede Änderung in genau einen Abruf (Ausnahmen unter „Blättern“); was in derselben Millisekunde wie ein Abruf geschieht, kommt mit dem nächsten.
+         *
+         *     Als Änderung zählen: ein neuer Thread, eine Antwort oder Bearbeitung durch andere, das Wiederöffnen eines Threads, eine Verwerfung, eine Markierung durch andere und eine Übernahme. Wiederöffnen und Übernehmen zählen auch, wenn der Akteur selbst es war, denn wer es war, wird nicht gespeichert; eigene Kommentare, Bearbeitungen und Markierungen zählen nicht. Mit `since` enthält eine Gruppe nur die geänderten Punkte: `status` kann etwa `rejected` sein und `rejection` trotzdem `null`, weil die Verwerfung älter ist.
+         *
+         *     **Nicht** als Änderung erkannt werden Vorgänge ohne eigenen Zeitstempel: eine ältere verworfene Version wieder als aktuell markieren, ein Asset oder Projekt aus dem Archiv holen, ein Asset verschieben. Was dadurch offen wird, trägt alte Zeiten und erscheint nur in einem Abruf ohne `since`.
+         *
+         *     **Blättern.** Gruppen (Assets bzw. Kandidaten-Sets) nach ihrem ältesten Punkt, älteste zuerst, darin jeder Punkt nach seiner Zeit; je Seite höchstens `limit` Gruppen. Weitere Seiten mit `cursor` = `nextCursor`: Der Cursor trägt Abrufzeit, `since` und `project` der ersten Seite, Angaben dazu im Request zählen dann nicht. Alle Seiten tragen dasselbe `nextSince`; `since` erst nach der letzten Seite darauf vorrücken. Ändert sich während des Blätterns etwas, kann eine Gruppe ein zweites Mal kommen, es fehlt aber keine; die Änderung selbst kommt mit dem nächsten Abruf. Ausnahmen, in denen etwas nur noch in einem Abruf ohne `since` erscheint:
+         *
+         *     - die Vorgänge ohne Zeitstempel oben;
+         *     - eine Antwort, die während des Blätterns geschrieben und wieder gelöscht wird: Ihr Thread fehlt auf den restlichen Seiten. Liegt seine letzte Änderung ohne diese Antwort vor `nextSince`, meldet ihn auch der nächste Abruf mit `since` nicht, sonst schon;
+         *     - eine eigene Markierung an einem übernommenen Kandidaten während des Blätterns: Der Kandidat fehlt auf den restlichen Seiten, und weil eine eigene Markierung nicht zählt, erscheint die Übernahme nur noch in einem Abruf ohne `since` (solange sie keine 7 Tage zurückliegt).
+         *
+         *     Links zeigen absolut in die Web-UI. Kommentare kommen als Markdown, rohe Metadaten nie.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Nur dieses Projekt: ID oder Slug; mit `cursor` ohne Wirkung */
+                    project?: string;
+                    /** @description ISO-Zeitpunkt, meist `nextSince` des vorigen Abrufs: nur, was sich seitdem geändert hat (einschließlich); mit `cursor` ohne Wirkung */
+                    since?: string;
+                    /** @description Gruppen (Assets bzw. Sets) je Seite */
+                    limit?: number;
+                    /** @description `nextCursor` der vorigen Seite; trägt Abrufzeit, `since` und `project` der ersten Seite */
+                    cursor?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Offenes Feedback */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OpenFeedback"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Fachlich ungültig */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/users": {
         parameters: {
             query?: never;
@@ -5199,6 +5313,110 @@ export interface components {
             kind: "new-version";
             /** @description Asset im Projekt des Sets */
             assetId: string;
+        };
+        OpenFeedback: {
+            items: components["schemas"]["FeedbackGroup"][];
+            /** @description Nächste Seite (als `cursor`); fehlt auf der letzten */
+            nextCursor?: string;
+            /** @description Serverzeit zu Beginn des Abrufs, auf allen Seiten derselbe Wert: nach der letzten Seite als `since` für den nächsten Abruf */
+            nextSince: string;
+        };
+        FeedbackGroup: {
+            kind: components["schemas"]["AssetKind"];
+            assetId: string;
+            /**
+             * @description `projekt/asset` bzw. `projekt/set`
+             * @example space-boys/anker
+             */
+            ref: string;
+            name: string;
+            /** @description Bei Kandidaten-Sets `null` */
+            currentVersion: number | null;
+            status: components["schemas"]["VersionStatus"] & unknown;
+            /** @description Asset bzw. Kontaktabzug in der Web-UI */
+            url: string;
+            /** @description Ältester Punkt der Gruppe; danach sortiert */
+            oldestAt: string;
+            /** @description Offene Threads, älteste zuerst */
+            threads: components["schemas"]["FeedbackThread"][];
+            /** @description Offene Verwerfung; nur bei Assets */
+            rejection: components["schemas"]["FeedbackRejection"] | null;
+            /** @description Sichtung: Markierungen und Übernahmen, älteste zuerst; nur bei Kandidaten-Sets */
+            marks: components["schemas"]["FeedbackMark"][];
+        };
+        FeedbackThread: {
+            /** @description ID des Wurzelkommentars: antworten mit `POST /assets/{id}/comments` und `parentId`, erledigen mit `POST /comments/{id}/resolve` */
+            id: string;
+            /** @description Nummer der kommentierten Version bzw. des Kandidaten */
+            version: number;
+            versionId: string;
+            /** @description Warum der Thread dabei ist */
+            reasons: components["schemas"]["FeedbackReason"][];
+            /** @description Seit wann der Thread offen ist */
+            createdAt: string;
+            /** @description Letzte Änderung durch andere (Kommentar, Antwort, Bearbeitung) oder letztes Wiederöffnen, durch wen auch immer; damit vergleicht `since` */
+            changedAt: string;
+            /** @description Die kommentierte Version in der Web-UI */
+            url: string;
+            /** @description Wurzelkommentar zuerst, dann die Antworten, älteste zuerst */
+            comments: components["schemas"]["FeedbackComment"][];
+        };
+        /**
+         * @description `own_version`: an einer Version oder einem Kandidaten des Akteurs; `mentioned`: jemand anderes erwähnt den Akteur
+         * @enum {string}
+         */
+        FeedbackReason: "own_version" | "mentioned";
+        FeedbackComment: {
+            id: string;
+            /** @description `null`, wenn der Kommentar ohne Benutzer entstand (Admin-Token) */
+            author: components["schemas"]["UserRef"] | null;
+            /** @description Markdown, wie gespeichert */
+            body: string;
+            createdAt: string;
+            editedAt: string | null;
+        };
+        /** @description Offen, solange die verworfene Version die aktuelle ist; erledigt durch eine neue Version (oder eine andere als aktuell) */
+        FeedbackRejection: {
+            /** @description Die verworfene, zugleich aktuelle Version */
+            version: number;
+            versionId: string;
+            /** @description Begründung; `null`, wenn keine angegeben wurde */
+            reason: string | null;
+            /** @description Wer verworfen hat; `null` beim Admin-Token */
+            rejectedBy: components["schemas"]["UserRef"] | null;
+            rejectedAt: string | null;
+            /** @description Die verworfene Version in der Web-UI */
+            url: string;
+        };
+        FeedbackMark: {
+            candidateId: string;
+            /** @description Nummer des Kandidaten im Set */
+            number: number;
+            mark: components["schemas"]["CandidateMark"] & unknown;
+            /** @description Wer zuletzt markiert hat; `null` ohne Markierung oder beim Admin-Token */
+            markedBy: components["schemas"]["UserRef"] | null;
+            markedAt: string | null;
+            /** @description Aus der Herkunft, sonst aus der Datei; als Text, damit große Seeds genau bleiben */
+            seed: string | null;
+            prompt: string | null;
+            /** @description Ziel der Übernahme; `null`, solange nicht übernommen */
+            promoted: {
+                assetId: string;
+                /**
+                 * @description `projekt/asset`
+                 * @example space-boys/anker
+                 */
+                ref: string;
+                /** @description Nummer der entstandenen Version */
+                version: number;
+                versionId: string;
+                at: string;
+                url: string;
+            } | null;
+            /** @description Jüngste gemeldete Änderung (Markierung oder Übernahme) */
+            at: string;
+            /** @description Der Kandidat im Kontaktabzug der Web-UI */
+            url: string;
         };
         ApiTokenList: {
             items: components["schemas"]["ApiToken"][];

@@ -14,10 +14,13 @@ import {
   makeVersionCurrent,
   openDb,
   openRejections,
+  type RejectionFilter,
   registerBlob,
   type StatusActor,
   schema,
   searchAssets,
+  setAssetArchived,
+  setProjectArchived,
   setVersionStatus,
   updateVersion,
 } from "./index.ts";
@@ -271,7 +274,7 @@ describe("offene Verwerfungen", () => {
       status: "rejected",
       reason,
     });
-  const open = (filter?: { createdBy?: string }) =>
+  const open = (filter?: RejectionFilter) =>
     openRejections(db, filter).map((r) => `${r.asset.ref}#${r.version}`);
 
   test("verworfene aktuelle Version ist offen, mit Begründung, Urheber, Zeit und Ersteller", () => {
@@ -346,21 +349,40 @@ describe("offene Verwerfungen", () => {
     expect(openRejections(db, { createdBy: bot.id })[0]?.rejectedBy).toBeNull();
   });
 
-  test("neueste Verwerfung zuerst", () => {
+  test("älteste Verwerfung zuerst; ohne Verlauf verworfene vorneweg", () => {
     const { anker, kabine } = seed();
     rejectCurrent(anker.id, ADMIN_TOKEN);
     rejectCurrent(kabine.id, ADMIN_TOKEN);
-    db.$client
-      .prepare("UPDATE status_changes SET created_at = ? WHERE asset_id = ?")
-      .run(1000, kabine.id);
-    expect(open()).toEqual(["space-boys/anker#2", "space-boys/kabine#2"]);
-    db.$client
-      .prepare("UPDATE status_changes SET created_at = ? WHERE asset_id = ?")
-      .run(2000, kabine.id);
-    db.$client
-      .prepare("UPDATE status_changes SET created_at = ? WHERE asset_id = ?")
-      .run(1000, anker.id);
+    const rejectedAt = (assetId: string, at: number) =>
+      db.$client
+        .prepare("UPDATE status_changes SET created_at = ? WHERE asset_id = ?")
+        .run(at, assetId);
+    rejectedAt(kabine.id, 1000);
+    rejectedAt(anker.id, 2000);
     expect(open()).toEqual(["space-boys/kabine#2", "space-boys/anker#2"]);
+    rejectedAt(kabine.id, 3000);
+    expect(open()).toEqual(["space-boys/anker#2", "space-boys/kabine#2"]);
+    db.$client.prepare("DELETE FROM status_changes WHERE asset_id = ?").run(kabine.id);
+    expect(open()).toEqual(["space-boys/kabine#2", "space-boys/anker#2"]);
+  });
+
+  test("nur aktive Assets in aktiven Projekten; Filter nach Projekten", () => {
+    const { anker, kabine, project } = seed();
+    const other = createProject(db, { name: "Anderes" });
+    const boje = createAsset(db, { project: other.id, name: "Boje" });
+    createVersion(db, { assetId: boje.id, files });
+    for (const asset of [anker, kabine, boje]) rejectCurrent(asset.id, ADMIN_TOKEN);
+    expect(open()).toEqual(["space-boys/anker#2", "space-boys/kabine#2", "anderes/boje#1"]);
+    expect(open({ projectIds: [other.id] })).toEqual(["anderes/boje#1"]);
+    expect(open({ projectIds: [] })).toEqual([]);
+
+    setAssetArchived(db, kabine.id, true);
+    expect(open()).toEqual(["space-boys/anker#2", "anderes/boje#1"]);
+    setProjectArchived(db, project.id, true);
+    expect(open()).toEqual(["anderes/boje#1"]);
+    setProjectArchived(db, project.id, false);
+    setAssetArchived(db, kabine.id, false);
+    expect(open()).toHaveLength(3);
   });
 
   test("verworfen vor dem Verlauf (Altbestand): offen, aber ohne Begründung, Urheber und Zeit", () => {

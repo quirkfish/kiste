@@ -172,6 +172,7 @@ describe("OpenAPI", () => {
         "POST /candidate-sets/{id}/candidates",
         "PATCH /candidate-sets/{id}/candidates",
         "POST /candidate-sets/{id}/promote",
+        "GET /feedback/open",
         "GET /tokens",
         "POST /tokens",
         "POST /tokens/{id}/revoke",

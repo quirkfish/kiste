@@ -24,6 +24,10 @@ export type TokenScope = components["schemas"]["TokenScope"];
 export type ApiToken = components["schemas"]["ApiToken"];
 export type ApiTokenCreated = components["schemas"]["ApiTokenCreated"];
 export type Agent = components["schemas"]["Agent"];
+export type OpenFeedback = components["schemas"]["OpenFeedback"];
+export type FeedbackGroup = components["schemas"]["FeedbackGroup"];
+export type FeedbackThread = components["schemas"]["FeedbackThread"];
+export type FeedbackMark = components["schemas"]["FeedbackMark"];
 
 /** Bis zu dieser Größe geht ein Upload direkt per PUT /blobs, darüber fortsetzbar per tus. */
 export const DIRECT_UPLOAD_LIMIT = 50 * 1024 * 1024;

@@ -68,6 +68,15 @@ export type CommentState = (typeof COMMENT_STATES)[number];
 /** Höchstlänge eines Kommentars (Markdown) in Zeichen. */
 export const COMMENT_MAX_LENGTH = 20_000;
 
+/** Warum ein Thread im offenen Feedback steht (#51): an einer eigenen Version oder mit einer @Erwähnung. */
+export const FEEDBACK_REASONS = ["own_version", "mentioned"] as const;
+export type FeedbackReason = (typeof FEEDBACK_REASONS)[number];
+/** Gruppen (Assets bzw. Sets) je Seite des offenen Feedbacks: Standard und Höchstwert. */
+export const FEEDBACK_PAGE_SIZE = 20;
+export const FEEDBACK_MAX_PAGE_SIZE = 100;
+/** Ohne `since` meldet das offene Feedback Markierungen und Übernahmen dieses Zeitraums (7 Tage). */
+export const FEEDBACK_MARK_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
 /** Sortierungen der Suche; `relevance` braucht einen Suchbegriff. */
 export const SEARCH_SORTS = ["relevance", "created", "updated", "name"] as const;
 export type SearchSort = (typeof SEARCH_SORTS)[number];

@@ -5,6 +5,7 @@ import {
   ASSET_TYPES,
   CANDIDATE_MARKS,
   COMMENT_STATES,
+  FEEDBACK_REASONS,
   PREVIEW_GLB_KIND,
   SET_PREVIEW_SIZE,
   STATUS_REASON_MAX_LENGTH,
@@ -19,6 +20,8 @@ import type {
   Candidate,
   CandidateSet,
   Comment,
+  FeedbackGroup,
+  OpenFeedback,
   StatusChange,
   Version,
 } from "@kiste/core/db";
@@ -410,3 +413,220 @@ export const ApiTokenCreated = ApiTokenSchema.extend({
     description: "Das Token, `kiste_…`; nur in dieser Antwort, danach ist es nicht mehr abrufbar",
   }),
 }).openapi("ApiTokenCreated");
+
+// ---------------------------------------------------------------- Offenes Feedback (#51)
+
+/** Absolute Adresse in der Web-UI; `publicUrl` ist `KISTE_PUBLIC_URL`. */
+const webUrl = (publicUrl: string, path: string) => `${publicUrl.replace(/\/+$/, "")}${path}`;
+const assetPath = (projectSlug: string, slug: string) =>
+  `/p/${encodeURIComponent(projectSlug)}/a/${encodeURIComponent(slug)}`;
+const setPath = (projectSlug: string, slug: string) =>
+  `/p/${encodeURIComponent(projectSlug)}/sets/${encodeURIComponent(slug)}`;
+
+export const FeedbackReason = z.enum(FEEDBACK_REASONS).openapi("FeedbackReason", {
+  description:
+    "`own_version`: an einer Version oder einem Kandidaten des Akteurs; `mentioned`: jemand anderes erwähnt den Akteur",
+});
+
+const FeedbackComment = z
+  .object({
+    id: z.string(),
+    author: orNull(UserRef, "`null`, wenn der Kommentar ohne Benutzer entstand (Admin-Token)"),
+    body: z.string().openapi({ description: "Markdown, wie gespeichert" }),
+    createdAt: z.string(),
+    editedAt: z.string().nullable(),
+  })
+  .openapi("FeedbackComment");
+
+const FeedbackThread = z
+  .object({
+    id: z.string().openapi({
+      description:
+        "ID des Wurzelkommentars: antworten mit `POST /assets/{id}/comments` und `parentId`, erledigen mit `POST /comments/{id}/resolve`",
+    }),
+    version: z
+      .number()
+      .int()
+      .openapi({ description: "Nummer der kommentierten Version bzw. des Kandidaten" }),
+    versionId: z.string(),
+    reasons: z.array(FeedbackReason).openapi({ description: "Warum der Thread dabei ist" }),
+    createdAt: z.string().openapi({ description: "Seit wann der Thread offen ist" }),
+    changedAt: z.string().openapi({
+      description:
+        "Letzte Änderung durch andere (Kommentar, Antwort, Bearbeitung) oder letztes Wiederöffnen, durch wen auch immer; damit vergleicht `since`",
+    }),
+    url: z.string().openapi({ description: "Die kommentierte Version in der Web-UI" }),
+    comments: z.array(FeedbackComment).openapi({
+      description: "Wurzelkommentar zuerst, dann die Antworten, älteste zuerst",
+    }),
+  })
+  .openapi("FeedbackThread");
+
+const FeedbackRejection = z
+  .object({
+    version: z.number().int().openapi({ description: "Die verworfene, zugleich aktuelle Version" }),
+    versionId: z.string(),
+    reason: z
+      .string()
+      .nullable()
+      .openapi({ description: "Begründung; `null`, wenn keine angegeben wurde" }),
+    rejectedBy: orNull(UserRef, "Wer verworfen hat; `null` beim Admin-Token"),
+    rejectedAt: z.string().nullable(),
+    url: z.string().openapi({ description: "Die verworfene Version in der Web-UI" }),
+  })
+  .openapi("FeedbackRejection", {
+    description:
+      "Offen, solange die verworfene Version die aktuelle ist; erledigt durch eine neue Version (oder eine andere als aktuell)",
+  });
+
+const FeedbackMark = z
+  .object({
+    candidateId: z.string(),
+    number: z.number().int().openapi({ description: "Nummer des Kandidaten im Set" }),
+    mark: CandidateMark.openapi({
+      description: "Aktuelle Markierung; `none`, wenn sie zurückgenommen wurde",
+    }),
+    markedBy: orNull(
+      UserRef,
+      "Wer zuletzt markiert hat; `null` ohne Markierung oder beim Admin-Token",
+    ),
+    markedAt: z.string().nullable(),
+    seed: z.string().nullable().openapi({
+      description:
+        "Aus der Herkunft, sonst aus der Datei; als Text, damit große Seeds genau bleiben",
+    }),
+    prompt: z.string().nullable(),
+    promoted: z
+      .object({
+        assetId: z.string(),
+        ref: z.string().openapi({ description: "`projekt/asset`", example: "space-boys/anker" }),
+        version: z.number().int().openapi({ description: "Nummer der entstandenen Version" }),
+        versionId: z.string(),
+        at: z.string(),
+        url: z.string(),
+      })
+      .nullable()
+      .openapi({ description: "Ziel der Übernahme; `null`, solange nicht übernommen" }),
+    at: z
+      .string()
+      .openapi({ description: "Jüngste gemeldete Änderung (Markierung oder Übernahme)" }),
+    url: z.string().openapi({ description: "Der Kandidat im Kontaktabzug der Web-UI" }),
+  })
+  .openapi("FeedbackMark");
+
+export const FeedbackGroupSchema = z
+  .object({
+    kind: AssetKind,
+    assetId: z.string(),
+    ref: z
+      .string()
+      .openapi({ description: "`projekt/asset` bzw. `projekt/set`", example: "space-boys/anker" }),
+    name: z.string(),
+    currentVersion: z
+      .number()
+      .int()
+      .nullable()
+      .openapi({ description: "Bei Kandidaten-Sets `null`" }),
+    status: VersionStatus.nullable().openapi({
+      description: "Status der aktuellen Version; bei Kandidaten-Sets `null`",
+    }),
+    url: z.string().openapi({ description: "Asset bzw. Kontaktabzug in der Web-UI" }),
+    oldestAt: z.string().openapi({ description: "Ältester Punkt der Gruppe; danach sortiert" }),
+    threads: z.array(FeedbackThread).openapi({ description: "Offene Threads, älteste zuerst" }),
+    rejection: orNull(FeedbackRejection, "Offene Verwerfung; nur bei Assets"),
+    marks: z.array(FeedbackMark).openapi({
+      description: "Sichtung: Markierungen und Übernahmen, älteste zuerst; nur bei Kandidaten-Sets",
+    }),
+  })
+  .openapi("FeedbackGroup");
+
+export const OpenFeedbackSchema = z
+  .object({
+    items: z.array(FeedbackGroupSchema),
+    nextCursor: z
+      .string()
+      .optional()
+      .openapi({ description: "Nächste Seite (als `cursor`); fehlt auf der letzten" }),
+    nextSince: z.string().openapi({
+      description:
+        "Serverzeit zu Beginn des Abrufs, auf allen Seiten derselbe Wert: nach der letzten Seite als `since` für den nächsten Abruf",
+    }),
+  })
+  .openapi("OpenFeedback");
+
+const toFeedbackGroupDto = (
+  g: FeedbackGroup,
+  publicUrl: string,
+): z.infer<typeof FeedbackGroupSchema> => {
+  const isSet = g.kind === "candidate_set";
+  const page = isSet ? setPath(g.projectSlug, g.slug) : assetPath(g.projectSlug, g.slug);
+  // Ein Kandidat öffnet sich im Kontaktabzug mit `?c=`, eine Version auf der Asset-Seite mit `?v=`.
+  const versionUrl = (n: number) => webUrl(publicUrl, `${page}?${isSet ? "c" : "v"}=${n}`);
+  const iso = (d: Date | null) => d?.toISOString() ?? null;
+  return {
+    kind: g.kind,
+    assetId: g.assetId,
+    ref: g.ref,
+    name: g.name,
+    currentVersion: g.currentVersion,
+    status: g.status,
+    url: webUrl(publicUrl, page),
+    oldestAt: g.oldestAt.toISOString(),
+    threads: g.threads.map((t) => ({
+      id: t.id,
+      version: t.version,
+      versionId: t.versionId,
+      reasons: t.reasons,
+      createdAt: t.createdAt.toISOString(),
+      changedAt: t.changedAt.toISOString(),
+      url: versionUrl(t.version),
+      comments: t.comments.map((c) => ({
+        id: c.id,
+        author: c.author,
+        body: c.body,
+        createdAt: c.createdAt.toISOString(),
+        editedAt: iso(c.editedAt),
+      })),
+    })),
+    rejection: g.rejection && {
+      version: g.rejection.version,
+      versionId: g.rejection.versionId,
+      reason: g.rejection.reason,
+      rejectedBy: g.rejection.rejectedBy,
+      rejectedAt: iso(g.rejection.rejectedAt),
+      url: versionUrl(g.rejection.version),
+    },
+    marks: g.marks.map((m) => {
+      const [targetProject = "", targetSlug = ""] = m.promoted?.ref.split("/") ?? [];
+      return {
+        candidateId: m.candidateId,
+        number: m.number,
+        mark: m.mark,
+        markedBy: m.markedBy,
+        markedAt: iso(m.markedAt),
+        seed: m.seed,
+        prompt: m.prompt,
+        promoted: m.promoted && {
+          assetId: m.promoted.assetId,
+          ref: m.promoted.ref,
+          version: m.promoted.version,
+          versionId: m.promoted.versionId,
+          at: m.promoted.at.toISOString(),
+          url: webUrl(publicUrl, `${assetPath(targetProject, targetSlug)}?v=${m.promoted.version}`),
+        },
+        at: m.at.toISOString(),
+        url: versionUrl(m.number),
+      };
+    }),
+  };
+};
+
+/** Offenes Feedback mit absoluten Links in die Web-UI (`publicUrl` = `KISTE_PUBLIC_URL`). */
+export const toOpenFeedbackDto = (
+  f: OpenFeedback,
+  publicUrl: string,
+): z.infer<typeof OpenFeedbackSchema> => ({
+  items: f.items.map((g) => toFeedbackGroupDto(g, publicUrl)),
+  nextCursor: f.nextCursor,
+  nextSince: f.nextSince.toISOString(),
+});

@@ -117,6 +117,9 @@ export const ROUTE_ACCESS: ReadonlyMap<string, RouteAccess> = new Map(
     // Set aus dem Pfad; ein bestehendes Ziel-Asset prüft der Handler.
     "POST /api/v1/candidate-sets/:id/promote": write("path"),
 
+    // Offenes Feedback des Akteurs: Die Domänenlogik filtert nach den erlaubten Projekten, `?project` prüft sie.
+    "GET /api/v1/feedback/open": read("handler"),
+
     // Benutzer: global, für @Erwähnungen.
     "GET /api/v1/users": read("none"),
 

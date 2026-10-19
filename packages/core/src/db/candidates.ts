@@ -474,7 +474,7 @@ export function promoteCandidates(
           .run();
       }
       tx.update(candidates)
-        .set({ promotedVersionId: version.id })
+        .set({ promotedVersionId: version.id, promotedAt: version.createdAt })
         .where(eq(candidates.versionId, candidate.id))
         .run();
       return version.id;

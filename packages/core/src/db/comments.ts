@@ -339,13 +339,22 @@ export function resolveComment(
   });
 }
 
-/** Wieder öffnen; ein offener Kommentar bleibt unverändert. */
+/**
+ * Wieder öffnen; ein offener Kommentar bleibt unverändert. `reopened_at` merkt sich den Zeitpunkt, damit offenes
+ * Feedback mit `since` den Thread wieder meldet (#51).
+ */
 export function reopenComment(db: Conn, id: string): Comment {
   return db.transaction((tx) => {
     const comment = rootRow(tx, id);
     if (comment.state !== "open") {
       tx.update(comments)
-        .set({ state: "open", resolvedBy: null, resolvedAt: null, resolvedInVersionId: null })
+        .set({
+          state: "open",
+          resolvedBy: null,
+          resolvedAt: null,
+          resolvedInVersionId: null,
+          reopenedAt: new Date(),
+        })
         .where(eq(comments.id, id))
         .run();
       touchAsset(tx, comment.assetId);

@@ -1579,6 +1579,369 @@
         "additionalProperties": false,
         "description": "Neue Versionen eines bestehenden Assets"
       },
+      "OpenFeedback": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeedbackGroup"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "description": "Nächste Seite (als `cursor`); fehlt auf der letzten"
+          },
+          "nextSince": {
+            "type": "string",
+            "description": "Serverzeit zu Beginn des Abrufs, auf allen Seiten derselbe Wert: nach der letzten Seite als `since` für den nächsten Abruf"
+          }
+        },
+        "required": [
+          "items",
+          "nextSince"
+        ]
+      },
+      "FeedbackGroup": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/AssetKind"
+          },
+          "assetId": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string",
+            "description": "`projekt/asset` bzw. `projekt/set`",
+            "example": "space-boys/anker"
+          },
+          "name": {
+            "type": "string"
+          },
+          "currentVersion": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Bei Kandidaten-Sets `null`"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VersionStatus"
+              },
+              {
+                "description": "Status der aktuellen Version; bei Kandidaten-Sets `null`"
+              }
+            ]
+          },
+          "url": {
+            "type": "string",
+            "description": "Asset bzw. Kontaktabzug in der Web-UI"
+          },
+          "oldestAt": {
+            "type": "string",
+            "description": "Ältester Punkt der Gruppe; danach sortiert"
+          },
+          "threads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeedbackThread"
+            },
+            "description": "Offene Threads, älteste zuerst"
+          },
+          "rejection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FeedbackRejection"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Offene Verwerfung; nur bei Assets"
+          },
+          "marks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeedbackMark"
+            },
+            "description": "Sichtung: Markierungen und Übernahmen, älteste zuerst; nur bei Kandidaten-Sets"
+          }
+        },
+        "required": [
+          "kind",
+          "assetId",
+          "ref",
+          "name",
+          "currentVersion",
+          "status",
+          "url",
+          "oldestAt",
+          "threads",
+          "rejection",
+          "marks"
+        ]
+      },
+      "FeedbackThread": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "ID des Wurzelkommentars: antworten mit `POST /assets/{id}/comments` und `parentId`, erledigen mit `POST /comments/{id}/resolve`"
+          },
+          "version": {
+            "type": "integer",
+            "description": "Nummer der kommentierten Version bzw. des Kandidaten"
+          },
+          "versionId": {
+            "type": "string"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeedbackReason"
+            },
+            "description": "Warum der Thread dabei ist"
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "Seit wann der Thread offen ist"
+          },
+          "changedAt": {
+            "type": "string",
+            "description": "Letzte Änderung durch andere (Kommentar, Antwort, Bearbeitung) oder letztes Wiederöffnen, durch wen auch immer; damit vergleicht `since`"
+          },
+          "url": {
+            "type": "string",
+            "description": "Die kommentierte Version in der Web-UI"
+          },
+          "comments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeedbackComment"
+            },
+            "description": "Wurzelkommentar zuerst, dann die Antworten, älteste zuerst"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "versionId",
+          "reasons",
+          "createdAt",
+          "changedAt",
+          "url",
+          "comments"
+        ]
+      },
+      "FeedbackReason": {
+        "type": "string",
+        "enum": [
+          "own_version",
+          "mentioned"
+        ],
+        "description": "`own_version`: an einer Version oder einem Kandidaten des Akteurs; `mentioned`: jemand anderes erwähnt den Akteur"
+      },
+      "FeedbackComment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "author": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`null`, wenn der Kommentar ohne Benutzer entstand (Admin-Token)"
+          },
+          "body": {
+            "type": "string",
+            "description": "Markdown, wie gespeichert"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "editedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "author",
+          "body",
+          "createdAt",
+          "editedAt"
+        ]
+      },
+      "FeedbackRejection": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "description": "Die verworfene, zugleich aktuelle Version"
+          },
+          "versionId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Begründung; `null`, wenn keine angegeben wurde"
+          },
+          "rejectedBy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Wer verworfen hat; `null` beim Admin-Token"
+          },
+          "rejectedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": "string",
+            "description": "Die verworfene Version in der Web-UI"
+          }
+        },
+        "required": [
+          "version",
+          "versionId",
+          "reason",
+          "rejectedBy",
+          "rejectedAt",
+          "url"
+        ],
+        "description": "Offen, solange die verworfene Version die aktuelle ist; erledigt durch eine neue Version (oder eine andere als aktuell)"
+      },
+      "FeedbackMark": {
+        "type": "object",
+        "properties": {
+          "candidateId": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer",
+            "description": "Nummer des Kandidaten im Set"
+          },
+          "mark": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CandidateMark"
+              },
+              {
+                "description": "Aktuelle Markierung; `none`, wenn sie zurückgenommen wurde"
+              }
+            ]
+          },
+          "markedBy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Wer zuletzt markiert hat; `null` ohne Markierung oder beim Admin-Token"
+          },
+          "markedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "seed": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Aus der Herkunft, sonst aus der Datei; als Text, damit große Seeds genau bleiben"
+          },
+          "prompt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "promoted": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "assetId": {
+                "type": "string"
+              },
+              "ref": {
+                "type": "string",
+                "description": "`projekt/asset`",
+                "example": "space-boys/anker"
+              },
+              "version": {
+                "type": "integer",
+                "description": "Nummer der entstandenen Version"
+              },
+              "versionId": {
+                "type": "string"
+              },
+              "at": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "assetId",
+              "ref",
+              "version",
+              "versionId",
+              "at",
+              "url"
+            ],
+            "description": "Ziel der Übernahme; `null`, solange nicht übernommen"
+          },
+          "at": {
+            "type": "string",
+            "description": "Jüngste gemeldete Änderung (Markierung oder Übernahme)"
+          },
+          "url": {
+            "type": "string",
+            "description": "Der Kandidat im Kontaktabzug der Web-UI"
+          }
+        },
+        "required": [
+          "candidateId",
+          "number",
+          "mark",
+          "markedBy",
+          "markedAt",
+          "seed",
+          "prompt",
+          "promoted",
+          "at",
+          "url"
+        ]
+      },
       "ApiTokenList": {
         "type": "object",
         "properties": {
@@ -5873,6 +6236,125 @@
           },
           "409": {
             "description": "Konflikt, z. B. Slug vergeben",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fachlich ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/feedback/open": {
+      "get": {
+        "tags": [
+          "Feedback"
+        ],
+        "summary": "Offenes Feedback des Akteurs: Kommentare, Verwerfungen und Sichtung, gruppiert nach Asset bzw. Set",
+        "description": "Was der Akteur als Nächstes bearbeiten soll, Agent oder Mensch, mit Session oder Token:\n\n- offene Threads an Versionen und Kandidaten, die er angelegt hat (auch an übernommenen Versionen); ein eigener Wurzelkommentar erst, wenn jemand anderes geantwortet hat,\n- offene Threads, in denen ihn jemand anderes @erwähnt (im Wurzelkommentar oder in einer Antwort),\n- offene Verwerfungen eigener Versionen: offen, solange die verworfene Version die aktuelle ist,\n- die Sichtung eigener Kandidaten: Markierungen anderer (Favorit, verworfen, zurückgenommen) und Übernahmen.\n\nEin Thread kommt nur einmal, `reasons` nennt die Gründe. Nur aktive Assets in aktiven Projekten; ein auf Projekte beschränktes Token sieht nur seine.\n\n**Abrufen im Kreis.** Der erste Abruf ohne `since` liefert alles Offene und die Sichtung der letzten 7 Tage. Danach jeweils `since` = `nextSince` des vorigen Abrufs: Dann kommt nur, was sich seitdem geändert hat. `nextSince` ist die Serverzeit zu Beginn des Abrufs; ein Abruf meldet nur Änderungen vor dieser Zeit, `since` schließt seinen Zeitpunkt ein. So fällt jede Änderung in genau einen Abruf (Ausnahmen unter „Blättern“); was in derselben Millisekunde wie ein Abruf geschieht, kommt mit dem nächsten.\n\nAls Änderung zählen: ein neuer Thread, eine Antwort oder Bearbeitung durch andere, das Wiederöffnen eines Threads, eine Verwerfung, eine Markierung durch andere und eine Übernahme. Wiederöffnen und Übernehmen zählen auch, wenn der Akteur selbst es war, denn wer es war, wird nicht gespeichert; eigene Kommentare, Bearbeitungen und Markierungen zählen nicht. Mit `since` enthält eine Gruppe nur die geänderten Punkte: `status` kann etwa `rejected` sein und `rejection` trotzdem `null`, weil die Verwerfung älter ist.\n\n**Nicht** als Änderung erkannt werden Vorgänge ohne eigenen Zeitstempel: eine ältere verworfene Version wieder als aktuell markieren, ein Asset oder Projekt aus dem Archiv holen, ein Asset verschieben. Was dadurch offen wird, trägt alte Zeiten und erscheint nur in einem Abruf ohne `since`.\n\n**Blättern.** Gruppen (Assets bzw. Kandidaten-Sets) nach ihrem ältesten Punkt, älteste zuerst, darin jeder Punkt nach seiner Zeit; je Seite höchstens `limit` Gruppen. Weitere Seiten mit `cursor` = `nextCursor`: Der Cursor trägt Abrufzeit, `since` und `project` der ersten Seite, Angaben dazu im Request zählen dann nicht. Alle Seiten tragen dasselbe `nextSince`; `since` erst nach der letzten Seite darauf vorrücken. Ändert sich während des Blätterns etwas, kann eine Gruppe ein zweites Mal kommen, es fehlt aber keine; die Änderung selbst kommt mit dem nächsten Abruf. Ausnahmen, in denen etwas nur noch in einem Abruf ohne `since` erscheint:\n\n- die Vorgänge ohne Zeitstempel oben;\n- eine Antwort, die während des Blätterns geschrieben und wieder gelöscht wird: Ihr Thread fehlt auf den restlichen Seiten. Liegt seine letzte Änderung ohne diese Antwort vor `nextSince`, meldet ihn auch der nächste Abruf mit `since` nicht, sonst schon;\n- eine eigene Markierung an einem übernommenen Kandidaten während des Blätterns: Der Kandidat fehlt auf den restlichen Seiten, und weil eine eigene Markierung nicht zählt, erscheint die Übernahme nur noch in einem Abruf ohne `since` (solange sie keine 7 Tage zurückliegt).\n\nLinks zeigen absolut in die Web-UI. Kommentare kommen als Markdown, rohe Metadaten nie.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "Nur dieses Projekt: ID oder Slug; mit `cursor` ohne Wirkung"
+            },
+            "required": false,
+            "description": "Nur dieses Projekt: ID oder Slug; mit `cursor` ohne Wirkung",
+            "name": "project",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "description": "ISO-Zeitpunkt, meist `nextSince` des vorigen Abrufs: nur, was sich seitdem geändert hat (einschließlich); mit `cursor` ohne Wirkung",
+              "example": "2026-10-19T08:00:00.000Z"
+            },
+            "required": false,
+            "description": "ISO-Zeitpunkt, meist `nextSince` des vorigen Abrufs: nur, was sich seitdem geändert hat (einschließlich); mit `cursor` ohne Wirkung",
+            "name": "since",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "description": "Gruppen (Assets bzw. Sets) je Seite"
+            },
+            "required": false,
+            "description": "Gruppen (Assets bzw. Sets) je Seite",
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 500,
+              "description": "`nextCursor` der vorigen Seite; trägt Abrufzeit, `since` und `project` der ersten Seite"
+            },
+            "required": false,
+            "description": "`nextCursor` der vorigen Seite; trägt Abrufzeit, `since` und `project` der ersten Seite",
+            "name": "cursor",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Offenes Feedback",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenFeedback"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
             "content": {
               "application/json": {
                 "schema": {

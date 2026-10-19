@@ -1,6 +1,6 @@
 // Status von Versionen (F-52): Wechsel mit Akteur, Zeitpunkt und Begründung im Verlauf, dazu die offenen
 // Verwerfungen, die Agenten als Feedback lesen (#51).
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import {
   AGENT_STATUSES,
@@ -165,14 +165,23 @@ export type OpenRejection = {
   rejectedAt: Date | null;
 };
 
+export type RejectionFilter = {
+  /** Nur Versionen, die dieser Benutzer angelegt hat. */
+  createdBy?: string;
+  /** Nur Assets dieser Projekte (Projekt-Filter, erlaubte Projekte eines Tokens). */
+  projectIds?: readonly string[];
+};
+
+const lastRejection = alias(statusChanges, "last_rejection");
+
 /**
  * Offene Verwerfungen (F-52, Feedback für Agenten): Eine Verwerfung ist offen, solange die verworfene Version die
  * aktuelle Version ihres Assets ist. Mit einer neuen Version (sie wird automatisch aktuell) oder wenn eine andere
  * Version zur aktuellen wird, ist sie erledigt; nichts davon muss gespeichert werden, die Regel folgt aus dem
- * Stand. Nur normale Assets, keine Kandidaten-Sets. `createdBy` (Benutzer-ID) beschränkt auf Versionen, die dieser
- * Benutzer angelegt hat. Neueste Verwerfung zuerst.
+ * Stand. Nur aktive normale Assets in aktiven Projekten, keine Kandidaten-Sets. Älteste Verwerfung zuerst; ohne
+ * Verlauf verworfene (Altbestand) vorneweg.
  */
-export function openRejections(db: Conn, filter: { createdBy?: string } = {}): OpenRejection[] {
+export function openRejections(db: Conn, filter: RejectionFilter = {}): OpenRejection[] {
   const rows = db
     .select({
       assetId: assets.id,
@@ -182,58 +191,51 @@ export function openRejections(db: Conn, filter: { createdBy?: string } = {}): O
       versionId: versions.id,
       version: versions.number,
       createdBy: versions.createdBy,
+      reason: lastRejection.reason,
+      rejectedBy: lastRejection.actorId,
+      rejectedAt: lastRejection.createdAt,
     })
-    .from(assets)
-    .innerJoin(versions, eq(versions.id, assets.currentVersionId))
+    .from(versions)
+    .innerJoin(assets, eq(assets.currentVersionId, versions.id))
     .innerJoin(projects, eq(projects.id, assets.projectId))
+    // Der letzte Wechsel zu „verworfen“ je Version; bei gleicher Zeit der spätere (IDs sind zeitlich sortiert).
+    .leftJoin(
+      lastRejection,
+      eq(
+        lastRejection.id,
+        sql`(SELECT s.id FROM ${statusChanges} s WHERE s.version_id = ${versions.id} AND s.to_status = 'rejected'
+             ORDER BY s.created_at DESC, s.id DESC LIMIT 1)`,
+      ),
+    )
     .where(
       and(
         eq(versions.status, "rejected"),
         // Kandidaten-Sets haben keine fachlich aktuelle Version (ADR 0006); verworfene Kandidaten sind Markierungen.
         eq(assets.kind, "asset"),
+        isNull(assets.archivedAt),
+        isNull(projects.archivedAt),
         filter.createdBy === undefined ? undefined : eq(versions.createdBy, filter.createdBy),
+        // `+`: Den Weg über die eigenen Versionen (`versions_created_by`) nimmt SQLite sonst nicht, sobald ein
+        // Projekt-Filter da ist, und läuft stattdessen über alle Assets des Projekts.
+        filter.projectIds ? inArray(sql`+${assets.projectId}`, [...filter.projectIds]) : undefined,
       ),
     )
-    .orderBy(desc(assets.id))
+    .orderBy(sql`coalesce(${lastRejection.createdAt}, 0)`, asc(assets.id))
     .all();
-  if (rows.length === 0) return [];
-
-  // Der letzte Wechsel zu „verworfen“ je Version: spätere Zeilen überschreiben frühere.
-  const last = new Map<string, { reason: string | null; actorId: string | null; at: Date }>();
-  const rejections = db
-    .select()
-    .from(statusChanges)
-    .where(
-      and(
-        inArray(
-          statusChanges.versionId,
-          rows.map((r) => r.versionId),
-        ),
-        eq(statusChanges.to, "rejected"),
-      ),
-    )
-    .orderBy(asc(statusChanges.createdAt), asc(statusChanges.id))
-    .all();
-  for (const r of rejections) {
-    last.set(r.versionId, { reason: r.reason, actorId: r.actorId, at: r.createdAt });
-  }
 
   const userOf = userRefLookup(db, [
     ...rows.map((r) => r.createdBy),
-    ...[...last.values()].map((r) => r.actorId),
+    ...rows.map((r) => r.rejectedBy),
   ]);
-  return rows
-    .map((r): OpenRejection => {
-      const rejection = last.get(r.versionId);
-      return {
-        asset: { id: r.assetId, ref: `${r.projectSlug}/${r.assetSlug}`, name: r.assetName },
-        version: r.version,
-        versionId: r.versionId,
-        creator: userOf(r.createdBy),
-        reason: rejection?.reason ?? null,
-        rejectedBy: userOf(rejection?.actorId ?? null),
-        rejectedAt: rejection?.at ?? null,
-      };
-    })
-    .sort((a, b) => (b.rejectedAt?.getTime() ?? 0) - (a.rejectedAt?.getTime() ?? 0));
+  return rows.map(
+    (r): OpenRejection => ({
+      asset: { id: r.assetId, ref: `${r.projectSlug}/${r.assetSlug}`, name: r.assetName },
+      version: r.version,
+      versionId: r.versionId,
+      creator: userOf(r.createdBy),
+      reason: r.reason,
+      rejectedBy: userOf(r.rejectedBy),
+      rejectedAt: r.rejectedAt,
+    }),
+  );
 }

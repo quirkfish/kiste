@@ -504,7 +504,7 @@ export function insertVersion(db: Conn, input: VersionInput & { assetId: string 
         : (input.provenance ?? {}),
       createdBy: input.createdBy,
     })
-    .returning({ id: versions.id, number: versions.number })
+    .returning({ id: versions.id, number: versions.number, createdAt: versions.createdAt })
     .get();
   db.insert(versionFiles)
     .values(
