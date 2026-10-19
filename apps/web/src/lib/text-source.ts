@@ -1,8 +1,8 @@
 // Wann der Text-Viewer eine Version zeigt (F-32) und welche Sprache er der Datei zuordnet.
 // Ohne Shiki und react-markdown: Die Auswahl des Viewers braucht das schon im Haupt-Bundle.
 import type { Asset, Version, VersionFile } from "@kiste/api";
-import { deriveAssetType } from "@kiste/core";
-import { mainFile, mimeType } from "@/lib/version-info";
+import { deriveAssetType, normalizeMime } from "@kiste/core";
+import { mainFile } from "@/lib/version-info";
 
 /** So viel einer Datei lädt der Text-Viewer höchstens; den Rest gibt es als Download. */
 export const TEXT_LIMIT = 1024 * 1024;
@@ -52,7 +52,7 @@ export function languageOf(file: VersionFile): TextLanguage {
   const extension = /\.([^./]+)$/.exec(file.path)?.[1]?.toLowerCase();
   const byExtension = extension ? BY_EXTENSION[extension] : undefined;
   if (byExtension) return byExtension;
-  const mime = mimeType(file.mime);
+  const mime = normalizeMime(file.mime);
   return BY_MIME.find(([pattern]) => pattern.test(mime))?.[1] ?? "plaintext";
 }
 
@@ -64,5 +64,5 @@ export function languageOf(file: VersionFile): TextLanguage {
 export function isText(asset: Asset, version: Version): boolean {
   const file = mainFile(version);
   if (!file) return false;
-  return asset.type === "text" || deriveAssetType(mimeType(file.mime), file.path) === "text";
+  return asset.type === "text" || deriveAssetType(file.mime, file.path) === "text";
 }

@@ -9,17 +9,20 @@ import type { Logger } from "pino";
 import { serveBlob } from "../download.ts";
 import { errorBody } from "../errors.ts";
 import { createRouter, errorResponses, json } from "../openapi.ts";
-import { MIME } from "../schemas.ts";
 
 export const MAX_DIRECT_UPLOAD = 50 * 1024 * 1024;
 
 export const BlobSchema = z
-  .object({ sha256: z.string(), size: z.number().int(), mime: z.string() })
+  .object({
+    sha256: z.string(),
+    size: z.number().int(),
+    mime: z.string().openapi({
+      description:
+        "MIME-Typ, normalisiert: ohne Parameter (`; charset=…`), klein geschrieben; `application/octet-stream`, wenn der Uploader keinen brauchbaren nannte",
+      example: "image/png",
+    }),
+  })
   .openapi("Blob");
-
-/** MIME-Typ aus einem Header oder einer Angabe des Uploaders; Unbrauchbares wird `application/octet-stream`. */
-export const mimeOf = (value: string | null | undefined) =>
-  value && value.length < 256 && MIME.test(value) ? value : "application/octet-stream";
 
 /** `"abc…"` oder `abc…` → `abc…` */
 const unquote = (etag: string | undefined) =>
@@ -44,6 +47,8 @@ export function blobRoutes({
       path: "/blobs",
       tags: ["Dateien"],
       summary: "Kleine Datei direkt hochladen (bis 50 MB); große Dateien über /uploads (tus)",
+      description:
+        "Der MIME-Typ der Datei ist der `Content-Type` des Requests, normalisiert gespeichert (ohne Parameter, klein geschrieben; ohne brauchbare Angabe `application/octet-stream`). Er bestimmt, ob Thumbnails und Metadaten entstehen.",
       middleware: [
         bodyLimit({
           maxSize: MAX_DIRECT_UPLOAD,
@@ -81,7 +86,7 @@ export function blobRoutes({
       if (!body) throw new DomainError("invalid", "Leerer Body");
       const { sha256, size } = await blobs.put(body);
       const before = getBlob(db, sha256);
-      registerBlob(db, { sha256, size, mime: mimeOf(c.req.header("content-type")) });
+      registerBlob(db, { sha256, size, mime: c.req.header("content-type") });
       const blob = getBlob(db, sha256);
       if (!blob) throw new Error("Blob nach dem Speichern nicht gefunden");
       return c.json(blob, before ? 200 : 201);
@@ -94,6 +99,8 @@ export function blobRoutes({
       path: "/blobs/{sha256}",
       tags: ["Dateien"],
       summary: "Datei per SHA-256 herunterladen (Range, ETag, unveränderlich cachebar)",
+      description:
+        "Der `Content-Type` ist der gespeicherte MIME-Typ (ohne Parameter); Text (`text/*`) kommt mit `; charset=utf-8`. Aktive Typen (HTML, SVG) werden als Download ausgeliefert.",
       request: {
         params: z.object({
           sha256: z
@@ -136,7 +143,7 @@ export function blobRoutes({
     async onUploadFinish(_req, upload) {
       // ponytail: kopiert die fertige Datei in den BlobStore; bei sehr großen Dateien wäre Umbenennen schneller.
       const { sha256, size } = await blobs.put(datastore.read(upload.id));
-      registerBlob(db, { sha256, size, mime: mimeOf(upload.metadata?.filetype) });
+      registerBlob(db, { sha256, size, mime: upload.metadata?.filetype });
       await datastore.remove(upload.id);
       return { headers: { "Kiste-Blob-Sha256": sha256 } };
     },
@@ -158,7 +165,7 @@ export function blobRoutes({
     summary:
       "Fortsetzbaren Upload anlegen (tus 1.0, Erweiterungen creation, termination, expiration)",
     description:
-      "Weitere Anfragen (HEAD, PATCH, DELETE) gehen an die URL aus dem `Location`-Header. Nach dem letzten PATCH enthält `Kiste-Blob-Sha256` den Hash des Blobs.",
+      "Weitere Anfragen (HEAD, PATCH, DELETE) gehen an die URL aus dem `Location`-Header. Nach dem letzten PATCH enthält `Kiste-Blob-Sha256` den Hash des Blobs. Der MIME-Typ ist das Metadatum `filetype` aus `Upload-Metadata`, normalisiert gespeichert wie bei `PUT /blobs`.",
     responses: { 201: { description: "Upload angelegt" }, ...errorResponses() },
   });
 

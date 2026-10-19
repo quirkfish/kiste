@@ -21,6 +21,7 @@ import {
   deriveAssetType,
   LIST_THUMBNAIL_KIND,
   newId,
+  normalizeMime,
   slugify,
   type VersionStatus,
 } from "../index.ts";
@@ -386,9 +387,19 @@ export function moveAsset(db: Conn, id: string, project: string): Asset {
 
 // ---------------------------------------------------------------- Blobs und Versionen
 
-/** Legt den Datensatz zu einem gespeicherten Blob an; vorhandene Blobs bleiben unverändert. */
-export function registerBlob(db: Conn, blob: { sha256: string; size: number; mime: string }) {
-  db.insert(blobs).values(blob).onConflictDoNothing().run();
+/**
+ * Legt den Datensatz zu einem gespeicherten Blob an; vorhandene Blobs bleiben unverändert. Den MIME-Typ normalisiert
+ * sie (`normalizeMime`), was der Uploader auch als `Content-Type` schickte: `blobs.mime` hat nie Parameter oder
+ * Großbuchstaben, und fehlt er, steht dort `application/octet-stream`.
+ */
+export function registerBlob(
+  db: Conn,
+  blob: { sha256: string; size: number; mime: string | null | undefined },
+) {
+  db.insert(blobs)
+    .values({ ...blob, mime: normalizeMime(blob.mime) })
+    .onConflictDoNothing()
+    .run();
   return db.select().from(blobs).where(eq(blobs.sha256, blob.sha256)).get();
 }
 

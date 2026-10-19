@@ -1,3 +1,4 @@
+import { schema } from "@kiste/core/db";
 import { describe, expect, test } from "vitest";
 import { TEST_TOKEN, testApp } from "../testing.ts";
 
@@ -99,6 +100,56 @@ describe("GET /assets/{id}/versions/{n}/files/{path}", () => {
 
     expect((await get(`/assets/${asset.id}/versions/1/files/gibts.nicht`)).status).toBe(404);
     expect((await get(`/assets/${asset.id}/versions/2/files/rumpf.glb`)).status).toBe(404);
+  });
+
+  test("Text kommt als UTF-8 aus, aktive Typen und andere Dateien behalten ihren Typ", async () => {
+    const { api, upload, get } = await setup();
+    await api("POST", "/projects", { name: "P" });
+    const types = [
+      ["notiz.txt", "text/plain", "text/plain; charset=utf-8"],
+      // Parameter fallen beim Speichern weg; Kiste liefert Text als UTF-8.
+      ["README.markdown", "text/markdown; charset=ISO-8859-1", "text/markdown; charset=utf-8"],
+      ["daten.csv", "TEXT/CSV", "text/csv; charset=utf-8"],
+      ["daten.json", "application/json", "application/json"],
+      ["bild.png", "image/png", "image/png"],
+      ["rumpf.glb", "model/gltf-binary", "model/gltf-binary"],
+      ["seite.html", "text/html", "text/html"],
+      ["logo.svg", "image/svg+xml", "image/svg+xml"],
+    ] as const;
+    const files = await Promise.all(
+      types.map(async ([path, mime]) => ({
+        path,
+        sha256: await upload(`inhalt von ${path}`, mime),
+        role: path === "notiz.txt" ? ("main" as const) : ("extra" as const),
+      })),
+    );
+    const { body: asset } = await api("POST", "/assets", {
+      project: "p",
+      name: "Dateien",
+      version: { files },
+    });
+
+    for (const [path, , served] of types) {
+      const res = await get(`/assets/${asset.id}/versions/1/files/${path}`);
+      expect([path, res.headers.get("content-type")]).toEqual([path, served]);
+    }
+    // Der Blob selbst wird genauso ausgeliefert.
+    const text = files.find((f) => f.path === "notiz.txt");
+    expect((await get(`/blobs/${text?.sha256}`)).headers.get("content-type")).toBe(
+      "text/plain; charset=utf-8",
+    );
+    // HTML bleibt ein Download, ohne Zusatz zum Typ.
+    const html = await get(`/assets/${asset.id}/versions/1/files/seite.html`);
+    expect(html.headers.get("content-disposition")).toMatch(/^attachment;/);
+  });
+
+  test("eine Zeile von früher mit eigenem `charset` behält ihn", async () => {
+    const { db, upload, get } = await setup();
+    const sha = await upload("Gr\u00fc\u00dfe", "text/plain");
+    db.update(schema.blobs).set({ mime: "text/plain; charset=iso-8859-1" }).run();
+    expect((await get(`/blobs/${sha}`)).headers.get("content-type")).toBe(
+      "text/plain; charset=iso-8859-1",
+    );
   });
 
   test("SVG mit Skript wird nicht als Dokument ausgeführt", async () => {

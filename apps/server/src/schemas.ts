@@ -148,7 +148,7 @@ export const RenditionInput = z
       .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)
       .openapi({
         example: "thumb-256",
-        description: `Art der Rendition, frei wählbar. Feste Bedeutung haben \`thumb-256\` und \`thumb-1024\` (Thumbnails; fehlen sie, erzeugt der Server sie aus Bildern) sowie \`${PREVIEW_GLB_KIND}\`: die 3D-Vorschau der Version als \`.glb\`, z. B. zu einer \`.blend\`-Hauptdatei. Der 3D-Viewer zeigt sie, wenn die Hauptdatei selbst kein glTF ist.`,
+        description: `Art der Rendition, frei wählbar. Feste Bedeutung haben \`thumb-256\` und \`thumb-1024\` (Thumbnails; fehlen sie, erzeugt der Server sie aus Bildern) sowie \`${PREVIEW_GLB_KIND}\`: die 3D-Vorschau der Version als \`.glb\`, z. B. zu einer \`.blend\`-Hauptdatei. Der 3D-Viewer zeigt sie, wenn die Hauptdatei selbst kein glTF ist, und der Metadaten-Job liest dann Dreiecke und Bounding Box aus ihr (\`metadata.auto.model.source\` ist \`${PREVIEW_GLB_KIND}\`).`,
       }),
     sha256: z.string().regex(/^[0-9a-f]{64}$/),
   })
@@ -182,7 +182,7 @@ export const VersionSchema = z
     status: z.enum(VERSION_STATUSES),
     metadata: Json.openapi({
       description:
-        "Freie Metadaten und `auto` (automatisch ausgelesen: Bildgröße, KI-Herkunft, Kennzahlen eines 3D-Modells). `auto.raw`, die unveränderten PNG-Textchunks (bei ComfyUI der ganze Workflow), liefert nur der Abruf einer einzelnen Version (`GET /assets/{id}/versions/{n}`); in Listen (Versionen, Kandidaten) fehlt es, damit sie klein bleiben.",
+        "Freie Metadaten und `auto` (automatisch ausgelesen: Bildgröße, KI-Herkunft, Kennzahlen eines 3D-Modells). Ist die Hauptdatei kein glTF (z. B. `.blend`), die Version hat aber die Rendition `preview-glb`, stammen die Kennzahlen (`auto.model`: Dreiecke, Bounding Box in Metern) aus ihr, und `auto.model.source` ist `preview-glb`. `auto.raw`, die unveränderten PNG-Textchunks (bei ComfyUI der ganze Workflow), liefert nur der Abruf einer einzelnen Version (`GET /assets/{id}/versions/{n}`); in Listen (Versionen, Kandidaten) fehlt es, damit sie klein bleiben.",
     }),
     provenance: Json,
     createdBy: z.string().nullable(),
@@ -679,7 +679,7 @@ export const toOpenFeedbackDto = (
 
 // ---------------------------------------------------------------- Eingaben, die Routen und MCP-Werkzeuge teilen (#56)
 
-/** Ein MIME-Typ, wie ihn ein Uploader angeben darf (`type/subtype`, optional mit Parametern). */
+/** Ein MIME-Typ, wie ihn ein Uploader angeben darf (`type/subtype`, optional mit Parametern); gespeichert wird `normalizeMime`. */
 export const MIME = /^[\w.+-]+\/[\w.+-]+(\s*;.*)?$/;
 
 export const UploadTarget = z
@@ -712,7 +712,7 @@ export const UploadIntentCreate = VersionCreate.omit({ files: true })
     }),
     mime: z.string().max(255).regex(MIME).optional().openapi({
       description:
-        "MIME-Typ der Datei; ohne Angabe der `Content-Type` des Uploads, sonst `application/octet-stream` (`curl -T` schickt keinen)",
+        "MIME-Typ der Datei; ohne Angabe der `Content-Type` des Uploads, sonst `application/octet-stream` (`curl -T` schickt keinen). Gespeichert wird er normalisiert: ohne Parameter, klein geschrieben (`Image/PNG; charset=binary` → `image/png`)",
       example: "image/png",
     }),
   })

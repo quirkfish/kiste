@@ -9,7 +9,6 @@ import {
   isSvg,
   mainFile,
   metadataWarnings,
-  mimeType,
   modelStats,
   prettyJson,
   promptOf,
@@ -86,6 +85,50 @@ test("automatische Werte eines 3D-Modells: Polycount, Anzahlen und Bounding Box"
   expect(fact(facts, "animations")).toBe("0");
   expect(fact(facts, "boundingBox")).toBe("1.5 × 2 × 3.46 m");
   expect(fact(facts, "dimensions")).toBeUndefined();
+});
+
+test("Kennzahlen aus der Vorschau einer .blend: `modelSource` steht direkt hinter den Maßen", () => {
+  const model = {
+    meshes: 1,
+    triangles: 12,
+    materials: 1,
+    textures: 0,
+    animations: 0,
+    boundingBox: { min: [-1, -0.5, -0.25], max: [1, 0.5, 0.25], size: [2, 1, 0.5] },
+  };
+  const blend = (source?: string) =>
+    version(A, 1, {
+      files: [
+        {
+          path: "ship.blend",
+          sha256: A.repeat(64),
+          role: "main",
+          size: 9000,
+          mime: "application/x-blender",
+        },
+      ],
+      metadata: { auto: { model: { ...model, source } } },
+    });
+
+  const facts = autoFacts(blend("preview-glb"), "en");
+  expect(facts.map((f) => f.key)).toEqual([
+    "size",
+    "format",
+    "triangles",
+    "meshes",
+    "materials",
+    "textures",
+    "animations",
+    "boundingBox",
+    "modelSource",
+  ]);
+  expect(fact(facts, "modelSource")).toBe("preview-glb");
+  expect(fact(facts, "format")).toBe("application/x-blender"); // das Format der Hauptdatei, die Werte sind von der Vorschau
+  // Aus dem glTF der Hauptdatei selbst (kein `source`) oder ohne Kennzahlen: kein Hinweis.
+  expect(autoFacts(blend(), "en").map((f) => f.key)).not.toContain("modelSource");
+  expect(autoFacts(version(A, 1), "en").map((f) => f.key)).not.toContain("modelSource");
+  // Ein unbekannter Wert ist keine Vorschau.
+  expect(autoFacts(blend("main"), "en").map((f) => f.key)).not.toContain("modelSource");
 });
 
 test("ohne ausgelesene Werte bleiben Größe und Format; Seeds über 2^53 bleiben Text", () => {
@@ -208,11 +251,7 @@ test("der Bild-Viewer zeigt die Hauptdatei nach ihrem Typ: PNG, JPEG, WebP, GIF,
   expect(viewableImage(extra)).toBeUndefined();
 });
 
-test("MIME-Typ ohne Parameter und Erkennen von SVG", () => {
-  expect(mimeType("image/svg+xml;charset=utf-8")).toBe("image/svg+xml");
-  expect(mimeType(" Image/PNG ; charset=binary")).toBe("image/png");
-  expect(mimeType("application/octet-stream")).toBe("application/octet-stream");
-  expect(mimeType("")).toBe("");
+test("Erkennen von SVG: Parameter und Schreibweise des MIME-Typs zählen nicht", () => {
   expect(isSvg("image/svg+xml")).toBe(true);
   expect(isSvg("image/svg+xml;charset=utf-8")).toBe(true);
   expect(isSvg("IMAGE/SVG+XML; charset=UTF-8")).toBe(true);
@@ -249,12 +288,19 @@ test("modelStats: Dreiecke und Bounding Box aus den Metadaten, Unbrauchbares fä
   expect(stats({ triangles: 12, boundingBox: { size: [2, 1, 0.5] } })).toEqual({
     triangles: 12,
     size: [2, 1, 0.5],
+    fromPreview: false,
   });
   expect(stats({ triangles: "12", boundingBox: { size: [2, 1] } })).toEqual({
     triangles: undefined,
     size: undefined,
+    fromPreview: false,
   });
-  expect(stats(undefined)).toEqual({ triangles: undefined, size: undefined });
+  expect(stats(undefined)).toEqual({ triangles: undefined, size: undefined, fromPreview: false });
+  // Aus der mitgelieferten Vorschau (`.blend` als Hauptdatei): `source` nennt sie, andere Werte zählen nicht.
+  expect(
+    stats({ triangles: 12, boundingBox: { size: [2, 1, 0.5] }, source: "preview-glb" }),
+  ).toEqual({ triangles: 12, size: [2, 1, 0.5], fromPreview: true });
+  expect(stats({ triangles: 12, source: "main" }).fromPreview).toBe(false);
   expect(formatMeters([2, 1, 0.5], "en")).toBe("2 × 1 × 0.5 m");
   expect(formatMeters([12.345, 1, 1234.5], "de")).toBe("12,35 × 1 × 1.234,5 m");
 });

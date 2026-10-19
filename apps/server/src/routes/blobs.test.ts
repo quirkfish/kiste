@@ -31,6 +31,32 @@ describe("PUT /blobs", () => {
     expect(await blobs.has(sha256("PNG-Inhalt"))).toBe(true);
   });
 
+  test("der MIME-Typ wird normalisiert gespeichert und ausgeliefert: ohne Parameter, klein geschrieben", async () => {
+    const { app, db } = testApp();
+    const put = (contentType?: string, body = "Inhalt") =>
+      app.request("/api/v1/blobs", {
+        method: "PUT",
+        headers: contentType === undefined ? auth : { ...auth, "Content-Type": contentType },
+        body: new TextEncoder().encode(body),
+      });
+
+    const res = await put("Image/PNG; charset=binary");
+    expect(res.status).toBe(201);
+    const blob = (await res.json()) as { sha256: string; mime: string };
+    expect(blob.mime).toBe("image/png");
+    expect(getBlob(db, blob.sha256)?.mime).toBe("image/png");
+    const download = await app.request(`/api/v1/blobs/${blob.sha256}`, { headers: auth });
+    expect(download.headers.get("content-type")).toBe("image/png");
+
+    // Ohne brauchbaren Typ bleibt nur der allgemeine.
+    expect(((await (await put(undefined, "ohne")).json()) as { mime: string }).mime).toBe(
+      "application/octet-stream",
+    );
+    expect(((await (await put("kein mime", "kaputt")).json()) as { mime: string }).mime).toBe(
+      "application/octet-stream",
+    );
+  });
+
   test("If-None-Match mit bekanntem Hash spart den Upload", async () => {
     const { app, upload } = testApp();
     const sha = await upload("schon da");
@@ -147,6 +173,26 @@ describe("tus-Upload unter /uploads", () => {
     expect(await blobs.stat(sha ?? "")).toEqual({ size: data.length });
     // Die unfertige Datei ist aufgeräumt.
     expect(readdirSync(join(dataDir, "uploads")).filter((f) => !f.endsWith(".json"))).toEqual([]);
+  });
+
+  test("der MIME-Typ aus `filetype` wird normalisiert gespeichert", async () => {
+    const { app, db } = testApp();
+    const data = new TextEncoder().encode("klein");
+    const created = await app.request("/api/v1/uploads", {
+      method: "POST",
+      headers: {
+        ...tus,
+        "Upload-Length": String(data.length),
+        "Upload-Metadata": `filetype ${b64("Image/PNG; charset=binary")}`,
+      },
+    });
+    const done = await app.request(created.headers.get("location") ?? "", {
+      method: "PATCH",
+      headers: { ...tus, "Upload-Offset": "0", "Content-Type": "application/offset+octet-stream" },
+      body: data,
+    });
+    expect(done.status).toBe(204);
+    expect(getBlob(db, done.headers.get("kiste-blob-sha256") ?? "")?.mime).toBe("image/png");
   });
 
   test("ohne Token 401", async () => {

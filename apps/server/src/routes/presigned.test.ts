@@ -243,6 +243,20 @@ describe("Upload-Absichten", () => {
     expect((await api("GET", `/candidate-sets/${set.id}`)).body.counts.total).toBe(1);
   });
 
+  test("der MIME-Typ aus `mime` oder dem Content-Type wird normalisiert gespeichert", async () => {
+    const { put, versionIntent } = await setup();
+    const named = await json(
+      await put((await versionIntent({ mime: "Image/PNG; charset=binary" })).url, png),
+    );
+    expect(named.files[0].mime).toBe("image/png");
+    const header = await json(
+      await put((await versionIntent({ path: "b.png" })).url, png, {
+        "Content-Type": "IMAGE/PNG;charset=binary",
+      }),
+    );
+    expect(header.files[0].mime).toBe("image/png");
+  });
+
   test("ohne mime und Content-Type wird die Datei application/octet-stream", async () => {
     const { put, versionIntent } = await setup();
     // Bytes statt Text: Einen String versähe `Request` selbst mit `text/plain`.
@@ -589,7 +603,7 @@ describe("Download-URLs", () => {
     const whole = await get(created.url);
     expect(whole.status).toBe(200);
     expect(await whole.text()).toBe("0123456789");
-    expect(whole.headers.get("content-type")).toBe("text/plain");
+    expect(whole.headers.get("content-type")).toBe("text/plain; charset=utf-8");
     expect(whole.headers.get("content-disposition")).toContain('inline; filename="zahlen.txt"');
     expect(whole.headers.get("content-security-policy")).toContain("sandbox");
     expect(whole.headers.get("x-content-type-options")).toBe("nosniff");

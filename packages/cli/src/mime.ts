@@ -29,6 +29,7 @@ const MIME_BY_EXTENSION: Record<string, string> = {
   // Text
   ".txt": "text/plain",
   ".md": "text/markdown",
+  ".markdown": "text/markdown",
   ".csv": "text/csv",
   ".json": "application/json",
   ".xml": "application/xml",

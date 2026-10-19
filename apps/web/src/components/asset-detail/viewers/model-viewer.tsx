@@ -1,3 +1,4 @@
+import { isGltf } from "@kiste/core";
 import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense } from "react";
 import { renditionsQuery } from "@/api";
@@ -7,7 +8,7 @@ import FileInfoViewer from "@/components/asset-detail/viewers/file-info-viewer";
 import { ErrorState } from "@/components/states";
 import { Skeleton } from "@/components/ui/skeleton";
 import { hardError } from "@/lib/errors";
-import { isGltf, modelSource } from "@/lib/model-source";
+import { modelSource } from "@/lib/model-source";
 import { mainFile } from "@/lib/version-info";
 
 // three.js steckt erst hinter diesem Import: Ohne Modell zum Zeigen (etwa `.blend` ohne Vorschau) wird er nie geladen.

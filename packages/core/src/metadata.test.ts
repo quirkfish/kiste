@@ -11,8 +11,9 @@ import {
   registerBlob,
   updateVersion,
 } from "./db/index.ts";
+import { PREVIEW_GLB_KIND } from "./index.ts";
 import { applyAutoMetadata, extractMetadata, MAX_METADATA_BYTES, parseA1111 } from "./metadata.ts";
-import { createLocalBlobStore } from "./storage.ts";
+import { type BlobStore, createLocalBlobStore } from "./storage.ts";
 
 const fixture = (name: string) =>
   readFileSync(new URL(`../test/fixtures/${name}`, import.meta.url));
@@ -141,5 +142,289 @@ describe("applyAutoMetadata", () => {
     expect(version.metadata.auto).toEqual({
       warnings: [{ code: "file_too_large", params: { maxMb: 100 } }],
     });
+  });
+});
+
+describe("applyAutoMetadata: 3D-Vorschau `preview-glb`", () => {
+  const BLEND = "BLENDER-v400 placeholder";
+
+  function setup() {
+    const dataDir = mkdtempSync(join(tmpdir(), "kiste-meta-"));
+    const db = openDb(dataDir);
+    const local = createLocalBlobStore(join(dataDir, "blobs"));
+    /** Welche Dateien der Job aus dem Speicher geholt hat. */
+    const reads: string[] = [];
+    const blobs: BlobStore = {
+      ...local,
+      get: (sha256) => {
+        reads.push(sha256);
+        return local.get(sha256);
+      },
+    };
+    const project = createProject(db, { name: "P" });
+    const asset = createAsset(db, { project: project.id, name: "A" });
+    /** Legt eine Datei in den Speicher und registriert sie; `mime` so, wie der Uploader ihn nannte. */
+    const store = async (data: Buffer | string, mime: string) => {
+      const { sha256, size } = await blobs.put(Readable.from([Buffer.from(data)]));
+      registerBlob(db, { sha256, size, mime });
+      return sha256;
+    };
+    /** Eine Version mit Hauptdatei `path` und, wenn angegeben, der Rendition `preview-glb`. */
+    const version = (path: string, main: string, preview?: string) =>
+      createVersion(db, {
+        assetId: asset.id,
+        files: [{ path, sha256: main, role: "main" }],
+        renditions: preview ? [{ kind: PREVIEW_GLB_KIND, sha256: preview }] : undefined,
+      });
+    return { db, blobs, reads, store, version };
+  }
+
+  test(".blend mit Vorschau: Dreiecke und Bounding Box kommen aus der Vorschau, `source` nennt sie", async () => {
+    const { db, blobs, store, version } = setup();
+    const blend = await store(BLEND, "application/x-blender");
+    const preview = await store(fixture("box.glb"), "model/gltf-binary");
+    const created = version("ship.blend", blend, preview);
+
+    const auto = (await applyAutoMetadata(db, blobs, created.id)).metadata.auto;
+    expect(auto).toEqual({
+      model: {
+        meshes: 1,
+        triangles: 12,
+        materials: 1,
+        textures: 0,
+        animations: 0,
+        boundingBox: { min: [-1, -0.5, -0.25], max: [1, 0.5, 0.25], size: [2, 1, 0.5] },
+        source: "preview-glb",
+      },
+    });
+  });
+
+  test("glTF als Hauptdatei: alles wie bisher, die Vorschau wird nicht gelesen und es gibt kein `source`", async () => {
+    const { db, blobs, store, version } = setup();
+    const main = await store(fixture("box.glb"), "model/gltf-binary");
+    // Eine Vorschau, die sich nicht lesen ließe: Würde sie gelesen, stünde ein Hinweis da.
+    const preview = await store("kein glb", "model/gltf-binary");
+    const created = version("box.glb", main, preview);
+
+    const auto = (await applyAutoMetadata(db, blobs, created.id)).metadata.auto;
+    expect(auto).toMatchObject({ model: { triangles: 12 } });
+    expect(auto).not.toHaveProperty("model.source");
+    expect(auto).not.toHaveProperty("warnings");
+  });
+
+  test("auch bei `application/octet-stream` und Endung `.glb` gilt die Hauptdatei als glTF", async () => {
+    const { db, blobs, store, version } = setup();
+    const main = await store(fixture("box.glb"), "application/octet-stream");
+    const preview = await store(fixture("box.glb"), "model/gltf-binary");
+    const created = version("box.glb", main, preview);
+    const auto = (await applyAutoMetadata(db, blobs, created.id)).metadata.auto;
+    expect(auto).not.toHaveProperty("model.source");
+  });
+
+  test(".blend ohne Vorschau oder mit anderer Rendition: nichts wird geschrieben", async () => {
+    const { db, blobs, store, version } = setup();
+    const blend = await store(BLEND, "application/x-blender");
+    const other = await store(fixture("box.glb"), "model/gltf-binary");
+    const plain = version("ship.blend", blend);
+    expect((await applyAutoMetadata(db, blobs, plain.id)).metadata).toEqual({});
+
+    const asset = createAsset(db, { project: createProject(db, { name: "Q" }).id, name: "B" });
+    const created = createVersion(db, {
+      assetId: asset.id,
+      files: [{ path: "ship.blend", sha256: blend, role: "main" }],
+      renditions: [{ kind: "preview-gif", sha256: other }],
+    });
+    expect((await applyAutoMetadata(db, blobs, created.id)).metadata).toEqual({});
+  });
+
+  test("Vorschau nicht lesbar: Hinweis `preview_unreadable` mit der Meldung als `detail`, kein `model`", async () => {
+    const { db, blobs, store, version } = setup();
+    const blend = await store(BLEND, "application/x-blender");
+    const preview = await store("kein glb", "model/gltf-binary");
+    const created = version("ship.blend", blend, preview);
+
+    const auto = (await applyAutoMetadata(db, blobs, created.id)).metadata.auto;
+    expect(auto).toEqual({
+      warnings: [{ code: "preview_unreadable", params: { detail: expect.any(String) } }],
+    });
+  });
+
+  test("Vorschau fehlt im Speicher oder ist zu groß: eigene Hinweise, die die Vorschau nennen", async () => {
+    const { db, blobs, store, version } = setup();
+    const blend = await store(BLEND, "application/x-blender");
+    registerBlob(db, { sha256: "a".repeat(64), size: 1000, mime: "model/gltf-binary" }); // Zeile ohne Datei
+    const missing = await applyAutoMetadata(
+      db,
+      blobs,
+      version("a.blend", blend, "a".repeat(64)).id,
+    );
+    expect(missing.metadata.auto).toEqual({ warnings: [{ code: "preview_blob_missing" }] });
+
+    registerBlob(db, {
+      sha256: "b".repeat(64),
+      size: MAX_METADATA_BYTES + 1,
+      mime: "model/gltf-binary",
+    });
+    const big = await applyAutoMetadata(db, blobs, version("b.blend", blend, "b".repeat(64)).id);
+    expect(big.metadata.auto).toEqual({
+      warnings: [{ code: "preview_too_large", params: { maxMb: 100 } }],
+    });
+  });
+
+  test("scheitern Hauptdatei und Vorschau, stehen beide Hinweise da, auch auf gleiche Weise, und sagen, welche Datei gemeint ist", async () => {
+    const { db, blobs, store, version } = setup();
+    const gone = (c: string) => {
+      registerBlob(db, { sha256: c.repeat(64), size: 10, mime: "image/png" }); // Zeile ohne Datei
+      return c.repeat(64);
+    };
+    const broken = await store("kein glb", "model/gltf-binary");
+    const big = (c: string, mime: string) => {
+      registerBlob(db, { sha256: c.repeat(64), size: MAX_METADATA_BYTES + 1, mime });
+      return c.repeat(64);
+    };
+    const warningsOf = async (path: string, main: string, preview: string) =>
+      (await applyAutoMetadata(db, blobs, version(path, main, preview).id)).metadata.auto;
+
+    // Hauptdatei ein Bild, das scheitert (eine `.blend` würde gar nicht gelesen), dazu die Vorschau.
+    expect(await warningsOf("a.png", gone("d"), broken)).toEqual({
+      warnings: [
+        { code: "blob_missing" },
+        { code: "preview_unreadable", params: { detail: expect.any(String) } },
+      ],
+    });
+    expect(await warningsOf("b.png", gone("e"), gone("f"))).toEqual({
+      warnings: [{ code: "blob_missing" }, { code: "preview_blob_missing" }],
+    });
+    expect(await warningsOf("c.png", big("1", "image/png"), big("2", "model/gltf-binary"))).toEqual(
+      {
+        warnings: [
+          { code: "file_too_large", params: { maxMb: 100 } },
+          { code: "preview_too_large", params: { maxMb: 100 } },
+        ],
+      },
+    );
+  });
+
+  test("große `.blend` mit Vorschau: Kennzahlen aus der Vorschau, kein Hinweis „zu groß“, die `.blend` wird nicht gelesen", async () => {
+    const { db, blobs, reads, store, version } = setup();
+    registerBlob(db, {
+      sha256: "c".repeat(64),
+      size: MAX_METADATA_BYTES + 1,
+      mime: "application/x-blender",
+    });
+    const preview = await store(fixture("box.glb"), "model/gltf-binary");
+    const created = await applyAutoMetadata(
+      db,
+      blobs,
+      version("big.blend", "c".repeat(64), preview).id,
+    );
+    expect(created.metadata.auto).toMatchObject({
+      model: { triangles: 12, source: "preview-glb" },
+    });
+    expect(created.metadata.auto).not.toHaveProperty("warnings");
+    expect(reads).toEqual([preview]);
+  });
+
+  test("ein zweiter Durchlauf (Renditions neu erzeugen) ändert vorhandene Werte nicht", async () => {
+    const { db, blobs, store, version } = setup();
+    const blend = await store(BLEND, "application/x-blender");
+    const preview = await store(fixture("box.glb"), "model/gltf-binary");
+    const created = version("ship.blend", blend, preview);
+    const first = await applyAutoMetadata(db, blobs, created.id);
+    const again = await applyAutoMetadata(db, blobs, created.id);
+    expect(again.metadata).toEqual(first.metadata);
+  });
+});
+
+describe("applyAutoMetadata: welche Hauptdateien gelesen werden", () => {
+  function setup() {
+    const dataDir = mkdtempSync(join(tmpdir(), "kiste-meta-"));
+    const db = openDb(dataDir);
+    const local = createLocalBlobStore(join(dataDir, "blobs"));
+    const reads: string[] = [];
+    const blobs: BlobStore = {
+      ...local,
+      get: (sha256) => {
+        reads.push(sha256);
+        return local.get(sha256);
+      },
+    };
+    const asset = createAsset(db, { project: createProject(db, { name: "P" }).id, name: "A" });
+    /** Eine Version mit dieser Hauptdatei, gespeichert unter `mime`. */
+    const version = async (path: string, data: Buffer | string, mime: string) => {
+      const { sha256, size } = await local.put(Readable.from([Buffer.from(data)]));
+      registerBlob(db, { sha256, size, mime });
+      const created = createVersion(db, {
+        assetId: asset.id,
+        files: [{ path, sha256, role: "main" }],
+      });
+      return { id: created.id, sha256 };
+    };
+    return { db, blobs, reads, version };
+  }
+
+  test.each([
+    ["ship.blend", "application/x-blender"],
+    ["notes.txt", "text/plain"],
+    ["data.json", "application/json"],
+    ["pack.zip", "application/zip"],
+    ["scene.tscn", "application/octet-stream"],
+  ])(
+    "%s (%s): ohne Bild und glTF gibt es nichts zu lesen, die Datei bleibt im Speicher",
+    async (path, mime) => {
+      const { db, blobs, reads, version } = setup();
+      const { id } = await version(path, "irgendein Inhalt", mime);
+      expect((await applyAutoMetadata(db, blobs, id)).metadata).toEqual({});
+      expect(reads).toEqual([]);
+    },
+  );
+
+  test("auch ohne Datei im Speicher oder über dem Limit kein Hinweis zu so einer Hauptdatei", async () => {
+    const { db, blobs } = setup();
+    registerBlob(db, { sha256: "a".repeat(64), size: 10, mime: "application/x-blender" });
+    registerBlob(db, {
+      sha256: "b".repeat(64),
+      size: MAX_METADATA_BYTES + 1,
+      mime: "application/zip",
+    });
+    for (const [path, sha256] of [
+      ["gone.blend", "a".repeat(64)],
+      ["big.zip", "b".repeat(64)],
+    ] as const) {
+      const asset = createAsset(db, { project: createProject(db, { name: path }).id, name: path });
+      const created = createVersion(db, {
+        assetId: asset.id,
+        files: [{ path, sha256, role: "main" }],
+      });
+      expect((await applyAutoMetadata(db, blobs, created.id)).metadata).toEqual({});
+    }
+  });
+
+  test.each([
+    ["Bild nach MIME-Typ, andere Endung", "bild.dat", "image/png"],
+    ["Bild nach MIME-Typ mit Parametern", "bild", "Image/PNG; charset=binary"],
+    ["PNG nach Endung, MIME-Typ allgemein", "bild.PNG", "application/octet-stream"],
+  ])("wird weiter gelesen: %s", async (_name, path, mime) => {
+    const { db, blobs, reads, version } = setup();
+    const { id, sha256 } = await version(path, fixture("comfyui.png"), mime);
+    const auto = (await applyAutoMetadata(db, blobs, id)).metadata.auto;
+    expect(auto).toMatchObject({
+      image: { width: 64, height: 48 },
+      generator: { tool: "comfyui" },
+    });
+    expect(reads).toEqual([sha256]);
+  });
+
+  test.each([
+    ["box.glb", "application/octet-stream"],
+    ["box.bin", "model/gltf-binary"],
+    ["box", "Model/glTF-Binary; v=2"],
+  ])("wird weiter gelesen: glTF als %s (%s)", async (path, mime) => {
+    const { db, blobs, reads, version } = setup();
+    const { id, sha256 } = await version(path, fixture("box.glb"), mime);
+    expect((await applyAutoMetadata(db, blobs, id)).metadata.auto).toMatchObject({
+      model: { triangles: 12 },
+    });
+    expect(reads).toEqual([sha256]);
   });
 });

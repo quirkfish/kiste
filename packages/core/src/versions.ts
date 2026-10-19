@@ -125,7 +125,7 @@ function uploadTarget(intent: UploadIntent, sha256: string): VersionTarget {
 export function fulfilUploadIntent(
   db: Conn,
   id: string,
-  upload: { sha256: string; size: number; mime: string; commit: () => void },
+  upload: { sha256: string; size: number; mime: string | null | undefined; commit: () => void },
   authorize: (intent: UploadIntent) => void,
   startedAt: Date,
   now = new Date(),

@@ -33,7 +33,6 @@ import {
   UploadIntentSchema,
   VersionSchema,
 } from "../schemas.ts";
-import { mimeOf } from "./blobs.ts";
 
 /** So lange gilt eine Download-URL. */
 export const DOWNLOAD_URL_TTL_MS = 15 * 60 * 1000;
@@ -357,7 +356,7 @@ export function presignedRoutes({
             {
               sha256: staged.sha256,
               size: staged.size,
-              mime: intent.mime ?? mimeOf(c.req.header("content-type")),
+              mime: intent.mime ?? c.req.header("content-type"),
               commit: staged.commit,
             },
             authorizeUpload,

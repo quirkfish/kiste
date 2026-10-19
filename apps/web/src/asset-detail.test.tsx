@@ -641,6 +641,55 @@ test("Metadaten: Prompt hervorgehoben und kopierbar, ausgelesene Werte, freie Me
   expect(writeText).toHaveBeenCalledWith(PROMPT);
 });
 
+test("Metadaten einer .blend: Dreiecke und Maße nennen die Vorschau als Quelle", async () => {
+  const ship = version(HULL.id, 1, {
+    files: [
+      {
+        path: "ship.blend",
+        sha256: "d".repeat(64),
+        role: "main",
+        size: 10 * 1024,
+        mime: "application/x-blender",
+      },
+    ],
+    metadata: {
+      auto: {
+        model: {
+          meshes: 1,
+          triangles: 12,
+          materials: 1,
+          textures: 0,
+          animations: 0,
+          boundingBox: { size: [2, 1, 0.5] },
+          source: "preview-glb",
+        },
+      },
+    },
+  });
+  // Ohne Vorschau-Rendition zeigt der Viewer die Dateiinfo; hier geht es um das Panel.
+  server([ship], { renditions: { [`${HULL.id}/1`]: { status: "none", items: [] } } });
+  const { page } = await detail("/p/space-boys/a/hull?v=1");
+  expect(panel(page, "Metadata").getByText("preview-glb")).toBeTruthy();
+
+  const facts = Object.fromEntries(
+    [...document.querySelectorAll("section dl dt")].map((dt) => [
+      dt.textContent,
+      dt.nextElementSibling?.textContent,
+    ]),
+  );
+  expect(facts).toEqual({
+    Size: "10 KB",
+    Format: "application/x-blender",
+    Triangles: "12",
+    Meshes: "1",
+    Materials: "1",
+    Textures: "0",
+    Animations: "0",
+    "Bounding box": "2 × 1 × 0.5 m",
+    "Measured on": "preview-glb",
+  });
+});
+
 test("Metadaten: Prompt aus der Herkunft, wenn die Datei keinen hat; Hinweise des Auslesens auf Englisch", async () => {
   const bare = version(HULL.id, 1, {
     provenance: { prompt: "vom Agenten gesetzt" },

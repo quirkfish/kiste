@@ -1,6 +1,6 @@
 import type { RenditionList, VersionFile } from "@kiste/api";
 import { describe, expect, test } from "vitest";
-import { allowedUrl, isGltf, isModel, type ModelSource, modelSource } from "@/lib/model-source";
+import { allowedUrl, isModel, type ModelSource, modelSource } from "@/lib/model-source";
 import { hit, version } from "./test-utils";
 
 const ASSET = hit("space-boys", "Hull", { type: "model" });
@@ -25,17 +25,8 @@ const renditions = (...kinds: string[]): RenditionList => ({
   })),
 });
 
-describe("isGltf und isModel", () => {
-  test("glTF nach Endung oder MIME-Typ, auch mit Parametern", () => {
-    expect(isGltf(file("hull.glb"))).toBe(true);
-    expect(isGltf(file("models/Hull.GLTF"))).toBe(true);
-    expect(isGltf(file("hull.bin", "model/gltf-binary"))).toBe(true);
-    expect(isGltf(file("hull", "Model/glTF+JSON; charset=utf-8"))).toBe(true);
-    expect(isGltf(file("hull.blend"))).toBe(false);
-    expect(isGltf(file("hull.obj", "model/obj"))).toBe(false);
-  });
-
-  test("andere Modellformate und Assets vom Typ Modell gehören auch in den 3D-Viewer", () => {
+describe("isModel", () => {
+  test("glTF und andere Modellformate und Assets vom Typ Modell gehören in den 3D-Viewer", () => {
     const other = { ...ASSET, type: "other" as const };
     expect(isModel(other, withFile("hull.glb"))).toBe(true);
     expect(isModel(other, withFile("ship.blend"))).toBe(true);

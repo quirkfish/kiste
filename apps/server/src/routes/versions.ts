@@ -173,6 +173,8 @@ export function versionRoutes(db: Db, blobs: BlobStore) {
       path: "/assets/{id}/versions/{n}/renditions/regenerate",
       tags,
       summary: "Erzeugte Renditions neu erzeugen; mitgelieferte bleiben",
+      description:
+        "Reiht den Thumbnail-Job und den Metadaten-Job der Version ein. Der Metadaten-Job holt nach, was beim ersten Auslesen fehlte (z. B. Maße aus `preview-glb`); schon ausgelesene Werte in `metadata.auto` bleiben.",
       request: { params: VersionParams },
       responses: { 202: json(RenditionList, "Neu-Erzeugung eingeplant"), ...errorResponses(404) },
     }),

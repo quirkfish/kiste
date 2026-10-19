@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { seed, setupAdmin } from "./data.ts";
+import { COMFY_PNG, seed, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
 
 /** Karte eines Assets in der Liste. */
@@ -161,4 +161,29 @@ test("asset list: a long project loads page by page while scrolling", async ({ p
   await expect(cards).toHaveCount(60);
   expect(searches).toHaveLength(2);
   expect(new URL(searches[1] ?? "").searchParams.get("cursor")).toBeTruthy();
+});
+
+test("asset list: a PNG uploaded as image/png; charset=binary is an image with a thumbnail", async ({
+  page,
+  baseURL,
+}) => {
+  await setupAdmin(page);
+  const data = seed(baseURL);
+  await data.createProject("Moon Base");
+  // Der Uploader nennt den MIME-Typ mit Parametern; der Server speichert ihn ohne, damit alles ihn erkennt.
+  const asset = await data.createFile("moon-base", "Hull", {
+    path: "hull.png",
+    data: new Blob([COMFY_PNG], { type: "image/png; charset=binary" }),
+  });
+  expect(asset.type).toBe("image");
+  await expect
+    .poll(async () => (await data.search({ project: "moon-base" }))[0]?.thumbnailSha256)
+    .toBeTruthy();
+
+  await page.goto("/p/moon-base");
+  const hull = card(page, "Hull");
+  await expect(hull.getByText("Image", { exact: true })).toBeVisible();
+  await expect
+    .poll(() => hull.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBeGreaterThan(0);
 });

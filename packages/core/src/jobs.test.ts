@@ -1,4 +1,4 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
@@ -20,7 +20,7 @@ import {
   releaseRunningJobs,
   schema,
 } from "./db/index.ts";
-import { DomainError, LIST_THUMBNAIL_KIND } from "./index.ts";
+import { DomainError, LIST_THUMBNAIL_KIND, PREVIEW_GLB_KIND } from "./index.ts";
 import {
   createWorker,
   enqueueVersionJobs,
@@ -32,7 +32,12 @@ import {
   versionJobHandlers,
 } from "./jobs.ts";
 import { type BlobStore, createLocalBlobStore } from "./storage.ts";
-import { createThumbnails, THUMBNAIL_TIME_LIMIT_MS, thumbnailKinds } from "./thumbnails.ts";
+import {
+  canThumbnail,
+  createThumbnails,
+  THUMBNAIL_TIME_LIMIT_MS,
+  thumbnailKinds,
+} from "./thumbnails.ts";
 
 let db: Db;
 let blobs: BlobStore;
@@ -454,6 +459,54 @@ describe("Thumbnails", () => {
     });
   });
 
+  test.each([
+    ["image/png", true],
+    ["image/png; charset=binary", true],
+    ["Image/SVG+XML;charset=utf-8", true],
+    [" image/jpeg ", true],
+    ["image/vnd.adobe.photoshop", false],
+    ["application/octet-stream", false],
+    ["", false],
+  ])("canThumbnail(%j) ist %s", (mime, expected) => {
+    expect(canThumbnail(mime)).toBe(expected);
+  });
+
+  test("PNG mit `image/png; charset=binary`: gespeichert als `image/png`, mit Thumbnails", async () => {
+    const png = await sharp({
+      create: { width: 300, height: 200, channels: 3, background: "#08f" },
+    })
+      .png()
+      .toBuffer();
+    const stored = await blobs.put(Readable.from([png]));
+    registerBlob(db, { ...stored, mime: "image/png; charset=binary" });
+    const asset = createAsset(db, {
+      project: createProject(db, { name: "P" }).id,
+      name: "Bild",
+    });
+    const version = createVersion(db, {
+      assetId: asset.id,
+      files: [{ path: "bild.png", sha256: stored.sha256, role: "main" }],
+    });
+    expect(getVersionById(db, version.id).files[0]?.mime).toBe("image/png");
+
+    enqueueVersionJobs(db, version.id);
+    expect(jobRows().map((j) => j.type)).toEqual(["metadata.extract", "thumbnail.image"]);
+    await createWorker({ db, handlers: versionJobHandlers(db, blobs) }).drain();
+    expect(renditionStatus(db, version.id).items.map((r) => r.kind)).toEqual([
+      "thumb-1024",
+      "thumb-256",
+    ]);
+  });
+
+  test("auch eine Zeile mit altem MIME-Typ samt Parametern bekommt Thumbnails (z. B. vor der Migration)", async () => {
+    const version = await imageVersion(64, 48);
+    // Wie ein Blob von vor der Normalisierung: am Helfer vorbei geschrieben.
+    db.update(schema.blobs).set({ mime: "image/png; charset=binary" }).run();
+    enqueueVersionJobs(db, version.id);
+    await createWorker({ db, handlers: versionJobHandlers(db, blobs) }).drain();
+    expect(renditionStatus(db, version.id).status).toBe("done");
+  });
+
   test("beide Thumbnails mitgeliefert → kein Thumbnail-Job", async () => {
     const own = await blobs.put(Readable.from(["t"]));
     registerBlob(db, { ...own, mime: "image/webp" });
@@ -464,4 +517,92 @@ describe("Thumbnails", () => {
     enqueueVersionJobs(db, version.id);
     expect(jobRows().map((j) => j.type)).toEqual(["metadata.extract"]);
   });
+});
+
+describe("Renditions neu erzeugen und Metadaten", () => {
+  const fixture = (name: string) =>
+    readFileSync(new URL(`../test/fixtures/${name}`, import.meta.url));
+
+  /** Eine `.blend` mit mitgelieferter Vorschau `preview-glb` (box.glb), wie aus Blender; ohne Jobs. */
+  async function blendVersion() {
+    const blend = await blobs.put(Readable.from(["BLENDER-v400 placeholder"]));
+    registerBlob(db, { ...blend, mime: "application/x-blender" });
+    const glb = await blobs.put(Readable.from([fixture("box.glb")]));
+    registerBlob(db, { ...glb, mime: "model/gltf-binary" });
+    const asset = createAsset(db, { project: createProject(db, { name: "P" }).id, name: "Schiff" });
+    return createVersion(db, {
+      assetId: asset.id,
+      files: [{ path: "schiff.blend", sha256: blend.sha256, role: "main" }],
+      renditions: [{ kind: PREVIEW_GLB_KIND, sha256: glb.sha256 }],
+    });
+  }
+
+  test("reiht Thumbnail- und Metadaten-Job ein, die Anzeige des Stands hängt am Thumbnail-Job", async () => {
+    const version = await blendVersion();
+    regenerateRenditions(db, version.id);
+    expect(jobRows().map((j) => [j.type, j.ref, j.status])).toEqual([
+      [JOB_TYPES.thumbnail, version.id, "pending"],
+      [JOB_TYPES.metadata, version.id, "pending"],
+    ]);
+    expect(renditionStatus(db, version.id).status).toBe("pending");
+    await createWorker({ db, handlers: versionJobHandlers(db, blobs) }).drain();
+    expect(jobRows().map((j) => j.status)).toEqual(["done", "done"]);
+    expect(renditionStatus(db, version.id)).toMatchObject({ status: "done", error: undefined });
+  });
+
+  test("holt Maße und Polycount aus der Vorschau nach, wenn sie bisher fehlten", async () => {
+    const version = await blendVersion();
+    // So sieht eine Version von vor der Vorschau-Auswertung aus: Der Job lief und fand nichts.
+    expect(getVersionById(db, version.id).metadata).toEqual({});
+
+    regenerateRenditions(db, version.id);
+    await createWorker({ db, handlers: versionJobHandlers(db, blobs) }).drain();
+
+    expect(getVersionById(db, version.id).metadata.auto).toMatchObject({
+      model: { triangles: 12, boundingBox: { size: [2, 1, 0.5] }, source: "preview-glb" },
+    });
+    // Die mitgelieferte Vorschau bleibt, wie jede mitgelieferte Rendition.
+    expect(renditionStatus(db, version.id).items.map((r) => [r.kind, r.source])).toEqual([
+      [PREVIEW_GLB_KIND, "uploaded"],
+    ]);
+  });
+
+  test("nach dem Anlegen liest der Metadaten-Job die Vorschau einer .blend", async () => {
+    const version = await blendVersion();
+    enqueueVersionJobs(db, version.id);
+    await createWorker({ db, handlers: versionJobHandlers(db, blobs) }).drain();
+    expect(getVersionById(db, version.id).metadata.auto).toMatchObject({
+      model: { triangles: 12, source: "preview-glb" },
+    });
+  });
+
+  test("beide Jobs in einer Transaktion: scheitert der zweite, bleibt auch das Verwerfen der erzeugten Renditions aus", async () => {
+    const version = await imageVersionWithThumbnails();
+    db.$client.exec(`
+      CREATE TRIGGER no_metadata_job BEFORE INSERT ON jobs WHEN NEW.type = '${JOB_TYPES.metadata}'
+      BEGIN SELECT RAISE(ABORT, 'kein Metadaten-Job'); END`);
+
+    expect(() => regenerateRenditions(db, version.id)).toThrow("kein Metadaten-Job");
+    expect(jobRows()).toEqual([]);
+    expect(renditionStatus(db, version.id).items.map((r) => r.kind)).toEqual([
+      "thumb-1024",
+      "thumb-256",
+    ]);
+  });
+
+  /** Ein Bild mit erzeugten Thumbnails, ohne offene Jobs. */
+  async function imageVersionWithThumbnails() {
+    const png = await sharp({ create: { width: 64, height: 48, channels: 3, background: "#f80" } })
+      .png()
+      .toBuffer();
+    const stored = await blobs.put(Readable.from([png]));
+    registerBlob(db, { ...stored, mime: "image/png" });
+    const asset = createAsset(db, { project: createProject(db, { name: "Q" }).id, name: "Bild" });
+    const version = createVersion(db, {
+      assetId: asset.id,
+      files: [{ path: "bild.png", sha256: stored.sha256, role: "main" }],
+    });
+    await createThumbnails(db, blobs, version.id);
+    return version;
+  }
 });

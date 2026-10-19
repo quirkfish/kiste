@@ -19,16 +19,52 @@ export type CandidateMark = (typeof CANDIDATE_MARKS)[number];
 /** Höchstzahl der Kandidaten, die ein Request anlegt. */
 export const CANDIDATES_PER_REQUEST = 100;
 
-const MODEL_EXTENSIONS = /\.(glb|gltf|obj|fbx|stl|blend|usdz?)$/i;
-const TEXT_EXTENSIONS = /\.(md|txt|json|ya?ml|tscn|tres|gd|csv|xml)$/i;
+/** Der MIME-Typ für alles, was keiner ist: leer, kaputt oder unbekannt (so schickt ihn `curl -T`, wenn man ihn nicht angibt). */
+const GENERIC_MIME = "application/octet-stream";
 
-/** Asset-Typ aus MIME-Typ und Dateiname der Hauptdatei. */
+const MIME_TYPE = /^[\w.+-]+\/[\w.+-]+$/;
+
+/**
+ * MIME-Typ, wie Kiste ihn speichert und vergleicht: ohne Parameter, klein geschrieben, ohne Leerraum
+ * (`Image/PNG; charset=binary` → `image/png`). Leer, `null` oder kein `type/subtype` ergibt `application/octet-stream`.
+ * Ein Uploader darf Parameter und Schreibweise frei wählen; der Server normalisiert beim Speichern (`blobs.mime`),
+ * Web und Jobs vergleichen mit demselben Helfer, damit alle denselben Typ meinen.
+ */
+export function normalizeMime(value: string | null | undefined): string {
+  const type = (value ?? "").split(";", 1)[0]?.trim().toLowerCase() ?? "";
+  return type.length <= 255 && MIME_TYPE.test(type) ? type : GENERIC_MIME;
+}
+
+/** Die zwei Formen von glTF: Binär (`.glb`, ein Container mit allem) und JSON (`.gltf`, eventuell mit externen Dateien). */
+export type GltfFormat = "glb" | "gltf";
+
+/**
+ * Das glTF-Format einer Datei oder `undefined`, wenn sie keines ist. Die Endung entscheidet, sonst der MIME-Typ
+ * (`model/gltf-binary`, `model/gltf+json`, auch mit Parametern): Ein Uploader nennt für eine `.glb` oft nur
+ * `application/octet-stream`.
+ */
+export function gltfFormat(file: { path: string; mime: string }): GltfFormat | undefined {
+  const extension = /\.(glb|gltf)$/i.exec(file.path)?.[1]?.toLowerCase();
+  if (extension === "glb" || extension === "gltf") return extension;
+  const mime = normalizeMime(file.mime);
+  if (mime === "model/gltf-binary") return "glb";
+  return mime === "model/gltf+json" ? "gltf" : undefined;
+}
+
+/** Ist die Datei ein glTF (`.glb` oder `.gltf`), das sich direkt zeigen und auslesen lässt? */
+export const isGltf = (file: { path: string; mime: string }) => gltfFormat(file) !== undefined;
+
+const MODEL_EXTENSIONS = /\.(glb|gltf|obj|fbx|stl|blend|usdz?)$/i;
+const TEXT_EXTENSIONS = /\.(md|markdown|txt|json|ya?ml|tscn|tres|gd|csv|xml)$/i;
+
+/** Asset-Typ aus MIME-Typ und Dateiname der Hauptdatei; der MIME-Typ darf Parameter und Großbuchstaben haben. */
 export function deriveAssetType(mime: string, path: string): AssetType {
-  if (mime.startsWith("image/")) return "image";
-  if (mime.startsWith("model/") || MODEL_EXTENSIONS.test(path)) return "model";
-  if (mime.startsWith("video/")) return "video";
-  if (mime.startsWith("audio/")) return "audio";
-  if (mime.startsWith("text/") || mime === "application/json" || TEXT_EXTENSIONS.test(path)) {
+  const type = normalizeMime(mime);
+  if (type.startsWith("image/")) return "image";
+  if (type.startsWith("model/") || MODEL_EXTENSIONS.test(path)) return "model";
+  if (type.startsWith("video/")) return "video";
+  if (type.startsWith("audio/")) return "audio";
+  if (type.startsWith("text/") || type === "application/json" || TEXT_EXTENSIONS.test(path)) {
     return "text";
   }
   return "other";
@@ -96,7 +132,8 @@ export const SET_PREVIEW_SIZE = 4;
 
 /**
  * Rendition mit der 3D-Vorschau einer Version als `.glb` (F-82), z. B. zu einer `.blend`-Hauptdatei. Der Uploader
- * liefert sie mit; der 3D-Viewer zeigt sie, wenn die Hauptdatei selbst kein glTF ist.
+ * liefert sie mit; der 3D-Viewer zeigt sie, wenn die Hauptdatei selbst kein glTF ist, und die Metadaten (Dreiecke,
+ * Bounding Box) liest der Job dann aus ihr (`metadata.auto.model.source`).
  */
 export const PREVIEW_GLB_KIND = "preview-glb";
 
@@ -127,6 +164,15 @@ export const METADATA_WARNING_CODES = [
   "image_unreadable",
   "generator_unreadable",
   "model_unreadable",
+  /**
+   * Dasselbe für die mitgelieferte Vorschau `preview-glb`, aus der die Kennzahlen kommen, wenn die Hauptdatei kein glTF
+   * ist: größer als `maxMb`, fehlt im Speicher, dauerte länger als `seconds`, nicht lesbar (`detail`). Eigene Codes, damit
+   * der Hinweis die Vorschau nennt und nicht die Hauptdatei meint.
+   */
+  "preview_too_large",
+  "preview_blob_missing",
+  "preview_timeout",
+  "preview_unreadable",
 ] as const;
 export type MetadataWarningCode = (typeof METADATA_WARNING_CODES)[number];
 

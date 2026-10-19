@@ -180,11 +180,16 @@ export function enqueueVersionJobs(db: Conn, versionId: string) {
   }
 }
 
-/** Erzeugte Renditions verwerfen und neu erzeugen lassen (F-85), in einer Transaktion; mitgelieferte bleiben. */
+/**
+ * Erzeugte Renditions verwerfen und neu erzeugen lassen (F-85), in einer Transaktion; mitgelieferte bleiben. Neben den
+ * Thumbnails reiht sie den Metadaten-Job ein: Er holt nach, was beim ersten Auslesen fehlte (z. B. Dreiecke und Maße aus
+ * `preview-glb`). Was schon in `metadata.auto` steht, bleibt, wie bei jedem Auslesen (`setAutoMetadata`).
+ */
 export function regenerateRenditions(db: Conn, versionId: string) {
   db.transaction((tx) => {
     deleteGeneratedRenditions(tx, versionId);
     enqueueJob(tx, { type: JOB_TYPES.thumbnail, ref: versionId, payload: { versionId } });
+    enqueueJob(tx, { type: JOB_TYPES.metadata, ref: versionId, payload: { versionId } });
   });
 }
 

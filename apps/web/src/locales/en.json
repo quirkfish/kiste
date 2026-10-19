@@ -182,6 +182,7 @@
         "textures": "Textures",
         "animations": "Animations",
         "boundingBox": "Bounding box",
+        "modelSource": "Measured on",
         "tool": "Tool",
         "model": "Model",
         "seed": "Seed",
@@ -419,7 +420,9 @@
       "loading": "Loading model …",
       "contextLost": "The graphics driver interrupted the 3D view. It continues once the browser has restored it; if that does not happen, rebuild the view.",
       "rebuild": "Rebuild view",
-      "preview": "Showing the uploaded .glb preview; the main file is {{file}}."
+      "preview": "Showing the uploaded .glb preview; the main file is {{file}}.",
+      "fromPreview": "from the preview",
+      "fromPreviewHint": "Triangles and size are measured on the uploaded .glb preview, not on the main file {{file}}."
     },
     "text": {
       "label": "Text viewer",
@@ -746,6 +749,10 @@
     "image_unreadable": "Image not readable ({{detail}})",
     "generator_unreadable": "AI metadata not readable ({{detail}})",
     "model_unreadable": "3D model not readable ({{detail}})",
+    "preview_too_large": "Uploaded .glb preview larger than {{maxMb}} MB, not read",
+    "preview_blob_missing": "The uploaded .glb preview is missing from storage",
+    "preview_timeout": "Reading the uploaded .glb preview took longer than {{seconds}} s",
+    "preview_unreadable": "Uploaded .glb preview not readable ({{detail}})",
     "image_too_large": "Image larger than {{maxMb}} MB, no thumbnails",
     "job_timeout": "Took longer than {{seconds}} s and was stopped",
     "job_interrupted": "Interrupted repeatedly (server restart or crash), not tried again",

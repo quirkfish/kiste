@@ -10,6 +10,7 @@ import {
   listRenditions,
   registerBlob,
 } from "./db/index.ts";
+import { normalizeMime } from "./index.ts";
 import { MAX_METADATA_BYTES } from "./metadata.ts";
 import { type BlobStore, isBlobMissing } from "./storage.ts";
 
@@ -24,9 +25,12 @@ export const thumbnailKinds = THUMBNAIL_SIZES.map((size) => `thumb-${size}`);
  */
 export const THUMBNAIL_TIME_LIMIT_MS = 2 * 60 * 1000;
 
-/** Formate, die sharp lesen kann. SVG wird von librsvg gerastert, ohne Skripte oder Netzzugriff. */
+/**
+ * Formate, die sharp lesen kann. SVG wird von librsvg gerastert, ohne Skripte oder Netzzugriff. Parameter und
+ * Schreibweise des MIME-Typs zählen nicht (`Image/PNG; charset=binary`).
+ */
 export const canThumbnail = (mime: string) =>
-  /^image\/(png|jpeg|webp|gif|avif|tiff|svg\+xml)$/.test(mime);
+  /^image\/(png|jpeg|webp|gif|avif|tiff|svg\+xml)$/.test(normalizeMime(mime));
 
 /**
  * Erzeugt fehlende Thumbnails der Hauptdatei; vorhandene (auch mitgelieferte) bleiben. Nach `signal` (Zeitlimit des

@@ -183,8 +183,33 @@ describe("welches Modell der Viewer lädt", () => {
     expect(
       screen.getByText("Showing the uploaded .glb preview; the main file is ship.blend."),
     ).toBeTruthy();
-    // Kennzahlen gibt es nur aus den Metadaten eines glTF, nicht zum .blend.
+    // Ältere Versionen haben noch keine Kennzahlen aus der Vorschau (die kommen mit „Renditions neu erzeugen“).
     expect(screen.queryByText(/triangles/)).toBeNull();
+    expect(screen.queryByText("from the preview")).toBeNull();
+  });
+
+  test(".blend: Polycount und Maße aus der Vorschau tragen einen Hinweis auf die Quelle, auch auf Deutsch", async () => {
+    const measured = version(ASSET.id, 2, {
+      files: blend.files,
+      metadata: {
+        auto: {
+          model: { ...BOX_META.auto.model, source: "preview-glb" },
+        },
+      },
+    });
+    show(measured, withPreview);
+    await screen.findByTestId("scene");
+    expect(screen.getByText("12 triangles")).toBeTruthy();
+    expect(screen.getByText("2 × 1 × 0.5 m")).toBeTruthy();
+    expect(screen.getByText("from the preview").getAttribute("title")).toBe(
+      "Triangles and size are measured on the uploaded .glb preview, not on the main file ship.blend.",
+    );
+
+    await act(() => i18n.changeLanguage("de"));
+    expect(screen.getByText("12 Dreiecke")).toBeTruthy();
+    expect(screen.getByText("aus der Vorschau").getAttribute("title")).toBe(
+      "Dreiecke und Maße stammen aus der mitgelieferten .glb-Vorschau, nicht aus der Hauptdatei ship.blend.",
+    );
   });
 
   test(".blend ohne Vorschau: Dateiinfo mit Download, three.js wird gar nicht erst geladen", async () => {
@@ -315,6 +340,8 @@ describe("Werkzeugleiste", () => {
     show(big);
     await screen.findByTestId("scene");
     expect(screen.getByText("12,345 triangles")).toBeTruthy();
+    // Aus dem glTF der Hauptdatei selbst: kein Hinweis auf eine Vorschau.
+    expect(screen.queryByText("from the preview")).toBeNull();
     const size = screen.getByText("2 × 1 × 0.5 m");
     expect(size.getAttribute("title")).toBe("Bounding box");
 

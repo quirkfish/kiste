@@ -2,6 +2,7 @@
 // befüllbar (Agenten setzen sie per API), auch `metadata.auto` kann der Nutzer überschreiben: Alles
 // wird deshalb defensiv gelesen, statt einem Typ zu vertrauen.
 import type { Notice, Version, VersionFile } from "@kiste/api";
+import { normalizeMime, PREVIEW_GLB_KIND } from "@kiste/core";
 import { formatBytes } from "@/lib/format";
 import { noticeOf } from "@/lib/notices";
 
@@ -17,14 +18,8 @@ const num = (value: unknown) =>
 export const mainFile = (version: Version): VersionFile | undefined =>
   version.files.find((file) => file.role === "main") ?? version.files[0];
 
-/**
- * Der MIME-Typ ohne Parameter, klein geschrieben: `image/svg+xml;charset=utf-8` → `image/svg+xml`. Der Server
- * speichert den Content-Type, wie er kam, auch mit Parametern; verglichen wird nur der Typ.
- */
-export const mimeType = (mime: string) => (mime.split(";")[0] ?? "").trim().toLowerCase();
-
-/** Ist es ein SVG (Vektorbild)? */
-export const isSvg = (mime: string) => mimeType(mime) === "image/svg+xml";
+/** Ist es ein SVG (Vektorbild)? Parameter und Schreibweise des MIME-Typs zählen nicht (`normalizeMime`). */
+export const isSvg = (mime: string) => normalizeMime(mime) === "image/svg+xml";
 
 /** Bildformate, die der Bild-Viewer zeigt (F-30): Der Browser stellt sie als `<img>` dar. */
 const VIEWABLE_IMAGE_TYPES = [
@@ -38,13 +33,18 @@ const VIEWABLE_IMAGE_TYPES = [
 /** Die Hauptdatei, wenn sie ein Bild ist, das der Viewer zeigen kann (nach ihrem Typ, nicht nach dem Asset-Typ). */
 export const viewableImage = (version: Version): VersionFile | undefined => {
   const file = mainFile(version);
-  return file && VIEWABLE_IMAGE_TYPES.includes(mimeType(file.mime)) ? file : undefined;
+  return file && VIEWABLE_IMAGE_TYPES.includes(normalizeMime(file.mime)) ? file : undefined;
 };
 
-/** Kennzahlen eines 3D-Modells laut ausgelesenen Metadaten (glTF): Dreiecke und Kantenlängen der Bounding Box in Metern. */
+/**
+ * Kennzahlen eines 3D-Modells laut ausgelesenen Metadaten (glTF): Dreiecke und Kantenlängen der Bounding Box in Metern.
+ * `fromPreview`: Sie stammen aus der mitgelieferten Vorschau (`preview-glb`), weil die Hauptdatei kein glTF ist; sie
+ * beschreiben dann die Vorschau, nicht die Hauptdatei.
+ */
 export function modelStats(version: Version): {
   triangles?: number;
   size?: [number, number, number];
+  fromPreview: boolean;
 } {
   const model = record(record(version.metadata.auto).model);
   const size = record(model.boundingBox).size;
@@ -52,6 +52,7 @@ export function modelStats(version: Version): {
   return {
     triangles: num(model.triangles),
     size: valid ? (size as [number, number, number]) : undefined,
+    fromPreview: model.source === PREVIEW_GLB_KIND,
   };
 }
 
@@ -86,6 +87,7 @@ export const FACT_KEYS = [
   "textures",
   "animations",
   "boundingBox",
+  "modelSource",
   "tool",
   "model",
   "seed",
@@ -100,7 +102,8 @@ const TOOLS: Record<string, string> = { comfyui: "ComfyUI", a1111: "Automatic111
 
 /**
  * Automatisch ausgelesene Werte (F-5) lesbar aufbereitet: Größe und Format der Hauptdatei, Bildgröße,
- * Kennzahlen eines 3D-Modells und die Einstellungen der KI-Erzeugung. Was fehlt, erscheint nicht.
+ * Kennzahlen eines 3D-Modells (mit `modelSource`, wenn sie aus der Vorschau stammen) und die Einstellungen der
+ * KI-Erzeugung. Was fehlt, erscheint nicht.
  */
 export function autoFacts(version: Version, locale?: string): Fact[] {
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
@@ -131,6 +134,9 @@ export function autoFacts(version: Version, locale?: string): Fact[] {
   add("textures", num(model.textures));
   add("animations", num(model.animations));
   add("boundingBox", stats.size && formatMeters(stats.size, locale));
+  // Aus der Vorschau gemessen, nicht an der Hauptdatei (`.blend`): Sonst läsen sich die Werte oben (neben dem Format der
+  // Hauptdatei) als deren Eigenschaften. Der Wert ist der Name der Rendition, wie ihn auch die API und die CLI kennen.
+  add("modelSource", stats.fromPreview ? PREVIEW_GLB_KIND : undefined);
 
   const tool = text(generator.tool);
   add("tool", tool && (TOOLS[tool] ?? tool));

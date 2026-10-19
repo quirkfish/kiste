@@ -1,15 +1,9 @@
 // Woher der 3D-Viewer ein Modell lädt (F-31, F-82) und welche Adressen das Modell nachladen darf.
 // Ohne three.js: Die Auswahl des Viewers braucht das schon im Haupt-Bundle.
-import type { Asset, RenditionList, Version, VersionFile } from "@kiste/api";
-import { deriveAssetType, PREVIEW_GLB_KIND } from "@kiste/core";
+import type { Asset, RenditionList, Version } from "@kiste/api";
+import { deriveAssetType, isGltf, PREVIEW_GLB_KIND } from "@kiste/core";
 import { blobUrl, fileUrl } from "@/api";
-import { mainFile, mimeType } from "@/lib/version-info";
-
-const GLTF_TYPES = ["model/gltf-binary", "model/gltf+json"];
-
-/** Ist die Datei ein glTF (`.glb` oder `.gltf`), das der Viewer direkt zeigen kann? */
-export const isGltf = (file: VersionFile) =>
-  /\.(glb|gltf)$/i.test(file.path) || GLTF_TYPES.includes(mimeType(file.mime));
+import { mainFile } from "@/lib/version-info";
 
 /**
  * Gehört die Version in den 3D-Viewer? Ja bei glTF als Hauptdatei, bei anderen Modellformaten (`.blend`, `.fbx`, …)
@@ -18,7 +12,7 @@ export const isGltf = (file: VersionFile) =>
 export function isModel(asset: Asset, version: Version): boolean {
   const file = mainFile(version);
   if (asset.type === "model") return true;
-  return !!file && (isGltf(file) || deriveAssetType(mimeType(file.mime), file.path) === "model");
+  return !!file && (isGltf(file) || deriveAssetType(file.mime, file.path) === "model");
 }
 
 /** Was der 3D-Viewer lädt. */

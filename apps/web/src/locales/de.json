@@ -182,6 +182,7 @@
         "textures": "Texturen",
         "animations": "Animationen",
         "boundingBox": "Bounding Box",
+        "modelSource": "Gemessen an",
         "tool": "Werkzeug",
         "model": "Modell",
         "seed": "Seed",
@@ -419,7 +420,9 @@
       "loading": "Modell wird geladen …",
       "contextLost": "Der Grafiktreiber hat die 3D-Ansicht unterbrochen. Sie läuft weiter, sobald der Browser sie wiederhergestellt hat; geschieht das nicht, baue die Ansicht neu auf.",
       "rebuild": "Ansicht neu aufbauen",
-      "preview": "Gezeigt wird die mitgelieferte .glb-Vorschau; die Hauptdatei ist {{file}}."
+      "preview": "Gezeigt wird die mitgelieferte .glb-Vorschau; die Hauptdatei ist {{file}}.",
+      "fromPreview": "aus der Vorschau",
+      "fromPreviewHint": "Dreiecke und Maße stammen aus der mitgelieferten .glb-Vorschau, nicht aus der Hauptdatei {{file}}."
     },
     "text": {
       "label": "Textbetrachter",
@@ -746,6 +749,10 @@
     "image_unreadable": "Bild nicht lesbar ({{detail}})",
     "generator_unreadable": "KI-Metadaten nicht lesbar ({{detail}})",
     "model_unreadable": "3D-Modell nicht lesbar ({{detail}})",
+    "preview_too_large": "Mitgelieferte .glb-Vorschau größer als {{maxMb}} MB, nicht gelesen",
+    "preview_blob_missing": "Die mitgelieferte .glb-Vorschau fehlt im Speicher",
+    "preview_timeout": "Das Lesen der mitgelieferten .glb-Vorschau dauerte länger als {{seconds}} s",
+    "preview_unreadable": "Mitgelieferte .glb-Vorschau nicht lesbar ({{detail}})",
     "image_too_large": "Bild größer als {{maxMb}} MB, keine Thumbnails",
     "job_timeout": "Dauerte länger als {{seconds}} s und wurde abgebrochen",
     "job_interrupted": "Mehrfach unterbrochen (Neustart oder Absturz des Servers), kein weiterer Versuch",

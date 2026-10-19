@@ -10,6 +10,7 @@ import {
   type Db,
   getAsset,
   getAssetByRef,
+  getBlob,
   getVersion,
   listAssets,
   listVersions,
@@ -89,6 +90,20 @@ describe("Projekt → Asset → Version → Dateien", () => {
     registerBlob(db, { sha256: sha("a"), size: 10, mime: "image/png" });
     registerBlob(db, { sha256: sha("a"), size: 10, mime: "image/png" });
     expect(db.select().from(schema.blobs).all()).toHaveLength(1);
+  });
+
+  test("der MIME-Typ wird normalisiert gespeichert: ohne Parameter, klein geschrieben, sonst `application/octet-stream`", () => {
+    const mimeOf = (c: string, mime: string | null | undefined) => {
+      registerBlob(db, { sha256: sha(c), size: 1, mime });
+      return getBlob(db, sha(c))?.mime;
+    };
+    expect(mimeOf("a", "image/png; charset=binary")).toBe("image/png");
+    expect(mimeOf("b", " Image/SVG+XML;charset=UTF-8")).toBe("image/svg+xml");
+    expect(mimeOf("c", "")).toBe("application/octet-stream");
+    expect(mimeOf("d", undefined)).toBe("application/octet-stream");
+    expect(mimeOf("e", "kein mime")).toBe("application/octet-stream");
+    // Wer den Blob zuerst registrierte, bestimmt den Typ (wie bisher), nur eben normalisiert.
+    expect(mimeOf("a", "text/plain")).toBe("image/png");
   });
 });
 
@@ -229,6 +244,24 @@ describe("Asset-Typ", () => {
       currentVersion: 3,
       status: "draft",
     });
+  });
+});
+
+describe("Asset-Typ aus dem MIME-Typ mit Parametern und der Endung", () => {
+  test("`image/png; charset=binary` gilt als Bild, `README.markdown` als `application/octet-stream` als Text", () => {
+    const project = createProject(db, { name: "P" });
+    const typeOf = (path: string, mime: string, c: string) => {
+      registerBlob(db, { sha256: sha(c), size: 1, mime });
+      const asset = createAsset(db, { project: project.slug, name: path });
+      createVersion(db, {
+        assetId: asset.id,
+        files: [{ path, sha256: sha(c), role: "main" }],
+      });
+      return getAsset(db, asset.id).type;
+    };
+    expect(typeOf("a.png", "image/png; charset=binary", "a")).toBe("image");
+    expect(typeOf("README.markdown", "application/octet-stream", "b")).toBe("text");
+    expect(typeOf("data.bin", "Application/JSON; charset=utf-8", "c")).toBe("text");
   });
 });
 

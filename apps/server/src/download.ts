@@ -32,6 +32,17 @@ export function parseRange(header: string | undefined, size: number): ByteRange 
 const ACTIVE =
   /^(text\/html|application\/xhtml\+xml|image\/svg\+xml|text\/xml|application\/xml|text\/javascript|application\/javascript)\b/i;
 
+/**
+ * Der `Content-Type` einer Datei. `blobs.mime` hat keine Parameter (`normalizeMime`); Text ohne Angabe läse ein Browser,
+ * der ihn direkt öffnet, mit geratener Kodierung. Kiste liest und zeigt Text als UTF-8 (Text-Viewer), darum steht es hier.
+ * Aktive Typen (HTML, SVG) kommen ohnehin als Download in der Sandbox und bleiben, wie sie sind.
+ */
+function contentType(mime: string, active: boolean) {
+  return !active && /^text\//i.test(mime) && !/;\s*charset=/i.test(mime)
+    ? `${mime}; charset=utf-8`
+    : mime;
+}
+
 /** `rumpf v2.glb` → `inline; filename="rumpf v2.glb"; filename*=UTF-8''rumpf%20v2.glb` */
 function contentDisposition(type: "inline" | "attachment", filename: string) {
   const ascii = filename.replace(/[^\x20-\x7e]|["\\]/g, "_");
@@ -51,7 +62,7 @@ export async function serveBlob(
   const etag = `"${blob.sha256}"`;
   const active = ACTIVE.test(blob.mime);
   const headers = new Headers({
-    "Content-Type": blob.mime,
+    "Content-Type": contentType(blob.mime, active),
     ETag: etag,
     "Cache-Control": "private, max-age=31536000, immutable",
     "Accept-Ranges": "bytes",

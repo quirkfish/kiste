@@ -293,7 +293,12 @@ test.describe("on a phone", () => {
     await setupAdmin(page);
     const data = seed(baseURL);
     await data.createProject("Models");
-    const { previewSha256 } = await data.createBlendWithPreview("models", "Ship");
+    const { asset, previewSha256 } = await data.createBlendWithPreview("models", "Ship");
+    // Die .blend ist nur ein Platzhalter: Polycount und Maße liest der Hintergrund-Job aus der Vorschau. Erst abwarten,
+    // dann ist die Seite immer gleich hoch (`centerOf`), statt je nach Tempo des Jobs.
+    await expect
+      .poll(async () => (await data.versions(asset.id))[0]?.metadata.auto)
+      .toMatchObject({ model: { triangles: 12, source: "preview-glb" } });
 
     await page.goto("/p/models/a/ship");
     const viewer = viewerOf(page);
@@ -302,6 +307,14 @@ test.describe("on a phone", () => {
     await expect(
       viewer.getByText("Showing the uploaded .glb preview; the main file is ship.blend."),
     ).toBeVisible();
+    // Kennzahlen aus der Vorschau, mit Hinweis auf die Quelle: Sie beschreiben die Vorschau, nicht die .blend.
+    await expect(viewer.getByText("12 triangles")).toBeVisible();
+    await expect(viewer.getByText("2 × 1 × 0.5 m")).toBeVisible();
+    await expect(viewer.getByText("from the preview")).toBeVisible();
+    // Auch die Fakten im Metadaten-Panel nennen die Vorschau als Quelle statt die .blend.
+    const facts = page.getByRole("region", { name: "Metadata" });
+    await expect(facts.getByText("Measured on")).toBeVisible();
+    await expect(facts.getByText("preview-glb")).toBeVisible();
     expect(requests.urls).toContain(`${baseURL}/api/v1/blobs/${previewSha256}`);
     await expectModelDrawn(page, stage);
 

@@ -3,8 +3,16 @@ import { buffer } from "node:stream/consumers";
 import { inflateSync } from "node:zlib";
 import { getBounds, NodeIO } from "@gltf-transform/core";
 import sharp from "sharp";
-import { type Conn, getVersionById, setAutoMetadata } from "./db/index.ts";
-import { errorDetail, type MetadataWarningCode, type Notice } from "./index.ts";
+import { type Conn, getVersionById, listRenditions, setAutoMetadata } from "./db/index.ts";
+import {
+  errorDetail,
+  gltfFormat,
+  isGltf,
+  type MetadataWarningCode,
+  type Notice,
+  normalizeMime,
+  PREVIEW_GLB_KIND,
+} from "./index.ts";
 import { type BlobStore, isBlobMissing } from "./storage.ts";
 
 export type Generator = {
@@ -29,6 +37,12 @@ export type AutoMetadata = {
     animations: number;
     /** Meter (glTF-Einheit). */
     boundingBox?: { min: number[]; max: number[]; size: number[] };
+    /**
+     * Woher die Werte stammen. Fehlt es, aus der Hauptdatei (ein glTF). `preview-glb`: aus der mitgelieferten
+     * Vorschau, weil die Hauptdatei (z. B. `.blend`) kein glTF ist; Dreiecke und Maße beschreiben dann die Vorschau,
+     * die der Exporteur des Uploaders erzeugt hat, nicht die Hauptdatei selbst.
+     */
+    source?: typeof PREVIEW_GLB_KIND;
   };
   generator?: Generator;
   /** Unveränderte PNG-Textchunks, z. B. ComfyUI-`workflow`. */
@@ -199,10 +213,9 @@ export async function extractMetadata(
   const result: AutoMetadata = {};
   const warnings: MetadataWarning[] = [];
   const isPng = data.subarray(0, 8).equals(PNG_SIGNATURE);
-  const isGltf = /\.gltf$/i.test(file.path) || file.mime === "model/gltf+json";
-  const isGlb = /\.glb$/i.test(file.path) || file.mime === "model/gltf-binary";
+  const gltf = gltfFormat(file);
 
-  if (file.mime.startsWith("image/") || isPng) {
+  if (normalizeMime(file.mime).startsWith("image/") || isPng) {
     try {
       const meta = await sharp(data).metadata();
       result.image = {
@@ -227,9 +240,9 @@ export async function extractMetadata(
     }
   }
 
-  if (isGlb || isGltf) {
+  if (gltf) {
     try {
-      result.model = await modelInfo(data, isGltf);
+      result.model = await modelInfo(data, gltf === "gltf");
     } catch (err) {
       warnings.push(failed("model_unreadable", err));
     }
@@ -244,9 +257,73 @@ class MetadataTimeout extends Error {}
 const timeout = (ms: number) =>
   new Promise<never>((_, reject) => setTimeout(() => reject(new MetadataTimeout()), ms).unref());
 
+/** Wertet die mitgelieferte 3D-Vorschau (`preview-glb`, eine `.glb`) aus: Kennzahlen des Modells, `source` nennt die Vorschau. */
+async function extractPreview(data: Buffer): Promise<AutoMetadata> {
+  return { model: { ...(await modelInfo(data, false)), source: PREVIEW_GLB_KIND } };
+}
+
+/**
+ * Die Hinweise, wenn das Lesen einer Datei scheitert. Die Vorschau hat eigene Codes, damit der Hinweis sagt, welche
+ * Datei gemeint ist: Beide Dateien einer Version können scheitern, und „Datei fehlt“ ohne Namen ließe offen, welche.
+ */
+const MAIN_FILE_CODES = {
+  tooLarge: "file_too_large",
+  missing: "blob_missing",
+  timeout: "metadata_timeout",
+  unreadable: "metadata_unreadable",
+} as const satisfies Record<string, MetadataWarningCode>;
+const PREVIEW_CODES = {
+  tooLarge: "preview_too_large",
+  missing: "preview_blob_missing",
+  timeout: "preview_timeout",
+  unreadable: "preview_unreadable",
+} as const satisfies Record<string, MetadataWarningCode>;
+
+/**
+ * Liest eine Datei aus dem Speicher und wertet sie mit `extract` aus. Was schiefgeht (zu groß, fehlt, hängt, kaputt),
+ * wird zu einem Hinweis in `warnings` (mit den Codes aus `codes`), nie zu einer Ausnahme.
+ */
+async function readMetadata(
+  blobs: BlobStore,
+  file: { sha256: string; size: number },
+  extract: (data: Buffer) => Promise<AutoMetadata>,
+  codes: typeof MAIN_FILE_CODES | typeof PREVIEW_CODES,
+): Promise<AutoMetadata> {
+  if (file.size > MAX_METADATA_BYTES) {
+    return {
+      warnings: [{ code: codes.tooLarge, params: { maxMb: MAX_METADATA_BYTES / 1024 / 1024 } }],
+    };
+  }
+  try {
+    const data = await buffer(await blobs.get(file.sha256));
+    return await Promise.race([extract(data), timeout(METADATA_TIMEOUT_MS)]);
+  } catch (err) {
+    // Einen `DomainError` wirft hier nur der Speicher, wenn die Datei fehlt.
+    return {
+      warnings: [
+        err instanceof MetadataTimeout
+          ? { code: codes.timeout, params: { seconds: METADATA_TIMEOUT_MS / 1000 } }
+          : isBlobMissing(err)
+            ? { code: codes.missing }
+            : failed(codes.unreadable, err),
+      ],
+    };
+  }
+}
+
+/**
+ * Gibt `extractMetadata` aus dieser Hauptdatei etwas her? Bilder (nach MIME-Typ oder Endung `.png`; bei PNG entscheidet
+ * dann die Signatur) und glTF. Alles andere (`.blend`, Text, Archive) ergibt nichts: Es wird nicht gelesen, denn sonst
+ * landeten bis zu 100 MB im Speicher, und eine große `.blend` bekäme den Hinweis „zu groß“ neben den Kennzahlen ihrer
+ * Vorschau.
+ */
+const hasFileMetadata = (file: { path: string; mime: string }) =>
+  normalizeMime(file.mime).startsWith("image/") || /\.png$/i.test(file.path) || isGltf(file);
+
 /**
  * Liest die Hauptdatei einer Version aus und legt das Ergebnis unter `metadata.auto` ab; nach `signal` (Zeitlimit des
- * Workers) nicht mehr.
+ * Workers) nicht mehr. Ist die Hauptdatei kein glTF (etwa eine `.blend`), die Version hat aber die Rendition
+ * `preview-glb`, kommen Dreiecke, Bounding Box und Co. aus ihr; `auto.model.source` nennt dann die Vorschau.
  */
 export async function applyAutoMetadata(
   db: Conn,
@@ -258,27 +335,23 @@ export async function applyAutoMetadata(
   const main = version.files.find((f) => f.role === "main");
   if (!main) return version;
 
-  let auto: AutoMetadata;
-  if (main.size > MAX_METADATA_BYTES) {
-    auto = {
-      warnings: [{ code: "file_too_large", params: { maxMb: MAX_METADATA_BYTES / 1024 / 1024 } }],
-    };
-  } else {
-    try {
-      const data = await buffer(await blobs.get(main.sha256));
-      auto = await Promise.race([extractMetadata(data, main), timeout(METADATA_TIMEOUT_MS)]);
-    } catch (err) {
-      // Einen `DomainError` wirft hier nur der Speicher, wenn die Datei fehlt.
-      auto = {
-        warnings: [
-          err instanceof MetadataTimeout
-            ? { code: "metadata_timeout", params: { seconds: METADATA_TIMEOUT_MS / 1000 } }
-            : isBlobMissing(err)
-              ? { code: "blob_missing" }
-              : failed("metadata_unreadable", err),
-        ],
-      };
-    }
+  const auto: AutoMetadata = hasFileMetadata(main)
+    ? await readMetadata(blobs, main, (data) => extractMetadata(data, main), MAIN_FILE_CODES)
+    : {};
+  const preview = isGltf(main)
+    ? undefined
+    : listRenditions(db, version.id).find((r) => r.kind === PREVIEW_GLB_KIND);
+  if (preview) {
+    // Aus der Hauptdatei kommt dann kein `model`, die Schlüssel unterscheiden sich bis auf `warnings`; deren Codes tragen
+    // die Datei, daher gleichen sich Hinweise beider Dateien nie.
+    const { warnings = [], ...fromPreview } = await readMetadata(
+      blobs,
+      preview,
+      extractPreview,
+      PREVIEW_CODES,
+    );
+    Object.assign(auto, fromPreview);
+    if (warnings.length > 0) auto.warnings = [...(auto.warnings ?? []), ...warnings];
   }
   if (Object.keys(auto).length === 0) return version;
   signal?.throwIfAborted();

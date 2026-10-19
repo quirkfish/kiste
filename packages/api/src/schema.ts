@@ -1934,7 +1934,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Erzeugte Renditions neu erzeugen; mitgelieferte bleiben */
+        /**
+         * Erzeugte Renditions neu erzeugen; mitgelieferte bleiben
+         * @description Reiht den Thumbnail-Job und den Metadaten-Job der Version ein. Der Metadaten-Job holt nach, was beim ersten Auslesen fehlte (z. B. Maße aus `preview-glb`); schon ausgelesene Werte in `metadata.auto` bleiben.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -4671,7 +4674,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Kleine Datei direkt hochladen (bis 50 MB); große Dateien über /uploads (tus) */
+        /**
+         * Kleine Datei direkt hochladen (bis 50 MB); große Dateien über /uploads (tus)
+         * @description Der MIME-Typ der Datei ist der `Content-Type` des Requests, normalisiert gespeichert (ohne Parameter, klein geschrieben; ohne brauchbare Angabe `application/octet-stream`). Er bestimmt, ob Thumbnails und Metadaten entstehen.
+         */
         put: {
             parameters: {
                 query?: never;
@@ -4767,7 +4773,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Datei per SHA-256 herunterladen (Range, ETag, unveränderlich cachebar) */
+        /**
+         * Datei per SHA-256 herunterladen (Range, ETag, unveränderlich cachebar)
+         * @description Der `Content-Type` ist der gespeicherte MIME-Typ (ohne Parameter); Text (`text/*`) kommt mit `; charset=utf-8`. Aktive Typen (HTML, SVG) werden als Download ausgeliefert.
+         */
         get: {
             parameters: {
                 query?: never;
@@ -4868,7 +4877,7 @@ export interface paths {
         put?: never;
         /**
          * Fortsetzbaren Upload anlegen (tus 1.0, Erweiterungen creation, termination, expiration)
-         * @description Weitere Anfragen (HEAD, PATCH, DELETE) gehen an die URL aus dem `Location`-Header. Nach dem letzten PATCH enthält `Kiste-Blob-Sha256` den Hash des Blobs.
+         * @description Weitere Anfragen (HEAD, PATCH, DELETE) gehen an die URL aus dem `Location`-Header. Nach dem letzten PATCH enthält `Kiste-Blob-Sha256` den Hash des Blobs. Der MIME-Typ ist das Metadatum `filetype` aus `Upload-Metadata`, normalisiert gespeichert wie bei `PUT /blobs`.
          */
         post: {
             parameters: {
@@ -5501,7 +5510,7 @@ export interface components {
         };
         RenditionInput: {
             /**
-             * @description Art der Rendition, frei wählbar. Feste Bedeutung haben `thumb-256` und `thumb-1024` (Thumbnails; fehlen sie, erzeugt der Server sie aus Bildern) sowie `preview-glb`: die 3D-Vorschau der Version als `.glb`, z. B. zu einer `.blend`-Hauptdatei. Der 3D-Viewer zeigt sie, wenn die Hauptdatei selbst kein glTF ist.
+             * @description Art der Rendition, frei wählbar. Feste Bedeutung haben `thumb-256` und `thumb-1024` (Thumbnails; fehlen sie, erzeugt der Server sie aus Bildern) sowie `preview-glb`: die 3D-Vorschau der Version als `.glb`, z. B. zu einer `.blend`-Hauptdatei. Der 3D-Viewer zeigt sie, wenn die Hauptdatei selbst kein glTF ist, und der Metadaten-Job liest dann Dreiecke und Bounding Box aus ihr (`metadata.auto.model.source` ist `preview-glb`).
              * @example thumb-256
              */
             kind: string;
@@ -5530,7 +5539,7 @@ export interface components {
             note: string;
             /** @enum {string} */
             status: "draft" | "review" | "approved" | "rejected";
-            /** @description Freie Metadaten und `auto` (automatisch ausgelesen: Bildgröße, KI-Herkunft, Kennzahlen eines 3D-Modells). `auto.raw`, die unveränderten PNG-Textchunks (bei ComfyUI der ganze Workflow), liefert nur der Abruf einer einzelnen Version (`GET /assets/{id}/versions/{n}`); in Listen (Versionen, Kandidaten) fehlt es, damit sie klein bleiben. */
+            /** @description Freie Metadaten und `auto` (automatisch ausgelesen: Bildgröße, KI-Herkunft, Kennzahlen eines 3D-Modells). Ist die Hauptdatei kein glTF (z. B. `.blend`), die Version hat aber die Rendition `preview-glb`, stammen die Kennzahlen (`auto.model`: Dreiecke, Bounding Box in Metern) aus ihr, und `auto.model.source` ist `preview-glb`. `auto.raw`, die unveränderten PNG-Textchunks (bei ComfyUI der ganze Workflow), liefert nur der Abruf einer einzelnen Version (`GET /assets/{id}/versions/{n}`); in Listen (Versionen, Kandidaten) fehlt es, damit sie klein bleiben. */
             metadata: {
                 [key: string]: unknown;
             };
@@ -5955,6 +5964,10 @@ export interface components {
         Blob: {
             sha256: string;
             size: number;
+            /**
+             * @description MIME-Typ, normalisiert: ohne Parameter (`; charset=…`), klein geschrieben; `application/octet-stream`, wenn der Uploader keinen brauchbaren nannte
+             * @example image/png
+             */
             mime: string;
         };
         UploadIntent: {
@@ -5984,7 +5997,7 @@ export interface components {
              */
             path: string;
             /**
-             * @description MIME-Typ der Datei; ohne Angabe der `Content-Type` des Uploads, sonst `application/octet-stream` (`curl -T` schickt keinen)
+             * @description MIME-Typ der Datei; ohne Angabe der `Content-Type` des Uploads, sonst `application/octet-stream` (`curl -T` schickt keinen). Gespeichert wird er normalisiert: ohne Parameter, klein geschrieben (`Image/PNG; charset=binary` → `image/png`)
              * @example image/png
              */
             mime?: string;

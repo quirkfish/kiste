@@ -93,3 +93,36 @@ test("Kürzen zerreißt kein Zeichen aus zwei UTF-16-Einheiten", () => {
   expect(truncate("ab😀cd", 3)).toBe("ab");
   expect(truncate("ab😀cd", 4)).toBe("ab😀");
 });
+
+test("Kennzahlen aus der Vorschau zeigen im Vergleich ihre Quelle", () => {
+  const model = { triangles: 12, boundingBox: { size: [2, 1, 0.5] } };
+  const glb = version(A, 1, {
+    files: [
+      {
+        path: "ship.glb",
+        sha256: "a".repeat(64),
+        role: "main",
+        size: 100,
+        mime: "model/gltf-binary",
+      },
+    ],
+    metadata: { auto: { model } },
+  });
+  const blend = version(A, 2, {
+    files: [
+      {
+        path: "ship.blend",
+        sha256: "b".repeat(64),
+        role: "main",
+        size: 100,
+        mime: "application/x-blender",
+      },
+    ],
+    metadata: { auto: { model: { ...model, source: "preview-glb" } } },
+  });
+  // Dieselben Kennzahlen, aber die eine Seite hat sie an der Vorschau gemessen.
+  expect(versionDiff(glb, blend, "en")).toEqual([
+    { key: "format", a: "model/gltf-binary", b: "application/x-blender" },
+    { key: "modelSource", a: undefined, b: "preview-glb" },
+  ]);
+});

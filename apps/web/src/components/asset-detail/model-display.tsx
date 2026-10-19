@@ -39,8 +39,8 @@ export default function ModelDisplay({ asset, version, source }: ModelDisplayPro
     (state: "lost" | "restored") => setContextLost(state === "lost"),
     [],
   );
-  // Kennzahlen aus den Metadaten der Hauptdatei; zur Vorschau eines `.blend` gibt es (noch) keine.
-  const { triangles, size } = modelStats(version);
+  // Kennzahlen aus den Metadaten: aus dem glTF der Hauptdatei oder, bei einer `.blend`, aus der Vorschau (`fromPreview`).
+  const { triangles, size, fromPreview } = modelStats(version);
   const locale = i18n.resolvedLanguage;
   const main = mainFile(version);
 
@@ -97,6 +97,15 @@ export default function ModelDisplay({ asset, version, source }: ModelDisplayPro
             {size && (
               <span title={t("assetDetail.metadata.fact.boundingBox")}>
                 {formatMeters(size, locale)}
+              </span>
+            )}
+            {fromPreview && (
+              // Die Werte beschreiben die Vorschau, nicht die Hauptdatei: Der Hinweis steht neben ihnen, nicht nur im Tooltip.
+              <span
+                className="text-xs"
+                title={t("viewer.model.fromPreviewHint", { file: main?.path })}
+              >
+                {t("viewer.model.fromPreview")}
               </span>
             )}
           </span>

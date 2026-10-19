@@ -272,6 +272,26 @@ test("text viewer: a .tscn file is highlighted with line numbers, in the light a
   );
 });
 
+test("text viewer: a README.markdown uploaded as application/octet-stream is a text asset rendered as Markdown", async ({
+  page,
+  baseURL,
+}) => {
+  await setupAdmin(page);
+  const data = seed(baseURL);
+  await data.createProject("Docs");
+  // Ohne passenden MIME-Typ entscheidet die Endung; `.markdown` ist wie `.md` ein Text.
+  const asset = await data.createFile("docs", "Readme", {
+    path: "README.markdown",
+    data: text("# Hello Kiste\n\nA *short* note.\n", "application/octet-stream"),
+  });
+  expect(asset.type).toBe("text");
+
+  await page.goto("/p/docs/a/readme");
+  await expect(
+    viewerOf(page).getByRole("heading", { name: "Hello Kiste", level: 1 }),
+  ).toBeVisible();
+});
+
 test("text viewer: single-line JSON is indented, copy gives the indented text, invalid JSON stays as it is", async ({
   page,
   baseURL,
