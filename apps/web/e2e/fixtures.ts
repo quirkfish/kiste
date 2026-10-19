@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { test as base } from "@playwright/test";
+import { test as base, expect } from "@playwright/test";
 
 export { expect } from "@playwright/test";
 
@@ -63,12 +63,20 @@ async function startServer(port: number) {
   return { url, stop };
 }
 
+/** Name der Funktion, über die jede Seite eine CSP-Verletzung an den Test meldet. */
+const CSP_REPORT = "__kisteReportCspViolation";
+
 /**
  * `test` mit einem eigenen Kiste-Server pro Test: frische Datenbank, fester Admin-Token, Port nach
  * Worker. So hängen Abläufe nicht voneinander ab und laufen parallel; `page` öffnet seine Adressen
  * relativ zu diesem Server.
+ *
+ * Jeder Test prüft nebenbei die Content-Security-Policy der App (ADR 0007, N-4): Eine Verletzung auf
+ * irgendeiner Seite (`securitypolicyviolation` oder ein Konsolenfehler über die CSP, auch aus
+ * Workern) lässt ihn fehlschlagen, ohne dass die Specs davon wissen müssen. Ein Test, der eine
+ * Blockade bewusst auslösen will, nähme `test` aus `@playwright/test` statt dieser Fixture.
  */
-export const test = base.extend<{ baseURL: string }>({
+export const test = base.extend<{ baseURL: string; cspGuard: undefined }>({
   // biome-ignore lint/correctness/noEmptyPattern: Playwright verlangt hier ein Destrukturierungsmuster.
   baseURL: async ({}, use, testInfo) => {
     const server = await startServer(FIRST_PORT + testInfo.parallelIndex);
@@ -78,4 +86,32 @@ export const test = base.extend<{ baseURL: string }>({
       await server.stop();
     }
   },
+
+  cspGuard: [
+    async ({ context }, use) => {
+      const violations: string[] = [];
+      // Die Seite meldet sofort an den Test: Was in einer Seite steht, ginge mit der nächsten
+      // Navigation oder dem Schließen verloren.
+      await context.exposeFunction(CSP_REPORT, (message: string) => {
+        violations.push(message);
+      });
+      await context.addInitScript((report) => {
+        document.addEventListener("securitypolicyviolation", (event) => {
+          const send = (window as unknown as Record<string, unknown>)[report];
+          const what = `${event.violatedDirective} blocked ${event.blockedURI || "inline"}`;
+          if (typeof send === "function") send(`${what} on ${event.documentURI}`);
+        });
+      }, CSP_REPORT);
+      context.on("console", (message) => {
+        if (message.type() === "error" && /Content Security Policy/i.test(message.text())) {
+          violations.push(`console: ${message.text()}`);
+        }
+      });
+
+      await use(undefined);
+
+      expect(violations, "Verletzungen der Content-Security-Policy").toEqual([]);
+    },
+    { auto: true },
+  ],
 });

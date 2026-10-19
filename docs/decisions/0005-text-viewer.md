@@ -48,7 +48,7 @@ F-32 verlangt, Text, Markdown, JSON, YAML und Godot-Ressourcen (`.tscn`, `.tres`
 
 ## Konsequenzen
 
-- **Bekannte Lücke: Die App-Shell hat keine Content-Security-Policy**; nur Dateiantworten (`download.ts`) tragen eine. Die Sicherheit von Nutzer-Markdown beruht allein auf dem Rendern (kein HTML, keine `<img>`, Link-Liste). Eine CSP für die SPA (etwa `img-src 'self' data: blob:`, `connect-src 'self'`) wäre eine Verteidigungslinie mehr und bekäme ein eigenes ADR.
+- **Bekannte Lücke: Die App-Shell hat keine Content-Security-Policy**; nur Dateiantworten (`download.ts`) tragen eine. Die Sicherheit von Nutzer-Markdown beruht allein auf dem Rendern (kein HTML, keine `<img>`, Link-Liste). Eine CSP für die SPA (etwa `img-src 'self' data: blob:`, `connect-src 'self'`) wäre eine Verteidigungslinie mehr und bekäme ein eigenes ADR (inzwischen angenommen: ADR 0007).
 - Gerendertes Markdown zeigt rohes HTML (`<br>`, `<details>`) als Text, der Quelltext-Schalter bleibt der Ausweg. Bilder, auch relative auf Dateien derselben Version, erscheinen nicht.
 - Große Dateien sind nur teilweise zu sehen (erste 1 MiB, höchstens 30 000 Zeilen) und ab 256 KB ohne Farbe; ein abgeschnittenes, minifiziertes JSON erscheint als eine Zeile.
 - Eine neue Sprache braucht einen Eintrag in `GRAMMARS` (`lib/highlight.ts`) und in `BY_EXTENSION` (`lib/text-source.ts`); sie kostet erst, wenn eine Datei dieser Sprache geöffnet wird.

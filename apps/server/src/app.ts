@@ -46,6 +46,27 @@ const PUBLIC_ROUTES = new Set([
   ...PUBLIC_AUTH_ROUTES,
 ]);
 
+/**
+ * Sicherheits-Header der App-Shell (`index.html`, `/assets/`, `theme.js`), ADR 0007. Die API und die Dateiantworten
+ * (`download.ts`, eigene, strengere CSP) tragen sie nicht.
+ */
+export const APP_SHELL_CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self'",
+  // Radix-Dialoge (react-style-singleton) hängen beim Öffnen ein <style> mit der gemessenen Scrollbar-Breite an,
+  // ohne Nonce und mit wechselndem Inhalt (kein Hash möglich). Nur Elemente, nicht style="…"-Attribute; ADR 0007.
+  "style-src-elem 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  // Der Loader von three.js liest `data:`-Buffer und aus Buffer-Views erzeugte `blob:`-Texturen per fetch (ADR 0007).
+  "connect-src 'self' data: blob:",
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "frame-ancestors 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+].join("; ");
+
 const DOMAIN_STATUS = { not_found: 404, conflict: 409, invalid: 422, forbidden: 403 } as const;
 
 export type AppOptions = {
@@ -139,6 +160,9 @@ export function createApp(options: AppOptions) {
         "Cache-Control",
         immutable ? "public, max-age=31536000, immutable" : "no-cache",
       );
+      c.res.headers.set("Content-Security-Policy", APP_SHELL_CSP);
+      c.res.headers.set("X-Content-Type-Options", "nosniff");
+      c.res.headers.set("Referrer-Policy", "same-origin");
     });
     app.use("*", (c, next) => (isApi(c.req.path) ? next() : files(c, next)));
     app.get("*", (c, next) => (isApi(c.req.path) ? next() : spaFallback(c, next)));

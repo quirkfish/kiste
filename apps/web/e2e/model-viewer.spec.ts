@@ -117,6 +117,27 @@ test("3D viewer: box.glb shows with its triangles and size in meters, without fo
   expect(problems).toEqual([]);
 });
 
+test("3D viewer: a .gltf with an embedded buffer and texture loads from data: and blob: addresses", async ({
+  page,
+  baseURL,
+}) => {
+  const requests = recordRequests(page);
+  const problems = recordConsoleProblems(page);
+  await setupAdmin(page);
+  const data = seed(baseURL);
+  await data.createProject("Models");
+  await data.createEmbeddedBox("models", "Embedded");
+
+  await page.goto("/p/models/a/embedded");
+  const stage = stageOf(page, "Embedded");
+  await expect(stage).toHaveAttribute("aria-busy", "false");
+  // Konnte der Loader Buffer oder Textur nicht lesen, fiele der Viewer auf die Dateiinfo zurück, ohne Canvas.
+  await expect(stage.locator("canvas")).toBeVisible();
+  await expectModelDrawn(page, stage);
+  expect(requests.foreign(baseURL)).toEqual([]);
+  expect(problems).toEqual([]);
+});
+
 test("3D viewer: three.js loads only once a model is shown, not with the rest of the app", async ({
   page,
   baseURL,

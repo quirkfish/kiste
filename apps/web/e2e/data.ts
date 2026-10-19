@@ -23,6 +23,28 @@ export const BOX_GLB = readFileSync(
   fileURLToPath(new URL("../../../packages/core/test/fixtures/box.glb", import.meta.url)),
 );
 
+/**
+ * `box.glb` als `.gltf` mit allem eingebettet, wie Blender es mit „glTF Embedded“ schreibt: der Buffer als
+ * `data:`-URI und ein PNG als Textur aus einem Buffer-View (der Loader macht daraus eine `blob:`-Adresse).
+ */
+export function embeddedBoxGltf(texture: Uint8Array) {
+  const jsonLength = BOX_GLB.readUInt32LE(12);
+  const gltf = JSON.parse(BOX_GLB.subarray(20, 20 + jsonLength).toString("utf8"));
+  const binStart = 20 + jsonLength + 8; // hinter dem Chunk-Kopf des BIN-Chunks
+  const bin = BOX_GLB.subarray(binStart, binStart + gltf.buffers[0].byteLength);
+  const imageOffset = Math.ceil(bin.length / 4) * 4;
+  const buffer = Buffer.concat([bin, Buffer.alloc(imageOffset - bin.length), texture]);
+  gltf.buffers[0] = {
+    byteLength: buffer.length,
+    uri: `data:application/octet-stream;base64,${buffer.toString("base64")}`,
+  };
+  gltf.bufferViews.push({ buffer: 0, byteOffset: imageOffset, byteLength: texture.length });
+  gltf.images = [{ bufferView: gltf.bufferViews.length - 1, mimeType: "image/png" }];
+  gltf.textures = [{ source: 0 }];
+  gltf.materials[0].pbrMetallicRoughness.baseColorTexture = { index: 0 };
+  return JSON.stringify(gltf);
+}
+
 /** Richtet den ersten Admin per API ein; die Antwort setzt das Session-Cookie im Browser der Seite. */
 export async function setupAdmin(page: Page) {
   const res = await page.request.post("/api/v1/setup", {
@@ -94,6 +116,19 @@ export function seed(baseUrl: string) {
       createAsset(project, name, {
         path: `${name.toLowerCase()}.glb`,
         data: new Blob([BOX_GLB], { type: "model/gltf-binary" }),
+      }),
+    /** Wie `createBox`, aber als `.gltf` mit eingebettetem Buffer und eingebetteter Textur (`embeddedBoxGltf`). */
+    createEmbeddedBox: (project: string, name: string) =>
+      createAsset(project, name, {
+        path: `${name.toLowerCase()}.gltf`,
+        data: new Blob(
+          [
+            embeddedBoxGltf(
+              png(8, 8, (x, y) => ((x + y) % 2 ? [255, 120, 0, 255] : [30, 30, 30, 255])),
+            ),
+          ],
+          { type: "model/gltf+json" },
+        ),
       }),
     /**
      * Wie aus Blender: `.blend` als Hauptdatei, dazu box.glb als mitgelieferte 3D-Vorschau (Rendition

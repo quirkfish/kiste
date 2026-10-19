@@ -2,14 +2,16 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { testApp } from "./testing.ts";
+import { APP_SHELL_CSP } from "./app.ts";
+import { TEST_TOKEN, testApp } from "./testing.ts";
 
 const webDir = mkdtempSync(join(tmpdir(), "kiste-web-"));
 writeFileSync(join(webDir, "index.html"), "<!doctype html><title>Kiste</title>");
 mkdirSync(join(webDir, "assets"));
 writeFileSync(join(webDir, "assets", "app-abc123.js"), "console.log(1)");
+writeFileSync(join(webDir, "theme.js"), "document.documentElement.className = 'dark'");
 
-const { app } = testApp({ webDir });
+const { app, upload } = testApp({ webDir });
 
 test.each(["/", "/projekte/space-boys"])("%s liefert index.html", async (path) => {
   const res = await app.request(path);
@@ -24,9 +26,70 @@ test("Assets werden lange gecacht", async () => {
   expect(res.headers.get("cache-control")).toContain("immutable");
 });
 
+test("Strikte CSP: nur eigene Quellen, keine Inline-Skripte oder -Stile", () => {
+  const directives = new Map(
+    APP_SHELL_CSP.split("; ").map((d) => {
+      const [name = "", ...sources] = d.split(" ");
+      return [name, sources.join(" ")];
+    }),
+  );
+  expect(directives.get("default-src")).toBe("'self'");
+  expect(directives.get("script-src")).toBe("'self'");
+  expect(directives.get("style-src")).toBe("'self'");
+  // Die einzige Lockerung (ADR 0007): <style>-Elemente, die Radix-Dialoge zur Laufzeit anhängen.
+  expect(directives.get("style-src-elem")).toBe("'self' 'unsafe-inline'");
+  expect(directives.has("style-src-attr")).toBe(false);
+  // Zweite Lockerung (ADR 0007): eingebettete glTF-Daten (.gltf mit `data:`-Buffer, Texturen als `blob:`).
+  expect(directives.get("connect-src")).toBe("'self' data: blob:");
+  expect(directives.get("object-src")).toBe("'none'");
+  expect(directives.get("frame-ancestors")).toBe("'none'");
+  expect(directives.get("base-uri")).toBe("'none'");
+  expect(APP_SHELL_CSP.replace("'unsafe-inline'", "")).not.toMatch(/unsafe-|\*|https?:/);
+  expect(APP_SHELL_CSP.match(/unsafe-inline/g)).toHaveLength(1);
+});
+
+// index.html, eine Datei unter /assets/, eine Datei im Wurzelverzeichnis und der SPA-Fallback.
+test.each(["/", "/index.html", "/assets/app-abc123.js", "/theme.js", "/projekte/space-boys"])(
+  "%s trägt die Sicherheits-Header der App-Shell",
+  async (path) => {
+    const res = await app.request(path);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-security-policy")).toBe(APP_SHELL_CSP);
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(res.headers.get("referrer-policy")).toBe("same-origin");
+  },
+);
+
+test.each(["/api/v1/health", "/api/v1/openapi.json", "/api/v1/gibt-es-nicht"])(
+  "%s (API) trägt keine Header der App-Shell",
+  async (path) => {
+    const res = await app.request(path, {
+      headers: { Authorization: `Bearer ${TEST_TOKEN}` },
+    });
+    expect(res.headers.get("content-security-policy")).toBeNull();
+    expect(res.headers.get("referrer-policy")).toBeNull();
+    expect(res.headers.get("cache-control")).toBeNull();
+  },
+);
+
+test("Dateiantworten behalten ihre eigene, strengere CSP", async () => {
+  const svg = await upload(
+    '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+    "image/svg+xml",
+  );
+  const res = await app.request(`/api/v1/blobs/${svg}`, {
+    headers: { Authorization: `Bearer ${TEST_TOKEN}` },
+  });
+  expect(res.status).toBe(200);
+  expect(res.headers.get("content-security-policy")).toBe(
+    "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'",
+  );
+  expect(res.headers.get("referrer-policy")).toBeNull();
+});
+
 test("unbekannte API-Pfade bleiben JSON-404", async () => {
   const res = await app.request("/api/v1/gibt-es-nicht", {
-    headers: { Authorization: "Bearer test-token-0123456789" },
+    headers: { Authorization: `Bearer ${TEST_TOKEN}` },
   });
   expect(res.status).toBe(404);
   expect(await res.json()).toMatchObject({ error: { code: "not_found" } });
