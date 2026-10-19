@@ -12,9 +12,11 @@ import {
   createProject,
   createVersion,
   type Db,
+  getActiveUser,
   getApiToken,
   getAssetByRef,
   getProject,
+  getUsableApiToken,
   listApiTokens,
   listAssets,
   listProjects,
@@ -145,6 +147,33 @@ describe("Token prüfen", () => {
     expect(lastUsed(apiToken.id)).toBe(t0.getTime());
     verifyApiToken(db, token, at(MINUTE));
     expect(lastUsed(apiToken.id)).toBe(at(MINUTE).getTime());
+  });
+
+  test("per ID (Aussteller vorsignierter URLs): dieselben Regeln, last_used_at bleibt", () => {
+    const valid = createApiToken(db, { userId: bot, name: "a", scopes: ["write"] }, t0);
+    const expiring = createApiToken(
+      db,
+      { userId: bot, name: "b", scopes: ["read"], expiresAt: at(MINUTE) },
+      t0,
+    );
+    const revoked = createApiToken(db, { userId: bot, name: "c", scopes: ["read"] }, t0);
+    revokeApiToken(db, bot, revoked.apiToken.id, t0);
+
+    expect(getUsableApiToken(db, valid.apiToken.id, t0)).toMatchObject({
+      apiToken: { id: valid.apiToken.id, scopes: ["write"] },
+      user: { id: bot, handle: "comfy-bot", kind: "agent" },
+    });
+    expect(lastUsed(valid.apiToken.id)).toBeUndefined();
+    expect(getUsableApiToken(db, "gibts-nicht", t0)).toBeUndefined();
+    expect(getUsableApiToken(db, revoked.apiToken.id, t0)).toBeUndefined();
+    expect(getUsableApiToken(db, expiring.apiToken.id, at(MINUTE - 1))).toBeDefined();
+    expect(getUsableApiToken(db, expiring.apiToken.id, at(MINUTE))).toBeUndefined();
+
+    expect(getActiveUser(db, bot)?.handle).toBe("comfy-bot");
+    db.$client.prepare("update users set disabled_at = 1 where id = ?").run(bot);
+    expect(getUsableApiToken(db, valid.apiToken.id, t0)).toBeUndefined();
+    expect(getActiveUser(db, bot)).toBeUndefined();
+    expect(getActiveUser(db, "gibts-nicht")).toBeUndefined();
   });
 });
 

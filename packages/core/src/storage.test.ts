@@ -62,6 +62,37 @@ describe("LocalBlobStore", () => {
     expect(await store.has("a".repeat(64))).toBe(false);
   });
 
+  test("stage: erst commit legt den Blob ab; discard verwirft ihn, nach commit tut es nichts", async () => {
+    const staged = await store.stage(Readable.from(["zwei Schritte"]));
+    expect(staged).toMatchObject({ sha256: sha256("zwei Schritte"), size: 13 });
+    expect(await store.has(staged.sha256)).toBe(false);
+    staged.commit();
+    expect(await text(await store.get(staged.sha256))).toBe("zwei Schritte");
+    await staged.discard();
+    expect(await store.has(staged.sha256)).toBe(true);
+    expect(readdirSync(join(root, ".tmp"))).toEqual([]);
+
+    // Gleicher Inhalt noch einmal: commit verwirft die eigene Kopie, der Blob bleibt.
+    const again = await store.stage(Readable.from(["zwei Schritte"]));
+    again.commit();
+    expect(await files(root)).toEqual([
+      join(again.sha256.slice(0, 2), again.sha256.slice(2, 4), again.sha256),
+    ]);
+
+    const dropped = await store.stage(Readable.from(["verworfen"]));
+    await dropped.discard();
+    expect(await store.has(dropped.sha256)).toBe(false);
+    expect(await files(root)).toHaveLength(1);
+  });
+
+  test("stage: abgebrochener Schreibvorgang hinterlässt nichts", async () => {
+    const broken = new Readable({ read() {} });
+    broken.push(Buffer.alloc(64 * 1024, 1));
+    setTimeout(() => broken.destroy(new Error("Verbindung abgebrochen")), 10);
+    await expect(store.stage(broken)).rejects.toThrow("Verbindung abgebrochen");
+    expect(await files(root)).toEqual([]);
+  });
+
   test("delete entfernt den Blob", async () => {
     const { sha256: sha } = await store.put(Readable.from(["weg"]));
     await store.delete(sha);

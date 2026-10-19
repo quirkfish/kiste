@@ -2179,6 +2179,245 @@
           "size",
           "mime"
         ]
+      },
+      "UploadIntent": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Absolute URL samt Signatur (`?sig=…`), ohne Anmeldung nutzbar; wie ein Token geheim halten"
+          },
+          "expiresAt": {
+            "type": "string",
+            "description": "Bis dahin gilt die URL"
+          },
+          "id": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "PUT"
+            ]
+          }
+        },
+        "required": [
+          "url",
+          "expiresAt",
+          "id",
+          "method"
+        ]
+      },
+      "UploadIntentCreate": {
+        "type": "object",
+        "properties": {
+          "renditions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RenditionInput"
+            },
+            "maxItems": 50,
+            "description": "Mitgelieferte Renditions (z. B. `thumb-256`, `thumb-1024`, `preview-glb`); diese Arten werden nicht erzeugt"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 10000
+          },
+          "metadata": {
+            "type": "object",
+            "additionalProperties": {}
+          },
+          "provenance": {
+            "type": "object",
+            "additionalProperties": {},
+            "description": "Werkzeug, Prompt, Seed, Quell-Assets, …"
+          },
+          "target": {
+            "$ref": "#/components/schemas/UploadTarget"
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "example": "bild.png",
+            "description": "Pfad der hochgeladenen Datei in der Version (Hauptdatei)"
+          },
+          "mime": {
+            "type": "string",
+            "maxLength": 255,
+            "pattern": "^[\\w.+-]+\\/[\\w.+-]+(\\s*;.*)?$",
+            "description": "MIME-Typ der Datei; ohne Angabe der `Content-Type` des Uploads, sonst `application/octet-stream` (`curl -T` schickt keinen)",
+            "example": "image/png"
+          }
+        },
+        "required": [
+          "target",
+          "path"
+        ]
+      },
+      "UploadTarget": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/UploadToNewVersion"
+          },
+          {
+            "$ref": "#/components/schemas/UploadToNewAsset"
+          },
+          {
+            "$ref": "#/components/schemas/UploadToCandidateSet"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "kind",
+          "mapping": {
+            "version": "#/components/schemas/UploadToNewVersion",
+            "asset": "#/components/schemas/UploadToNewAsset",
+            "candidate": "#/components/schemas/UploadToCandidateSet"
+          }
+        }
+      },
+      "UploadToNewVersion": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "version"
+            ]
+          },
+          "assetId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "assetId"
+        ],
+        "additionalProperties": false,
+        "description": "Neue Version eines Assets, wird zur aktuellen; bei einem Kandidaten-Set ein neuer Kandidat"
+      },
+      "UploadToNewAsset": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "ID oder Slug des Projekts"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "slug": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "example": "space-boys"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 10000
+          },
+          "type": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AssetType"
+              },
+              {
+                "description": "Ohne Angabe folgt der Typ der Hauptdatei"
+              }
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "asset"
+            ]
+          }
+        },
+        "required": [
+          "project",
+          "name",
+          "kind"
+        ],
+        "additionalProperties": false,
+        "description": "Neues Asset im Projekt, die Datei ist seine erste Version"
+      },
+      "UploadToCandidateSet": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "candidate"
+            ]
+          },
+          "setId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "setId"
+        ],
+        "additionalProperties": false,
+        "description": "Neuer Kandidat eines Kandidaten-Sets"
+      },
+      "DownloadUrl": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Absolute URL samt Signatur (`?sig=…`), ohne Anmeldung nutzbar; wie ein Token geheim halten"
+          },
+          "expiresAt": {
+            "type": "string",
+            "description": "Bis dahin gilt die URL"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "GET"
+            ]
+          }
+        },
+        "required": [
+          "url",
+          "expiresAt",
+          "method"
+        ]
+      },
+      "DownloadUrlCreate": {
+        "type": "object",
+        "properties": {
+          "assetId": {
+            "type": "string",
+            "description": "ID des Assets bzw. Kandidaten-Sets"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Nummer der Version bzw. des Kandidaten"
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "example": "textures/hull.png",
+            "description": "Datei der Version; oder `rendition`"
+          },
+          "rendition": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "example": "thumb-1024",
+            "description": "Art einer Rendition der Version; oder `path`"
+          }
+        },
+        "required": [
+          "assetId",
+          "version"
+        ],
+        "additionalProperties": false
       }
     },
     "parameters": {}
@@ -7525,6 +7764,404 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/upload-intents": {
+      "post": {
+        "tags": [
+          "Dateien"
+        ],
+        "summary": "Vorsignierte Upload-URL für eine Datei (1 Stunde gültig, einmal nutzbar)",
+        "description": "Für Agenten und Skripte, die eine Datei ohne Token im Request, ohne tus und ohne JSON übertragen (F-61). Die Antwort enthält eine URL, an die genau eine Datei per `PUT` geht, ohne Anmeldung:\n\n```sh\nURL=$(curl -fsS -H \"Authorization: Bearer $KISTE_TOKEN\" -H \"Content-Type: application/json\" \\\n  -d '{\"target\":{\"kind\":\"version\",\"assetId\":\"…\"},\"path\":\"bild.png\",\"mime\":\"image/png\"}' \\\n  \"$KISTE_URL/api/v1/upload-intents\" | jq -r .url)\ncurl -fsS -T bild.png \"$URL\"\n```\n\nDie URL gilt eine Stunde und lässt sich einmal einlösen. Das Einlösen legt an, was `target` beschreibt (neue Version, neues Asset mit erster Version oder Kandidat eines Sets), mit Notiz, Metadaten, Herkunft und mitgelieferten Renditions (schon hochgeladene Blobs) dieser Absicht; die Datei ist die Hauptdatei unter `path`. Dabei zählen die Rechte des Ausstellers von dann: Token nicht widerrufen oder abgelaufen, Benutzer aktiv, Scope `write` und Zugriff auf das Projekt. Ein unbekanntes oder fremdes Ziel ergibt hier 404 wie bei den REST-Routen.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadIntentCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Angelegt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadIntent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fachlich ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/upload-intents/{id}": {
+      "put": {
+        "tags": [
+          "Dateien"
+        ],
+        "security": [],
+        "summary": "Datei an eine vorsignierte Upload-URL schicken, ohne Anmeldung (`curl -T`)",
+        "description": "Ohne Anmeldung, die Signatur in der URL genügt (z. B. `curl -fsS -T bild.png \"$URL\"`). Der Body ist die Datei, roh und gestreamt, höchstens `KISTE_MAX_UPLOAD_BYTES` (Standard 4 GiB), sonst 413. Mit `X-Content-SHA256` prüft der Server den Inhalt, bei Abweichung 422 `sha256_mismatch`.\n\nAntwort wie bei den REST-Routen: die neue Version, bei Ziel `candidate` der Kandidat; Metadaten und Thumbnails folgen per Job. 403 bei falscher Signatur (`invalid_signature`), abgelaufener (`url_expired`) oder schon benutzter URL (`url_used`) und wenn der Aussteller es nicht mehr darf (`issuer_not_authorized`). Ein zweiter Upload an dieselbe URL, solange einer läuft, ergibt 409 `upload_in_progress`, ohne dass der Server etwas liest. Ein gescheiterter Versuch (409, 413, 422, Abbruch) verbraucht die URL nicht und hinterlässt keine Datei.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "description": "Signatur aus der ausgestellten URL; unverändert übernehmen"
+            },
+            "required": true,
+            "description": "Signatur aus der ausgestellten URL; unverändert übernehmen",
+            "name": "sig",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{64}$",
+              "description": "SHA-256 der Datei (hex); weicht der Inhalt ab, 422"
+            },
+            "required": false,
+            "description": "SHA-256 der Datei (hex); weicht der Inhalt ab, 422",
+            "name": "x-content-sha256",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Angelegt: bei Ziel `candidate` der Kandidat, sonst die neue Version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Candidate"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Version"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Konflikt, z. B. Slug vergeben",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Body zu groß",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fachlich ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/download-urls": {
+      "post": {
+        "tags": [
+          "Dateien"
+        ],
+        "summary": "Vorsignierte Download-URL für eine Datei oder Rendition einer Version (15 Minuten)",
+        "description": "Eine URL, die die Datei ohne Anmeldung ausliefert, 15 Minuten lang und beliebig oft (auch mit `Range`), z. B. `curl -fsS -o bild.png \"$URL\"`. Beim Abruf zählen die Rechte des Ausstellers von dann (Token, Benutzer, Scope `read`, Projekt).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloadUrlCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Ausgestellt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadUrl"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/downloads/{id}": {
+      "get": {
+        "tags": [
+          "Dateien"
+        ],
+        "security": [],
+        "summary": "Datei über eine vorsignierte Download-URL, ohne Anmeldung (Range, ETag)",
+        "description": "Ohne Anmeldung, die Signatur in der URL genügt. Wie `GET /assets/{id}/versions/{n}/files/{path}` bzw. `GET /blobs/{sha256}`: `Range`, `ETag`, sichere Header. 403 bei falscher Signatur (`invalid_signature`), abgelaufener URL (`url_expired`) und wenn der Aussteller es nicht mehr darf (`issuer_not_authorized`).",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 4096
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "description": "Signatur aus der ausgestellten URL; unverändert übernehmen"
+            },
+            "required": true,
+            "description": "Signatur aus der ausgestellten URL; unverändert übernehmen",
+            "name": "sig",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "example": "bytes=0-1023"
+            },
+            "required": false,
+            "name": "range",
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ganze Datei",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "Teilbereich"
+          },
+          "304": {
+            "description": "Unverändert (ETag)"
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "416": {
+            "description": "Bereich nicht erfüllbar"
           }
         }
       }

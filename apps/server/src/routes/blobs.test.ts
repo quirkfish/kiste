@@ -43,6 +43,22 @@ describe("PUT /blobs", () => {
     expect(((await res.json()) as { sha256: string }).sha256).toBe(sha);
   });
 
+  test("eine JSON-Datei über 2 MB ist kein JSON-Body", async () => {
+    const { app } = testApp();
+    const file = JSON.stringify({ werte: "x".repeat(3 * 1024 * 1024) });
+    const res = await app.request("/api/v1/blobs", {
+      method: "PUT",
+      headers: { ...auth, "Content-Type": "application/json" },
+      body: file,
+    });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({
+      sha256: sha256(file),
+      size: file.length,
+      mime: "application/json",
+    });
+  });
+
   test("über 50 MB → 413", async () => {
     const { app } = testApp();
     const res = await app.request("/api/v1/blobs", {

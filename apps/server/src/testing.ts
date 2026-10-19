@@ -20,7 +20,9 @@ async function bodyOf(res: Response) {
   return res.headers.get("content-type")?.includes("json") ? JSON.parse(text) : text;
 }
 
-export function testApp(options: { logger?: Logger; webDir?: string; publicUrl?: string } = {}) {
+export function testApp(
+  options: { logger?: Logger; webDir?: string; publicUrl?: string; maxUploadBytes?: number } = {},
+) {
   const dataDir = join(mkdtempSync(join(tmpdir(), "kiste-test-")), "data");
   const db = openDb(dataDir);
   const blobs = createLocalBlobStore(join(dataDir, "blobs"));
@@ -31,6 +33,7 @@ export function testApp(options: { logger?: Logger; webDir?: string; publicUrl?:
     uploadDir: join(dataDir, "uploads"),
     adminTokenHash: createHash("sha256").update(TEST_TOKEN).digest(),
     publicUrl: options.publicUrl ?? TEST_PUBLIC_URL,
+    maxUploadBytes: options.maxUploadBytes,
     webDir: options.webDir,
   });
 

@@ -49,6 +49,13 @@ export type UserKind = (typeof USER_KINDS)[number];
  */
 export const TOKEN_SCOPES = ["read", "write", "comment"] as const;
 export type TokenScope = (typeof TOKEN_SCOPES)[number];
+
+/**
+ * Womit eine vorsignierte URL ausgestellt wurde (ADR 0009), wie die Art des Akteurs: Admin-Token (ohne Benutzer und
+ * Token), Session (Benutzer, kein Token) oder API-Token (Benutzer und Token). Beim Einlösen muss alles dazu passen.
+ */
+export const ISSUER_KINDS = ["admin", "session", "token"] as const;
+export type IssuerKind = (typeof ISSUER_KINDS)[number];
 /** Jedes API-Token beginnt so; danach folgen 32 Zufallsbytes als base64url. */
 export const TOKEN_PREFIX = "kiste_";
 /** So viele Zeichen nach `kiste_` zeigen Listen als Präfix, damit man ein Token wiedererkennt. */

@@ -1,7 +1,7 @@
 // Scopes und Projektbeschränkung von API-Tokens (ADR 0008).
 import { describe, expect, test } from "vitest";
 import { isApiRoute, pathObject, routeKey } from "./access.ts";
-import { PUBLIC_ROUTES, ROUTE_ACCESS } from "./scopes.ts";
+import { PUBLIC_ROUTES, RAW_BODY_ROUTES, ROUTE_ACCESS } from "./scopes.ts";
 import { testApp } from "./testing.ts";
 
 /** Ein Request auf eine Route der Tabelle, mit Platzhaltern für die Parameter. */
@@ -29,23 +29,50 @@ describe("Scope-Tabelle", () => {
     expect(registered).toContain("GET /api/v1/assets/:id/versions/:n{[0-9]+}/files/:path{.+}");
     expect(registered).toContain("ALL /api/v1/uploads");
     expect(registered).toContain("ALL /api/v1/uploads/*");
+    // Auch die Ausnahmen vom JSON-Limit sind registrierte Routen.
+    expect([...RAW_BODY_ROUTES].filter((key) => !registered.has(key))).toEqual([]);
   });
 
-  test("`path` nur, wo der Pfad ein Projekt nennt; öffentliche Routen ohne Parameter", () => {
+  test("`path` nur, wo der Pfad ein Projekt nennt; öffentlich nur diese Routen", () => {
     for (const [key, access] of ROUTE_ACCESS) {
       if (typeof access === "object" && access.project === "path") {
         expect(() => pathObject(key.split(" ")[1] ?? ""), key).not.toThrow();
       }
     }
     expect(() => pathObject("/api/v1/blobs/:sha256")).toThrow();
-    expect([...PUBLIC_ROUTES].filter((key) => /[:*]/.test(key))).toEqual([]);
+    // Mit Pfadparameter nur die vorsignierten URLs, die ihre Signatur selbst prüfen (ADR 0009).
     expect([...PUBLIC_ROUTES].sort()).toEqual([
+      "GET /api/v1/downloads/:id",
       "GET /api/v1/health",
       "GET /api/v1/openapi.json",
       "GET /api/v1/setup",
       "POST /api/v1/auth/login",
       "POST /api/v1/auth/logout",
+      "PUT /api/v1/upload-intents/:id",
     ]);
+  });
+
+  test("öffentlich ist genau die Route, nicht ihr Pfad: Nachbarn und andere Methoden brauchen Anmeldung", async () => {
+    const { app } = testApp();
+    for (const [method, path] of [
+      ["PUT", "/upload-intents"],
+      ["POST", "/upload-intents/x"],
+      ["GET", "/upload-intents/x"],
+      ["PUT", "/upload-intents/x/y"],
+      ["GET", "/downloads"],
+      ["GET", "/downloads/x/y"],
+      ["PUT", "/downloads/x"],
+      ["GET", "/health/x"],
+    ] as const) {
+      const res = await app.request(`/api/v1${path}?sig=x`, {
+        method,
+        body: method === "GET" ? undefined : "x",
+      });
+      expect(res.status, `${method} ${path}`).toBe(401);
+    }
+    // HEAD folgt GET, wie bei jeder Route.
+    expect((await app.request("/api/v1/health", { method: "HEAD" })).status).toBe(200);
+    expect((await app.request("/api/v1/downloads/x?sig=x", { method: "HEAD" })).status).toBe(403);
   });
 
   test("jede Route: ohne Scope 403 vor allem anderen, mit Scope weiter zum Handler", async () => {

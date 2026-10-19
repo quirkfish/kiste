@@ -73,6 +73,16 @@ export function getUser(db: Conn, id: string): User {
   return toUser(user);
 }
 
+/** Benutzer per ID, wenn es ihn gibt und er nicht deaktiviert ist; sonst `undefined`. */
+export function getActiveUser(db: Conn, id: string): User | undefined {
+  const user = db
+    .select()
+    .from(users)
+    .where(and(eq(users.id, id), isNull(users.disabledAt)))
+    .get();
+  return user && toUser(user);
+}
+
 /** true, solange es keinen Menschen gibt, die Ersteinrichtung also noch aussteht. */
 export function setupRequired(db: Conn): boolean {
   return !db.select({ id: users.id }).from(users).where(eq(users.kind, "human")).limit(1).get();

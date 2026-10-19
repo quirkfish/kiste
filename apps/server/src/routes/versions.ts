@@ -1,15 +1,15 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { DomainError } from "@kiste/core";
 import {
-  createVersion,
   type Db,
   getVersion,
   listVersions,
   makeVersionCurrent,
   updateVersion,
 } from "@kiste/core/db";
-import { enqueueVersionJobs, regenerateRenditions, renditionStatus } from "@kiste/core/jobs";
+import { regenerateRenditions, renditionStatus } from "@kiste/core/jobs";
 import type { BlobStore } from "@kiste/core/storage";
+import { createVersions } from "@kiste/core/versions";
 import { actingUser } from "../auth.ts";
 import { serveBlob } from "../download.ts";
 import { createRouter, Description, errorResponses, json, jsonBody } from "../openapi.ts";
@@ -63,12 +63,11 @@ export function versionRoutes(db: Db, blobs: BlobStore) {
       responses: { 201: json(VersionSchema, "Angelegt"), ...errorResponses(404, 422) },
     }),
     (c) => {
-      const version = createVersion(db, {
-        ...c.req.valid("json"),
-        assetId: c.req.valid("param").id,
-        createdBy: actingUser(c.get("actor")).userId ?? undefined,
-      });
-      enqueueVersionJobs(db, version.id);
+      const { version } = createVersions(
+        db,
+        { kind: "version", assetId: c.req.valid("param").id, version: c.req.valid("json") },
+        actingUser(c.get("actor")).userId ?? undefined,
+      );
       return c.json(toVersionDto(version), 201);
     },
   );

@@ -1,6 +1,13 @@
 // Inhaltsadressierter Dateispeicher (F-4, F-90, F-92). S3 folgt in M6 hinter derselben Schnittstelle.
 import { createHash, randomUUID } from "node:crypto";
-import { createReadStream, createWriteStream } from "node:fs";
+import {
+  createReadStream,
+  createWriteStream,
+  existsSync,
+  mkdirSync,
+  renameSync,
+  unlinkSync,
+} from "node:fs";
 import { mkdir, rename, rm, stat, unlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { Readable } from "node:stream";
@@ -11,8 +18,26 @@ import { DomainError } from "./index.ts";
 /** Bytebereich wie bei HTTP-Range, `end` inklusive. */
 export type ByteRange = { start: number; end?: number };
 
+/**
+ * Ein geschriebener, aber noch nicht abgelegter Blob (siehe `BlobStore.stage`). `commit` legt ihn in den Speicher; es ist
+ * synchron, damit es als letzter Schritt in eine Datenbank-Transaktion passt: Scheitert die Transaktion davor, kommt der
+ * Blob nie in den Speicher. `discard` verwirft ihn; nach `commit` tut es nichts mehr.
+ */
+export type StagedBlob = {
+  sha256: string;
+  size: number;
+  commit(): void;
+  discard(): Promise<void>;
+};
+
 export interface BlobStore {
   put(source: Readable | AsyncIterable<Uint8Array>): Promise<{ sha256: string; size: number }>;
+  /**
+   * Wie `put`, aber in zwei Schritten: schreibt die Daten und berechnet SHA-256 und Größe, legt sie aber erst mit `commit`
+   * ab. Für Uploads, die danach noch scheitern können (Hash, Rechte, Einmalnutzung): Ein abgelegter Blob ließe sich nicht
+   * sicher wieder löschen, weil gleiche Inhalte sich einen Blob teilen.
+   */
+  stage(source: Readable | AsyncIterable<Uint8Array>): Promise<StagedBlob>;
   get(sha256: string, range?: ByteRange): Promise<Readable>;
   has(sha256: string): Promise<boolean>;
   stat(sha256: string): Promise<{ size: number } | undefined>;
@@ -49,22 +74,32 @@ export function createLocalBlobStore(root: string): BlobStore {
     mkdir(tmpDir, { recursive: true }),
   );
 
+  /** Schreibt in eine temporäre Datei und misst dabei; bei einem Fehler bleibt nichts liegen. */
+  async function write(source: Readable | AsyncIterable<Uint8Array>) {
+    await ready;
+    const tmp = join(tmpDir, randomUUID());
+    const hash = createHash("sha256");
+    let size = 0;
+    const measure = new Transform({
+      transform(chunk: Buffer, _encoding, done) {
+        hash.update(chunk);
+        size += chunk.length;
+        done(null, chunk);
+      },
+    });
+    try {
+      await pipeline(source, measure, createWriteStream(tmp, { flags: "wx" }));
+    } catch (err) {
+      await rm(tmp, { force: true });
+      throw err;
+    }
+    return { tmp, sha256: hash.digest("hex"), size };
+  }
+
   return {
     async put(source) {
-      await ready;
-      const tmp = join(tmpDir, randomUUID());
-      const hash = createHash("sha256");
-      let size = 0;
-      const measure = new Transform({
-        transform(chunk: Buffer, _encoding, done) {
-          hash.update(chunk);
-          size += chunk.length;
-          done(null, chunk);
-        },
-      });
+      const { tmp, sha256, size } = await write(source);
       try {
-        await pipeline(source, measure, createWriteStream(tmp, { flags: "wx" }));
-        const sha256 = hash.digest("hex");
         if (await statOf(sha256)) {
           await unlink(tmp);
         } else {
@@ -76,6 +111,25 @@ export function createLocalBlobStore(root: string): BlobStore {
         await rm(tmp, { force: true });
         throw err;
       }
+    },
+
+    async stage(source) {
+      const { tmp, sha256, size } = await write(source);
+      const target = pathOf(sha256);
+      return {
+        sha256,
+        size,
+        commit() {
+          // Synchron (siehe `StagedBlob`); Umbenennen innerhalb eines Dateisystems ist schnell.
+          if (existsSync(target)) {
+            unlinkSync(tmp);
+          } else {
+            mkdirSync(dirname(target), { recursive: true });
+            renameSync(tmp, target);
+          }
+        },
+        discard: () => rm(tmp, { force: true }),
+      };
     },
 
     async get(sha256, range) {

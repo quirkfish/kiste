@@ -420,7 +420,7 @@ export type VersionInput = {
 };
 
 /** Prüft eine Version ohne Datenbank: genau eine Hauptdatei, gültige und eindeutige Pfade und Rendition-Arten. */
-function checkVersionInput(input: VersionInput) {
+export function checkVersionInput(input: VersionInput) {
   const { files } = input;
   const main = files.filter((f) => f.role === "main");
   if (main.length !== 1 || !main[0]) {

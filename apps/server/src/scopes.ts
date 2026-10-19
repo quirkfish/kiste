@@ -129,10 +129,30 @@ export const ROUTE_ACCESS: ReadonlyMap<string, RouteAccess> = new Map(
     // tus: Anlegen, Fortsetzen (HEAD), Hochladen (PATCH) und Abbrechen gehören alle zum Schreiben.
     "ALL /api/v1/uploads": write("none"),
     "ALL /api/v1/uploads/*": write("none"),
+
+    // Vorsignierte URLs (ADR 0009): Ausstellen braucht den Scope der Übertragung, das Ziel prüft der Handler. Einlösen
+    // geht ohne Anmeldung; die Route prüft die Signatur und die Rechte des Ausstellers (Scope, Projekt) erneut.
+    "POST /api/v1/upload-intents": write("handler"),
+    "PUT /api/v1/upload-intents/:id": "public",
+    "POST /api/v1/download-urls": read("handler"),
+    "GET /api/v1/downloads/:id": "public",
   } satisfies Record<string, RouteAccess>),
 );
 
-/** Routen ohne Anmeldung (siehe `authenticate`); sie haben keine Pfadparameter, der Pfad ist also genau dieser. */
+/**
+ * Routen, deren Body eine Datei ist und eine eigene Grenze hat: Für sie gilt das JSON-Limit (2 MB) nicht, auch wenn die
+ * Datei `Content-Type: application/json` hat. Schlüssel wie in `ROUTE_ACCESS`; `access.test.ts` prüft, dass es die
+ * Routen gibt. tus (`/uploads`) braucht keinen Eintrag, seine Bodies haben nie diesen Content-Type.
+ */
+export const RAW_BODY_ROUTES: ReadonlySet<string> = new Set([
+  "PUT /api/v1/blobs",
+  "PUT /api/v1/upload-intents/:id",
+]);
+
+/**
+ * Routen ohne Anmeldung (siehe `authenticate`). Verglichen wird mit der Route, die den Request beantwortet (wie bei
+ * `authorize`), nicht mit dem Pfad: Die vorsignierten URLs haben eine ID im Pfad, ihre Signatur prüft die Route.
+ */
 export const PUBLIC_ROUTES: ReadonlySet<string> = new Set(
   [...ROUTE_ACCESS].filter(([, access]) => access === "public").map(([key]) => key),
 );

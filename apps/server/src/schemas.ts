@@ -25,7 +25,7 @@ import type {
   StatusChange,
   Version,
 } from "@kiste/core/db";
-import { Description, Slug } from "./openapi.ts";
+import { Description, Name, Slug } from "./openapi.ts";
 
 export const AssetType = z.enum(ASSET_TYPES).openapi("AssetType");
 export const AssetKind = z.enum(ASSET_KINDS).openapi("AssetKind", {
@@ -81,6 +81,16 @@ export const AssetSchema = z
     updatedAt: z.string(),
   })
   .openapi("Asset");
+
+export const AssetCreate = z
+  .object({
+    project: z.string().openapi({ description: "ID oder Slug des Projekts" }),
+    name: Name,
+    slug: Slug.optional(),
+    description: Description.optional(),
+    type: AssetType.optional().openapi({ description: "Ohne Angabe folgt der Typ der Hauptdatei" }),
+  })
+  .openapi("AssetCreate");
 
 export const toAssetDto = (a: Asset): z.infer<typeof AssetSchema> => ({
   id: a.id,

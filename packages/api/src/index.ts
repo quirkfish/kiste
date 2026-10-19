@@ -28,6 +28,10 @@ export type OpenFeedback = components["schemas"]["OpenFeedback"];
 export type FeedbackGroup = components["schemas"]["FeedbackGroup"];
 export type FeedbackThread = components["schemas"]["FeedbackThread"];
 export type FeedbackMark = components["schemas"]["FeedbackMark"];
+export type UploadIntentCreate = components["schemas"]["UploadIntentCreate"];
+export type UploadIntent = components["schemas"]["UploadIntent"];
+export type DownloadUrlCreate = components["schemas"]["DownloadUrlCreate"];
+export type DownloadUrl = components["schemas"]["DownloadUrl"];
 
 /** Bis zu dieser Größe geht ein Upload direkt per PUT /blobs, darüber fortsetzbar per tus. */
 export const DIRECT_UPLOAD_LIMIT = 50 * 1024 * 1024;
@@ -308,6 +312,19 @@ export function createKisteClient(options: ClientOptions) {
     /** Blob als Response (Stream); `range` z. B. `bytes=0-1023`. */
     downloadBlob(sha256: string, range?: string): Promise<Response> {
       return request(`/blobs/${sha256}`, range ? { headers: { Range: range } } : {});
+    },
+
+    /**
+     * Vorsignierte Upload-URL für eine Datei (1 Stunde, einmal nutzbar, ADR 0009). Die Datei geht danach ohne Token
+     * per `PUT` an `url`, z. B. `curl -fsS -T bild.png "$url"`; die Antwort ist die neue Version bzw. der Kandidat.
+     */
+    async createUploadIntent(body: UploadIntentCreate): Promise<UploadIntent> {
+      return unwrap(await api.POST("/upload-intents", { body }));
+    },
+
+    /** Vorsignierte Download-URL für eine Datei (`path`) oder Rendition einer Version (15 Minuten, ADR 0009). */
+    async createDownloadUrl(body: DownloadUrlCreate): Promise<DownloadUrl> {
+      return unwrap(await api.POST("/download-urls", { body }));
     },
 
     /** Datei einer Version als Response (Stream). */

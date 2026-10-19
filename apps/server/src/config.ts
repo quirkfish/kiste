@@ -1,6 +1,9 @@
 import { resolve } from "node:path";
 import { z } from "zod";
 
+/** Höchstgröße einer Datei über eine vorsignierte Upload-URL, wenn KISTE_MAX_UPLOAD_BYTES fehlt (4 GiB). */
+export const DEFAULT_MAX_UPLOAD_BYTES = 4 * 1024 ** 3;
+
 const envSchema = z.object({
   KISTE_PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   KISTE_DATA_DIR: z.string().min(1).default("./data"),
@@ -10,6 +13,12 @@ const envSchema = z.object({
   KISTE_PUBLIC_URL: z.url({ protocol: /^https?$/ }).optional(),
   KISTE_ADMIN_TOKEN: z.string().min(16, "mindestens 16 Zeichen").optional(),
   KISTE_JOB_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(1),
+  KISTE_MAX_UPLOAD_BYTES: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(Number.MAX_SAFE_INTEGER)
+    .default(DEFAULT_MAX_UPLOAD_BYTES),
 });
 
 export type Config = ReturnType<typeof loadConfig>;
@@ -28,5 +37,6 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     publicUrl: e.KISTE_PUBLIC_URL ?? `http://localhost:${e.KISTE_PORT}`,
     adminToken: e.KISTE_ADMIN_TOKEN,
     jobConcurrency: e.KISTE_JOB_CONCURRENCY,
+    maxUploadBytes: e.KISTE_MAX_UPLOAD_BYTES,
   };
 }

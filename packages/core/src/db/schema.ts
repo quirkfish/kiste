@@ -12,10 +12,12 @@ import {
   ASSET_TYPES,
   CANDIDATE_MARKS,
   COMMENT_STATES,
+  ISSUER_KINDS,
   type TokenScope,
   USER_KINDS,
   VERSION_STATUSES,
 } from "../index.ts";
+import type { UploadTarget } from "./uploads.ts";
 
 // Zeitstempel als Millisekunden, im App-Code gesetzt (keine SQLite-Spezialitäten, Postgres bleibt möglich).
 // IDs als UUIDv7 (sortierbar, siehe ids.ts).
@@ -360,4 +362,32 @@ export const searchDocs = sqliteTable("search_docs", {
     .notNull()
     .unique()
     .references(() => assets.id),
+});
+
+/**
+ * Upload-Absichten (F-61, ADR 0009): Was aus der Datei wird, die einmal ohne Anmeldung über eine vorsignierte URL
+ * kommt. Sie ist die Hauptdatei einer neuen Version mit `path`, Notiz, Metadaten, Herkunft und mitgelieferten
+ * Renditions (schon hochgeladene Blobs). Aussteller sind die Art der Anmeldung (`issuer_kind`), der Benutzer (leer beim
+ * Admin-Token) und das Token, mit dem er die Absicht anlegte (leer bei Session und Admin-Token); beim Einlösen zählen
+ * ihre Rechte von dann, und passen die drei nicht zusammen, gilt die Absicht nicht. `used_at` setzt das Einlösen, das
+ * die Version anlegt.
+ */
+export const uploadIntents = sqliteTable("upload_intents", {
+  id: text("id").primaryKey(),
+  target: text("target", { mode: "json" }).$type<UploadTarget>().notNull(),
+  path: text("path").notNull(),
+  /** Leer: Content-Type des Uploads, sonst `application/octet-stream`. */
+  mime: text("mime"),
+  note: text("note").notNull().default(""),
+  metadata: text("metadata", { mode: "json" }).$type<Record<string, unknown>>().notNull(),
+  provenance: text("provenance", { mode: "json" }).$type<Record<string, unknown>>().notNull(),
+  renditions: text("renditions", { mode: "json" })
+    .$type<{ kind: string; sha256: string }[]>()
+    .notNull(),
+  issuerKind: text("issuer_kind", { enum: ISSUER_KINDS }).notNull(),
+  issuedBy: text("issued_by").references(() => users.id),
+  tokenId: text("token_id").references(() => apiTokens.id),
+  expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+  usedAt: integer("used_at", { mode: "timestamp_ms" }),
+  createdAt: createdAt(),
 });

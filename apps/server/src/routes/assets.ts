@@ -1,7 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import {
   createAsset,
-  createAssetWithVersion,
   type Db,
   getAsset,
   getAssetByRef,
@@ -10,20 +9,12 @@ import {
   setAssetArchived,
   updateAsset,
 } from "@kiste/core/db";
-import { enqueueVersionJobs } from "@kiste/core/jobs";
+import { createVersions } from "@kiste/core/versions";
 import { accessibleProject, allowedProjects } from "../access.ts";
 import { actingUser } from "../auth.ts";
+import { Archive, createRouter, errorResponses, json, jsonBody } from "../openapi.ts";
 import {
-  Archive,
-  createRouter,
-  Description,
-  errorResponses,
-  json,
-  jsonBody,
-  Name,
-  Slug,
-} from "../openapi.ts";
-import {
+  AssetCreate,
   AssetKind,
   AssetSchema,
   AssetType,
@@ -32,15 +23,6 @@ import {
   VersionStatus,
 } from "../schemas.ts";
 
-const AssetCreate = z
-  .object({
-    project: z.string().openapi({ description: "ID oder Slug des Projekts" }),
-    name: Name,
-    slug: Slug.optional(),
-    description: Description.optional(),
-    type: AssetType.optional().openapi({ description: "Ohne Angabe folgt der Typ der Hauptdatei" }),
-  })
-  .openapi("AssetCreate");
 const AssetUpdate = AssetCreate.omit({ project: true }).partial().openapi("AssetUpdate");
 const AssetCreateWithVersion = AssetCreate.extend({
   version: VersionCreate.optional().openapi({
@@ -100,11 +82,11 @@ export function assetRoutes(db: Db) {
       const actor = c.get("actor");
       accessibleProject(db, actor, input.project);
       if (!version) return c.json(toAssetDto(createAsset(db, input)), 201);
-      const created = createAssetWithVersion(db, input, {
-        ...version,
-        createdBy: actingUser(actor).userId ?? undefined,
-      });
-      enqueueVersionJobs(db, created.version.id);
+      const created = createVersions(
+        db,
+        { kind: "asset", asset: input, version },
+        actingUser(actor).userId ?? undefined,
+      );
       return c.json(toAssetDto(created.asset), 201);
     },
   );

@@ -3,7 +3,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { CANDIDATES_PER_REQUEST, DomainError } from "@kiste/core";
 import {
-  addCandidates,
   createCandidateSet,
   type Db,
   getCandidateSet,
@@ -14,6 +13,7 @@ import {
   promoteCandidates,
 } from "@kiste/core/db";
 import { enqueueVersionJobs } from "@kiste/core/jobs";
+import { createVersions } from "@kiste/core/versions";
 import { mayAccessProject } from "../access.ts";
 import { actingUser } from "../auth.ts";
 import {
@@ -232,14 +232,16 @@ export function candidateRoutes(db: Db) {
       },
     }),
     (c) => {
-      const created = addCandidates(
+      const { candidates } = createVersions(
         db,
-        c.req.valid("param").id,
-        c.req.valid("json").candidates,
+        {
+          kind: "candidates",
+          setId: c.req.valid("param").id,
+          candidates: c.req.valid("json").candidates,
+        },
         actingUser(c.get("actor")).userId ?? undefined,
       );
-      for (const candidate of created) enqueueVersionJobs(db, candidate.id);
-      return c.json({ items: created.map(toCandidateDto) }, 201);
+      return c.json({ items: candidates.map(toCandidateDto) }, 201);
     },
   );
 

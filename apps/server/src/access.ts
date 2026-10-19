@@ -36,6 +36,12 @@ export const routeKey = (route: RouterRoute) => `${route.method} ${route.path}`;
  */
 const endpointOf = (c: Context) => matchedRoutes(c).find(isApiRoute);
 
+/** Schlüssel der Scope-Tabelle für die Route, die den Request beantwortet; `undefined` ohne passende API-Route. */
+export function endpointKey(c: Context): string | undefined {
+  const route = endpointOf(c);
+  return route && routeKey(route);
+}
+
 /** Ob der Akteur das Projekt sehen darf: Session und Admin-Token immer, ein Token nur seine Projekte. */
 export const mayAccessProject = (actor: Actor, projectId: string) =>
   actor.projectIds === null || actor.projectIds.includes(projectId);

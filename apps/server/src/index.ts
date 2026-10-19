@@ -49,6 +49,7 @@ const app = createApp({
   uploadDir: join(config.dataDir, "uploads"),
   adminTokenHash: admin.hash,
   publicUrl: config.publicUrl,
+  maxUploadBytes: config.maxUploadBytes,
   webDir: existsSync(webDir) ? webDir : undefined,
 });
 

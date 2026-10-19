@@ -1,7 +1,7 @@
 // API-Tokens für Menschen (CLI, MCP) und Agenten (F-73, F-74, ADR 0008). Wie bei Sessions liegt nur der SHA-256 des
 // Tokens in der Datenbank (N-4); das Token selbst gibt es genau einmal, beim Anlegen.
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, type SQL } from "drizzle-orm";
 import {
   DomainError,
   newId,
@@ -149,6 +149,35 @@ export function revokeApiToken(db: Conn, userId: string, id: string, now = new D
   });
 }
 
+/** Token samt Benutzer; `where` wählt genau eine Zeile (Hash oder ID). */
+const tokenRow = (db: Conn, where: SQL) =>
+  db
+    .select({ token: tokenColumns, hash: apiTokens.tokenSha256, user: users })
+    .from(apiTokens)
+    .innerJoin(users, eq(users.id, apiTokens.userId))
+    .where(where)
+    .get();
+
+/** Token und Benutzer, wenn das Token gilt: nicht widerrufen, nicht abgelaufen, der Benutzer nicht deaktiviert. */
+function usable(
+  row: NonNullable<ReturnType<typeof tokenRow>>,
+  now: Date,
+): { apiToken: ApiToken; user: User } | undefined {
+  const { token: apiToken, user } = row;
+  const expired = apiToken.expiresAt !== null && apiToken.expiresAt <= now;
+  if (apiToken.revokedAt || expired || user.disabledAt) return undefined;
+  return {
+    apiToken,
+    user: {
+      id: user.id,
+      handle: user.handle,
+      name: user.name,
+      kind: user.kind,
+      isAdmin: user.isAdmin,
+    },
+  };
+}
+
 /**
  * Token und Benutzer zu einem Token im Klartext oder `undefined`: unbekannt, widerrufen, abgelaufen oder der Benutzer
  * ist deaktiviert. Alle Fälle sehen für den Aufrufer gleich aus (kein Orakel). Gesucht wird über den SHA-256 (der
@@ -161,30 +190,29 @@ export function verifyApiToken(
   now = new Date(),
 ): { apiToken: ApiToken; user: User } | undefined {
   const hash = sha256(token);
-  const row = db
-    .select({ token: tokenColumns, hash: apiTokens.tokenSha256, user: users })
-    .from(apiTokens)
-    .innerJoin(users, eq(users.id, apiTokens.userId))
-    .where(eq(apiTokens.tokenSha256, hash.toString("hex")))
-    .get();
+  const row = tokenRow(db, eq(apiTokens.tokenSha256, hash.toString("hex")));
   if (!row || !timingSafeEqual(Buffer.from(row.hash, "hex"), hash)) return undefined;
-  const { token: apiToken, user } = row;
-  const expired = apiToken.expiresAt !== null && apiToken.expiresAt <= now;
-  if (apiToken.revokedAt || expired || user.disabledAt) return undefined;
+  const found = usable(row, now);
+  if (!found) return undefined;
 
+  const { apiToken } = found;
   const last = apiToken.lastUsedAt?.getTime();
   if (last === undefined || now.getTime() - last >= TOKEN_TOUCH_MS) {
     db.update(apiTokens).set({ lastUsedAt: now }).where(eq(apiTokens.id, apiToken.id)).run();
     apiToken.lastUsedAt = now;
   }
-  return {
-    apiToken,
-    user: {
-      id: user.id,
-      handle: user.handle,
-      name: user.name,
-      kind: user.kind,
-      isAdmin: user.isAdmin,
-    },
-  };
+  return found;
+}
+
+/**
+ * Token per ID samt Benutzer, wenn es gilt (dieselben Regeln wie `verifyApiToken`), sonst `undefined`. Für
+ * vorsignierte URLs (ADR 0009), die beim Einlösen das Token ihres Ausstellers erneut prüfen; `lastUsedAt` bleibt.
+ */
+export function getUsableApiToken(
+  db: Conn,
+  id: string,
+  now = new Date(),
+): { apiToken: ApiToken; user: User } | undefined {
+  const row = tokenRow(db, eq(apiTokens.id, id));
+  return row && usable(row, now);
 }

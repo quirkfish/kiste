@@ -4878,6 +4878,401 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/upload-intents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Vorsignierte Upload-URL für eine Datei (1 Stunde gültig, einmal nutzbar)
+         * @description Für Agenten und Skripte, die eine Datei ohne Token im Request, ohne tus und ohne JSON übertragen (F-61). Die Antwort enthält eine URL, an die genau eine Datei per `PUT` geht, ohne Anmeldung:
+         *
+         *     ```sh
+         *     URL=$(curl -fsS -H "Authorization: Bearer $KISTE_TOKEN" -H "Content-Type: application/json" \
+         *       -d '{"target":{"kind":"version","assetId":"…"},"path":"bild.png","mime":"image/png"}' \
+         *       "$KISTE_URL/api/v1/upload-intents" | jq -r .url)
+         *     curl -fsS -T bild.png "$URL"
+         *     ```
+         *
+         *     Die URL gilt eine Stunde und lässt sich einmal einlösen. Das Einlösen legt an, was `target` beschreibt (neue Version, neues Asset mit erster Version oder Kandidat eines Sets), mit Notiz, Metadaten, Herkunft und mitgelieferten Renditions (schon hochgeladene Blobs) dieser Absicht; die Datei ist die Hauptdatei unter `path`. Dabei zählen die Rechte des Ausstellers von dann: Token nicht widerrufen oder abgelaufen, Benutzer aktiv, Scope `write` und Zugriff auf das Projekt. Ein unbekanntes oder fremdes Ziel ergibt hier 404 wie bei den REST-Routen.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UploadIntentCreate"];
+                };
+            };
+            responses: {
+                /** @description Angelegt */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UploadIntent"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Fachlich ungültig */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/upload-intents/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Datei an eine vorsignierte Upload-URL schicken, ohne Anmeldung (`curl -T`)
+         * @description Ohne Anmeldung, die Signatur in der URL genügt (z. B. `curl -fsS -T bild.png "$URL"`). Der Body ist die Datei, roh und gestreamt, höchstens `KISTE_MAX_UPLOAD_BYTES` (Standard 4 GiB), sonst 413. Mit `X-Content-SHA256` prüft der Server den Inhalt, bei Abweichung 422 `sha256_mismatch`.
+         *
+         *     Antwort wie bei den REST-Routen: die neue Version, bei Ziel `candidate` der Kandidat; Metadaten und Thumbnails folgen per Job. 403 bei falscher Signatur (`invalid_signature`), abgelaufener (`url_expired`) oder schon benutzter URL (`url_used`) und wenn der Aussteller es nicht mehr darf (`issuer_not_authorized`). Ein zweiter Upload an dieselbe URL, solange einer läuft, ergibt 409 `upload_in_progress`, ohne dass der Server etwas liest. Ein gescheiterter Versuch (409, 413, 422, Abbruch) verbraucht die URL nicht und hinterlässt keine Datei.
+         */
+        put: {
+            parameters: {
+                query: {
+                    /** @description Signatur aus der ausgestellten URL; unverändert übernehmen */
+                    sig: string;
+                };
+                header?: {
+                    /** @description SHA-256 der Datei (hex); weicht der Inhalt ab, 422 */
+                    "x-content-sha256"?: string;
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            responses: {
+                /** @description Angelegt: bei Ziel `candidate` der Kandidat, sonst die neue Version */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Candidate"] | components["schemas"]["Version"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Konflikt, z. B. Slug vergeben */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Body zu groß */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Fachlich ungültig */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/download-urls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Vorsignierte Download-URL für eine Datei oder Rendition einer Version (15 Minuten)
+         * @description Eine URL, die die Datei ohne Anmeldung ausliefert, 15 Minuten lang und beliebig oft (auch mit `Range`), z. B. `curl -fsS -o bild.png "$URL"`. Beim Abruf zählen die Rechte des Ausstellers von dann (Token, Benutzer, Scope `read`, Projekt).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["DownloadUrlCreate"];
+                };
+            };
+            responses: {
+                /** @description Ausgestellt */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DownloadUrl"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/downloads/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Datei über eine vorsignierte Download-URL, ohne Anmeldung (Range, ETag)
+         * @description Ohne Anmeldung, die Signatur in der URL genügt. Wie `GET /assets/{id}/versions/{n}/files/{path}` bzw. `GET /blobs/{sha256}`: `Range`, `ETag`, sichere Header. 403 bei falscher Signatur (`invalid_signature`), abgelaufener URL (`url_expired`) und wenn der Aussteller es nicht mehr darf (`issuer_not_authorized`).
+         */
+        get: {
+            parameters: {
+                query: {
+                    /** @description Signatur aus der ausgestellten URL; unverändert übernehmen */
+                    sig: string;
+                };
+                header?: {
+                    range?: string;
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Ganze Datei */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/octet-stream": string;
+                    };
+                };
+                /** @description Teilbereich */
+                206: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Unverändert (ETag) */
+                304: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Bereich nicht erfüllbar */
+                416: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5482,6 +5877,96 @@ export interface components {
             sha256: string;
             size: number;
             mime: string;
+        };
+        UploadIntent: {
+            /** @description Absolute URL samt Signatur (`?sig=…`), ohne Anmeldung nutzbar; wie ein Token geheim halten */
+            url: string;
+            /** @description Bis dahin gilt die URL */
+            expiresAt: string;
+            id: string;
+            /** @enum {string} */
+            method: "PUT";
+        };
+        UploadIntentCreate: {
+            /** @description Mitgelieferte Renditions (z. B. `thumb-256`, `thumb-1024`, `preview-glb`); diese Arten werden nicht erzeugt */
+            renditions?: components["schemas"]["RenditionInput"][];
+            note?: string;
+            metadata?: {
+                [key: string]: unknown;
+            };
+            /** @description Werkzeug, Prompt, Seed, Quell-Assets, … */
+            provenance?: {
+                [key: string]: unknown;
+            };
+            target: components["schemas"]["UploadTarget"];
+            /**
+             * @description Pfad der hochgeladenen Datei in der Version (Hauptdatei)
+             * @example bild.png
+             */
+            path: string;
+            /**
+             * @description MIME-Typ der Datei; ohne Angabe der `Content-Type` des Uploads, sonst `application/octet-stream` (`curl -T` schickt keinen)
+             * @example image/png
+             */
+            mime?: string;
+        };
+        UploadTarget: components["schemas"]["UploadToNewVersion"] | components["schemas"]["UploadToNewAsset"] | components["schemas"]["UploadToCandidateSet"];
+        /** @description Neue Version eines Assets, wird zur aktuellen; bei einem Kandidaten-Set ein neuer Kandidat */
+        UploadToNewVersion: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "version";
+            assetId: string;
+        };
+        /** @description Neues Asset im Projekt, die Datei ist seine erste Version */
+        UploadToNewAsset: {
+            /** @description ID oder Slug des Projekts */
+            project: string;
+            name: string;
+            /** @example space-boys */
+            slug?: string;
+            description?: string;
+            type?: components["schemas"]["AssetType"] & unknown;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "asset";
+        };
+        /** @description Neuer Kandidat eines Kandidaten-Sets */
+        UploadToCandidateSet: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "candidate";
+            setId: string;
+        };
+        DownloadUrl: {
+            /** @description Absolute URL samt Signatur (`?sig=…`), ohne Anmeldung nutzbar; wie ein Token geheim halten */
+            url: string;
+            /** @description Bis dahin gilt die URL */
+            expiresAt: string;
+            /** @enum {string} */
+            method: "GET";
+        };
+        DownloadUrlCreate: {
+            /** @description ID des Assets bzw. Kandidaten-Sets */
+            assetId: string;
+            /** @description Nummer der Version bzw. des Kandidaten */
+            version: number;
+            /**
+             * @description Datei der Version; oder `rendition`
+             * @example textures/hull.png
+             */
+            path?: string;
+            /**
+             * @description Art einer Rendition der Version; oder `path`
+             * @example thumb-1024
+             */
+            rendition?: string;
         };
     };
     responses: never;

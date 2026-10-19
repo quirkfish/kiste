@@ -3,16 +3,19 @@ import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { DomainError, PRODUCT_NAME } from "@kiste/core";
 import type { Db } from "@kiste/core/db";
 import type { BlobStore } from "@kiste/core/storage";
+import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { type RequestIdVariables, requestId } from "hono/request-id";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Logger } from "pino";
 import pkg from "../package.json" with { type: "json" };
-import { apiMiddleware, authorize } from "./access.ts";
+import { apiMiddleware, authorize, endpointKey } from "./access.ts";
 import { authenticate, SESSION_COOKIE } from "./auth.ts";
+import { DEFAULT_MAX_UPLOAD_BYTES } from "./config.ts";
 import { ApiError, errorBody } from "./errors.ts";
 import { createRouter } from "./openapi.ts";
+import { createPresigner, presignSecret } from "./presign.ts";
 import { agentRoutes } from "./routes/agents.ts";
 import { assetRoutes } from "./routes/assets.ts";
 import { authRoutes } from "./routes/auth.ts";
@@ -20,13 +23,14 @@ import { blobRoutes } from "./routes/blobs.ts";
 import { candidateRoutes } from "./routes/candidates.ts";
 import { commentRoutes } from "./routes/comments.ts";
 import { feedbackRoutes } from "./routes/feedback.ts";
+import { presignedRoutes } from "./routes/presigned.ts";
 import { projectRoutes } from "./routes/projects.ts";
 import { searchRoutes } from "./routes/search.ts";
 import { statusRoutes } from "./routes/status.ts";
 import { tokenRoutes } from "./routes/tokens.ts";
 import { userRoutes } from "./routes/users.ts";
 import { versionRoutes } from "./routes/versions.ts";
-import { PUBLIC_ROUTES } from "./scopes.ts";
+import { PUBLIC_ROUTES, RAW_BODY_ROUTES } from "./scopes.ts";
 
 const healthRoute = createRoute({
   method: "get",
@@ -76,23 +80,25 @@ export type AppOptions = {
   uploadDir: string;
   /** SHA-256 des Admin-Tokens (siehe auth.ts). */
   adminTokenHash: Buffer;
-  /** KISTE_PUBLIC_URL: erlaubter Origin (CSRF) und `Secure`-Cookie bei HTTPS. */
+  /** KISTE_PUBLIC_URL: erlaubter Origin (CSRF), `Secure`-Cookie bei HTTPS, Basis absoluter Links und URLs. */
   publicUrl: string;
+  /** KISTE_MAX_UPLOAD_BYTES: Höchstgröße einer Datei über eine vorsignierte Upload-URL (Standard 4 GiB). */
+  maxUploadBytes?: number;
   /** Gebaute Web-App (apps/web/dist); ohne sie liefert der Server nur die API. */
   webDir?: string;
 };
 
 export function createApp(options: AppOptions) {
   const { logger, db, blobs, uploadDir, adminTokenHash, publicUrl, webDir } = options;
+  const maxUploadBytes = options.maxUploadBytes ?? DEFAULT_MAX_UPLOAD_BYTES;
   const api = createRouter();
 
   // Erst wer (Session, Admin-Token, API-Token), dann was: Scope und Projekt eines Tokens (ADR 0008, `scopes.ts`).
-  api.use(
-    "*",
-    apiMiddleware(authenticate({ db, adminTokenHash, publicUrl, publicRoutes: PUBLIC_ROUTES })),
-  );
+  const isPublic = (c: Context) => PUBLIC_ROUTES.has(endpointKey(c) ?? "");
+  api.use("*", apiMiddleware(authenticate({ db, adminTokenHash, publicUrl, isPublic })));
   api.use("*", authorize(db));
-  // JSON-Bodies klein halten; Dateien kommen über /blobs und /uploads mit eigenen Grenzen.
+  // JSON-Bodies klein halten; Dateien kommen über /blobs, /uploads und vorsignierte URLs mit eigenen Grenzen. Dort ist
+  // auch eine JSON-Datei kein JSON-Body (`RAW_BODY_ROUTES`).
   const jsonLimit = bodyLimit({
     maxSize: 2 * 1024 * 1024,
     onError: (c) => c.json(errorBody("too_large", "JSON-Body größer als 2 MB"), 413),
@@ -100,7 +106,10 @@ export function createApp(options: AppOptions) {
   api.use(
     "*",
     apiMiddleware((c, next) =>
-      c.req.header("content-type")?.startsWith("application/json") ? jsonLimit(c, next) : next(),
+      c.req.header("content-type")?.startsWith("application/json") &&
+      !RAW_BODY_ROUTES.has(endpointKey(c) ?? "")
+        ? jsonLimit(c, next)
+        : next(),
     ),
   );
 
@@ -118,6 +127,16 @@ export function createApp(options: AppOptions) {
   api.route("/", tokenRoutes(db));
   api.route("/", agentRoutes(db));
   api.route("/", blobRoutes({ db, blobs, uploadDir, logger }));
+  api.route(
+    "/",
+    presignedRoutes({
+      db,
+      blobs,
+      publicUrl,
+      maxUploadBytes,
+      presigner: createPresigner(presignSecret(db)),
+    }),
+  );
 
   api.doc31("/openapi.json", {
     openapi: "3.1.0",

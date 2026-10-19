@@ -3,9 +3,13 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { TOKEN_SCOPES, type TokenScope } from "@kiste/core";
 import {
+  type ApiToken,
   type Db,
+  getActiveUser,
   getSession,
   getSetting,
+  getUsableApiToken,
+  issuerConsistent,
   SESSION_TTL_MS,
   setSetting,
   type User,
@@ -87,6 +91,25 @@ export function sessionCookie(publicUrl: string) {
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
+/** Akteur eines gültigen API-Tokens: seine Scopes und Projekte (leer = alle), nie Admin. */
+const tokenActor = ({ apiToken, user }: { apiToken: ApiToken; user: User }): Actor => ({
+  kind: "token",
+  user,
+  isAdmin: false,
+  tokenId: apiToken.id,
+  scopes: apiToken.scopes,
+  projectIds: apiToken.projectIds.length > 0 ? apiToken.projectIds : null,
+});
+
+/** Akteur einer Session: alle Scopes und Projekte, Admin wie das Konto. */
+const sessionActor = (user: User): Actor => ({
+  kind: "session",
+  user,
+  isAdmin: user.isAdmin,
+  scopes: TOKEN_SCOPES,
+  projectIds: null,
+});
+
 /**
  * Akteur zu einem Bearer-Token: zuerst das Admin-Token, in konstanter Zeit verglichen; jedes andere ist ein API-Token
  * (`kiste_…`). Unbekannt, widerrufen, abgelaufen oder Benutzer deaktiviert: `undefined`, alles dieselbe Antwort.
@@ -94,21 +117,46 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 function bearerActor(db: Db, adminTokenHash: Buffer, token: string): Actor | undefined {
   if (timingSafeEqual(sha256(token), adminTokenHash)) return ADMIN;
   const found = verifyApiToken(db, token);
-  if (!found) return undefined;
-  const { apiToken, user } = found;
-  return {
-    kind: "token",
-    user,
-    isAdmin: false,
-    tokenId: apiToken.id,
-    scopes: apiToken.scopes,
-    projectIds: apiToken.projectIds.length > 0 ? apiToken.projectIds : null,
-  };
+  return found && tokenActor(found);
+}
+
+/**
+ * Wer eine vorsignierte URL ausgestellt hat (ADR 0009): womit (`kind`, wie beim Akteur), der Benutzer (`null` beim
+ * Admin-Token) und das Token, mit dem er es tat (`null` bei Session und Admin-Token). Gespeichert ist ein `string`;
+ * erst `issuerActor` prüft, ob es eine bekannte Art ist und alles dazu passt.
+ */
+export type Issuer = { kind: string; userId: string | null; tokenId: string | null };
+
+export const issuerOf = (actor: Actor): Issuer & { kind: Actor["kind"] } => ({
+  kind: actor.kind,
+  userId: actor.user?.id ?? null,
+  tokenId: actor.kind === "token" ? actor.tokenId : null,
+});
+
+/**
+ * Der Aussteller einer vorsignierten URL als Akteur, wie er jetzt dastünde, oder `undefined`, wenn er nicht mehr gilt:
+ * ein Token widerrufen oder abgelaufen, der Benutzer deaktiviert (dieselben Regeln wie bei der Anmeldung). Über eine
+ * Session ausgestellt zählt nur der Benutzer, nicht die Session; über das Admin-Token ausgestellt gilt bis zum Ablauf.
+ * Fail closed: Passen Art, Benutzer und Token nicht zusammen (etwa ein Token-Aussteller ohne Token, weil eine Zeile
+ * später geleert wurde, oder ein Token eines anderen Benutzers), gilt er nicht; nie wird daraus das Admin-Token.
+ */
+export function issuerActor(db: Db, issuer: Issuer, now = new Date()): Actor | undefined {
+  if (!issuerConsistent(issuer)) return undefined;
+  if (issuer.kind === "admin") return ADMIN;
+  if (issuer.kind === "token" && issuer.tokenId) {
+    const found = getUsableApiToken(db, issuer.tokenId, now);
+    return found?.user.id === issuer.userId ? tokenActor(found) : undefined;
+  }
+  if (issuer.kind === "session" && issuer.userId) {
+    const user = getActiveUser(db, issuer.userId);
+    return user && sessionActor(user);
+  }
+  return undefined;
 }
 
 /**
  * Setzt `actor` aus `Authorization: Bearer …` (Admin-Token oder API-Token) oder dem Session-Cookie.
- * `publicRoutes` (z. B. `POST /api/v1/auth/login`) gehen auch ohne Anmeldung durch.
+ * Öffentliche Routen (`isPublic`, z. B. `POST /api/v1/auth/login`) gehen auch ohne Anmeldung durch.
  *
  * CSRF (N-4): Ändernde Requests mit Cookie oder `Origin` müssen vom eigenen Origin kommen. Anders als
  * Hono `csrf()` gilt das für jeden Content-Type, also auch JSON und Uploads. Bearer-Requests sind
@@ -118,9 +166,10 @@ export function authenticate(options: {
   db: Db;
   adminTokenHash: Buffer;
   publicUrl: string;
-  publicRoutes: ReadonlySet<string>;
+  /** Ob der Request an eine Route ohne Anmeldung geht (siehe `PUBLIC_ROUTES`). */
+  isPublic: (c: Context) => boolean;
 }) {
-  const { db, adminTokenHash, publicRoutes } = options;
+  const { db, adminTokenHash, isPublic } = options;
   const origin = new URL(options.publicUrl).origin;
   const cookie = sessionCookie(options.publicUrl);
 
@@ -151,14 +200,8 @@ export function authenticate(options: {
     const session = token ? getSession(db, token) : undefined;
     if (session && token) {
       if (session.renewed) cookie.set(c, token);
-      c.set("actor", {
-        kind: "session",
-        user: session.user,
-        isAdmin: session.user.isAdmin,
-        scopes: TOKEN_SCOPES,
-        projectIds: null,
-      });
-    } else if (!publicRoutes.has(`${c.req.method} ${c.req.path}`)) {
+      c.set("actor", sessionActor(session.user));
+    } else if (!isPublic(c)) {
       return unauthorized();
     }
     await next();

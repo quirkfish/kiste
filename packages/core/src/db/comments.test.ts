@@ -460,7 +460,10 @@ describe("Aktivität (updated_at)", () => {
   });
 });
 
-test("Update: der Volltextindex einer bestehenden Datenbank wird mit Kommentarspalte neu aufgebaut", () => {
+// Spielt alle Migrationen zweimal ab (bis 0006, dann der Rest); auf dem NAS-Runner über 6 s.
+test("Update: der Volltextindex einer bestehenden Datenbank wird mit Kommentarspalte neu aufgebaut", {
+  timeout: 30_000,
+}, () => {
   // Datenbank auf dem Stand vor den Kommentaren: nur die Migrationen bis 0006.
   const migrations = new URL("../../drizzle", import.meta.url).pathname;
   const oldMigrations = mkdtempSync(join(tmpdir(), "kiste-migrations-"));

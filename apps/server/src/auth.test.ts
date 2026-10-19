@@ -48,7 +48,7 @@ describe("authenticate mit Bearer-Token", () => {
         db,
         adminTokenHash: hash,
         publicUrl: "http://localhost:3000",
-        publicRoutes: new Set(),
+        isPublic: () => false,
       }),
     )
     .get("/wer", (c) => c.json(c.get("actor")));
