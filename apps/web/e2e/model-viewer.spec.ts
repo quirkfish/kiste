@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { seed, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
+import { box, touch } from "./helpers.ts";
 
 const viewerOf = (page: Page) => page.getByRole("region", { name: "3D viewer" });
 const stageOf = (page: Page, name: string) =>
@@ -117,6 +118,50 @@ test("3D viewer: box.glb shows with its triangles and size in meters, without fo
   expect(problems).toEqual([]);
 });
 
+test("3D viewer: a lost WebGL context shows a notice, the model is drawn again after the restore or a rebuild", async ({
+  page,
+  baseURL,
+}) => {
+  await setupAdmin(page);
+  const data = seed(baseURL);
+  await data.createProject("Models");
+  await data.createBox("models", "Box");
+
+  await page.goto("/p/models/a/box");
+  const stage = stageOf(page, "Box");
+  await expect(stage).toHaveAttribute("aria-busy", "false");
+  await expectModelDrawn(page, stage);
+
+  /** Der Browser entzieht den WebGL-Kontext der Leinwand; `restore` gibt ihn zurück. */
+  const loseContext = () =>
+    page.locator("canvas").evaluate((element) => {
+      const canvas = element as HTMLCanvasElement;
+      const gl = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
+      const extension = gl?.getExtension("WEBGL_lose_context");
+      if (!extension) throw new Error("WEBGL_lose_context fehlt");
+      Object.assign(window, { restoreContext: () => extension.restoreContext() });
+      extension.loseContext();
+    });
+  const restoreContext = () =>
+    page.evaluate(() => (window as unknown as { restoreContext: () => void }).restoreContext());
+  const notice = page.getByRole("alert").filter({ hasText: "The graphics driver interrupted" });
+
+  // Gibt der Browser den Kontext zurück, verschwindet der Hinweis, und das Modell ist wieder zu sehen.
+  await loseContext();
+  await expect(notice).toBeVisible();
+  await restoreContext();
+  await expect(notice).toBeHidden();
+  await expectModelDrawn(page, stage);
+
+  // Kommt er nicht zurück, baut „Rebuild view“ die Szene mit einem neuen Kontext auf.
+  await loseContext();
+  await expect(notice).toBeVisible();
+  await notice.getByRole("button", { name: "Rebuild view" }).click();
+  await expect(notice).toBeHidden();
+  await expect(stage).toHaveAttribute("aria-busy", "false");
+  await expectModelDrawn(page, stage);
+});
+
 test("3D viewer: a .gltf with an embedded buffer and texture loads from data: and blob: addresses", async ({
   page,
   baseURL,
@@ -167,6 +212,60 @@ test("3D viewer: three.js loads only once a model is shown, not with the rest of
   expect(await page.evaluate(() => (window as { __THREE__?: string }).__THREE__)).toMatch(/^\d+$/);
   const after = await Promise.all(scripts);
   expect(after.filter((script) => script.includes("__THREE__"))).toHaveLength(1);
+});
+
+test.describe("on a phone with touch", () => {
+  test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
+
+  test("3D viewer: the stage is low enough to scroll beside it; one finger on it orbits in every direction and does not scroll", async ({
+    page,
+    baseURL,
+  }) => {
+    await setupAdmin(page);
+    const data = seed(baseURL);
+    await data.createProject("Models");
+    await data.createBox("models", "Box");
+
+    await page.goto("/p/models/a/box");
+    const stage = stageOf(page, "Box");
+    await expect(stage).toHaveAttribute("aria-busy", "false");
+    const main = page.getByRole("main");
+    const scrolled = () => main.evaluate((el) => el.scrollTop);
+    expect(await main.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(100);
+
+    // Die Bühne lässt Platz zum Scrollen: höchstens 45 % des Bildschirms (325 px von 812), also bleibt neben ihr über die
+    // Hälfte der Seite frei, und sie ist hoch genug, das Modell zu beurteilen.
+    const frame = await box(stage);
+    expect(frame.height).toBeLessThanOrEqual(0.45 * 812);
+    expect(frame.height).toBeGreaterThanOrEqual(256);
+    expect(frame.width).toBeGreaterThan(340); // sie füllt die Breite: Seitlich ist kein Platz, darum oben und unten
+    await expectModelDrawn(page, stage);
+    expect(await scrolled()).toBe(0);
+
+    // Ein Finger, der auf der Bühne senkrecht nach oben zieht (das scrollte die Seite nach unten, wenn die Bühne es zuließe),
+    // dreht das Modell und scrollt die Seite nicht. Das Nachrollen eines Wischens abwarten, bevor gemessen wird.
+    const before = await stableShot(page, frame);
+    const c = { x: frame.x + frame.width / 2, y: frame.y + frame.height / 2 };
+    await touch(page, [{ from: { x: c.x, y: c.y + 80 }, to: { x: c.x, y: c.y - 80 } }]);
+    await expect
+      .poll(async () => (await page.screenshot({ clip: frame })).equals(before))
+      .toBe(false);
+    await page.waitForTimeout(500);
+    expect(await scrolled()).toBe(0);
+    // Auch waagerecht, wie vorher.
+    const tilted = await stableShot(page, frame);
+    await touch(page, [{ from: { x: c.x - 80, y: c.y }, to: { x: c.x + 80, y: c.y } }]);
+    await expect
+      .poll(async () => (await page.screenshot({ clip: frame })).equals(tilted))
+      .toBe(false);
+    await page.waitForTimeout(500);
+    expect(await scrolled()).toBe(0);
+
+    // Gegenprobe: Ein Finger neben der Bühne (über ihr, auf der Werkzeugleiste) scrollt die Seite.
+    const above = { x: frame.x + 8, y: frame.y - 10 };
+    await touch(page, [{ from: above, to: { x: above.x, y: above.y - 120 } }]);
+    await expect.poll(scrolled).toBeGreaterThan(0);
+  });
 });
 
 test.describe("on a phone", () => {

@@ -190,6 +190,64 @@ test("ein Fehler bleibt mit seiner Meldung stehen; Erneut versuchen läuft ihn n
   expect(calls).toHaveLength(before);
 });
 
+/** Dieselbe Datei, wie sie ein zweites Mal gewählt wird: neues `File` mit gleichem Namen, gleicher Größe und Änderungszeit. */
+const picked = (name: string, size = 100) =>
+  new File([new Uint8Array(size)], name, { lastModified: 1_700_000_000_000 });
+
+test("dieselbe Datei für dasselbe Ziel steht nur einmal in der Liste", async () => {
+  const { run, calls, named } = manualRunner();
+  const queue = createUploadQueue({ run, concurrency: 1 });
+  const other: UploadTarget = { kind: "asset", project: "space-boys" };
+  const hull: UploadTarget = {
+    kind: "version",
+    asset: { id: "a1", name: "Hull", slug: "hull", projectSlug: "moon-base" },
+  };
+  const anchor: UploadTarget = {
+    kind: "version",
+    asset: { id: "a2", name: "Anchor", slug: "anchor", projectSlug: "moon-base" },
+  };
+  const names = () => queue.getSnapshot().map((u) => u.file.name);
+
+  // Zweimal gewählt (auch in einem Zug): Es bleibt ein Upload, ob er läuft oder wartet.
+  queue.add([picked("a.png"), picked("a.png")], PROJECT);
+  queue.add([picked("a.png")], PROJECT);
+  queue.add([picked("b.png")], PROJECT);
+  queue.add([picked("b.png")], PROJECT);
+  expect(names()).toEqual(["a.png", "b.png"]);
+
+  // Anderes Ziel, andere Größe, anderes Asset: eigene Uploads.
+  queue.add([picked("a.png")], other);
+  queue.add([picked("a.png", 101)], PROJECT);
+  queue.add([picked("a.png")], hull);
+  queue.add([picked("a.png")], anchor);
+  queue.add([picked("a.png")], hull);
+  expect(queue.getSnapshot()).toHaveLength(6);
+  expect(calls).toHaveLength(1);
+
+  // Ein fertiger Upload ist nichts mehr, was zusammenzufassen wäre: Dieselbe Datei darf noch einmal hinauf.
+  named("a.png").finish();
+  await tick();
+  expect(queue.getSnapshot()[0]).toMatchObject({ status: "done" });
+  queue.add([picked("a.png")], PROJECT);
+  expect(queue.getSnapshot()).toHaveLength(7);
+});
+
+test("dieselbe Datei noch einmal gewählt, nachdem ihr Upload scheiterte: derselbe Upload läuft erneut", async () => {
+  const { run, calls, named } = manualRunner();
+  const queue = createUploadQueue({ run });
+  queue.add([picked("a.png")], PROJECT);
+  named("a.png").fail(new Error("Verbindung weg"));
+  await tick();
+  expect(states(queue)).toEqual({ "a.png": "error" });
+  const [failed] = queue.getSnapshot();
+
+  queue.add([picked("a.png")], PROJECT);
+  expect(queue.getSnapshot()).toHaveLength(1);
+  expect(queue.getSnapshot()[0]).toMatchObject({ id: failed?.id, status: "uploading" });
+  expect(queue.getSnapshot()[0]?.error).toBeUndefined();
+  expect(calls).toHaveLength(2);
+});
+
 test("derselbe Upload wird beim Wiederholen mit denselben Daten erneut gestartet", async () => {
   const { run, calls, named } = manualRunner();
   const version: UploadTarget = {

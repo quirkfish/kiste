@@ -6,11 +6,14 @@ import {
   lazy,
   type ReactNode,
   Suspense,
+  useState,
 } from "react";
 import { useTranslation } from "react-i18next";
 // Statisch statt `lazy`: Der Rückfall muss auch dann erscheinen, wenn ein Chunk nicht lädt.
 import FileInfoViewer from "@/components/asset-detail/viewers/file-info-viewer";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { isChunkError } from "@/lib/errors";
 import { isModel } from "@/lib/model-source";
 import { isText } from "@/lib/text-source";
 import { viewableImage } from "@/lib/version-info";
@@ -23,14 +26,14 @@ export type ViewerProps = { asset: Asset; version: Version };
 
 type ViewerEntry = {
   matches: (props: ViewerProps) => boolean;
-  component: LazyExoticComponent<ComponentType<ViewerProps>>;
+  load: () => Promise<{ default: ComponentType<ViewerProps> }>;
 };
 
 /**
  * Die Viewer in der Reihenfolge der Prüfung; der erste Treffer zeigt die Version. Ein neuer Viewer braucht eine
  * Komponente unter `viewers/` (als Default-Export) und hier einen Eintrag, z. B.
  *
- *   { matches: ({ version }) => isAudio(version), component: lazy(() => import("./viewers/audio-viewer")) }
+ *   { matches: ({ version }) => isAudio(version), load: () => import("./viewers/audio-viewer") }
  *
  * Wer nichts trifft, bekommt die Dateiinfo mit Download (F-33).
  */
@@ -38,33 +41,54 @@ const VIEWERS: ViewerEntry[] = [
   {
     // Nach dem Typ der Hauptdatei, nicht nach dem Asset-Typ: Der Browser muss die Datei darstellen können.
     matches: ({ version }) => viewableImage(version) !== undefined,
-    component: lazy(() => import("./viewers/image-viewer")),
+    load: () => import("./viewers/image-viewer"),
   },
   {
     // glTF direkt; andere Modellformate über die Vorschau `preview-glb`, die der Viewer erst nachsieht.
     matches: ({ asset, version }) => isModel(asset, version),
-    component: lazy(() => import("./viewers/model-viewer")),
+    load: () => import("./viewers/model-viewer"),
   },
   {
     // Textdateien jeder Art; was sich beim Laden als Binärdatei zeigt, fällt im Viewer auf die Dateiinfo zurück.
     matches: ({ asset, version }) => isText(asset, version),
-    component: lazy(() => import("./viewers/text-viewer")),
+    load: () => import("./viewers/text-viewer"),
   },
 ];
 
+/** Die geladenen (bzw. ladenden) Komponenten der Viewer; `lazy` merkt sich auch einen Fehlschlag, darum gibt es `retryViewer`. */
+const lazyViewers = new Map<ViewerEntry, LazyExoticComponent<ComponentType<ViewerProps>>>();
+
 /** Der Viewer, der zu dieser Version passt (Asset-Typ, Hauptdatei, …). */
 export function pickViewer(props: ViewerProps): ComponentType<ViewerProps> {
-  return VIEWERS.find((viewer) => viewer.matches(props))?.component ?? FileInfoViewer;
+  const entry = VIEWERS.find((viewer) => viewer.matches(props));
+  if (!entry) return FileInfoViewer;
+  let component = lazyViewers.get(entry);
+  if (!component) {
+    component = lazy(entry.load);
+    lazyViewers.set(entry, component);
+  }
+  return component;
 }
 
-/** Hinweis über der Dateiinfo, wenn der Viewer ausgefallen ist. */
-function ViewerFailed(props: ViewerProps) {
+/** Vergisst den (gescheiterten) Ladeversuch des Viewers für diese Version: Der nächste `pickViewer` lädt den Chunk neu. */
+function retryViewer(props: ViewerProps) {
+  const entry = VIEWERS.find((viewer) => viewer.matches(props));
+  if (entry) lazyViewers.delete(entry);
+}
+
+/** Hinweis über der Dateiinfo, wenn der Viewer ausgefallen ist; ließ sich nur sein Chunk nicht laden, mit „Erneut versuchen“. */
+function ViewerFailed({ onRetry, ...props }: ViewerProps & { onRetry?: () => void }) {
   const { t } = useTranslation();
   return (
-    <div className="grid gap-2">
+    <div className="grid justify-items-start gap-2">
       <p role="alert" className="text-destructive text-sm">
         {t("viewer.failed")}
       </p>
+      {onRetry && (
+        <Button variant="outline" size="sm" onClick={onRetry}>
+          {t("common.retry")}
+        </Button>
+      )}
       <FileInfoViewer {...props} failed />
     </div>
   );
@@ -75,24 +99,44 @@ function ViewerFailed(props: ViewerProps) {
  * stattdessen die Dateiinfo mit Download: Die Detailseite mit Versionen, Metadaten und Dateien bleibt
  * bedienbar. Fehler in Ereignis-Handlern fängt eine Boundary nicht; die behandelt der Viewer selbst.
  */
-class ViewerBoundary extends Component<ViewerProps & { children: ReactNode }, { failed: boolean }> {
-  state = { failed: false };
-  static getDerivedStateFromError() {
-    return { failed: true };
+class ViewerBoundary extends Component<
+  ViewerProps & { children: ReactNode; onRetry: () => void },
+  { error?: Error }
+> {
+  state: { error?: Error } = {};
+  static getDerivedStateFromError(error: Error) {
+    return { error };
   }
   render() {
-    if (!this.state.failed) return this.props.children;
-    const { asset, version } = this.props;
-    return <ViewerFailed asset={asset} version={version} />;
+    const { error } = this.state;
+    if (!error) return this.props.children;
+    const { asset, version, onRetry } = this.props;
+    // Ein Fehler beim Rendern bliebe beim nächsten Versuch derselbe; nur ein Chunk, der nicht kam, kann noch kommen.
+    return (
+      <ViewerFailed
+        asset={asset}
+        version={version}
+        onRetry={isChunkError(error) ? onRetry : undefined}
+      />
+    );
   }
 }
 
 /** Viewer-Bereich der Detailseite; jeder Viewer wird erst geladen, wenn er gebraucht wird. */
 export function Viewer(props: ViewerProps) {
+  // Jeder neue Versuch beginnt mit einer neuen Grenze und einem neuen Ladeversuch des Chunks.
+  const [attempt, setAttempt] = useState(0);
   const Picked = pickViewer(props);
   return (
     // Beim Versionswechsel beginnt der Viewer neu, statt Zustand oder Fehler der vorigen Version zu behalten.
-    <ViewerBoundary key={props.version.id} {...props}>
+    <ViewerBoundary
+      key={`${props.version.id}/${attempt}`}
+      {...props}
+      onRetry={() => {
+        retryViewer(props);
+        setAttempt(attempt + 1);
+      }}
+    >
       <Suspense fallback={<Skeleton className="aspect-video w-full" />}>
         <Picked {...props} />
       </Suspense>

@@ -14,6 +14,39 @@ test("hardError: nur ein Fehler ohne Daten ersetzt die Seite, ein gescheitertes 
   expect(hardError({ isError: false, data: undefined })).toBe(false);
 });
 
+test("hardError: 404 beim Auffrischen zählt auch mit Daten (das Objekt ist weg), andere Fehler nicht", () => {
+  const gone = new KisteApiError(404, { error: { code: "not_found", message: "x" } });
+  const broken = new KisteApiError(500, { error: { code: "internal_error", message: "x" } });
+  expect(hardError({ isError: true, data: { name: "Hull" }, error: gone })).toBe(true);
+  expect(hardError({ isError: true, data: undefined, error: gone })).toBe(true);
+  expect(hardError({ isError: true, data: { name: "Hull" }, error: broken })).toBe(false);
+  expect(
+    hardError({ isError: true, data: { name: "Hull" }, error: new TypeError("Failed to fetch") }),
+  ).toBe(false);
+  // Ohne Fehler (null, solange die Abfrage gelingt) bleibt es dabei.
+  expect(hardError({ isError: false, data: { name: "Hull" }, error: null })).toBe(false);
+});
+
+test("errorText: ein Netzwerkfehler heißt „Keine Verbindung“, nicht „Unbekannter Fehler“", () => {
+  const [en, de] = [i18n.getFixedT("en"), i18n.getFixedT("de")];
+  const offline = new TypeError("Failed to fetch");
+  expect(errorText(en, offline)).toBe(
+    "No connection to the server. Check your connection and try again.",
+  );
+  expect(errorText(de, new TypeError("Load failed"))).toBe(
+    "Keine Verbindung zum Server. Bitte Verbindung prüfen und erneut versuchen.",
+  );
+  // Mit Bereich gilt dessen eigener Text, sonst der allgemeine.
+  expect(errorText(en, offline, "uploads")).toBe(en("uploads.errors.network"));
+  expect(errorText(en, offline, "comments")).toBe(en("errors.network"));
+  // Alles andere ohne eigenen Text bleibt „unbekannt“, auch ein TypeError aus dem eigenen Code.
+  expect(errorText(en, new Error("kaputt"))).toBe("Unknown error");
+  expect(errorText(en, new TypeError("x is not a function"))).toBe("Unknown error");
+  expect(
+    errorText(de, new KisteApiError(500, { error: { code: "internal_error", message: "x" } })),
+  ).toBe("Interner Fehler auf dem Server");
+});
+
 test("errors.unauthorized ist neutral, die Einrichtung hat für das Admin-Token einen eigenen Text", () => {
   const unauthorized = new KisteApiError(401, { error: { code: "unauthorized", message: "x" } });
   const [en, de] = [i18n.getFixedT("en"), i18n.getFixedT("de")];

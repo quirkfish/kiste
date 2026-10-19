@@ -1,5 +1,5 @@
 import { unwrap } from "@kiste/api";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { seed, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
 import { box, colorsIn, type Finger, touch } from "./helpers.ts";
@@ -162,6 +162,93 @@ test("image viewer: a zoom button that reaches its limit keeps the focus and ign
   await page.keyboard.press("Space");
   expect(await zoomValue(page)).toBe(maxZoom);
   await expect(zoomIn).toBeFocused();
+});
+
+test("image viewer: a zoom button at its limit does not shift by a pixel when pressed, one that works does", async ({
+  page,
+  baseURL,
+}) => {
+  await setupAdmin(page);
+  const data = seed(baseURL);
+  await data.createProject("Scans");
+  await data.createFile("scans", "Large", { path: "large.png", data: blob(LARGE) });
+
+  await page.goto("/p/scans/a/large");
+  await expect(imageOf(page, "Large")).toHaveJSProperty("naturalWidth", 2048);
+  const top = async (button: Locator) => (await box(button)).y;
+  /** Drückt die Maus auf den Knopf (ohne loszulassen) und misst, wohin er gerückt ist; die Animation (150 ms) abwarten. */
+  async function pressedTop(button: Locator) {
+    const { x, y, width, height } = await box(button);
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(400);
+    return top(button);
+  }
+
+  // Eingepasst ist „Verkleinern“ am Anschlag: Es bleibt beim Drücken, wo es ist.
+  const zoomOut = page.getByRole("button", { name: "Zoom out" });
+  await expect(zoomOut).toHaveAttribute("aria-disabled", "true");
+  const resting = await top(zoomOut);
+  expect(await pressedTop(zoomOut)).toBe(resting);
+  await page.mouse.up();
+
+  // „Vergrößern“ wirkt und rückt beim Drücken um ein Pixel nach unten (der Basis-Knopf); sonst misst der Test nichts.
+  const zoomIn = page.getByRole("button", { name: "Zoom in" });
+  const restingIn = await top(zoomIn);
+  expect(await pressedTop(zoomIn)).toBeCloseTo(restingIn + 1, 1);
+  await page.mouse.up();
+});
+
+test("image viewer: fitted, the wheel outwards and the arrow keys scroll the page instead of the viewer", async ({
+  page,
+  baseURL,
+}) => {
+  await setupAdmin(page);
+  const data = seed(baseURL);
+  await data.createProject("Scans");
+  await data.createFile("scans", "Large", { path: "large.png", data: blob(LARGE) });
+
+  await page.goto("/p/scans/a/large");
+  const stage = stageOf(page, "Large");
+  await expect(imageOf(page, "Large")).toHaveJSProperty("naturalWidth", 2048);
+  const fitZoom = await zoomValue(page);
+  const main = page.getByRole("main");
+  const scrolled = () => main.evaluate((el) => el.scrollTop);
+  /** Zurück nach oben, sobald das Scrollen der Tastatur (Chrome animiert es) zur Ruhe gekommen ist. */
+  async function backToTop() {
+    let last = -1;
+    await expect
+      .poll(async () => {
+        const now = await scrolled();
+        const still = now === last;
+        last = now;
+        return still;
+      })
+      .toBe(true);
+    await main.evaluate((el) => el.scrollTo(0, 0));
+    await expect.poll(scrolled).toBe(0);
+  }
+  // Die Seite ist höher als der Bildschirm: Unter dem Viewer folgen Versionen, Metadaten und Dateien.
+  expect(await main.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(100);
+
+  // Rad nach unten heißt verkleinern: eingepasst nichts zu tun, also scrollt die Seite.
+  const frame = await box(stage);
+  await page.mouse.move(frame.x + frame.width / 2, frame.y + frame.height / 2);
+  await page.mouse.wheel(0, 300);
+  await expect.poll(scrolled).toBeGreaterThan(0);
+  expect(await zoomValue(page)).toBe(fitZoom);
+
+  // Auch die Pfeiltaste nach unten: Der Fokus liegt im Rahmen, das Bild passt hinein, die Seite scrollt.
+  await backToTop();
+  await stage.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect.poll(scrolled).toBeGreaterThan(0);
+
+  // Hinein zoomen gehört dem Viewer: Die Seite bleibt, wo sie ist.
+  await backToTop();
+  await page.mouse.wheel(0, -300);
+  await expect.poll(() => zoomValue(page)).toBeGreaterThan(fitZoom);
+  expect(await scrolled()).toBe(0);
 });
 
 test("image viewer: mouse wheel and keys zoom, dragging pans, the checkerboard switches light/dark", async ({

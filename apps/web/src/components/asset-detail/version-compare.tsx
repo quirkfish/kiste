@@ -141,7 +141,18 @@ export function VersionCompare({ asset, a, b }: { asset: Asset; a?: number; b?: 
         </h1>
       </header>
       {a === undefined || b === undefined ? (
-        <EmptyState title={t("compare.choose")} hint={t("compare.chooseHint")} />
+        <EmptyState title={t("compare.choose")} hint={t("compare.chooseHint")}>
+          {/* Die Auswahl steht in der Versionsliste der Detailseite. */}
+          <Button asChild variant="outline">
+            <Link
+              to="/p/$project/a/$asset"
+              params={{ project: asset.projectSlug, asset: asset.slug }}
+              search={{ v: undefined }}
+            >
+              {t("compare.chooseAction")}
+            </Link>
+          </Button>
+        </EmptyState>
       ) : (
         <Versions asset={asset} a={a} b={b} />
       )}

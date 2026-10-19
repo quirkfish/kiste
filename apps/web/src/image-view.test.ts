@@ -11,6 +11,7 @@ import {
   panBy,
   pinchBy,
   previewSize,
+  sameView,
   spanOf,
   type View,
   wheelFactor,
@@ -36,6 +37,33 @@ test("Einpassen verkleinert große Bilder, vergrößert kleine nie und zentriert
   expect(fitView(FRAME, PHOTO)).toEqual({ scale: 0.2, x: 0, y: 0 });
   expect(fitView(FRAME, { width: 1600, height: 600 })).toEqual({ scale: 0.5, x: 0, y: 150 });
   expect(fitView(FRAME, ICON)).toEqual({ scale: 1, x: 368, y: 268 });
+});
+
+test("Einpassen vergrößert Vektorbilder bis zum Rahmen, höchstens bis zur größten Vergrößerung", () => {
+  const logo = { width: 100, height: 100, vector: true };
+  expect(fitScale(FRAME, logo)).toBe(6); // die Höhe begrenzt: 600 / 100
+  expect(fitView(FRAME, logo)).toEqual({ scale: 6, x: 100, y: 0 });
+  // Dasselbe Bild als Raster bleibt bei 1:1.
+  expect(fitScale(FRAME, { width: 100, height: 100 })).toBe(1);
+  // Große Vektorbilder werden wie Rasterbilder verkleinert.
+  expect(fitScale(FRAME, { ...PHOTO, vector: true })).toBeCloseTo(0.2);
+  // Ein winziges Vektorbild füllt den Rahmen nicht über das Maximum hinaus.
+  expect(fitScale(FRAME, { width: 2, height: 2, vector: true })).toBe(MAX_SCALE);
+
+  // Kleiner als eingepasst wird auch hier nicht gezoomt; größer geht bis zum Maximum.
+  const start = fitView(FRAME, logo);
+  const center = { x: 400, y: 300 };
+  expect(zoomAt(start, 0.5, center, FRAME, logo)).toEqual(start);
+  expect(isFit(start, FRAME, logo)).toBe(true);
+  expect(zoomAt(start, 1e6, center, FRAME, logo).scale).toBe(MAX_SCALE);
+});
+
+test("gleiche Lage bis auf Rundung", () => {
+  const view: View = { scale: 0.2, x: 10, y: 20 };
+  expect(sameView(view, { ...view })).toBe(true);
+  expect(sameView(view, { ...view, x: view.x + 1e-9 })).toBe(true);
+  expect(sameView(view, { ...view, scale: 0.2001 })).toBe(false);
+  expect(sameView(view, { ...view, y: 21 })).toBe(false);
 });
 
 test("Zoom hält den Punkt unter dem Mauszeiger fest", () => {

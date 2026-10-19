@@ -56,6 +56,34 @@ test("asset list: create via API, see it in the project, find it by search", asy
   await expect(card(page, "Dome")).toBeHidden();
 });
 
+test("asset list: typing a date never searches for a half-typed year; the finished date applies without leaving the field", async ({
+  page,
+  baseURL,
+}) => {
+  await setupAdmin(page);
+  await seedProjects(baseURL);
+  const fromValues: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname.endsWith("/search") && url.searchParams.has("from")) {
+      fromValues.push(url.searchParams.get("from") ?? "");
+    }
+  });
+
+  await page.goto("/search");
+  await expect(card(page, "Hull")).toBeVisible();
+  // Im echten Datumsfeld (en-US: Monat, Tag, Jahr) ergibt jede Ziffer des Jahres ein gültiges Datum: 0002, 0020, 0202, 2026.
+  const from = page.getByLabel("Created from");
+  await from.focus(); // beginnt beim Monat
+  await page.keyboard.type("01012026");
+  await expect(from).toHaveValue("2026-01-01");
+  await expect(from).toBeFocused(); // nichts verlassen
+  await expect(page).toHaveURL(/\/search\?from=2026-01-01$/);
+  await expect(card(page, "Hull")).toBeVisible();
+  // Zwischenstände haben die Suche nie erreicht, nur das fertige Datum.
+  expect(fromValues).toEqual(["2026-01-01"]);
+});
+
 test("asset list: tag filter finds sub-tags, state lives in the URL", async ({ page, baseURL }) => {
   await setupAdmin(page);
   await seedProjects(baseURL);

@@ -14,3 +14,16 @@ export function safeUrl(url: string): string | undefined {
     return undefined;
   }
 }
+
+/**
+ * Das Ziel eines In-Page-Links (`#abschnitt`, ohne `#` und URL-dekodiert), sonst `undefined`. Ein solcher Link führt
+ * nirgends hin als in dasselbe Dokument: Er ist ungefährlich, aber kein Fall für `safeUrl`.
+ */
+export function pageAnchor(url: string): string | undefined {
+  if (!url.startsWith("#") || url.length < 2) return undefined;
+  try {
+    return decodeURIComponent(url.slice(1));
+  } catch {
+    return url.slice(1);
+  }
+}

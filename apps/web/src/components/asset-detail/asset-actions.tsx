@@ -93,7 +93,7 @@ function MoveDialog({ asset }: { asset: Asset }) {
         params: { project: moved.projectSlug, asset: moved.slug },
         search: true,
       });
-      await update(moved);
+      update(moved);
     },
   });
 

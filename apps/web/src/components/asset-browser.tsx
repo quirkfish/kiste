@@ -15,6 +15,7 @@ import {
   changeAssetSearch,
   NO_FILTERS,
   type SearchPatch,
+  searchIssue,
 } from "@/lib/asset-search";
 import { hardError } from "@/lib/errors";
 
@@ -55,7 +56,9 @@ export function AssetBrowser({
   const { t } = useTranslation();
   // Ein `kind` in der Adresse einer Projektansicht gilt dort nicht.
   const search = project ? { ...requested, kind: undefined } : requested;
-  const results = useInfiniteQuery(assetSearchQuery(search, project));
+  // Was der Server mit 422 ablehnte (zu langer Suchbegriff, ungültiger Tag), zeigt die Ansicht als Hinweis, ohne zu fragen.
+  const issue = searchIssue(search);
+  const results = useInfiniteQuery({ ...assetSearchQuery(search, project), enabled: !issue });
   // Für den Projektnamen am Treffer; die Seitenleiste hat die Projekte schon geladen.
   const projects = useQuery({ ...projectsQuery, enabled: !project });
   const change = (patch: SearchPatch) => onSearchChange(changeAssetSearch(search, patch));
@@ -71,13 +74,15 @@ export function AssetBrowser({
   // Die Suche über alle Projekte liefert ohne `kind` nur Assets: Passende Sets stehen daher als eigene Zeile darüber.
   const projectNameOf = (hit: SearchHit) =>
     projects.data?.find((p) => p.slug === hit.projectSlug)?.name ?? hit.projectSlug;
-  const withSetRow = !project && Boolean(search.q) && search.kind === undefined;
+  const withSetRow = !project && Boolean(search.q) && search.kind === undefined && !issue;
 
   return (
     <>
       <AssetFilters search={search} onChange={change} showKind={!project} />
       {withSetRow && <SetHitRow search={search} projectName={projectNameOf} />}
-      {results.isPending ? (
+      {issue ? (
+        <EmptyState title={t("assets.invalid.title")} hint={t(`assets.invalid.${issue}`)} />
+      ) : results.isPending ? (
         <LoadingState rows={8} className={CARD_GRID} />
       ) : hardError(results) ? (
         <ErrorState error={results.error} onRetry={() => results.refetch()} />

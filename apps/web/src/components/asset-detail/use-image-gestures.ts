@@ -4,7 +4,9 @@ import { PAN_STEP, type Point, spanOf, wheelFactor, ZOOM_STEP } from "@/lib/imag
 
 /**
  * Bedienung des Bild-Rahmens (`view.stage`): Mausrad zoomt um den Zeiger, Ziehen verschiebt, zwei Finger
- * zoomen und verschieben (Pinch), Tasten `+` `-` `0` `1` und Pfeile. Die Rückgabe gehört an den Rahmen.
+ * zoomen und verschieben (Pinch), Tasten `+` `-` `0` `1` und Pfeile. Die Rückgabe gehört an den Rahmen. Rad und Tasten
+ * halten die Seite nur dann vom Scrollen ab, wenn sie die Ansicht ändern: Eingepasst bleiben Pfeiltasten und das Rad
+ * nach außen bei der Seite.
  */
 export function useImageGestures({ stage, zoomBy, panBy, pinch, fit, actual }: ImageView) {
   // Die Berührpunkte in Rahmen-Koordinaten, in der Reihenfolge des Aufsetzens; die ersten zwei bilden den Pinch.
@@ -21,9 +23,13 @@ export function useImageGestures({ stage, zoomBy, panBy, pinch, fit, actual }: I
     const element = stage.current;
     if (!element) return;
     const onWheel = (event: WheelEvent) => {
-      event.preventDefault();
       const rect = element.getBoundingClientRect();
-      zoomBy(wheelFactor(event), { x: event.clientX - rect.left, y: event.clientY - rect.top });
+      const at = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+      // Nur wenn sich die Ansicht ändert, gehört das Rad dem Viewer; sonst (eingepasst, weiter hinaus) scrollt die Seite.
+      // Strg + Rad (Trackpad-Pinch, Strg + Mausrad) gehört immer dem Viewer: Sonst zoomte am Anschlag die ganze Seite des
+      // Browsers (unter Windows ändert Strg + Mausrad sogar den gemerkten Zoom der Website).
+      const changed = zoomBy(wheelFactor(event), at);
+      if (changed || event.ctrlKey) event.preventDefault();
     };
     element.addEventListener("wheel", onWheel, { passive: false });
     return () => element.removeEventListener("wheel", onWheel);
@@ -61,7 +67,7 @@ export function useImageGestures({ stage, zoomBy, panBy, pinch, fit, actual }: I
       onKeyDown(event: KeyboardEvent<HTMLElement>) {
         // Browser-Kürzel (Strg +/− zoomt die Seite) bleiben dem Browser.
         if (event.ctrlKey || event.metaKey || event.altKey) return;
-        const actions: Record<string, () => void> = {
+        const actions: Record<string, () => boolean> = {
           "+": () => zoomBy(ZOOM_STEP),
           "=": () => zoomBy(ZOOM_STEP),
           "-": () => zoomBy(1 / ZOOM_STEP),
@@ -74,10 +80,8 @@ export function useImageGestures({ stage, zoomBy, panBy, pinch, fit, actual }: I
           ArrowUp: () => panBy(0, PAN_STEP),
           ArrowDown: () => panBy(0, -PAN_STEP),
         };
-        const action = actions[event.key];
-        if (!action) return;
-        event.preventDefault();
-        action();
+        const changed = actions[event.key]?.();
+        if (changed) event.preventDefault();
       },
     },
   };

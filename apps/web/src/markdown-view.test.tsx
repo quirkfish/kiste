@@ -1,9 +1,23 @@
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, expect, test } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import i18n from "i18next";
+import { afterEach, expect, test, vi } from "vitest";
 import MarkdownView from "@/components/asset-detail/markdown-view";
 import "./i18n";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+});
+
+/** jsdom kennt `scrollIntoView` nicht; das Ziel eines Sprungs steht danach in der Liste. */
+function trackScrolling() {
+  const scrolled: Element[] = [];
+  Element.prototype.scrollIntoView = function (this: Element) {
+    scrolled.push(this);
+  };
+  return scrolled;
+}
 
 const EVIL = `# Titel
 
@@ -184,4 +198,187 @@ test("schlicht: mit `mentions` sind nur die vom Server erkannten Handles hervorg
   const none = render(<MarkdownView compact text="@rainer" mentions={[]} />).container;
   expect(none.querySelector(".mention")).toBeNull();
   expect(none.textContent).toBe("@rainer");
+});
+
+test("ein Bild in einem Link: ein einziger Link zum Ziel, kein <a> im <a>; der Alternativtext bleibt", () => {
+  // React meldet ein verschachteltes <a> (validateDOMNesting) auf der Konsole.
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const text =
+    "[![Logo](https://tracker.example/logo.png)](https://example.com/ziel) und [![](pics/a.png)](https://example.com/b)";
+  for (const compact of [false, true]) {
+    const { container } = render(<MarkdownView compact={compact} text={text} />);
+    const anchors = links(container);
+    expect(anchors.map((a) => a.getAttribute("href"))).toEqual([
+      "https://example.com/ziel",
+      "https://example.com/b",
+    ]);
+    expect(container.querySelector("a a")).toBeNull();
+    // Das Bild lädt nie; sein Alternativtext (bzw. der Hinweis) ist der Text des Links.
+    expect(container.querySelector("img")).toBeNull();
+    expect(anchors[0]?.textContent).toBe("Logo");
+    expect(anchors[1]?.textContent).toBe("Image not shown");
+    expect(screen.getByRole("link", { name: "Logo" }).getAttribute("target")).toBe("_blank");
+    cleanup();
+  }
+  expect(log).not.toHaveBeenCalled();
+});
+
+test("ein Bild in einem In-Page-Link: ebenfalls ein einziger Link, kein <a> im <a>", () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const text =
+    "[![badge](https://tracker.example/badge.svg)](#install) und [![](https://tracker.example/b.svg)](#install)\n\n## Install\n";
+  for (const compact of [false, true]) {
+    const { container } = render(<MarkdownView compact={compact} text={text} />);
+    const anchors = links(container);
+    expect(anchors.map((a) => a.getAttribute("href"))).toEqual(["#install", "#install"]);
+    expect(container.querySelector("a a")).toBeNull();
+    expect(container.querySelector("img")).toBeNull();
+    // Das Bild lädt nie; sein Alternativtext (bzw. der Hinweis) ist der Text des Links, und der Link bleibt in der Seite.
+    expect(anchors[0]?.textContent).toBe("badge");
+    expect(anchors[1]?.textContent).toBe("Image not shown");
+    expect(anchors[0]?.getAttribute("target")).toBeNull();
+    cleanup();
+  }
+  expect(log).not.toHaveBeenCalled();
+});
+
+test("ein Bild neben einem Link bleibt ein eigener Link; in einem unsicheren Link zählt es wieder für sich", () => {
+  const { container } = render(
+    <MarkdownView text="![Pixel](https://tracker.example/p.png) [Ziel](https://example.com) [![Bild](https://tracker.example/q.png)](javascript:x)" />,
+  );
+  expect(links(container).map((a) => a.getAttribute("href"))).toEqual([
+    "https://tracker.example/p.png",
+    "https://example.com",
+    "https://tracker.example/q.png",
+  ]);
+  expect(container.querySelector("a a")).toBeNull();
+});
+
+const DOC =
+  "[Zum Setup](#setup), [Größe](#gr%C3%B6%C3%9Fe), [nirgends](#gibtsnicht), [leer](#)\n\n# Intro\n\n## Setup\n\n## Setup\n\n## Größe\n";
+
+test("Überschriften bekommen eine Kennung (mit Präfix, gleiche zählen hoch), nicht aber im Kommentar", () => {
+  const { container } = render(<MarkdownView text={DOC} />);
+  expect([...container.querySelectorAll("h1, h2")].map((h) => h.id)).toEqual([
+    "user-content-intro",
+    "user-content-setup",
+    "user-content-setup-1",
+    "user-content-größe",
+  ]);
+  cleanup();
+
+  const compact = render(<MarkdownView compact text={DOC} />).container;
+  expect(compact.querySelector("[id]")).toBeNull();
+});
+
+test("In-Page-Links springen zur Überschrift, setzen den Fokus und ändern die Adresse nicht", () => {
+  const scrolled = trackScrolling();
+  const { container } = render(<MarkdownView text={DOC} />);
+
+  const setup = screen.getByRole("link", { name: "Zum Setup" });
+  expect(setup.getAttribute("href")).toBe("#setup");
+  // Ein Sprung im Dokument, kein Verweis nach außen: kein neuer Tab, kein Referrer-Schutz nötig.
+  expect(setup.getAttribute("target")).toBeNull();
+  const prevented = !fireEvent.click(setup);
+  expect(prevented).toBe(true); // die Adresse der Seite (der Router) bleibt unberührt
+  expect(window.location.hash).toBe("");
+  const heading = container.querySelector("#user-content-setup");
+  expect(scrolled).toEqual([heading]);
+  expect(document.activeElement).toBe(heading);
+
+  // URL-kodierte Kennung (Umlaute).
+  fireEvent.click(screen.getByRole("link", { name: "Größe" }));
+  expect(scrolled.at(-1)).toBe(container.querySelector("#user-content-größe"));
+
+  // Ein Ziel, das es nicht gibt, tut nichts (und macht auch keinen Sprung des Browsers an den Seitenanfang).
+  const before = scrolled.length;
+  expect(fireEvent.click(screen.getByRole("link", { name: "nirgends" }))).toBe(false);
+  expect(scrolled).toHaveLength(before);
+  // `#` allein ist kein Ziel: Es bleibt Text.
+  expect(screen.queryByRole("link", { name: "leer" })).toBeNull();
+  expect(screen.getByText("leer", { selector: "span" })).toBeTruthy();
+});
+
+const NOTES =
+  "Text mit Fußnote[^1] und noch einer[^zwei].\n\n[^1]: Die erste.\n[^zwei]: Die zweite.\n";
+
+test("Fußnoten: Verweis springt zur Fußnote, der Rückverweis zurück zum Text", () => {
+  const scrolled = trackScrolling();
+  const { container } = render(<MarkdownView text={NOTES} />);
+
+  const refs = [...container.querySelectorAll<HTMLAnchorElement>("a[data-footnote-ref]")];
+  expect(refs.map((a) => [a.textContent, a.getAttribute("href"), a.id])).toEqual([
+    ["1", "#user-content-fn-1", "user-content-fnref-1"],
+    ["2", "#user-content-fn-zwei", "user-content-fnref-zwei"],
+  ]);
+  const notes = [...container.querySelectorAll("li[id]")];
+  expect(notes.map((li) => li.id)).toEqual(["user-content-fn-1", "user-content-fn-zwei"]);
+  expect(notes[0]?.textContent).toContain("Die erste.");
+  // Der Abschnitt der Fußnoten ist beschriftet (für Screenreader), und jede Fußnote hat einen Rückverweis.
+  expect(screen.getByRole("heading", { name: "Footnotes", level: 2 })).toBeTruthy();
+  const backs = [...container.querySelectorAll<HTMLAnchorElement>("a[data-footnote-backref]")];
+  expect(backs.map((a) => [a.getAttribute("href"), a.getAttribute("aria-label")])).toEqual([
+    ["#user-content-fnref-1", "Back to reference 1"],
+    ["#user-content-fnref-zwei", "Back to reference 2"],
+  ]);
+  // Alle bleiben in der Seite.
+  for (const link of [...refs, ...backs]) expect(link.getAttribute("target")).toBeNull();
+
+  expect(fireEvent.click(refs[1] as HTMLAnchorElement)).toBe(false);
+  expect(scrolled.at(-1)).toBe(notes[1]);
+  fireEvent.click(backs[1] as HTMLAnchorElement);
+  expect(scrolled.at(-1)).toBe(refs[1]);
+  expect(document.activeElement).toBe(refs[1]);
+});
+
+test("der Rückverweis einer Fußnote lässt den Verweis im Text in der Tab-Reihenfolge; Überschrift und Fußnote werden fokussierbar", () => {
+  trackScrolling();
+  const { container } = render(<MarkdownView text={`${NOTES}\n## Ziel\n`} />);
+  const ref = container.querySelector("a[data-footnote-ref]") as HTMLAnchorElement;
+  const back = container.querySelector("a[data-footnote-backref]") as HTMLAnchorElement;
+  const note = container.querySelector("li#user-content-fn-1") as HTMLElement;
+  expect(ref.tabIndex).toBe(0);
+
+  // Hin zur Fußnote: Ein Listeneintrag nimmt erst mit `tabindex="-1"` den Fokus (nur programmatisch, nicht per Tab).
+  fireEvent.click(ref);
+  expect(note.getAttribute("tabindex")).toBe("-1");
+  expect(document.activeElement).toBe(note);
+  // Zurück zum Verweis: Er ist schon fokussierbar und bleibt es auch per Tab (kein `tabindex="-1"`).
+  fireEvent.click(back);
+  expect(document.activeElement).toBe(ref);
+  expect(ref.hasAttribute("tabindex")).toBe(false);
+  expect(ref.tabIndex).toBe(0);
+  // Auch nach mehrfachem Hin und Her.
+  fireEvent.click(ref);
+  fireEvent.click(back);
+  expect(ref.tabIndex).toBe(0);
+});
+
+test("Fußnoten sind auch im Kommentar sprungfähig, mit mehreren Kommentaren auf der Seite findet jeder seine eigene", () => {
+  const scrolled = trackScrolling();
+  const { container } = render(
+    <>
+      <MarkdownView compact text={NOTES} />
+      <MarkdownView compact text={NOTES} />
+    </>,
+  );
+  const [first, second] = [...container.querySelectorAll(".markdown")] as [Element, Element];
+  // Dieselben Kennungen zweimal auf der Seite: Der Sprung bleibt im eigenen Kommentar.
+  const ref = second.querySelector("a[data-footnote-ref]") as HTMLElement;
+  fireEvent.click(ref);
+  expect(scrolled.at(-1)).toBe(second.querySelector("li#user-content-fn-1"));
+  expect(scrolled.at(-1)).not.toBe(first.querySelector("li#user-content-fn-1"));
+});
+
+test("Fußnoten-Beschriftungen folgen der Sprache", async () => {
+  await i18n.changeLanguage("de");
+  try {
+    const { container } = render(<MarkdownView text={NOTES} />);
+    expect(screen.getByRole("heading", { name: "Fußnoten", level: 2 })).toBeTruthy();
+    expect(container.querySelector("a[data-footnote-backref]")?.getAttribute("aria-label")).toBe(
+      "Zurück zu Verweis 1",
+    );
+  } finally {
+    await i18n.changeLanguage("en");
+  }
 });

@@ -28,9 +28,9 @@ const GRAMMARS: Record<Highlightable, () => Grammar> = {
 };
 
 /**
- * So lange läuft das Einfärben am Stück, bevor die Oberfläche wieder zum Zug kommt (Ziel, keine Garantie: ein
- * angefangener Block läuft zu Ende). Gemessen wird die Zeit, nicht die Zahl der Zeilen: Was eine Zeile kostet,
- * hängt von ihrer Länge ab (bei YAML wächst es mit dem Quadrat) und vom Gerät.
+ * So lange dauert ein Abschnitt, in dem mehrere Blöcke am Stück eingefärbt werden, bevor die Oberfläche wieder zum Zug
+ * kommt (Ziel, keine Garantie: ein angefangener Block läuft zu Ende). Gemessen wird die Zeit, nicht die Zahl der Zeilen:
+ * Was eine Zeile kostet, hängt von ihrer Länge ab (bei YAML wächst es mit dem Quadrat) und vom Gerät.
  */
 const SLICE_MS = 8;
 /**
@@ -133,10 +133,10 @@ function batchEnd(lines: readonly string[], start: number): number {
 
 /**
  * Färbt `lines` in `language` ein und meldet das Ergebnis stückweise (`onChunk`, in Zeilenreihenfolge). Die Arbeit
- * läuft in Blöcken von wenigen Millisekunden, zwischen denen die Oberfläche zum Zug kommt: Die Seite bleibt bedienbar,
- * auch bei Dateien mit sehr langen Zeilen. Die Grammatik läuft über die Blöcke hinweg weiter (Block-Kommentare,
- * YAML-Blöcke), das Ergebnis ist dasselbe wie in einem Zug. `signal` bricht ab. Lädt eine Grammatik nicht, wirft der
- * Aufruf; die Zeilen bleiben dann ohne Farbe.
+ * läuft in Abschnitten von wenigen Millisekunden (je mehrere Blöcke von Zeilen, die Shiki am Stück auswertet), zwischen
+ * denen die Oberfläche zum Zug kommt: Die Seite bleibt bedienbar, auch bei Dateien mit sehr langen Zeilen. Die Grammatik
+ * läuft über Blöcke und Abschnitte hinweg weiter (mehrzeilige Kommentare, YAML-Blöcke), das Ergebnis ist dasselbe wie in
+ * einem Zug. `signal` bricht ab. Lädt eine Grammatik nicht, wirft der Aufruf; die Zeilen bleiben dann ohne Farbe.
  */
 export async function highlightLines(
   lines: readonly string[],

@@ -2,7 +2,7 @@ import { type ErrorComponentProps, useRouter } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { ErrorState } from "@/components/states";
 import { Button } from "@/components/ui/button";
-import { isChunkError, isNetworkError } from "@/lib/errors";
+import { isChunkError } from "@/lib/errors";
 
 /**
  * Fehlerseite des Routers (`defaultErrorComponent`): Was beim Laden einer Route oder beim Rendern schiefgeht,
@@ -16,12 +16,8 @@ export function RouterError({ error: thrown, reset }: ErrorComponentProps) {
   // Geworfen werden kann alles, nicht nur ein `Error`.
   const error = thrown instanceof Error ? thrown : new Error(String(thrown));
   const chunk = isChunkError(error);
-  // Eigene Fehler tragen ihren Code als Meldung (siehe `errorText`), so kommen sie zu ihrem Text.
-  const shown = chunk
-    ? new Error("chunk_load")
-    : isNetworkError(error)
-      ? new Error("network")
-      : error;
+  // Eigene Fehler tragen ihren Code als Meldung (siehe `errorText`), so kommt er zu seinem Text.
+  const shown = chunk ? new Error("chunk_load") : error;
 
   return (
     <div className="mx-auto grid w-full max-w-md gap-3 p-4">

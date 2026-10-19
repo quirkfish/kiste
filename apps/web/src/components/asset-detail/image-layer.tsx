@@ -5,7 +5,7 @@ import { isPixelated, previewSize, type Size, type View } from "@/lib/image-view
 /** Ladestand eines `<img>`. */
 type Load = "loading" | "loaded" | "failed";
 
-/** Ein Bild, dessen Abmessungen unbekannt bleiben (z. B. SVG ohne Größe), bekommt diese Fläche. */
+/** Ein Bild, dessen Abmessungen unbekannt bleiben (z. B. SVG ohne Größe), bekommt diese Fläche; angezeigt wird sie nie. */
 const FALLBACK_SIZE: Size = { width: 512, height: 512 };
 
 const naturalSize = (img: HTMLImageElement): Size | undefined =>
@@ -37,6 +37,7 @@ export function useImageLayer(source: ImageSource | undefined) {
   const [full, setFull] = useState<Load>("loading");
   const [previewNatural, setPreviewNatural] = useState<Size>();
   const [fullNatural, setFullNatural] = useState<Size>();
+  const [sizeGuessed, setSizeGuessed] = useState(false);
 
   // Maßgeblich ist, was der Browser darstellt (mit EXIF-Drehung); davor die Vorschau auf der Fläche des Originals.
   const declared =
@@ -45,6 +46,8 @@ export function useImageLayer(source: ImageSource | undefined) {
     preview,
     full,
     size: fullNatural ?? (previewNatural ? previewSize(previewNatural, declared) : declared),
+    /** Die Maße sind nur eine Annahme für die Fläche (SVG ohne Größe): Sie gehören nicht in die Anzeige. */
+    sizeGuessed,
     /** Ist schon etwas zu sehen (Vorschau oder Original)? */
     visible: preview === "loaded" || full === "loaded",
     onPreviewLoad(img: HTMLImageElement) {
@@ -53,7 +56,9 @@ export function useImageLayer(source: ImageSource | undefined) {
     },
     onPreviewError: () => setPreview("failed"),
     onFullLoad(img: HTMLImageElement) {
-      setFullNatural(naturalSize(img) ?? declared ?? FALLBACK_SIZE);
+      const known = naturalSize(img) ?? declared;
+      setFullNatural(known ?? FALLBACK_SIZE);
+      setSizeGuessed(!known);
       setFull("loaded");
     },
     onFullError: () => setFull("failed"),

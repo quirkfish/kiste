@@ -1,3 +1,4 @@
+import { KisteApiError } from "@kiste/api";
 import type { QueryClient } from "@tanstack/react-query";
 import { refreshAfterJobs, renditionsQuery } from "@/api";
 
@@ -14,17 +15,23 @@ export function createJobWatcher(
   queryClient: QueryClient,
   { intervalMs = 2000, timeoutMs = 5 * 60_000 } = {},
 ) {
-  const waiting: { assetId: string; version: number; since: number }[] = [];
+  /** `since`: seit wann die Version an der Reihe ist; fehlt, bis sie zum ersten Mal abgefragt wird. */
+  const waiting: { assetId: string; version: number; since?: number }[] = [];
   let running = false;
 
   async function loop() {
     running = true;
     try {
       for (let next = waiting[0]; next; next = waiting[0]) {
-        const list = await queryClient
-          .fetchQuery(renditionsQuery(next.assetId, next.version))
-          .catch(() => undefined);
-        if (list?.status === "pending" && Date.now() - next.since < timeoutMs) {
+        next.since ??= Date.now();
+        let pending = true;
+        try {
+          const list = await queryClient.fetchQuery(renditionsQuery(next.assetId, next.version));
+          pending = list.status === "pending";
+        } catch (error) {
+          pending = !(error instanceof KisteApiError && error.status < 500);
+        }
+        if (pending && Date.now() - next.since < timeoutMs) {
           await sleep(intervalMs);
           continue;
         }
@@ -38,7 +45,7 @@ export function createJobWatcher(
 
   return {
     watch(assetId: string, version: number) {
-      waiting.push({ assetId, version, since: Date.now() });
+      waiting.push({ assetId, version });
       if (!running) void loop();
     },
   };

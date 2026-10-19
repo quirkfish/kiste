@@ -3,6 +3,7 @@
 import {
   ASSET_TYPES,
   type AssetType,
+  normalizeTag,
   SEARCH_SORTS,
   type SearchSort,
   VERSION_STATUSES,
@@ -59,8 +60,27 @@ function text(value: unknown) {
   return s || undefined;
 }
 
-const day = (value: unknown) =>
-  typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : undefined;
+/** Ein Kalendertag `JJJJ-MM-TT`; `2026-02-31` kennt der Server nicht (422), also fällt es hier weg. */
+function day(value: unknown) {
+  const match = typeof value === "string" ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null;
+  if (!match) return undefined;
+  const [year = 0, month = 0, date = 0] = match.slice(1).map(Number);
+  // `setUTCFullYear` statt `Date.UTC`: Jahre unter 100 bleiben, wie sie sind.
+  const check = new Date(0);
+  check.setUTCFullYear(year, month - 1, date);
+  const valid =
+    check.getUTCFullYear() === year &&
+    check.getUTCMonth() === month - 1 &&
+    check.getUTCDate() === date;
+  return valid ? match[0] : undefined;
+}
+
+/**
+ * Darf ein Datum aus dem Datumsfeld sofort übernommen werden? Leer (Feld geleert) oder mit vierstelligem Jahr ab 1000. Beim
+ * Tippen des Jahres ergeben schon „0002“, „0020“ und „0202“ gültige Daten, die keine Suche verdienen; sie warten, bis das
+ * Feld verlassen wird.
+ */
+export const isPlausibleDay = (value: string) => value === "" || /^[1-9]\d{3}-/.test(value);
 
 /** Sortierung nach Relevanz gibt es nur mit Suchbegriff; ohne ihn fragt der Server sonst mit 422 ab. */
 const normalize = (search: AssetSearch): AssetSearch => ({
@@ -97,6 +117,25 @@ export function changeAssetSearch(current: AssetSearch, patch: SearchPatch): Ass
 /** Angezeigte Sortierung: Standard ist Relevanz mit Suchbegriff, sonst „Angelegt“. */
 export function sortOf(search: AssetSearch): SearchSort {
   return normalize(search).sort ?? (search.q ? "relevance" : "created");
+}
+
+/** Längster Suchbegriff, den der Server annimmt. */
+export const SEARCH_Q_MAX = 500;
+
+/** Eingabe, die der Server mit 422 ablehnen würde: Die Ansicht zeigt dafür einen Hinweis statt einer Fehlerkarte. */
+export type SearchIssue = "qTooLong" | "tagInvalid";
+
+/** Was an Suchbegriff und Tag der Suche nicht stimmt, oder `undefined`; dann kann die Abfrage hinaus. */
+export function searchIssue(search: AssetSearch): SearchIssue | undefined {
+  if (search.q && search.q.length > SEARCH_Q_MAX) return "qTooLong";
+  if (search.tag) {
+    try {
+      normalizeTag(search.tag);
+    } catch {
+      return "tagInvalid";
+    }
+  }
+  return undefined;
 }
 
 /** Anzahl der gesetzten Filter (ohne Suchbegriff und Sortierung). */

@@ -39,6 +39,8 @@ export type ModelSceneProps = {
   controls: RefObject<KeyControls | null>;
   /** Meldet, dass das erste Bild mit dem Modell gezeichnet ist. */
   onDrawn: () => void;
+  /** Meldet, dass der Browser den WebGL-Kontext entzogen (`lost`) bzw. zurückgegeben hat (`restored`). */
+  onContext: (state: "lost" | "restored") => void;
 };
 
 /**
@@ -62,9 +64,11 @@ function View({
   turntable,
   controls,
   onDrawn,
+  onContext,
 }: Omit<ModelSceneProps, "lighting">) {
   const get = useThree((state) => state.get);
   const invalidate = useThree((state) => state.invalidate);
+  const canvas = useThree((state) => state.gl.domElement);
   const orbit = useRef<Orbit | null>(null);
   const drawn = useRef(false);
   // Läuft vor dem Zeichnen eines Bildes; gemeldet wird deshalb erst zum nächsten, wenn dieses auf dem Schirm ist.
@@ -106,6 +110,23 @@ function View({
     scene.updateMatrixWorld();
     invalidate();
   }, [model, get, invalidate]);
+
+  // Der Browser kann den Kontext jederzeit entziehen (Grafiktreiber zurückgesetzt, zu viele Kontexte auf der Seite). three.js
+  // erlaubt die Wiederherstellung (`preventDefault`) und baut dann seinen Zustand neu auf; die Szene zeichnet erst auf Anstoß
+  // (`frameloop="demand"`), also stoßen wir das Bild an. Die Ansicht zeigt dazwischen einen Hinweis.
+  useEffect(() => {
+    const lost = () => onContext("lost");
+    const restored = () => {
+      onContext("restored");
+      invalidate();
+    };
+    canvas.addEventListener("webglcontextlost", lost);
+    canvas.addEventListener("webglcontextrestored", restored);
+    return () => {
+      canvas.removeEventListener("webglcontextlost", lost);
+      canvas.removeEventListener("webglcontextrestored", restored);
+    };
+  }, [canvas, invalidate, onContext]);
 
   useEffect(() => {
     setWireframe(model, wireframe);

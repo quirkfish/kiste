@@ -74,6 +74,20 @@ test("Dateien auf die Projektseite ziehen: je Datei ein Asset, Name ohne Endung,
   expect(link.getAttribute("href")).toBe("/p/moon-base/a/anker");
 });
 
+test("dieselbe Datei zweimal abgelegt: ein Upload, ein Asset", async () => {
+  const blocked = gate();
+  const { calls } = await projectPage({ loggedIn: true, uploadsBlocked: blocked.promise });
+
+  drop(file("a.png"));
+  await within(bar()).findByRole("progressbar");
+  drop(file("a.png"));
+  expect(within(bar()).getAllByRole("listitem")).toHaveLength(1);
+
+  blocked.release();
+  await within(bar()).findByText("1 file uploaded");
+  expect(routes(calls).filter((r) => r === "POST /assets")).toHaveLength(1);
+});
+
 test("Dateien über die Schaltfläche wählen", async () => {
   const { calls, page } = await projectPage();
   const picker = document.querySelector<HTMLInputElement>("input[type=file]");
@@ -415,6 +429,38 @@ test("Abmelden mit laufendem Upload: Bestätigen bricht den Upload ab und meldet
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(routes(calls)).not.toContain("POST /assets");
 });
+
+test.each([
+  ["Server nicht erreichbar", { offline: ["POST /auth/logout"] }],
+  ["Server antwortet mit 500", { failing: ["POST /auth/logout"] }],
+])(
+  "Abmelden scheitert (%s): man bleibt angemeldet, die Upload-Leiste bleibt",
+  async (_name, broken) => {
+    const blocked = gate();
+    const { calls } = await projectPage({
+      loggedIn: true,
+      uploadsBlocked: blocked.promise,
+      ...broken,
+    });
+    drop(file("a.png"));
+    await within(bar()).findByRole("progressbar");
+
+    await chooseSignOut();
+    const dialog = await screen.findByRole("dialog", { name: "Sign out?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Sign out and cancel uploads" }));
+    await waitFor(() => expect(routes(calls)).toContain("POST /auth/logout"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    // Der Upload ist nicht abgebrochen, die Seite bleibt, und er wird fertig.
+    expect(within(bar()).getByRole("progressbar")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Moon Base", level: 1 })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Sign in" })).toBeNull();
+    blocked.release();
+    await within(bar()).findByText("1 file uploaded");
+    expect(routes(calls)).toContain("POST /assets");
+  },
+);
 
 test("Abmelden ohne laufenden Upload fragt nicht nach, auch nicht mit fertigen in der Leiste", async () => {
   const { calls } = await projectPage();

@@ -65,7 +65,9 @@ export function ImageDisplay({ overlay, split = 0.5, children, ...source }: Imag
   const top = useImageLayer(overlay);
 
   // Mit zwei Bildern gilt die Fläche, in die beide hineinpassen; jedes behält darauf sein Seitenverhältnis.
-  const image = overlay ? commonSize(base.size, top.size) : base.size;
+  const size = overlay ? commonSize(base.size, top.size) : base.size;
+  // Vektorbilder füllen beim Einpassen den Rahmen; mit zwei Bildern nur, wenn beide welche sind.
+  const image = size && { ...size, vector: !!source.vector && (!overlay || !!overlay.vector) };
   const imageView = useImageView(image);
   const gestures = useImageGestures(imageView);
   const { view, frame, isFit, canPan } = imageView;
@@ -124,6 +126,8 @@ export function ImageDisplay({ overlay, split = 0.5, children, ...source }: Imag
             label={t("viewer.image.actual")}
             hint="1"
             pressed={isActualSize(scale)}
+            // Ein eingepasstes Vektorbild ist schon größer als 1:1, und kleiner als eingepasst wird nicht gezoomt.
+            atLimit={isFit && scale > 1}
             onClick={imageView.actual}
           >
             <ScalingIcon />
@@ -137,7 +141,7 @@ export function ImageDisplay({ overlay, split = 0.5, children, ...source }: Imag
           <ContrastIcon />
         </ToolButton>
         {/* Mit zwei Bildern gibt es nicht „das“ Maß; die Unterschiede stehen in der Tabelle der Metadaten. */}
-        {image && !overlay && (
+        {image && !overlay && !base.sizeGuessed && (
           <span className="ml-auto text-muted-foreground tabular-nums">
             {number.format(Math.round(image.width))} × {number.format(Math.round(image.height))} px
           </span>

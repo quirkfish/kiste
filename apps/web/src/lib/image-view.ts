@@ -2,6 +2,8 @@
 // eine `View`; der Viewer setzt sie als `translate(x, y) scale(scale)` mit Ursprung oben links.
 
 export type Size = { width: number; height: number };
+/** Maße eines Bildes und seine Art: Ein Vektorbild (SVG) wird beim Einpassen auch vergrößert, ein Rasterbild nie. */
+export type ImageBox = Size & { vector?: boolean };
 export type Point = { x: number; y: number };
 /** Das Bild liegt mit seiner oberen linken Ecke bei (`x`, `y`) im Rahmen; `scale` rechnet Bild- in Bildschirmpixel. */
 export type View = { scale: number; x: number; y: number };
@@ -15,12 +17,19 @@ export const ZOOM_STEP = 1.25;
 /** Ein Pfeiltastendruck verschiebt das Bild um so viele Pixel. */
 export const PAN_STEP = 64;
 
-/** Einpassen verkleinert, vergrößert aber nie: Kleine Bilder bleiben in ihrer Größe (1:1). */
-export const fitScale = (container: Size, image: Size) =>
-  Math.min(container.width / image.width, container.height / image.height, 1);
+/**
+ * Einpassen verkleinert, vergrößert aber nie: Kleine Rasterbilder bleiben in ihrer Größe (1:1). Vektorbilder haben keine
+ * Pixel, die unscharf würden, und füllen den Rahmen (bis zur größten Vergrößerung).
+ */
+export const fitScale = (container: Size, image: ImageBox) =>
+  Math.min(
+    container.width / image.width,
+    container.height / image.height,
+    image.vector ? MAX_SCALE : 1,
+  );
 
 /** Kleiner als eingepasst wird nicht gezoomt: Dann wäre das Bild nur kleiner, aber nicht besser zu sehen. */
-const clampScale = (scale: number, container: Size, image: Size) =>
+const clampScale = (scale: number, container: Size, image: ImageBox) =>
   Math.min(Math.max(scale, fitScale(container, image)), MAX_SCALE);
 
 /** Passt das Bild in einer Achse in den Rahmen, steht es mittig; sonst bleibt der Rahmen ganz vom Bild bedeckt. */
@@ -28,7 +37,7 @@ const clampAxis = (offset: number, frame: number, content: number) =>
   content <= frame ? (frame - content) / 2 : Math.min(0, Math.max(frame - content, offset));
 
 /** Die nächstgelegene gültige Lage: Zoom zwischen Einpassen und Maximum, Bild nie neben dem Rahmen. */
-export function clampView(view: View, container: Size, image: Size): View {
+export function clampView(view: View, container: Size, image: ImageBox): View {
   const scale = clampScale(view.scale, container, image);
   return {
     scale,
@@ -38,11 +47,11 @@ export function clampView(view: View, container: Size, image: Size): View {
 }
 
 /** Eingepasst und mittig. */
-export const fitView = (container: Size, image: Size): View =>
+export const fitView = (container: Size, image: ImageBox): View =>
   clampView({ scale: 0, x: 0, y: 0 }, container, image);
 
 /** Ist das Bild gerade eingepasst (die kleinste mögliche Vergrößerung)? */
-export const isFit = (view: View, container: Size, image: Size) =>
+export const isFit = (view: View, container: Size, image: ImageBox) =>
   view.scale <= fitScale(container, image) * (1 + 1e-9);
 
 /** Setzt den Zoom auf `scale` (begrenzt) so, dass der Bildpunkt unter `from` danach unter `to` liegt. */
@@ -52,7 +61,7 @@ function place(
   from: Point,
   to: Point,
   container: Size,
-  image: Size,
+  image: ImageBox,
 ): View {
   const clamped = clampScale(scale, container, image);
   const ratio = clamped / view.scale;
@@ -64,23 +73,37 @@ function place(
 }
 
 /** Vergrößert um `factor`; der Bildpunkt unter `at` bleibt dort liegen. */
-export const zoomAt = (view: View, factor: number, at: Point, container: Size, image: Size): View =>
-  place(view, view.scale * factor, at, at, container, image);
+export const zoomAt = (
+  view: View,
+  factor: number,
+  at: Point,
+  container: Size,
+  image: ImageBox,
+): View => place(view, view.scale * factor, at, at, container, image);
 
 /** Zoomt auf genau `scale` (z. B. 1 für die 1:1-Ansicht); der Bildpunkt unter `at` bleibt dort liegen. */
-export const zoomTo = (view: View, scale: number, at: Point, container: Size, image: Size): View =>
-  place(view, scale, at, at, container, image);
+export const zoomTo = (
+  view: View,
+  scale: number,
+  at: Point,
+  container: Size,
+  image: ImageBox,
+): View => place(view, scale, at, at, container, image);
 
 /** Verschiebt das Bild um (`dx`, `dy`) Pixel. */
-export const panBy = (view: View, dx: number, dy: number, container: Size, image: Size): View =>
+export const panBy = (view: View, dx: number, dy: number, container: Size, image: ImageBox): View =>
   clampView({ ...view, x: view.x + dx, y: view.y + dy }, container, image);
 
 /** Zwei Finger bewegen sich von `from` nach `to`: Der Abstand zoomt, die Mitte verschiebt. */
-export function pinchBy(view: View, from: Span, to: Span, container: Size, image: Size): View {
+export function pinchBy(view: View, from: Span, to: Span, container: Size, image: ImageBox): View {
   // Fallen die Finger aufeinander, gibt es kein Verhältnis; dann nur verschieben.
   const factor = from.dist > 0 && to.dist > 0 ? to.dist / from.dist : 1;
   return place(view, view.scale * factor, from.mid, to.mid, container, image);
 }
+
+/** Dieselbe Lage (bis auf Rundung)? */
+export const sameView = (a: View, b: View) =>
+  Math.abs(a.scale - b.scale) < 1e-6 && Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.y - b.y) < 1e-6;
 
 /** Mitte und Abstand zweier Berührpunkte. */
 export const spanOf = (a: Point, b: Point): Span => ({

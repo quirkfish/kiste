@@ -1,11 +1,12 @@
 import { cn } from "cn";
 import { Grid3x3Icon, Rotate3dIcon, RotateCcwIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ModelScene } from "@/components/asset-detail/model-scene";
 import { useModel } from "@/components/asset-detail/use-model";
 import type { ViewerProps } from "@/components/asset-detail/viewer";
-import { STAGE_SIZE, ToolButton } from "@/components/asset-detail/viewer-ui";
+import { MODEL_STAGE_SIZE, ToolButton } from "@/components/asset-detail/viewer-ui";
+import { Button } from "@/components/ui/button";
 import type { ModelSource } from "@/lib/model-source";
 import {
   applyViewKey,
@@ -31,6 +32,13 @@ export default function ModelDisplay({ asset, version, source }: ModelDisplayPro
   const [turntable, setTurntable] = useState(false);
   const [wireframe, setWireframe] = useState(false);
   const [lighting, setLighting] = useState<LightPreset>("studio");
+  // Der Browser hat den WebGL-Kontext entzogen; mit einem neuen Zähler beginnt die Szene (und ihr Kontext) neu.
+  const [contextLost, setContextLost] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const onContext = useCallback(
+    (state: "lost" | "restored") => setContextLost(state === "lost"),
+    [],
+  );
   // Kennzahlen aus den Metadaten der Hauptdatei; zur Vorschau eines `.blend` gibt es (noch) keine.
   const { triangles, size } = modelStats(version);
   const locale = i18n.resolvedLanguage;
@@ -95,7 +103,9 @@ export default function ModelDisplay({ asset, version, source }: ModelDisplayPro
         )}
       </div>
 
-      {/* Ziehen dreht, Rad und zwei Finger zoomen, rechte Maustaste verschiebt; mit Fokus gehen die Tasten. */}
+      {/* Ziehen dreht, Rad und zwei Finger zoomen, rechte Maustaste verschiebt; mit Fokus gehen die Tasten. Ein Finger dreht
+          in alle Richtungen (die Steuerung sperrt das Scrollen auf der Bühne); gescrollt wird neben ihr, darum ist sie auf
+          dem Handy niedriger (`MODEL_STAGE_SIZE`). */}
       <div
         role="application"
         // biome-ignore lint/a11y/noNoninteractiveTabindex: eigenes Bedienelement; es muss den Fokus bekommen, um Tasten anzunehmen
@@ -104,7 +114,7 @@ export default function ModelDisplay({ asset, version, source }: ModelDisplayPro
         aria-keyshortcuts={VIEW_KEYS}
         aria-busy={!drawn}
         className={cn(
-          STAGE_SIZE,
+          MODEL_STAGE_SIZE,
           "relative select-none overflow-hidden rounded-xl border bg-muted/40 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
         )}
         onKeyDown={(event) => {
@@ -114,12 +124,14 @@ export default function ModelDisplay({ asset, version, source }: ModelDisplayPro
       >
         {model && (
           <ModelScene
+            key={attempt}
             model={model}
             wireframe={wireframe}
             turntable={turntable}
             lighting={lighting}
             controls={controls}
             onDrawn={() => setDrawn(true)}
+            onContext={onContext}
           />
         )}
       </div>
@@ -127,6 +139,25 @@ export default function ModelDisplay({ asset, version, source }: ModelDisplayPro
         <p className="text-muted-foreground text-xs">
           {t("viewer.model.preview", { file: main.path })}
         </p>
+      )}
+      {contextLost && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 text-destructive text-sm"
+        >
+          <p>{t("viewer.model.contextLost")}</p>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setContextLost(false);
+              setDrawn(false);
+              setAttempt(attempt + 1);
+            }}
+          >
+            {t("viewer.model.rebuild")}
+          </Button>
+        </div>
       )}
       {!drawn && (
         <p role="status" className="text-muted-foreground text-sm">

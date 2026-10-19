@@ -166,6 +166,63 @@ test("text viewer: Markdown renders without running scripts, event handlers or j
   expect(requests.foreign(baseURL)).toEqual([]);
 });
 
+const LONG_MARKDOWN = `# Guide
+
+[Jump to the end](#the-end), and a footnote[^1].
+
+${Array.from({ length: 60 }, (_, i) => `Paragraph ${i + 1} of filler text.`).join("\n\n")}
+
+## The end
+
+Back to the [top](#guide).
+
+[^1]: The footnote text.
+`;
+
+test("text viewer: Markdown links to headings and footnotes jump within the document and leave the address alone", async ({
+  page,
+  baseURL,
+}) => {
+  await setupAdmin(page);
+  const data = seed(baseURL);
+  await data.createProject("Docs");
+  await data.createFile("docs", "Guide", {
+    path: "guide.md",
+    data: text(LONG_MARKDOWN, "text/markdown; charset=utf-8"),
+  });
+
+  await page.goto("/p/docs/a/guide");
+  const viewer = viewerOf(page);
+  const top = viewer.getByRole("heading", { name: "Guide", level: 1 });
+  const end = viewer.getByRole("heading", { name: "The end", level: 2 });
+  await expect(top).toBeInViewport();
+  await expect(end).not.toBeInViewport();
+  const address = page.url();
+
+  // Ein Link auf eine Überschrift scrollt dorthin (die Seite scrollt in `main`), setzt den Fokus und ändert nichts an der Adresse.
+  await viewer.getByRole("link", { name: "Jump to the end" }).click();
+  await expect(end).toBeInViewport();
+  await expect(end).toBeFocused();
+  await expect(top).not.toBeInViewport();
+  expect(page.url()).toBe(address);
+  await viewer.getByRole("link", { name: "top" }).click();
+  await expect(top).toBeInViewport();
+  expect(page.url()).toBe(address);
+
+  // Fußnoten: Verweis hin, Rückverweis zurück.
+  const reference = viewer.locator("a[data-footnote-ref]");
+  const footnote = viewer.locator("li#user-content-fn-1");
+  await reference.click();
+  await expect(footnote).toBeInViewport();
+  await expect(footnote).toContainText("The footnote text.");
+  await expect(top).not.toBeInViewport();
+  await viewer.getByRole("link", { name: "Back to reference 1" }).click();
+  await expect(reference).toBeInViewport();
+  expect(page.url()).toBe(address);
+  // Nichts davon hat die Seite verlassen: Der Viewer steht noch da.
+  await expect(top).toBeVisible();
+});
+
 const SCENE = `[gd_scene load_steps=2 format=3 uid="uid://b6k1x"]
 
 [ext_resource type="Script" path="res://player.gd" id="1_abc"]

@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import {
   type AssetSearch,
   activeFilters,
+  isPlausibleDay,
   NO_FILTERS,
   type SearchPatch,
   sortOf,
@@ -19,8 +20,9 @@ import { useDebounced, useDraft } from "@/lib/hooks";
 
 /**
  * Suchfeld, Filter und Sortierung der Asset-Ansicht. Alles steht in `search` (der Adresse); `onChange`
- * bekommt nur die Änderung. Texte werden nach kurzer Ruhe übernommen, Auswahlen sofort. Auf dem Handy
- * liegen die Filter hinter einer Schaltfläche, ab `md` immer offen.
+ * bekommt nur die Änderung. Texte werden nach kurzer Ruhe übernommen, Auswahlen sofort. Daten ebenso (auch eine Wahl im
+ * Kalender des Browsers gilt, ohne das Feld zu verlassen), solange das Jahr plausibel ist; ein halb getipptes Jahr wartet
+ * auf das Verlassen des Feldes oder Enter. Auf dem Handy liegen die Filter hinter einer Schaltfläche, ab `md` immer offen.
  */
 export function AssetFilters({
   search,
@@ -38,10 +40,21 @@ export function AssetFilters({
   const [open, setOpen] = useState(false);
   const [tagTouched, setTagTouched] = useState(false);
   const texts = useDraft(
-    { q: search.q ?? "", tag: search.tag ?? "", creator: search.creator ?? "" },
+    {
+      q: search.q ?? "",
+      tag: search.tag ?? "",
+      creator: search.creator ?? "",
+      from: search.from ?? "",
+      to: search.to ?? "",
+    },
     onChange,
   );
   const { draft } = texts;
+  const editDay = (patch: { from: string } | { to: string }) => {
+    const value = "from" in patch ? patch.from : patch.to;
+    if (isPlausibleDay(value)) texts.edit(patch);
+    else texts.hold(patch);
+  };
   // Vorschläge erst, wenn das Feld benutzt wird, und nicht bei jedem Tastendruck.
   const prefix = useDebounced(draft.tag.trim().toLowerCase());
   const suggestions = useQuery({
@@ -162,16 +175,19 @@ export function AssetFilters({
         <Field
           label={t("assets.filters.from")}
           type="date"
-          value={search.from ?? ""}
-          max={search.to}
-          onChange={(e) => onChange({ from: e.target.value })}
+          value={draft.from}
+          max={draft.to}
+          // Beim Tippen ergibt schon „0002“ im Jahr ein gültiges Datum: Es wartet auf das Verlassen (siehe `isPlausibleDay`).
+          onChange={(e) => editDay({ from: e.target.value })}
+          onBlur={texts.flush}
         />
         <Field
           label={t("assets.filters.to")}
           type="date"
-          value={search.to ?? ""}
-          min={search.from}
-          onChange={(e) => onChange({ to: e.target.value })}
+          value={draft.to}
+          min={draft.from}
+          onChange={(e) => editDay({ to: e.target.value })}
+          onBlur={texts.flush}
         />
         <SelectField
           label={t("assets.filters.sort")}

@@ -2,7 +2,7 @@ import type { SearchHit } from "@kiste/api";
 import type { AssetType } from "@kiste/core";
 import { Link } from "@tanstack/react-router";
 import { MessageSquareIcon } from "lucide-react";
-import { useState } from "react";
+import { memo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { blobUrl } from "@/api";
 import { StatusBadge, TYPE_ICONS } from "@/components/asset-badges";
@@ -83,8 +83,15 @@ export function HitDetails({ hit }: { hit: SearchHit }) {
 /**
  * Karte eines Assets in der Liste: Vorschau, Name, Typ, Status der aktuellen Version, die Zahl offener Kommentare,
  * Tags und bei einer Suche die Fundstellen. `projectName` zeigt das Projekt an, wenn die Liste mehrere Projekte umfasst.
+ * Mit `memo`: Bei langen Listen (endloses Scrollen) rendert ein neues Nachladen nur die neuen Karten.
  */
-export function AssetCard({ hit, projectName }: { hit: SearchHit; projectName?: string }) {
+export const AssetCard = memo(function AssetCard({
+  hit,
+  projectName,
+}: {
+  hit: SearchHit;
+  projectName?: string;
+}) {
   const { t } = useTranslation();
   const { highlights } = hit;
 
@@ -128,4 +135,4 @@ export function AssetCard({ hit, projectName }: { hit: SearchHit; projectName?: 
       </div>
     </li>
   );
-}
+});

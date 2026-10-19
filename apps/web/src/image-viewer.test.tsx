@@ -156,6 +156,48 @@ describe("Einpassen, 1:1 und Zoom", () => {
     expect(zoom()).toBe("40%");
   });
 
+  test("ein SVG ohne Maße zeigt keine erfundene Größe, füllt aber den Rahmen", () => {
+    render(<ImageDisplay src="/logo.svg" alt="Hull" vector />);
+    loaded(original()); // der Browser kennt keine Maße (naturalWidth 0)
+    expect(screen.queryByText(/ px$/)).toBeNull();
+    // Die Fläche ist eine Annahme (512 × 512), das Bild passt als Vektorbild in den Rahmen 800 × 600.
+    expect(zoom()).toBe("117%");
+    expect(original().style.imageRendering).toBe(""); // nie pixelig
+  });
+
+  test("ein SVG mit Maßen zeigt sie und passt auch kleine Maße an den Rahmen an", () => {
+    render(<ImageDisplay src="/logo.svg" alt="Hull" vector />);
+    loaded(original(), { width: 100, height: 50 });
+    expect(screen.getByText("100 × 50 px")).toBeTruthy();
+    expect(zoom()).toBe("800%");
+    expect(placement()).toEqual({ x: 0, y: 100, scale: 8 });
+  });
+
+  test("ein Vektorbild füllt eingepasst den Rahmen; 1:1 gibt es dann nicht mehr, Hinein und Einpassen gehen", () => {
+    photo({ width: 100, height: 100, vector: true });
+    loaded(original());
+    expect(zoom()).toBe("600%");
+    expect(button("Fit to window").getAttribute("aria-pressed")).toBe("true");
+    expect(button("Zoom out").getAttribute("aria-disabled")).toBe("true");
+    // Kleiner als eingepasst wird nicht gezoomt: 1:1 hätte hier nichts zu tun.
+    expect(button("Actual size (1:1)").getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(button("Actual size (1:1)"));
+    expect(zoom()).toBe("600%");
+
+    fireEvent.click(button("Zoom in"));
+    expect(zoom()).toBe("750%");
+    expect(button("Zoom out").getAttribute("aria-disabled")).toBeNull();
+    fireEvent.click(button("Fit to window"));
+    expect(zoom()).toBe("600%");
+  });
+
+  test("dasselbe Bild als Raster bleibt bei 100 %: Nur Vektorbilder werden vergrößert", () => {
+    photo({ width: 100, height: 100 });
+    loaded(original());
+    expect(zoom()).toBe("100%");
+    expect(button("Actual size (1:1)").getAttribute("aria-disabled")).toBeNull();
+  });
+
   test("Maße des Browsers gelten vor den Metadaten (gedrehtes Foto: Breite und Höhe vertauscht)", () => {
     photo({ width: 3000, height: 4000 });
     loaded(original(), { width: 4000, height: 3000 });
@@ -244,8 +286,32 @@ describe("Tasten", () => {
     expect(fireEvent.keyDown(stage(), { key: "+", ctrlKey: true })).toBe(true);
     expect(fireEvent.keyDown(stage(), { key: "Tab" })).toBe(true);
     expect(zoom()).toBe("20%");
-    // Behandelte Tasten scrollen die Seite nicht.
+    // Tasten, die die Ansicht ändern, scrollen die Seite nicht.
+    expect(fireEvent.keyDown(stage(), { key: "+" })).toBe(false);
     expect(fireEvent.keyDown(stage(), { key: "ArrowDown" })).toBe(false);
+  });
+
+  test("Pfeiltasten gehören dem Viewer nur, solange sie die Ansicht ändern; sonst scrollt die Seite", () => {
+    photo();
+    const arrows = () =>
+      ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].map((key) =>
+        fireEvent.keyDown(stage(), { key }),
+      );
+    // Eingepasst gibt es nichts zu verschieben: Alle Pfeile bleiben bei der Seite (`true`: nicht verhindert).
+    expect(arrows()).toEqual([true, true, true, true]);
+    expect(placement()).toEqual({ x: 0, y: 0, scale: 0.2 });
+
+    // Vergrößert (1:1 um die Mitte, x = −1600): Der Viewer verschiebt und hält die Seite fest ...
+    fireEvent.keyDown(stage(), { key: "1" });
+    expect(arrows()).toEqual([false, false, false, false]);
+    expect(placement()).toMatchObject({ x: -1600, y: -1200 });
+    // ... bis zum Rand: Nach links rückt das Bild nach rechts, bis es anstößt (x = 0).
+    for (let i = 0; i < 24; i++) fireEvent.keyDown(stage(), { key: "ArrowLeft" });
+    expect(placement()).toMatchObject({ x: -64 });
+    expect(fireEvent.keyDown(stage(), { key: "ArrowLeft" })).toBe(false); // der letzte Schritt
+    expect(placement()).toMatchObject({ x: 0 });
+    expect(fireEvent.keyDown(stage(), { key: "ArrowLeft" })).toBe(true); // am Rand: die Seite darf scrollen
+    expect(fireEvent.keyDown(stage(), { key: "ArrowRight" })).toBe(false); // zurück ins Bild
   });
 
   test("der Rahmen nimmt den Fokus und nennt seine Tasten", () => {
@@ -270,6 +336,46 @@ describe("Mausrad, Ziehen und Pinch", () => {
     fireEvent.wheel(stage(), { deltaY: 100, clientX: 600, clientY: 150 });
     expect(zoom()).toBe("20%");
     expect(placement()).toEqual({ x: 0, y: 0, scale: 0.2 }); // wieder eingepasst
+  });
+
+  test("das Rad gehört dem Viewer nur, solange es die Ansicht ändert; sonst scrollt die Seite", () => {
+    photo();
+    // Eingepasst und weiter hinaus: nichts zu tun, die Seite scrollt (`true`: nicht verhindert).
+    expect(fireEvent.wheel(stage(), { deltaY: 100, clientX: 600, clientY: 150 })).toBe(true);
+    expect(zoom()).toBe("20%");
+    // Hinein zoomt und hält die Seite fest.
+    expect(fireEvent.wheel(stage(), { deltaY: -100, clientX: 600, clientY: 150 })).toBe(false);
+    expect(zoom()).toBe("24%");
+    // Wieder heraus bis zum Einpassen: Der Schritt, der noch etwas ändert, gehört dem Viewer, der nächste der Seite.
+    expect(fireEvent.wheel(stage(), { deltaY: 100, clientX: 600, clientY: 150 })).toBe(false);
+    expect(zoom()).toBe("20%");
+    expect(fireEvent.wheel(stage(), { deltaY: 100, clientX: 600, clientY: 150 })).toBe(true);
+
+    // Am Maximum bleibt hinein ebenso bei der Seite.
+    for (let i = 0; i < 40; i++) fireEvent.click(button("Zoom in"));
+    expect(zoom()).toBe("6,400%");
+    expect(fireEvent.wheel(stage(), { deltaY: -100, clientX: 600, clientY: 150 })).toBe(true);
+    expect(fireEvent.wheel(stage(), { deltaY: 100, clientX: 600, clientY: 150 })).toBe(false);
+  });
+
+  test("Strg + Rad (Trackpad-Pinch) gehört immer dem Viewer, auch an den Grenzen: Der Browser zoomt nicht die Seite", () => {
+    photo();
+    const pinch = (deltaY: number) =>
+      fireEvent.wheel(stage(), { deltaY, ctrlKey: true, clientX: 600, clientY: 150 });
+    // Eingepasst und weiter hinaus: Das gewöhnliche Rad bliebe bei der Seite, der Pinch nicht.
+    expect(fireEvent.wheel(stage(), { deltaY: 100, clientX: 600, clientY: 150 })).toBe(true);
+    expect(pinch(10)).toBe(false);
+    expect(zoom()).toBe("20%");
+    // Hinein zoomt (und hält die Seite ebenfalls fest).
+    expect(pinch(-10)).toBe(false);
+    expect(zoom()).not.toBe("20%");
+
+    // Am Maximum: weiter hinein ändert nichts, bleibt aber beim Viewer.
+    for (let i = 0; i < 40; i++) fireEvent.click(button("Zoom in"));
+    expect(zoom()).toBe("6,400%");
+    expect(fireEvent.wheel(stage(), { deltaY: -100, clientX: 600, clientY: 150 })).toBe(true);
+    expect(pinch(-10)).toBe(false);
+    expect(zoom()).toBe("6,400%");
   });
 
   test("Ziehen verschiebt, nur mit der linken Taste; am Rand ist Schluss", () => {

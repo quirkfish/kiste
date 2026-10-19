@@ -50,6 +50,11 @@
     "emptyHintSearch": "Assets from all projects appear here.",
     "noMatch": "No matching assets",
     "noMatchHint": "Change the search or reset the filters.",
+    "invalid": {
+      "title": "Invalid search",
+      "qTooLong": "The search text is too long (500 characters at most).",
+      "tagInvalid": "The tag is invalid: letters, digits, “_” and “-” are allowed, levels separated by “/” (100 characters at most)."
+    },
     "archived": "Archived",
     "tags": "Tags",
     "prompt": "Prompt",
@@ -355,6 +360,7 @@
     "back": "Back to {{name}}",
     "choose": "Choose two versions to compare",
     "chooseHint": "Select two different versions in the version list of the asset.",
+    "chooseAction": "Choose versions",
     "versionName": "{{name}} (version {{number}})",
     "mode": {
       "label": "View",
@@ -406,6 +412,8 @@
       "triangles_one": "{{value}} triangle",
       "triangles_other": "{{value}} triangles",
       "loading": "Loading model …",
+      "contextLost": "The graphics driver interrupted the 3D view. It continues once the browser has restored it; if that does not happen, rebuild the view.",
+      "rebuild": "Rebuild view",
       "preview": "Showing the uploaded .glb preview; the main file is {{file}}."
     },
     "text": {
@@ -426,6 +434,8 @@
       "renderOff": "Large Markdown files are shown as source.",
       "empty": "This file is empty.",
       "imageBlocked": "Image not shown",
+      "footnotes": "Footnotes",
+      "footnoteBack": "Back to reference {{number}}",
       "imageExternal": "External image, not loaded: {{url}}"
     }
   },

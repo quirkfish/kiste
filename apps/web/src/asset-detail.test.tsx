@@ -1,7 +1,10 @@
-import type { RenditionList, Version } from "@kiste/api";
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import type { Asset, RenditionList, Version } from "@kiste/api";
+import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
+import { cleanup, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { afterEach, expect, test, vi } from "vitest";
-import { renditionsQuery } from "./api";
+import { ASSETS_KEY, assetQuery, renditionsQuery } from "./api";
+import { useAssetUpdate } from "./components/asset-detail/use-asset-update";
 import {
   type Call,
   type FakeState,
@@ -276,6 +279,119 @@ test("ältere Version als aktuell markieren: Liste aktualisiert sich, die Asset-
   fireEvent.click(page.getByRole("link", { name: "Space Boys" }));
   await waitFor(() => expect(thumbnail()).toBe(`/api/v1/blobs/${THUMB_1}`));
   expect(searches()).toBeGreaterThan(before);
+});
+
+test("Versionsliste bleibt 30 s gültig: Wer zur Detailseite zurückkehrt, löst keine neue Abfrage aus", async () => {
+  const calls = server();
+  const { page } = await detail();
+  const listCalls = () => routes(calls).filter((r) => r === `GET /assets/${HULL.id}/versions`);
+  expect(listCalls()).toHaveLength(1);
+
+  // Zur Projektliste und zurück zur Detailseite: Das Asset selbst lädt neu, die Versionen kommen aus dem Cache.
+  fireEvent.click(page.getByRole("link", { name: "Space Boys" }));
+  fireEvent.click(await page.findByRole("link", { name: "Hull" }));
+  await page.findByRole("region", { name: "Versions" });
+  await page.findByRole("heading", { name: "Hull", level: 1 });
+  expect(listCalls()).toHaveLength(1);
+});
+
+test("neue Version, während die Versionsliste noch im Cache liegt: kein „Version 2 does not exist“, die Liste lädt neu", async () => {
+  // Zuerst kennt der Server nur Version 1; das Asset zeigt auf sie.
+  const one = { ...HULL, currentVersion: 1, status: "draft" as const };
+  fakeServer({
+    loggedIn: true,
+    projects: [SPACE],
+    assets: [one],
+    versions: { [HULL.id]: [V1] },
+    renditions: RENDITIONS,
+  });
+  const router = renderApp("/p/space-boys/a/hull");
+  const page = await main();
+  await page.findByRole("region", { name: "Versions" });
+  expect(page.getByText("Showing version 1 (current)")).toBeTruthy();
+
+  // Ein Agent legt Version 2 an: Asset und Liste kennen sie ab jetzt, die Liste im Cache der Seite noch nicht.
+  const live = fetch;
+  let listFetches = 0; // Abfragen der Versionsliste, seit Version 2 da ist
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init);
+      const path = new URL(request.url).pathname;
+      if (path.endsWith("/assets/by-ref"))
+        return Promise.resolve(Response.json({ ...one, currentVersion: 2 }));
+      if (path.endsWith(`/assets/${HULL.id}/versions`)) {
+        listFetches++;
+        return Promise.resolve(Response.json({ items: [V1, V2] }));
+      }
+      return live(request);
+    }),
+  );
+
+  // Weg und zurück innerhalb der 30 s: Das Asset lädt neu (Version 2), die Versionen kämen aus dem Cache.
+  // Die Meldung „Version 2 does not exist“ darf auch nicht kurz erscheinen.
+  let sawMissing = false;
+  const watcher = new MutationObserver((records) => {
+    for (const record of records) {
+      for (const node of record.addedNodes)
+        if (node.textContent?.includes("does not exist")) sawMissing = true;
+    }
+  });
+  watcher.observe(document.body, { childList: true, subtree: true });
+  fireEvent.click(page.getByRole("link", { name: "Space Boys" }));
+  fireEvent.click(await page.findByRole("link", { name: "Hull" }));
+  // Statt dessen lädt die Liste neu, und die Seite zeigt Version 2.
+  expect(await page.findByText("Showing version 2 (current)")).toBeTruthy();
+  watcher.disconnect();
+  expect(sawMissing).toBe(false);
+  expect(panel(page, "Versions").getAllByRole("listitem")).toHaveLength(2);
+  expect(router.state.location.pathname).toBe("/p/space-boys/a/hull");
+  // Genau eine Abfrage (die Liste von vorhin kam aus dem Cache) und keine Dauerschleife.
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(listFetches).toBe(1);
+});
+
+test("eine Version, die es nicht gibt (?v=9), bleibt „does not exist“, ohne die Liste ständig neu zu laden", async () => {
+  const calls = server();
+  const { page } = await detail("/p/space-boys/a/hull?v=9");
+  expect(page.getByText("Version 9 does not exist")).toBeTruthy();
+  const lists = () => calls.filter((c) => c.route === `GET /assets/${HULL.id}/versions`).length;
+  expect(lists()).toBe(1); // die Liste kam frisch, nach dem Asset: nichts nachzuladen
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(lists()).toBe(1);
+});
+
+test("Änderung am Asset: Der Aufrufer wartet nicht auf das Neuladen der Listen", async () => {
+  const queryClient = new QueryClient();
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+  );
+  // Eine geöffnete Liste, deren Neuladen hängt (langsames Netz, viele Seiten).
+  let release = () => {};
+  const blocked = new Promise<null>((resolve) => {
+    release = () => resolve(null);
+  });
+  const key = [...ASSETS_KEY, "search"];
+  queryClient.setQueryData(key, "alt");
+  const stop = new QueryObserver(queryClient, { queryKey: key, queryFn: () => blocked }).subscribe(
+    () => {},
+  );
+  try {
+    const { result } = renderHook(() => useAssetUpdate(), { wrapper });
+    const saved = { ...HULL, name: "Hull neu" } as Asset;
+    const outcome = await Promise.race([
+      Promise.resolve(result.current(saved)).then(() => "fertig"),
+      new Promise((resolve) => setTimeout(() => resolve("wartet"), 200)),
+    ]);
+    expect(outcome).toBe("fertig");
+    // Das Asset steht sofort unter seiner Adresse, die Liste ist als veraltet markiert und lädt im Hintergrund.
+    expect(queryClient.getQueryData(assetQuery("space-boys", "hull").queryKey)).toBe(saved);
+    expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(key)?.fetchStatus).toBe("fetching");
+  } finally {
+    stop();
+    release();
+  }
 });
 
 test("Name und Beschreibung direkt bearbeiten; Esc verwirft; die Adresse bleibt", async () => {
@@ -674,6 +790,33 @@ test("schlägt nur das Auffrischen fehl, bleibt die Seite mit dem letzten Stand 
   expect(page.getByRole("heading", { name: "Hull", level: 1 })).toBeTruthy();
   expect(panel(page, "Versions").getAllByRole("listitem")).toHaveLength(2);
   expect(panel(page, "Files").getByText("hull-v2.png")).toBeTruthy();
+});
+
+test("404 beim Auffrischen im Hintergrund: das gelöschte Asset verschwindet, die 404-Seite erscheint", async () => {
+  const calls = server();
+  const router = renderApp("/p/space-boys/a/hull");
+  const page = await main();
+  await page.findByRole("heading", { name: "Hull", level: 1 });
+  await page.findByRole("region", { name: "Versions" });
+
+  // Jemand löscht das Asset: Beim nächsten Auffrischen antwortet der Server mit 404.
+  const live = fetch;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init);
+      return new URL(request.url).pathname.endsWith("/assets/by-ref")
+        ? Promise.resolve(
+            Response.json({ error: { code: "not_found", message: "not_found" } }, { status: 404 }),
+          )
+        : live(request);
+    }),
+  );
+  await refetchOnce(router.options.context.queryClient);
+
+  expect(await screen.findByRole("heading", { name: "Page not found" })).toBeTruthy();
+  expect(page.queryByRole("heading", { name: "Hull", level: 1 })).toBeNull();
+  expect(calls.some((c) => c.route === "GET /assets/by-ref")).toBe(true);
 });
 
 test("Asset ohne Version: Hinweis, keine Panels", async () => {

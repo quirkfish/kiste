@@ -346,6 +346,17 @@ test("ungültige Adresse: Bitte um die Auswahl, ohne etwas zu laden", async () =
   expect(page.getByRole("link", { name: "Back to Hull" })).toBeTruthy();
 });
 
+test("fehlt die Auswahl, führt „Choose versions“ zur Versionsliste der Detailseite", async () => {
+  server();
+  const { page, router } = await open(`${COMPARE}?a=1`, { compared: false });
+
+  const link = page.getByRole("link", { name: "Choose versions" });
+  expect(link.getAttribute("href")).toBe("/p/space-boys/a/hull");
+  fireEvent.click(link);
+  expect(await page.findByRole("region", { name: "Versions" })).toBeTruthy();
+  expect(router.state.location.pathname).toBe("/p/space-boys/a/hull");
+});
+
 test("unbekannte Version: Hinweis mit der Nummer; sonstiger Fehler: Meldung mit „Erneut versuchen“", async () => {
   const calls = server();
   const { page, router } = await open(`${COMPARE}?a=1&b=9`, { compared: false });

@@ -50,6 +50,11 @@
     "emptyHintSearch": "Assets aus allen Projekten erscheinen hier.",
     "noMatch": "Keine passenden Assets",
     "noMatchHint": "Ändere die Suche oder setze die Filter zurück.",
+    "invalid": {
+      "title": "Ungültige Suche",
+      "qTooLong": "Der Suchbegriff ist zu lang (höchstens 500 Zeichen).",
+      "tagInvalid": "Der Tag ist ungültig: erlaubt sind Buchstaben, Ziffern, „_“ und „-“, Ebenen getrennt durch „/“ (höchstens 100 Zeichen)."
+    },
     "archived": "Archiviert",
     "tags": "Tags",
     "prompt": "Prompt",
@@ -355,6 +360,7 @@
     "back": "Zurück zu {{name}}",
     "choose": "Wähle zwei Versionen zum Vergleich",
     "chooseHint": "Wähle in der Versionsliste des Assets zwei verschiedene Versionen aus.",
+    "chooseAction": "Versionen wählen",
     "versionName": "{{name}} (Version {{number}})",
     "mode": {
       "label": "Ansicht",
@@ -406,6 +412,8 @@
       "triangles_one": "{{value}} Dreieck",
       "triangles_other": "{{value}} Dreiecke",
       "loading": "Modell wird geladen …",
+      "contextLost": "Der Grafiktreiber hat die 3D-Ansicht unterbrochen. Sie läuft weiter, sobald der Browser sie wiederhergestellt hat; geschieht das nicht, baue die Ansicht neu auf.",
+      "rebuild": "Ansicht neu aufbauen",
       "preview": "Gezeigt wird die mitgelieferte .glb-Vorschau; die Hauptdatei ist {{file}}."
     },
     "text": {
@@ -426,6 +434,8 @@
       "renderOff": "Große Markdown-Dateien werden als Quelltext gezeigt.",
       "empty": "Diese Datei ist leer.",
       "imageBlocked": "Bild nicht angezeigt",
+      "footnotes": "Fußnoten",
+      "footnoteBack": "Zurück zu Verweis {{number}}",
       "imageExternal": "Externes Bild, nicht geladen: {{url}}"
     }
   },

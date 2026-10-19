@@ -1,9 +1,9 @@
 import type { Asset } from "@kiste/api";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { versionsQuery } from "@/api";
+import { assetQuery, versionsQuery } from "@/api";
 import { AssetHeader } from "@/components/asset-detail/asset-header";
 import { FilesPanel } from "@/components/asset-detail/files-panel";
 import { MetadataPanel } from "@/components/asset-detail/metadata-panel";
@@ -25,9 +25,27 @@ import { hardError } from "@/lib/errors";
  */
 export function AssetDetail({ asset, requested }: { asset: Asset; requested?: number }) {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
   const versions = useQuery(versionsQuery(asset.id));
   const number = requested ?? asset.currentVersion;
   const shown = versions.data?.find((version) => version.number === number);
+  // Das Asset lädt beim Öffnen neu, die Liste der Versionen bleibt 30 s gültig: Hat jemand (Agent, CLI, eine andere Person)
+  // inzwischen eine Version angelegt, kennt die Liste sie noch nicht, obwohl das Asset auf sie zeigt. Fehlt die gewünschte
+  // Version in einer Liste, die älter ist als das Asset, lädt die Seite sie neu, statt „Version N gibt es nicht“ zu melden.
+  // Scheitert das Neuladen, bleibt es bei der Meldung (kein Dauerlauf von Anfragen).
+  const assetLoadedAt =
+    queryClient.getQueryState(assetQuery(asset.projectSlug, asset.slug).queryKey)?.dataUpdatedAt ??
+    0;
+  const outdated =
+    number !== null &&
+    versions.data !== undefined &&
+    !shown &&
+    !versions.isError &&
+    versions.dataUpdatedAt < assetLoadedAt;
+  const { isFetching, refetch } = versions;
+  useEffect(() => {
+    if (outdated && !isFetching) void refetch();
+  }, [outdated, isFetching, refetch]);
   const [newVersion, setNewVersion] = useState<File | null>(null);
   const pick = ([file]: File[]) => file && setNewVersion(file);
 
@@ -38,7 +56,7 @@ export function AssetDetail({ asset, requested }: { asset: Asset; requested?: nu
       <AssetHeader asset={asset} version={shown} onUpload={pick} />
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="min-w-0">
-          {versions.isPending ? (
+          {versions.isPending || outdated ? (
             <LoadingState rows={1} rowClassName="aspect-video" />
           ) : hardError(versions) ? (
             <ErrorState error={versions.error} onRetry={() => versions.refetch()} />

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { safeUrl } from "@/lib/safe-url";
+import { pageAnchor, safeUrl } from "@/lib/safe-url";
 
 test("erlaubt absolute http-, https- und mailto-Adressen", () => {
   for (const url of [
@@ -44,4 +44,25 @@ test("lehnt relative, protokollrelative und leere Adressen ab: Sie führen in de
   ]) {
     expect(safeUrl(url), JSON.stringify(url)).toBeUndefined();
   }
+});
+
+test("pageAnchor: In-Page-Links (#…) führen nur in dasselbe Dokument; alles andere ist keiner", () => {
+  expect(pageAnchor("#setup")).toBe("setup");
+  expect(pageAnchor("#user-content-fn-1")).toBe("user-content-fn-1");
+  // URL-kodierte Kennungen (Umlaute) kommen dekodiert an; Unsinn bleibt, wie er ist.
+  expect(pageAnchor("#gr%C3%B6%C3%9Fe")).toBe("größe");
+  expect(pageAnchor("#50%")).toBe("50%");
+  for (const url of [
+    "#",
+    "",
+    "setup",
+    "/p#x",
+    "?q=1#x",
+    "https://example.com/#x",
+    "javascript:x",
+  ]) {
+    expect(pageAnchor(url), JSON.stringify(url)).toBeUndefined();
+  }
+  // `safeUrl` bleibt streng: Ein Anker ist kein erlaubter Link, nur ein Sprung im Dokument.
+  expect(safeUrl("#setup")).toBeUndefined();
 });

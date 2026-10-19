@@ -3,8 +3,11 @@ import { parseHighlight, plainText } from "./components/highlight";
 import {
   activeFilters,
   changeAssetSearch,
+  isPlausibleDay,
   NO_FILTERS,
   parseAssetSearch,
+  SEARCH_Q_MAX,
+  searchIssue,
   searchParams,
   sortOf,
 } from "./lib/asset-search";
@@ -62,6 +65,49 @@ test("Adresse lesen: gültige Werte bleiben, Ungültiges und Unbekanntes fällt 
 test("der Router liest `?q=2024` als Zahl; sie bleibt ein Suchbegriff", () => {
   expect(parseAssetSearch({ q: 2024 }).q).toBe("2024");
   expect(parseAssetSearch({ q: true }).q).toBeUndefined();
+});
+
+test("Daten, die es im Kalender nicht gibt, fallen weg: der Server lehnt sie mit 422 ab", () => {
+  const from = (value: string) => parseAssetSearch({ from: value }).from;
+  expect(from("2026-02-28")).toBe("2026-02-28");
+  expect(from("2024-02-29")).toBe("2024-02-29"); // Schaltjahr
+  expect(from("0002-01-01")).toBe("0002-01-01"); // Jahre unter 100 bleiben, wie sie sind
+  expect(from("2026-02-29")).toBeUndefined();
+  expect(from("2026-02-31")).toBeUndefined();
+  expect(from("2026-04-31")).toBeUndefined();
+  expect(from("2026-13-01")).toBeUndefined();
+  expect(from("2026-00-10")).toBeUndefined();
+  expect(from("2026-01-00")).toBeUndefined();
+  expect(parseAssetSearch({ to: "2026-02-30" }).to).toBeUndefined();
+});
+
+test("ein Datum aus dem Datumsfeld gilt sofort nur leer oder mit Jahr ab 1000", () => {
+  for (const value of ["", "1000-01-01", "2026-02-28", "9999-12-31"]) {
+    expect(isPlausibleDay(value), value).toBe(true);
+  }
+  // Zwischenstände beim Tippen des Jahres, und was der Server nicht kennt (Jahr mit fünf Stellen).
+  for (const value of ["0002-01-01", "0020-01-01", "0202-01-01", "0999-12-31", "20260-01-01"]) {
+    expect(isPlausibleDay(value), value).toBe(false);
+  }
+});
+
+test("Suchbegriff über 500 Zeichen und ungültiger Tag sind ein Hinweis, kein Fehler des Servers", () => {
+  expect(searchIssue({})).toBeUndefined();
+  expect(searchIssue({ q: "x".repeat(SEARCH_Q_MAX) })).toBeUndefined();
+  expect(searchIssue({ q: "x".repeat(SEARCH_Q_MAX + 1) })).toBe("qTooLong");
+  // Gültige Tags, auch mit Ebenen, Umlauten und Leerzeichen (die `normalizeTag` zu „-“ macht).
+  for (const tag of ["stil", "stil/lowpoly", "Farbe/Grün", "low poly"]) {
+    expect(searchIssue({ tag })).toBeUndefined();
+  }
+  for (const tag of ["a?", "a b?", "x".repeat(101), "//"]) {
+    expect(searchIssue({ tag })).toBe("tagInvalid");
+  }
+  // Der Suchbegriff wird zuerst gemeldet.
+  expect(searchIssue({ q: "x".repeat(501), tag: "a?" })).toBe("qTooLong");
+  // Beides bleibt im Zustand stehen (die Felder zeigen es), nur die Abfrage unterbleibt.
+  const search = parseAssetSearch({ q: "x".repeat(501), tag: "a?" });
+  expect(search.q).toHaveLength(501);
+  expect(search.tag).toBe("a?");
 });
 
 test("jeder Schlüssel steht im Ergebnis, damit der Router Ungültiges überschreibt", () => {

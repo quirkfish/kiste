@@ -139,9 +139,15 @@ function UserMenu() {
 
   async function logout() {
     setConfirming(false);
+    // 401: Die Sitzung war schon beendet, auch das ist abgemeldet. Scheitert es sonst (Server nicht erreichbar), bleibt man
+    // angemeldet, und die Uploads laufen weiter oder warten mit ihrer Meldung auf „Erneut versuchen“.
+    const done = await client.api.POST("/auth/logout").then(
+      ({ response }) => response.ok || response.status === 401,
+      () => false,
+    );
+    if (!done) return;
     // Abmelden bricht laufende Uploads ab; sie sollen nicht mehr senden, wenn die Sitzung endet.
     queue.cancelAll();
-    await client.api.POST("/auth/logout");
     queryClient.clear();
     queryClient.setQueryData(meQuery.queryKey, null);
     await navigate({ to: "/login", search: {} });

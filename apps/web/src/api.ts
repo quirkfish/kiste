@@ -96,7 +96,10 @@ export const assetQuery = (project: string, asset: string) =>
       ),
   });
 
-/** Alle Versionen eines Assets mit Dateien, Metadaten und Herkunft, älteste zuerst. */
+/**
+ * Alle Versionen eines Assets mit Dateien, Metadaten und Herkunft, älteste zuerst. 30 s lang gültig wie die einzelne
+ * Version: Wer zur Detailseite zurückkehrt, bekommt die Liste sofort; Änderungen machen sie ungültig (`ASSETS_KEY`).
+ */
 export const versionsQuery = (assetId: string) =>
   queryOptions({
     queryKey: [...ASSETS_KEY, "versions", assetId],
@@ -107,6 +110,7 @@ export const versionsQuery = (assetId: string) =>
           signal,
         }),
       ).items,
+    staleTime: 30_000,
   });
 
 /**

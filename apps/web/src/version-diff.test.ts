@@ -54,6 +54,30 @@ test("ein Wert nur auf einer Seite zählt als Unterschied; die andere Seite blei
   ]);
 });
 
+test("die Größe wird in Bytes verglichen: Was gleich aussieht, aber nicht gleich groß ist, ist ein Unterschied mit Bytes", () => {
+  // 2.048 und 2.049 Byte heißen beide „2 KB“.
+  const a = comfy(1, { seed: 1 }, undefined, 2048);
+  const b = comfy(2, { seed: 1 }, undefined, 2049);
+  expect(versionDiff(a, b, "en")).toEqual([
+    { key: "size", a: "2 KB (2,048 B)", b: "2 KB (2,049 B)" },
+  ]);
+  expect(versionDiff(a, b, "de")).toEqual([
+    { key: "size", a: "2 KB (2.048 B)", b: "2 KB (2.049 B)" },
+  ]);
+  // Sehen sie verschieden aus, bleibt es beim lesbaren Wert.
+  expect(versionDiff(a, comfy(3, { seed: 1 }, undefined, 5 * 1024 * 1024), "en")).toEqual([
+    { key: "size", a: "2 KB", b: "5 MB" },
+  ]);
+  // Gleich groß: kein Unterschied.
+  expect(versionDiff(a, comfy(4, { seed: 1 }, undefined, 2048), "en")).toEqual([]);
+  // Eine Seite ohne Datei hat keine Größe: Die andere steht allein da.
+  expect(versionDiff(a, version(A, 5, { files: [] }), "en")).toContainEqual({
+    key: "size",
+    a: "2 KB",
+    b: undefined,
+  });
+});
+
 test("der Prompt kommt auch aus der Herkunft, die ein Agent setzt", () => {
   const a = version(A, 1, { provenance: { prompt: "from the agent" } });
   const b = version(A, 2, { provenance: { prompt: "from the agent, v2" } });

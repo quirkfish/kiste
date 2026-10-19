@@ -1,6 +1,6 @@
 import type { RenditionList, Version } from "@kiste/api";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import i18n from "i18next";
 import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -9,7 +9,7 @@ import { Viewer } from "@/components/asset-detail/viewer";
 import ModelViewer from "@/components/asset-detail/viewers/model-viewer";
 import type { LoadedModel } from "@/lib/load-model";
 import type { KeyControls } from "@/lib/model-view";
-import { fakeServer, hit, version } from "./test-utils";
+import { type FakeState, fakeServer, hit, version } from "./test-utils";
 
 // Ohne WebGL: Die Szene ist ein Stellvertreter, der zeigt, was die Werkzeugleiste ihr übergibt, und der
 // Werkzeugleiste eine Kamerasteuerung zum Nachzählen gibt. Das Laden ist steuerbar.
@@ -25,10 +25,21 @@ const fake = vi.hoisted(() => ({
   },
   loadModel: vi.fn(),
   disposeModel: vi.fn(),
+  /** Das `onContext` der Szene: So meldet der Test, dass der Browser den WebGL-Kontext entzieht oder zurückgibt. */
+  onContext: undefined as ModelSceneProps["onContext"] | undefined,
 }));
 vi.mock("@/components/asset-detail/model-scene", () => ({
-  ModelScene: ({ model, wireframe, turntable, lighting, controls, onDrawn }: ModelSceneProps) => {
+  ModelScene: ({
+    model,
+    wireframe,
+    turntable,
+    lighting,
+    controls,
+    onDrawn,
+    onContext,
+  }: ModelSceneProps) => {
     (controls as { current: KeyControls | null }).current = fake.controls;
+    fake.onContext = onContext;
     useEffect(() => onDrawn(), [onDrawn]); // „das erste Bild steht“
     return (
       <div
@@ -121,12 +132,18 @@ const withPreview: RenditionList = {
   ],
 };
 
-function show(shown: Version, renditions?: RenditionList, viewer = ModelViewer) {
+function show(
+  shown: Version,
+  renditions?: RenditionList,
+  viewer = ModelViewer,
+  extra: Partial<FakeState> = {},
+) {
   const calls = fakeServer({
     loggedIn: true,
     assets: [ASSET],
     versions: { [ASSET.id]: [glb, blend] },
     renditions: renditions && { [`${ASSET.id}/${shown.number}`]: renditions },
+    ...extra,
   });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const View = viewer;
@@ -176,6 +193,27 @@ describe("welches Modell der Viewer lädt", () => {
     expect(screen.getByText("No preview for this file type yet.")).toBeTruthy();
     expect(screen.queryByRole("region", { name: "3D viewer" })).toBeNull();
     expect(fake.loadModel).not.toHaveBeenCalled();
+  });
+
+  test(".blend: scheitert die Abfrage der Renditions, steht die Fehlermeldung da statt „keine Vorschau“; Erneut versuchen holt sie", async () => {
+    const state = { failing: [`GET /assets/${ASSET.id}/versions/2/renditions`] };
+    show(blend, withPreview, ModelViewer, state);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Internal server error");
+    // Ein Fehler ist keine fehlende Vorschau: weder der Hinweis dazu noch ein Download-Rückfall.
+    expect(screen.queryByText("No preview for this file type yet.")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Download" })).toBeNull();
+    expect(fake.loadModel).not.toHaveBeenCalled();
+
+    state.failing.length = 0; // der Server antwortet wieder
+    fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+    expect(await screen.findByTestId("scene")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(fake.loadModel).toHaveBeenCalledExactlyOnceWith({
+      url: `/api/v1/blobs/${PREVIEW}`,
+      preview: true,
+    });
   });
 
   test("scheitert das Laden, erscheint statt des Viewers die Dateiinfo", async () => {
@@ -294,6 +332,42 @@ describe("Werkzeugleiste", () => {
     await screen.findByTestId("scene");
     expect(screen.getByText("1 triangle")).toBeTruthy();
     expect(screen.queryByText(/ m$/)).toBeNull();
+  });
+});
+
+describe("WebGL-Kontext", () => {
+  const notice = () => screen.queryByRole("alert");
+
+  test("entzieht der Browser den Kontext, steht ein Hinweis da; mit seiner Rückkehr verschwindet er", async () => {
+    show(glb);
+    const first = await screen.findByTestId("scene");
+    expect(notice()).toBeNull();
+
+    act(() => fake.onContext?.("lost"));
+    expect(notice()?.textContent).toContain("The graphics driver interrupted the 3D view.");
+    expect(button("Rebuild view")).toBeTruthy();
+
+    act(() => fake.onContext?.("restored"));
+    expect(notice()).toBeNull();
+    // Dieselbe Szene, dasselbe Modell: Der Browser hat den Kontext zurückgegeben, three.js baut seinen Zustand selbst neu.
+    expect(scene()).toBe(first);
+    expect(fake.loadModel).toHaveBeenCalledOnce();
+  });
+
+  test("kehrt er nicht zurück, baut „Rebuild view“ die Szene neu auf (neuer Kontext), ohne das Modell neu zu laden", async () => {
+    show(glb);
+    const first = await screen.findByTestId("scene");
+    fireEvent.click(button("Wireframe"));
+
+    act(() => fake.onContext?.("lost"));
+    fireEvent.click(button("Rebuild view"));
+    expect(notice()).toBeNull();
+    // Eine neue Szene (neue Leinwand, neuer Kontext) mit den Einstellungen der Werkzeugleiste.
+    expect(scene()).not.toBe(first);
+    expect(scene().dataset).toMatchObject({ model: "box", wireframe: "true" });
+    expect(fake.loadModel).toHaveBeenCalledOnce();
+    expect(fake.disposeModel).not.toHaveBeenCalled();
+    expect(stage().getAttribute("aria-busy")).toBe("false"); // das erste Bild der neuen Szene steht
   });
 });
 

@@ -19,7 +19,7 @@ const same = (a: Texts, b: Texts) => Object.keys(a).every((key) => a[key] === b[
 /**
  * Texteingaben, deren Werte in der Adresse stehen: Die Entwürfe gehören den Feldern, übernommen werden
  * sie gemeinsam (so überschreibt kein Feld die Änderung eines anderen) nach `delay` ms Ruhe oder sofort
- * per `flush` (Enter, Verlassen eines Feldes). Ändern sich die Werte von außen (Zurück-Taste, Link),
+ * per `flush` (Enter, Verlassen eines Feldes). Mit `hold` geänderte Entwürfe warten auf `flush` (oder auf das nächste `edit`). Ändern sich die Werte von außen (Zurück-Taste, Link),
  * ersetzen sie die Entwürfe und verwerfen eine noch ausstehende Übernahme.
  */
 export function useDraft<T extends Texts>(value: T, commit: (value: T) => void, delay = 300) {
@@ -54,6 +54,10 @@ export function useDraft<T extends Texts>(value: T, commit: (value: T) => void, 
       setDraft(next);
       clearTimeout(timer.current);
       timer.current = setTimeout(() => apply(next), delay);
+    },
+    /** Entwurf ändern, ohne die Übernahme anzustoßen: für Felder, deren Zwischenstände nichts bedeuten (Datum). */
+    hold(patch: Partial<T>) {
+      setDraft({ ...draft, ...patch });
     },
     flush: () => apply(draft),
   };

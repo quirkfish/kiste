@@ -38,6 +38,18 @@ export type UploadRunner = (upload: Upload, hooks: UploadHooks) => Promise<Uploa
 /** Gleichzeitige Uploads: genug für volle Leitungen, wenig genug für den Server (N-2). */
 export const MAX_PARALLEL_UPLOADS = 3;
 
+const sameTarget = (a: UploadTarget, b: UploadTarget) =>
+  a.kind === "asset"
+    ? b.kind === "asset" && a.project === b.project
+    : b.kind === "version" && a.asset.id === b.asset.id;
+
+/** Dieselbe Datei (Name, Größe, Änderungszeit) am selben Ziel: Zweimal gewählt oder abgelegt, ist es ein Upload. */
+const isSame = (upload: Upload, file: File, target: UploadTarget) =>
+  upload.file.name === file.name &&
+  upload.file.size === file.size &&
+  upload.file.lastModified === file.lastModified &&
+  sameTarget(upload.target, target);
+
 /** Läuft oder wartet noch etwas? */
 export const isActive = (uploads: readonly Upload[]) =>
   uploads.some((upload) => upload.status === "queued" || upload.status === "uploading");
@@ -106,6 +118,12 @@ export function createUploadQueue(options: {
     if (finished) onDone?.(finished);
   }
 
+  function retry(id: number) {
+    if (uploads.find((upload) => upload.id === id)?.status !== "error") return;
+    patch(id, { status: "queued", error: undefined });
+    pump();
+  }
+
   return {
     subscribe(listener: () => void) {
       listeners.add(listener);
@@ -113,12 +131,22 @@ export function createUploadQueue(options: {
     },
     getSnapshot: () => uploads,
 
-    /** Hängt jede Datei als eigenen Upload an. */
+    /**
+     * Hängt jede Datei als eigenen Upload an. Steht dieselbe Datei für dasselbe Ziel schon in der Liste und ist nicht
+     * fertig, kommt sie nicht noch einmal dazu: Ein fehlgeschlagener Upload wird stattdessen erneut versucht.
+     */
     add(files: File[], target: UploadTarget) {
-      set([
-        ...uploads,
-        ...files.map((file): Upload => ({ id: nextId++, file, target, status: "queued", sent: 0 })),
-      ]);
+      const added: Upload[] = [];
+      const failed: number[] = [];
+      for (const file of files) {
+        const same = [...uploads, ...added].find(
+          (upload) => upload.status !== "done" && isSame(upload, file, target),
+        );
+        if (!same) added.push({ id: nextId++, file, target, status: "queued", sent: 0 });
+        else if (same.status === "error") failed.push(same.id);
+      }
+      set([...uploads, ...added]);
+      for (const id of failed) retry(id);
       pump();
     },
 
@@ -130,11 +158,7 @@ export function createUploadQueue(options: {
     },
 
     /** Versucht einen fehlgeschlagenen Upload noch einmal. */
-    retry(id: number) {
-      if (uploads.find((upload) => upload.id === id)?.status !== "error") return;
-      patch(id, { status: "queued", error: undefined });
-      pump();
-    },
+    retry,
 
     /** Nimmt die fertigen Uploads aus der Liste. */
     clearFinished() {

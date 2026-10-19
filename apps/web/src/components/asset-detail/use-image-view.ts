@@ -2,12 +2,14 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import {
   clampView,
   fitView,
+  type ImageBox,
   isFit,
   type Point,
   panBy as panView,
   pinchBy,
   type Size,
   type Span,
+  sameView,
   type View,
   zoomAt,
   zoomTo,
@@ -18,19 +20,27 @@ type ViewState = { fit: true } | ({ fit: false } & View);
 const FIT: ViewState = { fit: true };
 
 const center = (frame: Size): Point => ({ x: frame.width / 2, y: frame.height / 2 });
-const resolve = (state: ViewState, frame: Size, image: Size) =>
+const resolve = (state: ViewState, frame: Size, image: ImageBox) =>
   state.fit ? fitView(frame, image) : clampView(state, frame, image);
 const hasArea = (frame: Size) => frame.width > 0 && frame.height > 0;
 
 /**
  * Lage eines Bildes (`image`) im Rahmen, den das Element in `stage` aufspannt: Einpassen, Zoomen und
  * Verschieben. Die Rechnung steht in `lib/image-view`; hier hängen Zustand und Rahmenmessung daran.
- * Solange Rahmen oder Bildgröße unbekannt sind, gibt es keine `view`.
+ * Solange Rahmen oder Bildgröße unbekannt sind, gibt es keine `view`. Die Änderungen (`zoomBy`, `panBy`, `pinch`,
+ * `fit`, `actual`) melden, ob sich die Lage geändert hat: Nur dann gehören Mausrad und Tasten dem Viewer und nicht
+ * der Seite.
  */
-export function useImageView(image: Size | undefined) {
+export function useImageView(image: ImageBox | undefined) {
   const stage = useRef<HTMLDivElement>(null);
   const [frame, setFrame] = useState<Size>();
-  const [state, setState] = useState<ViewState>(FIT);
+  const [state, setViewState] = useState<ViewState>(FIT);
+  // Spiegel von `state` für die Handler: Sie müssen vor dem nächsten Rendern wissen, ob sich die Lage ändert.
+  const current = useRef(state);
+  const setState = useCallback((next: ViewState) => {
+    current.current = next;
+    setViewState(next);
+  }, []);
   // Änderungen kommen aus langlebigen Handlern (Mausrad) und lesen Rahmen und Bildgröße darum von hier.
   const latest = useRef({ frame, image });
   latest.current = { frame, image };
@@ -53,15 +63,23 @@ export function useImageView(image: Size | undefined) {
   const known = frame && image && hasArea(frame) ? { frame, image } : undefined;
   const view = known && resolve(state, known.frame, known.image);
 
-  /** Neue Lage aus der bisherigen; nahe am Einpassen heißt wieder „eingepasst“ (und folgt dem Rahmen). */
-  const update = useCallback((next: (view: View, frame: Size, image: Size) => View) => {
-    setState((old) => {
+  /**
+   * Neue Lage aus der bisherigen; nahe am Einpassen heißt wieder „eingepasst“ (und folgt dem Rahmen). Gibt zurück, ob
+   * sich die Lage geändert hat.
+   */
+  const update = useCallback(
+    (next: (view: View, frame: Size, image: ImageBox) => View) => {
       const { frame, image } = latest.current;
-      if (!frame || !image || !hasArea(frame)) return old;
-      const view = next(resolve(old, frame, image), frame, image);
-      return isFit(view, frame, image) ? FIT : { fit: false, ...view };
-    });
-  }, []);
+      if (!frame || !image || !hasArea(frame)) return false;
+      const before = resolve(current.current, frame, image);
+      const view = next(before, frame, image);
+      const state: ViewState = isFit(view, frame, image) ? FIT : { fit: false, ...view };
+      const changed = !sameView(before, view);
+      if (changed || state.fit !== current.current.fit) setState(state);
+      return changed;
+    },
+    [setState],
+  );
 
   return {
     /** Gehört an das Element, das den Rahmen bildet; es wird gemessen. */
@@ -76,7 +94,7 @@ export function useImageView(image: Size | undefined) {
       !!view &&
       (known.image.width * view.scale > known.frame.width + 0.5 ||
         known.image.height * view.scale > known.frame.height + 0.5),
-    fit: useCallback(() => setState(FIT), []),
+    fit: useCallback(() => update((_view, frame, image) => fitView(frame, image)), [update]),
     /** 1:1: ein Bildpixel je Bildschirmpixel, um die Mitte des Rahmens. */
     actual: useCallback(
       () => update((view, frame, image) => zoomTo(view, 1, center(frame), frame, image)),

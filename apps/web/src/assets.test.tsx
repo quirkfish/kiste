@@ -104,14 +104,99 @@ test("Filter stehen in der Adresse und gehen an den Server; Zurücksetzen räumt
   expect(lastSearch(calls)?.get("archive")).toBe("all");
 
   type("Created from", "2026-01-01");
+  fireEvent.blur(page.getByLabelText("Created from"));
   await waitFor(() => expect(lastSearch(calls)?.get("from")).toBe("2026-01-01"));
   type("Created to", "2026-02-01");
+  fireEvent.blur(page.getByLabelText("Created to"));
   await waitFor(() => expect(lastSearch(calls)?.get("to")).toBe("2026-02-01"));
   expect(lastSearch(calls)?.get("from")).toBe("2026-01-01");
 
   type("Sort by", "name");
   await waitFor(() => expect(cards(page)).toEqual(["Anchor", "Hull", "Legacy"]));
   expect(router.state.location.search).toMatchObject({ sort: "name", archived: true });
+});
+
+test("eine Datumswahl gilt nach kurzer Ruhe, ohne das Feld zu verlassen; ein halb getipptes Jahr (0002, 0020, 0202) löst nie eine Suche aus", async () => {
+  const calls = fakeServer({ loggedIn: true, projects: [SPACE], assets: ASSETS });
+  const router = renderApp("/p/space-boys");
+  const page = await main();
+  await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor"]));
+  const before = searches(calls).length;
+
+  // Beim Tippen des Jahres sind „0002-01-01“, „0020-01-01“ und „0202-01-01“ schon gültige Daten.
+  for (const typed of ["0002-01-01", "0020-01-01", "0202-01-01"]) type("Created from", typed);
+  // Länger als die Ruhezeit der Textfelder (300 ms): Auch sie übernimmt das Datum nicht.
+  await new Promise((resolve) => setTimeout(resolve, 450));
+  expect(router.state.location.search).toEqual({});
+  expect(searches(calls)).toHaveLength(before);
+  expect((page.getByLabelText("Created from") as HTMLInputElement).value).toBe("0202-01-01");
+
+  // Das Jahr ist fertig (oder das Datum kommt aus dem Kalender des Browsers): Es gilt nach der Ruhezeit, ohne Verlassen.
+  type("Created from", "2026-01-01");
+  expect(router.state.location.search).toEqual({}); // nicht sofort: erst nach der Ruhezeit
+  await waitFor(() => expect(router.state.location.search).toEqual({ from: "2026-01-01" }));
+  await waitFor(() => expect(lastSearch(calls)?.get("from")).toBe("2026-01-01"));
+  expect(document.activeElement).not.toBe(page.getByLabelText("Created to")); // nichts verlassen, nichts angeklickt
+
+  // Auch eine zweite Wahl im selben Feld, und das Leeren des Feldes.
+  type("Created from", "2026-03-05");
+  await waitFor(() => expect(router.state.location.search).toEqual({ from: "2026-03-05" }));
+  type("Created from", "");
+  await waitFor(() => expect(router.state.location.search).toEqual({}));
+});
+
+test("ein halb getipptes Jahr gilt erst beim Verlassen des Feldes oder mit Enter", async () => {
+  const calls = fakeServer({ loggedIn: true, projects: [SPACE], assets: ASSETS });
+  const router = renderApp("/p/space-boys");
+  const page = await main();
+  await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor"]));
+
+  type("Created from", "0020-01-01");
+  await new Promise((resolve) => setTimeout(resolve, 450));
+  expect(router.state.location.search).toEqual({});
+  fireEvent.blur(page.getByLabelText("Created from"));
+  await waitFor(() => expect(router.state.location.search).toEqual({ from: "0020-01-01" }));
+  await waitFor(() => expect(lastSearch(calls)?.get("from")).toBe("0020-01-01"));
+
+  // Enter im Formular übernimmt ebenfalls, ohne das Feld zu verlassen.
+  type("Created to", "0202-01-01");
+  await new Promise((resolve) => setTimeout(resolve, 450));
+  expect(router.state.location.search).toEqual({ from: "0020-01-01" });
+  fireEvent.submit(page.getByRole("search", { name: "Filter assets" }));
+  await waitFor(() =>
+    expect(router.state.location.search).toEqual({ from: "0020-01-01", to: "0202-01-01" }),
+  );
+});
+
+test("zu langer Suchbegriff und ungültiger Tag: Hinweis statt Fehlerkarte, ohne Anfrage", async () => {
+  const calls = fakeServer({ loggedIn: true, projects: [SPACE], assets: ASSETS });
+  // Der Tag kommt aus einem alten Link; der Server würde ihn mit 422 ablehnen.
+  const router = renderApp("/p/space-boys?tag=a%20b%3F");
+  const page = await main();
+
+  await page.findByText("Invalid search");
+  expect(page.getByText(/The tag is invalid/)).toBeTruthy();
+  expect(page.queryByRole("alert")).toBeNull();
+  expect(searches(calls)).toHaveLength(0);
+  // Das Feld zeigt den Wert weiter an, damit man ihn korrigieren kann.
+  expect((page.getByLabelText("Tag") as HTMLInputElement).value).toBe("a b?");
+
+  type("Tag", "stil");
+  await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor"]));
+  expect(page.queryByText("Invalid search")).toBeNull();
+  expect(lastSearch(calls)?.get("tag")).toBe("stil");
+
+  // Ebenso ein Suchbegriff über den 500 Zeichen, die der Server annimmt.
+  const asked = searches(calls).length;
+  type("Search text", "x".repeat(501));
+  await page.findByText(/The search text is too long/);
+  expect(page.queryByRole("alert")).toBeNull();
+  expect(router.state.location.search.q).toHaveLength(501);
+  expect(searches(calls)).toHaveLength(asked);
+
+  type("Search text", "x".repeat(500));
+  await waitFor(() => expect(searches(calls)).toHaveLength(asked + 1));
+  expect(page.queryByText("Invalid search")).toBeNull();
 });
 
 test("Tag-Filter „stil“ zeigt auch Assets mit dem Tag „stil/lowpoly“", async () => {
@@ -358,6 +443,16 @@ test("Fehler beim Laden: Meldung, danach erneut versuchen", async () => {
   fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
   await waitFor(() => expect(cards(page)).toEqual(["Hull"]));
   expect(page.queryByRole("alert")).toBeNull();
+});
+
+test("Server nicht erreichbar: „No connection to the server“ statt „Unknown error“", async () => {
+  fakeServer({ loggedIn: true, projects: [SPACE], assets: [HULL], offline: ["GET /search"] });
+  renderApp("/p/space-boys");
+  const page = await main();
+
+  const alert = await page.findByRole("alert", undefined, { timeout: 4000 });
+  expect(alert.textContent).toContain("No connection to the server.");
+  expect(alert.textContent).not.toContain("Unknown error");
 });
 
 test("Fehler beim Nachladen lässt die Karten stehen und lädt auf Wunsch weiter", async () => {

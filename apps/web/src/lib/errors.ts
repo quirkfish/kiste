@@ -2,25 +2,32 @@ import { KisteApiError } from "@kiste/api";
 import type { TFunction } from "i18next";
 
 /**
- * Übersetzte Meldung zu einem API-Fehler (`error.code`) oder einem eigenen Fehler (`error.message`).
+ * Übersetzte Meldung zu einem API-Fehler (`error.code`) oder einem eigenen Fehler (`error.message`); ein Netzwerkfehler
+ * (der Server ist nicht erreichbar) hat den Code `network`.
  * Mit `scope` hat `<scope>.errors.<code>` Vorrang vor `errors.<code>`; ohne Treffer gilt `errors.unknown`.
  */
 export function errorText(t: TFunction, error: Error, scope?: string): string {
-  const code = error instanceof KisteApiError ? error.code : error.message;
+  const code =
+    error instanceof KisteApiError ? error.code : isNetworkError(error) ? "network" : error.message;
   const keys = [`errors.${code}`, "errors.unknown"];
   if (scope) keys.unshift(`${scope}.errors.${code}`);
   return t(keys);
 }
 
 /**
- * Soll statt der Seite die Fehleranzeige erscheinen? Nur, wenn die Abfrage gescheitert ist und es nichts zu zeigen
- * gibt. Schlägt ein Auffrischen im Hintergrund fehl (`isError` trotz Daten), bleibt die Seite mit dem letzten Stand
- * stehen. Zugleich eine Typprüfung: Ist die Abfrage nicht mehr am Laden und ergibt sie `false`, ist `data` gesetzt.
+ * Soll statt der Seite die Fehleranzeige erscheinen? Wenn die Abfrage gescheitert ist und es nichts zu zeigen gibt,
+ * oder wenn die Antwort 404 lautet: Das Objekt gibt es nicht mehr, die alten Daten wären veraltet (ein gelöschtes Asset
+ * bliebe sonst bis zum Neuladen stehen). Schlägt ein Auffrischen im Hintergrund sonst fehl (`isError` trotz Daten),
+ * bleibt die Seite mit dem letzten Stand stehen. Zugleich eine Typprüfung: Ist die Abfrage nicht mehr am Laden und
+ * ergibt sie `false`, ist `data` gesetzt. (Im Fall 404 mit alten Daten ist `data` trotz `true` gesetzt; die Fehleranzeige
+ * braucht es nicht.)
  */
-export function hardError<Q extends { isError: boolean; data?: unknown }>(
+export function hardError<Q extends { isError: boolean; data?: unknown; error?: Error | null }>(
   query: Q,
 ): query is Extract<Q, { isError: true; data: undefined }> {
-  return query.isError && query.data === undefined;
+  return (
+    query.isError && (query.data === undefined || (query.error != null && isNotFound(query.error)))
+  );
 }
 
 /**
