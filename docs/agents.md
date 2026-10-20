@@ -7,7 +7,7 @@ Diese Seite bringt einen neuen Agenten in etwa 15 Minuten an: erst der Schnellst
 Es gibt zwei Wege, beide mit demselben Token und denselben Rechten, denn beide rufen die REST-API auf:
 
 - **CLI `kiste`:** eine einzelne Datei, braucht nur Node.js 24. Sie lädt Dateien selbst hoch (große fortsetzbar, mit Renditions) und lädt herunter. Erste Wahl, wenn der Agent eine Shell hat.
-- **MCP:** zwölf Werkzeuge für Claude Code und andere MCP-Clients. Dateien gehen nie durch MCP; die Werkzeuge liefern vorsignierte URLs, die der Agent mit `curl` nutzt.
+- **MCP:** dreizehn Werkzeuge für Claude Code und andere MCP-Clients. Dateien gehen nie durch MCP; die Werkzeuge liefern vorsignierte URLs, die der Agent mit `curl` nutzt.
 
 ## 1. Schnellstart
 
@@ -102,19 +102,22 @@ In Claude Code zeigt `/mcp`, ob `kiste` verbunden ist und seine Werkzeuge kennt 
 
 ### 1.3 Der erste Upload
 
-CLI, ein Aufruf (Asset und erste Version):
+CLI, ein Aufruf (Asset und erste Version; Beschreibung und Tags gehören gleich dazu, denn so wird das Asset später gefunden, Abschnitt 8):
 
 ```bash
-kiste push anker.png --new space-boys --note "erster Entwurf" \
+kiste push anker.png --new space-boys --name "Anker" --note "erster Entwurf" \
+  --description "Rostiger Schiffsanker, Seitenansicht" --tag stil/rost --tag schiff \
   --provenance '{"tool": "comfyui", "prompt": "ein rostiger Anker", "seed": 7}'
 # Created space-boys/anker from anker.png (237 B), version 1
 # Web UI: https://kiste.example.org/p/space-boys/a/anker
+# Tags: schiff, stil/rost
 ```
 
 MCP, drei Schritte (die Datei geht über `curl`, nicht durch MCP):
 
 ```text
-create_asset    {"project": "space-boys", "name": "Anker"}                      → ref "space-boys/anker"
+create_asset    {"project": "space-boys", "name": "Anker", "description": "Rostiger Schiffsanker, Seitenansicht",
+                 "tags": ["stil/rost", "schiff"]}                                → ref "space-boys/anker"
 upload_version  {"asset": "space-boys/anker", "path": "anker.png", "mime": "image/png",
                  "provenance": {"tool": "comfyui", "prompt": "ein rostiger Anker", "seed": 7}}
                                                                                 → url
@@ -144,7 +147,7 @@ space-boys/anker  Anker  (asset, v1, draft)
 Next call: kiste feedback --since 2026-10-19T22:07:02.751Z
 ```
 
-Der Kreislauf des Agenten ist dann immer derselbe (Details in Abschnitt 8):
+Der Kreislauf des Agenten ist dann immer derselbe (Details in Abschnitt 9):
 
 ```bash
 kiste feedback --since <nextSince des letzten Abrufs>          # was ist neu?
@@ -161,7 +164,7 @@ Damit ist der Agent angebunden. Der Rest dieser Seite ist Nachschlagewerk.
 Globale Optionen gehen vor oder nach dem Befehl, die eigenen Optionen eines Befehls hinter seinen Namen (`kiste push x.png --new foo`, nicht `kiste --new foo push x.png`): `--server <url>`, `--json`, `--quiet`, `--help`, `--version`. `kiste --help` listet alle Befehle, `kiste <befehl> --help` erklärt einen.
 
 - **Anmeldung:** `kiste login [url]` speichert Server und Token in `$XDG_CONFIG_HOME/kiste/config.json`, sonst `~/.config/kiste/config.json` (Windows: `%APPDATA%\kiste\config.json`), mit Rechten 0600. Für Skripte geht das Token über stdin (`printf %s "$TOKEN" | kiste login <url>`); als Argument nimmt die CLI es nie an. Das gespeicherte Token gilt nur für den Server, für den es gespeichert wurde. Vorrang: `--server`, dann `KISTE_SERVER`, dann die Datei; für das Token `KISTE_TOKEN`, dann die Datei.
-- **Ausgabe:** Für Menschen Tabellen und Zeilen. Mit `--json` ist stdout genau ein JSON-Dokument, auch bei Fehlern (`{"error": {"code": "…", "message": "…"}}`, bei einem Fehler des Servers dazu `serverCode`, Abschnitt 10), stderr bleibt leer. `--quiet` gibt nur Fehler aus. Das Token steht in keiner Ausgabe.
+- **Ausgabe:** Für Menschen Tabellen und Zeilen. Mit `--json` ist stdout genau ein JSON-Dokument, auch bei Fehlern (`{"error": {"code": "…", "message": "…"}}`, bei einem Fehler des Servers dazu `serverCode`, Abschnitt 13), stderr bleibt leer. `--quiet` gibt nur Fehler aus. Das Token steht in keiner Ausgabe.
 - **Exit-Codes:** 0 ok, 1 Fehler zur Laufzeit (Netz, Server, Anmeldung), 2 falsche Benutzung.
 - **Version:** `kiste --version` zeigt CLI- und Server-Version und warnt bei Abweichung. Nach einem Update des Servers die `kiste.mjs` neu laden.
 - **Referenzen:** Ein Asset oder Kandidaten-Set heißt `projekt/asset`, wie im Pfad der Web-UI. Eine Version wird nie in der Referenz genannt, sondern mit `--version <n>`. `projekt/asset@3` versteht kein Befehl.
@@ -171,22 +174,24 @@ Globale Optionen gehen vor oder nach dem Befehl, die eigenen Optionen eines Befe
 | Befehl | Was | Scopes |
 |---|---|---|
 | `whoami` | wer bin ich, was darf mein Token | jedes gültige Token |
-| `push <datei> --new <projekt> [--name n]` | neues Asset mit erster Version | `write` |
+| `push <datei> --new <projekt> [--name n] [--description text\|@datei] [--tag t]…` | neues Asset mit erster Version, dazu Beschreibung und Tags (Abschnitt 8) | `write` |
 | `push <datei> --asset <projekt/asset>` | neue Version, wird die aktuelle | `read`, `write` |
+| `update <projekt/asset> [--name n] [--description text\|@datei] [--tag t]… [--untag t]…` | Name, Beschreibung und Tags eines Assets ändern, nicht die eines Sets (Abschnitt 8) | `read`, `write` |
 | `pull <projekt/asset> [--version n] [-o pfad] [--force]` | Hauptdatei laden, SHA-256 prüfen | `read` |
-| `search [begriff…] [--project s] [--type t] [--status s] [--tag t] [--limit n]` | Volltext und Filter; Sets stehen nicht in der Liste | `read` |
-| `show <projekt/asset>` | Asset, Versionen (bei einem Set: die Kandidaten), alle offenen Kommentare (blättert selbst durch die Seiten; die Thread-IDs stehen nur mit `--json` da) | `read` |
+| `search [begriff…] [--any] [--sort s] [--kind k] [--project s] [--type t] [--status s] [--tag t] [--limit n]` | Volltext und Filter; `--any`: ein Wort genügt, `--sort approved`: Freigegebenes zuerst, `--kind any`: auch Sets (ohne `--kind` stehen Sets nicht in der Liste; Abschnitt 8) | `read` |
+| `show <projekt/asset>` | Asset, Versionen (bei einem Set: die Kandidaten und `Derived from:`), alle offenen Kommentare, jeder mit seiner Stelle (blättert selbst durch die Seiten; die Thread-IDs stehen nur mit `--json` da) | `read` |
 | `status <projekt/asset> <status> [--version n] [--reason t]` | Status einer Version (`draft`, `review`, `approved`, `rejected`; ein Agent darf nur die ersten beiden, Abschnitt 5) | `read`, `write` |
-| `comment <projekt/asset> <text> [--version n]` | neuer Kommentar (ohne `--version`: die aktuelle Version) | `read`, `comment` |
+| `comment <projekt/asset> <text> [--version n] [--at x,y \| --at-time von-bis \| --at-line von[-bis]]` | neuer Kommentar (ohne `--version`: die aktuelle Version), auf Wunsch an einer Stelle (Abschnitt 10) | `read`, `comment` |
 | `comment --reply <id> <text>` | auf einen Thread antworten | `read`, `comment` |
 | `comment --resolve <id> [--fixed-in n]` | Thread erledigen, optional mit der behebenden Version (mindestens die kommentierte, sonst 422 `fixed_in_before_comment`) | `comment` |
-| `feedback [--project s] [--since zeit]` | offenes Feedback (Abschnitt 8) | `read` |
-| `set create <projekt> <name> [--provenance json\|@datei]` | leeres Kandidaten-Set; gibt `projekt/set` aus | `write` |
+| `feedback [--project s] [--since zeit]` | offenes Feedback, mit Stellen und Lauf-Entscheidungen (Abschnitte 9 bis 11) | `read` |
+| `set create <projekt> <name> [--derived-from projekt/set#n[,#m…]] [--provenance json\|@datei]` | leeres Kandidaten-Set; gibt `projekt/set` aus; `--derived-from` nennt, woraus der Lauf folgt (Abschnitt 11) | `write` |
 | `set add <projekt/set> <dateien…> [--provenance-from datei.jsonl]` | je Datei ein Kandidat, in Stapeln zu 100 | `read`, `write` |
 | `set promote <projekt/set> <nr…> (--new name \| --asset projekt/asset)` | Kandidaten übernehmen (Nummern aus `kiste show` bzw. `#` in `kiste feedback`); ein archiviertes Set oder Ziel-Asset ergibt 409 (`set_archived`, `target_archived`), erst in der Web-UI wiederherstellen | `read`, `write` |
 
-Thread-IDs für `comment --reply` und `--resolve` stehen in der Ausgabe von `kiste feedback` und in `kiste show --json`, nicht in der Textausgabe von `kiste show`. Der Kommentartext ist Markdown, ein Argument in Anführungszeichen; `@handle` erwähnt einen Benutzer (Regeln in Abschnitt 8). Beginnt der Text mit `-`, steht er hinter `--` (`kiste comment space-boys/anker -- "- Rost zu orange"`), sonst hält die CLI ihn für eine Option. `push`, `set create`, `set add` und `set promote` nehmen außerdem `--idempotency-key <schlüssel>` (Abschnitt 9). Weitere Optionen von `push`:
+Thread-IDs für `comment --reply` und `--resolve` stehen in der Ausgabe von `kiste feedback` und in `kiste show --json`, nicht in der Textausgabe von `kiste show`. Der Kommentartext ist Markdown, ein Argument in Anführungszeichen; `@handle` erwähnt einen Benutzer (Regeln in Abschnitt 9). Beginnt der Text mit `-`, steht er hinter `--` (`kiste comment space-boys/anker -- "- Rost zu orange"`), sonst hält die CLI ihn für eine Option. `push`, `set create`, `set add` und `set promote` nehmen außerdem `--idempotency-key <schlüssel>` (Abschnitt 12). Weitere Optionen von `push`:
 
+- `--description <text|@datei>` und `--tag <name>` (mehrfach): Beschreibung und Tags des neuen Assets, nur mit `--new` (Abschnitt 8).
 - `--note <text>`: Notiz zur Version (was sich geändert hat, welchen Kommentar sie behebt).
 - `--provenance <json|@datei>`: die Herkunft (Abschnitt 6). `@datei` liest das JSON aus einer Datei.
 - `--meta <json|@datei>`: freie Metadaten der Version, ein JSON-Objekt (nicht die Herkunft, siehe Abschnitt 6).
@@ -245,19 +250,21 @@ Jedes Werkzeug ist eine Folge von API-Aufrufen mit dem Token des Agenten: Es dar
 | `search_assets` | `q`, `match` (`all` oder `any`), `kind` (`asset`, `candidate_set` oder `any`), `project`, `type`, `status`, `tag`, `creator`, `openComments`, `from`, `to`, `sort`, `archive`, `cursor`, `limit` | `read` |
 | `get_asset` | `asset` | `read` |
 | `list_versions` | `asset`; nur für ein Set: `limit`, `cursor` | `read` |
-| `create_asset` | `project`, `name`, `slug`, `description`, `type`, `idempotencyKey` | `write` |
+| `create_asset` | `project`, `name`, `slug`, `description`, `tags`, `type`, `idempotencyKey` | `write` |
+| `update_asset` | `asset`, `name`, `description`, `addTags`, `removeTags` | `read`, `write` |
 | `upload_version` | `asset`, `path`, `mime`, `note`, `metadata`, `provenance`, `idempotencyKey` | `read`, `write` |
 | `get_download_url` | `asset`, `version`, `path`, `rendition` | `read` |
-| `create_candidate_set` | `project`, `name`, `slug`, `description`, `provenance`, `idempotencyKey` | `write` |
+| `create_candidate_set` | `project`, `name`, `slug`, `description`, `provenance`, `derivedFrom`, `idempotencyKey` | `write` |
 | `add_candidates` | `set`, `candidates` (1 bis 100 Einträge mit `path`, `mime`, `note`, `metadata`, `provenance`), `idempotencyKey` | `read`, `write` |
 | `list_open_feedback` | `project`, `since`, `limit`, `cursor` | `read` |
-| `add_comment` | `asset`, `body`, `version`, `parentId` | `read`, `comment` |
+| `add_comment` | `asset`, `body`, `version`, `parentId`, `anchor` | `read`, `comment` |
 | `resolve_comment` | `commentId`, `version` | `comment` |
 | `set_status` | `asset`, `version`, `status`, `reason` | `read`, `write` |
 
 - Die Ausgaben sind kompaktes JSON mit Referenzen und absoluten Links in die Web-UI (Benutzer als Handle). Freie Werte über 2000 Zeichen, etwa ein ganzer ComfyUI-Workflow in der Herkunft, ersetzt ein Hinweis; die Web-UI zeigt sie vollständig.
-- Fehler sind Text mit Code und HTTP-Status der API (`Error insufficient_scope (HTTP 403): …`) und `isError`. Für die häufigen Codes (u. a. `unauthorized`, `insufficient_scope`, `not_found`, `validation_failed`, `agent_status_forbidden`, `fixed_in_before_comment`, `idempotency_*`, `intent_expired`) folgt ein englischer Hinweis, was zu tun ist.
-- **`search_assets` nach Bedarf:** Ohne weitere Angaben müssen alle Wörter von `q` vorkommen (jedes auch als Wortanfang). Mit `match: "any"` genügt eines, und Treffer mit mehr getroffenen Wörtern stehen vorn (bei `sort` `relevance` und `approved`; bei gleicher Zahl entscheidet die Relevanz): ein paar Stichwörter statt eines Satzes, denn jedes Füllwort zählt als Wort. `sort: "approved"` („Freigegebene zuerst“) stellt Freigegebene vor alle anderen, dann `review`, `draft`, `rejected`; Verworfene stehen zuletzt, bleiben aber in der Liste, und innerhalb der Gruppen gilt die Relevanz (ohne `q` die Neuesten). `kind: "any"` listet Assets und Kandidaten-Sets zusammen; ein Set zählt beim Rang wie ein Entwurf, und `status` trifft dann nur Assets. Die REST-Route `GET /search` hat dieselben Parameter und nennt je Treffer zusätzlich in `matchedTerms`, welche Suchwörter in welchem Feld getroffen haben.
+- Fehler sind Text mit Code und HTTP-Status der API (`Error insufficient_scope (HTTP 403): …`) und `isError`. Für die häufigen Codes (u. a. `unauthorized`, `insufficient_scope`, `not_found`, `validation_failed`, `invalid`, `anchor_invalid`, `agent_status_forbidden`, `fixed_in_before_comment`, `idempotency_*`, `intent_expired`) folgt ein englischer Hinweis, was zu tun ist.
+- **`search_assets`:** `match`, `sort` und `kind` wirken wie `--any`, `--sort` und `--kind` der CLI (Abschnitt 8). Treffer tragen die Tags und die Beschreibung, einzeilig auf 200 Zeichen gekürzt (`get_asset` liefert sie ganz). Die REST-Route `GET /search` hat dieselben Parameter und nennt je Treffer zusätzlich `matchedTerms`, `creator` und bei Sets `counts` (Abschnitt 8).
+- **Stellen und Lauf-Entscheidung:** `add_comment` nimmt `anchor` (Abschnitt 10); `list_open_feedback` liefert je Thread `anchor` und `anchorPx` und je Set `outcome`; `get_asset` nennt in `openAnchored`, wie viele der offenen Threads an einer Stelle hängen; `create_candidate_set` nimmt `derivedFrom` (Abschnitt 11).
 - **`list_versions` bei einem Kandidaten-Set** liefert eine Seite Kandidaten nach Nummer, kompakt (ein Set hat leicht Hunderte): `limit` 1 bis 100 (Standard 50), `cursor` = `nextCursor` der vorigen Seite, bis er fehlt. Das Ergebnis hat `asset`, `kind`, `currentVersion`, `url`, `counts` für das ganze Set (`none`, `favorite`, `rejected`, `total`, `promoted`) und `items`: je Kandidat `number`, `mark` (`none`, `favorite`, `rejected`), `seed`, `thumbnail` (`true`, wenn es eins gibt: `get_download_url` mit `version` = Nummer und `rendition` `thumb-256`), `promoted` (`{ref, version}`, wenn übernommen) und `url`. Einen Prompt, den alle Kandidaten der Seite teilen, nennt das Ergebnis einmal als `prompt`; sonst hat jeder Kandidat seinen eigenen, auf 300 Zeichen gekürzt. Herkunft, Metadaten und Dateien der Kandidaten stehen nicht darin (die Web-UI zeigt sie). Normale Assets listet `list_versions` wie bisher vollständig.
 - `version` heißt bei einem Kandidaten-Set die Kandidatennummer. Ohne Angabe gilt die aktuelle Version; bei einem Set ist das der jüngste Kandidat, deshalb besser immer die Nummer nennen.
 - `add_candidates` mit mehreren Einträgen: Lehnt die API einen Eintrag ab, kommen die URLs der Einträge davor als zweiter Inhalt der Fehlerantwort mit; sie gelten weiter.
@@ -266,7 +273,7 @@ Jedes Werkzeug ist eine Folge von API-Aufrufen mit dem Token des Agenten: Es dar
 
 ### 4.2 Anleitung des Servers
 
-Der Server schickt MCP-Clients eine kurze Anleitung mit (Referenzen, `list_open_feedback` als Einstieg, Dateien über `curl`, Statusregel, `idempotencyKey`). Wer einen Agenten ausführlicher briefen will, gibt ihm diese Seite.
+Der Server schickt MCP-Clients eine kurze Anleitung mit (Referenzen, Beschreibung und Tags beim Anlegen und vor dem Erzeugen suchen, `list_open_feedback` als Einstieg, Stellen, Lauf-Entscheidung, Dateien über `curl`, Statusregel, `idempotencyKey`). Wer einen Agenten ausführlicher briefen will, gibt ihm diese Seite.
 
 ## 5. Statusregel für Agenten
 
@@ -278,7 +285,7 @@ Jede Version hat einen Status: `draft` (Entwurf, der Anfangsstand jeder neuen Ve
 kiste status space-boys/anker review --reason "bitte prüfen"      # MCP: set_status {"asset": "space-boys/anker", "status": "review", "reason": "bitte prüfen"}
 ```
 
-Üblich: neue Version hochladen, auf `review` setzen, Rückmeldung abwarten. Verwirft ein Mensch eine Version (mit Begründung), steht die Verwerfung als offenes Feedback da, bis das Asset eine neuere aktuelle Version hat (Abschnitt 8).
+Üblich: neue Version hochladen, auf `review` setzen, Rückmeldung abwarten. Verwirft ein Mensch eine Version (mit Begründung), steht die Verwerfung als offenes Feedback da, bis das Asset eine neuere aktuelle Version hat (Abschnitt 9).
 
 ## 6. Herkunft (Provenance)
 
@@ -293,11 +300,13 @@ Die Web-UI zeigt die Herkunft im Metadaten-Panel der Version als JSON. Diese Fel
 | `seed` | Zahl oder Text; **ab 2^53 als Text** (`"18446744073709551615"`) | Web-UI (Seed-Anzeige), `kiste feedback` bei Kandidaten |
 | `workflow` | Name, Pfad oder Hash des Workflows (`"anker-v3.json"`) | nichts, steht nur in der Herkunft |
 | `sources` | Quellen als Liste von Zeichenketten `"projekt/asset@3"` (Asset und Versionsnummer) | nichts, nur Information |
+| `derivedFrom` | die Kandidaten, aus denen ein Lauf folgt: `[{"ref": "space-boys/planet-lauf-1", "number": 4}]`; gesetzt über `--derived-from` bzw. MCP `derivedFrom` (Abschnitt 11) | Server (prüft die Verweise), `kiste feedback` (beendet die Lauf-Entscheidung), `kiste show`, Web-UI (die Kette im Kontaktabzug) |
 
 Weitere freie Felder (`model`, `negativePrompt`, `steps`, `blender` …) sind erlaubt und landen in der Herkunft.
 
 - **`workflow` kurz halten:** Name oder Hash statt des ganzen Graphen. Ein ComfyUI-PNG trägt seinen Workflow ohnehin selbst; der Server hebt ihn aus der Datei auf (`metadata.auto.raw`, nur beim Abruf einer einzelnen Version über die API). MCP kürzt Werte über 2000 Zeichen.
 - **`sources` ist nur Information.** Kiste löst die Einträge nicht auf, verlinkt sie nicht und prüft sie nicht; `projekt/asset@3` versteht auch `GET /assets/by-ref` nicht (der Abruf eines Assets nimmt nur `projekt/asset`). Wer eine bestimmte Quellversion braucht, nennt sie bei `kiste pull --version 3` bzw. `get_download_url` als `version`.
+- **`derivedFrom` ist mehr als Information.** Anders als `sources` (frei, nicht geprüft) nennt es Kandidaten eines Sets und verkettet Läufe. Der Server prüft die Verweise beim Anlegen des Sets (gleiches Projekt, Kandidat vorhanden) und legt je Verweis zusätzlich die ID des Sets ab (`{ref, number, set}`): Die Referenz ändert sich beim Umbenennen oder Verschieben, die ID nicht.
 - **Prompt und Seed aus der Datei:** Bei ComfyUI- und A1111-PNGs liest der Server beides selbst. Die Herkunft ergänzt, was nicht in der Datei steht; stehen beide Quellen da, gilt beim Seed die Herkunft, beim Prompt die Datei.
 
 **Kandidaten-Sets.** Die Herkunft des Sets (`set create --provenance`, `create_candidate_set`) gilt für jeden Kandidaten; dessen eigene Werte gewinnen. Typisch: `tool` und `workflow` am Set, `seed` und `prompt` je Kandidat. Beim Übernehmen bleibt die Herkunft des Kandidaten erhalten, dazu kommt `candidate: { set, number }`.
@@ -314,10 +323,11 @@ Eine Rendition ist eine abgeleitete Datei einer Version: ein Thumbnail, eine 3D-
 
 **Thumbnails.** Aus Bildern (PNG, JPEG, WebP, GIF, AVIF, TIFF, SVG) erzeugt der Server `thumb-256` und `thumb-1024` selbst, wenn sie fehlen. Mitgelieferte haben Vorrang und werden nie überschrieben. Für alles andere (`.blend`, Audio, Video, …) erzeugt er keine: Der Agent liefert beide mit (PNG, JPEG oder WebP).
 
-**`preview-glb`.** Der 3D-Viewer zeigt sie, wenn die Hauptdatei selbst kein glTF ist (und weist darauf hin). Der Server liest dann Dreiecke, Meshes, Materialien und die Bounding Box aus ihr: `metadata.auto.model` mit `source: "preview-glb"`; die Web-UI nennt das „aus der Vorschau“ bzw. „Gemessen an“. Zwei Dinge dazu:
+**`preview-glb`.** Der 3D-Viewer zeigt sie, wenn die Hauptdatei selbst kein glTF ist (und weist darauf hin). Der Server liest dann Dreiecke, Meshes, Materialien und die Bounding Box aus ihr: `metadata.auto.model` mit `source: "preview-glb"`; die Web-UI nennt das „aus der Vorschau“ bzw. „Gemessen an“. Drei Dinge dazu:
 
 - Die Werte beschreiben **die Vorschau**, nicht die `.blend`. Stimmt der Maßstab des Exports nicht, stimmen die Maße nicht.
 - Die Bounding Box steht in **glTF-Achsen**: Meter, Y oben. Ein Körper, der in Blender 4 × 1 × 0,5 m (x, y, z) misst, zeigt Kiste als `size: [4, 0.5, 1]`.
+- Die **Objektnamen aus Blender** bleiben als Knotennamen in der GLB; ein Punkt am Modell nennt sie als `node` (Abschnitt 10).
 
 Ein `.blend` ohne `preview-glb` bekommt keine Kennzahlen. Die Vorschau wird nur bis 100 MB gelesen, und das Auslesen darf höchstens 10 s dauern. Fehlen die Maße trotz `preview-glb`, nennt `metadata.auto.warnings` den Grund als Code: `preview_too_large`, `preview_timeout`, `preview_unreadable` (die Datei ist kein lesbares GLB) oder `preview_blob_missing` (die Datei fehlt im Speicher).
 
@@ -333,15 +343,65 @@ kiste push schiff.blend --asset space-boys/schiff \
 
 **Laden.** `get_download_url` mit `rendition` (z. B. `"preview-glb"`) liefert die URL einer Rendition. `kiste pull` lädt nur die Hauptdatei.
 
-## 8. Feedback lesen: `since`, `nextSince` und Blättern
+## 8. Auffindbar machen: Beschreibung, Tags und Suche
+
+Gefunden wird über Name, Beschreibung, Tags, Prompt und Kommentare. Ohne Beschreibung und Tags bleiben Name, Prompt und Kommentare. Dazu zwei Gewohnheiten (ADR 0012): ein neues Asset gleich beim Anlegen beschreiben und taggen, und vor dem Erzeugen suchen, ob es schon etwas Passendes gibt.
+
+**Beim Anlegen.** Konvention:
+
+- **Beschreibung:** ein Satz oder ein paar Stichwörter, was es ist und wofür: `Rostiger Schiffsanker, Seitenansicht`. Den Prompt wiederholt sie nicht; er steht in der Herkunft und ist durchsuchbar.
+- **Tags:** wenige, wiederverwendbare, klein geschrieben; `/` gliedert in Gruppe und Wert, `typ/anker` sagt, was es ist, `stil/rost` und `stil/lowpoly` sagen, wie es aussieht. Wer nach `stil` filtert, findet auch `stil/rost`. Erlaubt sind Buchstaben, Ziffern, `_` und `-` (Leerraum wird `-`), Teile durch `/` getrennt, höchstens 100 Zeichen je Tag und 100 Tags je Asset. Ein ungültiger Tag lehnt den Aufruf ab, nichts entsteht (CLI: Exit 2 vor dem Hochladen).
+
+```bash
+kiste push anker.png --new space-boys --description "Rostiger Schiffsanker, Seitenansicht" --tag stil/rost --tag schiff
+```
+
+`--description @datei` liest die Beschreibung aus einer Datei; `--description` und `--tag` (mehrfach) gehören nur zu `--new`. MCP: `create_asset` mit `description` und `tags`. REST: `POST /assets` nimmt `tags`, `PATCH /assets/{id}` nicht; Tags ändert sonst nur `PUT /assets/{id}/tags` (ersetzt die Liste).
+
+**Später ändern.** `kiste update` bzw. `update_asset` (`name`, `description`, `addTags`, `removeTags`):
+
+```bash
+kiste update space-boys/anker --tag eisen --untag schiff
+# Updated space-boys/anker
+# Tags: eisen, stil/rost
+# Web UI: https://kiste.example.org/p/space-boys/a/anker
+```
+
+- `--tag` fügt hinzu, `--untag` entfernt genau diesen Tag, die übrigen bleiben; ein Tag, den das Asset nicht hat, ist kein Fehler. `--description ""` leert die Beschreibung.
+- Vor jeder Änderung abgelehnt (CLI: Exit 2): keine Option (MCP `nothing_to_update`), derselbe Tag in `--tag` und `--untag`, auch in anderer Schreibweise (MCP `tags_conflict`), ein ungültiger Tag (MCP `invalid_tag`), ein leerer `--name`. Ein Kandidaten-Set lehnt `update` ab (Exit 1; MCP `candidate_set`): Es arbeitet nur an Assets.
+- `kiste update` ändert ein Asset auf dem Server; die CLI selbst aktualisiert es nicht (dazu `kiste.mjs` neu laden, Abschnitt 1.2). Es sind zwei Anfragen, erst die Tags, dann Name und Beschreibung: Scheitert die zweite, gelten die Tags schon (die Meldung sagt es). Ändert gleichzeitig jemand anderes die Tags, gewinnt, wer zuletzt schreibt.
+
+**Vor dem Erzeugen suchen.** Wer etwas braucht, beschreibt den Bedarf in ein paar Stichwörtern:
+
+```bash
+kiste search "ruhig weltraum" --any --sort approved --kind any    # MCP: search_assets {"q": "ruhig weltraum", "match": "any", "sort": "approved", "kind": "any"}
+```
+
+```text
+REF               TYPE   STATUS    VERSION  COMMENTS  TAGS                        NAME
+space-boys/nebel  audio  approved  v1       0         audio/musik,stimmung/ruhig  Nebel
+  Ruhig und weit
+space-boys/weite  audio  draft     v1       0         audio/musik,stimmung/ruhig  Weite
+  Ruhige Hintergrundmusik für das Weltraum-Level
+```
+
+- **Stichwörter statt Sätze.** Jedes Wort zählt, auch ein Füllwort: `kiste search "für das" --any` liefert Treffer, die nur wegen „für“ und „das“ passen.
+- **`--any`** (MCP `match: "any"`): Ein Wort genügt, und Treffer mit mehr getroffenen Wörtern stehen vorn (bei `relevance`, dem Standard mit Suchwort, und `approved`; bei gleicher Zahl entscheidet die Relevanz). Ohne `--any` müssen alle Wörter vorkommen, jedes auch als Wortanfang: Die Suche oben fände dann nur Weite. Ohne `--sort approved` stünde Weite auch mit `--any` vorn (zwei Wörter getroffen statt eines).
+- **`--sort approved`** („Freigegebene zuerst“): freigegeben, dann `review`, `draft`, `rejected`; Verworfene stehen zuletzt, bleiben aber in der Liste. In einer Gruppe gilt die Relevanz, ohne Suchwort die Neuesten. Die weiteren Sortierungen: `relevance`, `created`, `updated`, `name`.
+- **`--kind any`** nimmt Kandidaten-Sets in die Liste (Spalte TYPE: `set`), `--kind candidate_set` listet nur Sets. Ein Set zählt beim Rang wie ein Entwurf, und ein Statusfilter trifft nur Assets.
+- Die Tabelle zeigt die Tags und darunter die gekürzte Beschreibung (`kiste show` alles). `--json` und REST (`GET /search`) liefern beides ganz und dazu je Treffer `matchedTerms` (welche Suchwörter in welchem Feld getroffen haben: `name`, `description`, `tags`, `prompt`, `comments`), `creator` (wer es angelegt hat: bei einem Asset der Ersteller der aktuellen Version, bei einem Set der des ersten Kandidaten; `null` ohne Version bzw. Kandidaten und bei Anlage ohne Benutzer) und bei Sets `counts` (`none`, `favorite`, `rejected`, `total`, `promoted`: wie weit die Sichtung ist; bei Assets `null`). Bei MCP stehen Tags und die auf 200 Zeichen gekürzte Beschreibung im Treffer, die übrigen Felder nicht.
+- Passt ein freigegebener Treffer, lädt der Agent ihn (`kiste pull`), statt etwas Neues zu erzeugen.
+
+## 9. Feedback lesen: `since`, `nextSince` und Blättern
 
 `kiste feedback` bzw. `list_open_feedback` (REST: `GET /api/v1/feedback/open`) ist der zentrale Einstieg: was der Agent als Nächstes bearbeiten soll, gruppiert nach Asset bzw. Kandidaten-Set, mit Link in die Web-UI. Es braucht ein Token mit Benutzer (ein Agenten- oder persönliches Token; beim Admin-Token 403).
 
 Was darin steht:
 
-- **Threads:** offene Kommentar-Threads an Versionen und Kandidaten, die der Agent angelegt hat (auch an übernommenen Versionen), und offene Threads, in denen jemand ihn @erwähnt. Ein eigener Wurzelkommentar zählt erst, wenn jemand anderes geantwortet hat. `reasons` sagt, warum der Thread dabei ist (`own_version`, `mentioned`); `id` ist die Thread-ID für `comment --reply` und `--resolve`.
+- **Threads:** offene Kommentar-Threads an Versionen und Kandidaten, die der Agent angelegt hat (auch an übernommenen Versionen), und offene Threads, in denen jemand ihn @erwähnt. Ein eigener Wurzelkommentar zählt erst, wenn jemand anderes geantwortet hat. `reasons` sagt, warum der Thread dabei ist (`own_version`, `mentioned`); `id` ist die Thread-ID für `comment --reply` und `--resolve`. Hängt der Thread an einer Stelle der Version, trägt er `anchor` und bei Bildern `anchorPx` (Abschnitt 10).
 - **Verwerfungen:** eine Verwerfung einer eigenen Version, **solange sie die aktuelle Version ist**. Mit der nächsten Version ist sie erledigt. Sie nennt die Begründung des Menschen (`rejection.reason`).
 - **Sichtung** (bei Kandidaten-Sets): was Menschen mit den eigenen Kandidaten gemacht haben (Favorit, verworfen, zurückgenommen) und wohin übernommen wurde, mit Seed und Prompt. Das ist Information, kein Auftrag: Welche Seeds gefielen, zeigt die nächste Richtung.
+- **Lauf-Entscheidung** (bei Kandidaten-Sets, `outcome`): was ein Mensch über den ganzen Lauf entschieden hat, „Neuer Lauf“ oder „Keiner passt“, mit Gründen und Notiz. Das ist ein Auftrag: ein Folge-Set anlegen (Abschnitt 11).
 
 Kommentare kommen als Markdown. Es erscheinen nur aktive Assets in aktiven Projekten (ein archiviertes Asset oder Set fehlt); ein beschränktes Token sieht nur seine Projekte.
 
@@ -355,15 +415,146 @@ Kommentare kommen als Markdown. Es erscheinen nur aktive Assets in aktiven Proje
 4. **Blättern:** Eine Seite hat höchstens `limit` Gruppen (Standard 20, höchstens 100). Gibt es `nextCursor`, folgt der nächste Abruf mit `cursor = nextCursor` (der Cursor trägt `since` und `project`) und so weiter, bis er fehlt. **Erst danach** rückt `since` auf `nextSince` vor; alle Seiten haben dasselbe `nextSince`. Die CLI blättert selbst und gibt ein `nextSince` aus (`--json`: `{groups, nextSince}`); bei MCP blättert der Agent.
 5. Ändert sich währenddessen etwas, kann eine Gruppe auf zwei Seiten vorkommen; es fehlt keine Gruppe, mit zwei seltenen Ausnahmen, die nur noch ein Abruf ohne `since` zeigt: eine Antwort, die während des Blätterns geschrieben und wieder gelöscht wird, und eine eigene Markierung an einem übernommenen Kandidaten (Einzelheiten in der OpenAPI-Beschreibung von `GET /feedback/open`). Wer selbst blättert (MCP), führt beide Fassungen einer Gruppe zusammen, wie es die CLI tut: Threads nach `id`, die Sichtung nach `candidateId`, bei doppelten Einträgen gilt die spätere Fassung. Ein gerade erledigter Thread steht so höchstens einmal noch als offen da. Ihn noch einmal zu erledigen ist kein Fehler und wird nicht gemeldet: Kiste überschreibt Wer, Wann und Version und antwortet 200.
 
-Was als Änderung zählt: ein neuer Thread, eine Antwort oder Bearbeitung durch andere, ein wieder geöffneter Thread, eine Verwerfung, eine Markierung durch andere, eine Übernahme. Eigene Kommentare, Bearbeitungen und Markierungen zählen nicht; Wiederöffnen und Übernehmen zählen auch dann, wenn der Agent es selbst war, denn Kiste speichert nicht, wer es war. Mit `since` enthält eine Gruppe nur die geänderten Punkte: `status` kann `rejected` sein und `rejection` trotzdem `null`, weil die Verwerfung älter ist. Nicht erkannt werden Vorgänge ohne eigenen Zeitstempel (eine ältere Version wieder als aktuell markieren, Archiv, Verschieben); sie erscheinen nur in einem Abruf ohne `since`.
+Was als Änderung zählt: ein neuer Thread, eine Antwort oder Bearbeitung durch andere, ein wieder geöffneter Thread, eine Verwerfung, eine Markierung durch andere, eine Übernahme, eine Lauf-Entscheidung (auch eine neue am selben Set). Eigene Kommentare, Bearbeitungen und Markierungen zählen nicht; Wiederöffnen und Übernehmen zählen auch dann, wenn der Agent es selbst war, denn Kiste speichert nicht, wer es war. Mit `since` enthält eine Gruppe nur die geänderten Punkte: `status` kann `rejected` sein und `rejection` trotzdem `null`, weil die Verwerfung älter ist. Nicht erkannt werden Vorgänge ohne eigenen Zeitstempel (eine ältere Version wieder als aktuell markieren, Archiv, Verschieben); sie erscheinen nur in einem Abruf ohne `since`.
 
 Danach arbeitet der Agent die Punkte ab:
 
 - **Kommentar:** `kiste comment --reply <id> "…"` (MCP: `add_comment` mit `parentId`), nachbessern, neue Version mit `kiste push --asset …`, dann `kiste comment --resolve <id> --fixed-in <n>` (MCP: `resolve_comment` mit `version`). Die behebende Version gehört zum selben Asset und ist mindestens die kommentierte; eine ältere ergibt 422 `fixed_in_before_comment`.
 - **Verwerfung:** nachbessern und eine neue Version hochladen; die Verwerfung ist damit erledigt. Danach auf `review` setzen.
 - **Sichtung:** auswerten (welche Seeds, welche Prompts), nichts zu erledigen.
+- **Lauf-Entscheidung:** ein Folge-Set mit `--derived-from` anlegen (Abschnitt 11).
 
-## 9. Idempotenz und Wiederholen
+## 10. Verortete Kommentare
+
+Ein Kommentar kann an einer Stelle seiner Version hängen, an einem **Anker** (F-53, ADR 0013): ein Punkt im Bild, Zeilen eines Textes, eine Zeitspanne, eine Stelle am 3D-Modell. Menschen setzen ihn in der Web-UI (Punkt im Bild, Zeilen im Text, Punkt am 3D-Modell), der Agent liest ihn im Feedback und kann selbst verorten, etwa ein prüfender Agent. Im Finale eines Kandidaten-Sets setzt der Mensch Punkte am besten Kandidaten; **Übernehmen & verbessern** übernimmt ihn und legt die Punkte als Kommentare an die neue Version, der Agent findet sie dort als offene Threads mit Stelle.
+
+- Nur der erste Kommentar eines Threads trägt einen Anker. Eine Antwort mit Anker ergibt 422 `anchor_invalid`, und ein Anker lässt sich nicht nachträglich ändern.
+- Der Anker gehört zur Version. Versionen sind unveränderlich, die Stelle bleibt dort gültig; eine neue Version erbt sie nicht, ob die Stelle noch dieselbe ist, entscheidet der Mensch.
+- Die Art muss zum Dateityp der Version passen, die Werte müssen im Bereich liegen, und ein Anker ist höchstens 2 KiB groß, sonst 422 `anchor_invalid` mit einem Hinweis.
+
+| `kind` | Felder | Dateityp | Koordinaten |
+|---|---|---|---|
+| `point` | `x`, `y`; bei Video `t` | Bild, Video | `x`, `y` normiert von 0 bis 1, Ursprung links oben; `t` in Sekunden |
+| `rect` | `x`, `y`, `w`, `h` | Bild | normiert von 0 bis 1 |
+| `time` | `from`, `to` (optional) | Audio, Video | Sekunden |
+| `lines` | `from`, `to` (optional), `quote` (optional) | Text, Markdown, JSON | Zeilen der Datei, ab 1; `quote` ist der markierte Text (höchstens 500 Zeichen) |
+| `surface` | `position`, `normal` (optional), `node` (optional), `camera` | 3D (glTF) | Meter, glTF-Achsen mit Y oben; `camera`: `position`, `target`, `fov` (Grad) |
+
+Jeder Anker kann `on` tragen, die Datei, auf die er sich bezieht: Standard ist die Hauptdatei, bei einer `.blend` die Rendition `preview-glb` (ohne `on` gilt sie automatisch).
+
+- **Bild:** Die normierten Werte hängen nicht von Zoom und Vorschaugröße ab. `anchorPx` nennt dazu den Pixel der Hauptdatei (`{"x": 390, "y": 269}`, bei `rect` zusätzlich `w` und `h`), gerundet. Es ist `null`, solange der Server die Bildgröße nicht kennt (der Metadaten-Job läuft nach dem Upload), bei einem Video und bei einem Anker mit `on`.
+- **3D:** `position` ist `[x, y, z]` in Metern im Raum der glTF-Datei (das Modell steht unverändert im Ursprung), `normal` zeigt zur Kamera, `node` ist der Name des getroffenen Knotens (fehlt, wenn die Datei keinen Namen trägt), `camera` die Ansicht, aus der geklickt wurde.
+
+**Lesen.** `kiste feedback` zeigt je verortetem Thread eine Zeile `Location:` zwischen Link und Kommentaren:
+
+```text
+space-boys/anker  Anker  (asset, v1, draft)
+  https://kiste.example.org/p/space-boys/a/anker
+  Thread 01a15a11-730b-7000-abe2-7d98b3b0efbb  v1  (yours, you are mentioned)  open since 2026-10-20 16:07 UTC
+    https://kiste.example.org/p/space-boys/a/anker?v=1
+    Location: x 0.61 · y 0.56 (px 390/269)
+    @rainer, 2026-10-20 16:07 UTC:
+      Rost zu orange, bitte mehr Blau. @comfy-bot
+```
+
+| Art | Zeile |
+|---|---|
+| `point` | `x 0.61 · y 0.56 (px 390/269)`; bei Video `x 0.4 · y 0.7 · t 0:12.5` |
+| `rect` | `x 0.1 · y 0.2 · w 0.3 · h 0.15 (px 64/96, 192×72)` |
+| `time` | `0:42-0:48`; ohne Ende `0:42`; ab einer Stunde `1:02:03-1:02:10.5` |
+| `lines` | `lines 12-14: “Der Anker rostet an der Kette. Das Seil ist zu kurz. Wir kürzen es nicht.”`; eine Zeile: `line 12`; das Zitat einzeilig, auf 80 Zeichen gekürzt |
+| `surface` | `node Hull_Aft · x -1.6 y 0.25 z 0.1 m`; ohne Knoten nur `x … y … z … m` (Meter, Y oben) |
+
+Mit `on` hängt `(on preview-glb)` an. `kiste show` nennt die Stelle in der Liste der offenen Kommentare (`@ x 0.61 · y 0.56:`), ohne Pixel und Zitat. Mit `--json` stehen `anchor` und `anchorPx` unverändert im Dokument, beide `null` ohne Stelle. Bei MCP liefert `list_open_feedback` dieselben Felder, bei Threads ohne Stelle fehlen sie; `get_asset` nennt in `openAnchored`, wie viele der offenen Threads an einer Stelle hängen.
+
+**Setzen.**
+
+```bash
+kiste comment space-boys/anker "Rost zu orange" --at 0.61,0.56         # Bild, Video: 0 bis 1 von links oben
+kiste comment space-boys/anker "Rost zu orange" --at 390px,269px       # Pixel der Hauptdatei, die CLI rechnet sie um
+kiste comment space-boys/weite "Übergang zu hart" --at-time 0:42-0:48  # Audio, Video: Sekunden (42-48) oder m:ss, auch 0:42 allein
+kiste comment space-boys/notiz "Unklar" --at-line 12-14                # Text: Zeilen ab 1, eine Zeile: --at-line 12
+# Commented on space-boys/anker v1 at x 0.61 · y 0.56 (px 390/269) (comment 01a15a12-…).
+```
+
+- Genau eine der drei Optionen; `--version <n>` wählt die Version (bei einem Kandidaten: die Nummer). Die CLI schlägt die Version nach und prüft die Option gegen den Dateityp ihrer Hauptdatei. Passt sie nicht (`--at-time` an einem Bild), liegt ein Wert außerhalb (über 1, hinter dem Bildrand) oder steht sie mit `--reply` oder `--resolve`, endet der Aufruf mit Exit 2 und nennt, was passt.
+- Pixel (Suffix `px`) rechnet die CLI mit der Bildgröße der Version um. Steht sie noch nicht in den Metadaten, endet der Aufruf mit Exit 1 und dem Code `no_image_size`; später noch einmal versuchen.
+- `rect`, `surface` und das Zitat bei `lines` setzt die CLI nicht; das geht über MCP und REST:
+
+```text
+add_comment {"asset": "space-boys/schiff", "version": 2, "body": "Heck zu schmal.",
+             "anchor": {"kind": "surface", "position": [-1.6, 0.25, 0.1], "node": "Hull_Aft",
+                        "camera": {"position": [4.2, 2.6, 5.4], "target": [0, 0, 0], "fov": 45},
+                        "on": "preview-glb"}}
+```
+
+Das Ergebnis nennt `anchor` (bei Bildern auch `anchorPx`). Eine falsche Form (`x` über 1, unbekannte `kind`) lehnt schon die Eingabeprüfung ab (`Invalid arguments for tool add_comment: … at anchor.x`), eine Art, die nicht zum Dateityp passt, der Server (`Error anchor_invalid (HTTP 422): …`).
+
+**Agenten mit Vision.** Wer Bilder ansehen kann, lädt die Hauptdatei (`kiste pull <projekt/asset> --version <n>`; bei einem Kandidaten ist `<n>` seine Nummer) und sieht am Pixel `anchorPx` nach, worauf der Kommentar zeigt. Die Pixel gelten für diese Datei, nicht für ein Thumbnail. Ein Bild der Stelle liefert Kiste nicht; der Agent hat die Koordinaten.
+
+**3D und Blender.** `node` nennt das Objekt, an dem der Punkt liegt. Dafür gilt die Konvention, dass `preview-glb` die Objektnamen aus Blender behält:
+
+- Blenders glTF-Export schreibt den Namen des **Objekts** (nicht den seines Mesh-Datenblocks) als Namen des Knotens, mit Leerzeichen und Punkten wie in Blender (`Hull Aft`, `Hull.Fore`); die Web-UI übernimmt ihn, wie er in der Datei steht. Eine Option braucht der Export dafür nicht: Die Zeile `bpy.ops.export_scene.gltf(filepath="schiff.glb", export_format="GLB")` aus 14.2 genügt (getestet mit Blender 5.2.2).
+- Verloren geht der Name, wenn Objekte vor dem Export verbunden werden (es bleibt der Name des aktiven Objekts). Standardnamen wie `Cube.001` sagen dem Menschen nichts: Objekte, auf die jemand zeigen können soll, benennt der Agent (`Hull_Aft`) und lässt sie getrennt.
+- Die Zahlen stehen in glTF-Achsen (Y oben). Ein Punkt `(x, y, z)` liegt in Blender (Z oben) bei `(x, -z, y)`: Aus `[-1.6, 0.25, 0.1]` an `Hull_Aft` wird `(-1.6, -0.1, 0.25)`, und `bpy.data.objects["Hull_Aft"]` ist das Objekt.
+
+## 11. Entscheidung über einen Lauf
+
+Neben dem Übernehmen einzelner Kandidaten kann ein Mensch einen ganzen Lauf (ein Kandidaten-Set) entscheiden (F-25, ADR 0014):
+
+- **Neuer Lauf** (`kind` `refine`): Es gibt eine Richtung, aber noch kein Ergebnis. Die **Basis** sind die Favoriten zum Zeitpunkt der Entscheidung.
+- **Keiner passt** (`kind` `none`): Kein Kandidat taugt. Auf Wunsch hat der Mensch die offenen Kandidaten verworfen; sie stehen dann in der Sichtung als `rejected`.
+
+Beide tragen **Gründe** aus einer festen Liste (es können auch keine sein) und eine **Notiz** (höchstens 2000 Zeichen). Die Entscheidung setzt ein Mensch in der Web-UI, im Kontaktabzug („Nichts dabei?“) oder im Finale; im Kontaktabzug kann er sie zurücknehmen. CLI und MCP lesen sie nur.
+
+| Grund (`reasons`) | In `kiste feedback` |
+|---|---|
+| `proportions` | `proportions` |
+| `style` | `style` |
+| `detail` | `level of detail` |
+| `prompt` | `prompt misunderstood` |
+| `technical` | `technical problems` |
+
+**Lesen.** Ein Set mit offener Entscheidung bekommt in `kiste feedback` direkt unter dem Link den Block `Run decision` (hier „Neuer Lauf“):
+
+```text
+space-boys/planet-lauf-1  Planet, Lauf 1  (candidate set)
+  https://kiste.example.org/p/space-boys/sets/planet-lauf-1
+  Run decision: new run, by @rainer, 2026-10-20 16:02 UTC
+    Basis: #2 #4
+    Reasons: proportions, level of detail
+    Note:
+      Mehr wie #4, Ringe schmaler, weniger Rauschen.
+  CANDIDATE  MARK      BY       MARKED (UTC)      SEED                  PROMOTED TO  PROMPT
+  #2         favorite  @rainer  2026-10-20 16:02  102                   -            ein Gasplanet mit Ringen
+  #4         favorite  @rainer  2026-10-20 16:02  18446744073709551615  -            ein Gasplanet mit Ringen
+  #1         rejected  @rainer  2026-10-20 16:02  101                   -            ein Gasplanet mit Ringen
+```
+
+Die Art heißt `new run` oder `none fits`. `Basis:` nennt die Nummern der Favoriten und fehlt bei leerer Basis (bei `none` meist); `Reasons:` und `Note:` fehlen, wenn sie leer sind. Urheber ist `@handle`, beim Admin-Token `admin`. Mit `--json` steht `groups[].outcome` unverändert im Dokument: `{kind, reasons, note, basis, by, at}` mit `refine` oder `none` als `kind`, den API-Werten der Gründe und `by` als Benutzerobjekt, `null` ohne Entscheidung. Bei MCP liefert `list_open_feedback` `outcome` je Gruppe (`by` als Handle).
+
+**Antworten.** Der Agent legt ein Folge-Set an und nennt, woraus es folgt:
+
+```bash
+kiste set create space-boys "Planet, Lauf 2" --derived-from 'space-boys/planet-lauf-1#2,#4' \
+  --provenance '{"tool": "comfyui", "workflow": "planet-v2.json"}'
+# Created candidate set space-boys/planet-lauf-2
+# Web UI: https://kiste.example.org/p/space-boys/sets/planet-lauf-2
+# Derived from: space-boys/planet-lauf-1#2,#4 (Planet, Lauf 1)
+# Add candidates with: kiste set add space-boys/planet-lauf-2 <files…>
+```
+
+Bei MCP trägt `create_candidate_set` die Kette als `derivedFrom`: `[{"ref": "space-boys/planet-lauf-1", "number": 2}, {"ref": "space-boys/planet-lauf-1", "number": 4}]`; das Ergebnis nennt sie mit Name und Link.
+
+- **Schreibweise:** `<projekt/set>#<n>`, weitere Nummern desselben Sets mit `,#<m>`; für Kandidaten verschiedener Sets darf die Option mehrfach vorkommen. Den Wert in Anführungszeichen setzen: Manche Shells (zsh mit `extendedglob`) deuten das `#` sonst als Muster („no matches found“).
+- **Bei „Keiner passt“** gibt es keine Favoriten, der Server verlangt aber einen Verweis auf einen vorhandenen Kandidaten: Üblich ist der, der der Richtung am nächsten kam.
+- **Der Server prüft** ein Set **desselben Projekts** (ein Set eines anderen Projekts gilt als unbekannt), eine Kandidatennummer, die es gibt, und höchstens 100 Verweise. Sonst endet `kiste set create` mit Exit 2 (`--json`: `code` `usage`, `serverCode` `invalid`), und die Meldung nennt die gültigen Nummern: `provenance.derivedFrom: „space-boys/planet-lauf-1“ hat keinen Kandidaten 99; vorhanden sind 1 bis 5`. Eine falsche Schreibweise endet mit Exit 2, bevor etwas gesendet wird. Bei MCP kommt der Fehler als `Error invalid (HTTP 422): …`.
+- `--derived-from` zusammen mit `derivedFrom` in `--provenance` ist ein Fehler (Exit 2), ebenso bei MCP `derivedFrom` zusammen mit `provenance.derivedFrom`: Eines von beiden nennt den Ursprung.
+- Die Kette steht in der Herkunft des Folge-Sets (Abschnitt 6). `kiste show <projekt/set>` zeigt sie als `Derived from:` (nur die direkten Vorgänger, `--json`: `derivedFrom`). Die Nachfolger eines Sets zeigt Kiste nicht.
+
+**Wann die Entscheidung aus dem Feedback verschwindet.** Sie bleibt offen, bis ein Folge-Set mit `derivedFrom` auf dieses Set **nach** der Entscheidung angelegt wird (auch ein archiviertes zählt) oder bis der Mensch sie zurücknimmt. Entscheidet er neu, ist sie wieder offen, auch wenn schon ein Folge-Set existiert. Mit `--since` kommt sie nur, wenn sie seitdem fiel. Die Sichtung des Sets bleibt wie in Abschnitt 9; die Gruppe steht ohne Entscheidung weiter da, solange Sichtung oder Threads offen sind.
+
+## 12. Idempotenz und Wiederholen
 
 Agenten laden oft über wacklige Verbindungen hoch. Geht die Antwort verloren, nachdem der Server angelegt hat, würde eine Wiederholung ein zweites Asset oder eine zweite Version anlegen. Dagegen gibt es den Header `Idempotency-Key` (ADR [0011](decisions/0011-idempotenz-und-robustheit.md)):
 
@@ -381,18 +572,18 @@ Derselbe Befehl mit demselben Schlüssel (Dateien und Reihenfolge unverändert) 
 
 **MCP:** `create_asset`, `create_candidate_set`, `upload_version` und `add_candidates` nehmen `idempotencyKey` (höchstens 200 Zeichen). Kiste führt ihn je Werkzeug (`<werkzeug>:<schlüssel>`): Derselbe Schlüssel in zwei Werkzeugen sind zwei Vorgänge. Bei `add_candidates` bekommt der Agent mit demselben Schlüssel und derselben Liste dieselben URLs zurück (bis eine abgelaufen ist: dann 410 `intent_expired`, und ein neuer Schlüssel legt eine neue an).
 
-**Ohne Schlüssel** sind Kommentare, Erledigen und Status (`add_comment`, `resolve_comment`, `set_status`, in der CLI `comment` und `status`). Nach einem Fehler ohne Antwort:
+**Ohne Schlüssel** sind Kommentare, Erledigen, Status und das Ändern von Beschreibung und Tags (`add_comment`, `resolve_comment`, `set_status`, `update_asset`, in der CLI `comment`, `status` und `update`). Nach einem Fehler ohne Antwort:
 
-- **`set_status`, `resolve_comment`:** einfach wiederholen. Derselbe Status ändert nichts, und ein schon erledigter Thread wird ohne Fehler noch einmal erledigt (Wer, Wann und Version werden überschrieben). Hat inzwischen ein Mensch entschieden, vorher mit `list_versions` den Status ansehen: Ein wiederholtes `set_status` würde ihn überschreiben.
+- **`set_status`, `resolve_comment`, `update_asset`:** einfach wiederholen. Derselbe Status ändert nichts, dieselben Tags und dieselbe Beschreibung ergeben denselben Stand, und ein schon erledigter Thread wird ohne Fehler noch einmal erledigt (Wer, Wann und Version werden überschrieben). Hat inzwischen ein Mensch entschieden, vorher mit `list_versions` den Status ansehen: Ein wiederholtes `set_status` würde ihn überschreiben.
 - **`add_comment`:** Über MCP lässt sich nicht prüfen, ob der Kommentar angekommen ist. Kein Werkzeug listet Kommentare, und `list_open_feedback` nennt einen eigenen Wurzelkommentar erst, wenn jemand anderes geantwortet hat. Nur eine eigene Antwort in einem offenen Thread steht in dessen `comments` (Abruf ohne `since`; mit `since` zählen eigene Kommentare nicht als Änderung). Wer neben MCP die CLI oder `curl` hat, sieht nach: `kiste show <projekt/asset> --json` liefert alle offenen Kommentare mit Autor (REST: `GET /api/v1/assets/{id}/comments`). Sonst gilt: lieber einen Kommentar zu viel als keinen.
 
-## 10. Fehler im Überblick
+## 13. Fehler im Überblick
 
 Die Meldungen des Servers sind Deutsch; der Code ist maßgeblich.
 
 | HTTP | Code | Bedeutung und Abhilfe |
 |---|---|---|
-| 400 | `validation_failed` | Die Eingabe wurde abgelehnt, auch wegen eines unbekannten Feldes (Abschnitt 12); `details` nennt die Felder. |
+| 400 | `validation_failed` | Die Eingabe wurde abgelehnt, auch wegen eines unbekannten Feldes (Abschnitt 15); `details` nennt die Felder. |
 | 401 | `unauthorized` | Token unbekannt, widerrufen, abgelaufen oder Benutzer deaktiviert (immer dieselbe Antwort). Neues Token holen. |
 | 403 | `insufficient_scope` | Dem Token fehlt `read`, `write` oder `comment`. Ein Mensch stellt ein Token mit dem Scope aus. |
 | 403 | `token_not_allowed` | Die Route ist nichts für Tokens (Agenten, Tokens verwalten) oder ein beschränktes Token will ein Projekt anlegen. |
@@ -405,6 +596,8 @@ Die Meldungen des Servers sind Deutsch; der Code ist maßgeblich.
 | 413 | `too_large` | Datei über `KISTE_MAX_UPLOAD_BYTES`. |
 | 422 | `idempotency_key_reused` | Der Schlüssel gehört zu einer anderen Anfrage. Neuer Schlüssel für einen neuen Vorgang. |
 | 422 | `fixed_in_before_comment` | Die behebende Version (`--fixed-in`, `version`) ist älter als die kommentierte. Die kommentierte oder eine spätere nennen. |
+| 422 | `anchor_invalid` | Der Anker passt nicht zum Dateityp der Version, liegt außerhalb des Bereichs, ist größer als 2 KiB oder hängt an einer Antwort; die Meldung sagt, was (Abschnitt 10). |
+| 422 | `invalid` | Ein Wert wurde abgelehnt, die Meldung sagt welcher: etwa ein ungültiger Tag oder ein `derivedFrom`, das auf ein unbekanntes Set oder eine Kandidatennummer verweist, die es nicht gibt (sie nennt die vorhandenen Nummern, Abschnitt 11). |
 
 **Codes der CLI.** Mit `--json` steht der Code der CLI in `error.code`. Schickte der Server einen Code, kommt er als `error.serverCode` dazu, auch wenn `code` allgemeiner ist; so lässt sich auf `insufficient_scope`, `token_not_allowed` oder `validation_failed` reagieren, ohne den Text zu lesen:
 
@@ -416,24 +609,25 @@ Die Meldungen des Servers sind Deutsch; der Code ist maßgeblich.
 
 | Code | Wann |
 |---|---|
-| `usage` | falscher Befehl, falsche Option oder falsches Argument (Exit 2, vor jedem Request) |
+| `usage` | falscher Befehl, falsche Option oder falsches Argument (Exit 2, vor jedem Request; ebenso ein 422 `invalid` des Servers bei `set create --derived-from`, Abschnitt 11) |
 | `not_logged_in` | kein Server oder kein Token: `kiste login` oder `KISTE_SERVER` und `KISTE_TOKEN` setzen (oft der erste Fehler) |
 | `unauthorized` | der Server lehnt das Token ab (401) |
 | `forbidden` | jedes andere 403, der Satz des Servers steht in `message`; `serverCode` nennt den Code des Servers (z. B. `insufficient_scope`) |
 | `not_found` | 404 |
 | `server`, `network`, `timeout`, `cancelled` | übrige HTTP-Fehler, keine Verbindung, Zeitüberschreitung (30 s je Anfrage, Uploads ohne Frist), Strg+C |
 | `config` | Konfigurationsdatei nicht lesbar, nicht schreibbar oder kaputt |
-| `candidate_set`, `not_a_candidate_set`, `wrong_project`, `no_version` | `push` an ein Set oder Übernahme in ein Set; `set add` und `set promote` an einem Asset; Ziel der Übernahme in einem anderen Projekt; keine aktuelle Version (`--version` angeben) |
+| `candidate_set`, `not_a_candidate_set`, `wrong_project`, `no_version` | `push` oder `update` an ein Set oder Übernahme in ein Set; `set add` und `set promote` an einem Asset; Ziel der Übernahme in einem anderen Projekt; keine aktuelle Version (`--version` angeben) |
+| `no_image_size` | `comment --at` in Pixeln, aber die Bildgröße der Version steht noch nicht in den Metadaten (der Job läuft nach dem Upload); später noch einmal |
 | `exists`, `file`, `hash_mismatch`, `invalid_name` | `pull`: Zieldatei da (`--force`), Datei nicht schreibbar, SHA-256 weicht ab, unbrauchbarer Dateiname |
 | `internal` | unerwarteter Fehler |
 
 Bei MCP steht der Code des Servers immer im Fehlertext.
 
-## 11. Beispielabläufe
+## 14. Beispielabläufe
 
 Die Befehle und Ausgaben stammen aus einem Probelauf gegen einen echten Server (Namen und Texte angepasst, `https://kiste.example.org` ist die eigene Adresse). Annahmen: Projekt `space-boys`, Agent `comfy-bot` bzw. `blender-bot` mit einem Token mit `read`, `write` und `comment`.
 
-### 11.1 ComfyUI: viele Seeds als Kandidaten-Set, Sichtung, Übernahme, Feedback, neue Version
+### 14.1 ComfyUI: viele Seeds als Kandidaten-Set, Sichtung, Übernahme, Feedback, neue Version, „Keiner passt“
 
 **1. Der Agent legt einen Lauf als Kandidaten-Set ab.** ComfyUI hat 41 Bilder mit verschiedenen Seeds nach `out/` geschrieben. Das Set trägt die gemeinsame Herkunft, jeder Kandidat bringt seine eigene mit. Die PNG-Metadaten (Prompt, Seed aus ComfyUI) liest der Server selbst; `herkunft.jsonl` ergänzt, was nicht in der Datei steht. Je Zeile ein Objekt mit `file` (der Pfad wie auf der Kommandozeile) und der Herkunft der Datei (Auszug; ein 64-Bit-Seed gehört als Text hinein):
 
@@ -471,9 +665,9 @@ curl -sS --fail-with-body -T out/anker_00002.png "<url 2>"
 
 Bei mehr als 100 Dateien teilt die CLI selbst in Stapel; bei MCP ruft der Agent `add_candidates` je 100 Dateien auf (mit je eigenem `idempotencyKey`).
 
-**2. Ein Mensch sichtet im Kontaktabzug** (Web-UI, der Link steht in den Ausgaben: `https://kiste.example.org/p/space-boys/sets/anker-lauf-1`). Das Raster zeigt alle Kandidaten; Tastatur: `←`/`→` vor und zurück, `Enter` groß öffnen, `Esc` zurück, `F` Favorit, `X` verwerfen (jeweils nochmal: Markierung entfernen), `Leertaste` zum Übernehmen auswählen, `P` Auswahl übernehmen. Die Auswahl wird als neues Asset „Anker“ oder als neue Version eines bestehenden Assets übernommen; die Kandidaten bleiben im Set.
+**2. Ein Mensch sichtet im Kontaktabzug** (Web-UI, der Link steht in den Ausgaben: `https://kiste.example.org/p/space-boys/sets/anker-lauf-1`). Das Raster zeigt alle Kandidaten; Tastatur: `←`/`→` vor und zurück, `Enter` groß öffnen, `Esc` zurück, `F` Favorit, `X` verwerfen (jeweils nochmal: Markierung entfernen), `Leertaste` zum Übernehmen auswählen, `P` Auswahl übernehmen, `V` die Favoriten im Finale vergleichen (ab zwei). Die Auswahl wird als neues Asset „Anker“ oder als neue Version eines bestehenden Assets übernommen; die Kandidaten bleiben im Set. Die Leiste unten bietet außerdem den Ausgang des ganzen Laufs an („Nichts dabei?“: **Neuer Lauf …** und **Keiner passt …**, Schritt 7).
 
-**3. Der Mensch kommentiert** die übernommene Version im Asset: „Rost zu orange, bitte mehr Blau. @comfy-bot“.
+**3. Der Mensch kommentiert** die übernommene Version im Asset: „Rost zu orange, bitte mehr Blau. @comfy-bot“. (Im Finale geht das beim Übernehmen: **Übernehmen & verbessern** legt seine Punkte als Kommentare an die neue Version, und der Agent liest sie als verortete Threads, Abschnitt 10.)
 
 **4. Der Agent liest das Feedback.**
 
@@ -540,9 +734,46 @@ kiste feedback --since 2026-10-19T22:07:02.751Z
 # Next call: kiste feedback --since 2026-10-19T22:07:09.617Z
 ```
 
-### 11.2 Blender: `.blend` mit `preview-glb` und Thumbnail, 3D-Viewer mit Maßen, Verwerfen mit Begründung, neue Version
+**7. Ein Lauf, der nichts taugt: „Keiner passt“.** Für das nächste Asset legt der Agent wieder einen Lauf ab (`space-boys/kompass-lauf-1`, vier Bilder, Befehle wie in Schritt 1). Der Mensch sichtet ihn im Kontaktabzug, findet keines brauchbar und wählt in der Leiste **Keiner passt …**: Grund *Stil*, Notiz „Zu realistisch. Gewünscht ist flach schattiert, wie die übrigen Schiffsteile.“; „Alle 4 offenen Kandidaten verwerfen“ ist vorangekreuzt, und eine Rückfrage bestätigt die Entscheidung. Der Agent liest sie (Abschnitt 11):
 
-**1. Der Agent erzeugt Vorschau und Thumbnails lokal.** Kiste führt Blender nicht aus (ein Blender-Worker ist für M6 geplant); der Agent liefert die abgeleiteten Dateien selbst. Beispiel, getestet mit Blender 5.2 (die Szene braucht eine Kamera):
+```bash
+kiste feedback --since 2026-10-19T22:07:09.617Z
+```
+
+```text
+Open feedback, changed since 2026-10-19 22:07 UTC: 1 group.
+
+space-boys/kompass-lauf-1  Kompass, Lauf 1  (candidate set)
+  https://kiste.example.org/p/space-boys/sets/kompass-lauf-1
+  Run decision: none fits, by @rainer, 2026-10-20 16:03 UTC
+    Reasons: style
+    Note:
+      Zu realistisch. Gewünscht ist flach schattiert, wie die übrigen Schiffsteile.
+  CANDIDATE  MARK      BY       MARKED (UTC)      SEED  PROMOTED TO  PROMPT
+  #1         rejected  @rainer  2026-10-20 16:03  201   -            eine Kompassrose, Messing
+  #2         rejected  @rainer  2026-10-20 16:03  202   -            eine Kompassrose, Messing
+  #3         rejected  @rainer  2026-10-20 16:03  203   -            eine Kompassrose, Messing
+  #4         rejected  @rainer  2026-10-20 16:03  204   -            eine Kompassrose, Messing
+
+Next call: kiste feedback --since 2026-10-20T16:03:39.671Z
+```
+
+Eine Basis gibt es bei „Keiner passt“ nicht. Der Agent antwortet mit einem neuen Lauf, der aus dem Kandidaten folgt, der der Richtung am nächsten kam (#3), und ändert den Workflow:
+
+```bash
+kiste set create space-boys "Kompass, Lauf 2" --derived-from 'space-boys/kompass-lauf-1#3' \
+  --provenance '{"tool": "comfyui", "workflow": "kompass-v2.json"}'
+# Created candidate set space-boys/kompass-lauf-2
+# Web UI: https://kiste.example.org/p/space-boys/sets/kompass-lauf-2
+# Derived from: space-boys/kompass-lauf-1#3 (Kompass, Lauf 1)
+# Add candidates with: kiste set add space-boys/kompass-lauf-2 <files…>
+```
+
+Mit MCP: `create_candidate_set` mit `"derivedFrom": [{"ref": "space-boys/kompass-lauf-1", "number": 3}]`, dann `add_candidates` wie in Schritt 1. Danach zeigt `kiste feedback` für `kompass-lauf-1` keine Lauf-Entscheidung mehr; die Markierungen bleiben als Sichtung. Bei „Neuer Lauf“ nennt `Basis:` die Favoriten als Richtung (Abschnitt 11).
+
+### 14.2 Blender: `.blend` mit `preview-glb` und Thumbnail, 3D-Viewer mit Maßen, Verwerfen mit Begründung, neue Version, Punkt am Modell
+
+**1. Der Agent erzeugt Vorschau und Thumbnails lokal.** Kiste führt Blender nicht aus (ein Blender-Worker ist für M6 geplant); der Agent liefert die abgeleiteten Dateien selbst. Der Rumpf besteht aus zwei Objekten, `Hull_Fore` und `Hull_Aft`; ihre Namen stehen später in Punkten am Modell (Abschnitt 10). Beispiel, getestet mit Blender 5.2 (die Szene braucht eine Kamera):
 
 ```python
 # preview.py, Aufruf: blender -b schiff.blend --python preview.py
@@ -551,6 +782,7 @@ import bpy
 scene = bpy.context.scene
 
 # 3D-Vorschau: GLB; glTF ist in Metern und Y oben. Kiste misst die Bounding Box an dieser Datei.
+# Die Namen der Blender-Objekte (hier Hull_Fore und Hull_Aft) bleiben als Knotennamen erhalten (`node` in einem Punkt am Modell).
 bpy.ops.export_scene.gltf(filepath="schiff.glb", export_format="GLB")
 
 # Thumbnails: längste Kante 1024 und 256 px, aus der Kamera der Szene.
@@ -569,11 +801,11 @@ kiste push schiff.blend --new space-boys --name "Schiff" \
   --rendition preview-glb=schiff.glb \
   --rendition thumb-256=thumb-256.png --rendition thumb-1024=thumb-1024.png \
   --provenance '{"tool": "blender", "blender": "5.2.2"}' --note "Rumpf, erste Fassung"
-# Uploading preview-glb rendition schiff.glb (1.9 KB)…
-# Uploading thumb-256 rendition thumb-256.png (39 KB)…
-# Uploading thumb-1024 rendition thumb-1024.png (574 KB)…
-# Uploading schiff.blend (94 KB)…
-# Created space-boys/schiff from schiff.blend (94 KB), version 1
+# Uploading preview-glb rendition schiff.glb (3.2 KB)…
+# Uploading thumb-256 rendition thumb-256.png (24 KB)…
+# Uploading thumb-1024 rendition thumb-1024.png (320 KB)…
+# Uploading schiff.blend (87 KB)…
+# Created space-boys/schiff from schiff.blend (87 KB), version 1
 # Web UI: https://kiste.example.org/p/space-boys/a/schiff
 # Renditions: preview-glb, thumb-256, thumb-1024
 ```
@@ -583,12 +815,12 @@ Für spätere Versionen `--asset space-boys/schiff` statt `--new …`. Das geht 
 **3. Ein Mensch öffnet das Asset im 3D-Viewer.** Kiste zeigt die `preview-glb` (mit dem Hinweis, dass die Hauptdatei die `.blend` ist) samt Dreiecken und Maßen in Metern. Die Maße stehen nach dem Auslesen da (ein Hintergrund-Job, Sekunden); sie stammen aus der Vorschau, und die Web-UI sagt das („aus der Vorschau“). Zum Prüfen: `kiste --json show space-boys/schiff` enthält in `versions[0].metadata.auto.model`:
 
 ```json
-{"meshes": 1, "triangles": 12, "materials": 1, "textures": 0, "animations": 0,
+{"meshes": 2, "triangles": 24, "materials": 1, "textures": 0, "animations": 0,
  "boundingBox": {"min": [-1, -0.25, -0.5], "max": [1, 0.25, 0.5], "size": [2, 0.5, 1]},
  "source": "preview-glb"}
 ```
 
-Achtung, glTF-Achsen: In Blender ist der Rumpf der ersten Fassung 2 × 1 × 0,5 m (x, y, z), `size` nennt 2, 0,5 und 1 (x, y oben, z). Er ist 2 m lang; die nächste Fassung soll 4 m lang sein.
+Achtung, glTF-Achsen: In Blender ist der Rumpf der ersten Fassung (beide Teile zusammen) 2 × 1 × 0,5 m (x, y, z), `size` nennt 2, 0,5 und 1 (x, y oben, z). Er ist 2 m lang; die nächste Fassung soll 4 m lang sein.
 
 **4. Der Mensch verwirft die Version mit Begründung** (Status, Verwerfen, Begründung): „Rumpf muss 4 m lang sein, ist 2 m“ (die Maße aus Schritt 3). Die Begründung steht im Statusverlauf der Version.
 
@@ -622,13 +854,49 @@ kiste status space-boys/schiff review --reason "bitte prüfen"
 
 Mit der neuen aktuellen Version ist die Verwerfung erledigt: Sie fehlt im nächsten `kiste feedback`. Die Renditions gehören zur Version; jede neue Version bringt ihre eigenen mit (sonst gibt es für sie keine Vorschau und keine Maße).
 
-## 12. Grenzen und strikte Eingaben
+**7. Der Mensch setzt einen Punkt am Modell.** Version 2 steht in Prüfung. Der Mensch öffnet sie im 3D-Viewer, schaltet **Punkt setzen** ein (Taste `P`), klickt auf das Heck und schreibt „Heck zu schmal.“ Kiste speichert die Stelle am Kommentar: die Position in Metern, den Knoten und die Kamera (Abschnitt 10).
+
+**8. Der Agent liest den Punkt:**
+
+```bash
+kiste feedback
+```
+
+```text
+Open feedback: 1 group.
+
+space-boys/schiff  Schiff  (asset, v2, review)
+  https://kiste.example.org/p/space-boys/a/schiff
+  Thread 01a15a11-1d66-7000-b71e-6c53aa28b5f8  v2  (yours)  open since 2026-10-20 16:07 UTC
+    https://kiste.example.org/p/space-boys/a/schiff?v=2
+    Location: node Hull_Aft · x -1.6 y 0.25 z 0.1 m (on preview-glb)
+    @rainer, 2026-10-20 16:07 UTC:
+      Heck zu schmal.
+
+Next call: kiste feedback --since 2026-10-20T16:07:40.000Z
+```
+
+`Hull_Aft` ist das Objekt in Blender (`bpy.data.objects["Hull_Aft"]`). Die Position steht in glTF-Achsen: In Blender (Z oben) liegt der Punkt bei `(-1.6, -0.1, 0.25)`, auf der Oberseite des Hecks. Bei MCP liefert `list_open_feedback` die Stelle als `anchor` am Thread.
+
+**9. Der Agent bessert nach und erledigt den Thread:** Heck in Blender verbreitern, `preview.py` erneut laufen lassen, dann
+
+```bash
+kiste push schiff.blend --asset space-boys/schiff --note "Heck breiter" \
+  --rendition preview-glb=schiff.glb \
+  --rendition thumb-256=thumb-256.png --rendition thumb-1024=thumb-1024.png
+kiste comment --resolve 01a15a11-1d66-7000-b71e-6c53aa28b5f8 --fixed-in 3
+kiste status space-boys/schiff review --reason "bitte prüfen"
+```
+
+## 15. Grenzen und strikte Eingaben
 
 - **Unbekannte Felder ergeben 400 `validation_failed`,** und nichts wird angelegt: Ein Tippfehler wie `provenace` geht nicht still verloren. Das gilt für alles, womit Agenten anlegen und ändern: Assets (auch `POST /assets` mit `version`, `PATCH /assets/{id}`), Versionen, Kommentare, Kandidaten-Sets und Kandidaten, Upload-Absichten, dazu Status, Markieren, Übernehmen, Download-URLs und Tokens. Noch nicht strikt (unbekannte Felder werden ignoriert) sind unter anderem `POST /comments/{id}/resolve`, `PATCH /comments/{id}`, `PUT /assets/{id}/tags`, Projekte und `POST /assets/{id}/move`. Agenten und Skripte schicken nur dokumentierte Felder; CLI und MCP-Werkzeuge tun das.
 - **Die Kommentarliste ist seitenweise:** `GET /assets/{id}/comments` liefert höchstens `limit` Kommentare (Standard 100, höchstens 200) und `nextCursor`, bis er fehlt. Eine Seite kann einen Thread teilen: Antworten verweisen per `parentId` auf ihren Wurzelkommentar, vielleicht auf der nächsten Seite. `kiste show` blättert selbst; kein MCP-Werkzeug listet Kommentare, Agenten lesen sie über `list_open_feedback`.
-- **Die Web-UI wertet in der Herkunft nur `prompt` und `seed` aus.** `workflow` und `sources` liest noch nichts (Abschnitt 6).
+- **Die Web-UI wertet in der Herkunft `prompt`, `seed` und `derivedFrom` aus** (die Kette im Kontaktabzug). `workflow` und `sources` liest noch nichts (Abschnitt 6).
 - **`projekt/asset@3`** versteht keine Referenz in CLI, MCP oder API (`by-ref`); Versionen gibt man mit `--version` bzw. `version` an.
 - **Renditions nur über CLI `push`** und REST; MCP und `kiste set add` kennen sie nicht (Abschnitt 7).
+- **Stellen:** Die CLI setzt Punkte, Zeiten und Zeilen (`--at`, `--at-time`, `--at-line`), aber keine Rechtecke (`rect`) und keine Stellen am 3D-Modell (`surface`); das geht über MCP und REST (Abschnitt 10). Die Web-UI nummeriert und zeichnet Marker nur für `point`, `lines` und `surface`; Audio und Video kommen mit M6. Ein Bild der Stelle liefert Kiste nicht.
+- **Die Lauf-Entscheidung setzt nur ein Mensch** in der Web-UI; CLI und MCP lesen sie nur (Abschnitt 11).
 - **Kein Befehl und kein Werkzeug listet Projekte.** Den Slug nennt ein Mensch.
 - **Kein Blender-Worker** (M6): Vorschau und Thumbnail einer `.blend` kommen vom Agenten.
-- **Keine Webhooks** (P2): Der Agent holt sein Feedback ab (Abschnitt 8).
+- **Keine Webhooks** (P2): Der Agent holt sein Feedback ab (Abschnitt 9).

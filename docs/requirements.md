@@ -1,6 +1,6 @@
 # Kiste – Anforderungen
 
-Stand: 20.10.2026 · Entwurf v0.3
+Stand: 20.10.2026 · Entwurf v0.4
 
 Kiste ist ein web-basiertes Asset-Management für Spieleentwicklung und kreative Projekte. Es ist darauf ausgelegt, dass **KI-Agenten Assets erzeugen und ablegen** und **Menschen sie finden, ansehen, vergleichen, kommentieren und freigeben**. Später ggf. Open Source.
 
@@ -27,7 +27,7 @@ Alles andere ordnet sich diesem Kreislauf unter. Kiste soll **einfach** bleiben:
 | Name | **Kiste** (npm-Name `kiste` ist belegt → Pakete unter einem Scope, z. B. `@kiste/cli`) |
 | Login | Lokale Konten mit Login schon in M2 (Web-UI, Kommentar-Autoren und Tokens brauchen Identitäten); Einladungen und Rollen bleiben in M5 |
 | Feedback für Agenten | Ein Agent sieht offenes Feedback zu dem, was er hochgeladen hat, und Kommentare, in denen er @erwähnt wird – kein eigenes Zuweisungs-Konzept |
-| CLI-Verteilung | Eine gebündelte Datei, die der Kiste-Server zum Download anbietet (ADR folgt mit der Umsetzung in M4) |
+| CLI-Verteilung | Eine gebündelte Datei, die der Kiste-Server zum Download anbietet (ADR 0010) |
 | Web-UI | Zwei Bereiche: **Werkstatt** (Eingang, Läufe sichten, Finale) und **Bibliothek** (Suche nach Bedarf, Vorschau, Auswahl); Konzept „Leitstand“ (ADR 0012) |
 | Verortete Kommentare | Ein Kommentar kann an einer Stelle hängen (Punkt, Fläche am 3D-Modell, Zeilen, Zeit); der Anker gehört zur Version (ADR 0013) |
 | Ausgang eines Laufs | „Neuer Lauf“ und „Keiner passt“ werden am Set festgehalten und gehen als Feedback an den Agenten; Läufe verweisen auf ihren Ursprung (ADR 0014) |
@@ -108,8 +108,8 @@ Priorität: **MVP** = erste nutzbare Version · **P2** = Phase 2 · **Später** 
 ### 4.7 Agenten-Zugang (API, CLI, MCP)
 - F-60 (MVP) REST-API mit OpenAPI-Spezifikation als einzige Schnittstelle; Web-UI, CLI und MCP nutzen sie ebenfalls.
 - F-61 (MVP) Upload/Download großer Dateien über vorsignierte URLs bzw. Streaming, nicht über JSON/Base64.
-- F-62 (MVP) CLI `kiste`: `login`, `push`, `pull`, `search`, `show`, `comment`, `feedback`, `status`, `set create|add|promote`. Ausgabe wahlweise menschenlesbar oder `--json`.
-- F-63 (MVP) MCP-Server (Streamable HTTP, Token-Auth) mit Werkzeugen: `search_assets`, `get_asset`, `list_versions`, `create_asset`, `upload_version` (liefert Upload-URL), `get_download_url`, `create_candidate_set`, `add_candidates`, `list_open_feedback`, `add_comment`, `resolve_comment`, `set_status`.
+- F-62 (MVP) CLI `kiste`: `login`, `whoami`, `push`, `pull`, `search`, `show`, `update`, `comment`, `feedback`, `status`, `set create|add|promote`. Ausgabe wahlweise menschenlesbar oder `--json`.
+- F-63 (MVP) MCP-Server (Streamable HTTP, Token-Auth) mit Werkzeugen: `search_assets`, `get_asset`, `list_versions`, `create_asset`, `update_asset`, `upload_version` (liefert Upload-URL), `get_download_url`, `create_candidate_set`, `add_candidates`, `list_open_feedback`, `add_comment`, `resolve_comment`, `set_status`.
 - F-64 (MVP) `list_open_feedback` ist der zentrale Einstieg für Agenten: alle offenen Kommentare und Verwerfungen zu Versionen und Kandidaten, die der Agent hochgeladen hat, sowie offene Kommentare, in denen er @erwähnt wird. Eine Verwerfung ist offen, bis das Asset eine neuere Version hat.
 - F-65 (P2) Webhooks (z. B. „Kommentar erstellt“), damit Agenten-Läufe angestoßen werden können.
 - F-66 (P2) CLI-Option `push --render` erzeugt Blender-Vorschauen lokal.
@@ -200,9 +200,9 @@ Priorität: **MVP** = erste nutzbare Version · **P2** = Phase 2 · **Später** 
 | M2 | Sichten | Login mit lokalen Konten, Web-UI: Projekte, Asset-Liste, Asset-Detail, Upload, Bild-/3D-/Text-Viewer, Versionsvergleich, Tags, Suche |
 | M3 | Review | Kommentare, Status, Freigabe, Kandidaten-Sets mit Kontaktabzug und Übernahme |
 | M4 | Agenten | Service-Accounts und Tokens, vorsignierte URLs, CLI, MCP-Server, `list_open_feedback`; Praxistest mit ComfyUI- und Blender-Workflows |
-| M4.5 | Web-UI neu | Werkstatt und Bibliothek (Eingang, Suche nach Bedarf), verortete Kommentare, Ausgang eines Laufs und Finale, neue Tokens und Schriften, Handy-Fassung (ADR 0012–0014) |
+| M4.5 | Web-UI neu | Werkstatt und Bibliothek (Eingang, Suche nach Bedarf), verortete Kommentare, Ausgang eines Laufs und Finale, neue Tokens und Schriften, Handy-Fassung (ADR 0012–0015) |
 | M5 | Team | Weitere Benutzer, Einladungen, Projektrollen, Audit-Log, Freigabelinks |
-| M6 | Medien & Speicher | S3, Video/Audio, Blender-Worker, verortete Kommentare |
+| M6 | Medien & Speicher | S3, Video/Audio (mit Zeitmarken in Kommentaren), Blender-Worker |
 | M7 | Open Source | Lizenzwahl, Doku, Beispiel-Deployment, Demo-Daten, Sicherheitsreview |
 
 ## 9. Offene Fragen
