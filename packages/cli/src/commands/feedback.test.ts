@@ -225,6 +225,163 @@ describe("feedback", () => {
     expect(parsed).toEqual({ groups: items, nextSince: SINCE });
   });
 
+  describe("verortete Threads", () => {
+    const camera = { position: [0, 1, 5], target: [0, 0, 0], fov: 50 };
+    /** Ein Thread mit einem Kommentar, damit die Ausgabe kurz bleibt. */
+    const located = (id: string, fields: Partial<FeedbackThread>) =>
+      thread({
+        id,
+        comments: [
+          {
+            id,
+            author: rainer,
+            body: `Kommentar ${id}`,
+            createdAt: "2026-10-19T12:00:00.000Z",
+            editedAt: null,
+          },
+        ],
+        ...fields,
+      });
+
+    test("je verortetem Thread eine Zeile „Location“ mit Pixeln, Zeiten, Zeilen oder Knoten; ohne Ort keine", async () => {
+      const { fetch } = feedbackServer(() => ({
+        items: [
+          group({
+            threads: [
+              located("c1", {
+                anchor: { kind: "point", x: 0.61, y: 0.56 },
+                anchorPx: { x: 624, y: 573 },
+              }),
+              located("c2", { anchor: { kind: "time", from: 42, to: 48 } }),
+              located("c3", {
+                anchor: { kind: "lines", from: 12, to: 14, quote: "const x = 1;\nreturn x;" },
+              }),
+              located("c4", {
+                anchor: {
+                  kind: "surface",
+                  position: [1.24, 0.31, -0.4],
+                  node: "Hull_Aft",
+                  camera,
+                },
+              }),
+              located("c5", {}),
+            ],
+          }),
+        ],
+      }));
+      const result = await kiste(["feedback"], { env, fetch });
+      expect(result.code).toBe(0);
+      expect(result.stdout).toBe(
+        [
+          "Open feedback: 1 group.",
+          "",
+          "space/anker  Anker  (asset, v2, draft)",
+          "  http://localhost:3000/assets/space/anker",
+          "  Thread c1  v2  (yours)  open since 2026-10-19 12:00 UTC",
+          "    http://localhost:3000/assets/space/anker?v=2",
+          "    Location: x 0.61 · y 0.56 (px 624/573)",
+          "    @rainer, 2026-10-19 12:00 UTC:",
+          "      Kommentar c1",
+          "  Thread c2  v2  (yours)  open since 2026-10-19 12:00 UTC",
+          "    http://localhost:3000/assets/space/anker?v=2",
+          "    Location: 0:42-0:48",
+          "    @rainer, 2026-10-19 12:00 UTC:",
+          "      Kommentar c2",
+          "  Thread c3  v2  (yours)  open since 2026-10-19 12:00 UTC",
+          "    http://localhost:3000/assets/space/anker?v=2",
+          "    Location: lines 12-14: “const x = 1; return x;”",
+          "    @rainer, 2026-10-19 12:00 UTC:",
+          "      Kommentar c3",
+          "  Thread c4  v2  (yours)  open since 2026-10-19 12:00 UTC",
+          "    http://localhost:3000/assets/space/anker?v=2",
+          "    Location: node Hull_Aft · x 1.24 y 0.31 z -0.4 m",
+          "    @rainer, 2026-10-19 12:00 UTC:",
+          "      Kommentar c4",
+          "  Thread c5  v2  (yours)  open since 2026-10-19 12:00 UTC",
+          "    http://localhost:3000/assets/space/anker?v=2",
+          "    @rainer, 2026-10-19 12:00 UTC:",
+          "      Kommentar c5",
+          "",
+          `Next call: kiste feedback --since ${SINCE}`,
+          "",
+        ].join("\n"),
+      );
+    });
+
+    test("--json: anchor und anchorPx stehen unverändert im Dokument", async () => {
+      const items = [
+        group({
+          threads: [
+            located("c1", {
+              anchor: { kind: "point", x: 0.609375, y: 0.746, on: "thumb-1024" },
+              anchorPx: { x: 624, y: 573 },
+            }),
+            located("c2", { anchor: { kind: "rect", x: 0.1, y: 0.2, w: 0.3, h: 0.15 } }),
+            located("c3", {}),
+          ],
+        }),
+      ];
+      const { fetch } = feedbackServer(() => ({ items }));
+      const result = await kiste(["feedback", "--json"], { env, fetch });
+      expect(result.code).toBe(0);
+      expect(JSON.parse(result.stdout).groups).toEqual(items);
+    });
+
+    test("ein Rechteck nennt seine Pixel samt Größe; ein Anker mit Rendition (`on`) die Rendition", async () => {
+      const { fetch } = feedbackServer(() => ({
+        items: [
+          group({
+            threads: [
+              located("c1", {
+                anchor: { kind: "rect", x: 0.1, y: 0.2, w: 0.3, h: 0.15 },
+                anchorPx: { x: 100, y: 200, w: 300, h: 150 },
+              }),
+              located("c2", { anchor: { kind: "point", x: 0.5, y: 0.5, on: "thumb-1024" } }),
+            ],
+          }),
+        ],
+      }));
+      const { stdout } = await kiste(["feedback"], { env, fetch });
+      expect(stdout).toContain(
+        "    Location: x 0.1 · y 0.2 · w 0.3 · h 0.15 (px 100/200, 300×150)\n",
+      );
+      expect(stdout).toContain("    Location: x 0.5 · y 0.5 (on thumb-1024)\n");
+    });
+
+    test("Texte im Anker (Zitat, Knoten) steuern das Terminal nicht und schleusen keine Zeilen ein", async () => {
+      const esc = "\u001b";
+      const evil = `${esc}[2Jweg\n\nkiste: gefälscht\n${esc}]0;pwned\u0007\nspace/falsch  Falsch  (asset, v1, draft)`;
+      const { fetch } = feedbackServer(() => ({
+        items: [
+          group({
+            threads: [
+              located("c1", { anchor: { kind: "lines", from: 1, quote: evil } }),
+              located("c2", {
+                anchor: { kind: "surface", position: [0, 0, 0], node: evil, camera },
+              }),
+            ],
+          }),
+        ],
+      }));
+      const { stdout } = await kiste(["feedback"], { env, fetch });
+      expect(stdout).not.toContain(esc);
+      expect(stdout).not.toContain("\u0007");
+      const lines = stdout.split("\n");
+      expect(lines.filter((l) => l.startsWith("kiste:"))).toEqual([]);
+      expect(lines.filter((l) => l.startsWith("space/"))).toEqual([
+        "space/anker  Anker  (asset, v2, draft)",
+      ]);
+      expect(lines.filter((l) => l.startsWith("    Location: "))).toHaveLength(2);
+    });
+
+    test("--help beschreibt die Zeile „Location“ und sagt, wo die Rohdaten stehen", async () => {
+      const help = (await kiste(["feedback", "--help"])).stdout.replace(/\s+/g, " ");
+      expect(help).toContain("Location:");
+      expect(help).toContain("anchorPx");
+      expect(help).toContain("px 624/573");
+    });
+  });
+
   test("nichts offen: leere Gruppen, und `nextSince` für den nächsten Abruf steht trotzdem da", async () => {
     const { fetch } = feedbackServer(() => ({ items: [] }));
     const human = await kiste(["feedback", "--since", "2026-10-19T08:00:00Z"], { env, fetch });

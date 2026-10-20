@@ -3,7 +3,7 @@
 // die der Routen (ADR 0008); hier stehen nur die Beschreibungen für Agenten, das Auflösen von `projekt/asset` und die
 // kompakten Ausgaben. Texte für Agenten sind Englisch wie die Ausgaben der CLI.
 import { z } from "@hono/zod-openapi";
-import { CANDIDATES_PER_REQUEST } from "@kiste/core";
+import { CANDIDATES_PER_REQUEST, COMMENTS_MAX_PAGE_SIZE } from "@kiste/core";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { IdempotencyKey } from "./idempotency.ts";
@@ -128,6 +128,8 @@ const HINTS: Record<string, string> = {
     "The upload URL for this idempotencyKey expired unused. Call again with a new idempotencyKey.",
   fixed_in_before_comment:
     "The fixing version is older than the commented one. Pass the commented version or a later one.",
+  anchor_invalid:
+    "The anchor was rejected; the message says why. Its kind must fit the file type of the commented version (point: image, video; rect: image; time: audio, video; lines: text, Markdown, JSON; surface: glTF 3D model), its values must be in range, and a reply (parentId) carries none.",
   // Die folgenden liefert heute kein Werkzeug (`url_used` und `issuer_not_authorized` meldet curl beim Einlösen, die
   // Archiv-Codes kommen vom Übernehmen, `token_not_allowed` von Routen, die kein Werkzeug ruft). Sie stehen trotzdem
   // hier, damit jeder Code, dem ein Agent bei Kiste begegnen kann, einen Hinweis hat, sobald ein Werkzeug ihn weitergibt.
@@ -273,6 +275,7 @@ const SERVER_INSTRUCTIONS = `Kiste stores the assets of creative projects (image
 
 - Refer to assets and candidate sets as "project/asset" (e.g. "space-boys/anchor") or by ID; comments by ID.
 - Start with list_open_feedback: it lists what to work on next (comments on your uploads, @mentions, rejections, marks on your candidates). Pass its nextSince as since in the next call.
+- A comment can point to a spot of its version: list_open_feedback shows it as anchor (and anchorPx for images), add_comment sets it.
 - Files never go through MCP. upload_version and add_candidates return presigned URLs: upload with curl -sS --fail-with-body -T <file> "<url>" (no token; not -f, which hides the error JSON of a failed upload). get_download_url returns a URL for curl -fsSo <file> "<url>".
 - Status of a version: draft, review, approved, rejected. Agents set only draft or review; approving and rejecting is up to humans.
 - Tools that create something take an optional idempotencyKey: one random key per operation, the same key when retrying.
@@ -337,9 +340,30 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
     author: handle(c.author),
     state: c.state,
     mentions: c.mentions,
+    // Ohne Ort fehlen die Felder (kompakt); `anchorPx` gibt es nur bei einem Bild bekannter Größe.
+    anchor: c.anchor ?? undefined,
+    anchorPx: c.anchorPx ?? undefined,
     createdAt: c.createdAt,
     url: assetWebUrl(publicUrl, asset, c.version),
   });
+
+  /** Wie viele der offenen Threads eines Assets an einer Stelle hängen: alle Seiten von `GET /assets/{id}/comments`. */
+  async function countAnchored(asset: AssetDto) {
+    if (asset.openComments === 0) return 0;
+    let anchored = 0;
+    let cursor: string | undefined;
+    do {
+      const page = await api<{ items: CommentDto[]; nextCursor?: string }>({
+        method: "GET",
+        path: `/assets/${segment(asset.id)}/comments`,
+        query: { state: "open", limit: COMMENTS_MAX_PAGE_SIZE, cursor },
+      });
+      // Nur Wurzelkommentare haben einen Anker, Antworten nie.
+      anchored += page.items.filter((c) => c.anchor !== null).length;
+      cursor = page.nextCursor;
+    } while (cursor);
+    return anchored;
+  }
 
   server.registerTool(
     "search_assets",
@@ -395,14 +419,19 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
     {
       title: "Get an asset",
       description:
-        "Get one asset or candidate set: name, description, type, tags, status and number of the current version, number of open comment threads, web link. Needs scope read.",
+        "Get one asset or candidate set: name, description, type, tags, status and number of the current version, number of open comment threads (openComments) and how many of them point to a spot of their version (openAnchored; list_open_feedback shows where), web link. Needs scope read.",
       inputSchema: z.object({ asset: AssetRef }),
       annotations: READ_ONLY,
     },
     ({ asset }) =>
       respond(async () => {
         const a = await resolveAsset(asset);
-        return { ...compactAsset(a), description: a.description, createdAt: a.createdAt };
+        return {
+          ...compactAsset(a),
+          description: a.description,
+          createdAt: a.createdAt,
+          openAnchored: await countAnchored(a),
+        };
       }),
   );
 
@@ -743,7 +772,7 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
     {
       title: "List open feedback",
       description:
-        "Your open feedback, the main entry point for agents: open comment threads on versions and candidates you created or that @mention you, open rejections of your versions (open while the rejected version is the current one), and marks and promotions of your candidates by others. Grouped by asset or set, oldest first, with web links; comments are Markdown. Poll in a loop: first call without since; afterwards pass since = nextSince of the previous call to get only what changed. If nextCursor is present, call again with cursor = nextCursor until it is absent; only then move since forward. Reply with add_comment (parentId = thread id), mark a thread done with resolve_comment, upload a fix with upload_version and set it to review with set_status. Needs scope read.",
+        "Your open feedback, the main entry point for agents: open comment threads on versions and candidates you created or that @mention you, open rejections of your versions (open while the rejected version is the current one), and marks and promotions of your candidates by others. Grouped by asset or set, oldest first, with web links; comments are Markdown. A thread whose first comment points to a spot of its version has anchor: kind point or rect (image or video: x, y, w, h normalized 0 to 1 from the top left; t seconds for video), time (from, to in seconds), lines (from, to 1-based, quote = the marked text) or surface (3D: position in meters, node = glTF node name, camera); for a point or rectangle in an image of known size also anchorPx, the pixel in the main file (download it with get_download_url and look there). Without a spot both are absent. Poll in a loop: first call without since; afterwards pass since = nextSince of the previous call to get only what changed. If nextCursor is present, call again with cursor = nextCursor until it is absent; only then move since forward. Reply with add_comment (parentId = thread id), mark a thread done with resolve_comment, upload a fix with upload_version and set it to review with set_status. Needs scope read.",
       inputSchema: z.object({
         project: feedback.project.describe("Only this project (slug or ID)"),
         since: feedback.since.describe(
@@ -764,6 +793,9 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
             ...g,
             threads: g.threads.map((t) => ({
               ...t,
+              // Ohne Ort fehlen die Felder (kompakt); `anchorPx` gibt es nur bei einem Bild bekannter Größe.
+              anchor: t.anchor ?? undefined,
+              anchorPx: t.anchorPx ?? undefined,
               comments: t.comments.map((c) => ({ ...c, author: handle(c.author) })),
             })),
             rejection: g.rejection && {
@@ -783,7 +815,7 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
     {
       title: "Comment",
       description:
-        "Comment on a version of an asset (default: the current version; in a candidate set pass the candidate number as version), or reply to a thread with parentId (the thread id from list_open_feedback). Markdown; @handle mentions a user. Needs scopes read and comment.",
+        "Comment on a version of an asset (default: the current version; in a candidate set pass the candidate number as version), or reply to a thread with parentId (the thread id from list_open_feedback). Markdown; @handle mentions a user. To point at a spot of the version (a point in an image, a time range, lines of a text, a place on a 3D model) pass anchor with a new thread; the result then has anchor and, for images, anchorPx. Needs scopes read and comment.",
       inputSchema: z.object({
         asset: AssetRef,
         body: CommentCreate.shape.body.describe("The comment in Markdown"),
@@ -792,6 +824,9 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
         ),
         parentId: CommentCreate.shape.parentId.describe(
           "Reply to this thread (id of its root comment)",
+        ),
+        anchor: CommentCreate.shape.anchor.describe(
+          'Optional: the spot of the version this comment is about; only for a new thread (a reply belongs to its thread), and it cannot be changed later. By kind, which must fit the file type of the commented version: point (image, video) {x, y} from 0 to 1 from the top left, for video also t in seconds, e.g. {"kind":"point","x":0.61,"y":0.56}; rect (image) {x, y, w, h} from 0 to 1; time (audio, video) {from, to?} in seconds; lines (text, Markdown, JSON) {from, to?} as 1-based line numbers, quote? = the marked text; surface (3D model as glTF) {position: [x, y, z] in meters, Y up, node? = glTF node name, camera: {position, target, fov}}. A kind that does not fit gives 422 anchor_invalid.',
         ),
       }),
       annotations: WRITES,

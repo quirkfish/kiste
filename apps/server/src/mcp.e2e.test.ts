@@ -112,6 +112,41 @@ test("Agent über MCP: Werkzeuge → Asset → Upload-URL und PUT → Feedback �
     expect(resolved).toMatchObject({ state: "resolved", resolvedInVersion: 1 });
     await sleep(2);
     expect((await call("list_open_feedback", {})).items).toEqual([]);
+
+    // Ein Ort (F-53): Der Mensch markiert die Zeile, der Agent sieht sie samt Zitat und verortet selbst.
+    const pinned = await fetch(`${baseUrl}/api/v1/assets/${asset.id}/comments`, {
+      method: "POST",
+      headers: { Cookie: anna.cookie, Origin: baseUrl, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        body: "Zu knapp",
+        anchor: { kind: "lines", from: 1, quote: "Anker, Version 1" },
+      }),
+    });
+    expect(pinned.status).toBe(201);
+    const pinnedId = ((await pinned.json()) as { id: string }).id;
+    await sleep(2);
+    const located = await call("list_open_feedback", {});
+    expect(located.items[0].threads).toMatchObject([
+      { id: pinnedId, anchor: { kind: "lines", from: 1, quote: "Anker, Version 1" } },
+    ]);
+    // Ein Text hat keine Pixel.
+    expect(Object.keys(located.items[0].threads[0])).not.toContain("anchorPx");
+    expect(
+      await call("add_comment", {
+        asset: asset.ref,
+        body: "Meine Anmerkung",
+        anchor: { kind: "lines", from: 1, to: 1 },
+      }),
+    ).toMatchObject({ anchor: { kind: "lines", from: 1, to: 1 } });
+    // Ein Punkt passt nicht zu einem Text: ein lesbarer Fehler statt eines Kommentars ohne Ort.
+    const refused = await client.callTool({
+      name: "add_comment",
+      arguments: { asset: asset.ref, body: "x", anchor: { kind: "point", x: 0.5, y: 0.5 } },
+    });
+    expect(refused.isError).toBe(true);
+    expect((refused.content as { text: string }[])[0]?.text).toMatch(
+      /^Error anchor_invalid \(HTTP 422\): /,
+    );
   } finally {
     await client.close();
   }

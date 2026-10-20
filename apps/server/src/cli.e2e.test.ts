@@ -909,6 +909,93 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
     for (const output of outputs) expect(output).not.toContain(bot.token);
   });
 
+  test("verortete Kommentare: Mensch setzt einen Punkt im Bild → feedback zeigt ihn mit Pixeln → comment --at legt einen Thread an → show nennt beide; eine Option, die nicht zur Datei passt, endet mit Exit 2", async () => {
+    const bot = agent("anchor-bot");
+    const anna = t.user("anchor-anna");
+    // Ein echtes Bild von 64 × 48 Pixeln; seine Größe trägt der Metadaten-Job ein.
+    write(
+      "rost.png",
+      readFileSync(new URL("../../../packages/core/test/fixtures/comfyui.png", import.meta.url)),
+    );
+    const pushed = await json(bot.run, ["push", "rost.png", "--new", "review"]);
+    expect(pushed).toMatchObject({ ref: "review/rost", currentVersion: 1 });
+    await t.drain();
+
+    // 1. Der Mensch setzt einen Punkt, der Agent sieht ihn mit Pixeln (0.61 × 64 und 0.56 × 48, gerundet).
+    const pin = await anna.request("POST", `/assets/${pushed.id}/comments`, {
+      body: "Rost zu orange",
+      anchor: { kind: "point", x: 0.61, y: 0.56 },
+    });
+    expect(pin.status).toBe(201);
+    const seen = await bot.run(["feedback"]);
+    expect(seen.code).toBe(0);
+    expect(seen.stdout).toContain(`  Thread ${pin.body.id}  v1  (yours)`);
+    expect(seen.stdout).toContain("    Location: x 0.61 · y 0.56 (px 39/27)\n");
+    const machine = await json(bot.run, ["feedback"]);
+    const group = machine.groups.find((g: { ref: string }) => g.ref === "review/rost");
+    expect(group.threads[0]).toMatchObject({
+      id: pin.body.id,
+      anchor: { kind: "point", x: 0.61, y: 0.56 },
+      anchorPx: { x: 39, y: 27 },
+    });
+
+    // 2. Der Agent verortet selbst: normiert und in Pixeln (32 / 64 und 24 / 48).
+    const normalized = await bot.run([
+      "comment",
+      "review/rost",
+      "Rost zu orange",
+      "--at",
+      "0.61,0.56",
+    ]);
+    expect(normalized.code).toBe(0);
+    expect(normalized.stdout).toMatch(
+      /^Commented on review\/rost v1 at x 0\.61 · y 0\.56 \(px 39\/27\) \(comment [\w-]+\)\.\n$/,
+    );
+    const pixels = await json(bot.run, ["comment", "review/rost", "Kante", "--at", "32px,24px"]);
+    expect(pixels).toMatchObject({
+      anchor: { kind: "point", x: 0.5, y: 0.5 },
+      anchorPx: { x: 32, y: 24 },
+    });
+    const stored = await t.api("GET", `/comments/${pixels.id}`);
+    expect(stored.body.anchor).toEqual({ kind: "point", x: 0.5, y: 0.5 });
+
+    // 3. `show` nennt die verorteten Threads.
+    const shown = await bot.run(["show", "review/rost"]);
+    expect(shown.stdout).toContain("@ x 0.61 · y 0.56: Rost zu orange");
+    expect(shown.stdout).toContain("@ x 0.5 · y 0.5: Kante");
+
+    // 4. Eine Zeit passt nicht zu einem Bild: Exit 2 und der Hinweis, was passt; nichts wurde angelegt.
+    const wrong = await bot.run(["comment", "review/rost", "x", "--at-time", "1-2"]);
+    expect(wrong.code).toBe(2);
+    expect(wrong.stderr).toBe(
+      "kiste: --at-time marks a time range in audio or video, but review/rost v1 is an image (rost.png). Use --at <x>,<y>.\n",
+    );
+    const all = await t.api("GET", `/assets/${pushed.id}/comments`);
+    expect(all.body.items).toHaveLength(3);
+
+    // 5. Ein Kandidat ist eine Version seines Sets: Die Nummer von --version nennt ihn, Pixel gelten für sein Bild.
+    const set = await json(bot.run, ["set", "create", "review", "Rost-Lauf"]);
+    await json(bot.run, ["set", "add", set.ref, "rost.png"]);
+    await t.drain();
+    const candidate = await json(bot.run, [
+      "comment",
+      set.ref,
+      "Hier",
+      "--version",
+      "1",
+      "--at",
+      "16px,12px",
+    ]);
+    expect(candidate).toMatchObject({
+      version: 1,
+      anchor: { kind: "point", x: 0.25, y: 0.25 },
+      anchorPx: { x: 16, y: 12 },
+    });
+    const sheet = await bot.run(["comment", set.ref, "Dort", "--at-line", "3", "--version", "1"]);
+    expect(sheet.code).toBe(2);
+    expect(sheet.stderr).toContain(`but ${set.ref} candidate #1 is an image (rost.png)`);
+  });
+
   test("feedback --since <nextSince> zeigt die Sichtung nur einmal; was danach geschieht, genau einmal", async () => {
     const bot = agent("sichter-bot");
     const rainer = t.user("sichter");

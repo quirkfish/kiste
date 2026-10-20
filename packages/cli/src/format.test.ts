@@ -1,8 +1,11 @@
+import type { Anchor } from "@kiste/core/anchors";
 import { describe, expect, test } from "vitest";
 import {
+  describeAnchor,
   escapeControl,
   escapeJsonText,
   excerpt,
+  formatAnchor,
   formatSize,
   formatTime,
   plain,
@@ -83,4 +86,87 @@ test("escapeJsonText ersetzt nur die versteckenden Zeichen, auch außerhalb der 
   const text = escapeJsonText(JSON.stringify(value, null, 2));
   expect(text).toContain("x\\u009by\\u202ez\\udb40\\udc41😀é");
   expect(JSON.parse(text)).toEqual(value);
+});
+
+describe("formatAnchor und describeAnchor: wohin ein Kommentar zeigt", () => {
+  const point: Anchor = { kind: "point", x: 0.61, y: 0.56 };
+
+  test("Punkt im Bild: normiert, mit Pixeln nur wenn der Server sie kennt", () => {
+    expect(formatAnchor(point)).toBe("x 0.61 · y 0.56");
+    expect(describeAnchor(point, { x: 624, y: 573 })).toBe("x 0.61 · y 0.56 (px 624/573)");
+    expect(describeAnchor(point, null)).toBe("x 0.61 · y 0.56");
+    // Bei Video kommt die Zeit dazu.
+    expect(formatAnchor({ kind: "point", x: 0.5, y: 0.25, t: 12.5 })).toBe(
+      "x 0.5 · y 0.25 · t 0:12.5",
+    );
+  });
+
+  test("Zahlen: höchstens drei Nachkommastellen, ohne überflüssige Nullen, mit Punkt (wie die Eingabe von --at)", () => {
+    expect(formatAnchor({ kind: "point", x: 0.609375, y: 1 })).toBe("x 0.609 · y 1");
+    expect(formatAnchor({ kind: "point", x: 0, y: 0.5 })).toBe("x 0 · y 0.5");
+    expect(formatAnchor({ kind: "point", x: 0.0004, y: 0.9996 })).toBe("x 0 · y 1");
+  });
+
+  test("Rechteck: Maße normiert, die Pixel mit Position und Größe", () => {
+    const rect: Anchor = { kind: "rect", x: 0.1, y: 0.2, w: 0.3, h: 0.15 };
+    expect(formatAnchor(rect)).toBe("x 0.1 · y 0.2 · w 0.3 · h 0.15");
+    expect(describeAnchor(rect, { x: 100, y: 200, w: 300, h: 150 })).toBe(
+      "x 0.1 · y 0.2 · w 0.3 · h 0.15 (px 100/200, 300×150)",
+    );
+  });
+
+  test.each([
+    [{ from: 42, to: 48 }, "0:42-0:48"],
+    [{ from: 42 }, "0:42"],
+    [{ from: 0, to: 5 }, "0:00-0:05"],
+    [{ from: 42.5, to: 61.25 }, "0:42.5-1:01.25"],
+    [{ from: 3723, to: 3725 }, "1:02:03-1:02:05"],
+    [{ from: 59.999, to: 600 }, "1:00-10:00"],
+  ])("Zeit %j ist %s (m:ss, wie die Eingabe von --at-time sie liest)", (range, expected) => {
+    expect(formatAnchor({ kind: "time", ...range })).toBe(expected);
+  });
+
+  test("Zeilen: ein Bereich, eine Zeile; das Zitat nur in describeAnchor, einzeilig und gekürzt", () => {
+    expect(formatAnchor({ kind: "lines", from: 12, to: 14 })).toBe("lines 12-14");
+    expect(formatAnchor({ kind: "lines", from: 12 })).toBe("line 12");
+    expect(formatAnchor({ kind: "lines", from: 12, to: 12 })).toBe("line 12");
+    const quoted: Anchor = { kind: "lines", from: 12, to: 14, quote: "const x = 1;\n  return x;" };
+    expect(formatAnchor(quoted)).toBe("lines 12-14");
+    expect(describeAnchor(quoted, null)).toBe("lines 12-14: “const x = 1; return x;”");
+    const long = { ...quoted, quote: `${"a".repeat(100)}` } satisfies Anchor;
+    expect(describeAnchor(long, null)).toBe(`lines 12-14: “${"a".repeat(79)}…”`);
+  });
+
+  test("3D: Knoten und Position in Metern, mit ASCII-Minus; ohne Knoten nur die Position", () => {
+    const camera = { position: [0, 1, 5], target: [0, 0, 0], fov: 50 };
+    expect(
+      formatAnchor({
+        kind: "surface",
+        position: [1.24, 0.31, -0.4],
+        node: "Hull_Aft",
+        camera,
+      }),
+    ).toBe("node Hull_Aft · x 1.24 y 0.31 z -0.4 m");
+    expect(formatAnchor({ kind: "surface", position: [1.2346, 0, -0.0004], camera })).toBe(
+      "x 1.235 y 0 z 0 m",
+    );
+  });
+
+  test("on: die Rendition, auf die sich der Anker bezieht", () => {
+    expect(formatAnchor({ ...point, on: "thumb-1024" })).toBe("x 0.61 · y 0.56 (on thumb-1024)");
+  });
+
+  test("freie Texte (Zitat, Knoten, Rendition) sind einzeilig und ohne Steuerzeichen", () => {
+    const camera = { position: [0, 0, 1], target: [0, 0, 0], fov: 50 };
+    const surface: Anchor = {
+      kind: "surface",
+      position: [0, 0, 0],
+      node: "Hull\u001b[2J\nFake",
+      camera,
+      on: "a\u202eb",
+    };
+    expect(formatAnchor(surface)).toBe("node Hull [2J Fake · x 0 y 0 z 0 m (on a b)");
+    const lines: Anchor = { kind: "lines", from: 1, quote: "x\u001b[31my\nz" };
+    expect(describeAnchor(lines, null)).toBe("line 1: “x [31my z”");
+  });
 });

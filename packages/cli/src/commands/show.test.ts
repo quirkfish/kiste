@@ -105,6 +105,58 @@ describe("show", () => {
     });
   });
 
+  test("offene Threads nennen ihren Ort (`@ x 0.61 · y 0.56`), Threads ohne Ort nichts; die Antworten bleiben ausgerichtet", async () => {
+    const { fetch } = showServer({
+      comments: [
+        comment({
+          anchor: { kind: "point", x: 0.61, y: 0.56 },
+          anchorPx: { x: 624, y: 573 },
+        }),
+        comment({
+          id: "c2",
+          parentId: "c1",
+          state: null,
+          author: bot,
+          body: "Mache ich.",
+          createdAt: "2026-10-19T12:05:00.000Z",
+        }),
+        comment({ id: "c3", version: 1, body: "Noch ein Punkt" }),
+        comment({
+          id: "c4",
+          body: "Zeile prüfen",
+          anchor: { kind: "lines", from: 12, to: 14, quote: "const x = 1;" },
+        }),
+        comment({ id: "c5", body: "Übergang", anchor: { kind: "time", from: 42, to: 48 } }),
+      ],
+    });
+    const result = await kiste(["show", "space/anker"], { env, fetch });
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain(
+      [
+        "Open comments (4):",
+        "  v2  @rainer, 2026-10-19 12:00 @ x 0.61 · y 0.56: Bitte größer",
+        "        @bot, 2026-10-19 12:05: Mache ich.",
+        "  v1  @rainer, 2026-10-19 12:00: Noch ein Punkt",
+        "  v2  @rainer, 2026-10-19 12:00 @ lines 12-14: Zeile prüfen",
+        "  v2  @rainer, 2026-10-19 12:00 @ 0:42-0:48: Übergang",
+        "",
+      ].join("\n"),
+    );
+    // `--json` ist unverändert: Die Threads, wie die API sie liefert, mit Anker und Pixeln.
+    const machine = await kiste(["show", "space/anker", "--json"], { env, fetch });
+    const [first] = JSON.parse(machine.stdout).comments;
+    expect(first).toMatchObject({
+      anchor: { kind: "point", x: 0.61, y: 0.56 },
+      anchorPx: { x: 624, y: 573 },
+    });
+  });
+
+  test("--help sagt, wie ein Ort in der Liste steht und wo Pixel und Zitat zu finden sind", async () => {
+    const help = (await kiste(["show", "--help"])).stdout.replace(/\s+/g, " ");
+    expect(help).toContain("@ x 0.61 · y 0.56");
+    expect(help).toContain("kiste feedback");
+  });
+
   test("blättert durch alle Seiten der offenen Kommentare, nichts geht verloren", async () => {
     // Drei Seiten: Thread c1 mit Antwort c2 über die Seitengrenze, dann c3.
     const pages: Record<string, { items: Comment[]; nextCursor?: string }> = {

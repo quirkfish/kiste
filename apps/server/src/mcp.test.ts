@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { TokenScope } from "@kiste/core";
+import { createComment } from "@kiste/core/db";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { afterAll, afterEach, describe, expect, test } from "vitest";
@@ -295,6 +296,21 @@ describe("Endpunkt /mcp", () => {
     expect(upload?.inputSchema.required).toEqual(["asset", "path", "mime"]);
     expect(tools.find((tool) => tool.name === "set_status")?.description).toContain(
       "Agents may only set draft or review",
+    );
+    // `anchor` ist optional, und ein Agent liest an ihm, was zu welcher Datei passt.
+    const comment = tools.find((tool) => tool.name === "add_comment");
+    expect(comment?.inputSchema.required).toEqual(["asset", "body"]);
+    const properties = (comment?.inputSchema.properties ?? {}) as Record<
+      string,
+      { description?: string }
+    >;
+    expect(Object.keys(properties)).toContain("anchor");
+    for (const kind of ["point", "rect", "time", "lines", "surface"]) {
+      expect(properties.anchor?.description).toContain(kind);
+    }
+    expect(properties.anchor?.description).toContain("anchor_invalid");
+    expect(tools.find((tool) => tool.name === "list_open_feedback")?.description).toContain(
+      "anchorPx",
     );
   });
 
@@ -840,6 +856,152 @@ describe("Werkzeuge", () => {
     const after = (await ok("list_open_feedback")).items;
     expect(after.map((g: { outcome: unknown }) => g.outcome)).toEqual([null]);
     expect(after[0].marks).toHaveLength(1);
+  });
+});
+
+describe("Verortete Kommentare (F-53)", () => {
+  /** Ein Asset mit einem PNG von 64 × 48 Pixeln; die Größe trägt der Metadaten-Job ein. */
+  async function imageAsset() {
+    const t = await setup();
+    const agent = await t.agentMcp();
+    await agent.ok("create_asset", { project: "space-boys", name: "Anker" });
+    const { url } = await agent.ok("upload_version", {
+      asset: "space-boys/anker",
+      path: "anker.png",
+      mime: "image/png",
+    });
+    const version = (await (await t.put(url, png)).json()) as { assetId: string };
+    await t.drain();
+    return { t, ...agent, assetId: version.assetId };
+  }
+
+  test("list_open_feedback nennt den Ort eines Threads samt Pixeln; ohne Ort fehlen anchor und anchorPx", async () => {
+    const { t, ok, assetId } = await imageAsset();
+    const anna = t.user("anna");
+    const pinned = await anna.request("POST", `/assets/${assetId}/comments`, {
+      body: "Rost zu orange",
+      anchor: { kind: "point", x: 0.61, y: 0.56 },
+    });
+    expect(pinned.status).toBe(201);
+    const general = await anna.request("POST", `/assets/${assetId}/comments`, {
+      body: "Insgesamt zu dunkel",
+    });
+    await tick();
+
+    const { items } = await ok("list_open_feedback");
+    const threads = Object.fromEntries(
+      items[0].threads.map((thread: { id: string }) => [thread.id, thread]),
+    );
+    // 0.61 × 64 und 0.56 × 48, gerundet.
+    expect(threads[pinned.body.id]).toMatchObject({
+      anchor: { kind: "point", x: 0.61, y: 0.56 },
+      anchorPx: { x: 39, y: 27 },
+    });
+    // Kompakt: Was es nicht gibt, steht nicht da.
+    expect(Object.keys(threads[general.body.id])).not.toContain("anchor");
+    expect(Object.keys(threads[general.body.id])).not.toContain("anchorPx");
+  });
+
+  test("add_comment mit anchor: der Thread ist verortet, das Ergebnis nennt Ort und Pixel", async () => {
+    const { t, ok } = await imageAsset();
+    const comment = await ok("add_comment", {
+      asset: "space-boys/anker",
+      body: "Hier fehlt die Kante",
+      anchor: { kind: "point", x: 0.25, y: 0.5 },
+    });
+    expect(comment).toMatchObject({
+      anchor: { kind: "point", x: 0.25, y: 0.5 },
+      anchorPx: { x: 16, y: 24 },
+    });
+    expect((await t.api("GET", `/comments/${comment.id}`)).body).toMatchObject({
+      anchor: { kind: "point", x: 0.25, y: 0.5 },
+      anchorPx: { x: 16, y: 24 },
+    });
+    // Ohne Ort fehlen die Felder im Ergebnis.
+    const plain = await ok("add_comment", { asset: "space-boys/anker", body: "ohne Ort" });
+    expect(Object.keys(plain)).not.toContain("anchor");
+    expect(Object.keys(plain)).not.toContain("anchorPx");
+  });
+
+  test("ein Anker, der nicht zur Datei passt, oder an einer Antwort: anchor_invalid (422) mit Hinweis, nichts angelegt", async () => {
+    const { t, ok, fails, assetId } = await imageAsset();
+    const wrongKind = await fails("add_comment", {
+      asset: "space-boys/anker",
+      body: "x",
+      anchor: { kind: "lines", from: 1 },
+    });
+    expect(wrongKind).toMatch(/^Error anchor_invalid \(HTTP 422\): /);
+    expect(wrongKind).toContain("must fit the file type");
+
+    const thread = await ok("add_comment", { asset: "space-boys/anker", body: "Thread" });
+    const reply = await fails("add_comment", {
+      asset: "space-boys/anker",
+      body: "x",
+      parentId: thread.id,
+      anchor: { kind: "point", x: 0.5, y: 0.5 },
+    });
+    expect(reply).toMatch(/^Error anchor_invalid \(HTTP 422\): /);
+    expect(reply).toContain("must fit the file type");
+
+    const listed = (await t.api("GET", `/assets/${assetId}/comments`)).body;
+    expect(listed.items.map((c: { id: string }) => c.id)).toEqual([thread.id]);
+  });
+
+  test("ein Anker mit falschen Werten (x über 1) scheitert verständlich, bevor etwas angelegt wird", async () => {
+    const { t, fails, assetId } = await imageAsset();
+    const error = await fails("add_comment", {
+      asset: "space-boys/anker",
+      body: "x",
+      anchor: { kind: "point", x: 2, y: 0.5 },
+    });
+    expect(error).toContain("anchor");
+    expect(error).toContain("0 und 1");
+    expect((await t.api("GET", `/assets/${assetId}/comments`)).body.items).toEqual([]);
+  });
+
+  test("get_asset nennt, wie viele der offenen Threads verortet sind; Antworten und erledigte zählen nicht", async () => {
+    const { t, ok, assetId } = await imageAsset();
+    expect(await ok("get_asset", { asset: "space-boys/anker" })).toMatchObject({
+      openComments: 0,
+      openAnchored: 0,
+    });
+    const anna = t.user("anna");
+    const pin = (body: string) =>
+      anna.request("POST", `/assets/${assetId}/comments`, {
+        body,
+        anchor: { kind: "point", x: 0.1, y: 0.1 },
+      });
+    const first = await pin("Punkt 1");
+    const done = await pin("Punkt 2");
+    await anna.request("POST", `/assets/${assetId}/comments`, { body: "Allgemein" });
+    await anna.request("POST", `/assets/${assetId}/comments`, {
+      body: "Antwort",
+      parentId: first.body.id,
+    });
+    expect((await anna.request("POST", `/comments/${done.body.id}/resolve`, {})).status).toBe(200);
+    expect(await ok("get_asset", { asset: "space-boys/anker" })).toMatchObject({
+      openComments: 2,
+      openAnchored: 1,
+    });
+  });
+
+  // Großzügiges Zeitlimit: Der CI-Runner auf dem NAS hängt zeitweise mehrere Sekunden (siehe mcp.e2e.test.ts).
+  test("get_asset zählt über alle Seiten der Kommentare", { timeout: 30_000 }, async () => {
+    const { t, ok, assetId } = await imageAsset();
+    const anna = t.user("anna");
+    const actor = { userId: anna.id, isAdmin: false };
+    // Mehr als eine Seite (200): Der einzige verortete Thread ist der jüngste und steht auf der letzten. Direkt über
+    // den Kern angelegt, nicht in 200 Anfragen: Der CI-Runner ist langsam.
+    for (let i = 0; i < 200; i++) createComment(t.db, actor, { assetId, body: `Thread ${i}` });
+    createComment(t.db, actor, {
+      assetId,
+      body: "Der letzte",
+      anchor: { kind: "point", x: 0.9, y: 0.9 },
+    });
+    expect(await ok("get_asset", { asset: "space-boys/anker" })).toMatchObject({
+      openComments: 201,
+      openAnchored: 1,
+    });
   });
 });
 

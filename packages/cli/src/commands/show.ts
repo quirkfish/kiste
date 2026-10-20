@@ -3,7 +3,7 @@ import { COMMENTS_MAX_PAGE_SIZE } from "@kiste/core";
 import { parseRef, resolveAsset } from "../assets.ts";
 import { call, createApiClient, resolveConnection } from "../connection.ts";
 import { usageError } from "../errors.ts";
-import { excerpt, formatSize, formatTime, plain, renderTable } from "../format.ts";
+import { excerpt, formatAnchor, formatSize, formatTime, plain, renderTable } from "../format.ts";
 import type { Command } from "./command.ts";
 
 const handle = (user: UserRef | null) => (user ? `@${plain(user.handle)}` : "-");
@@ -44,8 +44,9 @@ function describeVersions(asset: Asset, versions: Version[]): string {
 function describeComments(comments: Comment[]): string {
   const roots = comments.filter((c) => c.parentId === null);
   if (roots.length === 0) return "No open comments.";
+  // Der Ort steht vor dem Text, nach Autor und Zeit: So hält ihn niemand für einen Teil des Kommentars.
   const line = (c: Comment) =>
-    `${handle(c.author)}, ${formatTime(c.createdAt)}: ${excerpt(c.body, 200)}`;
+    `${handle(c.author)}, ${formatTime(c.createdAt)}${c.anchor ? ` @ ${formatAnchor(c.anchor)}` : ""}: ${excerpt(c.body, 200)}`;
   return roots
     .flatMap((root) => [
       `  v${root.version}  ${line(root)}`,
@@ -61,6 +62,9 @@ export const show: Command = {
   details: [
     "Shows the asset, all its versions (the current one marked with *) and the open comment threads.",
     "Also works for a candidate set; its versions are the candidates.",
+    "A thread that points to a spot of the version shows it after the time: @ x 0.61 · y 0.56 (image), @ 0:42-0:48 (audio,",
+    "video), @ lines 12-14 (text), @ node Hull_Aft · x 1.24 y 0.31 z -0.4 m (3D model). Pixels and the marked text of such",
+    "a thread are in kiste feedback (for your own versions) and in --json.",
     "With --json the output is {asset, versions, comments}, where comments are the open threads as the API returns",
     "them (a thread's replies follow it with parentId set).",
   ].join("\n"),

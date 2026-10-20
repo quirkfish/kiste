@@ -1,7 +1,17 @@
-import type { Asset, Comment } from "@kiste/api";
-import { COMMENT_MAX_LENGTH } from "@kiste/core";
+import type { Asset, Comment, Version } from "@kiste/api";
+import { ASSET_TYPES, COMMENT_MAX_LENGTH } from "@kiste/core";
+import { ANCHOR_KINDS_BY_TYPE } from "@kiste/core/anchors";
 import { describe, expect, test } from "vitest";
-import { ASSET, json, kiste, type Recorded, recordingFetch, SERVER, TOKEN } from "../testing.ts";
+import {
+  ASSET,
+  json,
+  kiste,
+  type Recorded,
+  recordingFetch,
+  SERVER,
+  TOKEN,
+  VERSION,
+} from "../testing.ts";
 
 const env = { KISTE_SERVER: SERVER, KISTE_TOKEN: TOKEN };
 const API = "/api/v1";
@@ -38,13 +48,33 @@ const comment = (overrides: Partial<Comment> = {}): Comment => ({
 const bodyOf = (request: Recorded | undefined) => JSON.parse(request?.body.toString() || "null");
 const ids = (requests: Recorded[]) => requests.map((r) => `${r.method} ${r.path}`);
 
+/** Eine Version mit dieser Hauptdatei und diesen Metadaten, wie sie `GET /assets/{id}/versions/{n}` liefert. */
+const versionOf = (path: string, mime: string, metadata: Version["metadata"] = {}): Version => ({
+  ...VERSION,
+  files: [{ path, sha256: "a".repeat(64), role: "main", size: 5, mime }],
+  metadata,
+});
+/** Ein Bild von 1024 × 768 Pixeln, wie der Metadaten-Job es einträgt. */
+const IMAGE = versionOf("anker.png", "image/png", {
+  auto: { image: { width: 1024, height: 768, format: "png", hasAlpha: false } },
+});
+
 /** Ein Server mit dem Asset `space/anker`, dem Set `space/lauf-1` und den Kommentarrouten. */
 function commentServer(
   options: {
     onResolve?: (request: Recorded) => Response;
     onCreate?: (request: Recorded) => Response;
+    /** Die Version, die `GET /assets/{id}/versions/{n}` liefert (Standard: das 3D-Modell von `VERSION`). */
+    version?: Version;
+    /** Die Pixel, die der Server zum Anker meldet. */
+    anchorPx?: Comment["anchorPx"];
   } = {},
 ) {
+  const echo = (r: Recorded) => ({
+    version: bodyOf(r).version ?? 2,
+    anchor: bodyOf(r).anchor ?? null,
+    anchorPx: options.anchorPx ?? null,
+  });
   return recordingFetch({
     [`GET ${API}/assets/by-ref`]: (r) => {
       const ref = r.query.get("ref");
@@ -54,16 +84,15 @@ function commentServer(
     },
     [`POST ${API}/assets/a1/comments`]: (r) =>
       options.onCreate?.(r) ??
-      json(
-        comment({
-          id: "c7",
-          parentId: bodyOf(r).parentId ?? null,
-          version: bodyOf(r).version ?? 2,
-        }),
-        201,
-      ),
+      json(comment({ id: "c7", parentId: bodyOf(r).parentId ?? null, ...echo(r) }), 201),
     [`POST ${API}/assets/s1/comments`]: (r) =>
-      json(comment({ id: "c8", assetId: "s1", version: bodyOf(r).version }), 201),
+      json(comment({ id: "c8", assetId: "s1", ...echo(r) }), 201),
+    [`GET ${API}/assets/a1/versions/*`]: (r) =>
+      r.path.endsWith("/9")
+        ? json({ error: { code: "not_found", message: "Version nicht gefunden" } }, 404)
+        : json({ ...(options.version ?? VERSION), number: Number(r.path.split("/").pop()) }),
+    [`GET ${API}/assets/s1/versions/*`]: (r) =>
+      json({ ...(options.version ?? IMAGE), number: Number(r.path.split("/").pop()) }),
     [`GET ${API}/comments/c1`]: () => json(comment()),
     [`GET ${API}/comments/unbekannt`]: () =>
       json({ error: { code: "not_found", message: "Kommentar nicht gefunden" } }, 404),
@@ -259,6 +288,306 @@ describe("comment --resolve <id>", () => {
   });
 });
 
+describe("comment --at, --at-time, --at-line: ein Kommentar an einer Stelle", () => {
+  const AUDIO = versionOf("klang.wav", "audio/wav");
+  const TEXT = versionOf("notiz.md", "text/markdown");
+  const posts = (requests: Recorded[]) => requests.filter((r) => r.method === "POST");
+
+  test("--at x,y: normiert; die Version wird nachgeschlagen und mit ihrer Nummer gesendet, die Antwort nennt die Pixel des Servers", async () => {
+    const { fetch, requests } = commentServer({ version: IMAGE, anchorPx: { x: 624, y: 573 } });
+    const result = await kiste(["comment", "space/anker", "Rost zu orange", "--at", "0.61,0.56"], {
+      env,
+      fetch,
+    });
+    expect(result.code).toBe(0);
+    expect(result.stdout).toBe(
+      "Commented on space/anker v2 at x 0.61 · y 0.56 (px 624/573) (comment c7).\n",
+    );
+    expect(result.stderr).toBe("");
+    expect(ids(requests)).toEqual([
+      `GET ${API}/assets/by-ref`,
+      `GET ${API}/assets/a1/versions/2`,
+      `POST ${API}/assets/a1/comments`,
+    ]);
+    // Mit der Nummer der geprüften Version: Käme eine neue dazwischen, hinge der Anker sonst an der falschen.
+    expect(bodyOf(requests[2])).toEqual({
+      body: "Rost zu orange",
+      version: 2,
+      anchor: { kind: "point", x: 0.61, y: 0.56 },
+    });
+    expect(requests[2]?.headers.get("authorization")).toBe(`Bearer ${TOKEN}`);
+
+    const machine = await kiste(
+      ["comment", "space/anker", "x", "--at", "0.61,0.56", "--version", "1", "--json"],
+      { env, fetch },
+    );
+    expect(JSON.parse(machine.stdout)).toMatchObject({
+      id: "c7",
+      version: 1,
+      anchor: { kind: "point", x: 0.61, y: 0.56 },
+      anchorPx: { x: 624, y: 573 },
+    });
+    expect(requests.at(-2)?.path).toBe(`${API}/assets/a1/versions/1`);
+    expect(machine.stderr).toBe("");
+  });
+
+  test("--at 624px,573px: Pixel, umgerechnet mit der Bildgröße der Version (ausgelesen, sonst geliefert)", async () => {
+    const read = commentServer({ version: IMAGE });
+    await kiste(["comment", "space/anker", "x", "--at", "624px,573px"], {
+      env,
+      fetch: read.fetch,
+    });
+    // 624 / 1024 und 573 / 768, genau.
+    expect(bodyOf(read.requests.at(-1)).anchor).toEqual({
+      kind: "point",
+      x: 0.609375,
+      y: 0.74609375,
+    });
+
+    // Ohne ausgelesene Größe gilt die, die der Uploader als `width`/`height` mitgab; Leerraum und Großschreibung sind egal.
+    const given = commentServer({
+      version: versionOf("a.png", "image/png", { width: 2000, height: 1000 }),
+    });
+    const result = await kiste(["comment", "space/anker", "x", "--at", " 1000PX , 250px "], {
+      env,
+      fetch: given.fetch,
+    });
+    expect(result.code).toBe(0);
+    expect(bodyOf(given.requests.at(-1)).anchor).toEqual({ kind: "point", x: 0.5, y: 0.25 });
+  });
+
+  test("Pixel ohne bekannte Bildgröße: eine klare Meldung (Exit 1, nichts gesendet), denn die Größe kann später da sein", async () => {
+    const { fetch, requests } = commentServer({ version: versionOf("anker.png", "image/png") });
+    const result = await kiste(["comment", "space/anker", "x", "--at", "624px,573px", "--json"], {
+      env,
+      fetch,
+    });
+    expect(result.code).toBe(1);
+    const { error } = JSON.parse(result.stdout);
+    expect(error.code).toBe("no_image_size");
+    expect(error.message).toContain("space/anker v2 has no image size yet");
+    expect(error.message).toContain("--at 0.61,0.56");
+    expect(posts(requests)).toEqual([]);
+  });
+
+  test("ein Pixel außerhalb des Bildes ist ein Aufruffehler mit der Größe; 0 und das letzte Pixel gelten", async () => {
+    const { fetch, requests } = commentServer({ version: IMAGE });
+    const outside = await kiste(["comment", "space/anker", "x", "--at", "1024px,10px"], {
+      env,
+      fetch,
+    });
+    expect(outside.code).toBe(2);
+    expect(outside.stderr).toContain("outside the image (1024×768 px)");
+    expect(posts(requests)).toEqual([]);
+    const edge = await kiste(["comment", "space/anker", "x", "--at", "0px,767px"], { env, fetch });
+    expect(edge.code).toBe(0);
+    expect(bodyOf(requests.at(-1)).anchor).toEqual({ kind: "point", x: 0, y: 767 / 768 });
+  });
+
+  test("--at-time <von>-<bis> (Sekunden oder m:ss), auch ein Zeitpunkt allein; --at-line <von>[-<bis>]", async () => {
+    const audio = commentServer({ version: AUDIO });
+    const run = async (argv: string[], server = audio) => {
+      const result = await kiste(["comment", "space/anker", "x", ...argv], {
+        env,
+        fetch: server.fetch,
+      });
+      expect(result.code, result.stderr).toBe(0);
+      return bodyOf(server.requests.at(-1)).anchor;
+    };
+    expect(await run(["--at-time", "42-48"])).toEqual({ kind: "time", from: 42, to: 48 });
+    expect(await run(["--at-time", "0:42-0:48"])).toEqual({ kind: "time", from: 42, to: 48 });
+    expect(await run(["--at-time", "42.5-1:02:03"])).toEqual({
+      kind: "time",
+      from: 42.5,
+      to: 3723,
+    });
+    expect(await run(["--at-time", "0:42"])).toEqual({ kind: "time", from: 42 });
+
+    const text = commentServer({ version: TEXT });
+    expect(await run(["--at-line", "12-14"], text)).toEqual({ kind: "lines", from: 12, to: 14 });
+    expect(await run(["--at-line", "12"], text)).toEqual({ kind: "lines", from: 12 });
+
+    const stdout = (
+      await kiste(["comment", "space/anker", "x", "--at-time", "42-48"], {
+        env,
+        fetch: audio.fetch,
+      })
+    ).stdout;
+    expect(stdout).toBe("Commented on space/anker v2 at 0:42-0:48 (comment c7).\n");
+  });
+
+  test("bei Video gehen --at (Punkt) und --at-time (Zeitspanne), je einzeln", async () => {
+    const video = commentServer({ version: versionOf("clip.mp4", "video/mp4") });
+    for (const [argv, kind] of [
+      [["--at", "0.5,0.5"], "point"],
+      [["--at-time", "1-2"], "time"],
+    ] as const) {
+      const result = await kiste(["comment", "space/anker", "x", ...argv], {
+        env,
+        fetch: video.fetch,
+      });
+      expect(result.code, result.stderr).toBe(0);
+      expect(bodyOf(video.requests.at(-1)).anchor.kind).toBe(kind);
+    }
+  });
+
+  test("ein Kandidat: die Nummer von --version gilt für die Prüfung und den Kommentar; ohne sie schon vor der Abfrage ein Fehler", async () => {
+    const { fetch, requests } = commentServer({ version: IMAGE });
+    const missing = await kiste(["comment", "space/lauf-1", "x", "--at", "0.5,0.5"], {
+      env,
+      fetch,
+    });
+    expect(missing.code).toBe(1);
+    expect(missing.stderr).toContain("has no current version (it is a candidate set)");
+    expect(ids(requests)).toEqual([`GET ${API}/assets/by-ref`]);
+
+    const ok = await kiste(["comment", "space/lauf-1", "x", "--at", "0.5,0.5", "--version", "3"], {
+      env,
+      fetch,
+    });
+    expect(ok.code).toBe(0);
+    expect(ok.stdout).toBe(
+      "Commented on space/lauf-1 candidate #3 at x 0.5 · y 0.5 (comment c8).\n",
+    );
+    expect(requests.at(-2)?.path).toBe(`${API}/assets/s1/versions/3`);
+    expect(bodyOf(requests.at(-1))).toEqual({
+      body: "x",
+      version: 3,
+      anchor: { kind: "point", x: 0.5, y: 0.5 },
+    });
+  });
+
+  test("eine unbekannte Version: Exit 1 mit klarer Meldung, nichts gepostet", async () => {
+    const { fetch, requests } = commentServer({ version: IMAGE });
+    const result = await kiste(
+      ["comment", "space/anker", "x", "--at", "0.5,0.5", "--version", "9"],
+      {
+        env,
+        fetch,
+      },
+    );
+    expect(result.code).toBe(1);
+    expect(result.stderr).toBe("kiste: Version 9 of space/anker not found.\n");
+    expect(posts(requests)).toEqual([]);
+  });
+
+  test.each([
+    [
+      ["--at", "0.5,0.5"],
+      AUDIO,
+      "--at points into an image or a video, but space/anker v2 is audio (klang.wav). Use --at-time <from>-<to>.",
+    ],
+    [
+      ["--at-time", "1-2"],
+      IMAGE,
+      "--at-time marks a time range in audio or video, but space/anker v2 is an image (anker.png). Use --at <x>,<y>.",
+    ],
+    [
+      ["--at-line", "3"],
+      IMAGE,
+      "--at-line marks lines in a text file, but space/anker v2 is an image (anker.png). Use --at <x>,<y>.",
+    ],
+    [
+      ["--at", "0.5,0.5"],
+      TEXT,
+      "--at points into an image or a video, but space/anker v2 is a text file (notiz.md). Use --at-line <from>[-<to>].",
+    ],
+    [
+      ["--at-line", "3"],
+      versionOf("clip.mp4", "video/mp4"),
+      "--at-line marks lines in a text file, but space/anker v2 is a video (clip.mp4). Use --at <x>,<y> or --at-time <from>-<to>.",
+    ],
+    [
+      ["--at", "0.5,0.5"],
+      VERSION,
+      "--at points into an image or a video, but space/anker v2 is a 3D model (anker.glb). A spot on a 3D model (kind surface) can only be set with MCP add_comment or the REST API.",
+    ],
+    [
+      ["--at-line", "3"],
+      versionOf("daten.zip", "application/zip"),
+      "--at-line marks lines in a text file, but space/anker v2 is another kind of file (daten.zip). A comment on this kind of file cannot point to a spot.",
+    ],
+  ])(
+    "%j an einer Version, zu der die Art nicht passt: Exit 2, die Meldung nennt, was passt; nichts gepostet",
+    async (argv, version, message) => {
+      const { fetch, requests } = commentServer({ version });
+      const result = await kiste(["comment", "space/anker", "x", ...argv], { env, fetch });
+      expect(result.code).toBe(2);
+      expect(result.stderr).toBe(`kiste: ${message}\n`);
+      expect(posts(requests)).toEqual([]);
+      const machine = await kiste(["comment", "space/anker", "x", ...argv, "--json"], {
+        env,
+        fetch,
+      });
+      expect(machine.code).toBe(2);
+      expect(JSON.parse(machine.stdout).error).toMatchObject({ code: "usage", message });
+    },
+  );
+
+  test("welche Option zu welchem Dateityp passt, hält sich an ANCHOR_KINDS_BY_TYPE des Kerns", async () => {
+    const files: Record<(typeof ASSET_TYPES)[number], [string, string]> = {
+      image: ["a.png", "image/png"],
+      video: ["a.mp4", "video/mp4"],
+      audio: ["a.wav", "audio/wav"],
+      text: ["a.txt", "text/plain"],
+      model: ["a.glb", "model/gltf-binary"],
+      other: ["a.zip", "application/zip"],
+    };
+    const options = [
+      ["point", ["--at", "0.5,0.5"]],
+      ["time", ["--at-time", "1-2"]],
+      ["lines", ["--at-line", "1-2"]],
+    ] as const;
+    for (const type of ASSET_TYPES) {
+      const [path, mime] = files[type];
+      for (const [kind, argv] of options) {
+        const { fetch } = commentServer({ version: versionOf(path, mime) });
+        const result = await kiste(["comment", "space/anker", "x", ...argv], { env, fetch });
+        const accepted = (ANCHOR_KINDS_BY_TYPE[type] as readonly string[]).includes(kind);
+        expect(result.code, `${argv[0]} bei ${type}: ${result.stderr}`).toBe(accepted ? 0 : 2);
+      }
+    }
+  });
+
+  test("lehnt der Server den Anker doch ab, kommt seine Meldung an (Exit 1)", async () => {
+    const { fetch } = commentServer({
+      version: IMAGE,
+      onCreate: () =>
+        json(
+          {
+            error: {
+              code: "anchor_invalid",
+              message: "Ungültiger Anker: x muss zwischen 0 und 1 liegen",
+            },
+          },
+          422,
+        ),
+    });
+    const result = await kiste(["comment", "space/anker", "x", "--at", "0.5,0.5"], { env, fetch });
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("Ungültiger Anker: x muss zwischen 0 und 1 liegen");
+  });
+
+  test("--help zeigt die Optionen mit Beispielen und sagt, dass surface nur über MCP und REST geht", async () => {
+    const help = (await kiste(["comment", "--help"])).stdout;
+    const flat = help.replace(/\s+/g, " ");
+    for (const text of [
+      "--at <x>,<y>",
+      "--at-time <from>-<to>",
+      "--at-line <from>[-<to>]",
+      'kiste comment space/anker "Rust is too orange" --at 0.61,0.56',
+      "--at 624px,573px",
+      "--at-time 0:42-0:48",
+      "--at-line 12-14",
+      "at most one of --at, --at-time and --at-line",
+      "MCP",
+      "REST",
+    ]) {
+      expect(flat, text).toContain(text);
+    }
+  });
+});
+
 describe("comment: Aufruffehler (Exit 2), bevor etwas gesendet wird", () => {
   test.each([
     [["comment"], "comment takes the asset"],
@@ -280,6 +609,31 @@ describe("comment: Aufruffehler (Exit 2), bevor etwas gesendet wird", () => {
     [["comment", "--resolve", "c1", "--fixed-in", "x"], "--fixed-in must be a whole number"],
     [["comment", "--resolve", " "], "--resolve needs the id"],
     [["comment", "space/anker", "x".repeat(COMMENT_MAX_LENGTH + 1)], "too long"],
+    [["comment", "space/anker", "x", "--at", "0.5,0.5", "--at-time", "1-2"], "only one of --at"],
+    [["comment", "space/anker", "x", "--at-time", "1-2", "--at-line", "3"], "only one of --at"],
+    [["comment", "space/anker", "x", "--at", "0.5"], "--at must be <x>,<y>"],
+    [["comment", "space/anker", "x", "--at", "a,b"], "--at must be <x>,<y>"],
+    [["comment", "space/anker", "x", "--at", "0.1,0.2,0.3"], "--at must be <x>,<y>"],
+    [["comment", "space/anker", "x", "--at=-0.5,0.5"], "--at must be <x>,<y>"],
+    [["comment", "space/anker", "x", "--at", "0.5,300px"], "both as 0-1 or both as pixels"],
+    [["comment", "space/anker", "x", "--at", "1.5,0.5"], "x must be from 0 to 1"],
+    [["comment", "space/anker", "x", "--at", "624,573"], "pixels need the suffix px"],
+    [["comment", "space/anker", "x", "--at-time", "abc"], "--at-time must be <from>[-<to>]"],
+    [["comment", "space/anker", "x", "--at-time", "1-2-3"], "--at-time must be <from>[-<to>]"],
+    [["comment", "space/anker", "x", "--at-time=-5"], "--at-time must be <from>[-<to>]"],
+    [["comment", "space/anker", "x", "--at-time", "0:75-1:00"], "--at-time must be <from>[-<to>]"],
+    [
+      ["comment", "space/anker", "x", "--at-time", "48-42"],
+      "the end (42) is before the start (48)",
+    ],
+    [["comment", "space/anker", "x", "--at-line", "0"], "--at-line must be <from>[-<to>]"],
+    [["comment", "space/anker", "x", "--at-line", "1.5"], "--at-line must be <from>[-<to>]"],
+    [
+      ["comment", "space/anker", "x", "--at-line", "14-12"],
+      "the last line (12) is before the first (14)",
+    ],
+    [["comment", "--reply", "c1", "x", "--at", "0.5,0.5"], "--at does not go with --reply"],
+    [["comment", "--resolve", "c1", "--at-line", "3"], "--at-line does not go with --resolve"],
   ])("%j", async (argv, message) => {
     const { fetch, requests } = commentServer();
     const result = await kiste(argv, { env, fetch });

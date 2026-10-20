@@ -1,4 +1,5 @@
 // Menschenlesbare Ausgabe: Tabellen mit ausgerichteten Spalten, Größen, Zeitpunkte. Keine Tabellen-Bibliothek.
+import type { Anchor, AnchorPx } from "@kiste/core/anchors";
 
 // Zeichen, die ein Terminal steuern oder Text verbergen und umordnen: C0 samt ESC (Farben, Cursor, Fenstertitel), DEL,
 // C1 (auch der 8-Bit-Befehlsbeginn U+009B), Zero-Width und Richtungszeichen (U+200B bis U+200F, U+202A bis U+202E,
@@ -84,3 +85,70 @@ export const formatTime = (iso: string): string => plain(iso.slice(0, 16).replac
 
 /** Die ersten Stellen eines SHA-256, zum Wiedererkennen. */
 export const shortHash = (sha256: string): string => plain(sha256.slice(0, 12));
+
+/** Eine Zahl mit höchstens drei Nachkommastellen und ohne überflüssige Nullen: `0.609375` wird `0.609`, `1` bleibt `1`. */
+const decimal = (value: number): string => String(Number(value.toFixed(3)));
+
+/** Sekunden als `m:ss` (ab einer Stunde `h:mm:ss`), Bruchteile bis auf Hundertstel: `42.5` wird `0:42.5`. */
+function clock(seconds: number): string {
+  const hundredths = Math.round(seconds * 100);
+  const whole = Math.floor(hundredths / 100);
+  const cs = hundredths % 100;
+  const fraction = cs === 0 ? "" : `.${String(cs).padStart(2, "0").replace(/0$/, "")}`;
+  const [hours, minutes, secs] = [
+    Math.floor(whole / 3600),
+    Math.floor(whole / 60) % 60,
+    whole % 60,
+  ];
+  const ss = `${String(secs).padStart(2, "0")}${fraction}`;
+  return hours > 0 ? `${hours}:${String(minutes).padStart(2, "0")}:${ss}` : `${minutes}:${ss}`;
+}
+
+function where(anchor: Anchor): string {
+  switch (anchor.kind) {
+    case "point": {
+      const xy = `x ${decimal(anchor.x)} · y ${decimal(anchor.y)}`;
+      return anchor.t === undefined ? xy : `${xy} · t ${clock(anchor.t)}`;
+    }
+    case "rect":
+      return `x ${decimal(anchor.x)} · y ${decimal(anchor.y)} · w ${decimal(anchor.w)} · h ${decimal(anchor.h)}`;
+    case "time":
+      return anchor.to === undefined
+        ? clock(anchor.from)
+        : `${clock(anchor.from)}-${clock(anchor.to)}`;
+    case "lines":
+      return anchor.to === undefined || anchor.to === anchor.from
+        ? `line ${anchor.from}`
+        : `lines ${anchor.from}-${anchor.to}`;
+    case "surface": {
+      const [x, y, z] = anchor.position.map(decimal);
+      const position = `x ${x} y ${y} z ${z} m`;
+      return anchor.node === undefined ? position : `node ${plain(anchor.node)} · ${position}`;
+    }
+    default:
+      // Eine Art, die diese CLI nicht kennt (ein neuerer Server): lieber roh zeigen, als das Feedback abzubrechen.
+      return plain(JSON.stringify(anchor));
+  }
+}
+
+/**
+ * Wohin ein Kommentar zeigt, in einer Zeile ohne Pixel und Zitat: `x 0.61 · y 0.56`, `0:42-0:48`, `lines 12-14`,
+ * `node Hull_Aft · x 1.24 y 0.31 z -0.4 m`. Normiert wie der Anker selbst (Bild 0–1 von links oben, Zeiten `m:ss`, Meter),
+ * mit Punkt als Dezimalzeichen und ASCII-Bindestrich im Bereich, damit die Ausgabe zur Eingabe von `kiste comment --at*`
+ * passt. Texte aus dem Anker (Knoten, Rendition) laufen durch `plain`.
+ */
+export function formatAnchor(anchor: Anchor): string {
+  return `${where(anchor)}${anchor.on === undefined ? "" : ` (on ${plain(anchor.on)})`}`;
+}
+
+/**
+ * Wie `formatAnchor`, dazu was ein Agent braucht, um nachzusehen: die Pixel des Servers (`px 624/573`, bei einem Rechteck
+ * auch `300×150`) und bei Zeilen der markierte Text, einzeilig und gekürzt.
+ */
+export function describeAnchor(anchor: Anchor, px: AnchorPx | null = null): string {
+  const size = px?.w === undefined || px.h === undefined ? "" : `, ${px.w}×${px.h}`;
+  const pixels = px ? ` (px ${px.x}/${px.y}${size})` : "";
+  const quote =
+    anchor.kind === "lines" && anchor.quote !== undefined ? `: “${excerpt(anchor.quote, 80)}”` : "";
+  return `${formatAnchor(anchor)}${pixels}${quote}`;
+}

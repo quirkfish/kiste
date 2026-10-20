@@ -3,7 +3,7 @@ import { FEEDBACK_MAX_PAGE_SIZE } from "@kiste/core";
 import { call, createApiClient, resolveConnection } from "../connection.ts";
 import type { Context } from "../context.ts";
 import { CliError, usageError } from "../errors.ts";
-import { excerpt, formatTime, plain, renderTable } from "../format.ts";
+import { describeAnchor, excerpt, formatTime, plain, renderTable } from "../format.ts";
 import { optionsHelp } from "../help.ts";
 import { stringOption, timeOption } from "../options.ts";
 import type { Command } from "./command.ts";
@@ -30,6 +30,7 @@ function describeThread(group: FeedbackGroup, thread: FeedbackThread): string {
   return [
     `  Thread ${plain(thread.id)}  ${isSet ? "candidate #" : "v"}${thread.version}  (${reasons})  open since ${when(thread.createdAt)}`,
     `    ${plain(thread.url)}`,
+    ...(thread.anchor ? [`    Location: ${describeAnchor(thread.anchor, thread.anchorPx)}`] : []),
     ...thread.comments.flatMap((comment) => [
       `    ${who(comment.author)}, ${when(comment.createdAt)}${comment.editedAt ? " (edited)" : ""}:`,
       indent(comment.body, "      "),
@@ -189,7 +190,17 @@ export const feedback: Command = {
     "(a change then shows up in exactly one call). Without --since you get everything open and the review of the",
     "last 7 days. Every page is fetched; the groups and one nextSince come at once.",
     "A thread's id works with: kiste comment --reply <id> <text> and kiste comment --resolve <id>.",
-    "With --json the output is {groups, nextSince}; the groups are as the API returns them.",
+    "",
+    "A thread that points to a spot of the version has a Location line. The comment is about exactly that spot:",
+    "  Location: x 0.61 · y 0.56 (px 624/573)             image: 0-1 from the top left, then the pixel of the main file",
+    "  Location: 0:42-0:48                                audio, video: from and to (m:ss)",
+    "  Location: lines 12-14: “const x = 1;”              text: 1-based lines, with the marked text",
+    "  Location: node Hull_Aft · x 1.24 y 0.31 z -0.4 m   3D model: glTF node and position in meters (Y up)",
+    "To look at it, download the file (kiste pull <project/asset> --version <n>) and open it at the pixel.",
+    "Your own comment can point to a spot too: kiste comment --help.",
+    "",
+    "With --json the output is {groups, nextSince}; the groups are as the API returns them (a thread's anchor and",
+    "anchorPx hold the exact values; both are null for a comment without a spot).",
     "Needs a token of a user; the admin token has no feedback.",
   ].join("\n"),
   options: {
