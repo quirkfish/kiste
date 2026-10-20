@@ -49,9 +49,14 @@ describe("LocalBlobStore", () => {
   });
 
   test("abgebrochener Schreibvorgang hinterlässt nichts", async () => {
-    const broken = new Readable({ read() {} });
+    // Bricht ab, sobald der Store liest (nach den 64 KiB im Puffer): ein Timer könnte auf einem langsamen Runner vor
+    // `put` zuschlagen, dann gäbe es noch keinen Zuhörer für `error`.
+    const broken = new Readable({
+      read() {
+        this.destroy(new Error("Verbindung abgebrochen"));
+      },
+    });
     broken.push(Buffer.alloc(64 * 1024, 1));
-    setTimeout(() => broken.destroy(new Error("Verbindung abgebrochen")), 10);
     await expect(store.put(broken)).rejects.toThrow("Verbindung abgebrochen");
     expect(await files(root)).toEqual([]);
   });
@@ -86,9 +91,14 @@ describe("LocalBlobStore", () => {
   });
 
   test("stage: abgebrochener Schreibvorgang hinterlässt nichts", async () => {
-    const broken = new Readable({ read() {} });
+    // Bricht ab, sobald der Store liest (nach den 64 KiB im Puffer): ein Timer könnte auf einem langsamen Runner vor
+    // `put` zuschlagen, dann gäbe es noch keinen Zuhörer für `error`.
+    const broken = new Readable({
+      read() {
+        this.destroy(new Error("Verbindung abgebrochen"));
+      },
+    });
     broken.push(Buffer.alloc(64 * 1024, 1));
-    setTimeout(() => broken.destroy(new Error("Verbindung abgebrochen")), 10);
     await expect(store.stage(broken)).rejects.toThrow("Verbindung abgebrochen");
     expect(await files(root)).toEqual([]);
   });
