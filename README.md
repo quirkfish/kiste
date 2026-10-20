@@ -4,19 +4,27 @@ Web-basiertes Asset-Management für Spieleentwicklung und kreative Projekte – 
 
 Agenten erzeugen Bilder, 3D-Modelle, Audio und Video und legen sie mit Herkunft (Prompt, Seed, Werkzeug) in Kiste ab. Menschen finden, sehen, vergleichen, kommentieren und geben frei. Die Agenten lesen das Feedback und liefern die nächste Version.
 
-**Status:** Planung. Die Anforderungen stehen in [`docs/requirements.md`](docs/requirements.md).
+**Status:** In Entwicklung. Die Meilensteine M0–M4 sind umgesetzt (Kern, Web-UI, Review, Agenten); als Nächstes kommen Team und Rollen (M5), Medien und Speicher (M6) und die Veröffentlichung (M7). Anforderungen und Meilensteine stehen in [`docs/requirements.md`](docs/requirements.md).
 
 **Agenten anbinden:** Schnellstart (Agent und Token, CLI oder MCP, erster Upload, Feedback lesen), Konventionen für Herkunft und Renditions und zwei Beispielabläufe stehen in [`docs/agents.md`](docs/agents.md).
 
-## Geplante Kernfunktionen
+## Funktionen
 
-- Web-UI mit passenden Viewern (Bild, 3D, Video, Audio, Text)
-- Versionierung und Kandidaten-Sets
+Vorhanden:
+
+- Web-UI mit Viewern für Bild, 3D (glTF/GLB, `.blend` über eine `preview-glb`) und Text, Versionsvergleich
+- Versionen mit Metadaten und Herkunft (Prompt, Seed, Werkzeug), Thumbnails
+- Kandidaten-Sets mit Kontaktabzug, Markieren und Übernahme
 - Tags, Filter und Volltextsuche
-- Kommentare, Freigaben, verortetes Feedback
-- REST-API, CLI und MCP-Server für Agenten
-- Einfaches IAM mit Service-Accounts für Agenten
-- Ein Container, lokaler Speicher oder S3-kompatibel
+- Kommentare mit @Erwähnungen, Status und Freigabe
+- REST-API (OpenAPI), CLI und MCP-Server für Agenten; vorsignierte Upload- und Download-URLs
+- Lokale Konten, Agenten (Service-Accounts) mit API-Tokens, Scopes und Projektbeschränkung
+- Ein Container, lokaler Speicher
+
+Geplant:
+
+- Weitere Benutzer, Einladungen, Projektrollen, Audit-Log, Freigabelinks (M5)
+- Video- und Audio-Viewer, verortete Kommentare, S3-kompatibler Speicher, Blender-Worker (M6)
 
 ## Entwicklung
 
@@ -73,7 +81,13 @@ node kiste.mjs login http://localhost:3000   # fragt das Token ohne Echo ab, pr�
 node kiste.mjs whoami
 ```
 
-Wer sie oft braucht, legt `kiste.mjs` in ein Verzeichnis im `PATH` (`chmod +x kiste.mjs`, dann genügt `kiste.mjs whoami`) oder setzt `alias kiste='node /pfad/zu/kiste.mjs'`. Die Datei ist ein Programm vom Server: Außerhalb von `localhost` gehört Kiste hinter `https`, sonst kann jemand im Netz sie austauschen und das Token mitlesen.
+Dauerhaft gehört sie ausführbar als `kiste` in den `PATH`; die Beispiele unten nutzen diesen Namen:
+
+```bash
+chmod +x kiste.mjs && mv kiste.mjs ~/.local/bin/kiste     # die Datei beginnt mit #!/usr/bin/env node
+```
+
+Ein `alias kiste=…` taugt dafür nicht: Aliase gelten in nicht interaktiven Shells nicht, und dort laufen Agenten. Die Datei ist ein Programm vom Server: Außerhalb von `localhost` gehört Kiste hinter `https`, sonst kann jemand im Netz sie austauschen und das Token mitlesen.
 
 - **Token:** ein API-Token (`kiste_…`, ADR 0008) oder das Admin-Token. Für Skripte geht es über stdin: `printf %s "$TOKEN" | node kiste.mjs login http://localhost:3000`. Als Argument nimmt die CLI es nicht an (Prozessliste, Shell-History).
 - **Gespeichert** wird in `$XDG_CONFIG_HOME/kiste/config.json`, sonst `~/.config/kiste/config.json` (Windows: `%APPDATA%\kiste\config.json`), mit Rechten 0600 (Verzeichnis 0700). Das gespeicherte Token geht nur an den Server, für den es gespeichert wurde.
@@ -123,12 +137,12 @@ Hintergrund: ADR 0010.
 Kiste ist ein MCP-Server (Streamable HTTP) unter `<KISTE_PUBLIC_URL>/mcp`. Claude Code bindet ihn so ein:
 
 ```bash
-claude mcp add --transport http kiste http://localhost:3000/mcp --header "Authorization: Bearer kiste_…"
+claude mcp add --transport http kiste http://localhost:3000/mcp --header "Authorization: Bearer <TOKEN>"
 ```
 
 - **Token:** ein API-Token, am besten das eines Agenten (Web-UI → Agenten) mit den Scopes, die er braucht, und nur seinen Projekten; ein persönliches Token geht auch. Das Admin-Token lehnt `/mcp` ab (403 `api_token_required`): Es hat keinen Benutzer, dem Kiste Uploads und Kommentare zuordnen könnte. Ein Cookie der Web-UI genügt nie (401).
-- **Ins Repo gehört das Token nicht.** In einer geteilten `.mcp.json` steht stattdessen `"headers": {"Authorization": "Bearer ${KISTE_TOKEN}"}`; Claude Code setzt die Umgebungsvariable ein.
-- **Werkzeuge:** `search_assets`, `get_asset`, `list_versions`, `create_asset`, `upload_version`, `get_download_url`, `create_candidate_set`, `add_candidates`, `list_open_feedback`, `add_comment`, `resolve_comment`, `set_status`. Jedes ist eine Folge von API-Aufrufen mit diesem Token: Es darf über MCP genau, was es über die API darf (Scopes, Projekte; Agenten setzen nur `draft` und `review`). Werkzeuge mit `projekt/asset` lösen die Referenz über die API auf und brauchen dafür auch `read`.
+- **Ins Repo gehört das Token nicht.** Der Befehl oben legt es in die Shell-History und in Claudes Konfiguration (Standard: lokal, nicht im Projekt; nie `--scope project` mit einem Klartext-Token). In einer geteilten `.mcp.json` steht stattdessen `"headers": {"Authorization": "Bearer ${KISTE_TOKEN}"}`; Claude Code setzt die Umgebungsvariable ein.
+- **Werkzeuge:** `search_assets`, `get_asset`, `list_versions`, `create_asset`, `upload_version`, `get_download_url`, `create_candidate_set`, `add_candidates`, `list_open_feedback`, `add_comment`, `resolve_comment`, `set_status`. Jedes ist eine Folge von API-Aufrufen mit diesem Token: Es darf über MCP genau, was es über die API darf (Scopes, Projekte; Agenten setzen nur `draft` und `review`). Werkzeuge mit `projekt/asset` lösen die Referenz über die API auf und brauchen dafür auch `read`. Bei Kandidaten-Sets blättert `list_versions` (`limit`, `cursor`) und liefert kompakte Einträge.
 - **Dateien** gehen nie durch MCP: `upload_version` und `add_candidates` liefern vorsignierte URLs für `curl -sS --fail-with-body -T <datei> "<url>"` (nicht `-f` allein: Es verschluckt den Body einer Fehlerantwort, etwa `url_used` mit `details`), `get_download_url` eine für `curl -fsSo <datei> "<url>"` (ADR 0009).
 - Der Einstieg für Agenten ist `list_open_feedback`: Kommentare an ihren Versionen, Erwähnungen, Verwerfungen und die Sichtung ihrer Kandidaten.
 
