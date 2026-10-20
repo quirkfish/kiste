@@ -134,8 +134,115 @@
   },
   "library": {
     "title": "Bibliothek",
-    "project": "Projekt: {{name}}",
-    "showAllProjects": "Alle Projekte zeigen"
+    "searchPlaceholder": "Was brauchst du?",
+    "searchHint": "Stichwörter statt Sätze: Auch Füllwörter zählen als Wörter.",
+    "allWords": "Alle Wörter müssen passen",
+    "hideRejected": "Verworfene ausblenden",
+    "project": "Projekt",
+    "allProjects": "Alle Projekte",
+    "kindAny": "Assets und Sets",
+    "view": {
+      "label": "Darstellung",
+      "list": "Liste",
+      "grid": "Raster"
+    },
+    "results_one": "{{count}} Treffer",
+    "results_other": "{{count}} Treffer",
+    "resultsMore": "{{count}}+ Treffer",
+    "approvedCount": "{{count}} freigegeben",
+    "hiddenRejected_one": "{{count}} verworfener Treffer ausgeblendet",
+    "hiddenRejected_other": "{{count}} verworfene Treffer ausgeblendet",
+    "showRejected": "Zeigen",
+    "table": {
+      "label": "Treffer",
+      "select": "Auswählen",
+      "preview": "Vorschau",
+      "name": "Name und Beschreibung",
+      "status": "Status",
+      "activity": "Aktivität"
+    },
+    "row": {
+      "select": "{{name}} auswählen",
+      "preview": "Vorschau von {{name}}",
+      "version": "v{{number}}",
+      "noVersion": "keine Version",
+      "matches": "Treffer in {{fields}}",
+      "field": {
+        "name": "Namen",
+        "description": "Beschreibung",
+        "tags": "Tags",
+        "prompt": "Prompt",
+        "comments": "Kommentaren"
+      }
+    },
+    "selection": {
+      "label": "Auswahl",
+      "count_one": "{{count}} ausgewählt",
+      "count_other": "{{count}} ausgewählt",
+      "announce": "{{count}} ausgewählt: {{names}}",
+      "announceNone": "Nichts ausgewählt",
+      "copy": "Referenz kopieren",
+      "copyNamed": "{{count}} Referenzen kopieren",
+      "download": "Herunterladen",
+      "downloadHint": "Herunterladen geht nur für ein Asset",
+      "clear": "Auswahl aufheben",
+      "more": "und {{count}} weitere"
+    },
+    "quickLook": {
+      "label": "Vorschau",
+      "close": "Vorschau schließen",
+      "open": "Öffnen",
+      "openSet": "Kontaktabzug öffnen",
+      "download": "Herunterladen",
+      "reference": "Referenz",
+      "copyReference": "Referenz kopieren",
+      "details": "Angaben",
+      "creator": "Angelegt von",
+      "prompt": "Prompt",
+      "noVersion": "Dieses Asset hat noch keine Version.",
+      "loadFailed": "Die Angaben konnten nicht geladen werden.",
+      "textEmpty": "Die Datei ist leer.",
+      "textMore": "Der Text geht in der Datei weiter.",
+      "setCount_one": "{{count}} Kandidat",
+      "setCount_other": "{{count}} Kandidaten",
+      "kind": {
+        "human": "Person",
+        "agent": "Agent"
+      },
+      "version": "Version {{number}}"
+    },
+    "agent": {
+      "label": "Agent-Sicht",
+      "intro": "So sucht ein Agent dasselbe:",
+      "copy": "Befehl kopieren",
+      "unsupported": "Diese Filter kennt die CLI nicht: {{filters}}."
+    },
+    "brief": {
+      "title": "Nichts Passendes dabei?",
+      "description": "Kiste bereitet einen Auftrag vor, den du deinem Agenten gibst. Nichts wird zugewiesen oder gestartet.",
+      "label": "Brief",
+      "copy": "Brief kopieren",
+      "reset": "Text zurücksetzen",
+      "need": "Erzeuge ein neues Asset: {{need}}",
+      "needNone": "Erzeuge ein neues Asset: (beschreibe, was gebraucht wird)",
+      "type": "Typ: {{type}}",
+      "refs": "Vorbilder (zur Orientierung, nicht kopieren): {{refs}}",
+      "store": "Lege die Ergebnisse als Kandidaten-Set in Kiste ab: kiste set create {{project}} \"<Name>, Lauf 1\"",
+      "projectPlaceholder": "<Projekt>"
+    },
+    "recent": {
+      "title": "Zuletzt angesehen"
+    },
+    "moved": "{{name}}, {{position}} von {{total}}",
+    "shortcuts": {
+      "next": "Nächster Treffer",
+      "previous": "Voriger Treffer",
+      "preview": "Vorschau zeigen oder verbergen",
+      "select": "Treffer auswählen oder abwählen",
+      "open": "Treffer öffnen",
+      "close": "Vorschau schließen"
+    },
+    "showRejectedLabel": "Verworfene Treffer anzeigen"
   },
   "common": {
     "cancel": "Abbrechen",
@@ -223,7 +330,7 @@
     "filters": {
       "label": "Assets filtern",
       "q": "Suchtext",
-      "qPlaceholder": "Name, Beschreibung, Tags, Prompt, Kommentare durchsuchen …",
+      "qPlaceholder": "Was brauchst du?",
       "toggle": "Filter",
       "toggleActive": "Filter ({{count}})",
       "kind": "Art",

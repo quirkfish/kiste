@@ -5,6 +5,8 @@ import {
   comment,
   fakeServer,
   hit,
+  hitNames,
+  hitRow,
   project,
   renderApp,
   type,
@@ -26,11 +28,8 @@ const CABIN = hit("space-boys", "Cabin", { updatedAt: "2026-01-03T00:00:00.000Z"
 afterEach(cleanup);
 
 const main = async () => within(await screen.findByRole("main"));
-const cards = () => [...document.querySelectorAll("main h2")].map((h) => h.textContent);
-const card = (name: string) => {
-  const heading = [...document.querySelectorAll("main h2")].find((h) => h.textContent === name);
-  return within(heading?.closest("li") as HTMLElement);
-};
+const cards = hitNames;
+const card = hitRow;
 const lastSearch = (calls: Call[]) => calls.filter((c) => c.route === "GET /search").at(-1)?.query;
 
 // Der erste Test der Datei lädt die Routen-Chunks kalt; auf dem NAS-Runner (viel langsamer, alle Dateien parallel)

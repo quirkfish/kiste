@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import i18n from "i18next";
 import { afterEach, expect, test, vi } from "vitest";
-import { fakeServer, hit, inboxEntry, project, renderApp, type } from "./test-utils";
+import { fakeServer, hit, hitNames, inboxEntry, project, renderApp, type } from "./test-utils";
 
 const SPACE = project("space-boys", { name: "Space Boys" });
 const MOON = project("moon-base", { name: "Moon Base" });
@@ -21,7 +21,7 @@ afterEach(() => {
 
 const nav = async (name: string) => within(await screen.findByRole("navigation", { name }));
 /** Namen der Karten in der Reihenfolge der Liste (siehe `assets.test.tsx`). */
-const cards = () => [...document.querySelectorAll("main h2")].map((heading) => heading.textContent);
+const cards = hitNames;
 const searches = (calls: { route: string; query: URLSearchParams }[]) =>
   calls.filter((c) => c.route === "GET /search");
 
@@ -195,7 +195,7 @@ test("die alte Adresse /search leitet mit Suchbegriff und Filtern auf /bibliothe
   expect(router.state.location.search).toEqual({ q: "hull", type: "image", tag: "stil" });
 });
 
-test("Projekt in der Seitenleiste filtert die Bibliothek; Filter darin und der Hinweis lassen es stehen bzw. heben es auf", async () => {
+test("Projekt in der Seitenleiste filtert die Bibliothek; Filter darin lassen es stehen, die Facette „Project“ hebt es auf", async () => {
   const calls = fakeServer({
     loggedIn: true,
     projects: [SPACE, MOON],
@@ -203,9 +203,9 @@ test("Projekt in der Seitenleiste filtert die Bibliothek; Filter darin und der H
   });
   const router = renderApp("/bibliothek");
   await waitFor(() => expect(cards()).toEqual(["Hull", "Cabin"]));
-  expect(screen.queryByRole("button", { name: /^Project:/ })).toBeNull();
+  expect((screen.getByLabelText("Project") as HTMLSelectElement).value).toBe("");
 
-  // Die Karten tragen den Projektnamen als Link; gemeint ist der Eintrag der Seitenleiste.
+  // Die Zeilen tragen den Projektnamen als Link; gemeint ist der Eintrag der Seitenleiste.
   fireEvent.click(await (await nav("Projects")).findByRole("link", { name: "Space Boys" }));
   await waitFor(() => expect(cards()).toEqual(["Hull"]));
   expect(router.state.location.pathname).toBe("/bibliothek");
@@ -218,11 +218,11 @@ test("Projekt in der Seitenleiste filtert die Bibliothek; Filter darin und der H
     expect(router.state.location.search).toEqual({ project: "space-boys", tag: "stil" }),
   );
 
-  // Der Hinweis nennt das Projekt und hebt es auf, ohne den Filter anzutasten.
-  const hint = screen.getByRole("button", { name: "Project: Space Boys" });
-  fireEvent.click(hint);
+  // Die Facette nennt das Projekt und hebt es auf („All projects“), ohne den Filter anzutasten.
+  expect((screen.getByLabelText("Project") as HTMLSelectElement).value).toBe("space-boys");
+  type("Project", "");
   await waitFor(() => expect(router.state.location.search).toEqual({ tag: "stil" }));
-  expect(screen.queryByRole("button", { name: /^Project:/ })).toBeNull();
+  expect((screen.getByLabelText("Project") as HTMLSelectElement).value).toBe("");
 });
 
 test("⌘K führt von jeder Seite zur Bibliothek und fokussiert das Suchfeld", async () => {

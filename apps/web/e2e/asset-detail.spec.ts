@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { seed, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
+import { hitRow } from "./helpers.ts";
 
 const panel = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
 /** Eintrag einer Version in der Versionsliste. */
@@ -72,7 +73,7 @@ test("asset detail: open from the list, see the prompt, switch version, add a ta
   await expect(page.getByRole("list", { name: "Tags" }).getByText("stil/lowpoly")).toBeVisible();
 
   await page.goto("/p/moon-base?tag=stil");
-  await expect(page.getByRole("heading", { name: "Hull", level: 2 })).toBeVisible();
+  await expect(hitRow(page, "Hull")).toBeVisible();
 });
 
 test("asset detail: make an older version current, then move the asset to another project", async ({

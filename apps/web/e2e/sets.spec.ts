@@ -1,17 +1,20 @@
 import type { Locator, Page } from "@playwright/test";
 import { seed, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
+import { hitRow } from "./helpers.ts";
 
 const tile = (page: Page, n: number) => page.locator(`li[data-number="${n}"]`);
 const label = (page: Page, n: number) => tile(page, n).getByRole("link");
 /** Die Kachel, auf die die Tasten wirken. */
 const highlighted = (page: Page) => page.locator('li[aria-current="true"]');
 const grid = (page: Page) => page.getByRole("list", { name: "Candidates" });
-/** Karte eines Assets in der Liste. */
-const card = (page: Page, name: string) =>
+/** Karte eines Sets im Reiter „Candidate sets“ der Projektseite. */
+const setCard = (page: Page, name: string) =>
   page
     .getByRole("listitem")
     .filter({ has: page.getByRole("heading", { name, level: 2, exact: true }) });
+/** Zeile eines Assets (oder Sets) in der Liste der Projektseite und der Bibliothek. */
+const card = hitRow;
 /** Die Schaltfläche tippen (auf dem Handy) oder anklicken. */
 const press = (button: Locator, phone: boolean) => (phone ? button.tap() : button.click());
 
@@ -203,7 +206,7 @@ test("contact sheet: API set, favorite, promote — the new asset is in the asse
   );
   await tabs.getByRole("link", { name: "Candidate sets" }).click();
   await expect(page).toHaveURL(/\/p\/moon-base\/sets$/);
-  const wing = card(page, "Wing");
+  const wing = setCard(page, "Wing");
   await expect(wing.getByText("5 candidates")).toBeVisible();
   // Die Vorschau zeigt die ersten Kandidaten, sobald ihre Thumbnails da sind (die Liste fragt nach).
   await expect
@@ -239,21 +242,19 @@ test("contact sheet: API set, favorite, promote — the new asset is in the asse
   await expect(card(page, "Wing final")).toBeVisible();
   await expect(card(page, "Hull")).toBeVisible();
   await expect(card(page, "Wing")).toBeHidden();
-  // Die Bibliothek zeigt die Assets aller Projekte und darüber eine Zeile mit den passenden Sets.
+  // Die Bibliothek zeigt Assets und Sets in einer Liste; die Facette „Kind“ grenzt auf die Sets ein.
   await page.goto("/bibliothek?q=wing");
   await expect(card(page, "Wing final")).toBeVisible();
-  await expect(card(page, "Wing")).toBeHidden();
-  const row = page.getByRole("region", { name: "Candidate sets" });
-  await expect(row.getByRole("link", { name: "Wing", exact: true })).toBeVisible();
-  await expect(row.getByText("Candidate set", { exact: true })).toBeVisible();
-  // „Alle zeigen“ setzt den Filter „Kind“: Die Sets sind die Treffer, die Zeile und die Assets sind weg.
-  await row.getByRole("link", { name: "Show all candidate sets" }).click();
-  await expect(page).toHaveURL(/kind=candidate_set/);
-  await expect(page.getByLabel("Kind")).toHaveValue("candidate_set");
   await expect(card(page, "Wing")).toBeVisible();
   await expect(card(page, "Wing").getByText("Candidate set")).toBeVisible();
+  // Der Fortschritt kommt vom Set (Kandidat 3 ist Favorit und übernommen).
+  await expect(
+    card(page, "Wing").getByText("4 open · 1 favorited · 0 rejected · 1 promoted"),
+  ).toBeVisible();
+  await page.getByLabel("Kind").selectOption("candidate_set");
+  await expect(page).toHaveURL(/kind=candidate_set/);
   await expect(card(page, "Wing final")).toBeHidden();
-  await expect(row).toBeHidden();
+  await expect(card(page, "Wing")).toBeVisible();
   await card(page, "Wing").getByRole("link", { name: "Wing", exact: true }).click();
   await expect(page).toHaveURL(/\/p\/moon-base\/sets\/wing$/);
   await expect(label(page, 3)).toHaveAttribute("aria-label", "Candidate 3, Favorite, Promoted");

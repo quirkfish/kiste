@@ -1,10 +1,14 @@
 // Filter, Suchbegriff und Sortierung der Asset-Ansicht. Sie stehen in der Adresse, damit Ansichten
 // teilbar sind und die Zurück-Taste sie wiederherstellt.
 import {
+  ASSET_KINDS,
   ASSET_TYPES,
+  type AssetKind,
   type AssetType,
   normalizeTag,
+  SEARCH_MATCHES,
   SEARCH_SORTS,
+  type SearchMatch,
   type SearchSort,
   VERSION_STATUSES,
   type VersionStatus,
@@ -18,8 +22,11 @@ export type AssetSearch = {
    * hat ihr Projekt in der Adresse, und das geht vor.
    */
   project?: string;
-  /** Nur Kandidaten-Sets statt Assets (in der Suche über alle Projekte; die Projektansicht hat dafür einen eigenen Reiter). */
-  kind?: "candidate_set";
+  /**
+   * Nur Assets oder nur Kandidaten-Sets. Ohne Angabe zeigt die Bibliothek beide in einer Liste (`kind=any` der API); die
+   * Projektansicht hat für Sets einen eigenen Reiter und fragt nur Assets.
+   */
+  kind?: AssetKind;
   type?: AssetType;
   /** Status der aktuellen Version; bei Sets (`kind`) gibt es ihn nicht (ADR 0006), dort fällt er weg. */
   status?: VersionStatus;
@@ -31,10 +38,19 @@ export type AssetSearch = {
   from?: string;
   to?: string;
   sort?: SearchSort;
+  /**
+   * Wie mehrere Suchwörter wirken. Mit Suchbegriff genügt eines (ODER, die Suche nach Bedarf); in der Adresse steht nur
+   * die Abweichung, `all` (alle Wörter müssen vorkommen).
+   */
+  match?: SearchMatch;
   /** Nur Assets mit offenen Kommentaren. */
   openComments?: true;
   /** Archivierte Assets einblenden. */
   archived?: true;
+  /** Verworfene Assets zeigen: Die Bibliothek blendet sie standardmäßig aus (sie stehen bei „Freigegebene zuerst“ am Ende). */
+  withRejected?: true;
+  /** Darstellung als Raster statt als Tabelle. */
+  view?: "grid";
 };
 
 /** Änderung am Zustand: rohe Eingaben, die `changeAssetSearch` prüft; `undefined` entfernt den Wert. */
@@ -51,6 +67,7 @@ export const FILTER_KEYS = [
   "to",
   "openComments",
   "archived",
+  "withRejected",
 ] as const;
 
 /** Alle Filter abwählen. */
@@ -92,11 +109,13 @@ export const isPlausibleDay = (value: string) => value === "" || /^[1-9]\d{3}-/.
 /**
  * Sortierung nach Relevanz gibt es nur mit Suchbegriff; ohne ihn fragt der Server sonst mit 422 ab. Ein Set hat keinen
  * Status (ADR 0006): Mit `kind` fällt er weg, der Filter ist dort ausgeblendet und soll nicht unsichtbar weiterwirken.
+ * `match` wirkt nur mit Suchbegriff, und nur `all` weicht vom Standard ab.
  */
 const normalize = (search: AssetSearch): AssetSearch => ({
   ...search,
   sort: search.sort === "relevance" && !search.q ? undefined : search.sort,
   status: search.kind === "candidate_set" ? undefined : search.status,
+  match: search.q && search.match === "all" ? "all" : undefined,
 });
 
 /**
@@ -108,7 +127,8 @@ export function parseAssetSearch(raw: Record<string, unknown>): AssetSearch {
   return normalize({
     q: text(raw.q),
     project: text(raw.project),
-    kind: raw.kind === "candidate_set" ? "candidate_set" : undefined,
+    // `any` (alte Links, die API) ist der Standard der Bibliothek und steht nicht in der Adresse.
+    kind: oneOf(ASSET_KINDS, raw.kind),
     type: oneOf(ASSET_TYPES, raw.type),
     status: oneOf(VERSION_STATUSES, raw.status),
     tag: text(raw.tag),
@@ -116,8 +136,11 @@ export function parseAssetSearch(raw: Record<string, unknown>): AssetSearch {
     from: day(raw.from),
     to: day(raw.to),
     sort: oneOf(SEARCH_SORTS, raw.sort),
+    match: oneOf(SEARCH_MATCHES, raw.match),
     openComments: raw.openComments === true ? true : undefined,
     archived: raw.archived === true ? true : undefined,
+    withRejected: raw.withRejected === true ? true : undefined,
+    view: raw.view === "grid" ? "grid" : undefined,
   });
 }
 
@@ -126,10 +149,14 @@ export function changeAssetSearch(current: AssetSearch, patch: SearchPatch): Ass
   return parseAssetSearch({ ...current, ...patch });
 }
 
-/** Angezeigte Sortierung: Standard ist Relevanz mit Suchbegriff, sonst „Angelegt“. */
+/** Angezeigte Sortierung: Standard ist „Freigegebene zuerst“ mit Suchbegriff (Suche nach Bedarf), sonst „Neueste“. */
 export function sortOf(search: AssetSearch): SearchSort {
-  return normalize(search).sort ?? (search.q ? "relevance" : "created");
+  return normalize(search).sort ?? (search.q ? "approved" : "created");
 }
+
+/** Wie die Suchwörter wirken: mit Suchbegriff genügt eines (Standard), `all` verlangt alle; ohne Suchbegriff gibt es nichts zu verknüpfen. */
+export const matchOf = (search: AssetSearch): SearchMatch =>
+  search.q ? (search.match ?? "any") : "all";
 
 /** Längster Suchbegriff, den der Server annimmt. */
 export const SEARCH_Q_MAX = 500;
@@ -154,12 +181,17 @@ export function searchIssue(search: AssetSearch): SearchIssue | undefined {
 export const activeFilters = (search: AssetSearch) =>
   FILTER_KEYS.filter((key) => search[key] !== undefined).length;
 
-/** Query-Parameter für `GET /search` (ohne `cursor` und `limit`); den Status gibt es bei Sets nicht, er geht nicht mit. */
+/**
+ * Query-Parameter für `GET /search` (ohne `cursor` und `limit`); den Status gibt es bei Sets nicht, er geht nicht mit.
+ * Die Bibliothek fragt Assets und Sets in einer Liste (`kind=any`), die Projektseite (`project`) nur Assets. Darstellung
+ * und verworfene Assets gehen nicht mit: Sie sind Sache der Oberfläche.
+ */
 export function searchParams(search: AssetSearch, project?: string) {
   return {
     q: search.q,
+    match: search.q ? matchOf(search) : undefined,
     project: project ?? search.project,
-    kind: search.kind,
+    kind: search.kind ?? (project ? undefined : ("any" as const)),
     type: search.type,
     status: search.kind === "candidate_set" ? undefined : search.status,
     tag: search.tag,
@@ -170,4 +202,38 @@ export function searchParams(search: AssetSearch, project?: string) {
     openComments: search.openComments ? ("true" as const) : undefined,
     archive: search.archived ? ("all" as const) : undefined,
   };
+}
+
+/** Die Filter, die `kiste search` nicht kennt: Sie wirken nur in der Oberfläche. */
+const CLI_GAPS = ["creator", "from", "to", "openComments", "archived"] as const;
+export type CliGap = (typeof CLI_GAPS)[number];
+
+/**
+ * Ein Wort für die Shell: Einfache Wörter in Anführungszeichen, wie man sie tippen würde; alles andere in einfachen, in
+ * denen die Shell nichts auswertet (`$(…)`, Backticks, `!`). Der Text kann aus einem fremden Link stammen.
+ */
+const shellWord = (text: string) =>
+  /^[\p{L}\p{N} _.,:;/@+=#-]*$/u.test(text) ? `"${text}"` : `'${text.replaceAll("'", "'\\''")}'`;
+
+/** Slugs, Handles und Tags stehen ohne Anführungszeichen da, solange nichts darin der Shell etwas sagt. */
+const optionValue = (text: string) => (/^[\w./@:+=-]+$/.test(text) ? text : shellWord(text));
+
+/**
+ * Der gleichwertige Befehl der CLI (`kiste search …`) zur Suche, wie ihn die Agent-Sicht zeigt, und die Filter, die die CLI
+ * nicht kennt (`unsupported`; sie fehlen im Befehl). Er fragt dasselbe wie `searchParams`: `--any` ist `match=any`, die
+ * Sortierung steht nur, wenn sie von der des Servers abweicht (Relevanz mit Suchbegriff, sonst Neueste), die Art nur,
+ * wenn sie von den Assets abweicht.
+ */
+export function agentCommand(search: AssetSearch, project?: string) {
+  const params = searchParams(search, project);
+  const words = ["kiste", "search"];
+  if (params.q) words.push(shellWord(params.q));
+  if (params.project) words.push("--project", optionValue(params.project));
+  if (params.type) words.push("--type", params.type);
+  if (params.status) words.push("--status", params.status);
+  if (params.tag) words.push("--tag", optionValue(params.tag));
+  if (params.match === "any") words.push("--any");
+  if (params.sort !== (params.q ? "relevance" : "created")) words.push("--sort", params.sort);
+  if (params.kind && params.kind !== "asset") words.push("--kind", params.kind);
+  return { command: words.join(" "), unsupported: CLI_GAPS.filter((key) => search[key]) };
 }

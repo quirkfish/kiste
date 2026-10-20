@@ -14,7 +14,7 @@ import type {
 } from "@kiste/api";
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { vi } from "vitest";
 import { createAppRouter } from "./router";
 import { candidatesApi } from "./test-candidates";
@@ -263,9 +263,13 @@ function assetsApi(
   return undefined;
 }
 
+/** Rang des Status bei „Freigegebene zuerst“: Sets zählen wie Entwürfe, verworfene stehen am Ende (wie der Server). */
+const STATUS_RANK: Record<string, number> = { approved: 0, review: 1, draft: 2, rejected: 3 };
+
 /**
- * `GET /search` und `GET /tags`: Filter wie beim Server, der Suchbegriff trifft nur den Namen; Sortierung nach Name
- * und letzter Aktivität.
+ * `GET /search` und `GET /tags`: Filter wie beim Server, der Suchbegriff trifft Name, Beschreibung und Tags (jedes Wort,
+ * mit `match=any` genügt eines; dann stehen Treffer mit mehr Wörtern zuerst); Sortierung nach Name, letzter Aktivität
+ * und „Freigegebene zuerst“, sonst in der Reihenfolge von `assets`.
  */
 function searchApi(assets: SearchHit[], route: string, query: URLSearchParams) {
   const param = (name: string) => query.get(name) ?? undefined;
@@ -281,23 +285,37 @@ function searchApi(assets: SearchHit[], route: string, query: URLSearchParams) {
   if (route !== "GET /search") return undefined;
 
   const tag = param("tag");
-  const q = param("q")?.toLowerCase();
+  const words = (param("q") ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+  const wordsOf = (a: SearchHit) => {
+    const text = [a.name, a.description, ...a.tags].join(" ").toLowerCase();
+    return words.filter((word) => text.includes(word)).length;
+  };
   const project = param("project");
+  const kind = param("kind") ?? "asset";
   const matching = assets.filter(
     (a) =>
       (!project || a.projectSlug === project || a.projectId === project) &&
-      // Wie der Server: Ohne `kind` nur Assets, mit `candidate_set` nur Sets.
-      a.kind === (param("kind") ?? "asset") &&
+      // Wie der Server: Ohne `kind` nur Assets, mit `candidate_set` nur Sets, mit `any` beide.
+      (kind === "any" || a.kind === kind) &&
       (!param("type") || a.type === param("type")) &&
-      // Wie der Server: Bei Sets ohne Wirkung (ADR 0006).
-      (!param("status") || a.kind === "candidate_set" || a.status === param("status")) &&
+      // Wie der Server: Bei Sets ohne Wirkung (ADR 0006), bei `kind=any` schließt der Status die Sets aus.
+      (!param("status") ||
+        (a.kind === "candidate_set" ? kind === "candidate_set" : a.status === param("status"))) &&
       (!tag || a.tags.some((t) => t === tag || t.startsWith(`${tag}/`))) &&
       (!param("openComments") || a.openComments > 0 === (param("openComments") === "true")) &&
-      (!q || a.name.toLowerCase().includes(q)) &&
+      (words.length === 0 ||
+        (param("match") === "any" ? wordsOf(a) > 0 : wordsOf(a) === words.length)) &&
       (param("archive") === "all" || !a.archivedAt),
   );
+  const rank = (a: SearchHit) =>
+    STATUS_RANK[a.kind === "asset" ? (a.status ?? "draft") : "draft"] ?? 2;
   if (param("sort") === "name") matching.sort((a, b) => a.name.localeCompare(b.name));
   if (param("sort") === "updated") matching.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  // Mehr getroffene Wörter zuerst, bei „Freigegebene zuerst“ nach dem Rang des Status (stabil: sonst die Reihenfolge der Liste).
+  if (param("sort") === "relevance") matching.sort((a, b) => wordsOf(b) - wordsOf(a));
+  if (param("sort") === "approved") {
+    matching.sort((a, b) => rank(a) - rank(b) || wordsOf(b) - wordsOf(a));
+  }
   // Der Cursor ist hier die Anzahl der schon gelieferten Treffer.
   const start = Number(param("cursor") ?? 0);
   const limit = Number(param("limit") ?? 50);
@@ -639,3 +657,22 @@ export async function refetchOnce(queryClient: QueryClient) {
 
 export const type = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+/**
+ * Namen der Treffer der Bibliothek in der Reihenfolge der Liste, in der Tabelle wie im Raster (direkte DOM-Abfrage:
+ * Rollenabfragen sind bei 1.000 Treffern zu langsam).
+ */
+export const hitNames = () =>
+  [...document.querySelectorAll("main [data-hit-name]")].map((el) =>
+    el.getAttribute("data-hit-name"),
+  );
+
+/** Die Zeile der Tabelle (oder Kachel des Rasters) mit diesem Namen. */
+export const hitRow = (name: string) => {
+  const link = [...document.querySelectorAll("main [data-hit-name]")].find(
+    (el) => el.getAttribute("data-hit-name") === name,
+  );
+  const row = link?.closest('[role="row"], li');
+  if (!row) throw new Error(`Kein Treffer „${name}“ in der Liste`);
+  return within(row as HTMLElement);
+};

@@ -134,8 +134,115 @@
   },
   "library": {
     "title": "Library",
-    "project": "Project: {{name}}",
-    "showAllProjects": "Show all projects"
+    "searchPlaceholder": "What do you need?",
+    "searchHint": "Keywords work better than sentences: filler words count as words too.",
+    "allWords": "All words must match",
+    "hideRejected": "Hide rejected",
+    "project": "Project",
+    "allProjects": "All projects",
+    "kindAny": "Assets and sets",
+    "view": {
+      "label": "View",
+      "list": "List",
+      "grid": "Grid"
+    },
+    "results_one": "{{count}} hit",
+    "results_other": "{{count}} hits",
+    "resultsMore": "{{count}}+ hits",
+    "approvedCount": "{{count}} approved",
+    "hiddenRejected_one": "{{count}} rejected hit hidden",
+    "hiddenRejected_other": "{{count}} rejected hits hidden",
+    "showRejected": "Show",
+    "table": {
+      "label": "Hits",
+      "select": "Select",
+      "preview": "Preview",
+      "name": "Name and description",
+      "status": "Status",
+      "activity": "Activity"
+    },
+    "row": {
+      "select": "Select {{name}}",
+      "preview": "Preview of {{name}}",
+      "version": "v{{number}}",
+      "noVersion": "no version",
+      "matches": "Matches in {{fields}}",
+      "field": {
+        "name": "name",
+        "description": "description",
+        "tags": "tags",
+        "prompt": "prompt",
+        "comments": "comments"
+      }
+    },
+    "selection": {
+      "label": "Selection",
+      "count_one": "{{count}} selected",
+      "count_other": "{{count}} selected",
+      "announce": "{{count}} selected: {{names}}",
+      "announceNone": "Nothing selected",
+      "copy": "Copy reference",
+      "copyNamed": "Copy {{count}} references",
+      "download": "Download",
+      "downloadHint": "Download works for one asset at a time",
+      "clear": "Clear selection",
+      "more": "and {{count}} more"
+    },
+    "quickLook": {
+      "label": "Preview",
+      "close": "Close preview",
+      "open": "Open",
+      "openSet": "Open contact sheet",
+      "download": "Download",
+      "reference": "Reference",
+      "copyReference": "Copy reference",
+      "details": "Details",
+      "creator": "Created by",
+      "prompt": "Prompt",
+      "noVersion": "This asset has no version yet.",
+      "loadFailed": "The details could not be loaded.",
+      "textEmpty": "The file is empty.",
+      "textMore": "The text continues in the file.",
+      "setCount_one": "{{count}} candidate",
+      "setCount_other": "{{count}} candidates",
+      "kind": {
+        "human": "Person",
+        "agent": "Agent"
+      },
+      "version": "Version {{number}}"
+    },
+    "agent": {
+      "label": "Agent view",
+      "intro": "This is how an agent searches the same:",
+      "copy": "Copy command",
+      "unsupported": "The CLI does not know these filters: {{filters}}."
+    },
+    "brief": {
+      "title": "Nothing suitable?",
+      "description": "Kiste prepares a brief you give to your agent. Nothing is assigned or started.",
+      "label": "Brief",
+      "copy": "Copy brief",
+      "reset": "Reset text",
+      "need": "Create a new asset: {{need}}",
+      "needNone": "Create a new asset: (describe what is needed)",
+      "type": "Type: {{type}}",
+      "refs": "References (for orientation, do not copy): {{refs}}",
+      "store": "Deliver the results as a candidate set in Kiste: kiste set create {{project}} \"<name>, run 1\"",
+      "projectPlaceholder": "<project>"
+    },
+    "recent": {
+      "title": "Recently viewed"
+    },
+    "moved": "{{name}}, {{position}} of {{total}}",
+    "shortcuts": {
+      "next": "Next hit",
+      "previous": "Previous hit",
+      "preview": "Show or hide the preview",
+      "select": "Select or deselect the hit",
+      "open": "Open the hit",
+      "close": "Close the preview"
+    },
+    "showRejectedLabel": "Show rejected hits"
   },
   "common": {
     "cancel": "Cancel",
@@ -223,7 +330,7 @@
     "filters": {
       "label": "Filter assets",
       "q": "Search text",
-      "qPlaceholder": "Search name, description, tags, prompt, comments …",
+      "qPlaceholder": "What do you need?",
       "toggle": "Filters",
       "toggleActive": "Filters ({{count}})",
       "kind": "Kind",

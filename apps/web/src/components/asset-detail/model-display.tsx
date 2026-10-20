@@ -17,19 +17,28 @@ import {
 } from "@/lib/model-view";
 import { formatMeters, mainFile, modelStats } from "@/lib/version-info";
 
-export type ModelDisplayProps = ViewerProps & { source: ModelSource };
+export type ModelDisplayProps = ViewerProps & {
+  source: ModelSource;
+  /** Klein und mit laufendem Turntable, für die Vorschau der Bibliothek (Quick Look); die Detailseite zeigt ihn groß. */
+  compact?: boolean;
+};
 
 /**
  * 3D-Viewer (F-31): Werkzeugleiste mit Kamera, Turntable, Drahtgitter und Licht, darunter die Szene. Einstieg des
  * eigenen Chunks mit three.js; `viewers/model-viewer` lädt ihn erst, wenn es ein Modell zu zeigen gibt.
  */
-export default function ModelDisplay({ asset, version, source }: ModelDisplayProps) {
+export default function ModelDisplay({
+  asset,
+  version,
+  source,
+  compact = false,
+}: ModelDisplayProps) {
   const { t, i18n } = useTranslation();
   const model = useModel(source);
   // Bis das erste Bild steht, gilt die Ansicht als beschäftigt (auch für Screenreader und Tests).
   const [drawn, setDrawn] = useState(false);
   const controls = useRef<KeyControls | null>(null);
-  const [turntable, setTurntable] = useState(false);
+  const [turntable, setTurntable] = useState(compact);
   const [wireframe, setWireframe] = useState(false);
   const [lighting, setLighting] = useState<LightPreset>("studio");
   // Der Browser hat den WebGL-Kontext entzogen; mit einem neuen Zähler beginnt die Szene (und ihr Kontext) neu.
@@ -123,7 +132,7 @@ export default function ModelDisplay({ asset, version, source }: ModelDisplayPro
         aria-keyshortcuts={VIEW_KEYS}
         aria-busy={!drawn}
         className={cn(
-          MODEL_STAGE_SIZE,
+          compact ? "h-64" : MODEL_STAGE_SIZE,
           "relative select-none overflow-hidden rounded-xl border bg-muted/40 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
         )}
         onKeyDown={(event) => {

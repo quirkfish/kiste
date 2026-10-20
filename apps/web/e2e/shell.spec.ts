@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { seed, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
-import { agentNav, mainNav, projectNav, sidebar } from "./helpers.ts";
+import { agentNav, hitRow, mainNav, projectNav, sidebar } from "./helpers.ts";
 
 /** Zwei Projekte mit je einer Notiz und ein Agent: genug für die Seitenleiste. */
 async function seedShell(baseURL: string) {
@@ -14,9 +14,8 @@ async function seedShell(baseURL: string) {
 }
 
 const library = (page: Page) => page.getByRole("heading", { name: "Library", level: 1 });
-/** Der Name eines Assets als Überschrift seiner Karte. */
-const card = (page: Page, name: string) =>
-  page.getByRole("heading", { name, exact: true, level: 2 });
+/** Die Zeile eines Assets in der Liste. */
+const card = hitRow;
 const searchField = (page: Page) => page.getByRole("searchbox", { name: "Search text" });
 
 test("sidebar: from the library to a project, an agent and project management", async ({
@@ -57,7 +56,9 @@ test("sidebar: from the library to a project, an agent and project management", 
   await expect(card(page, "Dome")).toBeHidden();
   await expect(moon).toHaveAttribute("aria-current", "page");
   await expect(all).not.toHaveAttribute("aria-current", "page");
-  await page.getByRole("button", { name: "Project: Moon Base" }).click();
+  // Die Facette „Project“ nennt das Projekt und hebt es auf.
+  await expect(page.getByLabel("Project", { exact: true })).toHaveValue("moon-base");
+  await page.getByLabel("Project", { exact: true }).selectOption("");
   await expect(page).toHaveURL(/\/bibliothek$/);
   await expect(card(page, "Dome")).toBeVisible();
   await expect(all).toHaveAttribute("aria-current", "page");

@@ -322,27 +322,31 @@ export const promoteTargetsQuery = (project: string, q: string) =>
     staleTime: 30_000,
   });
 
-/** So viele Set-Treffer zeigt die Suche über alle Projekte als Zeile über den Assets. */
-export const SET_HITS_ROW = 4;
-
 /**
- * Die ersten Kandidaten-Sets zu einer Suche (dieselben Suchbegriffe und Filter wie die Asset-Treffer, `kind` ist
- * `candidate_set`): Die Suche zeigt sie als eigene Zeile, solange `kind` nicht gewählt ist und der Server Assets liefert.
+ * Zähler, Ersteller und Vorschau eines Sets für die Liste der Bibliothek: das Set mit einem einzigen Kandidaten
+ * (`limit=1`), ohne alle zu laden. Ein Suchtreffer trägt weder Zähler noch Ersteller.
+ * ponytail: eine Anfrage je sichtbarer Set-Zeile; trägt `SearchHit` einmal `counts` und `creator`, entfällt sie.
  */
-export const setHitsQuery = (search: AssetSearch) => {
-  const params = searchParams({ ...search, kind: "candidate_set" });
-  return queryOptions({
-    queryKey: [...ASSETS_KEY, "search-sets", params],
-    queryFn: async ({ signal }) =>
-      unwrap(
-        await client.api.GET("/search", {
-          params: { query: { ...params, limit: SET_HITS_ROW } },
+export const setSummaryQuery = (setId: string) =>
+  queryOptions({
+    queryKey: [...ASSETS_KEY, "set-summary", setId],
+    queryFn: async ({ signal }) => {
+      const {
+        candidates: _,
+        nextCursor: __,
+        ...set
+      } = unwrap(
+        await client.api.GET("/candidate-sets/{id}", {
+          params: { path: { id: setId }, query: { limit: 1 } },
           signal,
         }),
-      ).items,
+      );
+      return set;
+    },
     staleTime: 30_000,
+    // Eine Zeile ohne Zähler ist besser als eine, die Sekunden auf Wiederholungen wartet.
+    retry: false,
   });
-};
 
 /**
  * Eine Liste des Eingangs (F-115): `me` „Wartet auf dich“, `agents` „Wartet auf Agenten“, seitenweise per Cursor, die

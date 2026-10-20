@@ -8,6 +8,7 @@ import {
   type FakeState,
   fakeServer,
   hit,
+  hitNames,
   project,
   renderApp,
   version,
@@ -119,9 +120,9 @@ test("Übernehmen als neues Asset: Name vorbelegt, Reihenfolge der Auswahl, dana
 
   // In der Asset-Liste steht das neue Asset, das Set nicht.
   await act(() => router.navigate({ to: "/p/$project", params: { project: "space-boys" } }));
-  await screen.findByRole("heading", { name: "Anchor Final", level: 2 });
-  expect(screen.getByRole("heading", { name: "Hull", level: 2 })).toBeTruthy();
-  expect(screen.queryByRole("heading", { name: "Anchor Run", level: 2 })).toBeNull();
+  await waitFor(() => expect(hitNames()).toContain("Anchor Final"));
+  expect(hitNames()).toContain("Hull");
+  expect(hitNames()).not.toContain("Anchor Run");
 }, 30_000);
 
 test("die Schaltfläche der Auswahl öffnet denselben Dialog; Abbrechen und Esc schließen, die Auswahl bleibt", async () => {

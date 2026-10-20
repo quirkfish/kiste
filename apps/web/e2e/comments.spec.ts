@@ -1,12 +1,10 @@
 import type { Locator, Page } from "@playwright/test";
 import { seed, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
+import { hitRow } from "./helpers.ts";
 
 const panel = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
-const card = (page: Page, name: string) =>
-  page
-    .getByRole("listitem")
-    .filter({ has: page.getByRole("heading", { name, level: 2, exact: true }) });
+const card = hitRow;
 /** Die Schaltfläche tippen (auf dem Handy) oder anklicken. */
 const press = (button: Locator, phone: boolean) => (phone ? button.tap() : button.click());
 

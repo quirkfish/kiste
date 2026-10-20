@@ -11,6 +11,15 @@ export const projectNav = (page: Page) => page.getByRole("navigation", { name: "
 /** Die Agenten der Seitenleiste. */
 export const agentNav = (page: Page) => page.getByRole("navigation", { name: "Agents" });
 
+/**
+ * Zeile (Tabelle) oder Karte (Raster) eines Treffers der Bibliothek und der Projektansicht, nach dem vollen Namen. Die
+ * Kandidaten-Sets der Projektansicht (Reiter „Candidate sets“) sind Karten anderer Art und haben diese Merkmale nicht.
+ */
+export const hitRow = (page: Page, name: string) =>
+  page
+    .locator("main [data-hit-id]")
+    .filter({ has: page.locator(`[data-hit-name=${JSON.stringify(name)}]`) });
+
 /** Die Maße eines sichtbaren Elements in Pixeln der Seite. */
 export async function box(locator: Locator) {
   const rect = await locator.boundingBox();

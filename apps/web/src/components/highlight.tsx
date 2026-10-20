@@ -35,7 +35,7 @@ export function Highlight({ html }: { html: string }) {
   return parseHighlight(html).map((part, i) =>
     part.mark ? (
       // biome-ignore lint/suspicious/noArrayIndexKey: Stücke sind statisch und haben keine eigene Identität
-      <mark key={i} className="rounded-sm bg-yellow-200 text-inherit dark:bg-yellow-500/40">
+      <mark key={i} className="rounded-sm bg-signal/10 px-0.5 text-signal dark:bg-signal/20">
         {part.text}
       </mark>
     ) : (

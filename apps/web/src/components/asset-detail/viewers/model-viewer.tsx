@@ -14,7 +14,9 @@ import { mainFile } from "@/lib/version-info";
 // three.js steckt erst hinter diesem Import: Ohne Modell zum Zeigen (etwa `.blend` ohne Vorschau) wird er nie geladen.
 const ModelDisplay = lazy(() => import("@/components/asset-detail/model-display"));
 
-const placeholder = <Skeleton className={`${MODEL_STAGE_SIZE} w-full`} />;
+const placeholder = (compact?: boolean) => (
+  <Skeleton className={`${compact ? "h-64" : MODEL_STAGE_SIZE} w-full`} />
+);
 
 /**
  * 3D-Viewer der Detailseite (F-31): ein glTF als Hauptdatei direkt, sonst die mitgelieferte Vorschau
@@ -22,11 +24,15 @@ const placeholder = <Skeleton className={`${MODEL_STAGE_SIZE} w-full`} />;
  * glTF ist. Scheitert ihre Abfrage, steht die Fehlermeldung mit „Erneut versuchen“ da: Sonst sähe es aus, als gäbe es
  * keine Vorschau.
  */
-export default function ModelViewer({ asset, version }: ViewerProps) {
+export default function ModelViewer({
+  asset,
+  version,
+  compact,
+}: ViewerProps & { compact?: boolean }) {
   const file = mainFile(version);
   const direct = !!file && isGltf(file);
   const renditions = useQuery({ ...renditionsQuery(asset.id, version.number), enabled: !direct });
-  if (!direct && renditions.isPending) return placeholder;
+  if (!direct && renditions.isPending) return placeholder(compact);
   if (hardError(renditions)) {
     return <ErrorState error={renditions.error} onRetry={() => renditions.refetch()} />;
   }
@@ -34,8 +40,8 @@ export default function ModelViewer({ asset, version }: ViewerProps) {
   const source = modelSource(asset, version, renditions.data);
   if (!source) return <FileInfoViewer asset={asset} version={version} />;
   return (
-    <Suspense fallback={placeholder}>
-      <ModelDisplay asset={asset} version={version} source={source} />
+    <Suspense fallback={placeholder(compact)}>
+      <ModelDisplay asset={asset} version={version} source={source} compact={compact} />
     </Suspense>
   );
 }

@@ -6,6 +6,8 @@ import {
   type FakeState,
   fakeServer,
   hit,
+  hitNames,
+  hitRow,
   project,
   renderApp,
   THUMB,
@@ -69,8 +71,8 @@ test("Projektansicht: Reiter „Assets“ und „Candidate sets“ als Links, de
   expect(assets.getAttribute("aria-current")).toBe("page");
   expect(sets.getAttribute("aria-current")).toBeNull();
   // Die Asset-Liste zeigt keine Sets (der Server filtert sie heraus).
-  await page.findByRole("heading", { name: "Hull", level: 2 });
-  expect(page.queryByRole("heading", { name: "Anchor Run" })).toBeNull();
+  await waitFor(() => expect(hitNames()).toContain("Hull"));
+  expect(hitNames()).not.toContain("Anchor Run");
 
   fireEvent.click(sets);
   await page.findByRole("heading", { name: "Anchor Run", level: 2 });
@@ -86,7 +88,7 @@ test("Projektansicht: Reiter „Assets“ und „Candidate sets“ als Links, de
   expect(page.queryByRole("heading", { name: "Hull" })).toBeNull();
 
   fireEvent.click(within(tabsAgain).getByRole("link", { name: "Assets" }));
-  await page.findByRole("heading", { name: "Hull", level: 2 });
+  await waitFor(() => expect(hitNames()).toContain("Hull"));
   expect(router.state.location.pathname).toBe("/p/space-boys");
 }, 30_000);
 
@@ -259,176 +261,123 @@ test("Liste der Sets: leer, mit Fehler und mit „Mehr laden“", async () => {
   expect(lists.map((c) => c.query.get("cursor"))).toEqual([null, "24"]);
 }, 30_000);
 
-test("Suche über alle Projekte: Der Filter „Kind“ findet Sets, ihre Karte führt zum Kontaktabzug", async () => {
+test("Bibliothek: Assets und Sets stehen in einer Liste, die Zeile des Sets führt zum Kontaktabzug", async () => {
   const calls = server();
   const router = renderApp("/bibliothek");
-  const page = await main();
+  await main();
 
-  // Standard: nur Assets, kein `kind` im Request.
-  await page.findByRole("heading", { name: "Hull", level: 2 });
-  expect(page.queryByRole("heading", { name: "Anchor Run" })).toBeNull();
-  expect(searches(calls).at(-1)?.query.has("kind")).toBe(false);
+  // Standard: beide Arten in einer Anfrage (`kind=any`), die Art ist keine Reiter-Wahl.
+  await waitFor(() => expect(hitNames()).toEqual(["Anchor Run", "Hull", "Backdrop Run"]));
+  expect(searches(calls)).toHaveLength(1);
+  expect(searches(calls).at(-1)?.query.get("kind")).toBe("any");
+  expect(router.state.location.search).toEqual({});
 
-  fireEvent.change(page.getByLabelText("Kind"), { target: { value: "candidate_set" } });
-  await page.findByRole("heading", { name: "Anchor Run", level: 2 });
-  await page.findByRole("heading", { name: "Backdrop Run", level: 2 });
-  expect(page.queryByRole("heading", { name: "Hull" })).toBeNull();
-  expect(searches(calls).at(-1)?.query.get("kind")).toBe("candidate_set");
-  expect(router.state.location.search).toMatchObject({ kind: "candidate_set" });
-
-  // Eigene Karte: Marke „Candidate set“ mit der Zahl der Kandidaten, Projekt, Link zum Kontaktabzug, kein Status.
-  const card = within(
-    (await page.findByRole("heading", { name: "Anchor Run", level: 2 })).closest(
-      "li",
-    ) as HTMLElement,
-  );
-  expect(card.getByText("Candidate set")).toBeTruthy();
-  expect(card.getByText("5 candidates")).toBeTruthy();
-  expect(card.getByRole("link", { name: "Space Boys" }).getAttribute("href")).toBe("/p/space-boys");
-  expect(card.queryByText("Draft")).toBeNull();
-  expect(card.queryByText("Image")).toBeNull();
-  expect(card.getByRole("link", { name: "Anchor Run" }).getAttribute("href")).toBe(
+  // Eigene Zeile: Marke „Candidate set“ mit der Zahl der Kandidaten, Projekt, Link zum Kontaktabzug, kein Status, kein Typ.
+  const row = hitRow("Anchor Run");
+  expect(row.getByText("Candidate set")).toBeTruthy();
+  expect(row.getByText("5 candidates")).toBeTruthy();
+  expect(row.getByRole("link", { name: "Space Boys" }).getAttribute("href")).toBe("/p/space-boys");
+  expect(row.queryByText("Draft")).toBeNull();
+  expect(row.queryByText("Image")).toBeNull();
+  expect(row.getByRole("link", { name: "Anchor Run" }).getAttribute("href")).toBe(
     "/p/space-boys/sets/anchor-run",
   );
   expect(
-    within(
-      (await page.findByRole("heading", { name: "Backdrop Run", level: 2 })).closest(
-        "li",
-      ) as HTMLElement,
-    )
-      .getByRole("link", { name: "Backdrop Run" })
-      .getAttribute("href"),
+    hitRow("Backdrop Run").getByRole("link", { name: "Backdrop Run" }).getAttribute("href"),
   ).toBe("/p/moon-base/sets/backdrop-run");
+  // Die Zeile des Assets daneben hat Status und Version, aber keine Marke eines Sets.
+  expect(hitRow("Hull").getByText("Draft")).toBeTruthy();
+  expect(hitRow("Hull").queryByText("Candidate set")).toBeNull();
+  // Der Fortschritt des Sets kommt mit dem Set selbst (eine Anfrage je Set-Zeile, ohne alle Kandidaten).
+  await row.findByText("2 open · 2 favorited · 1 rejected · 1 promoted");
+  const summary = calls.find((c) => c.route === "GET /candidate-sets/set1");
+  expect(summary?.query.get("limit")).toBe("1");
 
-  fireEvent.click(card.getByRole("link", { name: "Anchor Run" }));
+  fireEvent.click(row.getByRole("link", { name: "Anchor Run" }));
   await screen.findByRole("heading", { name: "Anchor Run", level: 1 });
   expect(router.state.location.pathname).toBe("/p/space-boys/sets/anchor-run");
 });
 
-test("Suche mit Suchbegriff: Passende Sets stehen als eigene Zeile über den Assets, mit Link auf alle", async () => {
-  const anchorAsset = hit("space-boys", "Anchor Hull");
-  const calls = server({ assets: [ANCHOR, HULL, BACKDROP, anchorAsset] });
-  const router = renderApp("/bibliothek?q=anchor");
+test("Bibliothek: die Facette „Kind“ grenzt auf Assets oder Sets ein und steht in der Adresse", async () => {
+  const calls = server();
+  const router = renderApp("/bibliothek");
   const page = await main();
+  await waitFor(() => expect(hitNames()).toHaveLength(3));
+  const kind = page.getByLabelText("Kind") as HTMLSelectElement;
+  expect([...kind.options].map((o) => o.textContent)).toEqual([
+    "Assets and sets",
+    "Assets",
+    "Sets",
+  ]);
 
-  // Die Zeile zeigt das passende Set mit der Karte der Sets (Name als Überschrift unter der der Zeile) …
-  const row = within(await page.findByRole("region", { name: "Candidate sets" }));
-  const setCard = within(
-    row.getByRole("heading", { name: "Anchor Run", level: 3 }).closest("li") as HTMLElement,
-  );
-  expect(setCard.getByText("Candidate set")).toBeTruthy();
-  expect(setCard.getByText("5 candidates")).toBeTruthy();
-  expect(setCard.getByRole("link", { name: "Anchor Run" }).getAttribute("href")).toBe(
-    "/p/space-boys/sets/anchor-run",
-  );
-  expect(row.queryByRole("heading", { name: "Backdrop Run" })).toBeNull(); // passt nicht zum Suchbegriff
-  // … die Asset-Treffer darunter bleiben, was sie waren: nur Assets.
-  await page.findByRole("heading", { name: "Anchor Hull", level: 2 });
-  expect(page.queryByRole("heading", { name: "Anchor Run", level: 2 })).toBeNull();
-  // Zwei Anfragen: die Assets wie bisher (ohne `kind`), die Sets klein (4) mit demselben Suchbegriff.
-  const asked = calls
-    .filter((c) => c.route === "GET /search")
-    .map((c) => Object.fromEntries(c.query));
-  expect(asked.find((q) => q.kind === undefined)).toMatchObject({ q: "anchor", limit: "48" });
-  expect(asked.find((q) => q.kind === "candidate_set")).toMatchObject({ q: "anchor", limit: "4" });
+  fireEvent.change(kind, { target: { value: "candidate_set" } });
+  await waitFor(() => expect(hitNames()).toEqual(["Anchor Run", "Backdrop Run"]));
+  expect(searches(calls).at(-1)?.query.get("kind")).toBe("candidate_set");
+  expect(router.state.location.search).toEqual({ kind: "candidate_set" });
 
-  // „Alle zeigen“ setzt den Filter „Kind“: Die Sets sind jetzt die Treffer, die Zeile ist weg.
-  const all = row.getByRole("link", { name: "Show all candidate sets" });
-  expect(
-    Object.fromEntries(new URL(all.getAttribute("href") ?? "", "http://kiste.test").searchParams),
-  ).toEqual({
+  fireEvent.change(kind, { target: { value: "asset" } });
+  await waitFor(() => expect(hitNames()).toEqual(["Hull"]));
+  expect(searches(calls).at(-1)?.query.get("kind")).toBe("asset");
+
+  // „Assets and sets“ ist der Standard und steht nicht in der Adresse.
+  fireEvent.change(kind, { target: { value: "" } });
+  await waitFor(() => expect(hitNames()).toHaveLength(3));
+  expect(router.state.location.search).toEqual({});
+});
+
+test("Bibliothek mit Suchbegriff: Sets und Assets stehen in einer Liste, Freigegebene zuerst, Sets wie Entwürfe", async () => {
+  const anchorAsset = hit("space-boys", "Anchor Hull", { status: "approved" });
+  const draft = hit("space-boys", "Anchor Draft", { status: "draft" });
+  const calls = server({ assets: [ANCHOR, draft, HULL, BACKDROP, anchorAsset] });
+  renderApp("/bibliothek?q=anchor");
+  await main();
+
+  // Eine Anfrage (nicht je Art eine); das freigegebene Asset steht vor dem Entwurf und dem Set.
+  await waitFor(() => expect(hitNames()).toEqual(["Anchor Hull", "Anchor Run", "Anchor Draft"]));
+  expect(searches(calls)).toHaveLength(1);
+  expect(Object.fromEntries(searches(calls)[0]?.query ?? [])).toEqual({
     q: "anchor",
-    kind: "candidate_set",
+    match: "any",
+    sort: "approved",
+    kind: "any",
+    limit: "48",
   });
-  fireEvent.click(all);
-  await page.findByRole("heading", { name: "Anchor Run", level: 2 });
-  expect(router.state.location.search).toMatchObject({ q: "anchor", kind: "candidate_set" });
-  expect(page.queryByRole("region", { name: "Candidate sets" })).toBeNull();
-  expect(page.queryByRole("heading", { name: "Anchor Hull" })).toBeNull();
-  expect(page.getByLabelText("Kind")).toHaveProperty("value", "candidate_set");
 });
 
-test("keine Zeile mit Sets: ohne Set-Treffer, ohne Suchbegriff, mit gewähltem Kind und in der Projektansicht", async () => {
-  const anchorAsset = hit("space-boys", "Anchor Hull");
-  const state = { assets: [ANCHOR, HULL, BACKDROP, anchorAsset] };
-  const setRequests = (calls: Call[]) =>
-    searches(calls).filter((c) => c.query.get("limit") === "4");
-
-  // Der Suchbegriff passt nur zu einem Asset: Die Sets werden gefragt, die Zeile bleibt leer.
-  let calls = server(state);
-  renderApp("/bibliothek?q=hull");
-  await screen.findByRole("heading", { name: "Anchor Hull", level: 2 });
-  await waitFor(() => expect(setRequests(calls)).toHaveLength(1));
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  expect(screen.queryByRole("region", { name: "Candidate sets" })).toBeNull();
-  cleanup();
-
-  // Ohne Suchbegriff gibt es keine Anfrage und keine Zeile.
-  calls = server(state);
-  renderApp("/bibliothek");
-  await screen.findByRole("heading", { name: "Hull", level: 2 });
-  expect(setRequests(calls)).toHaveLength(0);
-  expect(screen.queryByRole("region", { name: "Candidate sets" })).toBeNull();
-  cleanup();
-
-  // Mit gewähltem Kind sind die Sets die Treffer; eine zweite Zeile dazu gäbe es doppelt.
-  calls = server(state);
-  renderApp("/bibliothek?q=anchor&kind=candidate_set");
-  await screen.findByRole("heading", { name: "Anchor Run", level: 2 });
-  expect(setRequests(calls)).toHaveLength(0);
-  expect(screen.queryByRole("region", { name: "Candidate sets" })).toBeNull();
-  cleanup();
-
-  // Die Projektansicht hat für Sets den Reiter: keine Zeile, auch nicht mit Suchbegriff.
-  calls = server(state);
-  renderApp("/p/space-boys?q=anchor");
-  await screen.findByRole("heading", { name: "Anchor Hull", level: 2 });
-  expect(setRequests(calls)).toHaveLength(0);
-  expect(screen.queryByRole("region", { name: "Candidate sets" })).toBeNull();
-});
-
-test("der Filter „Kind“ gehört nur der Suche über alle Projekte; die Projektansicht ignoriert ein `kind` in der Adresse", async () => {
+test("die Projektansicht ignoriert ein `kind` in der Adresse und hat keine Facetten „Kind“ und „Project“", async () => {
   const calls = server();
   renderApp("/p/space-boys?kind=candidate_set");
   const page = await main();
 
-  await page.findByRole("heading", { name: "Hull", level: 2 });
+  await waitFor(() => expect(hitNames()).toEqual(["Hull"]));
   expect(page.queryByLabelText("Kind")).toBeNull();
-  expect(page.queryByRole("heading", { name: "Anchor Run" })).toBeNull();
+  expect(page.queryByLabelText("Project")).toBeNull();
   expect(searches(calls).every((c) => !c.query.has("kind"))).toBe(true);
 });
 
-test("Status: bei „Art → Sets“ ist der Filter weg und der Status fällt aus der Adresse und der Anfrage", async () => {
+test("Status: bei „Kind → Sets“ ist der Filter weg und der Status fällt aus der Adresse und der Anfrage", async () => {
   const anchorAsset = hit("space-boys", "Anchor Hull", { status: "approved" });
   const calls = server({ assets: [ANCHOR, HULL, BACKDROP, anchorAsset] });
   const router = renderApp("/bibliothek?q=anchor&status=approved");
   const page = await main();
 
-  // Bei Assets gibt es den Filter, und er wirkt; die Zeile mit den Sets fragt ohne Status (Sets haben keinen).
-  await page.findByRole("heading", { name: "Anchor Hull", level: 2 });
+  // Mit einem Status schließt der Server die Sets aus (sie haben keinen).
+  await waitFor(() => expect(hitNames()).toEqual(["Anchor Hull"]));
   expect(page.getByLabelText("Status")).toHaveProperty("value", "approved");
-  const row = within(await page.findByRole("region", { name: "Candidate sets" }));
-  await row.findByRole("heading", { name: "Anchor Run", level: 3 });
-  const setRequest = searches(calls).find((c) => c.query.get("kind") === "candidate_set");
-  expect(setRequest?.query.has("status")).toBe(false);
-  expect(
-    searches(calls)
-      .find((c) => !c.query.has("kind"))
-      ?.query.get("status"),
-  ).toBe("approved");
+  expect(searches(calls).at(-1)?.query.get("status")).toBe("approved");
 
-  // „Art → Sets“: Das Feld verschwindet, der Status auch aus der Adresse, und die Anfrage trägt ihn nicht.
+  // „Kind → Sets“: Das Feld verschwindet, der Status auch aus der Adresse, und die Anfrage trägt ihn nicht.
   fireEvent.change(page.getByLabelText("Kind"), { target: { value: "candidate_set" } });
-  await page.findByRole("heading", { name: "Anchor Run", level: 2 });
+  await waitFor(() => expect(hitNames()).toEqual(["Anchor Run"]));
   expect(page.queryByLabelText("Status")).toBeNull();
   expect(router.state.location.search.status).toBeUndefined();
   expect(searches(calls).at(-1)?.query.get("kind")).toBe("candidate_set");
   expect(searches(calls).at(-1)?.query.has("status")).toBe(false);
   expect(page.getByLabelText("Type")).toBeTruthy();
 
-  // Zurück zu den Assets: Das Feld ist wieder da, ohne Wert.
+  // Zurück zu allen: Das Feld ist wieder da, ohne Wert.
   fireEvent.change(page.getByLabelText("Kind"), { target: { value: "" } });
-  await page.findByRole("heading", { name: "Anchor Hull", level: 2 });
+  await waitFor(() => expect(hitNames()).toContain("Anchor Hull"));
   expect(page.getByLabelText("Status")).toHaveProperty("value", "");
 });
 

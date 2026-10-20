@@ -1,10 +1,9 @@
-import type { Page } from "@playwright/test";
 import { COMFY_PNG, seed, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
+import { hitRow } from "./helpers.ts";
 
-/** Karte eines Assets in der Liste. */
-const card = (page: Page, name: string) =>
-  page.getByRole("listitem").filter({ has: page.getByRole("heading", { name, exact: true }) });
+/** Zeile eines Assets in der Liste. */
+const card = hitRow;
 
 /** Zwei Projekte mit je einem Asset: ein Bild mit ComfyUI-Prompt und Tag `stil/lowpoly`, eine Notiz. */
 async function seedProjects(baseURL: string) {
@@ -39,7 +38,7 @@ test("asset list: create via API, see it in the project, find it in the library"
   await expect
     .poll(() => thumbnail.evaluate((img: HTMLImageElement) => img.naturalWidth))
     .toBeGreaterThan(0);
-  await expect(page.getByRole("heading", { name: "Dome" })).toBeHidden(); // anderes Projekt
+  await expect(card(page, "Dome")).toBeHidden(); // anderes Projekt
 
   // ⌘K bringt von der Projektseite in die Bibliothek (nicht in das Suchfeld der Projektseite); ihr Suchfeld findet es über
   // ein Wort aus dem ComfyUI-Prompt, projektübergreifend.
@@ -154,7 +153,7 @@ test("asset list: a long project loads page by page while scrolling", async ({ p
   });
 
   await page.goto("/p/big");
-  const cards = page.locator("main li").filter({ has: page.getByRole("heading", { level: 2 }) });
+  const cards = page.locator("main [data-hit-id]");
   await expect(cards).toHaveCount(48); // erste Seite, nicht alle 60
   expect(searches).toHaveLength(1);
   expect(new URL(searches[0] ?? "").searchParams.get("limit")).toBe("48");

@@ -1,11 +1,11 @@
 import type { SearchHit } from "@kiste/api";
 import type { AssetType } from "@kiste/core";
 import { Link } from "@tanstack/react-router";
-import { MessageSquareIcon } from "lucide-react";
+import { cn } from "cn";
 import { memo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { blobUrl } from "@/api";
-import { StatusBadge, TYPE_ICONS } from "@/components/asset-badges";
+import { OpenCommentsBadge, StatusBadge, TYPE_ICONS } from "@/components/asset-badges";
 import { Highlight, plainText } from "@/components/highlight";
 import { Badge } from "@/components/ui/badge";
 
@@ -40,17 +40,37 @@ function tagHighlights(html: string | undefined) {
   return new Map((html?.split(" ") ?? []).map((tag) => [plainText(tag), tag]));
 }
 
-/** Fundstellen im Treffer (Beschreibung, Prompt, Kommentare) und seine Tags, wie sie Karten von Assets und Sets teilen. */
+/** Die Felder, in denen ein Suchwort treffen kann, in der Reihenfolge, in der die Zeile sie nennt. */
+const MATCH_FIELDS = ["name", "description", "tags", "prompt", "comments"] as const;
+
+/** „Treffer in Beschreibung und Tags“: die Felder, in denen Suchwörter getroffen haben (`matchedTerms`); ohne Suche nichts. */
+export function MatchedIn({ hit }: { hit: SearchHit }) {
+  const { t, i18n } = useTranslation();
+  const fields = MATCH_FIELDS.filter((field) => hit.matchedTerms?.[field]?.length);
+  if (fields.length === 0) return null;
+  const list = new Intl.ListFormat(i18n.resolvedLanguage, { type: "conjunction" }).format(
+    fields.map((field) => t(`library.row.field.${field}`)),
+  );
+  return <span>{t("library.row.matches", { fields: list })}</span>;
+}
+
+/**
+ * Beschreibung, Fundstellen im Treffer (Prompt, Kommentare) und seine Tags, wie sie Zeilen und Karten von Assets und Sets
+ * teilen. Bei einer Suche zeigt die Beschreibung die Fundstelle, sonst den Anfang des Textes.
+ */
 export function HitDetails({ hit }: { hit: SearchHit }) {
   const { t } = useTranslation();
   const { highlights } = hit;
   const markedTags = tagHighlights(highlights?.tags);
+  const description = highlights?.description ? (
+    <Highlight html={highlights.description} />
+  ) : (
+    hit.description
+  );
   return (
     <>
-      {highlights?.description && (
-        <p className="line-clamp-2 break-words text-muted-foreground text-xs">
-          <Highlight html={highlights.description} />
-        </p>
+      {description && (
+        <p className="line-clamp-2 break-words text-muted-foreground text-xs">{description}</p>
       )}
       {highlights?.prompt && (
         <p className="line-clamp-2 break-words text-muted-foreground text-xs">
@@ -81,6 +101,48 @@ export function HitDetails({ hit }: { hit: SearchHit }) {
 }
 
 /**
+ * Auswahl und Cursor eines Treffers in der Bibliothek: Das Kästchen wählt ihn für die Auswahlleiste, der Cursor ist der
+ * hervorgehobene, auf den die Tastenkürzel wirken. Ohne `onToggle` ist die Karte eine Karte, ohne Kästchen. Einzelne Werte
+ * statt eines Objekts, damit `memo` greift: Ein Wechsel des Cursors rendert nur die beiden betroffenen Karten.
+ */
+export type HitPick = {
+  selected?: boolean;
+  current?: boolean;
+  onToggle?: (hit: SearchHit) => void;
+  onCurrent?: (id: string) => void;
+};
+
+/** Das Kästchen einer Kachel (links oben, über dem Link, der die Karte abdeckt). */
+export function CardCheckbox({
+  hit,
+  selected,
+  onToggle,
+  onCurrent,
+}: HitPick & { hit: SearchHit; onToggle: (hit: SearchHit) => void }) {
+  const { t } = useTranslation();
+  return (
+    <label className="absolute top-1 left-1 z-10 grid size-9 cursor-pointer place-items-center rounded-lg bg-card/80">
+      <input
+        type="checkbox"
+        className="size-5 accent-signal"
+        checked={selected}
+        onChange={() => onToggle(hit)}
+        onFocus={() => onCurrent?.(hit.id)}
+      />
+      <span className="sr-only">{t("library.row.select", { name: hit.name })}</span>
+    </label>
+  );
+}
+
+/** Rahmen einer Kachel: Der Cursor trägt einen Ring, die Auswahl die Signalfarbe. */
+export const cardClass = ({ selected, current }: HitPick) =>
+  cn(
+    "relative flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card text-card-foreground",
+    selected && "border-signal bg-signal/5",
+    current && "ring-2 ring-signal ring-offset-2 ring-offset-card",
+  );
+
+/**
  * Karte eines Assets in der Liste: Vorschau, Name, Typ, Status der aktuellen Version, die Zahl offener Kommentare,
  * Tags und bei einer Suche die Fundstellen. `projectName` zeigt das Projekt an, wenn die Liste mehrere Projekte umfasst.
  * Mit `memo`: Bei langen Listen (endloses Scrollen) rendert ein neues Nachladen nur die neuen Karten.
@@ -88,22 +150,26 @@ export function HitDetails({ hit }: { hit: SearchHit }) {
 export const AssetCard = memo(function AssetCard({
   hit,
   projectName,
+  ...pick
 }: {
   hit: SearchHit;
   projectName?: string;
-}) {
+} & HitPick) {
   const { t } = useTranslation();
   const { highlights } = hit;
 
   return (
-    <li className="relative flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card text-card-foreground">
+    <li data-hit-id={hit.id} className={cardClass(pick)} aria-current={pick.current || undefined}>
       <Thumbnail sha256={hit.thumbnailSha256} type={hit.type} />
+      {pick.onToggle && <CardCheckbox hit={hit} {...pick} onToggle={pick.onToggle} />}
       <div className="flex min-w-0 flex-1 flex-col gap-1.5 p-3">
         <h2 className="line-clamp-2 break-words font-medium text-sm">
           {/* Der Link deckt per ::after die ganze Karte ab; Projektlink und Tags liegen darüber. */}
           <Link
             to="/p/$project/a/$asset"
             params={{ project: hit.projectSlug, asset: hit.slug }}
+            data-hit-name={hit.name}
+            onFocus={() => pick.onCurrent?.(hit.id)}
             className="after:absolute after:inset-0 hover:underline"
           >
             {highlights?.name ? <Highlight html={highlights.name} /> : hit.name}
@@ -124,14 +190,12 @@ export const AssetCard = memo(function AssetCard({
           <Badge>{t(`assets.type.${hit.type}`)}</Badge>
           {hit.status && <StatusBadge status={hit.status} />}
           {hit.archivedAt && <Badge>{t("assets.archived")}</Badge>}
-          {hit.openComments > 0 && (
-            <Badge className="gap-1 bg-sky-100 text-sky-900 dark:bg-sky-500/20 dark:text-sky-200">
-              <MessageSquareIcon className="size-3" aria-hidden />
-              {t("assets.openComments", { count: hit.openComments })}
-            </Badge>
-          )}
+          {hit.openComments > 0 && <OpenCommentsBadge count={hit.openComments} />}
         </div>
         <HitDetails hit={hit} />
+        <p className="text-muted-foreground text-xs empty:hidden">
+          <MatchedIn hit={hit} />
+        </p>
       </div>
     </li>
   );

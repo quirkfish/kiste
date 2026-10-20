@@ -1,6 +1,16 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
-import { type Call, fakeServer, hit, project, renderApp, scrollToEnd, type } from "./test-utils";
+import {
+  type Call,
+  fakeServer,
+  hit,
+  hitNames,
+  hitRow,
+  project,
+  renderApp,
+  scrollToEnd,
+  type,
+} from "./test-utils";
 
 const SPACE = project("space-boys", { name: "Space Boys" });
 const MOON = project("moon-base", { name: "Moon Base" });
@@ -19,21 +29,17 @@ const ASSETS = [HULL, ANCHOR, CABIN, LEGACY];
 afterEach(cleanup);
 
 const main = async () => within(await screen.findByRole("main"));
-/** Namen der Karten in der Reihenfolge der Liste (direkte DOM-Abfrage: Rollenabfragen sind bei 1.000 Karten zu langsam). */
-const cards = (_page?: unknown) =>
-  [...document.querySelectorAll("main h2")].map((heading) => heading.textContent);
-/** Die Karte mit diesem Namen. */
-const card = (name: string) => {
-  const heading = [...document.querySelectorAll("main h2")].find((h) => h.textContent === name);
-  return within(heading?.closest("li") as HTMLElement);
-};
-const thumbnails = () => [...document.querySelectorAll<HTMLImageElement>("main li img")];
+/** Namen der Zeilen in der Reihenfolge der Liste (direkte DOM-Abfrage: Rollenabfragen sind bei 1.000 Zeilen zu langsam). */
+const cards = (_page?: unknown) => hitNames();
+/** Die Zeile mit diesem Namen. */
+const card = hitRow;
+const thumbnails = () => [...document.querySelectorAll<HTMLImageElement>("main [data-hit-id] img")];
 const searches = (calls: Call[]) => calls.filter((c) => c.route === "GET /search");
 const lastSearch = (calls: Call[]) => searches(calls).at(-1)?.query;
 
 // Der erste Test der Datei lädt die Routen-Chunks kalt; auf dem NAS-Runner (viel langsamer, alle Dateien parallel)
 // braucht er dafür mehrere Sekunden. Darum ein großzügiges Timeout; die 5 s des Standards bleiben für alle anderen.
-test("Projektseite zeigt die Assets des Projekts als Karten, archivierte nicht", async () => {
+test("Projektseite zeigt die Assets des Projekts als Zeilen, archivierte nicht", async () => {
   const calls = fakeServer({ loggedIn: true, projects: [SPACE, MOON], assets: ASSETS });
   renderApp("/p/space-boys");
   const page = await main();
@@ -311,9 +317,10 @@ test("Enter im Suchfeld übernimmt den Text sofort, ohne die Ruhezeit abzuwarten
     timeout: 200,
   });
   await waitFor(() => expect(cards(page)).toEqual(["Hull"]));
-  // Mit Suchbegriff sortiert der Server standardmäßig nach Relevanz.
-  expect(lastSearch(calls)?.get("sort")).toBe("relevance");
-  expect((page.getByLabelText("Sort by") as HTMLSelectElement).value).toBe("relevance");
+  // Mit Suchbegriff gilt die Suche nach Bedarf: ein Wort genügt, Freigegebene zuerst.
+  expect(lastSearch(calls)?.get("sort")).toBe("approved");
+  expect(lastSearch(calls)?.get("match")).toBe("any");
+  expect((page.getByLabelText("Sort by") as HTMLSelectElement).value).toBe("approved");
 });
 
 test("Suche in der Bibliothek zeigt Treffer über alle Projekte mit Hervorhebung und Projektname", async () => {
@@ -372,10 +379,10 @@ test("Relevanz ist nur mit Suchbegriff wählbar", async () => {
     true,
   );
 
-  // Mit Suchbegriff wird Relevanz Standard; fällt der Begriff weg, auch die Wahl „Relevanz“.
+  // Mit Suchbegriff wird „Freigegebene zuerst“ Standard; fällt der Begriff weg, auch die Wahl „Relevanz“.
   type("Search text", "hull");
   await waitFor(() => expect(router.state.location.search).toEqual({ q: "hull" }));
-  await waitFor(() => expect(sort.value).toBe("relevance"));
+  await waitFor(() => expect(sort.value).toBe("approved"));
   fireEvent.change(sort, { target: { value: "relevance" } });
   await waitFor(() =>
     expect(router.state.location.search).toEqual({ q: "hull", sort: "relevance" }),
@@ -501,5 +508,5 @@ test("Ladezustand als Skeleton, bis die erste Seite da ist", async () => {
   const page = await main();
   expect(await page.findAllByRole("status", { name: "Loading …" })).toBeTruthy();
   await waitFor(() => expect(cards(page)).toEqual(["Hull"]));
-  expect(page.queryByRole("status")).toBeNull();
+  expect(page.queryByRole("status", { name: "Loading …" })).toBeNull();
 });

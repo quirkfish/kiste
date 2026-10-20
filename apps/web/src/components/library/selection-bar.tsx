@@ -1,0 +1,80 @@
+import type { SearchHit } from "@kiste/api";
+import { useQuery } from "@tanstack/react-query";
+import { DownloadIcon } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { fileUrl, versionQuery } from "@/api";
+import { CopyButton } from "@/components/copy-button";
+import { Button } from "@/components/ui/button";
+import { mainFile } from "@/lib/version-info";
+
+/** So viele Namen nennt die Leiste, bevor sie „und n weitere“ sagt. */
+const NAMES_SHOWN = 3;
+
+/**
+ * Die Auswahlleiste am unteren Rand: „n ausgewählt“, die Namen, **Referenz kopieren** (eine Zeile `projekt/asset` je Eintrag)
+ * und **Herunterladen** (die Hauptdatei, nur bei einem Asset; ein Set hat keine). „Vergleichen“ gehört nicht dazu.
+ */
+export function SelectionBar({
+  selection,
+  onClear,
+}: {
+  selection: readonly SearchHit[];
+  onClear: () => void;
+}) {
+  const { t } = useTranslation();
+  const single = selection.length === 1 ? selection[0] : undefined;
+  const downloadable = single?.kind === "asset" && single.currentVersion !== null;
+  // Die Version kennt die Datei; die Abfrage teilt der Cache mit der Vorschau.
+  const version = useQuery({
+    ...versionQuery(single?.id ?? "", single?.currentVersion ?? 0),
+    enabled: downloadable,
+  });
+  const file = version.data && mainFile(version.data);
+  const refs = selection.map((hit) => hit.ref).join("\n");
+  const names = selection.slice(0, NAMES_SHOWN).map((hit) => hit.name);
+  if (selection.length > NAMES_SHOWN) {
+    names.push(t("library.selection.more", { count: selection.length - NAMES_SHOWN }));
+  }
+
+  return (
+    <section
+      aria-label={t("library.selection.label")}
+      className="sticky bottom-2 z-10 mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border bg-card p-2 shadow-lg"
+    >
+      <span className="rounded-full bg-signal px-3 py-1 font-semibold text-signal-foreground text-sm">
+        {t("library.selection.count", { count: selection.length })}
+      </span>
+      <span className="min-w-0 flex-1 truncate text-muted-foreground text-sm">
+        {names.join(", ")}
+      </span>
+      <div className="ml-auto flex flex-wrap items-center gap-2">
+        <CopyButton text={refs} label={t("library.selection.copy")} size="sm">
+          {t("library.selection.copy")}
+        </CopyButton>
+        {file && single ? (
+          <Button asChild variant="outline" size="sm">
+            <a href={fileUrl(single.id, version.data.number, file.path)} download>
+              <DownloadIcon />
+              {t("library.selection.download")}
+            </a>
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            // `aria-disabled` statt `disabled`: Der Fokus bleibt, und der Hinweis ist für alle lesbar.
+            aria-disabled
+            title={t("library.selection.downloadHint")}
+          >
+            <DownloadIcon />
+            {t("library.selection.download")}
+          </Button>
+        )}
+        <Button type="button" variant="ghost" size="sm" onClick={onClear}>
+          {t("library.selection.clear")}
+        </Button>
+      </div>
+    </section>
+  );
+}

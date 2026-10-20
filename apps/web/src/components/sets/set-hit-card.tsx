@@ -1,8 +1,16 @@
 import type { SearchHit } from "@kiste/api";
 import { Link } from "@tanstack/react-router";
-import { LayoutGridIcon, MessageSquareIcon } from "lucide-react";
+import { memo } from "react";
 import { useTranslation } from "react-i18next";
-import { HitDetails, Thumbnail } from "@/components/asset-card";
+import { OpenCommentsBadge, SetBadge } from "@/components/asset-badges";
+import {
+  CardCheckbox,
+  cardClass,
+  HitDetails,
+  type HitPick,
+  MatchedIn,
+  Thumbnail,
+} from "@/components/asset-card";
 import { Highlight } from "@/components/highlight";
 import { Badge } from "@/components/ui/badge";
 
@@ -11,33 +19,34 @@ import { Badge } from "@/components/ui/badge";
  * führt zum Kontaktabzug), die Marke „Kandidaten-Set“ mit der Zahl der Kandidaten, die Zahl offener Kommentare und die
  * Fundstellen (der Prompt eines beliebigen Kandidaten findet das Set). Status und Typ gibt es bei einem Set nicht.
  */
-export function SetHitCard({
+export const SetHitCard = memo(function SetHitCard({
   hit,
   projectName,
-  heading: Heading = "h2",
+  ...pick
 }: {
   hit: SearchHit;
   projectName?: string;
-  /** Ebene der Überschrift mit dem Namen: unter der Überschrift einer Zeile über den Treffern eine tiefer. */
-  heading?: "h2" | "h3";
-}) {
+} & HitPick) {
   const { t } = useTranslation();
   const { highlights } = hit;
 
   return (
-    <li className="relative flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card text-card-foreground">
+    <li data-hit-id={hit.id} className={cardClass(pick)} aria-current={pick.current || undefined}>
       <Thumbnail sha256={hit.thumbnailSha256} type={hit.type} />
+      {pick.onToggle && <CardCheckbox hit={hit} {...pick} onToggle={pick.onToggle} />}
       <div className="flex min-w-0 flex-1 flex-col gap-1.5 p-3">
-        <Heading className="line-clamp-2 break-words font-medium text-sm">
+        <h2 className="line-clamp-2 break-words font-medium text-sm">
           {/* Der Link deckt per ::after die ganze Karte ab; der Projektlink liegt darüber. */}
           <Link
             to="/p/$project/sets/$set"
             params={{ project: hit.projectSlug, set: hit.slug }}
+            data-hit-name={hit.name}
+            onFocus={() => pick.onCurrent?.(hit.id)}
             className="after:absolute after:inset-0 hover:underline"
           >
             {highlights?.name ? <Highlight html={highlights.name} /> : hit.name}
           </Link>
-        </Heading>
+        </h2>
         {projectName && (
           <p className="truncate text-muted-foreground text-xs">
             <Link
@@ -50,24 +59,19 @@ export function SetHitCard({
           </p>
         )}
         <div className="flex flex-wrap gap-1">
-          <Badge className="gap-1 bg-violet-100 text-violet-900 dark:bg-violet-500/20 dark:text-violet-200">
-            <LayoutGridIcon className="size-3" aria-hidden />
-            {t("sets.kind")}
-          </Badge>
+          <SetBadge />
           {/* Die Nummern der Kandidaten zählen lückenlos, die neueste ist also die Anzahl. */}
           {hit.currentVersion !== null && (
             <Badge>{t("sets.count", { count: hit.currentVersion })}</Badge>
           )}
           {hit.archivedAt && <Badge>{t("assets.archived")}</Badge>}
-          {hit.openComments > 0 && (
-            <Badge className="gap-1 bg-sky-100 text-sky-900 dark:bg-sky-500/20 dark:text-sky-200">
-              <MessageSquareIcon className="size-3" aria-hidden />
-              {t("assets.openComments", { count: hit.openComments })}
-            </Badge>
-          )}
+          {hit.openComments > 0 && <OpenCommentsBadge count={hit.openComments} />}
         </div>
         <HitDetails hit={hit} />
+        <p className="text-muted-foreground text-xs empty:hidden">
+          <MatchedIn hit={hit} />
+        </p>
       </div>
     </li>
   );
-}
+});

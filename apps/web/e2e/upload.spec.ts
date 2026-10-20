@@ -4,16 +4,14 @@ import { unwrap } from "@kiste/api";
 import type { FileChooser, Page, Request } from "@playwright/test";
 import { COMFY_PNG, seed, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
+import { hitRow } from "./helpers.ts";
 
 const MB = 1024 * 1024;
 const PROMPT = "lowpoly spaceship hull, orange paint, studio light";
 
 const uploadBar = (page: Page) => page.getByRole("region", { name: "Uploads" });
-/** Karte eines Assets im Raster der Projektseite. */
-const card = (page: Page, name: string) =>
-  page
-    .locator("main li")
-    .filter({ has: page.getByRole("heading", { level: 2, name, exact: true }) });
+/** Zeile eines Assets in der Liste der Projektseite. */
+const card = hitRow;
 
 /** Zieht Dateien auf die Seite, wie der Browser es bei einem Drop aus dem Dateimanager meldet. */
 async function dropFiles(page: Page, files: { name: string; type: string; bytes: Buffer }[]) {
@@ -129,13 +127,13 @@ test("upload: ten images chosen at once become ten assets with thumbnails", asyn
   );
 
   await expect(uploadBar(page).getByText("10 files uploaded")).toBeVisible();
-  const cards = page.locator("main li").filter({ has: page.getByRole("heading", { level: 2 }) });
+  const cards = page.locator("main [data-hit-id]");
   await expect(cards).toHaveCount(10);
   // Alle Thumbnails erscheinen, ohne dass die Seite neu geladen wird.
   await expect
     .poll(() =>
       page
-        .locator("main li img")
+        .locator("main [data-hit-id] img")
         .evaluateAll(
           (images) => images.filter((img) => (img as HTMLImageElement).naturalWidth > 0).length,
         ),

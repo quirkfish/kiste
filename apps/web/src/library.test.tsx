@@ -1,0 +1,652 @@
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { readRecent } from "./lib/recent";
+import {
+  type Call,
+  candidate,
+  fakeServer,
+  hit,
+  hitNames,
+  hitRow,
+  project,
+  renderApp,
+  type,
+  version,
+} from "./test-utils";
+
+const SPACE = project("space-boys", { name: "Space Boys" });
+const MOON = project("moon-base", { name: "Moon Base" });
+
+/** Drei Audio-Assets: freigegeben mit zwei Treffern in Beschreibung und Tags, in Prüfung mit einem, verworfen. */
+const HANGAR = hit("space-boys", "Hangar Ambience", {
+  type: "audio",
+  status: "approved",
+  currentVersion: 2,
+  description: "A calm ambient pad for the hangar, space atmosphere, loops seamlessly.",
+  tags: ["audio/ambient", "calm", "space"],
+  highlights: {
+    description: "A <mark>calm</mark> ambient pad for the hangar, <mark>space</mark> atmosphere",
+    tags: "audio/ambient <mark>calm</mark> <mark>space</mark>",
+  },
+  matchedTerms: { description: ["calm", "space"], tags: ["calm", "space"] },
+  updatedAt: "2026-01-02T00:00:00.000Z",
+});
+const DRONE = hit("space-boys", "Space Drone", {
+  type: "audio",
+  status: "review",
+  description: "Dark drone layer for tension scenes.",
+  tags: ["audio/drone", "space"],
+  highlights: { name: "<mark>Space</mark> Drone", tags: "audio/drone <mark>space</mark>" },
+  matchedTerms: { name: ["space"], tags: ["space"] },
+});
+const OLD = hit("moon-base", "Old Pad", {
+  type: "audio",
+  status: "rejected",
+  description: "calm but too loud",
+  tags: ["calm"],
+});
+const ANCHOR = hit("space-boys", "Anchor Run", {
+  id: "set1",
+  kind: "candidate_set",
+  status: null,
+  currentVersion: 5,
+  description: "calm anchor variants",
+});
+const ALL = [DRONE, OLD, HANGAR, ANCHOR];
+
+const COMFY = { id: "u2", handle: "comfy-bot", name: "ComfyUI Bot", kind: "agent" } as const;
+const WAV = {
+  path: "hangar.wav",
+  sha256: "a".repeat(64),
+  role: "main",
+  size: 5_000_000,
+  mime: "audio/wav",
+} as const;
+
+beforeEach(() => localStorage.clear());
+afterEach(() => {
+  cleanup();
+  Reflect.deleteProperty(navigator, "clipboard");
+});
+
+/** Der Text aller Ansagen (`aria-live`) der Seite. */
+const announced = () =>
+  [...document.querySelectorAll("[aria-live]")].map((el) => el.textContent).join("|");
+/** Die Taste drücken, wie ein Mensch auf der Seite ohne Fokus in einem Feld. */
+const key = (k: string) => fireEvent.keyDown(document.body, { key: k });
+/** Die Zeile mit dem Cursor. */
+const cursorRow = () =>
+  document.querySelector('[role="row"][aria-current]')?.getAttribute("data-hit-id");
+
+const searches = (calls: Call[]) => calls.filter((c) => c.route === "GET /search");
+const lastSearch = (calls: Call[]) => Object.fromEntries(searches(calls).at(-1)?.query ?? []);
+const main = async () => within(await screen.findByRole("main"));
+
+const server = (assets = ALL) =>
+  fakeServer({
+    loggedIn: true,
+    projects: [SPACE, MOON],
+    assets,
+    versions: {
+      set1: [1, 2, 3, 4, 5].map((n) => candidate("set1", n)),
+      [HANGAR.id]: [
+        version(HANGAR.id, 1),
+        version(HANGAR.id, 2, {
+          files: [WAV],
+          creator: COMFY,
+          provenance: { tool: "comfyui" },
+        }),
+      ],
+      [DRONE.id]: [version(DRONE.id, 1, { files: [{ ...WAV, path: "drone.wav" }] })],
+    },
+  });
+
+// Der erste Test der Datei lädt die Routen-Chunks kalt; auf dem NAS-Runner braucht er dafür mehrere Sekunden (siehe
+// assets.test.tsx). Darum ein großzügiges Timeout; die 5 s des Standards bleiben für alle anderen.
+test("Trefferliste als Tabelle: Name mit Projekt, Beschreibung mit Treffern, Tags, Status mit Version", async () => {
+  server();
+  renderApp("/bibliothek?q=calm+space");
+  const page = await main();
+
+  const table = await page.findByRole("table", { name: "Hits" });
+  // Freigegebene zuerst, dann in Prüfung; verworfene sind ausgeblendet, das Set zählt wie ein Entwurf.
+  await waitFor(() => expect(hitNames()).toEqual(["Hangar Ambience", "Space Drone", "Anchor Run"]));
+  expect(
+    within(table)
+      .getAllByRole("columnheader")
+      .map((h) => h.textContent),
+  ).toEqual(["Select", "Preview", "Name and description", "Status", "Activity"]);
+
+  const hangar = hitRow("Hangar Ambience");
+  const link = hangar.getByRole("link", { name: "Hangar Ambience" });
+  expect(link.getAttribute("href")).toBe("/p/space-boys/a/hangar-ambience");
+  expect(hangar.getByRole("link", { name: "Space Boys" }).getAttribute("href")).toBe(
+    "/p/space-boys",
+  );
+  // Treffer als <mark>, in Beschreibung und Tags; der Rest bleibt Text.
+  expect(hangar.getAllByText(/^(calm|space)$/, { selector: "mark" })).toHaveLength(4);
+  expect(hangar.getByText("Matches in description and tags")).toBeTruthy();
+  expect(hangar.getByText("Approved")).toBeTruthy();
+  expect(hangar.getByText("v2")).toBeTruthy();
+  expect(hangar.getByText("Audio")).toBeTruthy();
+  expect(hangar.getAllByRole("listitem", { name: "" }).map((li) => li.textContent)).toEqual([
+    "audio/ambient",
+    "calm",
+    "space",
+  ]);
+
+  expect(hitRow("Space Drone").getByText("Matches in name and tags")).toBeTruthy();
+  expect(hitRow("Space Drone").getByText("In review")).toBeTruthy();
+}, 30_000);
+
+test("Kandidaten-Set in der Liste: Marke „Candidate set“, Zahl der Kandidaten, kein Status, Link zum Kontaktabzug", async () => {
+  server();
+  renderApp("/bibliothek");
+  await waitFor(() => expect(hitNames()).toContain("Anchor Run"));
+
+  const set = hitRow("Anchor Run");
+  expect(set.getByRole("link", { name: "Anchor Run" }).getAttribute("href")).toBe(
+    "/p/space-boys/sets/anchor-run",
+  );
+  expect(set.getByText("Candidate set")).toBeTruthy();
+  expect(set.getByText("5 candidates")).toBeTruthy();
+  for (const status of ["Draft", "In review", "Approved", "Rejected"]) {
+    expect(set.queryByText(status)).toBeNull();
+  }
+});
+
+test("Suche nach Bedarf: ein Wort genügt, Freigegebene zuerst; die Standardwerte stehen nicht in der Adresse", async () => {
+  const calls = server();
+  const router = renderApp("/bibliothek");
+  const page = await main();
+  await waitFor(() => expect(hitNames()).toEqual(["Space Drone", "Hangar Ambience", "Anchor Run"]));
+
+  type("Search text", "calm space ambience");
+  await waitFor(() => expect(router.state.location.search).toEqual({ q: "calm space ambience" }));
+  // Hangar Ambience trifft drei Wörter, Space Drone eines: Freigegebene zuerst, dann In Prüfung, dann das Set (wie ein Entwurf).
+  await waitFor(() => expect(hitNames()).toEqual(["Hangar Ambience", "Space Drone", "Anchor Run"]));
+  expect(lastSearch(calls)).toEqual({
+    q: "calm space ambience",
+    match: "any",
+    sort: "approved",
+    kind: "any",
+    limit: "48",
+  });
+  expect((page.getByLabelText("Sort by") as HTMLSelectElement).value).toBe("approved");
+
+  // Stichwörter statt Sätze: Der Hinweis hängt am Suchfeld.
+  const field = page.getByRole("searchbox", { name: "Search text" });
+  const hint = document.getElementById(field.getAttribute("aria-describedby") ?? "");
+  expect(hint?.textContent).toBe(
+    "Keywords work better than sentences: filler words count as words too.",
+  );
+
+  // „Alle Wörter“ verlangt jedes: nur noch das eine Asset mit allen drei.
+  fireEvent.click(page.getByRole("checkbox", { name: "All words must match" }));
+  await waitFor(() => expect(hitNames()).toEqual(["Hangar Ambience"]));
+  expect(router.state.location.search).toEqual({ q: "calm space ambience", match: "all" });
+  expect(lastSearch(calls).match).toBe("all");
+  // Mit einem Wort gibt es die Wahl nicht; sie bleibt aber stehen, falls ein zweites Wort folgt.
+  type("Search text", "calm");
+  await waitFor(() => expect(router.state.location.search).toEqual({ q: "calm", match: "all" }));
+  expect(page.queryByRole("checkbox", { name: "All words must match" })).toBeNull();
+});
+
+test("verworfene Treffer sind ausgeblendet, mit Hinweis; der Status „Rejected“ und die Wahl zeigen sie", async () => {
+  const calls = server();
+  const router = renderApp("/bibliothek");
+  const page = await main();
+  await waitFor(() => expect(hitNames()).not.toContain("Old Pad"));
+  const hide = page.getByRole("checkbox", { name: "Hide rejected" }) as HTMLInputElement;
+  expect(hide.checked).toBe(true);
+  expect(page.getByText("1 rejected hit hidden")).toBeTruthy();
+  expect(page.getByText("3 hits")).toBeTruthy();
+  expect(page.getByText("1 approved")).toBeTruthy();
+
+  // Das Ausblenden macht die Oberfläche: Der Server bekommt nichts davon.
+  fireEvent.click(hide);
+  await waitFor(() => expect(hitNames()).toContain("Old Pad"));
+  expect(router.state.location.search).toEqual({ withRejected: true });
+  expect(Object.keys(lastSearch(calls))).not.toContain("withRejected");
+  expect(hitRow("Old Pad").getByText("Rejected")).toBeTruthy();
+  expect(page.queryByText(/hidden/)).toBeNull();
+  expect(page.getByText("Hide rejected", { selector: "label" })).toBeTruthy();
+
+  // Wieder ausblenden, dann der Hinweis „Show“ und der Filter „Rejected“.
+  fireEvent.click(hide);
+  await waitFor(() => expect(hitNames()).not.toContain("Old Pad"));
+  fireEvent.click(page.getByRole("button", { name: "Show rejected hits" }));
+  await waitFor(() => expect(hitNames()).toContain("Old Pad"));
+  expect(router.state.location.search).toEqual({ withRejected: true });
+  type("Status", "rejected");
+  await waitFor(() => expect(hitNames()).toEqual(["Old Pad"]));
+  fireEvent.click(hide); // wieder ausblenden …
+  await waitFor(() => expect(router.state.location.search).toEqual({ status: "rejected" }));
+  expect(hitNames()).toEqual(["Old Pad"]); // … aber wer „Rejected“ verlangt, bekommt sie
+});
+
+test("Facetten: Projekt, Typ und Sortierung stehen in der Adresse und gehen an den Server", async () => {
+  const calls = server();
+  const router = renderApp("/bibliothek");
+  const page = await main();
+  await waitFor(() => expect(hitNames()).toHaveLength(3));
+
+  const project = page.getByLabelText("Project") as HTMLSelectElement;
+  expect([...project.options].map((o) => o.textContent)).toEqual([
+    "All projects",
+    "Moon Base",
+    "Space Boys",
+  ]);
+  fireEvent.change(project, { target: { value: "space-boys" } });
+  await waitFor(() => expect(router.state.location.search).toEqual({ project: "space-boys" }));
+  expect(lastSearch(calls).project).toBe("space-boys");
+
+  type("Type", "audio");
+  await waitFor(() => expect(hitNames()).toEqual(["Space Drone", "Hangar Ambience"]));
+  expect(router.state.location.search).toEqual({ project: "space-boys", type: "audio" });
+  // Das Projekt ist eine Facette, kein Filter: Es zählt nicht, „Reset filters“ lässt es stehen.
+  fireEvent.click(page.getByRole("button", { name: "Reset filters" }));
+  await waitFor(() => expect(router.state.location.search).toEqual({ project: "space-boys" }));
+
+  const sort = page.getByLabelText("Sort by") as HTMLSelectElement;
+  expect([...sort.options].map((o) => o.textContent)).toEqual([
+    "Relevance",
+    "Newest first",
+    "Latest activity",
+    "Name (A–Z)",
+    "Approved first",
+  ]);
+  type("Sort by", "approved");
+  await waitFor(() =>
+    expect(router.state.location.search).toEqual({ project: "space-boys", sort: "approved" }),
+  );
+  await waitFor(() => expect(hitNames()).toEqual(["Hangar Ambience", "Space Drone", "Anchor Run"]));
+});
+
+test("Auswahl: Leiste mit Zahl und Namen, Referenzen kopieren, Herunterladen nur bei einem Asset, Ansage", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  server();
+  renderApp("/bibliothek");
+  const page = await main();
+  await waitFor(() => expect(hitNames()).toHaveLength(3));
+  expect(page.queryByRole("region", { name: "Selection" })).toBeNull();
+
+  fireEvent.click(page.getByRole("checkbox", { name: "Select Hangar Ambience" }));
+  const bar = within(await page.findByRole("region", { name: "Selection" }));
+  expect(bar.getByText("1 selected")).toBeTruthy();
+  expect(bar.getByText("Hangar Ambience")).toBeTruthy();
+  expect(announced()).toContain("1 selected: Hangar Ambience");
+  // Ein Asset: Herunterladen ist ein Link auf die Hauptdatei der aktuellen Version.
+  const download = await bar.findByRole("link", { name: "Download" });
+  expect(download.getAttribute("href")).toBe(
+    `/api/v1/assets/${HANGAR.id}/versions/2/files/hangar.wav`,
+  );
+  expect(download.hasAttribute("download")).toBe(true);
+
+  fireEvent.click(page.getByRole("checkbox", { name: "Select Space Drone" }));
+  expect(bar.getByText("2 selected")).toBeTruthy();
+  expect(bar.getByText("Hangar Ambience, Space Drone")).toBeTruthy();
+  expect(announced()).toContain("2 selected: Hangar Ambience, Space Drone");
+  // Bei mehreren gibt es kein Herunterladen, aber der Hinweis sagt, warum.
+  expect(bar.queryByRole("link", { name: "Download" })).toBeNull();
+  const disabled = bar.getByRole("button", { name: "Download" });
+  expect(disabled.getAttribute("aria-disabled")).toBe("true");
+  expect(disabled.getAttribute("title")).toBe("Download works for one asset at a time");
+
+  // Eine Zeile je Eintrag, in der Reihenfolge der Auswahl.
+  fireEvent.click(bar.getByRole("button", { name: "Copy reference" }));
+  await waitFor(() =>
+    expect(writeText).toHaveBeenCalledWith("space-boys/hangar-ambience\nspace-boys/space-drone"),
+  );
+
+  // Die Auswahl überlebt eine neue Suche: Die Referenzen bleiben gültig, auch wenn der Treffer nicht mehr dasteht.
+  type("Search text", "anchor");
+  await waitFor(() => expect(hitNames()).toEqual(["Anchor Run"]));
+  expect(bar.getByText("2 selected")).toBeTruthy();
+  expect(
+    (page.getByRole("checkbox", { name: "Select Anchor Run" }) as HTMLInputElement).checked,
+  ).toBe(false);
+
+  fireEvent.click(bar.getByRole("button", { name: "Clear selection" }));
+  expect(page.queryByRole("region", { name: "Selection" })).toBeNull();
+  expect(announced()).toContain("Nothing selected");
+});
+
+test("Tastatur: j und k bewegen den Cursor, x wählt, die Leertaste zeigt die Vorschau, Enter öffnet, Esc schließt", async () => {
+  server();
+  const router = renderApp("/bibliothek");
+  const page = await main();
+  await waitFor(() => expect(hitNames()).toEqual(["Space Drone", "Hangar Ambience", "Anchor Run"]));
+
+  // Ohne Wahl ist der erste Treffer der Cursor: Die Leertaste wirkt gleich.
+  expect(cursorRow()).toBe(DRONE.id);
+  key("j");
+  expect(cursorRow()).toBe(HANGAR.id);
+  expect(announced()).toContain("Hangar Ambience, 2 of 3");
+  key("j");
+  key("j"); // am Ende bleibt er stehen
+  expect(cursorRow()).toBe(ANCHOR.id);
+  key("k");
+  expect(cursorRow()).toBe(HANGAR.id);
+
+  key("x");
+  expect(
+    (page.getByRole("checkbox", { name: "Select Hangar Ambience" }) as HTMLInputElement).checked,
+  ).toBe(true);
+  expect(announced()).toContain("1 selected: Hangar Ambience");
+  key("x");
+  expect(page.queryByRole("region", { name: "Selection" })).toBeNull();
+
+  // Die Vorschau folgt dem Cursor und schließt mit Esc; die Leertaste öffnet und schließt sie.
+  expect(page.queryByRole("complementary", { name: "Preview" })).toBeNull();
+  key(" ");
+  const preview = within(await page.findByRole("complementary", { name: "Preview" }));
+  expect(preview.getByRole("heading", { name: "Hangar Ambience" })).toBeTruthy();
+  key("j");
+  expect(await preview.findByRole("heading", { name: "Anchor Run" })).toBeTruthy();
+  // Dieselbe Tafel, kein neuer Aufbau: Ein Fokus darin ginge sonst verloren.
+  expect(page.getByRole("complementary", { name: "Preview" })).toBe(
+    preview.getByRole("heading", { name: "Anchor Run" }).closest("aside"),
+  );
+  key("Escape");
+  expect(page.queryByRole("complementary", { name: "Preview" })).toBeNull();
+  key(" ");
+  await page.findByRole("complementary", { name: "Preview" });
+  key(" ");
+  expect(page.queryByRole("complementary", { name: "Preview" })).toBeNull();
+
+  // Enter öffnet den Treffer am Cursor: ein Set führt zum Kontaktabzug.
+  key("Enter");
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/space-boys/sets/anchor-run"));
+});
+
+test("Tastatur: im Suchfeld führt ↓ zu den Treffern, Tasten im Feld gehören ihm", async () => {
+  server();
+  renderApp("/bibliothek");
+  const page = await main();
+  await waitFor(() => expect(hitNames()).toHaveLength(3));
+
+  const field = page.getByRole("searchbox", { name: "Search text" });
+  field.focus();
+  // Im Feld sind `j`, `x` und Leertaste Text, keine Kürzel.
+  fireEvent.keyDown(field, { key: "j" });
+  fireEvent.keyDown(field, { key: " " });
+  expect(cursorRow()).toBe(DRONE.id);
+  expect(page.queryByRole("complementary", { name: "Preview" })).toBeNull();
+
+  fireEvent.keyDown(field, { key: "ArrowDown" });
+  expect(document.activeElement?.getAttribute("data-hit-name")).toBe("Space Drone");
+  // Der Fokus in der Liste macht die Zeile zum Cursor, und `j` zieht ihn mit.
+  fireEvent.keyDown(document.activeElement as Element, { key: "j" });
+  expect(cursorRow()).toBe(HANGAR.id);
+  expect(document.activeElement?.getAttribute("data-hit-name")).toBe("Hangar Ambience");
+});
+
+test("Vorschau eines Bildes: Angaben, Referenz, Öffnen und Herunterladen; der Knopf öffnet sie mit Fokus und Esc bringt ihn zurück", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  const hull = hit("space-boys", "Hull", {
+    tags: ["schiff"],
+    status: "approved",
+    thumbnailSha256: "c".repeat(64),
+  });
+  fakeServer({
+    loggedIn: true,
+    projects: [SPACE],
+    assets: [hull],
+    versions: {
+      [hull.id]: [
+        version(hull.id, 1, {
+          creator: COMFY,
+          metadata: {
+            auto: {
+              image: { width: 1024, height: 768, format: "png" },
+              generator: { tool: "comfyui", model: "sdxl", prompt: "lowpoly hull" },
+            },
+          },
+        }),
+      ],
+    },
+  });
+  renderApp("/bibliothek");
+  const page = await main();
+  await waitFor(() => expect(hitNames()).toEqual(["Hull"]));
+
+  const opener = page.getByRole("button", { name: "Preview of Hull" });
+  fireEvent.click(opener);
+  const panel = page.getByRole("complementary", { name: "Preview" });
+  const preview = within(panel);
+  // Der Fokus geht auf die Überschrift (Tastatur und Screenreader folgen der Vorschau).
+  expect(document.activeElement).toBe(preview.getByRole("heading", { name: "Hull" }));
+  // Bis die Version da ist, steht das Thumbnail; dann das Bild selbst.
+  const image = await preview.findByRole("img", { name: "Hull" });
+  expect(image.getAttribute("src")).toBe(`/api/v1/assets/${hull.id}/versions/1/files/hull.png`);
+  expect(await preview.findByText("1,024 × 768 px")).toBeTruthy();
+  expect(preview.getByText("PNG")).toBeTruthy();
+  expect(preview.getByText("ComfyUI · sdxl")).toBeTruthy();
+  expect(preview.getByText("lowpoly hull")).toBeTruthy();
+  // Der Ersteller: Agenten sind Quadrate, die Art steht auch im Text.
+  expect(preview.getByText("ComfyUI Bot")).toBeTruthy();
+  expect(preview.getByText("(Agent)")).toBeTruthy();
+  expect(preview.getByText("space-boys/hull")).toBeTruthy();
+  expect(preview.getByRole("link", { name: "Open" }).getAttribute("href")).toBe(
+    "/p/space-boys/a/hull",
+  );
+  expect(preview.getByRole("link", { name: "Download" }).getAttribute("href")).toBe(
+    `/api/v1/assets/${hull.id}/versions/1/files/hull.png`,
+  );
+  fireEvent.click(preview.getByRole("button", { name: "Copy reference" }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith("space-boys/hull"));
+
+  // Esc schließt; lag der Fokus in der Vorschau, kehrt er zum Knopf zurück.
+  key("Escape");
+  expect(page.queryByRole("complementary", { name: "Preview" })).toBeNull();
+  expect(document.activeElement).toBe(opener);
+
+  fireEvent.click(opener);
+  fireEvent.click(
+    within(page.getByRole("complementary", { name: "Preview" })).getByRole("button", {
+      name: "Close preview",
+    }),
+  );
+  expect(page.queryByRole("complementary", { name: "Preview" })).toBeNull();
+  expect(document.activeElement).toBe(opener);
+});
+
+test("Vorschau von Audio zeigt die Dateiinfo, die eines Sets Zähler und Fortschritt", async () => {
+  server();
+  renderApp("/bibliothek");
+  const page = await main();
+  await waitFor(() => expect(hitNames()).toHaveLength(3));
+
+  fireEvent.click(page.getByRole("button", { name: "Preview of Hangar Ambience" }));
+  const audio = within(page.getByRole("complementary", { name: "Preview" }));
+  // Hörprobe und Waveform kommen mit M6; bis dahin die Datei: Name, Typ, Größe, Download.
+  expect(await audio.findByText("hangar.wav")).toBeTruthy();
+  expect(audio.getByText("audio/wav · 4.8 MB")).toBeTruthy();
+  expect(audio.getByText("No preview for this file type yet.")).toBeTruthy();
+  expect(audio.getByText("Version 2")).toBeTruthy();
+
+  fireEvent.click(page.getByRole("button", { name: "Preview of Anchor Run" }));
+  const set = within(page.getByRole("complementary", { name: "Preview" }));
+  expect(await set.findByText("5 open · 0 favorited · 0 rejected")).toBeTruthy();
+  expect(set.getByText("Candidate set")).toBeTruthy();
+  expect(set.getByText("5 candidates")).toBeTruthy();
+  expect(set.getByRole("link", { name: "Open contact sheet" }).getAttribute("href")).toBe(
+    "/p/space-boys/sets/anchor-run",
+  );
+  expect(set.queryByRole("link", { name: "Download" })).toBeNull();
+});
+
+test("Agent-Sicht: der Befehl folgt der Suche, ist kopierbar und nennt, was die CLI nicht kennt", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  server();
+  const router = renderApp("/bibliothek?q=calm+space&type=audio&status=approved&creator=comfy-bot");
+  const page = await main();
+  const agent = within(await page.findByRole("region", { name: "Agent view" }));
+
+  const command =
+    'kiste search "calm space" --type audio --status approved --any --sort approved --kind any';
+  expect(agent.getByText(command)).toBeTruthy();
+  expect(agent.getByText("The CLI does not know these filters: Creator.")).toBeTruthy();
+  fireEvent.click(agent.getByRole("button", { name: "Copy command" }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith(command));
+
+  // Er folgt dem Zustand: andere Wörter, „alle Wörter“, andere Sortierung, Art Sets.
+  type("Search text", "calm");
+  await waitFor(() => expect(router.state.location.search.q).toBe("calm"));
+  type("Sort by", "relevance");
+  await waitFor(() => expect(router.state.location.search.sort).toBe("relevance"));
+  type("Kind", "candidate_set");
+  await waitFor(() =>
+    expect(
+      agent.getByText('kiste search "calm" --type audio --any --kind candidate_set'),
+    ).toBeTruthy(),
+  );
+});
+
+test("Agent-Sicht: auf der Projektseite steht das Projekt im Befehl, ohne Art", async () => {
+  server();
+  renderApp("/p/space-boys?q=hull");
+  const page = await main();
+  const agent = within(await page.findByRole("region", { name: "Agent view" }));
+  expect(
+    agent.getByText('kiste search "hull" --project space-boys --any --sort approved'),
+  ).toBeTruthy();
+});
+
+test("Brief „Nichts Passendes dabei?“: Text aus Suchtext, Typ und Referenzen, vor dem Kopieren bearbeitbar, startet nichts", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  const calls = server();
+  renderApp("/bibliothek");
+  const page = await main();
+  await waitFor(() => expect(hitNames()).toHaveLength(3));
+  // Ohne Suchtext gibt es keinen Brief.
+  expect(page.queryByRole("region", { name: "Nothing suitable?" })).toBeNull();
+
+  type("Search text", "calm space ambience");
+  type("Type", "audio");
+  const region = within(await page.findByRole("region", { name: "Nothing suitable?" }));
+  const brief = region.getByRole("textbox", { name: "Brief" }) as HTMLTextAreaElement;
+  await waitFor(() =>
+    expect(brief.value).toBe(
+      [
+        "Create a new asset: calm space ambience",
+        "Type: Audio",
+        'Deliver the results as a candidate set in Kiste: kiste set create <project> "<name>, run 1"',
+      ].join("\n"),
+    ),
+  );
+  expect(region.getByText(/Nothing is assigned or started/)).toBeTruthy();
+
+  // Gewählte Treffer werden Referenzen, ihr Projekt das Ziel.
+  await waitFor(() => expect(hitNames()).toContain("Hangar Ambience"));
+  fireEvent.click(page.getByRole("checkbox", { name: "Select Hangar Ambience" }));
+  await waitFor(() =>
+    expect(brief.value).toContain(
+      "References (for orientation, do not copy): space-boys/hangar-ambience",
+    ),
+  );
+  expect(brief.value).toContain('kiste set create space-boys "');
+
+  // Wer den Text ändert, behält ihn, auch wenn sich die Suche ändert; „Reset text“ kehrt zur Vorlage zurück.
+  fireEvent.change(brief, { target: { value: "Mein Auftrag" } });
+  type("Search text", "calm space");
+  await waitFor(() => expect(hitNames()).not.toHaveLength(0));
+  expect(brief.value).toBe("Mein Auftrag");
+  fireEvent.click(region.getByRole("button", { name: "Copy brief" }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith("Mein Auftrag"));
+  fireEvent.click(region.getByRole("button", { name: "Reset text" }));
+  expect(brief.value).toContain("Create a new asset: calm space");
+  expect(region.queryByRole("button", { name: "Reset text" })).toBeNull();
+
+  // Kiste startet nichts und weist nichts zu: Es gibt nur lesende Anfragen.
+  expect(calls.filter((c) => !c.route.startsWith("GET "))).toEqual([]);
+});
+
+test("Zuletzt angesehen: ohne Suchtext eine Reihe der zuletzt geöffneten Assets, aus dem Browser", async () => {
+  localStorage.setItem(
+    "kiste.recent",
+    JSON.stringify([
+      { project: "space-boys", slug: "hangar-ambience", name: "Hangar Ambience", type: "audio" },
+      {
+        project: "moon-base",
+        slug: "old-pad",
+        name: "Old Pad",
+        type: "audio",
+        thumbnailSha256: "b".repeat(64),
+      },
+    ]),
+  );
+  server();
+  renderApp("/bibliothek");
+  const page = await main();
+  const section = await page.findByRole("region", { name: "Recently viewed" });
+  const recent = within(section);
+  const links = recent.getAllByRole("link");
+  expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
+    ["Hangar Ambience", "/p/space-boys/a/hangar-ambience"],
+    ["Old Pad", "/p/moon-base/a/old-pad"],
+  ]);
+  expect([...section.querySelectorAll("img")].map((img) => img.getAttribute("src"))).toEqual([
+    `/api/v1/blobs/${"b".repeat(64)}`,
+  ]);
+
+  // Mit einem Projekt nur dessen Assets, mit Suchtext gar nicht.
+  type("Project", "moon-base");
+  await waitFor(() => expect(recent.queryByRole("link", { name: "Hangar Ambience" })).toBeNull());
+  expect(recent.getByRole("link", { name: "Old Pad" })).toBeTruthy();
+  type("Search text", "calm");
+  await waitFor(() => expect(page.queryByRole("region", { name: "Recently viewed" })).toBeNull());
+});
+
+test("Zuletzt angesehen: Die Asset-Seite merkt sich das Asset, ein Set nicht", async () => {
+  server();
+  renderApp("/p/space-boys/a/hangar-ambience");
+  await screen.findByRole("heading", { name: "Hangar Ambience", level: 1 });
+  expect(readRecent()).toEqual([
+    {
+      project: "space-boys",
+      slug: "hangar-ambience",
+      name: "Hangar Ambience",
+      type: "audio",
+      thumbnailSha256: undefined,
+    },
+  ]);
+  cleanup();
+
+  renderApp("/p/space-boys/a/anchor-run");
+  await screen.findByRole("heading", { name: "Anchor Run", level: 1 });
+  expect(readRecent().map((r) => r.slug)).toEqual(["hangar-ambience"]);
+});
+
+test("Raster als zweite Darstellung: Karten mit Auswahl und Cursor, steht in der Adresse", async () => {
+  server();
+  const router = renderApp("/bibliothek");
+  const page = await main();
+  await waitFor(() => expect(hitNames()).toHaveLength(3));
+  expect(page.queryByRole("list", { name: "Hits" })).toBeNull();
+
+  fireEvent.click(page.getByRole("button", { name: "Grid" }));
+  await waitFor(() => expect(router.state.location.search).toEqual({ view: "grid" }));
+  // Keine Tabelle mehr, dieselben Treffer als Karten; Kästchen und Cursor wirken wie in der Tabelle.
+  expect(page.queryByRole("table")).toBeNull();
+  expect(hitNames()).toEqual(["Space Drone", "Hangar Ambience", "Anchor Run"]);
+  const hangar = hitRow("Hangar Ambience");
+  expect(hangar.getByText("Approved")).toBeTruthy();
+  expect(hitRow("Anchor Run").getByText("Candidate set")).toBeTruthy();
+  fireEvent.click(hangar.getByRole("checkbox", { name: "Select Hangar Ambience" }));
+  expect(await page.findByRole("region", { name: "Selection" })).toBeTruthy();
+  key("j");
+  expect(document.querySelector("li[aria-current]")?.getAttribute("data-hit-id")).toBe(HANGAR.id);
+
+  fireEvent.click(page.getByRole("button", { name: "List" }));
+  await waitFor(() => expect(router.state.location.search).toEqual({}));
+  expect(await page.findByRole("table", { name: "Hits" })).toBeTruthy();
+  expect(
+    (page.getByRole("checkbox", { name: "Select Hangar Ambience" }) as HTMLInputElement).checked,
+  ).toBe(true);
+});

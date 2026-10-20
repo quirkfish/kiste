@@ -293,7 +293,7 @@ test("ältere Version als aktuell markieren: Liste aktualisiert sich, die Asset-
   const link = await page.findByRole("link", { name: "Hull" });
   expect(link.getAttribute("href")).toBe("/p/space-boys/a/hull");
   const thumbnail = () =>
-    document.querySelector<HTMLImageElement>("main li img")?.getAttribute("src");
+    document.querySelector<HTMLImageElement>("main [data-hit-id] img")?.getAttribute("src");
   await waitFor(() => expect(thumbnail()).toBe(`/api/v1/blobs/${THUMB_2}`));
   fireEvent.click(link);
   await page.findByRole("region", { name: "Versions" });

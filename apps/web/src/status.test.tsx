@@ -8,6 +8,8 @@ import {
   type FakeState,
   fakeServer,
   hit,
+  hitNames,
+  hitRow,
   project,
   renderApp,
   statusChange,
@@ -190,8 +192,8 @@ test("Freigeben wirkt sofort: Status, Schaltflächen, Verlauf und Liste folgen o
 
   // In der Projektliste steht der neue Status am Asset.
   fireEvent.click(page.getByRole("link", { name: "Space Boys" }));
-  const card = await screen.findByRole("heading", { name: "Hull", level: 2 });
-  expect(within(card.closest("li") as HTMLElement).getByText("Approved")).toBeTruthy();
+  await waitFor(() => expect(hitNames()).toEqual(["Hull"]));
+  expect(hitRow("Hull").getByText("Approved")).toBeTruthy();
 });
 
 test("zur Prüfung geben und zurück: jede Aktion bleibt verfügbar, gleicher Status wird nicht angeboten", async () => {

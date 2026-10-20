@@ -1,5 +1,5 @@
 import { CheckIcon, CopyIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { copyText } from "@/lib/clipboard";
@@ -8,9 +8,20 @@ type CopyState = "idle" | "copied" | "failed";
 
 /**
  * Kopiert `text` in die Zwischenablage und meldet das Ergebnis auch Screenreadern. `label` benennt, was kopiert wird
- * („Token kopieren“); nach dem Klick steht kurz „Kopiert“ bzw. „Kopieren fehlgeschlagen“ da.
+ * („Token kopieren“); nach dem Klick steht kurz „Kopiert“ bzw. „Kopieren fehlgeschlagen“ da. Sichtbar steht „Kopieren“
+ * oder, wenn gegeben, `children` (etwa „Referenz kopieren“).
  */
-export function CopyButton({ text, label }: { text: string; label: string }) {
+export function CopyButton({
+  text,
+  label,
+  children,
+  size = "xs",
+}: {
+  text: string;
+  label: string;
+  children?: ReactNode;
+  size?: "xs" | "sm";
+}) {
   const { t } = useTranslation();
   const [state, setState] = useState<CopyState>("idle");
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -24,9 +35,9 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
 
   return (
     <>
-      <Button type="button" variant="outline" size="xs" aria-label={label} onClick={copy}>
+      <Button type="button" variant="outline" size={size} aria-label={label} onClick={copy}>
         {state === "copied" ? <CheckIcon /> : <CopyIcon />}
-        {t(`common.copy.${state}`)}
+        {state === "idle" && children ? children : t(`common.copy.${state}`)}
       </Button>
       <span role="status" className="sr-only">
         {state === "idle" ? "" : t(`common.copy.${state}`)}

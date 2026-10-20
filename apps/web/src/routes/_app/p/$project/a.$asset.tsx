@@ -1,12 +1,21 @@
+import type { Asset } from "@kiste/api";
 import { createFileRoute, Navigate } from "@tanstack/react-router";
+import { useEffect } from "react";
 import { AssetDetail } from "@/components/asset-detail/asset-detail";
 import { AssetLoader } from "@/components/asset-detail/asset-loader";
 import { parseVersionSearch } from "@/lib/asset-version";
+import { rememberAsset } from "@/lib/recent";
 
 export const Route = createFileRoute("/_app/p/$project/a/$asset")({
   validateSearch: parseVersionSearch,
   component: AssetPage,
 });
+
+/** Merkt sich das geöffnete Asset für „Zuletzt angesehen“ in der Bibliothek (`lib/recent.ts`). */
+function Remembered({ asset }: { asset: Asset }) {
+  useEffect(() => rememberAsset(asset), [asset]);
+  return null;
+}
 
 function AssetPage() {
   const { project, asset: slug } = Route.useParams();
@@ -25,7 +34,10 @@ function AssetPage() {
         ) : (
           // Mit `key`: Beim Wechsel zu einem anderen Asset (Link, Zurück-Taste) beginnt die Seite neu; ein angefangener
           // Kommentar oder ein offener Dialog gehört zum Asset davor.
-          <AssetDetail key={asset.id} asset={asset} requested={v} />
+          <>
+            <Remembered asset={asset} />
+            <AssetDetail key={asset.id} asset={asset} requested={v} />
+          </>
         )
       }
     </AssetLoader>
