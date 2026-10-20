@@ -1,6 +1,6 @@
 # Kiste – Anforderungen
 
-Stand: 18.10.2026 · Entwurf v0.2
+Stand: 20.10.2026 · Entwurf v0.3
 
 Kiste ist ein web-basiertes Asset-Management für Spieleentwicklung und kreative Projekte. Es ist darauf ausgelegt, dass **KI-Agenten Assets erzeugen und ablegen** und **Menschen sie finden, ansehen, vergleichen, kommentieren und freigeben**. Später ggf. Open Source.
 
@@ -28,6 +28,9 @@ Alles andere ordnet sich diesem Kreislauf unter. Kiste soll **einfach** bleiben:
 | Login | Lokale Konten mit Login schon in M2 (Web-UI, Kommentar-Autoren und Tokens brauchen Identitäten); Einladungen und Rollen bleiben in M5 |
 | Feedback für Agenten | Ein Agent sieht offenes Feedback zu dem, was er hochgeladen hat, und Kommentare, in denen er @erwähnt wird – kein eigenes Zuweisungs-Konzept |
 | CLI-Verteilung | Eine gebündelte Datei, die der Kiste-Server zum Download anbietet (ADR folgt mit der Umsetzung in M4) |
+| Web-UI | Zwei Bereiche: **Werkstatt** (Eingang, Läufe sichten, Finale) und **Bibliothek** (Suche nach Bedarf, Vorschau, Auswahl); Konzept „Leitstand“ (ADR 0012) |
+| Verortete Kommentare | Ein Kommentar kann an einer Stelle hängen (Punkt, Fläche am 3D-Modell, Zeilen, Zeit); der Anker gehört zur Version (ADR 0013) |
+| Ausgang eines Laufs | „Neuer Lauf“ und „Keiner passt“ werden am Set festgehalten und gehen als Feedback an den Agenten; Läufe verweisen auf ihren Ursprung (ADR 0014) |
 
 ## 3. Begriffe und Datenmodell
 
@@ -36,11 +39,11 @@ Alles andere ordnet sich diesem Kreislauf unter. Kiste soll **einfach** bleiben:
 - **Version**: unveränderlicher Stand eines Assets. Besteht aus einer **Hauptdatei** und optional weiteren Dateien (z. B. `.blend` + Texturen). Ein Asset hat eine „aktuelle Version“.
 - **Datei (Blob)**: per SHA-256 adressiert; gleicher Inhalt wird nur einmal gespeichert.
 - **Abgeleitete Datei (Rendition)**: automatisch oder vom Uploader erzeugt – Thumbnail, Vorschau (`.glb` aus `.blend`), Waveform, Video-Poster. Gehört zu einer Version.
-- **Kandidaten-Set**: eine Gruppe von Varianten, die im selben Lauf entstanden sind (z. B. 41 ComfyUI-Bilder mit verschiedenen Seeds). Kandidaten werden gesichtet, markiert (Favorit / verworfen) und einer oder mehrere werden **übernommen** – als neues Asset oder als neue Version eines bestehenden Assets. Nicht übernommene Kandidaten bleiben archiviert und durchsuchbar.
+- **Kandidaten-Set**: eine Gruppe von Varianten, die im selben Lauf entstanden sind (z. B. 41 ComfyUI-Bilder mit verschiedenen Seeds). Kandidaten werden gesichtet, markiert (Favorit / verworfen) und einer oder mehrere werden **übernommen** – als neues Asset oder als neue Version eines bestehenden Assets. Nicht übernommene Kandidaten bleiben archiviert und durchsuchbar. Ein Lauf endet mit einem **Ausgang**: Übernahme, „Neuer Lauf“ (mit Richtung aus den Favoriten) oder „Keiner passt“ (mit Gründen); Läufe verweisen auf ihren Ursprung (ADR 0014).
 - **Sammlung (Board)**: frei zusammengestellte Liste von Assets oder Versionen (z. B. „Anker v5“), auch projektübergreifend lesbar.
 - **Herkunft (Provenance)**: Ersteller (Person oder Agent), Werkzeug, Prompt, Seed, Workflow, Quell-Assets/-Versionen (Lineage).
 - **Status**: Entwurf → im Review → freigegeben / verworfen. Gilt pro Version; der Status des Assets ergibt sich aus der aktuellen Version.
-- **Kommentar**: gehört zu einer Version (oder einem Kandidaten), kann verortet sein und hat den Zustand offen/erledigt.
+- **Kommentar**: gehört zu einer Version (oder einem Kandidaten), kann an einer Stelle hängen (Anker: Punkt, Fläche am 3D-Modell, Zeilen, Zeit; ADR 0013) und hat den Zustand offen/erledigt.
 
 ## 4. Funktionale Anforderungen
 
@@ -70,6 +73,8 @@ Priorität: **MVP** = erste nutzbare Version · **P2** = Phase 2 · **Später** 
 - F-22 (MVP) Kandidaten übernehmen → neues Asset oder neue Version eines gewählten Assets; Herkunft bleibt erhalten.
 - F-23 (MVP) Kommentare auch an Kandidaten.
 - F-24 (P2) Mehrere Personen bewerten unabhängig; Übersicht, wer was favorisiert hat.
+- F-25 (MVP) Ausgang eines Laufs: „Neuer Lauf“ (mit Richtung aus den Favoriten und einer Notiz) oder „Keiner passt“ (mit Gründen; auf Wunsch werden die offenen Kandidaten verworfen). Der Agent liest den Ausgang im offenen Feedback; Läufe verweisen auf ihren Ursprung (ADR 0014).
+- F-26 (MVP) Finale: zwei bis vier Favoriten nebeneinander vergleichen (Bilder mit gekoppeltem Zoom, 3D mit gekoppelter Kamera), Punkte setzen und dann übernehmen, übernehmen und verbessern (die Punkte gehen als Feedback an die neue Version), einen neuen Lauf anfordern oder „keiner passt“ sagen (ADR 0012, 0014).
 
 ### 4.4 Viewer
 - F-30 (MVP) Bilder (PNG, JPG, WebP, GIF, SVG): Zoom, 1:1-Pixelansicht, Transparenz-Schachbrett, Metadaten-Panel.
@@ -89,14 +94,16 @@ Priorität: **MVP** = erste nutzbare Version · **P2** = Phase 2 · **Später** 
 - F-43 (MVP) Sortierung nach Datum, Name, Aktivität.
 - F-44 (P2) Gespeicherte Suchen.
 - F-45 (Später) Ähnlichkeitssuche per Bild-Embeddings („ähnliche Assets“), auch für Agenten.
+- F-46 (MVP) Suche nach Bedarf: Wörter dürfen teilweise treffen (ODER) mit Rangfolge und der Sortierung „Freigegebene zuerst“; das Standardverhalten der API bleibt UND. Dasselbe in CLI und MCP, dazu Tags und Beschreibung beim Anlegen durch Agenten (ADR 0012).
+- F-47 (MVP) Auswahl in der Bibliothek: Vorschau (Quick Look), Referenz `projekt/asset` kopieren, Agent-Sicht (der gleichwertige `kiste search`-Befehl). „Nichts Passendes dabei?“ erzeugt einen kopierbaren Brief für den Agenten; Kiste startet nichts und weist nichts zu (ADR 0012).
 
 ### 4.6 Feedback und Review
 - F-50 (MVP) Kommentare pro Version als Threads, Markdown, @Erwähnungen.
 - F-51 (MVP) Kommentar-Zustand offen/erledigt; erledigt durch Person oder Agent (mit Verweis auf die Version, die es behebt).
 - F-52 (MVP) Freigeben/Verwerfen als eigene Aktion mit optionaler Begründung.
-- F-53 (P2) Verortete Kommentare: Markierung/Rechteck auf Bildern, Zeitstempel bei Video/Audio.
+- F-53 (MVP) Verortete Kommentare (ADR 0013): Punkt auf Bildern, Fläche auf 3D-Modellen (Position, Knoten, Kamera), Zeilen in Text, Zeit bei Audio und Video (mit F-34/F-35). Der Anker gehört zur Version; Agenten lesen ihn mit Pixeln, Zeiten, Zeilen und Knotennamen.
 - F-54 (P2) Benachrichtigungen in der Web-UI (Erwähnung, neues Feedback, neue Version).
-- F-55 (Später) Pins auf 3D-Oberflächen; E-Mail-/Webhook-Benachrichtigungen.
+- F-55 (Später) E-Mail-/Webhook-Benachrichtigungen. (Pins auf 3D-Oberflächen sind in F-53 aufgegangen.)
 
 ### 4.7 Agenten-Zugang (API, CLI, MCP)
 - F-60 (MVP) REST-API mit OpenAPI-Spezifikation als einzige Schnittstelle; Web-UI, CLI und MCP nutzen sie ebenfalls.
@@ -147,6 +154,7 @@ Priorität: **MVP** = erste nutzbare Version · **P2** = Phase 2 · **Später** 
 - F-112 (MVP) Oberfläche auf Deutsch und Englisch (i18n von Anfang an).
 - F-113 (MVP) Tastaturkürzel für Review-Ansichten.
 - F-114 (P2) Aktivitäts-Feed pro Projekt („Was ist neu seit meinem letzten Besuch?“).
+- F-115 (MVP) Eingang: „Wartet auf dich“ und „Wartet auf Agenten“, abgeleitet aus Status, Markierungen, Threads und Erwähnungen; ohne Zuweisung und ohne Fälligkeit; mit Zählern in der Seitenleiste (ADR 0012).
 
 ## 5. Nicht-funktionale Anforderungen
 
@@ -181,7 +189,7 @@ Priorität: **MVP** = erste nutzbare Version · **P2** = Phase 2 · **Später** 
 - Keine Bearbeitung von Assets im Browser (kein Bild- oder 3D-Editor).
 - Keine Echtzeit-Zusammenarbeit (Live-Cursor o. Ä.).
 - Keine DCC-Plugins (Blender-Addon, Godot-Plugin) im MVP – Kandidaten für später.
-- Keine Aufgabenverwaltung; dafür bleiben GitHub-Issues/Notion zuständig.
+- Keine Aufgabenverwaltung; dafür bleiben GitHub-Issues/Notion zuständig. Der Eingang („Wartet auf dich“, „Wartet auf Agenten“, F-115) ist eine abgeleitete Sicht auf Status, Markierungen und Kommentare: Er weist nichts zu und kennt keine Fälligkeit.
 
 ## 8. Vorschlag Meilensteine
 
@@ -192,6 +200,7 @@ Priorität: **MVP** = erste nutzbare Version · **P2** = Phase 2 · **Später** 
 | M2 | Sichten | Login mit lokalen Konten, Web-UI: Projekte, Asset-Liste, Asset-Detail, Upload, Bild-/3D-/Text-Viewer, Versionsvergleich, Tags, Suche |
 | M3 | Review | Kommentare, Status, Freigabe, Kandidaten-Sets mit Kontaktabzug und Übernahme |
 | M4 | Agenten | Service-Accounts und Tokens, vorsignierte URLs, CLI, MCP-Server, `list_open_feedback`; Praxistest mit ComfyUI- und Blender-Workflows |
+| M4.5 | Web-UI neu | Werkstatt und Bibliothek (Eingang, Suche nach Bedarf), verortete Kommentare, Ausgang eines Laufs und Finale, neue Tokens und Schriften, Handy-Fassung (ADR 0012–0014) |
 | M5 | Team | Weitere Benutzer, Einladungen, Projektrollen, Audit-Log, Freigabelinks |
 | M6 | Medien & Speicher | S3, Video/Audio, Blender-Worker, verortete Kommentare |
 | M7 | Open Source | Lizenzwahl, Doku, Beispiel-Deployment, Demo-Daten, Sicherheitsreview |
