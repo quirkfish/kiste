@@ -1,8 +1,9 @@
 // Kandidaten-Sets (F-20–F-22, ADR 0006). Ein Set ist ein Asset der Art `candidate_set`; seine Kandidaten sind
 // Versionen, deshalb gelten für Dateien, Renditions, Status und Kommentare die Routen unter /assets/{id}/versions.
 import { createRoute, z } from "@hono/zod-openapi";
-import { CANDIDATES_PER_REQUEST, DomainError } from "@kiste/core";
+import { CANDIDATES_PER_REQUEST, DomainError, OUTCOME_NOTE_MAX_LENGTH } from "@kiste/core";
 import {
+  clearCandidateSetOutcome,
   createCandidateSet,
   type Db,
   getCandidateSet,
@@ -10,6 +11,7 @@ import {
   listCandidates,
   markCandidates,
   owningProjectId,
+  setCandidateSetOutcome,
 } from "@kiste/core/db";
 import { createVersions, promote } from "@kiste/core/versions";
 import { mayAccessProject } from "../access.ts";
@@ -31,6 +33,8 @@ import {
   CandidateSchema,
   CandidateSetCreate,
   CandidateSetSchema,
+  OutcomeReason,
+  SetOutcomeKind,
   toAssetDto,
   toCandidateDto,
   toCandidateSetDto,
@@ -106,6 +110,28 @@ const CandidatesPromote = z
 
 const CandidateList = z.object({ items: z.array(CandidateSchema) }).openapi("CandidateList");
 
+const SetOutcomeInput = z
+  .object({
+    outcome: SetOutcomeKind,
+    reasons: z.array(OutcomeReason).default([]).openapi({
+      description:
+        "Gründe aus der festen Liste; doppelte zählen einmal, sie stehen danach in der Reihenfolge der Liste. Leer ist möglich",
+    }),
+    note: z
+      .string()
+      .max(OUTCOME_NOTE_MAX_LENGTH)
+      .default("")
+      .openapi({ description: `Freitext, höchstens ${OUTCOME_NOTE_MAX_LENGTH} Zeichen` }),
+    rejectAll: z.boolean().default(false).openapi({
+      description:
+        "`true`: alle noch offenen Kandidaten in derselben Transaktion verwerfen (ohne Markierung und nicht übernommen); Favoriten, schon Verworfene und Übernommene bleiben",
+    }),
+  })
+  .strict()
+  .openapi("SetOutcomeInput");
+
+const OUTCOME_ARCHIVED = "Das Set ist archiviert (`set_archived`); erst wiederherstellen";
+
 export function candidateRoutes(db: Db, publicUrl: string) {
   const router = createRouter();
 
@@ -116,6 +142,8 @@ export function candidateRoutes(db: Db, publicUrl: string) {
       tags,
       summary:
         "Neues, leeres Kandidaten-Set; Kandidaten folgen über POST /candidate-sets/{id}/candidates",
+      description:
+        'Ein Lauf, der aus einem früheren hervorgeht, nennt ihn in `provenance.derivedFrom`: `[{ "ref": "projekt/set", "number": 17 }]`, ein Set desselben Projekts und einen Kandidaten, den es gibt (sonst 422 `invalid`, die Meldung nennt die gültigen Nummern; ein Set eines anderen Projekts gilt als unbekannt). Die Antwort liefert die Kette als `derivedFrom` mit Name und Link. Ein Ausgang („Neuer Lauf“ oder „Keiner passt“, `PUT /candidate-sets/{id}/outcome`) am früheren Set bleibt für den Agenten offen (`GET /feedback/open`), bis ein Set mit diesem Verweis angelegt wird.',
       middleware: [idempotent(db)] as const,
       request: {
         params: ProjectParam,
@@ -309,6 +337,64 @@ export function candidateRoutes(db: Db, publicUrl: string) {
         201,
       );
     },
+  );
+
+  router.openapi(
+    createRoute({
+      method: "put",
+      path: "/candidate-sets/{id}/outcome",
+      tags,
+      summary:
+        "Ausgang des Laufs festhalten: „Neuer Lauf“ (Richtung aus den Favoriten) oder „Keiner passt“",
+      description: `Hält fest, wie der Lauf ausging (F-25, ADR 0014), und sagt es dem Agenten: Er liest den Ausgang im offenen Feedback (\`GET /feedback/open\`, \`FeedbackGroup.outcome\`), bis ein Folge-Set mit \`provenance.derivedFrom\` auf dieses Set angelegt wird (nach \`outcome.at\`) oder der Ausgang zurückgenommen wird.
+
+- \`outcome: "refine"\` („Neuer Lauf“): Die Favoriten dieses Moments werden die \`basis\`; sie bleibt, auch wenn später anders markiert wird.
+- \`outcome: "none"\` („Keiner passt“).
+- \`reasons\` (feste Liste) und \`note\` (höchstens ${OUTCOME_NOTE_MAX_LENGTH} Zeichen) gibt es für beide.
+- \`rejectAll: true\` verwirft in derselben Transaktion alle noch offenen Kandidaten (ohne Markierung und nicht übernommen); scheitert etwas, ändert sich nichts. Dem Agenten erscheinen diese Markierungen wie bisher als Sichtung.
+
+Ein vorhandener Ausgang wird ersetzt, samt Urheber und Zeit: Wer erneut entscheidet, öffnet den Punkt für den Agenten neu. „Übernommen“ ist kein Ausgang, sondern aus \`Candidate.promoted\` abgeleitet. Ein Set mit Ausgang steht bei niemandem mehr unter „Wartet auf dich“ (\`candidates\`); bei dem, der entschieden hat, steht es unter „Wartet auf Agenten“ (\`outcome\`), bis der Agent reagiert hat.
+
+Braucht die Scopes \`write\` und \`comment\`. 409 \`set_archived\`: archivierte Sets erst wiederherstellen, wie beim Übernehmen.`,
+      middleware: [idempotent(db)] as const,
+      request: { params: SetParam, ...jsonBody(SetOutcomeInput), headers: IdempotencyHeaders },
+      responses: {
+        200: replayable(json(CandidateSetSchema, "Das Set mit seinem Ausgang")),
+        ...errorResponses(404),
+        ...idempotencyErrors(OUTCOME_ARCHIVED),
+      },
+    }),
+    (c) => {
+      const { outcome, ...input } = c.req.valid("json");
+      const set = setCandidateSetOutcome(db, actingUser(c.get("actor")), c.req.valid("param").id, {
+        kind: outcome,
+        ...input,
+      });
+      return c.json(toCandidateSetDto(set, publicUrl), 200);
+    },
+  );
+
+  router.openapi(
+    createRoute({
+      method: "delete",
+      path: "/candidate-sets/{id}/outcome",
+      tags,
+      summary: "Ausgang des Laufs zurücknehmen",
+      description:
+        "Nimmt den Ausgang zurück: Der Punkt entfällt auch im offenen Feedback des Agenten. Markierungen, die `rejectAll` gesetzt hat, bleiben; sie lassen sich über `PATCH /candidate-sets/{id}/candidates` ändern. Ohne Ausgang ändert sich nichts (200, `outcome: null`). Braucht die Scopes `write` und `comment`. 409 `set_archived`: archivierte Sets erst wiederherstellen.",
+      middleware: [idempotent(db)] as const,
+      request: { params: SetParam, headers: IdempotencyHeaders },
+      responses: {
+        200: replayable(json(CandidateSetSchema, "Das Set ohne Ausgang")),
+        ...errorResponses(404),
+        ...idempotencyErrors(OUTCOME_ARCHIVED),
+      },
+    }),
+    (c) =>
+      c.json(
+        toCandidateSetDto(clearCandidateSetOutcome(db, c.req.valid("param").id), publicUrl),
+        200,
+      ),
   );
 
   return router;

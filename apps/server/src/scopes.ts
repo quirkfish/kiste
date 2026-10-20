@@ -28,12 +28,15 @@ export type RouteAccess =
    * prüft die Route.
    */
   | "no-token"
-  /** Ein Token braucht diesen Scope; Admin-Token und Session haben alle. */
-  | { scope: TokenScope; project: ProjectRule };
+  /** Ein Token braucht alle diese Scopes (meist einen); Admin-Token und Session haben alle. */
+  | { scopes: readonly TokenScope[]; project: ProjectRule };
 
-const read = (project: ProjectRule) => ({ scope: "read", project }) as const;
-const write = (project: ProjectRule) => ({ scope: "write", project }) as const;
-const comment = (project: ProjectRule) => ({ scope: "comment", project }) as const;
+const read = (project: ProjectRule) => ({ scopes: ["read"], project }) as const;
+const write = (project: ProjectRule) => ({ scopes: ["write"], project }) as const;
+const comment = (project: ProjectRule) => ({ scopes: ["comment"], project }) as const;
+/** Der Ausgang eines Laufs gibt Feedback (`comment`: Gründe, Notiz) und markiert auf Wunsch (`write`): beides (ADR 0014). */
+const writeAndComment = (project: ProjectRule) =>
+  ({ scopes: ["write", "comment"], project }) as const;
 
 export const ROUTE_ACCESS: ReadonlyMap<string, RouteAccess> = new Map(
   Object.entries({
@@ -116,6 +119,9 @@ export const ROUTE_ACCESS: ReadonlyMap<string, RouteAccess> = new Map(
     "PATCH /api/v1/candidate-sets/:id/candidates": write("path"),
     // Set aus dem Pfad; ein bestehendes Ziel-Asset prüft der Handler.
     "POST /api/v1/candidate-sets/:id/promote": write("path"),
+    // Ausgang eines Laufs (ADR 0014): Gründe und Notiz sind Feedback, `rejectAll` markiert; ein Token braucht beide Scopes.
+    "PUT /api/v1/candidate-sets/:id/outcome": writeAndComment("path"),
+    "DELETE /api/v1/candidate-sets/:id/outcome": writeAndComment("path"),
 
     // Offenes Feedback des Akteurs: Die Domänenlogik filtert nach den erlaubten Projekten, `?project` prüft sie.
     "GET /api/v1/feedback/open": read("handler"),

@@ -84,32 +84,70 @@ describe("Scope-Tabelle", () => {
     expect((await app.request("/api/v1/downloads/x?sig=x", { method: "HEAD" })).status).toBe(403);
   });
 
-  test("jede Route: ohne Scope 403 vor allem anderen, mit Scope weiter zum Handler", async () => {
+  test("jede Route: ohne alle ihre Scopes 403 vor allem anderen, mit ihnen weiter zum Handler", async () => {
     const t = testApp();
     const bot = t.agent("comfy-bot");
-    const tokens = {
-      read: t.token(bot.id, { scopes: ["read"] }),
-      write: t.token(bot.id, { scopes: ["write"] }),
-      comment: t.token(bot.id, { scopes: ["comment"] }),
-    };
+    // Jedes Token einzeln und eines mit zwei Scopes: Eine Route mit zwei Scopes braucht beide.
+    const tokens = ([["read"], ["write"], ["comment"], ["write", "comment"]] as const).map(
+      (scopes) => ({ scopes, client: t.token(bot.id, { scopes: [...scopes] }) }),
+    );
     for (const [key, access] of ROUTE_ACCESS) {
       const { method, path, body } = requestFor(key);
-      for (const [scope, client] of Object.entries(tokens)) {
+      for (const { scopes, client } of tokens) {
         const res = await client.request(method, path, body);
         const code = res.body?.error?.code;
-        const label = `${key} mit ${scope}`;
+        const label = `${key} mit ${scopes.join("+")}`;
         if (access === "no-token") {
           expect([res.status, code], label).toEqual([403, "token_not_allowed"]);
-        } else if (typeof access === "object" && access.scope !== scope) {
+        } else if (
+          typeof access === "object" &&
+          !access.scopes.every((s) => (scopes as readonly string[]).includes(s))
+        ) {
           expect([res.status, code], label).toEqual([403, "insufficient_scope"]);
           expect(res.res.headers.get("www-authenticate"), label).toBe(
-            `Bearer realm="kiste", error="insufficient_scope", scope="${access.scope}"`,
+            `Bearer realm="kiste", error="insufficient_scope", scope="${access.scopes.join(" ")}"`,
           );
         } else {
           expect(DENIED, label).not.toContain(code);
           expect(res.status, label).not.toBe(401);
         }
       }
+    }
+  });
+
+  test("der Ausgang eines Laufs braucht write und comment; die Meldung nennt, was fehlt", async () => {
+    const t = testApp();
+    const bot = t.agent("comfy-bot");
+    const client = (...scopes: ("read" | "write" | "comment")[]) => t.token(bot.id, { scopes });
+    for (const [method, path] of [
+      ["PUT", "/candidate-sets/x/outcome"],
+      ["DELETE", "/candidate-sets/x/outcome"],
+    ] as const) {
+      const body = method === "PUT" ? { outcome: "none" } : undefined;
+      for (const [token, missing] of [
+        [client("read"), "write und comment"],
+        [client("write"), "comment"],
+        [client("comment"), "write"],
+        [client("read", "comment"), "write"],
+      ] as const) {
+        const res = await token.request(method, path, body);
+        expect([res.status, res.body.error.code], `${method} ${missing}`).toEqual([
+          403,
+          "insufficient_scope",
+        ]);
+        expect(res.res.headers.get("www-authenticate")).toBe(
+          'Bearer realm="kiste", error="insufficient_scope", scope="write comment"',
+        );
+        expect(res.body.error.message).toContain(
+          missing
+            .split(" und ")
+            .map((s) => `„${s}“`)
+            .join(" und "),
+        );
+      }
+      // Mit beiden Scopes geht es zum Handler: Das Set gibt es nicht.
+      const through = await client("write", "comment").request(method, path, body);
+      expect([through.status, through.body.error.code]).toEqual([404, "not_found"]);
     }
   });
 
@@ -534,6 +572,22 @@ describe("Sweep: fremdes Projekt auf jeder Route mit Projektbezug", () => {
     // Quelle aus dem Pfad (prüft der Sweep wie jede `path`-Route), das Zielprojekt im Body.
     "POST /api/v1/assets/:id/move": (s) =>
       sameAsUnknown(s, (p) => ["POST", `/assets/${s.anker.id}/move`, { project: p }], project(s)),
+    // Projekt aus dem Pfad (prüft der Sweep wie jede `path`-Route), im Body nennt `provenance.derivedFrom` ein Set: Eines
+    // aus einem fremden Projekt sieht aus wie ein unbekanntes, mit derselben Meldung; Name und Link bleiben verborgen.
+    "POST /api/v1/projects/:project/candidate-sets": (s) =>
+      sameAsUnknown(
+        s,
+        (ref) => [
+          "POST",
+          `/projects/${s.own.slug}/candidate-sets`,
+          { name: "Folge", provenance: { derivedFrom: [{ ref, number: 1 }] } },
+        ],
+        {
+          own: `${s.own.slug}/${s.ownSet.slug}`,
+          foreign: `${s.foreign.slug}/${s.foreignSet.slug}`,
+          unknown: "gibts/nicht",
+        },
+      ),
     // Set aus dem Pfad, ein bestehendes Ziel-Asset im Body.
     "POST /api/v1/candidate-sets/:id/promote": (s) =>
       sameAsUnknown(

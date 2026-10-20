@@ -136,6 +136,8 @@ function detail(): CandidateSetDetail {
     creator: null,
     previewSha256s: [],
     previewPending: false,
+    outcome: null,
+    derivedFrom: [],
     candidates: NUMBERS,
   };
 }

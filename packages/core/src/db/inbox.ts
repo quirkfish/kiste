@@ -6,7 +6,8 @@
 // - `review`: Die aktuelle Version eines Assets hat den Status `review` und stammt nicht vom Benutzer. Hat er an ihr einen
 //   offenen Wurzelthread angelegt, liegt der Ball beim Agenten (`open_thread`) und `review` entfällt; Threads an älteren
 //   Versionen, erledigte, fremde und bloße Antworten ändern daran nichts.
-// - `candidates`: Ein Set hat keinen übernommenen Kandidaten, aber mindestens einen ohne Markierung.
+// - `candidates`: Ein Set hat keinen übernommenen Kandidaten und keinen Ausgang (ADR 0014), aber mindestens einen ohne
+//   Markierung.
 // - `fix_reported`: Ein Wurzelthread des Benutzers ist von einem Agenten in der aktuellen Version des Assets erledigt,
 //   und diese ist noch `draft` oder `review`. Der Status `approved` oder `rejected` beendet das Warten, Wiederöffnen auch.
 // - `mentioned`: Ein offener Thread, in dem jemand anderes den Benutzer @erwähnt (Wurzel oder Antwort).
@@ -14,6 +15,9 @@
 // Gründe `agents` (nur Punkte des Benutzers):
 // - `open_thread`: Ein offener Wurzelthread des Benutzers an einer Version oder einem Kandidaten, den ein Agent angelegt hat.
 // - `rejected`: Die aktuelle Version eines Agenten, die der Benutzer zuletzt verworfen hat (wie `openRejections`).
+// - `outcome`: Ein Set mit Kandidaten eines Agenten, an dem der Benutzer einen Ausgang festgehalten hat („Neuer Lauf“,
+//   „Keiner passt“, ADR 0014), solange kein Folge-Set (`provenance.derivedFrom`) danach angelegt wurde und der Ausgang
+//   nicht zurückgenommen ist: dasselbe, was `list_open_feedback` dem Agenten zeigt.
 //
 // Zeiten: Jeder Grund hat `since` (ab wann er gilt) und `changedAt` (seine jüngste Änderung durch andere; bei den meisten
 // derselbe Zeitpunkt). Der Eintrag nimmt das älteste `since` und das jüngste `changedAt`; danach ist er sortiert, jüngste
@@ -34,7 +38,12 @@ import {
   LIST_THUMBNAIL_KIND,
   type VersionStatus,
 } from "../index.ts";
-import { type CandidateCounts, candidateCountsOf, setCreatorsOf } from "./candidates.ts";
+import {
+  type CandidateCounts,
+  candidateCountsOf,
+  setCreatorsOf,
+  setsWithFollowUp,
+} from "./candidates.ts";
 import { getProject, thumbnailsOf } from "./catalog.ts";
 import { activeAssets } from "./feedback.ts";
 import type { Conn } from "./index.ts";
@@ -152,7 +161,10 @@ const reviewPoints = (db: Conn, userId: string, assetFilter: SQL) =>
                           AND r.parent_id IS NULL AND r.author_id = ${userId})`),
   );
 
-/** `candidates`: Zeit sind die Anlagezeiten der unmarkierten Kandidaten, der älteste und der jüngste. */
+/**
+ * `candidates`: Zeit sind die Anlagezeiten der unmarkierten Kandidaten, der älteste und der jüngste. Ein Set mit Ausgang
+ * wartet nicht mehr: Das Urteil über den Lauf liegt vor, auch wenn Kandidaten unmarkiert blieben.
+ */
 const candidatePoints = (db: Conn, assetFilter: SQL) =>
   spanPoints(
     "candidates",
@@ -162,7 +174,7 @@ const candidatePoints = (db: Conn, assetFilter: SQL) =>
       JOIN projects p ON p.id = a.project_id
       JOIN versions v ON v.asset_id = a.id
       JOIN candidates c ON c.version_id = v.id
-      WHERE a.kind = 'candidate_set' AND c.mark = 'none' AND ${assetFilter}
+      WHERE a.kind = 'candidate_set' AND a.set_outcome IS NULL AND c.mark = 'none' AND ${assetFilter}
         AND NOT EXISTS (SELECT 1 FROM versions pv JOIN candidates pc ON pc.version_id = pv.id
                         WHERE pv.asset_id = a.id AND pc.promoted_version_id IS NOT NULL)
       GROUP BY a.id`),
@@ -241,6 +253,29 @@ const rejectionPoints = (db: Conn, userId: string, assetFilter: SQL) =>
         AND ${assetFilter}`),
   );
 
+/**
+ * `outcome`: Ausgänge, die der Benutzer an Sets mit Kandidaten eines Agenten festgehalten hat, solange kein Folge-Set
+ * danach angelegt wurde (`setsWithFollowUp`). Zeit ist die Entscheidung.
+ */
+const outcomePoints = (db: Conn, userId: string, assetFilter: SQL) => {
+  const rows = db.all<{ assetId: string; at: number }>(sql`
+    SELECT a.id AS assetId, a.set_outcome_at AS at
+    FROM assets a
+    JOIN projects p ON p.id = a.project_id
+    WHERE a.set_outcome IS NOT NULL AND a.set_outcome_at IS NOT NULL AND a.set_outcome_by = ${userId}
+      AND EXISTS (SELECT 1 FROM versions v JOIN users u ON u.id = v.created_by
+                  WHERE v.asset_id = a.id AND u.kind = 'agent')
+      AND ${assetFilter}`);
+  const followed = setsWithFollowUp(
+    db,
+    rows.map((r) => ({ setId: r.assetId, at: r.at })),
+  );
+  return atPoints(
+    "outcome",
+    rows.filter((r) => !followed.has(r.assetId)),
+  );
+};
+
 type Group = { assetId: string; reasons: Set<InboxReason>; since: number; changedAt: number };
 
 /** Alle Einträge einer Sicht ohne Inhalt, ungeordnet: je Asset die Gründe, das älteste `since`, das jüngste `changedAt`. */
@@ -260,7 +295,11 @@ function findEntries(
           ...fixPoints(db, userId, assetFilter),
           ...mentionPoints(db, userId, assetFilter),
         ]
-      : [...threadPoints(db, userId, assetFilter), ...rejectionPoints(db, userId, assetFilter)];
+      : [
+          ...threadPoints(db, userId, assetFilter),
+          ...rejectionPoints(db, userId, assetFilter),
+          ...outcomePoints(db, userId, assetFilter),
+        ];
   const groups = new Map<string, Group>();
   for (const point of points) {
     const group = groups.get(point.assetId);

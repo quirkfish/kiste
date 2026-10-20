@@ -6,14 +6,18 @@
 //     erst, wenn jemand anderes geantwortet hat (eine eigene Notiz ist kein Feedback);
 // (b) offene Threads, in denen jemand anderes den Akteur @erwähnt (Wurzel oder Antwort);
 // (c) offene Verwerfungen eigener Versionen (`openRejections`);
-// (d) Sichtung: Markierungen und Übernahmen eigener Kandidaten seit `since`, ohne `since` der letzten 7 Tage.
+// (d) Sichtung: Markierungen und Übernahmen eigener Kandidaten seit `since`, ohne `since` der letzten 7 Tage;
+// (e) Ausgang eines Laufs (ADR 0014): „Neuer Lauf“ oder „Keiner passt“ an einem Set, in dem der Akteur Kandidaten angelegt
+//     hat, festgehalten von jemand anderem. Offen, bis ein Folge-Set (`provenance.derivedFrom` auf das Set, angelegt nach
+//     der Entscheidung) existiert oder der Ausgang zurückgenommen wird; ohne `since` also alles Offene, wie alt es auch ist.
 //
 // Abrufe im Kreis: Jeder Punkt hat eine Änderungszeit (Thread: letzter Beitrag anderer oder Wiederöffnen,
-// Verwerfung: ihr Zeitpunkt, Markierung: Markierung durch andere oder Übernahme). Eigene Kommentare, Bearbeitungen
-// und Markierungen des Akteurs zählen nicht; Wiederöffnen und Übernehmen schon, denn wer es war, wird nicht
-// gespeichert. Ein Abruf zur Zeit `asOf` meldet nur Punkte, die sich davor geändert haben, mit `since` nur die ab
-// `since` (einschließlich): Jede Änderung fällt so in genau ein Fenster [since, asOf), und `nextSince` = `asOf`
-// schließt lückenlos an. Was in derselben Millisekunde wie der Abruf entsteht, kommt mit dem nächsten.
+// Verwerfung: ihr Zeitpunkt, Markierung: Markierung durch andere oder Übernahme, Ausgang: die Entscheidung). Eigene
+// Kommentare, Bearbeitungen und Markierungen des Akteurs zählen nicht, ebenso wenig sein eigener Ausgang; Wiederöffnen
+// und Übernehmen schon, denn wer es war, wird nicht gespeichert. Ein Abruf zur Zeit `asOf` meldet nur Punkte, die sich
+// davor geändert haben, mit `since` nur die ab `since` (einschließlich): Jede Änderung fällt so in genau ein Fenster
+// [since, asOf), und `nextSince` = `asOf` schließt lückenlos an. Was in derselben Millisekunde wie der Abruf entsteht,
+// kommt mit dem nächsten.
 //
 // Blättern: Alle Seiten rechnen mit `asOf`, `since` und Projekt der ersten Seite (im Cursor). Punkte, die sich ab
 // `asOf` ändern, zählen auf keiner Seite; bei Kandidaten zählt dafür jede Markierung, auch eine eigene. Zwischen zwei
@@ -44,6 +48,7 @@ import {
   type FeedbackReason,
   type VersionStatus,
 } from "../index.ts";
+import { type SetOutcome, setsWithFollowUp, toSetOutcome } from "./candidates.ts";
 import { getProject } from "./catalog.ts";
 import { anchorSizeOf, imageSizeOf } from "./comments.ts";
 import type { Conn } from "./index.ts";
@@ -121,6 +126,11 @@ export type FeedbackGroup = {
   rejection: FeedbackRejection | null;
   /** Nur bei Kandidaten-Sets. */
   marks: FeedbackMark[];
+  /**
+   * Nur bei Kandidaten-Sets: der Ausgang des Laufs, den jemand anderes festgehalten hat und auf den noch kein Folge-Set
+   * folgte; sonst `null`.
+   */
+  outcome: SetOutcome | null;
 };
 
 export type OpenFeedback = {
@@ -210,6 +220,9 @@ type MarkPoint = {
   promotedAt: number | null;
 };
 
+/** Ein Set mit offenem Ausgang, ohne Inhalt; `at` ist die Zeit der Entscheidung in Millisekunden. */
+type OutcomePoint = { assetId: string; at: number };
+
 /** Nur aktive Assets in aktiven Projekten, ggf. nur erlaubte Projekte (Aliase `a` und `p`). */
 export const activeAssets = (projectIds: readonly string[] | undefined) => sql`
   a.archived_at IS NULL AND p.archived_at IS NULL
@@ -283,12 +296,35 @@ function markTime(point: MarkPoint, userId: string, from: number): number {
   return Math.max(marked, promoted);
 }
 
+/**
+ * Sets mit offenem Ausgang (e), in denen der Akteur Kandidaten angelegt hat: von jemand anderem entschieden (die eigene
+ * Entscheidung ist kein Feedback an einen selbst) und ohne Folge-Set (`setsWithFollowUp`). Die Abfrage geht über den
+ * Index auf den Sets mit Ausgang; das `+` vor `v.created_by` hält SQLite vom Index `versions_created_by` ab, der alle
+ * Versionen des Akteurs durchliefe.
+ */
+function outcomePoints(db: Conn, userId: string, assetFilter: SQL): OutcomePoint[] {
+  const rows = db.all<OutcomePoint>(sql`
+    SELECT a.id AS assetId, a.set_outcome_at AS at
+    FROM assets a
+    JOIN projects p ON p.id = a.project_id
+    WHERE a.set_outcome IS NOT NULL AND a.set_outcome_at IS NOT NULL AND a.set_outcome_by IS NOT ${userId}
+      AND EXISTS (SELECT 1 FROM versions v WHERE v.asset_id = a.id AND +v.created_by = ${userId})
+      AND ${assetFilter}`);
+  const followed = setsWithFollowUp(
+    db,
+    rows.map((r) => ({ setId: r.assetId, at: r.at })),
+  );
+  return rows.filter((r) => !followed.has(r.assetId));
+}
+
 type Group = {
   assetId: string;
   oldest: number;
   threads: ThreadPoint[];
   rejection?: OpenRejection;
   marks: (MarkPoint & { at: number })[];
+  /** Zeit der Entscheidung, wenn das Set einen offenen Ausgang hat. */
+  outcomeAt?: number;
 };
 
 // ---------------------------------------------------------------- Inhalte einer Seite
@@ -373,6 +409,12 @@ export function openFeedback(db: Conn, filter: FeedbackFilter): OpenFeedback {
     group.marks.push({ ...mark, at });
     group.oldest = Math.min(group.oldest, at);
   }
+  for (const outcome of outcomePoints(db, userId, assetFilter)) {
+    if (!inWindow(outcome.at)) continue;
+    const group = groupOf(outcome.assetId);
+    group.outcomeAt = outcome.at;
+    group.oldest = Math.min(group.oldest, outcome.at);
+  }
 
   const sorted = [...groups.values()]
     .filter(
@@ -410,6 +452,12 @@ function withContent(db: Conn, page: Group[]): FeedbackGroup[] {
         projectSlug: projects.slug,
         currentVersion: versions.number,
         status: versions.status,
+        setOutcome: assets.setOutcome,
+        setOutcomeReasons: assets.setOutcomeReasons,
+        setOutcomeNote: assets.setOutcomeNote,
+        setOutcomeBasis: assets.setOutcomeBasis,
+        setOutcomeBy: assets.setOutcomeBy,
+        setOutcomeAt: assets.setOutcomeAt,
       })
       .from(assets)
       .innerJoin(projects, eq(projects.id, assets.projectId))
@@ -482,6 +530,9 @@ function withContent(db: Conn, page: Group[]): FeedbackGroup[] {
   const userOf = userRefLookup(db, [
     ...commentRows.map((c) => c.authorId),
     ...candidateRows.map((c) => c.markedBy),
+    ...page
+      .filter((g) => g.outcomeAt !== undefined)
+      .map((g) => info.get(g.assetId)?.setOutcomeBy ?? null),
   ]);
   const threadComments = new Map<string, typeof commentRows>();
   for (const row of commentRows) {
@@ -573,6 +624,7 @@ function withContent(db: Conn, page: Group[]): FeedbackGroup[] {
           }
         : null,
       marks,
+      outcome: group.outcomeAt === undefined ? null : toSetOutcome(asset, userOf),
     };
   });
 }

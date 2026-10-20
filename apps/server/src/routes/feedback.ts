@@ -13,13 +13,14 @@ const DESCRIPTION = `Was der Akteur als Nächstes bearbeiten soll, Agent oder Me
 - offene Threads an Versionen und Kandidaten, die er angelegt hat (auch an übernommenen Versionen); ein eigener Wurzelkommentar erst, wenn jemand anderes geantwortet hat,
 - offene Threads, in denen ihn jemand anderes @erwähnt (im Wurzelkommentar oder in einer Antwort),
 - offene Verwerfungen eigener Versionen: offen, solange die verworfene Version die aktuelle ist,
-- die Sichtung eigener Kandidaten: Markierungen anderer (Favorit, verworfen, zurückgenommen) und Übernahmen.
+- die Sichtung eigener Kandidaten: Markierungen anderer (Favorit, verworfen, zurückgenommen) und Übernahmen,
+- der Ausgang eines Laufs (ADR 0014): Hat jemand anderes an einem Set, in dem der Akteur Kandidaten angelegt hat, „Neuer Lauf“ (mit der Richtung aus den Favoriten) oder „Keiner passt“ festgehalten, steht er mit Gründen und Notiz als \`outcome\` in der Gruppe des Sets. Er bleibt offen, bis der Akteur ein Folge-Set mit \`provenance.derivedFrom\` auf dieses Set anlegt (angelegt nach \`outcome.at\`) oder der Mensch ihn zurücknimmt; ein Abruf mit \`since\` zeigt ihn nur, wenn er sich seitdem geändert hat.
 
 Ein Thread kommt nur einmal, \`reasons\` nennt die Gründe. Nur aktive Assets in aktiven Projekten; ein auf Projekte beschränktes Token sieht nur seine.
 
 **Abrufen im Kreis.** Der erste Abruf ohne \`since\` liefert alles Offene und die Sichtung der letzten 7 Tage. Danach jeweils \`since\` = \`nextSince\` des vorigen Abrufs: Dann kommt nur, was sich seitdem geändert hat. \`nextSince\` ist die Serverzeit zu Beginn des Abrufs; ein Abruf meldet nur Änderungen vor dieser Zeit, \`since\` schließt seinen Zeitpunkt ein. So fällt jede Änderung in genau einen Abruf (Ausnahmen unter „Blättern“); was in derselben Millisekunde wie ein Abruf geschieht, kommt mit dem nächsten.
 
-Als Änderung zählen: ein neuer Thread, eine Antwort oder Bearbeitung durch andere, das Wiederöffnen eines Threads, eine Verwerfung, eine Markierung durch andere und eine Übernahme. Wiederöffnen und Übernehmen zählen auch, wenn der Akteur selbst es war, denn wer es war, wird nicht gespeichert; eigene Kommentare, Bearbeitungen und Markierungen zählen nicht. Mit \`since\` enthält eine Gruppe nur die geänderten Punkte: \`status\` kann etwa \`rejected\` sein und \`rejection\` trotzdem \`null\`, weil die Verwerfung älter ist.
+Als Änderung zählen: ein neuer Thread, eine Antwort oder Bearbeitung durch andere, das Wiederöffnen eines Threads, eine Verwerfung, eine Markierung durch andere, eine Übernahme und der Ausgang eines Laufs (eine neue Entscheidung zählt wieder). Wiederöffnen und Übernehmen zählen auch, wenn der Akteur selbst es war, denn wer es war, wird nicht gespeichert; eigene Kommentare, Bearbeitungen und Markierungen zählen nicht. Mit \`since\` enthält eine Gruppe nur die geänderten Punkte: \`status\` kann etwa \`rejected\` sein und \`rejection\` trotzdem \`null\`, weil die Verwerfung älter ist.
 
 **Nicht** als Änderung erkannt werden Vorgänge ohne eigenen Zeitstempel: eine ältere verworfene Version wieder als aktuell markieren, ein Asset oder Projekt aus dem Archiv holen, ein Asset verschieben. Was dadurch offen wird, trägt alte Zeiten und erscheint nur in einem Abruf ohne \`since\`.
 

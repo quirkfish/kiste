@@ -73,6 +73,9 @@ function setDto(set: SearchHit, candidates: Candidate[]) {
       .slice(0, 4),
     // Der Fake kennt keine Jobs: Die Vorschau ist immer fertig.
     previewPending: false,
+    // Und keinen Ausgang eines Laufs (ADR 0014) und keine Herkunftskette.
+    outcome: null,
+    derivedFrom: [],
   };
 }
 

@@ -50,6 +50,7 @@ const group = (overrides: Partial<FeedbackGroup> = {}): FeedbackGroup => ({
   threads: [thread()],
   rejection: null,
   marks: [],
+  outcome: null,
   ...overrides,
 });
 

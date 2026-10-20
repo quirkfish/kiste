@@ -5,7 +5,9 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { FEEDBACK_MARK_WINDOW_MS, newId } from "../index.ts";
 import {
   addCandidates,
+  type CandidateSet,
   type CommentActor,
+  clearCandidateSetOutcome,
   createAgent,
   createAsset,
   createCandidateSet,
@@ -25,6 +27,7 @@ import {
   resolveComment,
   schema,
   setAssetArchived,
+  setCandidateSetOutcome,
   setProjectArchived,
   setVersionStatus,
   updateComment,
@@ -375,6 +378,232 @@ describe("Sichtung", () => {
     markCandidates(db, anna.actor, set.id, { ids: [id(1)], mark: "favorite" });
     setAssetArchived(db, set.id, true);
     expect(feedback(bot.id).items).toEqual([]);
+  });
+});
+
+describe("Ausgang eines Laufs (ADR 0014)", () => {
+  /** Das Set „Anker-Lauf“ mit drei Kandidaten des Agenten. */
+  function seedSet() {
+    const base = seed();
+    const set = createCandidateSet(db, { project: base.project.id, name: "Anker-Lauf" });
+    const created = addCandidates(db, set.id, [{ files }, { files }, { files }], base.bot.id);
+    return { ...base, set, id: (n: number) => created[n - 1]?.id ?? "" };
+  }
+
+  /** Ein Folge-Set, das von Kandidat `number` des Sets `from` ausgeht. */
+  const followUp = (from: CandidateSet, name: string, number = 1) =>
+    createCandidateSet(db, {
+      project: from.projectId,
+      name,
+      provenance: { derivedFrom: [{ ref: `${from.projectSlug}/${from.slug}`, number }] },
+    });
+
+  /** Zeit der Entscheidung und Anlage eines Sets, um Reihenfolgen genau zu prüfen. */
+  const decidedAt = (set: CandidateSet, at: number) =>
+    setTime("assets", "set_outcome_at", set.id, at);
+  const createdAt = (set: CandidateSet, at: number) => setTime("assets", "created_at", set.id, at);
+
+  test("„Keiner passt“: der Agent sieht Gründe, Notiz, Urheber und Zeit in der Gruppe des Sets", () => {
+    const { bot, anna, set } = seedSet();
+    expect(feedback(bot.id).items).toEqual([]);
+
+    setCandidateSetOutcome(db, anna.actor, set.id, {
+      kind: "none",
+      reasons: ["style", "prompt"],
+      note: "Alles zu bunt; der Prompt war missverständlich",
+    });
+    const result = feedback(bot.id);
+    expect(result.items).toHaveLength(1);
+    const [group] = result.items;
+    expect(group).toMatchObject({
+      kind: "candidate_set",
+      assetId: set.id,
+      ref: "space-boys/anker-lauf",
+      name: "Anker-Lauf",
+      currentVersion: null,
+      status: null,
+      threads: [],
+      rejection: null,
+      marks: [],
+      outcome: {
+        kind: "none",
+        reasons: ["style", "prompt"],
+        note: "Alles zu bunt; der Prompt war missverständlich",
+        basis: [],
+        by: { handle: "anna", kind: "human" },
+        at: expect.any(Date),
+      },
+    });
+    // Die Gruppe ist so alt wie ihr ältester Punkt: der Ausgang.
+    expect(group?.oldestAt).toEqual(group?.outcome?.at);
+  });
+
+  test("„Neuer Lauf“ trägt die Favoriten als Basis, auch wenn sie danach anders markiert werden", () => {
+    const { bot, anna, set, id } = seedSet();
+    markCandidates(db, anna.actor, set.id, { ids: [id(1), id(3)], mark: "favorite" });
+    setCandidateSetOutcome(db, anna.actor, set.id, {
+      kind: "refine",
+      reasons: ["detail"],
+      note: "Mehr wie #3",
+    });
+    markCandidates(db, anna.actor, set.id, { ids: [id(3)], mark: "rejected" });
+
+    const [group] = feedback(bot.id).items;
+    expect(group?.outcome).toMatchObject({ kind: "refine", basis: [1, 3], note: "Mehr wie #3" });
+    // Die Sichtung kommt wie bisher dazu, mit den heutigen Markierungen.
+    expect(summary(feedback(bot.id))).toEqual([
+      ["space-boys/anker-lauf", "m:1=favorite", "m:3=rejected"],
+    ]);
+  });
+
+  test("mit rejectAll stehen die Markierungen wie bisher als Sichtung in derselben Gruppe", () => {
+    const { bot, anna, set } = seedSet();
+    setCandidateSetOutcome(db, anna.actor, set.id, { kind: "none", rejectAll: true });
+    const result = feedback(bot.id);
+    expect(summary(result)).toEqual([
+      ["space-boys/anker-lauf", "m:1=rejected", "m:2=rejected", "m:3=rejected"],
+    ]);
+    expect(result.items[0]?.outcome?.kind).toBe("none");
+  });
+
+  test("Sets und Assets ohne Ausgang tragen `outcome: null`, auch wenn sie wegen einer Markierung oder eines Threads dabei sind", () => {
+    const { bot, anna, set, id, anker } = seedSet();
+    markCandidates(db, anna.actor, set.id, { ids: [id(2)], mark: "favorite" });
+    createComment(db, anna.actor, { assetId: anker.id, body: "Rost heller" });
+    expect(Object.fromEntries(feedback(bot.id).items.map((g) => [g.ref, g.outcome]))).toEqual({
+      "space-boys/anker-lauf": null,
+      "space-boys/anker": null,
+    });
+  });
+
+  test("ein Folge-Set mit derivedFrom, das nach der Entscheidung angelegt wurde, beendet den Punkt", () => {
+    const { bot, anna, set } = seedSet();
+    setCandidateSetOutcome(db, anna.actor, set.id, { kind: "refine", note: "mehr wie #2" });
+    decidedAt(set, 5_000);
+    expect(feedback(bot.id).items).toHaveLength(1);
+
+    createdAt(followUp(set, "Anker-Lauf 2", 2), 6_000);
+    expect(feedback(bot.id).items).toEqual([]);
+  });
+
+  test("ein Folge-Set von vorher, ein Set ohne Verweis und ein Verweis auf ein anderes Set beenden ihn nicht", () => {
+    const { project, bot, anna, set } = seedSet();
+    const other = createCandidateSet(db, { project: project.id, name: "Anderer Lauf" });
+    addCandidates(db, other.id, [{ files }], bot.id);
+    createdAt(followUp(set, "Davor"), 4_000);
+    createdAt(createCandidateSet(db, { project: project.id, name: "Ohne Verweis" }), 6_000);
+    createdAt(followUp(other, "Von anderem"), 6_000);
+    setCandidateSetOutcome(db, anna.actor, set.id, { kind: "none" });
+    decidedAt(set, 5_000);
+
+    expect(feedback(bot.id).items.map((g) => g.ref)).toEqual(["space-boys/anker-lauf"]);
+  });
+
+  test("zurücknehmen beendet den Punkt; ein neuer Ausgang öffnet ihn wieder", () => {
+    const { bot, anna, set } = seedSet();
+    setCandidateSetOutcome(db, anna.actor, set.id, { kind: "none", note: "eins" });
+    clearCandidateSetOutcome(db, set.id);
+    expect(feedback(bot.id).items).toEqual([]);
+
+    setCandidateSetOutcome(db, anna.actor, set.id, { kind: "refine", note: "zwei" });
+    expect(feedback(bot.id).items[0]?.outcome).toMatchObject({ kind: "refine", note: "zwei" });
+  });
+
+  test("wer nach dem Folge-Set neu entscheidet, öffnet den Punkt wieder, mit dem neuen Ausgang", () => {
+    const { bot, anna, set } = seedSet();
+    setCandidateSetOutcome(db, anna.actor, set.id, { kind: "refine", note: "erst" });
+    decidedAt(set, 5_000);
+    createdAt(followUp(set, "Anker-Lauf 2"), 6_000);
+    expect(feedback(bot.id).items).toEqual([]);
+
+    setCandidateSetOutcome(db, anna.actor, set.id, { kind: "none", note: "doch nicht" });
+    decidedAt(set, 7_000);
+    expect(feedback(bot.id).items[0]?.outcome).toMatchObject({ kind: "none", note: "doch nicht" });
+  });
+
+  test("seine eigene Entscheidung ist kein Feedback; die des Admin-Tokens schon", () => {
+    const { bot, botActor, set } = seedSet();
+    setCandidateSetOutcome(db, botActor, set.id, { kind: "none" });
+    expect(feedback(bot.id).items).toEqual([]);
+    setCandidateSetOutcome(db, { userId: null }, set.id, { kind: "none", note: "vom Skript" });
+    expect(feedback(bot.id).items[0]?.outcome).toMatchObject({ by: null, note: "vom Skript" });
+  });
+
+  test("nur wer Kandidaten im Set angelegt hat, bekommt den Ausgang", () => {
+    const { bot, anna, ben, set } = seedSet();
+    const helper = createAgent(db, { handle: "helper", name: "Helper" });
+    addCandidates(db, set.id, [{ files }], helper.id);
+    setCandidateSetOutcome(db, anna.actor, set.id, { kind: "none" });
+
+    expect(feedback(bot.id).items).toHaveLength(1);
+    expect(feedback(helper.id).items).toHaveLength(1);
+    expect(feedback(ben.id).items).toEqual([]);
+    expect(feedback(anna.id).items).toEqual([]);
+  });
+
+  test("archivierte Sets und Projekte erscheinen nicht; die Projektbeschränkung gilt", () => {
+    const { project, bot, anna, set } = seedSet();
+    setCandidateSetOutcome(db, anna.actor, set.id, { kind: "none" });
+    expect(feedback(bot.id, { projectIds: [project.id] }).items).toHaveLength(1);
+    expect(feedback(bot.id, { projectIds: [] }).items).toEqual([]);
+    expect(feedback(bot.id, { projectIds: ["anderes"] }).items).toEqual([]);
+
+    setAssetArchived(db, set.id, true);
+    expect(feedback(bot.id).items).toEqual([]);
+    setAssetArchived(db, set.id, false);
+    setProjectArchived(db, project.id, true);
+    expect(feedback(bot.id).items).toEqual([]);
+  });
+
+  test("since und nextSince: die Entscheidung kommt in genau einem Abruf; ab der Abrufzeit erst im nächsten", () => {
+    const { bot, anna, set } = seedSet();
+    setCandidateSetOutcome(db, anna.actor, set.id, { kind: "none" });
+    decidedAt(set, 5_000);
+
+    // Ohne `since` steht alles Offene da, wie alt es auch ist.
+    expect(feedback(bot.id).items).toHaveLength(1);
+    // `since` schließt seinen Zeitpunkt ein, die Abrufzeit nicht.
+    expect(feedback(bot.id, { since: new Date(5_000) }).items).toHaveLength(1);
+    expect(feedback(bot.id, { since: new Date(5_001) }).items).toEqual([]);
+    expect(feedback(bot.id, { now: new Date(5_000) }).items).toEqual([]);
+    expect(feedback(bot.id, { now: new Date(5_001) }).items).toHaveLength(1);
+    // Der Ausgang ist eine Änderung des Sets: Wer ihn schon kennt, ruft mit `since` danach nichts Neues ab.
+    const first = feedback(bot.id);
+    expect(feedback(bot.id, { since: first.nextSince }).items).toEqual([]);
+  });
+
+  test("Kette über zwei Stufen: Jeder Ausgang bleibt offen, bis sein Folge-Set da ist", () => {
+    const { bot, anna, set: first } = seedSet();
+    setCandidateSetOutcome(db, anna.actor, first.id, { kind: "refine", note: "Lauf 1" });
+    decidedAt(first, 5_000);
+    const second = followUp(first, "Lauf 2");
+    addCandidates(db, second.id, [{ files }], bot.id);
+    createdAt(second, 6_000);
+    expect(feedback(bot.id).items).toEqual([]);
+
+    setCandidateSetOutcome(db, anna.actor, second.id, { kind: "none", note: "Lauf 2" });
+    decidedAt(second, 7_000);
+    expect(feedback(bot.id).items.map((g) => [g.ref, g.outcome?.note])).toEqual([
+      ["space-boys/lauf-2", "Lauf 2"],
+    ]);
+
+    createdAt(followUp(second, "Lauf 3"), 8_000);
+    expect(feedback(bot.id).items).toEqual([]);
+    // Lauf 1 bleibt beendet, auch wenn Lauf 2 nur über Lauf 3 weitergeführt wurde.
+    expect(feedback(bot.id, { since: new Date(0) }).items).toEqual([]);
+  });
+
+  test("Gruppen sortieren nach ihrem ältesten Punkt: ein alter Ausgang steht vor einem neuen Thread", () => {
+    const { bot, anna, set, anker } = seedSet();
+    setCandidateSetOutcome(db, anna.actor, set.id, { kind: "none" });
+    decidedAt(set, 1_000);
+    const root = createComment(db, anna.actor, { assetId: anker.id, body: "Rost heller" });
+    setTime("comments", "created_at", root.id, 2_000);
+
+    expect(feedback(bot.id).items.map((g) => g.ref)).toEqual([
+      "space-boys/anker-lauf",
+      "space-boys/anker",
+    ]);
   });
 });
 
@@ -764,7 +993,14 @@ describe("Last (N-3)", () => {
       const insCandidate = raw.prepare(
         "INSERT INTO candidates (version_id, mark, marked_by, marked_at, promoted_version_id, promoted_at) VALUES (?, ?, ?, ?, ?, ?)",
       );
-      // 50 Sets mit je 40 Kandidaten des Agenten; Anna hat jeden vierten markiert, in zehn Sets einen übernommen.
+      const decide = raw.prepare(
+        "UPDATE assets SET set_outcome = 'none', set_outcome_reasons = '[\"style\"]', set_outcome_note = 'zu bunt', set_outcome_basis = '[]', set_outcome_by = ?, set_outcome_at = ? WHERE id = ?",
+      );
+      const insFollowUp = raw.prepare(
+        "INSERT INTO assets (id, project_id, slug, name, description, type, type_auto, kind, shared_provenance, created_at, updated_at) VALUES (?, ?, ?, ?, '', 'image', 1, 'candidate_set', ?, ?, ?)",
+      );
+      // 50 Sets mit je 40 Kandidaten des Agenten; Anna hat jeden vierten markiert, in zehn Sets einen übernommen. In 20
+      // Sets hat sie einen Ausgang festgehalten (ADR 0014), in zehn davon hat der Agent schon ein Folge-Set angelegt.
       for (let i = 0; i < 50; i++) {
         const id = `s${String(i).padStart(6, "0")}`;
         insAsset.run(id, project.id, id, `Lauf ${i}`, "candidate_set", now - i * 1000, now);
@@ -792,6 +1028,15 @@ describe("Last (N-3)", () => {
           );
         }
         setCurrent.run(`${id}v40`, id);
+        if (i >= 10 && i < 30) {
+          decide.run(anna.id, now - 500, id);
+          if (i < 20) {
+            const provenance = JSON.stringify({
+              derivedFrom: [{ ref: `last/${id}`, number: 1, set: id }],
+            });
+            insFollowUp.run(`f${id}`, project.id, `f${id}`, `Folge ${i}`, provenance, now, now);
+          }
+        }
         for (const n of [5, 25]) {
           const state = n === 5 ? "open" : "resolved";
           insComment.run(`${id}c${n}`, id, `${id}v${n}`, null, anna.id, "seed passt", state, now);
@@ -830,6 +1075,8 @@ describe("Last (N-3)", () => {
     };
     const groups = all({ userId: bot.id });
     expect(groups.filter((g) => g.kind === "candidate_set")).toHaveLength(50);
+    // Zehn Ausgänge warten noch auf den Agenten, die zehn mit Folge-Set nicht mehr.
+    expect(groups.filter((g) => g.outcome)).toHaveLength(10);
     expect(groups.filter((g) => g.rejection)).toHaveLength(2100);
     expect(
       groups.flatMap((g) => g.threads).filter((t) => t.reasons.includes("mentioned")),

@@ -114,7 +114,7 @@ const decode = (segment: string) => {
 
 /**
  * Prüft nach der Anmeldung Scope und Projekt (ADR 0008). Session und Admin-Token gehen durch, ihre Rechte prüfen
- * die Routen. Ein API-Token braucht den Scope aus `ROUTE_ACCESS`; fehlt der Eintrag, ist die Route für Tokens
+ * die Routen. Ein API-Token braucht alle Scopes aus `ROUTE_ACCESS`; fehlt der Eintrag, ist die Route für Tokens
  * gesperrt. Bei der Regel `path` muss das Objekt im Pfad zu einem erlaubten Projekt gehören, sonst 404.
  */
 export function authorize(db: Db) {
@@ -137,13 +137,20 @@ export function authorize(db: Db) {
           403,
         );
       }
-      if (!actor.scopes.includes(access.scope)) {
+      const missing = access.scopes.filter((scope) => !actor.scopes.includes(scope));
+      if (missing.length > 0) {
+        // Der Header nennt alle nötigen Scopes (RFC 6750), die Meldung nur, was fehlt.
         c.header(
           "WWW-Authenticate",
-          `Bearer realm="kiste", error="insufficient_scope", scope="${access.scope}"`,
+          `Bearer realm="kiste", error="insufficient_scope", scope="${access.scopes.join(" ")}"`,
         );
         return c.json(
-          errorBody("insufficient_scope", `Dem Token fehlt der Scope „${access.scope}“`),
+          errorBody(
+            "insufficient_scope",
+            missing.length === 1
+              ? `Dem Token fehlt der Scope „${missing[0]}“`
+              : `Dem Token fehlen die Scopes „${missing.join("“ und „")}“`,
+          ),
           403,
         );
       }

@@ -14,8 +14,11 @@ import {
   INBOX_PAGE_SIZE,
   INBOX_REASONS,
   INBOX_SIDES,
+  OUTCOME_NOTE_MAX_LENGTH,
+  OUTCOME_REASONS,
   PREVIEW_GLB_KIND,
   SEARCH_SORTS,
+  SET_OUTCOMES,
   SET_PREVIEW_SIZE,
   STATUS_REASON_MAX_LENGTH,
   TOKEN_NAME_MAX_LENGTH,
@@ -35,6 +38,7 @@ import type {
   InboxEntry,
   ListedUser,
   OpenFeedback,
+  SetOutcome,
   StatusChange,
   Version,
 } from "@kiste/core/db";
@@ -48,6 +52,14 @@ export const AssetKind = z.enum(ASSET_KINDS).openapi("AssetKind", {
 export const CandidateMark = z.enum(CANDIDATE_MARKS).openapi("CandidateMark");
 export const VersionStatus = z.enum(VERSION_STATUSES).openapi("VersionStatus");
 export const CommentState = z.enum(COMMENT_STATES).openapi("CommentState");
+export const SetOutcomeKind = z.enum(SET_OUTCOMES).openapi("SetOutcomeKind", {
+  description:
+    "`refine`: „Neuer Lauf“ (die Favoriten sind die Richtung); `none`: „Keiner passt“. „Übernommen“ ist kein Ausgang, sondern aus den Kandidaten abgeleitet (`Candidate.promoted`)",
+});
+export const OutcomeReason = z.enum(OUTCOME_REASONS).openapi("OutcomeReason", {
+  description:
+    "Grund eines Ausgangs, eine feste Liste: `proportions` (Proportionen), `style` (Stil), `detail` (Detailgrad), `prompt` (Prompt missverstanden), `technical` (Technik)",
+});
 
 /**
  * Benanntes Schema oder `null`. `.nullable()` an einem benannten Schema machte die Komponente selbst nullable
@@ -413,6 +425,50 @@ const CandidateCountsSchema = z.object({
   promoted: z.number().int().openapi({ description: "Davon übernommen" }),
 });
 
+/** Der Ausgang eines Laufs (ADR 0014), wie ihn Set und Feedback tragen. */
+export const SetOutcomeSchema = z
+  .object({
+    kind: SetOutcomeKind,
+    reasons: z.array(OutcomeReason).openapi({
+      description: "In der Reihenfolge der Liste, jeder Grund einmal; leer ist möglich",
+    }),
+    note: z.string().openapi({
+      description: `Freitext, höchstens ${OUTCOME_NOTE_MAX_LENGTH} Zeichen; leer ist möglich`,
+    }),
+    basis: z.array(z.number().int()).openapi({
+      description:
+        "Nummern der Favoriten zum Zeitpunkt der Entscheidung, aufsteigend: die Richtung eines neuen Laufs, auch wenn danach anders markiert wird",
+    }),
+    by: orNull(UserRef, "Wer entschieden hat; `null` beim Admin-Token"),
+    at: z.string().openapi({
+      description:
+        "Zeitpunkt der Entscheidung; ein Folge-Set (`provenance.derivedFrom`) muss danach angelegt sein, um ihn zu beenden",
+    }),
+  })
+  .openapi("SetOutcome");
+
+export const toSetOutcomeDto = (o: SetOutcome): z.infer<typeof SetOutcomeSchema> => ({
+  kind: o.kind,
+  reasons: o.reasons,
+  note: o.note,
+  basis: o.basis,
+  by: o.by,
+  at: o.at.toISOString(),
+});
+
+const DerivedFromSchema = z
+  .object({
+    assetId: z.string().openapi({ description: "ID des Sets, aus dem dieses hervorging" }),
+    ref: z.string().openapi({
+      description: "Heutige Referenz `projekt/set` jenes Sets",
+      example: "space-boys/anker-lauf",
+    }),
+    number: z.number().int().openapi({ description: "Nummer des Kandidaten in jenem Set" }),
+    name: z.string().openapi({ description: "Heutiger Name jenes Sets" }),
+    url: z.string().openapi({ description: "Der Kandidat im Kontaktabzug der Web-UI (`?c=`)" }),
+  })
+  .openapi("DerivedFrom");
+
 export const CandidateSetSchema = AssetSchema.extend({
   provenance: Json.openapi({
     description:
@@ -433,6 +489,14 @@ export const CandidateSetSchema = AssetSchema.extend({
     description:
       "Die Vorschau kann sich noch ändern: Ein Thumbnail-Job eines Kandidaten wartet oder läuft, der in sie gehört (vor ihrem letzten Bild oder, solange sie nicht voll ist, irgendeiner). Kandidaten ohne Thumbnail (3D-Modelle, Audio) halten sie nicht offen; wer die Liste nachlädt, bis die Vorschau fertig ist, fragt solange nach.",
   }),
+  outcome: orNull(
+    SetOutcomeSchema,
+    "Der Ausgang des Laufs („Neuer Lauf“ oder „Keiner passt“, ADR 0014); `null`, solange keiner festgehalten ist. Setzen und zurücknehmen mit `PUT` und `DELETE /candidate-sets/{id}/outcome`",
+  ),
+  derivedFrom: z.array(DerivedFromSchema).openapi({
+    description:
+      "Die Kandidaten, aus denen dieses Set hervorging (`provenance.derivedFrom` beim Anlegen), in der angegebenen Reihenfolge, mit heutigem Namen und Link ihres Sets; leer ohne Vorgänger. Ein Vorgänger in einem anderen Projekt (eines der beiden Sets wurde verschoben) fehlt: Das Projekt ist die Grenze der Rechte; wer beide verschiebt, behält die Kette. Die Kette weiter zurück folgt, wer dasselbe für jenes Set liest",
+  }),
 }).openapi("CandidateSet");
 
 export const toCandidateSetDto = (
@@ -445,6 +509,18 @@ export const toCandidateSetDto = (
   creator: s.creator,
   previewSha256s: s.previewSha256s,
   previewPending: s.previewPending,
+  outcome: s.outcome && toSetOutcomeDto(s.outcome),
+  derivedFrom: s.derivedFrom.map((d) => ({
+    assetId: d.assetId,
+    ref: d.ref,
+    number: d.number,
+    name: d.name,
+    url: assetWebUrl(
+      publicUrl,
+      { kind: "candidate_set", projectSlug: d.projectSlug, slug: d.slug },
+      d.number,
+    ),
+  })),
 });
 
 export const CandidateSchema = VersionSchema.extend({
@@ -669,6 +745,10 @@ export const FeedbackGroupSchema = z
     marks: z.array(FeedbackMark).openapi({
       description: "Sichtung: Markierungen und Übernahmen, älteste zuerst; nur bei Kandidaten-Sets",
     }),
+    outcome: orNull(
+      SetOutcomeSchema,
+      "Nur bei Kandidaten-Sets: der Ausgang des Laufs („Neuer Lauf“ mit Richtung aus den Favoriten, oder „Keiner passt“, jeweils mit Gründen und Notiz), den jemand anderes festgehalten hat. Offen, bis ein Folge-Set mit `provenance.derivedFrom` auf dieses Set angelegt wird (nach `outcome.at`) oder der Ausgang zurückgenommen wird; `null`: kein offener Ausgang",
+    ),
   })
   .openapi("FeedbackGroup");
 
@@ -750,6 +830,7 @@ const toFeedbackGroupDto = (
         url: versionUrl(m.number),
       };
     }),
+    outcome: g.outcome && toSetOutcomeDto(g.outcome),
   };
 };
 
@@ -851,7 +932,7 @@ export const CandidateSetCreate = z
     description: Description.optional(),
     provenance: Json.optional().openapi({
       description:
-        "Gemeinsame Herkunft aller Kandidaten, z. B. Werkzeug und Workflow; jeder Kandidat übernimmt sie, seine eigenen Werte gewinnen",
+        'Gemeinsame Herkunft aller Kandidaten, z. B. Werkzeug und Workflow; jeder Kandidat übernimmt sie, seine eigenen Werte gewinnen. `derivedFrom` (`[{ "ref": "projekt/set", "number": 17 }]`, höchstens 100) nennt die Kandidaten, aus denen dieser Lauf hervorgeht (ADR 0014): ein Set desselben Projekts und ein Kandidat, den es gibt, sonst 422 mit den gültigen Nummern. Der Server legt zu jedem Verweis die ID des Sets als `set` ab; die Antwort liefert die Kette als `derivedFrom`',
     }),
   })
   .strict()
@@ -964,13 +1045,14 @@ export const InboxSide = z.enum(INBOX_SIDES).openapi("InboxSide", {
 export const InboxReason = z.enum(INBOX_REASONS).openapi("InboxReason", {
   description: `Warum ein Eintrag dabei ist. Sicht \`me\`:
 - \`review\`: die aktuelle Version des Assets ist in Prüfung und stammt nicht vom Benutzer, und er hat an ihr keinen offenen Thread (sonst liegt der Ball beim Agenten: \`open_thread\`),
-- \`candidates\`: das Set hat keinen übernommenen Kandidaten, aber mindestens einen ohne Markierung,
+- \`candidates\`: das Set hat keinen übernommenen Kandidaten und keinen Ausgang, aber mindestens einen Kandidaten ohne Markierung,
 - \`fix_reported\`: ein Agent hat einen Thread des Benutzers in der aktuellen Version erledigt, und sie ist noch Entwurf oder in Prüfung,
 - \`mentioned\`: ein anderer erwähnt den Benutzer in einem offenen Thread.
 
 Sicht \`agents\`:
 - \`open_thread\`: offener Thread des Benutzers an einer Version oder einem Kandidaten, den ein Agent angelegt hat,
-- \`rejected\`: der Benutzer hat die aktuelle Version eines Agenten verworfen.`,
+- \`rejected\`: der Benutzer hat die aktuelle Version eines Agenten verworfen,
+- \`outcome\`: der Benutzer hat den Ausgang eines Laufs festgehalten (\`PUT /candidate-sets/{id}/outcome\`), und es folgte noch kein Folge-Set.`,
 });
 
 export const InboxEntrySchema = z

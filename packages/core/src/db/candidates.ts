@@ -1,14 +1,21 @@
 // Kandidaten-Sets (F-20–F-22, ADR 0006): Ein Set ist ein Asset der Art `candidate_set`, jeder Kandidat eine Version
 // davon. Metadaten, Thumbnails, Renditions, Kommentare und Volltext laufen dadurch wie bei jeder Version.
-import { and, asc, count, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, isNull, like, max, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
+import { z } from "zod";
 import {
   CANDIDATE_MARKS,
   CANDIDATES_PER_REQUEST,
   type CandidateMark,
+  DERIVED_FROM_MAX,
   DomainError,
   LIST_THUMBNAIL_KIND,
+  OUTCOME_NOTE_MAX_LENGTH,
+  OUTCOME_REASONS,
+  type OutcomeReason,
+  SET_OUTCOMES,
   SET_PREVIEW_SIZE,
+  type SetOutcomeKind,
 } from "../index.ts";
 import {
   type ArchiveFilter,
@@ -17,6 +24,7 @@ import {
   assetsByIds,
   createAsset,
   getAsset,
+  getProject,
   insertVersion,
   listAssets,
   listVersionColumns,
@@ -39,6 +47,33 @@ export type CandidateActor = { userId: string | null };
 export type CandidateCounts = Record<CandidateMark, number> & { total: number; promoted: number };
 
 /**
+ * Der Ausgang eines Laufs (F-25, ADR 0014): „Neuer Lauf“ (`refine`) oder „Keiner passt“ (`none`). `basis` sind die Nummern
+ * der Favoriten zum Zeitpunkt der Entscheidung, `by` ist `null`, wenn das Admin-Token entschied.
+ */
+export type SetOutcome = {
+  kind: SetOutcomeKind;
+  reasons: OutcomeReason[];
+  note: string;
+  basis: number[];
+  by: UserRef | null;
+  at: Date;
+};
+
+/**
+ * Eine Stufe der Herkunftskette (ADR 0014): der Kandidat `number` des Sets `assetId`, aus dem ein Set hervorging. Ref,
+ * Slugs und Name sind die von heute; ein umbenanntes oder verschobenes Set bleibt in der Kette.
+ */
+export type DerivedFrom = {
+  assetId: string;
+  /** `projekt/set`. */
+  ref: string;
+  projectSlug: string;
+  slug: string;
+  name: string;
+  number: number;
+};
+
+/**
  * Ein Set ist ein Asset; `sharedProvenance` ist seine gemeinsame Herkunft.
  *
  * - `creator`: Ein Set hat keinen eigenen Ersteller (nur Kandidaten haben `createdBy`); es ist der des ersten Kandidaten,
@@ -48,12 +83,16 @@ export type CandidateCounts = Record<CandidateMark, number> & { total: number; p
  * - `previewPending`: Die Vorschau kann sich noch ändern, weil ein Thumbnail-Job eines Kandidaten wartet oder läuft, der
  *   in sie gehört (vor dem letzten Vorschaubild oder, solange sie nicht voll ist, irgendeiner). Kandidaten ohne
  *   Thumbnail-Job (3D-Modelle, Audio) halten sie nicht offen.
+ * - `outcome`: der Ausgang des Laufs; `null`, solange keiner festgehalten ist.
+ * - `derivedFrom`: die Kandidaten, aus denen dieses Set hervorging (`provenance.derivedFrom`), leer ohne Vorgänger.
  */
 export type CandidateSet = Asset & {
   counts: CandidateCounts;
   creator: UserRef | null;
   previewSha256s: string[];
   previewPending: boolean;
+  outcome: SetOutcome | null;
+  derivedFrom: DerivedFrom[];
 };
 
 /** Ein Kandidat ist eine Version; seine `metadata` hat kein `auto.raw` (siehe `listVersionColumns`). */
@@ -186,19 +225,50 @@ function previewsOf(
   return result;
 }
 
-/** Zähler, Ersteller und Vorschau für ganze Seiten von Sets: je eine Abfrage, unabhängig von der Zahl der Sets. */
+/** Der Ausgang aus den Spalten eines Assets; `null` ohne Ausgang. `userOf` kommt von `userRefLookup` über `setOutcomeBy`. */
+export function toSetOutcome(
+  row: Pick<
+    Asset,
+    | "setOutcome"
+    | "setOutcomeReasons"
+    | "setOutcomeNote"
+    | "setOutcomeBasis"
+    | "setOutcomeBy"
+    | "setOutcomeAt"
+  >,
+  userOf: (id: string | null) => UserRef | null,
+): SetOutcome | null {
+  if (row.setOutcome === null || row.setOutcomeAt === null) return null;
+  return {
+    kind: row.setOutcome,
+    reasons: row.setOutcomeReasons ?? [],
+    note: row.setOutcomeNote ?? "",
+    basis: row.setOutcomeBasis ?? [],
+    by: userOf(row.setOutcomeBy),
+    at: row.setOutcomeAt,
+  };
+}
+
+/** Zähler, Ersteller, Vorschau und Ausgang für ganze Seiten von Sets: je eine Abfrage, unabhängig von der Zahl der Sets. */
 const withSetDetails = (db: Conn, sets: Asset[]): CandidateSet[] => {
   if (sets.length === 0) return [];
   const ids = sets.map((s) => s.id);
   const counts = candidateCountsOf(db, ids);
   const creators = setCreatorsOf(db, ids);
   const previews = previewsOf(db, ids);
+  const decidedBy = userRefLookup(
+    db,
+    sets.map((s) => s.setOutcomeBy),
+  );
+  const chain = derivedFromOf(db, sets);
   return sets.map((s) => ({
     ...s,
     counts: counts.get(s.id) ?? noCandidates(),
     creator: creators.get(s.id) ?? null,
     previewSha256s: previews.get(s.id)?.sha256s ?? [],
     previewPending: previews.get(s.id)?.pending ?? false,
+    outcome: toSetOutcome(s, decidedBy),
+    derivedFrom: chain.get(s.id) ?? [],
   }));
 };
 
@@ -208,19 +278,29 @@ export function getCandidateSet(db: Conn, id: string): CandidateSet {
 
 /**
  * Neues, leeres Set in einem Projekt. `provenance` ist die gemeinsame Herkunft (z. B. Werkzeug, Workflow); sie geht
- * in jeden Kandidaten ein, der später dazukommt.
+ * in jeden Kandidaten ein, der später dazukommt. `provenance.derivedFrom` (`[{ ref: "projekt/set", number: 17 }]`) nennt
+ * die Kandidaten, aus denen dieses Set entsteht (ADR 0014): Der Aufruf prüft sie (`resolveDerivedFrom`) und scheitert mit
+ * `invalid`, ohne dass etwas entsteht.
  */
 export function createCandidateSet(
   db: Conn,
   input: Omit<AssetInput, "type"> & { provenance?: Record<string, unknown> },
 ): CandidateSet {
   const { provenance, ...asset } = input;
-  const created = createAsset(db, {
-    ...asset,
-    kind: "candidate_set",
-    sharedProvenance: provenance ?? {},
+  return db.transaction((tx) => {
+    const project = getProject(tx, asset.project);
+    const shared =
+      provenance && "derivedFrom" in provenance
+        ? { ...provenance, derivedFrom: resolveDerivedFrom(tx, project, provenance.derivedFrom) }
+        : (provenance ?? {});
+    const created = createAsset(tx, {
+      ...asset,
+      project: project.id,
+      kind: "candidate_set",
+      sharedProvenance: shared,
+    });
+    return getCandidateSet(tx, created.id);
   });
-  return getCandidateSet(db, created.id);
 }
 
 /** Sets eines Projekts, neueste zuerst, mit Zählern; blättert wie `listAssets`. */
@@ -230,6 +310,144 @@ export function listCandidateSets(
 ) {
   const page = listAssets(db, { ...filter, kind: "candidate_set" });
   return { items: withSetDetails(db, page.items), nextCursor: page.nextCursor };
+}
+
+// ---------------------------------------------------------------- Herkunftskette
+
+/** Wie ein Verweis aus `provenance.derivedFrom` in `shared_provenance` steht; die `set`-ID zählt, die Ref war die von damals. */
+type StoredDerivedFrom = { ref: string; number: number; set: string };
+
+const DerivedFromInput = z
+  .array(z.object({ ref: z.string().min(1), number: z.number().int().min(1) }))
+  .max(DERIVED_FROM_MAX);
+
+/** Das Set zu `ref` (`projekt/set`) im Projekt `project` mit der Nummer seines jüngsten Kandidaten; sonst `undefined`. */
+function derivedSetOf(db: Conn, project: { id: string; slug: string }, ref: string) {
+  const [projectSlug, slug, ...rest] = ref.split("/");
+  if (projectSlug !== project.slug || !slug || rest.length > 0) return undefined;
+  const row = db
+    .select({ id: assets.id, slug: assets.slug, kind: assets.kind })
+    .from(assets)
+    .where(and(eq(assets.projectId, project.id), eq(assets.slug, slug)))
+    .get();
+  if (row?.kind !== "candidate_set") return undefined;
+  const last = db
+    .select({ n: max(versions.number) })
+    .from(versions)
+    .where(eq(versions.assetId, row.id))
+    .get()?.n;
+  return { id: row.id, slug: row.slug, last: last ?? 0 };
+}
+
+/**
+ * Prüft `provenance.derivedFrom` eines neuen Sets im Projekt `project` und liefert, was in `shared_provenance` steht:
+ * je Verweis die Ref, die Nummer und die ID des Sets (die Ref ändert sich beim Umbenennen oder Verschieben, die ID nicht).
+ * Ein Verweis nennt ein Kandidaten-Set **desselben Projekts** (wie beim Übernehmen: So verrät die Antwort nie Name oder
+ * Link eines Sets, das ein auf Projekte beschränktes Token nicht sehen darf) und einen Kandidaten, den es gibt.
+ * Ein unbekanntes Set, eines aus einem fremden Projekt und ein Asset, das kein Set ist, ergeben dieselbe Meldung; bei
+ * einem Kandidaten, den das Set nicht hat, nennt sie die gültigen Nummern. Doppelte Verweise zählen einmal, die
+ * Reihenfolge bleibt.
+ */
+function resolveDerivedFrom(
+  db: Conn,
+  project: { id: string; slug: string },
+  value: unknown,
+): StoredDerivedFrom[] {
+  const parsed = DerivedFromInput.safeParse(value);
+  if (!parsed.success) {
+    throw new DomainError(
+      "invalid",
+      `provenance.derivedFrom: erwartet eine Liste (höchstens ${DERIVED_FROM_MAX}) von { ref: "projekt/set", number: 17 }`,
+    );
+  }
+  const sets = new Map<string, ReturnType<typeof derivedSetOf>>();
+  const seen = new Set<string>();
+  const result: StoredDerivedFrom[] = [];
+  for (const { ref, number } of parsed.data) {
+    if (!sets.has(ref)) sets.set(ref, derivedSetOf(db, project, ref));
+    const set = sets.get(ref);
+    if (!set) {
+      throw new DomainError(
+        "invalid",
+        `provenance.derivedFrom: „${ref}“ ist kein Kandidaten-Set in diesem Projekt`,
+      );
+    }
+    if (number > set.last) {
+      throw new DomainError(
+        "invalid",
+        set.last === 0
+          ? `provenance.derivedFrom: „${ref}“ hat noch keine Kandidaten`
+          : `provenance.derivedFrom: „${ref}“ hat keinen Kandidaten ${number}; vorhanden sind 1 bis ${set.last}`,
+      );
+    }
+    if (seen.has(`${set.id}#${number}`)) continue;
+    seen.add(`${set.id}#${number}`);
+    result.push({ ref: `${project.slug}/${set.slug}`, number, set: set.id });
+  }
+  return result;
+}
+
+/**
+ * Die Verweise aus `shared_provenance.derivedFrom`, die `resolveDerivedFrom` abgelegt hat. Was anders aussieht (ein freies
+ * `derivedFrom` aus der Zeit davor, von Hand geändert), zählt nicht: Lesen bricht daran nie.
+ */
+export function storedDerivedFrom(provenance: Record<string, unknown> | null): StoredDerivedFrom[] {
+  const list = provenance?.derivedFrom;
+  if (!Array.isArray(list)) return [];
+  return list.flatMap((entry: unknown): StoredDerivedFrom[] => {
+    if (typeof entry !== "object" || entry === null) return [];
+    const { ref, number, set } = entry as Record<string, unknown>;
+    return typeof ref === "string" && typeof set === "string" && Number.isInteger(number)
+      ? [{ ref, number: number as number, set }]
+      : [];
+  });
+}
+
+/**
+ * Die Kette je Set, mit Ref, Slugs und Name von heute: eine Abfrage für alle Vorgänger einer Seite. Ein Vorgänger in einem
+ * anderen Projekt als das Set (eines der beiden wurde verschoben) bleibt verborgen: Das Projekt ist die Grenze der Rechte,
+ * und diese Antwort kennt den Aufrufer nicht. Verschiebt man beide, ist die Kette wieder da.
+ */
+function derivedFromOf(db: Conn, sets: Asset[]): Map<string, DerivedFrom[]> {
+  const stored = new Map(sets.map((s) => [s.id, storedDerivedFrom(s.sharedProvenance)]));
+  const projectOf = new Map(sets.map((s) => [s.id, s.projectId]));
+  const parentIds = [...new Set([...stored.values()].flatMap((list) => list.map((e) => e.set)))];
+  if (parentIds.length === 0) return new Map();
+  const parents = new Map(
+    db
+      .select({
+        id: assets.id,
+        projectId: assets.projectId,
+        slug: assets.slug,
+        name: assets.name,
+        projectSlug: projects.slug,
+      })
+      .from(assets)
+      .innerJoin(projects, eq(projects.id, assets.projectId))
+      .where(inArray(assets.id, parentIds))
+      .all()
+      .map((p) => [p.id, p]),
+  );
+  return new Map(
+    [...stored].map(([id, list]) => [
+      id,
+      list.flatMap((e): DerivedFrom[] => {
+        const parent = parents.get(e.set);
+        return parent && parent.projectId === projectOf.get(id)
+          ? [
+              {
+                assetId: parent.id,
+                ref: `${parent.projectSlug}/${parent.slug}`,
+                projectSlug: parent.projectSlug,
+                slug: parent.slug,
+                name: parent.name,
+                number: e.number,
+              },
+            ]
+          : [];
+      }),
+    ]),
+  );
 }
 
 // ---------------------------------------------------------------- Kandidaten lesen
@@ -425,6 +643,149 @@ export function markCandidates(
     }
     return candidatesOf(tx, setId, input.ids);
   });
+}
+
+// ---------------------------------------------------------------- Ausgang eines Laufs
+
+/** Das Set, wenn es nicht archiviert ist; ein archiviertes Set ändert seinen Ausgang nicht (wie beim Übernehmen). */
+function activeSetOf(db: Conn, id: string): Asset {
+  const set = setOf(db, id);
+  if (set.archivedAt) {
+    throw new DomainError(
+      "conflict",
+      "Das Set ist archiviert; für den Ausgang erst wiederherstellen",
+      "set_archived",
+    );
+  }
+  return set;
+}
+
+/**
+ * Hält den Ausgang des Laufs am Set fest (F-25, ADR 0014): „Neuer Lauf“ (`refine`) oder „Keiner passt“ (`none`), mit
+ * Gründen (einmal je Lauf, in der Reihenfolge von `OUTCOME_REASONS`) und Notiz. Ein vorhandener Ausgang wird ersetzt, samt
+ * Urheber und Zeit: Wer erneut entscheidet, öffnet den Punkt für den Agenten neu. Die Favoriten zum Zeitpunkt der
+ * Entscheidung werden die `basis`; sie bleibt, auch wenn später anders markiert wird. Mit `rejectAll` werden in derselben
+ * Transaktion alle noch offenen Kandidaten verworfen (ohne Markierung und nicht übernommen; Favoriten und schon
+ * Verworfene bleiben): Scheitert etwas, ändert sich nichts. Ein archiviertes Set ergibt `conflict` (`set_archived`), ein
+ * Asset oder eine unbekannte ID `not_found`.
+ */
+export function setCandidateSetOutcome(
+  db: Conn,
+  actor: CandidateActor,
+  setId: string,
+  input: {
+    kind: SetOutcomeKind;
+    reasons?: readonly OutcomeReason[];
+    note?: string;
+    rejectAll?: boolean;
+  },
+): CandidateSet {
+  if (!SET_OUTCOMES.includes(input.kind)) {
+    throw new DomainError("invalid", `Ungültiger Ausgang „${input.kind}“`);
+  }
+  const unknown = (input.reasons ?? []).filter((r) => !OUTCOME_REASONS.includes(r));
+  if (unknown.length > 0) {
+    throw new DomainError("invalid", `Ungültige Gründe: ${unknown.join(", ")}`);
+  }
+  const note = input.note ?? "";
+  if (note.length > OUTCOME_NOTE_MAX_LENGTH) {
+    throw new DomainError("invalid", `Die Notiz hat höchstens ${OUTCOME_NOTE_MAX_LENGTH} Zeichen`);
+  }
+  const reasons = OUTCOME_REASONS.filter((r) => input.reasons?.includes(r));
+  return db.transaction((tx) => {
+    activeSetOf(tx, setId);
+    const basis = tx
+      .select({ number: versions.number })
+      .from(candidates)
+      .innerJoin(versions, eq(versions.id, candidates.versionId))
+      .where(and(eq(versions.assetId, setId), eq(candidates.mark, "favorite")))
+      .orderBy(asc(versions.number))
+      .all()
+      .map((r) => r.number);
+    const now = new Date();
+    if (input.rejectAll) {
+      tx.update(candidates)
+        .set({ mark: "rejected", markedBy: actor.userId, markedAt: now })
+        .where(
+          and(
+            eq(candidates.mark, "none"),
+            isNull(candidates.promotedVersionId),
+            inArray(
+              candidates.versionId,
+              tx.select({ id: versions.id }).from(versions).where(eq(versions.assetId, setId)),
+            ),
+          ),
+        )
+        .run();
+    }
+    // `updated_at` rückt von selbst vor: Der Ausgang zählt als Aktivität des Sets.
+    tx.update(assets)
+      .set({
+        setOutcome: input.kind,
+        setOutcomeReasons: reasons,
+        setOutcomeNote: note,
+        setOutcomeBasis: basis,
+        setOutcomeBy: actor.userId,
+        setOutcomeAt: now,
+      })
+      .where(eq(assets.id, setId))
+      .run();
+    return getCandidateSet(tx, setId);
+  });
+}
+
+/**
+ * Nimmt den Ausgang zurück: Der Punkt entfällt auch für den Agenten. Markierungen, die dazu gesetzt wurden, bleiben. Ohne
+ * Ausgang ändert sich nichts; sonst wie `setCandidateSetOutcome` (archiviert: `conflict`, kein Set: `not_found`).
+ */
+export function clearCandidateSetOutcome(db: Conn, setId: string): CandidateSet {
+  return db.transaction((tx) => {
+    const set = activeSetOf(tx, setId);
+    if (set.setOutcome !== null) {
+      tx.update(assets)
+        .set({
+          setOutcome: null,
+          setOutcomeReasons: null,
+          setOutcomeNote: null,
+          setOutcomeBasis: null,
+          setOutcomeBy: null,
+          setOutcomeAt: null,
+        })
+        .where(eq(assets.id, setId))
+        .run();
+    }
+    return getCandidateSet(tx, setId);
+  });
+}
+
+/**
+ * Die Sets unter `decided` (ID und Zeit der Entscheidung in Millisekunden), auf die ein Folge-Set folgte: ein Set mit
+ * `provenance.derivedFrom` darauf, das nach der Entscheidung angelegt wurde. Damit endet das Warten auf den Agenten.
+ * Auch ein archiviertes Folge-Set zählt. Eine Abfrage über die Sets, die seit der ältesten Entscheidung entstanden und
+ * `derivedFrom` nennen; gelesen wird die Herkunft mit `storedDerivedFrom`.
+ */
+export function setsWithFollowUp(db: Conn, decided: { setId: string; at: number }[]): Set<string> {
+  if (decided.length === 0) return new Set();
+  const at = new Map(decided.map((d) => [d.setId, d.at]));
+  const rows = db
+    .select({ createdAt: assets.createdAt, provenance: assets.sharedProvenance })
+    .from(assets)
+    .where(
+      and(
+        eq(assets.kind, "candidate_set"),
+        gt(assets.createdAt, new Date(Math.min(...at.values()))),
+        like(assets.sharedProvenance, '%"derivedFrom"%'),
+      ),
+    )
+    .all();
+  const followed = new Set<string>();
+  for (const row of rows) {
+    for (const entry of storedDerivedFrom(row.provenance)) {
+      const from = at.get(entry.set);
+      if (from !== undefined && row.createdAt.getTime() > from) followed.add(entry.set);
+    }
+  }
+  return followed;
 }
 
 // ---------------------------------------------------------------- Übernehmen

@@ -19,6 +19,20 @@ export type CandidateMark = (typeof CANDIDATE_MARKS)[number];
 /** Höchstzahl der Kandidaten, die ein Request anlegt. */
 export const CANDIDATES_PER_REQUEST = 100;
 
+/**
+ * Ausgang eines Laufs (F-25, ADR 0014): `refine` ist „Neuer Lauf“ (die Favoriten sind die Richtung), `none` „Keiner
+ * passt“. „Übernommen“ ist kein Wert, sondern aus `candidates.promoted_version_id` abgeleitet.
+ */
+export const SET_OUTCOMES = ["refine", "none"] as const;
+export type SetOutcomeKind = (typeof SET_OUTCOMES)[number];
+/** Die Gründe eines Ausgangs: eine feste Liste (ADR 0014), je Lauf einmal angegeben, nicht je Kandidat. */
+export const OUTCOME_REASONS = ["proportions", "style", "detail", "prompt", "technical"] as const;
+export type OutcomeReason = (typeof OUTCOME_REASONS)[number];
+/** Höchstlänge der Notiz zu einem Ausgang in Zeichen. */
+export const OUTCOME_NOTE_MAX_LENGTH = 2_000;
+/** Höchstzahl der Verweise in `provenance.derivedFrom` eines Sets. */
+export const DERIVED_FROM_MAX = 100;
+
 /** Der MIME-Typ für alles, was keiner ist: leer, kaputt oder unbekannt (so schickt ihn `curl -T`, wenn man ihn nicht angibt). */
 const GENERIC_MIME = "application/octet-stream";
 
@@ -135,9 +149,11 @@ export const INBOX_SIDES = ["me", "agents"] as const;
 export type InboxSide = (typeof INBOX_SIDES)[number];
 /**
  * Warum ein Eintrag im Eingang steht. Sicht `me`: `review` (aktuelle Version in Prüfung, an der der Benutzer keinen
- * offenen Thread hat), `candidates` (Set mit unmarkierten Kandidaten), `fix_reported` (ein Agent hat einen Thread des
- * Benutzers erledigt), `mentioned` (@Erwähnung in einem offenen Thread). Sicht `agents`: `open_thread` (offener Thread des Benutzers an einer Version oder einem
- * Kandidaten eines Agenten), `rejected` (Verwerfung durch den Benutzer an der aktuellen Version eines Agenten).
+ * offenen Thread hat), `candidates` (Set ohne Ausgang mit unmarkierten Kandidaten), `fix_reported` (ein Agent hat einen
+ * Thread des Benutzers erledigt), `mentioned` (@Erwähnung in einem offenen Thread). Sicht `agents`: `open_thread`
+ * (offener Thread des Benutzers an einer Version oder einem Kandidaten eines Agenten), `rejected` (Verwerfung durch den
+ * Benutzer an der aktuellen Version eines Agenten), `outcome` (Ausgang eines Laufs, den der Benutzer festgehalten hat,
+ * noch ohne Folge-Set; ADR 0014).
  */
 export const INBOX_REASONS = [
   "review",
@@ -146,6 +162,7 @@ export const INBOX_REASONS = [
   "mentioned",
   "open_thread",
   "rejected",
+  "outcome",
 ] as const;
 export type InboxReason = (typeof INBOX_REASONS)[number];
 /** Einträge (Assets bzw. Sets) je Seite des Eingangs: Standard und Höchstwert. */

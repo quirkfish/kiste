@@ -803,6 +803,44 @@ describe("Werkzeuge", () => {
     expect((await ok("list_open_feedback", { since: feedback.nextSince })).items).toEqual([]);
     expect((await ok("list_open_feedback")).items).toEqual([]);
   });
+
+  test("list_open_feedback zeigt den Ausgang eines Laufs mit Gründen und Notiz, bis ein Folge-Set mit derivedFrom da ist", async () => {
+    const t = await setup();
+    const { ok } = await t.agentMcp();
+    const set = await ok("create_candidate_set", { project: "space-boys", name: "Anker-Lauf" });
+    const sha = await t.upload(png, "image/png");
+    const added = await t.token(t.bot.id).request("POST", `/candidate-sets/${set.id}/candidates`, {
+      candidates: [{ files: [{ path: "1.png", sha256: sha, role: "main" }] }],
+    });
+    expect(added.status).toBe(201);
+    const anna = t.user("anna");
+    const decided = await anna.request("PUT", `/candidate-sets/${set.id}/outcome`, {
+      outcome: "none",
+      reasons: ["style", "prompt"],
+      note: "Alles zu bunt",
+      rejectAll: true,
+    });
+    expect(decided.status).toBe(200);
+
+    await tick();
+    const [group] = (await ok("list_open_feedback")).items;
+    expect(group).toMatchObject({
+      kind: "candidate_set",
+      ref: "space-boys/anker-lauf",
+      outcome: { kind: "none", reasons: ["style", "prompt"], note: "Alles zu bunt", basis: [] },
+    });
+
+    // Ein Folge-Set, das den Lauf als Ursprung nennt, beendet den Punkt; die Sichtung bleibt.
+    await ok("create_candidate_set", {
+      project: "space-boys",
+      name: "Anker-Lauf 2",
+      provenance: { derivedFrom: [{ ref: "space-boys/anker-lauf", number: 1 }] },
+    });
+    await tick();
+    const after = (await ok("list_open_feedback")).items;
+    expect(after.map((g: { outcome: unknown }) => g.outcome)).toEqual([null]);
+    expect(after[0].marks).toHaveLength(1);
+  });
 });
 
 describe("list_versions bei Kandidaten-Sets", () => {

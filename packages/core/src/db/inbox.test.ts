@@ -6,7 +6,9 @@ import { newId } from "../index.ts";
 import {
   addCandidates,
   addGeneratedRendition,
+  type CandidateSet,
   type CommentActor,
+  clearCandidateSetOutcome,
   createAgent,
   createAsset,
   createCandidateSet,
@@ -28,6 +30,7 @@ import {
   resolveComment,
   schema,
   setAssetArchived,
+  setCandidateSetOutcome,
   setProjectArchived,
   setVersionStatus,
   updateComment,
@@ -640,6 +643,133 @@ describe("Wartet auf Agenten", () => {
   });
 });
 
+describe("Lauf-Ausgang (ADR 0014)", () => {
+  /** Ein Folge-Set, das von Kandidat 1 des Sets `from` ausgeht. */
+  const followUp = (from: CandidateSet, name: string) =>
+    createCandidateSet(db, {
+      project: from.projectId,
+      name,
+      provenance: { derivedFrom: [{ ref: `${from.projectSlug}/${from.slug}`, number: 1 }] },
+    });
+  const decidedAt = (set: { id: string }, at: number) =>
+    setTime("assets", "set_outcome_at", set.id, at);
+  const createdAt = (set: { id: string }, at: number) =>
+    setTime("assets", "created_at", set.id, at);
+
+  test("Wartet auf dich: ein Set mit Ausgang wartet nicht mehr auf ein Urteil; zurückgenommen wieder", () => {
+    const { rainer, anna, set } = seedSet(3);
+    expect(summary(me(rainer.id))).toEqual([["space-boys/anker-lauf", "candidates"]]);
+
+    // Wer entschieden hat, ist gleich: Das Urteil über den Lauf liegt vor.
+    setCandidateSetOutcome(db, anna.actor, set.id, { kind: "none" });
+    expect(me(rainer.id).items).toEqual([]);
+    expect(inboxCounts(db, { userId: rainer.id }).me).toBe(0);
+
+    clearCandidateSetOutcome(db, set.id);
+    expect(summary(me(rainer.id))).toEqual([["space-boys/anker-lauf", "candidates"]]);
+    setCandidateSetOutcome(db, rainer.actor, set.id, { kind: "refine" });
+    expect(me(rainer.id).items).toEqual([]);
+  });
+
+  test("Wartet auf Agenten, outcome: der Ausgang des Aufrufers an einem Set eines Agenten", () => {
+    const { rainer, anna, set } = seedSet(3);
+    setCandidateSetOutcome(db, rainer.actor, set.id, {
+      kind: "refine",
+      reasons: ["style"],
+      note: "Mehr wie #2",
+    });
+    decidedAt(set, 5_000);
+
+    const [entry, ...rest] = agents(rainer.id).items;
+    expect(rest).toEqual([]);
+    expect(entry).toMatchObject({
+      kind: "candidate_set",
+      assetId: set.id,
+      ref: "space-boys/anker-lauf",
+      reasons: ["outcome"],
+      creator: { handle: "comfy-bot", kind: "agent" },
+      counts: { none: 3, favorite: 0, rejected: 0, total: 3, promoted: 0 },
+    });
+    expect([entry?.since.getTime(), entry?.changedAt.getTime()]).toEqual([5_000, 5_000]);
+    expect(inboxCounts(db, { userId: rainer.id }).agents).toBe(1);
+
+    // Der Ausgang eines anderen steht in dessen Liste, nicht in der des Aufrufers.
+    expect(agents(anna.id).items).toEqual([]);
+    setCandidateSetOutcome(db, anna.actor, set.id, { kind: "none" });
+    expect(agents(rainer.id).items).toEqual([]);
+    expect(summary(agents(anna.id))).toEqual([["space-boys/anker-lauf", "outcome"]]);
+  });
+
+  test("Wartet auf Agenten, outcome: endet mit einem Folge-Set nach der Entscheidung oder dem Zurücknehmen", () => {
+    const { project, rainer, set } = seedSet(3);
+    createdAt(followUp(set, "Davor"), 4_000);
+    createdAt(createCandidateSet(db, { project: project.id, name: "Ohne Verweis" }), 6_000);
+    setCandidateSetOutcome(db, rainer.actor, set.id, { kind: "none" });
+    decidedAt(set, 5_000);
+    expect(agents(rainer.id).items.map((e) => e.ref)).toEqual(["space-boys/anker-lauf"]);
+
+    createdAt(followUp(set, "Folge"), 6_000);
+    expect(agents(rainer.id).items).toEqual([]);
+    expect(inboxCounts(db, { userId: rainer.id }).agents).toBe(0);
+
+    // Zurückgenommen und neu entschieden, nach dem Folge-Set: Der Punkt ist wieder da.
+    setCandidateSetOutcome(db, rainer.actor, set.id, { kind: "refine" });
+    decidedAt(set, 7_000);
+    expect(summary(agents(rainer.id))).toEqual([["space-boys/anker-lauf", "outcome"]]);
+    clearCandidateSetOutcome(db, set.id);
+    expect(agents(rainer.id).items).toEqual([]);
+  });
+
+  test("Wartet auf Agenten, outcome: Kette über zwei Stufen", () => {
+    const { rainer, bot, set: first } = seedSet(3);
+    setCandidateSetOutcome(db, rainer.actor, first.id, { kind: "refine" });
+    decidedAt(first, 5_000);
+    const second = followUp(first, "Lauf 2");
+    addCandidates(db, second.id, [{ files }], bot.id);
+    createdAt(second, 6_000);
+    expect(agents(rainer.id).items).toEqual([]);
+    // Lauf 2 wartet auf das Urteil des Aufrufers, der Ausgang an Lauf 1 ist erledigt.
+    expect(summary(me(rainer.id)).map(([ref]) => ref)).toEqual(["space-boys/lauf-2"]);
+
+    setCandidateSetOutcome(db, rainer.actor, second.id, { kind: "none" });
+    decidedAt(second, 7_000);
+    expect(summary(agents(rainer.id))).toEqual([["space-boys/lauf-2", "outcome"]]);
+    createdAt(followUp(second, "Lauf 3"), 8_000);
+    expect(agents(rainer.id).items).toEqual([]);
+  });
+
+  test("Wartet auf Agenten, outcome: nur Sets mit Kandidaten eines Agenten; archivierte erscheinen nicht", () => {
+    const { project, rainer, anna, set } = seedSet(2);
+    // Ein Set, dessen Kandidaten nur Menschen angelegt haben, wartet auf keinen Agenten.
+    const human = createCandidateSet(db, { project: project.id, name: "Von Anna" });
+    addCandidates(db, human.id, [{ files }], anna.id);
+    setCandidateSetOutcome(db, rainer.actor, human.id, { kind: "none" });
+    expect(agents(rainer.id).items).toEqual([]);
+
+    setCandidateSetOutcome(db, rainer.actor, set.id, { kind: "none" });
+    expect(agents(rainer.id).items).toHaveLength(1);
+    setAssetArchived(db, set.id, true);
+    expect(agents(rainer.id).items).toEqual([]);
+  });
+
+  test("open_thread und outcome an einem Eintrag: Gründe in der Reihenfolge der Liste, seit ältester, geändert jüngster", () => {
+    const { rainer, set, ids } = seedSet(2);
+    const root = createComment(db, rainer.actor, {
+      assetId: set.id,
+      version: 2,
+      body: "Rost zu orange",
+    });
+    setTime("comments", "created_at", root.id, 3_000);
+    setCandidateSetOutcome(db, rainer.actor, set.id, { kind: "refine" });
+    decidedAt(set, 5_000);
+    expect(ids).toHaveLength(2);
+
+    const [entry] = agents(rainer.id).items;
+    expect(entry?.reasons).toEqual(["open_thread", "outcome"]);
+    expect([entry?.since.getTime(), entry?.changedAt.getTime()]).toEqual([3_000, 5_000]);
+  });
+});
+
 describe("Auswahl, Reihenfolge und Seiten", () => {
   /** Rainer hat in jedem Projekt etwas zu prüfen: je Asset eine Version des Agenten in review. */
   function seedReviews() {
@@ -834,6 +964,7 @@ describe("Last (N-3)", () => {
       mentioned: 0,
       open_thread: 0,
       rejected: 0,
+      outcome: 0,
     };
     const waiting = { me: new Set<string>(), agents: new Set<string>() };
     let inReview = 0; // aktuelle Versionen in Prüfung, mit und ohne offenen Thread Rainers
@@ -945,8 +1076,15 @@ describe("Last (N-3)", () => {
       const insCandidate = raw.prepare(
         "INSERT INTO candidates (version_id, mark, marked_by, marked_at, promoted_version_id, promoted_at) VALUES (?, ?, ?, ?, ?, ?)",
       );
+      const decide = raw.prepare(
+        "UPDATE assets SET set_outcome = 'refine', set_outcome_reasons = '[\"style\"]', set_outcome_note = 'mehr wie #4', set_outcome_basis = '[4,8]', set_outcome_by = ?, set_outcome_at = ? WHERE id = ?",
+      );
+      const insFollowUp = raw.prepare(
+        "INSERT INTO assets (id, project_id, slug, name, description, type, type_auto, kind, shared_provenance, created_at, updated_at) VALUES (?, ?, ?, ?, '', 'image', 1, 'candidate_set', ?, ?, ?)",
+      );
       // 50 Sets mit je 40 Kandidaten des Agenten (2.000 Versionen); Rainer hat jeden vierten markiert, in zehn Sets
-      // einen übernommen. Je Set zwei Threads Rainers an Kandidaten, einer offen.
+      // einen übernommen. Je Set zwei Threads Rainers an Kandidaten, einer offen. In 20 Sets hat Rainer einen Ausgang
+      // festgehalten (ADR 0014), in zehn davon hat der Agent schon ein Folge-Set angelegt.
       for (let i = 0; i < 50; i++) {
         const id = `s${String(i).padStart(6, "0")}`;
         insAsset.run(id, project.id, id, `Lauf ${i}`, "candidate_set", now - i * 1000, now);
@@ -964,7 +1102,20 @@ describe("Last (N-3)", () => {
           );
         }
         setCurrent.run(`${id}v40`, id);
-        if (i >= 10) count("me", "candidates", id);
+        if (i >= 10 && i < 30) {
+          decide.run(rainer.id, now - 500, id);
+          if (i < 20) {
+            const provenance = JSON.stringify({
+              derivedFrom: [{ ref: `last/${id}`, number: 1, set: id }],
+            });
+            insFollowUp.run(`f${id}`, project.id, `f${id}`, `Folge ${i}`, provenance, now, now);
+          } else {
+            count("agents", "outcome", id);
+          }
+        } else if (i >= 10) {
+          // Ein Set mit Ausgang wartet nicht mehr auf Rainers Urteil.
+          count("me", "candidates", id);
+        }
         for (const n of [5, 25]) {
           const open = n === 5;
           insComment.run(
@@ -1060,6 +1211,8 @@ describe("Last (N-3)", () => {
     expect(withReason(meAll, "mentioned")).toBe(expected.mentioned);
     expect(withReason(agentsAll, "open_thread")).toBe(expected.open_thread);
     expect(withReason(agentsAll, "rejected")).toBe(expected.rejected);
+    expect(withReason(agentsAll, "outcome")).toBe(expected.outcome);
+    expect(expected.outcome).toBe(10);
     // Sortiert: jüngste Änderung zuerst.
     const times = meAll.map((e) => e.changedAt.getTime());
     expect(times).toEqual([...times].sort((a, b) => b - a));

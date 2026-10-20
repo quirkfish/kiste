@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   type AnySQLiteColumn,
   index,
@@ -14,6 +15,8 @@ import {
   CANDIDATE_MARKS,
   COMMENT_STATES,
   ISSUER_KINDS,
+  type OutcomeReason,
+  SET_OUTCOMES,
   type TokenScope,
   USER_KINDS,
   VERSION_STATUSES,
@@ -119,6 +122,22 @@ export const assets = sqliteTable(
      * Herkunft jedes Kandidaten ein; dessen eigene Werte gewinnen.
      */
     sharedProvenance: text("shared_provenance", { mode: "json" }).$type<Record<string, unknown>>(),
+    /**
+     * Nur bei Kandidaten-Sets: Ausgang des Laufs (F-25, ADR 0014). `set_outcome` ist `refine` („Neuer Lauf“) oder `none`
+     * („Keiner passt“), `NULL` ohne Ausgang; die übrigen fünf gehören dazu und sind dann gesetzt, sonst `NULL`.
+     * „Übernommen“ ist kein Ausgang, sondern bleibt aus `candidates.promoted_version_id` abgeleitet.
+     */
+    setOutcome: text("set_outcome", { enum: SET_OUTCOMES }),
+    /** Gründe aus `OUTCOME_REASONS`, einmal je Lauf; leer ist erlaubt. */
+    setOutcomeReasons: text("set_outcome_reasons", { mode: "json" }).$type<OutcomeReason[]>(),
+    /** Freitext, höchstens `OUTCOME_NOTE_MAX_LENGTH` Zeichen; leer ist erlaubt. */
+    setOutcomeNote: text("set_outcome_note"),
+    /** Nummern der Favoriten zum Zeitpunkt der Entscheidung: Die Richtung bleibt, auch wenn später anders markiert wird. */
+    setOutcomeBasis: text("set_outcome_basis", { mode: "json" }).$type<number[]>(),
+    /** Wer entschieden hat; leer, wenn das Admin-Token handelte. */
+    setOutcomeBy: text("set_outcome_by").references(() => users.id),
+    /** Zeitpunkt der Entscheidung; ein Folge-Set (`provenance.derivedFrom`) muss danach angelegt sein. */
+    setOutcomeAt: integer("set_outcome_at", { mode: "timestamp_ms" }),
     currentVersionId: text("current_version_id").references((): AnySQLiteColumn => versions.id),
     archivedAt: integer("archived_at", { mode: "timestamp_ms" }),
     createdAt: createdAt(),
@@ -131,6 +150,8 @@ export const assets = sqliteTable(
     index("assets_type").on(t.type),
     // Offene Verwerfungen: Ist die verworfene Version noch die aktuelle ihres Assets? (#51)
     index("assets_current_version").on(t.currentVersionId),
+    // Ausgänge von Läufen (ADR 0014): Feedback und Eingang finden die wenigen Sets mit Ausgang, ohne alle Assets zu lesen.
+    index("assets_set_outcome").on(t.setOutcomeAt).where(sql`${t.setOutcome} IS NOT NULL`),
   ],
 );
 
