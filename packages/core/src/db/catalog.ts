@@ -38,7 +38,7 @@ import {
   versions,
 } from "./schema.ts";
 import { indexAsset, setAssetTags, setPromptsChanged, tagsOf } from "./search.ts";
-import { userRefLookup } from "./users.ts";
+import { type UserRef, userRefLookup } from "./users.ts";
 
 /** Erster freier Slug: `base`, `base-2`, `base-3`, … */
 function freeSlug(base: string, taken: (slug: string) => boolean): string {
@@ -241,6 +241,25 @@ export function thumbnailsOf(db: Conn, assetIds: string[]): Map<string, string> 
     .where(inArray(assets.id, assetIds))
     .all();
   return new Map(rows.map((r) => [r.assetId, r.sha256]));
+}
+
+/**
+ * Ersteller der aktuellen Version je Asset, eine Abfrage für alle (Kandidaten-Sets: `setCreatorsOf`); `null` ohne Version
+ * oder wenn sie ohne Benutzer entstand (Admin-Token).
+ */
+export function currentCreatorsOf(db: Conn, assetIds: string[]): Map<string, UserRef | null> {
+  if (assetIds.length === 0) return new Map();
+  const rows = db
+    .select({ assetId: assets.id, createdBy: versions.createdBy })
+    .from(assets)
+    .innerJoin(versions, eq(versions.id, assets.currentVersionId))
+    .where(inArray(assets.id, assetIds))
+    .all();
+  const userOf = userRefLookup(
+    db,
+    rows.map((r) => r.createdBy),
+  );
+  return new Map(rows.map((r) => [r.assetId, userOf(r.createdBy)]));
 }
 
 /** Asset per Referenz `projekt-slug/asset-slug`; mit `allowed` gilt eines aus einem anderen Projekt als nicht gefunden. */

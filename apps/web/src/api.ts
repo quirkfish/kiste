@@ -323,32 +323,6 @@ export const promoteTargetsQuery = (project: string, q: string) =>
   });
 
 /**
- * Zähler, Ersteller und Vorschau eines Sets für die Liste der Bibliothek: das Set mit einem einzigen Kandidaten
- * (`limit=1`), ohne alle zu laden. Ein Suchtreffer trägt weder Zähler noch Ersteller.
- * ponytail: eine Anfrage je sichtbarer Set-Zeile; trägt `SearchHit` einmal `counts` und `creator`, entfällt sie.
- */
-export const setSummaryQuery = (setId: string) =>
-  queryOptions({
-    queryKey: [...ASSETS_KEY, "set-summary", setId],
-    queryFn: async ({ signal }) => {
-      const {
-        candidates: _,
-        nextCursor: __,
-        ...set
-      } = unwrap(
-        await client.api.GET("/candidate-sets/{id}", {
-          params: { path: { id: setId }, query: { limit: 1 } },
-          signal,
-        }),
-      );
-      return set;
-    },
-    staleTime: 30_000,
-    // Eine Zeile ohne Zähler ist besser als eine, die Sekunden auf Wiederholungen wartet.
-    retry: false,
-  });
-
-/**
  * Eine Liste des Eingangs (F-115): `me` „Wartet auf dich“, `agents` „Wartet auf Agenten“, seitenweise per Cursor, die
  * jüngste Änderung zuerst; mit `project` (Slug) nur dieses Projekt. Der Server leitet sie aus Status, Markierungen, Threads
  * und Erwähnungen ab: Jede Änderung daran macht sie ungültig, darum liegt sie unter `ASSETS_KEY` (Status, Kommentare,

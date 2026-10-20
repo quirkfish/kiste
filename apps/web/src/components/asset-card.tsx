@@ -5,7 +5,7 @@ import { cn } from "cn";
 import { memo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { blobUrl } from "@/api";
-import { OpenCommentsBadge, StatusBadge, TYPE_ICONS } from "@/components/asset-badges";
+import { CreatorMark, OpenCommentsBadge, StatusBadge, TYPE_ICONS } from "@/components/asset-badges";
 import { Highlight, plainText } from "@/components/highlight";
 import { Badge } from "@/components/ui/badge";
 
@@ -142,9 +142,20 @@ export const cardClass = ({ selected, current }: HitPick) =>
     current && "ring-2 ring-signal ring-offset-2 ring-offset-card",
   );
 
+/** Der Ersteller auf einer Karte: unter dem Namen, mit der Marke in der Größe der Karten; ohne Ersteller (Admin-Token) nichts. */
+export function CardCreator({ hit }: { hit: SearchHit }) {
+  if (!hit.creator) return null;
+  return (
+    <p className="flex min-w-0 text-muted-foreground text-xs">
+      <CreatorMark user={hit.creator} size="md" />
+    </p>
+  );
+}
+
 /**
- * Karte eines Assets in der Liste: Vorschau, Name, Typ, Status der aktuellen Version, die Zahl offener Kommentare,
- * Tags und bei einer Suche die Fundstellen. `projectName` zeigt das Projekt an, wenn die Liste mehrere Projekte umfasst.
+ * Karte eines Assets in der Liste: Vorschau, Name, Ersteller, Typ, Status der aktuellen Version, die Zahl offener
+ * Kommentare, Tags und bei einer Suche die Fundstellen. `projectName` zeigt das Projekt an, wenn die Liste mehrere Projekte
+ * umfasst.
  * Mit `memo`: Bei langen Listen (endloses Scrollen) rendert ein neues Nachladen nur die neuen Karten.
  */
 export const AssetCard = memo(function AssetCard({
@@ -186,6 +197,7 @@ export const AssetCard = memo(function AssetCard({
             </Link>
           </p>
         )}
+        <CardCreator hit={hit} />
         <div className="flex flex-wrap gap-1">
           <Badge>{t(`assets.type.${hit.type}`)}</Badge>
           {hit.status && <StatusBadge status={hit.status} />}

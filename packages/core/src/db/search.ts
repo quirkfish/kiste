@@ -14,6 +14,7 @@ import {
   sql,
 } from "drizzle-orm";
 import {
+  type AssetKind,
   type AssetType,
   DomainError,
   newId,
@@ -23,10 +24,12 @@ import {
   type SearchSort,
   type VersionStatus,
 } from "../index.ts";
+import { type CandidateCounts, candidateCountsOf, setCreatorsOf } from "./candidates.ts";
 import {
   type ArchiveFilter,
   type Asset,
   assetsByIds,
+  currentCreatorsOf,
   getAsset,
   getProject,
   thumbnailsOf,
@@ -34,6 +37,7 @@ import {
 } from "./catalog.ts";
 import type { Conn } from "./index.ts";
 import { assets, assetTags, searchDocs, tags, users, versions } from "./schema.ts";
+import type { UserRef } from "./users.ts";
 
 // ---------------------------------------------------------------- Tags
 
@@ -242,6 +246,13 @@ export type SearchHit = Asset & {
   matchedTerms?: MatchedTerms;
   /** SHA-256 des Thumbnails der aktuellen Version (`LIST_THUMBNAIL_KIND`); `null`, solange keins vorliegt. */
   thumbnailSha256: string | null;
+  /**
+   * Ersteller der aktuellen Version, bei Sets der des ersten Kandidaten (wie `CandidateSet.creator`); `null` ohne Version
+   * bzw. Kandidaten oder wenn sie ohne Benutzer entstand (Admin-Token).
+   */
+  creator: UserRef | null;
+  /** Nur bei Kandidaten-Sets: Anzahl der Kandidaten je Markierung (wie `CandidateSet.counts`), sonst `null`. */
+  counts: CandidateCounts | null;
 };
 
 /** Wörter einer Anfrage: Buchstaben, Ziffern und `_`. Operatoren von außen gibt es nicht, auch `OR` ist ein Wort. */
@@ -434,6 +445,14 @@ export function searchAssets(db: Conn, f: SearchFilter = {}) {
     db,
     page.map((r) => r.id),
   );
+  // Ersteller und Zähler, je Art eine Abfrage für die ganze Seite: Ein Set hat keine fachlich aktuelle Version, sein
+  // Ersteller ist der des ersten Kandidaten.
+  const idsOf = (kind: AssetKind) =>
+    page.map((r) => r.id).filter((id) => found.get(id)?.kind === kind);
+  const setIds = idsOf("candidate_set");
+  const setCreators = setCreatorsOf(db, setIds);
+  const setCounts = candidateCountsOf(db, setIds);
+  const assetCreators = currentCreatorsOf(db, idsOf("asset"));
   const items: SearchHit[] = page.flatMap((r) => {
     const asset = found.get(r.id);
     return asset
@@ -443,6 +462,9 @@ export function searchAssets(db: Conn, f: SearchFilter = {}) {
             highlights: highlights.get(r.id),
             matchedTerms: match ? (matchedTerms.get(r.id) ?? {}) : undefined,
             thumbnailSha256: thumbnails.get(r.id) ?? null,
+            creator:
+              (asset.kind === "candidate_set" ? setCreators : assetCreators).get(r.id) ?? null,
+            counts: asset.kind === "candidate_set" ? (setCounts.get(r.id) ?? null) : null,
           },
         ]
       : [];

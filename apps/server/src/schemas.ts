@@ -67,7 +67,7 @@ export const OutcomeReason = z.enum(OUTCOME_REASONS).openapi("OutcomeReason", {
  * Benanntes Schema oder `null`. `.nullable()` an einem benannten Schema machte die Komponente selbst nullable
  * (zod-to-openapi übernimmt den Namen in die Hülle), daher als Union mit `null`.
  */
-const orNull = <T extends z.ZodType>(schema: T, description: string) =>
+export const orNull = <T extends z.ZodType>(schema: T, description: string) =>
   z.union([schema, z.null()]).openapi({ description });
 
 /** Kurzform eines Benutzers: Ersteller einer Version, Autor eines Kommentars, @-Vervollständigung. */
@@ -430,7 +430,7 @@ export const toCommentDto = (c: Comment): z.infer<typeof CommentSchema> => ({
   editedAt: c.editedAt?.toISOString() ?? null,
 });
 
-const CandidateCountsSchema = z.object({
+export const CandidateCountsSchema = z.object({
   none: z.number().int(),
   favorite: z.number().int(),
   rejected: z.number().int(),

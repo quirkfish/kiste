@@ -2,7 +2,15 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { type Db, searchAssets, setAssetTags, suggestTags } from "@kiste/core/db";
 import { allowedProjects } from "../access.ts";
 import { createRouter, errorResponses, json, jsonBody } from "../openapi.ts";
-import { AssetSchema, SearchQuery, TagNames, toAssetDto } from "../schemas.ts";
+import {
+  AssetSchema,
+  CandidateCountsSchema,
+  orNull,
+  SearchQuery,
+  TagNames,
+  toAssetDto,
+  UserRef,
+} from "../schemas.ts";
 
 const SearchHit = AssetSchema.extend({
   highlights: z
@@ -36,6 +44,14 @@ const SearchHit = AssetSchema.extend({
     description:
       "SHA-256 der Rendition `thumb-256` der aktuellen Version (Download über /blobs/{sha256}); `null`, solange es keine gibt",
   }),
+  creator: orNull(
+    UserRef,
+    "Wer die aktuelle Version angelegt hat, bei Kandidaten-Sets der Ersteller des ersten Kandidaten (wie `CandidateSet.creator`, danach filtert auch `creator` der Suche); `null` ohne Version bzw. Kandidaten oder wenn sie ohne Benutzer entstand (Admin-Token)",
+  ),
+  counts: orNull(
+    CandidateCountsSchema,
+    "Nur bei Kandidaten-Sets: Anzahl der Kandidaten je Markierung, dieselben Zähler wie `GET /candidate-sets/{id}`; sonst `null`",
+  ),
 }).openapi("SearchHit");
 
 export function searchRoutes(db: Db, publicUrl: string) {
@@ -127,6 +143,8 @@ export function searchRoutes(db: Db, publicUrl: string) {
             highlights: hit.highlights,
             matchedTerms: hit.matchedTerms,
             thumbnailSha256: hit.thumbnailSha256,
+            creator: hit.creator,
+            counts: hit.counts,
           })),
           nextCursor: result.nextCursor,
         },

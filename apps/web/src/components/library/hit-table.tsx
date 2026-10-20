@@ -1,13 +1,11 @@
 // biome-ignore-all lint/a11y/useSemanticElements: Die Tabelle besteht aus Raster-Elementen mit ARIA-Rollen, damit sie auf dem Handy zur Liste werden kann (`display` von `<table>` nimmt ihr in manchen Browsern die Semantik).
 // biome-ignore-all lint/a11y/useFocusableInteractive: Zeilen und Zellen sind hier Struktur, keine Bedienelemente (kein `grid`); bedient wird, was darin steht.
 import type { SearchHit } from "@kiste/api";
-import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { memo } from "react";
 import { useTranslation } from "react-i18next";
-import { setSummaryQuery } from "@/api";
-import { OpenCommentsBadge, SetBadge, StatusBadge } from "@/components/asset-badges";
+import { CreatorMark, OpenCommentsBadge, SetBadge, StatusBadge } from "@/components/asset-badges";
 import { HitDetails, MatchedIn, Thumbnail } from "@/components/asset-card";
 import { Highlight } from "@/components/highlight";
 import { SetProgress } from "@/components/sets/set-progress";
@@ -15,23 +13,14 @@ import { Badge } from "@/components/ui/badge";
 import { formatDateTime, formatRelative } from "@/lib/format";
 
 /**
- * Die Spalten der Tabelle: Kästchen, Vorschau, Name mit Beschreibung, Status und Aktivität. Auf dem Handy bleibt eine
- * Spalte neben Kästchen und Vorschau: Status und Aktivität rücken unter den Namen (siehe `NEXT_TO_NAME`).
+ * Die Spalten der Tabelle: Kästchen, Vorschau, Name mit Beschreibung, Ersteller, Status und Aktivität. Ist die Liste schmal
+ * (auf dem Handy, oder wenn die Vorschau daneben steht), bleibt eine Spalte neben Kästchen und Vorschau: Ersteller, Status
+ * und Aktivität rücken unter den Namen (siehe `NEXT_TO_NAME`). Maßgeblich ist die Breite der Liste (`@container` an der
+ * Tabelle), nicht die der Seite: Die sechs Spalten brauchen etwa 56 rem, ehe der Name genug Platz hat (`@4xl`).
  */
 const COLUMNS =
-  "grid grid-cols-[auto_5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 md:grid-cols-[2.25rem_8rem_minmax(0,1fr)_11rem_6rem] md:gap-x-4";
-const NEXT_TO_NAME = "col-start-3 md:col-start-auto";
-
-/** Der Fortschritt eines Sets; die Zähler gibt es erst mit dem Set selbst, die Zeile steht davor schon da. */
-function SetProgressLine({ id }: { id: string }) {
-  const summary = useQuery(setSummaryQuery(id));
-  if (!summary.data) return null;
-  return (
-    <div className="w-full">
-      <SetProgress counts={summary.data.counts} />
-    </div>
-  );
-}
+  "grid grid-cols-[auto_5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 @4xl:grid-cols-[2.25rem_8rem_minmax(0,1fr)_10rem_11rem_6rem] @4xl:gap-x-4";
+const NEXT_TO_NAME = "col-start-3 @4xl:col-start-auto";
 
 /** Status der Zeile: bei Assets Marke und Version, bei Sets die Marke „Kandidaten-Set“ mit Fortschrittsbalken. */
 function StatusCell({ hit }: { hit: SearchHit }) {
@@ -60,7 +49,11 @@ function StatusCell({ hit }: { hit: SearchHit }) {
         {hit.archivedAt && <Badge>{t("assets.archived")}</Badge>}
         {hit.openComments > 0 && <OpenCommentsBadge count={hit.openComments} />}
       </div>
-      {isSet && <SetProgressLine id={hit.id} />}
+      {isSet && hit.counts && (
+        <div className="w-full">
+          <SetProgress counts={hit.counts} />
+        </div>
+      )}
     </div>
   );
 }
@@ -94,6 +87,9 @@ const HitRow = memo(function HitRow({
   const { t, i18n } = useTranslation();
   const isSet = hit.kind === "candidate_set";
   const name = hit.highlights?.name ? <Highlight html={hit.highlights.name} /> : hit.name;
+  // In der schmalen Liste stehen Name, Ersteller (wenn es einen gibt), Status und Aktivität untereinander; Kästchen und
+  // Vorschau gehen über alle diese Zeilen.
+  const span = hit.creator ? "row-span-4 @4xl:row-span-1" : "row-span-3 @4xl:row-span-1";
   return (
     <div
       role="row"
@@ -108,7 +104,7 @@ const HitRow = memo(function HitRow({
         selected && "bg-signal/5 shadow-[inset_3px_0_0_var(--signal)]",
       )}
     >
-      <div role="cell" className="row-span-3 md:row-span-1">
+      <div role="cell" className={span}>
         <label className="grid size-9 cursor-pointer place-items-center max-md:size-11">
           <input
             type="checkbox"
@@ -119,7 +115,7 @@ const HitRow = memo(function HitRow({
           />
         </label>
       </div>
-      <div role="cell" className="row-span-3 md:row-span-1">
+      <div role="cell" className={span}>
         <button
           type="button"
           aria-label={t("library.row.preview", { name: hit.name })}
@@ -160,10 +156,17 @@ const HitRow = memo(function HitRow({
           <MatchedIn hit={hit} />
         </p>
       </div>
+      {/* Ohne Ersteller (Admin-Token) bleibt die Zelle in der breiten Liste leer, damit die Spalten stehen; in der schmalen entfällt sie. */}
+      <div
+        role="cell"
+        className={cn(NEXT_TO_NAME, "min-w-0 text-sm", !hit.creator && "@max-4xl:hidden")}
+      >
+        {hit.creator && <CreatorMark user={hit.creator} />}
+      </div>
       <div role="cell" className={NEXT_TO_NAME}>
         <StatusCell hit={hit} />
       </div>
-      <div role="cell" className={cn(NEXT_TO_NAME, "text-muted-foreground text-xs md:text-sm")}>
+      <div role="cell" className={cn(NEXT_TO_NAME, "text-muted-foreground text-xs @4xl:text-sm")}>
         <time dateTime={hit.updatedAt} title={formatDateTime(hit.updatedAt, i18n.resolvedLanguage)}>
           {formatRelative(hit.updatedAt, i18n.resolvedLanguage)}
         </time>
@@ -174,7 +177,8 @@ const HitRow = memo(function HitRow({
 
 /**
  * Die Trefferliste als Tabelle (`role="table"`): Kästchen, Vorschau, Name mit Projekt, Beschreibung mit Fundstellen und Tags,
- * Status mit Version, Aktivität. Auf dem Handy eine Liste: Die Kopfzeile entfällt, Status und Aktivität stehen unter dem Namen.
+ * Ersteller, Status mit Version (bei Sets der Fortschritt), Aktivität. Ist die Liste schmal, ist sie eine Liste: Die
+ * Kopfzeile entfällt, Ersteller, Status und Aktivität stehen unter dem Namen.
  */
 export function HitTable({
   hits,
@@ -199,9 +203,9 @@ export function HitTable({
     <div
       role="table"
       aria-label={t("library.table.label")}
-      className="overflow-hidden rounded-xl border"
+      className="@container overflow-hidden rounded-xl border"
     >
-      <div role="row" className={cn(COLUMNS, "border-b bg-muted/40 px-3 py-2 max-md:hidden")}>
+      <div role="row" className={cn(COLUMNS, "border-b bg-muted/40 px-3 py-2 @max-4xl:hidden")}>
         <span role="columnheader">
           <span className="sr-only">{t("library.table.select")}</span>
         </span>
@@ -210,6 +214,9 @@ export function HitTable({
         </span>
         <span role="columnheader" className={heading}>
           {t("library.table.name")}
+        </span>
+        <span role="columnheader" className={heading}>
+          {t("library.table.creator")}
         </span>
         <span role="columnheader" className={heading}>
           {t("library.table.status")}

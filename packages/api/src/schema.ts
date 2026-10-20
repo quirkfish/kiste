@@ -6066,6 +6066,17 @@ export interface components {
             };
             /** @description SHA-256 der Rendition `thumb-256` der aktuellen Version (Download über /blobs/{sha256}); `null`, solange es keine gibt */
             thumbnailSha256: string | null;
+            /** @description Wer die aktuelle Version angelegt hat, bei Kandidaten-Sets der Ersteller des ersten Kandidaten (wie `CandidateSet.creator`, danach filtert auch `creator` der Suche); `null` ohne Version bzw. Kandidaten oder wenn sie ohne Benutzer entstand (Admin-Token) */
+            creator: components["schemas"]["UserRef"] | null;
+            /** @description Nur bei Kandidaten-Sets: Anzahl der Kandidaten je Markierung, dieselben Zähler wie `GET /candidate-sets/{id}`; sonst `null` */
+            counts: {
+                none: number;
+                favorite: number;
+                rejected: number;
+                total: number;
+                /** @description Davon übernommen */
+                promoted: number;
+            } | null;
         };
         CommentList: {
             items: components["schemas"]["Comment"][];

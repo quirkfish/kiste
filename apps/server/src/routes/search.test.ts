@@ -145,6 +145,68 @@ describe("GET /search", () => {
     ]);
   });
 
+  test("Treffer nennen den Ersteller und, bei Sets, die Zähler von GET /candidate-sets/{id}", async () => {
+    const t = testApp();
+    await t.api("POST", "/projects", { name: "Space Boys" });
+    const bot = t.token(t.agent("comfy-bot").id);
+    const rainer = t.user("rainer");
+    const sha256 = await t.upload("png", "image/png");
+    const files = [{ path: "anker.png", sha256, role: "main" }];
+    const asset = (name: string) => ({ project: "space-boys", name, version: { files } });
+    expect((await bot.request("POST", "/assets", asset("Anker Agent"))).status).toBe(201);
+    expect((await rainer.request("POST", "/assets", asset("Anker Mensch"))).status).toBe(201);
+    // Das Admin-Token handelt ohne Benutzer.
+    expect((await t.api("POST", "/assets", asset("Anker Token"))).status).toBe(201);
+    const set = await bot.request("POST", "/projects/space-boys/candidate-sets", {
+      name: "Anker-Lauf",
+    });
+    const added = await bot.request("POST", `/candidate-sets/${set.body.id}/candidates`, {
+      candidates: [1, 2, 3].map((seed) => ({ files, provenance: { seed } })),
+    });
+    expect(added.status).toBe(201);
+    const [first, second] = added.body.items as { id: string }[];
+    for (const [candidate, mark] of [
+      [first, "favorite"],
+      [second, "rejected"],
+    ] as const) {
+      const marked = await rainer.request("PATCH", `/candidate-sets/${set.body.id}/candidates`, {
+        ids: [candidate?.id],
+        mark,
+      });
+      expect(marked.status).toBe(200);
+    }
+    await t.api("POST", "/projects/space-boys/candidate-sets", { name: "Leerer Lauf" });
+
+    const { status, body } = await rainer.request("GET", "/search?kind=any&sort=name");
+    expect(status).toBe(200);
+    const hit = (name: string) => body.items.find((a: { name: string }) => a.name === name);
+    expect(hit("Anker Agent")).toMatchObject({
+      creator: { handle: "comfy-bot", kind: "agent" },
+      counts: null,
+    });
+    expect(hit("Anker Mensch")).toMatchObject({
+      creator: { handle: "rainer", kind: "human" },
+      counts: null,
+    });
+    expect(hit("Anker Token")).toMatchObject({ creator: null, counts: null });
+    // Ein Set trägt Ersteller und Zähler wie sein Detail; ohne Kandidaten gibt es Zähler, aber keinen Ersteller.
+    expect(hit("Anker-Lauf")).toMatchObject({
+      creator: { handle: "comfy-bot", kind: "agent" },
+      counts: { none: 1, favorite: 1, rejected: 1, total: 3, promoted: 0 },
+    });
+    expect(hit("Leerer Lauf")).toMatchObject({
+      creator: null,
+      counts: { none: 0, favorite: 0, rejected: 0, total: 0, promoted: 0 },
+    });
+    for (const found of body.items.filter((a: { kind: string }) => a.kind === "candidate_set")) {
+      const detail = await rainer.request("GET", `/candidate-sets/${found.id}`);
+      expect({ creator: found.creator, counts: found.counts }, found.name).toEqual({
+        creator: detail.body.creator,
+        counts: detail.body.counts,
+      });
+    }
+  });
+
   test("Blättern per Cursor, Fehler bei ungültigen Angaben", async () => {
     const { api } = await setup();
     const first = await api("GET", "/search?sort=name&limit=2");

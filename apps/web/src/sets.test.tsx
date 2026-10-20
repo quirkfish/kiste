@@ -24,6 +24,8 @@ const ANCHOR = hit("space-boys", "Anchor Run", {
   kind: "candidate_set",
   currentVersion: 5,
   thumbnailSha256: THUMB,
+  creator: COMFY,
+  counts: { none: 2, favorite: 2, rejected: 1, total: 5, promoted: 1 },
 });
 const ANCHOR_CANDIDATES = [
   candidate("set1", 1, { mark: "favorite", creator: COMFY, thumbnailSha256: "1".repeat(64) }),
@@ -288,10 +290,10 @@ test("Bibliothek: Assets und Sets stehen in einer Liste, die Zeile des Sets füh
   // Die Zeile des Assets daneben hat Status und Version, aber keine Marke eines Sets.
   expect(hitRow("Hull").getByText("Draft")).toBeTruthy();
   expect(hitRow("Hull").queryByText("Candidate set")).toBeNull();
-  // Der Fortschritt des Sets kommt mit dem Set selbst (eine Anfrage je Set-Zeile, ohne alle Kandidaten).
-  await row.findByText("2 open · 2 favorited · 1 rejected · 1 promoted");
-  const summary = calls.find((c) => c.route === "GET /candidate-sets/set1");
-  expect(summary?.query.get("limit")).toBe("1");
+  // Der Fortschritt und der Ersteller des Sets kommen mit dem Treffer: keine Anfrage je Set-Zeile.
+  expect(row.getByText("2 open · 2 favorited · 1 rejected · 1 promoted")).toBeTruthy();
+  expect(row.getByText("ComfyUI Bot")).toBeTruthy();
+  expect(calls.filter((c) => c.route.startsWith("GET /candidate-sets/"))).toEqual([]);
 
   fireEvent.click(row.getByRole("link", { name: "Anchor Run" }));
   await screen.findByRole("heading", { name: "Anchor Run", level: 1 });

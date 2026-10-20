@@ -4,7 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { DownloadIcon, XIcon } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { fileUrl, setSummaryQuery, versionQuery } from "@/api";
+import { fileUrl, versionQuery } from "@/api";
 import { CreatorMark, SetBadge, StatusBadge } from "@/components/asset-badges";
 import { Thumbnail } from "@/components/asset-card";
 import FileInfoViewer from "@/components/asset-detail/viewers/file-info-viewer";
@@ -118,7 +118,6 @@ export function QuickLook({
     ...versionQuery(hit.id, hit.currentVersion ?? 0),
     enabled: !isSet && hit.currentVersion !== null,
   });
-  const summary = useQuery({ ...setSummaryQuery(hit.id), enabled: isSet });
   // Nur beim Öffnen: Wechselt der Cursor, bleibt der Fokus, wo er ist.
   // biome-ignore lint/correctness/useExhaustiveDependencies: einmal beim Erscheinen
   useEffect(() => {
@@ -130,7 +129,6 @@ export function QuickLook({
   const facts = new Map(data ? autoFacts(data, locale).map((fact) => [fact.key, fact.value]) : []);
   const origin = [facts.get("tool"), facts.get("model")].filter(Boolean).join(" · ");
   const prompt = data && promptOf(data).prompt;
-  const creator = isSet ? summary.data?.creator : data?.creator;
   const open = isSet
     ? { to: "/p/$project/sets/$set" as const, params: { project: hit.projectSlug, set: hit.slug } }
     : {
@@ -230,9 +228,9 @@ export function QuickLook({
                   ),
               )}
               {origin && <Row label={t("assetDetail.metadata.provenance")}>{origin}</Row>}
-              {creator && (
+              {hit.creator && (
                 <Row label={t("library.quickLook.creator")}>
-                  <CreatorMark user={creator} />
+                  <CreatorMark user={hit.creator} />
                 </Row>
               )}
               {prompt && (
@@ -241,7 +239,7 @@ export function QuickLook({
                 </Row>
               )}
             </dl>
-            {isSet && summary.data && <SetProgress counts={summary.data.counts} />}
+            {isSet && hit.counts && <SetProgress counts={hit.counts} />}
           </section>
 
           <div className="mono flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-xs">

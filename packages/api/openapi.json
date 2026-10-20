@@ -1113,10 +1113,59 @@
                   "null"
                 ],
                 "description": "SHA-256 der Rendition `thumb-256` der aktuellen Version (Download über /blobs/{sha256}); `null`, solange es keine gibt"
+              },
+              "creator": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/UserRef"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Wer die aktuelle Version angelegt hat, bei Kandidaten-Sets der Ersteller des ersten Kandidaten (wie `CandidateSet.creator`, danach filtert auch `creator` der Suche); `null` ohne Version bzw. Kandidaten oder wenn sie ohne Benutzer entstand (Admin-Token)"
+              },
+              "counts": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "none": {
+                        "type": "integer"
+                      },
+                      "favorite": {
+                        "type": "integer"
+                      },
+                      "rejected": {
+                        "type": "integer"
+                      },
+                      "total": {
+                        "type": "integer"
+                      },
+                      "promoted": {
+                        "type": "integer",
+                        "description": "Davon übernommen"
+                      }
+                    },
+                    "required": [
+                      "none",
+                      "favorite",
+                      "rejected",
+                      "total",
+                      "promoted"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Nur bei Kandidaten-Sets: Anzahl der Kandidaten je Markierung, dieselben Zähler wie `GET /candidate-sets/{id}`; sonst `null`"
               }
             },
             "required": [
-              "thumbnailSha256"
+              "thumbnailSha256",
+              "creator",
+              "counts"
             ]
           }
         ]

@@ -2,7 +2,8 @@ import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { unwrap } from "@kiste/api";
-import { seed, setupAdmin } from "./data.ts";
+import type { Locator, Page } from "@playwright/test";
+import { seed, seedAsAgent, setupAdmin } from "./data.ts";
 import { ADMIN_TOKEN, expect, test } from "./fixtures.ts";
 import { box, hitRow } from "./helpers.ts";
 
@@ -17,6 +18,28 @@ const wav = (name: string) => ({
 });
 
 type Status = "approved" | "review" | "rejected";
+
+/**
+ * Die Werkzeuge des Seeds im Namen des angemeldeten Menschen (ein Token des Benutzers der Sitzung des Browsers): Was sie
+ * anlegen oder markieren, hat ihn als Urheber, anders als mit dem Admin-Token.
+ */
+async function seedAsHuman(page: Page, baseURL: string) {
+  const res = await page.request.post("/api/v1/tokens", {
+    headers: { Origin: new URL(baseURL).origin },
+    data: { name: "e2e", scopes: ["read", "write", "comment"] },
+  });
+  expect(res.status()).toBe(201);
+  return seed(baseURL, ((await res.json()) as { token: string }).token);
+}
+
+/** Die Form einer Marke, wie der Browser sie zeichnet: Kreis, abgerundetes Quadrat oder Quadrat. */
+const shapeOf = (mark: Locator) =>
+  mark.evaluate((el) => {
+    const { width } = el.getBoundingClientRect();
+    const radius = Number.parseFloat(getComputedStyle(el).borderTopLeftRadius);
+    if (radius >= width / 2) return "circle";
+    return radius > 0 ? "rounded square" : "square";
+  });
 
 /**
  * Hintergrundmusik für ein Spiel im Weltraum, wie ein Agent sie ablegt: Beschreibung und Tags tragen die Suche. Zwei
@@ -265,6 +288,75 @@ test("library: recently viewed shows the assets opened last, only without a sear
   await expect(recent).toBeHidden();
 });
 
+test("library: a page of sets needs no request per set; the creator shows by shape, the progress comes with the hit", async ({
+  page,
+  baseURL,
+}) => {
+  test.setTimeout(60_000);
+  await setupAdmin(page);
+  const admin = seed(baseURL);
+  await admin.createProject("Space Boys");
+  const comfy = await seedAsAgent(baseURL, "comfy-bot", "ComfyUI");
+  const rainer = await seedAsHuman(page, baseURL);
+  // Je ein Asset von Mensch, Agent und Admin-Token (ohne Benutzer); dazu ein Set des Agenten mit fünf Kandidaten, von
+  // denen der Mensch einen favorisiert und zwei verworfen hat.
+  await rainer.createNote("space-boys", "Rainer-Notiz");
+  await comfy.createNote("space-boys", "Agent-Notiz");
+  await admin.createNote("space-boys", "Token-Notiz");
+  const { set, candidates } = await comfy.createCandidateSet("space-boys", "Wing", 5);
+  const mark = async (ids: string[], value: "favorite" | "rejected") =>
+    unwrap(
+      await rainer.client.api.PATCH("/candidate-sets/{id}/candidates", {
+        params: { path: { id: set.id } },
+        body: { ids, mark: value },
+      }),
+    );
+  await mark([candidates[0]?.id ?? ""], "favorite");
+  await mark(
+    candidates.slice(1, 3).map((c) => c.id),
+    "rejected",
+  );
+
+  const setRequests: string[] = [];
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (pathname.startsWith("/api/v1/candidate-sets/")) setRequests.push(pathname);
+  });
+  await page.goto("/bibliothek");
+  await expect(page.locator("main [data-hit-name]")).toHaveCount(4);
+
+  // Tabelle: eine Spalte „Creator“; der Agent ist ein abgerundetes Quadrat, der Mensch ein Kreis, ohne Benutzer fehlt die Marke.
+  await expect(page.getByRole("columnheader", { name: "Creator" })).toBeVisible();
+  const agentMark = hitRow(page, "Agent-Notiz").getByRole("img", { name: "Agent" });
+  await expect(hitRow(page, "Agent-Notiz").getByText("ComfyUI")).toBeVisible();
+  expect(await shapeOf(agentMark)).toBe("rounded square");
+  const humanMark = hitRow(page, "Rainer-Notiz").getByRole("img", { name: "Person" });
+  await expect(hitRow(page, "Rainer-Notiz").getByText("E2E Admin")).toBeVisible();
+  expect(await shapeOf(humanMark)).toBe("circle");
+  await expect(hitRow(page, "Token-Notiz").getByRole("img")).toHaveCount(0);
+  // Das Set trägt den Ersteller seines ersten Kandidaten und seinen Fortschritt.
+  await expect(hitRow(page, "Wing").getByRole("img", { name: "Agent" })).toBeVisible();
+  await expect(hitRow(page, "Wing").getByText("2 open · 1 favorited · 2 rejected")).toBeVisible();
+
+  // Das Raster zeigt den Ersteller ebenso.
+  await page.getByRole("button", { name: "Grid" }).click();
+  await expect(page).toHaveURL(/\/bibliothek\?view=grid$/);
+  const card = hitRow(page, "Agent-Notiz");
+  await expect(card.getByText("ComfyUI")).toBeVisible();
+  expect(await shapeOf(card.getByRole("img", { name: "Agent" }))).toBe("rounded square");
+  expect(await shapeOf(hitRow(page, "Rainer-Notiz").getByRole("img", { name: "Person" }))).toBe(
+    "circle",
+  );
+
+  // Die Vorschau eines Sets kommt aus dem Treffer, und auf keiner dieser Seiten gab es eine Anfrage je Set.
+  await page.getByRole("button", { name: "List" }).click();
+  await page.getByRole("button", { name: "Preview of Wing" }).click();
+  const preview = page.getByRole("complementary", { name: "Preview" });
+  await expect(preview.getByText("2 open · 1 favorited · 2 rejected")).toBeVisible();
+  await expect(preview.getByText("ComfyUI")).toBeVisible();
+  expect(setRequests).toEqual([]);
+});
+
 test("library: the preview shows an image, text, a 3D model and the progress of a set", async ({
   page,
   baseURL,
@@ -315,7 +407,7 @@ test("library: the preview shows an image, text, a 3D model and the progress of 
   );
   expect((await box(preview.getByRole("application"))).height).toBeLessThanOrEqual(260);
 
-  // Set: Zähler und Fortschritt (aus einer Anfrage mit einem Kandidaten), der Link führt zum Kontaktabzug.
+  // Set: Zähler und Fortschritt (aus dem Treffer), der Link führt zum Kontaktabzug.
   await open("Wing");
   await expect(preview.getByText("5 open · 0 favorited · 0 rejected")).toBeVisible();
   await expect(hitRow(page, "Wing").getByText("5 open · 0 favorited · 0 rejected")).toBeVisible();

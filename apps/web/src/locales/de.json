@@ -159,6 +159,7 @@
       "select": "Auswählen",
       "preview": "Vorschau",
       "name": "Name und Beschreibung",
+      "creator": "Ersteller",
       "status": "Status",
       "activity": "Aktivität"
     },
@@ -206,10 +207,6 @@
       "textMore": "Der Text geht in der Datei weiter.",
       "setCount_one": "{{count}} Kandidat",
       "setCount_other": "{{count}} Kandidaten",
-      "kind": {
-        "human": "Person",
-        "agent": "Agent"
-      },
       "version": "Version {{number}}"
     },
     "agent": {

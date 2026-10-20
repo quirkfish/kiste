@@ -14,6 +14,9 @@ import {
   version,
 } from "./test-utils";
 
+const COMFY = { id: "u2", handle: "comfy-bot", name: "ComfyUI Bot", kind: "agent" } as const;
+const RAINER = { id: "u1", handle: "rainer", name: "Rainer", kind: "human" } as const;
+
 const SPACE = project("space-boys", { name: "Space Boys" });
 const MOON = project("moon-base", { name: "Moon Base" });
 
@@ -30,6 +33,7 @@ const HANGAR = hit("space-boys", "Hangar Ambience", {
   },
   matchedTerms: { description: ["calm", "space"], tags: ["calm", "space"] },
   updatedAt: "2026-01-02T00:00:00.000Z",
+  creator: COMFY,
 });
 const DRONE = hit("space-boys", "Space Drone", {
   type: "audio",
@@ -38,6 +42,7 @@ const DRONE = hit("space-boys", "Space Drone", {
   tags: ["audio/drone", "space"],
   highlights: { name: "<mark>Space</mark> Drone", tags: "audio/drone <mark>space</mark>" },
   matchedTerms: { name: ["space"], tags: ["space"] },
+  creator: RAINER,
 });
 const OLD = hit("moon-base", "Old Pad", {
   type: "audio",
@@ -51,10 +56,11 @@ const ANCHOR = hit("space-boys", "Anchor Run", {
   status: null,
   currentVersion: 5,
   description: "calm anchor variants",
+  creator: COMFY,
+  counts: { none: 3, favorite: 1, rejected: 1, total: 5, promoted: 0 },
 });
 const ALL = [DRONE, OLD, HANGAR, ANCHOR];
 
-const COMFY = { id: "u2", handle: "comfy-bot", name: "ComfyUI Bot", kind: "agent" } as const;
 const WAV = {
   path: "hangar.wav",
   sha256: "a".repeat(64),
@@ -115,7 +121,7 @@ test("Trefferliste als Tabelle: Name mit Projekt, Beschreibung mit Treffern, Tag
     within(table)
       .getAllByRole("columnheader")
       .map((h) => h.textContent),
-  ).toEqual(["Select", "Preview", "Name and description", "Status", "Activity"]);
+  ).toEqual(["Select", "Preview", "Name and description", "Creator", "Status", "Activity"]);
 
   const hangar = hitRow("Hangar Ambience");
   const link = hangar.getByRole("link", { name: "Hangar Ambience" });
@@ -153,6 +159,33 @@ test("Kandidaten-Set in der Liste: Marke „Candidate set“, Zahl der Kandidate
   for (const status of ["Draft", "In review", "Approved", "Rejected"]) {
     expect(set.queryByText(status)).toBeNull();
   }
+});
+
+test("Ersteller und Fortschritt kommen aus dem Treffer: Form nach der Art des Benutzers, keine Anfrage je Set", async () => {
+  const unknown = hit("space-boys", "Token Pad", { type: "audio" }); // ohne Ersteller (Admin-Token)
+  const calls = server([HANGAR, DRONE, ANCHOR, unknown]);
+  renderApp("/bibliothek");
+  await waitFor(() => expect(hitNames()).toHaveLength(4));
+
+  // Agent: abgerundetes Quadrat mit Roboter-Symbol und Name; die Art steht auch für Screenreader da.
+  const agent = hitRow("Hangar Ambience").getByRole("img", { name: "Agent" });
+  expect(hitRow("Hangar Ambience").getByText("ComfyUI Bot")).toBeTruthy();
+  expect(agent.className).toContain("rounded-[5px]");
+  expect(agent.className).not.toContain("rounded-full");
+  expect(agent.querySelector("svg")).not.toBeNull();
+  // Mensch: Kreis mit dem Anfangsbuchstaben.
+  const human = hitRow("Space Drone").getByRole("img", { name: "Person" });
+  expect(hitRow("Space Drone").getByText("Rainer")).toBeTruthy();
+  expect(human.className).toContain("rounded-full");
+  expect(human.textContent).toBe("R");
+  // Ein Set hat den Ersteller seines ersten Kandidaten und seinen Fortschritt aus `counts`.
+  expect(hitRow("Anchor Run").getByRole("img", { name: "Agent" })).toBeTruthy();
+  expect(hitRow("Anchor Run").getByText("3 open · 1 favorited · 1 rejected")).toBeTruthy();
+  // Ohne Ersteller steht keine Marke da.
+  expect(hitRow("Token Pad").queryByRole("img")).toBeNull();
+  // Nichts davon braucht eine Anfrage je Zeile.
+  expect(calls.filter((c) => c.route.includes("/candidate-sets/"))).toEqual([]);
+  expect(calls.filter((c) => c.route.startsWith("GET /assets/"))).toEqual([]);
 });
 
 test("Suche nach Bedarf: ein Wort genügt, Freigegebene zuerst; die Standardwerte stehen nicht in der Adresse", async () => {
@@ -390,6 +423,7 @@ test("Vorschau eines Bildes: Angaben, Referenz, Öffnen und Herunterladen; der K
     tags: ["schiff"],
     status: "approved",
     thumbnailSha256: "c".repeat(64),
+    creator: COMFY,
   });
   fakeServer({
     loggedIn: true,
@@ -398,7 +432,6 @@ test("Vorschau eines Bildes: Angaben, Referenz, Öffnen und Herunterladen; der K
     versions: {
       [hull.id]: [
         version(hull.id, 1, {
-          creator: COMFY,
           metadata: {
             auto: {
               image: { width: 1024, height: 768, format: "png" },
@@ -426,9 +459,9 @@ test("Vorschau eines Bildes: Angaben, Referenz, Öffnen und Herunterladen; der K
   expect(preview.getByText("PNG")).toBeTruthy();
   expect(preview.getByText("ComfyUI · sdxl")).toBeTruthy();
   expect(preview.getByText("lowpoly hull")).toBeTruthy();
-  // Der Ersteller: Agenten sind Quadrate, die Art steht auch im Text.
+  // Der Ersteller kommt vom Treffer: Agenten sind Quadrate, die Art steht auch für Screenreader da.
   expect(preview.getByText("ComfyUI Bot")).toBeTruthy();
-  expect(preview.getByText("(Agent)")).toBeTruthy();
+  expect(preview.getByRole("img", { name: "Agent" })).toBeTruthy();
   expect(preview.getByText("space-boys/hull")).toBeTruthy();
   expect(preview.getByRole("link", { name: "Open" }).getAttribute("href")).toBe(
     "/p/space-boys/a/hull",
@@ -454,8 +487,8 @@ test("Vorschau eines Bildes: Angaben, Referenz, Öffnen und Herunterladen; der K
   expect(document.activeElement).toBe(opener);
 });
 
-test("Vorschau von Audio zeigt die Dateiinfo, die eines Sets Zähler und Fortschritt", async () => {
-  server();
+test("Vorschau von Audio zeigt die Dateiinfo, die eines Sets Zähler und Fortschritt aus dem Treffer", async () => {
+  const calls = server();
   renderApp("/bibliothek");
   const page = await main();
   await waitFor(() => expect(hitNames()).toHaveLength(3));
@@ -470,13 +503,16 @@ test("Vorschau von Audio zeigt die Dateiinfo, die eines Sets Zähler und Fortsch
 
   fireEvent.click(page.getByRole("button", { name: "Preview of Anchor Run" }));
   const set = within(page.getByRole("complementary", { name: "Preview" }));
-  expect(await set.findByText("5 open · 0 favorited · 0 rejected")).toBeTruthy();
+  expect(set.getByText("3 open · 1 favorited · 1 rejected")).toBeTruthy();
+  expect(set.getByText("ComfyUI Bot")).toBeTruthy();
   expect(set.getByText("Candidate set")).toBeTruthy();
   expect(set.getByText("5 candidates")).toBeTruthy();
   expect(set.getByRole("link", { name: "Open contact sheet" }).getAttribute("href")).toBe(
     "/p/space-boys/sets/anchor-run",
   );
   expect(set.queryByRole("link", { name: "Download" })).toBeNull();
+  // Zähler und Ersteller des Sets stehen im Treffer: Die Vorschau fragt das Set nicht ab.
+  expect(calls.filter((c) => c.route.includes("/candidate-sets/"))).toEqual([]);
 });
 
 test("Agent-Sicht: der Befehl folgt der Suche, ist kopierbar und nennt, was die CLI nicht kennt", async () => {
@@ -638,6 +674,14 @@ test("Raster als zweite Darstellung: Karten mit Auswahl und Cursor, steht in der
   const hangar = hitRow("Hangar Ambience");
   expect(hangar.getByText("Approved")).toBeTruthy();
   expect(hitRow("Anchor Run").getByText("Candidate set")).toBeTruthy();
+  // Der Ersteller steht auch auf den Karten, in der Form nach der Art: Agent ein Quadrat, Mensch ein Kreis.
+  expect(hangar.getByText("ComfyUI Bot")).toBeTruthy();
+  expect(hangar.getByRole("img", { name: "Agent" }).className).toContain("rounded-[7px]");
+  expect(hitRow("Anchor Run").getByText("ComfyUI Bot")).toBeTruthy();
+  expect(hitRow("Anchor Run").getByRole("img", { name: "Agent" })).toBeTruthy();
+  expect(hitRow("Space Drone").getByRole("img", { name: "Person" }).className).toContain(
+    "rounded-full",
+  );
   fireEvent.click(hangar.getByRole("checkbox", { name: "Select Hangar Ambience" }));
   expect(await page.findByRole("region", { name: "Selection" })).toBeTruthy();
   key("j");

@@ -128,6 +128,8 @@ export function hit(projectSlug: string, name: string, fields: Partial<SearchHit
     updatedAt: NOW,
     url: `http://localhost:3000/p/${projectSlug}/a/${slug}`,
     thumbnailSha256: null,
+    creator: null,
+    counts: null,
     ...fields,
   };
 }

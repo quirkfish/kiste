@@ -1,9 +1,8 @@
-import type { SearchHit } from "@kiste/api";
+import type { SearchHit, UserRef } from "@kiste/api";
 import type { AssetType } from "@kiste/core";
 import { cn } from "cn";
 import {
   AudioLinesIcon,
-  BotIcon,
   BoxIcon,
   CheckIcon,
   CircleDashedIcon,
@@ -18,6 +17,7 @@ import {
   XIcon,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { Actor } from "@/components/actor";
 import { Badge } from "@/components/ui/badge";
 
 /** Symbol je Asset-Typ: Platzhalter für fehlende Vorschauen und Viewer. */
@@ -80,31 +80,20 @@ export function SetBadge() {
 }
 
 /**
- * Wer etwas angelegt hat: Agenten sind abgerundete Quadrate mit Roboter-Symbol, Menschen Kreise mit Anfangsbuchstaben
- * (ADR 0012; die Form trägt die Unterscheidung, nicht die Farbe). Screenreader hören die Art dazu.
+ * Wer etwas angelegt hat: die Marke von `Actor` (Agent ein abgerundetes Quadrat mit Roboter-Symbol, Mensch ein Kreis; die
+ * Form trägt die Unterscheidung, ADR 0012) und der Name, am Handle als Hinweis. `sm` in Zeilen, `md` auf Karten.
  */
 export function CreatorMark({
   user,
+  size,
 }: {
-  user: { name: string; handle: string; kind: "human" | "agent" };
+  user: Pick<UserRef, "handle" | "kind" | "name">;
+  size?: "sm" | "md";
 }) {
-  const { t } = useTranslation();
-  const agent = user.kind === "agent";
   return (
     <span title={`@${user.handle}`} className="inline-flex min-w-0 items-center gap-1.5">
-      <span
-        aria-hidden
-        className={cn(
-          "grid size-5 shrink-0 place-items-center font-bold text-[10px]",
-          agent
-            ? "rounded-md bg-primary text-primary-foreground"
-            : "rounded-full bg-muted-foreground text-card",
-        )}
-      >
-        {agent ? <BotIcon className="size-3" /> : Array.from(user.name)[0]?.toUpperCase()}
-      </span>
+      <Actor user={user} size={size} />
       <span className="truncate">{user.name}</span>
-      <span className="sr-only">({t(`library.quickLook.kind.${user.kind}`)})</span>
     </span>
   );
 }

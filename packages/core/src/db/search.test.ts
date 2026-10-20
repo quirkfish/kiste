@@ -1,10 +1,11 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { beforeEach, describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { normalizeTag, type VersionStatus } from "../index.ts";
 import {
   addCandidates,
+  createAgent,
   createAsset,
   createCandidateSet,
   createComment,
@@ -13,8 +14,10 @@ import {
   createVersion,
   type Db,
   getAsset,
+  getCandidateSet,
   listAssets,
   makeVersionCurrent,
+  markCandidates,
   openDb,
   rebuildSearchIndex,
   registerBlob,
@@ -273,8 +276,15 @@ describe("searchAssets", () => {
 
   test("100.000 Versionen, 10.000 Kommentare, 50 Kandidaten-Sets: Suchen und Filtern unter 300 ms", {
     timeout: 120_000,
-  }, () => {
+  }, async () => {
     const raw = db.$client;
+    // Ersteller (F-47): Mensch und Agent wechseln sich ab, damit jede Seite beide Arten nachschlägt.
+    const human = await createFirstAdmin(db, {
+      handle: "rainer",
+      name: "Rainer",
+      password: "geheimes-passwort",
+    });
+    const agent = createAgent(db, { handle: "comfy-bot", name: "ComfyUI Bot" });
     const words = [
       "orange",
       "rusty",
@@ -297,7 +307,7 @@ describe("searchAssets", () => {
         "INSERT INTO assets (id, project_id, slug, name, description, type, type_auto, created_at, updated_at) VALUES (?, ?, ?, ?, '', ?, 1, ?, ?)",
       );
       const insVersion = raw.prepare(
-        "INSERT INTO versions (id, asset_id, number, note, status, metadata, provenance, search_prompt, created_at) VALUES (?, ?, ?, '', ?, ?, '{}', ?, ?)",
+        "INSERT INTO versions (id, asset_id, number, note, status, metadata, provenance, search_prompt, created_by, created_at) VALUES (?, ?, ?, '', ?, ?, '{}', ?, ?, ?)",
       );
       const setCurrent = raw.prepare("UPDATE assets SET current_version_id = ? WHERE id = ?");
       const insAssetTag = raw.prepare("INSERT INTO asset_tags (asset_id, tag_id) VALUES (?, ?)");
@@ -319,6 +329,8 @@ describe("searchAssets", () => {
         for (let n = 1; n <= 4; n++) {
           const prompt = `${words[(i + n) % 10]} ${words[(i * 7 + n) % 10]} ${i === 4242 ? "zeppelin" : ""}`;
           const metadata = { auto: { generator: { tool: "comfyui", prompt } } };
+          // Die aktuelle Version (4) stammt bei geraden `i` vom Agenten, bei ungeraden vom Menschen; die früheren umgekehrt.
+          const byCurrent = i % 2 === 0 ? agent.id : human.id;
           insVersion.run(
             `${id}v${n}`,
             id,
@@ -326,6 +338,7 @@ describe("searchAssets", () => {
             n === 4 && i % 5 === 0 ? "approved" : "draft",
             JSON.stringify(metadata),
             searchPromptOf(metadata, {}),
+            n === 4 ? byCurrent : byCurrent === agent.id ? human.id : agent.id,
             now - i * 1000,
           );
         }
@@ -350,6 +363,7 @@ describe("searchAssets", () => {
           // Häufige Wörter wie bei den Assets; „luftschiff“ nur in einem Kandidaten mitten im Set.
           const prompt = `${words[(i + n) % 10]} ${i === 33 && n === 17 ? "luftschiff" : ""}`;
           const metadata = { auto: { generator: { tool: "comfyui", prompt } } };
+          // Der erste Kandidat vom Agenten, die übrigen vom Menschen: Ersteller des Sets ist der Agent.
           insVersion.run(
             `${id}v${n}`,
             id,
@@ -357,6 +371,7 @@ describe("searchAssets", () => {
             "draft",
             JSON.stringify(metadata),
             searchPromptOf(metadata, {}),
+            n === 1 ? agent.id : human.id,
             now - i * 1000,
           );
           insCandidate.run(`${id}v${n}`);
@@ -434,6 +449,27 @@ describe("searchAssets", () => {
     expect(kinds(cases.setsUndAssets.result)).toEqual(new Set(["asset", "candidate_set"]));
     // Sets zählen wie Entwürfe: Auf der ersten Seite stehen noch Freigegebene.
     expect(kinds(cases.setsUndAssetsFreigegebeneZuerst.result)).toEqual(new Set(["asset"]));
+    // Ersteller und Zähler (F-47) gehören zu jeder Antwort, also auch zu den Messungen: bei Assets der Ersteller der
+    // aktuellen Version ohne Zähler, bei Sets der des ersten Kandidaten mit den Zählern aller 40.
+    const assetCreator = (a: { name: string }) =>
+      Number(a.name.slice("Asset ".length)) % 2 === 0 ? "comfy-bot" : "rainer";
+    expect(
+      cases.haeufigesWort.result.items.every(
+        (a) => a.creator?.handle === assetCreator(a) && a.counts === null,
+      ),
+    ).toBe(true);
+    expect(
+      cases.setsOhneSuche.result.items.every(
+        (s) => s.creator?.handle === "comfy-bot" && s.counts?.total === 40 && s.counts.none === 40,
+      ),
+    ).toBe(true);
+    expect(
+      cases.setsUndAssets.result.items.every((h) =>
+        h.kind === "asset"
+          ? h.creator?.handle === assetCreator(h) && h.counts === null
+          : h.creator?.handle === "comfy-bot" && h.counts?.total === 40,
+      ),
+    ).toBe(true);
     for (const [name, { ms }] of Object.entries(cases)) {
       expect(ms, `${name}: ${ms.toFixed(1)} ms`).toBeLessThan(300);
     }
@@ -871,5 +907,132 @@ describe("Suche nach Bedarf (F-46)", () => {
       ]);
       expect(names(searchAssets(db, { kind: "any", creator: "niemand" }))).toEqual([]);
     });
+  });
+});
+
+describe("Ersteller und Zähler am Treffer (F-47)", () => {
+  const files = [{ path: "a.png", sha256: "a".repeat(64), role: "main" as const }];
+  beforeEach(() => {
+    registerBlob(db, { sha256: "a".repeat(64), size: 1, mime: "image/png" });
+  });
+
+  /** Ein Mensch, ein Agent und ein Projekt. */
+  async function people() {
+    const rainer = await createFirstAdmin(db, {
+      handle: "rainer",
+      name: "Rainer",
+      password: "geheimes-passwort",
+    });
+    const bot = createAgent(db, { handle: "comfy-bot", name: "ComfyUI Bot" });
+    return { rainer, bot, p: createProject(db, { name: "P" }) };
+  }
+  const refOf = (u: { id: string; handle: string; name: string }, kind: "human" | "agent") => ({
+    id: u.id,
+    handle: u.handle,
+    name: u.name,
+    kind,
+  });
+  /** Die Treffer einer Seite nach Name. */
+  const byName = (filter: Parameters<typeof searchAssets>[1]) =>
+    Object.fromEntries(searchAssets(db, { limit: 100, ...filter }).items.map((h) => [h.name, h]));
+
+  test("Asset: Ersteller der aktuellen Version, `null` ohne Version oder ohne Benutzer; Zähler gibt es nur bei Sets", async () => {
+    const { rainer, bot, p } = await people();
+    const wechsel = createAsset(db, { project: p.id, name: "Wechsel" });
+    createVersion(db, { assetId: wechsel.id, files, createdBy: rainer.id });
+    createVersion(db, { assetId: wechsel.id, files, createdBy: bot.id });
+    createAsset(db, { project: p.id, name: "Ohne Version" });
+    // Das Admin-Token handelt ohne Benutzer.
+    createVersion(db, { assetId: createAsset(db, { project: p.id, name: "Vom Token" }).id, files });
+    createCandidateSet(db, { project: p.id, name: "Ein Set" }); // eine gemischte Seite
+
+    // Mit `kind: any` und ohne Suchwort stehen Asset und Set auf einer Seite.
+    let hits = byName({ kind: "any" });
+    expect(hits.Wechsel?.creator).toEqual(refOf(bot, "agent")); // die aktuelle Version, nicht die erste
+    expect(hits["Ohne Version"]?.creator).toBeNull();
+    expect(hits["Vom Token"]?.creator).toBeNull();
+    for (const name of ["Wechsel", "Ohne Version", "Vom Token"]) {
+      expect(hits[name]?.counts, name).toBeNull();
+    }
+    expect(hits["Ein Set"]?.counts).not.toBeNull();
+
+    // Wer die aktuelle Version ist, entscheidet.
+    makeVersionCurrent(db, wechsel.id, 1);
+    hits = byName({ kind: "any" });
+    expect(hits.Wechsel?.creator).toEqual(refOf(rainer, "human"));
+  });
+
+  test("Set: Ersteller des ersten Kandidaten und die Zähler, wie `getCandidateSet` sie nennt", async () => {
+    const { rainer, bot, p } = await people();
+    const lauf = createCandidateSet(db, { project: p.id, name: "Lauf" });
+    // Der erste Kandidat stammt vom Agenten, die späteren von Rainer: Ersteller des Sets ist der erste.
+    addCandidates(db, lauf.id, [{ files }, { files }], bot.id);
+    const later = addCandidates(db, lauf.id, [{ files }, { files }], rainer.id);
+    markCandidates(db, { userId: rainer.id }, lauf.id, {
+      ids: [later[0]?.id ?? ""],
+      mark: "favorite",
+    });
+    markCandidates(db, { userId: rainer.id }, lauf.id, {
+      ids: [later[1]?.id ?? ""],
+      mark: "rejected",
+    });
+    createCandidateSet(db, { project: p.id, name: "Leer" });
+    // Der erste Kandidat ohne Benutzer (Admin-Token), spätere mit: Das Set hat keinen Ersteller.
+    const vomToken = createCandidateSet(db, { project: p.id, name: "Vom Token" });
+    addCandidates(db, vomToken.id, [{ files }]);
+    addCandidates(db, vomToken.id, [{ files }], rainer.id);
+
+    const { items } = searchAssets(db, { kind: "candidate_set", limit: 100 });
+    expect(items).toHaveLength(3);
+    for (const hit of items) {
+      const set = getCandidateSet(db, hit.id);
+      expect({ creator: hit.creator, counts: hit.counts }, hit.name).toEqual({
+        creator: set.creator,
+        counts: set.counts,
+      });
+    }
+    const sets = byName({ kind: "candidate_set" });
+    expect(sets.Lauf).toMatchObject({
+      creator: refOf(bot, "agent"),
+      counts: { none: 2, favorite: 1, rejected: 1, total: 4, promoted: 0 },
+    });
+    // Ein Set ohne Kandidaten hat Zähler (alle null), aber keinen Ersteller.
+    expect(sets.Leer).toMatchObject({
+      creator: null,
+      counts: { none: 0, favorite: 0, rejected: 0, total: 0, promoted: 0 },
+    });
+    expect(sets["Vom Token"]).toMatchObject({ creator: null, counts: { none: 2, total: 2 } });
+  });
+
+  test("mit Ersteller und Zählern kostet eine Seite gleich viele Abfragen, ob vier oder dreißig Treffer", async () => {
+    const { rainer, bot, p } = await people();
+    for (let i = 0; i < 15; i++) {
+      const n = String(i).padStart(2, "0");
+      createVersion(db, {
+        assetId: createAsset(db, { project: p.id, name: `Anker ${n} Asset` }).id,
+        files,
+        createdBy: i % 2 ? rainer.id : bot.id,
+      });
+      const set = createCandidateSet(db, { project: p.id, name: `Anker ${n} Set` });
+      addCandidates(db, set.id, [{ files }, { files }], i % 2 ? bot.id : rainer.id);
+    }
+    // Nach Name stehen Asset und Set abwechselnd: Beide Seiten enthalten beide Arten.
+    const filter = { kind: "any", sort: "name" } as const;
+    const prepare = vi.spyOn(db.$client, "prepare");
+    const queries = (limit: number) => {
+      prepare.mockClear();
+      const { items } = searchAssets(db, { ...filter, limit });
+      expect(items).toHaveLength(limit);
+      for (const hit of items) {
+        expect(hit.creator, hit.name).not.toBeNull();
+        expect(hit.counts === null, hit.name).toBe(hit.kind === "asset");
+      }
+      return prepare.mock.calls.length;
+    };
+    const few = queries(4);
+    const many = queries(30);
+    prepare.mockRestore();
+    expect(few).toBeGreaterThan(0);
+    expect(many).toBe(few);
   });
 });

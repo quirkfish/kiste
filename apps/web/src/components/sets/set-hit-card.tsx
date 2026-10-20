@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { OpenCommentsBadge, SetBadge } from "@/components/asset-badges";
 import {
   CardCheckbox,
+  CardCreator,
   cardClass,
   HitDetails,
   type HitPick,
@@ -16,8 +17,9 @@ import { Badge } from "@/components/ui/badge";
 
 /**
  * Karte eines Kandidaten-Sets als Suchtreffer: Vorschau des neuesten Kandidaten, Name (der Link deckt die ganze Karte ab und
- * führt zum Kontaktabzug), die Marke „Kandidaten-Set“ mit der Zahl der Kandidaten, die Zahl offener Kommentare und die
- * Fundstellen (der Prompt eines beliebigen Kandidaten findet das Set). Status und Typ gibt es bei einem Set nicht.
+ * führt zum Kontaktabzug), der Ersteller (der des ersten Kandidaten), die Marke „Kandidaten-Set“ mit der Zahl der Kandidaten,
+ * die Zahl offener Kommentare und die Fundstellen (der Prompt eines beliebigen Kandidaten findet das Set). Status und Typ
+ * gibt es bei einem Set nicht.
  */
 export const SetHitCard = memo(function SetHitCard({
   hit,
@@ -58,6 +60,7 @@ export const SetHitCard = memo(function SetHitCard({
             </Link>
           </p>
         )}
+        <CardCreator hit={hit} />
         <div className="flex flex-wrap gap-1">
           <SetBadge />
           {/* Die Nummern der Kandidaten zählen lückenlos, die neueste ist also die Anzahl. */}
