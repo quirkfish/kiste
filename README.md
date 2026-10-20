@@ -6,6 +6,8 @@ Agenten erzeugen Bilder, 3D-Modelle, Audio und Video und legen sie mit Herkunft 
 
 **Status:** Planung. Die Anforderungen stehen in [`docs/requirements.md`](docs/requirements.md).
 
+**Agenten anbinden:** Schnellstart (Agent und Token, CLI oder MCP, erster Upload, Feedback lesen), Konventionen für Herkunft und Renditions und zwei Beispielabläufe stehen in [`docs/agents.md`](docs/agents.md).
+
 ## Geplante Kernfunktionen
 
 - Web-UI mit passenden Viewern (Bild, 3D, Video, Audio, Text)
@@ -63,7 +65,7 @@ Beim ersten Aufruf der Web-UI legt die Seite „Einrichtung“ den ersten Benutz
 
 ## Kommandozeile
 
-Die CLI `kiste` ist eine einzelne Datei, die der eigene Server ausliefert. Sie braucht nur Node.js 24, weder das Repo noch npm:
+Die CLI `kiste` ist eine einzelne Datei, die der eigene Server ausliefert. Sie braucht nur Node.js 24, weder das Repo noch npm (die Einrichtung eines Agenten Schritt für Schritt: [`docs/agents.md`](docs/agents.md)):
 
 ```bash
 curl -fsSo kiste.mjs http://localhost:3000/cli/kiste.mjs
@@ -76,7 +78,7 @@ Wer sie oft braucht, legt `kiste.mjs` in ein Verzeichnis im `PATH` (`chmod +x ki
 - **Token:** ein API-Token (`kiste_…`, ADR 0008) oder das Admin-Token. Für Skripte geht es über stdin: `printf %s "$TOKEN" | node kiste.mjs login http://localhost:3000`. Als Argument nimmt die CLI es nicht an (Prozessliste, Shell-History).
 - **Gespeichert** wird in `$XDG_CONFIG_HOME/kiste/config.json`, sonst `~/.config/kiste/config.json` (Windows: `%APPDATA%\kiste\config.json`), mit Rechten 0600 (Verzeichnis 0700). Das gespeicherte Token geht nur an den Server, für den es gespeichert wurde.
 - **Umgebung:** `KISTE_SERVER` und `KISTE_TOKEN` haben Vorrang vor der Datei, `--server <url>` vor `KISTE_SERVER`. So braucht ein Agent kein `login`.
-- **Optionen für alle Befehle:** `--server <url>`, `--json`, `--quiet`, `--help`, `--version`. Mit `--json` ist stdout genau ein JSON-Dokument, auch bei Fehlern (`{"error": {"code": "…", "message": "…"}}`); `--quiet` gibt nur Fehler aus (und `--json`), `kiste whoami --quiet` prüft also nur den Exit-Code. `kiste --version` warnt, wenn die Version des Servers (`/health`) von der der CLI abweicht.
+- **Optionen für alle Befehle:** `--server <url>`, `--json`, `--quiet`, `--help`, `--version`. Mit `--json` ist stdout genau ein JSON-Dokument, auch bei Fehlern (`{"error": {"code": "…", "message": "…"}}`, dazu `serverCode`, wenn der Server einen Fehlercode schickte, etwa `insufficient_scope`, wo `code` nur `forbidden` sagt); `--quiet` gibt nur Fehler aus (und `--json`), `kiste whoami --quiet` prüft also nur den Exit-Code. `kiste --version` warnt, wenn die Version des Servers (`/health`) von der der CLI abweicht.
 - **Exit-Codes:** 0 ok, 1 Fehler (Netz, Server, Anmeldung), 2 falsche Benutzung. Das Token steht in keiner Ausgabe.
 
 Befehle: `login [url]`, `whoami`, die Asset-Befehle und die für Review und Kandidaten (unten); `kiste --help` listet alle, `kiste <befehl> --help` erklärt einen. Ein Asset heißt `projekt/asset`, wie im Pfad der Web-UI.
@@ -127,7 +129,7 @@ claude mcp add --transport http kiste http://localhost:3000/mcp --header "Author
 - **Token:** ein API-Token, am besten das eines Agenten (Web-UI → Agenten) mit den Scopes, die er braucht, und nur seinen Projekten; ein persönliches Token geht auch. Das Admin-Token lehnt `/mcp` ab (403 `api_token_required`): Es hat keinen Benutzer, dem Kiste Uploads und Kommentare zuordnen könnte. Ein Cookie der Web-UI genügt nie (401).
 - **Ins Repo gehört das Token nicht.** In einer geteilten `.mcp.json` steht stattdessen `"headers": {"Authorization": "Bearer ${KISTE_TOKEN}"}`; Claude Code setzt die Umgebungsvariable ein.
 - **Werkzeuge:** `search_assets`, `get_asset`, `list_versions`, `create_asset`, `upload_version`, `get_download_url`, `create_candidate_set`, `add_candidates`, `list_open_feedback`, `add_comment`, `resolve_comment`, `set_status`. Jedes ist eine Folge von API-Aufrufen mit diesem Token: Es darf über MCP genau, was es über die API darf (Scopes, Projekte; Agenten setzen nur `draft` und `review`). Werkzeuge mit `projekt/asset` lösen die Referenz über die API auf und brauchen dafür auch `read`.
-- **Dateien** gehen nie durch MCP: `upload_version` und `add_candidates` liefern vorsignierte URLs für `curl -fsS -T <datei> "<url>"`, `get_download_url` eine für `curl -fsSo <datei> "<url>"` (ADR 0009).
+- **Dateien** gehen nie durch MCP: `upload_version` und `add_candidates` liefern vorsignierte URLs für `curl -sS --fail-with-body -T <datei> "<url>"` (nicht `-f` allein: Es verschluckt den Body einer Fehlerantwort, etwa `url_used` mit `details`), `get_download_url` eine für `curl -fsSo <datei> "<url>"` (ADR 0009).
 - Der Einstieg für Agenten ist `list_open_feedback`: Kommentare an ihren Versionen, Erwähnungen, Verwerfungen und die Sichtung ihrer Kandidaten.
 
-Hintergrund: ADR 0008 (Abschnitt MCP).
+Hintergrund: ADR 0008 (Abschnitt MCP). Einrichtung, Werkzeuge mit ihren Scopes und Beispielabläufe: [`docs/agents.md`](docs/agents.md).
