@@ -86,7 +86,7 @@ function Option({
             {title}
             <kbd
               aria-hidden
-              className="mono ml-auto hidden rounded border px-1 font-normal text-muted-foreground text-xs md:inline"
+              className="mono ml-auto hidden rounded border px-1 font-normal text-muted-foreground text-xs lg:inline"
             >
               {index + 1}
             </kbd>
@@ -300,7 +300,7 @@ export function DecisionPanel({
     <>
       <div className="min-h-0 flex-1 overflow-y-auto p-4 max-lg:overflow-visible">
         <div className="grid content-start gap-2.5">
-          <div className="grid gap-0.5 pb-1">
+          <div className="grid gap-0.5 pb-1 max-lg:pr-11">
             <h2 className="font-bold text-[19px]">{t("finale.decision.title")}</h2>
             <p className="text-[13px] text-muted-foreground">
               {t("finale.decision.subtitle", { agent })}
@@ -447,10 +447,10 @@ export function DecisionPanel({
           )}
         </div>
       </div>
-      <div className="grid flex-none gap-2 border-t bg-card p-4 pb-4 max-lg:sticky max-lg:bottom-0">
+      <div className="grid flex-none gap-2 border-t bg-card p-4 pb-4 max-lg:sticky max-lg:bottom-0 max-lg:pb-[max(1rem,env(safe-area-inset-bottom))]">
         <Button
           type="button"
-          className="h-12 w-full text-[15px]"
+          className="h-12 w-full text-[15px] max-lg:h-14"
           aria-keyshortcuts="Control+Enter Meta+Enter"
           disabled={!ready || stuck}
           onClick={() => void confirm()}
@@ -459,7 +459,7 @@ export function DecisionPanel({
           {!pending && (
             <kbd
               aria-hidden
-              className="mono ml-1 hidden rounded border border-primary-foreground/40 px-1 font-normal text-xs md:inline"
+              className="mono ml-1 hidden rounded border border-primary-foreground/40 px-1 font-normal text-xs lg:inline"
             >
               ⌘↵
             </kbd>
@@ -470,7 +470,7 @@ export function DecisionPanel({
           to="/p/$project/sets/$set"
           params={{ project: set.projectSlug, set: set.slug }}
           search={{ c: undefined, mark: undefined, size: undefined }}
-          className="mx-auto min-h-6 text-muted-foreground text-[13px] underline underline-offset-3 hover:text-foreground"
+          className="mx-auto inline-flex min-h-6 items-center text-muted-foreground text-[13px] underline underline-offset-3 hover:text-foreground max-lg:min-h-11"
         >
           {t("finale.decision.back")}
         </Link>

@@ -51,9 +51,11 @@ function useCloseOnEscape(open: boolean, close: () => void) {
 }
 
 /**
- * Am Rechner die Seitenleiste auf dem Grund und daneben die Seite als helle Fläche; auf dem Handy eine schmale Leiste
- * mit dem Menü, das die Seitenleiste als Schublade öffnet. Eine Kopfleiste gibt es nicht mehr. Eine Seite mit
- * `staticData.bleed` (der Eingang) bekommt die Fläche ohne Rand und scrollt selbst.
+ * Am Rechner (ab `lg`) die Seitenleiste auf dem Grund und daneben die Seite als helle Fläche; darunter, auf dem Handy auch
+ * quer gehalten, eine schmale Leiste mit dem Menü, das die Seitenleiste als Schublade öffnet. Eine Kopfleiste gibt es nicht
+ * mehr. Eine Seite mit `staticData.bleed` (der Eingang) bekommt die Fläche ohne Rand und scrollt selbst. Mit
+ * `viewport-fit=cover` reicht die Seite unter Kerbe und Home-Balken: Die Ränder (`env(safe-area-inset-*)`) halten Inhalt
+ * und Leisten davon frei.
  */
 function AppShell() {
   const { t } = useTranslation();
@@ -65,8 +67,8 @@ function AppShell() {
   useCloseOnEscape(menuOpen, closeMenu);
 
   return (
-    <div className="flex h-dvh flex-col md:p-2">
-      <header className="flex h-14 shrink-0 items-center gap-1 px-2 md:hidden">
+    <div className="flex h-dvh flex-col pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] lg:p-2">
+      <header className="flex min-h-14 shrink-0 items-center gap-1 px-2 pt-[env(safe-area-inset-top)] lg:hidden">
         <Button
           variant="ghost"
           size="icon"
@@ -80,20 +82,22 @@ function AppShell() {
         </Button>
         <span className="font-bold text-[17px] tracking-tight">{PRODUCT_NAME}</span>
       </header>
-      <div className="relative flex min-h-0 flex-1 md:gap-2">
+      <div className="relative flex min-h-0 flex-1 lg:gap-2">
         <Sidebar open={menuOpen} onNavigate={closeMenu} />
         {menuOpen && (
           <button
             type="button"
             aria-label={t("nav.close")}
-            className="absolute inset-0 z-10 bg-black/40 md:hidden"
+            className="absolute inset-0 z-10 bg-black/40 lg:hidden"
             onClick={closeMenu}
           />
         )}
         <main
           className={cn(
-            "min-w-0 flex-1 bg-card md:rounded-xl md:border",
-            bleed ? "flex flex-col overflow-hidden" : "overflow-auto p-4 md:p-6",
+            "min-w-0 flex-1 bg-card lg:rounded-xl lg:border",
+            bleed
+              ? "flex flex-col overflow-hidden"
+              : "overflow-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))] lg:p-6",
           )}
         >
           <Outlet />

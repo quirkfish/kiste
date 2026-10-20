@@ -181,7 +181,7 @@ function OutcomeContent({
             {t(`sets.outcome.${kind}.submit`)}
             <kbd
               aria-hidden
-              className="ml-1 hidden rounded border border-primary-foreground/40 px-1 font-mono text-xs md:inline"
+              className="ml-1 hidden rounded border border-primary-foreground/40 px-1 font-mono text-xs lg:inline"
             >
               ⌘↵
             </kbd>

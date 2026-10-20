@@ -229,7 +229,7 @@ test("ein Punkt wird mit dem Werkzeug gesetzt: Klick ins Bild, Editor mit dem Or
   fireEvent.click(tool);
   expect(tool.getAttribute("aria-pressed")).toBe("true");
   expect(stageElement.className).toContain("cursor-crosshair");
-  expect(screen.getByText(/Click the image to place a point/)).toBeTruthy();
+  expect(screen.getByText(/Click or tap the image to place a point/)).toBeTruthy();
 
   // (488 | 324) im Rahmen ist (0,61 | 0,56) im Bild.
   tap(stageElement, 488, 324);

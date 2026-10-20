@@ -10,6 +10,10 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogTrigger } from "@/components/ui/dialog";
 import { statusTargets } from "@/lib/status";
 
+/** Die Knöpfe der Leiste: am Rechner 40 px mit Symbol und Text in einer Zeile, am Handy 56 px mit dem Symbol darüber. */
+const BAR_BUTTON =
+  "h-10 px-4 max-lg:h-14 max-lg:flex-col max-lg:gap-1 max-lg:rounded-xl max-lg:px-2 max-lg:text-[12.5px] max-lg:font-semibold max-lg:[&_svg]:size-5";
+
 /** Die Taste im Knopf, nur am Rechner; `aria-keyshortcuts` sagt sie an, im Namen der Schaltfläche stünde sie im Weg. */
 function Kbd({ children, inverse }: { children: ReactNode; inverse?: boolean }) {
   return (
@@ -31,6 +35,8 @@ function Kbd({ children, inverse }: { children: ReactNode; inverse?: boolean }) 
  * und **Freigeben** (`f`) für die Version des Eintrags. Freigeben und Verwerfen setzen den Status wie auf der Detailseite;
  * danach verlässt der Eintrag die Liste, und die Ansicht springt zum nächsten (`InboxPage`). `onDecided` meldet den neuen
  * Status als Satz für die Ansage (die Leiste selbst verschwindet mit dem Eintrag, ihre eigene Ansage ginge verloren).
+ * Am Handy (unter `lg`) sind es drei gleich breite Knöpfe von 56 px mit dem Symbol über der Beschriftung, bis an den unteren
+ * Rand gepolstert (`env(safe-area-inset-bottom)`); der Satz darüber nennt, über welche Version sie entscheiden.
  */
 export function DecisionBar({
   asset,
@@ -96,22 +102,26 @@ export function DecisionBar({
   return (
     <Dialog open={rejecting} onOpenChange={setDialog}>
       {/* Container: Der Hinweis erscheint nur, wo neben den Knöpfen Platz für ihn ist; sonst bliebe die Leiste zweizeilig. */}
-      <fieldset className="@container flex min-w-0 flex-none flex-wrap items-center gap-x-3 gap-y-2 border-t bg-card px-6 py-3 max-md:px-4">
+      <fieldset className="@container flex min-w-0 flex-none flex-wrap items-center gap-x-3 gap-y-2 border-t bg-card px-6 py-3 max-lg:px-4 max-lg:pt-2.5 max-lg:pb-[max(0.875rem,env(safe-area-inset-bottom))]">
         <legend className="sr-only">{t("inbox.decision.region")}</legend>
-        <span aria-hidden className="size-2 shrink-0 rounded-full bg-signal" />
-        <p className="min-w-32 flex-1 text-[13.5px]">
+        {/* Quer gehalten bleibt kaum Höhe: Dort entfällt der Satz, die Knöpfe zählen. */}
+        <span
+          aria-hidden
+          className="size-2 shrink-0 rounded-full bg-signal [@media(max-height:30rem)]:hidden"
+        />
+        <p className="min-w-32 flex-1 text-[13.5px] max-lg:text-xs [@media(max-height:30rem)]:hidden">
           <b>{t("inbox.decision.title", { number: version.number })}</b>{" "}
           <span className="hidden text-muted-foreground @4xl:inline">
             · {t("inbox.decision.hint")}
           </span>
         </p>
-        <div className="ml-auto flex flex-wrap gap-2 max-md:w-full max-md:[&>*]:flex-1">
+        <div className="ml-auto flex flex-wrap gap-2 max-lg:w-full max-lg:flex-nowrap max-lg:[&>*]:flex-1">
           {canReject && (
             <DialogTrigger asChild>
               <Button
                 type="button"
                 variant="outline"
-                className="h-10 px-4 max-md:h-11"
+                className={BAR_BUTTON}
                 aria-keyshortcuts="x"
                 disabled={setStatus.isPending}
               >
@@ -124,7 +134,7 @@ export function DecisionBar({
           <Button
             type="button"
             variant="outline"
-            className="h-10 px-4 max-md:h-11"
+            className={BAR_BUTTON}
             aria-keyshortcuts="c"
             // Schließt der Editor, kommt der Fokus hierher zurück (`AssetEntry`).
             data-inbox-compose
@@ -137,7 +147,7 @@ export function DecisionBar({
           {canApprove && (
             <Button
               type="button"
-              className="h-10 px-4 max-md:h-11"
+              className={BAR_BUTTON}
               aria-keyshortcuts="f"
               disabled={setStatus.isPending}
               onClick={() => void decide("approved")}

@@ -96,7 +96,8 @@
     },
     "compare": {
       "region": "Versionen vergleichen",
-      "only": "Nur v{{number}}"
+      "only": "Nur v{{number}}",
+      "compare": "Vergleich"
     },
     "changes": {
       "title": "Was {{name}} geändert hat",
@@ -749,7 +750,7 @@
       "pins": {
         "place": "Punkt setzen",
         "shortcut": "In der Bildansicht: Punkt setzen (Pfeiltasten bewegen, Eingabe setzt, Esc bricht ab)",
-        "hint": "Klicke ins Bild, um einen Punkt zu setzen. Mit der Tastatur: Pfeiltasten bewegen das Fadenkreuz (Umschalt: größere Schritte), Eingabe setzt den Punkt, Esc bricht ab.",
+        "hint": "Klicke oder tippe ins Bild, um einen Punkt zu setzen. Mit der Tastatur: Pfeiltasten bewegen das Fadenkreuz (Umschalt: größere Schritte), Eingabe setzt den Punkt, Esc bricht ab.",
         "crosshair": "Fadenkreuz bei {{place}}",
         "outside": "Der Punkt liegt außerhalb des Bildes.",
         "draft": "Neuer {{place}}",
@@ -780,7 +781,7 @@
       "pins": {
         "place": "Punkt setzen",
         "shortcut": "In der 3D-Ansicht: Punkt setzen (Pfeiltasten bewegen das Fadenkreuz, Eingabe wirft den Strahl, Esc bricht ab)",
-        "hint": "Klicke aufs Modell, um einen Punkt zu setzen; er merkt sich Stelle, Knoten und Kamera. Mit der Tastatur: Pfeiltasten bewegen das Fadenkreuz (Umschalt: größere Schritte), Eingabe setzt den Punkt, Esc bricht ab.",
+        "hint": "Klicke oder tippe aufs Modell, um einen Punkt zu setzen; er merkt sich Stelle, Knoten und Kamera. Mit der Tastatur: Pfeiltasten bewegen das Fadenkreuz (Umschalt: größere Schritte), Eingabe setzt den Punkt, Esc bricht ab.",
         "miss": "Kein Treffer: Ziele aufs Modell.",
         "crosshair": "Fadenkreuz bei {{place}}",
         "crosshairMiss": "Fadenkreuz neben dem Modell",
@@ -1159,8 +1160,8 @@
     },
     "points": {
       "title": "Punkte an #{{number}}",
-      "hint_image": "Klick aufs Bild setzt einen Punkt. Er merkt sich die Stelle.",
-      "hint_model": "Klick aufs Modell setzt einen Punkt. Er merkt sich Stelle und Kamera.",
+      "hint_image": "Ein Klick oder Tipp aufs Bild setzt einen Punkt. Er merkt sich die Stelle.",
+      "hint_model": "Ein Klick oder Tipp aufs Modell setzt einen Punkt. Er merkt sich Stelle und Kamera.",
       "hint_text": "Wähle Zeilen im Text, um einen Punkt zu setzen.",
       "hint_other": "Für diese Art Datei gibt es noch keine Punkte.",
       "place": "Punkt setzen",
@@ -1196,7 +1197,9 @@
         "promote": "#{{number}} übernehmen",
         "improve_one": "Übernehmen & {{count}} Punkt senden",
         "improve_other": "Übernehmen & {{count}} Punkte senden"
-      }
+      },
+      "open": "Entscheiden",
+      "close": "Schließen"
     },
     "blocker": {
       "best": "Wähle zuerst den Besten.",
@@ -1219,6 +1222,12 @@
       "improve": "„Übernehmen & verbessern“ wählen",
       "refine": "„Neuer Lauf“ wählen",
       "none": "„Keiner passt“ wählen"
+    },
+    "swipe": {
+      "label": "Kandidaten, seitlich wischen",
+      "position": "#{{number}} · {{index}} von {{count}}",
+      "previous": "Voriger Kandidat",
+      "next": "Nächster Kandidat"
     }
   }
 }

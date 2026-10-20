@@ -11,6 +11,7 @@ import { Highlight } from "@/components/highlight";
 import { SetProgress } from "@/components/sets/set-progress";
 import { Badge } from "@/components/ui/badge";
 import { formatDateTime, formatRelative } from "@/lib/format";
+import { useWide } from "@/lib/hooks";
 
 /**
  * Die Spalten der Tabelle: Kästchen, Vorschau, Name mit Beschreibung, Ersteller, Status und Aktivität. Ist die Liste schmal
@@ -85,6 +86,7 @@ const HitRow = memo(function HitRow({
   onPreview,
 }: RowProps) {
   const { t, i18n } = useTranslation();
+  const wide = useWide();
   const isSet = hit.kind === "candidate_set";
   const name = hit.highlights?.name ? <Highlight html={hit.highlights.name} /> : hit.name;
   // In der schmalen Liste stehen Name, Ersteller (wenn es einen gibt), Status und Aktivität untereinander; Kästchen und
@@ -105,7 +107,7 @@ const HitRow = memo(function HitRow({
       )}
     >
       <div role="cell" className={span}>
-        <label className="grid size-9 cursor-pointer place-items-center max-md:size-11">
+        <label className="grid size-9 cursor-pointer place-items-center max-lg:size-11">
           <input
             type="checkbox"
             className="size-5 accent-signal"
@@ -126,7 +128,8 @@ const HitRow = memo(function HitRow({
         </button>
       </div>
       <div role="rowheader" className={cn(NEXT_TO_NAME, "grid min-w-0 content-start gap-1")}>
-        <div className="flex flex-wrap items-baseline gap-x-2">
+        {/* Am Handy steht der Name als Link von 44 px über dem Projekt, das dort nur Text ist (ein zweiter Link in der Zeile wäre zu klein). */}
+        <div className="flex flex-wrap items-baseline gap-x-2 max-lg:flex-col max-lg:items-start max-lg:gap-0">
           <Link
             {...(isSet
               ? { to: "/p/$project/sets/$set", params: { project: hit.projectSlug, set: hit.slug } }
@@ -135,19 +138,22 @@ const HitRow = memo(function HitRow({
                   params: { project: hit.projectSlug, asset: hit.slug },
                 })}
             data-hit-name={hit.name}
-            className="break-words font-semibold hover:underline"
+            className="break-words font-semibold hover:underline max-lg:flex max-lg:min-h-11 max-lg:items-center"
           >
             {name}
           </Link>
-          {projectName && (
-            <Link
-              to="/p/$project"
-              params={{ project: hit.projectSlug }}
-              className="text-muted-foreground text-xs hover:underline"
-            >
-              {projectName}
-            </Link>
-          )}
+          {projectName &&
+            (wide ? (
+              <Link
+                to="/p/$project"
+                params={{ project: hit.projectSlug }}
+                className="text-muted-foreground text-xs hover:underline"
+              >
+                {projectName}
+              </Link>
+            ) : (
+              <span className="text-muted-foreground text-xs">{projectName}</span>
+            ))}
         </div>
         <HitDetails hit={hit} />
         <p className="mono flex flex-wrap gap-x-1.5 text-muted-foreground text-xs empty:hidden">

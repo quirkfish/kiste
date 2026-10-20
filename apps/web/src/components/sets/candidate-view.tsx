@@ -27,7 +27,7 @@ function Hint({ children }: { children: string }) {
   return (
     <kbd
       aria-hidden
-      className="ml-1 hidden rounded border bg-background/60 px-1 font-mono text-muted-foreground text-xs md:inline"
+      className="ml-1 hidden rounded border bg-background/60 px-1 font-mono text-muted-foreground text-xs lg:inline"
     >
       {children}
     </kbd>
@@ -54,13 +54,13 @@ function StepButton({
   const Icon = direction === "previous" ? ChevronLeftIcon : ChevronRightIcon;
   if (!target) {
     return (
-      <Button variant="outline" size="icon" className="max-md:size-10" disabled aria-label={label}>
+      <Button variant="outline" size="icon" disabled aria-label={label}>
         <Icon />
       </Button>
     );
   }
   return (
-    <Button asChild variant="outline" size="icon" className="max-md:size-10">
+    <Button asChild variant="outline" size="icon">
       <Link
         to="/p/$project/sets/$set"
         params={{ project: set.projectSlug, set: set.slug }}
@@ -122,13 +122,7 @@ export function CandidateView({
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          className="max-md:size-10"
-          aria-keyshortcuts="Escape"
-          onClick={onBack}
-        >
+        <Button type="button" variant="outline" aria-keyshortcuts="Escape" onClick={onBack}>
           <LayoutGridIcon />
           {/* Auf dem Handy nur das Symbol: Der Platz gehört dem Titel und den Pfeilen. */}
           <span className="max-md:sr-only">{t("sets.single.back")}</span>
@@ -161,7 +155,7 @@ export function CandidateView({
           variant={candidate.mark === "favorite" ? "default" : "outline"}
           aria-pressed={candidate.mark === "favorite"}
           aria-keyshortcuts="f"
-          className="max-md:h-11 max-md:min-w-0 max-md:flex-1"
+          className="max-md:min-w-0 max-md:flex-1"
           onClick={() => onMark("favorite")}
         >
           <StarIcon className={candidate.mark === "favorite" ? "fill-current" : undefined} />
@@ -173,7 +167,7 @@ export function CandidateView({
           variant={candidate.mark === "rejected" ? "destructive" : "outline"}
           aria-pressed={candidate.mark === "rejected"}
           aria-keyshortcuts="x"
-          className="max-md:h-11 max-md:min-w-0 max-md:flex-1"
+          className="max-md:min-w-0 max-md:flex-1"
           onClick={() => onMark("rejected")}
         >
           <XIcon />
@@ -193,7 +187,7 @@ export function CandidateView({
             </Link>
           </Badge>
         ) : (
-          <label className="flex min-h-10 items-center gap-2 text-sm max-md:w-full md:min-h-8">
+          <label className="flex min-h-10 items-center gap-2 text-sm max-lg:min-h-11 max-md:w-full md:min-h-8">
             <input
               type="checkbox"
               className="size-5 accent-primary"

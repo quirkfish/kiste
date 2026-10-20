@@ -1,6 +1,7 @@
 // Gemeinsame Helfer der E2E-Tests: die Seitenleiste sowie bei Bildern Maße, Pixelfarben aus Screenshots und echte
-// Berührungen.
+// Berührungen, am Handy die Befunde zu Überlauf und Tippflächen.
 import type { Locator, Page } from "@playwright/test";
+import { expect } from "./fixtures.ts";
 
 /** Die Seitenleiste: Hauptnavigation, Projekte und Agenten sind darin je eine eigene Navigation. */
 export const sidebar = (page: Page) => page.locator("#sidebar");
@@ -148,4 +149,200 @@ export async function silhouetteDistance(page: Page, a: Buffer, b: Buffer) {
   } finally {
     await reader.close();
   }
+}
+
+/**
+ * Wo die Seite waagerecht über den Bildschirm hinausragt, als lesbare Liste (leer: nirgends). Das ist mehr als „scrollt die
+ * Seite?“: Ein Element, das über den Rand reicht, fällt auch auf, wenn ein Vorfahre es abschneidet (`overflow: hidden`) und
+ * die Seite deshalb nicht scrollt. Ausgenommen ist, was in einem Element mit `data-swipe` liegt: Das ist die wischbare Reihe
+ * (Finale), die Karten nebeneinander stellt; sie selbst muss im Bild bleiben.
+ */
+export async function sidewaysFindings(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const describe = (el: Element) => {
+      const name =
+        el.getAttribute("aria-label") ||
+        (el as HTMLElement).innerText?.trim().replace(/\s+/g, " ").slice(0, 40) ||
+        el.getAttribute("title") ||
+        "";
+      return `${el.getAttribute("role") || el.tagName.toLowerCase()} "${name}"`;
+    };
+    const width = document.documentElement.clientWidth;
+    const found: string[] = [];
+    if (document.documentElement.scrollWidth > width) {
+      found.push(`page: scrollWidth ${document.documentElement.scrollWidth} > ${width}`);
+    }
+    window.scrollTo(40, window.scrollY);
+    if (window.scrollX > 0) found.push(`page: scrolls sideways by ${window.scrollX}`);
+    window.scrollTo(0, window.scrollY);
+    for (const el of document.querySelectorAll("main, #root, body")) {
+      if (el.scrollWidth > el.clientWidth) {
+        found.push(
+          `${describe(el)}: scrollWidth ${el.scrollWidth} > clientWidth ${el.clientWidth}`,
+        );
+      }
+    }
+    const outside: Element[] = [];
+    for (const el of document.querySelectorAll("body *")) {
+      if (!el.checkVisibility({ visibilityProperty: true })) continue;
+      if (el.closest("[data-swipe]") && !el.matches("[data-swipe]")) continue;
+      // Die Texte für Screenreader (sr-only) sieht niemand.
+      if (el.closest(".sr-only")) continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 2 && rect.height <= 2) continue;
+      if (rect.left < -0.5 || rect.right > width + 0.5) outside.push(el);
+    }
+    // Ein Ausschnitt (ein Bild in einem kleinen Rahmen, der es beschneidet) ragt nicht heraus, solange der Rahmen im Bild
+    // liegt. Anders ein Rahmen, der am Rand der Seite schneidet: Dort fehlt etwas.
+    const cropped = (el: Element) => {
+      for (let box = el.parentElement; box && box !== document.body; box = box.parentElement) {
+        if (getComputedStyle(box).overflowX === "visible") continue;
+        const rect = box.getBoundingClientRect();
+        return rect.left > 1 && rect.right < width - 1;
+      }
+      return false;
+    };
+    // Nur das äußerste Element jeder Kette: Es genügt, dass etwas übersteht.
+    for (const el of outside) {
+      if (cropped(el)) continue;
+      if (outside.some((other) => other !== el && other.contains(el))) continue;
+      const rect = el.getBoundingClientRect();
+      found.push(
+        `${describe(el)} spans ${Math.round(rect.left)} to ${Math.round(rect.right)} of ${width}`,
+      );
+    }
+    return found;
+  });
+}
+
+/** Alles, was man antippt oder anklickt. Kästchen und Auswahlknöpfe zählen mit ihrer Beschriftung (dem Label, das trifft). */
+const TARGETS =
+  'a[href], button, input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [role="tab"], [role="radio"], [role="checkbox"], [role="switch"], [role="menuitem"], [role="option"]';
+
+/**
+ * Die Bedienelemente der Seite, die in einer Richtung kleiner sind als `minimum` Pixel (Standard 44), als lesbare Liste mit
+ * Rolle, Name und Maß. Es zählt die Bounding Box des Elements; bei Kästchen und Auswahlknöpfen die ihres Labels, und eine
+ * Tippfläche, die ein absolut gesetztes `::before` oder `::after` über den Rand hinaus vergrößert (die Marker), zählt mit.
+ * `except` nimmt Elemente aus, die eine Selektorliste trifft (nur mit Begründung am Aufruf).
+ */
+export async function smallTargets(page: Page, minimum = 44, except = ""): Promise<string[]> {
+  return page.evaluate(
+    ({ minimum, except, targets }) => {
+      const describe = (el: Element) => {
+        const name =
+          el.getAttribute("aria-label") ||
+          (el as HTMLElement).innerText?.trim().replace(/\s+/g, " ").slice(0, 40) ||
+          el.getAttribute("title") ||
+          el.getAttribute("name") ||
+          "";
+        return `${el.getAttribute("role") || el.tagName.toLowerCase()} "${name}"`;
+      };
+      /** Die Fläche, die ein Finger trifft: das Element samt seinen absolut gesetzten Pseudo-Elementen. */
+      const reach = (el: Element) => {
+        const rect = el.getBoundingClientRect();
+        let { left, top, right, bottom } = rect;
+        const origin = { x: rect.left + el.clientLeft, y: rect.top + el.clientTop };
+        for (const which of ["::before", "::after"]) {
+          const style = getComputedStyle(el, which);
+          if (style.content === "none" || style.position !== "absolute") continue;
+          const shift = new DOMMatrixReadOnly(
+            style.transform === "none" ? undefined : style.transform,
+          );
+          const x = origin.x + Number.parseFloat(style.left) + shift.m41;
+          const y = origin.y + Number.parseFloat(style.top) + shift.m42;
+          left = Math.min(left, x);
+          top = Math.min(top, y);
+          right = Math.max(right, x + Number.parseFloat(style.width));
+          bottom = Math.max(bottom, y + Number.parseFloat(style.height));
+        }
+        return { width: right - left, height: bottom - top };
+      };
+      const found: string[] = [];
+      for (const el of document.querySelectorAll(targets)) {
+        if (!el.checkVisibility({ visibilityProperty: true })) continue;
+        if (el.closest("[inert], [aria-hidden='true']")) continue;
+        if (except && el.matches(except)) continue;
+        if (getComputedStyle(el).pointerEvents === "none") continue;
+        // Unsichtbar (sr-only): Das ist kein Ziel für einen Finger.
+        if (el.closest(".sr-only")) continue;
+        let box = reach(el);
+        // Ein Kästchen oder Auswahlknopf: Das Label ist die Tippfläche.
+        if (el instanceof HTMLInputElement && (el.type === "checkbox" || el.type === "radio")) {
+          const label = el.labels?.[0];
+          if (label && reach(label).width * reach(label).height > box.width * box.height) {
+            box = reach(label);
+          }
+        }
+        if (box.width <= 2 && box.height <= 2) continue;
+        if (box.width < minimum - 0.5 || box.height < minimum - 0.5) {
+          found.push(
+            `${describe(el)}: ${Math.round(box.width * 10) / 10} x ${Math.round(box.height * 10) / 10}`,
+          );
+        }
+      }
+      return found;
+    },
+    { minimum, except, targets: TARGETS },
+  );
+}
+
+/**
+ * Die Felder zum Schreiben und Auswählen, deren Text kleiner ist als 16 px: iOS zoomt beim Antippen in sie hinein (und
+ * lässt die Seite danach vergrößert stehen), das widerspricht „ohne Zoomen“.
+ */
+export async function smallFields(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const found: string[] = [];
+    const selector =
+      'textarea, select, input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"])';
+    for (const el of document.querySelectorAll(selector)) {
+      if (!el.checkVisibility({ visibilityProperty: true }) || el.closest(".sr-only")) continue;
+      const size = Number.parseFloat(getComputedStyle(el).fontSize);
+      if (size < 16) {
+        const name =
+          el.getAttribute("aria-label") || el.getAttribute("name") || el.tagName.toLowerCase();
+        found.push(`${el.tagName.toLowerCase()} "${name}": ${size} px`);
+      }
+    }
+    return found;
+  });
+}
+
+/**
+ * Der Befund einer Seite am Handy: nichts ragt seitlich hinaus, jedes Bedienelement ist mindestens 44 px groß, und kein
+ * Feld ist so klein geschrieben, dass iOS in es hineinzoomt. Mit
+ * `expect.soft`, damit ein Lauf alle Seiten eines Ablaufs meldet statt nur der ersten, und mit dem Ort (`where`) in der
+ * Meldung.
+ */
+export async function expectPhoneFit(page: Page, where: string, except = "") {
+  // Ein Dialog, der noch einblendet (er wächst von 95 % auf 100 %), ist 5 % zu klein: Gemessen wird danach.
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((animation) =>
+          Number.isFinite(Number(animation.effect?.getComputedTiming().endTime)),
+        )
+        .map((animation) => animation.finished.catch(() => undefined)),
+    ),
+  );
+  const sideways = await sidewaysFindings(page);
+  expect.soft(sideways, `${where}: sticks out sideways`).toEqual([]);
+  const small = await smallTargets(page, 44, except);
+  expect.soft(small, `${where}: targets under 44 px`).toEqual([]);
+  expect.soft(await smallFields(page), `${where}: fields with text under 16 px`).toEqual([]);
+}
+
+/**
+ * Stellt Ränder wie bei einer Kerbe und einem Home-Balken ein (`env(safe-area-inset-*)`, Chromium über CDP): Ohne sie
+ * sind die Werte 0, und ein Test sähe nie, ob die Seite sie beachtet.
+ */
+export async function emulateSafeArea(
+  page: Page,
+  insets: { top?: number; right?: number; bottom?: number; left?: number },
+) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setSafeAreaInsetsOverride", {
+    insets: { top: 0, right: 0, bottom: 0, left: 0, ...insets },
+  });
 }

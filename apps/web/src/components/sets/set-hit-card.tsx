@@ -10,6 +10,7 @@ import {
   HitDetails,
   type HitPick,
   MatchedIn,
+  ProjectLabel,
   Thumbnail,
 } from "@/components/asset-card";
 import { Highlight } from "@/components/highlight";
@@ -49,17 +50,7 @@ export const SetHitCard = memo(function SetHitCard({
             {highlights?.name ? <Highlight html={highlights.name} /> : hit.name}
           </Link>
         </h2>
-        {projectName && (
-          <p className="truncate text-muted-foreground text-xs">
-            <Link
-              to="/p/$project"
-              params={{ project: hit.projectSlug }}
-              className="relative hover:underline"
-            >
-              {projectName}
-            </Link>
-          </p>
-        )}
+        {projectName && <ProjectLabel hit={hit} name={projectName} />}
         <CardCreator hit={hit} />
         <div className="flex flex-wrap gap-1">
           <SetBadge />

@@ -255,29 +255,37 @@ test.describe("on a phone with touch", () => {
     await expectModelDrawn(page, stage);
     expect(await scrolled()).toBe(0);
 
+    // Über der Bühne stehen Zeilen mit Knöpfen von 44 px: Sie beginnt tief im Fenster, bei einer Seite mit den Maßen des
+    // Modells (die der Job erst nach dem Laden liefert) noch tiefer. Eine Berührung außerhalb des Fensters kommt nicht an:
+    // Sie trifft die Seite, nicht die Bühne, und der Finger drehte nichts. Darum erst ganz ins Bild holen und dort messen;
+    // ab hier zählt die Lage der Seite (`resting`), nicht mehr 0.
+    await stage.scrollIntoViewIfNeeded();
+    const resting = await scrolled();
+    const shown = await box(stage);
+
     // Ein Finger, der auf der Bühne senkrecht nach oben zieht (das scrollte die Seite nach unten, wenn die Bühne es zuließe),
     // dreht das Modell und scrollt die Seite nicht. Das Nachrollen eines Wischens abwarten, bevor gemessen wird.
-    const before = await stableShot(() => page.screenshot({ clip: frame }));
-    const c = { x: frame.x + frame.width / 2, y: frame.y + frame.height / 2 };
+    const before = await stableShot(() => page.screenshot({ clip: shown }));
+    const c = { x: shown.x + shown.width / 2, y: shown.y + shown.height / 2 };
     await touch(page, [{ from: { x: c.x, y: c.y + 80 }, to: { x: c.x, y: c.y - 80 } }]);
     await expect
-      .poll(async () => (await page.screenshot({ clip: frame })).equals(before))
+      .poll(async () => (await page.screenshot({ clip: shown })).equals(before))
       .toBe(false);
     await page.waitForTimeout(500);
-    expect(await scrolled()).toBe(0);
+    expect(await scrolled()).toBe(resting);
     // Auch waagerecht, wie vorher.
-    const tilted = await stableShot(() => page.screenshot({ clip: frame }));
+    const tilted = await stableShot(() => page.screenshot({ clip: shown }));
     await touch(page, [{ from: { x: c.x - 80, y: c.y }, to: { x: c.x + 80, y: c.y } }]);
     await expect
-      .poll(async () => (await page.screenshot({ clip: frame })).equals(tilted))
+      .poll(async () => (await page.screenshot({ clip: shown })).equals(tilted))
       .toBe(false);
     await page.waitForTimeout(500);
-    expect(await scrolled()).toBe(0);
+    expect(await scrolled()).toBe(resting);
 
     // Gegenprobe: Ein Finger neben der Bühne (über ihr, auf der Werkzeugleiste) scrollt die Seite.
-    const above = { x: frame.x + 8, y: frame.y - 10 };
+    const above = { x: shown.x + 8, y: shown.y - 10 };
     await touch(page, [{ from: above, to: { x: above.x, y: above.y - 120 } }]);
-    await expect.poll(scrolled).toBeGreaterThan(0);
+    await expect.poll(scrolled).toBeGreaterThan(resting);
   });
 });
 

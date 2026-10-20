@@ -9,7 +9,7 @@ import { navScope, workshopScope } from "@/lib/nav";
  * (`aria-current`) liegt hell auf dem Grund. Als Link und als Knopf zu verwenden.
  */
 export const NAV_ITEM = cn(
-  "flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2.5 text-left font-medium text-sidebar-foreground text-sm md:min-h-9",
+  "flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2.5 text-left font-medium text-sidebar-foreground text-sm lg:min-h-9",
   "focus-visible:outline-2 focus-visible:outline-ring",
   "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
   "aria-[current=page]:bg-card aria-[current=page]:font-semibold aria-[current=page]:text-foreground aria-[current=page]:shadow-xs aria-[current=page]:ring-1 aria-[current=page]:ring-sidebar-border",

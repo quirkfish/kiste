@@ -86,7 +86,6 @@ export function StatusActions({ asset, version }: { asset: Asset; version: Versi
         ref={target === "rejected" ? rejectButton : undefined}
         type="button"
         variant={target === "rejected" ? "destructive" : "outline"}
-        className="max-md:h-10"
         aria-keyshortcuts={key}
         disabled={setStatus.isPending}
         // Verwerfen öffnet der `DialogTrigger`, den dieser Knopf trägt.

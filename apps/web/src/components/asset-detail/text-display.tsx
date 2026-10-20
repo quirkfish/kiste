@@ -351,7 +351,11 @@ export default function TextDisplay({ asset, version, file, text, truncated }: T
   };
 
   return (
-    <section aria-label={t("viewer.text.label")} className="grid gap-2">
+    // `minmax(0, 1fr)`: Eine lange Zeile oder ein Codeblock weitet die Spalte nicht über die Seite hinaus (am Handy), er scrollt in sich.
+    <section
+      aria-label={t("viewer.text.label")}
+      className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2"
+    >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
         <div className="flex items-center gap-1">
           {markdown && (

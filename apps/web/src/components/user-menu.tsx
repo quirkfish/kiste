@@ -61,7 +61,7 @@ export function UserMenu() {
             ref={trigger}
             variant="ghost"
             aria-label={t("userMenu.label")}
-            className="h-auto min-h-11 min-w-0 shrink flex-1 justify-start gap-2.5 px-1.5 py-1 md:min-h-10"
+            className="h-auto min-h-11 min-w-0 shrink flex-1 justify-start gap-2.5 px-1.5 py-1 lg:min-h-10"
           >
             {/* Menschen sind Kreise, Agenten abgerundete Quadrate: Die Form trägt die Unterscheidung. */}
             <span

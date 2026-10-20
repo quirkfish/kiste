@@ -12,7 +12,9 @@ const NAMES_SHOWN = 3;
 
 /**
  * Die Auswahlleiste am unteren Rand: „n ausgewählt“, die Namen, **Referenz kopieren** (eine Zeile `projekt/asset` je Eintrag)
- * und **Herunterladen** (die Hauptdatei, nur bei einem Asset; ein Set hat keine). „Vergleichen“ gehört nicht dazu.
+ * und **Herunterladen** (die Hauptdatei, nur bei einem Asset; ein Set hat keine). „Vergleichen“ gehört nicht dazu. Am Handy
+ * (unter `lg`) ist es die Fußleiste: über die ganze Breite, am Rand der Fläche und um den Home-Balken gepolstert
+ * (`env(safe-area-inset-bottom)`).
  */
 export function SelectionBar({
   selection,
@@ -39,7 +41,7 @@ export function SelectionBar({
   return (
     <section
       aria-label={t("library.selection.label")}
-      className="sticky bottom-2 z-10 mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border bg-card p-2 shadow-lg"
+      className="sticky bottom-2 z-10 mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border bg-card p-2 shadow-lg max-lg:-bottom-[max(1rem,env(safe-area-inset-bottom))] max-lg:-mx-4 max-lg:-mb-[max(1rem,env(safe-area-inset-bottom))] max-lg:rounded-none max-lg:border-x-0 max-lg:border-b-0 max-lg:px-4 max-lg:pt-3 max-lg:pb-[max(0.75rem,env(safe-area-inset-bottom))]"
     >
       <span className="rounded-full bg-signal px-3 py-1 font-semibold text-signal-foreground text-sm">
         {t("library.selection.count", { count: selection.length })}
@@ -47,7 +49,7 @@ export function SelectionBar({
       <span className="min-w-0 flex-1 truncate text-muted-foreground text-sm">
         {names.join(", ")}
       </span>
-      <div className="ml-auto flex flex-wrap items-center gap-2">
+      <div className="ml-auto flex flex-wrap items-center gap-2 max-lg:w-full max-lg:justify-between max-lg:gap-1.5">
         <CopyButton text={refs} label={t("library.selection.copy")} size="sm">
           {t("library.selection.copy")}
         </CopyButton>

@@ -35,7 +35,7 @@ export function AssetHeader({
       <Link
         to="/p/$project"
         params={{ project: asset.projectSlug }}
-        className="inline-flex w-fit items-center gap-0.5 text-muted-foreground text-sm hover:underline"
+        className="inline-flex w-fit items-center gap-0.5 text-muted-foreground text-sm hover:underline max-lg:min-h-11"
       >
         <ChevronLeftIcon className="size-4" aria-hidden />
         {projectName}

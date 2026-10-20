@@ -4,6 +4,7 @@ import { CheckIcon, CrosshairIcon, XIcon } from "lucide-react";
 import { type RefObject, useEffect, useId, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { CommentEditor } from "@/components/comments/comment-editor";
+import { PhoneSheet } from "@/components/phone-sheet";
 import { DraftPinsProvider, type PointStore } from "@/components/pins/draft-pins";
 import { PinHead } from "@/components/pins/pin-head";
 import { PinDot } from "@/components/pins/pin-marker";
@@ -89,7 +90,6 @@ function PointItem({
           type="button"
           variant="ghost"
           size="icon"
-          className="max-md:size-10"
           aria-label={t("finale.points.remove", { number })}
           onClick={onRemove}
         >
@@ -153,7 +153,7 @@ export function FinalePoints({
               type="button"
               variant="outline"
               size="sm"
-              className="ml-auto max-md:h-10"
+              className="ml-auto"
               aria-keyshortcuts="p"
               onClick={(event) => toolRef.current?.toggle(event.detail === 0)}
             >
@@ -161,7 +161,7 @@ export function FinalePoints({
               {t("finale.points.place")}
               <kbd
                 aria-hidden
-                className="ml-1 hidden rounded border bg-background/60 px-1 font-mono text-muted-foreground text-xs md:inline"
+                className="ml-1 hidden rounded border bg-background/60 px-1 font-mono text-muted-foreground text-xs lg:inline"
               >
                 P
               </kbd>
@@ -169,22 +169,28 @@ export function FinalePoints({
           )}
         </header>
         {placing && !locked && (
-          <CommentEditor
-            label={t("finale.points.editorLabel", { number: next })}
-            hint={t("finale.points.editorHint", {
-              number: next,
-              candidate: best.number,
-              place: where(placing.anchor),
-            })}
-            submitLabel={t("finale.points.add")}
-            pending={false}
-            error={null}
-            onSubmit={(text) => {
-              store.dispatch({ type: "add", text });
-              onAnnounce(t("finale.announce.pointAdded", { number: next, candidate: best.number }));
-            }}
-            onCancel={() => store.dispatch({ type: "place", candidate: best.number, anchor: null })}
-          />
+          <PhoneSheet label={t("finale.points.editorLabel", { number: next })}>
+            <CommentEditor
+              label={t("finale.points.editorLabel", { number: next })}
+              hint={t("finale.points.editorHint", {
+                number: next,
+                candidate: best.number,
+                place: where(placing.anchor),
+              })}
+              submitLabel={t("finale.points.add")}
+              pending={false}
+              error={null}
+              onSubmit={(text) => {
+                store.dispatch({ type: "add", text });
+                onAnnounce(
+                  t("finale.announce.pointAdded", { number: next, candidate: best.number }),
+                );
+              }}
+              onCancel={() =>
+                store.dispatch({ type: "place", candidate: best.number, anchor: null })
+              }
+            />
+          </PhoneSheet>
         )}
         {points.length === 0 && !placing && (
           <p className="text-muted-foreground text-sm">{t("finale.points.empty")}</p>

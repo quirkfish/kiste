@@ -78,7 +78,7 @@ export function OutcomeForm({
         rows={3}
       />
       {kind === "none" && openCount > 0 && (
-        <label className="flex items-start gap-2 text-sm">
+        <label className="flex items-start gap-2 text-sm max-lg:min-h-11">
           <input
             type="checkbox"
             className="mt-0.5 size-4 shrink-0 accent-primary"

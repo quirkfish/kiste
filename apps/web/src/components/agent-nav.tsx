@@ -45,7 +45,7 @@ export function AgentNav({ onNavigate }: { onNavigate: () => void }) {
                 aria-current={scope?.creator === agent.handle ? "page" : undefined}
                 onClick={onNavigate}
                 // Zwei Zeilen: Name und Aktivität.
-                className={cn(NAV_ITEM, "py-1 md:min-h-11")}
+                className={cn(NAV_ITEM, "py-1 lg:min-h-11")}
               >
                 <Actor user={agent} size="md" decorative />
                 <span className="flex min-w-0 flex-col leading-tight">

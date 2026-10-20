@@ -20,6 +20,7 @@ import type { PinsApi } from "@/components/pins/pins-provider";
 import { ThreadMarker } from "@/components/pins/thread-marker";
 import type { Look, ModelStage, Pixel, Vec3 } from "@/lib/model-view";
 import { anchorWhere, type Pin, type SurfaceAnchor } from "@/lib/pins";
+import { liftAboveSheet } from "@/lib/sheet";
 
 /** Ein Zeigerweg bis zu so vielen Pixeln ist ein Klick, ein weiterer ein Ziehen (das die Steuerung zum Drehen nimmt). */
 const TAP_SLOP = 4;
@@ -119,6 +120,7 @@ export function useModelPointTool(
     const anchor = cast(at);
     if (!pins || !anchor) return setOutside(true);
     pins.place(anchor);
+    liftAboveSheet(element.current, at.y);
     stop();
   };
 

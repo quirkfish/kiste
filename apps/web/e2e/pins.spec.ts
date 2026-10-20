@@ -151,7 +151,9 @@ test("pins: setting a point works with the keyboard alone; Esc cancels and the a
   await stage.focus();
   await page.keyboard.press("p");
   await expect(tool(page)).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByText("Click the image to place a point.", { exact: false })).toBeVisible();
+  await expect(
+    page.getByText("Click or tap the image to place a point.", { exact: false }),
+  ).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(tool(page)).toHaveAttribute("aria-pressed", "false");
 

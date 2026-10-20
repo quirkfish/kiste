@@ -14,7 +14,7 @@ export function StatusHistory({ changes }: { changes: readonly StatusChange[] })
   if (changes.length === 0) return null;
   return (
     <details className="text-xs">
-      <summary className="w-fit cursor-pointer rounded-md py-0.5 hover:underline">
+      <summary className="w-fit cursor-pointer rounded-md py-0.5 hover:underline max-lg:flex max-lg:min-h-11 max-lg:items-center">
         {t("status.history", { count: changes.length })}
       </summary>
       <ol className="mt-1 grid gap-2 border-l pl-2.5">

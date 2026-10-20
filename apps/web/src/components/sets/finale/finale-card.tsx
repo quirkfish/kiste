@@ -60,7 +60,7 @@ export function FinaleCard({
       aria-label={name}
       data-number={candidate.number}
       className={cn(
-        "grid min-w-0 content-start gap-2.5 rounded-xl border bg-card p-3",
+        "relative grid min-w-0 content-start gap-2.5 rounded-xl border bg-card p-3",
         isBest && "outline-2 outline-offset-2 outline-signal",
       )}
     >
@@ -114,9 +114,10 @@ export function FinaleCard({
           ))}
         </dl>
       )}
+      {/* Am Handy ist die Wahl ein Schalter über die ganze Zeile (48 px); es bleibt ein Auswahlfeld, das Tastatur und Screenreader kennen. */}
       <label
         className={cn(
-          "flex min-h-9 items-center gap-2 rounded-lg border px-3 font-semibold text-[13.5px]",
+          "flex min-h-9 items-center gap-2 rounded-lg border px-3 font-semibold text-[13.5px] max-lg:min-h-11 max-md:min-h-12",
           isBest && "border-signal bg-signal/10 text-signal",
           !isPromotable(candidate) && "opacity-50",
         )}
@@ -124,12 +125,16 @@ export function FinaleCard({
         <input
           type="radio"
           name="best"
-          className="size-4 accent-signal"
+          className="peer size-4 accent-signal max-md:sr-only"
           checked={isBest}
           disabled={!isPromotable(candidate)}
           onChange={onBest}
         />
         {t("finale.card.best")}
+        <span
+          aria-hidden
+          className="ml-auto hidden h-6 w-10 shrink-0 rounded-full bg-muted-foreground/30 p-0.5 transition-colors after:block after:size-5 after:rounded-full after:bg-white after:shadow-sm after:transition-transform peer-checked:bg-signal peer-checked:after:translate-x-4 peer-focus-visible:ring-3 peer-focus-visible:ring-ring/50 motion-reduce:transition-none max-md:block"
+        />
       </label>
     </article>
   );

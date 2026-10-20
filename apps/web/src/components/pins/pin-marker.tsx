@@ -88,6 +88,8 @@ export function PinMarker({
       className={cn(
         pinClass({ state, ghost, active, size }),
         "cursor-pointer outline-none transition-transform hover:scale-110 focus-visible:ring-4 focus-visible:ring-ring motion-reduce:transition-none",
+        // Am Handy (unter `lg`) ist die Tippfläche 44 px groß, auch wenn der Punkt kleiner ist: ein unsichtbares Quadrat um ihn.
+        "max-lg:before:absolute max-lg:before:top-1/2 max-lg:before:left-1/2 max-lg:before:size-11 max-lg:before:-translate-x-1/2 max-lg:before:-translate-y-1/2 max-lg:before:content-['']",
         className,
       )}
       {...props}

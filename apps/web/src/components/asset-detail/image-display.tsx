@@ -110,6 +110,9 @@ export function ImageDisplay({
   // Vektorbilder füllen beim Einpassen den Rahmen; mit zwei Bildern nur, wenn beide welche sind.
   const image = size && { ...size, vector: !!source.vector && (!overlay || !!overlay.vector) };
   const imageView = useImageView(image, overlay ? undefined : shared);
+  // Am Handy (unter `lg`) hat die Bühne die Form des Bildes, wo kein anderes Maß gegeben ist: Ein Bild im Verhältnis 4:3
+  // steht nicht in einer fast doppelt so hohen Bühne zwischen leeren Streifen, sondern füllt sie.
+  const hug = !stageClassName && image !== undefined;
   // Punkte gibt es nur auf einem Bild, nicht im Vergleich zweier.
   const pinned = overlay ? undefined : (pins ?? undefined);
   const pointTool = usePointTool(imageView, image, pinned);
@@ -244,13 +247,19 @@ export function ImageDisplay({
         data-checker={dark ? "dark" : "light"}
         className={cn(
           stageClassName ?? STAGE_SIZE,
+          hug &&
+            "max-lg:aspect-(--stage-ratio) max-lg:h-auto max-lg:max-h-[min(70dvh,48rem)] max-lg:min-h-40",
           // `clip` statt `hidden`: Der Rahmen ist dann kein Bereich, den ein fokussierter Marker am Rand verschieben könnte.
           "relative select-none overflow-clip rounded-xl border bg-muted/40 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
           pointTool.active
             ? "cursor-crosshair"
             : canPan && (gestures.dragging ? "cursor-grabbing" : "cursor-grab"),
         )}
-        style={{ touchAction: canPan ? "none" : "pan-y" }}
+        style={{
+          // Eingepasst bleibt das senkrechte Wischen bei der Seite; in einer Karte (`compact`) auch das waagerechte: Es gehört der Reihe der Karten.
+          touchAction: canPan ? "none" : compact ? "pan-x pan-y" : "pan-y",
+          ["--stage-ratio" as string]: hug ? `${image.width} / ${image.height}` : undefined,
+        }}
         {...gestures.props}
       >
         {/* Das Schachbrett liegt nur unter dem Bild, in Bildschirmgröße (nicht mitskaliert). */}

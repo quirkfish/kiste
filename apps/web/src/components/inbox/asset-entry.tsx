@@ -1,7 +1,8 @@
 import type { Asset, UserRef, Version } from "@kiste/api";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ExternalLinkIcon } from "lucide-react";
+import { cn } from "cn";
+import { ChevronDownIcon, ExternalLinkIcon } from "lucide-react";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { assetQuery, commentsQuery, meQuery, statusChangesQuery, versionsQuery } from "@/api";
@@ -18,38 +19,67 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { buildThreads } from "@/lib/comments";
 import { hardError } from "@/lib/errors";
+import { useWide } from "@/lib/hooks";
 import { feedbackThreads } from "@/lib/inbox";
 import { neighbour } from "@/lib/status";
 import { imageSize } from "@/lib/version-info";
 
-/** Die Karte „Was <Agent> geändert hat“: die Unterschiede von Prompt, Seed und Parametern und die Notiz der Version. */
-function ChangesCard({ a, b, creator }: { a: Version; b: Version; creator: UserRef | null }) {
+/**
+ * Die Karte „Was <Agent> geändert hat“: die Unterschiede von Prompt, Seed und Parametern und die Notiz der Version. Am
+ * Rechner steht sie offen da; am Handy ist sie zugeklappt, damit das Bild und das Feedback vorn stehen.
+ */
+function ChangesCard({
+  a,
+  b,
+  creator,
+  className,
+}: {
+  a: Version;
+  b: Version;
+  creator: UserRef | null;
+  className?: string;
+}) {
   const { t } = useTranslation();
   const id = useId();
-  return (
-    <section
-      aria-labelledby={id}
-      className="grid min-w-0 content-start gap-2.5 rounded-xl border bg-muted/40 px-4 py-3.5"
-    >
-      <div className="flex items-center gap-2">
-        {creator && <Actor user={creator} size="md" className="size-[22px]" />}
-        <h3 id={id} className="font-bold text-sm">
-          {t("inbox.changes.title", {
-            name: creator?.name,
-            context: creator ? undefined : "anon",
-          })}
-        </h3>
-        <span className="mono ml-auto text-muted-foreground text-xs">
-          {t("inbox.version", { number: a.number })} → {t("inbox.version", { number: b.number })}
-        </span>
-      </div>
+  const wide = useWide();
+  const title = (
+    <>
+      {creator && <Actor user={creator} size="md" className="size-[22px]" />}
+      <h3 id={id} className="font-bold text-sm">
+        {t("inbox.changes.title", {
+          name: creator?.name,
+          context: creator ? undefined : "anon",
+        })}
+      </h3>
+      <span className="mono ml-auto text-muted-foreground text-xs">
+        {t("inbox.version", { number: a.number })} → {t("inbox.version", { number: b.number })}
+      </span>
+    </>
+  );
+  const body = (
+    <>
       <MetadataDiffTable a={a} b={b} />
       {b.note && (
         <p className="whitespace-pre-line break-words text-[13.5px]">
           <span className="text-muted-foreground">{t("inbox.changes.note")}</span> <q>{b.note}</q>
         </p>
       )}
+    </>
+  );
+  const frame = cn("min-w-0 content-start rounded-xl border bg-muted/40", className);
+  return wide ? (
+    <section aria-labelledby={id} className={cn(frame, "grid gap-2.5 px-4 py-3.5")}>
+      <div className="flex items-center gap-2">{title}</div>
+      {body}
     </section>
+  ) : (
+    <details className={cn(frame, "group")}>
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-4 [&::-webkit-details-marker]:hidden">
+        {title}
+        <ChevronDownIcon className="size-4 shrink-0 group-open:rotate-180" aria-hidden />
+      </summary>
+      <div className="grid gap-2.5 px-4 pb-3.5">{body}</div>
+    </details>
   );
 }
 
@@ -72,7 +102,7 @@ export function AssetEntry({
   onModeChange,
   onDone,
 }: DetailProps & {
-  mode: CompareMode;
+  mode: CompareMode | undefined;
   onModeChange: (mode: CompareMode) => void;
   /** Eine Entscheidung oder ein Kommentar ist durch: die Ansage dazu und ob die Ansicht zum nächsten Eintrag springt. */
   onDone: (ref: string, message: string, advance: boolean) => void;
@@ -181,7 +211,7 @@ export function AssetEntry({
     // biome-ignore lint/a11y/noStaticElementInteractions: fängt nur Esc der Bühne eines Viewers ab, die Bedienung bleibt bei den Elementen darin
     <div ref={root} onKeyDown={leaveStage} className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="grid gap-3 px-6 pt-[18px] pb-4 max-md:px-4">
+        <div className="grid gap-3 px-6 pt-[18px] pb-4 max-lg:px-4">
           <DetailHeader
             entry={entry}
             position={position}
@@ -197,14 +227,15 @@ export function AssetEntry({
               </>
             }
             actions={
-              <Button asChild variant="outline" size="sm" className="max-lg:h-11">
+              <Button asChild variant="outline" size="sm">
                 <Link
                   to="/p/$project/a/$asset"
                   params={{ project: entry.projectSlug, asset: entry.slug }}
                   search={{ v: entry.currentVersion ?? undefined }}
                 >
                   <ExternalLinkIcon />
-                  {t("inbox.header.openAsset")}
+                  {/* Am Handy nur das Symbol: Der Platz neben Titel und Marken ist knapp, der Name bleibt. */}
+                  <span className="max-lg:sr-only">{t("inbox.header.openAsset")}</span>
                 </Link>
               </Button>
             }
@@ -235,7 +266,15 @@ export function AssetEntry({
               />
               {side === "me" && (
                 <div className="grid grid-cols-[repeat(auto-fit,minmax(min(320px,100%),1fr))] gap-3">
-                  {previous && <ChangesCard a={previous} b={shown} creator={shown.creator} />}
+                  {/* Am Handy steht das Feedback vor der Karte der Änderungen (die zugeklappt ist). */}
+                  {previous && (
+                    <ChangesCard
+                      a={previous}
+                      b={shown}
+                      creator={shown.creator}
+                      className="max-lg:order-2"
+                    />
+                  )}
                   {feedbackSlot(asset.data, versions.data, shown)}
                 </div>
               )}

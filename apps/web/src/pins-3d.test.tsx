@@ -407,7 +407,7 @@ describe("Punkt setzen mit der Maus", () => {
     fireEvent.click(tool);
     expect(tool.getAttribute("aria-pressed")).toBe("true");
     expect(stageElement.className).toContain("cursor-crosshair");
-    expect(screen.getByText(/Click the model to place a point/)).toBeTruthy();
+    expect(screen.getByText(/Click or tap the model to place a point/)).toBeTruthy();
 
     tap(stageElement, 300, 200);
     expect(fake.stage.cast).toHaveBeenCalledWith({ x: 300, y: 200 });

@@ -139,7 +139,7 @@ export function UploadBar() {
   return (
     <section
       aria-label={t("uploads.title")}
-      className="fixed inset-x-3 bottom-3 z-30 grid gap-2 rounded-xl border bg-popover p-3 text-popover-foreground shadow-lg sm:inset-x-auto sm:right-3 sm:w-96"
+      className="fixed right-[max(0.75rem,env(safe-area-inset-right))] bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-[max(0.75rem,env(safe-area-inset-left))] z-30 grid gap-2 rounded-xl border bg-popover p-3 text-popover-foreground shadow-lg sm:left-auto sm:w-96"
     >
       <div className="flex items-center gap-2">
         <h2 aria-live="polite" className="min-w-0 flex-1 truncate font-medium text-sm">

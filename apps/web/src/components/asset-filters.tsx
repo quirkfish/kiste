@@ -21,7 +21,7 @@ import { useDebounced, useDraft } from "@/lib/hooks";
 
 /** Ein Chip der Leiste: Pille mit Rahmen; mit Wert (`ACTIVE`) in Tinte gefüllt. */
 const CHIP =
-  "inline-flex h-8 items-center gap-1.5 rounded-full border border-input bg-card px-3 font-medium text-sm outline-none focus-within:ring-3 focus-within:ring-ring/50 max-md:h-10";
+  "inline-flex h-8 items-center gap-1.5 rounded-full border border-input bg-card px-3 font-medium text-sm outline-none focus-within:ring-3 focus-within:ring-ring/50 max-lg:h-11";
 const ACTIVE = "border-primary bg-primary text-primary-foreground";
 
 /** Auswahl als Chip: ein natives `<select>` (auf dem Handy mit dem Auswahldialog des Systems), der gewählte Wert steht im Chip. */
@@ -33,11 +33,12 @@ function SelectChip({
   ...props
 }: { label: string; active: boolean } & ComponentProps<"select">) {
   return (
-    <span className={cn(CHIP, "relative pr-2", active && ACTIVE, className)}>
+    // Die Auswahl füllt den ganzen Chip: Sie ist das Ziel für den Finger, nicht nur ihr Text.
+    <span className={cn(CHIP, "relative px-0", active && ACTIVE, className)}>
       <select
         aria-label={label}
         {...props}
-        className="cursor-pointer appearance-none bg-transparent pr-5 outline-none"
+        className="h-full cursor-pointer appearance-none bg-transparent pr-8 pl-3 outline-none max-lg:min-h-11 max-lg:text-base"
       >
         {children}
       </select>
@@ -88,7 +89,7 @@ function InputChip({
         aria-label={label}
         {...props}
         className={cn(
-          "w-24 min-w-0 bg-transparent outline-none placeholder:text-muted-foreground",
+          "h-full w-24 min-w-0 bg-transparent outline-none placeholder:text-muted-foreground max-lg:min-h-11 max-lg:text-base",
           className,
         )}
       />
@@ -198,7 +199,7 @@ export function AssetFilters({
             aria-describedby={hintId}
             enterKeyHint="search"
             autoComplete="off"
-            className="h-12 rounded-xl border-primary pl-11 font-medium text-base md:text-lg"
+            className="h-12 rounded-xl border-primary pl-11 font-medium text-base lg:text-lg"
           />
         </div>
         <Button

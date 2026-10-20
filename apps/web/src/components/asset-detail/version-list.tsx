@@ -86,14 +86,17 @@ export function VersionList({
             >
               <div className="flex flex-wrap items-center gap-1.5">
                 {comparable && (
-                  <input
-                    type="checkbox"
-                    className="size-5 accent-primary"
-                    checked={chosen.includes(version.number)}
-                    disabled={!chosen.includes(version.number) && chosen.length >= COMPARE_COUNT}
-                    aria-label={t("assetDetail.versions.select", { number: version.number })}
-                    onChange={() => toggle(version.number)}
-                  />
+                  // Am Handy ist das Label die Tippfläche (44 px), das Kästchen bleibt klein.
+                  <label className="grid size-5 place-items-center max-lg:size-11">
+                    <input
+                      type="checkbox"
+                      className="size-5 accent-primary"
+                      checked={chosen.includes(version.number)}
+                      disabled={!chosen.includes(version.number) && chosen.length >= COMPARE_COUNT}
+                      aria-label={t("assetDetail.versions.select", { number: version.number })}
+                      onChange={() => toggle(version.number)}
+                    />
+                  </label>
                 )}
                 <Link
                   to="/p/$project/a/$asset"
@@ -101,7 +104,7 @@ export function VersionList({
                   search={{ v: version.number }}
                   // Steht `?v=` schon in der Adresse, setzt der Router selbst `aria-current="page"`.
                   aria-current={isShown ? "true" : undefined}
-                  className="font-medium hover:underline"
+                  className="inline-flex font-medium hover:underline max-lg:min-h-11 max-lg:items-center"
                 >
                   {t("assetDetail.versions.number", { number: version.number })}
                 </Link>

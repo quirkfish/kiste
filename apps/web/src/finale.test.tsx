@@ -490,11 +490,107 @@ test("das Finale gibt es auch auf Deutsch", async () => {
     fireEvent.click(screen.getAllByRole("radio", { name: "Bester" })[0] as HTMLElement);
     expect(screen.getByText(/^Punkte an #/)).toBeTruthy();
     expect(
-      screen.getByText("Klick aufs Bild setzt einen Punkt. Er merkt sich die Stelle."),
+      screen.getByText(
+        "Ein Klick oder Tipp aufs Bild setzt einen Punkt. Er merkt sich die Stelle.",
+      ),
     ).toBeTruthy();
     act(() => key("1"));
     expect(await side.findByLabelText("Name des neuen Assets")).toHaveProperty("value", "Schiff");
   } finally {
     await i18n.changeLanguage("en");
   }
+});
+
+/** Die Reihe der Karten und ihre Karten messen in jsdom nichts; hier ist die Reihe 390 breit, jede Karte 300, mit 12 Abstand. */
+function mockRow() {
+  const measure = Element.prototype.getBoundingClientRect;
+  vi.spyOn(Element.prototype, "clientWidth", "get").mockImplementation(function (this: Element) {
+    return this.hasAttribute("data-swipe") ? 390 : 800;
+  });
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(300);
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    const row = this.closest("[data-swipe]");
+    if (this.tagName !== "ARTICLE" || !row) return measure.call(this);
+    const index = [...row.children].filter((child) => child.tagName === "ARTICLE").indexOf(this);
+    const left = index * 312 - row.scrollLeft;
+    return {
+      x: left,
+      y: 0,
+      left,
+      top: 0,
+      width: 300,
+      height: 400,
+      right: left + 300,
+      bottom: 400,
+      toJSON: () => ({}),
+    };
+  });
+}
+
+test("Handy: die Anzeige nennt die Karte vorn und folgt dem Wischen; die Pfeile fahren zur nächsten Karte", async () => {
+  mockRow();
+  const scrollTo = vi.fn();
+  Element.prototype.scrollTo = scrollTo;
+  try {
+    await open();
+    const row = document.querySelector("[data-swipe]") as HTMLElement;
+    expect(row.querySelectorAll(":scope > article")).toHaveLength(3);
+    // Am Anfang liegt die erste Karte vorn; zurück gibt es nichts.
+    expect(screen.getByText("#3 · 1 of 3")).toBeTruthy();
+    const next = screen.getByRole("button", { name: "Next candidate" });
+    const previous = screen.getByRole("button", { name: "Previous candidate" });
+    expect(previous.getAttribute("aria-disabled")).toBe("true");
+    expect(next.getAttribute("aria-disabled")).toBeNull();
+
+    // Ein Tipp auf „weiter“ fährt zur zweiten Karte: Sie beginnt am Rand der Reihe (mit 16 px Abstand).
+    fireEvent.click(next);
+    expect(scrollTo).toHaveBeenLastCalledWith({ left: 312 - 16, behavior: "smooth" });
+
+    // Der Finger wischt bis zur zweiten, dann bis zur letzten Karte: Die Anzeige folgt, und „weiter“ ist am Ende gesperrt.
+    row.scrollLeft = 312;
+    fireEvent.scroll(row);
+    expect(await screen.findByText("#7 · 2 of 3")).toBeTruthy();
+    row.scrollLeft = 624;
+    fireEvent.scroll(row);
+    expect(await screen.findByText("#11 · 3 of 3")).toBeTruthy();
+    expect(next.getAttribute("aria-disabled")).toBe("true");
+    expect(previous.getAttribute("aria-disabled")).toBeNull();
+    fireEvent.click(previous);
+    expect(scrollTo).toHaveBeenLastCalledWith({ left: 312 - 16, behavior: "smooth" });
+  } finally {
+    Reflect.deleteProperty(Element.prototype, "scrollTo");
+  }
+});
+
+test("Handy: der Knopf „Decide“ öffnet die Entscheidung (der Fokus geht hinein), Esc schließt sie und führt den Fokus zurück", async () => {
+  const { router } = await open();
+  const open_ = screen.getByRole("button", { name: "Decide" });
+  const sheet = screen.getByRole("complementary", { name: "Decision" });
+  expect(open_.getAttribute("aria-expanded")).toBe("false");
+
+  fireEvent.click(open_);
+  expect(open_.getAttribute("aria-expanded")).toBe("true");
+  await waitFor(() => expect(document.activeElement).toBe(sheet));
+  // Was man in der Entscheidung wählt, bleibt, wenn das Blatt zu und wieder auf geht.
+  fireEvent.click(within(sheet).getByRole("radio", { name: /^None fits/ }));
+  fireEvent.change(within(sheet).getByRole("textbox", { name: /^Note for/ }), {
+    target: { value: "Alle zu dunkel" },
+  });
+
+  // Das erste Esc schließt das Blatt, der Fokus kehrt zum Knopf zurück; die Seite bleibt, wo sie ist.
+  key("Escape");
+  await waitFor(() => expect(open_.getAttribute("aria-expanded")).toBe("false"));
+  expect(document.activeElement).toBe(open_);
+  expect(router.state.location.pathname).toBe(`${SET_PATH}/finale`);
+  fireEvent.click(open_);
+  expect(within(sheet).getByRole("textbox", { name: /^Note for/ })).toHaveProperty(
+    "value",
+    "Alle zu dunkel",
+  );
+  // Das Schließen-Kreuz tut dasselbe wie Esc.
+  fireEvent.click(within(sheet).getByRole("button", { name: "Close" }));
+  expect(open_.getAttribute("aria-expanded")).toBe("false");
+  // Ohne Blatt führt Esc wie bisher zurück zum Kontaktabzug.
+  key("Escape");
+  await waitFor(() => expect(router.state.location.pathname).toBe(SET_PATH));
 });

@@ -1,20 +1,24 @@
 import type { Asset, CandidateSetDetail } from "@kiste/api";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
+import { cn } from "cn";
 import {
   ChevronLeftIcon,
+  ChevronUpIcon,
   Grid3x3Icon,
   MaximizeIcon,
   MinusIcon,
   PlusIcon,
   Rotate3dIcon,
   RotateCcwIcon,
+  XIcon,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { candidateSetQuery } from "@/api";
 import { ToolButton } from "@/components/asset-detail/viewer-ui";
 import type { PointHandle } from "@/components/pins/pins-provider";
+import { CardRow } from "@/components/sets/finale/card-row";
 import { DecisionPanel } from "@/components/sets/finale/decision-panel";
 import { FinaleCard } from "@/components/sets/finale/finale-card";
 import { FinalePoints } from "@/components/sets/finale/finale-points";
@@ -38,7 +42,7 @@ import {
   parseFinaleNumbers,
   toggleCompared,
 } from "@/lib/finale";
-import { useFocusOnMount } from "@/lib/hooks";
+import { useFocusOnMount, useFocusReturn } from "@/lib/hooks";
 import { ZOOM_STEP } from "@/lib/image-view";
 import { isModel } from "@/lib/model-source";
 import { LIGHT_PRESETS, type LightPreset } from "@/lib/model-view";
@@ -79,7 +83,15 @@ function FinaleView({
   const [lighting, setLighting] = useState<LightPreset>("studio");
   const [link, setLink] = useState(createCameraLink);
   const [announcement, setAnnouncement] = useState("");
+  // Am Handy ist die Entscheidung ein Blatt von unten, das der Knopf in der Fußleiste öffnet.
+  const [deciding, setDeciding] = useState(false);
+  const decide = useRef<HTMLButtonElement>(null);
+  const sheet = useRef<HTMLElement>(null);
   useFocusOnMount(true, heading);
+  useFocusReturn(deciding, decide);
+  useEffect(() => {
+    if (deciding) sheet.current?.focus();
+  }, [deciding]);
 
   const all = detail.candidates;
   const counts = countMarks(all);
@@ -109,7 +121,12 @@ function FinaleView({
   }
 
   useShortcuts([
-    { key: "Escape", description: "finale.shortcuts.back", handler: back },
+    // Ist das Blatt offen, schließt Esc es; erst danach führt es zurück ins Raster.
+    {
+      key: "Escape",
+      description: "finale.shortcuts.back",
+      handler: deciding ? () => setDeciding(false) : back,
+    },
     ...(bestCandidate && (kind === "image" || kind === "model") && !locked
       ? [
           {
@@ -133,7 +150,7 @@ function FinaleView({
               to="/p/$project/sets/$set"
               params={{ project: set.projectSlug, set: set.slug }}
               search={{ c: undefined, mark: undefined, size: undefined }}
-              className="inline-flex w-fit items-center gap-0.5 text-muted-foreground text-sm hover:underline"
+              className="inline-flex w-fit items-center gap-0.5 text-muted-foreground text-sm hover:underline max-lg:min-h-11"
             >
               <ChevronLeftIcon className="size-4" aria-hidden />
               {t("finale.back", { name: set.name })}
@@ -174,7 +191,10 @@ function FinaleView({
               {favorites.map((favorite) => {
                 const on = shownNumbers.includes(favorite.number);
                 return (
-                  <label key={favorite.id} className="inline-flex min-h-8 items-center gap-1.5">
+                  <label
+                    key={favorite.id}
+                    className="inline-flex min-h-8 items-center gap-1.5 max-lg:min-h-11"
+                  >
                     <input
                       type="checkbox"
                       className="size-4 accent-signal"
@@ -208,11 +228,7 @@ function FinaleView({
             </EmptyState>
           ) : (
             <>
-              <fieldset
-                className="m-0 grid min-w-0 gap-3 border-0 p-0"
-                style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(190px, 100%), 1fr))" }}
-              >
-                <legend className="sr-only">{t("finale.cards")}</legend>
+              <CardRow numbers={shownNumbers}>
                 {shown.map((candidate) => (
                   <FinaleCard
                     key={candidate.id}
@@ -226,10 +242,10 @@ function FinaleView({
                     onBest={() => choose(candidate.number)}
                   />
                 ))}
-              </fieldset>
+              </CardRow>
               {(anyImage || anyModel) && (
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13.5px]">
-                  <label className="inline-flex min-h-8 items-center gap-2">
+                  <label className="inline-flex min-h-8 items-center gap-2 max-lg:min-h-11">
                     <input
                       type="checkbox"
                       className="size-4 accent-signal"
@@ -335,20 +351,60 @@ function FinaleView({
         </div>
       </div>
       {shown.length > 0 && (
-        <aside
-          aria-label={t("finale.decision.title")}
-          className="flex flex-col border-t bg-card lg:min-h-0 lg:w-[380px] lg:shrink-0 lg:border-t-0 lg:border-l"
-        >
-          <DecisionPanel
-            set={set}
-            agent={agent}
-            best={bestCandidate}
-            points={points}
-            favorites={favorites}
-            openCount={openCandidates(all).length}
-            improve={improve}
-          />
-        </aside>
+        <>
+          {/* Am Handy: Der Knopf in der Fußleiste öffnet die Entscheidung als Blatt von unten; ab `lg` steht sie rechts. */}
+          <div className="sticky bottom-0 z-10 border-t bg-card px-4 pt-2.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] lg:hidden">
+            <Button
+              ref={decide}
+              type="button"
+              className="h-14 w-full text-[15px]"
+              aria-expanded={deciding}
+              onClick={() => setDeciding(true)}
+            >
+              {t("finale.decision.open")}
+              <ChevronUpIcon aria-hidden />
+            </Button>
+          </div>
+          {deciding && (
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-hidden
+              className="fixed inset-0 z-40 cursor-default bg-black/40 lg:hidden"
+              onClick={() => setDeciding(false)}
+            />
+          )}
+          <aside
+            ref={sheet}
+            tabIndex={-1}
+            aria-label={t("finale.decision.title")}
+            className={cn(
+              "relative flex flex-col border-t bg-card outline-none lg:min-h-0 lg:w-[380px] lg:shrink-0 lg:border-t-0 lg:border-l",
+              "max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-50 max-lg:max-h-[88dvh] max-lg:overflow-y-auto max-lg:rounded-t-xl max-lg:pr-[env(safe-area-inset-right)] max-lg:pl-[env(safe-area-inset-left)] max-lg:shadow-2xl",
+              !deciding && "max-lg:hidden",
+            )}
+          >
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="absolute top-1.5 right-1.5 z-10 lg:hidden"
+              aria-label={t("finale.decision.close")}
+              onClick={() => setDeciding(false)}
+            >
+              <XIcon />
+            </Button>
+            <DecisionPanel
+              set={set}
+              agent={agent}
+              best={bestCandidate}
+              points={points}
+              favorites={favorites}
+              openCount={openCandidates(all).length}
+              improve={improve}
+            />
+          </aside>
+        </>
       )}
     </>
   );

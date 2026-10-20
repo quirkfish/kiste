@@ -150,7 +150,7 @@ export function QuickLook({
         ref={panel}
         data-quick-look
         aria-label={t("library.quickLook.label")}
-        className="fixed inset-x-0 bottom-0 z-30 flex max-h-[85dvh] flex-col overflow-hidden rounded-t-xl border bg-card shadow-2xl lg:sticky lg:top-0 lg:z-auto lg:max-h-[calc(100dvh-6rem)] lg:self-start lg:rounded-xl lg:shadow-none"
+        className="fixed inset-x-0 bottom-0 z-30 flex max-h-[85dvh] flex-col overflow-hidden rounded-t-xl border bg-card shadow-2xl lg:sticky lg:top-0 lg:z-auto lg:max-h-[calc(100dvh-6rem)] lg:self-start lg:rounded-xl lg:shadow-none max-lg:pr-[env(safe-area-inset-right)] max-lg:pl-[env(safe-area-inset-left)]"
       >
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-4">
           <div className="flex items-center gap-2">
@@ -165,7 +165,7 @@ export function QuickLook({
               type="button"
               variant="ghost"
               size="icon"
-              className="ml-auto max-md:size-11"
+              className="ml-auto"
               aria-label={t("library.quickLook.close")}
               onClick={() => onClose(Boolean(panel.current?.contains(document.activeElement)))}
             >
@@ -249,14 +249,14 @@ export function QuickLook({
             <CopyButton text={hit.ref} label={t("library.quickLook.copyReference")} />
           </div>
         </div>
-        <div className="flex gap-2 border-t p-4">
-          <Button asChild className="flex-1 max-md:h-11">
+        <div className="flex gap-2 border-t p-4 max-lg:pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <Button asChild className="flex-1">
             <Link {...open}>
               {t(isSet ? "library.quickLook.openSet" : "library.quickLook.open")}
             </Link>
           </Button>
           {file && data && (
-            <Button asChild variant="outline" className="max-md:h-11">
+            <Button asChild variant="outline">
               <a
                 href={fileUrl(hit.id, data.number, file.path)}
                 download

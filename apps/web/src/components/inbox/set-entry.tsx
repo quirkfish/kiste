@@ -24,7 +24,7 @@ export function SetEntry({ entry, side, position, onMove, onBack }: DetailProps)
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="grid gap-3 px-6 pt-[18px] pb-4 max-md:px-4">
+      <div className="grid gap-3 px-6 pt-[18px] pb-4 max-lg:px-4">
         <DetailHeader
           entry={entry}
           position={position}
@@ -54,7 +54,7 @@ export function SetEntry({ entry, side, position, onMove, onBack }: DetailProps)
                 )}
               </>
             )}
-            <Button asChild className="mt-1 w-fit max-lg:h-11">
+            <Button asChild className="mt-1 w-fit">
               <Link
                 to="/p/$project/sets/$set"
                 params={{ project: entry.projectSlug, set: entry.slug }}

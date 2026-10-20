@@ -9,6 +9,7 @@ import { CommentEditor } from "@/components/comments/comment-editor";
 import { CommentThread } from "@/components/comments/comment-thread";
 import { CommentDraftsProvider, holdsDraft, useCommentDrafts } from "@/components/comments/drafts";
 import { useCreateComment } from "@/components/comments/use-comments";
+import { PhoneSheet } from "@/components/phone-sheet";
 import { usePins } from "@/components/pins/pins-provider";
 import { useShortcuts } from "@/components/shortcuts";
 import { ErrorState, LoadingState } from "@/components/states";
@@ -69,10 +70,11 @@ function Comments({
   const resolvedId = useId();
   const composeButton = useRef<HTMLButtonElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
-  const editorBox = useRef<HTMLDivElement>(null);
+  const editorBox = useRef<HTMLFieldSetElement>(null);
   useFocusReturn(composing, composeButton);
 
-  // Auf dem Handy liegt das Panel unter dem Viewer: Der Editor soll ins Bild kommen, wenn er aufgeht.
+  // Am Rechner liegt der Editor im Panel, vielleicht unter dem Rand: Er soll ins Bild kommen, wenn er aufgeht (am Handy ist
+  // er ein Blatt von unten und liegt ohnehin da).
   useEffect(() => {
     if (composing) editorBox.current?.scrollIntoView?.({ block: "nearest" });
   }, [composing]);
@@ -170,12 +172,12 @@ function Comments({
           >
             <MessageSquarePlusIcon />
             {t("comments.write")}
-            <kbd className="ml-1 hidden rounded border bg-muted px-1 font-mono text-muted-foreground text-xs md:inline">
+            <kbd className="ml-1 hidden rounded border bg-muted px-1 font-mono text-muted-foreground text-xs lg:inline">
               {COMPOSE_KEY}
             </kbd>
           </Button>
         )}
-        <label className="ml-auto flex min-h-8 items-center gap-2 text-sm">
+        <label className="ml-auto flex min-h-8 items-center gap-2 text-sm max-lg:min-h-11">
           <input
             type="checkbox"
             className="size-4 accent-primary"
@@ -186,7 +188,7 @@ function Comments({
         </label>
       </div>
       {composing && (
-        <div ref={editorBox}>
+        <PhoneSheet ref={editorBox} label={t("comments.newLabel")}>
           <CommentEditor
             label={t("comments.newLabel")}
             hint={
@@ -209,7 +211,7 @@ function Comments({
             }
             onCancel={closeEditor}
           />
-        </div>
+        </PhoneSheet>
       )}
       {comments.isPending ? (
         <LoadingState rows={2} rowClassName="h-12" />
@@ -270,7 +272,7 @@ function Comments({
           )}
         </>
       )}
-      <p className="hidden text-muted-foreground text-xs md:block">
+      <p className="hidden text-muted-foreground text-xs lg:block">
         <kbd className="rounded border bg-muted px-1 font-mono">?</kbd> {t("shortcuts.hint")}
       </p>
     </Panel>

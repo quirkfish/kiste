@@ -6,6 +6,7 @@ import { CommentEditor } from "@/components/comments/comment-editor";
 import { CommentThread } from "@/components/comments/comment-thread";
 import { CommentDraftsProvider } from "@/components/comments/drafts";
 import { useCreateComment } from "@/components/comments/use-comments";
+import { PhoneSheet } from "@/components/phone-sheet";
 import { Button } from "@/components/ui/button";
 import type { Thread } from "@/lib/comments";
 
@@ -43,7 +44,7 @@ export function FeedbackCard({
   const id = useId();
   const create = useCreateComment(asset.id);
   const card = useRef<HTMLElement>(null);
-  const editorBox = useRef<HTMLDivElement>(null);
+  const editorBox = useRef<HTMLFieldSetElement>(null);
 
   // Der Editor liegt unter den Threads: Er soll ins Bild kommen, wenn er aufgeht.
   useEffect(() => {
@@ -95,7 +96,7 @@ export function FeedbackCard({
           </ul>
         )}
         {composing && (
-          <div ref={editorBox}>
+          <PhoneSheet ref={editorBox} label={t("comments.newLabel")}>
             <CommentEditor
               label={t("comments.newLabel")}
               hint={t("comments.forVersion", { number: shown.number })}
@@ -106,14 +107,14 @@ export function FeedbackCard({
               onSubmit={(body) => void send(body)}
               onCancel={onClose}
             />
-          </div>
+          </PhoneSheet>
         )}
       </CommentDraftsProvider>
       {onCompose && !composing && (
         <Button
           type="button"
           variant="outline"
-          className="w-fit max-lg:h-11"
+          className="w-fit"
           aria-keyshortcuts="c"
           // Schließt der Editor, kommt der Fokus hierher zurück (`AssetEntry`).
           data-inbox-compose

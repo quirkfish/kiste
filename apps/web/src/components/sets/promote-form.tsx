@@ -49,7 +49,10 @@ function TargetPicker({
         <fieldset className="grid max-h-48 gap-1 overflow-y-auto">
           <legend className="sr-only">{t("sets.promote.results")}</legend>
           {targets.data.map((asset) => (
-            <label key={asset.id} className="flex min-h-8 items-center gap-2 text-sm">
+            <label
+              key={asset.id}
+              className="flex min-h-8 items-center gap-2 text-sm max-lg:min-h-11"
+            >
               <input
                 type="radio"
                 name="target"
@@ -112,7 +115,7 @@ export function PromoteForm({
   return (
     <fieldset className="grid gap-3">
       <legend className="sr-only">{t("sets.promote.target")}</legend>
-      <label className="flex items-center gap-2 text-sm">
+      <label className="flex items-center gap-2 text-sm max-lg:min-h-11">
         <input
           type="radio"
           name="mode"
@@ -135,7 +138,7 @@ export function PromoteForm({
           />
         </div>
       )}
-      <label className="flex items-center gap-2 text-sm">
+      <label className="flex items-center gap-2 text-sm max-lg:min-h-11">
         <input
           type="radio"
           name="mode"

@@ -105,7 +105,9 @@ test("pins 3D: a point set with the tool keeps node, position and camera; the ma
   // wenn der Hinweis zum Werkzeug da ist (er schiebt die Bühne nach unten).
   await tool(page).click();
   await expect(tool(page)).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByText("Click the model to place a point", { exact: false })).toBeVisible();
+  await expect(
+    page.getByText("Click or tap the model to place a point", { exact: false }),
+  ).toBeVisible();
   const frame = await box(stage);
   const wanted = { x: frame.width / 2 + 120, y: frame.height / 2 - 10 };
   await page.mouse.click(frame.x + wanted.x, frame.y + wanted.y);
@@ -195,7 +197,9 @@ test("pins 3D: setting a point works with the keyboard alone; Esc cancels, a mis
   await stage.focus();
   await page.keyboard.press("p");
   await expect(tool(page)).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByText("Click the model to place a point", { exact: false })).toBeVisible();
+  await expect(
+    page.getByText("Click or tap the model to place a point", { exact: false }),
+  ).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(tool(page)).toHaveAttribute("aria-pressed", "false");
 
@@ -300,7 +304,7 @@ test.describe("on a phone with touch", () => {
     await expect(tool(page)).toHaveAttribute("aria-pressed", "true");
     // Erst jetzt messen: Der Hinweis zum Werkzeug schiebt die Bühne nach unten.
     await expect(
-      page.getByText("Click the model to place a point", { exact: false }),
+      page.getByText("Click or tap the model to place a point", { exact: false }),
     ).toBeVisible();
     await stage.scrollIntoViewIfNeeded();
     const frame = await box(stage);

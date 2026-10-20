@@ -229,7 +229,8 @@ export function InboxPage({
   );
   const [chosenMode, setChosenMode] = useState<CompareMode>();
   // Bei „Wartet auf Agenten“ geht es um die eine Version, bei der man etwas gesagt hat; Vorher und Nachher kann man wählen.
-  const mode = chosenMode ?? (side === "agents" ? "only" : "side");
+  // Sonst gilt, was zum Gerät passt (`InboxCompare`: am Rechner nebeneinander, am Handy die neue Version).
+  const mode = chosenMode ?? (side === "agents" ? "only" : undefined);
 
   const detail = selected && {
     entry: selected,

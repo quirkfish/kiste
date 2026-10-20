@@ -96,7 +96,8 @@
     },
     "compare": {
       "region": "Compare versions",
-      "only": "Only v{{number}}"
+      "only": "Only v{{number}}",
+      "compare": "Compare"
     },
     "changes": {
       "title": "What {{name}} changed",
@@ -749,7 +750,7 @@
       "pins": {
         "place": "Place a point",
         "shortcut": "In the image view: place a point (arrow keys move, Enter sets it, Esc cancels)",
-        "hint": "Click the image to place a point. With the keyboard: arrow keys move the crosshair (Shift: larger steps), Enter places the point, Esc cancels.",
+        "hint": "Click or tap the image to place a point. With the keyboard: arrow keys move the crosshair (Shift: larger steps), Enter places the point, Esc cancels.",
         "crosshair": "Crosshair at {{place}}",
         "outside": "The point is outside the image.",
         "draft": "New {{place}}",
@@ -780,7 +781,7 @@
       "pins": {
         "place": "Place a point",
         "shortcut": "In the 3D view: place a point (arrow keys move the crosshair, Enter casts the ray, Esc cancels)",
-        "hint": "Click the model to place a point; it remembers the spot, the node and the camera. With the keyboard: arrow keys move the crosshair (Shift: larger steps), Enter places the point, Esc cancels.",
+        "hint": "Click or tap the model to place a point; it remembers the spot, the node and the camera. With the keyboard: arrow keys move the crosshair (Shift: larger steps), Enter places the point, Esc cancels.",
         "miss": "Nothing hit: aim at the model.",
         "crosshair": "Crosshair at {{place}}",
         "crosshairMiss": "Crosshair beside the model",
@@ -1159,8 +1160,8 @@
     },
     "points": {
       "title": "Points on #{{number}}",
-      "hint_image": "Click the image to set a point. It remembers the spot.",
-      "hint_model": "Click the model to set a point. It remembers spot and camera.",
+      "hint_image": "Click or tap the image to set a point. It remembers the spot.",
+      "hint_model": "Click or tap the model to set a point. It remembers spot and camera.",
       "hint_text": "Select lines in the text to set a point.",
       "hint_other": "This kind of file has no points yet.",
       "place": "Set point",
@@ -1196,7 +1197,9 @@
         "promote": "Promote #{{number}}",
         "improve_one": "Promote & send {{count}} point",
         "improve_other": "Promote & send {{count}} points"
-      }
+      },
+      "open": "Decide",
+      "close": "Close"
     },
     "blocker": {
       "best": "Choose the best candidate first.",
@@ -1219,6 +1222,12 @@
       "improve": "Choose “Promote & improve”",
       "refine": "Choose “New run”",
       "none": "Choose “None fits”"
+    },
+    "swipe": {
+      "label": "Candidates, swipe sideways",
+      "position": "#{{number}} · {{index}} of {{count}}",
+      "previous": "Previous candidate",
+      "next": "Next candidate"
     }
   }
 }

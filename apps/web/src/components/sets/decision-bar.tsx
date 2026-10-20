@@ -11,7 +11,7 @@ function Kbd({ children }: { children: ReactNode }) {
   return (
     <kbd
       aria-hidden
-      className="ml-1 hidden rounded border bg-background/60 px-1 font-mono text-muted-foreground text-xs md:inline"
+      className="ml-1 hidden rounded border bg-background/60 px-1 font-mono text-muted-foreground text-xs lg:inline"
     >
       {children}
     </kbd>
@@ -54,27 +54,32 @@ export function DecisionBar({
   return (
     <section
       aria-label={t("sets.decision.label")}
-      className="sticky bottom-2 z-10 mt-auto flex flex-wrap items-center gap-2 rounded-xl border bg-card p-2 shadow-lg"
+      className="sticky bottom-2 z-10 mt-auto flex flex-wrap items-center gap-2 rounded-xl border bg-card p-2 shadow-lg max-lg:-bottom-[max(1rem,env(safe-area-inset-bottom))] max-lg:-mx-4 max-lg:-mb-[max(1rem,env(safe-area-inset-bottom))] max-lg:rounded-none max-lg:border-x-0 max-lg:border-b-0 max-lg:px-4 max-lg:pt-3 max-lg:pb-[max(0.75rem,env(safe-area-inset-bottom))]"
     >
-      <p className="px-1 font-semibold text-[13px] text-muted-foreground">
-        {t("sets.decision.nothing")}
-      </p>
-      <Button type="button" variant="outline" size="sm" className="max-md:h-10" onClick={onNewRun}>
-        <RefreshCwIcon />
-        {t("sets.decision.newRun")}
-      </Button>
-      <Button type="button" variant="outline" size="sm" className="max-md:h-10" onClick={onNone}>
-        <BanIcon />
-        {t("sets.decision.none")}
-      </Button>
-      <div className="ml-auto flex flex-wrap items-center gap-2">
+      {/* Am Handy zuerst die Auswahl mit Übernehmen und Vergleichen (`order`), darunter, was man tut, wenn nichts passt. */}
+      <div className="flex flex-wrap items-center gap-2 max-lg:order-2 max-lg:w-full">
+        <p className="px-1 font-semibold text-[13px] text-muted-foreground">
+          {t("sets.decision.nothing")}
+        </p>
+        <Button type="button" variant="outline" size="sm" onClick={onNewRun}>
+          <RefreshCwIcon />
+          {t("sets.decision.newRun")}
+        </Button>
+        <Button type="button" variant="outline" size="sm" onClick={onNone}>
+          <BanIcon />
+          {t("sets.decision.none")}
+        </Button>
+      </div>
+      <div className="ml-auto flex flex-wrap items-center gap-2 max-lg:order-1 max-lg:w-full">
         {chosen.length > 0 && (
           <p
             role="status"
-            className="mono inline-flex items-center gap-1 rounded-full bg-signal/10 py-0.5 pr-1 pl-3 font-semibold text-[13px] text-signal"
+            className="mono inline-flex items-center gap-1 rounded-full bg-signal/10 py-0.5 pr-1 pl-3 font-semibold text-[13px] text-signal max-lg:w-full max-lg:justify-between"
           >
-            {[t("sets.decision.selected", { count: chosen.length }), ...numbers].join(" · ")}
-            {chosen.length > NUMBERS_SHOWN && " …"}
+            <span className="min-w-0 truncate">
+              {[t("sets.decision.selected", { count: chosen.length }), ...numbers].join(" · ")}
+              {chosen.length > NUMBERS_SHOWN && " …"}
+            </span>
             <Button
               type="button"
               variant="ghost"
@@ -91,7 +96,7 @@ export function DecisionBar({
         <Button
           type="button"
           variant="outline"
-          className="max-md:h-10"
+          className="max-lg:h-12 max-lg:flex-1"
           aria-keyshortcuts="p"
           disabled={chosen.length === 0}
           onClick={onPromote}
@@ -101,7 +106,7 @@ export function DecisionBar({
           <Kbd>P</Kbd>
         </Button>
         {canCompare ? (
-          <Button asChild className="max-md:h-10">
+          <Button asChild className="max-lg:h-12 max-lg:flex-1">
             <Link
               to="/p/$project/sets/$set/finale"
               params={{ project: set.projectSlug, set: set.slug }}
@@ -116,7 +121,7 @@ export function DecisionBar({
         ) : (
           <Button
             type="button"
-            className="max-md:h-10"
+            className="max-lg:h-12 max-lg:flex-1"
             disabled
             title={t("sets.decision.compareHint")}
           >

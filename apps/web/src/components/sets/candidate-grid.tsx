@@ -82,7 +82,7 @@ function Tile({
           {candidate.number}
         </Badge>
       </Link>
-      <label className="absolute top-1 left-1 grid size-9 cursor-pointer place-items-center rounded-lg bg-background/80 has-disabled:cursor-not-allowed has-disabled:opacity-50">
+      <label className="absolute top-1 left-1 grid size-9 cursor-pointer place-items-center rounded-lg bg-background/80 has-disabled:cursor-not-allowed has-disabled:opacity-50 max-lg:size-11">
         <input
           type="checkbox"
           className="size-5 accent-primary"

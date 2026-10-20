@@ -49,7 +49,7 @@ export function DetailHeader({
   return (
     <header className="grid min-w-0 gap-1.5">
       <div className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
-        <Button variant="ghost" size="sm" className="-ml-2 max-lg:h-11 lg:hidden" onClick={onBack}>
+        <Button variant="ghost" size="sm" className="-ml-2 lg:hidden" onClick={onBack}>
           <ChevronLeftIcon />
           {t("inbox.header.back")}
         </Button>
@@ -71,7 +71,6 @@ export function DetailHeader({
               key={direction}
               variant="ghost"
               size="icon"
-              className="max-lg:size-11"
               aria-label={t(direction === -1 ? "inbox.header.previous" : "inbox.header.next")}
               aria-disabled={atEnd(direction) || undefined}
               onClick={() => !atEnd(direction) && onMove(direction)}

@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 /** Wert, der dem Eingabewert erst folgt, wenn er `delay` ms ruhig war. */
 export function useDebounced<T>(value: T, delay = 200): T {
@@ -100,4 +100,23 @@ export function useFocusOnMount(focus: boolean, ref: RefObject<HTMLElement | nul
   useEffect(() => {
     if (wanted.current) ref.current?.focus();
   }, [ref]);
+}
+
+/** Ab dieser Breite (`lg`, 64 rem) gilt die Fassung für den Rechner; darunter die für das Handy, auch quer gehalten. */
+export const WIDE = "(min-width: 64rem)";
+
+/**
+ * Gilt die Fassung für den Rechner (Seitenleiste, zwei Spalten)? Für das, was sich nicht allein mit CSS ändern lässt: ein
+ * anderer Anfangszustand oder ein anderes Element. Ohne `matchMedia` (jsdom) gilt der Rechner.
+ */
+export function useWide() {
+  return useSyncExternalStore(
+    (notify) => {
+      const query = window.matchMedia?.(WIDE);
+      query?.addEventListener("change", notify);
+      return () => query?.removeEventListener("change", notify);
+    },
+    () => window.matchMedia?.(WIDE).matches ?? true,
+    () => true,
+  );
 }

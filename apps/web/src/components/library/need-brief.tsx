@@ -48,7 +48,7 @@ export function NeedBrief({
           value={text}
           rows={5}
           onChange={(event) => setEdited(event.target.value)}
-          className="mono text-xs"
+          className="mono text-xs max-lg:text-base"
         />
         <div className="flex flex-wrap items-center gap-2">
           <CopyButton text={text} label={t("library.brief.copy")} size="sm">

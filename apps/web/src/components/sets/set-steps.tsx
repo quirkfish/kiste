@@ -32,7 +32,7 @@ function StepPill({
   link?: (props: { className: string; children: ReactNode }) => ReactNode;
 }) {
   const className = cn(
-    "inline-flex h-9 items-center gap-2 rounded-full border bg-card pr-3.5 pl-1.5 font-semibold text-[13.5px]",
+    "inline-flex h-9 items-center gap-2 rounded-full border bg-card pr-3.5 pl-1.5 font-semibold text-[13.5px] max-lg:h-11",
     current ? "border-foreground text-foreground" : "text-muted-foreground",
     link && "hover:border-foreground hover:text-foreground",
   );
@@ -157,7 +157,7 @@ function CandidateLink({
       params={{ project, set: slug }}
       search={{ c: number, mark: undefined, size: undefined }}
       aria-label={label}
-      className="underline underline-offset-3 hover:text-foreground"
+      className="inline-flex underline underline-offset-3 hover:text-foreground max-lg:min-h-11 max-lg:items-center"
     >
       {children}
     </Link>

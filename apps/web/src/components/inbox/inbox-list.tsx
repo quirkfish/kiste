@@ -174,7 +174,7 @@ function FilterSelect({
       aria-label={label}
       value={value}
       onChange={(event) => onChange(event.target.value)}
-      className="h-8 min-w-0 flex-1 rounded-lg border border-input bg-card px-2 font-medium text-base outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 max-md:h-11 md:text-[13px]"
+      className="h-8 min-w-0 flex-1 rounded-lg border border-input bg-card px-2 font-medium text-base outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 max-lg:h-11 lg:text-[13px]"
     >
       {children}
     </select>
@@ -284,7 +284,7 @@ function More({
   return (
     <Button
       variant="outline"
-      className="mt-2 justify-self-center max-md:h-11"
+      className="mt-2 justify-self-center"
       disabled={loading}
       onClick={onLoadMore}
     >
@@ -359,7 +359,7 @@ export function InboxList({
               <Tabs.Trigger
                 key={one}
                 value={one}
-                className="inline-flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 max-md:h-11 whitespace-nowrap rounded-[7px] px-2 font-semibold text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-xs"
+                className="inline-flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 max-lg:h-11 whitespace-nowrap rounded-[7px] px-2 font-semibold text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-xs"
               >
                 {t(`inbox.tab.${one}`)} <span className="mono text-xs">{counts?.[one]}</span>
               </Tabs.Trigger>
@@ -395,7 +395,7 @@ export function InboxList({
                 <Button
                   variant="outline"
                   size="sm"
-                  className="mt-1 max-md:h-11"
+                  className="mt-1"
                   onClick={() => change({ project: undefined, type: undefined })}
                 >
                   {t("inbox.filters.reset")}

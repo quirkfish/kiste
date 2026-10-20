@@ -8,6 +8,7 @@ import { blobUrl } from "@/api";
 import { CreatorMark, OpenCommentsBadge, StatusBadge, TYPE_ICONS } from "@/components/asset-badges";
 import { Highlight, plainText } from "@/components/highlight";
 import { Badge } from "@/components/ui/badge";
+import { useWide } from "@/lib/hooks";
 
 /** Raster der Karten in der Liste und der Suche: zwei Spalten auf dem Handy, ab `sm` so viele, wie mit mindestens 11rem Breite passen. */
 export const CARD_GRID =
@@ -121,7 +122,7 @@ export function CardCheckbox({
 }: HitPick & { hit: SearchHit; onToggle: (hit: SearchHit) => void }) {
   const { t } = useTranslation();
   return (
-    <label className="absolute top-1 left-1 z-10 grid size-9 cursor-pointer place-items-center rounded-lg bg-card/80">
+    <label className="absolute top-1 left-1 z-10 grid size-9 cursor-pointer place-items-center rounded-lg bg-card/80 max-lg:size-11">
       <input
         type="checkbox"
         className="size-5 accent-signal"
@@ -131,6 +132,29 @@ export function CardCheckbox({
       />
       <span className="sr-only">{t("library.row.select", { name: hit.name })}</span>
     </label>
+  );
+}
+
+/**
+ * Das Projekt auf einer Karte: am Rechner ein Link zur Projektseite (er liegt über dem Link, der die Karte abdeckt). Am Handy
+ * (unter `lg`) ist es Text: Die Karte ist dort das Ziel, und ein zweiter Link in ihr wäre zu klein für einen Finger.
+ */
+export function ProjectLabel({ hit, name }: { hit: SearchHit; name: string }) {
+  const wide = useWide();
+  return (
+    <p className="truncate text-muted-foreground text-xs">
+      {wide ? (
+        <Link
+          to="/p/$project"
+          params={{ project: hit.projectSlug }}
+          className="relative hover:underline"
+        >
+          {name}
+        </Link>
+      ) : (
+        name
+      )}
+    </p>
   );
 }
 
@@ -186,17 +210,7 @@ export const AssetCard = memo(function AssetCard({
             {highlights?.name ? <Highlight html={highlights.name} /> : hit.name}
           </Link>
         </h2>
-        {projectName && (
-          <p className="truncate text-muted-foreground text-xs">
-            <Link
-              to="/p/$project"
-              params={{ project: hit.projectSlug }}
-              className="relative hover:underline"
-            >
-              {projectName}
-            </Link>
-          </p>
-        )}
+        {projectName && <ProjectLabel hit={hit} name={projectName} />}
         <CardCreator hit={hit} />
         <div className="flex flex-wrap gap-1">
           <Badge>{t(`assets.type.${hit.type}`)}</Badge>

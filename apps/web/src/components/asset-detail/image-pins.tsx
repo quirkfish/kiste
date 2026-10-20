@@ -14,6 +14,7 @@ import { ThreadMarker } from "@/components/pins/thread-marker";
 import { type Rect, visibleRect } from "@/lib/compare-slider";
 import { fromNormalized, type Point, type Size, toNormalized, type View } from "@/lib/image-view";
 import { excerpt, type Pin, type PointAnchor, pinLabel, pointText } from "@/lib/pins";
+import { liftAboveSheet } from "@/lib/sheet";
 
 /** Ein Pfeiltastendruck bewegt das Fadenkreuz um so viele Pixel des Bildschirms; mit Umschalt um die größere Weite. */
 const NUDGE = 4;
@@ -112,6 +113,7 @@ export function usePointTool(
     const point = ready && toNormalized(view, canvas, at);
     if (!point) return setOutside(true);
     pins.place({ kind: "point", x: round4(point.x), y: round4(point.y) });
+    liftAboveSheet(stage.current, at.y);
     stop();
   };
 
@@ -182,6 +184,8 @@ function placeOf(view: View, canvas: Size, frame: Size, anchor: PointAnchor) {
 /** Breite der Karte eines Geisterpunkts (`w-56`) und ihr Abstand zum Marker. */
 const CARD_WIDTH = 224;
 const CARD_GAP = 20;
+/** Der Abstand der Karte zum Rand des Rahmens. */
+const CARD_MARGIN = 8;
 
 /**
  * Ein Punkt einer früheren Version, gestrichelt und nur lesbar: Ein Klick zeigt den Kommentar mit seiner Version in einer
@@ -202,8 +206,11 @@ function GhostMarker({
   const { t } = useTranslation();
   const { root } = pin.thread;
   const open = pins.selected?.id === root.id;
-  // Die Karte steht rechts vom Marker, am rechten Rand links, und bleibt im Rahmen.
-  const flip = at.left + CARD_GAP + CARD_WIDTH > frame.width;
+  // Die Karte steht rechts vom Marker, am rechten Rand links, und bleibt im Rahmen, auch wenn dieser schmaler ist als sie
+  // (das Handy): Dann schrumpft sie, und liegt sie auf dem Marker, ist das besser, als wenn sie abgeschnitten wird.
+  const width = Math.min(CARD_WIDTH, frame.width - 2 * CARD_MARGIN);
+  const flip = at.left + CARD_GAP + width > frame.width - CARD_MARGIN;
+  const left = flip ? at.left - CARD_GAP - width : at.left + CARD_GAP;
   return (
     <>
       <PinMarker
@@ -225,8 +232,8 @@ function GhostMarker({
         <div
           className="absolute z-20 grid gap-1.5 rounded-lg border bg-popover p-2.5 text-popover-foreground text-sm shadow-lg"
           style={{
-            width: CARD_WIDTH,
-            left: flip ? at.left - CARD_GAP - CARD_WIDTH : at.left + CARD_GAP,
+            width,
+            left: Math.min(Math.max(CARD_MARGIN, left), frame.width - width - CARD_MARGIN),
             top: Math.max(4, at.top - 16),
           }}
           onPointerDown={(event) => event.stopPropagation()}

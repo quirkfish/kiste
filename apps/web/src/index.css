@@ -156,6 +156,8 @@
   }
   html {
     @apply font-sans;
+    /* Ein Doppeltipp zoomt nicht in die Seite (schnelles Weiterschalten mit den Pfeilen); das Zoomen mit zwei Fingern bleibt. */
+    touch-action: manipulation;
   }
 }
 

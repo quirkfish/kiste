@@ -594,6 +594,73 @@ test("Vorher und Nachher: nebeneinander, mit Schieberegler, nur die neue; die Wa
   }
 });
 
+/** Das Handy: Die Seite ist schmaler als `lg` (64 rem), `matchMedia` meldet „nicht breit“. */
+function stubPhone() {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+}
+
+test("am Handy: Version n−1 | Version n | Vergleich, die neue Version beginnt, ohne Kopf der Version; die Karte der Änderungen ist zugeklappt", async () => {
+  mockFrame();
+  Element.prototype.setPointerCapture = vi.fn();
+  stubPhone();
+  try {
+    fakeServer(state());
+    renderApp("/");
+    await detailHeading("Anker");
+
+    const compare = await screen.findByRole("region", { name: "Compare versions" });
+    const modes = within(within(compare).getByRole("group", { name: "View" }));
+    const pressed = () =>
+      modes
+        .getAllByRole("button")
+        .filter((b) => b.getAttribute("aria-pressed") === "true")
+        .map((b) => b.textContent);
+    expect(modes.getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Version 1",
+      "Version 2",
+      "Compare",
+    ]);
+    // Die neue Version beginnt; ihr Kopf (Marken, Urheber, Notiz) entfällt, die Überschrift bleibt für Screenreader.
+    expect(pressed()).toEqual(["Version 2"]);
+    const now = within(await within(compare).findByRole("region", { name: "Version 2" }));
+    expect(within(compare).queryByRole("region", { name: "Version 1" })).toBeNull();
+    expect(now.queryByText("Current")).toBeNull();
+
+    fireEvent.click(modes.getByRole("button", { name: "Version 1" }));
+    await within(compare).findByRole("region", { name: "Version 1" });
+    expect(within(compare).queryByRole("region", { name: "Version 2" })).toBeNull();
+    expect(pressed()).toEqual(["Version 1"]);
+
+    // „Vergleich“ ist bei zwei Bildern der Schieberegler; wieder „Version 2“ geht zurück zur neuen.
+    fireEvent.click(modes.getByRole("button", { name: "Compare" }));
+    expect(
+      await within(compare).findByRole("slider", {
+        name: "Comparison slider: version 1 on the left, version 2 on the right",
+      }),
+    ).toBeTruthy();
+    expect(pressed()).toEqual(["Compare"]);
+    fireEvent.click(modes.getByRole("button", { name: "Version 2" }));
+    await waitFor(() => expect(within(compare).queryByRole("slider")).toBeNull());
+    expect(pressed()).toEqual(["Version 2"]);
+
+    // Was ComfyUI geändert hat, ist ein zugeklapptes Aufklappfeld; Titel und Zahlen stehen in seiner Zeile.
+    const changes = screen
+      .getByRole("heading", { name: /^What ComfyUI changed$/ })
+      .closest("details");
+    expect(changes).toBeTruthy();
+    expect(changes?.hasAttribute("open")).toBe(false);
+  } finally {
+    Reflect.deleteProperty(Element.prototype, "setPointerCapture");
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  }
+});
+
 test("die erste Version hat nichts, womit man sie vergleicht: nur sie, ohne Umschalter und ohne „Was geändert wurde“", async () => {
   fakeServer(state());
   renderApp("/?entry=moon-base%2Fkabine");

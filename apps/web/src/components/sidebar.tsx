@@ -103,7 +103,7 @@ function MainNav({ onNavigate }: { onNavigate: () => void }) {
                     {t(`nav.${item.id}`)}
                     <kbd
                       aria-hidden
-                      className="mono ml-auto rounded border bg-card px-1.5 py-0.5 text-muted-foreground text-xs max-md:hidden"
+                      className="mono ml-auto rounded border bg-card px-1.5 py-0.5 text-muted-foreground text-xs max-lg:hidden"
                     >
                       {SEARCH_SHORTCUT}
                     </kbd>
@@ -159,15 +159,15 @@ export function Sidebar({ open, onNavigate }: { open: boolean; onNavigate: () =>
     <div
       id="sidebar"
       className={cn(
-        "absolute inset-y-0 left-0 z-20 flex w-72 max-w-[85vw] flex-col gap-3 border-r bg-sidebar p-3 text-sidebar-foreground shadow-xl transition-[transform,visibility] motion-reduce:transition-none",
-        "md:static md:w-54 md:max-w-none md:shrink-0 md:translate-x-0 md:border-0 md:bg-transparent md:p-1.5 md:shadow-none",
-        open ? "translate-x-0" : "-translate-x-full max-md:invisible",
+        "absolute inset-y-0 left-0 z-20 flex w-72 max-w-[85vw] flex-col gap-3 border-r bg-sidebar p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-sidebar-foreground shadow-xl transition-[transform,visibility] motion-reduce:transition-none",
+        "lg:static lg:w-54 lg:max-w-none lg:shrink-0 lg:translate-x-0 lg:border-0 lg:bg-transparent lg:p-1.5 lg:shadow-none",
+        open ? "translate-x-0" : "-translate-x-full max-lg:invisible",
       )}
     >
       <Link
         to="/"
         onClick={onNavigate}
-        className="flex min-h-11 shrink-0 items-center gap-2.5 rounded-lg px-1.5 font-bold text-[17px] tracking-tight focus-visible:outline-2 focus-visible:outline-ring md:min-h-9"
+        className="flex min-h-11 shrink-0 items-center gap-2.5 rounded-lg px-1.5 font-bold text-[17px] tracking-tight focus-visible:outline-2 focus-visible:outline-ring lg:min-h-9"
       >
         <span
           aria-hidden
@@ -188,18 +188,12 @@ export function Sidebar({ open, onNavigate }: { open: boolean; onNavigate: () =>
         <Button
           variant="ghost"
           aria-label={t("language.toggle")}
-          className="font-bold text-xs max-md:h-11 max-md:min-w-11 md:size-8"
+          className="font-bold text-xs lg:size-8"
           onClick={() => i18n.changeLanguage(i18n.resolvedLanguage === "de" ? "en" : "de")}
         >
           {t("language.other")}
         </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={t("theme.toggle")}
-          className="max-md:size-11"
-          onClick={toggleTheme}
-        >
+        <Button variant="ghost" size="icon" aria-label={t("theme.toggle")} onClick={toggleTheme}>
           <SunIcon className="hidden dark:block" />
           <MoonIcon className="dark:hidden" />
         </Button>
