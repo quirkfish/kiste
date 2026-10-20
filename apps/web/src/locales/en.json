@@ -513,7 +513,9 @@
     "ghost_resolved": "{{place}} from v{{version}}, resolved in this version: {{text}}",
     "show_point": "Show {{place}} in the image",
     "show_lines": "Show {{place}} in the text",
-    "snippet": "Marked spot in version {{number}}"
+    "snippet": "Marked spot in version {{number}}",
+    "show_surface": "Show {{place}} on the model",
+    "cameraSaved": "Camera saved"
   },
   "sets": {
     "title": "Candidate sets",
@@ -695,7 +697,16 @@
       "rebuild": "Rebuild view",
       "preview": "Showing the uploaded .glb preview; the main file is {{file}}.",
       "fromPreview": "from the preview",
-      "fromPreviewHint": "Triangles and size are measured on the uploaded .glb preview, not on the main file {{file}}."
+      "fromPreviewHint": "Triangles and size are measured on the uploaded .glb preview, not on the main file {{file}}.",
+      "pins": {
+        "place": "Place a point",
+        "shortcut": "In the 3D view: place a point (arrow keys move the crosshair, Enter casts the ray, Esc cancels)",
+        "hint": "Click the model to place a point; it remembers the spot, the node and the camera. With the keyboard: arrow keys move the crosshair (Shift: larger steps), Enter places the point, Esc cancels.",
+        "miss": "Nothing hit: aim at the model.",
+        "crosshair": "Crosshair at {{place}}",
+        "crosshairMiss": "Crosshair beside the model",
+        "draft": "New {{place}}"
+      }
     },
     "text": {
       "label": "Text viewer",

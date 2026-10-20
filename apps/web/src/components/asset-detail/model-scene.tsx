@@ -12,11 +12,24 @@ import { type PerspectiveCamera, setConsoleFunction } from "three";
 import { Lighting } from "@/components/asset-detail/model-lighting";
 import { type LoadedModel, setWireframe } from "@/lib/load-model";
 import {
+  castAnchor,
+  isOccluded,
+  projectPoint,
+  type Run,
+  type SceneView,
+  startFlight,
+  stepFlight,
+  stopInertia,
+  vec3,
+} from "@/lib/model-anchor";
+import {
+  FLIGHT_MS,
   FOV,
   frameBounds,
   gridSpacing,
   type KeyControls,
   type LightPreset,
+  type ModelStage,
 } from "@/lib/model-view";
 
 // R3F 9 legt intern noch eine `THREE.Clock` an, die three.js seit r183 bei jedem Canvas als veraltet meldet. Diese
@@ -37,6 +50,10 @@ export type ModelSceneProps = {
   lighting: LightPreset;
   /** Bekommt die Kamerasteuerung, für Tasten und „Kamera zurücksetzen“. */
   controls: RefObject<KeyControls | null>;
+  /** Bekommt die Bühne: Strahl, Projektion, Verdeckung und Kamerafahrt für das Werkzeug „Punkt setzen“ und die Marker. */
+  stage: RefObject<ModelStage | null>;
+  /** Meldet vor jedem gezeichneten Bild, dass die Kamera so steht, wie es sie zeigt: Die Marker über der Szene folgen ihr. */
+  onFrame: () => void;
   /** Meldet, dass das erste Bild mit dem Modell gezeichnet ist. */
   onDrawn: () => void;
   /** Meldet, dass der Browser den WebGL-Kontext entzogen (`lost`) bzw. zurückgegeben hat (`restored`). */
@@ -63,6 +80,8 @@ function View({
   wireframe,
   turntable,
   controls,
+  stage,
+  onFrame,
   onDrawn,
   onContext,
 }: Omit<ModelSceneProps, "lighting">) {
@@ -87,6 +106,68 @@ function View({
   // Höhe und Größe hängen nicht vom Seitenverhältnis ab; das braucht erst die Kamera.
   const { floor, radius } = frameBounds(model.bounds, 1);
   const grid = gridSpacing(radius);
+
+  // Die Fahrt der Kamera zu einer gespeicherten Ansicht (`stage.restore`), ein Schritt je Bild.
+  const flight = useRef<Run | null>(null);
+  useFrame(() => {
+    const run = flight.current;
+    const current = orbit.current;
+    if (!run || !current) return;
+    const state = stepFlight(run, get().camera as PerspectiveCamera, current, performance.now());
+    if (state === "flying") invalidate();
+    else flight.current = null;
+  }, -0.5);
+  // Nach Steuerung und Fahrt, vor dem Zeichnen: Die Marker stehen so, wie das Bild die Kamera zeigt.
+  useFrame(() => onFrame());
+
+  // Was der Rest des Viewers von der Szene braucht. Das Modell steht im Ursprung, die Rechnung liegt in `model-anchor`.
+  const tolerance = radius / 100;
+  useLayoutEffect(() => {
+    const view = (): SceneView | undefined => {
+      const { camera, size } = get();
+      const target = orbit.current?.target;
+      return (
+        target && {
+          model: model.scene,
+          camera: camera as PerspectiveCamera,
+          target: vec3(target),
+          size,
+        }
+      );
+    };
+    stage.current = {
+      cast: (at) => {
+        const now = view();
+        return now && castAnchor(now, at);
+      },
+      project: (position) => {
+        const now = view();
+        return now ? projectPoint(now, position) : { x: 0, y: 0, inView: false };
+      },
+      occluded: (position) => {
+        const now = view();
+        return !!now && isOccluded(now, position, tolerance);
+      },
+      restore: (look, instant) => {
+        const current = orbit.current;
+        if (!current) return;
+        const camera = get().camera as PerspectiveCamera;
+        stopInertia(current);
+        // Ein Sprung ist eine Fahrt ohne Dauer: Das nächste Bild stellt die Kamera.
+        flight.current = startFlight(
+          camera,
+          current,
+          look,
+          performance.now(),
+          instant ? 0 : FLIGHT_MS,
+        );
+        invalidate();
+      },
+    };
+    return () => {
+      stage.current = null;
+    };
+  }, [get, invalidate, model, stage, tolerance]);
 
   // Startansicht; „Kamera zurücksetzen“ kehrt zu ihr zurück (`saveState`). Eine Größenänderung des Rahmens behält
   // die Ansicht des Nutzers bei.
@@ -133,10 +214,15 @@ function View({
     invalidate();
   }, [model, wireframe, invalidate]);
 
-  // Beim Einschalten das erste Bild anstoßen; danach meldet die Steuerung jede Drehung selbst.
+  // Der Turntable braucht Bild für Bild. Die Steuerung meldet jede Drehung selbst, aber nicht jede kleine: Am Anfang (und nach
+  // einer Fahrt der Kamera) dreht sie mit Dämpfung erst ein Zwanzigstel eines Schrittes, und liegt das unter ihrer Schwelle,
+  // bliebe das Bild nach dem ersten stehen. Darum fordert jedes Bild das nächste an, solange er läuft.
   useEffect(() => {
     if (turntable) invalidate();
   }, [turntable, invalidate]);
+  useFrame(() => {
+    if (turntable) invalidate();
+  });
 
   return (
     <>

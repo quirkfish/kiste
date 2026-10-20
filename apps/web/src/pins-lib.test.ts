@@ -1,11 +1,29 @@
 import i18n from "i18next";
 import { expect, test } from "vitest";
 import { buildThreads } from "./lib/comments";
-import { excerpt, ghostsOf, lineSpan, pinLabel, pinPlace, pinsOf, pointText } from "./lib/pins";
+import {
+  anchorWhere,
+  excerpt,
+  ghostsOf,
+  lineSpan,
+  pinLabel,
+  pinPlace,
+  pinsOf,
+  pointText,
+  type SurfaceAnchor,
+  surfaceText,
+} from "./lib/pins";
 import { comment } from "./test-comments";
 import "./i18n";
 
 const point = (x: number, y: number) => ({ kind: "point", x, y }) as const;
+/** Ein Punkt auf der Oberfläche eines Modells, gesetzt aus einer Kamera 5 m vor dem Ursprung. */
+const surface = (position: number[], node?: string): SurfaceAnchor => ({
+  kind: "surface",
+  position,
+  ...(node !== undefined && { node }),
+  camera: { position: [0, 0, 5], target: [0, 0, 0], fov: 45 },
+});
 
 /** Wer wann was kommentiert hat: v1 mit drei Threads (zwei verortet), v2 mit zwei (einer verortet). */
 const list = [
@@ -127,4 +145,40 @@ test("der Name eines Markers nennt Ort, Zustand und den Anfang des Kommentars, n
   // Ein Geisterpunkt sagt, aus welcher Version er stammt.
   expect(pinLabel(en, open, true)).toBe("Point 1 from v1: Rost zu orange");
   expect(pinLabel(de, done, true)).toBe("Punkt 2 aus v1, in dieser Version erledigt: Kante");
+});
+
+test("Punkte am 3D-Modell (surface) werden nummeriert wie die im Bild; Geisterpunkte gibt es für sie nicht", () => {
+  const pins = pinsOf(
+    buildThreads([
+      comment("m", "s1", { version: 1, anchor: surface([0, 0, 0.5], "Hull_Aft") }),
+      comment("m", "s2", { version: 1, anchor: surface([1, 0, 0]) }),
+      comment("m", "s3", { version: 2, anchor: surface([0, 1, 0]) }),
+    ]),
+  );
+  expect(pins.map((pin) => [pin.thread.root.id, pin.number])).toEqual([
+    ["s1", 1],
+    ["s2", 2],
+    ["s3", 1],
+  ]);
+  // Die Geometrie kann sich in der nächsten Version geändert haben: Der Punkt bleibt an seiner Version.
+  expect(ghostsOf(pins, 2)).toEqual([]);
+});
+
+test("der Ort an der Oberfläche: Knoten und Meter, mit echtem Minuszeichen, in der Schreibweise der Sprache", () => {
+  const spot = surface([1.2399, 0.31, -0.4], "Hull_Aft");
+  expect(surfaceText(spot, "de")).toBe("Hull_Aft · x 1,24 y 0,31 z −0,40 m");
+  expect(surfaceText(spot, "en")).toBe("Hull_Aft · x 1.24 y 0.31 z −0.40 m");
+  // Ohne Knoten stehen nur die Meter da; ein Wert, der auf 0,00 rundet, ist keine Null mit Vorzeichen.
+  expect(surfaceText(surface([-0.001, 0, 12.5]), "en")).toBe("x 0.00 y 0.00 z 12.50 m");
+  // Keine Tausendertrennung: Es sind Koordinaten, keine Mengen.
+  expect(surfaceText(surface([1234.5, 0, 0]), "de")).toBe("x 1234,50 y 0,00 z 0,00 m");
+});
+
+test("anchorWhere und pinPlace kennen die Oberfläche: der Ort wie oben, der Marker heißt Punkt", () => {
+  const [en, de] = [i18n.getFixedT("en"), i18n.getFixedT("de")];
+  const spot = surface([1.24, 0.31, -0.4], "Hull_Aft");
+  expect(anchorWhere(en, spot, "en")).toBe("Hull_Aft · x 1.24 y 0.31 z −0.40 m");
+  expect(anchorWhere(de, spot, "de")).toBe("Hull_Aft · x 1,24 y 0,31 z −0,40 m");
+  expect(pinPlace(en, { anchor: spot, number: 2 })).toBe("Point 2");
+  expect(pinPlace(de, { anchor: spot, number: 2 })).toBe("Punkt 2");
 });

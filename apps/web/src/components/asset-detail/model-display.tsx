@@ -1,11 +1,19 @@
 import { cn } from "cn";
-import { Grid3x3Icon, Rotate3dIcon, RotateCcwIcon } from "lucide-react";
+import { CrosshairIcon, Grid3x3Icon, Rotate3dIcon, RotateCcwIcon } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import {
+  ModelPinLayer,
+  ModelPinStatus,
+  useModelPointTool,
+  useRestoreView,
+} from "@/components/asset-detail/model-pins";
 import { ModelScene } from "@/components/asset-detail/model-scene";
 import { useModel } from "@/components/asset-detail/use-model";
 import type { ViewerProps } from "@/components/asset-detail/viewer";
 import { MODEL_STAGE_SIZE, ToolButton } from "@/components/asset-detail/viewer-ui";
+import { usePins } from "@/components/pins/pins-provider";
+import { useShortcuts } from "@/components/shortcuts";
 import { Button } from "@/components/ui/button";
 import type { ModelSource } from "@/lib/model-source";
 import {
@@ -13,6 +21,7 @@ import {
   type KeyControls,
   LIGHT_PRESETS,
   type LightPreset,
+  type ModelStage,
   VIEW_KEYS,
 } from "@/lib/model-view";
 import { formatMeters, mainFile, modelStats } from "@/lib/version-info";
@@ -25,7 +34,8 @@ export type ModelDisplayProps = ViewerProps & {
 
 /**
  * 3D-Viewer (F-31): Werkzeugleiste mit Kamera, Turntable, Drahtgitter und Licht, darunter die Szene. Einstieg des
- * eigenen Chunks mit three.js; `viewers/model-viewer` lädt ihn erst, wenn es ein Modell zu zeigen gibt.
+ * eigenen Chunks mit three.js; `viewers/model-viewer` lädt ihn erst, wenn es ein Modell zu zeigen gibt. Mit den
+ * verorteten Kommentaren der Seite (F-53, `usePins`) trägt die Szene Marker, und ein Punkt lässt sich am Modell setzen.
  */
 export default function ModelDisplay({
   asset,
@@ -39,6 +49,17 @@ export default function ModelDisplay({
   const [drawn, setDrawn] = useState(false);
   const controls = useRef<KeyControls | null>(null);
   const [turntable, setTurntable] = useState(compact);
+  // Verortete Kommentare: Die Szene bietet ihre Bühne an (Strahl, Projektion, Kamerafahrt), die Ebene der Marker hängt
+  // ihre Aktualisierung ein, die die Szene nach jedem Bild ruft.
+  const pins = usePins();
+  const stage = useRef<ModelStage | null>(null);
+  const frame = useRef<(() => void) | null>(null);
+  const onFrame = useCallback(() => frame.current?.(), []);
+  const stageElement = useRef<HTMLDivElement>(null);
+  const point = useModelPointTool(pins, stage, stageElement, drawn, source.preview);
+  useRestoreView(pins, stage, source.preview);
+  // `P` behandelt die Bühne selbst (auf ihr ruhen die Kürzel der Seite); die Hilfe führt es trotzdem auf.
+  useShortcuts(pins ? [{ key: "p", description: "viewer.model.pins.shortcut", stage: true }] : []);
   const [wireframe, setWireframe] = useState(false);
   const [lighting, setLighting] = useState<LightPreset>("studio");
   // Der Browser hat den WebGL-Kontext entzogen; mit einem neuen Zähler beginnt die Szene (und ihr Kontext) neu.
@@ -78,6 +99,18 @@ export default function ModelDisplay({
           >
             <Grid3x3Icon />
           </ToolButton>
+          {pins && (
+            <ToolButton
+              label={t("viewer.model.pins.place")}
+              hint="P"
+              pressed={point.active}
+              atLimit={!point.ready}
+              // `detail` ist 0, wenn die Tastatur den Knopf auslöste: Dann zeigt sich auch das Fadenkreuz.
+              onClick={(event) => point.toggle(event.detail === 0)}
+            >
+              <CrosshairIcon />
+            </ToolButton>
+          )}
         </div>
         <fieldset className="flex items-center gap-1">
           <legend className="sr-only">{t("viewer.model.lighting")}</legend>
@@ -121,22 +154,32 @@ export default function ModelDisplay({
         )}
       </div>
 
+      {/* Der Hinweis zum Werkzeug steht über der Bühne: Unter einer hohen läge er außerhalb des Bildschirms. */}
+      {pins && <ModelPinStatus tool={point} />}
+
       {/* Ziehen dreht, Rad und zwei Finger zoomen, rechte Maustaste verschiebt; mit Fokus gehen die Tasten. Ein Finger dreht
           in alle Richtungen (die Steuerung sperrt das Scrollen auf der Bühne); gescrollt wird neben ihr, darum ist sie auf
           dem Handy niedriger (`MODEL_STAGE_SIZE`). */}
       <div
+        ref={stageElement}
         role="application"
         // biome-ignore lint/a11y/noNoninteractiveTabindex: eigenes Bedienelement; es muss den Fokus bekommen, um Tasten anzunehmen
         tabIndex={0}
         aria-label={t("viewer.model.stage", { name: asset.name })}
-        aria-keyshortcuts={VIEW_KEYS}
+        aria-keyshortcuts={pins ? `${VIEW_KEYS} P` : VIEW_KEYS}
         aria-busy={!drawn}
         className={cn(
           compact ? "h-64" : MODEL_STAGE_SIZE,
           "relative select-none overflow-hidden rounded-xl border bg-muted/40 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+          point.active && "cursor-crosshair",
         )}
+        {...(pins && point.props)}
         onKeyDown={(event) => {
           if (event.altKey || event.ctrlKey || event.metaKey) return;
+          if (point.onKey(event)) {
+            event.preventDefault();
+            return;
+          }
           if (controls.current && applyViewKey(event.key, controls.current)) event.preventDefault();
         }}
       >
@@ -145,11 +188,22 @@ export default function ModelDisplay({
             key={attempt}
             model={model}
             wireframe={wireframe}
-            turntable={turntable}
+            turntable={turntable && !point.still}
             lighting={lighting}
             controls={controls}
+            stage={stage}
+            onFrame={onFrame}
             onDrawn={() => setDrawn(true)}
             onContext={onContext}
+          />
+        )}
+        {pins && model && (
+          <ModelPinLayer
+            pins={pins}
+            stage={stage}
+            frame={frame}
+            preview={source.preview}
+            tool={point}
           />
         )}
       </div>

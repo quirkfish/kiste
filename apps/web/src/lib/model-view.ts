@@ -1,4 +1,5 @@
 // Kamera, Bodengitter und Tastenbedienung des 3D-Viewers als reine Rechnung (ohne three.js, damit testbar).
+import type { SurfaceAnchor } from "@/lib/pins";
 
 export type Vec3 = [number, number, number];
 /** Achsenparallele Bounding Box in Metern (glTF-Einheit), Y zeigt nach oben. */
@@ -73,6 +74,77 @@ export function frameBounds(bounds: Bounds | undefined, aspect: number, fov = FO
  */
 export function gridSpacing(radius: number): { cell: number; section: number } {
   return { cell: radius <= 5 ? 0.1 : 1, section: 1 };
+}
+
+/** Eine Ansicht: wo die Kamera steht und worauf sie blickt, in Metern (glTF-Achsen, Y oben). */
+export type Look = { position: Vec3; target: Vec3 };
+
+/** Ein Punkt der Leinwand in Pixeln, von links oben. */
+export type Pixel = { x: number; y: number };
+
+/**
+ * Was die Szene dem Rest des Viewers anbietet: das Werkzeug „Punkt setzen“ und die Marker über der Szene kommen ohne
+ * three.js aus und sprechen nur mit ihr. Die Szene gibt es erst, wenn das Modell geladen ist.
+ */
+export type ModelStage = {
+  /** Wirft einen Strahl durch den Punkt der Leinwand und macht aus dem Treffer den Anker; `undefined`, wenn er das Modell verfehlt. */
+  cast(at: Pixel): SurfaceAnchor | undefined;
+  /** Wo ein Punkt des Modells auf der Leinwand steht und ob er im Bild ist (nicht hinter der Kamera oder weit daneben). */
+  project(position: Vec3): Pixel & { inView: boolean };
+  /** Verdeckt das Modell den Punkt, von der Kamera aus gesehen? */
+  occluded(position: Vec3): boolean;
+  /** Fährt die Kamera zu einer gespeicherten Ansicht; `instant` springt, ohne zu fahren (reduzierte Bewegung). */
+  restore(look: Look, instant: boolean): void;
+};
+
+/** Dauer der Fahrt zu einer gespeicherten Ansicht in Millisekunden. */
+export const FLIGHT_MS = 450;
+
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
+/**
+ * Die Ansicht zwischen `from` und `to` (`t` von 0 bis 1): Das Ziel gleitet geradlinig, die Kamera kreist um das Ziel
+ * (Abstand linear, Drehung auf dem kürzeren Weg), statt in gerader Linie durch das Modell zu fahren. Wie bei den
+ * OrbitControls ist die Blickrichtung ein Kugelpunkt: `theta` um die Y-Achse (von +Z aus), `phi` von oben.
+ */
+export function poseAt(from: Look, to: Look, t: number): Look {
+  if (t <= 0) return from;
+  if (t >= 1) return to;
+  const spherical = ({ position, target }: Look) => {
+    const [x, y, z] = [position[0] - target[0], position[1] - target[1], position[2] - target[2]];
+    const radius = Math.hypot(x, y, z);
+    const phi = radius > 0 ? Math.acos(Math.min(1, Math.max(-1, y / radius))) : 0;
+    return { radius, phi, theta: Math.atan2(x, z) };
+  };
+  const [a, b] = [spherical(from), spherical(to)];
+  const turn = b.theta - a.theta;
+  const theta = a.theta + (turn - 2 * Math.PI * Math.round(turn / (2 * Math.PI))) * t;
+  const [radius, phi] = [lerp(a.radius, b.radius, t), lerp(a.phi, b.phi, t)];
+  const target: Vec3 = [
+    lerp(from.target[0], to.target[0], t),
+    lerp(from.target[1], to.target[1], t),
+    lerp(from.target[2], to.target[2], t),
+  ];
+  return {
+    target,
+    position: [
+      target[0] + radius * Math.sin(phi) * Math.sin(theta),
+      target[1] + radius * Math.cos(phi),
+      target[2] + radius * Math.sin(phi) * Math.cos(theta),
+    ],
+  };
+}
+
+/** Eine Fahrt von einer Ansicht zur anderen, die zur Zeit `start` (ms) beginnt und `ms` dauert. */
+export type Flight = { from: Look; to: Look; start: number; ms: number };
+
+/** Anfang und Ende langsam, dazwischen schnell. */
+const ease = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
+
+/** Wo die Kamera zur Zeit `now` (ms) steht; am Ende genau bei der Zielansicht. Ohne Dauer ist sie sofort da. */
+export function flightAt({ from, to, start, ms }: Flight, now: number) {
+  const t = ms > 0 ? Math.min(1, Math.max(0, (now - start) / ms)) : 1;
+  return { look: poseAt(from, to, ease(t)), done: t >= 1 };
 }
 
 /** Was die Tasten mit der Kamera tun; die Steuerung (OrbitControls) bietet genau das. */

@@ -8,16 +8,16 @@ import type { Thread } from "@/lib/comments";
 export type Anchor = NonNullable<Comment["anchor"]>;
 export type PointAnchor = Extract<Anchor, { kind: "point" }>;
 export type LinesAnchor = Extract<Anchor, { kind: "lines" }>;
+export type SurfaceAnchor = Extract<Anchor, { kind: "surface" }>;
 
 /** Ein verorteter Thread mit seiner Nummer: je Version von 1 an, in der Reihenfolge der Threads. */
 export type Pin = { thread: Thread; anchor: Anchor; number: number };
 
 /**
  * Die Arten von Ankern, die die Oberfläche als Marker zeigt und nummeriert. `rect` und `time` haben noch keine
- * Bedienung (Audio und Video kommen mit M6) und würden Lücken in die Nummern reißen; `surface` (3D) kommt mit dem
- * Viewer dafür und braucht dann nur einen Eintrag hier.
+ * Bedienung (Audio und Video kommen mit M6) und würden Lücken in die Nummern reißen.
  */
-const MARKED: readonly Anchor["kind"][] = ["point", "lines"];
+const MARKED: readonly Anchor["kind"][] = ["point", "lines", "surface"];
 
 /** Die verorteten Threads, nummeriert je Version (die Nummer eines Markers und seines Threads im Panel). */
 export function pinsOf(threads: readonly Thread[]): Pin[] {
@@ -65,6 +65,27 @@ export function pointText({ x, y }: Pick<PointAnchor, "x" | "y">, locale?: strin
   return `x ${number.format(x)} · y ${number.format(y)}`;
 }
 
+/**
+ * `Hull_Aft · x 1,24 y 0,31 z −0,40 m`: der Ort auf der Oberfläche eines Modells für Menschen, Meter auf zwei Stellen in der
+ * Schreibweise der Sprache, ohne Tausendertrennung und mit echtem Minuszeichen. Ohne Knoten stehen nur die Meter da.
+ */
+export function surfaceText(
+  { position, node }: Pick<SurfaceAnchor, "position" | "node">,
+  locale?: string,
+) {
+  const number = new Intl.NumberFormat(locale, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+    useGrouping: false,
+  });
+  // Vorher runden: Aus −0,001 würde sonst „−0,00“.
+  const [x, y, z] = position.map((value) =>
+    number.format(Math.round(value * 100) / 100 + 0).replace("-", "−"),
+  );
+  const meters = `x ${x} y ${y} z ${z} m`;
+  return node ? `${node} · ${meters}` : meters;
+}
+
 /** Von und bis eines Zeilen-Ankers; bei einer Zeile ist `to` gleich `from`. */
 export const lineSpan = ({ from, to }: LinesAnchor) => ({ from, to: to ?? from });
 
@@ -89,8 +110,12 @@ export function pinLabel(t: TFunction, pin: Pin, ghost = false) {
   });
 }
 
-/** Der Ort für Menschen: die Koordinaten eines Punktes (`x 0,61 · y 0,56`) oder die Zeilen („Zeilen 12–14“). */
+/**
+ * Der Ort für Menschen: die Koordinaten eines Punktes (`x 0,61 · y 0,56`), die Zeilen („Zeilen 12–14“) oder Knoten und
+ * Meter am Modell (`Hull_Aft · x 1,24 y 0,31 z −0,40 m`).
+ */
 export function anchorWhere(t: TFunction, anchor: Anchor, locale?: string) {
   if (anchor.kind === "point") return pointText(anchor, locale);
+  if (anchor.kind === "surface") return surfaceText(anchor, locale);
   return anchor.kind === "lines" ? pinPlace(t, { anchor, number: 0 }) : "";
 }

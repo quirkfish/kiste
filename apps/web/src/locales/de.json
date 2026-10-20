@@ -513,7 +513,9 @@
     "ghost_resolved": "{{place}} aus v{{version}}, in dieser Version erledigt: {{text}}",
     "show_point": "{{place}} im Bild zeigen",
     "show_lines": "{{place}} im Text zeigen",
-    "snippet": "Markierte Stelle in Version {{number}}"
+    "snippet": "Markierte Stelle in Version {{number}}",
+    "show_surface": "{{place}} am Modell zeigen",
+    "cameraSaved": "Kamera gespeichert"
   },
   "sets": {
     "title": "Kandidaten-Sets",
@@ -695,7 +697,16 @@
       "rebuild": "Ansicht neu aufbauen",
       "preview": "Gezeigt wird die mitgelieferte .glb-Vorschau; die Hauptdatei ist {{file}}.",
       "fromPreview": "aus der Vorschau",
-      "fromPreviewHint": "Dreiecke und Maße stammen aus der mitgelieferten .glb-Vorschau, nicht aus der Hauptdatei {{file}}."
+      "fromPreviewHint": "Dreiecke und Maße stammen aus der mitgelieferten .glb-Vorschau, nicht aus der Hauptdatei {{file}}.",
+      "pins": {
+        "place": "Punkt setzen",
+        "shortcut": "In der 3D-Ansicht: Punkt setzen (Pfeiltasten bewegen das Fadenkreuz, Eingabe wirft den Strahl, Esc bricht ab)",
+        "hint": "Klicke aufs Modell, um einen Punkt zu setzen; er merkt sich Stelle, Knoten und Kamera. Mit der Tastatur: Pfeiltasten bewegen das Fadenkreuz (Umschalt: größere Schritte), Eingabe setzt den Punkt, Esc bricht ab.",
+        "miss": "Kein Treffer: Ziele aufs Modell.",
+        "crosshair": "Fadenkreuz bei {{place}}",
+        "crosshairMiss": "Fadenkreuz neben dem Modell",
+        "draft": "Neuer {{place}}"
+      }
     },
     "text": {
       "label": "Textbetrachter",

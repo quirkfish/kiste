@@ -7,6 +7,7 @@ import type { StageTool } from "@/components/asset-detail/use-image-gestures";
 import type { ImageView } from "@/components/asset-detail/use-image-view";
 import { CommentAuthor } from "@/components/comments/comment-author";
 import { VersionRef } from "@/components/comments/comment-item";
+import { Crosshair } from "@/components/pins/crosshair";
 import { PinDot, PinMarker } from "@/components/pins/pin-marker";
 import type { PinsApi } from "@/components/pins/pins-provider";
 import { ThreadMarker } from "@/components/pins/thread-marker";
@@ -240,18 +241,6 @@ function GhostMarker({
           </p>
         </div>
       )}
-    </>
-  );
-}
-
-/** Das Fadenkreuz der Tastatur: zwei Linien über den Rahmen, in der Farbe der Auswahl mit hellem und dunklem Rand. */
-function Crosshair({ at }: { at: Point }) {
-  const line =
-    "pointer-events-none absolute bg-signal shadow-[0_0_0_1px_var(--color-signal-foreground)]";
-  return (
-    <>
-      <span aria-hidden className={`${line} inset-y-0 w-px`} style={{ left: round(at.x) }} />
-      <span aria-hidden className={`${line} inset-x-0 h-px`} style={{ top: round(at.y) }} />
     </>
   );
 }

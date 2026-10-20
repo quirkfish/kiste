@@ -1,3 +1,4 @@
+import { CameraIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { PinDot } from "@/components/pins/pin-marker";
 import { usePins } from "@/components/pins/pins-provider";
@@ -5,7 +6,8 @@ import { anchorWhere, type Pin, pinPlace } from "@/lib/pins";
 
 /**
  * Kopfzeile eines verorteten Threads im Panel: die Nummer seines Markers und sein Ort in Mono (`x 0,61 · y 0,56`, bei
- * Text `Zeilen 12–14` mit dem Anfang des markierten Textes). Gehört der Thread zur angezeigten Version (`shown`), ist
+ * Text `Zeilen 12–14` mit dem Anfang des markierten Textes, am Modell `Hull_Aft · x 1,24 y 0,31 z −0,40 m` und der Hinweis,
+ * dass die Kamera gespeichert ist). Gehört der Thread zur angezeigten Version (`shown`), ist
  * sie ein Knopf, der den Fokus zu seinem Marker bringt: der Weg von der Liste zurück zur Stelle für Tastatur und
  * Screenreader. Threads anderer Versionen haben dort keinen Marker.
  */
@@ -38,6 +40,13 @@ export function PinHead({ pin, shown }: { pin: Pin; shown: number }) {
         <p className={row}>{content}</p>
       )}
       {text && <p className="mono truncate text-muted-foreground text-xs">{text}</p>}
+      {anchor.kind === "surface" && (
+        // Ein Klick auf den Marker oder die Kopfzeile fährt dorthin zurück; einen Ausschnitt gibt es nicht (kein Snapshot).
+        <p className="flex items-center gap-1 text-muted-foreground text-xs">
+          <CameraIcon aria-hidden className="size-3" />
+          {t("pins.cameraSaved")}
+        </p>
+      )}
     </div>
   );
 }

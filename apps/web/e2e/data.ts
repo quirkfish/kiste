@@ -47,6 +47,83 @@ export function embeddedBoxGltf(texture: Uint8Array) {
   return JSON.stringify(gltf);
 }
 
+/**
+ * Ein Quader von 2 m × 1 m × 0,5 m aus 12 Dreiecken als glTF-Binary mit dem Knoten `Hull_Aft`. Anders als `box.glb`, dessen
+ * Dreiecke nach innen laufen (man sieht dort die Innenseiten der hinteren Wände), zeigen seine Flächen nach außen: Die
+ * Vorderseite verdeckt die Rückseite, wie bei jedem geschlossenen Modell.
+ */
+export function outwardBoxGlb() {
+  const positions = [
+    [-1, -0.5, -0.25],
+    [1, -0.5, -0.25],
+    [1, 0.5, -0.25],
+    [-1, 0.5, -0.25],
+    [-1, -0.5, 0.25],
+    [1, -0.5, 0.25],
+    [1, 0.5, 0.25],
+    [-1, 0.5, 0.25],
+  ].flat();
+  // Je Seite zwei Dreiecke, von außen gesehen gegen den Uhrzeigersinn: +Z, −Z, +X, −X, +Y, −Y.
+  const indices = [
+    [4, 5, 6, 4, 6, 7],
+    [1, 0, 3, 1, 3, 2],
+    [5, 1, 2, 5, 2, 6],
+    [0, 4, 7, 0, 7, 3],
+    [3, 7, 6, 3, 6, 2],
+    [0, 1, 5, 0, 5, 4],
+  ].flat();
+  const bin = Buffer.alloc(positions.length * 4 + indices.length * 2);
+  for (const [i, value] of positions.entries()) bin.writeFloatLE(value, i * 4);
+  for (const [i, value] of indices.entries())
+    bin.writeUInt16LE(value, positions.length * 4 + i * 2);
+  const json = JSON.stringify({
+    asset: { version: "2.0" },
+    scene: 0,
+    scenes: [{ nodes: [0] }],
+    nodes: [{ name: "Hull_Aft", mesh: 0 }],
+    meshes: [
+      { name: "Hull_Aft", primitives: [{ attributes: { POSITION: 0 }, indices: 1, material: 0 }] },
+    ],
+    materials: [
+      { pbrMetallicRoughness: { baseColorFactor: [0.8, 0.45, 0.2, 1], metallicFactor: 0 } },
+    ],
+    accessors: [
+      {
+        bufferView: 0,
+        componentType: 5126,
+        count: 8,
+        type: "VEC3",
+        min: [-1, -0.5, -0.25],
+        max: [1, 0.5, 0.25],
+      },
+      { bufferView: 1, componentType: 5123, count: indices.length, type: "SCALAR" },
+    ],
+    bufferViews: [
+      { buffer: 0, byteOffset: 0, byteLength: positions.length * 4, target: 34962 },
+      {
+        buffer: 0,
+        byteOffset: positions.length * 4,
+        byteLength: indices.length * 2,
+        target: 34963,
+      },
+    ],
+    buffers: [{ byteLength: bin.length }],
+  });
+  const chunk = (type: string, body: Buffer, pad: number) => {
+    const padded = Buffer.concat([body, Buffer.alloc((4 - (body.length % 4)) % 4, pad)]);
+    const head = Buffer.alloc(8);
+    head.writeUInt32LE(padded.length, 0);
+    head.write(type, 4, "latin1");
+    return Buffer.concat([head, padded]);
+  };
+  const body = Buffer.concat([chunk("JSON", Buffer.from(json), 0x20), chunk("BIN\0", bin, 0)]);
+  const head = Buffer.alloc(12);
+  head.write("glTF", 0, "latin1");
+  head.writeUInt32LE(2, 4);
+  head.writeUInt32LE(12 + body.length, 8);
+  return Buffer.concat([head, body]);
+}
+
 /** Richtet den ersten Admin per API ein; die Antwort setzt das Session-Cookie im Browser der Seite. */
 export async function setupAdmin(page: Page) {
   const res = await page.request.post("/api/v1/setup", {
@@ -158,6 +235,12 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
       createAsset(project, name, {
         path: `${name.toLowerCase()}.glb`,
         data: new Blob([BOX_GLB], { type: "model/gltf-binary" }),
+      }),
+    /** `outwardBoxGlb` als Hauptdatei (Knoten `Hull_Aft`, Flächen nach außen); Polycount und Bounding Box wie bei `createBox`. */
+    createHull: (project: string, name: string) =>
+      createAsset(project, name, {
+        path: `${name.toLowerCase()}.glb`,
+        data: new Blob([outwardBoxGlb()], { type: "model/gltf-binary" }),
       }),
     /** Wie `createBox`, aber als `.gltf` mit eingebettetem Buffer und eingebetteter Textur (`embeddedBoxGltf`). */
     createEmbeddedBox: (project: string, name: string) =>

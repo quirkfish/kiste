@@ -17,9 +17,10 @@ export function ThreadMarker({
   className,
   style,
   onPointerDown,
+  onFocus,
 }: { pin: Pin } & Pick<
   ComponentProps<typeof PinMarker>,
-  "size" | "className" | "style" | "onPointerDown"
+  "size" | "className" | "style" | "onPointerDown" | "onFocus"
 >) {
   const { t } = useTranslation();
   const pins = usePins();
@@ -48,7 +49,10 @@ export function ThreadMarker({
       onClick={() => pins.select(id, "thread")}
       onPointerEnter={() => pins.hover(id)}
       onPointerLeave={() => pins.hover(null)}
-      onFocus={() => pins.hover(id)}
+      onFocus={(event) => {
+        pins.hover(id);
+        onFocus?.(event);
+      }}
       onBlur={() => pins.hover(null)}
     />
   );
