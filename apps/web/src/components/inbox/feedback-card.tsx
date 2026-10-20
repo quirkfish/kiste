@@ -115,6 +115,8 @@ export function FeedbackCard({
           variant="outline"
           className="w-fit max-lg:h-11"
           aria-keyshortcuts="c"
+          // Schließt der Editor, kommt der Fokus hierher zurück (`AssetEntry`).
+          data-inbox-compose
           onClick={onCompose}
         >
           <MessageSquareIcon />

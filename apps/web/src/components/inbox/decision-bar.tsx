@@ -126,6 +126,8 @@ export function DecisionBar({
             variant="outline"
             className="h-10 px-4 max-md:h-11"
             aria-keyshortcuts="c"
+            // Schließt der Editor, kommt der Fokus hierher zurück (`AssetEntry`).
+            data-inbox-compose
             onClick={onComment}
           >
             <MessageSquareIcon />

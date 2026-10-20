@@ -9,6 +9,7 @@ import {
   loadSeen,
   markSeen,
   moveSelection,
+  neighbourRef,
   parseInboxSearch,
   SEEN_MAX,
   saveSeen,
@@ -200,4 +201,13 @@ test("feedbackThreads: meine und erwähnende Threads; offene und die in der aktu
   // „Wartet auf Agenten“ zeigt nur, was offen ist.
   expect(ids(feedbackThreads(threads, me, 2, { openOnly: true }))).toEqual(["c2", "c4", "c6"]);
   expect(feedbackThreads(threads, undefined, 2)).toEqual([]);
+});
+
+test("neighbourRef: der Eintrag nach dem entschiedenen, sonst der davor; allein oder unbekannt gibt es keinen", () => {
+  const refs = ["p/a", "p/b", "p/c"];
+  expect(neighbourRef(refs, "p/a")).toBe("p/b");
+  expect(neighbourRef(refs, "p/b")).toBe("p/c");
+  expect(neighbourRef(refs, "p/c")).toBe("p/b");
+  expect(neighbourRef(["p/a"], "p/a")).toBeUndefined();
+  expect(neighbourRef(refs, "p/x")).toBeUndefined();
 });

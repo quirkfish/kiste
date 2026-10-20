@@ -1,7 +1,7 @@
 // Eingang des Fake-Servers (siehe `test-utils.tsx`): `GET /inbox` und `GET /inbox/counts` aus den Einträgen des Tests,
 // seitenweise wie der Server (der Cursor ist hier die Zahl der gelieferten Einträge). Die Einträge sind in der Reihenfolge
 // der Antwort anzugeben (neueste Änderung zuerst). Ein Asset, dessen Status sich seit dem Eintrag geändert hat (Freigeben,
-// Verwerfen), wartet nicht mehr auf den Benutzer.
+// Verwerfen), wartet nicht mehr auf den Benutzer, es sei denn, ihn hält noch ein anderer Grund.
 import type { Comment, SearchHit } from "@kiste/api";
 import type { InboxEntry } from "@/lib/inbox";
 
@@ -69,16 +69,16 @@ export function inboxApi(
       return [...moved.map((entry) => ({ ...entry, reasons: ["open_thread" as const] })), ...own];
     }
     return own
-      .map((entry) =>
-        commented(entry)
-          ? { ...entry, reasons: entry.reasons.filter((reason) => reason !== "review") }
-          : entry,
-      )
-      .filter((entry) => {
+      .map((entry) => {
         const asset = data.assets.find((a) => a.id === entry.assetId);
         const decided = asset && entry.kind === "asset" && asset.status !== entry.status;
-        return entry.reasons.length > 0 && !decided;
-      });
+        // Freigeben und Verwerfen beenden `review` und `fix_reported`; ein anderer Grund (eine Erwähnung) hält den Eintrag.
+        const gone = (reason: string) =>
+          (decided && (reason === "review" || reason === "fix_reported")) ||
+          (commented(entry) && reason === "review");
+        return { ...entry, reasons: entry.reasons.filter((reason) => !gone(reason)) };
+      })
+      .filter((entry) => entry.reasons.length > 0);
   };
 
   if (route === "GET /inbox/counts") {

@@ -1,5 +1,5 @@
 import type { Version } from "@kiste/api";
-import { QueryClient } from "@tanstack/react-query";
+import { InfiniteQueryObserver, QueryClient } from "@tanstack/react-query";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { inboxCountsQuery, inboxQuery } from "@/api";
@@ -10,6 +10,7 @@ import {
   hit,
   inboxEntry,
   project,
+  refetchOnce,
   renderApp,
   statusChange,
   version,
@@ -163,7 +164,7 @@ test("Eingang: Gruppen nach Tag, Reiter mit den Zählern der API, der erste Eint
   const entries = await screen.findByRole("region", { name: "Entries" });
   expect(
     within(entries)
-      .getAllByRole("heading", { level: 3 })
+      .getAllByRole("heading", { level: 2 })
       .map((h) => h.textContent),
   ).toEqual(["Today", "Yesterday", "Earlier"]);
   await waitFor(() => expect(rows()).toHaveLength(4));
@@ -396,9 +397,9 @@ test("nach der Entscheidung bleibt der Fokus nicht verloren: Er geht zur Übersc
 });
 
 test("der letzte Eintrag: Nach der Entscheidung rückt der vorige nach; sind alle erledigt, steht „All done“ und hat den Fokus", async () => {
-  fakeServer(state({ me: [RUMPF.entry, KABINE.entry], agents: [] }));
-  const router = renderApp("/?entry=moon-base%2Fkabine");
-  await detailHeading("Kabine");
+  fakeServer(state({ me: [RUMPF.entry, ANKER.entry], agents: [] }));
+  const router = renderApp("/?entry=space-boys%2Fanker");
+  await detailHeading("Anker");
   await decisionBar();
 
   press("f");
@@ -781,6 +782,50 @@ test("die Zähler halten den Eingang frisch: Ändern sie sich (ein Agent hat gel
   }
 });
 
+test("lädt eine Liste schon, löst eine Änderung der Zähler keinen zweiten Abruf aus", async () => {
+  // Eine eigene Änderung macht Liste und Zähler zugleich ungültig; beide laden, und die Liste braucht keinen zweiten Abruf.
+  const counts = { me: 1, agents: 0 };
+  let listCalls = 0;
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const { pathname } = new URL(new Request(input, init).url);
+      if (pathname.endsWith("/inbox/counts")) return Response.json(counts);
+      listCalls += 1;
+      await gate;
+      return Response.json({ items: [] });
+    }),
+  );
+  try {
+    const queryClient = new QueryClient();
+    await queryClient.fetchQuery({ ...inboxCountsQuery, staleTime: 0 });
+    // Die Seite zeigt die Liste und lädt sie im Hintergrund neu (nur eine beobachtete Liste mit Daten wird beim zweiten
+    // `invalidateQueries` abgebrochen und beginnt von vorn).
+    queryClient.setQueryData(inboxQuery("me").queryKey, {
+      pages: [{ items: [] }],
+      pageParams: [undefined],
+    });
+    const unsubscribe = new InfiniteQueryObserver(queryClient, inboxQuery("me")).subscribe(
+      () => {},
+    );
+    await waitFor(() => expect(listCalls).toBe(1));
+
+    counts.me = 2;
+    await queryClient.fetchQuery({ ...inboxCountsQuery, staleTime: 0 });
+    expect(listCalls).toBe(1);
+
+    release();
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    unsubscribe();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 test("während die Freigabe läuft und die Liste lädt, bleibt die Leiste, wie sie ist; erst danach springt die Ansicht", async () => {
   const st: Parameters<typeof fakeServer>[0] = state();
   const calls = fakeServer(st);
@@ -889,4 +934,292 @@ test("nach einer Entscheidung lädt die Ansicht keine weitere Seite nach, nur we
     expect(router.state.location.search).toEqual({ entry: "space-boys/entry-04" }),
   );
   expect(nextPages(calls)).toEqual([]);
+});
+
+// ── Befunde des unabhängigen Reviews ──────────────────────────────────────────────────────────────────────────────────
+
+/** Alles, was die `aria-live`-Regionen der Seite gerade sagen. */
+const said = () =>
+  [...document.querySelectorAll("[aria-live]")].map((region) => region.textContent).join("|");
+
+test("beim Wechsel des Reiters sagt die Ansicht erst den neuen Eintrag an, kein „All done“ vor dem Laden", async () => {
+  const st: Parameters<typeof fakeServer>[0] = state();
+  fakeServer(st);
+  renderApp("/");
+  await detailHeading("Anker");
+  await waitFor(() => expect(rows()).toHaveLength(4));
+
+  // Die andere Liste lädt noch.
+  let release = () => {};
+  st.blocked = { "GET /inbox": new Promise<void>((resolve) => (release = resolve)) };
+  const tabs = within(screen.getByRole("tablist", { name: "Inbox lists" }));
+  fireEvent.mouseDown(tabs.getByRole("tab", { name: /Waiting for agents/ }));
+  await waitFor(() => expect(screen.getByRole("status", { name: "Loading …" })).toBeTruthy());
+  expect(said()).not.toMatch(/All done|Nothing is waiting/);
+
+  st.blocked = {};
+  release();
+  await detailHeading("Hangar-Tor");
+  await waitFor(() => expect(said()).toContain("Hangar-Tor, 1 of 1"));
+  expect(said()).not.toMatch(/All done|Nothing is waiting/);
+});
+
+test("ein Filter ohne Treffer sagt „No entries match“ an, nicht „All done“", async () => {
+  fakeServer(state());
+  renderApp("/");
+  await detailHeading("Anker");
+  await waitFor(() => expect(rows()).toHaveLength(4));
+
+  fireEvent.change(screen.getByLabelText("Type"), { target: { value: "audio" } });
+
+  await screen.findByRole("heading", { name: "No entries match these filters", level: 2 });
+  await waitFor(() => expect(said()).toContain("No entries match these filters"));
+  expect(said()).not.toContain("All done");
+});
+
+test("bleibt der entschiedene Eintrag, weil ihn ein anderer Grund hält, springt die Ansicht trotzdem zum nächsten", async () => {
+  // Kabine ist in Prüfung und erwähnt dich: Nach dem Freigeben bleibt die Erwähnung.
+  fakeServer(state());
+  const router = renderApp("/?entry=moon-base%2Fkabine");
+  await detailHeading("Kabine");
+  await decisionBar();
+
+  press("f");
+
+  await detailHeading("Schiff, Lauf 2");
+  expect(router.state.location.search).toEqual({ entry: "space-boys/schiff-lauf-2" });
+  // Kabine bleibt in der Liste, mit dem Grund, der übrig ist.
+  expect(row(/^Kabine/).textContent).toContain("Mentions you");
+  expect(row(/^Kabine/).textContent).not.toContain("New version");
+});
+
+test("bleibt der entschiedene Eintrag und gibt es keinen nächsten, verliert die Leiste den Fokus nicht an die Seite", async () => {
+  fakeServer(state({ me: [KABINE.entry], agents: [] }));
+  renderApp("/");
+  const heading = await detailHeading("Kabine");
+  await decisionBar();
+
+  press("f");
+
+  // „Freigeben“ ist weg (die Version ist freigegeben), der Eintrag bleibt: Der Fokus geht zur Überschrift.
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Approve" })).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(heading));
+});
+
+test("schließt der Editor (Esc, Abbrechen), kehrt der Fokus zum Knopf zurück, der ihn öffnete", async () => {
+  fakeServer(state());
+  renderApp("/");
+  await detailHeading("Anker");
+  const bar = within(await decisionBar());
+
+  press("c");
+  const editor = await screen.findByRole("combobox", { name: "New comment" });
+  fireEvent.keyDown(editor, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("combobox", { name: "New comment" })).toBeNull());
+  await waitFor(() =>
+    expect(document.activeElement).toBe(bar.getByRole("button", { name: "Comment" })),
+  );
+
+  // Bei „Wartet auf Agenten“ ist es „Follow up“.
+  cleanup();
+  fakeServer(state());
+  renderApp("/?side=agents");
+  await detailHeading("Hangar-Tor");
+  const followUp = await screen.findByRole("button", { name: /^Follow up/ });
+  press("c");
+  const second = await screen.findByRole("combobox", { name: "New comment" });
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("combobox", { name: "New comment" })).toBeNull());
+  expect(second.isConnected).toBe(false);
+  await waitFor(() =>
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /^Follow up/ })),
+  );
+  expect(followUp).toBeTruthy();
+});
+
+test("auf der Bühne eines Viewers ruhen die Tasten; Esc holt den Fokus aus ihr, danach gelten sie wieder", async () => {
+  const calls = fakeServer(state());
+  renderApp("/");
+  const heading = await detailHeading("Anker");
+  await decisionBar();
+  const stage = (await screen.findAllByRole("application"))[0] as HTMLElement;
+
+  stage.focus();
+  press("j");
+  press("f");
+  expect(screen.getByRole("heading", { name: "Anker", level: 2 })).toBeTruthy();
+  expect(posted(calls, "POST /assets/a-space-boys-anker/versions/2/status")).toEqual([]);
+
+  fireEvent.keyDown(stage, { key: "Escape" });
+  await waitFor(() => expect(document.activeElement).toBe(heading));
+  press("j");
+  await detailHeading("Bergeschlepper Rumpf");
+});
+
+test("die Hilfe nennt Esc als Weg aus dem Viewer", async () => {
+  fakeServer(state());
+  renderApp("/");
+  await detailHeading("Anker");
+  await decisionBar();
+
+  press("?");
+  const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
+  expect(within(dialog).getByText("Leave the image or 3D view")).toBeTruthy();
+});
+
+/** 60 Einträge, der 55. ist ein Modell; die Seiten haben je 50. */
+const WITH_MODEL = MANY.map((d, i) =>
+  i === 54 ? delivered("space-boys", "Entry 55", 1, { type: "model", changedAt: at(20, 11) }) : d,
+);
+const withModel = () => ({
+  ...state({ me: WITH_MODEL.map((d) => d.entry), agents: [] }),
+  assets: WITH_MODEL.map((d) => d.asset),
+  versions: Object.fromEntries(WITH_MODEL.map((d) => [d.asset.id, d.versions])),
+});
+
+test("ein Typfilter ohne Treffer auf der ersten Seite lädt weitere Seiten, bis es einen gibt", async () => {
+  const calls = fakeServer(withModel());
+  renderApp("/");
+  await waitFor(() => expect(rows()).toHaveLength(50));
+
+  fireEvent.change(screen.getByLabelText("Type"), { target: { value: "model" } });
+
+  await waitFor(() => expect(rows()).toHaveLength(1));
+  await detailHeading("Entry 55");
+  expect(nextPages(calls)).toEqual(["50"]);
+  expect(screen.queryByText("No entries match these filters")).toBeNull();
+});
+
+test("scheitert „Load more“, bleibt es bei einer Anfrage, die Ansicht nennt den Fehler und „Try again“ lädt", async () => {
+  const st: Parameters<typeof fakeServer>[0] = many();
+  const calls = fakeServer(st);
+  renderApp("/");
+  await waitFor(() => expect(rows()).toHaveLength(50));
+
+  st.failing = ["GET /inbox"];
+  fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+  const alert = await screen.findByRole("alert", {}, { timeout: 8000 });
+  expect(alert.textContent).toMatch(/Internal server error/);
+  // Auch nach einer Weile fragt niemand von selbst nach.
+  const before = nextPages(calls).length;
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  expect(nextPages(calls)).toHaveLength(before);
+  expect(rows()).toHaveLength(50);
+
+  st.failing = [];
+  fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(rows()).toHaveLength(60));
+  expect(screen.queryByRole("alert")).toBeNull();
+}, 20_000);
+
+test("sucht die Ansicht einen Eintrag der Adresse auf späteren Seiten und eine scheitert, hört sie auf, statt immer wieder zu fragen", async () => {
+  const st: Parameters<typeof fakeServer>[0] = many();
+  const calls = fakeServer(st);
+  // Die erste Seite kommt, die zweite scheitert.
+  const real = fetch;
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(new Request(input, init).url);
+    if (url.pathname === "/api/v1/inbox" && url.searchParams.get("cursor")) {
+      return Promise.resolve(
+        Response.json({ error: { code: "internal_error", message: "x" } }, { status: 500 }),
+      );
+    }
+    return real(input, init);
+  });
+  renderApp("/?entry=space-boys%2Fentry-55");
+  await waitFor(() => expect(rows()).toHaveLength(50));
+  await screen.findByRole("alert", {}, { timeout: 8000 });
+  const before = calls.filter((c) => c.query.get("cursor")).length;
+  await new Promise((resolve) => setTimeout(resolve, 800));
+  expect(calls.filter((c) => c.query.get("cursor")).length).toBe(before);
+  expect(before).toBeLessThanOrEqual(2);
+}, 20_000);
+
+test("scheitert die erste Anfrage der Liste, bleibt die Adresse mit ihrem Eintrag; nach „Try again“ ist er da", async () => {
+  const st: Parameters<typeof fakeServer>[0] = { ...state(), failing: ["GET /inbox"] };
+  fakeServer(st);
+  const router = renderApp("/?entry=moon-base%2Fkabine");
+  const alert = await screen.findByRole("alert", {}, { timeout: 8000 });
+  expect(router.state.location.search).toEqual({ entry: "moon-base/kabine" });
+
+  st.failing = [];
+  fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+  await detailHeading("Kabine");
+  expect(router.state.location.search).toEqual({ entry: "moon-base/kabine" });
+}, 20_000);
+
+test("die Liste der Versionen ist älter als der Eintrag: Die Ansicht lädt sie neu, statt „Version 3 gibt es nicht“ zu zeigen", async () => {
+  fakeServer(state());
+  // Der Server kennt Version 3, die zuerst geladene Liste noch nicht.
+  const real = fetch;
+  let first = true;
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(input, init);
+    const { pathname } = new URL(request.url);
+    if (request.method === "GET" && pathname === `/api/v1/assets/${RUMPF.asset.id}/versions`) {
+      const response = await real(input, init);
+      const { items } = (await response.json()) as { items: { number: number }[] };
+      const old = first;
+      first = false;
+      return Response.json({ items: old ? items.filter((v) => v.number < 3) : items });
+    }
+    return real(input, init);
+  });
+  renderApp("/?entry=space-boys%2Fbergeschlepper-rumpf");
+  await detailHeading("Bergeschlepper Rumpf");
+
+  // Version 3 ist da, ohne Fokuswechsel und ohne Neuaufbau.
+  await decisionBar();
+  expect(screen.queryByText("Version 3 does not exist")).toBeNull();
+  expect(screen.getByText("Decision for version 3")).toBeTruthy();
+});
+
+test("scheitert die Liste der Kommentare, sagt die Karte es, statt keinen Thread zu zeigen", async () => {
+  fakeServer({ ...state(), failing: ["GET /assets/a-space-boys-anker/comments"] });
+  renderApp("/");
+  await detailHeading("Anker");
+
+  const alert = await screen.findByRole("alert", {}, { timeout: 8000 });
+  expect(alert.textContent).toMatch(/Internal server error/);
+  expect(within(alert).getByRole("button", { name: "Try again" })).toBeTruthy();
+}, 20_000);
+
+test("die Kopfzeile zählt alle Einträge der Liste, nicht nur die geladenen, und „weiter“ lädt die nächste Seite", async () => {
+  const calls = fakeServer(many());
+  renderApp("/?entry=space-boys%2Fentry-50");
+  await detailHeading("Entry 50");
+
+  // Die Zähler der API kennen alle 60.
+  expect(await screen.findByText("50 of 60")).toBeTruthy();
+  const next = screen.getByRole("button", { name: "Next entry" });
+  expect(next.getAttribute("aria-disabled")).toBeNull();
+  fireEvent.click(next);
+  await waitFor(() => expect(nextPages(calls)).toEqual(["50"]));
+});
+
+test("war die Liste leer und füllt sich wieder, ist der erste Eintrag gewählt, nicht der alte Platz", async () => {
+  const st: Parameters<typeof fakeServer>[0] = state({
+    me: [ANKER.entry, RUMPF.entry, KABINE.entry],
+    agents: [],
+  });
+  fakeServer(st);
+  const router = renderApp("/?entry=moon-base%2Fkabine");
+  await detailHeading("Kabine");
+  const queryClient = router.options.context.queryClient;
+
+  // Alles ist anderswo entschieden worden.
+  (st.inbox as { me: unknown[] }).me = [];
+  await refetchOnce(queryClient);
+  await screen.findByRole("heading", { name: "All done", level: 2 });
+
+  // Drei neue Einträge: Der erste ist gewählt, nicht der dritte Platz des alten.
+  st.inbox = {
+    me: [TOR.entry, RUMPF.entry, ANKER.entry].map((entry, i) => ({
+      ...entry,
+      changedAt: at(20, 11 - i),
+    })),
+    agents: [],
+  };
+  await refetchOnce(queryClient);
+  await detailHeading("Hangar-Tor");
 });

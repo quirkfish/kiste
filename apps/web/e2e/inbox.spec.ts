@@ -266,7 +266,11 @@ test.describe("on a phone", () => {
         path: `${name.toLowerCase().replace(" ", "-")}.png`,
         data: image(RED),
       });
-      await comfy.setStatus(asset.id, 1, "review");
+      // Der Anker hat eine zweite Version: Dann gibt es „Vorher und Nachher“ mit seinen Schaltern.
+      if (name === "Anchor") {
+        await comfy.client.uploadVersion(asset.id, [{ path: "anchor-v2.png", data: image(BLUE) }]);
+      }
+      await comfy.setStatus(asset.id, name === "Anchor" ? 2 : 1, "review");
     }
 
     await page.goto("/");
@@ -278,22 +282,29 @@ test.describe("on a phone", () => {
     const list = await row(page, /^Anchor/).boundingBox();
     expect(list && list.width <= 390 && list.height >= 44).toBe(true);
 
-    // Antippen öffnet den Eintrag; die Liste ist weg, die Leiste ist in der Schublade.
+    // Antippen öffnet den Eintrag; die Liste ist weg, die Leiste ist in der Schublade. Der Fokus ist nicht an die
+    // verborgene Zeile gebunden, er liegt auf der Überschrift des Details.
     await row(page, /^Anchor/).tap();
     await expect(heading(page, "Anchor")).toBeVisible();
+    await expect(heading(page, "Anchor")).toBeFocused();
     await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeHidden();
     await expect(decisions(page)).toBeVisible();
     expect(await noOverflow(page)).toBe(true);
-    for (const name of ["Reject", "Comment", "Approve"]) {
-      const button = await decisions(page).getByRole("button", { name }).boundingBox();
-      expect(button && button.height >= 44 && button.x >= 0 && button.x + button.width <= 390).toBe(
-        true,
-      );
+    // Alles, was man antippt, ist mindestens 44 Punkte hoch: die Leiste und die Schalter des Vergleichs.
+    const touch = [
+      ...(await decisions(page).getByRole("button").all()),
+      ...(await page.getByRole("group", { name: "View" }).getByRole("button").all()),
+    ];
+    expect(touch.length).toBeGreaterThanOrEqual(5);
+    for (const button of touch) {
+      const box = await button.boundingBox();
+      expect(box && box.height >= 44 && box.x >= 0 && box.x + box.width <= 390).toBe(true);
     }
 
-    // Zurück zur Liste, dann freigeben: Die Ansicht bleibt beim nächsten Eintrag.
+    // Zurück zur Liste (der Fokus liegt dort auf der gewählten Zeile), dann freigeben: Die Ansicht bleibt beim nächsten.
     await page.getByRole("button", { name: "Back to the inbox" }).tap();
     await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
+    await expect(row(page, /^Anchor/)).toBeFocused();
     await row(page, /^Anchor/).tap();
     await decisions(page).getByRole("button", { name: "Approve" }).tap();
     await expect(heading(page, "Hangar Gate")).toBeVisible();
@@ -347,4 +358,15 @@ test("inbox: the entries are links that the keyboard reaches", async ({ page, ba
   await page.keyboard.press("Enter");
   await expect(heading(page, "Hangar Gate")).toBeVisible();
   await expect(page).toHaveURL(/entry=space-boys%2Fhangar-gate/);
+
+  // Die Bühne des Viewers behält die Tasten (Pfeile, +/−); Esc holt den Fokus heraus, danach wechselt K wieder.
+  const stage = page.getByRole("application").first();
+  await expect(stage).toBeVisible({ timeout: 15_000 });
+  await stage.focus();
+  await page.keyboard.press("k");
+  await expect(heading(page, "Hangar Gate")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(heading(page, "Hangar Gate")).toBeFocused();
+  await page.keyboard.press("k");
+  await expect(heading(page, "Anchor")).toBeVisible();
 });

@@ -352,7 +352,8 @@ export const setSummaryQuery = (setId: string) =>
  * Eine Liste des Eingangs (F-115): `me` „Wartet auf dich“, `agents` „Wartet auf Agenten“, seitenweise per Cursor, die
  * jüngste Änderung zuerst; mit `project` (Slug) nur dieses Projekt. Der Server leitet sie aus Status, Markierungen, Threads
  * und Erwähnungen ab: Jede Änderung daran macht sie ungültig, darum liegt sie unter `ASSETS_KEY` (Status, Kommentare,
- * Markierungen, Uploads und Jobs frischen sie damit auf, `refreshAfterComment` nennt sie ausdrücklich).
+ * Uploads und Jobs frischen sie damit auf, `refreshAfterComment` nennt sie ausdrücklich, und die Markierungen von
+ * Kandidaten tun es selbst: `useMarkCandidates`).
  */
 export const inboxQuery = (side: InboxSide, project?: string) =>
   infiniteQueryOptions({
@@ -381,8 +382,14 @@ export const inboxCountsQuery = queryOptions({
   queryFn: async ({ signal, client: queryClient }) => {
     const counts = unwrap(await client.api.GET("/inbox/counts", { signal }));
     const before = queryClient.getQueryData<InboxCounts>([...ASSETS_KEY, "inbox", "counts"]);
-    if (before && (before.me !== counts.me || before.agents !== counts.agents)) {
-      void queryClient.invalidateQueries({ queryKey: [...ASSETS_KEY, "inbox", "list"] });
+    const lists = { queryKey: [...ASSETS_KEY, "inbox", "list"] };
+    // Lädt eine Liste schon (die eigene Änderung hat alles ungültig gemacht), wäre das ein zweiter Abruf für denselben Stand.
+    if (
+      before &&
+      (before.me !== counts.me || before.agents !== counts.agents) &&
+      queryClient.isFetching(lists) === 0
+    ) {
+      void queryClient.invalidateQueries(lists);
     }
     return counts;
   },

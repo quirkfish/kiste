@@ -2,7 +2,7 @@ import type { Asset, UserRef, Version } from "@kiste/api";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ExternalLinkIcon } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { assetQuery, commentsQuery, meQuery, statusChangesQuery, versionsQuery } from "@/api";
 import { Actor } from "@/components/actor";
@@ -53,6 +53,9 @@ function ChangesCard({ a, b, creator }: { a: Version; b: Version; creator: UserR
   );
 }
 
+/** Die Typen, deren Viewer eine Bühne hat (`role="application"`): Auf ihr ruhen die Tasten der Seite. */
+const STAGE_TYPES: readonly string[] = ["image", "model"];
+
 /**
  * Ein Asset im Eingang. Oben Kopf und Hinweisband, dann Vorher und Nachher (die Version davor und die des Eintrags,
  * `InboxCompare`) und zwei Karten: was der Agent geändert hat und dein Feedback dazu. Bei „Wartet auf dich“ steht unten
@@ -67,11 +70,12 @@ export function AssetEntry({
   onBack,
   mode,
   onModeChange,
-  onDecided,
+  onDone,
 }: DetailProps & {
   mode: CompareMode;
   onModeChange: (mode: CompareMode) => void;
-  onDecided: (message: string) => void;
+  /** Eine Entscheidung oder ein Kommentar ist durch: die Ansage dazu und ob die Ansicht zum nächsten Eintrag springt. */
+  onDone: (ref: string, message: string, advance: boolean) => void;
 }) {
   const { t } = useTranslation();
   const asset = useQuery(assetQuery(entry.projectSlug, entry.slug));
@@ -83,8 +87,24 @@ export function AssetEntry({
   const me = useQuery(meQuery).data;
   const [composing, setComposing] = useState(false);
   const textarea = useRef<HTMLTextAreaElement>(null);
+  const root = useRef<HTMLDivElement>(null);
 
   const shown = versions.data?.find((version) => version.number === entry.currentVersion);
+  // Der Eintrag kann neuer sein als die Liste der Versionen (ein Agent hat geliefert, während er offen war): Fehlt seine
+  // Version, lädt die Liste einmal neu, bevor „gibt es nicht“ erscheint.
+  const [refetchedFor, setRefetchedFor] = useState<number>();
+  const waiting =
+    versions.isSuccess &&
+    entry.currentVersion !== null &&
+    !shown &&
+    refetchedFor !== entry.currentVersion;
+  const { isFetching: versionsFetching, refetch: refetchVersions } = versions;
+  useEffect(() => {
+    if (waiting && !versionsFetching) {
+      setRefetchedFor(entry.currentVersion ?? undefined);
+      void refetchVersions();
+    }
+  }, [waiting, versionsFetching, refetchVersions, entry.currentVersion]);
   const previousNumber =
     shown && versions.data ? neighbour(versions.data, shown.number, -1) : undefined;
   const previous = versions.data?.find((version) => version.number === previousNumber);
@@ -103,7 +123,30 @@ export function AssetEntry({
     if (composing) textarea.current?.focus();
     else setComposing(true);
   }
-  useShortcuts(shown ? [{ key: "c", description: "comments.shortcut", handler: openEditor }] : []);
+  useShortcuts([
+    ...(shown ? [{ key: "c", description: "comments.shortcut", handler: openEditor }] : []),
+    ...(STAGE_TYPES.includes(entry.type)
+      ? [{ key: "Escape", description: "inbox.shortcuts.leaveStage", stage: true as const }]
+      : []),
+  ]);
+
+  // Schließt der Editor (Esc, Abbrechen, Senden), geht der Fokus zu dem Knopf zurück, der ihn öffnete: Er stand im Editor,
+  // der nun verschwindet.
+  const wasComposing = useRef(false);
+  useEffect(() => {
+    if (wasComposing.current && !composing) {
+      root.current?.querySelector<HTMLElement>("[data-inbox-compose]")?.focus();
+    }
+    wasComposing.current = composing;
+  }, [composing]);
+
+  // Die Bühne eines Viewers behält alle Tasten (Pfeile, +/−, P); Esc holt den Fokus aus ihr, danach gelten J, K, F, X und C
+  // wieder. Was die Bühne selbst mit Esc tut (das Werkzeug beenden), geht vor (`defaultPrevented`).
+  function leaveStage(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    if (!(event.target instanceof Element) || !event.target.matches('[role="application"]')) return;
+    root.current?.querySelector<HTMLElement>("[data-inbox-focus]")?.focus({ preventScroll: true });
+  }
 
   const size = shown && imageSize(shown);
   const status = shown?.status ?? entry.status;
@@ -121,13 +164,22 @@ export function AssetEntry({
       onClose={() => setComposing(false)}
       onSent={() => {
         setComposing(false);
-        onDecided(t("inbox.announce.commented", { name: entry.name }));
+        // Bei „Wartet auf dich“ legt der Kommentar den Ball zum Agenten: Der Eintrag geht, die Ansicht springt weiter.
+        onDone(entry.ref, t("inbox.announce.commented", { name: entry.name }), side === "me");
       }}
     />
   );
+  // Scheitert die Liste der Kommentare, steht an der Stelle der Karte der Fehler: Keine Threads zu zeigen hieße, es gäbe keine.
+  const feedbackSlot = (assetData: Asset, versionList: Version[], version: Version) =>
+    hardError(comments) ? (
+      <ErrorState error={comments.error} onRetry={() => comments.refetch()} />
+    ) : (
+      feedback(assetData, versionList, version)
+    );
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    // biome-ignore lint/a11y/noStaticElementInteractions: fängt nur Esc der Bühne eines Viewers ab, die Bedienung bleibt bei den Elementen darin
+    <div ref={root} onKeyDown={leaveStage} className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="grid gap-3 px-6 pt-[18px] pb-4 max-md:px-4">
           <DetailHeader
@@ -163,7 +215,7 @@ export function AssetEntry({
           ) : hardError(versions) ? (
             <ErrorState error={versions.error} onRetry={() => versions.refetch()} />
           ) : !loaded ? (
-            versions.isFetching || asset.isPending ? (
+            versions.isFetching || asset.isPending || waiting ? (
               <LoadingState rows={1} rowClassName="aspect-video" />
             ) : (
               <EmptyState
@@ -173,7 +225,7 @@ export function AssetEntry({
           ) : (
             <>
               {/* Bei „Wartet auf Agenten“ steht vorn, worauf der Agent wartet; sonst zuerst das Bild. */}
-              {side === "agents" && feedback(asset.data, versions.data, shown)}
+              {side === "agents" && feedbackSlot(asset.data, versions.data, shown)}
               <InboxCompare
                 asset={asset.data}
                 a={previous}
@@ -184,7 +236,7 @@ export function AssetEntry({
               {side === "me" && (
                 <div className="grid grid-cols-[repeat(auto-fit,minmax(min(320px,100%),1fr))] gap-3">
                   {previous && <ChangesCard a={previous} b={shown} creator={shown.creator} />}
-                  {feedback(asset.data, versions.data, shown)}
+                  {feedbackSlot(asset.data, versions.data, shown)}
                 </div>
               )}
             </>
@@ -196,7 +248,7 @@ export function AssetEntry({
           asset={asset.data}
           version={shown}
           onComment={openEditor}
-          onDecided={onDecided}
+          onDecided={(message) => onDone(entry.ref, message, true)}
         />
       )}
     </div>

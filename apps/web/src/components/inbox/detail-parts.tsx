@@ -15,8 +15,8 @@ import { type InboxEntry, visibleReasons } from "@/lib/inbox";
 export type DetailProps = {
   entry: InboxEntry;
   side: InboxSide;
-  /** Die Stelle in der Liste: „n von m“. */
-  position: { number: number; total: number };
+  /** Die Stelle in der Liste: „n von m“; `more`: Es gibt noch Seiten, „weiter“ lädt die nächste. */
+  position: { number: number; total: number; more: boolean };
   onMove: (step: 1 | -1) => void;
   /** Zurück zur Liste (am Handy, wo Liste und Detail je die ganze Seite sind). */
   onBack: () => void;
@@ -39,12 +39,12 @@ export function DetailHeader({
   actions?: ReactNode;
 }) {
   const { t } = useTranslation();
-  // Die Seitenleiste hat die Projekte schon geladen.
-  const projects = useQuery(projectsQuery);
+  // Die Seitenleiste hat die Projekte schon geladen; ohne Frist fragte jeder Wechsel des Eintrags neu.
+  const projects = useQuery({ ...projectsQuery, staleTime: 60_000 });
   const projectName =
     projects.data?.find((project) => project.slug === entry.projectSlug)?.name ?? entry.projectSlug;
   const atEnd = (direction: 1 | -1) =>
-    position.number + direction < 1 || position.number + direction > position.total;
+    direction === -1 ? position.number <= 1 : position.number >= position.total && !position.more;
 
   return (
     <header className="grid min-w-0 gap-1.5">
@@ -63,7 +63,9 @@ export function DetailHeader({
         <ChevronRightIcon className="size-3.5 shrink-0 max-lg:hidden" aria-hidden />
         <span className="truncate max-lg:hidden">{entry.name}</span>
         <span className="ml-auto flex shrink-0 items-center gap-0.5">
-          <span className="mr-1.5">{t("inbox.header.position", position)}</span>
+          <span className="mr-1.5">
+            {t("inbox.header.position", { number: position.number, total: position.total })}
+          </span>
           {([-1, 1] as const).map((direction) => (
             <Button
               key={direction}

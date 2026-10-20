@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -14,13 +14,12 @@ import {
   loadSeen,
   markSeen,
   moveSelection,
+  neighbourRef,
+  recoverFocus,
   saveSeen,
   selectEntry,
   sideOf,
 } from "@/lib/inbox";
-
-/** Hat niemand etwas im Fokus (das Element, das ihn hatte, ist weg), liegt er auf `body`. */
-const focusLost = () => !document.activeElement || document.activeElement === document.body;
 
 /**
  * Der Text für eine `aria-live`-Region, die Änderungen ansagt: Der erste Stand (beim Laden) bleibt stumm, jeder
@@ -41,11 +40,10 @@ function useAnnouncement(message: string | undefined) {
  * Der Eingang (F-115, ADR 0012): links die Liste („Wartet auf dich“ und „Wartet auf Agenten“, Filter, Gruppen nach Tag),
  * rechts das Detail des gewählten Eintrags, in dem man entscheidet. Am Handy ist je eines von beiden die ganze Seite.
  *
- * Gewählt ist, was die Adresse nennt (`entry`); sonst der erste. Verschwindet der gewählte Eintrag, weil er entschieden ist
- * (Freigeben, Verwerfen, ein Kommentar legt den Ball zum Agenten), rückt der nächste an seine Stelle, beim letzten der
- * vorige. `J` und `K` wechseln den Eintrag. Nach einem Wechsel, den die Daten auslösten, geht der Fokus zur Überschrift des
- * Details, wenn er sonst verloren wäre. Ansagen: der Wechsel, die Entscheidung und die Zähler, je in einer eigenen
- * `aria-live`-Region.
+ * Gewählt ist, was die Adresse nennt (`entry`); sonst der erste. Nach einer Entscheidung geht es zum nächsten Eintrag;
+ * verschwindet der gewählte (entschieden, kommentiert, von außen geändert), rückt der nächste an seine Stelle, beim letzten
+ * der vorige. `J` und `K` wechseln den Eintrag. Geht dabei der Fokus verloren, nimmt ihn die Überschrift des Details.
+ * Ansagen: der Wechsel, die Entscheidung und die Zähler, je in einer eigenen `aria-live`-Region.
  */
 export function InboxPage({
   search,
@@ -55,10 +53,15 @@ export function InboxPage({
   onSearchChange: (search: InboxSearch, options?: { replace?: boolean }) => void;
 }) {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
   const side = sideOf(search);
+  const narrowed = Boolean(search.project || search.type);
   const list = useInfiniteQuery(inboxQuery(side, search.project));
   const counts = useQuery(inboxCountsQuery);
   const { hasNextPage, isFetching, isFetchingNextPage, fetchNextPage } = list;
+  // Die Liste dieses Reiters und dieser Filter ist da, und der letzte Abruf gelang. Nach einem Fehler gilt sie als nicht
+  // bereit: Dann fragt die Ansicht von selbst nicht weiter (sonst fragte sie bei jedem Fehler wieder).
+  const ready = list.isSuccess;
 
   // Die API filtert nicht nach Typ; die Ansicht filtert die geladenen Einträge.
   const entries = useMemo(() => {
@@ -71,31 +74,55 @@ export function InboxPage({
   // damit nach einer Entscheidung der nächste folgt. Es gilt nur in derselben Liste mit denselben Filtern.
   const context = `${side}|${search.project ?? ""}|${search.type ?? ""}`;
   const last = useRef<{ context: string; ref: string; index: number }>(undefined);
-  const selectedRef = selectEntry(
-    refs,
-    search.entry,
-    last.current?.context === context ? last.current : undefined,
-  );
-  const selected = entries.find((entry) => entry.ref === selectedRef);
-  const index = selectedRef ? refs.indexOf(selectedRef) : -1;
   // Welche Einträge die Ansicht schon gezeigt hat: Fehlt einer von ihnen später, ist er entschieden und weg.
   const shownRefs = useRef(new Set<string>());
-  useEffect(() => {
-    if (!selectedRef) return;
-    shownRefs.current.add(selectedRef);
-    last.current = { context, ref: selectedRef, index };
-  });
-
-  // Nennt die Adresse einen Eintrag, den es nicht (mehr) gibt: Hat die Ansicht ihn schon gezeigt, ist er entschieden und
-  // weg. Sonst kann er auf einer späteren Seite stehen, und die Ansicht lädt weiter. Danach gleicht sie die Adresse mit
-  // dem ab, was gewählt ist.
+  // Nennt die Adresse einen Eintrag, den die geladenen Seiten nicht haben: Hat die Ansicht ihn schon gezeigt, ist er weg.
+  // Sonst kann er auf einer späteren Seite stehen; dann wählt sie bis zum Fund keinen anderen. Das Gleiche gilt, wenn der
+  // Typfilter auf den geladenen Seiten nichts findet: Sie sucht weiter, statt „keine Treffer“ zu sagen.
   const missing = search.entry !== undefined && !refs.includes(search.entry);
   const gone = search.entry !== undefined && missing && shownRefs.current.has(search.entry);
+  const filterEmpty = Boolean(search.type) && entries.length === 0;
+  const searching =
+    ((missing && !gone) || filterEmpty) && hasNextPage && !list.isFetchNextPageError;
+  const selectedRef = searching
+    ? undefined
+    : selectEntry(refs, search.entry, last.current?.context === context ? last.current : undefined);
+  const selected = entries.find((entry) => entry.ref === selectedRef);
+  const index = selectedRef ? refs.indexOf(selectedRef) : -1;
   useEffect(() => {
-    if (!missing || isFetching) return;
+    if (selectedRef) {
+      shownRefs.current.add(selectedRef);
+      last.current = { context, ref: selectedRef, index };
+    } else if (ready && refs.length === 0) {
+      // Leer geworden: Füllt sich die Liste neu, beginnt die Auswahl vorn, nicht am alten Platz.
+      last.current = undefined;
+    }
+  });
+
+  // Die Ansicht sucht den Eintrag der Adresse auf der nächsten Seite oder, wo es keine gibt (oder er schon weg ist), gleicht
+  // sie die Adresse mit dem ab, was gewählt ist. Nach einem Fehler tut sie nichts (`ready`): Die Adresse bleibt, wie sie ist.
+  useEffect(() => {
+    if (!missing || isFetching || !ready) return;
     if (hasNextPage && !gone) void fetchNextPage();
     else onSearchChange({ ...search, entry: selectedRef }, { replace: true });
-  }, [missing, gone, isFetching, hasNextPage, fetchNextPage, onSearchChange, search, selectedRef]);
+  }, [
+    missing,
+    gone,
+    isFetching,
+    ready,
+    hasNextPage,
+    fetchNextPage,
+    onSearchChange,
+    search,
+    selectedRef,
+  ]);
+
+  // Die API filtert nicht nach Typ: Zeigt der Filter nichts und gibt es weitere Seiten, lädt die Ansicht nach.
+  useEffect(() => {
+    if (search.type && entries.length === 0 && hasNextPage && ready && !isFetching) {
+      void fetchNextPage();
+    }
+  }, [search.type, entries.length, hasNextPage, ready, isFetching, fetchNextPage]);
 
   // Gesehen: Der Eintrag war im Detail zu sehen. Am Handy gilt das nur, wenn man ihn geöffnet hat.
   const [seen, setSeen] = useState(loadSeen);
@@ -107,13 +134,13 @@ export function InboxPage({
     }
   }, [selected, side, search.entry]);
 
-  // Welchen Eintrag die Person gewählt hat (J, K, Klick); so unterscheidet die Ansicht ihren Wechsel von dem der Daten.
-  const personChose = useRef<string>(undefined);
+  // Welchen Eintrag die Person mit `J`/`K` gewählt hat: Dort bleibt der Fokus, wo er war (auf `body`).
+  const keyChose = useRef<string>(undefined);
   function go(step: 1 | -1) {
     if (!selectedRef) return;
     const next = moveSelection(refs, selectedRef, step);
     if (next !== undefined && next !== selectedRef) {
-      personChose.current = next;
+      keyChose.current = next;
       onSearchChange({ ...search, entry: next }, { replace: true });
     } else if (step === 1 && hasNextPage) {
       void fetchNextPage();
@@ -128,35 +155,75 @@ export function InboxPage({
       : [],
   );
 
-  // Wechselt die Auswahl, sagt die Ansicht den neuen Eintrag an. Hat nicht die Person gewechselt, sondern die Daten (der
-  // Eintrag ist entschieden und weg), und ist der Fokus dabei verloren gegangen, nimmt ihn die Überschrift des Details
-  // (oder der leeren Liste): Tastatur und Screenreader beginnen dort, nicht am Seitenanfang.
+  // Die Zahl in „n von m“: Ohne Filter zählt die API alle Einträge der Liste, auch die noch nicht geladenen.
+  const total =
+    narrowed || !counts.data ? entries.length : Math.max(counts.data[side], entries.length);
+
+  // Wechselt die Auswahl, sagt die Ansicht den neuen Eintrag an (erst, wenn die Liste da ist: vorher wäre „leer“ falsch).
+  // Hat nicht die Tastatur gewechselt, und ist der Fokus dabei verloren gegangen (das Element, das ihn hatte, ist weg oder
+  // am Handy verborgen), nimmt ihn die Überschrift des Details oder der leeren Liste: Tastatur und Screenreader beginnen
+  // dort, nicht am Seitenanfang.
   const page = useRef<HTMLDivElement>(null);
   const previous = useRef<string>(undefined);
   const [entryAnnouncement, setEntryAnnouncement] = useState("");
   useEffect(() => {
+    if (!ready || searching) return;
     const before = previous.current;
     previous.current = selectedRef;
     if (before === undefined || before === selectedRef) return;
-    const byPerson = selectedRef !== undefined && personChose.current === selectedRef;
-    personChose.current = undefined;
+    const byKey = selectedRef !== undefined && keyChose.current === selectedRef;
+    keyChose.current = undefined;
     setEntryAnnouncement(
       selected
-        ? t("inbox.announce.entry", {
-            name: selected.name,
-            number: index + 1,
-            total: entries.length,
-          })
-        : t(`inbox.empty.${side}.title`),
+        ? t("inbox.announce.entry", { name: selected.name, number: index + 1, total })
+        : t(narrowed ? "inbox.empty.filtered.title" : `inbox.empty.${side}.title`),
     );
-    if (!byPerson && focusLost()) {
-      page.current
-        ?.querySelector<HTMLElement>("[data-inbox-focus]")
-        ?.focus({ preventScroll: true });
-    }
-  }, [selectedRef, selected, index, entries.length, side, t]);
+    if (!byKey) recoverFocus(page.current);
+  }, [ready, searching, selectedRef, selected, index, total, side, narrowed, t]);
 
-  const [decision, setDecision] = useState("");
+  // Am Handy ersetzen sich Liste und Detail: Das Element, das den Fokus hatte (die Zeile, der Zurück-Knopf), ist dann
+  // verborgen. Der Fokus geht zur Überschrift des Details, beim Zurück zur gewählten Zeile.
+  const chosen = search.entry !== undefined && selected !== undefined;
+  const wasChosen = useRef(chosen);
+  useEffect(() => {
+    if (wasChosen.current === chosen) return;
+    wasChosen.current = chosen;
+    recoverFocus(page.current, chosen ? undefined : '[aria-current="page"]');
+  }, [chosen]);
+
+  // Der Stand der Seite für Rückrufe, die erst nach dem Auffrischen der Listen kommen.
+  const latest = useRef({ search, onSearchChange, selectedRef });
+  latest.current = { search, onSearchChange, selectedRef };
+
+  const [decision, setDecision] = useState<{ message: string }>();
+  // Eine Entscheidung kann die Leiste ändern, ohne dass die Auswahl wechselt (der Eintrag bleibt, ein Knopf entfällt): Hat
+  // danach nichts den Fokus, nimmt ihn die Überschrift.
+  useEffect(() => {
+    if (!decision) return;
+    const frame = requestAnimationFrame(() => recoverFocus(page.current));
+    return () => cancelAnimationFrame(frame);
+  }, [decision]);
+
+  /**
+   * Eine Entscheidung (Freigeben, Verwerfen, ein Kommentar bei „Wartet auf dich“) ist durch: Die Ansicht sagt sie an und
+   * geht zum nächsten Eintrag (`advance`), auch wenn der entschiedene in der Liste bleibt, weil ihn ein anderer Grund hält
+   * (eine Erwähnung). Verschwindet er, rückt der nächste ohnehin nach. Der Stand kommt aus dem Cache: Die Liste ist neu
+   * geladen, auch wenn die Seite sie noch nicht gezeigt hat.
+   */
+  function done(ref: string, message: string, advance: boolean) {
+    setDecision({ message });
+    const now = latest.current;
+    if (!advance || now.selectedRef !== ref) return;
+    const data = queryClient.getQueryData(
+      inboxQuery(sideOf(now.search), now.search.project).queryKey,
+    );
+    const current = (data?.pages.flatMap((p) => p.items) ?? [])
+      .filter((entry) => !now.search.type || entry.type === now.search.type)
+      .map((entry) => entry.ref);
+    const next = current.includes(ref) ? neighbourRef(current, ref) : undefined;
+    if (next) now.onSearchChange({ ...now.search, entry: next }, { replace: true });
+  }
+
   const countsAnnouncement = useAnnouncement(
     counts.data ? t("inbox.announce.counts", counts.data) : undefined,
   );
@@ -164,11 +231,10 @@ export function InboxPage({
   // Bei „Wartet auf Agenten“ geht es um die eine Version, bei der man etwas gesagt hat; Vorher und Nachher kann man wählen.
   const mode = chosenMode ?? (side === "agents" ? "only" : "side");
 
-  const chosen = search.entry !== undefined && selected !== undefined;
   const detail = selected && {
     entry: selected,
     side,
-    position: { number: index + 1, total: entries.length },
+    position: { number: index + 1, total, more: hasNextPage },
     onMove: go,
     onBack: () => onSearchChange({ ...search, entry: undefined }),
   };
@@ -183,15 +249,19 @@ export function InboxPage({
         entries={entries}
         selected={selectedRef}
         seen={seen}
-        status={list.isPending ? "loading" : hardError(list) ? "error" : "ready"}
+        status={
+          list.isPending || (searching && entries.length === 0)
+            ? "loading"
+            : hardError(list)
+              ? "error"
+              : "ready"
+        }
         error={list.error}
         hasMore={hasNextPage}
         loadingMore={isFetchingNextPage}
+        moreError={list.isFetchNextPageError ? list.error : null}
         onLoadMore={() => void fetchNextPage()}
         onRetry={() => void list.refetch()}
-        onSelect={(ref) => {
-          personChose.current = ref;
-        }}
         // Am Handy sind Liste und Detail je die ganze Seite: Ist ein Eintrag geöffnet, steht nur er da.
         className={cn("w-full lg:w-[340px] lg:shrink-0 lg:border-r", chosen && "max-lg:hidden")}
       />
@@ -205,7 +275,7 @@ export function InboxPage({
               {...detail}
               mode={mode}
               onModeChange={setChosenMode}
-              onDecided={setDecision}
+              onDone={done}
             />
           ))}
       </div>
@@ -215,7 +285,7 @@ export function InboxPage({
           {entryAnnouncement}
         </p>
         <p aria-live="polite" aria-atomic="true">
-          {decision}
+          {decision?.message}
         </p>
         <p aria-live="polite" aria-atomic="true">
           {countsAnnouncement}

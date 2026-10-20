@@ -102,9 +102,38 @@ export function selectEntry(
   return refs.includes(last.ref) ? last.ref : refs[Math.min(last.index, refs.length - 1)];
 }
 
+/** Der Eintrag nach `ref`, sonst der davor (nach einer Entscheidung geht es dorthin); `undefined`, wenn `ref` allein ist oder fehlt. */
+export function neighbourRef(refs: readonly string[], ref: string): string | undefined {
+  const index = refs.indexOf(ref);
+  return index < 0 ? undefined : (refs[index + 1] ?? refs[index - 1]);
+}
+
 /** Der Eintrag `step` weiter oder zurück (`J`/`K`); an den Enden bleibt es stehen. */
 export function moveSelection(refs: readonly string[], current: string, step: 1 | -1) {
   return refs[Math.min(Math.max(refs.indexOf(current) + step, 0), refs.length - 1)];
+}
+
+/**
+ * Hat niemand etwas im Fokus? Das ist der Fall, wenn er auf `body` liegt oder auf einem Element, das nicht mehr zu sehen
+ * ist: Am Handy verdrängt das Detail die Liste, und die Zeile, die ihn hatte, ist verborgen, bevor der Browser den Fokus
+ * von selbst löst.
+ */
+export function focusLost() {
+  const active = document.activeElement;
+  return (
+    !active ||
+    active === document.body ||
+    (active instanceof HTMLElement && active.checkVisibility?.() === false)
+  );
+}
+
+/**
+ * Holt den Fokus zu `target` (Standard: die Überschrift des Details oder der leeren Liste), wenn er sonst verloren wäre:
+ * Tastatur und Screenreader beginnen dann dort, nicht am Seitenanfang. `root` ist die Seite des Eingangs.
+ */
+export function recoverFocus(root: ParentNode | null, target = "[data-inbox-focus]") {
+  if (!focusLost()) return;
+  root?.querySelector<HTMLElement>(target)?.focus({ preventScroll: true });
 }
 
 /** Welche Stände der Einträge dieser Browser gesehen hat: `<Liste>:<Asset-ID>` → `changedAt`. */
@@ -161,7 +190,7 @@ export function saveSeen(seen: Seen, storage?: Pick<Storage, "setItem">) {
 
 /**
  * Die Threads der Karte „Dein Feedback“: die, an denen die Person beteiligt ist oder in denen jemand sie erwähnt, und
- * zwar die offenen sowie (außer mit `openOnly`) die, die ein Agent in der aktuellen Version erledigt hat. Was früher
+ * zwar die offenen sowie (außer mit `openOnly`) die, die in der aktuellen Version als erledigt gemeldet sind. Was früher
  * erledigt wurde, ist kein Anlass mehr.
  */
 export function feedbackThreads(

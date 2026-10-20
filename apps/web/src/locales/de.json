@@ -123,7 +123,8 @@
     },
     "shortcuts": {
       "next": "Nächster Eintrag",
-      "previous": "Voriger Eintrag"
+      "previous": "Voriger Eintrag",
+      "leaveStage": "Bild oder 3D-Ansicht verlassen"
     },
     "announce": {
       "entry": "{{name}}, {{number}} von {{total}}",

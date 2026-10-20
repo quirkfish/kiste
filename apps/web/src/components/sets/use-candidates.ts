@@ -43,6 +43,8 @@ export function useMarkCandidates(setId: string) {
       if (queryClient.isMutating({ mutationKey }) > 1) return;
       void queryClient.invalidateQueries({ queryKey });
       void queryClient.invalidateQueries({ queryKey: [...ASSETS_KEY, "candidate-sets"] });
+      // Markierungen entscheiden mit, ob ein Set im Eingang wartet.
+      void queryClient.invalidateQueries({ queryKey: [...ASSETS_KEY, "inbox"] });
     },
   });
 }

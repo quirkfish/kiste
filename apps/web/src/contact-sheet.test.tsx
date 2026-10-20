@@ -488,6 +488,18 @@ test("f markiert den hervorgehobenen Kandidaten sofort, dieselbe Taste noch einm
   expect(label(2)).toBe("Candidate 2, Favorite");
 });
 
+test("Markierungen frischen den Eingang auf: Die Zähler der Seitenleiste fragen danach neu", async () => {
+  const { calls } = await open(PATH);
+  const counts = () => calls.filter((c) => c.route === "GET /inbox/counts").length;
+  await waitFor(() => expect(counts()).toBeGreaterThan(0));
+  const before = counts();
+
+  key("f");
+
+  await waitFor(() => expect(patches(calls)).toHaveLength(1));
+  await waitFor(() => expect(counts()).toBe(before + 1));
+});
+
 test("eine Markierung, die der Server ablehnt, wird zurückgenommen und der Fehler gemeldet", async () => {
   let release = () => {};
   const gate = new Promise<void>((resolve) => {

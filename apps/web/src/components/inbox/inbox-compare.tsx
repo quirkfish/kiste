@@ -41,6 +41,7 @@ export function InboxCompare({
           label={t("compare.mode.label")}
           value={shown}
           onChange={onModeChange}
+          className="max-md:[&_button]:h-11"
           options={modes.map((one) => ({
             value: one,
             label:

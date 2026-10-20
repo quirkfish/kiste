@@ -92,13 +92,11 @@ function Row({
   search,
   selected,
   unseen,
-  onSelect,
 }: {
   entry: InboxEntry;
   search: InboxSearch;
   selected: boolean;
   unseen: boolean;
-  onSelect: (ref: string) => void;
 }) {
   const { t, i18n } = useTranslation();
   const link = useRef<HTMLAnchorElement>(null);
@@ -115,7 +113,6 @@ function Row({
         search={{ ...search, entry: entry.ref }}
         // `Link` setzt „page“ selbst, wo die Adresse den Eintrag nennt; beim ersten, der nur gewählt gilt, tun wir es.
         aria-current={selected ? "page" : undefined}
-        onClick={() => onSelect(entry.ref)}
         className={cn(
           "relative flex gap-3 rounded-[10px] px-3 py-2.5 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring",
           selected && "bg-signal/10 hover:bg-signal/10",
@@ -269,6 +266,33 @@ function KeyHints({ side, kind }: { side: InboxSide; kind: InboxEntry["kind"] | 
   );
 }
 
+/** Unter den Einträgen: „Load more“, oder, wenn das Nachladen scheiterte, der Fehler mit „Try again“ (lädt noch einmal). */
+function More({
+  hasMore,
+  loading,
+  error,
+  onLoadMore,
+}: {
+  hasMore: boolean;
+  loading: boolean;
+  error: Error | null;
+  onLoadMore: () => void;
+}) {
+  const { t } = useTranslation();
+  if (error) return <ErrorState error={error} onRetry={onLoadMore} />;
+  if (!hasMore) return null;
+  return (
+    <Button
+      variant="outline"
+      className="mt-2 justify-self-center max-md:h-11"
+      disabled={loading}
+      onClick={onLoadMore}
+    >
+      {t("sets.loadMore")}
+    </Button>
+  );
+}
+
 /**
  * Die Liste links (am Handy die ganze Seite): Titel, die zwei Reiter „Wartet auf dich“ und „Wartet auf Agenten“ mit den
  * Zählern der API, die Filter und die Einträge, gruppiert nach Heute, Gestern und Früher. Alles Zustand steht in der
@@ -286,9 +310,9 @@ export function InboxList({
   error,
   hasMore,
   loadingMore,
+  moreError,
   onLoadMore,
   onRetry,
-  onSelect,
   className,
 }: {
   side: InboxSide;
@@ -302,10 +326,10 @@ export function InboxList({
   error: Error | null;
   hasMore: boolean;
   loadingMore: boolean;
+  /** Der Fehler des letzten Nachladens, falls es scheiterte. */
+  moreError: Error | null;
   onLoadMore: () => void;
   onRetry: () => void;
-  /** Ein Klick auf eine Zeile (nicht die Auswahl mit J und K). */
-  onSelect: (ref: string) => void;
   className?: string;
 }) {
   const { t } = useTranslation();
@@ -353,6 +377,11 @@ export function InboxList({
             <div className="px-1">
               <ErrorState error={error} onRetry={onRetry} />
             </div>
+          ) : entries.length === 0 && moreError ? (
+            // Der Typfilter fand auf den geladenen Seiten nichts, und die nächste ließ sich nicht laden: „Keine Treffer“ wäre falsch.
+            <div className="px-1">
+              <ErrorState error={moreError} onRetry={onLoadMore} />
+            </div>
           ) : entries.length === 0 ? (
             <div className="grid justify-items-start gap-1 px-2 py-4">
               {/* Bleibt nach der letzten Entscheidung nichts übrig, geht der Fokus hierher. */}
@@ -377,9 +406,9 @@ export function InboxList({
             <section aria-label={t("inbox.entries")} className="grid gap-0.5">
               {groupByDay(entries).map(({ group, entries: own }) => (
                 <div key={group}>
-                  <h3 className="px-2 pt-3 pb-1 font-semibold text-muted-foreground text-xs uppercase tracking-wide">
+                  <h2 className="px-2 pt-3 pb-1 font-semibold text-muted-foreground text-xs uppercase tracking-wide">
                     {t(`inbox.group.${group}`)}
-                  </h3>
+                  </h2>
                   <ul className="grid gap-0.5">
                     {own.map((entry) => (
                       <Row
@@ -388,22 +417,17 @@ export function InboxList({
                         search={search}
                         selected={entry.ref === selected}
                         unseen={isNew(seen, side, entry)}
-                        onSelect={onSelect}
                       />
                     ))}
                   </ul>
                 </div>
               ))}
-              {hasMore && (
-                <Button
-                  variant="outline"
-                  className="mt-2 justify-self-center max-md:h-11"
-                  disabled={loadingMore}
-                  onClick={onLoadMore}
-                >
-                  {t("sets.loadMore")}
-                </Button>
-              )}
+              <More
+                hasMore={hasMore}
+                loading={loadingMore}
+                error={moreError}
+                onLoadMore={onLoadMore}
+              />
             </section>
           )}
         </Tabs.Content>
