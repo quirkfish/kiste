@@ -1,7 +1,7 @@
 import { AnchorSchema } from "@kiste/core/anchors";
 import type { Locator, Page } from "@playwright/test";
 import { BOX_GLB, seed, setupAdmin } from "./data.ts";
-import { expect, test } from "./fixtures.ts";
+import { expect as baseExpect, test } from "./fixtures.ts";
 import { box } from "./helpers.ts";
 
 // Verortete Kommentare am 3D-Modell (F-53, ADR 0013): Punkt setzen mit Maus, Tastatur und Finger, Marker an der Fläche,
@@ -28,6 +28,28 @@ const distance = (a: { x: number; y: number }, b: { x: number; y: number }) =>
   Math.hypot(a.x - b.x, a.y - b.y);
 
 /**
+ * Auf dem NAS-Runner rendert WebGL in Software: Bilder, Kamerafahrten und der Nachlauf der Steuerung (er rechnet je Bild)
+ * dauern dort ein Vielfaches. Alle Erwartungen dieser Datei warten darum länger als die 5 s der Vorgabe (die Konfiguration
+ * bleibt, wie sie ist); wer prüft, dass etwas stehen bleibt, wartet auf Bilder statt auf eine Zeit (`frames`).
+ */
+const expect = baseExpect.configure({ timeout: 30_000 });
+/** Wartet auf `count` weitere Bilder der Seite; auf einem langsamen Rechner dauert das länger, prüft aber gleich viel. */
+const frames = (page: Page, count: number) =>
+  page.evaluate(
+    (n) =>
+      new Promise<void>((resolve) => {
+        let left = n;
+        const tick = () => {
+          left -= 1;
+          if (left <= 0) resolve();
+          else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }),
+    count,
+  );
+
+/**
  * Zieht mit der Maus über die Bühne, wie ein Mensch das Modell dreht: von der Ecke links unten (dort steht weder Modell
  * noch Marker) um `dx` Pixel nach rechts. Die Steuerung dreht um eine volle Runde je Bühnenhöhe und läuft nach dem
  * Loslassen aus; die Pfeiltasten taugen dafür nicht, weil jeder Druck den vorigen noch nachlaufenden überschreibt.
@@ -38,7 +60,7 @@ async function drag(page: Page, stage: Locator, dx: number) {
   const start = { x: frame.x + 40, y: frame.y + frame.height - 40 };
   await page.mouse.move(start.x, start.y);
   await page.mouse.down();
-  await page.mouse.move(start.x + dx, start.y, { steps: 12 });
+  await page.mouse.move(start.x + dx, start.y, { steps: 4 });
   await page.mouse.up();
 }
 
@@ -73,8 +95,9 @@ test("pins 3D: a point set with the tool keeps node, position and camera; the ma
   page,
   baseURL,
 }) => {
-  // Mehrere Drehungen mit Nachlauf, Kamerafahrten und ein Neuladen in einem Test: auf dem NAS-Runner reichen 30 s knapp nicht.
-  test.setTimeout(90_000);
+  // Mehrere Drehungen mit Nachlauf, Kamerafahrten, ein Neuladen und der Turntable in einem Test: Auf dem NAS-Runner (WebGL
+  // in Software) braucht er das Dreifache und mehr; das Zeitlimit der Konfiguration bleibt, wie es ist.
+  test.setTimeout(120_000);
   const { data, asset, stage } = await openHull(page, baseURL);
   await expect(stage).toHaveAttribute("aria-keyshortcuts", /\bP\b/);
 
@@ -158,7 +181,7 @@ test("pins 3D: a point set with the tool keeps node, position and camera; the ma
   await expect.poll(async () => distance(await onStage(marker), placed)).toBeGreaterThan(10);
   await marker.click({ force: true }); // er wandert noch: nicht auf Ruhe warten
   await expect.poll(async () => distance(await onStage(marker), placed)).toBeLessThan(2);
-  await page.waitForTimeout(500);
+  await frames(page, 30); // er ruht jetzt: Die Kamera dreht nicht weiter
   expect(distance(await onStage(marker), placed)).toBeLessThan(2);
 });
 
