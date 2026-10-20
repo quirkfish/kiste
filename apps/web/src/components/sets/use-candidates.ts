@@ -1,9 +1,11 @@
-// Änderungen an Kandidaten-Sets: Markierungen (sofort sichtbar, ohne den Cache zu ändern) und Übernahme.
+// Änderungen an Kandidaten-Sets: Markierungen (sofort sichtbar, ohne den Cache zu ändern), Übernahme und der Ausgang eines
+// Laufs.
 import { type CandidateMark, type components, unwrap } from "@kiste/api";
 import { useMutation, useMutationState, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ASSETS_KEY, candidateSetQuery, client, refreshAfterJobs } from "@/api";
 import { type PendingMark, withCandidates } from "@/lib/candidates";
+import { createKeyring } from "@/lib/idempotency";
 
 /** Schlüssel der Markierungen eines Sets: Alle Anfragen dazu teilen ihn. */
 const marksKey = (setId: string) => ["mark-candidates", setId] as const;
@@ -90,18 +92,64 @@ export function useMarkFailures(setId: string) {
   };
 }
 
-/** Zieht Kandidaten in ein neues Asset oder als neue Versionen in ein bestehendes über. */
+/**
+ * Zieht Kandidaten in ein neues Asset oder als neue Versionen in ein bestehendes über. Jeder Anlauf trägt einen
+ * `Idempotency-Key` (ADR 0011), bei einer Wiederholung mit demselben Inhalt denselben: Ging die Antwort verloren, legt der
+ * zweite Anlauf nichts doppelt an, sondern bekommt die gespeicherte Antwort.
+ */
 export function usePromote(setId: string) {
   const queryClient = useQueryClient();
+  const [keys] = useState(createKeyring);
   return useMutation({
     mutationFn: async (body: components["schemas"]["CandidatesPromote"]) =>
       unwrap(
         await client.api.POST("/candidate-sets/{id}/promote", {
-          params: { path: { id: setId } },
+          params: { path: { id: setId }, header: { "idempotency-key": keys.keyFor(body) } },
           body,
         }),
       ),
+    onSuccess: () => keys.done(),
     // Auch nach einem Fehler (409): Dann hat jemand anderes schon übernommen, und die Kacheln sollen es zeigen.
+    onSettled: () => refreshAfterJobs(queryClient),
+  });
+}
+
+/** Was der Ausgang eines Laufs dem Server schickt (F-25): Art, Gründe aus der festen Liste, Notiz und `rejectAll`. */
+export type OutcomeInput = components["schemas"]["SetOutcomeInput"];
+
+/**
+ * Hält den Ausgang des Laufs fest (ADR 0014): „Neuer Lauf“ (`refine`, die Favoriten sind die Richtung) oder „Keiner passt“
+ * (`none`); mit `rejectAll` verwirft der Server in derselben Anfrage die offenen Kandidaten. Ein vorhandener Ausgang wird
+ * ersetzt. Wie die Übernahme mit `Idempotency-Key`; danach laden Set, Listen und Eingang neu.
+ */
+export function useSetOutcome(setId: string) {
+  const queryClient = useQueryClient();
+  const [keys] = useState(createKeyring);
+  return useMutation({
+    mutationFn: async (body: OutcomeInput) =>
+      unwrap(
+        await client.api.PUT("/candidate-sets/{id}/outcome", {
+          params: { path: { id: setId }, header: { "idempotency-key": keys.keyFor(body) } },
+          body,
+        }),
+      ),
+    onSuccess: () => keys.done(),
+    onSettled: () => refreshAfterJobs(queryClient),
+  });
+}
+
+/** Nimmt den Ausgang zurück: Der Punkt entfällt auch im Feedback des Agenten; Markierungen von `rejectAll` bleiben. */
+export function useRevokeOutcome(setId: string) {
+  const queryClient = useQueryClient();
+  const [keys] = useState(createKeyring);
+  return useMutation({
+    mutationFn: async () =>
+      unwrap(
+        await client.api.DELETE("/candidate-sets/{id}/outcome", {
+          params: { path: { id: setId }, header: { "idempotency-key": keys.keyFor(null) } },
+        }),
+      ),
+    onSuccess: () => keys.done(),
     onSettled: () => refreshAfterJobs(queryClient),
   });
 }

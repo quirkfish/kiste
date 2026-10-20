@@ -1,11 +1,10 @@
 import type { Asset, Candidate } from "@kiste/api";
-import { NAME_MAX_LENGTH } from "@kiste/core";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { blobUrl, promoteTargetsQuery } from "@/api";
-import { Field, FormError } from "@/components/form";
+import { blobUrl } from "@/api";
+import { FormError } from "@/components/form";
+import { PromoteForm } from "@/components/sets/promote-form";
 import { usePromote } from "@/components/sets/use-candidates";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,12 +16,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { hardError } from "@/lib/errors";
-import { useDebounced } from "@/lib/hooks";
-
-type Mode = "new-asset" | "new-version";
-/** Das gewählte Ziel für neue Versionen; der Name bleibt zu sehen, auch wenn eine neue Suche es nicht mehr findet. */
-type Target = { id: string; name: string };
+import { canPromote, initialChoice, promoteBody } from "@/lib/promote";
 
 /** Ein gewählter Kandidat in der Liste: Nummer und, soweit da, ein kleines Vorschaubild. */
 function Chosen({ candidate }: { candidate: Candidate }) {
@@ -41,72 +35,6 @@ function Chosen({ candidate }: { candidate: Candidate }) {
       )}
       {t("sets.candidate", { number: candidate.number })}
     </li>
-  );
-}
-
-/** Suche nach dem Asset des Projekts, das neue Versionen bekommt: Ergebnisse als Auswahl (nur Assets, keine Sets). */
-function TargetPicker({
-  project,
-  value,
-  onChange,
-}: {
-  project: string;
-  value: Target | undefined;
-  onChange: (target: Target) => void;
-}) {
-  const { t } = useTranslation();
-  const [query, setQuery] = useState("");
-  const q = useDebounced(query.trim());
-  // Beim Tippen bleibt die vorige Liste stehen, bis die neue da ist.
-  const targets = useQuery({
-    ...promoteTargetsQuery(project, q),
-    placeholderData: keepPreviousData,
-  });
-
-  return (
-    <div className="grid gap-2 pl-6">
-      <Field
-        label={t("sets.promote.search")}
-        type="search"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        autoComplete="off"
-        enterKeyHint="search"
-      />
-      {targets.isPending ? (
-        <p role="status" className="text-muted-foreground text-sm">
-          {t("common.loading")}
-        </p>
-      ) : hardError(targets) ? (
-        <FormError error={targets.error} />
-      ) : targets.data.length === 0 ? (
-        <p className="text-muted-foreground text-sm">{t("sets.promote.noAssets")}</p>
-      ) : (
-        <fieldset className="grid max-h-48 gap-1 overflow-y-auto">
-          <legend className="sr-only">{t("sets.promote.results")}</legend>
-          {targets.data.map((asset) => (
-            <label key={asset.id} className="flex min-h-8 items-center gap-2 text-sm">
-              <input
-                type="radio"
-                name="target"
-                className="size-4 accent-primary"
-                checked={value?.id === asset.id}
-                onChange={() => onChange({ id: asset.id, name: asset.name })}
-              />
-              <span className="min-w-0 break-words">{asset.name}</span>
-              <span className="shrink-0 text-muted-foreground text-xs">
-                {t(`assets.type.${asset.type}`)}
-              </span>
-            </label>
-          ))}
-        </fieldset>
-      )}
-      {value && (
-        <p role="status" className="text-sm">
-          {t("sets.promote.selected", { name: value.name })}
-        </p>
-      )}
-    </div>
   );
 }
 
@@ -166,24 +94,19 @@ function PromoteContent({
 }) {
   const { t } = useTranslation();
   const promote = usePromote(set.id);
-  const [mode, setMode] = useState<Mode>("new-asset");
-  // Der Vorschlag: Name des Sets und Nummer des ersten Kandidaten.
-  const [name, setName] = useState(() => `${set.name} ${candidates[0]?.number ?? ""}`.trim());
-  const [target, setTarget] = useState<Target>();
+  // Der Vorschlag: der Name des Sets ohne Laufangabe (#117), nie mit Kandidatennummer.
+  const [choice, setChoice] = useState(() => initialChoice(set.name));
 
   if (promote.data) return <Promoted result={promote.data} />;
 
-  const ready = candidates.length > 0 && (mode === "new-asset" ? name.trim() !== "" : !!target);
+  const ready = candidates.length > 0 && canPromote(choice);
   function submit() {
     if (!ready || promote.isPending) return;
     promote.mutate(
-      {
-        ids: candidates.map((candidate) => candidate.id),
-        target:
-          mode === "new-asset"
-            ? { kind: "new-asset", name: name.trim() }
-            : { kind: "new-version", assetId: target?.id ?? "" },
-      },
+      promoteBody(
+        choice,
+        candidates.map((candidate) => candidate.id),
+      ),
       { onSuccess: onPromoted },
     );
   }
@@ -201,44 +124,7 @@ function PromoteContent({
           submit();
         }}
       >
-        <fieldset className="grid gap-3">
-          <legend className="sr-only">{t("sets.promote.target")}</legend>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="radio"
-              name="mode"
-              className="size-4 accent-primary"
-              checked={mode === "new-asset"}
-              onChange={() => setMode("new-asset")}
-            />
-            {t("sets.promote.newAsset")}
-          </label>
-          {mode === "new-asset" && (
-            <div className="pl-6">
-              <Field
-                label={t("sets.promote.name")}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                maxLength={NAME_MAX_LENGTH}
-                required
-                autoComplete="off"
-              />
-            </div>
-          )}
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="radio"
-              name="mode"
-              className="size-4 accent-primary"
-              checked={mode === "new-version"}
-              onChange={() => setMode("new-version")}
-            />
-            {t("sets.promote.newVersion")}
-          </label>
-          {mode === "new-version" && (
-            <TargetPicker project={set.projectSlug} value={target} onChange={setTarget} />
-          )}
-        </fieldset>
+        <PromoteForm project={set.projectSlug} value={choice} onChange={setChoice} />
         <div className="grid gap-1.5">
           <p className="font-medium text-sm">{t("sets.promote.order")}</p>
           {candidates.length === 0 ? (
@@ -269,7 +155,7 @@ function PromoteContent({
 }
 
 /**
- * Dialog zum Übernehmen (F-22): die gewählten Kandidaten werden ein neues Asset (Name, vorbelegt mit Set und Nummer) oder neue
+ * Dialog zum Übernehmen (F-22), der Kurzweg aus dem Raster: die gewählten Kandidaten werden ein neues Asset (Name, vorbelegt mit dem Namen des Sets ohne Laufangabe, im Feld markiert) oder neue
  * Versionen eines bestehenden Assets im selben Projekt (Suche, nur Assets, keine Sets), in der Reihenfolge der Auswahl; die
  * letzte wird die aktuelle Version. Danach stehen Links zum Ziel und zu den neuen Versionen da. `candidates` sind die
  * Kandidaten, die sich noch übernehmen lassen.
@@ -290,7 +176,8 @@ export function PromoteDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      {/* Den Fokus nimmt das Feld für den Namen selbst (`PromoteForm`). */}
+      <DialogContent className="sm:max-w-lg" onOpenAutoFocus={(event) => event.preventDefault()}>
         <PromoteContent set={set} candidates={candidates} onPromoted={onPromoted} />
       </DialogContent>
     </Dialog>

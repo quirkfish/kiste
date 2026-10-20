@@ -56,6 +56,8 @@ const label = (n: number) => tile(n).querySelector("a")?.getAttribute("aria-labe
 const calls = (all: Call[], route: string) => all.filter((c) => c.route === route);
 const PROMOTE = "POST /candidate-sets/set1/promote";
 const dialog = () => within(screen.getByRole("dialog"));
+/** Die Entscheidungsleiste unten; die Marke „n selected“ steht nur da, solange etwas gewählt ist. */
+const decisionBar = () => within(screen.getByRole("region", { name: "Decision" }));
 /** Wählt die Kandidaten in dieser Reihenfolge aus (Kästchen der Kacheln). */
 const select = (...numbers: number[]) => {
   for (const n of numbers) fireEvent.click(box(n));
@@ -82,9 +84,10 @@ test("Übernehmen als neues Asset: Name vorbelegt, Reihenfolge der Auswahl, dana
 
   const title = await screen.findByRole("heading", { name: "Promote 3 candidates" });
   expect(title).toBeTruthy();
-  // Der Vorschlag: Name des Sets und Nummer des ersten gewählten Kandidaten.
+  // Der Vorschlag ist der Name des Sets, ohne Kandidatennummer (#117), und das Feld hat den Fokus.
   const name = dialog().getByLabelText("Name of the new asset") as HTMLInputElement;
-  expect(name.value).toBe("Anchor Run 3");
+  expect(name.value).toBe("Anchor Run");
+  expect(document.activeElement).toBe(name);
   expect(dialog().getByRole("radio", { name: "New asset" })).toHaveProperty("checked", true);
   expect(order()).toEqual(["Candidate 3", "Candidate 1", "Candidate 2"]);
   expect(dialog().getByText(/last one becomes the current version/)).toBeTruthy();
@@ -113,7 +116,7 @@ test("Übernehmen als neues Asset: Name vorbelegt, Reihenfolge der Auswahl, dana
   // Die Auswahl ist verbraucht; die Kacheln zeigen die Übernahme und sind nicht mehr wählbar.
   fireEvent.click(dialog().getByRole("button", { name: "Close" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  expect(screen.queryByRole("region", { name: "Selection" })).toBeNull();
+  expect(decisionBar().queryByText(/ selected/)).toBeNull();
   await waitFor(() => expect(label(3)).toBe("Candidate 3, Promoted"));
   for (const n of [1, 2, 3]) expect(box(n).disabled).toBe(true);
   expect(box(4).disabled).toBe(false);
@@ -128,10 +131,10 @@ test("Übernehmen als neues Asset: Name vorbelegt, Reihenfolge der Auswahl, dana
 test("die Schaltfläche der Auswahl öffnet denselben Dialog; Abbrechen und Esc schließen, die Auswahl bleibt", async () => {
   await open();
   select(5, 6);
-  fireEvent.click(screen.getByRole("button", { name: "Promote selection" }));
+  fireEvent.click(decisionBar().getByRole("button", { name: "Promote" }));
   const first = await screen.findByRole("heading", { name: "Promote 2 candidates" });
   expect(first).toBeTruthy();
-  expect(dialog().getByLabelText("Name of the new asset")).toHaveProperty("value", "Anchor Run 5");
+  expect(dialog().getByLabelText("Name of the new asset")).toHaveProperty("value", "Anchor Run");
 
   fireEvent.click(dialog().getByRole("button", { name: "Cancel" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -274,7 +277,7 @@ test("409: Hat jemand einen Kandidaten schon übernommen, meldet der Dialog es, 
   await dialog().findByRole("heading", { name: "Promoted 1 candidate" });
 });
 
-test("409: Ein vergebener Name bleibt ein Fehler im Dialog; nichts wird übernommen", async () => {
+test("ein Name, den es schon gibt, ist kein Fehler: Das neue Asset bekommt wie am Server einen freien Slug", async () => {
   await open();
   select(2);
   key("p");
@@ -282,15 +285,10 @@ test("409: Ein vergebener Name bleibt ein Fehler im Dialog; nichts wird übernom
   const name = dialog().getByLabelText("Name of the new asset");
   fireEvent.change(name, { target: { value: "Hull" } }); // Es gibt schon ein Asset „Hull“.
   fireEvent.submit(name.closest("form") as HTMLFormElement);
-
-  await dialog().findByRole("alert");
-  expect(dialog().getByRole("heading", { name: "Promote 1 candidate" })).toBeTruthy();
-  await waitFor(() => expect(box(2).checked).toBe(true));
-  expect(label(2)).toBe("Candidate 2");
-  // Mit einem freien Namen geht es weiter.
-  fireEvent.change(name, { target: { value: "Hull 2" } });
-  fireEvent.submit(name.closest("form") as HTMLFormElement);
   await dialog().findByRole("heading", { name: "Promoted 1 candidate" });
+  expect(dialog().getByRole("link", { name: "Open Hull" }).getAttribute("href")).toBe(
+    "/p/space-boys/a/hull-2",
+  );
 });
 
 test("jeder andere Fehler des Servers steht übersetzt im Dialog", async () => {
@@ -302,6 +300,58 @@ test("jeder andere Fehler des Servers steht übersetzt im Dialog", async () => {
     dialog().getByLabelText("Name of the new asset").closest("form") as HTMLFormElement,
   );
   expect((await dialog().findByRole("alert")).textContent).toBe("Internal server error");
+});
+
+test("der Vorschlag für „Anker, Lauf 1“ ist „Anker“ und bei mehreren Kandidaten derselbe (#117)", async () => {
+  const run = hit("space-boys", "Anker, Lauf 1", {
+    id: "set2",
+    kind: "candidate_set",
+    currentVersion: 3,
+  });
+  fakeServer({
+    loggedIn: true,
+    projects: [SPACE],
+    assets: [run],
+    versions: { set2: [1, 2, 3].map((n) => candidate("set2", n)) },
+  });
+  renderApp("/p/space-boys/sets/anker-lauf-1");
+  await screen.findByRole("list", { name: "Candidates" });
+  fireEvent.click(box(1));
+  fireEvent.click(box(3));
+  key("p");
+  await screen.findByRole("heading", { name: "Promote 2 candidates" });
+  const name = dialog().getByLabelText("Name of the new asset") as HTMLInputElement;
+  expect(name.value).toBe("Anker");
+  // Im Feld bearbeitbar: Der Text ist markiert, Tippen ersetzt ihn.
+  expect(document.activeElement).toBe(name);
+  expect([name.selectionStart, name.selectionEnd]).toEqual([0, "Anker".length]);
+});
+
+test("jede Übernahme trägt einen Idempotency-Key: derselbe bei einer Wiederholung mit demselben Inhalt, ein neuer bei anderem Namen", async () => {
+  const failing = [PROMOTE];
+  const { calls: all } = await open({ failing });
+  select(2);
+  key("p");
+  await screen.findByRole("dialog");
+  const name = dialog().getByLabelText("Name of the new asset");
+  const send = async (nth: number) => {
+    fireEvent.submit(name.closest("form") as HTMLFormElement);
+    await waitFor(() => expect(calls(all, PROMOTE)).toHaveLength(nth));
+    await dialog().findByRole("alert");
+  };
+  await send(1);
+  await send(2); // dieselbe Wahl noch einmal
+  fireEvent.change(name, { target: { value: "Anchor Final" } });
+  await send(3);
+  const keys = calls(all, PROMOTE).map((c) => c.headers.get("idempotency-key"));
+  expect(keys[0]).toMatch(/^[0-9a-f]{32}$/);
+  expect(keys[1]).toBe(keys[0]);
+  expect(keys[2]).not.toBe(keys[0]);
+  // Gelingt es, ist der Vorgang erledigt.
+  failing.length = 0;
+  fireEvent.submit(name.closest("form") as HTMLFormElement);
+  await dialog().findByRole("heading", { name: "Promoted 1 candidate" });
+  expect(calls(all, PROMOTE).at(-1)?.headers.get("idempotency-key")).toBe(keys[2]);
 });
 
 test("im Dialog lösen Tasten keine Kürzel der Ansicht aus", async () => {
@@ -335,16 +385,13 @@ test("der Dialog ist auch auf Deutsch vollständig", async () => {
     expect(
       dialog().getByRole("radio", { name: "Neue Version eines bestehenden Assets" }),
     ).toBeTruthy();
-    expect(dialog().getByLabelText("Name des neuen Assets")).toHaveProperty(
-      "value",
-      "Anchor Run 2",
-    );
+    expect(dialog().getByLabelText("Name des neuen Assets")).toHaveProperty("value", "Anchor Run");
     expect(dialog().getByText("Reihenfolge der neuen Versionen")).toBeTruthy();
     fireEvent.submit(
       dialog().getByLabelText("Name des neuen Assets").closest("form") as HTMLFormElement,
     );
     await dialog().findByRole("heading", { name: "1 Kandidat übernommen" });
-    expect(dialog().getByRole("link", { name: "Anchor Run 2 öffnen" })).toBeTruthy();
+    expect(dialog().getByRole("link", { name: "Anchor Run öffnen" })).toBeTruthy();
   } finally {
     await i18n.changeLanguage("en");
   }

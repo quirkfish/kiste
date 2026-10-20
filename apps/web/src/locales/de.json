@@ -572,13 +572,6 @@
       "select": "Zum Übernehmen auswählen",
       "notFound": "Kandidat {{number}} gibt es nicht"
     },
-    "selection": {
-      "label": "Auswahl",
-      "count_one": "{{count}} Kandidat ausgewählt",
-      "count_other": "{{count}} Kandidaten ausgewählt",
-      "clear": "Auswahl aufheben",
-      "promote": "Auswahl übernehmen"
-    },
     "promote": {
       "title_one": "{{count}} Kandidat übernehmen",
       "title_other": "{{count}} Kandidaten übernehmen",
@@ -609,7 +602,8 @@
       "favorite": "Als Favorit markieren (nochmal: Markierung entfernen)",
       "reject": "Verwerfen (nochmal: Markierung entfernen)",
       "select": "Zum Übernehmen auswählen",
-      "promote": "Auswahl übernehmen"
+      "promote": "Auswahl übernehmen",
+      "compare": "Favoriten im Finale vergleichen"
     },
     "errors": {
       "conflict": "Ein Kandidat wurde schon übernommen, oder es gibt schon ein Asset mit diesem Namen. Die Übersicht wurde aktualisiert.",
@@ -621,6 +615,94 @@
     "move": {
       "title": "Kandidaten-Set verschieben",
       "description": "Das Set behält alle Kandidaten. Seine Adresse ändert sich, Links auf die alte Adresse funktionieren dann nicht mehr."
+    },
+    "steps": {
+      "label": "Schritte dieses Laufs",
+      "review": "Sichten",
+      "reviewCount": "{{done}} von {{total}} markiert",
+      "finale": "Finale",
+      "finaleCount_one": "{{count}} Favorit",
+      "finaleCount_other": "{{count}} Favoriten",
+      "decide": "Entscheiden"
+    },
+    "origin": {
+      "label": "Herkunft dieses Laufs",
+      "candidate": "Kandidat {{number}} aus {{name}}"
+    },
+    "decision": {
+      "label": "Entscheidung",
+      "nothing": "Nichts dabei?",
+      "newRun": "Neuer Lauf …",
+      "none": "Keiner passt …",
+      "selected_one": "{{count}} gewählt",
+      "selected_other": "{{count}} gewählt",
+      "clear": "Auswahl aufheben",
+      "promote": "Übernehmen",
+      "compare": "Favoriten vergleichen · {{count}}",
+      "compareHint": "Markiere mindestens zwei Favoriten, um sie zu vergleichen."
+    },
+    "outcome": {
+      "title": "Entscheidung zu diesem Lauf",
+      "admin": "Admin",
+      "kind": {
+        "refine": "Neuer Lauf gewünscht",
+        "none": "Keiner passt"
+      },
+      "by": "{{who}}, {{when}}",
+      "basis": "Basis: {{numbers}}",
+      "reasons": "Gründe: {{list}}",
+      "revoke": "Zurücknehmen",
+      "revokeHint": "Der Agent sieht die Entscheidung dann nicht mehr.",
+      "announce": {
+        "refine": "Neuer Lauf angefordert.",
+        "none": "Gemeldet: keiner passt.",
+        "revoked": "Entscheidung zurückgenommen."
+      },
+      "reason": {
+        "proportions": "Proportionen",
+        "style": "Stil",
+        "detail": "Detailgrad",
+        "prompt": "Prompt missverstanden",
+        "technical": "Technik"
+      },
+      "form": {
+        "reasons": "Gründe (optional)",
+        "note": "Notiz für {{agent}} (optional)",
+        "notePlaceholder_refine": "Was soll {{agent}} im nächsten Lauf anders machen?",
+        "notePlaceholder_none": "Woran lag es?",
+        "rejectAll_one": "Den {{count}} offenen Kandidaten verwerfen",
+        "rejectAll_other": "Alle {{count}} offenen Kandidaten verwerfen",
+        "rejectAllHint": "Sie werden als verworfen markiert. Nimmst du die Entscheidung zurück, bleiben diese Markierungen.",
+        "reads": "{{agent}} liest",
+        "readsHint": "so, wie kiste feedback es zeigt"
+      },
+      "refine": {
+        "title": "Neuer Lauf",
+        "description": "Noch nichts Passendes, aber eine Richtung: {{agent}} startet neu, ausgehend von den Favoriten {{numbers}}.",
+        "noBasis": "Kein Favorit markiert: {{agent}} bekommt keine Richtung, nur deine Notiz.",
+        "submit": "Neuen Lauf anfordern"
+      },
+      "none": {
+        "title": "Keiner passt",
+        "description_reject_one": "Der {{count}} offene Kandidat wird verworfen. Sag {{agent}}, woran es lag.",
+        "description_reject_other": "Alle {{count}} offenen Kandidaten werden verworfen. Sag {{agent}}, woran es lag.",
+        "description": "Sag {{agent}}, woran es lag. Die Markierungen bleiben, wie sie sind.",
+        "submit": "Keiner passt melden",
+        "confirmTitle": "Keiner der Kandidaten passt?",
+        "confirmReject_one": "Der {{count}} offene Kandidat wird verworfen, und {{agent}} erfährt, dass keiner passt.",
+        "confirmReject_other": "Alle {{count}} offenen Kandidaten werden verworfen, und {{agent}} erfährt, dass keiner passt.",
+        "confirmKeep": "{{agent}} erfährt, dass keiner passt. Die Markierungen bleiben, wie sie sind.",
+        "confirm": "Ja, keiner passt"
+      },
+      "dialog": {
+        "refineDescription": "Ein neuer Lauf mit Richtung: Die Favoriten und deine Notiz gehen an {{agent}}.",
+        "noneDescription": "Sag, dass keiner der Kandidaten passt, und warum."
+      },
+      "errors": {
+        "set_archived": "Dieses Set ist archiviert. Stelle es zuerst wieder her.",
+        "invalid": "Der Server hat diese Entscheidung abgelehnt."
+      },
+      "agent": "Agent"
     }
   },
   "compare": {
@@ -1046,5 +1128,97 @@
     "unknown_job_type": "Unbekannter Job-Typ „{{type}}“",
     "job_failed": "Fehlgeschlagen: {{detail}}",
     "unknown": "Unbekannter Hinweis ({{code}})"
+  },
+  "finale": {
+    "title": "Finale",
+    "back": "{{name}} · Kontaktabzug",
+    "favorites_one": "{{count}} Favorit",
+    "favorites_other": "{{count}} Favoriten",
+    "agentLine": "{{name}} · {{count}} Kandidaten",
+    "cards": "Verglichene Favoriten",
+    "announce": {
+      "best": "Kandidat {{number}} ist der Beste.",
+      "pointAdded": "Punkt {{number}} an Kandidat {{candidate}} hinzugefügt.",
+      "pointRemoved": "Punkt {{number}} entfernt."
+    },
+    "card": {
+      "best": "Bester",
+      "seed": "seed {{seed}}"
+    },
+    "view": {
+      "couple": "Ansichten koppeln",
+      "model": "3D-Ansicht der Karten"
+    },
+    "pick": {
+      "legend": "Diese Favoriten vergleichen (2 bis 4)"
+    },
+    "empty": {
+      "title": "Zu wenige Favoriten zum Vergleichen",
+      "hint": "Das Finale vergleicht zwei bis vier Favoriten. Markiere im Kontaktabzug mindestens zwei.",
+      "back": "Zurück zum Kontaktabzug"
+    },
+    "points": {
+      "title": "Punkte an #{{number}}",
+      "hint_image": "Klick aufs Bild setzt einen Punkt. Er merkt sich die Stelle.",
+      "hint_model": "Klick aufs Modell setzt einen Punkt. Er merkt sich Stelle und Kamera.",
+      "hint_text": "Wähle Zeilen im Text, um einen Punkt zu setzen.",
+      "hint_other": "Für diese Art Datei gibt es noch keine Punkte.",
+      "place": "Punkt setzen",
+      "empty": "Noch keine Punkte.",
+      "chooseBest": "Wähle zuerst den Besten. An ihm setzt du die Punkte.",
+      "remove": "Punkt {{number}} entfernen",
+      "editorLabel": "Text von Punkt {{number}}",
+      "editorHint": "Punkt {{number}} an #{{candidate}} ({{place}}). Markdown wird unterstützt; @handle erwähnt jemanden.",
+      "add": "Punkt hinzufügen",
+      "sent": "Gesendet",
+      "failed": "Konnte nicht gesendet werden"
+    },
+    "decision": {
+      "title": "Entscheidung",
+      "subtitle": "Schritt 3 · was bekommt {{agent}} als Nächstes?",
+      "legend": "Wie geht dieser Lauf weiter?",
+      "back": "Zurück zum Kontaktabzug",
+      "pending": "Einen Moment …",
+      "promote": {
+        "title": "Übernehmen",
+        "text_asset": "#{{number}} wird das neue Asset „{{name}}“ (v1). {{agent}} muss nichts tun.",
+        "text_version": "#{{number}} wird Version {{version}} von „{{name}}“. {{agent}} muss nichts tun.",
+        "text_none": "Der Beste wird ein neues Asset oder eine neue Version. {{agent}} muss nichts tun."
+      },
+      "improve": {
+        "title": "Übernehmen & verbessern",
+        "text_one": "Wie oben, und dein {{count}} Punkt geht als Feedback an {{agent}}.",
+        "text_other": "Wie oben, und deine {{count}} Punkte gehen als Feedback an {{agent}}.",
+        "text_none": "Wie oben, und die Punkte, die du setzt, gehen als Feedback an {{agent}}."
+      },
+      "submit": {
+        "choose": "Weg wählen",
+        "promote": "#{{number}} übernehmen",
+        "improve_one": "Übernehmen & {{count}} Punkt senden",
+        "improve_other": "Übernehmen & {{count}} Punkte senden"
+      }
+    },
+    "blocker": {
+      "best": "Wähle zuerst den Besten.",
+      "promoted": "Dieser Kandidat ist schon übernommen. Wähle einen anderen.",
+      "targetAsset": "Gib dem neuen Asset einen Namen.",
+      "targetVersion": "Wähle das Asset, das die neue Version bekommt.",
+      "points": "Setze mindestens einen Punkt oder wähle „Übernehmen“."
+    },
+    "improve": {
+      "promoted": "Übernommen als {{ref}} v{{version}}.",
+      "sending": "Die Punkte werden gesendet …",
+      "failed_one": "{{count}} von {{total}} Punkten konnte nicht gesendet werden.",
+      "failed_other": "{{count}} von {{total}} Punkten konnten nicht gesendet werden.",
+      "open": "{{ref}} öffnen"
+    },
+    "shortcuts": {
+      "back": "Zurück zum Kontaktabzug",
+      "point": "Punkt am besten Kandidaten setzen",
+      "promote": "„Übernehmen“ wählen",
+      "improve": "„Übernehmen & verbessern“ wählen",
+      "refine": "„Neuer Lauf“ wählen",
+      "none": "„Keiner passt“ wählen"
+    }
   }
 }

@@ -97,6 +97,10 @@ export const toggledMark = (
 /** Ein Kandidat lässt sich nur einmal übernehmen. */
 export const isPromotable = (candidate: Candidate) => candidate.promoted === null;
 
+/** Die Kandidaten, über die noch niemand geurteilt hat: ohne Markierung und nicht übernommen. „Alle offenen verwerfen“ trifft sie. */
+export const openCandidates = (candidates: readonly Candidate[]) =>
+  candidates.filter((candidate) => candidate.mark === "none" && candidate.promoted === null);
+
 /** Eine Markierung, die unterwegs zum Server ist: die Kandidaten (`ids`) und die neue Markierung. */
 export type PendingMark = { ids: readonly string[]; mark: CandidateMark };
 

@@ -36,7 +36,14 @@ export type PinsApi = {
   hover: (id: string | null) => void;
 };
 
-const Pins = createContext<PinsApi | null>(null);
+/**
+ * Das Werkzeug „Punkt setzen“ einer Bühne, soweit andere es auslösen (Finale: der Knopf und `P` neben den Karten);
+ * Bild (`usePointTool`) und 3D-Modell (`useModelPointTool`) bieten es gleich an.
+ */
+export type PointHandle = { toggle: (byKeyboard: boolean) => void };
+
+/** Der Kontext hinter `usePins`; `DraftPinsProvider` (Punkte im Finale, die noch keine Kommentare sind) füllt ihn mit eigenen Daten. */
+export const Pins = createContext<PinsApi | null>(null);
 
 /**
  * Hält den gemeinsamen Zustand für Viewer und Kommentar-Panel einer Seite; die Kommentare holt sie aus demselben Cache

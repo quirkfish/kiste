@@ -672,6 +672,54 @@ test("Set: Zähler und der Knopf „Open contact sheet“, keine Entscheidungsle
   expect(screen.queryByRole("region", { name: "Compare versions" })).toBeNull();
 });
 
+test("Wartet auf Agenten: Bei einem Ausgang des Laufs stehen seine Einzelheiten da, mit „Withdraw“", async () => {
+  const entry = inboxEntry("space-boys", "Schiff, Lauf 2", {
+    kind: "candidate_set",
+    creator: COMFY,
+    reasons: ["outcome"],
+    counts: { none: 0, favorite: 2, rejected: 10, total: 12, promoted: 0 },
+  });
+  const calls = fakeServer({
+    ...state({ me: [], agents: [entry] }),
+    assets: [hit("space-boys", "Schiff, Lauf 2", { id: entry.assetId, kind: "candidate_set" })],
+    versions: {},
+    outcomes: {
+      [entry.assetId]: {
+        kind: "refine",
+        reasons: ["proportions", "style"],
+        note: "Mehr wie #3, weniger Rost.",
+        basis: [3, 11],
+        by: RAINER,
+        at: at(20, 10, 0),
+      },
+    },
+  });
+  renderApp("/?side=agents");
+  await detailHeading("Schiff, Lauf 2");
+
+  // Das Band sagt es allgemein, der Ausgang selbst steht darunter mit allem, was der Agent liest.
+  expect(
+    screen.getByText(
+      "You recorded the outcome of this run. ComfyUI has not started a new run yet.",
+    ),
+  ).toBeTruthy();
+  const band = within(await screen.findByRole("region", { name: "Decision on this run" }));
+  expect(band.getByText("New run requested")).toBeTruthy();
+  expect(band.getByText("Basis: #3 #11 · Reasons: Proportions, Style")).toBeTruthy();
+  expect(band.getByText("Mehr wie #3, weniger Rost.")).toBeTruthy();
+  expect(band.getByRole("button", { name: "Withdraw" })).toBeTruthy();
+  expect(calls.some((c) => c.route === `GET /candidate-sets/${entry.assetId}`)).toBe(true);
+});
+
+test("ein Set ohne Ausgang liest keine Einzelheiten nach", async () => {
+  const calls = fakeServer(state());
+  renderApp("/?entry=space-boys%2Fschiff-lauf-2");
+  await detailHeading("Schiff, Lauf 2");
+  await screen.findByText("36 candidates");
+  expect(screen.queryByRole("region", { name: "Decision on this run" })).toBeNull();
+  expect(calls.some((c) => c.route.startsWith("GET /candidate-sets/"))).toBe(false);
+});
+
 test("„Du bist dran“ nennt jeden Grund des Eintrags", async () => {
   fakeServer(state());
   renderApp("/?entry=moon-base%2Fkabine");

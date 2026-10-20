@@ -8,6 +8,8 @@ const label = (page: Page, n: number) => tile(page, n).getByRole("link");
 /** Die Kachel, auf die die Tasten wirken. */
 const highlighted = (page: Page) => page.locator('li[aria-current="true"]');
 const grid = (page: Page) => page.getByRole("list", { name: "Candidates" });
+/** Die Entscheidungsleiste unten; die Marke „n selected“ steht nur da, solange etwas gewählt ist. */
+const decisionBar = (page: Page) => page.getByRole("region", { name: "Decision" });
 /** Karte eines Sets im Reiter „Candidate sets“ der Projektseite. */
 const setCard = (page: Page, name: string) =>
   page
@@ -81,7 +83,7 @@ test("contact sheet: review 41 candidates with the keyboard only, promote 3, mar
   const stage = page.getByRole("application", { name: "Image view: Anchor Run" });
   await expect(stage).toBeVisible();
   await expect(stage).not.toBeFocused();
-  await expect(page.getByRole("button", { name: "Favorite" })).toHaveAttribute(
+  await expect(page.getByRole("button", { name: "Favorite", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
@@ -102,14 +104,13 @@ test("contact sheet: review 41 candidates with the keyboard only, promote 3, mar
   await keys(page, "Space");
   await keys(page, "ArrowLeft", 11); // 2
   await keys(page, "Space");
-  await expect(page.getByText("3 candidates selected")).toBeVisible();
+  await expect(decisionBar(page).getByText("3 selected · #41 · #13 · #2")).toBeVisible();
 
-  // Übernehmen: `p` öffnet den Dialog; der Name ist vorbelegt, Tab geht ins Feld, Enter schickt ab.
+  // Übernehmen: `p` öffnet den Dialog; der Name ist der des Sets (ohne Kandidatennummer) und hat gleich den Fokus, Enter schickt ab.
   await keys(page, "p");
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "Promote 3 candidates" })).toBeVisible();
-  await expect(dialog.getByLabel("Name of the new asset")).toHaveValue("Anchor Run 41");
-  await keys(page, "Tab");
+  await expect(dialog.getByLabel("Name of the new asset")).toHaveValue("Anchor Run");
   await expect(dialog.getByLabel("Name of the new asset")).toBeFocused();
   await keys(page, "ControlOrMeta+a");
   await page.keyboard.type("Anchor Final");
@@ -127,7 +128,7 @@ test("contact sheet: review 41 candidates with the keyboard only, promote 3, mar
       `Candidate ${n}, Favorite, Promoted`,
     );
   }
-  await expect(page.getByRole("region", { name: "Selection" })).toBeHidden();
+  await expect(decisionBar(page).getByText(/ selected/)).toBeHidden();
 
   // Die Markierungen sind am Server: Nach dem Neuladen stehen sie wieder da.
   await expect
@@ -224,13 +225,13 @@ test("contact sheet: API set, favorite, promote — the new asset is in the asse
   // Einzelansicht per Klick, Favorit per Schaltfläche, auswählen, übernehmen.
   await label(page, 3).click();
   await expect(page.getByRole("heading", { name: "Candidate 3 of 5" })).toBeVisible();
-  await page.getByRole("button", { name: "Favorite" }).click();
-  await expect(page.getByRole("button", { name: "Favorite" })).toHaveAttribute(
+  await page.getByRole("button", { name: "Favorite", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Favorite", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
   await page.getByLabel("Select for promotion").check();
-  await page.getByRole("button", { name: "Promote selection" }).click();
+  await decisionBar(page).getByRole("button", { name: "Promote", exact: true }).click();
   await page.getByLabel("Name of the new asset").fill("Wing final");
   await page.getByRole("dialog").getByRole("button", { name: "Promote", exact: true }).click();
   await page.getByRole("link", { name: "Open Wing final" }).click();
@@ -301,7 +302,7 @@ test.describe("on a phone", () => {
     // Antippen öffnet die Einzelansicht; Favorit und Verwerfen sind große Schaltflächen, ohne Scrollen erreichbar.
     await label(page, 2).tap();
     await expect(page.getByRole("heading", { name: "Candidate 2 of 6" })).toBeVisible();
-    const favorite = page.getByRole("button", { name: "Favorite" });
+    const favorite = page.getByRole("button", { name: "Favorite", exact: true });
     const reject = page.getByRole("button", { name: "Reject" });
     for (const button of [favorite, reject]) {
       const rect = await button.boundingBox();
@@ -346,8 +347,8 @@ test.describe("on a phone", () => {
 
     // Auswählen per Tipp auf das Kästchen: Die Leiste klebt am unteren Rand, der Dialog passt auf den Bildschirm.
     await tile(page, 2).getByRole("checkbox").tap();
-    const bar = page.getByRole("region", { name: "Selection" });
-    await expect(bar.getByText("1 candidate selected")).toBeVisible();
+    const bar = decisionBar(page);
+    await expect(bar.getByText("1 selected · #2")).toBeVisible();
     const barRect = await bar.boundingBox();
     expect(
       barRect &&
@@ -355,7 +356,7 @@ test.describe("on a phone", () => {
         barRect.x >= 0 &&
         barRect.x + barRect.width <= 375,
     ).toBe(true);
-    await press(bar.getByRole("button", { name: "Promote selection" }), true);
+    await press(bar.getByRole("button", { name: "Promote", exact: true }), true);
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("heading", { name: "Promote 1 candidate" })).toBeVisible();
     const dialogRect = await dialog.boundingBox();

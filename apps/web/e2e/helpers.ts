@@ -103,3 +103,49 @@ export async function touch(page: Page, fingers: Finger[], steps = 12) {
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await cdp.detach();
 }
+
+/**
+ * Wie verschieden zwei Bildschirmfotos (PNG) eines orangen Modells aussehen: 0 bei gleicher Silhouette, 1 ohne Überlappung
+ * (der Anteil der Pixel, die in genau einem der Bilder „Modell“ sind, an allen, die es in einem sind). Nur die Farbe des
+ * Modells zählt; das feine Gitter des Bodens und die Kanten (Glättung, Bruchteile eines Pixels) ändern sich mit der Lage der
+ * Bühne auf der Seite und bleiben außen vor. Bei verschiedener Größe zählt der gemeinsame Ausschnitt von links oben.
+ */
+export async function silhouetteDistance(page: Page, a: Buffer, b: Buffer) {
+  const reader = await page.context().newPage();
+  try {
+    return await reader.evaluate(
+      async ([first, second]) => {
+        const decode = async (data: string) => {
+          const response = await fetch(`data:image/png;base64,${data}`);
+          return createImageBitmap(await response.blob());
+        };
+        const [one, two] = await Promise.all([decode(first as string), decode(second as string)]);
+        const width = Math.min(one.width, two.width);
+        const height = Math.min(one.height, two.height);
+        const read = (bitmap: ImageBitmap) => {
+          const canvas = new OffscreenCanvas(width, height);
+          const context = canvas.getContext("2d");
+          if (!context) throw new Error("Kein Canvas");
+          context.drawImage(bitmap, 0, 0);
+          return context.getImageData(0, 0, width, height).data;
+        };
+        // Orange: deutlich mehr Rot als Grün und mehr Grün als Blau (grau, weiß und das Blau der Ränder zählen nicht).
+        const model = (pixels: Uint8ClampedArray, i: number) =>
+          (pixels[i] ?? 0) - (pixels[i + 1] ?? 0) > 30 &&
+          (pixels[i + 1] ?? 0) - (pixels[i + 2] ?? 0) > 20;
+        const [x, y] = [read(one), read(two)];
+        let either = 0;
+        let both = 0;
+        for (let i = 0; i < x.length; i += 4) {
+          const [inOne, inTwo] = [model(x, i), model(y, i)];
+          if (inOne || inTwo) either++;
+          if (inOne && inTwo) both++;
+        }
+        return either === 0 ? 0 : 1 - both / either;
+      },
+      [a.toString("base64"), b.toString("base64")],
+    );
+  } finally {
+    await reader.close();
+  }
+}

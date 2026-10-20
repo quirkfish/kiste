@@ -25,6 +25,7 @@ import { Route as AppPProjectAAssetRouteImport } from './routes/_app/p/$project/
 import { Route as AppPProjectSetsIndexRouteImport } from './routes/_app/p/$project/sets.index'
 import { Route as AppPProjectSetsSetRouteImport } from './routes/_app/p/$project/sets.$set'
 import { Route as AppPProjectAAssetCompareRouteImport } from './routes/_app/p/$project/a.$asset_.compare'
+import { Route as AppPProjectSetsSetFinaleRouteImport } from './routes/_app/p/$project/sets.$set_.finale'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -106,6 +107,12 @@ const AppPProjectAAssetCompareRoute =
     path: '/p/$project/a/$asset/compare',
     getParentRoute: () => AppRoute,
   } as any)
+const AppPProjectSetsSetFinaleRoute =
+  AppPProjectSetsSetFinaleRouteImport.update({
+    id: '/p/$project/sets/$set_/finale',
+    path: '/p/$project/sets/$set/finale',
+    getParentRoute: () => AppRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -123,6 +130,7 @@ export interface FileRoutesByFullPath {
   '/p/$project/sets/$set': typeof AppPProjectSetsSetRoute
   '/p/$project/sets/': typeof AppPProjectSetsIndexRoute
   '/p/$project/a/$asset/compare': typeof AppPProjectAAssetCompareRoute
+  '/p/$project/sets/$set/finale': typeof AppPProjectSetsSetFinaleRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
@@ -140,6 +148,7 @@ export interface FileRoutesByTo {
   '/p/$project/sets/$set': typeof AppPProjectSetsSetRoute
   '/p/$project/sets': typeof AppPProjectSetsIndexRoute
   '/p/$project/a/$asset/compare': typeof AppPProjectAAssetCompareRoute
+  '/p/$project/sets/$set/finale': typeof AppPProjectSetsSetFinaleRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -159,6 +168,7 @@ export interface FileRoutesById {
   '/_app/p/$project/sets/$set': typeof AppPProjectSetsSetRoute
   '/_app/p/$project/sets/': typeof AppPProjectSetsIndexRoute
   '/_app/p/$project/a/$asset_/compare': typeof AppPProjectAAssetCompareRoute
+  '/_app/p/$project/sets/$set_/finale': typeof AppPProjectSetsSetFinaleRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -178,6 +188,7 @@ export interface FileRouteTypes {
     | '/p/$project/sets/$set'
     | '/p/$project/sets/'
     | '/p/$project/a/$asset/compare'
+    | '/p/$project/sets/$set/finale'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
@@ -195,6 +206,7 @@ export interface FileRouteTypes {
     | '/p/$project/sets/$set'
     | '/p/$project/sets'
     | '/p/$project/a/$asset/compare'
+    | '/p/$project/sets/$set/finale'
   id:
     | '__root__'
     | '/_app'
@@ -213,6 +225,7 @@ export interface FileRouteTypes {
     | '/_app/p/$project/sets/$set'
     | '/_app/p/$project/sets/'
     | '/_app/p/$project/a/$asset_/compare'
+    | '/_app/p/$project/sets/$set_/finale'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -335,6 +348,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppPProjectAAssetCompareRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/p/$project/sets/$set_/finale': {
+      id: '/_app/p/$project/sets/$set_/finale'
+      path: '/p/$project/sets/$set/finale'
+      fullPath: '/p/$project/sets/$set/finale'
+      preLoaderRoute: typeof AppPProjectSetsSetFinaleRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
@@ -352,6 +372,7 @@ interface AppRouteChildren {
   AppPProjectSetsSetRoute: typeof AppPProjectSetsSetRoute
   AppPProjectSetsIndexRoute: typeof AppPProjectSetsIndexRoute
   AppPProjectAAssetCompareRoute: typeof AppPProjectAAssetCompareRoute
+  AppPProjectSetsSetFinaleRoute: typeof AppPProjectSetsSetFinaleRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -368,6 +389,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppPProjectSetsSetRoute: AppPProjectSetsSetRoute,
   AppPProjectSetsIndexRoute: AppPProjectSetsIndexRoute,
   AppPProjectAAssetCompareRoute: AppPProjectAAssetCompareRoute,
+  AppPProjectSetsSetFinaleRoute: AppPProjectSetsSetFinaleRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

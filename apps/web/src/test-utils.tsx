@@ -4,6 +4,7 @@ import { createHash, type Hash } from "node:crypto";
 import type {
   Agent,
   ApiToken,
+  CandidateSet,
   Comment,
   Project,
   RenditionList,
@@ -16,6 +17,7 @@ import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { vi } from "vitest";
+import type { Origin } from "@/lib/origin";
 import { createAppRouter } from "./router";
 import { candidatesApi } from "./test-candidates";
 import { commentsApi } from "./test-comments";
@@ -82,6 +84,20 @@ export type FakeState = {
   marksFail?: (body: { ids: string[]; mark: string }) => boolean;
   /** Uploads (`PUT /blobs`, `PATCH /uploads/…`) warten auf dieses Promise; ein Abbruch beendet das Warten. */
   uploadsBlocked?: Promise<void>;
+  /** Der Ausgang eines Laufs je Set (ID), wie `GET /candidate-sets/{id}` ihn liefert (ADR 0014). */
+  outcomes?: Record<string, NonNullable<CandidateSet["outcome"]>>;
+  /** Die direkten Vorgänger je Set (ID), die `derivedFrom` des Sets nennt: die Herkunftskette zwischen Läufen. */
+  derivedFrom?: Record<string, Origin[]>;
+  /**
+   * Greift in einzelne Anfragen ein (der Fake liest es bei jeder Anfrage neu): `fail` antwortet mit 500, ohne etwas zu tun,
+   * `offline` wirft einen Netzfehler, ohne etwas zu tun, `lost` führt die Anfrage aus und wirft dann: Die Antwort ging
+   * verloren. `nth` zählt die Anfragen dieser Route ab 1.
+   */
+  intercept?: (call: {
+    route: string;
+    body?: Record<string, unknown>;
+    nth: number;
+  }) => "fail" | "offline" | "lost" | undefined;
 };
 export type Call = {
   route: string;
@@ -505,6 +521,12 @@ export function fakeServer(state: FakeState) {
     created: { count: 0 },
   };
   const storage: FakeStorage = { blobs: new Map(), tus: new Map() };
+  const sets = {
+    outcomes: new Map(Object.entries(structuredClone(state.outcomes ?? {}))),
+    derived: new Map(Object.entries(structuredClone(state.derivedFrom ?? {}))),
+    keys: new Map(),
+  };
+  const nths = new Map<string, number>();
 
   vi.stubGlobal(
     "fetch",
@@ -518,6 +540,11 @@ export function fakeServer(state: FakeState) {
       const text = json ? await request.clone().text() : "";
       const body = text ? JSON.parse(text) : undefined;
       calls.push({ route, body, headers: request.headers, query: url.searchParams });
+      const nth = (nths.get(route) ?? 0) + 1;
+      nths.set(route, nth);
+      const intercepted = state.intercept?.({ route, body, nth });
+      if (intercepted === "offline") throw new TypeError("Failed to fetch");
+      if (intercepted === "fail") return error(500, "internal_error");
       if (route === "GET /projects") await state.projectsBlocked;
       await state.blocked?.[route];
       if (route.startsWith("PATCH /candidate-sets/")) await state.marksBlocked;
@@ -562,9 +589,9 @@ export function fakeServer(state: FakeState) {
           return new Response(null, { status: 204 });
         case "POST /auth/password":
           return state.loggedIn ? new Response(null, { status: 204 }) : error(401, "unauthorized");
-        default:
+        default: {
           if (!state.loggedIn) return error(401, "unauthorized");
-          return (
+          const response =
             (await uploadsApi(
               storage,
               { assets, projects, versions: detail.versions },
@@ -585,18 +612,22 @@ export function fakeServer(state: FakeState) {
               route,
               body,
             ) ??
-            candidatesApi(
-              { assets, projects, versions: detail.versions, me },
+            (await candidatesApi(
+              { assets, projects, versions: detail.versions, me, ...sets },
               route,
               body,
               url.searchParams,
-            ) ??
+              request.headers,
+            )) ??
             tokensApi(tokenData, route, body) ??
             projectsApi(projects, route, body) ??
             assetsApi(detail, assets, projects, route, body, url.searchParams) ??
             searchApi(assets, route, url.searchParams) ??
-            error(404, "not_found")
-          );
+            error(404, "not_found");
+          // Die Anfrage ist ausgeführt, aber die Antwort kommt nie an.
+          if (intercepted === "lost") throw new TypeError("Failed to fetch");
+          return response;
+        }
       }
     }),
   );

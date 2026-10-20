@@ -572,13 +572,6 @@
       "select": "Select for promotion",
       "notFound": "Candidate {{number}} does not exist"
     },
-    "selection": {
-      "label": "Selection",
-      "count_one": "{{count}} candidate selected",
-      "count_other": "{{count}} candidates selected",
-      "clear": "Clear selection",
-      "promote": "Promote selection"
-    },
     "promote": {
       "title_one": "Promote {{count}} candidate",
       "title_other": "Promote {{count}} candidates",
@@ -609,7 +602,8 @@
       "favorite": "Mark as favorite (again: remove the mark)",
       "reject": "Reject (again: remove the mark)",
       "select": "Select for promotion",
-      "promote": "Promote the selection"
+      "promote": "Promote the selection",
+      "compare": "Compare the favorites in the finale"
     },
     "errors": {
       "conflict": "A candidate was already promoted, or an asset with this name already exists. The overview has been refreshed.",
@@ -621,6 +615,94 @@
     "move": {
       "title": "Move candidate set",
       "description": "The set keeps all its candidates. Its address changes, so links to the old address stop working."
+    },
+    "steps": {
+      "label": "Steps of this run",
+      "review": "Review",
+      "reviewCount": "{{done}} of {{total}} marked",
+      "finale": "Finale",
+      "finaleCount_one": "{{count}} favorite",
+      "finaleCount_other": "{{count}} favorites",
+      "decide": "Decide"
+    },
+    "origin": {
+      "label": "Origin of this run",
+      "candidate": "Candidate {{number}} of {{name}}"
+    },
+    "decision": {
+      "label": "Decision",
+      "nothing": "Nothing fits?",
+      "newRun": "New run …",
+      "none": "None fits …",
+      "selected_one": "{{count}} selected",
+      "selected_other": "{{count}} selected",
+      "clear": "Clear selection",
+      "promote": "Promote",
+      "compare": "Compare favorites · {{count}}",
+      "compareHint": "Mark at least two favorites to compare them."
+    },
+    "outcome": {
+      "title": "Decision on this run",
+      "admin": "Admin",
+      "kind": {
+        "refine": "New run requested",
+        "none": "None fits"
+      },
+      "by": "{{who}}, {{when}}",
+      "basis": "Basis: {{numbers}}",
+      "reasons": "Reasons: {{list}}",
+      "revoke": "Withdraw",
+      "revokeHint": "The agent no longer sees this decision.",
+      "announce": {
+        "refine": "New run requested.",
+        "none": "Reported: none fits.",
+        "revoked": "Decision withdrawn."
+      },
+      "reason": {
+        "proportions": "Proportions",
+        "style": "Style",
+        "detail": "Level of detail",
+        "prompt": "Prompt misunderstood",
+        "technical": "Technical problems"
+      },
+      "form": {
+        "reasons": "Reasons (optional)",
+        "note": "Note for {{agent}} (optional)",
+        "notePlaceholder_refine": "What should {{agent}} do differently in the next run?",
+        "notePlaceholder_none": "What went wrong?",
+        "rejectAll_one": "Reject the {{count}} open candidate",
+        "rejectAll_other": "Reject all {{count}} open candidates",
+        "rejectAllHint": "They are marked as rejected. Withdrawing the decision keeps these marks.",
+        "reads": "{{agent}} reads",
+        "readsHint": "as kiste feedback shows it"
+      },
+      "refine": {
+        "title": "New run",
+        "description": "Nothing fitting yet, but a direction: {{agent}} starts again, based on the favorites {{numbers}}.",
+        "noBasis": "No favorite is marked: {{agent}} gets no direction, only your note.",
+        "submit": "Request new run"
+      },
+      "none": {
+        "title": "None fits",
+        "description_reject_one": "The {{count}} open candidate is rejected. Tell {{agent}} what went wrong.",
+        "description_reject_other": "All {{count}} open candidates are rejected. Tell {{agent}} what went wrong.",
+        "description": "Tell {{agent}} what went wrong. The marks stay as they are.",
+        "submit": "Report: none fits",
+        "confirmTitle": "None of the candidates fits?",
+        "confirmReject_one": "The {{count}} open candidate is rejected, and {{agent}} is told that none fits.",
+        "confirmReject_other": "All {{count}} open candidates are rejected, and {{agent}} is told that none fits.",
+        "confirmKeep": "{{agent}} is told that none fits. The marks stay as they are.",
+        "confirm": "Yes, none fits"
+      },
+      "dialog": {
+        "refineDescription": "A new run with a direction: the favorites and your note go to {{agent}}.",
+        "noneDescription": "Say that none of the candidates fits, and why."
+      },
+      "errors": {
+        "set_archived": "This set is archived. Restore it first.",
+        "invalid": "The server rejected this decision."
+      },
+      "agent": "Agent"
     }
   },
   "compare": {
@@ -1046,5 +1128,97 @@
     "unknown_job_type": "Unknown job type “{{type}}”",
     "job_failed": "Failed: {{detail}}",
     "unknown": "Unknown notice ({{code}})"
+  },
+  "finale": {
+    "title": "Finale",
+    "back": "{{name}} · contact sheet",
+    "favorites_one": "{{count}} favorite",
+    "favorites_other": "{{count}} favorites",
+    "agentLine": "{{name}} · {{count}} candidates",
+    "cards": "Compared favorites",
+    "announce": {
+      "best": "Candidate {{number}} is the best.",
+      "pointAdded": "Point {{number}} added to candidate {{candidate}}.",
+      "pointRemoved": "Point {{number}} removed."
+    },
+    "card": {
+      "best": "Best",
+      "seed": "seed {{seed}}"
+    },
+    "view": {
+      "couple": "Couple views",
+      "model": "3D view of the cards"
+    },
+    "pick": {
+      "legend": "Compare these favorites (2 to 4)"
+    },
+    "empty": {
+      "title": "Not enough favorites to compare",
+      "hint": "The finale compares two to four favorites. Mark at least two in the contact sheet.",
+      "back": "Back to the contact sheet"
+    },
+    "points": {
+      "title": "Points on #{{number}}",
+      "hint_image": "Click the image to set a point. It remembers the spot.",
+      "hint_model": "Click the model to set a point. It remembers spot and camera.",
+      "hint_text": "Select lines in the text to set a point.",
+      "hint_other": "This kind of file has no points yet.",
+      "place": "Set point",
+      "empty": "No points yet.",
+      "chooseBest": "Choose the best candidate first. Points are set on it.",
+      "remove": "Remove point {{number}}",
+      "editorLabel": "Text of point {{number}}",
+      "editorHint": "Point {{number}} on #{{candidate}} ({{place}}). Markdown is supported; @handle mentions someone.",
+      "add": "Add point",
+      "sent": "Sent",
+      "failed": "Could not be sent"
+    },
+    "decision": {
+      "title": "Decision",
+      "subtitle": "Step 3 · what does {{agent}} get next?",
+      "legend": "How does this run go on?",
+      "back": "Back to the contact sheet",
+      "pending": "Working …",
+      "promote": {
+        "title": "Promote",
+        "text_asset": "#{{number}} becomes the new asset “{{name}}” (v1). {{agent}} does not have to do anything.",
+        "text_version": "#{{number}} becomes version {{version}} of “{{name}}”. {{agent}} does not have to do anything.",
+        "text_none": "The best candidate becomes a new asset or a new version. {{agent}} does not have to do anything."
+      },
+      "improve": {
+        "title": "Promote & improve",
+        "text_one": "Like above, and your {{count}} point goes to {{agent}} as feedback.",
+        "text_other": "Like above, and your {{count}} points go to {{agent}} as feedback.",
+        "text_none": "Like above, and the points you set go to {{agent}} as feedback."
+      },
+      "submit": {
+        "choose": "Choose how to go on",
+        "promote": "Promote #{{number}}",
+        "improve_one": "Promote & send {{count}} point",
+        "improve_other": "Promote & send {{count}} points"
+      }
+    },
+    "blocker": {
+      "best": "Choose the best candidate first.",
+      "promoted": "This candidate is already promoted. Choose another one.",
+      "targetAsset": "Give the new asset a name.",
+      "targetVersion": "Choose the asset that gets the new version.",
+      "points": "Set at least one point, or choose “Promote”."
+    },
+    "improve": {
+      "promoted": "Promoted as {{ref}} v{{version}}.",
+      "sending": "Sending the points …",
+      "failed_one": "{{count}} of {{total}} points could not be sent.",
+      "failed_other": "{{count}} of {{total}} points could not be sent.",
+      "open": "Open {{ref}}"
+    },
+    "shortcuts": {
+      "back": "Back to the contact sheet",
+      "point": "Set a point on the best candidate",
+      "promote": "Choose “Promote”",
+      "improve": "Choose “Promote & improve”",
+      "refine": "Choose “New run”",
+      "none": "Choose “None fits”"
+    }
   }
 }

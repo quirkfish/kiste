@@ -1,9 +1,23 @@
 // Endpunkte der Kandidaten-Sets für den Fake-Server (siehe `test-utils.tsx`), nach dem Vorbild des echten Servers: Sets
 // eines Projekts mit Zählern, ein Set mit Kandidaten (Filter, Cursor), Markieren und Übernehmen (neues Asset oder neue
-// Versionen, 409 bei schon Übernommenem, vergebenem Namen, archiviertem Set oder Ziel). Ein Set ist ein Asset der Art
-// `candidate_set` in `assets`; seine Kandidaten sind die Versionen in `versions` (`candidate()`), wie auf dem Server.
-import type { Candidate, CandidateMark, Project, SearchHit, UserRef, Version } from "@kiste/api";
+// Versionen, 409 bei schon Übernommenem, vergebenem Namen, archiviertem Set oder Ziel), der Ausgang eines Laufs (setzen,
+// ersetzen, zurücknehmen, mit `rejectAll`) und die Herkunftskette. Übernehmen und Ausgang kennen den `Idempotency-Key`
+// (ADR 0011). Ein Set ist ein Asset der Art `candidate_set` in `assets`; seine Kandidaten sind die Versionen in `versions`
+// (`candidate()`), wie auf dem Server.
+import type {
+  Candidate,
+  CandidateMark,
+  CandidateSet,
+  Project,
+  SearchHit,
+  UserRef,
+  Version,
+} from "@kiste/api";
+import { OUTCOME_NOTE_MAX_LENGTH, OUTCOME_REASONS, SET_OUTCOMES } from "@kiste/core";
 import { countMarks } from "@/lib/candidates";
+import type { Origin } from "@/lib/origin";
+
+type SetOutcome = NonNullable<CandidateSet["outcome"]>;
 
 const NOW = "2026-01-01T00:00:00.000Z";
 
@@ -53,6 +67,12 @@ type Data = {
   projects: Project[];
   versions: Record<string, Version[]>;
   me: { id: string; handle: string; name: string };
+  /** Der Ausgang je Set (ID); ohne Eintrag hat das Set keinen. */
+  outcomes: Map<string, SetOutcome>;
+  /** Die direkten Vorgänger je Set (ID). */
+  derived: Map<string, Origin[]>;
+  /** Gespeicherte Antworten je Route und `Idempotency-Key`. */
+  keys: Map<string, { fingerprint: string; status: number; body: unknown }>;
 };
 
 const slugOf = (name: string) => name.toLowerCase().replace(/\W+/g, "-");
@@ -61,7 +81,7 @@ const slugOf = (name: string) => name.toLowerCase().replace(/\W+/g, "-");
  * Das Set als `CandidateSet` der API: das Asset ohne Suchfelder, mit gemeinsamer Herkunft, Zählern, dem Ersteller des
  * ersten Kandidaten und den Thumbnails der ersten vier Kandidaten, die eins haben (wie der Server).
  */
-function setDto(set: SearchHit, candidates: Candidate[]) {
+function setDto(data: Data, set: SearchHit, candidates: Candidate[]) {
   const { highlights: _, thumbnailSha256: __, ...asset } = set;
   return {
     ...asset,
@@ -73,21 +93,56 @@ function setDto(set: SearchHit, candidates: Candidate[]) {
       .slice(0, 4),
     // Der Fake kennt keine Jobs: Die Vorschau ist immer fertig.
     previewPending: false,
-    // Und keinen Ausgang eines Laufs (ADR 0014) und keine Herkunftskette.
-    outcome: null,
-    derivedFrom: [],
+    outcome: data.outcomes.get(set.id) ?? null,
+    derivedFrom: data.derived.get(set.id) ?? [],
   };
 }
 
 /**
- * `GET /projects/{project}/candidate-sets`, `GET /candidate-sets/{id}`, `PATCH …/candidates` und `POST …/promote`.
- * Die Markierung wirkt auf die Kandidaten in `versions`; das Übernehmen legt Asset und Versionen dort an.
+ * Wie die Middleware des Servers (ADR 0011): Gleicher Schlüssel und gleiche Anfrage geben die gespeicherte Antwort wieder
+ * (mit `Idempotent-Replayed`), derselbe Schlüssel mit anderem Inhalt ist 422; gespeichert werden nur Erfolge.
  */
-export function candidatesApi(
+async function idempotent(
+  data: Data,
+  route: string,
+  headers: Headers,
+  body: unknown,
+  run: () => Response,
+): Promise<Response> {
+  const key = headers.get("idempotency-key");
+  if (!key) return run();
+  const id = `${route}|${key}`;
+  const fingerprint = JSON.stringify(body ?? null);
+  const stored = data.keys.get(id);
+  if (stored) {
+    if (stored.fingerprint !== fingerprint) return error(422, "idempotency_key_reused");
+    return Response.json(stored.body, {
+      status: stored.status,
+      headers: { "Idempotent-Replayed": "true" },
+    });
+  }
+  const response = run();
+  if (response.ok) {
+    data.keys.set(id, {
+      fingerprint,
+      status: response.status,
+      body: await response.clone().json(),
+    });
+  }
+  return response;
+}
+
+/**
+ * `GET /projects/{project}/candidate-sets`, `GET /candidate-sets/{id}`, `PATCH …/candidates`, `POST …/promote` und
+ * `PUT`/`DELETE …/outcome`. Die Markierung wirkt auf die Kandidaten in `versions`; das Übernehmen legt Asset und Versionen
+ * dort an.
+ */
+export async function candidatesApi(
   data: Data,
   route: string,
   body: Record<string, unknown> | undefined,
   query: URLSearchParams,
+  headers: Headers,
 ) {
   const [method, path = ""] = route.split(" ");
   // Die Liste eines Projekts zeigt wie der Server nur aktive Sets; ein archiviertes bleibt lesbar.
@@ -107,12 +162,12 @@ export function candidatesApi(
     const start = Number(query.get("cursor") ?? 0);
     const limit = Number(query.get("limit") ?? 50);
     return Response.json({
-      items: all.slice(start, start + limit).map((set) => setDto(set, candidatesOf(set))),
+      items: all.slice(start, start + limit).map((set) => setDto(data, set, candidatesOf(set))),
       nextCursor: start + limit < all.length ? String(start + limit) : undefined,
     });
   }
 
-  const onSet = path.match(/^\/candidate-sets\/([^/]+)(?:\/(candidates|promote))?$/);
+  const onSet = path.match(/^\/candidate-sets\/([^/]+)(?:\/(candidates|promote|outcome))?$/);
   if (!onSet) return undefined;
   const set = sets().find((a) => a.id === onSet[1]);
   if (!set) return error(404, "not_found");
@@ -126,7 +181,7 @@ export function candidatesApi(
     const matching = candidates.filter((c) => c.number > after && (!mark || c.mark === mark));
     const page = matching.slice(0, limit);
     return Response.json({
-      ...setDto(set, candidates),
+      ...setDto(data, set, candidates),
       candidates: page,
       nextCursor: matching.length > limit ? String(page.at(-1)?.number) : undefined,
     });
@@ -154,6 +209,24 @@ export function candidatesApi(
   }
 
   if (action === "promote" && method === "POST") {
+    return idempotent(data, route, headers, body, () => promote());
+  }
+
+  if (action === "outcome" && method === "PUT") {
+    return idempotent(data, route, headers, body, () => putOutcome());
+  }
+  if (action === "outcome" && method === "DELETE") {
+    return idempotent(data, route, headers, body, () => {
+      if (set.archivedAt) return error(409, "set_archived", "Das Set ist archiviert");
+      data.outcomes.delete(set.id);
+      return Response.json(setDto(data, set, candidates));
+    });
+  }
+  return undefined;
+
+  /** Übernehmen (`POST …/promote`). */
+  function promote() {
+    if (!set) return error(404, "not_found");
     if (set.archivedAt) return error(409, "set_archived", "Das Set ist archiviert");
     const ids = (body?.ids ?? []) as string[];
     const chosen = ids.map((id) => candidates.find((c) => c.id === id));
@@ -173,9 +246,15 @@ export function candidatesApi(
       | { kind: "new-version"; assetId: string };
     let asset: SearchHit | undefined;
     if (target.kind === "new-asset") {
-      const slug = slugOf(target.name);
-      if (data.assets.some((a) => a.projectId === set.projectId && a.slug === slug)) {
-        return error(409, "conflict", `Slug „${slug}“ ist bereits vergeben`);
+      // Wie der Server: Der Slug folgt dem Namen und bekommt bei Bedarf ein Zahlenende (`freeSlug`), das ist kein Fehler.
+      const base = slugOf(target.name);
+      let slug = base;
+      for (
+        let i = 2;
+        data.assets.some((a) => a.projectId === set.projectId && a.slug === slug);
+        i++
+      ) {
+        slug = `${base}-${i}`;
       }
       asset = {
         ...set,
@@ -220,5 +299,46 @@ export function candidatesApi(
     asset.currentVersion = versions.length;
     return Response.json({ asset, versions: created }, { status: 201 });
   }
-  return undefined;
+
+  /**
+   * Der Ausgang eines Laufs setzen (`PUT …/outcome`): Gründe in der Reihenfolge der Liste, jeder einmal; bei „Neuer Lauf“
+   * sind die Favoriten dieses Moments die Basis; `rejectAll` verwirft die offenen Kandidaten (ohne Markierung, nicht
+   * übernommen). Ein vorhandener Ausgang wird ersetzt.
+   */
+  function putOutcome() {
+    if (!set) return error(404, "not_found");
+    if (set.archivedAt) return error(409, "set_archived", "Das Set ist archiviert");
+    const kind = body?.outcome as SetOutcome["kind"];
+    const asked = (body?.reasons ?? []) as string[];
+    const note = String(body?.note ?? "");
+    if (
+      !SET_OUTCOMES.includes(kind) ||
+      asked.some((reason) => !(OUTCOME_REASONS as readonly string[]).includes(reason)) ||
+      note.length > OUTCOME_NOTE_MAX_LENGTH
+    ) {
+      return error(422, "invalid", "Ungültiger Ausgang");
+    }
+    const by: UserRef = {
+      id: data.me.id,
+      handle: data.me.handle,
+      name: data.me.name,
+      kind: "human",
+    };
+    if (body?.rejectAll) {
+      for (const c of candidates) {
+        if (c.mark === "none" && !c.promoted) {
+          Object.assign(c, { mark: "rejected", markedBy: by, markedAt: NOW });
+        }
+      }
+    }
+    data.outcomes.set(set.id, {
+      kind,
+      reasons: OUTCOME_REASONS.filter((reason) => asked.includes(reason)),
+      note,
+      basis: candidates.filter((c) => c.mark === "favorite").map((c) => c.number),
+      by,
+      at: NOW,
+    });
+    return Response.json(setDto(data, set, candidates));
+  }
 }

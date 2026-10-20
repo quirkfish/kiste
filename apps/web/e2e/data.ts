@@ -50,9 +50,10 @@ export function embeddedBoxGltf(texture: Uint8Array) {
 /**
  * Ein Quader von 2 m × 1 m × 0,5 m aus 12 Dreiecken als glTF-Binary mit dem Knoten `Hull_Aft`. Anders als `box.glb`, dessen
  * Dreiecke nach innen laufen (man sieht dort die Innenseiten der hinteren Wände), zeigen seine Flächen nach außen: Die
- * Vorderseite verdeckt die Rückseite, wie bei jedem geschlossenen Modell.
+ * Vorderseite verdeckt die Rückseite, wie bei jedem geschlossenen Modell. `variant` steht nur im Feld `generator` der Datei:
+ * Es ändert nichts am Bild, aber die Datei (und ihr Hash) ist eine andere, wie bei den Kandidaten eines Laufs.
  */
-export function outwardBoxGlb() {
+export function outwardBoxGlb(variant = 0) {
   const positions = [
     [-1, -0.5, -0.25],
     [1, -0.5, -0.25],
@@ -77,7 +78,7 @@ export function outwardBoxGlb() {
   for (const [i, value] of indices.entries())
     bin.writeUInt16LE(value, positions.length * 4 + i * 2);
   const json = JSON.stringify({
-    asset: { version: "2.0" },
+    asset: { version: "2.0", generator: `kiste-e2e ${variant}` },
     scene: 0,
     scenes: [{ nodes: [0] }],
     nodes: [{ name: "Hull_Aft", mesh: 0 }],
@@ -197,6 +198,44 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
     return asset;
   }
 
+  /** Legt ein Set an und füllt es mit `n` Kandidaten, deren Hauptdatei `file(i, slug)` liefert (`i` zählt von 1). */
+  async function fillCandidateSet(
+    project: string,
+    name: string,
+    n: number,
+    file: (i: number, slug: string) => Promise<{ path: string; data: Blob }>,
+  ) {
+    const slug = slugify(name);
+    const set = unwrap(
+      await client.api.POST("/projects/{project}/candidate-sets", {
+        params: { path: { project } },
+        body: { name, provenance: { tool: "comfyui", workflow: `${slug}.json` } },
+      }),
+    );
+    const inputs = await Promise.all(
+      Array.from({ length: n }, async (_, k) => {
+        const i = k + 1;
+        const { path, data } = await file(i, slug);
+        const blob = await client.uploadBlob(data);
+        return {
+          files: [{ path, sha256: blob.sha256, role: "main" as const }],
+          provenance: { seed: 1000 + i, prompt: `${name} variante ${i}` },
+        };
+      }),
+    );
+    const candidates = [];
+    for (let k = 0; k < inputs.length; k += CANDIDATES_PER_REQUEST) {
+      const added = unwrap(
+        await client.api.POST("/candidate-sets/{id}/candidates", {
+          params: { path: { id: set.id } },
+          body: { candidates: inputs.slice(k, k + CANDIDATES_PER_REQUEST) },
+        }),
+      );
+      candidates.push(...added.items);
+    }
+    return { set, candidates };
+  }
+
   return {
     client,
     /** Asset mit einer beliebigen Hauptdatei; der Asset-Typ folgt aus ihrem MIME-Typ (`file.data.type`). */
@@ -305,41 +344,39 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
      * Farbe, Seed `1000 + i` und Prompt `<name> variante <i>` in der Herkunft, der Workflow als gemeinsame Herkunft.
      * Thumbnails entstehen per Job. Mehr als `CANDIDATES_PER_REQUEST` Kandidaten gehen in mehreren Requests.
      */
-    async createCandidateSet(project: string, name: string, n: number) {
-      const slug = slugify(name);
-      const set = unwrap(
-        await client.api.POST("/projects/{project}/candidate-sets", {
-          params: { path: { project } },
-          body: { name, provenance: { tool: "comfyui", workflow: `${slug}.json` } },
+    createCandidateSet: (project: string, name: string, n: number) =>
+      fillCandidateSet(project, name, n, async (i, slug) => ({
+        path: `${slug}_${i}.png`,
+        // Eigene Farbe je Kandidat; das erste Pixel trägt die Nummer, damit jeder Kandidat ein eigener Blob ist.
+        data: new Blob(
+          [
+            png(64, 48, (x, y) =>
+              x === 0 && y === 0
+                ? [i % 256, Math.floor(i / 256) % 256, 0, 255]
+                : [(i * 47) % 256, (i * 101) % 256, 160, 255],
+            ),
+          ],
+          { type: "image/png" },
+        ),
+      })),
+    /**
+     * Wie `createCandidateSet`, aber mit Modellen: je Kandidat `outwardBoxGlb` als Hauptdatei, alle gleich im Bild und
+     * jeder eine eigene Datei (`variant`). Gleiche Modelle bei gleicher Kamera zeigen gleiche Bilder; so fällt auf, wenn
+     * eine Karte ihrer Kamera nicht folgt.
+     */
+    createModelCandidateSet: (project: string, name: string, n: number) =>
+      fillCandidateSet(project, name, n, async (i, slug) => ({
+        path: `${slug}_${i}.glb`,
+        data: new Blob([outwardBoxGlb(i)], { type: "model/gltf-binary" }),
+      })),
+    /** Markiert Kandidaten eines Sets (z. B. als Favoriten), ohne sie im Raster anzuklicken. */
+    async markCandidates(setId: string, ids: string[], mark: "none" | "favorite" | "rejected") {
+      return unwrap(
+        await client.api.PATCH("/candidate-sets/{id}/candidates", {
+          params: { path: { id: setId } },
+          body: { ids, mark },
         }),
-      );
-      const inputs = await Promise.all(
-        Array.from({ length: n }, async (_, k) => {
-          const i = k + 1;
-          // Eigene Farbe je Kandidat; das erste Pixel trägt die Nummer, damit jeder Kandidat ein eigener Blob ist.
-          const image = png(64, 48, (x, y) =>
-            x === 0 && y === 0
-              ? [i % 256, Math.floor(i / 256) % 256, 0, 255]
-              : [(i * 47) % 256, (i * 101) % 256, 160, 255],
-          );
-          const blob = await client.uploadBlob(new Blob([image], { type: "image/png" }));
-          return {
-            files: [{ path: `${slug}_${i}.png`, sha256: blob.sha256, role: "main" as const }],
-            provenance: { seed: 1000 + i, prompt: `${name} variante ${i}` },
-          };
-        }),
-      );
-      const candidates = [];
-      for (let k = 0; k < inputs.length; k += CANDIDATES_PER_REQUEST) {
-        const added = unwrap(
-          await client.api.POST("/candidate-sets/{id}/candidates", {
-            params: { path: { id: set.id } },
-            body: { candidates: inputs.slice(k, k + CANDIDATES_PER_REQUEST) },
-          }),
-        );
-        candidates.push(...added.items);
-      }
-      return { set, candidates };
+      ).items;
     },
     /** Ein Kandidaten-Set mit seinen Kandidaten (Markierungen, Übernahme, Thumbnails), optional nur mit einer Markierung. */
     async candidateSet(id: string, mark?: "none" | "favorite" | "rejected") {

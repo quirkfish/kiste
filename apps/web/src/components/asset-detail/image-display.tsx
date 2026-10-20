@@ -8,7 +8,7 @@ import {
   PlusIcon,
   ScalingIcon,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, type Ref, useImperativeHandle, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ImageLayer,
@@ -18,9 +18,9 @@ import {
 } from "@/components/asset-detail/image-layer";
 import { PinLayer, PinStatus, usePointTool } from "@/components/asset-detail/image-pins";
 import { useImageGestures } from "@/components/asset-detail/use-image-gestures";
-import { useImageView } from "@/components/asset-detail/use-image-view";
+import { type SharedImageView, useImageView } from "@/components/asset-detail/use-image-view";
 import { STAGE_SIZE, ToolButton } from "@/components/asset-detail/viewer-ui";
-import type { PinsApi } from "@/components/pins/pins-provider";
+import type { PinsApi, PointHandle } from "@/components/pins/pins-provider";
 import { useShortcuts } from "@/components/shortcuts";
 import { type Rect, splitClips, visibleRect } from "@/lib/compare-slider";
 import { commonSize, isActualSize, MAX_SCALE, ZOOM_STEP } from "@/lib/image-view";
@@ -49,6 +49,20 @@ export type ImageDisplayProps = ImageSource & {
    * Ohne sie (oder mit `overlay`, dem Vergleich) ist das Bild nur ein Bild.
    */
   pins?: PinsApi | null;
+  /**
+   * Die Lage, die mehrere Bilder teilen (Finale, F-26): Zoom und Ausschnitt folgen ihr, und was dieses Bild ändert, gilt
+   * für alle. Nicht mit `overlay`.
+   */
+  shared?: SharedImageView;
+  /**
+   * Nur der Rahmen, ohne Werkzeugleiste: Zoom, Maße und Schachbrett steuert, wer mehrere Bilder nebeneinander stellt, und
+   * das Werkzeug „Punkt setzen“ löst `toolRef` aus. Mausrad, Ziehen und die Tasten des Rahmens gelten weiter.
+   */
+  compact?: boolean;
+  /** Höhe und Form des Rahmens statt `STAGE_SIZE`, etwa bei Karten nebeneinander. */
+  stageClassName?: string;
+  /** Gibt das Werkzeug „Punkt setzen“ heraus, damit eine Schaltfläche außerhalb des Bildes es auslösen kann. */
+  toolRef?: Ref<PointHandle>;
 };
 
 /** Die Meldung (Ladefehler) und der Hinweis (Laden läuft) zu einem Bild, als Text-Schlüssel; `undefined`, wenn es nichts zu sagen gibt. */
@@ -79,6 +93,10 @@ export function ImageDisplay({
   split = 0.5,
   children,
   pins,
+  shared,
+  compact,
+  stageClassName,
+  toolRef,
   ...source
 }: ImageDisplayProps) {
   const { t, i18n } = useTranslation();
@@ -91,10 +109,11 @@ export function ImageDisplay({
   const size = overlay ? commonSize(base.size, top.size) : base.size;
   // Vektorbilder füllen beim Einpassen den Rahmen; mit zwei Bildern nur, wenn beide welche sind.
   const image = size && { ...size, vector: !!source.vector && (!overlay || !!overlay.vector) };
-  const imageView = useImageView(image);
+  const imageView = useImageView(image, overlay ? undefined : shared);
   // Punkte gibt es nur auf einem Bild, nicht im Vergleich zweier.
   const pinned = overlay ? undefined : (pins ?? undefined);
   const pointTool = usePointTool(imageView, image, pinned);
+  useImperativeHandle(toolRef, () => pointTool);
   // `P` behandelt die Bühne selbst (auf ihr ruhen die Kürzel der Seite); die Hilfe führt es trotzdem auf.
   useShortcuts(
     pinned ? [{ key: "p", description: "viewer.image.pins.shortcut", stage: true }] : [],
@@ -125,52 +144,56 @@ export function ImageDisplay({
       aria-label={t(overlay ? "viewer.image.compareLabel" : "viewer.image.label")}
       className="grid gap-2"
     >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
-        <div className="flex items-center gap-1">
-          <ToolButton
-            label={t("viewer.image.zoomOut")}
-            hint="-"
-            atLimit={isFit}
-            onClick={() => imageView.zoomBy(1 / ZOOM_STEP)}
-          >
-            <MinusIcon />
-          </ToolButton>
-          <span className="min-w-12 text-center tabular-nums">{percent.format(scale)}</span>
-          <ToolButton
-            label={t("viewer.image.zoomIn")}
-            hint="+"
-            atLimit={scale >= MAX_SCALE}
-            onClick={() => imageView.zoomBy(ZOOM_STEP)}
-          >
-            <PlusIcon />
-          </ToolButton>
-          <ToolButton
-            label={t("viewer.image.fit")}
-            hint="0"
-            pressed={isFit}
-            onClick={imageView.fit}
-          >
-            <MaximizeIcon />
-          </ToolButton>
-          <ToolButton
-            label={t("viewer.image.actual")}
-            hint="1"
-            pressed={isActualSize(scale)}
-            // Ein eingepasstes Vektorbild ist schon größer als 1:1, und kleiner als eingepasst wird nicht gezoomt.
-            atLimit={isFit && scale > 1}
-            onClick={imageView.actual}
-          >
-            <ScalingIcon />
-          </ToolButton>
-        </div>
-        <ToolButton
-          label={t("viewer.image.darkChecker")}
-          pressed={dark}
-          onClick={() => setDark((on) => !on)}
-        >
-          <ContrastIcon />
-        </ToolButton>
-        {pinned && (
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm empty:hidden">
+        {!compact && (
+          <>
+            <div className="flex items-center gap-1">
+              <ToolButton
+                label={t("viewer.image.zoomOut")}
+                hint="-"
+                atLimit={isFit}
+                onClick={() => imageView.zoomBy(1 / ZOOM_STEP)}
+              >
+                <MinusIcon />
+              </ToolButton>
+              <span className="min-w-12 text-center tabular-nums">{percent.format(scale)}</span>
+              <ToolButton
+                label={t("viewer.image.zoomIn")}
+                hint="+"
+                atLimit={scale >= MAX_SCALE}
+                onClick={() => imageView.zoomBy(ZOOM_STEP)}
+              >
+                <PlusIcon />
+              </ToolButton>
+              <ToolButton
+                label={t("viewer.image.fit")}
+                hint="0"
+                pressed={isFit}
+                onClick={imageView.fit}
+              >
+                <MaximizeIcon />
+              </ToolButton>
+              <ToolButton
+                label={t("viewer.image.actual")}
+                hint="1"
+                pressed={isActualSize(scale)}
+                // Ein eingepasstes Vektorbild ist schon größer als 1:1, und kleiner als eingepasst wird nicht gezoomt.
+                atLimit={isFit && scale > 1}
+                onClick={imageView.actual}
+              >
+                <ScalingIcon />
+              </ToolButton>
+            </div>
+            <ToolButton
+              label={t("viewer.image.darkChecker")}
+              pressed={dark}
+              onClick={() => setDark((on) => !on)}
+            >
+              <ContrastIcon />
+            </ToolButton>
+          </>
+        )}
+        {pinned && !compact && (
           <>
             <ToolButton
               label={t("viewer.image.pins.place")}
@@ -194,7 +217,7 @@ export function ImageDisplay({
           </>
         )}
         {/* Mit zwei Bildern gibt es nicht „das“ Maß; die Unterschiede stehen in der Tabelle der Metadaten. */}
-        {image && !overlay && !base.sizeGuessed && (
+        {!compact && image && !overlay && !base.sizeGuessed && (
           <span className="ml-auto text-muted-foreground tabular-nums">
             {number.format(Math.round(image.width))} × {number.format(Math.round(image.height))} px
           </span>
@@ -220,7 +243,7 @@ export function ImageDisplay({
         aria-keyshortcuts={`+ - 0 1 ${pinned ? "P " : ""}ArrowLeft ArrowRight ArrowUp ArrowDown`}
         data-checker={dark ? "dark" : "light"}
         className={cn(
-          STAGE_SIZE,
+          stageClassName ?? STAGE_SIZE,
           // `clip` statt `hidden`: Der Rahmen ist dann kein Bereich, den ein fokussierter Marker am Rand verschieben könnte.
           "relative select-none overflow-clip rounded-xl border bg-muted/40 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
           pointTool.active

@@ -12,6 +12,7 @@ import { infiniteQueryOptions, type QueryClient, queryOptions } from "@tanstack/
 import { type AssetSearch, searchParams } from "@/lib/asset-search";
 import { awaitsPreviews, awaitsThumbnails, THUMBNAIL_POLLS } from "@/lib/candidates";
 import type { InboxCounts } from "@/lib/inbox";
+import { type Origin, originLevels } from "@/lib/origin";
 
 /**
  * Client für die API desselben Servers. Das Session-Cookie geht automatisch mit (fetch sendet Cookies
@@ -320,6 +321,54 @@ export const promoteTargetsQuery = (project: string, q: string) =>
         }),
       ).items,
     staleTime: 30_000,
+  });
+
+/**
+ * Ein Set ohne seine Kandidaten (`limit=1`: einer kommt immer mit, es zählt der Rest): Zähler, Ersteller, Ausgang des Laufs
+ * und Herkunft. Der Eingang liest daraus den Ausgang, den ein Set bei „Wartet auf Agenten“ hat.
+ */
+export const setSummaryQuery = (setId: string) =>
+  queryOptions({
+    queryKey: [...ASSETS_KEY, "set-summary", setId],
+    queryFn: async ({ signal }) => {
+      const {
+        candidates: _,
+        nextCursor: __,
+        ...set
+      } = unwrap(
+        await client.api.GET("/candidate-sets/{id}", {
+          params: { path: { id: setId }, query: { limit: 1 } },
+          signal,
+        }),
+      );
+      return set;
+    },
+    staleTime: 30_000,
+    // Eine Zeile ohne Zähler ist besser als eine, die Sekunden auf Wiederholungen wartet.
+    retry: false,
+  });
+
+/**
+ * Die Herkunftskette eines Sets hinter seinen direkten Vorgängern (`direct`, ADR 0014): je Stufe weiter zurück eine Anfrage
+ * (`GET /candidate-sets/{id}` mit einem Kandidaten, es zählt nur `derivedFrom`), höchstens `ORIGIN_LEVELS` Stufen. Sie liegt
+ * unter `ASSETS_KEY`; eine Kette ändert sich nur, wenn sich Sets verschieben oder löschen, 30 s Ruhe genügen.
+ */
+export const originQuery = (setId: string, direct: readonly Origin[]) =>
+  queryOptions({
+    queryKey: [...ASSETS_KEY, "origin", setId, direct.map((o) => `${o.assetId}#${o.number}`)],
+    queryFn: ({ signal }) =>
+      originLevels(
+        direct,
+        async (assetId) =>
+          unwrap(
+            await client.api.GET("/candidate-sets/{id}", {
+              params: { path: { id: assetId }, query: { limit: 1 } },
+              signal,
+            }),
+          ).derivedFrom,
+      ),
+    staleTime: 30_000,
+    retry: false,
   });
 
 /**

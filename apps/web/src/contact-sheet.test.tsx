@@ -82,6 +82,8 @@ const numbers = () =>
   );
 const patches = (calls: Call[]) =>
   calls.filter((c) => c.route === "PATCH /candidate-sets/set1/candidates");
+/** Die Entscheidungsleiste unten; die Marke „n selected“ steht nur da, solange etwas gewählt ist. */
+const decisionBar = () => within(screen.getByRole("region", { name: "Decision" }));
 /** Die Ansage für Screenreader (die Live-Region der Seite; die Panels haben eigene Statusanzeigen). */
 const announced = () => document.querySelector("[data-slot=announcement]")?.textContent;
 const selectBox = (n: number) =>
@@ -827,7 +829,7 @@ test("Einzelansicht eines übernommenen Kandidaten: Link zum Ziel statt Auswahl"
   expect(screen.queryByRole("checkbox", { name: "Select for promotion" })).toBeNull();
   // Space wählt nichts aus.
   key(" ");
-  expect(screen.queryByRole("region", { name: "Selection" })).toBeNull();
+  expect(decisionBar().queryByText(/ selected/)).toBeNull();
 });
 
 test("Einzelansicht eines Kandidaten, den es nicht gibt: Hinweis und Weg zurück", async () => {
@@ -872,22 +874,22 @@ test("Kommentare an Kandidaten: Erledigen ohne Auswahl „Fixed in“, auch wenn
 
 test("Auswahl mit der Leertaste: über Filter und Ansichten hinweg, nur noch nicht übernommene, in Reihenfolge der Auswahl", async () => {
   await open(PATH, { versions: { set1: candidates({ 2: { promoted: PROMOTED } }) } });
-  expect(screen.queryByRole("region", { name: "Selection" })).toBeNull();
+  expect(decisionBar().queryByText(/ selected/)).toBeNull();
 
   expect(key(" ")).toBe(false); // behandelt: die Seite scrollt nicht
   expect(selectBox(1).checked).toBe(true);
-  const bar = within(screen.getByRole("region", { name: "Selection" }));
-  expect(bar.getByText("1 candidate selected")).toBeTruthy();
+  const bar = decisionBar();
+  expect(bar.getByText("1 selected · #1")).toBeTruthy();
   key("ArrowRight"); // 2: übernommen, nicht wählbar
   key(" ");
   expect(selectBox(2).checked).toBe(false);
   key("ArrowRight");
   key("ArrowRight"); // 4
   key(" ");
-  expect(bar.getByText("2 candidates selected")).toBeTruthy();
+  expect(bar.getByText("2 selected · #1 · #4")).toBeTruthy();
   key(" "); // noch einmal: abwählen
   expect(selectBox(4).checked).toBe(false);
-  expect(bar.getByText("1 candidate selected")).toBeTruthy();
+  expect(bar.getByText("1 selected · #1")).toBeTruthy();
 
   // Die Auswahl bleibt über Einzelansicht und Filter hinweg.
   key("Enter");
@@ -913,11 +915,9 @@ test("Auswahl mit der Leertaste: über Filter und Ansichten hinweg, nur noch nic
 
   // Mit der Maus: Kästchen der Kachel; „Auswahl aufheben“ räumt auf.
   fireEvent.click(selectBox(5));
-  expect(
-    within(screen.getByRole("region", { name: "Selection" })).getByText("3 candidates selected"),
-  ).toBeTruthy();
+  expect(decisionBar().getByText("3 selected · #1 · #3 · #5")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
-  expect(screen.queryByRole("region", { name: "Selection" })).toBeNull();
+  expect(decisionBar().queryByText(/ selected/)).toBeNull();
   expect(selectBox(1).checked).toBe(false);
 });
 
@@ -948,7 +948,7 @@ test("Auswahl und Cursor gehören zu einem Set: Beim Wechsel zu einem anderen Se
   await go("wing-run");
   await screen.findByRole("heading", { name: "Wing Run", level: 1 });
   await waitFor(() => expect(numbers()).toEqual([1, 2, 3]));
-  expect(screen.queryByRole("region", { name: "Selection" })).toBeNull();
+  expect(decisionBar().queryByText(/ selected/)).toBeNull();
   expect(selectBox(3).checked).toBe(false);
   expect(highlighted()).toBe("1");
 });
@@ -1082,7 +1082,7 @@ test("Kopf: archivieren kennzeichnet das Set, wiederherstellen nimmt die Marke z
   expect(await header().findByText("Archived")).toBeTruthy();
   // Das Set bleibt lesbar; Übernehmen lehnt der Server ab, die Meldung sagt, was zu tun ist.
   fireEvent.click(within(tile(1)).getByRole("checkbox"));
-  fireEvent.click(screen.getByRole("button", { name: "Promote selection" }));
+  fireEvent.click(decisionBar().getByRole("button", { name: "Promote" }));
   const dialog = within(await screen.findByRole("dialog"));
   fireEvent.click(dialog.getByRole("button", { name: "Promote" }));
   expect(
@@ -1128,7 +1128,21 @@ test("alle Texte gibt es auf Deutsch", async () => {
     expect(screen.getByRole("button", { name: "Offen (11)" })).toBeTruthy();
     expect(screen.getByText("11 offen · 1 favorisiert · 0 verworfen")).toBeTruthy();
     key(" ");
-    expect(screen.getByRole("button", { name: "Auswahl übernehmen" })).toBeTruthy();
+    const bar = within(screen.getByRole("region", { name: "Entscheidung" }));
+    expect(bar.getByText("Nichts dabei?")).toBeTruthy();
+    expect(bar.getByText("1 gewählt · #3")).toBeTruthy();
+    expect(bar.getByRole("button", { name: "Übernehmen" })).toBeTruthy();
+    expect(bar.getByRole("button", { name: "Neuer Lauf …" })).toBeTruthy();
+    expect(bar.getByRole("button", { name: "Keiner passt …" })).toBeTruthy();
+    expect(bar.getByRole("button", { name: "Favoriten vergleichen · 1" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    const steps = within(screen.getByRole("list", { name: "Schritte dieses Laufs" }));
+    expect(steps.getByText("Sichten")).toBeTruthy();
+    expect(steps.getByText("1 von 12 markiert")).toBeTruthy();
+    expect(steps.getByText("Finale")).toBeTruthy();
+    expect(steps.getByText("Entscheiden")).toBeTruthy();
   } finally {
     await i18n.changeLanguage("en");
   }

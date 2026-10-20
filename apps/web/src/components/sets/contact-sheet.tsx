@@ -1,7 +1,8 @@
 import type { Asset, Candidate } from "@kiste/api";
+import type { SetOutcomeKind } from "@kiste/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
-import { ArrowUpRightIcon, ChevronLeftIcon, LayoutGridIcon } from "lucide-react";
+import { ChevronLeftIcon, LayoutGridIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { candidateSetQuery } from "@/api";
@@ -9,10 +10,14 @@ import { ArchiveButton, MoveDialog } from "@/components/asset-detail/asset-actio
 import { AssetTitle } from "@/components/asset-detail/asset-title";
 import { CandidateGrid } from "@/components/sets/candidate-grid";
 import { CandidateView } from "@/components/sets/candidate-view";
+import { DecisionBar } from "@/components/sets/decision-bar";
 import { MarkFailures } from "@/components/sets/mark-failures";
+import { OutcomeBand } from "@/components/sets/outcome-band";
+import { OutcomeDialog } from "@/components/sets/outcome-dialog";
 import { PromoteDialog } from "@/components/sets/promote-dialog";
 import { Segmented } from "@/components/sets/segmented";
 import { SetProgress } from "@/components/sets/set-progress";
+import { OriginTrail, SetSteps } from "@/components/sets/set-steps";
 import {
   useMarkCandidates,
   useMarkFailures,
@@ -33,12 +38,14 @@ import {
   cursorIndex,
   filterByMark,
   isPromotable,
+  openCandidates,
   TILE_SIZES,
   type TileSize,
   tileSizeOf,
   toggledMark,
 } from "@/lib/candidates";
 import { hardError } from "@/lib/errors";
+import { finaleParam, MIN_COMPARED } from "@/lib/finale";
 
 /**
  * Kopf des Kontaktabzugs wie bei einem Asset: Name und Beschreibung lassen sich an Ort und Stelle ändern (`AssetTitle`),
@@ -76,8 +83,13 @@ const FILTERS = ["all", "none", "favorite", "rejected"] as const;
  *
  * Tastatur (über `useShortcuts`, die Bildbühne bekommt nicht von selbst den Fokus): ←/→ vorheriger und nächster Kandidat,
  * `f` Favorit, `x` verwerfen (dieselbe Taste noch einmal nimmt die Markierung zurück), Leertaste auswählen, Enter öffnet die
- * Einzelansicht, Esc führt zurück ins Raster, `p` übernimmt die Auswahl. Sie wirken auf den hervorgehobenen Kandidaten im
- * Raster bzw. auf den gezeigten in der Einzelansicht. Die Auswahl zum Übernehmen gilt über Filter und Ansichten hinweg.
+ * Einzelansicht, Esc führt zurück ins Raster, `p` übernimmt die Auswahl (der Kurzweg), `v` öffnet das Finale (ab zwei
+ * Favoriten). Sie wirken auf den hervorgehobenen Kandidaten im Raster bzw. auf den gezeigten in der Einzelansicht. Die
+ * Auswahl zum Übernehmen gilt über Filter und Ansichten hinweg.
+ *
+ * Unten klebt die Entscheidungsleiste (`DecisionBar`): „Nichts dabei?“ mit **Neuer Lauf …** und **Keiner passt …**
+ * (Dialoge für Gründe und Notiz), die Auswahl, **Übernehmen** und **Favoriten vergleichen**. Im Kopf stehen die Schritte
+ * (Sichten, Finale, Entscheiden), die Herkunftskette und, wenn der Lauf einen Ausgang hat, dieser mit „Zurücknehmen“.
  *
  * Fokus: Beim Wechsel zwischen Raster und Einzelansicht verschwindet das Element, auf dem er lag. Die Einzelansicht setzt ihn
  * auf ihre Überschrift (Enter sagt den Wechsel zusätzlich an), das Raster auf die hervorgehobene Kachel; wer die Adresse
@@ -104,6 +116,8 @@ export function ContactSheet({
   // Nummer der hervorgehobenen Kachel im Raster; ohne Wert die erste.
   const [cursor, setCursor] = useState(search.c);
   const [promoting, setPromoting] = useState(false);
+  // Welcher Ausgang gerade im Dialog entsteht („Neuer Lauf …“, „Keiner passt …“), sonst keiner.
+  const [outcomeKind, setOutcomeKind] = useState<SetOutcomeKind | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const router = useRouter();
   // Hat diese Ansicht die Einzelansicht aus dem Raster geöffnet, liegt das Raster im Verlauf direkt darunter.
@@ -130,6 +144,8 @@ export function ContactSheet({
   const all = applyMarks(detail.data?.candidates ?? [], pendingMarks);
   const list = filterByMark(all, search.mark);
   const counts = countMarks(all);
+  const favorites = all.filter((candidate) => candidate.mark === "favorite");
+  const agent = detail.data?.creator?.name ?? t("sets.outcome.agent");
   const byNumber = new Map(all.map((candidate) => [candidate.number, candidate]));
   const inSingle = search.c !== undefined;
   const single = search.c === undefined ? undefined : byNumber.get(search.c);
@@ -216,6 +232,20 @@ export function ContactSheet({
     ...(chosen.length > 0
       ? [{ key: "p", description: "sets.shortcuts.promote", handler: () => setPromoting(true) }]
       : []),
+    ...(favorites.length >= MIN_COMPARED
+      ? [
+          {
+            key: "v",
+            description: "sets.shortcuts.compare",
+            handler: () =>
+              void router.navigate({
+                to: "/p/$project/sets/$set/finale",
+                params: { project: set.projectSlug, set: set.slug },
+                search: { c: finaleParam(favorites) },
+              }),
+          },
+        ]
+      : []),
   ]);
 
   const filterOptions = FILTERS.map((filter) => {
@@ -238,7 +268,8 @@ export function ContactSheet({
   const overview = { ...search, c: undefined };
 
   return (
-    <div className="grid gap-4">
+    // Spalte, die die Fläche füllt: Die Entscheidungsleiste sitzt unten, auch wenn wenig zu sehen ist.
+    <div className="flex min-h-full flex-col gap-4">
       <header className="grid min-w-0 gap-2">
         <Link
           to="/p/$project/sets"
@@ -250,9 +281,26 @@ export function ContactSheet({
         </Link>
         <SetHeader set={set} />
         {detail.data && (
-          <div className="max-w-md">
-            <SetProgress counts={counts} />
-          </div>
+          <>
+            <SetSteps
+              set={set}
+              current="review"
+              counts={counts}
+              favorites={favorites}
+              decided={detail.data.outcome !== null || counts.promoted > 0}
+            />
+            <OriginTrail set={set} direct={detail.data.derivedFrom} />
+            <div className="max-w-md">
+              <SetProgress counts={counts} />
+            </div>
+            {detail.data.outcome && (
+              <OutcomeBand
+                setId={set.id}
+                outcome={detail.data.outcome}
+                onRevoked={() => setAnnouncement(t("sets.outcome.announce.revoked"))}
+              />
+            )}
+          </>
         )}
       </header>
       <p role="status" data-slot="announcement" className="sr-only">
@@ -336,27 +384,16 @@ export function ContactSheet({
           )}
         </>
       )}
-      {chosen.length > 0 && (
-        <section
-          aria-label={t("sets.selection.label")}
-          className="sticky bottom-2 z-10 flex flex-wrap items-center gap-2 rounded-xl border bg-background p-2 shadow-lg"
-        >
-          <p role="status" className="px-1 text-sm">
-            {t("sets.selection.count", { count: chosen.length })}
-          </p>
-          <Button type="button" variant="ghost" size="sm" onClick={() => setSelection([])}>
-            {t("sets.selection.clear")}
-          </Button>
-          <Button
-            type="button"
-            className="ml-auto max-md:h-10"
-            aria-keyshortcuts="p"
-            onClick={() => setPromoting(true)}
-          >
-            <ArrowUpRightIcon />
-            {t("sets.selection.promote")}
-          </Button>
-        </section>
+      {all.length > 0 && (
+        <DecisionBar
+          set={set}
+          chosen={chosen}
+          favorites={favorites}
+          onClear={() => setSelection([])}
+          onPromote={() => setPromoting(true)}
+          onNewRun={() => setOutcomeKind("refine")}
+          onNone={() => setOutcomeKind("none")}
+        />
       )}
       <p className="hidden text-muted-foreground text-xs md:block">
         <kbd className="rounded border bg-muted px-1 font-mono">?</kbd> {t("shortcuts.hint")}
@@ -367,6 +404,19 @@ export function ContactSheet({
         open={promoting}
         onOpenChange={setPromoting}
         onPromoted={() => setSelection([])}
+      />
+      <OutcomeDialog
+        open={outcomeKind !== null}
+        onOpenChange={(open) => !open && setOutcomeKind(null)}
+        set={set}
+        kind={outcomeKind ?? "none"}
+        agent={agent}
+        favorites={favorites}
+        openCount={openCandidates(all).length}
+        onDone={(kind) => {
+          setOutcomeKind(null);
+          setAnnouncement(t(`sets.outcome.announce.${kind}`));
+        }}
       />
     </div>
   );
