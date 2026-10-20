@@ -70,6 +70,11 @@ test("Fehlertexte stehen in der Sprache der Oberfläche, unter comments.errors v
   expect(text(en, api(403, "forbidden", "x"))).toMatch(/only your own comments/);
   expect(text(de, api(403, "forbidden", "x"))).toMatch(/Nur eigene Kommentare/);
   expect(text(en, api(404, "not_found", "x"))).toBe("This comment no longer exists.");
+  // Ein Ort, den der Server ablehnt (die Art passt nicht zur Datei), hat einen eigenen Text statt „Unbekannter Fehler“.
+  expect(
+    text(en, api(422, "anchor_invalid", "Ungültiger Anker: x muss zwischen 0 und 1 liegen")),
+  ).toMatch(/place of this comment/);
+  expect(text(de, api(422, "anchor_invalid", "x"))).toMatch(/Ort dieses Kommentars/);
   expect(text(en, api(500, "internal_error", "x"))).toBe("Internal server error");
   expect(text(en, api(418, "teapot", "x"))).toBe("Unknown error");
 });

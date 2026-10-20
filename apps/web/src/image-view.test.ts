@@ -4,6 +4,7 @@ import {
   commonSize,
   fitScale,
   fitView,
+  fromNormalized,
   isActualSize,
   isFit,
   isPixelated,
@@ -13,6 +14,7 @@ import {
   previewSize,
   sameView,
   spanOf,
+  toNormalized,
   type View,
   wheelFactor,
   zoomAt,
@@ -214,4 +216,103 @@ test("gemeinsame Fläche zweier Bilder: die kleinste, in die beide hineinpassen;
   expect(commonSize(ICON, undefined)).toEqual(ICON);
   expect(commonSize(undefined, ICON)).toEqual(ICON);
   expect(commonSize(undefined, undefined)).toBeUndefined();
+});
+
+/** So genau muss ein gesetzter Punkt an derselben relativen Stelle bleiben (F-53). */
+const TOLERANCE = 0.005;
+
+/** Die Ansichten, in denen Punkte gesetzt werden: eingepasst (1×), 3× hineingezoomt (auch verschoben) und 1:1. */
+function views() {
+  const fit = fitView(FRAME, PHOTO);
+  const center = { x: 400, y: 300 };
+  const corner = { x: 700, y: 100 };
+  const triple = zoomAt(fit, 3, corner, FRAME, PHOTO);
+  return {
+    "eingepasst (1×)": fit,
+    "3×": triple,
+    "3× und verschoben": panBy(triple, -240, 130, FRAME, PHOTO),
+    "1:1": zoomTo(fit, 1, center, FRAME, PHOTO),
+    "1:1 an einer Ecke": panBy(zoomTo(fit, 1, center, FRAME, PHOTO), 9999, 9999, FRAME, PHOTO),
+  } satisfies Record<string, View>;
+}
+
+test("Punkte sind Anteile der Bildfläche (0 bis 1, Ursprung links oben), im Rahmen gemessen in Pixeln", () => {
+  // Eingepasst deckt das Bild den ganzen Rahmen: 488 / 800 = 0,61 und 336 / 600 = 0,56.
+  const fit = fitView(FRAME, PHOTO);
+  expect(toNormalized(fit, PHOTO, { x: 488, y: 336 })).toEqual({ x: 0.61, y: 0.56 });
+  expect(toNormalized(fit, PHOTO, { x: 0, y: 0 })).toEqual({ x: 0, y: 0 });
+  expect(toNormalized(fit, PHOTO, { x: 800, y: 600 })).toEqual({ x: 1, y: 1 });
+
+  // 1:1 um die Mitte: 4000 × 3000 Pixel, der Rahmen zeigt die mittleren 800 × 600.
+  const actual = zoomTo(fit, 1, { x: 400, y: 300 }, FRAME, PHOTO);
+  expect(actual).toEqual({ scale: 1, x: -1600, y: -1200 });
+  expect(toNormalized(actual, PHOTO, { x: 400, y: 300 })).toEqual({ x: 0.5, y: 0.5 });
+  expect(toNormalized(actual, PHOTO, { x: 500, y: 240 })).toEqual({ x: 0.525, y: 0.48 });
+  expect(fromNormalized(actual, PHOTO, { x: 0.525, y: 0.48 })).toEqual({ x: 500, y: 240 });
+});
+
+test("ein Punkt neben dem Bild (Rand eines kleineren Bildes) ist keiner", () => {
+  const icon = fitView(FRAME, ICON); // 64 × 64 mittig im Rahmen: von (368, 268) bis (432, 332)
+  expect(toNormalized(icon, ICON, { x: 400, y: 300 })).toEqual({ x: 0.5, y: 0.5 });
+  expect(toNormalized(icon, ICON, { x: 368, y: 268 })).toEqual({ x: 0, y: 0 });
+  expect(toNormalized(icon, ICON, { x: 432, y: 332 })).toEqual({ x: 1, y: 1 });
+  expect(toNormalized(icon, ICON, { x: 10, y: 10 })).toBeUndefined();
+  expect(toNormalized(icon, ICON, { x: 400, y: 340 })).toBeUndefined();
+  expect(toNormalized(icon, ICON, { x: 367.9, y: 300 })).toBeUndefined();
+});
+
+test.each(Object.entries(views()))(
+  "%s: derselbe Bildpunkt bleibt derselbe Anteil, hin und zurück",
+  (_name, view) => {
+    for (const point of [
+      { x: 0, y: 0 },
+      { x: 0.61, y: 0.56 },
+      { x: 0.5, y: 0.5 },
+      { x: 0.999, y: 0.001 },
+      { x: 1, y: 1 },
+    ]) {
+      const there = fromNormalized(view, PHOTO, point);
+      const back = toNormalized(view, PHOTO, there);
+      expect(back?.x).toBeCloseTo(point.x, 2);
+      expect(back?.y).toBeCloseTo(point.y, 2);
+      expect(Math.abs((back?.x ?? 9) - point.x)).toBeLessThanOrEqual(TOLERANCE);
+      expect(Math.abs((back?.y ?? 9) - point.y)).toBeLessThanOrEqual(TOLERANCE);
+    }
+  },
+);
+
+test("Zoomen und Verschieben ändern nicht, welcher Anteil unter einem Rahmenpunkt liegt, wenn der Zoom um ihn geht", () => {
+  const fit = fitView(FRAME, PHOTO);
+  const at = { x: 488, y: 336 };
+  const before = toNormalized(fit, PHOTO, at);
+  for (const factor of [1.25, 3, 8, 20]) {
+    const zoomed = zoomAt(fit, factor, at, FRAME, PHOTO);
+    const after = toNormalized(zoomed, PHOTO, at);
+    expect(Math.abs((after?.x ?? 9) - (before?.x ?? 0)), `${factor}×`).toBeLessThanOrEqual(
+      TOLERANCE,
+    );
+    expect(Math.abs((after?.y ?? 9) - (before?.y ?? 0)), `${factor}×`).toBeLessThanOrEqual(
+      TOLERANCE,
+    );
+  }
+});
+
+test("derselbe Punkt landet bei 1×, 3× und 1:1 an derselben relativen Stelle des Bildes", () => {
+  // Der Bildpunkt (0,61; 0,56) wird in jeder Ansicht dort angeklickt, wo er gerade liegt, und kommt als derselbe zurück.
+  const target = { x: 0.61, y: 0.56 };
+  for (const [name, view] of Object.entries(views())) {
+    const at = fromNormalized(view, PHOTO, target);
+    const found = toNormalized(view, PHOTO, { x: Math.round(at.x), y: Math.round(at.y) });
+    expect(Math.abs((found?.x ?? 9) - target.x), name).toBeLessThanOrEqual(TOLERANCE);
+    expect(Math.abs((found?.y ?? 9) - target.y), name).toBeLessThanOrEqual(TOLERANCE);
+  }
+});
+
+test("Marker und Klick rechnen mit der gerundeten Ecke, an der das Bild wirklich steht", () => {
+  // Das Bild steht auf ganzen Pixeln (`translate(round(x), round(y))`); sonst säße der Marker bis zu ein halbes Pixel daneben.
+  const view = { scale: 2, x: 10.4, y: -20.6 };
+  const canvas = { width: 100, height: 50 };
+  expect(fromNormalized(view, canvas, { x: 0, y: 0 })).toEqual({ x: 10, y: -21 });
+  expect(fromNormalized(view, canvas, { x: 0.5, y: 1 })).toEqual({ x: 110, y: 79 });
+  expect(toNormalized(view, canvas, { x: 110, y: 79 })).toEqual({ x: 0.5, y: 1 });
 });

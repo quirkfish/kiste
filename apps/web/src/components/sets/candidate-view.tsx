@@ -14,6 +14,7 @@ import { MetadataPanel } from "@/components/asset-detail/metadata-panel";
 import { VersionByline } from "@/components/asset-detail/version-byline";
 import { Viewer } from "@/components/asset-detail/viewer";
 import { CommentsPanel } from "@/components/comments/comments-panel";
+import { PinsProvider } from "@/components/pins/pins-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { CandidateSearch } from "@/lib/candidates";
@@ -213,16 +214,18 @@ export function CandidateView({
         )}
         <VersionByline version={candidate} />
       </div>
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="min-w-0">
-          <Viewer asset={set} version={candidate} />
+      <PinsProvider asset={set} shown={candidate}>
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+          <div className="min-w-0">
+            <Viewer asset={set} version={candidate} />
+          </div>
+          <div className="grid min-w-0 gap-4">
+            <MetadataPanel version={candidate} />
+            {/* Mit `key`: Ein angefangener Kommentar gehört zu diesem Kandidaten, nicht zum nächsten, zu dem man blättert. */}
+            <CommentsPanel key={candidate.id} asset={set} versions={candidates} shown={candidate} />
+          </div>
         </div>
-        <div className="grid min-w-0 gap-4">
-          <MetadataPanel version={candidate} />
-          {/* Mit `key`: Ein angefangener Kommentar gehört zu diesem Kandidaten, nicht zum nächsten, zu dem man blättert. */}
-          <CommentsPanel key={candidate.id} asset={set} versions={candidates} shown={candidate} />
-        </div>
-      </div>
+      </PinsProvider>
     </div>
   );
 }

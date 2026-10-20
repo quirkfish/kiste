@@ -4,6 +4,17 @@
 /** Ein Tastenkürzel: `key` ist `KeyboardEvent.key` (`c`, `?`), `description` ein Schlüssel der Übersetzungen. */
 export type Shortcut = { key: string; description: string; handler: () => void };
 
+/**
+ * Ein Kürzel, das eine Viewer-Bühne selbst behandelt (`OWN_KEYS`: Auf ihr ruhen die Kürzel der Seite, also etwa `P` für
+ * „Punkt setzen“ im Bild). Die Seite verteilt es nicht, die Hilfe führt es auf, und es teilt die Taste mit einem Kürzel
+ * der Seite, ohne es zu verdecken (im Kandidaten-Set ist `p` auch „Auswahl übernehmen“).
+ */
+export type StageShortcut = { key: string; description: string; stage: true };
+
+/** Gehört das Kürzel einer Viewer-Bühne? */
+export const isStageShortcut = (shortcut: Shortcut | StageShortcut): shortcut is StageShortcut =>
+  "stage" in shortcut;
+
 /** Die Taste, die die Hilfe mit den Kürzeln der Seite öffnet. */
 export const HELP_KEY = "?";
 

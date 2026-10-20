@@ -1,4 +1,5 @@
-// Aufbereitung von Text für die Anzeige: JSON einrücken und in Zeilen teilen.
+// Aufbereitung von Text für die Anzeige: JSON einrücken und in Zeilen teilen; dazu die Zeilenauswahl für Kommentare.
+import type { LinesAnchor } from "@/lib/pins";
 import type { TextLanguage } from "@/lib/text-source";
 
 /**
@@ -88,4 +89,59 @@ export function splitLines(text: string, max = MAX_LINES): { lines: string[]; mo
 export function prepareText(text: string, language: TextLanguage) {
   const shown = language === "json" ? (reindentJson(text) ?? text) : text;
   return { ...splitLines(shown), text: shown };
+}
+
+/**
+ * So viele Zeichen hat das Zitat eines Zeilen-Ankers höchstens (`ANCHOR_QUOTE_MAX_LENGTH` im Kern; ihn zu laden
+ * brächte Zod in die Seite, ein Test hält beide gleich).
+ */
+export const QUOTE_MAX_LENGTH = 500;
+
+/** Die gewählten Zeilen (1-basiert, `from` bis `to`) und die, bei der die Auswahl begann: von ihr aus wächst und schrumpft sie. */
+export type LineSelection = { from: number; to: number; anchor: number };
+
+/**
+ * Die Auswahl nach einem Klick auf die Zeilennummer `line`: Ein Klick wählt die Zeile (dieselbe noch einmal hebt die
+ * Auswahl auf), ein Umschalt-Klick (`extend`) spannt von der zuerst gewählten Zeile bis hierher einen Bereich auf.
+ */
+export function selectLine(
+  current: LineSelection | undefined,
+  line: number,
+  extend: boolean,
+): LineSelection | undefined {
+  if (extend && current) {
+    return {
+      anchor: current.anchor,
+      from: Math.min(current.anchor, line),
+      to: Math.max(current.anchor, line),
+    };
+  }
+  if (!extend && current?.from === line && current.to === line) return undefined;
+  return { anchor: line, from: line, to: line };
+}
+
+/**
+ * Der markierte Text der Zeilen `from` bis `to` (1-basiert) als Zitat: ohne leere Zeilen davor und danach, die
+ * Einrückung der ersten Zeile bleibt; auf `QUOTE_MAX_LENGTH` Zeichen gekürzt. `undefined`, wenn nichts übrig bleibt
+ * (das Zitat darf nicht leer sein).
+ */
+export function quoteOf(lines: readonly string[], from: number, to: number): string | undefined {
+  const picked = lines.slice(from - 1, to);
+  const first = picked.findIndex((line) => line.trim() !== "");
+  if (first < 0) return undefined;
+  const last = picked.findLastIndex((line) => line.trim() !== "");
+  const text = picked
+    .slice(first, last + 1)
+    .join("\n")
+    .trimEnd();
+  return text.length > QUOTE_MAX_LENGTH ? `${text.slice(0, QUOTE_MAX_LENGTH - 1)}…` : text;
+}
+
+/** Der Anker für die gewählten Zeilen: `to` nur bei mehreren, `quote` nur, wenn Text markiert ist. */
+export function linesAnchor(
+  lines: readonly string[],
+  { from, to }: Pick<LineSelection, "from" | "to">,
+): LinesAnchor {
+  const quote = quoteOf(lines, from, to);
+  return { kind: "lines", from, ...(to > from && { to }), ...(quote && { quote }) };
 }

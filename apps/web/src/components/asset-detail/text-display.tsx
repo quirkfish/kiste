@@ -1,9 +1,18 @@
 import type { VersionFile } from "@kiste/api";
+import { deriveAssetType } from "@kiste/core";
 import { cn } from "cn";
-import { CheckIcon, CodeIcon, CopyIcon, DownloadIcon, WrapTextIcon } from "lucide-react";
+import {
+  CheckIcon,
+  CodeIcon,
+  CopyIcon,
+  DownloadIcon,
+  MessageSquareTextIcon,
+  WrapTextIcon,
+} from "lucide-react";
 import {
   type CSSProperties,
   lazy,
+  type MouseEvent,
   memo,
   Suspense,
   useEffect,
@@ -13,14 +22,25 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { fileUrl } from "@/api";
+import { LineSelectionBar } from "@/components/asset-detail/line-selection-bar";
 import type { ViewerProps } from "@/components/asset-detail/viewer";
 import { STAGE_MAX_SIZE, ToolButton } from "@/components/asset-detail/viewer-ui";
+import { type PinsApi, usePins } from "@/components/pins/pins-provider";
+import { ThreadMarker } from "@/components/pins/thread-marker";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { copyText } from "@/lib/clipboard";
 import { formatBytes } from "@/lib/format";
 import { highlightLines, type TokenLine } from "@/lib/highlight";
-import { HIGHLIGHT_MAX_CHARS, MARKDOWN_MAX_CHARS, prepareText } from "@/lib/text-lines";
+import { lineSpan, type Pin } from "@/lib/pins";
+import {
+  HIGHLIGHT_MAX_CHARS,
+  type LineSelection,
+  linesAnchor,
+  MARKDOWN_MAX_CHARS,
+  prepareText,
+  selectLine,
+} from "@/lib/text-lines";
 import { languageOf, TEXT_LIMIT, type TextLanguage } from "@/lib/text-source";
 
 // react-markdown mit remark-gfm steckt erst hinter diesem Import: Nur Markdown-Dateien laden den Chunk.
@@ -61,13 +81,51 @@ function useTokens(lines: string[], language: TextLanguage, enabled: boolean) {
   return state.lines === lines ? state.tokens : NO_TOKENS;
 }
 
+/** Wodurch eine Zeile hervorgehoben ist: gewählt (Auswahl), Ort eines Kommentars in Arbeit (Entwurf) oder Zeilen eines Threads. */
+type Tint = "selection" | "draft" | "thread";
+const TINT: Record<Tint, string> = {
+  selection: "bg-signal/20",
+  draft: "bg-signal/15",
+  thread: "bg-signal/10",
+};
+
+/**
+ * Die Marker der Threads, die an dieser Zeile beginnen, in der Zeilenspalte links der Nummer. Mehrere stehen nebeneinander
+ * nach links. Die Spalte nimmt Tasten und Zeiger nicht vom Text: `indent-0`, denn die Zeile rückt ihren Text ein.
+ */
+function LineMarkers({ marks }: { marks: readonly Pin[] }) {
+  return (
+    <span className="absolute top-0 right-full flex indent-0 flex-row-reverse gap-0.5 pr-1.5">
+      {marks.map((pin) => (
+        <ThreadMarker key={pin.thread.root.id} pin={pin} size="sm" />
+      ))}
+    </span>
+  );
+}
+
 /**
  * Eine Zeile; ändert sich weder Text noch Farbe, bleibt sie beim Nachfärben der anderen unberührt. Das Zeilenende
  * steht im Text: Ohne es fielen Leerzeilen beim Markieren und Kopieren weg (leere Blöcke ergeben keinen Umbruch).
+ * Die Nummer ist ein leeres Element (`.line-no`, der Zähler steht im CSS): Ein Klick darauf wählt die Zeile für einen
+ * Kommentar. `marks` sind die Marker der Threads, `tint` die Hervorhebung.
  */
-const Line = memo(function Line({ text, tokens }: { text: string; tokens?: TokenLine }) {
+const Line = memo(function Line({
+  n,
+  text,
+  tokens,
+  marks,
+  tint,
+}: {
+  n: number;
+  text: string;
+  tokens?: TokenLine;
+  marks?: readonly Pin[];
+  tint?: Tint;
+}) {
   return (
-    <span className="code-line">
+    <span className={cn("code-line", tint && TINT[tint])} data-line={n} data-tint={tint}>
+      <span className="line-no" />
+      {marks && <LineMarkers marks={marks} />}
       {tokens
         ? tokens.map((token, i) =>
             token.style ? (
@@ -91,13 +149,65 @@ type CodeViewProps = {
   language: TextLanguage;
   highlight: boolean;
   wrap: boolean;
+  /** Kommentare zu Zeilen (F-53): die Seite und ihre Threads, sonst `null`. */
+  pins: PinsApi | null;
+  /** Gibt es Zeilenkommentare? Dann sind die Nummern anklickbar, und die Zeilenspalte zeigt Marker. */
+  commentable: boolean;
+  selection?: LineSelection;
+  onSelectLine: (line: number, extend: boolean) => void;
 };
 
+const within = (range: { from: number; to: number } | undefined, line: number) =>
+  !!range && line >= range.from && line <= range.to;
+
 /** Zeilen mit Nummern und Farben; scrollt für sich und nimmt mit Fokus die Pfeiltasten an. */
-function CodeView({ name, lines, language, highlight, wrap }: CodeViewProps) {
+function CodeView({
+  name,
+  lines,
+  language,
+  highlight,
+  wrap,
+  pins,
+  commentable,
+  selection,
+  onSelectLine,
+}: CodeViewProps) {
   const { t } = useTranslation();
   const tokens = useTokens(lines, language, highlight);
   const digits = String(lines.length).length;
+
+  // Die Marker nach ihrer ersten Zeile; jede Zeile bekommt immer dieselbe Liste, solange sich die Threads nicht ändern.
+  const marks = useMemo(() => {
+    const byLine = new Map<number, Pin[]>();
+    for (const pin of commentable ? (pins?.pins ?? []) : []) {
+      if (pin.anchor.kind === "lines") {
+        byLine.set(pin.anchor.from, [...(byLine.get(pin.anchor.from) ?? []), pin]);
+      }
+    }
+    return byLine;
+  }, [pins?.pins, commentable]);
+  // Hervorgehoben: die gewählten Zeilen, der Ort des Kommentars in Arbeit, die Zeilen des gewählten oder überfahrenen Threads.
+  const draft = pins?.draft?.kind === "lines" ? lineSpan(pins.draft) : undefined;
+  const threads = [pins?.hovered, pins?.selected?.id].flatMap((id) => {
+    const anchor = id ? pins?.pinOf(id)?.anchor : undefined;
+    return anchor?.kind === "lines" ? [lineSpan(anchor)] : [];
+  });
+  const tintOf = (line: number): Tint | undefined =>
+    within(selection, line)
+      ? "selection"
+      : within(draft, line)
+        ? "draft"
+        : threads.some((range) => within(range, line))
+          ? "thread"
+          : undefined;
+
+  // Ein Klick auf eine Zeilennummer (Umschalt: Bereich); die Zeile weiß ihre Nummer selbst.
+  const numberAt = (event: MouseEvent) => {
+    const target = event.target as HTMLElement;
+    return target.classList.contains("line-no")
+      ? Number(target.parentElement?.dataset.line)
+      : undefined;
+  };
 
   return (
     <section
@@ -109,17 +219,44 @@ function CodeView({ name, lines, language, highlight, wrap }: CodeViewProps) {
         "overflow-auto rounded-xl border bg-muted/40 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
       )}
     >
+      {/* biome-ignore lint/a11y/useKeyWithClickEvents: der Weg mit der Maus zu den Zeilen; mit der Tastatur wählt man sie in der Leiste über dem Text */}
       <pre
         className={cn(
-          "code-lines p-3 font-mono text-[13px] leading-5",
+          "code-lines font-mono text-[13px] leading-5",
+          // Mit Zeilenmarkern bekommt die Zeilenspalte links Platz für sie.
+          commentable ? "py-3 pr-3 pl-10" : "p-3",
           wrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "w-max min-w-full whitespace-pre",
         )}
         style={{ "--digits": digits } as CSSProperties}
+        data-commentable={commentable || undefined}
+        // Umschalt-Klick auf eine Nummer wählt einen Bereich, ohne den Text daneben zu markieren.
+        onMouseDown={
+          commentable
+            ? (event) => {
+                if (event.shiftKey && numberAt(event)) event.preventDefault();
+              }
+            : undefined
+        }
+        onClick={
+          commentable
+            ? (event) => {
+                const line = numberAt(event);
+                if (line) onSelectLine(line, event.shiftKey);
+              }
+            : undefined
+        }
       >
         <code>
           {lines.map((text, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: Zeilen haben keine Identität; ihre Nummer ist ihre Stelle
-            <Line key={i} text={text} tokens={tokens[i]} />
+            <Line
+              // biome-ignore lint/suspicious/noArrayIndexKey: Zeilen haben keine Identität; ihre Nummer ist ihre Stelle
+              key={i}
+              n={i + 1}
+              text={text}
+              tokens={tokens[i]}
+              marks={marks.get(i + 1)}
+              tint={tintOf(i + 1)}
+            />
           ))}
         </code>
       </pre>
@@ -173,6 +310,9 @@ export default function TextDisplay({ asset, version, file, text, truncated }: T
   const prepared = useMemo(() => prepareText(text, language), [text, language]);
   const [source, setSource] = useState(false);
   const [wrap, setWrap] = useState(WRAPPED_BY_DEFAULT.includes(language));
+  // Die gewählten Zeilen für einen Kommentar (F-53), bevor daraus ein Ort (`pins.draft`) wird.
+  const [selection, setSelection] = useState<LineSelection>();
+  const pins = usePins();
   const locale = i18n.resolvedLanguage;
 
   const markdown = language === "markdown";
@@ -191,11 +331,24 @@ export default function TextDisplay({ asset, version, file, text, truncated }: T
           size: formatBytes(file.size, locale),
         })
       : undefined;
+  // Zeilenkommentare gelten für die Quellansicht und nur, wenn die gezeigten Zeilen die der Datei sind: Einzeiliges JSON
+  // wird eingerückt, und dann sind ihre Nummern nicht die der Datei, auf die sich ein Agent bezieht. Der Server nimmt
+  // einen Anker `lines` nur für Textdateien (nach MIME-Typ und Endung); ein Asset, das jemand auf „Text“ gestellt hat,
+  // obwohl die Datei etwas anderes ist, bekäme 422 `anchor_invalid`.
+  const reindented = prepared.text !== text;
+  const commentable =
+    !!pins && !rendered && !reindented && deriveAssetType(file.mime, file.path) === "text";
   // Was bei dieser Datei nicht geht, steht neben den Knöpfen, damit niemand die Ursache sucht.
   const limits = [
     markdown && !renderable && t("viewer.text.renderOff"),
     !rendered && language !== "plaintext" && !highlight && t("viewer.text.highlightOff"),
+    pins && !rendered && reindented && t("viewer.text.pins.reindented"),
   ].filter(Boolean);
+  const comment = () => {
+    if (!pins || !selection) return;
+    pins.place(linesAnchor(prepared.lines, selection));
+    setSelection(undefined);
+  };
 
   return (
     <section aria-label={t("viewer.text.label")} className="grid gap-2">
@@ -220,8 +373,23 @@ export default function TextDisplay({ asset, version, file, text, truncated }: T
             <WrapTextIcon />
           </ToolButton>
           <CopyButton text={prepared.text} />
+          {commentable && (
+            <ToolButton
+              label={t("viewer.text.pins.comment")}
+              pressed={!!selection}
+              // Der Weg für Tastatur und Berührung: Die Zeilen lassen sich in der Leiste eintippen.
+              onClick={() => setSelection((on) => (on ? undefined : { anchor: 1, from: 1, to: 1 }))}
+            >
+              <MessageSquareTextIcon />
+            </ToolButton>
+          )}
         </div>
         {limits.length > 0 && <span className="text-muted-foreground">{limits.join(" ")}</span>}
+        {commentable && !selection && (
+          <span className="hidden text-muted-foreground sm:inline">
+            {t("viewer.text.pins.hint")}
+          </span>
+        )}
         {!rendered && (
           <span className="ml-auto text-muted-foreground tabular-nums">
             {t("viewer.text.lines", {
@@ -244,6 +412,19 @@ export default function TextDisplay({ asset, version, file, text, truncated }: T
         </div>
       )}
 
+      {commentable && selection && (
+        <LineSelectionBar
+          selection={selection}
+          lineCount={prepared.lines.length}
+          onChange={setSelection}
+          onComment={comment}
+        />
+      )}
+
+      {rendered && pins?.pins.some((pin) => pin.anchor.kind === "lines") && (
+        <p className="text-muted-foreground text-sm">{t("viewer.text.pins.renderedHint")}</p>
+      )}
+
       {prepared.lines.length === 0 ? (
         <p className="rounded-xl border border-dashed p-6 text-center text-muted-foreground text-sm">
           {t("viewer.text.empty")}
@@ -259,6 +440,10 @@ export default function TextDisplay({ asset, version, file, text, truncated }: T
           language={language}
           highlight={highlight}
           wrap={wrap}
+          pins={pins}
+          commentable={commentable}
+          selection={selection}
+          onSelectLine={(line, extend) => setSelection((old) => selectLine(old, line, extend))}
         />
       )}
     </section>

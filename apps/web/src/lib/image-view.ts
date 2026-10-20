@@ -101,6 +101,35 @@ export function pinchBy(view: View, from: Span, to: Span, container: Size, image
   return place(view, view.scale * factor, from.mid, to.mid, container, image);
 }
 
+/**
+ * Wo die Bildfläche `canvas` in der Lage `view` im Rahmen steht, in Pixeln des Rahmens. Die Ecke ist auf ganze Pixel
+ * gerundet, denn so setzt der Viewer das Bild (`translate(round(x), round(y))`): Punkte rechnen mit der Stelle, an
+ * der es wirklich steht.
+ */
+const placed = (view: View, canvas: Size) => ({
+  left: Math.round(view.x),
+  top: Math.round(view.y),
+  width: canvas.width * view.scale,
+  height: canvas.height * view.scale,
+});
+
+/**
+ * Der Punkt der Bildfläche unter der Stelle `at` im Rahmen (Pixel), als Anteil von 0 bis 1 (Ursprung links oben):
+ * unabhängig von Zoom und Verschiebung, so legt ein Kommentar seinen Ort fest (F-53). `undefined`, wenn `at` neben
+ * dem Bild liegt.
+ */
+export function toNormalized(view: View, canvas: Size, at: Point): Point | undefined {
+  const { left, top, width, height } = placed(view, canvas);
+  const [x, y] = [(at.x - left) / width, (at.y - top) / height];
+  return x >= 0 && x <= 1 && y >= 0 && y <= 1 ? { x, y } : undefined;
+}
+
+/** Die Stelle im Rahmen (Pixel), an der der Punkt `point` der Bildfläche (0 bis 1) liegt; Gegenstück zu `toNormalized`. */
+export function fromNormalized(view: View, canvas: Size, point: Point): Point {
+  const { left, top, width, height } = placed(view, canvas);
+  return { x: left + point.x * width, y: top + point.y * height };
+}
+
 /** Dieselbe Lage (bis auf Rundung)? */
 export const sameView = (a: View, b: View) =>
   Math.abs(a.scale - b.scale) < 1e-6 && Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.y - b.y) < 1e-6;

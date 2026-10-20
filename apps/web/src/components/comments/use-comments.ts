@@ -3,6 +3,7 @@
 import { unwrap } from "@kiste/api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { client, refreshAfterComment } from "@/api";
+import type { Anchor } from "@/lib/pins";
 
 /** Auffrischen nach jedem Ausgang: Auch nach einem Fehler hat sich vielleicht etwas geändert (gelöscht, erledigt). */
 function useRefresh() {
@@ -10,10 +11,18 @@ function useRefresh() {
   return () => refreshAfterComment(queryClient);
 }
 
-/** Neuer Wurzelkommentar zu einer Version (`version`) oder Antwort auf einen Wurzelkommentar (`parentId`). */
+/**
+ * Neuer Wurzelkommentar zu einer Version (`version`), auf Wunsch mit einem Ort in ihr (`anchor`, F-53), oder Antwort auf
+ * einen Wurzelkommentar (`parentId`).
+ */
 export function useCreateComment(assetId: string) {
   return useMutation({
-    mutationFn: async (input: { body: string; version?: number; parentId?: string }) =>
+    mutationFn: async (input: {
+      body: string;
+      version?: number;
+      parentId?: string;
+      anchor?: Anchor;
+    }) =>
       unwrap(
         await client.api.POST("/assets/{id}/comments", {
           params: { path: { id: assetId } },

@@ -1,5 +1,13 @@
 import { cn } from "cn";
-import { ContrastIcon, MaximizeIcon, MinusIcon, PlusIcon, ScalingIcon } from "lucide-react";
+import {
+  ContrastIcon,
+  CrosshairIcon,
+  GhostIcon,
+  MaximizeIcon,
+  MinusIcon,
+  PlusIcon,
+  ScalingIcon,
+} from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -8,9 +16,12 @@ import {
   type ImageSource,
   useImageLayer,
 } from "@/components/asset-detail/image-layer";
+import { PinLayer, PinStatus, usePointTool } from "@/components/asset-detail/image-pins";
 import { useImageGestures } from "@/components/asset-detail/use-image-gestures";
 import { useImageView } from "@/components/asset-detail/use-image-view";
 import { STAGE_SIZE, ToolButton } from "@/components/asset-detail/viewer-ui";
+import type { PinsApi } from "@/components/pins/pins-provider";
+import { useShortcuts } from "@/components/shortcuts";
 import { type Rect, splitClips, visibleRect } from "@/lib/compare-slider";
 import { commonSize, isActualSize, MAX_SCALE, ZOOM_STEP } from "@/lib/image-view";
 
@@ -33,6 +44,11 @@ export type ImageDisplayProps = ImageSource & {
    * sichtbare Bildfläche in Pixeln des Rahmens (`undefined`, solange Rahmen oder Bildgröße unbekannt sind).
    */
   children?: ReactNode | ((visible: Rect | undefined) => ReactNode);
+  /**
+   * Die verorteten Kommentare der Seite (F-53): Ihre Marker liegen über dem Bild, und ein Punkt lässt sich setzen.
+   * Ohne sie (oder mit `overlay`, dem Vergleich) ist das Bild nur ein Bild.
+   */
+  pins?: PinsApi | null;
 };
 
 /** Die Meldung (Ladefehler) und der Hinweis (Laden läuft) zu einem Bild, als Text-Schlüssel; `undefined`, wenn es nichts zu sagen gibt. */
@@ -58,9 +74,16 @@ function noteKeys(layer: ImageLayerState) {
  * Adressen und Abmessungen, nicht das Asset; der Vergleich von Versionen legt mit `overlay` ein zweites Bild
  * darüber. Bei einer neuen `src` mit `key` neu beginnen. Bilder sind immer ein `<img>`, nie ein Dokument (N-4).
  */
-export function ImageDisplay({ overlay, split = 0.5, children, ...source }: ImageDisplayProps) {
+export function ImageDisplay({
+  overlay,
+  split = 0.5,
+  children,
+  pins,
+  ...source
+}: ImageDisplayProps) {
   const { t, i18n } = useTranslation();
   const [dark, setDark] = useState(false);
+  const [showGhosts, setShowGhosts] = useState(true);
   const base = useImageLayer(source);
   const top = useImageLayer(overlay);
 
@@ -69,7 +92,14 @@ export function ImageDisplay({ overlay, split = 0.5, children, ...source }: Imag
   // Vektorbilder füllen beim Einpassen den Rahmen; mit zwei Bildern nur, wenn beide welche sind.
   const image = size && { ...size, vector: !!source.vector && (!overlay || !!overlay.vector) };
   const imageView = useImageView(image);
-  const gestures = useImageGestures(imageView);
+  // Punkte gibt es nur auf einem Bild, nicht im Vergleich zweier.
+  const pinned = overlay ? undefined : (pins ?? undefined);
+  const pointTool = usePointTool(imageView, image, pinned);
+  // `P` behandelt die Bühne selbst (auf ihr ruhen die Kürzel der Seite); die Hilfe führt es trotzdem auf.
+  useShortcuts(
+    pinned ? [{ key: "p", description: "viewer.image.pins.shortcut", stage: true }] : [],
+  );
+  const gestures = useImageGestures(imageView, pinned && pointTool.tool);
   const { view, frame, isFit, canPan } = imageView;
   const scale = view?.scale ?? 1;
   const placement = view && image ? { canvas: image, view } : undefined;
@@ -140,6 +170,29 @@ export function ImageDisplay({ overlay, split = 0.5, children, ...source }: Imag
         >
           <ContrastIcon />
         </ToolButton>
+        {pinned && (
+          <>
+            <ToolButton
+              label={t("viewer.image.pins.place")}
+              hint="P"
+              pressed={pointTool.active}
+              atLimit={!pointTool.ready}
+              // `detail` ist 0, wenn die Tastatur den Knopf auslöste: Dann zeigt sich auch das Fadenkreuz.
+              onClick={(event) => pointTool.toggle(event.detail === 0)}
+            >
+              <CrosshairIcon />
+            </ToolButton>
+            {pinned.ghosts.length > 0 && (
+              <ToolButton
+                label={t("viewer.image.pins.ghosts")}
+                pressed={showGhosts}
+                onClick={() => setShowGhosts((on) => !on)}
+              >
+                <GhostIcon />
+              </ToolButton>
+            )}
+          </>
+        )}
         {/* Mit zwei Bildern gibt es nicht „das“ Maß; die Unterschiede stehen in der Tabelle der Metadaten. */}
         {image && !overlay && !base.sizeGuessed && (
           <span className="ml-auto text-muted-foreground tabular-nums">
@@ -147,6 +200,11 @@ export function ImageDisplay({ overlay, split = 0.5, children, ...source }: Imag
           </span>
         )}
       </div>
+
+      {/* Der Hinweis zum Werkzeug steht über dem Bild: Unter einer hohen Bühne läge er außerhalb des Bildschirms. */}
+      {pinned && (
+        <PinStatus tool={pointTool} view={view} canvas={image} locale={i18n.resolvedLanguage} />
+      )}
 
       {/* Der Rahmen nimmt Tasten, Rad und Ziehen an. Passt das Bild hinein, bleibt das senkrechte Wischen auf dem Handy beim Scrollen der Seite. */}
       <div
@@ -159,12 +217,15 @@ export function ImageDisplay({ overlay, split = 0.5, children, ...source }: Imag
             ? t("viewer.image.compareStage", { a: source.alt, b: overlay.alt })
             : t("viewer.image.stage", { name: source.alt })
         }
-        aria-keyshortcuts="+ - 0 1 ArrowLeft ArrowRight ArrowUp ArrowDown"
+        aria-keyshortcuts={`+ - 0 1 ${pinned ? "P " : ""}ArrowLeft ArrowRight ArrowUp ArrowDown`}
         data-checker={dark ? "dark" : "light"}
         className={cn(
           STAGE_SIZE,
-          "relative select-none overflow-hidden rounded-xl border bg-muted/40 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-          canPan && (gestures.dragging ? "cursor-grabbing" : "cursor-grab"),
+          // `clip` statt `hidden`: Der Rahmen ist dann kein Bereich, den ein fokussierter Marker am Rand verschieben könnte.
+          "relative select-none overflow-clip rounded-xl border bg-muted/40 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+          pointTool.active
+            ? "cursor-crosshair"
+            : canPan && (gestures.dragging ? "cursor-grabbing" : "cursor-grab"),
         )}
         style={{ touchAction: canPan ? "none" : "pan-y" }}
         {...gestures.props}
@@ -198,6 +259,16 @@ export function ImageDisplay({ overlay, split = 0.5, children, ...source }: Imag
             placement={placement}
             contain
             clip={clips.after}
+          />
+        )}
+        {pinned && view && image && frame && (
+          <PinLayer
+            pins={pinned}
+            view={view}
+            canvas={image}
+            frame={frame}
+            tool={pointTool}
+            showGhosts={showGhosts}
           />
         )}
         {typeof children === "function" ? children(visible) : children}

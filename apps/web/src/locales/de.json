@@ -271,8 +271,22 @@
       "conflict": "Dieser Kommentar hat Antworten anderer; nur ein Admin kann ihn löschen.",
       "invalid": "Der Kommentar darf nicht leer sein und höchstens 20.000 Zeichen haben.",
       "validation_failed": "Der Kommentar darf nicht leer sein und höchstens 20.000 Zeichen haben.",
-      "fixed_in_before_comment": "Die Version, die es behebt, ist älter als die kommentierte. Wähle diese oder eine spätere."
-    }
+      "fixed_in_before_comment": "Die Version, die es behebt, ist älter als die kommentierte. Wähle diese oder eine spätere.",
+      "anchor_invalid": "Der Ort dieses Kommentars passt nicht zur Datei, darum hat der Server ihn abgelehnt."
+    },
+    "forVersionAt": "Kommentar zu Version {{number}} ({{place}}). Markdown wird unterstützt, mit @handle erwähnst du jemanden."
+  },
+  "pins": {
+    "point": "Punkt {{number}}",
+    "lines_one": "Zeile {{from}}",
+    "lines_other": "Zeilen {{from}}–{{to}}",
+    "marker": "{{place}}: {{text}}",
+    "marker_resolved": "{{place}} (erledigt): {{text}}",
+    "ghost": "{{place}} aus v{{version}}: {{text}}",
+    "ghost_resolved": "{{place}} aus v{{version}}, in dieser Version erledigt: {{text}}",
+    "show_point": "{{place}} im Bild zeigen",
+    "show_lines": "{{place}} im Text zeigen",
+    "snippet": "Markierte Stelle in Version {{number}}"
   },
   "sets": {
     "title": "Kandidaten-Sets",
@@ -423,7 +437,17 @@
       "failed": "Das Bild konnte nicht angezeigt werden.",
       "compareLabel": "Bildvergleich",
       "compareStage": "Bildvergleich: {{a}} und {{b}}",
-      "named": "{{name}}: {{text}}"
+      "named": "{{name}}: {{text}}",
+      "pins": {
+        "place": "Punkt setzen",
+        "shortcut": "In der Bildansicht: Punkt setzen (Pfeiltasten bewegen, Eingabe setzt, Esc bricht ab)",
+        "hint": "Klicke ins Bild, um einen Punkt zu setzen. Mit der Tastatur: Pfeiltasten bewegen das Fadenkreuz (Umschalt: größere Schritte), Eingabe setzt den Punkt, Esc bricht ab.",
+        "crosshair": "Fadenkreuz bei {{place}}",
+        "outside": "Der Punkt liegt außerhalb des Bildes.",
+        "draft": "Neuer {{place}}",
+        "ghosts": "Punkte früherer Versionen",
+        "ghostNote": "Aus Version {{number}}, nur lesbar."
+      }
     },
     "model": {
       "label": "3D-Viewer",
@@ -466,7 +490,18 @@
       "imageBlocked": "Bild nicht angezeigt",
       "footnotes": "Fußnoten",
       "footnoteBack": "Zurück zu Verweis {{number}}",
-      "imageExternal": "Externes Bild, nicht geladen: {{url}}"
+      "imageExternal": "Externes Bild, nicht geladen: {{url}}",
+      "pins": {
+        "comment": "Zeilen kommentieren",
+        "hint": "Klicke auf eine Zeilennummer, um die Zeile zu wählen, mit Umschalt einen Bereich.",
+        "selection": "Gewählte Zeilen",
+        "from": "Von Zeile",
+        "to": "Bis Zeile",
+        "write": "Kommentar zu {{place}}",
+        "clear": "Auswahl aufheben",
+        "renderedHint": "Kommentare zu Zeilen zeigt die Quellansicht.",
+        "reindented": "Die gezeigten Zeilen weichen von denen der Datei ab, darum gibt es keine Kommentare zu Zeilen."
+      }
     }
   },
   "status": {

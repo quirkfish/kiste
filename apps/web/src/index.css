@@ -190,13 +190,14 @@
     counter-reset: line;
   }
   .code-line {
+    position: relative;
     display: block;
     padding-left: var(--gutter);
     text-indent: calc(var(--gutter) * -1);
-  }
-  .code-line::before {
-    content: counter(line);
     counter-increment: line;
+  }
+  /* Die Nummer ist ein leeres Element mit dem Zähler als Inhalt: Es lässt sich anklicken (Kommentare zu Zeilen, F-53), und kopiert wird sie nicht. */
+  .line-no {
     display: inline-block;
     width: calc(var(--digits, 3) * 1ch);
     margin-right: 1.5ch;
@@ -204,6 +205,15 @@
     text-indent: 0;
     color: var(--muted-foreground);
     user-select: none;
+  }
+  .line-no::before {
+    content: counter(line);
+  }
+  .code-lines[data-commentable] .line-no {
+    cursor: pointer;
+  }
+  .code-lines[data-commentable] .line-no:hover {
+    color: var(--foreground);
   }
   /* Jeder Token trägt die Farben beider Themes (Shiki, `--shiki-light` und `--shiki-dark`); die Seite wählt. */
   .code-token {

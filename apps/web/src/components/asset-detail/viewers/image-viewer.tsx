@@ -6,15 +6,17 @@ import { previewOf, versionImage } from "@/components/asset-detail/version-image
 import type { ViewerProps } from "@/components/asset-detail/viewer";
 import { STAGE_SIZE } from "@/components/asset-detail/viewer-ui";
 import FileInfoViewer from "@/components/asset-detail/viewers/file-info-viewer";
+import { usePins } from "@/components/pins/pins-provider";
 import { Skeleton } from "@/components/ui/skeleton";
 
 /** Bild der Version in voller Auflösung; die Vorschau steht beim ersten Anzeigen fest und wechselt nicht mehr mit. */
 function VersionImage({ asset, version, preview }: ViewerProps & { preview: string | undefined }) {
   // Ein später erzeugtes Thumbnail würde das laufende Laden des Originals abbrechen.
   const [previewSrc] = useState(preview);
+  const pins = usePins();
   const source = versionImage(asset, version, previewSrc);
   if (!source) return <FileInfoViewer asset={asset} version={version} />;
-  return <ImageDisplay {...source} />;
+  return <ImageDisplay {...source} pins={pins} />;
 }
 
 /**

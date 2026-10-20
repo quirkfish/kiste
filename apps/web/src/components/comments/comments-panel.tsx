@@ -9,6 +9,7 @@ import { CommentEditor } from "@/components/comments/comment-editor";
 import { CommentThread } from "@/components/comments/comment-thread";
 import { CommentDraftsProvider, holdsDraft, useCommentDrafts } from "@/components/comments/drafts";
 import { useCreateComment } from "@/components/comments/use-comments";
+import { usePins } from "@/components/pins/pins-provider";
 import { useShortcuts } from "@/components/shortcuts";
 import { ErrorState, LoadingState } from "@/components/states";
 import { StatusEntry } from "@/components/status/status-entry";
@@ -16,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { buildThreads, type Thread } from "@/lib/comments";
 import { hardError } from "@/lib/errors";
 import { useFocusReturn } from "@/lib/hooks";
+import { anchorWhere } from "@/lib/pins";
 import { timeline } from "@/lib/status";
 
 /** Taste, die den Editor öffnet. */
@@ -53,8 +55,10 @@ function Comments({
   shown: Version;
   className?: string;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const drafts = useCommentDrafts();
+  const pins = usePins();
+  const place = pins?.draft ?? null;
   const me = useQuery(meQuery).data;
   const comments = useQuery(commentsQuery(asset.id));
   const statusChanges = useQuery(statusChangesQuery(asset.id)).data;
@@ -84,6 +88,28 @@ function Comments({
   }
   useShortcuts([{ key: COMPOSE_KEY, description: "comments.shortcut", handler: openEditor }]);
 
+  // Ein gesetzter Ort (Punkt im Bild, gewählte Zeilen) öffnet den Editor und holt den Fokus in ihn; ein neuer Ort
+  // ersetzt den alten, der angefangene Text bleibt.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: nur ein neuer Ort öffnet oder fokussiert den Editor
+  useEffect(() => {
+    if (!place) return;
+    if (composing) textarea.current?.focus();
+    else {
+      create.reset();
+      setComposing(true);
+    }
+  }, [place]);
+  // Fällt der Ort weg, ohne dass das Panel ihn zurücknahm (die Version wechselte), schließt auch der Editor, der zu ihm gehörte.
+  const hadPlace = useRef(false);
+  useEffect(() => {
+    if (hadPlace.current && !place) setComposing(false);
+    hadPlace.current = !!place;
+  }, [place]);
+  const closeEditor = () => {
+    setComposing(false);
+    pins?.place(null);
+  };
+
   const threads = buildThreads(comments.data ?? []);
   const visible: Thread[] = allVersions
     ? threads
@@ -108,6 +134,14 @@ function Comments({
     const movedIn = resolved.filter((thread) => !before.has(thread.root.id));
     if (movedIn.some((thread) => holdsDraft(drafts, thread))) setShowResolved(true);
   }
+  // Ein Klick auf den Marker eines erledigten Threads klappt die Liste auf, damit der Thread da ist, wenn der Fokus kommt.
+  const selection = usePins()?.selected;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: nur eine neue Wahl klappt auf, danach gehört der Umschalter wieder der Person
+  useEffect(() => {
+    if (selection && resolved.some((thread) => thread.root.id === selection.id)) {
+      setShowResolved(true);
+    }
+  }, [selection]);
   // Erledigt, geöffnet oder gelöscht: Das Element, das den Fokus hatte, ist weg; er geht zum Editor-Knopf, oder, während
   // ein neuer Kommentar entsteht (dann gibt es den Knopf nicht), in dessen Textfeld.
   const focusCompose = () => (composeButton.current ?? textarea.current)?.focus();
@@ -155,18 +189,25 @@ function Comments({
         <div ref={editorBox}>
           <CommentEditor
             label={t("comments.newLabel")}
-            hint={t("comments.forVersion", { number: shown.number })}
+            hint={
+              place
+                ? t("comments.forVersionAt", {
+                    number: shown.number,
+                    place: anchorWhere(t, place, i18n.resolvedLanguage),
+                  })
+                : t("comments.forVersion", { number: shown.number })
+            }
             submitLabel={t("comments.submit")}
             pending={create.isPending}
             error={create.error}
             textareaRef={textarea}
             onSubmit={(body) =>
               create.mutate(
-                { body, version: shown.number },
-                { onSuccess: () => setComposing(false) },
+                { body, version: shown.number, anchor: place ?? undefined },
+                { onSuccess: closeEditor },
               )
             }
-            onCancel={() => setComposing(false)}
+            onCancel={closeEditor}
           />
         </div>
       )}

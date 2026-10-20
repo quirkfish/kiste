@@ -10,6 +10,7 @@ import { MetadataPanel } from "@/components/asset-detail/metadata-panel";
 import { VersionList } from "@/components/asset-detail/version-list";
 import { Viewer } from "@/components/asset-detail/viewer";
 import { CommentsPanel } from "@/components/comments/comments-panel";
+import { PinsProvider } from "@/components/pins/pins-provider";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { FileDropZone } from "@/components/uploads/file-input";
@@ -54,52 +55,55 @@ export function AssetDetail({ asset, requested }: { asset: Asset; requested?: nu
       <FileDropZone single onFiles={pick} label={t("uploads.dropVersion", { asset: asset.name })} />
       <NewVersionDialog asset={asset} file={newVersion} onClose={() => setNewVersion(null)} />
       <AssetHeader asset={asset} version={shown} onUpload={pick} />
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="min-w-0">
-          {versions.isPending || outdated ? (
-            <LoadingState rows={1} rowClassName="aspect-video" />
-          ) : hardError(versions) ? (
-            <ErrorState error={versions.error} onRetry={() => versions.refetch()} />
-          ) : shown ? (
-            <Viewer asset={asset} version={shown} />
-          ) : number === null ? (
-            <EmptyState
-              title={t("assetDetail.noVersions")}
-              hint={t("assetDetail.noVersionsHint")}
-            />
-          ) : (
-            <EmptyState title={t("assetDetail.versionNotFound", { number })}>
-              {asset.currentVersion !== null && (
-                <Button asChild variant="outline">
-                  <Link
-                    to="/p/$project/a/$asset"
-                    params={{ project: asset.projectSlug, asset: asset.slug }}
-                    search={{ v: undefined }}
-                  >
-                    {t("assetDetail.showCurrent")}
-                  </Link>
-                </Button>
+      {/* Viewer und Kommentare teilen die verorteten Kommentare (Marker, Punkt setzen, gewählter Thread). */}
+      <PinsProvider asset={asset} shown={shown}>
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+          <div className="min-w-0">
+            {versions.isPending || outdated ? (
+              <LoadingState rows={1} rowClassName="aspect-video" />
+            ) : hardError(versions) ? (
+              <ErrorState error={versions.error} onRetry={() => versions.refetch()} />
+            ) : shown ? (
+              <Viewer asset={asset} version={shown} />
+            ) : number === null ? (
+              <EmptyState
+                title={t("assetDetail.noVersions")}
+                hint={t("assetDetail.noVersionsHint")}
+              />
+            ) : (
+              <EmptyState title={t("assetDetail.versionNotFound", { number })}>
+                {asset.currentVersion !== null && (
+                  <Button asChild variant="outline">
+                    <Link
+                      to="/p/$project/a/$asset"
+                      params={{ project: asset.projectSlug, asset: asset.slug }}
+                      search={{ v: undefined }}
+                    >
+                      {t("assetDetail.showCurrent")}
+                    </Link>
+                  </Button>
+                )}
+              </EmptyState>
+            )}
+          </div>
+          {versions.data && versions.data.length > 0 && (
+            <div className="grid min-w-0 gap-4">
+              <VersionList asset={asset} versions={versions.data} shown={shown?.number ?? null} />
+              {/* Auf dem Handy gleich unter dem Viewer, daneben nach den Versionen. */}
+              {shown && (
+                <CommentsPanel
+                  asset={asset}
+                  versions={versions.data}
+                  shown={shown}
+                  className="order-first lg:order-none"
+                />
               )}
-            </EmptyState>
+              {shown && <MetadataPanel version={shown} />}
+              {shown && <FilesPanel asset={asset} version={shown} />}
+            </div>
           )}
         </div>
-        {versions.data && versions.data.length > 0 && (
-          <div className="grid min-w-0 gap-4">
-            <VersionList asset={asset} versions={versions.data} shown={shown?.number ?? null} />
-            {/* Auf dem Handy gleich unter dem Viewer, daneben nach den Versionen. */}
-            {shown && (
-              <CommentsPanel
-                asset={asset}
-                versions={versions.data}
-                shown={shown}
-                className="order-first lg:order-none"
-              />
-            )}
-            {shown && <MetadataPanel version={shown} />}
-            {shown && <FilesPanel asset={asset} version={shown} />}
-          </div>
-        )}
-      </div>
+      </PinsProvider>
     </div>
   );
 }

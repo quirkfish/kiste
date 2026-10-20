@@ -1,5 +1,15 @@
+import { ANCHOR_QUOTE_MAX_LENGTH, AnchorSchema } from "@kiste/core/anchors";
 import { expect, test } from "vitest";
-import { MAX_LINES, prepareText, reindentJson, splitLines } from "@/lib/text-lines";
+import {
+  linesAnchor,
+  MAX_LINES,
+  prepareText,
+  QUOTE_MAX_LENGTH,
+  quoteOf,
+  reindentJson,
+  selectLine,
+  splitLines,
+} from "@/lib/text-lines";
 
 /** Was `JSON.stringify` aus dem Wert machte: der Maßstab für die Gestalt (bei Werten ohne große Zahlen). */
 const stringified = (json: string) => JSON.stringify(JSON.parse(json), null, 2);
@@ -110,4 +120,70 @@ test("prepareText: JSON wird eingerückt, anderer Text bleibt, wie er ist", () =
   expect(prepareText(`{"a":}`, "json").lines).toEqual([`{"a":}`]);
   expect(prepareText(`{"a":1}`, "markdown").lines).toEqual([`{"a":1}`]);
   expect(prepareText(`{"a":1}`, "plaintext").text).toBe(`{"a":1}`);
+});
+
+test("Zeilennummern: ein Klick wählt die Zeile, derselbe noch einmal hebt auf, ein anderer wählt neu", () => {
+  const one = selectLine(undefined, 12, false);
+  expect(one).toEqual({ anchor: 12, from: 12, to: 12 });
+  expect(selectLine(one, 12, false)).toBeUndefined();
+  expect(selectLine(one, 7, false)).toEqual({ anchor: 7, from: 7, to: 7 });
+});
+
+test("Zeilennummern: Umschalt-Klick spannt von der zuerst gewählten Zeile einen Bereich auf, nach unten und nach oben", () => {
+  const start = selectLine(undefined, 12, false);
+  const down = selectLine(start, 14, true);
+  expect(down).toEqual({ anchor: 12, from: 12, to: 14 });
+  // Der Anfang bleibt, wo er war: Umschalt-Klick über ihn hinaus dreht den Bereich um.
+  expect(selectLine(down, 9, true)).toEqual({ anchor: 12, from: 9, to: 12 });
+  expect(selectLine(down, 12, true)).toEqual({ anchor: 12, from: 12, to: 12 });
+  // Ohne Auswahl ist Umschalt-Klick ein gewöhnlicher Klick; ein Klick ohne Umschalt auf einen Bereich wählt neu.
+  expect(selectLine(undefined, 5, true)).toEqual({ anchor: 5, from: 5, to: 5 });
+  expect(selectLine(down, 20, false)).toEqual({ anchor: 20, from: 20, to: 20 });
+});
+
+const SOURCE = ["", "func _ready():", "\tvar hull = 1", "", "\tprint(hull)", "  ", "end"];
+
+test("das Zitat ist der markierte Text ohne leere Zeilen davor und danach, mit Einrückung", () => {
+  expect(quoteOf(SOURCE, 2, 2)).toBe("func _ready():");
+  expect(quoteOf(SOURCE, 2, 5)).toBe("func _ready():\n\tvar hull = 1\n\n\tprint(hull)");
+  // Leere Ränder fallen weg, die Einrückung der ersten Zeile bleibt.
+  expect(quoteOf(SOURCE, 3, 6)).toBe("\tvar hull = 1\n\n\tprint(hull)");
+  expect(quoteOf(SOURCE, 1, 1)).toBeUndefined();
+  expect(quoteOf(SOURCE, 6, 6)).toBeUndefined();
+  // Hinter dem Ende gibt es nichts zu zitieren.
+  expect(quoteOf(SOURCE, 20, 22)).toBeUndefined();
+});
+
+test("das Zitat ist so lang wie der Server es annimmt: längerer Text wird gekürzt und endet auf …", () => {
+  expect(QUOTE_MAX_LENGTH).toBe(ANCHOR_QUOTE_MAX_LENGTH);
+  const quote = quoteOf(["x".repeat(2000)], 1, 1) ?? "";
+  expect(quote).toHaveLength(QUOTE_MAX_LENGTH);
+  expect(quote.endsWith("…")).toBe(true);
+  expect(quoteOf(["x".repeat(QUOTE_MAX_LENGTH)], 1, 1)).toBe("x".repeat(QUOTE_MAX_LENGTH));
+});
+
+test("der Anker hat `to` nur bei mehreren Zeilen und `quote` nur, wenn Text markiert ist; der Server nimmt ihn an", () => {
+  const single = linesAnchor(SOURCE, { from: 2, to: 2 });
+  expect(single).toEqual({ kind: "lines", from: 2, quote: "func _ready():" });
+  expect(linesAnchor(SOURCE, { from: 3, to: 5 })).toEqual({
+    kind: "lines",
+    from: 3,
+    to: 5,
+    quote: "\tvar hull = 1\n\n\tprint(hull)",
+  });
+  // Nur Leerzeilen: kein Zitat (`quote` darf nicht leer sein).
+  expect(linesAnchor(SOURCE, { from: 4, to: 4 })).toEqual({ kind: "lines", from: 4 });
+  for (const range of [
+    { from: 1, to: 1 },
+    { from: 2, to: 2 },
+    { from: 2, to: 7 },
+    { from: 4, to: 6 },
+  ]) {
+    expect(AnchorSchema.safeParse(linesAnchor(SOURCE, range)).success, JSON.stringify(range)).toBe(
+      true,
+    );
+  }
+  expect(AnchorSchema.safeParse(linesAnchor(["y".repeat(5000)], { from: 1, to: 1 })).success).toBe(
+    true,
+  );
 });

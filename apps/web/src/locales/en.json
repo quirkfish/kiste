@@ -271,8 +271,22 @@
       "conflict": "This comment has replies from others; only an admin can delete it.",
       "invalid": "A comment must not be empty and at most 20,000 characters long.",
       "validation_failed": "A comment must not be empty and at most 20,000 characters long.",
-      "fixed_in_before_comment": "The version that fixes it is older than the commented version. Choose that version or a later one."
-    }
+      "fixed_in_before_comment": "The version that fixes it is older than the commented version. Choose that version or a later one.",
+      "anchor_invalid": "The place of this comment does not fit the file, so the server refused it."
+    },
+    "forVersionAt": "Comment on version {{number}} ({{place}}). Markdown is supported; @handle mentions someone."
+  },
+  "pins": {
+    "point": "Point {{number}}",
+    "lines_one": "Line {{from}}",
+    "lines_other": "Lines {{from}}–{{to}}",
+    "marker": "{{place}}: {{text}}",
+    "marker_resolved": "{{place}} (resolved): {{text}}",
+    "ghost": "{{place}} from v{{version}}: {{text}}",
+    "ghost_resolved": "{{place}} from v{{version}}, resolved in this version: {{text}}",
+    "show_point": "Show {{place}} in the image",
+    "show_lines": "Show {{place}} in the text",
+    "snippet": "Marked spot in version {{number}}"
   },
   "sets": {
     "title": "Candidate sets",
@@ -423,7 +437,17 @@
       "failed": "The image could not be displayed.",
       "compareLabel": "Image comparison",
       "compareStage": "Image comparison: {{a}} and {{b}}",
-      "named": "{{name}}: {{text}}"
+      "named": "{{name}}: {{text}}",
+      "pins": {
+        "place": "Place a point",
+        "shortcut": "In the image view: place a point (arrow keys move, Enter sets it, Esc cancels)",
+        "hint": "Click the image to place a point. With the keyboard: arrow keys move the crosshair (Shift: larger steps), Enter places the point, Esc cancels.",
+        "crosshair": "Crosshair at {{place}}",
+        "outside": "The point is outside the image.",
+        "draft": "New {{place}}",
+        "ghosts": "Points from earlier versions",
+        "ghostNote": "From version {{number}}, read only."
+      }
     },
     "model": {
       "label": "3D viewer",
@@ -466,7 +490,18 @@
       "imageBlocked": "Image not shown",
       "footnotes": "Footnotes",
       "footnoteBack": "Back to reference {{number}}",
-      "imageExternal": "External image, not loaded: {{url}}"
+      "imageExternal": "External image, not loaded: {{url}}",
+      "pins": {
+        "comment": "Comment on lines",
+        "hint": "Click a line number to select the line, Shift-click to select a range.",
+        "selection": "Selected lines",
+        "from": "From line",
+        "to": "To line",
+        "write": "Comment on {{place}}",
+        "clear": "Clear the selection",
+        "renderedHint": "Comments on lines are shown in the source view.",
+        "reindented": "The lines shown here differ from those of the file, so comments on lines are not available."
+      }
     }
   },
   "status": {

@@ -18,10 +18,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { HELP_KEY, ignoresShortcuts, KEY_NAMES, type Shortcut } from "@/lib/shortcuts";
+import {
+  HELP_KEY,
+  ignoresShortcuts,
+  isStageShortcut,
+  KEY_NAMES,
+  type Shortcut,
+  type StageShortcut,
+} from "@/lib/shortcuts";
 
 /** Liefert die Kürzel einer Stelle der Seite, so wie sie in diesem Moment gelten. */
-type Source = () => readonly Shortcut[];
+type Source = () => readonly (Shortcut | StageShortcut)[];
 
 const Registry = createContext<((source: Source) => () => void) | null>(null);
 
@@ -47,14 +54,20 @@ function ShortcutHelp({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  shortcuts: () => readonly Shortcut[];
+  shortcuts: () => readonly (Shortcut | StageShortcut)[];
 }) {
   const { t } = useTranslation();
-  // Bei zwei Kürzeln auf derselben Taste gilt das erste (so verteilt der Provider), also steht nur es da.
-  const list = new Map<string, Shortcut>();
+  // Bei zwei Kürzeln auf derselben Taste gilt das erste (so verteilt der Provider), also steht nur es da. Das einer
+  // Bühne ist ein eigenes: Es gilt nur dort und verdeckt nichts.
+  const list = new Map<string, Shortcut | StageShortcut>();
   for (const shortcut of open ? shortcuts() : []) {
-    if (!list.has(shortcut.key)) list.set(shortcut.key, shortcut);
+    const id = `${isStageShortcut(shortcut) ? "stage:" : ""}${shortcut.key}`;
+    if (!list.has(id)) list.set(id, shortcut);
   }
+  const rows: [string, { key: string; description: string }][] = [
+    ...list,
+    [HELP_KEY, { key: HELP_KEY, description: "shortcuts.help" }],
+  ];
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
@@ -63,8 +76,8 @@ function ShortcutHelp({
           <DialogDescription>{t("shortcuts.description")}</DialogDescription>
         </DialogHeader>
         <dl className="grid gap-2">
-          {[...list.values(), { key: HELP_KEY, description: "shortcuts.help" }].map((shortcut) => (
-            <div key={shortcut.key} className="flex items-center gap-3">
+          {rows.map(([id, shortcut]) => (
+            <div key={id} className="flex items-center gap-3">
               <dt className="w-16 shrink-0">
                 <Key>{shortcut.key}</Key>
               </dt>
@@ -102,10 +115,12 @@ export function ShortcutsProvider({ children }: { children: ReactNode }) {
       if (ignoresShortcuts(event)) return;
       const shortcuts = all();
       if (shortcuts.length === 0) return;
+      // Die Kürzel einer Bühne verteilt die Seite nicht: Sie behandelt die Taste selbst.
+      const page = shortcuts.filter((shortcut): shortcut is Shortcut => !isStageShortcut(shortcut));
       const found =
         event.key === HELP_KEY
           ? { handler: () => setHelpOpen(true) }
-          : shortcuts.find((shortcut) => shortcut.key === event.key);
+          : page.find((shortcut) => shortcut.key === event.key);
       if (!found) return;
       // Sonst landet das Zeichen in dem Feld, das der Handler gerade fokussiert hat.
       event.preventDefault();
@@ -130,7 +145,7 @@ export function ShortcutsProvider({ children }: { children: ReactNode }) {
  * ist (siehe `ignoresShortcuts`). Die Liste darf bei jedem Rendern neu entstehen; ein Kürzel gilt nur, solange es
  * in der aktuellen Liste steht (z. B. `enabled ? [...] : []`).
  */
-export function useShortcuts(shortcuts: readonly Shortcut[]) {
+export function useShortcuts(shortcuts: readonly (Shortcut | StageShortcut)[]) {
   const register = use(Registry);
   const latest = useRef(shortcuts);
   latest.current = shortcuts;

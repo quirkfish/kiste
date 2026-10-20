@@ -299,3 +299,44 @@ test("die Übersicht nennt Leertaste, Enter, Esc und Pfeile mit ihrem Namen stat
     .map((term) => term.textContent);
   expect(keys).toEqual(["Space", "Enter", "Esc", "←", "→", "f", "?"]);
 });
+
+test("ein Kürzel der Bühne steht in der Hilfe, wird aber nicht verteilt und verdeckt das gleiche der Seite nicht", () => {
+  const onPage = vi.fn();
+  function Both() {
+    // Wie im Kandidaten-Set: `p` ist dort „Auswahl übernehmen“, im Bild zugleich „Punkt setzen“, das die Bühne selbst behandelt.
+    useShortcuts([
+      { key: "p", description: "viewer.image.pins.shortcut", stage: true },
+      { key: "p", description: "common.save", handler: onPage },
+    ]);
+    return <main />;
+  }
+  render(
+    <ShortcutsProvider>
+      <Both />
+    </ShortcutsProvider>,
+  );
+  // Die Taste geht an das Kürzel der Seite; das der Bühne tut nichts.
+  press(document.body, { key: "p" });
+  expect(onPage).toHaveBeenCalledOnce();
+
+  press(document.body, { key: "?", shiftKey: true });
+  const help = within(screen.getByRole("dialog"));
+  expect(help.getAllByText("p")).toHaveLength(2);
+  expect(help.getByText(/In the image view: place a point/)).toBeTruthy();
+  expect(help.getByText("Save")).toBeTruthy();
+});
+
+test("nur Kürzel einer Bühne genügen für die Hilfe, lösen aber nichts aus", () => {
+  function OnlyStage() {
+    useShortcuts([{ key: "p", description: "viewer.image.pins.shortcut", stage: true }]);
+    return <main />;
+  }
+  render(
+    <ShortcutsProvider>
+      <OnlyStage />
+    </ShortcutsProvider>,
+  );
+  expect(press(document.body, { key: "p" })).toBe(true); // nicht behandelt: die Taste bleibt, wo sie ist
+  press(document.body, { key: "?", shiftKey: true });
+  expect(within(screen.getByRole("dialog")).getByText("p")).toBeTruthy();
+});

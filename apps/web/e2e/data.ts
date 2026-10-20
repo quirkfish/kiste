@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createKisteClient, unwrap } from "@kiste/api";
 import { CANDIDATES_PER_REQUEST, PREVIEW_GLB_KIND, slugify } from "@kiste/core";
+import type { Anchor } from "@kiste/core/anchors";
 import { openDb, schema } from "@kiste/core/db";
 import { expect, type Page } from "@playwright/test";
 import { ADMIN_TOKEN } from "./fixtures.ts";
@@ -192,12 +193,12 @@ export function seed(baseUrl: string) {
     },
     /**
      * Kommentar zur aktuellen (oder per `version` gewählten) Version, oder Antwort auf einen Wurzelkommentar
-     * (`parentId`). Er entsteht mit dem Admin-Token und hat daher keinen Autor.
+     * (`parentId`), auf Wunsch mit einem Ort (`anchor`). Er entsteht mit dem Admin-Token und hat daher keinen Autor.
      */
     async createComment(
       assetId: string,
       body: string,
-      options: { version?: number; parentId?: string } = {},
+      options: { version?: number; parentId?: string; anchor?: Anchor } = {},
     ) {
       return unwrap(
         await client.api.POST("/assets/{id}/comments", {
@@ -205,6 +206,12 @@ export function seed(baseUrl: string) {
           body: { body, ...options },
         }),
       );
+    },
+    /** Die Kommentare eines Assets, älteste zuerst (mit Ort und Zustand), z. B. um gesetzte Punkte zu prüfen. */
+    async comments(assetId: string) {
+      return unwrap(
+        await client.api.GET("/assets/{id}/comments", { params: { path: { id: assetId } } }),
+      ).items;
     },
     /**
      * Kandidaten-Set wie aus einem ComfyUI-Lauf mit `n` Bildern (64 × 48): je Kandidat ein eigenes PNG mit eigener

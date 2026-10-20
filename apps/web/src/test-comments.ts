@@ -2,6 +2,7 @@
 // Rechte (eigene Kommentare, Admins auch fremde), 409 beim Löschen eines Wurzelkommentars mit Antworten anderer,
 // Zähler `openComments` am Asset.
 import type { Comment, SearchHit, UserRef, Version } from "@kiste/api";
+import { type Anchor, anchorPixels } from "@kiste/core/anchors";
 import { mentionedHandles } from "@kiste/core/mentions";
 
 export type FakeUser = { id: string; handle: string; name: string; kind: string; isAdmin: boolean };
@@ -59,6 +60,14 @@ function touch(data: Data, assetId: string) {
   asset.updatedAt = new Date(NOW + (data.comments.length + 1) * 60_000).toISOString();
 }
 
+/** Die Bildgröße einer Version laut `metadata.auto.image`, wie der Server sie für `anchorPx` liest. */
+function imageSizeOf(version: Version) {
+  const image = (
+    version.metadata.auto as { image?: { width?: number; height?: number } } | undefined
+  )?.image;
+  return image?.width && image.height ? { width: image.width, height: image.height } : null;
+}
+
 /** `GET/POST /assets/{id}/comments`, `PATCH/DELETE /comments/{id}`, `…/resolve`, `…/reopen` und `GET /users`. */
 export function commentsApi(
   data: Data,
@@ -107,12 +116,16 @@ export function commentsApi(
       const number = parent?.version ?? Number(body?.version ?? asset.currentVersion);
       const target = data.versions[asset.id]?.find((v) => v.number === number);
       if (!target) return error(422, "invalid", `Version ${number} gehört nicht zu diesem Asset`);
+      // Nur Wurzelkommentare tragen einen Anker; `anchorPx` rechnet der Server aus der Bildgröße der Version.
+      const anchor = parent ? null : ((body?.anchor ?? null) as Anchor | null);
       const created = comment(asset.id, `c${data.comments.length + 1}`, {
         versionId: target.id,
         version: number,
         parentId: parent?.id ?? null,
         author: actor,
         body: text,
+        anchor,
+        anchorPx: anchor && anchorPixels(anchor, imageSizeOf(target)),
         mentions: mentionsIn(text, data.users),
         createdAt: new Date(NOW + (data.comments.length + 1) * 60_000).toISOString(),
       });
