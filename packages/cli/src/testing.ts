@@ -258,13 +258,19 @@ type TestOptions = {
   signal?: AbortSignal;
 };
 
+/**
+ * Umgebung, in der die Anmeldung unter `<dir>/kiste/config.json` liegt: `XDG_CONFIG_HOME` gilt unter Linux und macOS,
+ * `APPDATA` unter Windows (`configFilePath`).
+ */
+export const configHome = (dir: string) => ({ XDG_CONFIG_HOME: dir, APPDATA: dir });
+
 /** Führt `kiste <argv>` mit Attrappen aus. */
 export async function kiste(argv: string[], options: TestOptions = {}) {
   const dir = options.dir ?? tempDir();
   const stdout: string[] = [];
   const stderr: string[] = [];
   const rt: Runtime = {
-    env: { XDG_CONFIG_HOME: dir, ...options.env },
+    env: { ...configHome(dir), ...options.env },
     stdin: Readable.from(options.stdin === undefined ? [] : [options.stdin]),
     stdout: { write: (chunk) => stdout.push(chunk) },
     stderr: { write: (chunk) => stderr.push(chunk) },

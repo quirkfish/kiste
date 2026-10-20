@@ -116,12 +116,19 @@ function kiste(
   } = {},
 ) {
   return new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve, reject) => {
+    const config = options.config ?? join(dir, ".config");
     const child = spawn(process.execPath, ["kiste.mjs", ...args], {
       cwd: dir,
       env: {
         PATH: process.env.PATH ?? "",
         HOME: dir,
-        XDG_CONFIG_HOME: options.config ?? join(dir, ".config"),
+        XDG_CONFIG_HOME: config,
+        // Unter Windows dieselben Orte: Home, Anmeldung und Upload-Stand. Ohne sie nähme `os.homedir()` das echte Profil
+        // des Entwicklers, und `login` schriebe in dessen `%APPDATA%`. Ohne `SystemRoot` scheitern dort Teile von Node.
+        USERPROFILE: dir,
+        APPDATA: config,
+        LOCALAPPDATA: join(dir, ".local", "state"),
+        ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
         ...options.env,
       },
     });
@@ -560,7 +567,7 @@ describe("kiste.mjs: Asset-Befehle", { timeout: 120_000 }, () => {
     ).toEqual(["ok.bin", evil]);
   });
 
-  // Der Stand angefangener Uploads (`state.ts`): `HOME` der Aufrufe ist `cli.dir`, also liegt er hier.
+  // Der Stand angefangener Uploads (`state.ts`): `HOME` (Windows: `LOCALAPPDATA`) der Aufrufe zeigt nach `cli.dir`.
   const stateFile = () => join(cli.dir, ".local", "state", "kiste", "uploads.json");
 
   // Über 50 MB geht der Upload nicht mehr in einem PUT (der Server lehnt das mit 413 ab), sondern in tus-Abschnitten.
@@ -587,7 +594,8 @@ describe("kiste.mjs: Asset-Befehle", { timeout: 120_000 }, () => {
 
   // Der Server hält die Antwort auf den dritten Abschnitt zurück; solange wartet die CLI, und Strg+C (ein echtes SIGINT)
   // trifft sie dort. Er hat dann genau zwei Abschnitte (16 MiB). 300 s wie beim Test davor: 60 MiB durch Server und Platte
-  // auf dem langsamen CI-Runner (NAS), und zwar zweimal.
+  // auf dem langsamen CI-Runner (NAS), und zwar zweimal. Unter Windows kommt kein SIGINT an: `kill` beendet den
+  // Kindprozess hart.
   test.skipIf(!posix)(
     "Strg+C mitten im Upload einer großen Datei: derselbe Befehl noch einmal setzt fort statt von vorn",
     async () => {
@@ -657,6 +665,7 @@ describe("kiste.mjs: Asset-Befehle", { timeout: 120_000 }, () => {
   );
 
   // `process.once("SIGINT")` im Bundle: Strg+C bricht die laufende Anfrage ab, statt den Prozess zu töten oder zu hängen.
+  // Unter Windows kommt kein SIGINT an (siehe oben).
   test.skipIf(!posix)(
     "Strg+C bricht eine Anfrage ab, die der Server nie beantwortet: Exit 1, „Cancelled“",
     async () => {

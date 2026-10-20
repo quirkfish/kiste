@@ -467,7 +467,7 @@ describe("pull", () => {
     expect(listing(dir)).toEqual([]);
   });
 
-  // Als root (manche CI-Container) gibt es kein EACCES.
+  // Als root (manche CI-Container) gibt es kein EACCES, und unter Windows sperrt `chmod` kein Verzeichnis.
   test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
     "ein Fehler des Dateisystems beim Anlegen ist „Cannot write“ mit dem Code, ohne Pfade des Systems",
     async () => {

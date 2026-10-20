@@ -4,7 +4,17 @@ import { PassThrough } from "node:stream";
 import { describe, expect, test } from "vitest";
 import { saveConfig } from "./config.ts";
 import type { Input } from "./prompt.ts";
-import { json, kiste, ME_TOKEN, SERVER, stubFetch, stubServer, TOKEN, tempDir } from "./testing.ts";
+import {
+  configHome,
+  json,
+  kiste,
+  ME_TOKEN,
+  SERVER,
+  stubFetch,
+  stubServer,
+  TOKEN,
+  tempDir,
+} from "./testing.ts";
 import { CLI_VERSION } from "./version.ts";
 
 const env = { KISTE_SERVER: SERVER, KISTE_TOKEN: TOKEN };
@@ -593,7 +603,7 @@ describe("login", () => {
 
   test("Speichern scheitert (kein Home): Exit 1, aber nur nach geprüftem Token", async () => {
     const result = await kiste(["login", SERVER], {
-      env: { XDG_CONFIG_HOME: undefined },
+      env: { XDG_CONFIG_HOME: undefined, APPDATA: undefined },
       homedir: undefined,
       stdin: TOKEN,
     });
@@ -602,6 +612,7 @@ describe("login", () => {
     expectNoToken(result);
   });
 
+  // Unter Windows sperrt `chmod` kein Verzeichnis.
   test.skipIf(!posix)(
     "ein nicht beschreibbares Konfigurationsverzeichnis: Fehler ohne Token",
     async () => {
@@ -629,7 +640,7 @@ describe("login", () => {
     const stderr: string[] = [];
     const { run } = await import("./run.ts");
     const done = run(["login", SERVER], {
-      env: { XDG_CONFIG_HOME: dir },
+      env: configHome(dir),
       stdin,
       stdout: { write: (s) => stdout.push(s) },
       stderr: { write: (s) => stderr.push(s) },

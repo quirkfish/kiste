@@ -109,6 +109,7 @@ describe("createUploadStore", () => {
     expect(existsSync(path)).toBe(false);
   });
 
+  // Windows kennt keine POSIX-Rechte.
   test.skipIf(!posix)(
     "die Datei ist 0600, das Verzeichnis 0700, und es bleibt keine Temp-Datei",
     async () => {

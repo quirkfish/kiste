@@ -2,7 +2,7 @@
 // frühere endete (Strg+C, längerer Ausfall der Verbindung). Eine kleine JSON-Datei im Zustandsverzeichnis des Benutzers;
 // sie ist nur eine Abkürzung: Fehlt sie, ist sie kaputt oder lässt sie sich nicht schreiben, beginnt der Upload von vorn.
 import { readFile, rm } from "node:fs/promises";
-import { isAbsolute, join, win32 } from "node:path";
+import { posix, win32 } from "node:path";
 import { writePrivateFile } from "./config.ts";
 
 /**
@@ -19,10 +19,10 @@ export function stateFilePath(
       env.LOCALAPPDATA || (homedir ? win32.join(homedir, "AppData", "Local") : undefined);
     return base ? win32.join(base, "kiste", "uploads.json") : undefined;
   }
-  // Laut XDG-Spezifikation gilt nur ein absoluter Pfad.
+  // Laut XDG-Spezifikation gilt nur ein absoluter Pfad; POSIX-Pfade wie in `configFilePath`.
   const xdg = env.XDG_STATE_HOME;
-  if (xdg && isAbsolute(xdg)) return join(xdg, "kiste", "uploads.json");
-  return homedir ? join(homedir, ".local", "state", "kiste", "uploads.json") : undefined;
+  if (xdg && posix.isAbsolute(xdg)) return posix.join(xdg, "kiste", "uploads.json");
+  return homedir ? posix.join(homedir, ".local", "state", "kiste", "uploads.json") : undefined;
 }
 
 /**

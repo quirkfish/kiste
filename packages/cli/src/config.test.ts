@@ -48,6 +48,7 @@ describe("saveConfig", () => {
     }
   });
 
+  // Windows kennt keine POSIX-Rechte.
   test.skipIf(!posix)(
     "ersetzt eine Datei mit weiteren Rechten und zieht ein offenes Verzeichnis zu",
     async () => {

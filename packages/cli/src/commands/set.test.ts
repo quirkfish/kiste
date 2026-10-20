@@ -969,20 +969,24 @@ describe("set add", () => {
     }
   });
 
-  test("Dateinamen mit Steuerzeichen erreichen die Ausgabe nur maskiert", async () => {
-    const esc = "\u001b";
-    const { dir } = files({});
-    const name = `bild${esc}[2J.png`;
-    writeFileSync(join(dir, name), "x");
-    const server = setServer();
-    const result = await kiste(["set", "add", "space/lauf-1", join(dir, name)], {
-      env,
-      fetch: server.fetch,
-    });
-    expect(result.code).toBe(0);
-    expect(result.stdout + result.stderr).not.toContain(esc);
-    expect(result.stdout).toContain("bild [2J.png");
-  });
+  // Windows lässt keine Steuerzeichen in Dateinamen zu.
+  test.skipIf(process.platform === "win32")(
+    "Dateinamen mit Steuerzeichen erreichen die Ausgabe nur maskiert",
+    async () => {
+      const esc = "\u001b";
+      const { dir } = files({});
+      const name = `bild${esc}[2J.png`;
+      writeFileSync(join(dir, name), "x");
+      const server = setServer();
+      const result = await kiste(["set", "add", "space/lauf-1", join(dir, name)], {
+        env,
+        fetch: server.fetch,
+      });
+      expect(result.code).toBe(0);
+      expect(result.stdout + result.stderr).not.toContain(esc);
+      expect(result.stdout).toContain("bild [2J.png");
+    },
+  );
 
   // Jeder Lauf schiebt rund 50 MB durch die Attrappe; 60 s statt der 5 s von Vitest, weil der CI-Runner (NAS) langsam ist.
   test("eine Datei über 50 MB geht fortsetzbar hoch (tus); nach Strg+C setzt derselbe Befehl beim Stand des Servers fort", {

@@ -1,7 +1,7 @@
 // Die gespeicherte Anmeldung (`kiste login`): Server und Token in einer JSON-Datei im Konfigurationsverzeichnis des Benutzers.
 import { randomBytes } from "node:crypto";
 import { chmod, mkdir, open, readFile, rename, rm } from "node:fs/promises";
-import { dirname, isAbsolute, join, win32 } from "node:path";
+import { dirname, join, posix, win32 } from "node:path";
 import { CliError } from "./errors.ts";
 
 export type StoredConfig = { server?: string; token?: string };
@@ -19,10 +19,11 @@ export function configFilePath(
     const base = env.APPDATA || (homedir ? win32.join(homedir, "AppData", "Roaming") : undefined);
     return base ? win32.join(base, "kiste", "config.json") : undefined;
   }
-  // Laut XDG-Spezifikation gilt nur ein absoluter Pfad.
+  // Laut XDG-Spezifikation gilt nur ein absoluter Pfad. POSIX-Pfade wie `win32` oben: Das Ergebnis hängt nur von
+  // `platform` ab, nicht vom Rechner, auf dem der Code läuft (Tests unter Windows).
   const xdg = env.XDG_CONFIG_HOME;
-  if (xdg && isAbsolute(xdg)) return join(xdg, "kiste", "config.json");
-  return homedir ? join(homedir, ".config", "kiste", "config.json") : undefined;
+  if (xdg && posix.isAbsolute(xdg)) return posix.join(xdg, "kiste", "config.json");
+  return homedir ? posix.join(homedir, ".config", "kiste", "config.json") : undefined;
 }
 
 const errnoCode = (err: unknown) => (err as NodeJS.ErrnoException).code ?? "unknown error";
