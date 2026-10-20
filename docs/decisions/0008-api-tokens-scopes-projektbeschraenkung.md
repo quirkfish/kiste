@@ -1,6 +1,6 @@
 # ADR 0008: API-Tokens, Scopes und Projektbeschränkung
 
-- Status: angenommen (Umsetzung #49; Abschnitt MCP mit #56)
+- Status: angenommen (Umsetzung #49; Abschnitt MCP mit #56); Projektrollen, die Projektprüfung für Sessions (Akteur-Tabelle, Blob-Routen) und die Mindestrolle je Route regelt [ADR 0016](0016-projektrollen-und-mitgliedschaft.md), Konten und deaktivierte Benutzer [ADR 0017](0017-konten-einladung-und-reset.md), das Protokoll der Änderungen [ADR 0018](0018-audit-log.md)
 - Datum: 19.10.2026
 
 ## Kontext

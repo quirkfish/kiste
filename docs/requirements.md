@@ -1,6 +1,6 @@
 # Kiste – Anforderungen
 
-Stand: 20.10.2026 · Entwurf v0.4
+Stand: 21.10.2026 · Entwurf v0.5
 
 Kiste ist ein web-basiertes Asset-Management für Spieleentwicklung und kreative Projekte. Es ist darauf ausgelegt, dass **KI-Agenten Assets erzeugen und ablegen** und **Menschen sie finden, ansehen, vergleichen, kommentieren und freigeben**. Später ggf. Open Source.
 
@@ -31,16 +31,22 @@ Alles andere ordnet sich diesem Kreislauf unter. Kiste soll **einfach** bleiben:
 | Web-UI | Zwei Bereiche: **Werkstatt** (Eingang, Läufe sichten, Finale) und **Bibliothek** (Suche nach Bedarf, Vorschau, Auswahl); Konzept „Leitstand“ (ADR 0012) |
 | Verortete Kommentare | Ein Kommentar kann an einer Stelle hängen (Punkt, Fläche am 3D-Modell, Zeilen, Zeit); der Anker gehört zur Version (ADR 0013) |
 | Ausgang eines Laufs | „Neuer Lauf“ und „Keiner passt“ werden am Set festgehalten und gehen als Feedback an den Agenten; Läufe verweisen auf ihren Ursprung (ADR 0014) |
+| Projektrollen | Vier Rollen pro Projekt plus globaler Admin; die Rollenleiter ist die Scope-Leiter (Betrachter lesen, Kommentatoren kommentieren, Bearbeiter schreiben, Projekt-Admins verwalten das Projekt). **Bearbeiter und höher geben frei und verwerfen**, Kommentatoren nur kommentieren; Projekte legen nur globale Admins an (ADR 0016) |
+| Einladung und Reset | Weitere Konten nur über einen einmaligen Einladungslink eines globalen Admins; das Zurücksetzen eines Passworts ebenfalls über einen einmaligen Link statt per E-Mail (ADR 0017) |
+| Audit-Log | Nur anhängende Tabelle in der Datenbank, geschrieben in der Transaktion der Änderung; Zugriffe verdichtet und standardmäßig 90 Tage aufbewahrt; lesen darf in M5 nur der globale Admin (ADR 0018) |
+| Gast-Link | Ein öffentlicher, ablaufender Link auf **ein** Asset in einer eingefrorenen Version, nur Ansicht, ohne Kommentare; Name „Gast-Link“, weil „freigegeben“ ein Status ist (F-52); Sammlungen erst mit Boards (ADR 0019) |
 
 ## 3. Begriffe und Datenmodell
 
 - **Projekt**: oberste Klammer (z. B. „Space Boys“). Rechte werden pro Projekt vergeben.
+- **Mitgliedschaft / Rolle**: Zuordnung eines Menschen zu einem Projekt mit einer Rolle (Betrachter, Kommentator, Bearbeiter, Projekt-Admin; F-72). Wer in einem Projekt keine Mitgliedschaft hat, sieht es nicht; globale Admins sehen alles. Agenten haben keine Mitgliedschaft, ihr Zugriff hängt am Token (ADR 0008, 0016).
 - **Asset**: ein logisches Ding (z. B. „Bergeschlepper Rumpf“). Hat Name, Beschreibung, Typ, Tags, Status, Metadaten.
 - **Version**: unveränderlicher Stand eines Assets. Besteht aus einer **Hauptdatei** und optional weiteren Dateien (z. B. `.blend` + Texturen). Ein Asset hat eine „aktuelle Version“.
 - **Datei (Blob)**: per SHA-256 adressiert; gleicher Inhalt wird nur einmal gespeichert.
 - **Abgeleitete Datei (Rendition)**: automatisch oder vom Uploader erzeugt – Thumbnail, Vorschau (`.glb` aus `.blend`), Waveform, Video-Poster. Gehört zu einer Version.
 - **Kandidaten-Set**: eine Gruppe von Varianten, die im selben Lauf entstanden sind (z. B. 41 ComfyUI-Bilder mit verschiedenen Seeds). Kandidaten werden gesichtet, markiert (Favorit / verworfen) und einer oder mehrere werden **übernommen** – als neues Asset oder als neue Version eines bestehenden Assets. Nicht übernommene Kandidaten bleiben archiviert und durchsuchbar. Ein Lauf endet mit einem **Ausgang**: Übernahme, „Neuer Lauf“ (mit Richtung aus den Favoriten) oder „Keiner passt“ (mit Gründen); Läufe verweisen auf ihren Ursprung (ADR 0014).
-- **Sammlung (Board)**: frei zusammengestellte Liste von Assets oder Versionen (z. B. „Anker v5“), auch projektübergreifend lesbar.
+- **Sammlung (Board)**: frei zusammengestellte Liste von Assets oder Versionen (z. B. „Anker v5“), auch projektübergreifend lesbar. **Noch nicht umgesetzt** (kein Datenmodell, keine Oberfläche); offen ist auch, wie „projektübergreifend lesbar“ zu den Projektrollen passt.
+- **Gast-Link**: öffentlicher, ablaufender Link ohne Konto auf ein Asset in einer eingefrorenen Version, nur Ansicht (F-76, ADR 0019).
 - **Herkunft (Provenance)**: Ersteller (Person oder Agent), Werkzeug, Prompt, Seed, Workflow, Quell-Assets/-Versionen (Lineage).
 - **Status**: Entwurf → im Review → freigegeben / verworfen. Gilt pro Version; der Status des Assets ergibt sich aus der aktuellen Version.
 - **Kommentar**: gehört zu einer Version (oder einem Kandidaten), kann an einer Stelle hängen (Anker: Punkt, Fläche am 3D-Modell, Zeilen, Zeit; ADR 0013) und hat den Zustand offen/erledigt.
@@ -116,12 +122,12 @@ Priorität: **MVP** = erste nutzbare Version · **P2** = Phase 2 · **Später** 
 
 ### 4.8 Benutzer und Rechte (IAM)
 - F-70 (MVP) Lokale Benutzerkonten mit Passwort; der erste Benutzer wird Admin.
-- F-71 (MVP) Einladung per Link durch Admins; Passwort-Reset durch Admin (E-Mail-Versand optional, P2).
-- F-72 (MVP) Rollen pro Projekt: Betrachter, Kommentator, Bearbeiter, Projekt-Admin; dazu globaler Admin.
+- F-71 (MVP) Weitere Konten nur über Einladung durch globale Admins: ein einmaliger Link (256 Bit, nur der Hash gespeichert, Ablauf Standard 7 Tage), nie mit Admin-Recht, auf Wunsch gleich mit Mitgliedschaften in Projekten; der Eingeladene wählt bei der Annahme seinen Handle (reservierte wie `admin` oder `all` sind gesperrt; eine Kollision verbrennt den Link nicht), der Handle bleibt danach unveränderlich. Passwort-Reset durch Admin ebenfalls als einmaliger Reset-Link statt E-Mail (E-Mail-Versand bleibt P2), auf Wunsch mit Widerruf der Tokens des Kontos. Das Token des Links steht im URL-Fragment und geht nur im Body eines POST an den Server; unbekannte, benutzte, abgelaufene und widerrufene Links antworten gleich. Neue Passwörter haben mindestens 12 Zeichen. Der letzte Admin lässt sich nicht deaktivieren oder herabstufen, und niemand deaktiviert oder stuft sich selbst herab; das Admin-Token bleibt der Rückfall (es stellt einen Reset-Link aus). Deaktivieren beendet die Sessions des Menschen und widerruft seine offenen Reset-Links (ADR 0017).
+- F-72 (MVP) Rollen pro Projekt, jede schließt die darunter ein: Betrachter (sehen), Kommentator (kommentieren, Threads erledigen), Bearbeiter (hochladen, ändern, markieren, übernehmen, **freigeben und verwerfen**, den Ausgang eines Laufs festhalten), Projekt-Admin (Projekt ändern und archivieren, Mitglieder verwalten, fremde Kommentare moderieren, ein Asset aus dem Projekt verschieben; im Zielprojekt genügt Bearbeiter; den Slug eines Projekts ändern nur globale Admins, eine Auslegung der Planung in ADR 0016; Projekt-Admins tragen nur Menschen aus ihren Projekten ein, denn nur die sehen sie; neue Mitglieder trägt ein globaler Admin ein, und einladen dürfen nur globale Admins); dazu globaler Admin (alles, dazu Projekte, Konten und Agenten anlegen; Projekte legen nur globale Admins an). Ein Mensch ohne Mitgliedschaft sieht nichts. Was jemand nicht sehen darf, antwortet wie Unbekanntes (404); sichtbar, aber mit zu kleiner Rolle: 403 `insufficient_role`. Rollenänderungen gelten sofort. Der letzte Projekt-Admin eines Projekts ist geschützt (409 `last_project_admin`). Agenten haben keine Mitgliedschaft; sie bleiben durch ihr Token begrenzt (Scopes, Projekte; leer = alle). Persönliche Tokens von Menschen wirken als Schnittmenge aus Token und Rolle, höchstens als Bearbeiter (Projektverwaltung, Mitglieder und Moderation nur per Session). Menschen sehen andere Menschen nur aus gemeinsamen Projekten (und sich selbst), Agenten sind global sichtbar, wann ein Agent zuletzt aktiv war, sehen nur globale Admins. Der Eingang (F-115) zeigt Versionen zur Prüfung und Kandidaten ohne Urteil nur aus Projekten, in denen man Bearbeiter ist; Erwähnungen kommen aus allen sichtbaren (ADR 0016).
 - F-73 (MVP) Agenten als eigene Identitäten (Service-Accounts) mit API-Tokens: Scopes (lesen, schreiben, kommentieren), Projektbeschränkung, Ablaufdatum, widerrufbar, letzte Nutzung sichtbar.
 - F-74 (MVP) Persönliche Tokens für Menschen (CLI).
-- F-75 (P2) Audit-Log (wer hat was hoch-/runtergeladen, freigegeben, gelöscht).
-- F-76 (P2) Öffentliche, ablaufende Freigabelinks für einzelne Assets/Sammlungen (nur Ansicht, optional mit Kommentarfunktion für Gäste).
+- F-75 (MVP) Audit-Log (wer hat was hoch-/runtergeladen, freigegeben, gelöscht); aus P2 in M5 vorgezogen. Eine nur anhängende Tabelle mit dem Akteur (Handle, Token-Präfix und Ziel als Schnappschuss), der Aktion, dem Projekt und kleinen Angaben ohne Freitext; die Zeile entsteht in der Transaktion der Änderung, Wiederholungen mit `Idempotency-Key` zählen nicht doppelt. Löschen gibt es in M5 nur bei Kommentaren (ohne Text im Protokoll). Downloads von Dateien (`file.downloaded`) und das Ausstellen von Download-URLs (`download_url.issued`) sind erfasst, beide verdichtet je Akteur, Datei und 10 Minuten und fail-open (ein Fehler beim Schreiben bricht keinen Download ab); `GET /blobs/{sha256}` (Thumbnails, Renditions, 3D-Vorschau) ist es nicht: eine benannte Lücke. Keine IP, kein User-Agent; Fehlversuche (Login, 403, Signatur) nur im Log, in der Datenbank nur `login.locked` für bestehende Benutzer; es zählt zu den Zugriffen (verdichtet je Handle und Tag), ein Unangemeldeter erzeugt so höchstens eine verdichtete Zeile je bestehendem Handle und Tag. Aufbewahrung: Ereignisse unbegrenzt, Zugriffe (Downloads, Download-URLs und `login.locked`) 90 Tage, einstellbar mit `KISTE_AUDIT_RETENTION_DAYS` (0 = unbegrenzt) und `KISTE_AUDIT_ACCESS_RETENTION_DAYS` (Standard 90); kein Backfill. Wer übernommen, einen Kommentar bearbeitet oder wiedereröffnet hat, halten zusätzlich die Fachtabellen fest (`promoted_by`, `edited_by`, `reopened_by`). Lesen darf das Protokoll in M5 nur der globale Admin (und das Admin-Token), kein API-Token (ADR 0018).
+- F-76 (MVP) Gast-Link statt Freigabelink („freigegeben“ ist ein Status, F-52); aus P2 in M5 vorgezogen, als letzter Block abtrennbar. Ein öffentlicher Link ohne Konto auf **ein** Asset in **einer eingefrorenen Version** (nie „immer aktuell“), nur Ansicht (kein Kommentieren, keine Gast-Kommentare). Pflichtablauf (Standard 7, höchstens 90 Tage), sofort widerrufbar; gespeichert wird nur der Hash, der Link ist nur einmal sichtbar, unbekannt, abgelaufen und widerrufen antworten gleich. Das Token steht im Pfad (`/s/<token>`); das Request-Log schwärzt es, jeder Abruf prüft den Link neu, Suchmaschinen sollen nichts indexieren. Der Gast sieht Name, Typ, Versionsnummer, Hauptdatei und Renditions, dazu Bild- und Modellmaße, nie Prompts, Herkunft, Workflow, Benutzer, Projektname, Kommentare oder SHA-256; Dateien kommen über eigene Gast-Routen, nie über `/blobs/{sha256}`, und nur die Hauptdatei, die Renditions `thumb-1024` und `preview-glb` und bei einer `.gltf`-Hauptdatei ihre Extra-Dateien. Anlegen und Widerrufen: Session mit Rolle ab Bearbeiter, nie mit Token, auch nicht mit dem Admin-Token (es erreicht Gast-Links nur über das Deaktivieren des Erstellers); Projekt-Admins und globale Admins widerrufen auch fremde Links. Der Link ist an den aktiven Ersteller mit Rolle gebunden (fail closed): Archivieren von Asset oder Projekt und der Verlust der Rolle (auch durch Verschieben des Assets) lassen ihn ruhen (404; er lebt mit dem Dearchivieren oder der zurückgegebenen Rolle wieder auf, solange er nicht abgelaufen oder widerrufen ist); das Deaktivieren des Erstellers widerruft seine aktiven Gast-Links, und wer wieder aktiviert wird, stellt neu aus. Sammlungen als Ziel erst, wenn es Boards gibt (ADR 0019).
 - F-77 (Später) OIDC-Login (Authentik, Keycloak, GitHub, Google).
 
 ### 4.9 Vorschau-Pipeline
@@ -161,7 +167,7 @@ Priorität: **MVP** = erste nutzbare Version · **P2** = Phase 2 · **Später** 
 - N-1 Einfachheit: Installation in unter 5 Minuten mit `docker compose up`.
 - N-2 Läuft auf einem Heim-NAS: Grundbetrieb mit 1 CPU-Kern und 512 MB RAM (ohne Blender-Worker).
 - N-3 Antwortzeiten: Listen- und Suchseiten < 300 ms bei 100.000 Versionen.
-- N-4 Sicherheit: Passwörter mit Argon2id; Tokens nur gehasht gespeichert; CSRF-Schutz; Upload-Dateien werden nie serverseitig ausgeführt; Content-Security-Policy für Viewer (insbesondere SVG und HTML).
+- N-4 Sicherheit: Passwörter mit Argon2id; Tokens nur gehasht gespeichert (API-Tokens ebenso wie die Tokens von Einladungs-, Reset- und Gast-Links); CSRF-Schutz; Upload-Dateien werden nie serverseitig ausgeführt; Content-Security-Policy für Viewer (insbesondere SVG und HTML).
 - N-5 Datenhoheit: keine Telemetrie; keine externen Dienste nötig.
 - N-6 API-Stabilität: versionierte API (`/api/v1`); OpenAPI-Spezifikation ist die Quelle für den generierten Client.
 - N-7 Testbarkeit: Unit- und Integrationstests; E2E-Tests für die wichtigsten Abläufe; CI auf jedem PR.
@@ -201,7 +207,7 @@ Priorität: **MVP** = erste nutzbare Version · **P2** = Phase 2 · **Später** 
 | M3 | Review | Kommentare, Status, Freigabe, Kandidaten-Sets mit Kontaktabzug und Übernahme |
 | M4 | Agenten | Service-Accounts und Tokens, vorsignierte URLs, CLI, MCP-Server, `list_open_feedback`; Praxistest mit ComfyUI- und Blender-Workflows |
 | M4.5 | Web-UI neu | Werkstatt und Bibliothek (Eingang, Suche nach Bedarf), verortete Kommentare, Ausgang eines Laufs und Finale, neue Tokens und Schriften, Handy-Fassung (ADR 0012–0015) |
-| M5 | Team | Weitere Benutzer, Einladungen, Projektrollen, Audit-Log, Freigabelinks |
+| M5 | Team | Konten und Einladung (Einladungs- und Reset-Links, Benutzerverwaltung), Projektrollen (Mitgliedschaften, Rollenprüfung für Sessions und Tokens), Audit-Log, Gast-Links (letzter, abtrennbarer Block); dazu die Nachbesserungen aus früheren Reviews (#78, #91 und #107, in kleinere Issues neu geschnitten, sowie #116) (ADR 0016–0019) |
 | M6 | Medien & Speicher | S3, Video/Audio (mit Zeitmarken in Kommentaren), Blender-Worker |
 | M7 | Open Source | Lizenzwahl, Doku, Beispiel-Deployment, Demo-Daten, Sicherheitsreview |
 
@@ -209,6 +215,6 @@ Priorität: **MVP** = erste nutzbare Version · **P2** = Phase 2 · **Später** 
 
 1. ~~Web-Framework~~ → React (18.10.2026).
 2. Lizenz für die Veröffentlichung: MIT/Apache-2.0 oder AGPL-3.0?
-3. Sollen Gäste über Freigabelinks kommentieren dürfen (ohne Konto)?
+3. ~~Kommentare von Gästen (ohne Konto)~~ → nein in M5: Ein anonymer Text würde über `list_open_feedback` bei Agenten mit Schreibrechten landen (Prompt-Injection); „Externe kommentieren“ geht über Einladung und Rolle Kommentator. Nach der Auslieferung der Einladungen neu bewerten (20.10.2026, ADR 0019).
 4. ~~Adressierung von Assets~~ → Slug pro Projekt zusätzlich zur ID, z. B. `space-boys/bergeschlepper-rumpf` (umgesetzt in #9, `GET /api/v1/assets/by-ref`).
-5. Löschen: Darf ein Bearbeiter Versionen endgültig löschen, oder nur Admins?
+5. ~~Endgültiges Löschen von Versionen~~ → in M5 nicht: Es gibt nur Archivieren (Kommentare bleiben löschbar); wer endgültig löschen darf, entscheidet F-94 (20.10.2026, ADR 0018, 0019).

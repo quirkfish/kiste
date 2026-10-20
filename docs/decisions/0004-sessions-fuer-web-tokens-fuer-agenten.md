@@ -1,6 +1,6 @@
 # ADR 0004: Sessions für die Web-UI, Tokens für Skripte und Agenten
 
-- Status: angenommen; Tokens, Scopes und Projektbeschränkung regelt [ADR 0008](0008-api-tokens-scopes-projektbeschraenkung.md)
+- Status: angenommen; Tokens, Scopes und Projektbeschränkung regelt [ADR 0008](0008-api-tokens-scopes-projektbeschraenkung.md), die Rolle im Akteur [ADR 0016](0016-projektrollen-und-mitgliedschaft.md), weitere Konten, Passwort-Reset und Änderungen an Ersteinrichtung und Sperre [ADR 0017](0017-konten-einladung-und-reset.md), das Audit-Log [ADR 0018](0018-audit-log.md)
 - Datum: 18.10.2026
 
 ## Kontext

@@ -1,6 +1,6 @@
 # ADR 0011: Idempotenz anlegender Anfragen, Robustheit von Uploads und Jobs
 
-- Status: angenommen (Umsetzung #77)
+- Status: angenommen (Umsetzung #77); die Rollenprüfung bei einer Wiederholung regelt [ADR 0016](0016-projektrollen-und-mitgliedschaft.md), das Audit-Log bei Wiederholungen [ADR 0018](0018-audit-log.md)
 - Datum: 19.10.2026
 
 ## Kontext
