@@ -18,6 +18,20 @@ const SearchHit = AssetSchema.extend({
     .openapi({
       description: "Fundstellen als HTML: Treffer in `<mark>`, alles andere bereits escaped",
     }),
+  matchedTerms: z
+    .object({
+      name: z.array(z.string()),
+      description: z.array(z.string()),
+      tags: z.array(z.string()),
+      prompt: z.array(z.string()),
+      comments: z.array(z.string()),
+    })
+    .partial()
+    .optional()
+    .openapi({
+      description:
+        "Suchwörter, die im jeweiligen Feld getroffen haben, so geschrieben wie in `q` und in deren Reihenfolge (für „Treffer in Beschreibung und Tags“); nur mit `q`, bei mehr als 32 verschiedenen Wörtern nur die ersten 32 geprüft",
+    }),
   thumbnailSha256: z.string().nullable().openapi({
     description:
       "SHA-256 der Rendition `thumb-256` der aktuellen Version (Download über /blobs/{sha256}); `null`, solange es keine gibt",
@@ -83,7 +97,7 @@ export function searchRoutes(db: Db, publicUrl: string) {
       path: "/search",
       tags: ["Suche"],
       summary:
-        "Volltext über Name, Beschreibung, Tags, Prompt der aktuellen Version (bei Kandidaten-Sets: aller Kandidaten) und Kommentare, mit Filtern",
+        "Volltext über Name, Beschreibung, Tags, Prompt der aktuellen Version (bei Kandidaten-Sets: aller Kandidaten) und Kommentare, mit Filtern; `match=any` sucht nach Bedarf",
       request: {
         query: SearchQuery,
       },
@@ -113,6 +127,7 @@ export function searchRoutes(db: Db, publicUrl: string) {
           items: result.items.map((hit) => ({
             ...toAssetDto(hit, publicUrl),
             highlights: hit.highlights,
+            matchedTerms: hit.matchedTerms,
             thumbnailSha256: hit.thumbnailSha256,
           })),
           nextCursor: result.nextCursor,

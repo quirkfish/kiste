@@ -98,7 +98,8 @@
       "relevance": "Relevanz",
       "created": "Neueste zuerst",
       "updated": "Letzte Aktivität",
-      "name": "Name (A–Z)"
+      "name": "Name (A–Z)",
+      "approved": "Freigegebene zuerst"
     },
     "filters": {
       "label": "Assets filtern",

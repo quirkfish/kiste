@@ -17,6 +17,8 @@ import {
   OUTCOME_NOTE_MAX_LENGTH,
   OUTCOME_REASONS,
   PREVIEW_GLB_KIND,
+  SEARCH_KINDS,
+  SEARCH_MATCHES,
   SEARCH_SORTS,
   SET_OUTCOMES,
   SET_PREVIEW_SIZE,
@@ -978,19 +980,23 @@ const DateParam = z.iso.datetime({ offset: true }).or(z.iso.date());
 
 /** Query von `GET /search`, auch Eingabe von `search_assets` (MCP). */
 export const SearchQuery = z.object({
-  q: z
-    .string()
-    .max(500)
-    .optional()
-    .openapi({ description: "Alle Wörter müssen vorkommen (auch als Wortanfang)" }),
-  kind: AssetKind.default("asset").openapi({
-    description: "Standard `asset`; `candidate_set` sucht nur Kandidaten-Sets",
+  q: z.string().max(500).optional().openapi({
+    description:
+      "Suchwörter, jedes auch als Wortanfang; `match` bestimmt, ob alle oder eines vorkommen muss",
+  }),
+  match: z.enum(SEARCH_MATCHES).default("all").openapi({
+    description:
+      "`all` (Standard): Alle Wörter müssen vorkommen. `any`: Es genügt eines (Suche nach Bedarf); bei `sort=relevance` und `sort=approved` stehen Treffer mit mehr getroffenen Wörtern vorn, bei gleicher Zahl entscheidet die Relevanz. Wirkt nur mit `q`",
+  }),
+  kind: z.enum(SEARCH_KINDS).default("asset").openapi({
+    description:
+      "Standard `asset`; `candidate_set` sucht nur Kandidaten-Sets, `any` Assets und Sets in einer Liste. Status betrifft nur Assets: `status` schließt Sets bei `any` aus, und beim Rang von `sort=approved` zählt ein Set wie ein Entwurf",
   }),
   project: z.string().optional().openapi({ description: "ID oder Slug" }),
   type: AssetType.optional(),
   status: VersionStatus.optional().openapi({
     description:
-      "Status der aktuellen Version; bei `kind=candidate_set` ohne Wirkung (Status hat für Sets keine Bedeutung)",
+      "Status der aktuellen Version; bei `kind=candidate_set` ohne Wirkung (Status hat für Sets keine Bedeutung), bei `kind=any` trifft er nur Assets",
   }),
   tag: z.string().optional().openapi({ description: "`stil` trifft auch `stil/lowpoly`" }),
   creator: z.string().optional().openapi({
@@ -1005,7 +1011,8 @@ export const SearchQuery = z.object({
   }),
   to: DateParam.optional().openapi({ description: "Angelegt bis einschließlich" }),
   sort: z.enum(SEARCH_SORTS).optional().openapi({
-    description: "Standard: `relevance` mit `q`, sonst `created` (neueste zuerst)",
+    description:
+      "Standard: `relevance` mit `q`, sonst `created` (neueste zuerst). `approved` („Freigegebene zuerst“): freigegeben, in Prüfung, Entwurf, verworfen (Verworfene stehen zuletzt, bleiben aber in der Liste), innerhalb der Gruppen nach Relevanz, ohne `q` neueste zuerst; Blättern per `cursor` wirkt wie bei den anderen Sortierungen",
   }),
   archive: Archive,
   cursor: z.string().optional(),

@@ -664,6 +664,42 @@ describe("Werkzeuge", () => {
     expect(await fails("get_asset", { asset: "a%2Fb" })).toContain("Error not_found");
   });
 
+  test("search_assets: Suche nach Bedarf mit match, sort und kind", async () => {
+    const t = await setup();
+    const { ok } = await t.agentMcp();
+    const sha = await t.upload("notiz", "text/plain");
+    const make = async (name: string, description: string) =>
+      (
+        await t.api("POST", "/assets", {
+          project: "space-boys",
+          name,
+          description,
+          version: { files: [{ path: "notiz.txt", sha256: sha, role: "main" }] },
+        })
+      ).body;
+    await make("Weite", "Ruhige Hintergrundmusik für das Weltraum-Level");
+    const nebel = await make("Nebel", "Ruhig und weit, wie im Weltraum");
+    await t.api("POST", `/assets/${nebel.id}/versions/1/status`, { status: "approved" });
+    for (let i = 0; i < 8; i++) await make(`Füller ${i}`, "Explosion, Schwert und Brücke");
+    await ok("create_candidate_set", { project: "space-boys", name: "Weltraum-Lauf" });
+
+    const refs = async (args: Record<string, unknown>) =>
+      (await ok("search_assets", args)).items.map((a: { ref: string }) => a.ref);
+    const q = "hintergrundmusik ruhig weltraum";
+    expect(await refs({ q })).toEqual(["space-boys/weite"]);
+    expect(await refs({ q, match: "any" })).toEqual(["space-boys/weite", "space-boys/nebel"]);
+    expect(await refs({ q, match: "any", sort: "approved" })).toEqual([
+      "space-boys/nebel",
+      "space-boys/weite",
+    ]);
+    const both = await ok("search_assets", { q: "weltraum", kind: "any", sort: "name" });
+    expect(both.items.map((a: { ref: string; kind: string }) => [a.ref, a.kind])).toEqual([
+      ["space-boys/nebel", "asset"],
+      ["space-boys/weite", "asset"],
+      ["space-boys/weltraum-lauf", "candidate_set"],
+    ]);
+  });
+
   test("kompakte Ausgaben: ohne auto.raw, mit absoluten Links in die Web-UI", async () => {
     const t = await setup();
     const { ok } = await t.agentMcp();

@@ -1058,6 +1058,42 @@
                 },
                 "description": "Fundstellen als HTML: Treffer in `<mark>`, alles andere bereits escaped"
               },
+              "matchedTerms": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "description": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "tags": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "prompt": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "comments": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "description": "Suchwörter, die im jeweiligen Feld getroffen haben, so geschrieben wie in `q` und in deren Reihenfolge (für „Treffer in Beschreibung und Tags“); nur mit `q`, bei mehr als 32 verschiedenen Wörtern nur die ersten 32 geprüft"
+              },
               "thumbnailSha256": {
                 "type": [
                   "string",
@@ -5877,32 +5913,47 @@
         "tags": [
           "Suche"
         ],
-        "summary": "Volltext über Name, Beschreibung, Tags, Prompt der aktuellen Version (bei Kandidaten-Sets: aller Kandidaten) und Kommentare, mit Filtern",
+        "summary": "Volltext über Name, Beschreibung, Tags, Prompt der aktuellen Version (bei Kandidaten-Sets: aller Kandidaten) und Kommentare, mit Filtern; `match=any` sucht nach Bedarf",
         "parameters": [
           {
             "schema": {
               "type": "string",
               "maxLength": 500,
-              "description": "Alle Wörter müssen vorkommen (auch als Wortanfang)"
+              "description": "Suchwörter, jedes auch als Wortanfang; `match` bestimmt, ob alle oder eines vorkommen muss"
             },
             "required": false,
-            "description": "Alle Wörter müssen vorkommen (auch als Wortanfang)",
+            "description": "Suchwörter, jedes auch als Wortanfang; `match` bestimmt, ob alle oder eines vorkommen muss",
             "name": "q",
             "in": "query"
           },
           {
             "schema": {
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/AssetKind"
-                },
-                {
-                  "description": "Standard `asset`; `candidate_set` sucht nur Kandidaten-Sets"
-                }
-              ]
+              "type": "string",
+              "enum": [
+                "all",
+                "any"
+              ],
+              "default": "all",
+              "description": "`all` (Standard): Alle Wörter müssen vorkommen. `any`: Es genügt eines (Suche nach Bedarf); bei `sort=relevance` und `sort=approved` stehen Treffer mit mehr getroffenen Wörtern vorn, bei gleicher Zahl entscheidet die Relevanz. Wirkt nur mit `q`"
             },
             "required": false,
-            "description": "Standard `asset`; `candidate_set` sucht nur Kandidaten-Sets",
+            "description": "`all` (Standard): Alle Wörter müssen vorkommen. `any`: Es genügt eines (Suche nach Bedarf); bei `sort=relevance` und `sort=approved` stehen Treffer mit mehr getroffenen Wörtern vorn, bei gleicher Zahl entscheidet die Relevanz. Wirkt nur mit `q`",
+            "name": "match",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asset",
+                "candidate_set",
+                "any"
+              ],
+              "default": "asset",
+              "description": "Standard `asset`; `candidate_set` sucht nur Kandidaten-Sets, `any` Assets und Sets in einer Liste. Status betrifft nur Assets: `status` schließt Sets bei `any` aus, und beim Rang von `sort=approved` zählt ein Set wie ein Entwurf"
+            },
+            "required": false,
+            "description": "Standard `asset`; `candidate_set` sucht nur Kandidaten-Sets, `any` Assets und Sets in einer Liste. Status betrifft nur Assets: `status` schließt Sets bei `any` aus, und beim Rang von `sort=approved` zählt ein Set wie ein Entwurf",
             "name": "kind",
             "in": "query"
           },
@@ -5931,12 +5982,12 @@
                   "$ref": "#/components/schemas/VersionStatus"
                 },
                 {
-                  "description": "Status der aktuellen Version; bei `kind=candidate_set` ohne Wirkung (Status hat für Sets keine Bedeutung)"
+                  "description": "Status der aktuellen Version; bei `kind=candidate_set` ohne Wirkung (Status hat für Sets keine Bedeutung), bei `kind=any` trifft er nur Assets"
                 }
               ]
             },
             "required": false,
-            "description": "Status der aktuellen Version; bei `kind=candidate_set` ohne Wirkung (Status hat für Sets keine Bedeutung)",
+            "description": "Status der aktuellen Version; bei `kind=candidate_set` ohne Wirkung (Status hat für Sets keine Bedeutung), bei `kind=any` trifft er nur Assets",
             "name": "status",
             "in": "query"
           },
@@ -6019,12 +6070,13 @@
                 "relevance",
                 "created",
                 "updated",
-                "name"
+                "name",
+                "approved"
               ],
-              "description": "Standard: `relevance` mit `q`, sonst `created` (neueste zuerst)"
+              "description": "Standard: `relevance` mit `q`, sonst `created` (neueste zuerst). `approved` („Freigegebene zuerst“): freigegeben, in Prüfung, Entwurf, verworfen (Verworfene stehen zuletzt, bleiben aber in der Liste), innerhalb der Gruppen nach Relevanz, ohne `q` neueste zuerst; Blättern per `cursor` wirkt wie bei den anderen Sortierungen"
             },
             "required": false,
-            "description": "Standard: `relevance` mit `q`, sonst `created` (neueste zuerst)",
+            "description": "Standard: `relevance` mit `q`, sonst `created` (neueste zuerst). `approved` („Freigegebene zuerst“): freigegeben, in Prüfung, Entwurf, verworfen (Verworfene stehen zuletzt, bleiben aber in der Liste), innerhalb der Gruppen nach Relevanz, ohne `q` neueste zuerst; Blättern per `cursor` wirkt wie bei den anderen Sortierungen",
             "name": "sort",
             "in": "query"
           },

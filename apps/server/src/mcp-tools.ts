@@ -370,12 +370,17 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
     {
       title: "Search assets",
       description:
-        "Search assets (or candidate sets with kind=candidate_set) by full text over name, description, tags, the prompt of the current version and comments, with filters. Returns compact hits with reference and web link, newest first without q; page with cursor=nextCursor. Needs scope read.",
+        "Search assets (candidate sets with kind=candidate_set, both in one list with kind=any) by full text over name, description, tags, the prompt of the current version and comments, with filters. By default every word of q must occur; to find what fits a need, describe it in a few keywords with match=any: one word is enough, and hits with more of the words come first. sort=approved lists approved assets first (then in review, draft, rejected), best match first within each group. Returns compact hits with reference and web link, newest first without q; page with cursor=nextCursor. Needs scope read.",
       inputSchema: z.object({
         q: SearchQuery.shape.q.describe(
-          "Words that must all occur (also as word prefix); omit to list by filters only",
+          "Words (also as word prefix); all must occur unless match=any; omit to list by filters only",
         ),
-        kind: SearchQuery.shape.kind.describe('"asset" (default) or "candidate_set"'),
+        match: SearchQuery.shape.match.describe(
+          '"all" (default): every word must occur; "any": one word is enough and hits with more of the words rank first (with sort relevance or approved)',
+        ),
+        kind: SearchQuery.shape.kind.describe(
+          '"asset" (default), "candidate_set" or "any" (assets and candidate sets in one list; a status filter then matches assets only, and with sort=approved sets rank like drafts)',
+        ),
         project: SearchQuery.shape.project.describe("Only this project (slug or ID)"),
         type: SearchQuery.shape.type.describe("Only this asset type"),
         status: SearchQuery.shape.status.describe(
@@ -395,7 +400,7 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
           "Created on or before (ISO date or timestamp, inclusive)",
         ),
         sort: SearchQuery.shape.sort.describe(
-          "Default: relevance with q, otherwise created (newest first)",
+          'Default: relevance with q, otherwise created (newest first). "approved": approved first, then review, draft, rejected, within each group by relevance (newest first without q)',
         ),
         archive: SearchQuery.shape.archive.describe('"active" (default), "archived" or "all"'),
         cursor: SearchQuery.shape.cursor.describe("nextCursor of the previous page"),

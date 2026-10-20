@@ -2484,18 +2484,20 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Volltext über Name, Beschreibung, Tags, Prompt der aktuellen Version (bei Kandidaten-Sets: aller Kandidaten) und Kommentare, mit Filtern */
+        /** Volltext über Name, Beschreibung, Tags, Prompt der aktuellen Version (bei Kandidaten-Sets: aller Kandidaten) und Kommentare, mit Filtern; `match=any` sucht nach Bedarf */
         get: {
             parameters: {
                 query?: {
-                    /** @description Alle Wörter müssen vorkommen (auch als Wortanfang) */
+                    /** @description Suchwörter, jedes auch als Wortanfang; `match` bestimmt, ob alle oder eines vorkommen muss */
                     q?: string;
-                    /** @description Standard `asset`; `candidate_set` sucht nur Kandidaten-Sets */
-                    kind?: components["schemas"]["AssetKind"] & unknown;
+                    /** @description `all` (Standard): Alle Wörter müssen vorkommen. `any`: Es genügt eines (Suche nach Bedarf); bei `sort=relevance` und `sort=approved` stehen Treffer mit mehr getroffenen Wörtern vorn, bei gleicher Zahl entscheidet die Relevanz. Wirkt nur mit `q` */
+                    match?: "all" | "any";
+                    /** @description Standard `asset`; `candidate_set` sucht nur Kandidaten-Sets, `any` Assets und Sets in einer Liste. Status betrifft nur Assets: `status` schließt Sets bei `any` aus, und beim Rang von `sort=approved` zählt ein Set wie ein Entwurf */
+                    kind?: "asset" | "candidate_set" | "any";
                     /** @description ID oder Slug */
                     project?: string;
                     type?: components["schemas"]["AssetType"];
-                    /** @description Status der aktuellen Version; bei `kind=candidate_set` ohne Wirkung (Status hat für Sets keine Bedeutung) */
+                    /** @description Status der aktuellen Version; bei `kind=candidate_set` ohne Wirkung (Status hat für Sets keine Bedeutung), bei `kind=any` trifft er nur Assets */
                     status?: components["schemas"]["VersionStatus"] & unknown;
                     /** @description `stil` trifft auch `stil/lowpoly` */
                     tag?: string;
@@ -2507,8 +2509,8 @@ export interface paths {
                     from?: string;
                     /** @description Angelegt bis einschließlich */
                     to?: string;
-                    /** @description Standard: `relevance` mit `q`, sonst `created` (neueste zuerst) */
-                    sort?: "relevance" | "created" | "updated" | "name";
+                    /** @description Standard: `relevance` mit `q`, sonst `created` (neueste zuerst). `approved` („Freigegebene zuerst“): freigegeben, in Prüfung, Entwurf, verworfen (Verworfene stehen zuletzt, bleiben aber in der Liste), innerhalb der Gruppen nach Relevanz, ohne `q` neueste zuerst; Blättern per `cursor` wirkt wie bei den anderen Sortierungen */
+                    sort?: "relevance" | "created" | "updated" | "name" | "approved";
                     /** @description Nur aktive (Standard), nur archivierte oder alle */
                     archive?: "active" | "archived" | "all";
                     cursor?: string;
@@ -6045,6 +6047,14 @@ export interface components {
                 tags?: string;
                 prompt?: string;
                 comments?: string;
+            };
+            /** @description Suchwörter, die im jeweiligen Feld getroffen haben, so geschrieben wie in `q` und in deren Reihenfolge (für „Treffer in Beschreibung und Tags“); nur mit `q`, bei mehr als 32 verschiedenen Wörtern nur die ersten 32 geprüft */
+            matchedTerms?: {
+                name?: string[];
+                description?: string[];
+                tags?: string[];
+                prompt?: string[];
+                comments?: string[];
             };
             /** @description SHA-256 der Rendition `thumb-256` der aktuellen Version (Download über /blobs/{sha256}); `null`, solange es keine gibt */
             thumbnailSha256: string | null;

@@ -98,7 +98,8 @@
       "relevance": "Relevance",
       "created": "Newest first",
       "updated": "Latest activity",
-      "name": "Name (A–Z)"
+      "name": "Name (A–Z)",
+      "approved": "Approved first"
     },
     "filters": {
       "label": "Filter assets",

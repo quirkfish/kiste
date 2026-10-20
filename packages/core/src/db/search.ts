@@ -14,11 +14,12 @@ import {
   sql,
 } from "drizzle-orm";
 import {
-  type AssetKind,
   type AssetType,
   DomainError,
   newId,
   normalizeTag,
+  type SearchKind,
+  type SearchMatch,
   type SearchSort,
   type VersionStatus,
 } from "../index.ts";
@@ -190,8 +191,17 @@ export function ensureSearchIndex(db: Conn) {
 
 export type SearchFilter = {
   q?: string;
-  /** Standard `asset`; `candidate_set` sucht nur Kandidaten-Sets (ADR 0006). */
-  kind?: AssetKind;
+  /**
+   * Standard `all`: Alle Wörter müssen vorkommen. `any`: Es genügt eines; bei den Sortierungen `relevance` und
+   * `approved` stehen Treffer mit mehr getroffenen Wörtern vorn, bei gleicher Zahl entscheidet `bm25`. Wirkt nur mit
+   * `q`.
+   */
+  match?: SearchMatch;
+  /**
+   * Standard `asset`; `candidate_set` sucht nur Kandidaten-Sets (ADR 0006), `any` beides in einer Liste. Der Status
+   * betrifft nur Assets: Ein Set zählt beim Rang von `approved` wie ein Entwurf, ein Statusfilter schließt Sets aus.
+   */
+  kind?: SearchKind;
   project?: string;
   /**
    * Nur Assets dieser Projekte (erlaubte Projekte eines Tokens, ADR 0008); nicht Teil der API. Ein anderes `project`
@@ -199,13 +209,16 @@ export type SearchFilter = {
    */
   projectIds?: readonly string[];
   type?: AssetType;
-  /** Status der aktuellen Version; bei `kind = candidate_set` ohne Wirkung (ADR 0006: Status hat für Sets keine Bedeutung). */
+  /**
+   * Status der aktuellen Version; bei `kind = candidate_set` ohne Wirkung (ADR 0006: Status hat für Sets keine
+   * Bedeutung), bei `kind = any` trifft er nur Assets.
+   */
   status?: VersionStatus;
   /** Trifft auch Unter-Tags: `stil` findet `stil/lowpoly`. */
   tag?: string;
   /**
-   * Ersteller der aktuellen Version: Benutzer-ID oder Handle; ein unbekannter Benutzer trifft nichts. Bei
-   * `kind = candidate_set` der Ersteller des Sets, also des ersten Kandidaten (wie `CandidateSet.creator`).
+   * Ersteller der aktuellen Version: Benutzer-ID oder Handle; ein unbekannter Benutzer trifft nichts. Bei Sets
+   * (`kind = candidate_set` oder `any`) der Ersteller des Sets, also des ersten Kandidaten (wie `CandidateSet.creator`).
    */
   creator?: string;
   /** true: nur Assets mit offenen Kommentaren; false: nur ohne. */
@@ -219,19 +232,45 @@ export type SearchFilter = {
   limit?: number;
 };
 
+/** Felder des Volltextindex in Spaltenreihenfolge (Migration 0008). */
 const HIGHLIGHT_FIELDS = ["name", "description", "tags", "prompt", "comments"] as const;
 export type Highlights = Partial<Record<(typeof HIGHLIGHT_FIELDS)[number], string>>;
+/** Suchwörter, die in einem Feld getroffen haben, so geschrieben wie in der Anfrage und in deren Reihenfolge. */
+export type MatchedTerms = Partial<Record<(typeof HIGHLIGHT_FIELDS)[number], string[]>>;
 export type SearchHit = Asset & {
   highlights?: Highlights;
+  matchedTerms?: MatchedTerms;
   /** SHA-256 des Thumbnails der aktuellen Version (`LIST_THUMBNAIL_KIND`); `null`, solange keins vorliegt. */
   thumbnailSha256: string | null;
 };
 
-/** Freitext → FTS5-Ausdruck: jedes Wort als Präfix, alle müssen vorkommen. Keine Operatoren von außen. */
-function ftsQuery(q: string): string | undefined {
-  const terms = q.normalize("NFKC").match(/[\p{L}\p{N}_]+/gu) ?? [];
-  return terms.length > 0 ? terms.map((t) => `"${t}"*`).join(" ") : undefined;
+/** Wörter einer Anfrage: Buchstaben, Ziffern und `_`. Operatoren von außen gibt es nicht, auch `OR` ist ein Wort. */
+const termsOf = (q: string) => q.normalize("NFKC").match(/[\p{L}\p{N}_]+/gu) ?? [];
+
+const phrase = (term: string) => `"${term}"*`;
+
+/** Jedes Wort einmal, ohne Rücksicht auf Groß- und Kleinschreibung; die erste Schreibweise bleibt. */
+function distinctTerms(terms: string[]) {
+  const seen = new Set<string>();
+  return terms.filter((term) => {
+    const key = term.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
+
+/** Wörter → FTS5-Ausdruck: jedes als Präfix; `all`: alle müssen vorkommen (in FTS5 heißt ein Leerzeichen UND), `any`: eines genügt. */
+const ftsQuery = (terms: string[], match: SearchMatch) =>
+  terms.map(phrase).join(match === "any" ? " OR " : " ");
+
+/**
+ * Rang des Status für `approved`: freigegeben, in Prüfung, Entwurf, verworfen. Sets haben keinen Status und zählen wie
+ * Entwürfe, ebenso Assets ohne Version.
+ */
+const STATUS_RANK = sql`CASE WHEN a.kind = 'asset'
+  THEN CASE v.status WHEN 'approved' THEN 0 WHEN 'review' THEN 1 WHEN 'rejected' THEN 3 ELSE 2 END
+  ELSE 2 END`;
 
 const encodeCursor = (value: unknown, id: string) =>
   Buffer.from(JSON.stringify([value, id])).toString("base64url");
@@ -256,23 +295,43 @@ const toMarkHtml = (s: string) =>
 
 export function searchAssets(db: Conn, f: SearchFilter = {}) {
   const limit = f.limit ?? 50;
-  const match = f.q ? ftsQuery(f.q) : undefined;
-  if (f.q?.trim() && !match) return { items: [] as SearchHit[], nextCursor: undefined };
+  const mode = f.match ?? "all";
+  const terms = f.q ? termsOf(f.q) : [];
+  if (f.q?.trim() && terms.length === 0) return { items: [] as SearchHit[], nextCursor: undefined };
+  // Bei `any` zählt ein wiederholtes Wort einmal; bei `all` bleibt die Anfrage, wie sie war.
+  const words = mode === "any" ? distinctTerms(terms) : terms;
+  const match = words.length > 0 ? ftsQuery(words, mode) : undefined;
   const sort = f.sort ?? (match ? "relevance" : "created");
   if (sort === "relevance" && !match)
     throw new DomainError("invalid", "Sortierung nach Relevanz braucht q");
+  // Die Zahl der getroffenen Wörter je Zeile braucht nur `any` mit mehreren Wörtern, und nur zum Sortieren nach Relevanz.
+  // ponytail: 250 Wörter (das Maximum bei 500 Zeichen) kosten damit rund 190 statt 50 ms; bei Bedarf die Wörter begrenzen.
+  const counted =
+    mode === "any" && words.length > 1 && (sort === "relevance" || sort === "approved");
 
+  // Gewichte in Spaltenreihenfolge: name, description, tags, prompt, comments.
+  const bm25 = sql`bm25(asset_fts, 10.0, 2.0, 5.0, 3.0, 1.0)`;
+  // Ein Sortierwert je Treffer, damit der Cursor bei einem Wert bleibt. `bm25` ist negativ (kleiner ist besser) und nach
+  // oben offen; `scaled` bildet es streng monoton auf (-1, 0] ab. `any` zieht davon die Zahl der getroffenen Wörter ab
+  // (1 bis `words.length`): Jede Zahl hat ihr eigenes Intervall, mehr Wörter stehen immer vorn, innerhalb einer Zahl
+  // ordnet `bm25`.
+  const scaled = sql`1.0 / (1 - ${bm25}) - 1`;
+  const byWords = counted ? sql`${scaled} - h.n` : scaled;
   const key = {
-    // Gewichte in Spaltenreihenfolge: name, description, tags, prompt, comments.
-    relevance: sql`bm25(asset_fts, 10.0, 2.0, 5.0, 3.0, 1.0)`,
+    relevance: counted ? byWords : bm25,
     created: sql`a.created_at`,
     updated: sql`a.updated_at`,
     name: sql`a.name COLLATE NOCASE`,
+    // Rang vor Relevanz: Der Rang verschiebt um mehr als die Breite der Relevanz, die Gruppen überlappen nicht. Ohne
+    // Suchwort zählt statt der Relevanz das Anlegedatum (ms, die Verschiebung ist größer als jeder Zeitstempel).
+    approved: match
+      ? sql`${STATUS_RANK} * ${words.length + 1} + ${byWords}`
+      : sql`${STATUS_RANK} * 100000000000000 - a.created_at`,
   }[sort];
-  const ascending = sort === "relevance" || sort === "name";
+  const ascending = sort === "relevance" || sort === "name" || sort === "approved";
 
   const kind = f.kind ?? "asset";
-  const where: SQL[] = [sql`a.kind = ${kind}`];
+  const where: SQL[] = [kind === "any" ? sql`1 = 1` : sql`a.kind = ${kind}`];
   if (match) where.push(sql`asset_fts MATCH ${match}`);
   const archive = f.archive ?? "active";
   if (archive !== "all")
@@ -283,7 +342,13 @@ export function searchAssets(db: Conn, f: SearchFilter = {}) {
     where.push(ids.length > 0 ? sql`a.project_id IN (${sql.join(ids, sql`, `)})` : sql`1 = 0`);
   }
   if (f.type) where.push(sql`a.type = ${f.type}`);
-  if (f.status && kind === "asset") where.push(sql`v.status = ${f.status}`);
+  if (f.status && kind !== "candidate_set") {
+    where.push(
+      kind === "any"
+        ? sql`(a.kind = 'asset' AND v.status = ${f.status})`
+        : sql`v.status = ${f.status}`,
+    );
+  }
   if (f.creator) {
     const creator = db
       .select({ id: users.id })
@@ -291,13 +356,17 @@ export function searchAssets(db: Conn, f: SearchFilter = {}) {
       .where(or(eq(users.id, f.creator), eq(users.handle, f.creator.toLowerCase())))
       .get();
     // Ein Set hat keinen eigenen Ersteller; es ist der des ersten Kandidaten, wie ihn die Karte zeigt (`creatorsOf`).
+    const ofSet = (id: string) => sql`EXISTS (SELECT 1 FROM versions fv
+      WHERE fv.asset_id = a.id AND fv.number = 1 AND fv.created_by = ${id})`;
     where.push(
       !creator
         ? sql`1 = 0`
         : kind === "candidate_set"
-          ? sql`EXISTS (SELECT 1 FROM versions fv
-              WHERE fv.asset_id = a.id AND fv.number = 1 AND fv.created_by = ${creator.id})`
-          : sql`v.created_by = ${creator.id}`,
+          ? ofSet(creator.id)
+          : kind === "any"
+            ? sql`((a.kind = 'asset' AND v.created_by = ${creator.id})
+                OR (a.kind = 'candidate_set' AND ${ofSet(creator.id)}))`
+            : sql`v.created_by = ${creator.id}`,
     );
   }
   if (f.openComments !== undefined) {
@@ -312,8 +381,15 @@ export function searchAssets(db: Conn, f: SearchFilter = {}) {
       WHERE at.asset_id = a.id AND (t.name = ${tag} OR t.name LIKE ${`${escapeLike(tag)}/%`} ESCAPE '\\'))`);
   }
 
+  // Je Wort die Zeilen, in denen es vorkommt (nur die IDs, ohne `bm25`), zusammengezählt je Zeile.
+  const counts = counted
+    ? sql`JOIN (SELECT r, count(*) AS n FROM (${sql.join(
+        words.map((w) => sql`SELECT rowid AS r FROM asset_fts WHERE asset_fts MATCH ${phrase(w)}`),
+        sql` UNION ALL `,
+      )}) GROUP BY r) h ON h.r = asset_fts.rowid`
+    : sql``;
   const source = match
-    ? sql`asset_fts JOIN search_docs d ON d.id = asset_fts.rowid JOIN assets a ON a.id = d.asset_id`
+    ? sql`asset_fts JOIN search_docs d ON d.id = asset_fts.rowid JOIN assets a ON a.id = d.asset_id ${counts}`
     : sql`assets a`;
   const [cursorValue, cursorId] = f.cursor ? decodeCursor(f.cursor) : [];
   const after = !f.cursor
@@ -347,6 +423,13 @@ export function searchAssets(db: Conn, f: SearchFilter = {}) {
         page.map((r) => r.id),
       )
     : new Map<string, Highlights>();
+  const matchedTerms = match
+    ? matchedTermsFor(
+        db,
+        distinctTerms(terms).slice(0, MATCHED_TERMS_MAX),
+        page.map((r) => r.id),
+      )
+    : new Map<string, MatchedTerms>();
   const thumbnails = thumbnailsOf(
     db,
     page.map((r) => r.id),
@@ -358,6 +441,7 @@ export function searchAssets(db: Conn, f: SearchFilter = {}) {
           {
             ...asset,
             highlights: highlights.get(r.id),
+            matchedTerms: match ? (matchedTerms.get(r.id) ?? {}) : undefined,
             thumbnailSha256: thumbnails.get(r.id) ?? null,
           },
         ]
@@ -368,6 +452,44 @@ export function searchAssets(db: Conn, f: SearchFilter = {}) {
     items,
     nextCursor: rows.length > limit && last ? encodeCursor(last.sort_value, last.id) : undefined,
   };
+}
+
+/** So viele verschiedene Suchwörter prüft `matchedTerms`, die ersten der Anfrage; die Suche selbst kennt keine Grenze. */
+const MATCHED_TERMS_MAX = 32;
+
+/**
+ * Welche der Suchwörter in welchem Feld getroffen haben, nur für die Treffer der aktuellen Seite. Je Wort eine Abfrage,
+ * die FTS5 selbst beantwortet (Wortanfang, Groß-/Kleinschreibung und Akzente wie bei der Suche).
+ * ponytail: eine Abfrage mit den Markierungen aus `highlight()` käme mit einem Durchlauf aus, müsste aber den Tokenizer
+ * im Code nachbauen; lohnt sich erst, wenn Seiten mit vielen Wörtern spürbar kosten (`MATCHED_TERMS_MAX`).
+ */
+function matchedTermsFor(db: Conn, terms: string[], ids: string[]) {
+  const result = new Map<string, MatchedTerms>();
+  if (ids.length === 0) return result;
+  const inPage = sql.join(
+    ids.map((id) => sql`${id}`),
+    sql`, `,
+  );
+  for (const term of terms) {
+    // Spaltenindizes wie in Migration 0008: name, description, tags, prompt, comments.
+    const rows = db.all<{ id: string } & Record<(typeof HIGHLIGHT_FIELDS)[number], number>>(sql`
+      SELECT d.asset_id AS id,
+        instr(highlight(asset_fts, 0, char(1), char(2)), char(1)) > 0 AS name,
+        instr(highlight(asset_fts, 1, char(1), char(2)), char(1)) > 0 AS description,
+        instr(highlight(asset_fts, 2, char(1), char(2)), char(1)) > 0 AS tags,
+        instr(highlight(asset_fts, 3, char(1), char(2)), char(1)) > 0 AS prompt,
+        instr(highlight(asset_fts, 4, char(1), char(2)), char(1)) > 0 AS comments
+      FROM asset_fts JOIN search_docs d ON d.id = asset_fts.rowid
+      WHERE asset_fts MATCH ${phrase(term)} AND d.asset_id IN (${inPage})`);
+    for (const row of rows) {
+      const found = result.get(row.id) ?? {};
+      for (const field of HIGHLIGHT_FIELDS) {
+        if (row[field]) found[field] = [...(found[field] ?? []), term];
+      }
+      result.set(row.id, found);
+    }
+  }
+  return result;
 }
 
 /** Hervorhebungen nur für die Treffer der aktuellen Seite berechnen. */

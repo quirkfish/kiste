@@ -91,6 +91,60 @@ describe("GET /search", () => {
     expect(await search("to=2000-01-01")).toEqual([]);
   });
 
+  test("match=any findet Teiltreffer und nennt, welche Wörter in welchem Feld getroffen haben", async () => {
+    const { api } = await setup();
+    // Standard und `all`: Alle Wörter müssen vorkommen, kein Asset heißt „Rumpf“ und „Notiz“.
+    expect(names((await api("GET", "/search?q=rumpf+notiz")).body)).toEqual([]);
+    expect(names((await api("GET", "/search?q=rumpf+notiz&match=all")).body)).toEqual([]);
+    const { body } = await api("GET", "/search?q=rumpf+notiz&match=any&sort=name");
+    expect(names(body)).toEqual(["Notiz", "Rumpf"]);
+    expect(
+      body.items.map((a: { name: string; matchedTerms: unknown }) => [a.name, a.matchedTerms]),
+    ).toEqual([
+      ["Notiz", { name: ["notiz"] }],
+      ["Rumpf", { name: ["rumpf"] }],
+    ]);
+    // Auch ohne `match=any` nennt die Antwort die Felder.
+    expect((await api("GET", "/search?q=spaceship")).body.items[0].matchedTerms).toEqual({
+      prompt: ["spaceship"],
+    });
+    expect((await api("GET", "/search")).body.items[0].matchedTerms).toBeUndefined();
+  });
+
+  test("sort=approved: Freigegebene zuerst, Verworfene zuletzt, Blättern per Cursor", async () => {
+    const { api, rumpf, notiz } = await setup();
+    await api("POST", `/assets/${notiz.id}/versions/1/status`, { status: "approved" });
+    await api("POST", `/assets/${rumpf.id}/versions/1/status`, { status: "rejected" });
+    const expected = ["Notiz", "Fremdes Bild", "Rumpf"];
+    expect(names((await api("GET", "/search?sort=approved")).body)).toEqual(expected);
+    // Auch mit Suchwort: Alle drei tragen einen Tag „stil…“, der Rang entscheidet.
+    expect(names((await api("GET", "/search?q=stil&sort=approved")).body)).toEqual(expected);
+
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = (
+        await api("GET", `/search?sort=approved&limit=1${cursor ? `&cursor=${cursor}` : ""}`)
+      ).body;
+      seen.push(...names(page));
+      cursor = page.nextCursor;
+    } while (cursor);
+    expect(seen).toEqual(expected);
+  });
+
+  test("kind=any listet Assets und Sets zusammen, ohne kind bleibt es bei Assets", async () => {
+    const { api } = await setup();
+    const set = await api("POST", "/projects/space-boys/candidate-sets", { name: "Rumpf-Lauf" });
+    expect(set.status).toBe(201);
+    expect(names((await api("GET", "/search?q=rumpf")).body)).toEqual(["Rumpf"]);
+    const { body } = await api("GET", "/search?q=rumpf&kind=any&sort=name");
+    expect(names(body)).toEqual(["Rumpf", "Rumpf-Lauf"]);
+    expect(body.items.map((a: { kind: string }) => a.kind)).toEqual(["asset", "candidate_set"]);
+    expect(names((await api("GET", "/search?q=rumpf&kind=any&status=draft")).body)).toEqual([
+      "Rumpf",
+    ]);
+  });
+
   test("Blättern per Cursor, Fehler bei ungültigen Angaben", async () => {
     const { api } = await setup();
     const first = await api("GET", "/search?sort=name&limit=2");
@@ -103,5 +157,8 @@ describe("GET /search", () => {
     expect((await api("GET", "/search?cursor=kaputt")).status).toBe(422);
     expect((await api("GET", "/search?project=nix")).status).toBe(404);
     expect((await api("GET", "/search?from=gestern")).status).toBe(400);
+    expect((await api("GET", "/search?match=vielleicht")).status).toBe(400);
+    expect((await api("GET", "/search?kind=alles")).status).toBe(400);
+    expect((await api("GET", "/search?sort=beste")).status).toBe(400);
   });
 });

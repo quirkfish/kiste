@@ -169,9 +169,20 @@ export type InboxReason = (typeof INBOX_REASONS)[number];
 export const INBOX_PAGE_SIZE = 50;
 export const INBOX_MAX_PAGE_SIZE = 200;
 
-/** Sortierungen der Suche; `relevance` braucht einen Suchbegriff. */
-export const SEARCH_SORTS = ["relevance", "created", "updated", "name"] as const;
+/**
+ * Sortierungen der Suche; `relevance` braucht einen Suchbegriff. `approved` („Freigegebene zuerst“): freigegeben, in
+ * Prüfung, Entwurf, verworfen, innerhalb der Gruppen nach Relevanz, ohne Suchbegriff nach Anlegedatum (neueste zuerst).
+ */
+export const SEARCH_SORTS = ["relevance", "created", "updated", "name", "approved"] as const;
 export type SearchSort = (typeof SEARCH_SORTS)[number];
+
+/** Art der Treffer: Assets, Kandidaten-Sets oder beides in einer Liste (`any`). */
+export const SEARCH_KINDS = [...ASSET_KINDS, "any"] as const;
+export type SearchKind = (typeof SEARCH_KINDS)[number];
+
+/** Wie mehrere Suchwörter wirken: `all` verlangt alle (UND, Standard), `any` genügt eines (ODER, mit Rangfolge). */
+export const SEARCH_MATCHES = ["all", "any"] as const;
+export type SearchMatch = (typeof SEARCH_MATCHES)[number];
 
 /** Rendition für Karten und Listen (F-81); `thumbnails.ts` erzeugt sie. */
 export const LIST_THUMBNAIL_KIND = "thumb-256";
