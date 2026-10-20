@@ -3,7 +3,9 @@
 // Fälligkeit (Anforderungen, Abschnitt 7). Ein Eintrag je Asset bzw. Set, mit allen Gründen.
 //
 // Gründe `me`:
-// - `review`: Die aktuelle Version eines Assets hat den Status `review` und stammt nicht vom Benutzer.
+// - `review`: Die aktuelle Version eines Assets hat den Status `review` und stammt nicht vom Benutzer. Hat er an ihr einen
+//   offenen Wurzelthread angelegt, liegt der Ball beim Agenten (`open_thread`) und `review` entfällt; Threads an älteren
+//   Versionen, erledigte, fremde und bloße Antworten ändern daran nichts.
 // - `candidates`: Ein Set hat keinen übernommenen Kandidaten, aber mindestens einen ohne Markierung.
 // - `fix_reported`: Ein Wurzelthread des Benutzers ist von einem Agenten in der aktuellen Version des Assets erledigt,
 //   und diese ist noch `draft` oder `review`. Der Status `approved` oder `rejected` beendet das Warten, Wiederöffnen auch.
@@ -129,7 +131,11 @@ const spanPoints = (
   rows: { assetId: string; since: number; changedAt: number }[],
 ): Point[] => rows.map((r) => ({ ...r, reason }));
 
-/** `review`: Zeit ist der letzte Wechsel zu `review`, ohne Verlauf (Altbestand) die Anlage der Version. */
+/**
+ * `review`: Zeit ist der letzte Wechsel zu `review`, ohne Verlauf (Altbestand) die Anlage der Version. Ohne offenen
+ * Wurzelthread des Benutzers an dieser Version; `r.asset_id = a.id` führt SQLite über `comments_open`, auf `version_id`
+ * allein gibt es keinen Index.
+ */
 const reviewPoints = (db: Conn, userId: string, assetFilter: SQL) =>
   atPoints(
     "review",
@@ -140,7 +146,10 @@ const reviewPoints = (db: Conn, userId: string, assetFilter: SQL) =>
       FROM versions v
       JOIN assets a ON a.current_version_id = v.id
       JOIN projects p ON p.id = a.project_id
-      WHERE v.status = 'review' AND v.created_by IS NOT ${userId} AND a.kind = 'asset' AND ${assetFilter}`),
+      WHERE v.status = 'review' AND v.created_by IS NOT ${userId} AND a.kind = 'asset' AND ${assetFilter}
+        AND NOT EXISTS (SELECT 1 FROM comments r
+                        WHERE r.state = 'open' AND r.asset_id = a.id AND r.version_id = v.id
+                          AND r.parent_id IS NULL AND r.author_id = ${userId})`),
   );
 
 /** `candidates`: Zeit sind die Anlagezeiten der unmarkierten Kandidaten, der älteste und der jüngste. */

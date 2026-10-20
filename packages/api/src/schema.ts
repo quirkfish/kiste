@@ -3802,7 +3802,7 @@ export interface paths {
          * @description Was auf den Benutzer wartet (`side=me`, „Wartet auf dich“) und was von seinen Punkten bei Agenten liegt (`side=agents`, „Wartet auf Agenten“), mit Session oder Token. Die Listen sind abgeleitet aus Status, Markierungen, Threads und Erwähnungen; es wird nichts zugewiesen und nichts hat eine Fälligkeit. Ein Eintrag je Asset bzw. Set, `reasons` nennt alle Gründe.
          *
          *     **`me`:**
-         *     - `review`: die aktuelle Version eines aktiven Assets ist in Prüfung und stammt nicht vom Benutzer; auch wenn er sie schon kommentiert hat, denn der Status ändert sich dadurch nicht,
+         *     - `review`: die aktuelle Version eines aktiven Assets ist in Prüfung und stammt nicht vom Benutzer, und er hat an ihr keinen offenen Wurzelthread. Kommentiert er sie, liegt der Ball beim Agenten (`open_thread`), bis dieser den Thread erledigt oder eine neue Version liefert; offene Threads an älteren Versionen, erledigte und fremde Threads und bloße Antworten ändern daran nichts,
          *     - `candidates`: ein aktives Set hat keinen übernommenen Kandidaten, aber mindestens einen ohne Markierung,
          *     - `fix_reported`: ein Agent hat einen Wurzelthread des Benutzers in der aktuellen Version des Assets erledigt (`POST /comments/{id}/resolve` mit `version`), und diese ist noch Entwurf oder in Prüfung; Freigeben, Verwerfen oder Wiederöffnen beendet den Punkt,
          *     - `mentioned`: ein anderer erwähnt den Benutzer in einem offenen Thread.
@@ -6240,7 +6240,7 @@ export interface components {
         };
         /**
          * @description Warum ein Eintrag dabei ist. Sicht `me`:
-         *     - `review`: die aktuelle Version des Assets ist in Prüfung und stammt nicht vom Benutzer,
+         *     - `review`: die aktuelle Version des Assets ist in Prüfung und stammt nicht vom Benutzer, und er hat an ihr keinen offenen Thread (sonst liegt der Ball beim Agenten: `open_thread`),
          *     - `candidates`: das Set hat keinen übernommenen Kandidaten, aber mindestens einen ohne Markierung,
          *     - `fix_reported`: ein Agent hat einen Thread des Benutzers in der aktuellen Version erledigt, und sie ist noch Entwurf oder in Prüfung,
          *     - `mentioned`: ein anderer erwähnt den Benutzer in einem offenen Thread.

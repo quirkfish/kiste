@@ -180,6 +180,92 @@ describe("Wartet auf dich: review", () => {
   });
 });
 
+describe("Wartet auf dich: review nach eigenem Kommentar", () => {
+  test("ein offener Wurzelthread des Aufrufers an der aktuellen Version nimmt `review` heraus: der Ball liegt beim Agenten", () => {
+    const { botActor, rainer, anker } = seed();
+    setVersionStatus(db, botActor, anker.id, 1, { status: "review" });
+    expect(inboxCounts(db, { userId: rainer.id })).toEqual({ me: 1, agents: 0 });
+
+    createComment(db, rainer.actor, { assetId: anker.id, body: "Rost heller" });
+    expect(me(rainer.id).items).toEqual([]);
+    expect(summary(agents(rainer.id))).toEqual([["space-boys/anker", "open_thread"]]);
+    expect(inboxCounts(db, { userId: rainer.id })).toEqual({ me: 0, agents: 1 });
+    // Die Version bleibt in Prüfung; nur die Seite wechselt.
+    expect(agents(rainer.id).items[0]).toMatchObject({ currentVersion: 1, status: "review" });
+  });
+
+  test("der Agent liefert v2 in Prüfung und erledigt dort: wieder bei Rainer, mit `review` und `fix_reported`", () => {
+    const { bot, botActor, rainer, anker } = seed();
+    setVersionStatus(db, botActor, anker.id, 1, { status: "review" });
+    const root = createComment(db, rainer.actor, { assetId: anker.id, body: "Rost heller" });
+    createVersion(db, { assetId: anker.id, files, createdBy: bot.id });
+    setVersionStatus(db, botActor, anker.id, 2, { status: "review" });
+    resolveComment(db, botActor, root.id, { version: 2 });
+
+    expect(summary(me(rainer.id))).toEqual([["space-boys/anker", "review", "fix_reported"]]);
+    expect(agents(rainer.id).items).toEqual([]);
+    expect(inboxCounts(db, { userId: rainer.id })).toEqual({ me: 1, agents: 0 });
+  });
+
+  test("ein offener Thread an einer älteren Version versteckt die neue Version in Prüfung nicht", () => {
+    const { bot, botActor, rainer, anker } = seed();
+    createComment(db, rainer.actor, { assetId: anker.id, body: "Rost heller" });
+    createVersion(db, { assetId: anker.id, files, createdBy: bot.id });
+    setVersionStatus(db, botActor, anker.id, 2, { status: "review" });
+
+    expect(summary(me(rainer.id))).toEqual([["space-boys/anker", "review"]]);
+    // Der Thread an v1 ist weiter offen und liegt beim Agenten.
+    expect(summary(agents(rainer.id))).toEqual([["space-boys/anker", "open_thread"]]);
+  });
+
+  test("an einer späteren Version gilt dasselbe: ein Kommentar an v2 in Prüfung schiebt sie zum Agenten", () => {
+    const { bot, botActor, rainer, anker } = seed();
+    createVersion(db, { assetId: anker.id, files, createdBy: bot.id });
+    setVersionStatus(db, botActor, anker.id, 2, { status: "review" });
+    expect(summary(me(rainer.id))).toEqual([["space-boys/anker", "review"]]);
+
+    createComment(db, rainer.actor, { assetId: anker.id, body: "Jetzt zu hell" });
+    expect(me(rainer.id).items).toEqual([]);
+    expect(summary(agents(rainer.id))).toEqual([["space-boys/anker", "open_thread"]]);
+  });
+
+  test("ein Thread eines anderen Benutzers und eine bloße Antwort verstecken nichts", () => {
+    const { botActor, rainer, anna, anker } = seed();
+    setVersionStatus(db, botActor, anker.id, 1, { status: "review" });
+    const annas = createComment(db, anna.actor, { assetId: anker.id, body: "Zu dunkel" });
+    expect(summary(me(rainer.id))).toEqual([["space-boys/anker", "review"]]);
+
+    createComment(db, rainer.actor, { assetId: anker.id, parentId: annas.id, body: "Stimmt" });
+    expect(summary(me(rainer.id))).toEqual([["space-boys/anker", "review"]]);
+    expect(agents(rainer.id).items).toEqual([]);
+  });
+
+  test("ein erledigter Thread versteckt nichts; wieder geöffnet, versteckt er wieder", () => {
+    const { botActor, rainer, anker } = seed();
+    setVersionStatus(db, botActor, anker.id, 1, { status: "review" });
+    const root = createComment(db, rainer.actor, { assetId: anker.id, body: "Rost heller" });
+    expect(me(rainer.id).items).toEqual([]);
+
+    // Erledigt ohne neue Version: Die Version in Prüfung ist wieder dran.
+    resolveComment(db, botActor, root.id);
+    expect(summary(me(rainer.id))).toEqual([["space-boys/anker", "review"]]);
+    expect(agents(rainer.id).items).toEqual([]);
+    reopenComment(db, root.id);
+    expect(me(rainer.id).items).toEqual([]);
+    expect(summary(agents(rainer.id))).toEqual([["space-boys/anker", "open_thread"]]);
+  });
+
+  test("die anderen Gründe bleiben: eine Erwähnung hält den Eintrag bei `me`", () => {
+    const { botActor, rainer, anna, anker } = seed();
+    setVersionStatus(db, botActor, anker.id, 1, { status: "review" });
+    createComment(db, rainer.actor, { assetId: anker.id, body: "Rost heller" });
+    createComment(db, anna.actor, { assetId: anker.id, body: "@rainer sieh dir das an" });
+
+    expect(summary(me(rainer.id))).toEqual([["space-boys/anker", "mentioned"]]);
+    expect(summary(agents(rainer.id))).toEqual([["space-boys/anker", "open_thread"]]);
+  });
+});
+
 describe("Wartet auf dich: candidates", () => {
   test("Set ohne Übernahme mit unmarkierten Kandidaten; die Zähler sind die des Sets", () => {
     const { rainer, set, ids } = seedSet(3);
@@ -532,14 +618,21 @@ describe("Wartet auf Agenten", () => {
     setVersionStatus(db, botActor, anker.id, 1, { status: "review" });
     expect(summary(me(rainer.id))).toEqual([["space-boys/anker", "review"]]);
     expect(agents(rainer.id).items).toEqual([]);
+    expect(inboxCounts(db, { userId: rainer.id })).toEqual({ me: 1, agents: 0 });
 
+    // Rainer kommentiert statt freizugeben: Der Ball liegt beim Agenten, die Version wechselt die Seite.
     const root = createComment(db, rainer.actor, { assetId: anker.id, body: "Rost heller" });
+    expect(me(rainer.id).items).toEqual([]);
     expect(summary(agents(rainer.id))).toEqual([["space-boys/anker", "open_thread"]]);
+    expect(inboxCounts(db, { userId: rainer.id })).toEqual({ me: 0, agents: 1 });
 
+    // Der Agent liefert v2 in Prüfung und erledigt dort: wieder bei Rainer, nicht mehr beim Agenten.
     createVersion(db, { assetId: anker.id, files, createdBy: bot.id });
+    setVersionStatus(db, botActor, anker.id, 2, { status: "review" });
     resolveComment(db, botActor, root.id, { version: 2 });
-    expect(summary(me(rainer.id))).toEqual([["space-boys/anker", "fix_reported"]]);
+    expect(summary(me(rainer.id))).toEqual([["space-boys/anker", "review", "fix_reported"]]);
     expect(agents(rainer.id).items).toEqual([]);
+    expect(inboxCounts(db, { userId: rainer.id })).toEqual({ me: 1, agents: 0 });
 
     setVersionStatus(db, rainer.actor, anker.id, 2, { status: "approved" });
     expect(me(rainer.id).items).toEqual([]);
@@ -695,7 +788,8 @@ describe("Auswahl, Reihenfolge und Seiten", () => {
   });
 
   test("inboxCounts zählt die Einträge beider Seiten, mit Projektbeschränkung", () => {
-    // Zu prüfen: Anker, Boje, das Set (3). Bei Agenten: ein Thread an der Boje, die verworfene Kabine (2).
+    // Zu prüfen: Anker und das Set (2); die Boje hat Rainer kommentiert, sie liegt beim Agenten, ebenso die verworfene
+    // Kabine (agents: 2).
     const { project, other, rainer, bot } = seedReviews();
     const set = createCandidateSet(db, { project: project.id, name: "Anker-Lauf" });
     addCandidates(db, set.id, [{ files }, { files }], bot.id);
@@ -709,10 +803,10 @@ describe("Auswahl, Reihenfolge und Seiten", () => {
       me: me(rainer.id, { limit: 200 }).items.length,
       agents: agents(rainer.id, { limit: 200 }).items.length,
     });
-    expect(counts.me).toBe(3);
+    expect(counts.me).toBe(2);
     expect(counts.agents).toBe(2);
     expect(inboxCounts(db, { userId: rainer.id, projectIds: [other.id] })).toEqual({
-      me: 1,
+      me: 0,
       agents: 1,
     });
     expect(inboxCounts(db, { userId: rainer.id, projectIds: [] })).toEqual({ me: 0, agents: 0 });
@@ -742,6 +836,7 @@ describe("Last (N-3)", () => {
       rejected: 0,
     };
     const waiting = { me: new Set<string>(), agents: new Set<string>() };
+    let inReview = 0; // aktuelle Versionen in Prüfung, mit und ohne offenen Thread Rainers
     const count = (side: "me" | "agents", reason: keyof typeof expected, assetId: string) => {
       expected[reason]++;
       waiting[side].add(assetId);
@@ -771,16 +866,25 @@ describe("Last (N-3)", () => {
         },
       });
       // 24.500 Assets mit je 4 Versionen, jedes siebte von Anna, die übrigen vom Agenten. Die aktuelle Version ist in
-      // Prüfung (jedes zwanzigste Asset), verworfen von Rainer (jedes zehnte), freigegeben oder Entwurf; dazu ein
-      // Rauschen: Bei jedem vierten Asset steht die längst nicht mehr aktuelle Version 1 noch auf `review`.
+      // Prüfung (jedes zehnte Asset, bei der Hälfte davon mit einem offenen Thread Rainers, der sie zum Agenten
+      // schiebt), verworfen von Rainer (jedes zehnte), freigegeben oder Entwurf; dazu ein Rauschen: Bei jedem vierten
+      // Asset steht die längst nicht mehr aktuelle Version 1 noch auf `review`.
       for (let i = 0; i < 24_500; i++) {
         const id = `a${String(i).padStart(6, "0")}`;
         const at = now - i * 1000;
         insAsset.run(id, project.id, id, `Asset ${i}`, "asset", at, at);
         const byAgent = i % 7 !== 0;
         const creator = byAgent ? bot.id : anna.id;
+        // Der Thread an der aktuellen Version unten: offen und von Rainer, nicht von Anna.
+        const rainersOpenThread = i % 10 === 0 && i % 35 !== 0;
         const status =
-          i % 20 === 5 ? "review" : i % 10 === 3 ? "rejected" : i % 20 === 8 ? "approved" : "draft";
+          i % 20 === 5 || i % 20 === 0
+            ? "review"
+            : i % 10 === 3
+              ? "rejected"
+              : i % 20 === 8
+                ? "approved"
+                : "draft";
         for (let n = 1; n <= 4; n++) {
           const own = n === 4 ? status : n === 1 && i % 4 === 0 ? "review" : "draft";
           insVersion.run(`${id}v${n}`, id, n, own, metadata, "{}", creator, at);
@@ -788,7 +892,8 @@ describe("Last (N-3)", () => {
         setCurrent.run(`${id}v4`, id);
         if (status === "review") {
           insChange.run(`${id}s`, `${id}v4`, id, "review", creator, at);
-          count("me", "review", id);
+          inReview++;
+          if (!rainersOpenThread) count("me", "review", id);
         }
         if (status === "rejected") {
           insChange.run(`${id}s`, `${id}v4`, id, "rejected", rainer.id, at);
@@ -948,6 +1053,8 @@ describe("Last (N-3)", () => {
     const withReason = (items: Inbox["items"], reason: string) =>
       items.filter((e) => e.reasons.includes(reason as never)).length;
     expect(withReason(meAll, "review")).toBe(expected.review);
+    // Der Seed schiebt also Versionen in Prüfung zum Agenten (offener Thread Rainers an ihnen).
+    expect(expected.review).toBeLessThan(inReview);
     expect(withReason(meAll, "candidates")).toBe(expected.candidates);
     expect(withReason(meAll, "fix_reported")).toBe(expected.fix_reported);
     expect(withReason(meAll, "mentioned")).toBe(expected.mentioned);

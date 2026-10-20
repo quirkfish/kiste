@@ -963,7 +963,7 @@ export const InboxSide = z.enum(INBOX_SIDES).openapi("InboxSide", {
 
 export const InboxReason = z.enum(INBOX_REASONS).openapi("InboxReason", {
   description: `Warum ein Eintrag dabei ist. Sicht \`me\`:
-- \`review\`: die aktuelle Version des Assets ist in Prüfung und stammt nicht vom Benutzer,
+- \`review\`: die aktuelle Version des Assets ist in Prüfung und stammt nicht vom Benutzer, und er hat an ihr keinen offenen Thread (sonst liegt der Ball beim Agenten: \`open_thread\`),
 - \`candidates\`: das Set hat keinen übernommenen Kandidaten, aber mindestens einen ohne Markierung,
 - \`fix_reported\`: ein Agent hat einen Thread des Benutzers in der aktuellen Version erledigt, und sie ist noch Entwurf oder in Prüfung,
 - \`mentioned\`: ein anderer erwähnt den Benutzer in einem offenen Thread.

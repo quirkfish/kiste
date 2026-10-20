@@ -85,25 +85,31 @@ describe("GET /inbox", () => {
     // Ohne `side` gilt `me`.
     expect((await rainer.request("GET", "/inbox")).body).toEqual(first.body);
 
-    // Rainer kommentiert statt freizugeben: Die Version wartet auch beim Agenten (und bleibt in Prüfung).
+    // Rainer kommentiert statt freizugeben: Der Ball liegt beim Agenten, die Version wechselt die Seite.
     const comment = await rainer.request("POST", `/assets/${anker.id}/comments`, {
       body: "Der Rost ist zu **orange**",
     });
     expect(comment.status).toBe(201);
     const afterComment = await inbox(rainer);
+    expect(afterComment.me).toEqual([]);
     expect(summary(afterComment.agents)).toEqual([["space-boys/anker", "open_thread"]]);
-    expect(afterComment.counts).toEqual({ me: 1, agents: 1 });
+    expect(afterComment.counts).toEqual({ me: 0, agents: 1 });
 
-    // Der Agent liefert v2 und erledigt den Thread dort: bei Rainer `fix_reported`, beim Agenten weg.
+    // Der Agent liefert v2 in Prüfung und erledigt den Thread dort: wieder bei Rainer, mit `review` und
+    // `fix_reported`, beim Agenten weg.
     const v2 = await bot.request("POST", `/assets/${anker.id}/versions`, { files });
     expect(v2.status).toBe(201);
+    const review2 = await bot.request("POST", `/assets/${anker.id}/versions/2/status`, {
+      status: "review",
+    });
+    expect(review2.status).toBe(200);
     const resolved = await bot.request("POST", `/comments/${comment.body.id}/resolve`, {
       version: 2,
     });
     expect(resolved.status).toBe(200);
     const afterFix = await inbox(rainer);
-    expect(summary(afterFix.me)).toEqual([["space-boys/anker", "fix_reported"]]);
-    expect(afterFix.me[0]).toMatchObject({ currentVersion: 2, status: "draft" });
+    expect(summary(afterFix.me)).toEqual([["space-boys/anker", "review", "fix_reported"]]);
+    expect(afterFix.me[0]).toMatchObject({ currentVersion: 2, status: "review" });
     expect(afterFix.agents).toEqual([]);
     expect(afterFix.counts).toEqual({ me: 1, agents: 0 });
 
