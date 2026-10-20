@@ -35,10 +35,10 @@ jobs:
       - run: pnpm install --frozen-lockfile --store-dir /cache/pnpm-store
       - run: pnpm lint
       - run: pnpm typecheck
-      # Der NAS-Runner hängt zeitweise mehrere Sekunden (selbst ein 10×10-PNG-Test brauchte 8,8 s). Hier 20 s je Test
-      # und 30 s je Hook (ein synchroner `afterAll` in `mcp.test.ts` lief schon in die 10 s), lokal bleiben Vitests
-      # Grenzen von 5 s und 10 s, damit wirklich langsame Tests auffallen.
-      - run: pnpm test --testTimeout=20000 --hookTimeout=30000
+      # Der NAS-Runner hängt zeitweise mehrere Sekunden (selbst ein 10×10-PNG-Test brauchte 8,8 s). Hier 20 s je Test,
+      # lokal bleibt Vitests Grenze von 5 s, damit wirklich langsame Tests auffallen. Die Hooks (`hookTimeout`) stehen
+      # in den Projektkonfigurationen: Die Kommandozeilenoption greift dort nicht.
+      - run: pnpm test --testTimeout=20000
       - run: pnpm build
       - name: Generierter API-Client passt zum Server
         run: pnpm api:generate && git diff --exit-code -- packages/api

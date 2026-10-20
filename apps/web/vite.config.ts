@@ -24,5 +24,7 @@ export default defineConfig({
     // e2e/ gehört Playwright (`pnpm e2e`).
     exclude: [...configDefaults.exclude, "e2e/**"],
     setupFiles: ["./src/test-setup.ts"],
+    // Der NAS-Runner hängt zeitweise mehrere Sekunden; `--hookTimeout` greift in Projekten nicht (Vitest 5).
+    hookTimeout: process.env.CI ? 60_000 : undefined,
   },
 });
