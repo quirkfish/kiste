@@ -1,10 +1,11 @@
 // Erzeugt die kleinen Testdateien für die Metadaten-Tests. Aufruf: node test/fixtures/make-fixtures.ts
 import { writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { crc32, deflateSync } from "node:zlib";
 import { Document, NodeIO } from "@gltf-transform/core";
 import sharp from "sharp";
 
-const dir = new URL(".", import.meta.url).pathname;
+const dir = fileURLToPath(new URL(".", import.meta.url));
 
 function chunk(type: string, data: Buffer) {
   const head = Buffer.alloc(8);

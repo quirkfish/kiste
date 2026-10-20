@@ -1,6 +1,7 @@
 import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
@@ -506,7 +507,7 @@ test("Update: der Volltextindex einer bestehenden Datenbank wird mit Kommentarsp
   timeout: 30_000,
 }, () => {
   // Datenbank auf dem Stand vor den Kommentaren: nur die Migrationen bis 0006.
-  const migrations = new URL("../../drizzle", import.meta.url).pathname;
+  const migrations = fileURLToPath(new URL("../../drizzle", import.meta.url));
   const oldMigrations = mkdtempSync(join(tmpdir(), "kiste-migrations-"));
   cpSync(migrations, oldMigrations, { recursive: true });
   const journalPath = join(oldMigrations, "meta", "_journal.json");

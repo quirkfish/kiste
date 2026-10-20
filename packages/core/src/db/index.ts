@@ -1,5 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import Database, { type RunResult } from "better-sqlite3";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/better-sqlite3";
@@ -25,7 +26,7 @@ export type Db = ReturnType<typeof openDb>;
 /** Datenbank oder laufende Transaktion; Services nehmen beides, damit sie sich kombinieren lassen. */
 export type Conn = BaseSQLiteDatabase<"sync", RunResult, typeof schema>;
 
-const migrationsFolder = new URL("../../drizzle", import.meta.url).pathname;
+const migrationsFolder = fileURLToPath(new URL("../../drizzle", import.meta.url));
 
 /** Öffnet bzw. erzeugt `<dataDir>/kiste.db` und wendet ausstehende Migrationen an. */
 export function openDb(dataDir: string) {
