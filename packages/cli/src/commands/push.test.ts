@@ -49,7 +49,17 @@ function pushServer(
       create(r, (body) => json({ ...VERSION, number: 3, ...body }, 201)),
     [`POST ${API}/assets`]: (r) =>
       create(r, (body) =>
-        json({ ...ASSET, ref: "space/neu", slug: "neu", currentVersion: 1, name: body.name }, 201),
+        json(
+          {
+            ...ASSET,
+            ref: "space/neu",
+            slug: "neu",
+            url: `${SERVER}/p/space/a/neu`,
+            currentVersion: 1,
+            name: body.name,
+          },
+          201,
+        ),
       ),
   });
 }
@@ -93,7 +103,9 @@ describe("push --asset", () => {
       { env, fetch },
     );
     expect(result.code).toBe(0);
-    expect(result.stdout).toBe("Pushed anker.png to space/anker as version 3 (9 B)\n");
+    expect(result.stdout).toBe(
+      "Pushed anker.png to space/anker as version 3 (9 B)\nWeb UI: http://kiste.test:3000/p/space/a/anker\n",
+    );
     expect(result.stderr).toBe("Uploading anker.png (9 B)…\n");
 
     // Erst das Asset über die Referenz, dann der Blob mit dem MIME-Typ aus der Endung, dann die Version.
@@ -507,7 +519,9 @@ describe("push --new", () => {
       fetch,
     });
     expect(result.code).toBe(0);
-    expect(result.stdout).toBe("Created space/neu from rumpf.v2.glb (3 B), version 1\n");
+    expect(result.stdout).toBe(
+      "Created space/neu from rumpf.v2.glb (3 B), version 1\nWeb UI: http://kiste.test:3000/p/space/a/neu\n",
+    );
     // Kein Auflösen einer Referenz: ein Aufruf nach dem Blob.
     expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual([
       `PUT ${API}/blobs`,

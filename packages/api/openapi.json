@@ -426,6 +426,11 @@
           },
           "updatedAt": {
             "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "Asset bzw. Kontaktabzug des Kandidaten-Sets in der Web-UI (über `KISTE_PUBLIC_URL`)",
+            "example": "https://kiste.example.org/p/space-boys/a/anker"
           }
         },
         "required": [
@@ -445,7 +450,8 @@
           "openComments",
           "archivedAt",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "url"
         ]
       },
       "AssetKind": {

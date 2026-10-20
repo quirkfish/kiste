@@ -24,7 +24,7 @@ const SearchHit = AssetSchema.extend({
   }),
 }).openapi("SearchHit");
 
-export function searchRoutes(db: Db) {
+export function searchRoutes(db: Db, publicUrl: string) {
   const router = createRouter();
 
   router.openapi(
@@ -42,7 +42,10 @@ export function searchRoutes(db: Db) {
       responses: { 200: json(AssetSchema, "Asset mit neuen Tags"), ...errorResponses(404, 422) },
     }),
     (c) =>
-      c.json(toAssetDto(setAssetTags(db, c.req.valid("param").id, c.req.valid("json").tags)), 200),
+      c.json(
+        toAssetDto(setAssetTags(db, c.req.valid("param").id, c.req.valid("json").tags), publicUrl),
+        200,
+      ),
   );
 
   router.openapi(
@@ -108,7 +111,7 @@ export function searchRoutes(db: Db) {
       return c.json(
         {
           items: result.items.map((hit) => ({
-            ...toAssetDto(hit),
+            ...toAssetDto(hit, publicUrl),
             highlights: hit.highlights,
             thumbnailSha256: hit.thumbnailSha256,
           })),

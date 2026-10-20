@@ -199,7 +199,7 @@ export const push: Command = {
         const version = await uploader.uploadVersion(plan.asset.id, files, details, options);
         ctx.out.result(
           version,
-          `Pushed ${fileName} to ${plain(plan.asset.ref)} as version ${version.number} (${size})${extra}`,
+          `Pushed ${fileName} to ${plain(plan.asset.ref)} as version ${version.number} (${size})\nWeb UI: ${plain(plan.asset.url)}${extra}`,
         );
       } else {
         const created = await uploader.uploadAsset(
@@ -210,7 +210,7 @@ export const push: Command = {
         );
         ctx.out.result(
           created,
-          `Created ${plain(created.ref)} from ${fileName} (${size}), version ${created.currentVersion ?? 1}${extra}`,
+          `Created ${plain(created.ref)} from ${fileName} (${size}), version ${created.currentVersion ?? 1}\nWeb UI: ${plain(created.url)}${extra}`,
         );
       }
       await resumption.settled();

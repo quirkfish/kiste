@@ -80,6 +80,7 @@ describe("Kandidaten-Sets", () => {
     expect(set).toMatchObject({
       kind: "candidate_set",
       ref: "space-boys/anker-lauf",
+      url: "http://localhost:3000/p/space-boys/sets/anker-lauf",
       provenance: { tool: "comfyui", workflow: "anker.json" },
       counts: { none: 0, favorite: 0, rejected: 0, total: 0, promoted: 0 },
     });

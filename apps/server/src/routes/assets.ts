@@ -34,7 +34,7 @@ const AssetParam = z.object({ id: z.string().openapi({ param: { name: "id", in: 
 
 const tags = ["Assets"];
 
-export function assetRoutes(db: Db) {
+export function assetRoutes(db: Db, publicUrl: string) {
   const router = createRouter();
 
   router.openapi(
@@ -66,7 +66,10 @@ export function assetRoutes(db: Db) {
     (c) => {
       const projectIds = allowedProjects(c.get("actor"));
       const page = listAssets(db, { ...c.req.valid("query"), projectIds });
-      return c.json({ items: page.items.map(toAssetDto), nextCursor: page.nextCursor }, 200);
+      return c.json(
+        { items: page.items.map((a) => toAssetDto(a, publicUrl)), nextCursor: page.nextCursor },
+        200,
+      );
     },
   );
 
@@ -87,13 +90,13 @@ export function assetRoutes(db: Db) {
       const { version, ...input } = c.req.valid("json");
       const actor = c.get("actor");
       accessibleProject(db, actor, input.project);
-      if (!version) return c.json(toAssetDto(createAsset(db, input)), 201);
+      if (!version) return c.json(toAssetDto(createAsset(db, input), publicUrl), 201);
       const created = createVersions(
         db,
         { kind: "asset", asset: input, version },
         actingUser(actor).userId ?? undefined,
       );
-      return c.json(toAssetDto(created.asset), 201);
+      return c.json(toAssetDto(created.asset, publicUrl), 201);
     },
   );
 
@@ -109,7 +112,10 @@ export function assetRoutes(db: Db) {
     }),
     (c) => {
       const { ref } = c.req.valid("query");
-      return c.json(toAssetDto(getAssetByRef(db, ref, allowedProjects(c.get("actor")))), 200);
+      return c.json(
+        toAssetDto(getAssetByRef(db, ref, allowedProjects(c.get("actor"))), publicUrl),
+        200,
+      );
     },
   );
 
@@ -121,7 +127,7 @@ export function assetRoutes(db: Db) {
       request: { params: AssetParam },
       responses: { 200: json(AssetSchema, "Asset"), ...errorResponses(404) },
     }),
-    (c) => c.json(toAssetDto(getAsset(db, c.req.valid("param").id)), 200),
+    (c) => c.json(toAssetDto(getAsset(db, c.req.valid("param").id), publicUrl), 200),
   );
 
   router.openapi(
@@ -132,7 +138,11 @@ export function assetRoutes(db: Db) {
       request: { params: AssetParam, ...jsonBody(AssetUpdate) },
       responses: { 200: json(AssetSchema, "Geändert"), ...errorResponses(404, 409, 422) },
     }),
-    (c) => c.json(toAssetDto(updateAsset(db, c.req.valid("param").id, c.req.valid("json"))), 200),
+    (c) =>
+      c.json(
+        toAssetDto(updateAsset(db, c.req.valid("param").id, c.req.valid("json")), publicUrl),
+        200,
+      ),
   );
 
   for (const action of ["archive", "unarchive"] as const) {
@@ -149,7 +159,10 @@ export function assetRoutes(db: Db) {
       }),
       (c) =>
         c.json(
-          toAssetDto(setAssetArchived(db, c.req.valid("param").id, action === "archive")),
+          toAssetDto(
+            setAssetArchived(db, c.req.valid("param").id, action === "archive"),
+            publicUrl,
+          ),
           200,
         ),
     );
@@ -173,7 +186,7 @@ export function assetRoutes(db: Db) {
     (c) => {
       // Die Quelle prüft `authorize` (Pfad), das Ziel gilt bei einem beschränkten Token nur, wenn es seins ist.
       const target = accessibleProject(db, c.get("actor"), c.req.valid("json").project);
-      return c.json(toAssetDto(moveAsset(db, c.req.valid("param").id, target.id)), 200);
+      return c.json(toAssetDto(moveAsset(db, c.req.valid("param").id, target.id), publicUrl), 200);
     },
   );
 

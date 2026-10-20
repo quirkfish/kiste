@@ -58,6 +58,32 @@ export const UserRef = z
   })
   .openapi("UserRef");
 
+/** Absolute Adresse in der Web-UI; `publicUrl` ist `KISTE_PUBLIC_URL`. */
+const webUrl = (publicUrl: string, path: string) => `${publicUrl.replace(/\/+$/, "")}${path}`;
+const assetPath = (projectSlug: string, slug: string) =>
+  `/p/${encodeURIComponent(projectSlug)}/a/${encodeURIComponent(slug)}`;
+const setPath = (projectSlug: string, slug: string) =>
+  `/p/${encodeURIComponent(projectSlug)}/sets/${encodeURIComponent(slug)}`;
+
+/**
+ * Asset bzw. Kandidaten-Set in der Web-UI, mit `version` die Version (`?v=`) bzw. den Kandidaten im Kontaktabzug
+ * (`?c=`); absolut über `publicUrl` (`KISTE_PUBLIC_URL`).
+ */
+export function assetWebUrl(
+  publicUrl: string,
+  asset: { kind: AssetKindValue; projectSlug: string; slug: string },
+  version?: number,
+) {
+  const isSet = asset.kind === "candidate_set";
+  const page = isSet
+    ? setPath(asset.projectSlug, asset.slug)
+    : assetPath(asset.projectSlug, asset.slug);
+  return webUrl(
+    publicUrl,
+    version === undefined ? page : `${page}?${isSet ? "c" : "v"}=${version}`,
+  );
+}
+
 export const AssetSchema = z
   .object({
     id: z.string(),
@@ -84,6 +110,11 @@ export const AssetSchema = z
     archivedAt: z.string().nullable(),
     createdAt: z.string(),
     updatedAt: z.string(),
+    url: z.string().openapi({
+      description:
+        "Asset bzw. Kontaktabzug des Kandidaten-Sets in der Web-UI (über `KISTE_PUBLIC_URL`)",
+      example: "https://kiste.example.org/p/space-boys/a/anker",
+    }),
   })
   .openapi("Asset");
 
@@ -98,7 +129,7 @@ export const AssetCreate = z
   .strict()
   .openapi("AssetCreate");
 
-export const toAssetDto = (a: Asset): z.infer<typeof AssetSchema> => ({
+export const toAssetDto = (a: Asset, publicUrl: string): z.infer<typeof AssetSchema> => ({
   id: a.id,
   ref: `${a.projectSlug}/${a.slug}`,
   projectId: a.projectId,
@@ -116,6 +147,7 @@ export const toAssetDto = (a: Asset): z.infer<typeof AssetSchema> => ({
   archivedAt: a.archivedAt?.toISOString() ?? null,
   createdAt: a.createdAt.toISOString(),
   updatedAt: a.updatedAt.toISOString(),
+  url: assetWebUrl(publicUrl, a),
 });
 
 export const Json = z.record(z.string(), z.unknown());
@@ -343,8 +375,11 @@ export const CandidateSetSchema = AssetSchema.extend({
   }),
 }).openapi("CandidateSet");
 
-export const toCandidateSetDto = (s: CandidateSet): z.infer<typeof CandidateSetSchema> => ({
-  ...toAssetDto(s),
+export const toCandidateSetDto = (
+  s: CandidateSet,
+  publicUrl: string,
+): z.infer<typeof CandidateSetSchema> => ({
+  ...toAssetDto(s, publicUrl),
   provenance: s.sharedProvenance ?? {},
   counts: s.counts,
   creator: s.creator,
@@ -451,32 +486,6 @@ export const ApiTokenCreated = ApiTokenSchema.extend({
 }).openapi("ApiTokenCreated");
 
 // ---------------------------------------------------------------- Offenes Feedback (#51)
-
-/** Absolute Adresse in der Web-UI; `publicUrl` ist `KISTE_PUBLIC_URL`. */
-const webUrl = (publicUrl: string, path: string) => `${publicUrl.replace(/\/+$/, "")}${path}`;
-const assetPath = (projectSlug: string, slug: string) =>
-  `/p/${encodeURIComponent(projectSlug)}/a/${encodeURIComponent(slug)}`;
-const setPath = (projectSlug: string, slug: string) =>
-  `/p/${encodeURIComponent(projectSlug)}/sets/${encodeURIComponent(slug)}`;
-
-/**
- * Asset bzw. Kandidaten-Set in der Web-UI, mit `version` die Version (`?v=`) bzw. den Kandidaten im Kontaktabzug
- * (`?c=`); absolut über `publicUrl` (`KISTE_PUBLIC_URL`).
- */
-export function assetWebUrl(
-  publicUrl: string,
-  asset: { kind: AssetKindValue; projectSlug: string; slug: string },
-  version?: number,
-) {
-  const isSet = asset.kind === "candidate_set";
-  const page = isSet
-    ? setPath(asset.projectSlug, asset.slug)
-    : assetPath(asset.projectSlug, asset.slug);
-  return webUrl(
-    publicUrl,
-    version === undefined ? page : `${page}?${isSet ? "c" : "v"}=${version}`,
-  );
-}
 
 export const FeedbackReason = z.enum(FEEDBACK_REASONS).openapi("FeedbackReason", {
   description:

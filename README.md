@@ -110,12 +110,12 @@ kiste status space-boys/anker review --reason "bitte prüfen" # draft, review, a
 - **`push`** lädt Dateien über 50 MB in fortsetzbaren Abschnitten hoch und wiederholt nach Verbindungsabbrüchen eine Minute lang. Bricht ein Lauf ab (Strg+C, längerer Ausfall), macht derselbe Befehl mit derselben unveränderten Datei dort weiter; den Stand merkt sich die CLI in `$XDG_STATE_HOME/kiste/uploads.json` (sonst `~/.local/state/kiste/`, Windows `%LOCALAPPDATA%\kiste\`), ohne das Token. Ein Kandidaten-Set ist kein Ziel (`kiste set add`). Jeder Aufruf trägt einen `Idempotency-Key` (ADR 0011); scheitert er ohne Antwort, nennt die Meldung den Schlüssel, mit dem `--idempotency-key` den neuen Lauf gefahrlos macht.
 - **`pull`** schreibt erst in eine Temp-Datei und benennt sie um, wenn der SHA-256 stimmt; eine bestehende Datei ersetzt es nur mit `--force`.
 - **Agenten** dürfen nur `draft` und `review` setzen; bei `approved` und `rejected` antwortet `status` mit einer Erklärung (HTTP 403).
-- Ausgabe für Menschen sind Tabellen und einzelne Zeilen; mit `--json` kommen stattdessen die API-Objekte.
+- Ausgabe für Menschen sind Tabellen und einzelne Zeilen; mit `--json` kommen stattdessen die API-Objekte. `push`, `set create` und `set add` nennen den Link in die Web-UI (`Web UI: …`, aus `KISTE_PUBLIC_URL`); mit `--json` steht er als `url` im Asset bzw. Set (`push --new`, `set create`) oder in `{items, url}` (`set add`); `push --asset` gibt dort die Version aus, ohne Link.
 
 **Review und Kandidaten** (F-62, F-64): Der Kreislauf „hochladen → Mensch sichtet und kommentiert → nacharbeiten“ geht ganz über die Kommandozeile.
 
 ```bash
-kiste set create space-boys "Anker, Lauf 1" --provenance '{"tool": "comfyui"}'   # gibt space-boys/anker-lauf-1 aus
+kiste set create space-boys "Anker, Lauf 1" --provenance '{"tool": "comfyui"}'   # gibt space-boys/anker-lauf-1 und den Link aus
 kiste set add space-boys/anker-lauf-1 bild-*.png --provenance-from herkunft.jsonl # je Datei ein Kandidat
 kiste feedback                                      # offenes Feedback: Kommentare, Verwerfungen, Sichtung deiner Kandidaten
 kiste feedback --since 2026-10-19T08:00:00.000Z     # nur, was sich seitdem geändert hat

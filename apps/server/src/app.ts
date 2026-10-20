@@ -121,12 +121,12 @@ export function createApp(options: AppOptions) {
   api.openapi(healthRoute, (c) => c.json({ status: "ok" as const, version: pkg.version }, 200));
   api.route("/", authRoutes(db, publicUrl));
   api.route("/", projectRoutes(db));
-  api.route("/", assetRoutes(db));
-  api.route("/", versionRoutes(db, blobs));
+  api.route("/", assetRoutes(db, publicUrl));
+  api.route("/", versionRoutes(db, blobs, publicUrl));
   api.route("/", statusRoutes(db));
-  api.route("/", searchRoutes(db));
+  api.route("/", searchRoutes(db, publicUrl));
   api.route("/", commentRoutes(db));
-  api.route("/", candidateRoutes(db));
+  api.route("/", candidateRoutes(db, publicUrl));
   api.route("/", feedbackRoutes(db, publicUrl));
   api.route("/", userRoutes(db));
   api.route("/", tokenRoutes(db));

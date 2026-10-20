@@ -130,6 +130,7 @@ function detail(): CandidateSetDetail {
     archivedAt: null,
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
+    url: "http://localhost:3000/p/p/sets/set",
     provenance: {},
     counts: { none: 5, favorite: 0, rejected: 0, total: 5, promoted: 0 },
     creator: null,

@@ -106,7 +106,7 @@ const CandidatesPromote = z
 
 const CandidateList = z.object({ items: z.array(CandidateSchema) }).openapi("CandidateList");
 
-export function candidateRoutes(db: Db) {
+export function candidateRoutes(db: Db, publicUrl: string) {
   const router = createRouter();
 
   router.openapi(
@@ -133,7 +133,7 @@ export function candidateRoutes(db: Db) {
         ...c.req.valid("json"),
         project: c.req.valid("param").project,
       });
-      return c.json(toCandidateSetDto(set), 201);
+      return c.json(toCandidateSetDto(set, publicUrl), 201);
     },
   );
 
@@ -166,7 +166,13 @@ export function candidateRoutes(db: Db) {
         ...c.req.valid("query"),
         project: c.req.valid("param").project,
       });
-      return c.json({ items: page.items.map(toCandidateSetDto), nextCursor: page.nextCursor }, 200);
+      return c.json(
+        {
+          items: page.items.map((s) => toCandidateSetDto(s, publicUrl)),
+          nextCursor: page.nextCursor,
+        },
+        200,
+      );
     },
   );
 
@@ -204,7 +210,7 @@ export function candidateRoutes(db: Db) {
       const page = listCandidates(db, id, c.req.valid("query"));
       return c.json(
         {
-          ...toCandidateSetDto(getCandidateSet(db, id)),
+          ...toCandidateSetDto(getCandidateSet(db, id), publicUrl),
           candidates: page.items.map(toCandidateDto),
           nextCursor: page.nextCursor,
         },
@@ -299,7 +305,7 @@ export function candidateRoutes(db: Db) {
       }
       const result = promote(db, c.req.valid("param").id, input);
       return c.json(
-        { asset: toAssetDto(result.asset), versions: result.versions.map(toVersionDto) },
+        { asset: toAssetDto(result.asset, publicUrl), versions: result.versions.map(toVersionDto) },
         201,
       );
     },

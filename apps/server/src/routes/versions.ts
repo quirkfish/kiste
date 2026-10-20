@@ -35,7 +35,7 @@ const VersionParams = AssetParam.extend({
 });
 const tags = ["Versionen"];
 
-export function versionRoutes(db: Db, blobs: BlobStore) {
+export function versionRoutes(db: Db, blobs: BlobStore, publicUrl: string) {
   const router = createRouter();
 
   router.openapi(
@@ -135,7 +135,7 @@ export function versionRoutes(db: Db, blobs: BlobStore) {
     }),
     (c) => {
       const { id, n } = c.req.valid("param");
-      return c.json(toAssetDto(makeVersionCurrent(db, id, n)), 200);
+      return c.json(toAssetDto(makeVersionCurrent(db, id, n), publicUrl), 200);
     },
   );
 

@@ -51,7 +51,7 @@ export const setCreate: Subcommand = {
       );
       ctx.out.result(
         set,
-        `Created candidate set ${plain(set.ref)}\nAdd candidates with: kiste set add ${plain(set.ref)} <files…>`,
+        `Created candidate set ${plain(set.ref)}\nWeb UI: ${plain(set.url)}\nAdd candidates with: kiste set add ${plain(set.ref)} <files…>`,
       );
     } catch (err) {
       const failure = explainNotFound(

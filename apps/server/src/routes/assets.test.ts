@@ -23,6 +23,7 @@ describe("/assets", () => {
       typeAuto: true,
       status: null,
       currentVersion: null,
+      url: "http://localhost:3000/p/space-boys/a/bergeschlepper-rumpf",
     });
     const { id } = created.body;
 

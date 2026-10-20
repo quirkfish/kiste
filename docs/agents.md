@@ -108,6 +108,7 @@ CLI, ein Aufruf (Asset und erste Version):
 kiste push anker.png --new space-boys --note "erster Entwurf" \
   --provenance '{"tool": "comfyui", "prompt": "ein rostiger Anker", "seed": 7}'
 # Created space-boys/anker from anker.png (237 B), version 1
+# Web UI: https://kiste.example.org/p/space-boys/a/anker
 ```
 
 MCP, drei Schritte (die Datei geht über `curl`, nicht durch MCP):
@@ -122,7 +123,7 @@ curl -sS --fail-with-body -T anker.png "<url>"                                  
 
 `mime` ist bei MCP Pflicht: `curl -T` schickt keinen Typ, und ohne `image/png` entstehen weder Thumbnails noch ausgelesene Bildmetadaten. Die CLI leitet ihn aus der Endung ab. Gespeichert wird er normalisiert (klein geschrieben, ohne Parameter wie `; charset=…`).
 
-Im Browser erscheint das Asset unter `https://kiste.example.org/p/space-boys/a/anker`; der Link steht in den Ausgaben von `kiste feedback` und in den Antworten der MCP-Werkzeuge.
+Im Browser erscheint das Asset unter `https://kiste.example.org/p/space-boys/a/anker`. Den Link nennen `kiste push`, `set create`, `set add` und `feedback` (in der REST-API und bei `--json` als `url` des Assets bzw. Sets; `push --asset --json` gibt die Version ohne Link aus) sowie die Antworten der MCP-Werkzeuge.
 
 ### 1.4 Feedback lesen
 
@@ -444,8 +445,11 @@ Die Befehle und Ausgaben stammen aus einem Probelauf gegen einen echten Server (
 ```bash
 kiste set create space-boys "Anker, Lauf 1" --provenance '{"tool": "comfyui", "workflow": "anker-v3.json"}'
 # Created candidate set space-boys/anker-lauf-1
+# Web UI: https://kiste.example.org/p/space-boys/sets/anker-lauf-1
 kiste set add space-boys/anker-lauf-1 out/anker_*.png --provenance-from herkunft.jsonl
 # Added 41 candidates to space-boys/anker-lauf-1.
+# Web UI: https://kiste.example.org/p/space-boys/sets/anker-lauf-1
+# (dazu eine Tabelle: Nummer, Datei, Größe je Kandidat)
 ```
 
 Mit MCP (verkürzt: der Aufruf von `add_candidates` zeigt 2 der 41 Dateien, und es folgt ein `curl` je URL):
@@ -519,6 +523,7 @@ list_versions {"asset": "space-boys/anker-lauf-1", "limit": 3, "cursor": "3"}   
 kiste push anker-v3.png --asset space-boys/anker --note "mehr Blau, Rost nur noch an den Kanten" \
   --provenance '{"tool": "comfyui", "seed": 7, "prompt": "ein rostiger Anker, mehr Blau", "sources": ["space-boys/anker@2"]}'
 # Pushed anker-v3.png to space-boys/anker as version 3 (237 B)
+# Web UI: https://kiste.example.org/p/space-boys/a/anker
 kiste comment --reply 01a15634-2de1-7000-92b7-2ed129cd99f2 "Mache ich: v3 hat mehr Blau"
 kiste comment --resolve 01a15634-2de1-7000-92b7-2ed129cd99f2 --fixed-in 3
 kiste status space-boys/anker review --reason "bitte prüfen"
@@ -568,6 +573,7 @@ kiste push schiff.blend --new space-boys --name "Schiff" \
 # Uploading thumb-1024 rendition thumb-1024.png (574 KB)…
 # Uploading schiff.blend (94 KB)…
 # Created space-boys/schiff from schiff.blend (94 KB), version 1
+# Web UI: https://kiste.example.org/p/space-boys/a/schiff
 # Renditions: preview-glb, thumb-256, thumb-1024
 ```
 

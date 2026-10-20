@@ -5490,6 +5490,11 @@ export interface components {
             archivedAt: string | null;
             createdAt: string;
             updatedAt: string;
+            /**
+             * @description Asset bzw. Kontaktabzug des Kandidaten-Sets in der Web-UI (über `KISTE_PUBLIC_URL`)
+             * @example https://kiste.example.org/p/space-boys/a/anker
+             */
+            url: string;
         };
         /**
          * @description `asset`: normales Asset; `candidate_set`: Kandidaten-Set, dessen Versionen die Kandidaten sind

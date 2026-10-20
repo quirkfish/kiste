@@ -125,8 +125,8 @@ export const setAdd: Subcommand = {
       ],
     ]),
     "  Files over 50 MB go up in resumable chunks, like with push. The candidate set must exist (set create);",
-    "  an asset is not a target, use push for it. With --json the output is {items}, the candidates in the",
-    "  order of the files.",
+    "  an asset is not a target, use push for it. With --json the output is {items, url}: the candidates in the",
+    "  order of the files and the link to the set in the web UI.",
   ].join("\n"),
   options: {
     "provenance-from": { type: "string" },
@@ -218,9 +218,10 @@ export const setAdd: Subcommand = {
       return [`#${candidate.number}`, main?.path ?? "-", main ? formatSize(main.size) : "-"];
     });
     ctx.out.result(
-      { items: added },
+      { items: added, url: set.url },
       [
         `Added ${added.length} ${added.length === 1 ? "candidate" : "candidates"} to ${plain(set.ref)}.`,
+        `Web UI: ${plain(set.url)}`,
         renderTable(["CANDIDATE", "FILE", "SIZE"], rows),
       ].join("\n"),
     );

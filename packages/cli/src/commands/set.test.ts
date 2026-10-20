@@ -29,6 +29,7 @@ const SET = {
   ref: "space/lauf-1",
   slug: "lauf-1",
   name: "Lauf 1",
+  url: `${SERVER}/p/space/sets/lauf-1`,
   currentVersion: null,
   status: null,
   provenance: {},
@@ -260,7 +261,7 @@ describe("set create", () => {
     );
     expect(result.code).toBe(0);
     expect(result.stdout).toBe(
-      "Created candidate set space/lauf-1\nAdd candidates with: kiste set add space/lauf-1 <files…>\n",
+      "Created candidate set space/lauf-1\nWeb UI: http://kiste.test:3000/p/space/sets/lauf-1\nAdd candidates with: kiste set add space/lauf-1 <files…>\n",
     );
     expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual([
       `POST ${API}/projects/space/candidate-sets`,
@@ -435,13 +436,22 @@ describe("set create", () => {
 
   test("Steuerzeichen in der Referenz des Sets erreichen die Ausgabe nicht", async () => {
     const { fetch } = setServer({
-      onCreate: () => json({ ...SET, ref: "space/ein\u001b[2J\nzwei" }, 201),
+      onCreate: () =>
+        json(
+          {
+            ...SET,
+            ref: "space/ein\u001b[2J\nzwei",
+            url: `${SERVER}/p/space/sets/ein\u001b[2J\nzwei`,
+          },
+          201,
+        ),
     });
     const result = await kiste(["set", "create", "space", "Lauf"], { env, fetch });
     expect(result.code).toBe(0);
     expect(result.stdout).not.toContain("\u001b");
     expect(result.stdout.split("\n")).toEqual([
       "Created candidate set space/ein [2J zwei",
+      "Web UI: http://kiste.test:3000/p/space/sets/ein [2J zwei",
       "Add candidates with: kiste set add space/ein [2J zwei <files…>",
       "",
     ]);
@@ -482,6 +492,7 @@ describe("set add", () => {
     expect(result.stdout).toBe(
       [
         "Added 3 candidates to space/lauf-1.",
+        "Web UI: http://kiste.test:3000/p/space/sets/lauf-1",
         "CANDIDATE  FILE   SIZE",
         "#1         a.png  6 B",
         "#2         b.png  6 B",
@@ -518,7 +529,7 @@ describe("set add", () => {
     });
   });
 
-  test("--json: {items}, die Kandidaten wie die API sie liefert, in der Reihenfolge der Dateien; stderr bleibt leer", async () => {
+  test("--json: {items, url}, die Kandidaten wie die API sie liefert, in der Reihenfolge der Dateien; stderr bleibt leer", async () => {
     const { paths } = files({ "a.png": "a", "b.png": "bb" });
     const { fetch } = setServer({ existing: 4 });
     const result = await kiste(
@@ -528,7 +539,8 @@ describe("set add", () => {
     expect(result.code).toBe(0);
     expect(result.stderr).toBe("");
     const parsed = JSON.parse(result.stdout);
-    expect(Object.keys(parsed)).toEqual(["items"]);
+    expect(Object.keys(parsed)).toEqual(["items", "url"]);
+    expect(parsed.url).toBe("http://kiste.test:3000/p/space/sets/lauf-1");
     expect(
       parsed.items.map((c: { number: number; files: { path: string }[] }) => [
         c.number,
