@@ -1,4 +1,4 @@
-import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { OpenAPIHono, type OpenAPIHonoOptions, z } from "@hono/zod-openapi";
 import { DESCRIPTION_MAX_LENGTH, NAME_MAX_LENGTH } from "@kiste/core";
 import type { AuthVariables } from "./auth.ts";
 import { ErrorSchema, errorBody } from "./errors.ts";
@@ -8,18 +8,19 @@ export type Env = { Variables: AuthVariables };
 /** Höchstgröße eines JSON-Bodys der API und des MCP-Endpunkts; Dateien gehen über eigene Routen mit eigenen Grenzen. */
 export const JSON_BODY_LIMIT = 2 * 1024 * 1024;
 
-/** Router mit einheitlicher Antwort auf Validierungsfehler (400). */
-export function createRouter() {
-  return new OpenAPIHono<Env>({
-    defaultHook: (result, c) => {
-      if (!result.success) {
-        return c.json(
-          errorBody("validation_failed", "Ungültige Anfrage", result.error.issues),
-          400,
-        );
-      }
-    },
-  });
+/** Was ein Router nach dem Prüfen einer Anfrage tut (`defaultHook`); eine Antwort ersetzt die der Route. */
+export type RequestHook = NonNullable<OpenAPIHonoOptions<Env>["defaultHook"]>;
+
+/** Der Standard jeder Route: Ein Verstoß gegen das Schema der Anfrage ergibt 400. */
+export const invalidRequestHook: RequestHook = (result, c) => {
+  if (!result.success) {
+    return c.json(errorBody("validation_failed", "Ungültige Anfrage", result.error.issues), 400);
+  }
+};
+
+/** Router mit einheitlicher Antwort auf Validierungsfehler (400), oder mit der Antwort von `hook`. */
+export function createRouter(hook: RequestHook = invalidRequestHook) {
+  return new OpenAPIHono<Env>({ defaultHook: hook });
 }
 
 const ERROR_DESCRIPTIONS = {

@@ -23,6 +23,7 @@ import {
   USER_KINDS,
   VERSION_STATUSES,
 } from "@kiste/core";
+import { AnchorSchema as AnchorShape } from "@kiste/core/anchors";
 import type {
   ApiToken,
   Asset,
@@ -314,6 +315,32 @@ export const toStatusChangeDto = (c: StatusChange): z.infer<typeof StatusChangeS
   createdAt: c.createdAt.toISOString(),
 });
 
+/**
+ * Ort eines Kommentars an der Version (F-53, ADR 0013); die Form bestimmt `@kiste/core/anchors`. Lazy aus zwei Gründen:
+ * `Comment` und `FeedbackThread` verweisen so per `$ref` auf die Komponente (zod-to-openapi löste eine benannte Union
+ * in der Union mit `null` auf und schriebe sie dreimal aus), und das Schema des Kerns entsteht, bevor `@hono/zod-openapi`
+ * Zod um `.openapi` erweitert (Importreihenfolge); erst ein neues Schema hat die Methode.
+ */
+export const AnchorSchema = z
+  .lazy(() => AnchorShape)
+  .openapi("Anchor", {
+    description:
+      "Ort eines Kommentars an seiner Version, nach `kind`: `point` (Bild, Video), `rect` (Bild), `time` (Audio, Video), `lines` (Text, Markdown, JSON), `surface` (3D: `.glb`/`.gltf` oder die Rendition `preview-glb`). Bildwerte sind normiert (0–1, Ursprung links oben), Zeiten Sekunden, Zeilen 1-basiert, Maße Meter. Höchstens 2 KiB als JSON.",
+  });
+
+/** Der Ort eines Bildankers in Pixeln (`anchorPixels`). */
+export const AnchorPxSchema = z
+  .object({
+    x: z.number().int().openapi({ description: "Von links" }),
+    y: z.number().int().openapi({ description: "Von oben" }),
+    w: z.number().int().optional().openapi({ description: "Breite; nur bei `rect`" }),
+    h: z.number().int().optional().openapi({ description: "Höhe; nur bei `rect`" }),
+  })
+  .openapi("AnchorPx", {
+    description:
+      "Der Ort in Pixeln der Hauptdatei (normierter Wert mal Bildgröße, gerundet): für Agenten, die ins Bild schauen. Ein Punkt am Rand liegt auf dem letzten Pixel.",
+  });
+
 export const CommentSchema = z
   .object({
     id: z.string(),
@@ -326,6 +353,14 @@ export const CommentSchema = z
     }),
     author: orNull(UserRef, "`null`, wenn der Kommentar ohne Benutzer entstand (Admin-Token)"),
     body: z.string().openapi({ description: "Markdown" }),
+    anchor: orNull(
+      AnchorSchema,
+      "Ort an der Version; `null` ohne Ort (Kommentare ohne Anker, Antworten). Ändert sich nicht",
+    ),
+    anchorPx: orNull(
+      AnchorPxSchema,
+      "Der Ort in Pixeln; `null`, wenn die Bildgröße der Version nicht bekannt ist oder der Anker kein Bildpunkt oder -rechteck auf der Hauptdatei ist",
+    ),
     state: orNull(
       CommentState,
       "Nur Wurzelkommentare sind offen oder erledigt; Antworten haben `null`",
@@ -359,6 +394,8 @@ export const toCommentDto = (c: Comment): z.infer<typeof CommentSchema> => ({
   parentId: c.parentId,
   author: c.author,
   body: c.body,
+  anchor: c.anchor,
+  anchorPx: c.anchorPx,
   state: c.state,
   mentions: c.mentions,
   resolvedBy: c.resolvedBy,
@@ -536,6 +573,14 @@ const FeedbackThread = z
       .int()
       .openapi({ description: "Nummer der kommentierten Version bzw. des Kandidaten" }),
     versionId: z.string(),
+    anchor: orNull(
+      AnchorSchema,
+      "Ort des Wurzelkommentars an der Version (Pixel, Zeiten, Zeilen, Knotennamen); `null` ohne Ort",
+    ),
+    anchorPx: orNull(
+      AnchorPxSchema,
+      "Der Ort in Pixeln der Hauptdatei; `null`, wenn die Bildgröße nicht bekannt ist oder der Anker kein Bildpunkt oder -rechteck ist",
+    ),
     reasons: z.array(FeedbackReason).openapi({ description: "Warum der Thread dabei ist" }),
     createdAt: z.string().openapi({ description: "Seit wann der Thread offen ist" }),
     changedAt: z.string().openapi({
@@ -661,6 +706,8 @@ const toFeedbackGroupDto = (
       id: t.id,
       version: t.version,
       versionId: t.versionId,
+      anchor: t.anchor,
+      anchorPx: t.anchorPx,
       reasons: t.reasons,
       createdAt: t.createdAt.toISOString(),
       changedAt: t.changedAt.toISOString(),
@@ -829,6 +876,10 @@ export const CommentCreate = z
       .string()
       .optional()
       .openapi({ description: "Antwort auf diesen Wurzelkommentar (eine Ebene)" }),
+    anchor: AnchorSchema.optional().openapi({
+      description:
+        "Ort an der Version (F-53): ein Punkt im Bild, Zeilen im Text, eine Zeit, eine Stelle am 3D-Modell. Die Art muss zum Dateityp der Version passen, Antworten tragen keinen. Fehler im Anker ergeben 422 `anchor_invalid`; ein Anker lässt sich nicht nachträglich ändern",
+    }),
   })
   .strict()
   .openapi("CommentCreate");

@@ -1,7 +1,13 @@
+import { readFileSync } from "node:fs";
 import { newId } from "@kiste/core";
 import { createSession, schema } from "@kiste/core/db";
 import { describe, expect, test } from "vitest";
 import { TEST_PUBLIC_URL, TEST_TOKEN, testApp } from "../testing.ts";
+
+const fixture = (name: string) =>
+  new Uint8Array(
+    readFileSync(new URL(`../../../../packages/core/test/fixtures/${name}`, import.meta.url)),
+  );
 
 /** Anker mit zwei Versionen, Kabine mit drei; Benutzer legen die Tests direkt in der Datenbank an (M5 fehlt noch). */
 async function setup() {
@@ -297,6 +303,179 @@ describe("Kommentare", () => {
     });
     expect(res.status).toBe(200);
     expect(((await res.json()) as { state: string }).state).toBe("resolved");
+  });
+});
+
+describe("Verortete Kommentare (F-53, ADR 0013)", () => {
+  /** Ein ComfyUI-PNG (64 × 48 px) mit ausgelesener Größe, ein Modell und eine .blend mit und ohne Vorschau. */
+  async function setupAnchors() {
+    const t = await setup();
+    const png = await t.upload(fixture("comfyui.png"), "image/png");
+    const glb = await t.upload(fixture("box.glb"), "model/gltf-binary");
+    const blend = await t.upload("blend", "application/octet-stream");
+    const create = async (
+      name: string,
+      path: string,
+      sha256: string,
+      renditions: unknown[] = [],
+    ) => {
+      const { status, body } = await t.api("POST", "/assets", {
+        project: "space-boys",
+        name,
+        version: { files: [{ path, sha256, role: "main" }], renditions },
+      });
+      expect(status).toBe(201);
+      return body.id as string;
+    };
+    const ids = {
+      bild: await create("Bild", "konzept.png", png),
+      modell: await create("Modell", "rumpf.glb", glb),
+      schiff: await create("Schiff", "schiff.blend", blend, [{ kind: "preview-glb", sha256: glb }]),
+      kahn: await create("Kahn", "kahn.blend", blend),
+    };
+    await t.drain();
+    return { ...t, ids };
+  }
+  const point = { kind: "point", x: 0.5, y: 0.25 };
+  const surface = {
+    kind: "surface",
+    position: [1.24, 0.31, -0.4],
+    camera: { position: [3, 2, 5], target: [0, 0, 0], fov: 45 },
+  };
+
+  test("Punkt im Bild: Anker und Pixel in Antwort, Abruf und Liste; Text ändern lässt den Ort", async () => {
+    const { api, ids } = await setupAnchors();
+    const created = await api("POST", `/assets/${ids.bild}/comments`, {
+      body: "Rost zu orange",
+      anchor: point,
+    });
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({ anchor: point, anchorPx: { x: 32, y: 12 } });
+
+    const plain = await api("POST", `/assets/${ids.bild}/comments`, {
+      body: "Insgesamt zu dunkel",
+    });
+    expect(plain.body).toMatchObject({ anchor: null, anchorPx: null });
+
+    expect((await api("GET", `/comments/${created.body.id}`)).body).toEqual(created.body);
+    const list = await api("GET", `/assets/${ids.bild}/comments`);
+    expect(list.body.items.map((c: { anchor: unknown }) => c.anchor)).toEqual([point, null]);
+
+    const edited = await api("PATCH", `/comments/${created.body.id}`, { body: "Viel zu orange" });
+    expect(edited.status).toBe(200);
+    expect(edited.body).toMatchObject({
+      body: "Viel zu orange",
+      anchor: point,
+      anchorPx: { x: 32, y: 12 },
+    });
+    // Ein Anker lässt sich nicht nachträglich ändern; ein mitgeschickter wird nicht übernommen.
+    const moved = await api("PATCH", `/comments/${created.body.id}`, {
+      body: "Viel zu orange",
+      anchor: { kind: "point", x: 0.9, y: 0.9 },
+    });
+    expect(moved.body.anchor).toEqual(point);
+  });
+
+  test("Fläche am Modell; an einer .blend nur mit der Rendition preview-glb", async () => {
+    const { api, ids } = await setupAnchors();
+    const post = (asset: string, anchor: unknown) =>
+      api("POST", `/assets/${asset}/comments`, { body: "Heck zu schmal", anchor });
+
+    expect((await post(ids.modell, surface)).body.anchor).toEqual(surface);
+    const onBlend = await post(ids.schiff, surface);
+    expect(onBlend.status).toBe(201);
+    expect(onBlend.body.anchor).toEqual(surface);
+    expect((await post(ids.schiff, { ...surface, on: "preview-glb" })).status).toBe(201);
+
+    const without = await post(ids.kahn, surface);
+    expect(without.status).toBe(422);
+    expect(without.body.error).toMatchObject({ code: "anchor_invalid" });
+    expect(without.body.error.message).toContain("preview-glb");
+    expect((await post(ids.kahn, { ...surface, on: "preview-glb" })).status).toBe(422);
+  });
+
+  test("Zeilen am Text, Zeiten an Audio: nur passende Arten", async () => {
+    const { api, upload } = await setupAnchors();
+    const note = await upload("# Notizen\nzweite Zeile", "text/markdown");
+    const wav = await upload("RIFF", "audio/wav");
+    const make = async (name: string, path: string, sha256: string) =>
+      (
+        await api("POST", "/assets", {
+          project: "space-boys",
+          name,
+          version: { files: [{ path, sha256, role: "main" }] },
+        })
+      ).body.id as string;
+    const text = await make("Notizen", "notizen.md", note);
+    const audio = await make("Motor", "motor.wav", wav);
+    const lines = { kind: "lines", from: 2, to: 2, quote: "zweite Zeile" };
+    const time = { kind: "time", from: 42, to: 48 };
+    const post = (asset: string, anchor: unknown) =>
+      api("POST", `/assets/${asset}/comments`, { body: "x", anchor });
+
+    expect((await post(text, lines)).body).toMatchObject({ anchor: lines, anchorPx: null });
+    expect((await post(audio, time)).body).toMatchObject({ anchor: time, anchorPx: null });
+    expect((await post(text, time)).status).toBe(422);
+    expect((await post(audio, lines)).status).toBe(422);
+  });
+
+  test("Fehler: 422 anchor_invalid mit Hinweis bei falscher Art, Bereich, Größe, Antwort; sonst unverändert 400", async () => {
+    const { api, ids } = await setupAnchors();
+    const post = (body: unknown) => api("POST", `/assets/${ids.bild}/comments`, body);
+    const root = await post({ body: "Wurzel", anchor: point });
+
+    const invalid = [
+      { kind: "lines", from: 1 }, // falsche Art für ein Bild
+      { kind: "point", x: 1.5, y: 0.5 }, // außerhalb 0–1
+      { kind: "point", x: 0.5, y: -0.1 },
+      { kind: "point", x: 0.5, y: 0.5, on: "n".repeat(3000) }, // größer als 2 KiB
+      { kind: "point", x: 0.5, y: 0.5, on: "depth-map" }, // Rendition gibt es nicht (Thumbnails schon)
+      { kind: "point", x: 0.5 }, // y fehlt
+      { kind: "point", x: 0.5, y: 0.5, z: 1 }, // unbekanntes Feld
+      { kind: "circle", x: 0.5, y: 0.5 }, // unbekannte Art
+      "oben links",
+      null,
+    ];
+    for (const anchor of invalid) {
+      const res = await post({ body: "x", anchor });
+      expect(res.status, JSON.stringify(anchor)?.slice(0, 80)).toBe(422);
+      expect(res.body.error.code).toBe("anchor_invalid");
+      expect(res.body.error.message).toEqual(expect.any(String));
+    }
+    expect(
+      (await post({ body: "x", anchor: { kind: "point", x: 1.5, y: 0.5 } })).body.error.message,
+    ).toContain("x muss zwischen 0 und 1");
+
+    // Antworten tragen keinen Anker
+    const reply = await post({ body: "Antwort", parentId: root.body.id, anchor: point });
+    expect(reply.status).toBe(422);
+    expect(reply.body.error.code).toBe("anchor_invalid");
+
+    // Nichts davon ist gespeichert.
+    expect((await api("GET", `/assets/${ids.bild}/comments`)).body.items).toHaveLength(1);
+
+    // Ein Fehler im Anker zusammen mit einem anderen bleibt eine ungültige Anfrage (400 mit allen Einzelheiten).
+    const both = await post({ body: "", anchor: { kind: "point", x: 2, y: 0 } });
+    expect(both.status).toBe(400);
+    expect(both.body.error.code).toBe("validation_failed");
+    // Auch der Rest ist unverändert: unbekannte Felder (strict) und Bodies ohne Anker.
+    expect((await post({ body: "x", ort: point })).status).toBe(400);
+    expect((await post({ body: "x" })).status).toBe(201);
+  });
+
+  test("der OpenAPI-Vertrag beschreibt den Anker und seine Pixel", async () => {
+    const { app } = await setupAnchors();
+    const doc = (await (await app.request("/api/v1/openapi.json")).json()) as {
+      components: { schemas: Record<string, { properties?: Record<string, unknown> }> };
+    };
+    expect(Object.keys(doc.components.schemas.CommentCreate?.properties ?? {})).toContain("anchor");
+    expect(Object.keys(doc.components.schemas.Comment?.properties ?? {})).toEqual(
+      expect.arrayContaining(["anchor", "anchorPx"]),
+    );
+    expect(Object.keys(doc.components.schemas.FeedbackThread?.properties ?? {})).toEqual(
+      expect.arrayContaining(["anchor", "anchorPx"]),
+    );
+    expect(JSON.stringify(doc.components.schemas.Anchor)).toContain("surface");
   });
 });
 

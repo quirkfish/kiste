@@ -6,6 +6,7 @@ import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { beforeEach, describe, expect, test } from "vitest";
+import type { Anchor } from "../anchors.ts";
 import { COMMENT_MAX_LENGTH, newId, type UserKind } from "../index.ts";
 import {
   type CommentActor,
@@ -499,6 +500,327 @@ describe("Aktivität (updated_at)", () => {
     expect(names(searchAssets(db, { sort: "updated" }))).toEqual(["Kabine", "Anker"]);
     createComment(db, anna.actor, { assetId: anker.id, body: "frisch" });
     expect(names(searchAssets(db, { sort: "updated" }))).toEqual(["Anker", "Kabine"]);
+  });
+});
+
+describe("Verortete Kommentare (F-53, ADR 0013)", () => {
+  const files = {
+    image: { path: "anker.png", mime: "image/png" },
+    video: { path: "flug.mp4", mime: "video/mp4" },
+    audio: { path: "motor.wav", mime: "audio/wav" },
+    markdown: { path: "notizen.md", mime: "text/markdown" },
+    json: { path: "werte.json", mime: "application/json" },
+    glb: { path: "rumpf.glb", mime: "model/gltf-binary" },
+    blend: { path: "schiff.blend", mime: "application/octet-stream" },
+    archive: { path: "paket.zip", mime: "application/zip" },
+  };
+  const point: Anchor = { kind: "point", x: 0.61, y: 0.56 };
+  const surface: Anchor = {
+    kind: "surface",
+    position: [1.24, 0.31, -0.4],
+    normal: [0, 1, 0],
+    node: "Hull_Aft",
+    camera: { position: [3, 2, 5], target: [0, 0, 0], fov: 45 },
+  };
+
+  let blobs = 0;
+  const blob = (mime: string) => {
+    const sha256 = (++blobs).toString(16).padStart(64, "0");
+    registerBlob(db, { sha256, size: 1, mime });
+    return sha256;
+  };
+  /** Asset mit einer Version aus `file`, dazu Renditions (Art und MIME-Typ) und Metadaten. */
+  function assetWith(
+    project: string,
+    name: string,
+    file: { path: string; mime: string },
+    options: {
+      renditions?: { kind: string; mime: string }[];
+      metadata?: Record<string, unknown>;
+    } = {},
+  ) {
+    const asset = createAsset(db, { project, name });
+    createVersion(db, {
+      assetId: asset.id,
+      files: [{ path: file.path, sha256: blob(file.mime), role: "main" }],
+      renditions: (options.renditions ?? []).map((r) => ({ kind: r.kind, sha256: blob(r.mime) })),
+      metadata: options.metadata,
+    });
+    return asset.id;
+  }
+  const GLB = "model/gltf-binary";
+  function anchorSeed() {
+    const base = seed();
+    const make = (name: string, file: (typeof files)[keyof typeof files], options = {}) =>
+      assetWith(base.project.id, name, file, options);
+    return {
+      ...base,
+      ids: {
+        image: make("Bild", files.image),
+        video: make("Video", files.video),
+        audio: make("Audio", files.audio),
+        markdown: make("Notizen", files.markdown),
+        json: make("Werte", files.json),
+        glb: make("Rumpf", files.glb),
+        glbPreview: make("Rumpf mit Vorschau", files.glb, {
+          renditions: [{ kind: "preview-glb", mime: GLB }],
+        }),
+        blend: make("Schiff ohne Vorschau", files.blend),
+        blendPreview: make("Schiff", files.blend, {
+          renditions: [{ kind: "preview-glb", mime: GLB }],
+        }),
+        archive: make("Paket", files.archive),
+        thumbed: make("Bild mit Thumbnail", files.image, {
+          renditions: [{ kind: "thumb-1024", mime: "image/png" }],
+        }),
+      },
+    };
+  }
+  const refused = expect.objectContaining({ code: "invalid", reason: "anchor_invalid" });
+
+  test("jede Art wird angenommen und steht im Kommentar, im Abruf und in der Liste", () => {
+    const { ids, anna } = anchorSeed();
+    const accepted: [keyof typeof ids, Anchor][] = [
+      ["image", point],
+      ["image", { kind: "rect", x: 0.1, y: 0.2, w: 0.3, h: 0.4 }],
+      ["image", { kind: "point", x: 0, y: 1 }],
+      ["video", { kind: "point", x: 0.5, y: 0.5, t: 12.5 }],
+      ["video", { kind: "time", from: 3 }],
+      ["audio", { kind: "time", from: 42, to: 48 }],
+      ["markdown", { kind: "lines", from: 12, to: 14, quote: "Rost am Schaft" }],
+      ["json", { kind: "lines", from: 1 }],
+      ["glb", surface],
+      [
+        "glb",
+        {
+          kind: "surface",
+          position: [0, 0, 0],
+          camera: { position: [1, 1, 1], target: [0, 0, 0], fov: 60 },
+        },
+      ],
+      ["blendPreview", surface], // ohne `on`: die Vorschau ersetzt die .blend
+      ["blendPreview", { ...surface, on: "preview-glb" }],
+      ["glbPreview", { ...surface, on: "preview-glb" }],
+      ["thumbed", { ...point, on: "thumb-1024" }],
+    ];
+    for (const [asset, anchor] of accepted) {
+      const created = createComment(db, anna.actor, {
+        assetId: ids[asset],
+        body: `Hier (${anchor.kind})`,
+        anchor,
+      });
+      expect(created.anchor, `${asset} ${anchor.kind}`).toEqual(anchor);
+      expect(getComment(db, created.id).anchor).toEqual(anchor);
+      expect(listComments(db, ids[asset]).items.at(-1)?.anchor).toEqual(anchor);
+    }
+  });
+
+  test("ohne Anker bleibt alles beim Alten: null, auch bei Antworten", () => {
+    const { ids, anna } = anchorSeed();
+    const root = createComment(db, anna.actor, { assetId: ids.image, body: "Allgemein" });
+    const reply = createComment(db, anna.actor, {
+      assetId: ids.image,
+      body: "Antwort",
+      parentId: root.id,
+    });
+    for (const c of [root, reply]) expect(c).toMatchObject({ anchor: null, anchorPx: null });
+  });
+
+  test("falsche Art für den Dateityp, Werte außerhalb des Bereichs und kaputte Anker: invalid, nichts gespeichert", () => {
+    const { ids, anna } = anchorSeed();
+    const range: Anchor[] = [
+      { kind: "point", x: 1.5, y: 0.5 },
+      { kind: "point", x: -0.1, y: 0.5 },
+      { kind: "point", x: 0.5, y: 1.01 },
+      { kind: "rect", x: 0.5, y: 0.5, w: 1.2, h: 0.1 },
+    ];
+    const refusals: [string, keyof typeof ids, unknown][] = [
+      ...range.map((a): [string, keyof typeof ids, unknown] => [
+        `Bereich ${JSON.stringify(a)}`,
+        "image",
+        a,
+      ]),
+      ["Zeilen an einem Bild", "image", { kind: "lines", from: 1 }],
+      ["Punkt an einem Text", "markdown", point],
+      ["Rechteck an einem Video", "video", { kind: "rect", x: 0, y: 0, w: 0.5, h: 0.5 }],
+      ["Zeit an einem Bild", "image", { kind: "time", from: 1 }],
+      ["Zeit an einem Text", "markdown", { kind: "time", from: 1 }],
+      ["Punkt an einem Audio", "audio", point],
+      ["Fläche an einem Bild", "image", surface],
+      ["Fläche an einer .blend ohne Vorschau", "blend", surface],
+      ["Fläche auf die Vorschau, die es nicht gibt", "blend", { ...surface, on: "preview-glb" }],
+      ["Punkt an einer .blend, auch mit Vorschau", "blendPreview", point],
+      ["Anker an einem Archiv", "archive", { kind: "lines", from: 1 }],
+      ["Zeit t an einem Bild", "image", { ...point, t: 3 }],
+      ["Rendition, die es nicht gibt", "image", { ...point, on: "thumb-1024" }],
+      ["Zeit negativ", "audio", { kind: "time", from: -1 }],
+      ["Ende vor dem Anfang (Zeit)", "audio", { kind: "time", from: 5, to: 4 }],
+      ["Zeile 0", "markdown", { kind: "lines", from: 0 }],
+      ["Zeile nicht ganzzahlig", "markdown", { kind: "lines", from: 1.5 }],
+      ["Ende vor dem Anfang (Zeilen)", "markdown", { kind: "lines", from: 5, to: 4 }],
+      ["Zitat zu lang", "markdown", { kind: "lines", from: 1, quote: "x".repeat(501) }],
+      [
+        "Öffnungswinkel 0",
+        "glb",
+        { ...surface, camera: { position: [1, 1, 1], target: [0, 0, 0], fov: 0 } },
+      ],
+      [
+        "Öffnungswinkel 180",
+        "glb",
+        { ...surface, camera: { position: [1, 1, 1], target: [0, 0, 0], fov: 180 } },
+      ],
+      ["Position mit zwei Werten", "glb", { ...surface, position: [1, 2] }],
+      ["Kamera fehlt", "glb", { kind: "surface", position: [0, 0, 0] }],
+      ["mehr als 2 KiB", "glb", { ...surface, node: "n".repeat(2100) }],
+      ["unbekannte Art", "image", { kind: "circle", x: 0.5, y: 0.5 }],
+      ["unbekanntes Feld", "image", { ...point, z: 1 }],
+      ["y fehlt", "image", { kind: "point", x: 0.5 }],
+      ["kein Objekt", "image", "oben links"],
+      ["null", "image", null],
+    ];
+    for (const [label, asset, anchor] of refusals) {
+      expect(
+        () =>
+          createComment(db, anna.actor, {
+            assetId: ids[asset],
+            body: "x",
+            anchor: anchor as Anchor,
+          }),
+        label,
+      ).toThrow(refused);
+    }
+    for (const id of Object.values(ids)) expect(listComments(db, id).items).toEqual([]);
+  });
+
+  test("die Meldung nennt, was zum Dateityp passt", () => {
+    const { ids, anna } = anchorSeed();
+    const message = (asset: keyof typeof ids, anchor: Anchor) => {
+      try {
+        createComment(db, anna.actor, { assetId: ids[asset], body: "x", anchor });
+      } catch (err) {
+        return (err as Error).message;
+      }
+      return "";
+    };
+    expect(message("image", { kind: "lines", from: 1 })).toMatch(/lines.*point, rect/s);
+    expect(message("blend", surface)).toMatch(/preview-glb/);
+    expect(message("image", { ...point, x: 2 })).toMatch(/x muss zwischen 0 und 1 liegen/);
+  });
+
+  test("eine Antwort trägt keinen Anker", () => {
+    const { ids, anna } = anchorSeed();
+    const root = createComment(db, anna.actor, {
+      assetId: ids.image,
+      body: "Wurzel",
+      anchor: point,
+    });
+    expect(() =>
+      createComment(db, anna.actor, {
+        assetId: ids.image,
+        body: "Antwort",
+        parentId: root.id,
+        anchor: point,
+      }),
+    ).toThrow(refused);
+    expect(listComments(db, ids.image).items.map((c) => c.id)).toEqual([root.id]);
+  });
+
+  test("der Anker wird gegen die kommentierte Version geprüft, nicht gegen die aktuelle", () => {
+    const { project, anna } = anchorSeed();
+    // Version 1 ist ein Bild, Version 2 ein Text.
+    const id = assetWith(project.id, "Wandelbar", files.image);
+    createVersion(db, {
+      assetId: id,
+      files: [{ path: files.markdown.path, sha256: blob(files.markdown.mime), role: "main" }],
+    });
+    const comment = (version: number, anchor: Anchor) =>
+      createComment(db, anna.actor, { assetId: id, version, body: "x", anchor });
+
+    expect(comment(1, point).anchor).toEqual(point);
+    expect(comment(2, { kind: "lines", from: 1 }).version).toBe(2);
+    expect(() => comment(1, { kind: "lines", from: 1 })).toThrow(refused);
+    expect(() => comment(2, point)).toThrow(refused);
+  });
+
+  test("Bildkommentare bekommen Pixel: aus der ausgelesenen Bildgröße, sonst aus metadata.width/height", () => {
+    const { project, anna } = anchorSeed();
+    const sized = (name: string, metadata?: Record<string, unknown>) =>
+      assetWith(project.id, name, files.image, { metadata });
+    const px = (assetId: string, anchor: Anchor) =>
+      createComment(db, anna.actor, { assetId, body: "x", anchor }).anchorPx;
+
+    const read = sized("Gelesen", { auto: { image: { width: 1024, height: 768 } } });
+    expect(px(read, { kind: "point", x: 0.5, y: 0.25 })).toEqual({ x: 512, y: 192 });
+    expect(px(read, { kind: "rect", x: 0.25, y: 0.5, w: 0.5, h: 0.25 })).toEqual({
+      x: 256,
+      y: 384,
+      w: 512,
+      h: 192,
+    });
+    // Der Rand liegt noch im Bild: Pixel 0 bis Breite − 1.
+    expect(px(read, { kind: "point", x: 1, y: 1 })).toEqual({ x: 1023, y: 767 });
+    expect(px(read, { kind: "point", x: 0, y: 0 })).toEqual({ x: 0, y: 0 });
+    // Rundung statt Abschneiden: 0.29 × 100 ist 28.999999999999996.
+    const small = sized("Klein", { auto: { image: { width: 100, height: 100 } } });
+    expect(px(small, { kind: "point", x: 0.29, y: 0.58 })).toEqual({ x: 29, y: 58 });
+
+    const given = sized("Geliefert", { width: 200, height: 100 });
+    expect(px(given, { kind: "point", x: 0.5, y: 0.5 })).toEqual({ x: 100, y: 50 });
+    // Ausgelesene Maße gewinnen gegenüber freien Metadaten.
+    const both = sized("Beides", {
+      width: 5,
+      height: 5,
+      auto: { image: { width: 40, height: 20 } },
+    });
+    expect(px(both, { kind: "point", x: 0.5, y: 0.5 })).toEqual({ x: 20, y: 10 });
+
+    // Keine Größe bekannt, kaputte Größe, andere Arten, andere Datei (`on`): kein Pixelwert.
+    expect(px(sized("Unbekannt"), point)).toBeNull();
+    expect(px(sized("Null", { auto: { image: { width: 0, height: 0 } } }), point)).toBeNull();
+    expect(px(sized("Text", { auto: { image: { width: "breit", height: 2 } } }), point)).toBeNull();
+    const withThumb = assetWith(project.id, "Mit Thumbnail", files.image, {
+      metadata: { auto: { image: { width: 64, height: 64 } } },
+      renditions: [{ kind: "thumb-256", mime: "image/png" }],
+    });
+    expect(px(withThumb, { ...point, on: "thumb-256" })).toBeNull();
+    expect(px(withThumb, point)).toEqual({ x: 39, y: 36 });
+  });
+
+  test("Zeilen, Zeiten und Flächen haben keine Pixel", () => {
+    const { ids, anna } = anchorSeed();
+    const lines = createComment(db, anna.actor, {
+      assetId: ids.markdown,
+      body: "x",
+      anchor: { kind: "lines", from: 2 },
+    });
+    const surf = createComment(db, anna.actor, { assetId: ids.glb, body: "x", anchor: surface });
+    const time = createComment(db, anna.actor, {
+      assetId: ids.audio,
+      body: "x",
+      anchor: { kind: "time", from: 1 },
+    });
+    for (const c of [lines, surf, time]) expect(c.anchorPx).toBeNull();
+  });
+
+  test("der Text lässt sich ändern, der Anker bleibt; Erledigen und Wiederöffnen auch", () => {
+    const { ids, anna } = anchorSeed();
+    const c = createComment(db, anna.actor, { assetId: ids.image, body: "Rost", anchor: point });
+    expect(updateComment(db, anna.actor, c.id, "Viel Rost").anchor).toEqual(point);
+    expect(resolveComment(db, anna.actor, c.id).anchor).toEqual(point);
+    expect(reopenComment(db, c.id).anchor).toEqual(point);
+  });
+
+  test("der Volltext bleibt der Text: Zitat und Knotenname des Ankers stehen nicht im Index", () => {
+    const { ids, anna } = anchorSeed();
+    createComment(db, anna.actor, {
+      assetId: ids.markdown,
+      body: "Bitte kürzen",
+      anchor: { kind: "lines", from: 3, quote: "Zebrastreifen" },
+    });
+    createComment(db, anna.actor, { assetId: ids.glb, body: "Zu schmal", anchor: surface });
+    expect(names(searchAssets(db, { q: "zebrastreifen" }))).toEqual([]);
+    expect(names(searchAssets(db, { q: "Hull_Aft" }))).toEqual([]);
+    expect(names(searchAssets(db, { q: "kürzen" }))).toEqual(["Notizen"]);
   });
 });
 

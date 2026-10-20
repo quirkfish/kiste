@@ -1128,6 +1128,28 @@
             "type": "string",
             "description": "Markdown"
           },
+          "anchor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Anchor"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ort an der Version; `null` ohne Ort (Kommentare ohne Anker, Antworten). Ändert sich nicht"
+          },
+          "anchorPx": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnchorPx"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Der Ort in Pixeln; `null`, wenn die Bildgröße der Version nicht bekannt ist oder der Anker kein Bildpunkt oder -rechteck auf der Hauptdatei ist"
+          },
           "state": {
             "anyOf": [
               {
@@ -1192,6 +1214,8 @@
           "parentId",
           "author",
           "body",
+          "anchor",
+          "anchorPx",
           "state",
           "mentions",
           "resolvedBy",
@@ -1200,6 +1224,265 @@
           "createdAt",
           "editedAt"
         ]
+      },
+      "Anchor": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "point"
+                ]
+              },
+              "x": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "Von links, 0–1"
+              },
+              "y": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "Von oben, 0–1"
+              },
+              "t": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Nur bei Video: Zeit in Sekunden"
+              },
+              "on": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Art der Rendition, auf die sich der Anker bezieht (etwa `preview-glb`); ohne Angabe die Hauptdatei, bei 3D ohne glTF-Hauptdatei (z. B. `.blend`) `preview-glb`"
+              }
+            },
+            "required": [
+              "kind",
+              "x",
+              "y"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "rect"
+                ]
+              },
+              "x": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "Linke Kante von links, 0–1"
+              },
+              "y": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "Obere Kante von oben, 0–1"
+              },
+              "w": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "Breite, 0–1"
+              },
+              "h": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "Höhe, 0–1"
+              },
+              "on": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Art der Rendition, auf die sich der Anker bezieht (etwa `preview-glb`); ohne Angabe die Hauptdatei, bei 3D ohne glTF-Hauptdatei (z. B. `.blend`) `preview-glb`"
+              }
+            },
+            "required": [
+              "kind",
+              "x",
+              "y",
+              "w",
+              "h"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "time"
+                ]
+              },
+              "from": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Beginn in Sekunden"
+              },
+              "to": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Ende in Sekunden, nicht vor `from`"
+              },
+              "on": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Art der Rendition, auf die sich der Anker bezieht (etwa `preview-glb`); ohne Angabe die Hauptdatei, bei 3D ohne glTF-Hauptdatei (z. B. `.blend`) `preview-glb`"
+              }
+            },
+            "required": [
+              "kind",
+              "from"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "lines"
+                ]
+              },
+              "from": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Erste Zeile, 1-basiert"
+              },
+              "to": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Letzte Zeile, nicht vor `from`"
+              },
+              "quote": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500,
+                "description": "Der markierte Text"
+              },
+              "on": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Art der Rendition, auf die sich der Anker bezieht (etwa `preview-glb`); ohne Angabe die Hauptdatei, bei 3D ohne glTF-Hauptdatei (z. B. `.blend`) `preview-glb`"
+              }
+            },
+            "required": [
+              "kind",
+              "from"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "surface"
+                ]
+              },
+              "position": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "description": "Punkt auf der Oberfläche [x, y, z] in Metern (glTF-Achsen, Y oben)"
+              },
+              "normal": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "description": "Oberflächennormale [x, y, z]"
+              },
+              "node": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Name des glTF-Knotens, etwa des Objekts aus Blender"
+              },
+              "camera": {
+                "type": "object",
+                "properties": {
+                  "position": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "description": "Position der Kamera in Metern"
+                  },
+                  "target": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "description": "Blickziel der Kamera in Metern"
+                  },
+                  "fov": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "exclusiveMaximum": 180,
+                    "description": "Vertikaler Öffnungswinkel in Grad"
+                  }
+                },
+                "required": [
+                  "position",
+                  "target",
+                  "fov"
+                ],
+                "additionalProperties": false,
+                "description": "Die Ansicht, aus der der Anker gesetzt wurde"
+              },
+              "on": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Art der Rendition, auf die sich der Anker bezieht (etwa `preview-glb`); ohne Angabe die Hauptdatei, bei 3D ohne glTF-Hauptdatei (z. B. `.blend`) `preview-glb`"
+              }
+            },
+            "required": [
+              "kind",
+              "position",
+              "camera"
+            ],
+            "additionalProperties": false
+          }
+        ],
+        "description": "Ort eines Kommentars an seiner Version, nach `kind`: `point` (Bild, Video), `rect` (Bild), `time` (Audio, Video), `lines` (Text, Markdown, JSON), `surface` (3D: `.glb`/`.gltf` oder die Rendition `preview-glb`). Bildwerte sind normiert (0–1, Ursprung links oben), Zeiten Sekunden, Zeilen 1-basiert, Maße Meter. Höchstens 2 KiB als JSON."
+      },
+      "AnchorPx": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": "integer",
+            "description": "Von links"
+          },
+          "y": {
+            "type": "integer",
+            "description": "Von oben"
+          },
+          "w": {
+            "type": "integer",
+            "description": "Breite; nur bei `rect`"
+          },
+          "h": {
+            "type": "integer",
+            "description": "Höhe; nur bei `rect`"
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ],
+        "description": "Der Ort in Pixeln der Hauptdatei (normierter Wert mal Bildgröße, gerundet): für Agenten, die ins Bild schauen. Ein Punkt am Rand liegt auf dem letzten Pixel."
       },
       "CommentState": {
         "type": "string",
@@ -1225,6 +1508,16 @@
           "parentId": {
             "type": "string",
             "description": "Antwort auf diesen Wurzelkommentar (eine Ebene)"
+          },
+          "anchor": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Anchor"
+              },
+              {
+                "description": "Ort an der Version (F-53): ein Punkt im Bild, Zeilen im Text, eine Zeit, eine Stelle am 3D-Modell. Die Art muss zum Dateityp der Version passen, Antworten tragen keinen. Fehler im Anker ergeben 422 `anchor_invalid`; ein Anker lässt sich nicht nachträglich ändern"
+              }
+            ]
           }
         },
         "required": [
@@ -1770,6 +2063,28 @@
           "versionId": {
             "type": "string"
           },
+          "anchor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Anchor"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ort des Wurzelkommentars an der Version (Pixel, Zeiten, Zeilen, Knotennamen); `null` ohne Ort"
+          },
+          "anchorPx": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnchorPx"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Der Ort in Pixeln der Hauptdatei; `null`, wenn die Bildgröße nicht bekannt ist oder der Anker kein Bildpunkt oder -rechteck ist"
+          },
           "reasons": {
             "type": "array",
             "items": {
@@ -1801,6 +2116,8 @@
           "id",
           "version",
           "versionId",
+          "anchor",
+          "anchorPx",
           "reasons",
           "createdAt",
           "changedAt",
@@ -5782,6 +6099,7 @@
           "Kommentare"
         ],
         "summary": "Kommentar zu einer Version oder Antwort auf einen Kommentar; zählt als Aktivität",
+        "description": "Mit `anchor` hängt der Kommentar an einer Stelle der Version (Punkt im Bild, Zeilen, Zeit, Stelle am 3D-Modell; F-53). Die Art des Ankers muss zum Dateityp der Version passen (`point`/`rect` Bild, `time` Audio und Video, `lines` Text, Markdown und JSON, `surface` glTF oder die Rendition `preview-glb`), `on` muss eine Rendition der Version nennen, und Antworten tragen keinen Anker. Jeder Fehler im Anker ergibt 422 mit dem Code `anchor_invalid` und einem Hinweis in `message`.",
         "parameters": [
           {
             "schema": {

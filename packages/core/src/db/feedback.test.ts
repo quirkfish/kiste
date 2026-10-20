@@ -843,3 +843,117 @@ describe("Last (N-3)", () => {
     }
   });
 });
+
+describe("Verortete Threads (F-53)", () => {
+  /** Ein Bild des Agenten mit bekannter Größe. */
+  function sizedImage() {
+    const base = seed();
+    const bild = createAsset(db, { project: base.project.id, name: "Bild" });
+    createVersion(db, {
+      assetId: bild.id,
+      files,
+      createdBy: base.bot.id,
+      metadata: { auto: { image: { width: 1024, height: 768 } } },
+    });
+    return { ...base, bild };
+  }
+  const threads = (userId: string) =>
+    Object.fromEntries(
+      feedback(userId).items.flatMap((g) => g.threads.map((t) => [t.comments[0]?.body, t])),
+    );
+
+  test("der Thread trägt Anker und Pixel des Wurzelkommentars, ohne Ort beides null", () => {
+    const { bot, anna, bild } = sizedImage();
+    createComment(db, anna.actor, {
+      assetId: bild.id,
+      body: "Rost zu orange",
+      anchor: { kind: "point", x: 0.5, y: 0.25 },
+    });
+    createComment(db, anna.actor, { assetId: bild.id, body: "Insgesamt zu dunkel" });
+
+    const found = threads(bot.id);
+    expect(found["Rost zu orange"]).toMatchObject({
+      anchor: { kind: "point", x: 0.5, y: 0.25 },
+      anchorPx: { x: 512, y: 192 },
+    });
+    expect(found["Insgesamt zu dunkel"]).toMatchObject({ anchor: null, anchorPx: null });
+  });
+
+  test("Antworten ändern den Ort nicht; Bearbeiten lässt ihn; Gruppierung und since bleiben", () => {
+    const { bot, anna, bild } = sizedImage();
+    const root = createComment(db, anna.actor, {
+      assetId: bild.id,
+      body: "Rost",
+      anchor: { kind: "rect", x: 0.25, y: 0.5, w: 0.5, h: 0.25 },
+    });
+    createComment(db, anna.actor, { assetId: bild.id, parentId: root.id, body: "Noch mehr Rost" });
+    updateComment(db, anna.actor, root.id, "Viel Rost");
+
+    const result = feedback(bot.id);
+    expect(result.items).toHaveLength(1);
+    const [thread] = result.items[0]?.threads ?? [];
+    expect(thread?.comments.map((c) => c.body)).toEqual(["Viel Rost", "Noch mehr Rost"]);
+    expect(thread).toMatchObject({
+      anchor: { kind: "rect", x: 0.25, y: 0.5, w: 0.5, h: 0.25 },
+      anchorPx: { x: 256, y: 384, w: 512, h: 192 },
+    });
+    // Mit `since` nach der letzten Änderung ist nichts mehr neu.
+    expect(feedback(bot.id, { since: result.nextSince }).items).toEqual([]);
+  });
+
+  test("Anker an einem Kandidaten: der Thread nennt die Kandidatennummer, den Ort und die Pixel", () => {
+    const { project, bot, anna } = seed();
+    registerBlob(db, { sha256: "b".repeat(64), size: 1, mime: "image/png" });
+    const set = createCandidateSet(db, { project: project.id, name: "Anker-Lauf" });
+    addCandidates(
+      db,
+      set.id,
+      [1, 2].map(() => ({
+        files: [{ path: "b.png", sha256: "b".repeat(64), role: "main" as const }],
+        metadata: { auto: { image: { width: 200, height: 100 } } },
+      })),
+      bot.id,
+    );
+    createComment(db, anna.actor, {
+      assetId: set.id,
+      version: 2,
+      body: "Rost zu orange",
+      anchor: { kind: "point", x: 0.5, y: 0.5 },
+    });
+
+    const [thread] = feedback(bot.id).items.find((g) => g.assetId === set.id)?.threads ?? [];
+    expect(thread).toMatchObject({
+      version: 2,
+      anchor: { kind: "point", x: 0.5, y: 0.5 },
+      anchorPx: { x: 100, y: 50 },
+    });
+  });
+
+  test("Anker anderer Arten kommen ohne Pixel; ein Bild ohne bekannte Größe auch", () => {
+    const { project, bot, anna } = seed();
+    const notes = createAsset(db, { project: project.id, name: "Notizen" });
+    registerBlob(db, { sha256: "c".repeat(64), size: 1, mime: "text/markdown" });
+    createVersion(db, {
+      assetId: notes.id,
+      files: [{ path: "notizen.md", sha256: "c".repeat(64), role: "main" }],
+      createdBy: bot.id,
+    });
+    createComment(db, anna.actor, {
+      assetId: notes.id,
+      body: "Zeilen prüfen",
+      anchor: { kind: "lines", from: 12, to: 14, quote: "Rost am Schaft" },
+    });
+    createComment(db, anna.actor, {
+      assetId: asset(project.id, "Ohne Größe", bot.id).id,
+      body: "Ohne Größe",
+      anchor: { kind: "point", x: 0.5, y: 0.5 },
+    });
+
+    const found = threads(bot.id);
+    expect(found["Zeilen prüfen"]).toMatchObject({
+      anchor: { kind: "lines", from: 12, to: 14, quote: "Rost am Schaft" },
+      anchorPx: null,
+    });
+    expect(found["Ohne Größe"]).toMatchObject({ anchor: { kind: "point" }, anchorPx: null });
+  });
+});

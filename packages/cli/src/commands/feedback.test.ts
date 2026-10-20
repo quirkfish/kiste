@@ -13,6 +13,8 @@ const thread = (overrides: Partial<FeedbackThread> = {}): FeedbackThread => ({
   id: "c1",
   version: 2,
   versionId: "v2",
+  anchor: null,
+  anchorPx: null,
   reasons: ["own_version"],
   createdAt: "2026-10-19T12:00:00.000Z",
   changedAt: "2026-10-19T12:05:00.000Z",

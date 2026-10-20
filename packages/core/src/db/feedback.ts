@@ -32,6 +32,7 @@
 //   Übernahme vor `nextSince` liegt. Ob ihn vorher jemand anderes markiert hatte, weiß das Schema nicht mehr.
 import { asc, eq, inArray, or, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
+import { type Anchor, type AnchorPx, anchorPixels } from "../anchors.ts";
 import {
   type AssetKind,
   type CandidateMark,
@@ -44,6 +45,7 @@ import {
   type VersionStatus,
 } from "../index.ts";
 import { getProject } from "./catalog.ts";
+import { anchorSizeOf, imageSizeOf } from "./comments.ts";
 import type { Conn } from "./index.ts";
 import { assets, candidates, comments, projects, versions } from "./schema.ts";
 import { type OpenRejection, openRejections } from "./status.ts";
@@ -65,6 +67,10 @@ export type FeedbackThread = {
   /** Die kommentierte Version bzw. der kommentierte Kandidat. */
   version: number;
   versionId: string;
+  /** Ort des Wurzelkommentars an der Version (F-53, ADR 0013); `null` ohne Ort. */
+  anchor: Anchor | null;
+  /** Der Ort in Pixeln der Hauptdatei, bei einem Bild bekannter Größe, sonst `null`. */
+  anchorPx: AnchorPx | null;
   /** Warum der Thread dabei ist; beides, wenn er an einer eigenen Version steht und den Akteur erwähnt. */
   reasons: FeedbackReason[];
   /** Seit wann der Thread offen ist (Wurzelkommentar angelegt). */
@@ -428,6 +434,8 @@ function withContent(db: Conn, page: Group[]): FeedbackGroup[] {
             parentId: comments.parentId,
             versionId: comments.versionId,
             version: versions.number,
+            anchor: comments.anchor,
+            anchorSize: anchorSizeOf(comments.anchor, versions.metadata),
             authorId: comments.authorId,
             body: comments.body,
             createdAt: comments.createdAt,
@@ -495,6 +503,8 @@ function withContent(db: Conn, page: Group[]): FeedbackGroup[] {
           id: point.id,
           version: root.version,
           versionId: root.versionId,
+          anchor: root.anchor,
+          anchorPx: root.anchor && anchorPixels(root.anchor, imageSizeOf(root.anchorSize)),
           reasons: FEEDBACK_REASONS.filter((r) => point.reasons.split(",").includes(r)),
           createdAt: new Date(point.createdAt),
           changedAt: new Date(point.changedAt),

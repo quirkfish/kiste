@@ -1,6 +1,26 @@
 // Kommentare an Versionen (F-50, F-51): Threads mit einer Ebene Antworten, offen/erledigt, @Erwähnungen.
-import { and, asc, count, eq, getTableColumns, gt, inArray, or, type SQL, sql } from "drizzle-orm";
+import {
+  type AnyColumn,
+  and,
+  asc,
+  count,
+  eq,
+  getTableColumns,
+  gt,
+  inArray,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
+import {
+  type Anchor,
+  type AnchorPx,
+  type AnchorVersion,
+  anchorPixels,
+  checkAnchorTarget,
+  parseAnchor,
+} from "../anchors.ts";
 import {
   COMMENT_MAX_LENGTH,
   COMMENTS_MAX_PAGE_SIZE,
@@ -10,7 +30,7 @@ import {
   newId,
 } from "../index.ts";
 import { mentionedHandles } from "../mentions.ts";
-import { getAsset, touchAsset } from "./catalog.ts";
+import { getAsset, getVersionById, listRenditions, touchAsset } from "./catalog.ts";
 import type { Conn } from "./index.ts";
 import { commentMentions, comments, users, versions } from "./schema.ts";
 import { indexAsset } from "./search.ts";
@@ -33,6 +53,10 @@ export type Comment = {
   /** `null`, wenn das Admin-Token kommentiert hat. */
   author: UserRef | null;
   body: string;
+  /** Ort an der Version (F-53, ADR 0013); nur Wurzelkommentare haben einen, sonst `null`. */
+  anchor: Anchor | null;
+  /** Der Ort in Pixeln der Hauptdatei, bei einem Bild bekannter Größe (`anchorPixels`), sonst `null`. */
+  anchorPx: AnchorPx | null;
   /** Nur Wurzelkommentare haben einen Zustand; Antworten `null`. */
   state: CommentState | null;
   /** Handles der aufgelösten @Erwähnungen, alphabetisch. */
@@ -49,12 +73,35 @@ const commentVersion = alias(versions, "comment_version");
 const fixVersion = alias(versions, "fix_version");
 const parent = alias(comments, "parent");
 
+/**
+ * Bildgröße der Version zu einem Anker als JSON-Liste `[Breite, Höhe, Breite, Höhe]`: erst die ausgelesene
+ * (`metadata.auto.image`), dann die gelieferte (`metadata.width`/`height`); `imageSizeOf` liest sie. Nur zu verorteten
+ * Kommentaren, sonst bleiben die Metadaten ungelesen (bei ComfyUI-Bildern steht in `auto.raw` der ganze Workflow).
+ */
+export const anchorSizeOf = (anchor: AnyColumn, metadata: AnyColumn) =>
+  sql<
+    string | null
+  >`CASE WHEN ${anchor} IS NULL THEN NULL ELSE json_extract(${metadata}, '$.auto.image.width', '$.auto.image.height', '$.width', '$.height') END`;
+
+const isSize = (value: unknown): value is number => typeof value === "number" && value > 0;
+
+/** Die Größe aus `anchorSizeOf`: die ausgelesene, sonst die gelieferte; ohne brauchbare Werte `null`. */
+export function imageSizeOf(json: string | null): { width: number; height: number } | null {
+  if (json === null) return null;
+  const [width, height, givenWidth, givenHeight] = JSON.parse(json) as unknown[];
+  if (isSize(width) && isSize(height)) return { width, height };
+  return isSize(givenWidth) && isSize(givenHeight)
+    ? { width: givenWidth, height: givenHeight }
+    : null;
+}
+
 const commentSelect = (db: Conn) =>
   db
     .select({
       ...getTableColumns(comments),
       version: commentVersion.number,
       resolvedInVersion: fixVersion.number,
+      anchorSize: anchorSizeOf(comments.anchor, commentVersion.metadata),
     })
     .from(comments)
     .innerJoin(commentVersion, eq(commentVersion.id, comments.versionId))
@@ -94,6 +141,8 @@ function toComments(db: Conn, rows: CommentRow[]): Comment[] {
     parentId: r.parentId,
     author: userOf(r.authorId),
     body: r.body,
+    anchor: r.anchor,
+    anchorPx: r.anchor && anchorPixels(r.anchor, imageSizeOf(r.anchorSize)),
     state: r.state,
     mentions: mentions.get(r.id) ?? [],
     resolvedBy: userOf(r.resolvedBy),
@@ -216,11 +265,31 @@ export type CommentInput = {
   version?: number;
   /** Antwort auf diesen Wurzelkommentar (eine Ebene). */
   parentId?: string;
+  /**
+   * Ort an der Version (F-53, ADR 0013), nur bei Wurzelkommentaren: Form, Werte und Dateityp werden geprüft
+   * (`anchor_invalid`), und er ändert sich nicht mehr.
+   */
+  anchor?: Anchor;
 };
+
+/** Hauptdatei und Renditions einer Version, gegen die ein Anker geprüft wird. */
+function anchorVersionOf(db: Conn, versionId: string): AnchorVersion {
+  const main = getVersionById(db, versionId).files.find((f) => f.role === "main");
+  if (!main) throw new Error(`Version ${versionId} hat keine Hauptdatei`);
+  return { main, renditions: listRenditions(db, versionId) };
+}
 
 /** Kommentar oder Antwort anlegen; Wurzelkommentare beginnen offen. Zählt als Aktivität. */
 export function createComment(db: Conn, actor: CommentActor, input: CommentInput): Comment {
   checkBody(input.body);
+  if (input.anchor !== undefined && input.parentId !== undefined) {
+    throw new DomainError(
+      "invalid",
+      "Antworten tragen keinen Anker: Er gehört zum Wurzelkommentar",
+      "anchor_invalid",
+    );
+  }
+  const anchor = input.anchor === undefined ? undefined : parseAnchor(input.anchor);
   return db.transaction((tx) => {
     const asset = getAsset(tx, input.assetId);
     let versionId: string;
@@ -249,6 +318,7 @@ export function createComment(db: Conn, actor: CommentActor, input: CommentInput
         throw new DomainError("invalid", "Das Asset hat noch keine Version");
       versionId = asset.currentVersionId;
     }
+    if (anchor) checkAnchorTarget(anchor, anchorVersionOf(tx, versionId));
 
     const id = newId();
     tx.insert(comments)
@@ -259,6 +329,7 @@ export function createComment(db: Conn, actor: CommentActor, input: CommentInput
         parentId: input.parentId ?? null,
         authorId: actor.userId,
         body: input.body,
+        anchor,
         state: input.parentId === undefined ? "open" : null,
       })
       .run();

@@ -7,6 +7,7 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
+import type { Anchor } from "../anchors.ts";
 import {
   ASSET_KINDS,
   ASSET_TYPES,
@@ -278,6 +279,11 @@ export const comments = sqliteTable(
     authorId: text("author_id").references(() => users.id),
     /** Markdown, höchstens `COMMENT_MAX_LENGTH` Zeichen. */
     body: text("body").notNull(),
+    /**
+     * Ort an der Version (F-53, ADR 0013), JSON nach `AnchorSchema`; leer: ohne Ort, so alle älteren Kommentare. Nur
+     * Wurzelkommentare tragen einen, und er ändert sich nicht mehr.
+     */
+    anchor: text("anchor", { mode: "json" }).$type<Anchor>(),
     state: text("state", { enum: COMMENT_STATES }),
     resolvedBy: text("resolved_by").references(() => users.id),
     resolvedAt: integer("resolved_at", { mode: "timestamp_ms" }),

@@ -1,5 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { COMMENTS_MAX_PAGE_SIZE, COMMENTS_PAGE_SIZE } from "@kiste/core";
+import { anchorMessage } from "@kiste/core/anchors";
 import {
   createComment,
   type Db,
@@ -11,7 +12,15 @@ import {
   updateComment,
 } from "@kiste/core/db";
 import { actingUser } from "../auth.ts";
-import { createRouter, errorResponses, json, jsonBody } from "../openapi.ts";
+import { errorBody } from "../errors.ts";
+import {
+  createRouter,
+  errorResponses,
+  invalidRequestHook,
+  json,
+  jsonBody,
+  type RequestHook,
+} from "../openapi.ts";
 import {
   CommentBody,
   CommentCreate,
@@ -25,8 +34,22 @@ const AssetParam = z.object({ id: z.string().openapi({ param: { name: "id", in: 
 const CommentParam = z.object({ id: z.string().openapi({ param: { name: "id", in: "path" } }) });
 const tags = ["Kommentare"];
 
+/**
+ * Ein Fehler allein im Anker (nur `POST /assets/{id}/comments` hat einen) ist fachlich, kein Formatfehler: 422
+ * `anchor_invalid` wie die Prüfung gegen den Dateityp, mit der Meldung auf Deutsch und den Einzelheiten in `details`.
+ * Alles andere bleibt eine ungültige Anfrage (400).
+ */
+const anchorHook: RequestHook = (result, c) => {
+  const issues = result.success ? [] : result.error.issues;
+  if (issues.length > 0 && issues.every((issue) => issue.path[0] === "anchor")) {
+    const message = anchorMessage(issues.map((issue) => ({ ...issue, path: issue.path.slice(1) })));
+    return c.json(errorBody("anchor_invalid", message, issues), 422);
+  }
+  return invalidRequestHook(result, c);
+};
+
 export function commentRoutes(db: Db) {
-  const router = createRouter();
+  const router = createRouter(anchorHook);
 
   router.openapi(
     createRoute({
@@ -89,6 +112,8 @@ export function commentRoutes(db: Db) {
       path: "/assets/{id}/comments",
       tags,
       summary: "Kommentar zu einer Version oder Antwort auf einen Kommentar; zählt als Aktivität",
+      description:
+        "Mit `anchor` hängt der Kommentar an einer Stelle der Version (Punkt im Bild, Zeilen, Zeit, Stelle am 3D-Modell; F-53). Die Art des Ankers muss zum Dateityp der Version passen (`point`/`rect` Bild, `time` Audio und Video, `lines` Text, Markdown und JSON, `surface` glTF oder die Rendition `preview-glb`), `on` muss eine Rendition der Version nennen, und Antworten tragen keinen Anker. Jeder Fehler im Anker ergibt 422 mit dem Code `anchor_invalid` und einem Hinweis in `message`.",
       request: { params: AssetParam, ...jsonBody(CommentCreate) },
       responses: { 201: json(CommentSchema, "Angelegt"), ...errorResponses(404, 422) },
     }),

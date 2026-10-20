@@ -2672,7 +2672,10 @@ export interface paths {
             };
         };
         put?: never;
-        /** Kommentar zu einer Version oder Antwort auf einen Kommentar; zählt als Aktivität */
+        /**
+         * Kommentar zu einer Version oder Antwort auf einen Kommentar; zählt als Aktivität
+         * @description Mit `anchor` hängt der Kommentar an einer Stelle der Version (Punkt im Bild, Zeilen, Zeit, Stelle am 3D-Modell; F-53). Die Art des Ankers muss zum Dateityp der Version passen (`point`/`rect` Bild, `time` Audio und Video, `lines` Text, Markdown und JSON, `surface` glTF oder die Rendition `preview-glb`), `on` muss eine Rendition der Version nennen, und Antworten tragen keinen Anker. Jeder Fehler im Anker ergibt 422 mit dem Code `anchor_invalid` und einem Hinweis in `message`.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -5860,6 +5863,10 @@ export interface components {
             author: components["schemas"]["UserRef"] | null;
             /** @description Markdown */
             body: string;
+            /** @description Ort an der Version; `null` ohne Ort (Kommentare ohne Anker, Antworten). Ändert sich nicht */
+            anchor: components["schemas"]["Anchor"] | null;
+            /** @description Der Ort in Pixeln; `null`, wenn die Bildgröße der Version nicht bekannt ist oder der Anker kein Bildpunkt oder -rechteck auf der Hauptdatei ist */
+            anchorPx: components["schemas"]["AnchorPx"] | null;
             /** @description Nur Wurzelkommentare sind offen oder erledigt; Antworten haben `null` */
             state: components["schemas"]["CommentState"] | null;
             /**
@@ -5878,6 +5885,83 @@ export interface components {
             /** @description Letzte Änderung des Texts; `null`, solange unverändert */
             editedAt: string | null;
         };
+        /** @description Ort eines Kommentars an seiner Version, nach `kind`: `point` (Bild, Video), `rect` (Bild), `time` (Audio, Video), `lines` (Text, Markdown, JSON), `surface` (3D: `.glb`/`.gltf` oder die Rendition `preview-glb`). Bildwerte sind normiert (0–1, Ursprung links oben), Zeiten Sekunden, Zeilen 1-basiert, Maße Meter. Höchstens 2 KiB als JSON. */
+        Anchor: {
+            /** @enum {string} */
+            kind: "point";
+            /** @description Von links, 0–1 */
+            x: number;
+            /** @description Von oben, 0–1 */
+            y: number;
+            /** @description Nur bei Video: Zeit in Sekunden */
+            t?: number;
+            /** @description Art der Rendition, auf die sich der Anker bezieht (etwa `preview-glb`); ohne Angabe die Hauptdatei, bei 3D ohne glTF-Hauptdatei (z. B. `.blend`) `preview-glb` */
+            on?: string;
+        } | {
+            /** @enum {string} */
+            kind: "rect";
+            /** @description Linke Kante von links, 0–1 */
+            x: number;
+            /** @description Obere Kante von oben, 0–1 */
+            y: number;
+            /** @description Breite, 0–1 */
+            w: number;
+            /** @description Höhe, 0–1 */
+            h: number;
+            /** @description Art der Rendition, auf die sich der Anker bezieht (etwa `preview-glb`); ohne Angabe die Hauptdatei, bei 3D ohne glTF-Hauptdatei (z. B. `.blend`) `preview-glb` */
+            on?: string;
+        } | {
+            /** @enum {string} */
+            kind: "time";
+            /** @description Beginn in Sekunden */
+            from: number;
+            /** @description Ende in Sekunden, nicht vor `from` */
+            to?: number;
+            /** @description Art der Rendition, auf die sich der Anker bezieht (etwa `preview-glb`); ohne Angabe die Hauptdatei, bei 3D ohne glTF-Hauptdatei (z. B. `.blend`) `preview-glb` */
+            on?: string;
+        } | {
+            /** @enum {string} */
+            kind: "lines";
+            /** @description Erste Zeile, 1-basiert */
+            from: number;
+            /** @description Letzte Zeile, nicht vor `from` */
+            to?: number;
+            /** @description Der markierte Text */
+            quote?: string;
+            /** @description Art der Rendition, auf die sich der Anker bezieht (etwa `preview-glb`); ohne Angabe die Hauptdatei, bei 3D ohne glTF-Hauptdatei (z. B. `.blend`) `preview-glb` */
+            on?: string;
+        } | {
+            /** @enum {string} */
+            kind: "surface";
+            /** @description Punkt auf der Oberfläche [x, y, z] in Metern (glTF-Achsen, Y oben) */
+            position: number[];
+            /** @description Oberflächennormale [x, y, z] */
+            normal?: number[];
+            /** @description Name des glTF-Knotens, etwa des Objekts aus Blender */
+            node?: string;
+            /** @description Die Ansicht, aus der der Anker gesetzt wurde */
+            camera: {
+                /** @description Position der Kamera in Metern */
+                position: number[];
+                /** @description Blickziel der Kamera in Metern */
+                target: number[];
+                /** @description Vertikaler Öffnungswinkel in Grad */
+                fov: number;
+            };
+            /** @description Art der Rendition, auf die sich der Anker bezieht (etwa `preview-glb`); ohne Angabe die Hauptdatei, bei 3D ohne glTF-Hauptdatei (z. B. `.blend`) `preview-glb` */
+            on?: string;
+        };
+        /** @description Der Ort in Pixeln der Hauptdatei (normierter Wert mal Bildgröße, gerundet): für Agenten, die ins Bild schauen. Ein Punkt am Rand liegt auf dem letzten Pixel. */
+        AnchorPx: {
+            /** @description Von links */
+            x: number;
+            /** @description Von oben */
+            y: number;
+            /** @description Breite; nur bei `rect` */
+            w?: number;
+            /** @description Höhe; nur bei `rect` */
+            h?: number;
+        };
         /** @enum {string} */
         CommentState: "open" | "resolved";
         CommentCreate: {
@@ -5887,6 +5971,7 @@ export interface components {
             version?: number;
             /** @description Antwort auf diesen Wurzelkommentar (eine Ebene) */
             parentId?: string;
+            anchor?: components["schemas"]["Anchor"] & unknown;
         };
         CommentUpdate: {
             /** @description Markdown; `@handle` erwähnt einen Benutzer */
@@ -6038,6 +6123,10 @@ export interface components {
             /** @description Nummer der kommentierten Version bzw. des Kandidaten */
             version: number;
             versionId: string;
+            /** @description Ort des Wurzelkommentars an der Version (Pixel, Zeiten, Zeilen, Knotennamen); `null` ohne Ort */
+            anchor: components["schemas"]["Anchor"] | null;
+            /** @description Der Ort in Pixeln der Hauptdatei; `null`, wenn die Bildgröße nicht bekannt ist oder der Anker kein Bildpunkt oder -rechteck ist */
+            anchorPx: components["schemas"]["AnchorPx"] | null;
             /** @description Warum der Thread dabei ist */
             reasons: components["schemas"]["FeedbackReason"][];
             /** @description Seit wann der Thread offen ist */

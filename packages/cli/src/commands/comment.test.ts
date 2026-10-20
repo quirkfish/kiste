@@ -23,6 +23,8 @@ const comment = (overrides: Partial<Comment> = {}): Comment => ({
   parentId: null,
   author: null,
   body: "Bitte größer",
+  anchor: null,
+  anchorPx: null,
   state: "open",
   mentions: [],
   resolvedBy: null,

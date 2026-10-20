@@ -24,6 +24,8 @@ export function comment(assetId: string, id: string, fields: Partial<Comment> = 
     parentId: null,
     author: null,
     body: "Kommentar",
+    anchor: null,
+    anchorPx: null,
     state: fields.parentId ? null : "open",
     mentions: [],
     resolvedBy: null,

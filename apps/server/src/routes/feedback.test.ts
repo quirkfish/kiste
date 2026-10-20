@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { describe, expect, test } from "vitest";
 import { testApp } from "../testing.ts";
@@ -102,6 +103,51 @@ describe("GET /feedback/open", () => {
     });
     expect(resolved.status).toBe(200);
     expect((await poll(bot, "/feedback/open")).body.items).toEqual([]);
+  });
+
+  test("verortete Kommentare: der Agent bekommt Anker und Pixel (F-53, ADR 0013)", async () => {
+    const { bot, anna, upload, drain } = await setup();
+    // Ein ComfyUI-PNG mit ausgelesener Größe (64 × 48 px).
+    const png = await upload(
+      new Uint8Array(
+        readFileSync(
+          new URL("../../../../packages/core/test/fixtures/comfyui.png", import.meta.url),
+        ),
+      ),
+      "image/png",
+    );
+    const { body: bild } = await bot.request("POST", "/assets", {
+      project: "space-boys",
+      name: "Bild",
+      version: { files: [{ path: "konzept.png", sha256: png, role: "main" }] },
+    });
+    await drain();
+    const point = { kind: "point", x: 0.5, y: 0.25 };
+    const placed = await anna.request("POST", `/assets/${bild.id}/comments`, {
+      body: "Rost zu orange",
+      anchor: point,
+    });
+    expect(placed.status).toBe(201);
+    await anna.request("POST", `/assets/${bild.id}/comments`, { body: "Insgesamt zu dunkel" });
+    await anna.request("POST", `/assets/${bild.id}/comments`, {
+      body: "Antwort",
+      parentId: placed.body.id,
+    });
+
+    const { status, body } = await poll(bot, "/feedback/open");
+    expect(status).toBe(200);
+    expect(
+      body.items[0].threads.map(
+        (t: { comments: { body: string }[]; anchor: unknown; anchorPx: unknown }) => [
+          t.comments.map((c) => c.body),
+          t.anchor,
+          t.anchorPx,
+        ],
+      ),
+    ).toEqual([
+      [["Rost zu orange", "Antwort"], point, { x: 32, y: 12 }],
+      [["Insgesamt zu dunkel"], null, null],
+    ]);
   });
 
   test("@Erwähnung eines Agenten an einem fremden Asset, auch in einer Antwort", async () => {
