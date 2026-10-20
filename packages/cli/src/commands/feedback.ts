@@ -42,7 +42,8 @@ function describeMarks(marks: FeedbackMark[]): string {
   const rows = marks.map((m) => [
     `#${m.number}`,
     m.mark === "none" ? "unmarked" : m.mark,
-    who(m.markedBy),
+    // Ohne `markedAt` hat niemand markiert (etwa ein übernommener Kandidat); `markedBy: null` hieße sonst „admin“.
+    m.markedAt ? who(m.markedBy) : "-",
     m.markedAt ? formatTime(m.markedAt) : "-",
     m.seed ?? "-",
     m.promoted ? `${m.promoted.ref} v${m.promoted.version}` : "-",
