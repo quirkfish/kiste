@@ -410,13 +410,36 @@ describe("Upload-Absichten", () => {
     expect(stored()).toEqual([]);
   });
 
-  test("lässt sich das Projekt des Ziels nicht ermitteln → 403", async () => {
-    const { put, versionIntent, db } = await setup();
+  test("lässt sich das Projekt des Ziels nicht ermitteln → 403, mit einer Meldung über das Ziel, nicht das Token", async () => {
+    const { put, versionIntent, db, api, agent, token, project, asset } = await setup();
     const created = await versionIntent();
     db.$client
       .prepare("update upload_intents set target = ? where id = ?")
       .run(JSON.stringify({ kind: "version", assetId: "gibts-nicht" }), created.id);
-    expect(await errorCode(await put(created.url, png))).toEqual([403, "issuer_not_authorized"]);
+    const gone = await json(await put(created.url, png));
+    expect(gone.error).toEqual({
+      code: "issuer_not_authorized",
+      message:
+        "Das Ziel der URL gibt es nicht mehr, oder wer sie ausgestellt hat, hat keinen Zugriff mehr auf sein Projekt",
+    });
+
+    // Ein Ziel in einem Projekt, das das Token nicht mehr sehen darf, sieht genauso aus (ADR 0008).
+    const bot = agent("comfy-bot");
+    const restricted = token(bot.id, { projects: [project.id] });
+    const fromRestricted = await versionIntent({}, restricted.request);
+    const other = (await api("POST", "/projects", { name: "Andere" })).body;
+    await api("POST", `/assets/${asset.id}/move`, { project: other.id });
+    expect((await json(await put(fromRestricted.url, png))).error).toEqual(gone.error);
+
+    // Gilt das Token selbst nicht mehr, sagt die Meldung das.
+    const revoked = token(bot.id);
+    const fromRevoked = await versionIntent({}, revoked.request);
+    await api("POST", `/agents/${bot.id}/tokens/${revoked.id}/revoke`);
+    expect((await json(await put(fromRevoked.url, png))).error).toEqual({
+      code: "issuer_not_authorized",
+      message:
+        "Wer die URL ausgestellt hat, darf das nicht mehr (Token widerrufen oder abgelaufen, Benutzer deaktiviert)",
+    });
   });
 
   test("Session als Aussteller: zählt der Benutzer, nicht die Session", async () => {

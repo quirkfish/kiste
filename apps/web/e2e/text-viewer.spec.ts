@@ -1,5 +1,6 @@
 import { once } from "node:events";
-import { createWriteStream, mkdirSync, openAsBlob } from "node:fs";
+import { createWriteStream, mkdtempSync, openAsBlob, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { seed, setupAdmin } from "./data.ts";
@@ -70,8 +71,23 @@ async function trackLongTasks(page: Page) {
   return Object.assign(longest, { reset });
 }
 
-/** So lange darf die Seite höchstens am Stück stehen: Klicks und Eingaben bleiben spürbar flüssig. */
-const MAX_LONG_TASK_MS = 500;
+/**
+ * So lange darf die Seite höchstens am Stück stehen: Klicks und Eingaben bleiben spürbar flüssig.
+ *
+ * Long Tasks messen Wanduhrzeit, also auch, wie schnell der Rechner ist und was er nebenbei tut. Lokal dauert die
+ * längste Aufgabe beim Laden der großen Datei rund 100 ms, beim Einfärben unter 100 ms; bei auf ein Sechstel
+ * gedrosselter CPU sind es rund 400 ms, das deckt einen langsameren Rechner ab. Der NAS-Runner der CI ist um ein
+ * Mehrfaches langsamer (das Umschalten unten: lokal rund 110 ms, dort über 500 ms) und zeitweise ausgelastet; die
+ * Grenze riss dort einmal mit 843 ms, ohne dass der Viewer etwas falsch machte. Dort gilt deshalb dieselbe Grenze wie für
+ * das Umschalten (2 s): Gemessen an der Geschwindigkeit des Runners ist sie etwa so streng wie 500 ms auf einem schnellen
+ * Rechner, und die Fehler, gegen die der Test schützt, kosten ein Vielfaches (die ganze Datei sind rund 48-mal so viele
+ * Zeilen; die YAML-Datei unten einzufärben dauert lokal rund 1,5 s, am Stück stünde die Seite so lange).
+ *
+ * Wiederholtes Messen und die kürzeste oder mittlere Messung werten wäre die Alternative, misst hier aber etwas
+ * anderes: Ein zweites Laden ist warm (Code-Cache des Browsers), lokal ohne Aufgabe über 50 ms statt rund 100 ms beim
+ * ersten.
+ */
+const MAX_LONG_TASK_MS = process.env.CI ? 2_000 : 500;
 
 /**
  * Obergrenze für einen einzelnen, nicht aufteilbaren Handgriff auf einer großen Seite: den Umbruch umschalten, eine
@@ -358,12 +374,9 @@ async function writeLines(path: string, bytes: number) {
 test("text viewer: a 50 MB text file loads only its first 1 MB and the page stays responsive", async ({
   page,
   baseURL,
-}, testInfo) => {
+}) => {
+  // 50 MB schreiben und hochladen dauert auf dem langsamen NAS-Runner deutlich länger als die 30 s eines Tests.
   test.setTimeout(120_000);
-  const file = join(testInfo.outputDir, "huge.txt");
-  mkdirSync(testInfo.outputDir, { recursive: true });
-  const size = await writeLines(file, 50_000_000);
-
   const longestTask = await trackLongTasks(page);
   const responses: { status: number; range: string | undefined; length: string | undefined }[] = [];
   page.on("response", (response) => {
@@ -379,9 +392,17 @@ test("text viewer: a 50 MB text file loads only its first 1 MB and the page stay
   await setupAdmin(page);
   const data = seed(baseURL);
   await data.createProject("Logs");
-  const blob = await openAsBlob(file, { type: "text/plain" });
-  expect(blob.size).toBe(size);
-  await data.createFile("logs", "Huge", { path: "huge.txt", data: blob });
+  // Nicht in `test-results`: Das leert jeder Lauf zu Beginn, auch wenn gerade ein zweiter läuft.
+  const dir = mkdtempSync(join(tmpdir(), "kiste-e2e-huge-"));
+  try {
+    const file = join(dir, "huge.txt");
+    const size = await writeLines(file, 50_000_000);
+    const blob = await openAsBlob(file, { type: "text/plain" });
+    expect(blob.size).toBe(size);
+    await data.createFile("logs", "Huge", { path: "huge.txt", data: blob });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 
   const started = Date.now();
   await page.goto("/p/logs/a/huge");

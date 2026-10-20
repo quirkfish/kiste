@@ -85,6 +85,7 @@ describe("status", () => {
       code: "agent_status_forbidden",
       message:
         "Agents may only set the status draft or review. Approving or rejecting a version is up to a human. (HTTP 403)",
+      serverCode: "agent_status_forbidden",
     });
     expect(machine.stderr).toBe("");
   });
@@ -98,6 +99,39 @@ describe("status", () => {
     const result = await kiste(["status", "space/anker", "draft"], { env, fetch });
     expect(result.code).toBe(1);
     expect(result.stderr).toBe("kiste: Not allowed (HTTP 403): Token ohne Schreibrecht\n");
+  });
+
+  test("--json nennt den Code des Servers als serverCode: insufficient_scope heißt sonst nur forbidden", async () => {
+    const { fetch } = recordingFetch({
+      [`GET ${API}/assets/by-ref`]: () => json(ASSET),
+      [`POST ${API}/assets/a1/versions/2/status`]: () =>
+        json(
+          { error: { code: "insufficient_scope", message: "Dem Token fehlt der Scope „write“" } },
+          403,
+        ),
+    });
+    const machine = await kiste(["status", "space/anker", "draft", "--json"], { env, fetch });
+    expect(machine.code).toBe(1);
+    expect(JSON.parse(machine.stdout)).toEqual({
+      error: {
+        code: "forbidden",
+        message: "Not allowed (HTTP 403): Dem Token fehlt der Scope „write“",
+        serverCode: "insufficient_scope",
+      },
+    });
+    // Menschen sehen dieselbe Meldung wie bisher, ohne den Code.
+    const human = await kiste(["status", "space/anker", "draft"], { env, fetch });
+    expect(human.stderr).toBe("kiste: Not allowed (HTTP 403): Dem Token fehlt der Scope „write“\n");
+
+    // Auch nach einer eigenen Meldung der CLI (hier für 404) bleibt der Code des Servers.
+    const missing = await kiste(["status", "space/gibtsnicht", "draft", "--json"], {
+      env,
+      fetch: statusServer().fetch,
+    });
+    expect(JSON.parse(missing.stdout).error).toMatchObject({
+      code: "not_found",
+      serverCode: "not_found",
+    });
   });
 
   test("unbekanntes Asset, unbekannte Version, Asset ohne aktuelle Version", async () => {

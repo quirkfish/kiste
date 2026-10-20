@@ -76,6 +76,14 @@ function commentServer(
   });
 }
 
+test("--help sagt, wo die Thread-IDs stehen: in kiste feedback und kiste show --json, nicht im Text von kiste show", async () => {
+  const help = (await kiste(["comment", "--help"])).stdout.replace(/\s+/g, " ");
+  expect(help).toContain(
+    'Thread ids are in the output of "kiste feedback" and of "kiste show --json"',
+  );
+  expect(help).toContain('plain "kiste show" does not print them');
+});
+
 describe("comment <project/asset> <text>", () => {
   test("kommentiert die aktuelle Version: Referenz über by-ref, dann der Kommentar ohne Version (der Server nimmt die aktuelle)", async () => {
     const { fetch, requests } = commentServer();

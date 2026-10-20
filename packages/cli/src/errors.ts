@@ -9,12 +9,23 @@ export class CliError extends Error {
   /** Maschinenlesbar, steht bei `--json` im Fehlerobjekt (z. B. `usage`, `unauthorized`, `network`). */
   readonly code: string;
   readonly exitCode: number;
+  /**
+   * Der Code des Servers, wenn er einen schickte (z. B. `insufficient_scope`, wo `code` nur `forbidden` sagt). Steht
+   * bei `--json` als `serverCode` im Fehlerobjekt; Menschen sehen ihn nicht.
+   */
+  readonly serverCode: string | undefined;
 
-  constructor(code: string, message: string, exitCode = EXIT_ERROR) {
+  constructor(code: string, message: string, exitCode = EXIT_ERROR, serverCode?: string) {
     super(message);
     this.name = "CliError";
     this.code = code;
     this.exitCode = exitCode;
+    this.serverCode = serverCode;
+  }
+
+  /** Derselbe Fehler mit anderem Code und anderer Meldung; Exit-Code und Code des Servers bleiben. */
+  with(code: string, message: string): CliError {
+    return new CliError(code, message, this.exitCode, this.serverCode);
   }
 }
 

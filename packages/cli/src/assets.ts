@@ -19,9 +19,7 @@ export function parseRef(ref: string | undefined): string {
  * unverändert weiter.
  */
 export function explainNotFound<E>(err: E, message: string): E | CliError {
-  return err instanceof CliError && err.code === "not_found"
-    ? new CliError("not_found", message)
-    : err;
+  return err instanceof CliError && err.code === "not_found" ? err.with("not_found", message) : err;
 }
 
 /**

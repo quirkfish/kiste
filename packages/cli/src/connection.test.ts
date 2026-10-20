@@ -212,6 +212,41 @@ describe("call", () => {
     });
   });
 
+  test("der Code des Servers bleibt als serverCode, wo der Code der CLI allgemeiner ist; ohne Code keiner", async () => {
+    const failures: Record<string, unknown> = {};
+    for (const [status, code] of [
+      [401, "unauthorized"],
+      [403, "insufficient_scope"],
+      [403, "token_not_allowed"],
+      [403, "agent_status_forbidden"],
+      [404, "not_found"],
+      [413, "too_large"],
+    ] as const) {
+      const answer = async () => json({ error: { code, message: "x" } }, status);
+      const api = createApiClient(context(answer), { server: SERVER }).api;
+      const err = await call(SERVER, api.GET("/health")).catch((e) => e);
+      failures[code] = [err.code, err.serverCode];
+      // Über die Hilfen des Clients (`KisteApiError`) ebenso.
+      const client = createApiClient(context(answer), { server: SERVER });
+      const helper = await client
+        .uploadBlob(new Blob(["x"]), { retries: 0 })
+        .catch((e: unknown) => describeFailure(SERVER, e));
+      expect((helper as CliError).serverCode, code).toBe(code);
+    }
+    expect(failures).toEqual({
+      unauthorized: ["unauthorized", "unauthorized"],
+      insufficient_scope: ["forbidden", "insufficient_scope"],
+      token_not_allowed: ["forbidden", "token_not_allowed"],
+      agent_status_forbidden: ["agent_status_forbidden", "agent_status_forbidden"],
+      not_found: ["not_found", "not_found"],
+      too_large: ["server", "too_large"],
+    });
+    const page = async () => new Response("<html>Proxy</html>", { status: 403 });
+    const api = createApiClient(context(page), { server: SERVER }).api;
+    const err = await call(SERVER, api.GET("/health")).catch((e) => e);
+    expect([err.code, err.serverCode]).toEqual(["forbidden", undefined]);
+  });
+
   test("ein Code des Servers, der nur wie ein Eigenschaftsname aussieht, wird nicht erklärt", async () => {
     const answer = async () =>
       json({ error: { code: "constructor", message: "Deutscher Satz" } }, 403);

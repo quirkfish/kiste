@@ -9,6 +9,7 @@ import { pino } from "pino";
 import { describe, expect, test } from "vitest";
 import { createApp } from "./app.ts";
 import { type AuthVariables, adminTokenHash, authenticate } from "./auth.ts";
+import { TEST_PUBLIC_URL, TEST_TOKEN, testApp } from "./testing.ts";
 
 const TOKEN = "geheimes-admin-token-123";
 const freshDir = () => join(mkdtempSync(join(tmpdir(), "kiste-auth-")), "data");
@@ -133,5 +134,82 @@ describe("App", () => {
       name: "kiste_session",
     });
     expect(doc.paths["/health"]?.get.security).toEqual([]);
+  });
+});
+
+describe("Bearer schlägt Cookie", () => {
+  /** Ein Request mit Cookie (und eigenem Origin) und dem `Authorization`-Header `authorization`. */
+  async function setup() {
+    const t = testApp();
+    const own = (await t.api("POST", "/projects", { name: "Space Boys" })).body;
+    const foreign = (await t.api("POST", "/projects", { name: "Geheim" })).body;
+    const admin = t.user("rainer", { isAdmin: true });
+    const bot = t.agent("comfy-bot");
+    const request = async (authorization: string, method: string, path: string, body?: unknown) => {
+      const res = await t.app.request(`/api/v1${path}`, {
+        method,
+        headers: {
+          Authorization: authorization,
+          Cookie: admin.cookie,
+          Origin: TEST_PUBLIC_URL,
+          "Content-Type": "application/json",
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      const json = (await res.json()) as {
+        auth?: string;
+        user?: { handle: string } | null;
+        error?: { code: string };
+      };
+      return { status: res.status, body: json };
+    };
+    return { ...t, own, foreign, admin, bot, request };
+  }
+
+  test("ein gültiges Token zählt allein: seine Scopes und Projekte, nicht die Admin-Session daneben", async () => {
+    const { request, token, bot, own, foreign } = await setup();
+    const { token: secret } = token(bot.id, { scopes: ["read"], projects: [own.id] });
+    const bearer = `Bearer ${secret}`;
+    const me = await request(bearer, "GET", "/auth/me");
+    expect(me.status).toBe(200);
+    expect(me.body).toMatchObject({ auth: "token", user: { handle: "comfy-bot" } });
+    expect((await request(bearer, "GET", `/projects/${foreign.slug}`)).status).toBe(404);
+    const write = await request(bearer, "POST", "/assets", { project: own.slug, name: "X" });
+    expect([write.status, write.body.error?.code]).toEqual([403, "insufficient_scope"]);
+    const manage = await request(bearer, "GET", "/tokens");
+    expect([manage.status, manage.body.error?.code]).toEqual([403, "token_not_allowed"]);
+    // Das Admin-Token ist ebenfalls Bearer: kein Benutzer, auch wenn die Session einen hat.
+    expect((await request(`Bearer ${TEST_TOKEN}`, "GET", "/auth/me")).body).toMatchObject({
+      auth: "admin",
+      user: null,
+    });
+  });
+
+  test("ein ungültiger Authorization-Header → 401, auch mit gültigem Cookie: Die Session springt nicht ein", async () => {
+    const { request, token, bot, admin, api } = await setup();
+    const revoked = token(bot.id);
+    await api("POST", `/agents/${bot.id}/tokens/${revoked.id}/revoke`);
+    for (const authorization of [
+      "Bearer kiste_gibt-es-nicht",
+      `Bearer ${revoked.token}`,
+      "Bearer ",
+      "Bearer",
+      `Basic ${Buffer.from("rainer:geheim").toString("base64")}`,
+    ]) {
+      for (const [method, path, body] of [
+        ["GET", "/auth/me", undefined],
+        ["GET", "/projects", undefined],
+        ["POST", "/projects", { name: "Neu" }],
+      ] as const) {
+        const res = await request(authorization, method, path, body);
+        expect([res.status, res.body.error?.code], `${authorization} ${method} ${path}`).toEqual([
+          401,
+          "unauthorized",
+        ]);
+      }
+    }
+    // Ohne den Header gilt die Session.
+    expect((await admin.request("GET", "/auth/me")).body).toMatchObject({ auth: "session" });
+    expect((await api("GET", "/projects")).body.items).toHaveLength(2);
   });
 });

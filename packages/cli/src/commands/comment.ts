@@ -99,9 +99,8 @@ export const comment: Command = {
     ]),
     "",
     'The text is Markdown, one argument (use quotes; a text starting with "-" goes after "--"); @handle mentions',
-    "a user. Thread ids are in the output of",
-    '"kiste feedback" and "kiste show". The check that --fixed-in is not older than the commented version is up to',
-    "the server.",
+    'a user. Thread ids are in the output of "kiste feedback" and of "kiste show --json" (plain "kiste show"',
+    "does not print them). The check that --fixed-in is not older than the commented version is up to the server.",
     "With --json the output is the comment as the API returns it.",
   ].join("\n"),
   options: {

@@ -8,7 +8,7 @@ import {
   KisteProtocolError,
 } from "@kiste/api";
 import type { Context } from "./context.ts";
-import { CliError, usageError } from "./errors.ts";
+import { CliError, EXIT_ERROR, usageError } from "./errors.ts";
 
 /**
  * Adresse eines Servers vereinheitlicht (ohne `/` am Ende), oder `undefined`, wenn sie keine ist: nur `http` und
@@ -190,29 +190,30 @@ const EXPLAINED = new Map([
   ],
 ]);
 
-/** Eine Fehlerantwort des Servers; seine Meldung (`error.message`) nur, wenn er eine schickte. */
+/**
+ * Eine Fehlerantwort des Servers; seine Meldung (`error.message`) nur, wenn er eine schickte. Sein Code geht als
+ * `serverCode` mit, auch wenn der Code der CLI allgemeiner ist (`forbidden` für `insufficient_scope`).
+ */
 function httpFailure(server: string, status: number, { code, message }: ServerError): CliError {
+  const failure = (cliCode: string, text: string) => new CliError(cliCode, text, EXIT_ERROR, code);
   if (status === 401) {
-    return new CliError(
+    return failure(
       "unauthorized",
       `The server rejected the token (HTTP 401). Run "kiste login ${server}" to sign in again.`,
     );
   }
   const explained = code === undefined ? undefined : EXPLAINED.get(code);
   if (code !== undefined && explained) {
-    return new CliError(code, `${explained} (HTTP ${status})`);
+    return failure(code, `${explained} (HTTP ${status})`);
   }
   if (status === 403) {
-    return new CliError("forbidden", `Not allowed (HTTP 403)${message ? `: ${message}` : ""}`);
+    return failure("forbidden", `Not allowed (HTTP 403)${message ? `: ${message}` : ""}`);
   }
   if (status === 404) {
     // Mit dem Server in der Meldung: Bei einer falschen Adresse (ein Proxy ohne Kiste dahinter) hilft das mehr als „Not found“.
-    return new CliError("not_found", `${server} answered HTTP 404${message ? `: ${message}` : ""}`);
+    return failure("not_found", `${server} answered HTTP 404${message ? `: ${message}` : ""}`);
   }
-  return new CliError(
-    "server",
-    `${server} answered HTTP ${status}${message ? `: ${message}` : ""}`,
-  );
+  return failure("server", `${server} answered HTTP ${status}${message ? `: ${message}` : ""}`);
 }
 
 const notKiste = (server: string) =>

@@ -26,7 +26,7 @@ const API = "/api/v1";
 function pushServer(
   options: {
     asset?: Asset;
-    onCreate?: (request: Recorded, n: number) => Response | undefined;
+    onCreate?: (request: Recorded, n: number) => Response | Promise<Response> | undefined;
   } = {},
 ) {
   const { asset = ASSET, onCreate } = options;
@@ -303,8 +303,116 @@ describe("push --asset", () => {
       signal: controller.signal,
     });
     expect(result.code).toBe(1);
-    expect(result.stderr).toContain("kiste: Cancelled");
+    expect(result.stderr).toMatch(
+      /^kiste: Cancelled\. Run the same command again with --idempotency-key [0-9a-f]{32} to be sure nothing is created twice\.$/m,
+    );
     expect(requests.map((r) => r.method)).toEqual(["GET", "PUT"]);
+  });
+
+  test("Strg+C oder Zeitüberschreitung beim Anlegen: Die Meldung nennt den Schlüssel, die Anfrage kann angekommen sein", async () => {
+    const { paths } = files({ "a.png": "x" });
+    for (const [target, created] of [
+      [["--asset", "space/anker"], `${API}/assets/a1/versions`],
+      [["--new", "space"], `${API}/assets`],
+    ] as const) {
+      const controller = new AbortController();
+      const { fetch, requests } = pushServer({
+        // Der Server hat die Anfrage, antwortet aber nicht, bevor Strg+C kommt.
+        onCreate: () => {
+          controller.abort();
+          return new Promise<Response>(() => {});
+        },
+      });
+      const cancelled = await kiste(["push", paths["a.png"] ?? "", ...target, "--json"], {
+        env,
+        fetch,
+        signal: controller.signal,
+      });
+      expect(cancelled.code).toBe(1);
+      const [post] = only(requests, "POST", created);
+      const key = post?.headers.get("idempotency-key");
+      expect(key).toMatch(/^[0-9a-f]{32}$/);
+      expect(JSON.parse(cancelled.stdout).error).toEqual({
+        code: "cancelled",
+        message: `Cancelled. Run the same command again with --idempotency-key ${key} to be sure nothing is created twice.`,
+      });
+    }
+
+    // Die Frist eines Aufrufs lässt sich im Test nicht abwarten; der Fehler, den `fetch` bei ihr wirft, genügt.
+    const { fetch } = pushServer({
+      onCreate: () => {
+        throw new DOMException("The operation timed out", "TimeoutError");
+      },
+    });
+    const late = await kiste(["push", paths["a.png"] ?? "", "--asset", "space/anker"], {
+      env,
+      fetch,
+    });
+    expect(late.code).toBe(1);
+    expect(late.stderr).toMatch(
+      /^kiste: .* did not answer in time\. Run the same command again with --idempotency-key [0-9a-f]{32} to be sure nothing is created twice\.$/m,
+    );
+
+    // Mit eigenem Schlüssel kennt der Aufrufer ihn schon: kein Hinweis.
+    const controller = new AbortController();
+    const given = pushServer({
+      onCreate: () => {
+        controller.abort();
+        return new Promise<Response>(() => {});
+      },
+    });
+    const own = await kiste(
+      ["push", paths["a.png"] ?? "", "--asset", "space/anker", "--idempotency-key", "mein-lauf"],
+      { env, fetch: given.fetch, signal: controller.signal },
+    );
+    expect(own.stderr).toContain("kiste: Cancelled\n");
+    expect(own.stderr).not.toContain("--idempotency-key");
+  });
+
+  test("--json nennt den Code des Servers als serverCode, auch nach den eigenen Meldungen der CLI", async () => {
+    const { paths } = files({ "a.png": "x" });
+    const scope = pushServer({
+      onCreate: () =>
+        json(
+          { error: { code: "insufficient_scope", message: "Dem Token fehlt der Scope „write“" } },
+          403,
+        ),
+    });
+    const forbidden = await kiste(
+      ["push", paths["a.png"] ?? "", "--asset", "space/anker", "--json"],
+      { env, fetch: scope.fetch },
+    );
+    expect(JSON.parse(forbidden.stdout).error).toEqual({
+      code: "forbidden",
+      message: "Not allowed (HTTP 403): Dem Token fehlt der Scope „write“",
+      serverCode: "insufficient_scope",
+    });
+    // 404 beim Anlegen eines Assets bekommt eine eigene Meldung; der Code des Servers bleibt.
+    const missing = pushServer({
+      onCreate: () =>
+        json({ error: { code: "not_found", message: "Projekt nicht gefunden" } }, 404),
+    });
+    const unknown = await kiste(["push", paths["a.png"] ?? "", "--new", "gibts", "--json"], {
+      env,
+      fetch: missing.fetch,
+    });
+    expect(JSON.parse(unknown.stdout).error).toEqual({
+      code: "not_found",
+      message: "Project gibts not found. Check the project slug and that your token may use it.",
+      serverCode: "not_found",
+    });
+    // Ohne Code vom Server (Seite eines Proxys) gibt es keinen serverCode.
+    const proxy = pushServer({
+      onCreate: () => new Response("<html>Proxy</html>", { status: 500 }),
+    });
+    const failed = await kiste(["push", paths["a.png"] ?? "", "--asset", "space/anker", "--json"], {
+      env,
+      fetch: proxy.fetch,
+    });
+    expect(JSON.parse(failed.stdout).error).toEqual({
+      code: "server",
+      message: `${SERVER} answered HTTP 500`,
+    });
   });
 
   test("das Token steht in keiner Ausgabe, auch wenn der Server es zitiert", async () => {

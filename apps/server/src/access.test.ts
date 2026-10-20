@@ -1,16 +1,25 @@
 // Scopes und Projektbeschränkung von API-Tokens (ADR 0008).
-import { describe, expect, test } from "vitest";
+import { setTimeout as sleep } from "node:timers/promises";
+import { owningProjectId } from "@kiste/core/db";
+import { beforeAll, describe, expect, test } from "vitest";
 import { isApiRoute, pathObject, routeKey } from "./access.ts";
 import { PUBLIC_ROUTES, RAW_BODY_ROUTES, ROUTE_ACCESS } from "./scopes.ts";
 import { testApp } from "./testing.ts";
 
-/** Ein Request auf eine Route der Tabelle, mit Platzhaltern für die Parameter. */
-function requestFor(key: string) {
+/**
+ * Ein Request auf eine Route der Tabelle, mit Platzhaltern für die Parameter; `object` ersetzt den Parameter, der das
+ * Objekt mit Projekt nennt (Regel `path`, siehe `pathObject`).
+ */
+function requestFor(key: string, object?: string) {
   const [registered = "", path = ""] = key.split(" ");
   const method = registered === "ALL" ? (path.endsWith("*") ? "PATCH" : "POST") : registered;
-  const filled = path
+  const segments = path.split("/");
+  if (object !== undefined) segments[4] = encodeURIComponent(object);
+  const filled = segments
+    .join("/")
     .replace(/^\/api\/v1/, "")
     .replace(/:n\{[^}]+\}/g, "1")
+    .replace(/:n\b/g, "1")
     .replace(/:path\{[^}]+\}/g, "a.txt")
     .replace(/:\w+/g, "x")
     .replace(/\*$/, "x");
@@ -321,5 +330,261 @@ describe("Projektbeschränkung", () => {
     expect((await client.request("GET", `/candidate-sets/${ownSet.id}`)).status).toBe(200);
     expect((await client.raw(`/blobs/${sha}`)).status).toBe(200);
     expect((await client.request("GET", "/users")).status).toBe(200);
+  });
+});
+
+/**
+ * Sweep über die Scope-Tabelle (#106): Für jede Route mit Projektbezug fragt ein auf das eigene Projekt beschränktes
+ * Token (alle Scopes) nach einem Objekt eines fremden Projekts. Die Routen kommen aus `ROUTE_ACCESS`, eine neue ist also
+ * von selbst dabei:
+ *
+ * - Regel `path`: ohne Zutun. Erwartet wird das 404 der Projektprüfung, gleich dem für ein unbekanntes Objekt; dasselbe
+ *   Token kommt beim eigenen Objekt an ihr vorbei (sonst prüfte der Sweep nur eine falsch gebaute URL).
+ * - Regel `handler`: Wie ein Request das Projekt nennt (Query, Body, Liste), weiß nur die Route; `HANDLER_PROBES` braucht
+ *   deshalb für jede einen Eintrag, sonst schlägt der Sweep fehl.
+ * - Regel `none`: Die Liste unten muss bewusst ergänzt werden.
+ */
+describe("Sweep: fremdes Projekt auf jeder Route mit Projektbezug", () => {
+  async function seed() {
+    const t = testApp();
+    const own = (await t.api("POST", "/projects", { name: "Space Boys" })).body;
+    const foreign = (await t.api("POST", "/projects", { name: "Geheim" })).body;
+    const sha = await t.upload("hallo", "text/plain");
+    const version = { files: [{ path: "a.txt", sha256: sha, role: "main" }] };
+    const bot = t.agent("comfy-bot");
+    // Dasselbe Konto einmal ohne und einmal mit Beschränkung: So sieht der Sweep, was das beschränkte Token nicht sieht.
+    const everywhere = t.token(bot.id);
+    const client = t.token(bot.id, { projects: [own.id] });
+    const create = async (project: string, name: string) =>
+      (await everywhere.request("POST", "/assets", { project, name, version })).body;
+    const anker = await create(own.slug, "Anker");
+    const tresor = await create(foreign.slug, "Tresor");
+    await t.api("PUT", `/assets/${anker.id}/tags`, { tags: ["schiff"] });
+    await t.api("PUT", `/assets/${tresor.id}/tags`, { tags: ["tresor-tag"] });
+    const set = async (project: string) => {
+      const created = (
+        await everywhere.request("POST", `/projects/${project}/candidate-sets`, { name: "Lauf" })
+      ).body;
+      const candidates = (
+        await everywhere.request("POST", `/candidate-sets/${created.id}/candidates`, {
+          candidates: [version],
+        })
+      ).body.items;
+      return { ...created, candidate: candidates[0] };
+    };
+    const ownSet = await set(own.slug);
+    const foreignSet = await set(foreign.slug);
+    // Kommentare eines Menschen an Versionen des Agenten: offenes Feedback in beiden Projekten.
+    const anna = t.user("anna");
+    const comment = async (assetId: string) =>
+      (await anna.request("POST", `/assets/${assetId}/comments`, { body: "Hm" })).body;
+    const foreignComment = await comment(tresor.id);
+    await comment(anker.id);
+    // Offenes Feedback meldet nur, was vor dem Abruf geschah (siehe feedback.test.ts).
+    await sleep(2);
+    return {
+      ...t,
+      own,
+      foreign,
+      anker,
+      tresor,
+      ownSet,
+      foreignSet,
+      foreignComment,
+      everywhere,
+      client,
+      /** Das Objekt einer Art im eigenen Projekt; ein Kommentar jedes Mal neu, denn `DELETE` löscht ihn. */
+      ownObject: async (kind: string) =>
+        ({
+          project: own.slug,
+          asset: anker.id,
+          candidate_set: ownSet.id,
+          comment: kind === "comment" ? (await comment(anker.id)).id : "",
+        })[kind] ?? "",
+      foreignObject: (kind: string) =>
+        ({
+          project: foreign.slug,
+          asset: tresor.id,
+          candidate_set: foreignSet.id,
+          comment: foreignComment.id,
+        })[kind] ?? "",
+    };
+  }
+  type Seed = Awaited<ReturnType<typeof seed>>;
+  type Request = [method: string, path: string, body?: unknown];
+
+  /**
+   * Das fremde Ziel ergibt dieselbe Antwort wie ein unbekanntes (bis auf das Ziel selbst, das eine Meldung nennen
+   * darf), das eigene geht durch. `targets`: eigenes, fremdes und unbekanntes Ziel, wie der Request es nennt.
+   */
+  async function sameAsUnknown(
+    s: Seed,
+    request: (target: string) => Request,
+    targets: { own: string; foreign: string; unknown: string },
+  ) {
+    const send = (target: string) => s.client.request(...request(target));
+    const neutral = (body: unknown, target: string) =>
+      JSON.parse(JSON.stringify(body).replaceAll(target, "<ziel>"));
+    const foreign = await send(targets.foreign);
+    const unknown = await send(targets.unknown);
+    const label = JSON.stringify(request(targets.foreign));
+    expect(foreign.status, label).toBeGreaterThanOrEqual(400);
+    expect([foreign.status, neutral(foreign.body, targets.foreign)], label).toEqual([
+      unknown.status,
+      neutral(unknown.body, targets.unknown),
+    ]);
+    const own = await send(targets.own);
+    expect(own.status, `${label} mit eigenem Ziel: ${JSON.stringify(own.body)}`).toBeLessThan(300);
+  }
+
+  /** Eine Liste ohne Projektangabe: Das beschränkte Token sieht das Fremde nicht, dasselbe Konto ohne Beschränkung schon. */
+  async function listHides(s: Seed, path: string, foreignMarker: string, ownMarker: string) {
+    const restricted = await s.client.request("GET", path);
+    const everywhere = await s.everywhere.request("GET", path);
+    expect(restricted.status, path).toBe(200);
+    expect(JSON.stringify(everywhere.body), path).toContain(foreignMarker);
+    expect(JSON.stringify(restricted.body), path).not.toContain(foreignMarker);
+    expect(JSON.stringify(restricted.body), path).toContain(ownMarker);
+  }
+
+  const project = (s: Seed) => ({
+    own: s.own.slug,
+    foreign: s.foreign.slug,
+    unknown: "gibts-nicht",
+  });
+  const asset = (s: Seed) => ({ own: s.anker.id, foreign: s.tresor.id, unknown: "gibts-nicht" });
+
+  /**
+   * Routen, deren Projekt der Handler prüft (Regel `handler`), und `path`-Routen, die im Body ein zweites Objekt mit
+   * Projekt nennen: Wie ein fremdes Projekt in den Request kommt und was dann gilt.
+   */
+  const HANDLER_PROBES: Record<string, (s: Seed) => Promise<void>> = {
+    "GET /api/v1/projects": (s) => listHides(s, "/projects?archive=all", s.foreign.id, s.own.id),
+    "POST /api/v1/projects": async (s) => {
+      // Ein beschränktes Token legt gar keine Projekte an: Es käme an das neue selbst nicht heran.
+      const res = await s.client.request("POST", "/projects", { name: "Neu" });
+      expect([res.status, res.body.error.code]).toEqual([403, "token_not_allowed"]);
+      expect((await s.everywhere.request("POST", "/projects", { name: "Neu" })).status).toBe(201);
+    },
+    "GET /api/v1/assets": async (s) => {
+      await listHides(s, "/assets", s.tresor.id, s.anker.id);
+      await listHides(s, "/assets?kind=candidate_set", s.foreignSet.id, s.ownSet.id);
+      await sameAsUnknown(s, (p) => ["GET", `/assets?project=${p}`], project(s));
+    },
+    "POST /api/v1/assets": (s) =>
+      sameAsUnknown(s, (p) => ["POST", "/assets", { project: p, name: "Neu" }], project(s)),
+    "GET /api/v1/assets/by-ref": (s) =>
+      sameAsUnknown(s, (ref) => ["GET", `/assets/by-ref?ref=${encodeURIComponent(ref)}`], {
+        own: `${s.own.slug}/${s.anker.slug}`,
+        foreign: `${s.foreign.slug}/${s.tresor.slug}`,
+        unknown: "gibts/nicht",
+      }),
+    "GET /api/v1/tags": async (s) => {
+      await listHides(s, "/tags", "tresor-tag", "schiff");
+      expect((await s.client.request("GET", "/tags?prefix=tresor")).body.items).toEqual([]);
+    },
+    "GET /api/v1/search": async (s) => {
+      await listHides(s, "/search", s.tresor.id, s.anker.id);
+      await listHides(s, "/search?kind=candidate_set", s.foreignSet.id, s.ownSet.id);
+      await sameAsUnknown(s, (p) => ["GET", `/search?project=${p}`], project(s));
+    },
+    "GET /api/v1/feedback/open": async (s) => {
+      await listHides(s, "/feedback/open", s.tresor.id, s.anker.id);
+      await sameAsUnknown(s, (p) => ["GET", `/feedback/open?project=${p}`], project(s));
+    },
+    "POST /api/v1/upload-intents": async (s) => {
+      const intent = (target: unknown): Request => [
+        "POST",
+        "/upload-intents",
+        { target, path: "b.txt" },
+      ];
+      await sameAsUnknown(s, (assetId) => intent({ kind: "version", assetId }), asset(s));
+      await sameAsUnknown(s, (p) => intent({ kind: "asset", project: p, name: "Neu" }), project(s));
+      await sameAsUnknown(s, (setId) => intent({ kind: "candidate", setId }), {
+        own: s.ownSet.id,
+        foreign: s.foreignSet.id,
+        unknown: "gibts-nicht",
+      });
+    },
+    "POST /api/v1/download-urls": (s) =>
+      sameAsUnknown(
+        s,
+        (assetId) => ["POST", "/download-urls", { assetId, version: 1, path: "a.txt" }],
+        asset(s),
+      ),
+    // Quelle aus dem Pfad (prüft der Sweep wie jede `path`-Route), das Zielprojekt im Body.
+    "POST /api/v1/assets/:id/move": (s) =>
+      sameAsUnknown(s, (p) => ["POST", `/assets/${s.anker.id}/move`, { project: p }], project(s)),
+    // Set aus dem Pfad, ein bestehendes Ziel-Asset im Body.
+    "POST /api/v1/candidate-sets/:id/promote": (s) =>
+      sameAsUnknown(
+        s,
+        (assetId) => [
+          "POST",
+          `/candidate-sets/${s.ownSet.id}/promote`,
+          { ids: [s.ownSet.candidate.id], target: { kind: "new-version", assetId } },
+        ],
+        asset(s),
+      ),
+  };
+
+  const withProject = [...ROUTE_ACCESS].filter(
+    ([, access]) => typeof access === "object" && access.project !== "none",
+  );
+
+  let s: Seed;
+  beforeAll(async () => {
+    s = await seed();
+  });
+
+  test.each(withProject)("%s", async (key, access) => {
+    if (typeof access !== "object") throw new Error(`${key}: keine Projektregel`);
+    if (access.project === "path") {
+      const { kind, notFound } = pathObject(key.split(" ")[1] ?? "");
+      const foreign = s.foreignObject(kind);
+      // Das fremde Objekt gibt es: Das 404 kommt von der Projektprüfung, nicht davon, dass es fehlt.
+      expect(owningProjectId(s.db, kind, foreign)).toBe(s.foreign.id);
+      const probe = requestFor(key, foreign);
+      const res = await s.client.request(probe.method, probe.path, probe.body);
+      expect([res.status, res.body]).toEqual([
+        404,
+        { error: { code: "not_found", message: notFound } },
+      ]);
+      const unknown = requestFor(key, "gibts-nicht");
+      expect((await s.client.request(unknown.method, unknown.path, unknown.body)).body).toEqual(
+        res.body,
+      );
+      const own = requestFor(key, await s.ownObject(kind));
+      const passed = await s.client.request(own.method, own.path, own.body);
+      expect(passed.body, `${key} mit eigenem Objekt`).not.toEqual(res.body);
+    }
+    const probe = HANDLER_PROBES[key];
+    if (access.project === "handler") {
+      expect(
+        probe,
+        `${key}: Wie fremde Projekte geprüft werden, fehlt in HANDLER_PROBES`,
+      ).toBeDefined();
+    }
+    await probe?.(s);
+  });
+
+  test("jeder Eintrag in HANDLER_PROBES ist eine Route mit Projektbezug", () => {
+    for (const key of Object.keys(HANDLER_PROBES)) {
+      const access = ROUTE_ACCESS.get(key);
+      expect(typeof access === "object" && access.project !== "none", key).toBe(true);
+    }
+  });
+
+  test("Routen ohne Projekt sind genau diese (eine neue muss hier bewusst dazu)", () => {
+    const none = [...ROUTE_ACCESS]
+      .filter(([, access]) => typeof access === "object" && access.project === "none")
+      .map(([key]) => key);
+    expect(none.sort()).toEqual([
+      "ALL /api/v1/uploads",
+      "ALL /api/v1/uploads/*",
+      "GET /api/v1/blobs/:sha256",
+      "GET /api/v1/users",
+      "PUT /api/v1/blobs",
+    ]);
   });
 });

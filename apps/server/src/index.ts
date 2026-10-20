@@ -58,6 +58,7 @@ const app = createApp({
   cliBundle,
 });
 
+// Die E2E-Fixture (`apps/web/e2e/fixtures.ts`) erkennt an `port` und `dataDir` dieser Zeile, dass ihr Server lauscht.
 const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
   logger.info(
     { port: info.port, publicUrl: config.publicUrl, dataDir: config.dataDir },

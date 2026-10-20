@@ -34,6 +34,17 @@ test("--json: stdout ist ein JSON-Dokument, auch bei Fehlern; stderr bleibt leer
   failed.out.error(new CliError("network", "weg"));
   expect(JSON.parse(failed.stdout())).toEqual({ error: { code: "network", message: "weg" } });
   expect(failed.stderr()).toBe("");
+
+  // Der Code des Servers steht zusätzlich da, wenn es einen gab; für Menschen nicht.
+  const fromServer = new CliError("forbidden", "Nein", 1, "insufficient_scope");
+  const machine = setup({ json: true });
+  machine.out.error(fromServer);
+  expect(JSON.parse(machine.stdout())).toEqual({
+    error: { code: "forbidden", message: "Nein", serverCode: "insufficient_scope" },
+  });
+  const human = setup();
+  human.out.error(fromServer);
+  expect(human.stderr()).toBe("kiste: Nein\n");
 });
 
 test("--quiet unterdrückt Ergebnis und Hinweise, aber keine Fehler und nicht --json", () => {

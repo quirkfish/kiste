@@ -11,6 +11,7 @@ import {
   AssetCreate,
   type AssetSchema,
   assetWebUrl,
+  type CandidateSchema,
   CandidateSetCreate,
   type CandidateSetSchema,
   CommentCreate,
@@ -32,6 +33,7 @@ type AssetDto = z.infer<typeof AssetSchema>;
 type VersionDto = z.infer<typeof VersionSchema>;
 type CommentDto = z.infer<typeof CommentSchema>;
 type CandidateSetDto = z.infer<typeof CandidateSetSchema>;
+type CandidateDto = z.infer<typeof CandidateSchema>;
 type OpenFeedbackDto = z.infer<typeof OpenFeedbackSchema>;
 type UploadIntentDto = z.infer<typeof UploadIntentSchema>;
 type DownloadUrlDto = z.infer<typeof DownloadUrlSchema>;
@@ -124,6 +126,19 @@ const HINTS: Record<string, string> = {
     "This idempotencyKey belongs to a different call. Use a new key for a new operation.",
   intent_expired:
     "The upload URL for this idempotencyKey expired unused. Call again with a new idempotencyKey.",
+  fixed_in_before_comment:
+    "The fixing version is older than the commented one. Pass the commented version or a later one.",
+  // Die folgenden liefert heute kein Werkzeug (`url_used` und `issuer_not_authorized` meldet curl beim Einlösen, die
+  // Archiv-Codes kommen vom Übernehmen, `token_not_allowed` von Routen, die kein Werkzeug ruft). Sie stehen trotzdem
+  // hier, damit jeder Code, dem ein Agent bei Kiste begegnen kann, einen Hinweis hat, sobald ein Werkzeug ihn weitergibt.
+  url_used:
+    "The upload URL was already used: the first upload arrived, and error.details name the version or candidate it created. Nothing to repeat.",
+  issuer_not_authorized:
+    "The token that issued the URL may no longer do this (revoked, expired, user disabled, scope or project removed), or the target is gone. Get a new URL with a valid token.",
+  set_archived: "The candidate set is archived; a human has to restore it in the web UI first.",
+  target_archived: "The target asset is archived; a human has to restore it in the web UI first.",
+  token_not_allowed:
+    "API tokens may not do this (managing tokens or agents, a project-restricted token creating projects). Ask a human.",
 };
 
 const text = (value: string): CallToolResult => ({ content: [{ type: "text", text: value }] });
@@ -190,6 +205,43 @@ function compactMetadata({ auto, ...own }: Record<string, unknown>) {
   return { ...shorten(own), auto: extracted };
 }
 
+/** Kandidaten je Seite von `list_versions` bei einem Set: Standard und Höchstwert. */
+const CANDIDATE_PAGE = { default: 50, max: 100 } as const;
+/** So lang wird der Prompt eines Kandidaten höchstens, der von dem der anderen abweicht. */
+const CANDIDATE_PROMPT_LENGTH = 300;
+/** So lang wird ein Seed als Zeichenkette höchstens (ComfyUI: bis zu 20 Ziffern). */
+const SEED_LENGTH = 40;
+
+/** Ein Text, gekürzt auf `max` Zeichen, mit einem Hinweis auf die volle Länge. */
+const clip = (value: string, max: number) =>
+  value.length > max
+    ? `${value.slice(0, max)}… [${value.length} characters, see the web link]`
+    : value;
+
+const fieldOf = (value: unknown, key: string): unknown =>
+  typeof value === "object" && value !== null ? (value as Record<string, unknown>)[key] : undefined;
+
+const isText = (value: unknown): value is string => typeof value === "string" && value !== "";
+const isSeed = (value: unknown): value is number | string =>
+  typeof value === "number" || isText(value);
+
+/**
+ * Ein Wert der Generierung, wie ihn der Uploader in der Herkunft angab, sonst wie ihn Kiste aus der Datei las
+ * (`metadata.auto.generator`, z. B. aus den ComfyUI-Chunks eines PNG); jeweils nur, wenn er `usable` ist.
+ */
+const generated = <T>(
+  v: VersionDto,
+  key: "prompt" | "seed",
+  usable: (value: unknown) => value is T,
+) => [v.provenance[key], fieldOf(fieldOf(v.metadata.auto, "generator"), key)].find(usable);
+
+const promptOf = (v: VersionDto) => generated(v, "prompt", isText);
+
+function seedOf(v: VersionDto) {
+  const seed = generated(v, "seed", isSeed);
+  return typeof seed === "string" ? clip(seed, SEED_LENGTH) : seed;
+}
+
 // ---------------------------------------------------------------- Eingaben
 
 const AssetRef = z
@@ -221,7 +273,7 @@ const SERVER_INSTRUCTIONS = `Kiste stores the assets of creative projects (image
 
 - Refer to assets and candidate sets as "project/asset" (e.g. "space-boys/anchor") or by ID; comments by ID.
 - Start with list_open_feedback: it lists what to work on next (comments on your uploads, @mentions, rejections, marks on your candidates). Pass its nextSince as since in the next call.
-- Files never go through MCP. upload_version and add_candidates return presigned URLs: upload with curl -fsS -T <file> "<url>" (no token). get_download_url returns a URL for curl -fsSo <file> "<url>".
+- Files never go through MCP. upload_version and add_candidates return presigned URLs: upload with curl -sS --fail-with-body -T <file> "<url>" (no token; not -f, which hides the error JSON of a failed upload). get_download_url returns a URL for curl -fsSo <file> "<url>".
 - Status of a version: draft, review, approved, rejected. Agents set only draft or review; approving and rejecting is up to humans.
 - Tools that create something take an optional idempotencyKey: one random key per operation, the same key when retrying.
 - Errors are text with a code, e.g. "Error insufficient_scope (HTTP 403): …".`;
@@ -354,18 +406,80 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
       }),
   );
 
+  /**
+   * Eine Seite Kandidaten eines Sets, kompakt: Ein Set hat leicht Hunderte, und jeder trägt sonst seine ganze Herkunft
+   * (bei ComfyUI oft Workflow und langen Prompt); 200 davon waren rund 240 000 Zeichen in einem Ergebnis. Den Prompt,
+   * den alle Kandidaten der Seite teilen, gibt es nur einmal; ein abweichender steht gekürzt am Kandidaten.
+   */
+  async function candidatePage(
+    set: AssetDto,
+    limit: number = CANDIDATE_PAGE.default,
+    cursor?: string,
+  ) {
+    const page = await api<CandidateSetDto & { candidates: CandidateDto[]; nextCursor?: string }>({
+      method: "GET",
+      path: `/candidate-sets/${segment(set.id)}`,
+      query: { limit, cursor },
+    });
+    const prompts = page.candidates.map(promptOf);
+    const [first] = prompts;
+    const shared = first !== undefined && prompts.every((p) => p === first) ? first : undefined;
+    return {
+      asset: page.ref,
+      kind: page.kind,
+      currentVersion: page.currentVersion,
+      counts: page.counts,
+      url: assetWebUrl(publicUrl, page),
+      prompt: shared === undefined ? undefined : clip(shared, LONG_VALUE),
+      items: page.candidates.map((c, i) => {
+        const prompt = prompts[i];
+        return {
+          number: c.number,
+          mark: c.mark,
+          seed: seedOf(c),
+          prompt:
+            shared === undefined && prompt !== undefined
+              ? clip(prompt, CANDIDATE_PROMPT_LENGTH)
+              : undefined,
+          thumbnail: c.thumbnailSha256 !== null,
+          promoted: c.promoted ? { ref: c.promoted.ref, version: c.promoted.version } : undefined,
+          url: assetWebUrl(publicUrl, page, c.number),
+        };
+      }),
+      nextCursor: page.nextCursor,
+    };
+  }
+
   server.registerTool(
     "list_versions",
     {
       title: "List versions",
-      description:
-        "List the versions of an asset, oldest first (for a candidate set: its candidates): number, status, note, creator, files (path, size, MIME type), metadata (auto: read from the file, e.g. image size, prompt, seed; without raw PNG chunks), provenance and web link. Values over 2000 characters (e.g. a whole workflow) are replaced by a note; the web UI shows them. Needs scope read.",
-      inputSchema: z.object({ asset: AssetRef }),
+      description: `List the versions of an asset, oldest first: number, status, note, creator, files (path, size, MIME type), metadata (auto: read from the file, e.g. image size, prompt, seed; without raw PNG chunks), provenance and web link. Values over 2000 characters (e.g. a whole workflow) are replaced by a note; the web UI shows them.
+
+For a candidate set: one page of its candidates by number (default ${CANDIDATE_PAGE.default}, at most ${CANDIDATE_PAGE.max}), compact: number, mark (none, favorite, rejected), seed, thumbnail (true if there is one: get_download_url with version = number and rendition "thumb-256"), promoted (the asset version it became) and web link, plus counts per mark for the whole set. A prompt all candidates of the page share comes once as prompt; otherwise each candidate has its own, cut to ${CANDIDATE_PROMPT_LENGTH} characters. If nextCursor is present, call again with cursor = nextCursor. Needs scope read.`,
+      inputSchema: z.object({
+        asset: AssetRef,
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(CANDIDATE_PAGE.max)
+          .optional()
+          .describe(
+            `Candidate sets only: candidates per page (default ${CANDIDATE_PAGE.default}, at most ${CANDIDATE_PAGE.max})`,
+          ),
+        cursor: z
+          .string()
+          .max(20)
+          .optional()
+          .describe("Candidate sets only: nextCursor of the previous page"),
+      }),
       annotations: READ_ONLY,
     },
-    ({ asset }) =>
+    ({ asset, limit, cursor }) =>
       respond(async () => {
         const a = await resolveAsset(asset);
+        if (a.kind === "candidate_set") return candidatePage(a, limit, cursor);
         const { items } = await api<{ items: VersionDto[] }>({
           method: "GET",
           path: `/assets/${segment(a.id)}/versions`,
@@ -445,9 +559,9 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
       title: "Upload a new version",
       description: `Get a presigned URL to upload one file as the new current version of an asset (for a candidate set use add_candidates). Then upload it without a token:
 
-curl -fsS -T <file> "<url>"
+curl -sS --fail-with-body -T <file> "<url>"
 
-The response is the new version as JSON; metadata and thumbnails follow in the background. The URL is valid for one hour and works once. A failed upload (network error, 409, 413, 422) does not use it up: just run curl again. If the response of a successful upload got lost, running curl again answers 403 url_used, and its error.details name the version that was created ({ kind, versionId, assetId, ref, number }): the file arrived. Needs scopes read and write.`,
+Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code and details. The response is the new version as JSON; metadata and thumbnails follow in the background. The URL is valid for one hour and works once. A failed upload (network error, 409, 413 too_large, 422 e.g. sha256_mismatch) does not use it up: just run curl again. If the response of a successful upload got lost, running curl again answers 403 url_used, and its error.details name the version that was created ({ kind, versionId, assetId, ref, number }): the file arrived. 403 issuer_not_authorized: the token lost the right to upload there; get a new URL. Needs scopes read and write.`,
       inputSchema: z.object({ asset: AssetRef, ...UploadFile, idempotencyKey: Key.optional() }),
       annotations: WRITES,
     },
@@ -560,9 +674,9 @@ The response is the new version as JSON; metadata and thumbnails follow in the b
       title: "Add candidates",
       description: `Get one presigned upload URL per file for new candidates of a candidate set (at most ${CANDIDATES_PER_REQUEST} per call). Upload each file without a token:
 
-curl -fsS -T <file> "<url>"
+curl -sS --fail-with-body -T <file> "<url>"
 
-Each upload creates one candidate; the response is the candidate as JSON. The URLs are valid for one hour and work once; a failed upload does not use one up. If the response of a successful upload got lost, running curl again answers 403 url_used, and its error.details name the candidate that was created. If an entry is rejected, the error comes with the URLs issued for the entries before it (second content, JSON). Needs scopes read and write. With idempotencyKey, calling again with the same key and the same list returns the same URLs.`,
+Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code and details. Each upload creates one candidate; the response is the candidate as JSON. The URLs are valid for one hour and work once; a failed upload does not use one up. If the response of a successful upload got lost, running curl again answers 403 url_used, and its error.details name the candidate that was created. If an entry is rejected, the error comes with the URLs issued for the entries before it (second content, JSON). Needs scopes read and write. With idempotencyKey, calling again with the same key and the same list returns the same URLs.`,
       inputSchema: z.object({
         set: SetRef,
         candidates: z

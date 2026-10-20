@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { hardError } from "@/lib/errors";
 
 /**
- * Agenten (F-73), nur für Admins. Alle anderen bekommen die 404-Seite, als gäbe es sie nicht; die Menüeintrag fehlt dann
+ * Agenten (F-73), nur für Admins. Alle anderen bekommen die 404-Seite, als gäbe es sie nicht; der Menüeintrag fehlt dann
  * auch. Das sichert nichts ab, das tut der Server (403 `admin_required`), es erspart nur die Anfrage und einen toten Link.
  */
 export const Route = createFileRoute("/_app/admin/agents")({

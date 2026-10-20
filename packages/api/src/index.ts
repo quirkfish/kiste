@@ -617,7 +617,7 @@ export function createKisteClient(options: ClientOptions) {
 
     /**
      * Vorsignierte Upload-URL für eine Datei (1 Stunde, einmal nutzbar, ADR 0009). Die Datei geht danach ohne Token
-     * per `PUT` an `url`, z. B. `curl -fsS -T bild.png "$url"`; die Antwort ist die neue Version bzw. der Kandidat.
+     * per `PUT` an `url`, z. B. `curl -sS --fail-with-body -T bild.png "$url"`; die Antwort ist die neue Version bzw. der Kandidat.
      * Mit `Idempotency-Key` und Wiederholen wie `uploadVersion`: Auch nach verlorener Antwort gibt es eine Absicht.
      */
     async createUploadIntent(

@@ -4964,8 +4964,10 @@ export interface paths {
          *     URL=$(curl -fsS -H "Authorization: Bearer $KISTE_TOKEN" -H "Content-Type: application/json" \
          *       -d '{"target":{"kind":"version","assetId":"…"},"path":"bild.png","mime":"image/png"}' \
          *       "$KISTE_URL/api/v1/upload-intents" | jq -r .url)
-         *     curl -fsS -T bild.png "$URL"
+         *     curl -sS --fail-with-body -T bild.png "$URL"
          *     ```
+         *
+         *     Beim Hochladen `--fail-with-body` (curl ab 7.76) statt `-f`: `-f` verwirft den Body einer Fehlerantwort, also Code und `details` (etwa `url_used`, `sha256_mismatch`, `too_large`, `issuer_not_authorized`).
          *
          *     Die URL gilt eine Stunde und lässt sich einmal einlösen. Das Einlösen legt an, was `target` beschreibt (neue Version, neues Asset mit erster Version oder Kandidat eines Sets), mit Notiz, Metadaten, Herkunft und mitgelieferten Renditions (schon hochgeladene Blobs) dieser Absicht; die Datei ist die Hauptdatei unter `path`. Dabei zählen die Rechte des Ausstellers von dann: Token nicht widerrufen oder abgelaufen, Benutzer aktiv, Scope `write` und Zugriff auf das Projekt. Ein unbekanntes oder fremdes Ziel ergibt hier 404 wie bei den REST-Routen.
          */
@@ -5077,9 +5079,9 @@ export interface paths {
         get?: never;
         /**
          * Datei an eine vorsignierte Upload-URL schicken, ohne Anmeldung (`curl -T`)
-         * @description Ohne Anmeldung, die Signatur in der URL genügt (z. B. `curl -fsS -T bild.png "$URL"`). Der Body ist die Datei, roh und gestreamt, höchstens `KISTE_MAX_UPLOAD_BYTES` (Standard 4 GiB), sonst 413. Mit `X-Content-SHA256` prüft der Server den Inhalt, bei Abweichung 422 `sha256_mismatch`.
+         * @description Ohne Anmeldung, die Signatur in der URL genügt (z. B. `curl -sS --fail-with-body -T bild.png "$URL"`, nicht `-f`: Es verwirft den Body einer Fehlerantwort). Der Body ist die Datei, roh und gestreamt, höchstens `KISTE_MAX_UPLOAD_BYTES` (Standard 4 GiB), sonst 413. Mit `X-Content-SHA256` prüft der Server den Inhalt, bei Abweichung 422 `sha256_mismatch`.
          *
-         *     Antwort wie bei den REST-Routen: die neue Version, bei Ziel `candidate` der Kandidat; Metadaten und Thumbnails folgen per Job. 403 bei falscher Signatur (`invalid_signature`), abgelaufener (`url_expired`) oder schon benutzter URL (`url_used`) und wenn der Aussteller es nicht mehr darf (`issuer_not_authorized`). Bei `url_used` nennt `error.details`, was der erste Upload anlegte: `{ kind: "version" | "candidate", versionId, assetId, ref, number }` (bei einem Kandidaten ist `versionId` die Kandidaten-ID, `assetId` die Set-ID). Wer die Antwort auf seinen Upload verlor, erfährt so mit einem zweiten `PUT`, dass die Datei ankam; `details` fehlt, wenn der Aussteller das Projekt nicht mehr beschreiben darf. Ein zweiter Upload an dieselbe URL, solange einer läuft, ergibt 409 `upload_in_progress`, ohne dass der Server etwas liest. Ein gescheiterter Versuch (409, 413, 422, Abbruch) verbraucht die URL nicht und hinterlässt keine Datei.
+         *     Antwort wie bei den REST-Routen: die neue Version, bei Ziel `candidate` der Kandidat; Metadaten und Thumbnails folgen per Job. 403 bei falscher Signatur (`invalid_signature`), abgelaufener (`url_expired`) oder schon benutzter URL (`url_used`) und wenn der Aussteller es nicht mehr darf oder es das Ziel nicht mehr gibt (`issuer_not_authorized`). Bei `url_used` nennt `error.details`, was der erste Upload anlegte: `{ kind: "version" | "candidate", versionId, assetId, ref, number }` (bei einem Kandidaten ist `versionId` die Kandidaten-ID, `assetId` die Set-ID). Wer die Antwort auf seinen Upload verlor, erfährt so mit einem zweiten `PUT`, dass die Datei ankam; `details` fehlt, wenn der Aussteller das Projekt nicht mehr beschreiben darf. Ein zweiter Upload an dieselbe URL, solange einer läuft, ergibt 409 `upload_in_progress`, ohne dass der Server etwas liest. Ein gescheiterter Versuch (409, 413, 422, Abbruch) verbraucht die URL nicht und hinterlässt keine Datei.
          */
         put: {
             parameters: {

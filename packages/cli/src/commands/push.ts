@@ -1,5 +1,5 @@
 import { basename, extname } from "node:path";
-import { type Asset, isTransient, newIdempotencyKey } from "@kiste/api";
+import { type Asset, newIdempotencyKey } from "@kiste/api";
 import { explainNotFound, parseRef, resolveAsset } from "../assets.ts";
 import { createApiClient, describeFailure, resolveConnection } from "../connection.ts";
 import { CliError, usageError } from "../errors.ts";
@@ -11,6 +11,7 @@ import {
   checkIdempotencyKey,
   createResumption,
   localFile,
+  outcomeUnknown,
   UPLOAD_RETRIES,
   withHint,
 } from "../uploads.ts";
@@ -224,8 +225,9 @@ export const push: Command = {
               `Project ${plan.project} not found. Check the project slug and that your token may use it.`,
             )
           : failure;
-      // Ohne Antwort weiß niemand, ob der Server angelegt hat: Wer es noch einmal versucht, nimmt denselben Schlüssel.
-      if (givenKey === undefined && isTransient(err)) {
+      // Ohne Antwort (auch nach Strg+C oder einer Zeitüberschreitung) weiß niemand, ob der Server angelegt hat: Wer es
+      // noch einmal versucht, nimmt denselben Schlüssel.
+      if (givenKey === undefined && outcomeUnknown(err, explained)) {
         throw withHint(
           explained,
           `Run the same command again with --idempotency-key ${key} to be sure nothing is created twice.`,

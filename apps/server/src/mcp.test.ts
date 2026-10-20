@@ -276,7 +276,7 @@ describe("Endpunkt /mcp", () => {
     const t = await setup();
     const { client } = await t.agentMcp();
     expect(client.getServerVersion()?.name).toBe("kiste");
-    expect(client.getInstructions()).toContain("curl -fsS -T");
+    expect(client.getInstructions()).toContain("curl -sS --fail-with-body -T");
     const { tools } = await client.listTools();
     expect(tools.map((tool) => tool.name).sort()).toEqual(TOOLS);
     for (const tool of tools) {
@@ -290,12 +290,40 @@ describe("Endpunkt /mcp", () => {
       }
     }
     const upload = tools.find((tool) => tool.name === "upload_version");
-    expect(upload?.description).toContain('curl -fsS -T <file> "<url>"');
+    expect(upload?.description).toContain('curl -sS --fail-with-body -T <file> "<url>"');
     expect(upload?.description).toContain("url_used");
     expect(upload?.inputSchema.required).toEqual(["asset", "path", "mime"]);
     expect(tools.find((tool) => tool.name === "set_status")?.description).toContain(
       "Agents may only set draft or review",
     );
+  });
+
+  test("Uploads per curl nie mit -f: Anleitung, Werkzeuge und OpenAPI nennen --fail-with-body", async () => {
+    const t = await setup();
+    const { client } = await t.agentMcp();
+    const openapi: unknown = await (await t.app.request("/api/v1/openapi.json")).json();
+    /** Alle Zeichenketten eines JSON-Werts, z. B. jede Beschreibung im OpenAPI-Dokument. */
+    const strings = (value: unknown): string[] =>
+      typeof value === "string"
+        ? [value]
+        : typeof value === "object" && value !== null
+          ? Object.values(value).flatMap(strings)
+          : [];
+    const texts = [
+      client.getInstructions() ?? "",
+      ...strings((await client.listTools()).tools),
+      ...strings(openapi),
+    ];
+    // Ein Upload: curl mit -T, bis zur URL in Anführungszeichen.
+    const uploads = texts.flatMap((text) => text.match(/curl [^\n`]*?-T \S+ "[^"]*"/g) ?? []);
+    // Anleitung, upload_version, add_candidates und die beiden Routen der vorsignierten Uploads.
+    expect(uploads.length).toBeGreaterThanOrEqual(5);
+    for (const upload of uploads) {
+      expect(upload).toContain("--fail-with-body");
+      // Kein -f, auch nicht in einer Gruppe kurzer Optionen wie -fsS.
+      expect(upload).not.toMatch(/(^|\s)-[a-zA-Z]*f/);
+    }
+    expect(texts.join("\n")).not.toContain("curl -fsS -T");
   });
 });
 
@@ -569,16 +597,28 @@ describe("Werkzeuge", () => {
     for (const { url } of uploads) expect((await t.put(url, png)).status).toBe(201);
 
     const versions = await ok("list_versions", { asset: set.ref });
-    expect(versions.kind).toBe("candidate_set");
-    expect(
-      versions.items.map((v: { number: number; provenance: unknown; url: string }) => [
-        v.number,
-        v.provenance,
-        v.url,
-      ]),
-    ).toEqual([
-      [1, { tool: "comfyui", seed: 1 }, `${TEST_PUBLIC_URL}/p/space-boys/sets/lauf-7?c=1`],
-      [2, { tool: "comfyui", seed: 2 }, `${TEST_PUBLIC_URL}/p/space-boys/sets/lauf-7?c=2`],
+    expect(versions).toMatchObject({
+      asset: set.ref,
+      kind: "candidate_set",
+      currentVersion: 2,
+      counts: { total: 2, none: 2 },
+      url: `${TEST_PUBLIC_URL}/p/space-boys/sets/lauf-7`,
+    });
+    expect(versions.items).toEqual([
+      {
+        number: 1,
+        mark: "none",
+        seed: 1,
+        thumbnail: false,
+        url: `${TEST_PUBLIC_URL}/p/space-boys/sets/lauf-7?c=1`,
+      },
+      {
+        number: 2,
+        mark: "none",
+        seed: 2,
+        thumbnail: false,
+        url: `${TEST_PUBLIC_URL}/p/space-boys/sets/lauf-7?c=2`,
+      },
     ]);
 
     expect(await ok("get_download_url", { asset: set.ref, version: 1 })).toMatchObject({
@@ -762,5 +802,202 @@ describe("Werkzeuge", () => {
     await tick();
     expect((await ok("list_open_feedback", { since: feedback.nextSince })).items).toEqual([]);
     expect((await ok("list_open_feedback")).items).toEqual([]);
+  });
+});
+
+describe("list_versions bei Kandidaten-Sets", () => {
+  /** Ein Prompt, wie ihn ein ComfyUI-Lauf allen Kandidaten mitgibt, und ein Workflow knapp unter der Kürzungsgrenze. */
+  const PROMPT = `a rusty space anchor, ${"highly detailed, ".repeat(60)}`;
+  const WORKFLOW = { nodes: "x".repeat(900) };
+
+  /** Ein Set mit `count` Kandidaten (über REST, je Anfrage höchstens 100), Seed = Nummer, gemeinsamer Prompt. */
+  async function setWith(t: Awaited<ReturnType<typeof setup>>, count: number) {
+    const set = (
+      await t.api("POST", "/projects/space-boys/candidate-sets", {
+        name: "Lauf",
+        provenance: { tool: "comfyui", prompt: PROMPT, workflow: WORKFLOW },
+      })
+    ).body;
+    const sha = await t.upload(png, "image/png");
+    for (let first = 1; first <= count; first += 100) {
+      const candidates = Array.from({ length: Math.min(100, count - first + 1) }, (_, i) => ({
+        files: [{ path: `${first + i}.png`, sha256: sha, role: "main" }],
+        provenance: { seed: first + i },
+      }));
+      const res = await t.api("POST", `/candidate-sets/${set.id}/candidates`, { candidates });
+      expect(res.status).toBe(201);
+    }
+    return set;
+  }
+
+  /**
+   * Obergrenze einer Seite mit Standardgröße (50 Kandidaten): je Kandidat rund 120 Zeichen, dazu einmal der Prompt.
+   * Ohne Blättern und kompakte Einträge waren es bei 200 Kandidaten rund 240 000 Zeichen.
+   */
+  const PAGE_BOUND = 10_000;
+
+  test("200 Kandidaten: Seiten unter fester Größe, der gemeinsame Prompt einmal, Blättern lückenlos", async () => {
+    const t = await setup();
+    const set = await setWith(t, 200);
+    // So groß wäre das Ergebnis mit der vollen Herkunft je Kandidat.
+    const full = await t.api("GET", `/candidate-sets/${set.id}?limit=200`);
+    expect(JSON.stringify(full.body.candidates).length).toBeGreaterThan(200_000);
+
+    const { ok } = await t.agentMcp({ scopes: ["read"] });
+    const numbers: number[] = [];
+    const sizes: number[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await ok("list_versions", { asset: "space-boys/lauf", cursor });
+      sizes.push(JSON.stringify(page).length);
+      expect(page.prompt).toBe(PROMPT);
+      expect(JSON.stringify(page.items)).not.toContain("highly detailed");
+      expect(page.counts.total).toBe(200);
+      numbers.push(...page.items.map((c: { number: number; seed: number }) => c.number));
+      for (const c of page.items) expect(c.seed).toBe(c.number);
+      cursor = page.nextCursor;
+    } while (cursor !== undefined);
+    // Jede Nummer genau einmal, in Reihenfolge, auf vier Seiten zu je 50.
+    expect(numbers).toEqual(Array.from({ length: 200 }, (_, i) => i + 1));
+    expect(sizes).toHaveLength(4);
+    for (const size of sizes) expect(size).toBeLessThan(PAGE_BOUND);
+
+    // Größere Seiten bis 100, mehr nicht.
+    const big = await ok("list_versions", { asset: "space-boys/lauf", limit: 100 });
+    expect(big.items).toHaveLength(100);
+    expect(big.nextCursor).toBe("100");
+    expect(JSON.stringify(big).length).toBeLessThan(2 * PAGE_BOUND);
+    const { fails } = await t.agentMcp();
+    expect(await fails("list_versions", { asset: "space-boys/lauf", limit: 101 })).toContain(
+      "limit",
+    );
+  });
+
+  test("kompakte Einträge: Markierung, Seed aus Herkunft oder Datei, Thumbnail, Übernahme; abweichende Prompts gekürzt", async () => {
+    const t = await setup();
+    const set = await setWith(t, 2);
+    // Ein dritter Kandidat ohne Seed und Prompt in der Herkunft (`null` überschreibt den Prompt des Sets), aber mit
+    // beidem im PNG (ComfyUI), und ein vierter mit eigenem langem Prompt und einem Seed über 2^53 als Zeichenkette.
+    const { ok } = await t.agentMcp();
+    const { uploads } = await ok("add_candidates", {
+      set: "space-boys/lauf",
+      candidates: [
+        { path: "3.png", mime: "image/png", provenance: { prompt: null } },
+        {
+          path: "4.png",
+          mime: "image/png",
+          provenance: { prompt: "y".repeat(500), seed: "18446744073709551615" },
+        },
+      ],
+    });
+    for (const { url } of uploads) expect((await t.put(url, png)).status).toBe(201);
+    await t.drain();
+    const fromFile = (await t.api("GET", `/assets/${set.id}/versions/3`)).body.metadata.auto
+      .generator;
+    expect(fromFile.seed).toBeDefined();
+    expect(fromFile.prompt.length).toBeGreaterThan(0);
+    expect(fromFile.prompt.length).toBeLessThanOrEqual(300);
+
+    const page = (await t.api("GET", `/candidate-sets/${set.id}`)).body;
+    const ids = page.candidates.map((c: { id: string }) => c.id);
+    await t.api("PATCH", `/candidate-sets/${set.id}/candidates`, {
+      ids: [ids[0]],
+      mark: "favorite",
+    });
+    await t.api("PATCH", `/candidate-sets/${set.id}/candidates`, {
+      ids: [ids[1]],
+      mark: "rejected",
+    });
+    await t.api("POST", `/candidate-sets/${set.id}/promote`, {
+      ids: [ids[0]],
+      target: { kind: "new-asset", name: "Anker" },
+    });
+
+    const result = await ok("list_versions", { asset: set.id });
+    // Kein gemeinsamer Prompt mehr: Jeder Kandidat hat seinen eigenen, ein langer gekürzt.
+    expect(result.prompt).toBeUndefined();
+    expect(result.counts).toMatchObject({
+      favorite: 1,
+      rejected: 1,
+      none: 2,
+      total: 4,
+      promoted: 1,
+    });
+    const url = (n: number) => `${TEST_PUBLIC_URL}/p/space-boys/sets/lauf?c=${n}`;
+    expect(result.items).toEqual([
+      {
+        number: 1,
+        mark: "favorite",
+        seed: 1,
+        prompt: `${PROMPT.slice(0, 300)}… [${PROMPT.length} characters, see the web link]`,
+        thumbnail: true,
+        promoted: { ref: "space-boys/anker", version: 1 },
+        url: url(1),
+      },
+      {
+        number: 2,
+        mark: "rejected",
+        seed: 2,
+        prompt: `${PROMPT.slice(0, 300)}… [${PROMPT.length} characters, see the web link]`,
+        thumbnail: true,
+        url: url(2),
+      },
+      // Die Herkunft nennt keinen Prompt und keinen Seed: Beides kommt aus der Datei.
+      {
+        number: 3,
+        mark: "none",
+        seed: fromFile.seed,
+        prompt: fromFile.prompt,
+        thumbnail: true,
+        url: url(3),
+      },
+      {
+        number: 4,
+        mark: "none",
+        seed: "18446744073709551615",
+        prompt: `${"y".repeat(300)}… [500 characters, see the web link]`,
+        thumbnail: true,
+        url: url(4),
+      },
+    ]);
+  });
+
+  test("normale Assets: alle Versionen wie bisher, limit und cursor zählen nicht", async () => {
+    const t = await setup();
+    const { ok } = await t.agentMcp();
+    await ok("create_asset", { project: "space-boys", name: "Anker" });
+    for (const path of ["a.png", "b.png"]) {
+      const { url } = await ok("upload_version", {
+        asset: "space-boys/anker",
+        path,
+        mime: "image/png",
+      });
+      expect((await t.put(url, png)).status).toBe(201);
+    }
+    const result = await ok("list_versions", { asset: "space-boys/anker", limit: 1 });
+    expect(result.items.map((v: { number: number }) => v.number)).toEqual([1, 2]);
+    expect(result.items[0]).toHaveProperty("files");
+    expect(result.nextCursor).toBeUndefined();
+  });
+});
+
+describe("Hinweise zu Fehlercodes", () => {
+  test("fixed_in_before_comment: Die behebende Version ist älter als die kommentierte", async () => {
+    const t = await setup();
+    const { ok, fails } = await t.agentMcp();
+    await ok("create_asset", { project: "space-boys", name: "Anker" });
+    for (const path of ["a.png", "b.png"]) {
+      const { url } = await ok("upload_version", {
+        asset: "space-boys/anker",
+        path,
+        mime: "image/png",
+      });
+      expect((await t.put(url, png)).status).toBe(201);
+    }
+    const thread = await ok("add_comment", { asset: "space-boys/anker", body: "Zu dunkel" });
+    expect(thread.version).toBe(2);
+    const error = await fails("resolve_comment", { commentId: thread.id, version: 1 });
+    expect(error).toMatch(/^Error fixed_in_before_comment \(HTTP 422\): /);
+    expect(error).toContain("Pass the commented version or a later one.");
   });
 });

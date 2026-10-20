@@ -43,7 +43,7 @@ export const login: Command = {
     ).catch((err) => {
       // Die Meldung der anderen Befehle rät zu `kiste login`; hier wurde gerade ein Token eingegeben.
       if (err instanceof CliError && err.code === "unauthorized") {
-        throw new CliError(
+        throw err.with(
           err.code,
           "The server rejected the token (HTTP 401). Check it and try again.",
         );

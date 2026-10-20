@@ -98,7 +98,7 @@ export function createResumption(store: UploadStore, server: string, note: (text
 /** Die Meldung eines Fehlers mit einem Hinweis dahinter; endet sie schon mit einem Satzzeichen, folgt kein zweiter Punkt. */
 export function withHint(failure: CliError, hint: string): CliError {
   const sentence = /[.!?]$/.test(failure.message) ? failure.message : `${failure.message}.`;
-  return new CliError(failure.code, `${sentence} ${hint}`, failure.exitCode);
+  return failure.with(failure.code, `${sentence} ${hint}`);
 }
 
 /**

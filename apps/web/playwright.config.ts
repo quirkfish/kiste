@@ -1,7 +1,10 @@
 import { defineConfig, devices } from "@playwright/test";
 
 // E2E-Tests im echten Browser gegen den gebauten Server (`pnpm e2e`). Den Server startet jeder Test
-// selbst (siehe e2e/fixtures.ts), damit alle Abläufe mit leerem Datenverzeichnis beginnen.
+// selbst (siehe e2e/fixtures.ts), damit alle Abläufe mit leerem Datenverzeichnis beginnen; den Port
+// wählt die Fixture frei. Zwei Läufe gleichzeitig brauchen nur getrennte Ausgabeverzeichnisse:
+// Playwright leert `test-results` zu Beginn und schreibt dort die Traces aller Worker, also der
+// zweite Lauf etwa mit `pnpm e2e --output /tmp/kiste-e2e-2`.
 export default defineConfig({
   testDir: "./e2e",
   forbidOnly: !!process.env.CI,

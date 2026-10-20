@@ -61,8 +61,9 @@ function apiFor(request: AppRequest, authorization: string, requestId: string): 
 /**
  * `ALL /mcp`. Erst wer: ein gültiges Bearer-Token wie bei der API (unbekannt, widerrufen, abgelaufen, Benutzer
  * deaktiviert: 401), nie ein Cookie, also auch keine CSRF-Frage (ADR 0004). Das Admin-Token bekommt 403
- * `api_token_required`, wie `GET /feedback/open`: Es hat keinen Benutzer, dem Kiste Uploads, Kommentare und Feedback
- * zuordnen könnte, und gehört nicht in die Konfiguration eines Agenten (ADR 0008). Dann nur POST: Ohne Sitzung gibt es
+ * `api_token_required`, einen Code, den es nur hier gibt (ADR 0008; `GET /feedback/open` lehnt es ebenfalls ab, aber
+ * mit `forbidden`): Es hat keinen Benutzer, dem Kiste Uploads, Kommentare und Feedback zuordnen könnte, und gehört
+ * nicht in die Konfiguration eines Agenten. Dann nur POST: Ohne Sitzung gibt es
  * keinen SSE-Strom für GET und nichts zu beenden für DELETE (405, wie es die Spezifikation erlaubt). Der Body ist wie
  * bei der API auf 2 MB begrenzt (413).
  */
