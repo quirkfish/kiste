@@ -1,0 +1,350 @@
+import { unwrap } from "@kiste/api";
+import type { Locator, Page } from "@playwright/test";
+import { seed, seedAsAgent, setupAdmin } from "./data.ts";
+import { expect, test } from "./fixtures.ts";
+import { mainNav } from "./helpers.ts";
+import { png, type Rgba } from "./png.ts";
+
+const RED: Rgba = [200, 30, 30, 255];
+const BLUE: Rgba = [30, 60, 200, 255];
+const image = (color: Rgba) => new Blob([png(64, 48, () => color)], { type: "image/png" });
+
+const entries = (page: Page) => page.getByRole("region", { name: "Entries" });
+const row = (page: Page, name: RegExp) => entries(page).getByRole("link", { name });
+const heading = (page: Page, name: string) => page.getByRole("heading", { name, level: 2 });
+const decisions = (page: Page) => page.getByRole("group", { name: "Decision" });
+const tab = (page: Page, name: string) => page.getByRole("tab", { name });
+/** Die Zähler stehen in der Seitenleiste und im Reiter; beide kommen aus `GET /inbox/counts`. */
+const counts = (page: Page, waitingForYou: number) => [
+  tab(page, `Waiting for you ${waitingForYou}`),
+  mainNav(page).getByRole("link", { name: `Inbox ${waitingForYou}` }),
+];
+const noOverflow = (page: Page) =>
+  page.evaluate(() => {
+    const main = document.querySelector("main");
+    return !!main && main.scrollWidth <= main.clientWidth;
+  });
+
+/** Ein Bild in beiden Versionen der Ansicht „Vorher und Nachher“ (der Viewer wartet auf das Thumbnail). */
+async function expectBeforeAndAfter(page: Page, name: string) {
+  const compare = page.getByRole("region", { name: "Compare versions" });
+  for (const number of [1, 2]) {
+    await expect(
+      compare
+        .getByRole("region", { name: `Version ${number}`, exact: true })
+        .getByRole("img", { name: `${name} (version ${number})`, exact: true }),
+    ).toBeVisible({ timeout: 15_000 });
+  }
+}
+
+/**
+ * Der Weg aus dem Ticket: Ein Agent liefert eine neue Version (und ein weiterer ein neues Asset), der Eingang zeigt den
+ * Eintrag mit seinem Grund, Vorher und Nachher und was sich geändert hat; `J` und `K` wechseln, `F` gibt frei, der Eintrag
+ * verschwindet, der nächste ist gewählt. Alles per Tastatur; Zähler, Wechsel und Entscheidung werden angesagt.
+ */
+test("inbox: a new version from an agent shows up with its reason; F approves it and the next entry is chosen", async ({
+  page,
+  baseURL,
+}) => {
+  await setupAdmin(page);
+  const data = seed(baseURL);
+  await data.createProject("Space Boys");
+  const comfy = await seedAsAgent(baseURL, "comfy-bot", "ComfyUI");
+  // Die jüngste Änderung steht oben: erst das Tor, dann der Anker.
+  const gate = await comfy.createFile("space-boys", "Hangar Gate", {
+    path: "gate.png",
+    data: image(RED),
+  });
+  await comfy.setStatus(gate.id, 1, "review");
+  const anchor = await comfy.createFile("space-boys", "Anchor", {
+    path: "anchor.png",
+    data: image(RED),
+  });
+  await comfy.client.uploadVersion(anchor.id, [{ path: "anchor-v2.png", data: image(BLUE) }], {
+    note: "more blue",
+    provenance: { prompt: "a rusty anchor, teal patina" },
+  });
+  await comfy.setStatus(anchor.id, 2, "review");
+
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
+  // Beide Einträge warten auf dich; die Zähler stimmen mit der API überein.
+  for (const counter of counts(page, 2)) await expect(counter).toBeVisible();
+
+  // Der Anker (jüngste Änderung) ist gewählt, mit Grund, Urheber und Detail.
+  await expect(row(page, /^Anchor/)).toHaveAttribute("aria-current", "page");
+  await expect(row(page, /^Anchor/)).toContainText("New version");
+  await expect(row(page, /^Anchor/)).toContainText("comfy-bot");
+  await expect(row(page, /^Hangar Gate/)).toBeVisible();
+  await expect(heading(page, "Anchor")).toBeVisible();
+  await expect(page.getByText("Your turn")).toBeVisible();
+  await expect(page.getByText("ComfyUI delivered version 2 for review.")).toBeVisible();
+
+  // Vorher und Nachher sind sichtbar, dazu was der Agent geändert hat.
+  await expectBeforeAndAfter(page, "Anchor");
+  const changes = page.getByRole("region", { name: "What ComfyUI changed" });
+  await expect(changes).toContainText("a rusty anchor, teal patina");
+  await expect(changes).toContainText("more blue");
+
+  // Tastatur: J und K wechseln den Eintrag.
+  await expect(decisions(page)).toBeVisible();
+  await page.keyboard.press("j");
+  await expect(heading(page, "Hangar Gate")).toBeVisible();
+  await expect(row(page, /^Hangar Gate/)).toHaveAttribute("aria-current", "page");
+  await expect(page.getByText("2 of 2", { exact: true })).toBeVisible();
+  await page.keyboard.press("k");
+  await expect(heading(page, "Anchor")).toBeVisible();
+  await expect(page.getByText("1 of 2", { exact: true })).toBeVisible();
+
+  // Die Hilfe listet die Tasten dieser Ansicht.
+  await page.keyboard.press("Shift+?");
+  const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  for (const key of ["j", "k", "f", "x", "c"]) {
+    await expect(help.locator("kbd", { hasText: new RegExp(`^${key}$`) })).toBeVisible();
+  }
+  await page.keyboard.press("Escape");
+  await expect(help).toBeHidden();
+
+  // F gibt frei: Der Eintrag verschwindet, der nächste ist gewählt, die Zähler folgen.
+  await page.keyboard.press("f");
+  await expect(heading(page, "Hangar Gate")).toBeVisible();
+  await expect(row(page, /^Anchor/)).toHaveCount(0);
+  await expect(page.getByText("1 of 1", { exact: true })).toBeVisible();
+  for (const counter of counts(page, 1)) await expect(counter).toBeVisible();
+  // Entscheidung und Zähler werden per `aria-live` angesagt, der Wechsel auch.
+  const live = page.locator("[aria-live=polite]");
+  await expect(live.filter({ hasText: "Anchor, version 2: Approved." })).toHaveCount(1);
+  await expect(live.filter({ hasText: "Hangar Gate, 1 of 1" })).toHaveCount(1);
+  await expect(live.filter({ hasText: "Waiting for you: 1. Waiting for agents: 0." })).toHaveCount(
+    1,
+  );
+  // Der Fokus ist nicht verloren: Er liegt auf der Überschrift des Details.
+  await expect(heading(page, "Hangar Gate")).toBeFocused();
+
+  // Beim Server ist die Version freigegeben.
+  const approved = unwrap(
+    await data.client.api.GET("/assets/{id}", { params: { path: { id: anchor.id } } }),
+  );
+  expect(approved).toMatchObject({ status: "approved", currentVersion: 2 });
+
+  // Der letzte Eintrag: Verwerfen fragt nach einem Grund; danach ist alles erledigt.
+  await page.keyboard.press("x");
+  const dialog = page.getByRole("dialog", { name: "Reject version 1" });
+  await dialog.getByLabel("Reason (optional)").fill("Too dark");
+  await dialog.getByRole("button", { name: "Reject", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "All done", level: 2 })).toBeFocused();
+  await expect(entries(page)).toHaveCount(0);
+  await expect(tab(page, "Waiting for you 0")).toBeVisible();
+  const history = unwrap(
+    await data.client.api.GET("/assets/{id}/status-history", { params: { path: { id: gate.id } } }),
+  ).items;
+  expect(history.at(-1)).toMatchObject({ to: "rejected", reason: "Too dark" });
+});
+
+/**
+ * Der Kreislauf: Rainer kommentiert eine Version in Prüfung (`C`) und gibt den Ball damit dem Agenten; der Eintrag
+ * wandert zu „Wartet auf Agenten“, der Agent liefert Version 2 und meldet das Feedback als erledigt, und der Eintrag
+ * steht wieder bei „Wartet auf dich“, mit „Behebt dein Feedback“, dem Thread und „Reopen“.
+ */
+test("inbox: a comment hands the entry to the agent, the fix brings it back", async ({
+  page,
+  baseURL,
+}) => {
+  await setupAdmin(page);
+  const data = seed(baseURL);
+  await data.createProject("Space Boys");
+  const comfy = await seedAsAgent(baseURL, "comfy-bot", "ComfyUI");
+  const anchor = await comfy.createFile("space-boys", "Anchor", {
+    path: "anchor.png",
+    data: image(RED),
+  });
+  await comfy.setStatus(anchor.id, 1, "review");
+
+  await page.goto("/");
+  await expect(heading(page, "Anchor")).toBeVisible();
+  await expect(decisions(page)).toBeVisible();
+
+  // Kommentieren: C öffnet den Editor im Fokus, der Kommentar legt den Ball zum Agenten.
+  await page.keyboard.press("c");
+  const editor = page.getByRole("combobox", { name: "New comment" });
+  await expect(editor).toBeFocused();
+  await editor.fill("The rust is too orange, please use more blue.");
+  await page
+    .getByRole("region", { name: "Your feedback" })
+    .getByRole("button", { name: "Comment", exact: true })
+    .click();
+  await expect(page.getByRole("heading", { name: "All done", level: 2 })).toBeVisible();
+  await expect(tab(page, "Waiting for you 0")).toBeVisible();
+  await expect(tab(page, "Waiting for agents 1")).toBeVisible();
+
+  // Bei „Wartet auf Agenten“: der Eintrag mit seinem Grund, der Thread, keine Entscheidungsleiste, aber „Follow up“.
+  await tab(page, "Waiting for agents 1").click();
+  await expect(page).toHaveURL(/\?side=agents/);
+  await expect(row(page, /^Anchor/)).toContainText("Open thread");
+  await expect(page.getByText("ComfyUI's turn")).toBeVisible();
+  await expect(page.getByText("Your open threads are waiting for ComfyUI.")).toBeVisible();
+  await expect(page.getByText("The rust is too orange, please use more blue.")).toBeVisible();
+  await expect(decisions(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Follow up/ })).toBeVisible();
+  await expect(mainNav(page).getByRole("link", { name: "Waiting for agents 1" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+
+  // Der Agent liefert Version 2 und meldet den Thread als in ihr erledigt.
+  await comfy.client.uploadVersion(anchor.id, [{ path: "anchor-v2.png", data: image(BLUE) }], {
+    note: "more blue",
+  });
+  await comfy.setStatus(anchor.id, 2, "review");
+  const [thread] = await comfy.commentsOf(anchor.id);
+  if (!thread) throw new Error("Der Kommentar fehlt");
+  await comfy.resolveComment(thread.id, 2);
+
+  await page.goto("/");
+  await expect(row(page, /^Anchor/)).toContainText("Fixes your feedback");
+  await expect(row(page, /^Anchor/)).not.toContainText("New version");
+  await expect(
+    page.getByText("ComfyUI reports your feedback as fixed in version 2."),
+  ).toBeVisible();
+  for (const counter of counts(page, 1)) await expect(counter).toBeVisible();
+  await expectBeforeAndAfter(page, "Anchor");
+  // Dein Feedback: der Thread, vom Agenten in Version 2 erledigt; „Erledigt bestätigen“ gibt es nicht, nur „Reopen“.
+  const feedback = page.getByRole("region", { name: "Your feedback · 1 thread" });
+  await expect(feedback).toContainText("The rust is too orange, please use more blue.");
+  await expect(feedback).toContainText("fixed in");
+  await expect(feedback.getByRole("button", { name: "Reopen" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /confirm/i })).toHaveCount(0);
+
+  // Freigeben: alles erledigt.
+  await page.keyboard.press("f");
+  await expect(page.getByRole("heading", { name: "All done", level: 2 })).toBeVisible();
+  expect(
+    unwrap(await data.client.api.GET("/assets/{id}", { params: { path: { id: anchor.id } } })),
+  ).toMatchObject({ status: "approved" });
+});
+
+/**
+ * Sets: Der Eintrag zeigt die Zähler und führt zum Kontaktabzug. Es gibt keine Entscheidungsleiste, `F` tut nichts.
+ */
+test("inbox: a candidate set shows its counts and opens the contact sheet", async ({
+  page,
+  baseURL,
+}) => {
+  await setupAdmin(page);
+  const data = seed(baseURL);
+  await data.createProject("Space Boys");
+  const comfy = await seedAsAgent(baseURL, "comfy-bot", "ComfyUI");
+  const { set } = await comfy.createCandidateSet("space-boys", "Ship run 2", 3);
+
+  await page.goto("/");
+  await expect(heading(page, "Ship run 2")).toBeVisible();
+  await expect(row(page, /^Ship run 2/)).toContainText("3 unrated");
+  await expect(page.getByText("3 candidates", { exact: true })).toBeVisible();
+  await expect(page.getByText("3 open · 0 favorited · 0 rejected")).toBeVisible();
+  await expect(decisions(page)).toHaveCount(0);
+  await page.keyboard.press("f");
+  await expect(heading(page, "Ship run 2")).toBeVisible();
+
+  await page.getByRole("link", { name: "Open contact sheet" }).click();
+  await expect(page).toHaveURL(new RegExp(`/p/space-boys/sets/${set.slug}`));
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  /** Am Handy ist je Liste und Detail die ganze Seite: Tippen öffnet, „Back to the inbox“ geht zurück. */
+  test("inbox: one column, tap opens an entry, the decision bar is usable", async ({
+    page,
+    baseURL,
+  }) => {
+    await setupAdmin(page);
+    const data = seed(baseURL);
+    await data.createProject("Space Boys");
+    const comfy = await seedAsAgent(baseURL, "comfy-bot", "ComfyUI");
+    for (const name of ["Hangar Gate", "Anchor"]) {
+      const asset = await comfy.createFile("space-boys", name, {
+        path: `${name.toLowerCase().replace(" ", "-")}.png`,
+        data: image(RED),
+      });
+      await comfy.setStatus(asset.id, 1, "review");
+    }
+
+    await page.goto("/");
+    // Liste: einspaltig, ohne seitliches Scrollen; das Detail ist nicht da.
+    await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
+    await expect(row(page, /^Anchor/)).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Anchor", level: 2 })).toBeHidden();
+    expect(await noOverflow(page)).toBe(true);
+    const list = await row(page, /^Anchor/).boundingBox();
+    expect(list && list.width <= 390 && list.height >= 44).toBe(true);
+
+    // Antippen öffnet den Eintrag; die Liste ist weg, die Leiste ist in der Schublade.
+    await row(page, /^Anchor/).tap();
+    await expect(heading(page, "Anchor")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeHidden();
+    await expect(decisions(page)).toBeVisible();
+    expect(await noOverflow(page)).toBe(true);
+    for (const name of ["Reject", "Comment", "Approve"]) {
+      const button = await decisions(page).getByRole("button", { name }).boundingBox();
+      expect(button && button.height >= 44 && button.x >= 0 && button.x + button.width <= 390).toBe(
+        true,
+      );
+    }
+
+    // Zurück zur Liste, dann freigeben: Die Ansicht bleibt beim nächsten Eintrag.
+    await page.getByRole("button", { name: "Back to the inbox" }).tap();
+    await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
+    await row(page, /^Anchor/).tap();
+    await decisions(page).getByRole("button", { name: "Approve" }).tap();
+    await expect(heading(page, "Hangar Gate")).toBeVisible();
+    await expect(page).toHaveURL(/entry=space-boys%2Fhangar-gate/);
+    expect(await noOverflow(page)).toBe(true);
+  });
+});
+
+/** Nirgends gibt es Zuweisung oder Fälligkeit: Weder die Seite noch die API des Eingangs kennen sie. */
+test("inbox: nothing is assigned and nothing is due", async ({ page, baseURL }) => {
+  await setupAdmin(page);
+  const data = seed(baseURL);
+  await data.createProject("Space Boys");
+  const comfy = await seedAsAgent(baseURL, "comfy-bot", "ComfyUI");
+  const asset = await comfy.createFile("space-boys", "Anchor", {
+    path: "anchor.png",
+    data: image(RED),
+  });
+  await comfy.setStatus(asset.id, 1, "review");
+
+  await page.goto("/");
+  await expect(decisions(page)).toBeVisible();
+  const text = (await page.locator("main").innerText()).toLowerCase();
+  expect(text).not.toMatch(/assign|due date|deadline|overdue|zugewiesen|fällig/);
+
+  // Die API liefert im Eingang kein Feld dafür (`GET /inbox` mit der Sitzung des Browsers).
+  const response = await page.request.get("/api/v1/inbox?side=me");
+  expect(response.status()).toBe(200);
+  const [entry] = (await response.json()).items as Record<string, unknown>[];
+  expect(Object.keys(entry ?? {}).filter((key) => /assign|due|deadline/i.test(key))).toEqual([]);
+});
+
+/** Eine Zeile der Liste ist für die Tastatur ein Link: Tab erreicht sie, Enter wählt sie. */
+test("inbox: the entries are links that the keyboard reaches", async ({ page, baseURL }) => {
+  await setupAdmin(page);
+  const data = seed(baseURL);
+  await data.createProject("Space Boys");
+  const comfy = await seedAsAgent(baseURL, "comfy-bot", "ComfyUI");
+  for (const name of ["Hangar Gate", "Anchor"]) {
+    const asset = await comfy.createFile("space-boys", name, {
+      path: `${name.toLowerCase().replace(" ", "-")}.png`,
+      data: image(RED),
+    });
+    await comfy.setStatus(asset.id, 1, "review");
+  }
+  await page.goto("/");
+  await expect(heading(page, "Anchor")).toBeVisible();
+
+  const gate: Locator = row(page, /^Hangar Gate/);
+  await gate.focus();
+  await page.keyboard.press("Enter");
+  await expect(heading(page, "Hangar Gate")).toBeVisible();
+  await expect(page).toHaveURL(/entry=space-boys%2Fhangar-gate/);
+});

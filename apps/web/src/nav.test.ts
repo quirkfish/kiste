@@ -1,6 +1,6 @@
 import { InboxIcon } from "lucide-react";
 import { expect, test } from "vitest";
-import { type NavItem, navScope, visibleNav } from "./lib/nav";
+import { type NavItem, navScope, visibleNav, workshopScope } from "./lib/nav";
 
 const item = (id: string, enabled: boolean): NavItem => ({
   id,
@@ -19,10 +19,23 @@ test("ein Eintrag mit enabled: false erscheint nicht, eine Gruppe ohne sichtbare
   ]);
 });
 
-test("bis M4.5-03 zeigt die Seitenleiste nur die Bibliothek: Was noch nicht gebaut ist, erscheint nicht", () => {
+test("die Seitenleiste zeigt die Werkstatt (Eingang, Wartet auf Agenten) und die Bibliothek", () => {
   expect(visibleNav().map((g) => [g.id, g.items.map((i) => i.id)])).toEqual([
+    ["workshop", ["inbox", "waiting"]],
     ["library", ["assets", "search"]],
   ]);
+});
+
+test("workshopScope: `/` ist der Eingang, `?side=agents` „Wartet auf Agenten“, anderswo ist nichts markiert", () => {
+  expect(workshopScope("/", {})).toBe("inbox");
+  // Projekt, Typ und gewählter Eintrag ändern nichts daran, welche Liste gemeint ist.
+  expect(workshopScope("/", { project: "moon-base", type: "image", entry: "moon-base/hull" })).toBe(
+    "inbox",
+  );
+  expect(workshopScope("/", { side: "agents" })).toBe("waiting");
+  expect(workshopScope("/", { side: "agents", entry: "moon-base/hull" })).toBe("waiting");
+  expect(workshopScope("/bibliothek", { side: "agents" })).toBeUndefined();
+  expect(workshopScope("/p/moon-base", {})).toBeUndefined();
 });
 
 test("navScope: in der Bibliothek zählt das Projekt der Adresse, dann der Ersteller, sonst „Alle Assets“", () => {

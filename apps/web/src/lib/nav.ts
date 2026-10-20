@@ -1,5 +1,6 @@
 // Die Seitenleiste als Liste (ADR 0012): Gruppen mit Einträgen, die sich einzeln ein- und ausschalten lassen. Die
 // Darstellung steht in `components/sidebar.tsx`; hier liegt, was sich ohne React prüfen lässt.
+import type { InboxSide } from "@kiste/core";
 import { ClockIcon, InboxIcon, LayoutGridIcon, type LucideIcon, SearchIcon } from "lucide-react";
 import { parseAssetSearch } from "@/lib/asset-search";
 
@@ -18,6 +19,10 @@ export type NavItem = {
   enabled: boolean;
   /** Ein Knopf statt eines Links: geht zur Bibliothek und fokussiert das Suchfeld (⌘K). */
   focusSearch?: true;
+  /** Zeigt, wie viele Einträge diese Liste des Eingangs hat (`GET /inbox/counts`). */
+  count?: InboxSide;
+  /** „Wartet auf Agenten“ ist der Eingang (`/`) mit `?side=agents`. */
+  side?: "agents";
 };
 
 export type NavGroup = { id: string; items: readonly NavItem[] };
@@ -26,9 +31,8 @@ export const NAV: readonly NavGroup[] = [
   {
     id: "workshop",
     items: [
-      // M4.5-03 baut den Eingang unter `/` und schaltet beide ein; bis dahin leitet `/` zur Bibliothek.
-      { id: "inbox", icon: InboxIcon, to: "/", enabled: false },
-      { id: "waiting", icon: ClockIcon, to: "/", enabled: false },
+      { id: "inbox", icon: InboxIcon, to: "/", enabled: true, count: "me" },
+      { id: "waiting", icon: ClockIcon, to: "/", enabled: true, count: "agents", side: "agents" },
     ],
   },
   {
@@ -61,6 +65,18 @@ export function navScope(
   if (pathname !== LIBRARY) return undefined;
   const { project, creator } = parseAssetSearch(search);
   return project ? { project } : creator ? { creator } : {};
+}
+
+/**
+ * Welcher Eintrag der Werkstatt die aktuelle Ansicht ist: der Eingang (`/`, „Wartet auf dich“) oder „Wartet auf Agenten“
+ * (`/?side=agents`). Projekt, Typ und gewählter Eintrag ändern daran nichts. Anderswo ist keiner markiert.
+ */
+export function workshopScope(
+  pathname: string,
+  search: Record<string, unknown>,
+): "inbox" | "waiting" | undefined {
+  if (pathname !== "/") return undefined;
+  return search.side === "agents" ? "waiting" : "inbox";
 }
 
 /**

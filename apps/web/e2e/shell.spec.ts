@@ -26,14 +26,26 @@ test("sidebar: from the library to a project, an agent and project management", 
   await setupAdmin(page);
   await seedShell(baseURL);
 
-  // Die Startseite ist bis zum Eingang (M4.5-03) die Bibliothek; die Werkstatt steht noch nicht da.
+  // Die Startseite ist der Eingang (M4.5-03), die Werkstatt steht in der Seitenleiste; die Bibliothek folgt über „All assets“.
   await page.goto("/");
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
+  await expect(mainNav(page).getByRole("heading", { name: "Workshop" })).toBeVisible();
+  await expect(mainNav(page).getByRole("link", { name: "Inbox" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(mainNav(page).getByRole("link", { name: "Waiting for agents" })).toHaveAttribute(
+    "href",
+    "/?side=agents",
+  );
+  const all = mainNav(page).getByRole("link", { name: "All assets" });
+  await expect(all).not.toHaveAttribute("aria-current", "page");
+  await all.click();
   await expect(page).toHaveURL(/\/bibliothek$/);
   await expect(library(page)).toBeVisible();
-  const all = mainNav(page).getByRole("link", { name: "All assets" });
   await expect(all).toHaveAttribute("aria-current", "page");
   await expect(mainNav(page).getByRole("heading", { name: "Library" })).toBeVisible();
-  await expect(page.getByText("Workshop")).toHaveCount(0);
   await expect(card(page, "Hull")).toBeVisible();
   await expect(card(page, "Dome")).toBeVisible();
 

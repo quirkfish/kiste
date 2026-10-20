@@ -88,8 +88,12 @@ export function createMember(dataDir: string) {
   }
 }
 
-export function seed(baseUrl: string) {
-  const client = createKisteClient({ baseUrl, token: ADMIN_TOKEN });
+/**
+ * Die Werkzeuge des Seeds. Mit dem Admin-Token (Standard) entsteht alles ohne Benutzer; mit dem Token eines Agenten
+ * (`seedAsAgent`) hat es ihn als Urheber, und nur so gibt es etwas im Eingang.
+ */
+export function seed(baseUrl: string, token = ADMIN_TOKEN) {
+  const client = createKisteClient({ baseUrl, token });
 
   async function createAsset(
     project: string,
@@ -272,5 +276,45 @@ export function seed(baseUrl: string) {
     async search(query: Record<string, string>) {
       return unwrap(await client.api.GET("/search", { params: { query } })).items;
     },
+    /** Setzt den Status einer Version (Agenten nur `draft` und `review`). */
+    async setStatus(assetId: string, number: number, status: "draft" | "review") {
+      return unwrap(
+        await client.api.POST("/assets/{id}/versions/{n}/status", {
+          params: { path: { id: assetId, n: number } },
+          body: { status },
+        }),
+      );
+    },
+    /** Erledigt einen Thread, optional mit der Version, die ihn behebt (so meldet ein Agent „behoben“). */
+    async resolveComment(commentId: string, version?: number) {
+      return unwrap(
+        await client.api.POST("/comments/{id}/resolve", {
+          params: { path: { id: commentId } },
+          body: { version },
+        }),
+      );
+    },
+    /** Die Kommentare eines Assets, älteste zuerst (heißt `commentsOf`, damit es nicht mit anderen Helfern kollidiert). */
+    async commentsOf(assetId: string) {
+      return unwrap(
+        await client.api.GET("/assets/{id}/comments", { params: { path: { id: assetId } } }),
+      ).items;
+    },
   };
+}
+
+/**
+ * Legt einen Agenten mit einem Token an (Lesen, Schreiben, Kommentieren) und liefert die Werkzeuge des Seeds in seinem
+ * Namen: Was er anlegt, hat ihn als Urheber, wie bei ComfyUI oder der CLI.
+ */
+export async function seedAsAgent(baseUrl: string, handle: string, name: string) {
+  const admin = seed(baseUrl);
+  const agent = await admin.createAgent(handle, name);
+  const { token } = unwrap(
+    await admin.client.api.POST("/agents/{id}/tokens", {
+      params: { path: { id: agent.id } },
+      body: { name: "e2e", scopes: ["read", "write", "comment"] },
+    }),
+  );
+  return { agent, ...seed(baseUrl, token) };
 }

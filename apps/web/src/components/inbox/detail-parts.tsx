@@ -1,0 +1,155 @@
+import type { InboxSide } from "@kiste/core";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { cn } from "cn";
+import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { projectsQuery } from "@/api";
+import { Actor } from "@/components/actor";
+import { Button } from "@/components/ui/button";
+import { formatDateTime } from "@/lib/format";
+import { type InboxEntry, visibleReasons } from "@/lib/inbox";
+
+/** Was jede Ansicht eines Eintrags bekommt; `InboxPage` verteilt es. */
+export type DetailProps = {
+  entry: InboxEntry;
+  side: InboxSide;
+  /** Die Stelle in der Liste: „n von m“. */
+  position: { number: number; total: number };
+  onMove: (step: 1 | -1) => void;
+  /** Zurück zur Liste (am Handy, wo Liste und Detail je die ganze Seite sind). */
+  onBack: () => void;
+};
+
+/**
+ * Kopf des Details: Pfad (Projekt, Name), „n von m“ mit Pfeilen, darunter Name als Überschrift, die Marken (`chips`:
+ * Status, Typ) und rechts die Aktionen. Die Überschrift nimmt den Fokus, wenn nach einer Entscheidung nichts anderes ihn
+ * hat (`data-inbox-focus`).
+ */
+export function DetailHeader({
+  entry,
+  position,
+  onMove,
+  onBack,
+  chips,
+  actions,
+}: Pick<DetailProps, "entry" | "position" | "onMove" | "onBack"> & {
+  chips?: ReactNode;
+  actions?: ReactNode;
+}) {
+  const { t } = useTranslation();
+  // Die Seitenleiste hat die Projekte schon geladen.
+  const projects = useQuery(projectsQuery);
+  const projectName =
+    projects.data?.find((project) => project.slug === entry.projectSlug)?.name ?? entry.projectSlug;
+  const atEnd = (direction: 1 | -1) =>
+    position.number + direction < 1 || position.number + direction > position.total;
+
+  return (
+    <header className="grid min-w-0 gap-1.5">
+      <div className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
+        <Button variant="ghost" size="sm" className="-ml-2 max-lg:h-11 lg:hidden" onClick={onBack}>
+          <ChevronLeftIcon />
+          {t("inbox.header.back")}
+        </Button>
+        <Link
+          to="/bibliothek"
+          search={{ project: entry.projectSlug }}
+          className="truncate underline underline-offset-3 max-lg:hidden"
+        >
+          {projectName}
+        </Link>
+        <ChevronRightIcon className="size-3.5 shrink-0 max-lg:hidden" aria-hidden />
+        <span className="truncate max-lg:hidden">{entry.name}</span>
+        <span className="ml-auto flex shrink-0 items-center gap-0.5">
+          <span className="mr-1.5">{t("inbox.header.position", position)}</span>
+          {([-1, 1] as const).map((direction) => (
+            <Button
+              key={direction}
+              variant="ghost"
+              size="icon"
+              className="max-lg:size-11"
+              aria-label={t(direction === -1 ? "inbox.header.previous" : "inbox.header.next")}
+              aria-disabled={atEnd(direction) || undefined}
+              onClick={() => !atEnd(direction) && onMove(direction)}
+            >
+              {direction === -1 ? <ChevronUpIcon /> : <ChevronDownIcon />}
+            </Button>
+          ))}
+        </span>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
+        <h2
+          tabIndex={-1}
+          data-inbox-focus
+          className="min-w-0 break-words font-bold text-[28px] leading-tight tracking-tight outline-none"
+        >
+          {entry.name}
+        </h2>
+        {chips}
+        {actions && <span className="ml-auto flex gap-2">{actions}</span>}
+      </div>
+    </header>
+  );
+}
+
+/**
+ * Das Band unter dem Kopf: Bei „Wartet auf dich“ sagt „Du bist dran“, warum; bei „Wartet auf Agenten“, bei wem der Ball
+ * liegt. Je Grund ein Satz (der Eintrag kann mehrere haben), rechts seit wann. `rejection` ist die Begründung der
+ * Verwerfung, falls es eine gab.
+ */
+export function TurnBand({
+  entry,
+  side,
+  rejection,
+}: {
+  entry: InboxEntry;
+  side: InboxSide;
+  rejection?: string | null;
+}) {
+  const { t, i18n } = useTranslation();
+  const { creator } = entry;
+  const context = creator ? undefined : "anon";
+
+  return (
+    <div className="flex flex-wrap items-start gap-x-3 gap-y-1.5 rounded-[10px] bg-muted px-3 py-2.5 text-[13.5px]">
+      <span
+        className={cn(
+          "inline-flex h-[22px] items-center whitespace-nowrap rounded-full px-2.5 font-semibold text-xs",
+          side === "me"
+            ? "bg-signal text-signal-foreground"
+            : "bg-secondary text-secondary-foreground",
+        )}
+      >
+        {side === "me"
+          ? t("inbox.turn.me")
+          : t("inbox.turn.agent", { name: creator?.name, context })}
+      </span>
+      <ul className="grid min-w-48 flex-1 gap-1">
+        {visibleReasons(entry.reasons).map((reason) => (
+          <li key={reason} className="flex items-start gap-1.5">
+            {creator && reason !== "mentioned" && <Actor user={creator} className="mt-0.5" />}
+            <span className="min-w-0">
+              {t(`inbox.band.${reason}`, {
+                context,
+                name: creator?.name,
+                number: entry.currentVersion,
+                open: entry.counts?.none,
+                total: entry.counts?.total,
+              })}
+              {reason === "rejected" && rejection && (
+                <span className="block text-muted-foreground">
+                  {t("inbox.band.rejectedReason", { reason: rejection })}
+                </span>
+              )}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <span className="ml-auto text-muted-foreground max-sm:basis-full">
+        {t("inbox.turn.since", { when: formatDateTime(entry.since, i18n.resolvedLanguage) })}
+      </span>
+    </div>
+  );
+}

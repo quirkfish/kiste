@@ -11,7 +11,126 @@
     "search": "Search",
     "projects": "Projects",
     "manageProjects": "Manage",
-    "agents": "Agents"
+    "agents": "Agents",
+    "agentActive": "active {{when}}",
+    "agentNeverActive": "never active"
+  },
+  "inbox": {
+    "title": "Inbox",
+    "newestFirst": "Newest change first",
+    "lists": "Inbox lists",
+    "tab": {
+      "me": "Waiting for you",
+      "agents": "Waiting for agents"
+    },
+    "entries": "Entries",
+    "filters": {
+      "label": "Filter the inbox",
+      "project": "Project",
+      "anyProject": "All projects",
+      "type": "Type",
+      "anyType": "All types",
+      "reset": "Reset filters"
+    },
+    "group": {
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "earlier": "Earlier"
+    },
+    "version": "v{{number}}",
+    "setLabel": "Set",
+    "set": {
+      "open": "Open contact sheet"
+    },
+    "new": "New",
+    "reason": {
+      "review": "New version",
+      "candidates": "{{count}} unrated",
+      "fix_reported": "Fixes your feedback",
+      "mentioned": "Mentions you",
+      "open_thread": "Open thread",
+      "rejected": "Rejected",
+      "outcome": "Outcome recorded"
+    },
+    "empty": {
+      "me": {
+        "title": "All done",
+        "hint": "Nothing is waiting for you. New versions and sets from agents appear here."
+      },
+      "agents": {
+        "title": "Nothing is waiting for agents",
+        "hint": "Open threads and rejected versions appear here until an agent responds."
+      },
+      "filtered": {
+        "title": "No entries match these filters"
+      }
+    },
+    "header": {
+      "position": "{{number}} of {{total}}",
+      "previous": "Previous entry",
+      "next": "Next entry",
+      "back": "Back to the inbox",
+      "openAsset": "Open asset"
+    },
+    "turn": {
+      "me": "Your turn",
+      "agent": "{{name}}'s turn",
+      "agent_anon": "The agent's turn",
+      "since": "since {{when}}"
+    },
+    "band": {
+      "review": "{{name}} delivered version {{number}} for review.",
+      "review_anon": "Version {{number}} is waiting for your review.",
+      "fix_reported": "{{name}} reports your feedback as fixed in version {{number}}.",
+      "fix_reported_anon": "Your feedback is reported as fixed in version {{number}}.",
+      "candidates": "{{name}} delivered a set: {{open}} of {{total}} candidates are still unrated.",
+      "candidates_anon": "A set is waiting: {{open}} of {{total}} candidates are still unrated.",
+      "mentioned": "You were mentioned in an open thread.",
+      "open_thread": "Your open threads are waiting for {{name}}.",
+      "open_thread_anon": "Your open threads are waiting for a reply.",
+      "rejected": "You rejected version {{number}}. {{name}} has not delivered a new one yet.",
+      "rejected_anon": "You rejected version {{number}}. No new version has arrived yet.",
+      "rejectedReason": "Your reason: {{reason}}",
+      "outcome": "You recorded the outcome of this run. {{name}} has not started a new run yet.",
+      "outcome_anon": "You recorded the outcome of this run. No new run has started yet."
+    },
+    "compare": {
+      "region": "Compare versions",
+      "only": "Only v{{number}}"
+    },
+    "changes": {
+      "title": "What {{name}} changed",
+      "title_anon": "What changed",
+      "note": "Note on the version:"
+    },
+    "feedback": {
+      "title_one": "Your feedback · {{count}} thread",
+      "title_other": "Your feedback · {{count}} threads",
+      "newTitle": "Your feedback"
+    },
+    "decision": {
+      "region": "Decision",
+      "title": "Decision for version {{number}}",
+      "hint": "Approve sets the status; Reject asks for a reason.",
+      "comment": "Comment"
+    },
+    "followUp": "Follow up",
+    "hint": {
+      "move": "next",
+      "approve": "approve",
+      "reject": "reject",
+      "comment": "comment"
+    },
+    "shortcuts": {
+      "next": "Next entry",
+      "previous": "Previous entry"
+    },
+    "announce": {
+      "entry": "{{name}}, {{number}} of {{total}}",
+      "counts": "Waiting for you: {{me}}. Waiting for agents: {{agents}}.",
+      "decided": "{{name}}, version {{number}}: {{status}}.",
+      "commented": "Comment on {{name}} sent."
+    }
   },
   "library": {
     "title": "Library",

@@ -68,40 +68,47 @@ function Row({ row }: { row: DiffRow }) {
 
 /**
  * Was sich zwischen zwei Versionen in den Metadaten unterscheidet (Prompt, Seed, Auflösung, Größe, Format, …)
- * als kleine Tabelle: nur die Zeilen mit Unterschied. Lange Werte sind gekürzt und lassen sich aufklappen.
+ * als kleine Tabelle: nur die Zeilen mit Unterschied. Lange Werte sind gekürzt und lassen sich aufklappen. Ohne Rahmen
+ * und Überschrift, für Karten mit eigener (der Eingang).
  */
-export function MetadataDiff({ a, b }: { a: Version; b: Version }) {
+export function MetadataDiffTable({ a, b }: { a: Version; b: Version }) {
   const { t, i18n } = useTranslation();
   const rows = versionDiff(a, b, i18n.resolvedLanguage);
 
+  return rows.length === 0 ? (
+    <p className="text-muted-foreground text-sm">{t("compare.diff.none")}</p>
+  ) : (
+    <div className="overflow-x-auto">
+      <table className="w-full table-fixed text-sm">
+        <thead>
+          <tr className="text-left">
+            <th scope="col" className="w-24 pr-2 font-normal sm:w-32">
+              <span className="sr-only">{t("compare.diff.property")}</span>
+            </th>
+            <th scope="col" className="px-2 pb-1.5 font-medium">
+              {t("assetDetail.versions.number", { number: a.number })}
+            </th>
+            <th scope="col" className="pb-1.5 pl-2 font-medium">
+              {t("assetDetail.versions.number", { number: b.number })}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <Row key={row.key} row={row} />
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Die Unterschiede der Metadaten zweier Versionen als eigener Abschnitt der Vergleichsseite. */
+export function MetadataDiff({ a, b }: { a: Version; b: Version }) {
+  const { t } = useTranslation();
   return (
     <Panel title={t("compare.diff.title")}>
-      {rows.length === 0 ? (
-        <p className="text-muted-foreground text-sm">{t("compare.diff.none")}</p>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full table-fixed text-sm">
-            <thead>
-              <tr className="text-left">
-                <th scope="col" className="w-24 pr-2 font-normal sm:w-32">
-                  <span className="sr-only">{t("compare.diff.property")}</span>
-                </th>
-                <th scope="col" className="px-2 pb-1.5 font-medium">
-                  {t("assetDetail.versions.number", { number: a.number })}
-                </th>
-                <th scope="col" className="pb-1.5 pl-2 font-medium">
-                  {t("assetDetail.versions.number", { number: b.number })}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <Row key={row.key} row={row} />
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <MetadataDiffTable a={a} b={b} />
     </Panel>
   );
 }

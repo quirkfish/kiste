@@ -11,7 +11,126 @@
     "search": "Suche",
     "projects": "Projekte",
     "manageProjects": "Verwalten",
-    "agents": "Agenten"
+    "agents": "Agenten",
+    "agentActive": "aktiv {{when}}",
+    "agentNeverActive": "noch nie aktiv"
+  },
+  "inbox": {
+    "title": "Eingang",
+    "newestFirst": "Neueste Änderung zuerst",
+    "lists": "Listen des Eingangs",
+    "tab": {
+      "me": "Wartet auf dich",
+      "agents": "Wartet auf Agenten"
+    },
+    "entries": "Einträge",
+    "filters": {
+      "label": "Eingang filtern",
+      "project": "Projekt",
+      "anyProject": "Alle Projekte",
+      "type": "Typ",
+      "anyType": "Alle Typen",
+      "reset": "Filter zurücksetzen"
+    },
+    "group": {
+      "today": "Heute",
+      "yesterday": "Gestern",
+      "earlier": "Früher"
+    },
+    "version": "v{{number}}",
+    "setLabel": "Set",
+    "set": {
+      "open": "Kontaktabzug öffnen"
+    },
+    "new": "Neu",
+    "reason": {
+      "review": "Neue Version",
+      "candidates": "{{count}} ohne Urteil",
+      "fix_reported": "Behebt dein Feedback",
+      "mentioned": "Erwähnt dich",
+      "open_thread": "Offener Thread",
+      "rejected": "Verworfen",
+      "outcome": "Ausgang festgehalten"
+    },
+    "empty": {
+      "me": {
+        "title": "Alles erledigt",
+        "hint": "Nichts wartet auf dich. Neue Versionen und Sets von Agenten erscheinen hier."
+      },
+      "agents": {
+        "title": "Nichts wartet auf Agenten",
+        "hint": "Offene Threads und verworfene Versionen erscheinen hier, bis ein Agent reagiert."
+      },
+      "filtered": {
+        "title": "Keine Einträge für diese Filter"
+      }
+    },
+    "header": {
+      "position": "{{number}} von {{total}}",
+      "previous": "Voriger Eintrag",
+      "next": "Nächster Eintrag",
+      "back": "Zurück zum Eingang",
+      "openAsset": "Asset öffnen"
+    },
+    "turn": {
+      "me": "Du bist dran",
+      "agent": "{{name}} ist dran",
+      "agent_anon": "Der Agent ist dran",
+      "since": "seit {{when}}"
+    },
+    "band": {
+      "review": "{{name}} hat Version {{number}} zur Prüfung geliefert.",
+      "review_anon": "Version {{number}} wartet auf deine Prüfung.",
+      "fix_reported": "{{name}} meldet dein Feedback in Version {{number}} als erledigt.",
+      "fix_reported_anon": "Dein Feedback ist in Version {{number}} als erledigt gemeldet.",
+      "candidates": "{{name}} hat ein Set geliefert: {{open}} von {{total}} Kandidaten sind noch ohne Urteil.",
+      "candidates_anon": "Ein Set wartet: {{open}} von {{total}} Kandidaten sind noch ohne Urteil.",
+      "mentioned": "Du wurdest in einem offenen Thread erwähnt.",
+      "open_thread": "Deine offenen Threads warten auf {{name}}.",
+      "open_thread_anon": "Deine offenen Threads warten auf eine Antwort.",
+      "rejected": "Du hast Version {{number}} verworfen. {{name}} hat noch keine neue geliefert.",
+      "rejected_anon": "Du hast Version {{number}} verworfen. Eine neue ist noch nicht da.",
+      "rejectedReason": "Dein Grund: {{reason}}",
+      "outcome": "Du hast den Ausgang dieses Laufs festgehalten. {{name}} hat noch keinen neuen Lauf angelegt.",
+      "outcome_anon": "Du hast den Ausgang dieses Laufs festgehalten. Ein neuer Lauf wurde noch nicht angelegt."
+    },
+    "compare": {
+      "region": "Versionen vergleichen",
+      "only": "Nur v{{number}}"
+    },
+    "changes": {
+      "title": "Was {{name}} geändert hat",
+      "title_anon": "Was sich geändert hat",
+      "note": "Notiz zur Version:"
+    },
+    "feedback": {
+      "title_one": "Dein Feedback · {{count}} Thread",
+      "title_other": "Dein Feedback · {{count}} Threads",
+      "newTitle": "Dein Feedback"
+    },
+    "decision": {
+      "region": "Entscheidung",
+      "title": "Entscheidung für Version {{number}}",
+      "hint": "Freigeben setzt den Status, Verwerfen fragt nach einem Grund.",
+      "comment": "Kommentieren"
+    },
+    "followUp": "Nachfassen",
+    "hint": {
+      "move": "weiter",
+      "approve": "freigeben",
+      "reject": "verwerfen",
+      "comment": "kommentieren"
+    },
+    "shortcuts": {
+      "next": "Nächster Eintrag",
+      "previous": "Voriger Eintrag"
+    },
+    "announce": {
+      "entry": "{{name}}, {{number}} von {{total}}",
+      "counts": "Wartet auf dich: {{me}}. Wartet auf Agenten: {{agents}}.",
+      "decided": "{{name}}, Version {{number}}: {{status}}.",
+      "commented": "Kommentar zu {{name}} gesendet."
+    }
   },
   "library": {
     "title": "Bibliothek",

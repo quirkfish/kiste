@@ -126,3 +126,24 @@ test("Kennzahlen aus der Vorschau zeigen im Vergleich ihre Quelle", () => {
     { key: "modelSource", a: undefined, b: "preview-glb" },
   ]);
 });
+
+test("der Seed, den ein Agent in der Herkunft setzt, geht dem aus der Datei vor und zählt im Vergleich", () => {
+  const withSeed = (number: number, provenance: Record<string, unknown>, fileSeed?: number) =>
+    version(A, number, {
+      provenance,
+      files: [
+        { path: "hull.png", sha256: "f".repeat(64), role: "main", size: 2048, mime: "image/png" },
+      ],
+      metadata: { auto: { generator: { tool: "comfyui", seed: fileSeed } } },
+    });
+  // Nur die Herkunft nennt einen Seed.
+  expect(versionDiff(withSeed(1, { seed: 7 }), withSeed(2, { seed: 8 }), "en")).toEqual([
+    { key: "seed", a: "7", b: "8" },
+  ]);
+  // Die Herkunft geht der Datei vor: Gleicher Seed dort, anderer in der Datei, ist kein Unterschied.
+  expect(versionDiff(withSeed(1, { seed: 7 }, 1), withSeed(2, { seed: 7 }, 2), "en")).toEqual([]);
+  // Ohne Seed in der Herkunft zählt der aus der Datei, wie bisher.
+  expect(versionDiff(withSeed(1, {}, 1), withSeed(2, {}, 2), "en")).toEqual([
+    { key: "seed", a: "1", b: "2" },
+  ]);
+});

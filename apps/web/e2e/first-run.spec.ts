@@ -5,8 +5,8 @@ import { projectNav } from "./helpers.ts";
 const USER = { name: "E2E Admin", handle: "e2e-admin", password: "e2e-password-1234" };
 
 test("first run: set up, sign out, sign in, create a project", async ({ page }) => {
-  // Nach der Anmeldung steht die Bibliothek da (die Startseite leitet dorthin); Projekte legt man unter /projekte an.
-  const libraryHeading = page.getByRole("heading", { name: "Library", level: 1 });
+  // Nach der Anmeldung steht der Eingang da (die Startseite); Projekte legt man unter /projekte an.
+  const inboxHeading = page.getByRole("heading", { name: "Inbox", level: 1 });
 
   // Ein frischer Server hat noch keinen Benutzer: Die App führt zur Einrichtung.
   await page.goto("/");
@@ -17,8 +17,8 @@ test("first run: set up, sign out, sign in, create a project", async ({ page }) 
   await page.getByLabel("Password", { exact: true }).fill(USER.password);
   await page.getByLabel("Repeat password").fill(USER.password);
   await page.getByRole("button", { name: "Set up" }).click();
-  await expect(libraryHeading).toBeVisible();
-  await expect(page).toHaveURL(/\/bibliothek$/);
+  await expect(inboxHeading).toBeVisible();
+  await expect(page).toHaveURL(/\/$/);
 
   await page.getByRole("button", { name: "User menu" }).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
@@ -30,7 +30,7 @@ test("first run: set up, sign out, sign in, create a project", async ({ page }) 
   await page.getByLabel("Handle").fill(USER.handle);
   await page.getByLabel("Password").fill(USER.password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(libraryHeading).toBeVisible();
+  await expect(inboxHeading).toBeVisible();
 
   await projectNav(page).getByRole("link", { name: "Manage" }).click();
   await expect(page).toHaveURL(/\/projekte$/);

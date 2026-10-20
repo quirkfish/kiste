@@ -20,9 +20,20 @@ type Mode = (typeof MODES)[number];
 
 /**
  * Eine Seite des Vergleichs: Versionsnummer, Datum, Ersteller und Notiz, darunter (nebeneinander) der Viewer
- * dieser Version. Die Viewer sind dieselben wie auf der Detailseite.
+ * dieser Version. Die Viewer sind dieselben wie auf der Detailseite. `as` ist die Ebene der Überschrift mit der
+ * Versionsnummer (der Eingang setzt sie unter den Namen des Eintrags).
  */
-function Side({ asset, version, viewer }: { asset: Asset; version: Version; viewer: boolean }) {
+export function Side({
+  asset,
+  version,
+  viewer,
+  as: Heading = "h2",
+}: {
+  asset: Asset;
+  version: Version;
+  viewer: boolean;
+  as?: "h2" | "h3";
+}) {
   const { t } = useTranslation();
   const heading = useId();
   // Die Viewer benennen sich nach dem Asset. Je Seite mit der Versionsnummer, sonst trügen beide denselben Namen.
@@ -33,9 +44,9 @@ function Side({ asset, version, viewer }: { asset: Asset; version: Version; view
     <section aria-labelledby={heading} className="grid min-w-0 gap-2">
       <div className="grid gap-1 rounded-lg border p-2 text-sm">
         <div className="flex flex-wrap items-center gap-1.5">
-          <h2 id={heading} className="font-medium">
+          <Heading id={heading} className="font-medium">
             {t("assetDetail.versions.number", { number: version.number })}
-          </h2>
+          </Heading>
           {version.number === asset.currentVersion && (
             <Badge>{t("assetDetail.versions.current")}</Badge>
           )}

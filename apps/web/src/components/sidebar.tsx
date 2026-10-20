@@ -1,11 +1,13 @@
 import { PRODUCT_NAME } from "@kiste/core";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { cn } from "cn";
 import { ArchiveIcon, MoonIcon, SunIcon } from "lucide-react";
 import { useCallback, useEffect } from "react";
 import { useTranslation } from "react-i18next";
+import { inboxCountsQuery } from "@/api";
 import { AgentNav } from "@/components/agent-nav";
-import { NAV_ITEM, NAV_LABEL, useNavScope } from "@/components/nav-parts";
+import { NAV_ITEM, NAV_LABEL, useNavScope, useWorkshopScope } from "@/components/nav-parts";
 import { ProjectNav } from "@/components/project-nav";
 import { Button } from "@/components/ui/button";
 import { UserMenu } from "@/components/user-menu";
@@ -51,10 +53,30 @@ function useSearchShortcut(focusSearch: () => void) {
   }, [focusSearch]);
 }
 
+/**
+ * Wie viele Einträge eine Liste des Eingangs hat, als Marke am Eintrag der Werkstatt; bei 0 oder solange der Zähler
+ * fehlt, steht nichts da. „Wartet auf dich“ ist dunkel, es ruft; „Wartet auf Agenten“ ist zurückhaltend.
+ */
+function Count({ value, calm }: { value: number | undefined; calm: boolean }) {
+  if (!value) return null;
+  return (
+    <span
+      className={cn(
+        "mono ml-auto inline-flex h-5 min-w-[22px] items-center justify-center rounded-full px-[7px] font-semibold text-xs",
+        calm ? "bg-sidebar-border text-foreground" : "bg-primary text-primary-foreground",
+      )}
+    >
+      {value}
+    </span>
+  );
+}
+
 /** Hauptnavigation: die Gruppen der Liste `NAV` mit ihren eingeschalteten Einträgen. */
 function MainNav({ onNavigate }: { onNavigate: () => void }) {
   const { t } = useTranslation();
   const scope = useNavScope();
+  const workshop = useWorkshopScope();
+  const counts = useQuery(inboxCountsQuery).data;
   const focusSearch = useFocusSearch();
   // „Alle Assets“ ist die Bibliothek ohne Projekt und ohne Agenten; Suche und Filter ändern daran nichts.
   const allAssets = scope !== undefined && !scope.project && !scope.creator;
@@ -86,6 +108,22 @@ function MainNav({ onNavigate }: { onNavigate: () => void }) {
                       {SEARCH_SHORTCUT}
                     </kbd>
                   </button>
+                ) : item.to === "/" ? (
+                  // Der Eingang: beide Einträge der Werkstatt sind `/`, „Wartet auf Agenten“ mit `?side=agents`.
+                  <Link
+                    to="/"
+                    search={{ side: item.side }}
+                    activeOptions={{ exact: true }}
+                    aria-current={workshop === item.id ? "page" : undefined}
+                    onClick={onNavigate}
+                    className={NAV_ITEM}
+                  >
+                    <item.icon className="size-4 shrink-0" aria-hidden />
+                    {t(`nav.${item.id}`)}{" "}
+                    {item.count && (
+                      <Count value={counts?.[item.count]} calm={item.count !== "me"} />
+                    )}
+                  </Link>
                 ) : (
                   <Link
                     to={item.to}

@@ -2,7 +2,7 @@
 import { useLocation } from "@tanstack/react-router";
 import { cn } from "cn";
 import { type ReactNode, useId } from "react";
-import { navScope } from "@/lib/nav";
+import { navScope, workshopScope } from "@/lib/nav";
 
 /**
  * Eine Zeile der Seitenleiste: auf dem Handy mindestens 44 px hoch, am Rechner 36 px. Der aktuelle Eintrag
@@ -36,4 +36,10 @@ export function NavSection({ label, children }: { label: string; children: React
 export function useNavScope() {
   const { pathname, search } = useLocation();
   return navScope(pathname, search as Record<string, unknown>);
+}
+
+/** Der Eintrag der Werkstatt, der zur aktuellen Adresse gehört (siehe `workshopScope`). */
+export function useWorkshopScope() {
+  const { pathname, search } = useLocation();
+  return workshopScope(pathname, search as Record<string, unknown>);
 }

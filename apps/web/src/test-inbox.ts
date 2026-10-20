@@ -1,0 +1,97 @@
+// Eingang des Fake-Servers (siehe `test-utils.tsx`): `GET /inbox` und `GET /inbox/counts` aus den Einträgen des Tests,
+// seitenweise wie der Server (der Cursor ist hier die Zahl der gelieferten Einträge). Die Einträge sind in der Reihenfolge
+// der Antwort anzugeben (neueste Änderung zuerst). Ein Asset, dessen Status sich seit dem Eintrag geändert hat (Freigeben,
+// Verwerfen), wartet nicht mehr auf den Benutzer.
+import type { Comment, SearchHit } from "@kiste/api";
+import type { InboxEntry } from "@/lib/inbox";
+
+export type InboxState = { me?: InboxEntry[]; agents?: InboxEntry[] };
+
+const NOW = "2026-01-01T00:00:00.000Z";
+
+/** Eintrag mit Standardwerten: ein Bild, dessen erste Version in Prüfung ist (`review`); `assetId` und `ref` folgen aus Projekt und Name. */
+export function inboxEntry(
+  projectSlug: string,
+  name: string,
+  fields: Partial<InboxEntry> = {},
+): InboxEntry {
+  const slug = name.toLowerCase().replace(/\W+/g, "-");
+  const set = fields.kind === "candidate_set";
+  return {
+    kind: "asset",
+    assetId: `a-${projectSlug}-${slug}`,
+    ref: `${projectSlug}/${slug}`,
+    projectId: `id-${projectSlug}`,
+    projectSlug,
+    slug,
+    name,
+    type: "image",
+    currentVersion: set ? null : 1,
+    // Bei Sets gibt es keinen Status.
+    status: set ? null : "review",
+    thumbnailSha256: null,
+    reasons: [set ? "candidates" : "review"],
+    since: NOW,
+    changedAt: NOW,
+    creator: null,
+    counts: set ? { none: 1, favorite: 0, rejected: 0, total: 1, promoted: 0 } : null,
+    ...fields,
+  };
+}
+
+/**
+ * `GET /inbox?side=&project=&limit=&cursor=` und `GET /inbox/counts`. Zwei Regeln des Servers kennt der Fake: Hat der
+ * Benutzer an der Version in Prüfung einen offenen Wurzelthread (sein Kommentar), gilt `review` nicht mehr, und der
+ * Eintrag steht bei „Wartet auf Agenten“ (`open_thread`). So wandert ein Eintrag nach einem Kommentar zwischen den Listen.
+ */
+export function inboxApi(
+  data: { inbox: InboxState; assets: SearchHit[]; comments: Comment[]; me: { id: string } },
+  route: string,
+  query: URLSearchParams,
+) {
+  if (route !== "GET /inbox" && route !== "GET /inbox/counts") return undefined;
+  const commented = (entry: InboxEntry) =>
+    data.comments.some(
+      (c) =>
+        c.assetId === entry.assetId &&
+        c.parentId === null &&
+        c.state === "open" &&
+        c.author?.id === data.me.id &&
+        c.version === entry.currentVersion,
+    );
+  const waiting = (side: "me" | "agents"): InboxEntry[] => {
+    const own = data.inbox[side] ?? [];
+    if (side === "agents") {
+      const known = new Set(own.map((entry) => entry.assetId));
+      const moved = (data.inbox.me ?? []).filter(
+        (entry) => entry.kind === "asset" && commented(entry) && !known.has(entry.assetId),
+      );
+      return [...moved.map((entry) => ({ ...entry, reasons: ["open_thread" as const] })), ...own];
+    }
+    return own
+      .map((entry) =>
+        commented(entry)
+          ? { ...entry, reasons: entry.reasons.filter((reason) => reason !== "review") }
+          : entry,
+      )
+      .filter((entry) => {
+        const asset = data.assets.find((a) => a.id === entry.assetId);
+        const decided = asset && entry.kind === "asset" && asset.status !== entry.status;
+        return entry.reasons.length > 0 && !decided;
+      });
+  };
+
+  if (route === "GET /inbox/counts") {
+    return Response.json({ me: waiting("me").length, agents: waiting("agents").length });
+  }
+  const project = query.get("project");
+  const entries = waiting(query.get("side") === "agents" ? "agents" : "me").filter(
+    (entry) => !project || entry.projectSlug === project || entry.projectId === project,
+  );
+  const start = Number(query.get("cursor") ?? 0);
+  const limit = Number(query.get("limit") ?? 50);
+  return Response.json({
+    items: entries.slice(start, start + limit),
+    nextCursor: start + limit < entries.length ? String(start + limit) : undefined,
+  });
+}

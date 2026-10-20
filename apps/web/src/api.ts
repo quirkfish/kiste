@@ -7,10 +7,11 @@ import {
   type RenditionList,
   unwrap,
 } from "@kiste/api";
-import { COMMENTS_MAX_PAGE_SIZE } from "@kiste/core";
+import { COMMENTS_MAX_PAGE_SIZE, INBOX_PAGE_SIZE, type InboxSide } from "@kiste/core";
 import { infiniteQueryOptions, type QueryClient, queryOptions } from "@tanstack/react-query";
 import { type AssetSearch, searchParams } from "@/lib/asset-search";
 import { awaitsPreviews, awaitsThumbnails, THUMBNAIL_POLLS } from "@/lib/candidates";
+import type { InboxCounts } from "@/lib/inbox";
 
 /**
  * Client für die API desselben Servers. Das Session-Cookie geht automatisch mit (fetch sendet Cookies
@@ -343,6 +344,47 @@ export const setHitsQuery = (search: AssetSearch) => {
   });
 };
 
+/**
+ * Eine Liste des Eingangs (F-115): `me` „Wartet auf dich“, `agents` „Wartet auf Agenten“, seitenweise per Cursor, die
+ * jüngste Änderung zuerst; mit `project` (Slug) nur dieses Projekt. Der Server leitet sie aus Status, Markierungen, Threads
+ * und Erwähnungen ab: Jede Änderung daran macht sie ungültig, darum liegt sie unter `ASSETS_KEY` (Status, Kommentare,
+ * Markierungen, Uploads und Jobs frischen sie damit auf, `refreshAfterComment` nennt sie ausdrücklich).
+ */
+export const inboxQuery = (side: InboxSide, project?: string) =>
+  infiniteQueryOptions({
+    queryKey: [...ASSETS_KEY, "inbox", "list", side, project ?? null],
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam, signal }) =>
+      unwrap(
+        await client.api.GET("/inbox", {
+          params: { query: { side, project, limit: INBOX_PAGE_SIZE, cursor: pageParam } },
+          signal,
+        }),
+      ),
+    getNextPageParam: (last) => last.nextCursor,
+  });
+
+/** Wie oft der Eingang von selbst nachfragt, solange die Seite sichtbar ist (ms). */
+const INBOX_POLL_MS = 60_000;
+
+/**
+ * So viele Einträge haben die beiden Listen des Eingangs (Seitenleiste, Reiter); ohne Beschränkung auf ein Projekt. Sie
+ * fragen jede Minute nach, solange die Seite sichtbar ist (und beim Fokus): Haben sich die Zähler geändert (ein Agent hat
+ * geliefert, jemand hat woanders entschieden), sind auch die Listen veraltet und laden neu.
+ */
+export const inboxCountsQuery = queryOptions({
+  queryKey: [...ASSETS_KEY, "inbox", "counts"],
+  queryFn: async ({ signal, client: queryClient }) => {
+    const counts = unwrap(await client.api.GET("/inbox/counts", { signal }));
+    const before = queryClient.getQueryData<InboxCounts>([...ASSETS_KEY, "inbox", "counts"]);
+    if (before && (before.me !== counts.me || before.agents !== counts.agents)) {
+      void queryClient.invalidateQueries({ queryKey: [...ASSETS_KEY, "inbox", "list"] });
+    }
+    return counts;
+  },
+  refetchInterval: INBOX_POLL_MS,
+});
+
 /** Wurzel der Kommentar-Queries (je Asset eine Liste); wer Kommentare ändert, macht damit alle ungültig. */
 export const COMMENTS_KEY = ["comments"] as const;
 
@@ -373,14 +415,15 @@ export const commentsQuery = (assetId: string) =>
 
 /**
  * Nach einer Änderung an Kommentaren: Kommentarlisten und alles auffrischen, was ihre Folgen zeigt, also das Asset
- * (Zähler `openComments`, Aktivität) sowie Liste und Suche. Versionen und Renditions bleiben unberührt.
+ * (Zähler `openComments`, Aktivität), Liste und Suche sowie den Eingang (ein offener Thread legt den Ball zum Agenten).
+ * Versionen und Renditions bleiben unberührt.
  */
 export const refreshAfterComment = (queryClient: QueryClient) =>
   Promise.all([
     queryClient.invalidateQueries({ queryKey: COMMENTS_KEY }),
     queryClient.invalidateQueries({
       queryKey: ASSETS_KEY,
-      predicate: (query) => query.queryKey[1] === "detail" || query.queryKey[1] === "search",
+      predicate: (query) => ["detail", "search", "inbox"].includes(String(query.queryKey[1])),
     }),
   ]);
 

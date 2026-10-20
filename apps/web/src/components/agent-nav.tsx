@@ -1,21 +1,25 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { BotIcon } from "lucide-react";
+import { cn } from "cn";
 import { useTranslation } from "react-i18next";
 import { agentNavQuery } from "@/api";
+import { Actor } from "@/components/actor";
 import { NAV_ITEM, NavSection, useNavScope } from "@/components/nav-parts";
 import { ErrorState } from "@/components/states";
 import { Skeleton } from "@/components/ui/skeleton";
+import { isRecentlyActive } from "@/lib/agents";
 import { hardError } from "@/lib/errors";
+import { formatRelative } from "@/lib/format";
 import { LIBRARY } from "@/lib/nav";
 
 /**
  * Seitenleiste: die Agenten, sichtbar als abgerundetes Quadrat mit Roboter-Symbol (Menschen sind Kreise, die Form
- * trägt die Unterscheidung). Ein Klick zeigt in der Bibliothek, was der Agent angelegt hat. Ohne Agenten gibt es den
- * Abschnitt nicht. Der Aktivitätspunkt („aktiv vor …“) kommt mit M4.5-02.
+ * trägt die Unterscheidung), mit „aktiv vor …“ aus der letzten Nutzung eines Tokens (`lastActiveAt`, F-73) und einem
+ * Punkt, solange das nur Minuten her ist. Ein Klick zeigt in der Bibliothek, was der Agent angelegt hat. Ohne Agenten
+ * gibt es den Abschnitt nicht.
  */
 export function AgentNav({ onNavigate }: { onNavigate: () => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const agents = useQuery(agentNavQuery);
   const scope = useNavScope();
   if (agents.data?.length === 0) return null;
@@ -30,26 +34,42 @@ export function AgentNav({ onNavigate }: { onNavigate: () => void }) {
       )}
       {hardError(agents) && <ErrorState error={agents.error} onRetry={() => agents.refetch()} />}
       <ul className="grid gap-0.5">
-        {agents.data?.map((agent) => (
-          <li key={agent.id}>
-            <Link
-              to={LIBRARY}
-              search={{ creator: agent.handle }}
-              activeOptions={{ exact: true }}
-              aria-current={scope?.creator === agent.handle ? "page" : undefined}
-              onClick={onNavigate}
-              className={NAV_ITEM}
-            >
-              <span
-                aria-hidden
-                className="grid size-6 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground"
+        {agents.data?.map((agent) => {
+          const active = isRecentlyActive(agent.lastActiveAt);
+          return (
+            <li key={agent.id}>
+              <Link
+                to={LIBRARY}
+                search={{ creator: agent.handle }}
+                activeOptions={{ exact: true }}
+                aria-current={scope?.creator === agent.handle ? "page" : undefined}
+                onClick={onNavigate}
+                // Zwei Zeilen: Name und Aktivität.
+                className={cn(NAV_ITEM, "py-1 md:min-h-11")}
               >
-                <BotIcon className="size-3.5" />
-              </span>
-              <span className="truncate">{agent.name}</span>
-            </Link>
-          </li>
-        ))}
+                <Actor user={agent} size="md" decorative />
+                <span className="flex min-w-0 flex-col leading-tight">
+                  <span className="truncate">{agent.name}</span>{" "}
+                  <span className="truncate font-normal text-muted-foreground text-xs">
+                    {agent.lastActiveAt
+                      ? t("nav.agentActive", {
+                          when: formatRelative(agent.lastActiveAt, i18n.resolvedLanguage),
+                        })
+                      : t("nav.agentNeverActive")}
+                  </span>
+                </span>
+                <span
+                  aria-hidden
+                  data-active={active}
+                  className={cn(
+                    "ml-auto size-2 shrink-0 rounded-full",
+                    active ? "bg-status-approved-fg" : "bg-muted-foreground/50",
+                  )}
+                />
+              </Link>
+            </li>
+          );
+        })}
       </ul>
     </NavSection>
   );

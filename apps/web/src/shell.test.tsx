@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import i18n from "i18next";
-import { afterEach, expect, test } from "vitest";
-import { fakeServer, hit, project, renderApp, type } from "./test-utils";
+import { afterEach, expect, test, vi } from "vitest";
+import { fakeServer, hit, inboxEntry, project, renderApp, type } from "./test-utils";
 
 const SPACE = project("space-boys", { name: "Space Boys" });
 const MOON = project("moon-base", { name: "Moon Base" });
@@ -14,7 +14,10 @@ const RAINER = { id: "u1", handle: "rainer", name: "Rainer", kind: "human" } as 
 const HULL = hit("space-boys", "Hull");
 const CABIN = hit("moon-base", "Cabin");
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 const nav = async (name: string) => within(await screen.findByRole("navigation", { name }));
 /** Namen der Karten in der Reihenfolge der Liste (siehe `assets.test.tsx`). */
@@ -23,24 +26,32 @@ const searches = (calls: { route: string; query: URLSearchParams }[]) =>
   calls.filter((c) => c.route === "GET /search");
 
 // Der erste Test der Datei lädt die Routen-Chunks kalt; auf dem NAS-Runner braucht er dafür mehrere Sekunden.
-test("Seitenleiste: Bibliothek, aktive Projekte mit „Manage“ und nur die Agenten; die Werkstatt fehlt noch", async () => {
+test("Seitenleiste: Werkstatt mit Zählern, Bibliothek, aktive Projekte mit „Manage“ und nur die Agenten", async () => {
   fakeServer({
     loggedIn: true,
     projects: [SPACE, MOON, OLD],
     users: [BLENDER, COMFY, RAINER],
+    inbox: {
+      me: [inboxEntry("space-boys", "Hull"), inboxEntry("moon-base", "Cabin")],
+      agents: [inboxEntry("space-boys", "Door")],
+    },
   });
   renderApp("/bibliothek");
 
-  const library = await nav("Main");
-  expect(library.getByRole("heading", { name: "Library" })).toBeTruthy();
-  expect(library.getByRole("link", { name: "All assets" }).getAttribute("href")).toBe(
-    "/bibliothek",
-  );
-  expect(library.getByRole("button", { name: "Search" })).toBeTruthy();
-  // Was noch nicht gebaut ist (M4.5-03), erscheint nicht: weder Gruppe noch Einträge.
-  for (const text of ["Workshop", "Inbox", "Waiting for agents"]) {
-    expect(screen.queryByText(text)).toBeNull();
-  }
+  const main = await nav("Main");
+  // Werkstatt: Eingang und „Wartet auf Agenten“ mit den Zählern der API (beide sind `/`, der zweite mit `?side=agents`).
+  expect(main.getByRole("heading", { name: "Workshop" })).toBeTruthy();
+  const inbox = await main.findByRole("link", { name: "Inbox 2" });
+  expect(inbox.getAttribute("href")).toBe("/");
+  const waiting = main.getByRole("link", { name: "Waiting for agents 1" });
+  expect(waiting.getAttribute("href")).toBe("/?side=agents");
+  // Auf der Bibliothek ist keiner der beiden die aktuelle Ansicht.
+  expect(inbox.getAttribute("aria-current")).toBeNull();
+  expect(waiting.getAttribute("aria-current")).toBeNull();
+
+  expect(main.getByRole("heading", { name: "Library" })).toBeTruthy();
+  expect(main.getByRole("link", { name: "All assets" }).getAttribute("href")).toBe("/bibliothek");
+  expect(main.getByRole("button", { name: "Search" })).toBeTruthy();
 
   const projects = await nav("Projects");
   const link = (name: string) => projects.getByRole("link", { name }).getAttribute("href");
@@ -57,9 +68,48 @@ test("Seitenleiste: Bibliothek, aktive Projekte mit „Manage“ und nur die Age
     "/bibliothek?creator=blender",
     "/bibliothek?creator=comfy-bot",
   ]);
-  expect(agents.getByRole("link", { name: "ComfyUI" })).toBeTruthy();
-  expect(agents.queryByRole("link", { name: "Rainer" })).toBeNull();
+  expect(agents.getByRole("link", { name: /^ComfyUI/ })).toBeTruthy();
+  expect(agents.queryByRole("link", { name: /^Rainer/ })).toBeNull();
 }, 30_000);
+
+test("ohne wartende Einträge stehen keine Zähler an der Werkstatt", async () => {
+  fakeServer({ loggedIn: true, inbox: { me: [], agents: [] } });
+  renderApp("/bibliothek");
+
+  const main = await nav("Main");
+  expect(await main.findByRole("link", { name: "Inbox" })).toBeTruthy();
+  expect(main.getByRole("link", { name: "Waiting for agents" })).toBeTruthy();
+});
+
+test("Agenten: „aktiv vor …“ aus der letzten Nutzung, ein Punkt für „gerade aktiv“", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-10-20T12:00:00.000Z"));
+  const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+  fakeServer({
+    loggedIn: true,
+    users: [
+      { ...BLENDER, lastActiveAt: ago(120) },
+      { ...COMFY, lastActiveAt: ago(2) },
+      { id: "u-claude", handle: "claude", name: "Claude", kind: "agent", lastActiveAt: null },
+      RAINER,
+    ],
+  });
+  renderApp("/bibliothek");
+
+  const agents = await nav("Agents");
+  const comfy = await agents.findByRole("link", { name: /^ComfyUI/ });
+  expect(comfy.textContent).toContain("active 2 minutes ago");
+  expect(comfy.querySelector("[data-active=true]")).toBeTruthy();
+  const blender = agents.getByRole("link", { name: /^Blender/ });
+  expect(blender.textContent).toContain("active 2 hours ago");
+  expect(blender.querySelector("[data-active=false]")).toBeTruthy();
+  const claude = agents.getByRole("link", { name: /^Claude/ });
+  expect(claude.textContent).toContain("never active");
+  expect(claude.querySelector("[data-active=false]")).toBeTruthy();
+  // Der Name des Links beginnt mit dem Agenten; die Marke (abgerundetes Quadrat) ist Schmuck, die Überschrift sagt „Agents“.
+  expect(comfy.textContent).toMatch(/^ComfyUI active/);
+  expect(within(comfy).queryByRole("img")).toBeNull();
+});
 
 test("ohne Agenten gibt es den Abschnitt „Agents“ nicht", async () => {
   fakeServer({ loggedIn: true, projects: [SPACE], users: [RAINER] });
@@ -81,7 +131,7 @@ test("Agenten: Ladefehler zeigen sich im Abschnitt, „Try again“ lädt sie", 
 
   state.failing = [];
   fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
-  await agents.findByRole("link", { name: "ComfyUI" });
+  await agents.findByRole("link", { name: /^ComfyUI/ });
   expect(screen.queryByRole("alert")).toBeNull();
 }, 15_000); // das Wiederholen der Abfrage wartet eine Sekunde, ehe sie aufgibt
 
@@ -91,7 +141,7 @@ test("markiert ist genau ein Eintrag: Alle Assets, das Projekt oder der Agent de
 
   const all = await screen.findByRole("link", { name: "All assets" });
   const space = await screen.findByRole("link", { name: "Space Boys" });
-  const comfy = await screen.findByRole("link", { name: "ComfyUI" });
+  const comfy = await screen.findByRole("link", { name: /^ComfyUI/ });
   const marked = () =>
     [all, space, comfy].map((link) => link.getAttribute("aria-current") === "page");
 
@@ -114,12 +164,26 @@ test("markiert ist genau ein Eintrag: Alle Assets, das Projekt oder der Agent de
   expect(manage.getAttribute("aria-current")).toBe("page");
 });
 
-test("`/` führt zur Bibliothek", async () => {
+test("`/` ist der Eingang und die Seitenleiste markiert ihn; `?side=agents` markiert „Waiting for agents“", async () => {
   fakeServer({ loggedIn: true });
   const router = renderApp("/");
 
-  await screen.findByRole("heading", { name: "Library", level: 1 });
-  expect(router.state.location.pathname).toBe("/bibliothek");
+  await screen.findByRole("heading", { name: "Inbox", level: 1 });
+  expect(router.state.location.pathname).toBe("/");
+  const main = await nav("Main");
+  const marked = () =>
+    ["Inbox", "Waiting for agents", "All assets"].map(
+      (name) => main.getByRole("link", { name }).getAttribute("aria-current") === "page",
+    );
+  expect(marked()).toEqual([true, false, false]);
+
+  router.history.push("/?side=agents");
+  await waitFor(() => expect(marked()).toEqual([false, true, false]));
+  // Projekt, Typ und gewählter Eintrag ändern nichts daran, welche Ansicht gemeint ist.
+  router.history.push("/?side=agents&project=space-boys&entry=space-boys%2Fhull");
+  await waitFor(() => expect(marked()).toEqual([false, true, false]));
+  router.history.push("/bibliothek");
+  await waitFor(() => expect(marked()).toEqual([false, false, true]));
 });
 
 test("die alte Adresse /search leitet mit Suchbegriff und Filtern auf /bibliothek um", async () => {
@@ -270,6 +334,9 @@ test("Sprache: die Seitenleiste folgt dem Umschalter", async () => {
   try {
     fireEvent.click(await screen.findByRole("button", { name: "Auf Deutsch umschalten" }));
     const library = await nav("Hauptnavigation");
+    expect(library.getByRole("heading", { name: "Werkstatt" })).toBeTruthy();
+    expect(library.getByRole("link", { name: "Eingang" })).toBeTruthy();
+    expect(library.getByRole("link", { name: "Wartet auf Agenten" })).toBeTruthy();
     expect(library.getByRole("heading", { name: "Bibliothek" })).toBeTruthy();
     expect(library.getByRole("link", { name: "Alle Assets" })).toBeTruthy();
     expect(library.getByRole("button", { name: "Suche" })).toBeTruthy();

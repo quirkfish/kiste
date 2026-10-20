@@ -19,11 +19,13 @@ import { vi } from "vitest";
 import { createAppRouter } from "./router";
 import { candidatesApi } from "./test-candidates";
 import { commentsApi } from "./test-comments";
+import { type InboxState, inboxApi } from "./test-inbox";
 import { statusApi } from "./test-status";
 import { type TokenData, tokensApi } from "./test-tokens";
 
 export { candidate, THUMB } from "./test-candidates";
 export { CONFLICT_MESSAGE, comment } from "./test-comments";
+export { inboxEntry } from "./test-inbox";
 export { statusChange } from "./test-status";
 export { agent, apiToken, secretOf } from "./test-tokens";
 
@@ -47,8 +49,13 @@ export type FakeState = {
   comments?: Comment[];
   /** Statuswechsel aller Assets, älteste zuerst (`GET /assets/{id}/status-history`; der Fake führt sie bei Änderungen fort). */
   statusChanges?: StatusChange[];
-  /** Benutzer für `GET /users` (@-Vervollständigung). */
-  users?: UserRef[];
+  /**
+   * Der Eingang (`GET /inbox`, `GET /inbox/counts`): die Einträge je Liste, neueste Änderung zuerst. Der Fake liest sie bei
+   * jeder Anfrage neu, ein Test kann sie also ändern, als hätte ein Agent etwas geliefert (siehe `inboxApi`).
+   */
+  inbox?: InboxState;
+  /** Benutzer für `GET /users` (@-Vervollständigung, die Agenten der Seitenleiste mit `lastActiveAt`). */
+  users?: (UserRef & { lastActiveAt?: string | null })[];
   /** Agenten für `GET /agents` (nur für Admins, wie beim Server). */
   agents?: Agent[];
   /** Eigene API-Tokens der angemeldeten Person (`GET /tokens`), neueste zuerst. */
@@ -65,6 +72,8 @@ export type FakeState = {
   adminToken?: string;
   /** `GET /projects` antwortet erst, wenn dieses Promise erfüllt ist (für den Ladezustand). */
   projectsBlocked?: Promise<void>;
+  /** Routen (`GET /inbox`), die erst antworten, wenn ihr Promise erfüllt ist; der Fake liest sie bei jeder Anfrage neu. */
+  blocked?: Record<string, Promise<void>>;
   /** Das Anlegen von Tokens (`POST /tokens`, `POST /agents/{id}/tokens`) antwortet erst, wenn dieses Promise erfüllt ist (für die laufende Anfrage). */
   tokensBlocked?: Promise<void>;
   /** Markierungen (`PATCH /candidate-sets/{id}/candidates`) antworten erst, wenn dieses Promise erfüllt ist (für sofort sichtbare Markierungen). */
@@ -490,6 +499,7 @@ export function fakeServer(state: FakeState) {
       const body = text ? JSON.parse(text) : undefined;
       calls.push({ route, body, headers: request.headers, query: url.searchParams });
       if (route === "GET /projects") await state.projectsBlocked;
+      await state.blocked?.[route];
       if (route.startsWith("PATCH /candidate-sets/")) await state.marksBlocked;
       if (route === "POST /tokens" || /^POST \/agents\/[^/]+\/tokens$/.test(route)) {
         await state.tokensBlocked;
@@ -543,6 +553,7 @@ export function fakeServer(state: FakeState) {
               body,
               state.uploadsBlocked,
             )) ??
+            inboxApi({ inbox: state.inbox ?? {}, assets, comments, me }, route, url.searchParams) ??
             commentsApi(
               { assets, comments, users, versions: detail.versions, me },
               route,

@@ -1,7 +1,7 @@
 // Unterschiede in den Metadaten zweier Versionen für die Vergleichsseite: Prompt und die automatisch
 // ausgelesenen Werte aus `version-info`, nur was sich unterscheidet.
 import type { Version } from "@kiste/api";
-import { autoFacts, FACT_KEYS, type FactKey, mainFile, promptOf } from "@/lib/version-info";
+import { autoFacts, FACT_KEYS, type FactKey, mainFile, promptOf, seedOf } from "@/lib/version-info";
 
 export type DiffKey = "prompt" | "negativePrompt" | FactKey;
 /** Eine Zeile: der Wert in `a` und in `b`; `undefined`, wenn die Version ihn nicht hat. */
@@ -10,6 +10,9 @@ export type DiffRow = { key: DiffKey; a?: string; b?: string };
 const values = (version: Version, locale?: string): Map<DiffKey, string> => {
   const { prompt, negativePrompt } = promptOf(version);
   const map = new Map<DiffKey, string>(autoFacts(version, locale).map((f) => [f.key, f.value]));
+  // Der Seed, den ein Agent in der Herkunft setzt, geht dem aus der Datei vor (wie in `seedOf`).
+  const seed = seedOf(version);
+  if (seed !== undefined) map.set("seed", seed);
   if (prompt !== undefined) map.set("prompt", prompt);
   if (negativePrompt !== undefined) map.set("negativePrompt", negativePrompt);
   return map;
