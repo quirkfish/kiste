@@ -10,6 +10,10 @@ import {
   FEEDBACK_MAX_PAGE_SIZE,
   FEEDBACK_PAGE_SIZE,
   FEEDBACK_REASONS,
+  INBOX_MAX_PAGE_SIZE,
+  INBOX_PAGE_SIZE,
+  INBOX_REASONS,
+  INBOX_SIDES,
   PREVIEW_GLB_KIND,
   SEARCH_SORTS,
   SET_PREVIEW_SIZE,
@@ -26,6 +30,9 @@ import type {
   CandidateSet,
   Comment,
   FeedbackGroup,
+  Inbox,
+  InboxEntry,
+  ListedUser,
   OpenFeedback,
   StatusChange,
   Version,
@@ -57,6 +64,22 @@ export const UserRef = z
     kind: z.enum(USER_KINDS).openapi({ description: "Mensch oder Agent" }),
   })
   .openapi("UserRef");
+
+/** Ein Benutzer in `GET /users`: bei Agenten mit ihrer letzten Aktivität. */
+export const UserListItem = UserRef.extend({
+  lastActiveAt: z.string().nullable().optional().openapi({
+    description:
+      "Nur bei Agenten: jüngste Nutzung eines ihrer Tokens (F-73), `null` ohne Nutzung; bei Menschen fehlt das Feld",
+  }),
+}).openapi("UserListItem");
+
+export const toUserListItemDto = ({
+  lastActiveAt,
+  ...user
+}: ListedUser): z.infer<typeof UserListItem> =>
+  lastActiveAt === undefined
+    ? user
+    : { ...user, lastActiveAt: lastActiveAt?.toISOString() ?? null };
 
 /** Absolute Adresse in der Web-UI; `publicUrl` ist `KISTE_PUBLIC_URL`. */
 const webUrl = (publicUrl: string, path: string) => `${publicUrl.replace(/\/+$/, "")}${path}`;
@@ -345,20 +368,20 @@ export const toCommentDto = (c: Comment): z.infer<typeof CommentSchema> => ({
   editedAt: c.editedAt?.toISOString() ?? null,
 });
 
+const CandidateCountsSchema = z.object({
+  none: z.number().int(),
+  favorite: z.number().int(),
+  rejected: z.number().int(),
+  total: z.number().int(),
+  promoted: z.number().int().openapi({ description: "Davon übernommen" }),
+});
+
 export const CandidateSetSchema = AssetSchema.extend({
   provenance: Json.openapi({
     description:
       "Gemeinsame Herkunft aller Kandidaten (z. B. Werkzeug, Workflow); geht beim Anlegen in jeden Kandidaten ein",
   }),
-  counts: z
-    .object({
-      none: z.number().int(),
-      favorite: z.number().int(),
-      rejected: z.number().int(),
-      total: z.number().int(),
-      promoted: z.number().int().openapi({ description: "Davon übernommen" }),
-    })
-    .openapi({ description: "Anzahl der Kandidaten je Markierung" }),
+  counts: CandidateCountsSchema.openapi({ description: "Anzahl der Kandidaten je Markierung" }),
   creator: orNull(
     UserRef,
     "Wer das Set angelegt hat. Ein Set hat keinen eigenen Ersteller, es ist der des ersten Kandidaten (danach filtert auch `creator` der Suche); `null` ohne Kandidaten oder wenn dieser ohne Benutzer entstand (Admin-Token)",
@@ -877,5 +900,128 @@ export const FeedbackQuery = z.object({
   cursor: z.string().max(500).optional().openapi({
     description:
       "`nextCursor` der vorigen Seite; trägt Abrufzeit, `since` und `project` der ersten Seite",
+  }),
+});
+
+// ---------------------------------------------------------------- Eingang (F-115)
+
+export const InboxSide = z.enum(INBOX_SIDES).openapi("InboxSide", {
+  description:
+    "`me`: „Wartet auf dich“, was auf den Benutzer wartet; `agents`: „Wartet auf Agenten“, was von seinen Punkten bei Agenten liegt",
+});
+
+export const InboxReason = z.enum(INBOX_REASONS).openapi("InboxReason", {
+  description: `Warum ein Eintrag dabei ist. Sicht \`me\`:
+- \`review\`: die aktuelle Version des Assets ist in Prüfung und stammt nicht vom Benutzer,
+- \`candidates\`: das Set hat keinen übernommenen Kandidaten, aber mindestens einen ohne Markierung,
+- \`fix_reported\`: ein Agent hat einen Thread des Benutzers in der aktuellen Version erledigt, und sie ist noch Entwurf oder in Prüfung,
+- \`mentioned\`: ein anderer erwähnt den Benutzer in einem offenen Thread.
+
+Sicht \`agents\`:
+- \`open_thread\`: offener Thread des Benutzers an einer Version oder einem Kandidaten, den ein Agent angelegt hat,
+- \`rejected\`: der Benutzer hat die aktuelle Version eines Agenten verworfen.`,
+});
+
+export const InboxEntrySchema = z
+  .object({
+    kind: AssetKind,
+    assetId: z.string(),
+    ref: z
+      .string()
+      .openapi({ description: "`projekt/asset` bzw. `projekt/set`", example: "space-boys/anker" }),
+    projectId: z.string(),
+    projectSlug: Slug,
+    slug: Slug,
+    name: z.string(),
+    type: AssetType,
+    currentVersion: z
+      .number()
+      .int()
+      .nullable()
+      .openapi({ description: "Bei Kandidaten-Sets `null`" }),
+    status: VersionStatus.nullable().openapi({
+      description: "Status der aktuellen Version; bei Kandidaten-Sets `null`",
+    }),
+    thumbnailSha256: z.string().nullable().openapi({
+      description:
+        "SHA-256 der Rendition `thumb-256` (Download über /blobs/{sha256}) der aktuellen Version, bei Sets des ersten Kandidaten, der eins hat; `null`, solange keins vorliegt",
+    }),
+    reasons: z.array(InboxReason).openapi({ description: "Warum der Eintrag dabei ist" }),
+    since: z.string().openapi({ description: "Seit wann der älteste Grund gilt" }),
+    changedAt: z.string().openapi({
+      description:
+        "Jüngste Änderung durch andere, nach der die Liste sortiert ist (neueste zuerst); Handlungen des Benutzers selbst, etwa Markieren oder eine eigene Antwort, verschieben sie nicht",
+    }),
+    creator: orNull(
+      UserRef,
+      "Wer die aktuelle Version angelegt hat, bei Sets der Ersteller des ersten Kandidaten; `null`, wenn sie ohne Benutzer entstand (Admin-Token)",
+    ),
+    counts: orNull(
+      CandidateCountsSchema,
+      "Nur bei Kandidaten-Sets: Anzahl der Kandidaten je Markierung, dieselben Zähler wie `GET /candidate-sets/{id}`",
+    ),
+  })
+  .openapi("InboxEntry");
+
+export const InboxSchema = z
+  .object({
+    items: z.array(InboxEntrySchema),
+    nextCursor: z
+      .string()
+      .optional()
+      .openapi({ description: "Nächste Seite (als `cursor`); fehlt auf der letzten" }),
+  })
+  .openapi("Inbox");
+
+export const InboxCountsSchema = z
+  .object({
+    me: z.number().int().openapi({ description: "Einträge in „Wartet auf dich“" }),
+    agents: z.number().int().openapi({ description: "Einträge in „Wartet auf Agenten“" }),
+  })
+  .openapi("InboxCounts", {
+    description: "So viele Einträge haben die beiden Listen von `GET /inbox`",
+  });
+
+export const toInboxDto = (inbox: Inbox): z.infer<typeof InboxSchema> => ({
+  items: inbox.items.map(
+    (e: InboxEntry): z.infer<typeof InboxEntrySchema> => ({
+      kind: e.kind,
+      assetId: e.assetId,
+      ref: e.ref,
+      projectId: e.projectId,
+      projectSlug: e.projectSlug,
+      slug: e.slug,
+      name: e.name,
+      type: e.type,
+      currentVersion: e.currentVersion,
+      status: e.status,
+      thumbnailSha256: e.thumbnailSha256,
+      reasons: e.reasons,
+      since: e.since.toISOString(),
+      changedAt: e.changedAt.toISOString(),
+      creator: e.creator,
+      counts: e.counts,
+    }),
+  ),
+  nextCursor: inbox.nextCursor,
+});
+
+/** Query von `GET /inbox`. */
+export const InboxQuery = z.object({
+  side: InboxSide.default("me").openapi({ description: "Standard `me`" }),
+  project: z.string().optional().openapi({
+    description:
+      "Nur dieses Projekt: ID oder Slug; mit `cursor` wie bei der ersten Seite wiederholen",
+  }),
+  limit: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(INBOX_MAX_PAGE_SIZE)
+    .default(INBOX_PAGE_SIZE)
+    .openapi({ description: "Einträge (Assets bzw. Sets) je Seite" }),
+  cursor: z.string().max(500).optional().openapi({
+    description:
+      "`nextCursor` der vorigen Seite; `side` und `project` bleiben wie bei der ersten Seite",
   }),
 });

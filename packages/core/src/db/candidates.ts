@@ -86,7 +86,7 @@ const noCandidates = (): CandidateCounts => ({
 });
 
 /** Zähler für eine ganze Seite von Sets, eine Abfrage. */
-function countsOf(db: Conn, setIds: string[]): Map<string, CandidateCounts> {
+export function candidateCountsOf(db: Conn, setIds: string[]): Map<string, CandidateCounts> {
   const result = new Map(setIds.map((id) => [id, noCandidates()]));
   if (setIds.length === 0) return result;
   const rows = db
@@ -112,7 +112,8 @@ function countsOf(db: Conn, setIds: string[]): Map<string, CandidateCounts> {
 }
 
 /** Ersteller des ersten Kandidaten je Set, eine Abfrage für alle Sets. */
-function creatorsOf(db: Conn, setIds: string[]): Map<string, UserRef | null> {
+export function setCreatorsOf(db: Conn, setIds: string[]): Map<string, UserRef | null> {
+  if (setIds.length === 0) return new Map();
   const rows = db
     .select({ setId: versions.assetId, createdBy: versions.createdBy })
     .from(versions)
@@ -189,8 +190,8 @@ function previewsOf(
 const withSetDetails = (db: Conn, sets: Asset[]): CandidateSet[] => {
   if (sets.length === 0) return [];
   const ids = sets.map((s) => s.id);
-  const counts = countsOf(db, ids);
-  const creators = creatorsOf(db, ids);
+  const counts = candidateCountsOf(db, ids);
+  const creators = setCreatorsOf(db, ids);
   const previews = previewsOf(db, ids);
   return sets.map((s) => ({
     ...s,

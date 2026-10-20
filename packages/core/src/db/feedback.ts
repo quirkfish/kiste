@@ -205,7 +205,7 @@ type MarkPoint = {
 };
 
 /** Nur aktive Assets in aktiven Projekten, ggf. nur erlaubte Projekte (Aliase `a` und `p`). */
-const activeAssets = (projectIds: readonly string[] | undefined) => sql`
+export const activeAssets = (projectIds: readonly string[] | undefined) => sql`
   a.archived_at IS NULL AND p.archived_at IS NULL
   ${
     projectIds

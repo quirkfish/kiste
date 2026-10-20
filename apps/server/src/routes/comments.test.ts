@@ -355,7 +355,13 @@ describe("Benutzer", () => {
     const res = await rainer.request("GET", "/users?prefix=co");
     expect(res.status).toBe(200);
     expect(res.body.items).toEqual([
-      { id: expect.any(String), handle: "comfy-bot", name: "comfy-bot", kind: "agent" },
+      {
+        id: expect.any(String),
+        handle: "comfy-bot",
+        name: "comfy-bot",
+        kind: "agent",
+        lastActiveAt: null,
+      },
     ]);
     const handles = async (query: string) =>
       (await api("GET", `/users${query}`)).body.items.map((u: { handle: string }) => u.handle);

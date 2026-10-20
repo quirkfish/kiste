@@ -16,6 +16,7 @@ import {
   listUsers,
   openDb,
   renameAgent,
+  revokeApiToken,
   SESSION_TTL_MS,
   schema,
   setAgentDisabled,
@@ -172,6 +173,36 @@ describe("Agenten", () => {
     expect(setAgentDisabled(db, bot.id, false).disabledAt).toBeNull();
     expect(verifyApiToken(db, token)?.user.handle).toBe("comfy-bot");
     expect(listUsers(db).map((u) => u.handle)).toEqual(["comfy-bot"]);
+  });
+
+  test("listUsers: Agenten tragen `lastActiveAt` aus der jüngsten Nutzung ihrer Tokens, Menschen das Feld nicht", () => {
+    const bot = createAgent(db, { handle: "comfy-bot", name: "Comfy" });
+    createAgent(db, { handle: "idle-bot", name: "Idle" });
+    const human = { id: "h1", handle: "anna", name: "Anna", kind: "human" as const };
+    db.insert(schema.users).values(human).run();
+    const byHandle = () => new Map(listUsers(db).map((u) => [u.handle, u]));
+
+    // Ohne Token oder ohne Nutzung: `null`.
+    createApiToken(db, { userId: bot.id, name: "unbenutzt", scopes: ["read"] });
+    expect(byHandle().get("comfy-bot")).toMatchObject({ kind: "agent", lastActiveAt: null });
+    expect(byHandle().get("idle-bot")).toMatchObject({ lastActiveAt: null });
+
+    // Die jüngste Nutzung über alle Tokens, auch eines widerrufenen.
+    const first = createApiToken(db, { userId: bot.id, name: "a", scopes: ["read"] });
+    const second = createApiToken(db, { userId: bot.id, name: "b", scopes: ["read"] });
+    verifyApiToken(db, first.token, new Date(1000));
+    verifyApiToken(db, second.token, new Date(5000));
+    expect(byHandle().get("comfy-bot")?.lastActiveAt).toEqual(new Date(5000));
+    revokeApiToken(db, bot.id, second.apiToken.id);
+    expect(byHandle().get("comfy-bot")?.lastActiveAt).toEqual(new Date(5000));
+
+    // Bei Menschen fehlt das Feld ganz.
+    expect(byHandle().get("anna")).toEqual({
+      id: "h1",
+      handle: "anna",
+      name: "Anna",
+      kind: "human",
+    });
   });
 });
 

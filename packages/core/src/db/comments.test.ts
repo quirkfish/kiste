@@ -550,7 +550,13 @@ test("listUsers: Präfix auf Handle oder Name, ohne Groß/klein, mit Art", () =>
   expect(handles("Comfy")).toEqual(["comfy-bot"]);
   expect(handles("%")).toEqual([]);
   expect(listUsers(db, { prefix: "comfy" })).toEqual([
-    { id: expect.any(String), handle: "comfy-bot", name: "Comfy-bot", kind: "agent" },
+    {
+      id: expect.any(String),
+      handle: "comfy-bot",
+      name: "Comfy-bot",
+      kind: "agent",
+      lastActiveAt: null,
+    },
   ]);
   expect(listUsers(db, { limit: 1 })).toHaveLength(1);
 });

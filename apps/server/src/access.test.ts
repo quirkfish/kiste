@@ -374,10 +374,11 @@ describe("Sweep: fremdes Projekt auf jeder Route mit Projektbezug", () => {
     };
     const ownSet = await set(own.slug);
     const foreignSet = await set(foreign.slug);
-    // Kommentare eines Menschen an Versionen des Agenten: offenes Feedback in beiden Projekten.
+    // Kommentare eines Menschen an Versionen des Agenten: offenes Feedback in beiden Projekten. Er erwähnt den Agenten,
+    // der damit in beiden Projekten etwas in seinem Eingang hat (`mentioned`).
     const anna = t.user("anna");
     const comment = async (assetId: string) =>
-      (await anna.request("POST", `/assets/${assetId}/comments`, { body: "Hm" })).body;
+      (await anna.request("POST", `/assets/${assetId}/comments`, { body: "@comfy-bot Hm" })).body;
     const foreignComment = await comment(tresor.id);
     await comment(anker.id);
     // Offenes Feedback meldet nur, was vor dem Abruf geschah (siehe feedback.test.ts).
@@ -491,6 +492,24 @@ describe("Sweep: fremdes Projekt auf jeder Route mit Projektbezug", () => {
     "GET /api/v1/feedback/open": async (s) => {
       await listHides(s, "/feedback/open", s.tresor.id, s.anker.id);
       await sameAsUnknown(s, (p) => ["GET", `/feedback/open?project=${p}`], project(s));
+    },
+    "GET /api/v1/inbox": async (s) => {
+      await listHides(s, "/inbox", s.tresor.id, s.anker.id);
+      await sameAsUnknown(s, (p) => ["GET", `/inbox?project=${p}`], project(s));
+      await sameAsUnknown(s, (p) => ["GET", `/inbox?side=agents&project=${p}`], project(s));
+    },
+    // Die Zähler folgen den Listen: Das beschränkte Token zählt nur sein Projekt.
+    "GET /api/v1/inbox/counts": async (s) => {
+      const counts = async (client: typeof s.client) =>
+        (await client.request("GET", "/inbox/counts")).body;
+      const lengths = async (client: typeof s.client) => ({
+        me: (await client.request("GET", "/inbox?side=me&limit=200")).body.items.length,
+        agents: (await client.request("GET", "/inbox?side=agents&limit=200")).body.items.length,
+      });
+      for (const client of [s.everywhere, s.client]) {
+        expect(await counts(client)).toEqual(await lengths(client));
+      }
+      expect((await counts(s.client)).me).toBeLessThan((await counts(s.everywhere)).me);
     },
     "POST /api/v1/upload-intents": async (s) => {
       const intent = (target: unknown): Request => [

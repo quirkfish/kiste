@@ -1,0 +1,267 @@
+import { describe, expect, test } from "vitest";
+import { testApp } from "../testing.ts";
+
+type Entry = {
+  kind: string;
+  assetId: string;
+  ref: string;
+  reasons: string[];
+  counts: unknown;
+};
+
+/**
+ * Projekt Space Boys, der Agent `comfy-bot` mit einem Token (alle Scopes), die Menschen Rainer und Anna (Sessions) und
+ * ein Bild als Blob.
+ */
+async function setup() {
+  const t = testApp();
+  await t.api("POST", "/projects", { name: "Space Boys" });
+  const agent = t.agent("comfy-bot");
+  const bot = t.token(agent.id);
+  const rainer = t.user("rainer");
+  const anna = t.user("anna");
+  const sha256 = await t.upload("png", "image/png");
+  const files = [{ path: "anker.png", sha256, role: "main" }];
+  /** Asset mit einer Version, angelegt von `client`. */
+  async function asset(client: typeof bot | typeof rainer, name: string, project = "space-boys") {
+    const { status, body } = await client.request("POST", "/assets", {
+      project,
+      name,
+      version: { files },
+    });
+    expect(status).toBe(201);
+    return body as { id: string; slug: string };
+  }
+  /** Beide Listen und die Zähler des Benutzers; die Zähler müssen so lang sein wie die Listen. */
+  async function inbox(client: typeof rainer | typeof bot, query = "") {
+    const side = async (name: "me" | "agents") => {
+      const res = await client.request("GET", `/inbox?side=${name}&limit=200${query}`);
+      expect(res.status, name).toBe(200);
+      return res.body.items as Entry[];
+    };
+    const [me, agents] = [await side("me"), await side("agents")];
+    const counts = await client.request("GET", `/inbox/counts${query.replace(/^&/, "?")}`);
+    expect(counts.status).toBe(200);
+    if (!query) expect(counts.body).toEqual({ me: me.length, agents: agents.length });
+    return { me, agents, counts: counts.body as { me: number; agents: number } };
+  }
+  const summary = (entries: Entry[]) => entries.map((e) => [e.ref, ...e.reasons]);
+  return { ...t, agent, bot, rainer, anna, files, asset, inbox, summary };
+}
+
+describe("GET /inbox", () => {
+  test("Agent liefert review → Mensch kommentiert → Agent erledigt in v2 → Mensch gibt frei", async () => {
+    const { bot, rainer, files, asset, inbox, summary } = await setup();
+    const anker = await asset(bot, "Anker");
+    expect((await inbox(rainer)).counts).toEqual({ me: 0, agents: 0 });
+
+    const review = await bot.request("POST", `/assets/${anker.id}/versions/1/status`, {
+      status: "review",
+    });
+    expect(review.status).toBe(200);
+    const first = await rainer.request("GET", "/inbox?side=me");
+    expect(first.status).toBe(200);
+    expect(first.body.nextCursor).toBeUndefined();
+    expect(first.body.items).toHaveLength(1);
+    const [entry] = first.body.items;
+    expect(entry).toMatchObject({
+      kind: "asset",
+      assetId: anker.id,
+      ref: "space-boys/anker",
+      projectSlug: "space-boys",
+      slug: "anker",
+      name: "Anker",
+      type: "image",
+      currentVersion: 1,
+      status: "review",
+      reasons: ["review"],
+      thumbnailSha256: null,
+      counts: null,
+      creator: { handle: "comfy-bot", kind: "agent" },
+    });
+    for (const time of [entry.since, entry.changedAt]) {
+      expect(new Date(time).toISOString()).toBe(time);
+    }
+    // Ohne `side` gilt `me`.
+    expect((await rainer.request("GET", "/inbox")).body).toEqual(first.body);
+
+    // Rainer kommentiert statt freizugeben: Die Version wartet auch beim Agenten (und bleibt in Prüfung).
+    const comment = await rainer.request("POST", `/assets/${anker.id}/comments`, {
+      body: "Der Rost ist zu **orange**",
+    });
+    expect(comment.status).toBe(201);
+    const afterComment = await inbox(rainer);
+    expect(summary(afterComment.agents)).toEqual([["space-boys/anker", "open_thread"]]);
+    expect(afterComment.counts).toEqual({ me: 1, agents: 1 });
+
+    // Der Agent liefert v2 und erledigt den Thread dort: bei Rainer `fix_reported`, beim Agenten weg.
+    const v2 = await bot.request("POST", `/assets/${anker.id}/versions`, { files });
+    expect(v2.status).toBe(201);
+    const resolved = await bot.request("POST", `/comments/${comment.body.id}/resolve`, {
+      version: 2,
+    });
+    expect(resolved.status).toBe(200);
+    const afterFix = await inbox(rainer);
+    expect(summary(afterFix.me)).toEqual([["space-boys/anker", "fix_reported"]]);
+    expect(afterFix.me[0]).toMatchObject({ currentVersion: 2, status: "draft" });
+    expect(afterFix.agents).toEqual([]);
+    expect(afterFix.counts).toEqual({ me: 1, agents: 0 });
+
+    const approved = await rainer.request("POST", `/assets/${anker.id}/versions/2/status`, {
+      status: "approved",
+    });
+    expect(approved.status).toBe(200);
+    expect((await inbox(rainer)).counts).toEqual({ me: 0, agents: 0 });
+  });
+
+  test("Set mit 41 Kandidaten steht im Eingang, bis alle markiert sind oder einer übernommen ist", async () => {
+    const { bot, rainer, files, inbox } = await setup();
+    const set = await bot.request("POST", "/projects/space-boys/candidate-sets", {
+      name: "Anker-Lauf",
+    });
+    const added = await bot.request("POST", `/candidate-sets/${set.body.id}/candidates`, {
+      candidates: Array.from({ length: 41 }, (_, seed) => ({ files, provenance: { seed } })),
+    });
+    expect(added.status).toBe(201);
+    const ids = (added.body.items as { id: string }[]).map((c) => c.id);
+    expect(ids).toHaveLength(41);
+
+    /** Der Eintrag des Sets, mit den Zählern von `GET /candidate-sets/{id}` verglichen. */
+    async function entry() {
+      const { me, agents } = await inbox(rainer);
+      expect(agents).toEqual([]);
+      const found = me.find((e) => e.assetId === set.body.id);
+      const detail = await rainer.request("GET", `/candidate-sets/${set.body.id}`);
+      if (found) expect(found.counts).toEqual(detail.body.counts);
+      return found;
+    }
+    const mark = (list: string[], mark: string) =>
+      rainer.request("PATCH", `/candidate-sets/${set.body.id}/candidates`, { ids: list, mark });
+
+    expect(await entry()).toMatchObject({
+      kind: "candidate_set",
+      ref: "space-boys/anker-lauf",
+      currentVersion: null,
+      status: null,
+      reasons: ["candidates"],
+      creator: { handle: "comfy-bot" },
+      counts: { none: 41, favorite: 0, rejected: 0, total: 41, promoted: 0 },
+    });
+    expect((await mark(ids.slice(0, 40), "rejected")).status).toBe(200);
+    expect((await entry())?.counts).toMatchObject({ none: 1, rejected: 40 });
+    expect((await mark(ids.slice(40), "favorite")).status).toBe(200);
+    expect(await entry()).toBeUndefined();
+    expect((await mark(ids.slice(0, 1), "none")).status).toBe(200);
+    expect((await entry())?.counts).toMatchObject({ none: 1, favorite: 1, rejected: 39 });
+
+    const promoted = await rainer.request("POST", `/candidate-sets/${set.body.id}/promote`, {
+      ids: ids.slice(40),
+      target: { kind: "new-asset", name: "Anker final" },
+    });
+    expect(promoted.status).toBe(201);
+    expect(await entry()).toBeUndefined();
+  });
+
+  test("beide Sichten gehören dem Benutzer: Annas Thread steht bei ihr, nicht bei Rainer", async () => {
+    const { bot, rainer, anna, asset, inbox, summary } = await setup();
+    const anker = await asset(bot, "Anker");
+    await anna.request("POST", `/assets/${anker.id}/comments`, { body: "Zu dunkel" });
+    await rainer.request("POST", `/assets/${anker.id}/comments`, { body: "@anna was meinst du?" });
+    expect(summary((await inbox(anna)).agents)).toEqual([["space-boys/anker", "open_thread"]]);
+    // Rainers Kommentar erwähnt Anna: bei ihr, und sein eigener Thread steht in seiner Sicht „Agenten“.
+    expect(summary((await inbox(anna)).me)).toEqual([["space-boys/anker", "mentioned"]]);
+    expect(summary((await inbox(rainer)).agents)).toEqual([["space-boys/anker", "open_thread"]]);
+    expect((await inbox(rainer)).me).toEqual([]);
+  });
+
+  test("braucht den Scope `read`; ein beschränktes Token sieht nur seine Projekte, ein fremdes ist unbekannt", async () => {
+    const { api, rainer, asset, token, bot, inbox } = await setup();
+    await api("POST", "/projects", { name: "Anderes" });
+    const anker = await asset(bot, "Anker");
+    const boje = await asset(bot, "Boje", "anderes");
+    for (const a of [anker, boje]) {
+      await bot.request("POST", `/assets/${a.id}/versions/1/status`, { status: "review" });
+    }
+    // Ein Token mit Benutzer: Rainers Token sieht seinen Eingang.
+    const rainerToken = token(rainer.id, { scopes: ["read"] });
+    expect((await inbox(rainerToken)).me).toHaveLength(2);
+
+    for (const path of ["/inbox", "/inbox/counts"]) {
+      const writeOnly = await token(rainer.id, { scopes: ["write", "comment"] }).request(
+        "GET",
+        path,
+      );
+      expect(writeOnly.status, path).toBe(403);
+      expect(writeOnly.body.error.code).toBe("insufficient_scope");
+    }
+
+    const restricted = token(rainer.id, { scopes: ["read"], projects: ["anderes"] });
+    const own = await restricted.request("GET", "/inbox?side=me");
+    expect(own.body.items.map((e: Entry) => e.ref)).toEqual(["anderes/boje"]);
+    expect((await restricted.request("GET", "/inbox/counts")).body).toEqual({ me: 1, agents: 0 });
+    expect((await restricted.request("GET", "/inbox?project=anderes")).status).toBe(200);
+    const foreign = await restricted.request("GET", "/inbox?project=space-boys");
+    const unknown = await restricted.request("GET", "/inbox?project=gibts-nicht");
+    expect(foreign.status).toBe(404);
+    expect(foreign.body).toEqual(unknown.body);
+    expect(foreign.body.error.message).toBe("Projekt nicht gefunden");
+    // Ohne Beschränkung filtert `project`.
+    const filtered = await rainer.request("GET", "/inbox?project=space-boys");
+    expect(filtered.body.items.map((e: Entry) => e.ref)).toEqual(["space-boys/anker"]);
+  });
+
+  test("archivierte Assets und Projekte erscheinen nicht", async () => {
+    const { api, rainer, bot, asset, inbox } = await setup();
+    await api("POST", "/projects", { name: "Anderes" });
+    const anker = await asset(bot, "Anker");
+    const boje = await asset(bot, "Boje", "anderes");
+    for (const a of [anker, boje]) {
+      await bot.request("POST", `/assets/${a.id}/versions/1/status`, { status: "review" });
+    }
+    const refs = async () => (await inbox(rainer)).me.map((e) => e.ref).sort();
+    expect(await refs()).toEqual(["anderes/boje", "space-boys/anker"]);
+    expect((await rainer.request("POST", `/assets/${anker.id}/archive`)).status).toBe(200);
+    expect(await refs()).toEqual(["anderes/boje"]);
+    expect((await rainer.request("POST", "/projects/anderes/archive")).status).toBe(200);
+    expect(await refs()).toEqual([]);
+  });
+
+  test("Seiten per Cursor; Eingaben werden geprüft", async () => {
+    const { bot, rainer, asset } = await setup();
+    for (const name of ["Anker", "Boje", "Kabine"]) {
+      const a = await asset(bot, name);
+      await bot.request("POST", `/assets/${a.id}/versions/1/status`, { status: "review" });
+    }
+    const first = await rainer.request("GET", "/inbox?side=me&limit=2");
+    expect(first.body.items).toHaveLength(2);
+    expect(typeof first.body.nextCursor).toBe("string");
+    const second = await rainer.request(
+      "GET",
+      `/inbox?side=me&limit=2&cursor=${encodeURIComponent(first.body.nextCursor)}`,
+    );
+    expect(second.body.items).toHaveLength(1);
+    expect(second.body.nextCursor).toBeUndefined();
+    const seen = [...first.body.items, ...second.body.items].map((e: Entry) => e.assetId);
+    expect(new Set(seen).size).toBe(3);
+
+    for (const query of ["side=alle", "limit=0", "limit=201", "limit=x"]) {
+      const { status, body } = await rainer.request("GET", `/inbox?${query}`);
+      expect(status, query).toBe(400);
+      expect(body.error.code, query).toBe("validation_failed");
+    }
+    const bad = await rainer.request("GET", "/inbox?cursor=kaputt");
+    expect(bad.status).toBe(422);
+    expect(bad.body.error.message).toBe("Ungültiger Cursor");
+  });
+
+  test("das Admin-Token hat keinen Benutzer und damit keinen Eingang; ohne Anmeldung 401", async () => {
+    const { api, app } = await setup();
+    for (const path of ["/inbox", "/inbox?side=agents", "/inbox/counts"]) {
+      const { status, body } = await api("GET", path);
+      expect(status, path).toBe(403);
+      expect(body.error.code).toBe("forbidden");
+      expect(body.error.message).toContain("Admin-Token");
+      expect((await app.request(`/api/v1${path}`)).status, path).toBe(401);
+    }
+  });
+});

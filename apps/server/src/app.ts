@@ -25,6 +25,7 @@ import { blobRoutes } from "./routes/blobs.ts";
 import { candidateRoutes } from "./routes/candidates.ts";
 import { commentRoutes } from "./routes/comments.ts";
 import { feedbackRoutes } from "./routes/feedback.ts";
+import { inboxRoutes } from "./routes/inbox.ts";
 import { presignedRoutes } from "./routes/presigned.ts";
 import { projectRoutes } from "./routes/projects.ts";
 import { searchRoutes } from "./routes/search.ts";
@@ -128,6 +129,7 @@ export function createApp(options: AppOptions) {
   api.route("/", commentRoutes(db));
   api.route("/", candidateRoutes(db, publicUrl));
   api.route("/", feedbackRoutes(db, publicUrl));
+  api.route("/", inboxRoutes(db));
   api.route("/", userRoutes(db));
   api.route("/", tokenRoutes(db));
   api.route("/", agentRoutes(db));

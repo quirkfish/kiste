@@ -130,6 +130,28 @@ export const FEEDBACK_MAX_PAGE_SIZE = 100;
 /** Ohne `since` meldet das offene Feedback Markierungen und Übernahmen dieses Zeitraums (7 Tage). */
 export const FEEDBACK_MARK_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
+/** Die zwei Sichten des Eingangs (F-115, ADR 0012): was auf den Benutzer wartet und was bei Agenten liegt. */
+export const INBOX_SIDES = ["me", "agents"] as const;
+export type InboxSide = (typeof INBOX_SIDES)[number];
+/**
+ * Warum ein Eintrag im Eingang steht. Sicht `me`: `review` (aktuelle Version in Prüfung), `candidates` (Set mit
+ * unmarkierten Kandidaten), `fix_reported` (ein Agent hat einen Thread des Benutzers erledigt), `mentioned` (@Erwähnung
+ * in einem offenen Thread). Sicht `agents`: `open_thread` (offener Thread des Benutzers an einer Version oder einem
+ * Kandidaten eines Agenten), `rejected` (Verwerfung durch den Benutzer an der aktuellen Version eines Agenten).
+ */
+export const INBOX_REASONS = [
+  "review",
+  "candidates",
+  "fix_reported",
+  "mentioned",
+  "open_thread",
+  "rejected",
+] as const;
+export type InboxReason = (typeof INBOX_REASONS)[number];
+/** Einträge (Assets bzw. Sets) je Seite des Eingangs: Standard und Höchstwert. */
+export const INBOX_PAGE_SIZE = 50;
+export const INBOX_MAX_PAGE_SIZE = 200;
+
 /** Sortierungen der Suche; `relevance` braucht einen Suchbegriff. */
 export const SEARCH_SORTS = ["relevance", "created", "updated", "name"] as const;
 export type SearchSort = (typeof SEARCH_SORTS)[number];

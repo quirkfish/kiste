@@ -40,14 +40,30 @@ export function userRefLookup(db: Conn, ids: (string | null)[]) {
 }
 
 /**
+ * Ein Benutzer in `listUsers`. `lastActiveAt` gibt es nur bei Agenten: die jüngste Nutzung eines ihrer Tokens
+ * (F-73), `null` ohne Nutzung; bei Menschen fehlt das Feld.
+ */
+export type ListedUser = UserRef & { lastActiveAt?: Date | null };
+
+/**
  * Aktive Benutzer für die @-Vervollständigung: Handle oder Name beginnt mit `prefix` (ohne Groß/klein), nach Handle.
  * Deaktivierte fehlen.
  */
-export function listUsers(db: Conn, filter: { prefix?: string; limit?: number } = {}): UserRef[] {
+export function listUsers(
+  db: Conn,
+  filter: { prefix?: string; limit?: number } = {},
+): ListedUser[] {
   const prefix = filter.prefix?.trim().replace(/^@/, "") ?? "";
   const pattern = `${escapeLike(prefix)}%`;
-  return db
-    .select(userRefColumns)
+  const rows = db
+    .select({
+      ...userRefColumns,
+      // Auch widerrufene und abgelaufene Tokens: Wann der Agent zuletzt etwas getan hat, bleibt wahr. `users.id` steht
+      // ausgeschrieben da: Drizzle lässt den Tabellennamen bei einer Tabelle weg, und `id` meinte hier `t.id`.
+      lastUsedAt: sql<
+        number | null
+      >`(SELECT max(t.last_used_at) FROM api_tokens t WHERE t.user_id = users.id)`,
+    })
     .from(users)
     .where(
       and(
@@ -63,6 +79,11 @@ export function listUsers(db: Conn, filter: { prefix?: string; limit?: number } 
     .orderBy(asc(users.handle))
     .limit(filter.limit ?? 20)
     .all();
+  return rows.map(({ lastUsedAt, ...user }) =>
+    user.kind === "agent"
+      ? { ...user, lastActiveAt: lastUsedAt === null ? null : new Date(lastUsedAt) }
+      : user,
+  );
 }
 
 let dummyHash: Promise<string> | undefined;

@@ -2014,6 +2014,223 @@
           "url"
         ]
       },
+      "Inbox": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InboxEntry"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "description": "Nächste Seite (als `cursor`); fehlt auf der letzten"
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "InboxEntry": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/AssetKind"
+          },
+          "assetId": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string",
+            "description": "`projekt/asset` bzw. `projekt/set`",
+            "example": "space-boys/anker"
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "projectSlug": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "example": "space-boys"
+          },
+          "slug": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "example": "space-boys"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/AssetType"
+          },
+          "currentVersion": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Bei Kandidaten-Sets `null`"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VersionStatus"
+              },
+              {
+                "description": "Status der aktuellen Version; bei Kandidaten-Sets `null`"
+              }
+            ]
+          },
+          "thumbnailSha256": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SHA-256 der Rendition `thumb-256` (Download über /blobs/{sha256}) der aktuellen Version, bei Sets des ersten Kandidaten, der eins hat; `null`, solange keins vorliegt"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InboxReason"
+            },
+            "description": "Warum der Eintrag dabei ist"
+          },
+          "since": {
+            "type": "string",
+            "description": "Seit wann der älteste Grund gilt"
+          },
+          "changedAt": {
+            "type": "string",
+            "description": "Jüngste Änderung durch andere, nach der die Liste sortiert ist (neueste zuerst); Handlungen des Benutzers selbst, etwa Markieren oder eine eigene Antwort, verschieben sie nicht"
+          },
+          "creator": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Wer die aktuelle Version angelegt hat, bei Sets der Ersteller des ersten Kandidaten; `null`, wenn sie ohne Benutzer entstand (Admin-Token)"
+          },
+          "counts": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "none": {
+                    "type": "integer"
+                  },
+                  "favorite": {
+                    "type": "integer"
+                  },
+                  "rejected": {
+                    "type": "integer"
+                  },
+                  "total": {
+                    "type": "integer"
+                  },
+                  "promoted": {
+                    "type": "integer",
+                    "description": "Davon übernommen"
+                  }
+                },
+                "required": [
+                  "none",
+                  "favorite",
+                  "rejected",
+                  "total",
+                  "promoted"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nur bei Kandidaten-Sets: Anzahl der Kandidaten je Markierung, dieselben Zähler wie `GET /candidate-sets/{id}`"
+          }
+        },
+        "required": [
+          "kind",
+          "assetId",
+          "ref",
+          "projectId",
+          "projectSlug",
+          "slug",
+          "name",
+          "type",
+          "currentVersion",
+          "status",
+          "thumbnailSha256",
+          "reasons",
+          "since",
+          "changedAt",
+          "creator",
+          "counts"
+        ]
+      },
+      "InboxReason": {
+        "type": "string",
+        "enum": [
+          "review",
+          "candidates",
+          "fix_reported",
+          "mentioned",
+          "open_thread",
+          "rejected"
+        ],
+        "description": "Warum ein Eintrag dabei ist. Sicht `me`:\n- `review`: die aktuelle Version des Assets ist in Prüfung und stammt nicht vom Benutzer,\n- `candidates`: das Set hat keinen übernommenen Kandidaten, aber mindestens einen ohne Markierung,\n- `fix_reported`: ein Agent hat einen Thread des Benutzers in der aktuellen Version erledigt, und sie ist noch Entwurf oder in Prüfung,\n- `mentioned`: ein anderer erwähnt den Benutzer in einem offenen Thread.\n\nSicht `agents`:\n- `open_thread`: offener Thread des Benutzers an einer Version oder einem Kandidaten, den ein Agent angelegt hat,\n- `rejected`: der Benutzer hat die aktuelle Version eines Agenten verworfen."
+      },
+      "InboxSide": {
+        "type": "string",
+        "enum": [
+          "me",
+          "agents"
+        ],
+        "default": "me",
+        "description": "Standard `me`"
+      },
+      "InboxCounts": {
+        "type": "object",
+        "properties": {
+          "me": {
+            "type": "integer",
+            "description": "Einträge in „Wartet auf dich“"
+          },
+          "agents": {
+            "type": "integer",
+            "description": "Einträge in „Wartet auf Agenten“"
+          }
+        },
+        "required": [
+          "me",
+          "agents"
+        ],
+        "description": "So viele Einträge haben die beiden Listen von `GET /inbox`"
+      },
+      "UserListItem": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/UserRef"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "lastActiveAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Nur bei Agenten: jüngste Nutzung eines ihrer Tokens (F-73), `null` ohne Nutzung; bei Menschen fehlt das Feld"
+              }
+            }
+          }
+        ]
+      },
       "ApiTokenList": {
         "type": "object",
         "properties": {
@@ -6853,12 +7070,180 @@
         }
       }
     },
+    "/inbox": {
+      "get": {
+        "tags": [
+          "Eingang"
+        ],
+        "summary": "Eingang: was auf den Benutzer wartet und was bei Agenten liegt",
+        "description": "Was auf den Benutzer wartet (`side=me`, „Wartet auf dich“) und was von seinen Punkten bei Agenten liegt (`side=agents`, „Wartet auf Agenten“), mit Session oder Token. Die Listen sind abgeleitet aus Status, Markierungen, Threads und Erwähnungen; es wird nichts zugewiesen und nichts hat eine Fälligkeit. Ein Eintrag je Asset bzw. Set, `reasons` nennt alle Gründe.\n\n**`me`:**\n- `review`: die aktuelle Version eines aktiven Assets ist in Prüfung und stammt nicht vom Benutzer; auch wenn er sie schon kommentiert hat, denn der Status ändert sich dadurch nicht,\n- `candidates`: ein aktives Set hat keinen übernommenen Kandidaten, aber mindestens einen ohne Markierung,\n- `fix_reported`: ein Agent hat einen Wurzelthread des Benutzers in der aktuellen Version des Assets erledigt (`POST /comments/{id}/resolve` mit `version`), und diese ist noch Entwurf oder in Prüfung; Freigeben, Verwerfen oder Wiederöffnen beendet den Punkt,\n- `mentioned`: ein anderer erwähnt den Benutzer in einem offenen Thread.\n\n**`agents`** (nur Punkte des Benutzers):\n- `open_thread`: ein offener Wurzelthread des Benutzers an einer Version oder einem Kandidaten, den ein Agent angelegt hat,\n- `rejected`: die aktuelle Version eines Agenten, die der Benutzer zuletzt verworfen hat; eine neue Version erledigt das.\n\nNur aktive Assets in aktiven Projekten; ein auf Projekte beschränktes Token sieht nur seine. Sortiert nach `changedAt`, die jüngste Änderung zuerst; `since` ist der älteste Grund. Weitere Seiten mit `cursor` = `nextCursor` und denselben `side` und `project`. Bei Kandidaten-Sets stehen die Zähler je Markierung im Eintrag, dieselben wie in `GET /candidate-sets/{id}`.",
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/InboxSide"
+            },
+            "required": false,
+            "description": "Standard `me`",
+            "name": "side",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Nur dieses Projekt: ID oder Slug; mit `cursor` wie bei der ersten Seite wiederholen"
+            },
+            "required": false,
+            "description": "Nur dieses Projekt: ID oder Slug; mit `cursor` wie bei der ersten Seite wiederholen",
+            "name": "project",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50,
+              "description": "Einträge (Assets bzw. Sets) je Seite"
+            },
+            "required": false,
+            "description": "Einträge (Assets bzw. Sets) je Seite",
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 500,
+              "description": "`nextCursor` der vorigen Seite; `side` und `project` bleiben wie bei der ersten Seite"
+            },
+            "required": false,
+            "description": "`nextCursor` der vorigen Seite; `side` und `project` bleiben wie bei der ersten Seite",
+            "name": "cursor",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Einträge, jüngste Änderung zuerst",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Inbox"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fachlich ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/inbox/counts": {
+      "get": {
+        "tags": [
+          "Eingang"
+        ],
+        "summary": "Zähler des Eingangs für die Seitenleiste",
+        "description": "So viele Einträge haben die beiden Listen von `GET /inbox`, mit derselben Projektbeschränkung des Tokens.",
+        "responses": {
+          "200": {
+            "description": "Zähler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxCounts"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/users": {
       "get": {
         "tags": [
           "Benutzer"
         ],
         "summary": "Menschen und Agenten, z. B. für die @-Vervollständigung; nach Handle sortiert",
+        "description": "Bei Agenten steht `lastActiveAt`: die jüngste Nutzung eines ihrer Tokens (`null` ohne Nutzung); bei Menschen fehlt das Feld.",
         "parameters": [
           {
             "schema": {
@@ -6895,7 +7280,7 @@
                     "items": {
                       "type": "array",
                       "items": {
-                        "$ref": "#/components/schemas/UserRef"
+                        "$ref": "#/components/schemas/UserListItem"
                       }
                     }
                   },

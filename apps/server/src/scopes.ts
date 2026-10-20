@@ -120,6 +120,10 @@ export const ROUTE_ACCESS: ReadonlyMap<string, RouteAccess> = new Map(
     // Offenes Feedback des Akteurs: Die Domänenlogik filtert nach den erlaubten Projekten, `?project` prüft sie.
     "GET /api/v1/feedback/open": read("handler"),
 
+    // Eingang des Akteurs und seine Zähler: gefiltert nach den erlaubten Projekten, `?project` prüft die Domänenlogik.
+    "GET /api/v1/inbox": read("handler"),
+    "GET /api/v1/inbox/counts": read("handler"),
+
     // Benutzer: global, für @Erwähnungen.
     "GET /api/v1/users": read("none"),
 

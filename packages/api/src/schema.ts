@@ -3787,6 +3787,177 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Eingang: was auf den Benutzer wartet und was bei Agenten liegt
+         * @description Was auf den Benutzer wartet (`side=me`, „Wartet auf dich“) und was von seinen Punkten bei Agenten liegt (`side=agents`, „Wartet auf Agenten“), mit Session oder Token. Die Listen sind abgeleitet aus Status, Markierungen, Threads und Erwähnungen; es wird nichts zugewiesen und nichts hat eine Fälligkeit. Ein Eintrag je Asset bzw. Set, `reasons` nennt alle Gründe.
+         *
+         *     **`me`:**
+         *     - `review`: die aktuelle Version eines aktiven Assets ist in Prüfung und stammt nicht vom Benutzer; auch wenn er sie schon kommentiert hat, denn der Status ändert sich dadurch nicht,
+         *     - `candidates`: ein aktives Set hat keinen übernommenen Kandidaten, aber mindestens einen ohne Markierung,
+         *     - `fix_reported`: ein Agent hat einen Wurzelthread des Benutzers in der aktuellen Version des Assets erledigt (`POST /comments/{id}/resolve` mit `version`), und diese ist noch Entwurf oder in Prüfung; Freigeben, Verwerfen oder Wiederöffnen beendet den Punkt,
+         *     - `mentioned`: ein anderer erwähnt den Benutzer in einem offenen Thread.
+         *
+         *     **`agents`** (nur Punkte des Benutzers):
+         *     - `open_thread`: ein offener Wurzelthread des Benutzers an einer Version oder einem Kandidaten, den ein Agent angelegt hat,
+         *     - `rejected`: die aktuelle Version eines Agenten, die der Benutzer zuletzt verworfen hat; eine neue Version erledigt das.
+         *
+         *     Nur aktive Assets in aktiven Projekten; ein auf Projekte beschränktes Token sieht nur seine. Sortiert nach `changedAt`, die jüngste Änderung zuerst; `since` ist der älteste Grund. Weitere Seiten mit `cursor` = `nextCursor` und denselben `side` und `project`. Bei Kandidaten-Sets stehen die Zähler je Markierung im Eintrag, dieselben wie in `GET /candidate-sets/{id}`.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Standard `me` */
+                    side?: components["schemas"]["InboxSide"];
+                    /** @description Nur dieses Projekt: ID oder Slug; mit `cursor` wie bei der ersten Seite wiederholen */
+                    project?: string;
+                    /** @description Einträge (Assets bzw. Sets) je Seite */
+                    limit?: number;
+                    /** @description `nextCursor` der vorigen Seite; `side` und `project` bleiben wie bei der ersten Seite */
+                    cursor?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Einträge, jüngste Änderung zuerst */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Inbox"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Fachlich ungültig */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/inbox/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Zähler des Eingangs für die Seitenleiste
+         * @description So viele Einträge haben die beiden Listen von `GET /inbox`, mit derselben Projektbeschränkung des Tokens.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Zähler */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["InboxCounts"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/users": {
         parameters: {
             query?: never;
@@ -3794,7 +3965,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Menschen und Agenten, z. B. für die @-Vervollständigung; nach Handle sortiert */
+        /**
+         * Menschen und Agenten, z. B. für die @-Vervollständigung; nach Handle sortiert
+         * @description Bei Agenten steht `lastActiveAt`: die jüngste Nutzung eines ihrer Tokens (`null` ohne Nutzung); bei Menschen fehlt das Feld.
+         */
         get: {
             parameters: {
                 query?: {
@@ -3815,7 +3989,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            items: components["schemas"]["UserRef"][];
+                            items: components["schemas"]["UserListItem"][];
                         };
                     };
                 };
@@ -5931,6 +6105,79 @@ export interface components {
             at: string;
             /** @description Der Kandidat im Kontaktabzug der Web-UI */
             url: string;
+        };
+        Inbox: {
+            items: components["schemas"]["InboxEntry"][];
+            /** @description Nächste Seite (als `cursor`); fehlt auf der letzten */
+            nextCursor?: string;
+        };
+        InboxEntry: {
+            kind: components["schemas"]["AssetKind"];
+            assetId: string;
+            /**
+             * @description `projekt/asset` bzw. `projekt/set`
+             * @example space-boys/anker
+             */
+            ref: string;
+            projectId: string;
+            /** @example space-boys */
+            projectSlug: string;
+            /** @example space-boys */
+            slug: string;
+            name: string;
+            type: components["schemas"]["AssetType"];
+            /** @description Bei Kandidaten-Sets `null` */
+            currentVersion: number | null;
+            status: components["schemas"]["VersionStatus"] & unknown;
+            /** @description SHA-256 der Rendition `thumb-256` (Download über /blobs/{sha256}) der aktuellen Version, bei Sets des ersten Kandidaten, der eins hat; `null`, solange keins vorliegt */
+            thumbnailSha256: string | null;
+            /** @description Warum der Eintrag dabei ist */
+            reasons: components["schemas"]["InboxReason"][];
+            /** @description Seit wann der älteste Grund gilt */
+            since: string;
+            /** @description Jüngste Änderung durch andere, nach der die Liste sortiert ist (neueste zuerst); Handlungen des Benutzers selbst, etwa Markieren oder eine eigene Antwort, verschieben sie nicht */
+            changedAt: string;
+            /** @description Wer die aktuelle Version angelegt hat, bei Sets der Ersteller des ersten Kandidaten; `null`, wenn sie ohne Benutzer entstand (Admin-Token) */
+            creator: components["schemas"]["UserRef"] | null;
+            /** @description Nur bei Kandidaten-Sets: Anzahl der Kandidaten je Markierung, dieselben Zähler wie `GET /candidate-sets/{id}` */
+            counts: {
+                none: number;
+                favorite: number;
+                rejected: number;
+                total: number;
+                /** @description Davon übernommen */
+                promoted: number;
+            } | null;
+        };
+        /**
+         * @description Warum ein Eintrag dabei ist. Sicht `me`:
+         *     - `review`: die aktuelle Version des Assets ist in Prüfung und stammt nicht vom Benutzer,
+         *     - `candidates`: das Set hat keinen übernommenen Kandidaten, aber mindestens einen ohne Markierung,
+         *     - `fix_reported`: ein Agent hat einen Thread des Benutzers in der aktuellen Version erledigt, und sie ist noch Entwurf oder in Prüfung,
+         *     - `mentioned`: ein anderer erwähnt den Benutzer in einem offenen Thread.
+         *
+         *     Sicht `agents`:
+         *     - `open_thread`: offener Thread des Benutzers an einer Version oder einem Kandidaten, den ein Agent angelegt hat,
+         *     - `rejected`: der Benutzer hat die aktuelle Version eines Agenten verworfen.
+         * @enum {string}
+         */
+        InboxReason: "review" | "candidates" | "fix_reported" | "mentioned" | "open_thread" | "rejected";
+        /**
+         * @description Standard `me`
+         * @default me
+         * @enum {string}
+         */
+        InboxSide: "me" | "agents";
+        /** @description So viele Einträge haben die beiden Listen von `GET /inbox` */
+        InboxCounts: {
+            /** @description Einträge in „Wartet auf dich“ */
+            me: number;
+            /** @description Einträge in „Wartet auf Agenten“ */
+            agents: number;
+        };
+        UserListItem: components["schemas"]["UserRef"] & {
+            /** @description Nur bei Agenten: jüngste Nutzung eines ihrer Tokens (F-73), `null` ohne Nutzung; bei Menschen fehlt das Feld */
+            lastActiveAt?: string | null;
         };
         ApiTokenList: {
             items: components["schemas"]["ApiToken"][];

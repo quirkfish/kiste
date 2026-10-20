@@ -1,0 +1,406 @@
+// Eingang (F-115, ADR 0012): was auf einen Benutzer wartet (`me`, „Wartet auf dich“) und was bei Agenten liegt (`agents`,
+// „Wartet auf Agenten“). Eine Abfrage über vorhandene Daten; es wird nichts gespeichert, also keine Zuweisung und keine
+// Fälligkeit (Anforderungen, Abschnitt 7). Ein Eintrag je Asset bzw. Set, mit allen Gründen.
+//
+// Gründe `me`:
+// - `review`: Die aktuelle Version eines Assets hat den Status `review` und stammt nicht vom Benutzer.
+// - `candidates`: Ein Set hat keinen übernommenen Kandidaten, aber mindestens einen ohne Markierung.
+// - `fix_reported`: Ein Wurzelthread des Benutzers ist von einem Agenten in der aktuellen Version des Assets erledigt,
+//   und diese ist noch `draft` oder `review`. Der Status `approved` oder `rejected` beendet das Warten, Wiederöffnen auch.
+// - `mentioned`: Ein offener Thread, in dem jemand anderes den Benutzer @erwähnt (Wurzel oder Antwort).
+//
+// Gründe `agents` (nur Punkte des Benutzers):
+// - `open_thread`: Ein offener Wurzelthread des Benutzers an einer Version oder einem Kandidaten, den ein Agent angelegt hat.
+// - `rejected`: Die aktuelle Version eines Agenten, die der Benutzer zuletzt verworfen hat (wie `openRejections`).
+//
+// Zeiten: Jeder Grund hat `since` (ab wann er gilt) und `changedAt` (seine jüngste Änderung durch andere; bei den meisten
+// derselbe Zeitpunkt). Der Eintrag nimmt das älteste `since` und das jüngste `changedAt`; danach ist er sortiert, jüngste
+// Änderung zuerst. Eigene Handlungen des Benutzers (Markieren, eigene Antworten) schieben `changedAt` nicht vor.
+//
+// Aufbau wie `openFeedback`: Erst werden die Gründe ohne Inhalt gesucht (eine Abfrage je Grund, unabhängig von ihrer
+// Zahl), dann nur für die Einträge der Seite Assets, Zähler, Vorschauen und Benutzer nachgeladen.
+import { and, eq, inArray, type SQL, sql } from "drizzle-orm";
+import {
+  type AssetKind,
+  type AssetType,
+  DomainError,
+  INBOX_MAX_PAGE_SIZE,
+  INBOX_PAGE_SIZE,
+  INBOX_REASONS,
+  type InboxReason,
+  type InboxSide,
+  LIST_THUMBNAIL_KIND,
+  type VersionStatus,
+} from "../index.ts";
+import { type CandidateCounts, candidateCountsOf, setCreatorsOf } from "./candidates.ts";
+import { getProject, thumbnailsOf } from "./catalog.ts";
+import { activeAssets } from "./feedback.ts";
+import type { Conn } from "./index.ts";
+import { assets, projects, renditions, versions } from "./schema.ts";
+import { type UserRef, userRefLookup } from "./users.ts";
+
+export type InboxEntry = {
+  kind: AssetKind;
+  assetId: string;
+  /** `projekt/asset` bzw. `projekt/set`. */
+  ref: string;
+  projectId: string;
+  projectSlug: string;
+  slug: string;
+  name: string;
+  type: AssetType;
+  /** Aktuelle Version und ihr Status; bei Kandidaten-Sets `null` (dort ohne fachliche Bedeutung, ADR 0006). */
+  currentVersion: number | null;
+  status: VersionStatus | null;
+  /** Listen-Thumbnail der aktuellen Version; bei Sets das des ersten Kandidaten, der eins hat. */
+  thumbnailSha256: string | null;
+  /** In der Reihenfolge von `INBOX_REASONS`. */
+  reasons: InboxReason[];
+  /** Ältester Grund. */
+  since: Date;
+  /** Jüngste Änderung durch andere; danach ist die Liste sortiert. */
+  changedAt: Date;
+  /** Wer die aktuelle Version angelegt hat, bei Sets der Ersteller des ersten Kandidaten; `null` ohne Benutzer (Admin-Token). */
+  creator: UserRef | null;
+  /** Nur bei Kandidaten-Sets: dieselben Zähler wie `getCandidateSet`. */
+  counts: CandidateCounts | null;
+};
+
+export type Inbox = {
+  items: InboxEntry[];
+  nextCursor?: string;
+};
+
+export type InboxFilter = {
+  /** Der Benutzer, dessen Eingang es ist. */
+  userId: string;
+  side: InboxSide;
+  /** Nur dieses Projekt (ID oder Slug); fremd oder unbekannt: `not_found`. */
+  project?: string;
+  /** Erlaubte Projekte eines Tokens (ADR 0008); nicht Teil der API. */
+  projectIds?: readonly string[];
+  /** Aus `nextCursor` der vorigen Seite; die übrigen Angaben wiederholen die erste Seite. */
+  cursor?: string;
+  /** Einträge je Seite, Standard `INBOX_PAGE_SIZE`, höchstens `INBOX_MAX_PAGE_SIZE`. */
+  limit?: number;
+};
+
+/** Anzahl der Einträge je Sicht; so lang wie die Listen von `inbox`. */
+export type InboxCounts = Record<InboxSide, number>;
+
+// ---------------------------------------------------------------- Cursor
+
+/** Sortierschlüssel des letzten Eintrags der Seite. */
+type Cursor = { changedAt: number; assetId: string };
+
+const encodeCursor = (c: Cursor) =>
+  Buffer.from(JSON.stringify([c.changedAt, c.assetId])).toString("base64url");
+
+function decodeCursor(cursor: string): Cursor {
+  try {
+    const value: unknown = JSON.parse(Buffer.from(cursor, "base64url").toString());
+    if (Array.isArray(value) && value.length === 2) {
+      const [changedAt, assetId] = value;
+      if (Number.isSafeInteger(changedAt) && typeof assetId === "string") {
+        return { changedAt, assetId };
+      }
+    }
+  } catch {
+    // unten: ungültig
+  }
+  throw new DomainError("invalid", "Ungültiger Cursor");
+}
+
+// ---------------------------------------------------------------- Gründe finden
+
+// ponytail: `review` und `rejected` durchlaufen alle Assets (gemessen rund 20 ms je 25.000 Assets; Liste und Zähler
+// bleiben bei 100.000 Versionen unter 100 ms). Ab einigen 100.000 Assets von `versions_created_by` aus führen
+// (`users` → `versions` → `assets_current_version`) oder `versions(status, asset_id)` anlegen.
+
+/** Ein Grund für einen Eintrag, ohne Inhalt; Zeiten in Millisekunden. */
+type Point = { assetId: string; reason: InboxReason; since: number; changedAt: number };
+
+/** Zeilen einer Abfrage mit einer Zeit `at` (`since` = `changedAt`) zu Gründen machen. */
+const atPoints = (reason: InboxReason, rows: { assetId: string; at: number }[]): Point[] =>
+  rows.map((r) => ({ assetId: r.assetId, reason, since: r.at, changedAt: r.at }));
+
+const spanPoints = (
+  reason: InboxReason,
+  rows: { assetId: string; since: number; changedAt: number }[],
+): Point[] => rows.map((r) => ({ ...r, reason }));
+
+/** `review`: Zeit ist der letzte Wechsel zu `review`, ohne Verlauf (Altbestand) die Anlage der Version. */
+const reviewPoints = (db: Conn, userId: string, assetFilter: SQL) =>
+  atPoints(
+    "review",
+    db.all<{ assetId: string; at: number }>(sql`
+      SELECT a.id AS assetId,
+        coalesce((SELECT max(s.created_at) FROM status_changes s
+                  WHERE s.version_id = v.id AND s.to_status = 'review'), v.created_at) AS at
+      FROM versions v
+      JOIN assets a ON a.current_version_id = v.id
+      JOIN projects p ON p.id = a.project_id
+      WHERE v.status = 'review' AND v.created_by IS NOT ${userId} AND a.kind = 'asset' AND ${assetFilter}`),
+  );
+
+/** `candidates`: Zeit sind die Anlagezeiten der unmarkierten Kandidaten, der älteste und der jüngste. */
+const candidatePoints = (db: Conn, assetFilter: SQL) =>
+  spanPoints(
+    "candidates",
+    db.all<{ assetId: string; since: number; changedAt: number }>(sql`
+      SELECT a.id AS assetId, min(v.created_at) AS since, max(v.created_at) AS changedAt
+      FROM assets a
+      JOIN projects p ON p.id = a.project_id
+      JOIN versions v ON v.asset_id = a.id
+      JOIN candidates c ON c.version_id = v.id
+      WHERE a.kind = 'candidate_set' AND c.mark = 'none' AND ${assetFilter}
+        AND NOT EXISTS (SELECT 1 FROM versions pv JOIN candidates pc ON pc.version_id = pv.id
+                        WHERE pv.asset_id = a.id AND pc.promoted_version_id IS NOT NULL)
+      GROUP BY a.id`),
+  );
+
+/**
+ * `fix_reported`: Zeit ist das Erledigen. Der Fix muss in der aktuellen Version stehen; ein Agent, der ohne Versionsangabe
+ * erledigt, meldet keinen Fix, über den sich urteilen ließe.
+ */
+const fixPoints = (db: Conn, userId: string, assetFilter: SQL) =>
+  atPoints(
+    "fix_reported",
+    db.all<{ assetId: string; at: number }>(sql`
+      SELECT a.id AS assetId, r.resolved_at AS at
+      FROM comments r
+      JOIN assets a ON a.id = r.asset_id
+      JOIN projects p ON p.id = a.project_id
+      JOIN versions v ON v.id = a.current_version_id
+      JOIN users u ON u.id = r.resolved_by
+      WHERE r.state = 'resolved' AND r.author_id = ${userId} AND r.resolved_in_version_id = a.current_version_id
+        AND a.kind = 'asset' AND v.status IN ('draft', 'review') AND u.kind = 'agent' AND ${assetFilter}`),
+  );
+
+/**
+ * `mentioned`: je Kommentar mit Erwähnung durch andere, in einem offenen Thread. Seit dem Schreiben, geändert durch
+ * Bearbeiten oder Wiederöffnen des Threads.
+ */
+const mentionPoints = (db: Conn, userId: string, assetFilter: SQL) =>
+  spanPoints(
+    "mentioned",
+    db.all<{ assetId: string; since: number; changedAt: number }>(sql`
+      SELECT r.asset_id AS assetId, c.created_at AS since,
+        max(c.created_at, coalesce(c.edited_at, 0), coalesce(r.reopened_at, 0)) AS changedAt
+      FROM comment_mentions m
+      JOIN comments c ON c.id = m.comment_id
+      JOIN comments r ON r.id = coalesce(c.parent_id, c.id)
+      JOIN assets a ON a.id = r.asset_id
+      JOIN projects p ON p.id = a.project_id
+      WHERE m.user_id = ${userId} AND c.author_id IS NOT ${userId} AND r.state = 'open' AND ${assetFilter}`),
+  );
+
+/**
+ * `open_thread`: Wurzelthreads des Benutzers an Versionen und Kandidaten von Agenten, auch an übernommenen. Seit dem
+ * Anlegen bzw. Wiederöffnen; geändert durch Antworten anderer (der Agent antwortet), nicht durch eigene.
+ */
+const threadPoints = (db: Conn, userId: string, assetFilter: SQL) =>
+  spanPoints(
+    "open_thread",
+    db.all<{ assetId: string; since: number; changedAt: number }>(sql`
+      SELECT r.asset_id AS assetId, max(r.created_at, coalesce(r.reopened_at, 0)) AS since,
+        max(r.created_at, coalesce(r.reopened_at, 0),
+            coalesce((SELECT max(coalesce(x.edited_at, x.created_at)) FROM comments x
+                      WHERE x.parent_id = r.id AND x.author_id IS NOT ${userId}), 0)) AS changedAt
+      FROM comments r
+      JOIN versions v ON v.id = r.version_id
+      JOIN users u ON u.id = v.created_by
+      JOIN assets a ON a.id = r.asset_id
+      JOIN projects p ON p.id = a.project_id
+      WHERE r.state = 'open' AND r.author_id = ${userId} AND u.kind = 'agent' AND ${assetFilter}`),
+  );
+
+/** `rejected`: Zeit ist die letzte Verwerfung der Version; sie muss vom Benutzer stammen. */
+const rejectionPoints = (db: Conn, userId: string, assetFilter: SQL) =>
+  atPoints(
+    "rejected",
+    db.all<{ assetId: string; at: number }>(sql`
+      SELECT a.id AS assetId, s.created_at AS at
+      FROM versions v
+      JOIN assets a ON a.current_version_id = v.id
+      JOIN projects p ON p.id = a.project_id
+      JOIN users u ON u.id = v.created_by
+      JOIN status_changes s ON s.id = (SELECT l.id FROM status_changes l
+                                       WHERE l.version_id = v.id AND l.to_status = 'rejected'
+                                       ORDER BY l.created_at DESC, l.id DESC LIMIT 1)
+      WHERE v.status = 'rejected' AND s.actor_id = ${userId} AND u.kind = 'agent' AND a.kind = 'asset'
+        AND ${assetFilter}`),
+  );
+
+type Group = { assetId: string; reasons: Set<InboxReason>; since: number; changedAt: number };
+
+/** Alle Einträge einer Sicht ohne Inhalt, ungeordnet: je Asset die Gründe, das älteste `since`, das jüngste `changedAt`. */
+function findEntries(
+  db: Conn,
+  side: InboxSide,
+  userId: string,
+  projectIds: readonly string[] | undefined,
+): Group[] {
+  if (projectIds?.length === 0) return [];
+  const assetFilter = activeAssets(projectIds);
+  const points =
+    side === "me"
+      ? [
+          ...reviewPoints(db, userId, assetFilter),
+          ...candidatePoints(db, assetFilter),
+          ...fixPoints(db, userId, assetFilter),
+          ...mentionPoints(db, userId, assetFilter),
+        ]
+      : [...threadPoints(db, userId, assetFilter), ...rejectionPoints(db, userId, assetFilter)];
+  const groups = new Map<string, Group>();
+  for (const point of points) {
+    const group = groups.get(point.assetId);
+    if (group) {
+      group.reasons.add(point.reason);
+      group.since = Math.min(group.since, point.since);
+      group.changedAt = Math.max(group.changedAt, point.changedAt);
+    } else {
+      groups.set(point.assetId, {
+        assetId: point.assetId,
+        reasons: new Set([point.reason]),
+        since: point.since,
+        changedAt: point.changedAt,
+      });
+    }
+  }
+  return [...groups.values()];
+}
+
+// ---------------------------------------------------------------- Inhalte einer Seite
+
+/**
+ * Thumbnail des ersten Kandidaten, der eins hat, je Set (wie die erste Stelle von `previewSha256s`): Ein Set hat keine
+ * fachlich aktuelle Version, und der jüngste Kandidat hat sein Thumbnail oft noch nicht.
+ */
+function firstCandidateThumbnails(db: Conn, setIds: string[]): Map<string, string> {
+  if (setIds.length === 0) return new Map();
+  // SQLite: Mit `min()` stammt die übrige Spalte aus der Zeile des kleinsten Werts.
+  const rows = db
+    .select({
+      setId: versions.assetId,
+      sha256: renditions.blobSha256,
+      first: sql`min(${versions.number})`,
+    })
+    .from(renditions)
+    .innerJoin(versions, eq(versions.id, renditions.versionId))
+    .where(and(inArray(versions.assetId, setIds), eq(renditions.kind, LIST_THUMBNAIL_KIND)))
+    .groupBy(versions.assetId)
+    .all();
+  return new Map(rows.map((r) => [r.setId, r.sha256]));
+}
+
+/** Assets, Zähler, Vorschauen und Benutzer einer Seite: je eine Abfrage. */
+function withContent(db: Conn, page: Group[]): InboxEntry[] {
+  if (page.length === 0) return [];
+  const info = new Map(
+    db
+      .select({
+        id: assets.id,
+        kind: assets.kind,
+        projectId: assets.projectId,
+        projectSlug: projects.slug,
+        slug: assets.slug,
+        name: assets.name,
+        type: assets.type,
+        currentVersion: versions.number,
+        status: versions.status,
+        createdBy: versions.createdBy,
+      })
+      .from(assets)
+      .innerJoin(projects, eq(projects.id, assets.projectId))
+      .leftJoin(versions, eq(versions.id, assets.currentVersionId))
+      .where(
+        inArray(
+          assets.id,
+          page.map((g) => g.assetId),
+        ),
+      )
+      .all()
+      .map((a) => [a.id, a]),
+  );
+  const idsOf = (kind: AssetKind) =>
+    page.map((g) => g.assetId).filter((id) => info.get(id)?.kind === kind);
+  const setIds = idsOf("candidate_set");
+  const counts = candidateCountsOf(db, setIds);
+  const setCreators = setCreatorsOf(db, setIds);
+  const thumbnails = new Map([
+    ...thumbnailsOf(db, idsOf("asset")),
+    ...firstCandidateThumbnails(db, setIds),
+  ]);
+  const userOf = userRefLookup(
+    db,
+    [...info.values()].map((a) => a.createdBy),
+  );
+
+  return page.map((group): InboxEntry => {
+    const asset = info.get(group.assetId);
+    if (!asset) throw new Error(`Asset ${group.assetId} verschwand während des Abrufs`);
+    const isSet = asset.kind === "candidate_set";
+    return {
+      kind: asset.kind,
+      assetId: asset.id,
+      ref: `${asset.projectSlug}/${asset.slug}`,
+      projectId: asset.projectId,
+      projectSlug: asset.projectSlug,
+      slug: asset.slug,
+      name: asset.name,
+      type: asset.type,
+      currentVersion: isSet ? null : asset.currentVersion,
+      status: isSet ? null : asset.status,
+      thumbnailSha256: thumbnails.get(asset.id) ?? null,
+      reasons: INBOX_REASONS.filter((r) => group.reasons.has(r)),
+      since: new Date(group.since),
+      changedAt: new Date(group.changedAt),
+      creator: isSet ? (setCreators.get(asset.id) ?? null) : userOf(asset.createdBy),
+      counts: isSet ? (counts.get(asset.id) ?? null) : null,
+    };
+  });
+}
+
+/**
+ * Der Eingang des Benutzers `userId` in einer Sicht, jüngste Änderung zuerst (bei gleicher Zeit die größere Asset-ID),
+ * geblättert über Einträge. Nur aktive Assets in aktiven Projekten. Wer nach `project` filtert oder blättert, gibt bei
+ * jeder Seite dieselben Angaben mit; der Cursor trägt nur die Position.
+ */
+export function inbox(db: Conn, filter: InboxFilter): Inbox {
+  const limit = Math.min(Math.max(filter.limit ?? INBOX_PAGE_SIZE, 1), INBOX_MAX_PAGE_SIZE);
+  const cursor = filter.cursor === undefined ? undefined : decodeCursor(filter.cursor);
+  const projectId =
+    filter.project === undefined ? undefined : getProject(db, filter.project, filter.projectIds).id;
+  const projectIds = projectId === undefined ? filter.projectIds : [projectId];
+
+  const sorted = findEntries(db, filter.side, filter.userId, projectIds)
+    .filter(
+      (g) =>
+        !cursor ||
+        g.changedAt < cursor.changedAt ||
+        (g.changedAt === cursor.changedAt && g.assetId < cursor.assetId),
+    )
+    .sort((a, b) => b.changedAt - a.changedAt || (a.assetId < b.assetId ? 1 : -1));
+  const page = sorted.slice(0, limit);
+  const last = page.at(-1);
+  return {
+    items: withContent(db, page),
+    nextCursor:
+      sorted.length > limit && last
+        ? encodeCursor({ changedAt: last.changedAt, assetId: last.assetId })
+        : undefined,
+  };
+}
+
+/**
+ * Wie viele Einträge beide Sichten haben; dieselben wie die Listen von `inbox` (gleiche Abfragen, gleiche
+ * Projektbeschränkung), für die Zähler der Seitenleiste.
+ */
+export function inboxCounts(
+  db: Conn,
+  filter: Pick<InboxFilter, "userId" | "projectIds">,
+): InboxCounts {
+  const count = (side: InboxSide) => findEntries(db, side, filter.userId, filter.projectIds).length;
+  return { me: count("me"), agents: count("agents") };
+}
