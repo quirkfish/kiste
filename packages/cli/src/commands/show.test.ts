@@ -53,8 +53,32 @@ const comments = [
   comment({ id: "c3", version: 1, body: "Noch ein Punkt" }),
 ];
 
-function showServer(options: { asset?: unknown; versions?: unknown[]; comments?: unknown[] } = {}) {
+/** Ein Vorgänger, wie der Server ihn in `derivedFrom` eines Sets liefert. */
+const predecessor = (ref: string, number: number, name: string) => ({
+  assetId: `id-${ref}`,
+  ref,
+  number,
+  name,
+  url: `${SERVER}/p/${ref.replace("/", "/sets/")}?c=${number}`,
+});
+
+function showServer(
+  options: {
+    asset?: unknown;
+    versions?: unknown[];
+    comments?: unknown[];
+    /** Die Kette des Sets (`GET /candidate-sets/a1`, nur bei einem Set). */
+    derivedFrom?: unknown[];
+  } = {},
+) {
   return recordingFetch({
+    [`GET ${API}/candidate-sets/a1`]: () =>
+      json({
+        ...ASSET,
+        kind: "candidate_set",
+        derivedFrom: options.derivedFrom ?? [],
+        candidates: [],
+      }),
     [`GET ${API}/assets/by-ref`]: () =>
       json(
         options.asset ?? {
@@ -231,6 +255,76 @@ describe("show", () => {
     expect(result.stdout).toContain("Kind:      candidate set (its versions are the candidates)");
     expect(result.stdout).toContain("v1 ");
     expect(result.stdout).not.toContain("v1*");
+  });
+
+  test("ein Set, das aus anderen hervorging, zeigt seine Kette; die Kette kommt von GET /candidate-sets/{id}, ohne alle Kandidaten", async () => {
+    const chain = [
+      predecessor("space/lauf-1", 3, "Lauf 1"),
+      predecessor("space/lauf-1", 11, "Lauf 1"),
+      predecessor("space/lauf-0", 2, "Lauf 0"),
+    ];
+    const { fetch, requests } = showServer({
+      asset: { ...ASSET, kind: "candidate_set", status: null, currentVersion: null },
+      comments: [],
+      derivedFrom: chain,
+    });
+    const result = await kiste(["show", "space/anker"], { env, fetch });
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain(
+      [
+        "Updated:   2026-10-19 11:30 UTC",
+        "Derived from: space/lauf-1#3,#11 (Lauf 1); space/lauf-0#2 (Lauf 0)",
+        "",
+        "Versions (2):",
+      ].join("\n"),
+    );
+    const setRequest = requests.find((r) => r.path === `${API}/candidate-sets/a1`);
+    expect(Object.fromEntries(setRequest?.query ?? [])).toEqual({ limit: "1" });
+
+    // --json: die Kette steht zusätzlich im Dokument, so wie die API sie liefert.
+    const machine = await kiste(["show", "space/anker", "--json"], { env, fetch });
+    const parsed = JSON.parse(machine.stdout);
+    expect(Object.keys(parsed)).toEqual(["asset", "versions", "comments", "derivedFrom"]);
+    expect(parsed.derivedFrom).toEqual(chain);
+  });
+
+  test("ein Set ohne Vorgänger und ein Asset zeigen keine Zeile und kein derivedFrom; ein Asset ruft die Set-Route nicht", async () => {
+    const set = showServer({
+      asset: { ...ASSET, kind: "candidate_set", status: null, currentVersion: null },
+      comments: [],
+    });
+    const fromSet = await kiste(["show", "space/anker"], { env, fetch: set.fetch });
+    expect(fromSet.stdout).not.toContain("Derived from");
+    const setJson = await kiste(["show", "space/anker", "--json"], { env, fetch: set.fetch });
+    expect(Object.keys(JSON.parse(setJson.stdout))).toEqual(["asset", "versions", "comments"]);
+
+    const asset = showServer();
+    const fromAsset = await kiste(["show", "space/anker"], { env, fetch: asset.fetch });
+    expect(fromAsset.stdout).not.toContain("Derived from");
+    expect(asset.requests.map((r) => r.path)).not.toContain(`${API}/candidate-sets/a1`);
+  });
+
+  test("Namen und Referenzen der Kette steuern das Terminal nicht und schleusen keine Zeile ein", async () => {
+    const { fetch } = showServer({
+      asset: { ...ASSET, kind: "candidate_set", status: null, currentVersion: null },
+      comments: [],
+      derivedFrom: [
+        {
+          ...predecessor("space/lauf-1", 3, "Lauf\u001b[2J\nkiste: gefälscht"),
+          ref: "space/\u001b[31mx",
+        },
+      ],
+    });
+    const result = await kiste(["show", "space/anker"], { env, fetch });
+    expect(result.stdout).not.toContain("\u001b");
+    expect(result.stdout.split("\n").filter((line) => line.startsWith("kiste:"))).toEqual([]);
+    expect(result.stdout).toContain("Derived from: space/ [31mx#3 (Lauf [2J kiste: gefälscht)\n");
+  });
+
+  test("--help erklärt die Zeile Derived from", async () => {
+    const result = await kiste(["show", "--help"]);
+    expect(result.stdout).toContain("Derived from:");
+    expect(result.stdout).toContain("--derived-from");
   });
 
   test("unbekanntes Asset: Exit 1; Aufruffehler: Exit 2", async () => {

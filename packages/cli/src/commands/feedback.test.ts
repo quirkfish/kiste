@@ -82,6 +82,18 @@ const candidateSet = (overrides: Partial<FeedbackGroup> = {}): FeedbackGroup =>
     ...overrides,
   });
 
+type Outcome = NonNullable<FeedbackGroup["outcome"]>;
+
+const outcome = (overrides: Partial<Outcome> = {}): Outcome => ({
+  kind: "refine",
+  reasons: ["proportions", "style"],
+  note: "Mehr wie #3, weniger Rost.\nUnd kleiner.",
+  basis: [3, 11, 18],
+  by: rainer,
+  at: "2026-10-19T15:00:00.000Z",
+  ...overrides,
+});
+
 type Page = { items: FeedbackGroup[]; nextCursor?: string; nextSince?: string };
 
 /** Ein Server, der `GET /feedback/open` mit den Seiten beantwortet, die `pages` je Aufruf liefert. */
@@ -223,6 +235,152 @@ describe("feedback", () => {
     const parsed = JSON.parse(result.stdout);
     expect(Object.keys(parsed)).toEqual(["groups", "nextSince"]);
     expect(parsed).toEqual({ groups: items, nextSince: SINCE });
+  });
+
+  test("„Neuer Lauf“: der Block Run decision mit Art, Basis, Gründen, Notiz, Zeit und Urheber, vor den Threads und der Sichtung", async () => {
+    const { fetch } = feedbackServer(() => ({
+      items: [
+        candidateSet({
+          threads: [
+            thread({
+              id: "c5",
+              version: 3,
+              url: "http://localhost:3000/sets/space/lauf-1?c=3",
+              comments: thread().comments.slice(0, 1),
+            }),
+          ],
+          marks: [mark({ number: 3 })],
+          outcome: outcome(),
+        }),
+      ],
+    }));
+    const result = await kiste(["feedback"], { env, fetch });
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toBe(
+      [
+        "Open feedback: 1 group.",
+        "",
+        "space/lauf-1  Lauf 1  (candidate set)",
+        "  http://localhost:3000/sets/space/lauf-1",
+        "  Run decision: new run, by @rainer, 2026-10-19 15:00 UTC",
+        "    Basis: #3 #11 #18",
+        "    Reasons: proportions, style",
+        "    Note:",
+        "      Mehr wie #3, weniger Rost.",
+        "      Und kleiner.",
+        "  Thread c5  candidate #3  (yours)  open since 2026-10-19 12:00 UTC",
+        "    http://localhost:3000/sets/space/lauf-1?c=3",
+        "    @rainer, 2026-10-19 12:00 UTC:",
+        "      Der Rost ist zu orange.",
+        "      Bitte dunkler.",
+        "  CANDIDATE  MARK      BY       MARKED (UTC)      SEED                PROMOTED TO  PROMPT",
+        "  #3         favorite  @rainer  2026-10-19 13:00  123456789012345678  -            ein blauer Anker, Öl",
+        "",
+        `Next call: kiste feedback --since ${SINCE}`,
+        "",
+      ].join("\n"),
+    );
+  });
+
+  test("„Keiner passt“ ohne Gründe, Notiz und Basis, vom Admin-Token festgehalten: eine Zeile, sonst nichts", async () => {
+    const { fetch } = feedbackServer(() => ({
+      items: [
+        candidateSet({
+          outcome: outcome({ kind: "none", reasons: [], note: "", basis: [], by: null }),
+        }),
+      ],
+    }));
+    const result = await kiste(["feedback"], { env, fetch });
+    expect(result.stdout).toBe(
+      [
+        "Open feedback: 1 group.",
+        "",
+        "space/lauf-1  Lauf 1  (candidate set)",
+        "  http://localhost:3000/sets/space/lauf-1",
+        "  Run decision: none fits, by admin, 2026-10-19 15:00 UTC",
+        "",
+        `Next call: kiste feedback --since ${SINCE}`,
+        "",
+      ].join("\n"),
+    );
+  });
+
+  test("jeder Grund steht mit einem Wort da, das ein Agent versteht; einen unbekannten zeigt die CLI, wie der Server ihn nennt", async () => {
+    const { fetch } = feedbackServer(() => ({
+      items: [
+        candidateSet({
+          outcome: outcome({
+            kind: "none",
+            // Ein Grund, den dieser Client noch nicht kennt (der Server darf die Liste erweitern).
+            reasons: ["proportions", "style", "detail", "prompt", "technical", "mood" as never],
+            note: "",
+            basis: [],
+          }),
+        }),
+      ],
+    }));
+    const result = await kiste(["feedback"], { env, fetch });
+    expect(result.stdout).toContain(
+      "    Reasons: proportions, style, level of detail, prompt misunderstood, technical problems, mood\n",
+    );
+  });
+
+  test("--json: der Ausgang steht unverändert im Dokument, mit und ohne Ausgang", async () => {
+    const items = [
+      candidateSet({ outcome: outcome() }),
+      candidateSet({
+        assetId: "s2",
+        ref: "space/lauf-2",
+        outcome: outcome({ kind: "none", reasons: [], note: "", basis: [], by: null }),
+      }),
+      candidateSet({ assetId: "s3", ref: "space/lauf-3", outcome: null }),
+      group(),
+    ];
+    const { fetch } = feedbackServer(() => ({ items }));
+    const result = await kiste(["feedback", "--json"], { env, fetch });
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(JSON.parse(result.stdout)).toEqual({ groups: items, nextSince: SINCE });
+  });
+
+  test("ein Set ohne Ausgang zeigt keinen Block", async () => {
+    const { fetch } = feedbackServer(() => ({ items: [candidateSet({ marks: [mark()] })] }));
+    const result = await kiste(["feedback"], { env, fetch });
+    expect(result.stdout).not.toContain("Run decision");
+  });
+
+  test("beim Blättern gilt der Ausgang der späteren Fassung; hat die spätere keinen, bleibt der der früheren", async () => {
+    const decided = outcome({ kind: "none", reasons: ["style"], note: "zu glatt", basis: [] });
+    const replaced = outcome({ at: "2026-10-19T16:00:00.000Z" });
+    const { fetch } = feedbackServer((request) =>
+      request.query.has("cursor")
+        ? {
+            items: [
+              candidateSet({ assetId: "s1", ref: "space/lauf-1", outcome: replaced }),
+              candidateSet({ assetId: "s2", ref: "space/lauf-2", outcome: null }),
+            ],
+          }
+        : {
+            items: [
+              candidateSet({ assetId: "s1", ref: "space/lauf-1", outcome: decided }),
+              candidateSet({ assetId: "s2", ref: "space/lauf-2", outcome: decided }),
+            ],
+            nextCursor: "next",
+          },
+    );
+    const result = await kiste(["feedback", "--json"], { env, fetch });
+    const { groups } = JSON.parse(result.stdout) as { groups: FeedbackGroup[] };
+    expect(groups.map((g) => g.outcome)).toEqual([replaced, decided]);
+  });
+
+  test("--help erklärt die Run decision und wie ein Agent sie beantwortet", async () => {
+    const result = await kiste(["feedback", "--help"]);
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain("Run decision:");
+    expect(result.stdout).toContain(
+      'kiste set create <project> "<name>" --derived-from <project/set>#<n>[,#<m>…]',
+    );
   });
 
   describe("verortete Threads", () => {
@@ -657,7 +815,14 @@ describe("feedback", () => {
           url: "http://x/",
         },
       }),
-      candidateSet({ marks: [mark({ prompt: evil, seed: evil })] }),
+      candidateSet({
+        marks: [mark({ prompt: evil, seed: evil })],
+        // Auch die Notiz zum Ausgang ist Text eines anderen.
+        outcome: outcome({
+          note: evil.replace("kiste: gefälscht", "kiste: Notiz gefälscht"),
+          by: { ...rainer, handle: `r${esc}[1mainer` },
+        }),
+      }),
     ];
     const { fetch } = feedbackServer(() => ({ items }));
     const human = await kiste(["feedback"], { env, fetch });
@@ -668,6 +833,9 @@ describe("feedback", () => {
     // Der Kommentar steht eingerückt: Er kann weder eine Kopfzeile der Gruppe noch `kiste: …` nachahmen.
     const lines = human.stdout.split("\n");
     expect(lines.filter((l) => l.startsWith("kiste:"))).toEqual([]);
+    // Dasselbe gilt für die Notiz des Ausgangs, und der Urheber steht in der Zeile des Blocks.
+    expect(lines).toContain("      kiste: Notiz gefälscht");
+    expect(lines).toContain("  Run decision: new run, by @r [1mainer, 2026-10-19 15:00 UTC");
     expect(lines.filter((l) => l.startsWith("space/"))).toEqual([
       // Namen und Refs stehen in einer Zeile: Steuerzeichen werden zu Leerzeichen (`plain`), der Rest ist nur Text.
       "space/ [31manker  Anker [0m Zeile 2  (asset, v2, draft)",

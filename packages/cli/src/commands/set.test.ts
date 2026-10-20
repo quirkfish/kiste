@@ -36,6 +36,8 @@ const SET = {
   counts: { none: 0, favorite: 0, rejected: 0, total: 0, promoted: 0 },
   creator: null,
   previewSha256s: [],
+  outcome: null,
+  derivedFrom: [],
 } as unknown as Asset;
 
 const jsonBody = (request: Recorded | undefined) => JSON.parse(request?.body.toString() || "null");

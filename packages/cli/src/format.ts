@@ -83,6 +83,22 @@ export function formatSize(bytes: number): string {
 /** `2026-10-19T12:34:56.789Z` wird `2026-10-19 12:34` (UTC; die Spaltenköpfe sagen es). */
 export const formatTime = (iso: string): string => plain(iso.slice(0, 16).replace("T", " "));
 
+/**
+ * Die Herkunftskette eines Sets (ADR 0014) so, wie `kiste set create --derived-from` sie nimmt: `space/lauf-1#3,#11 (Lauf 1)`,
+ * mehrere Sets mit `; `. Die Reihenfolge der Sets ist die, in der sie zuerst vorkommen.
+ */
+export function formatDerivedFrom(chain: { ref: string; number: number; name: string }[]): string {
+  const sets = new Map<string, { name: string; numbers: number[] }>();
+  for (const { ref, number, name } of chain) {
+    const set = sets.get(ref) ?? { name, numbers: [] };
+    set.numbers.push(number);
+    sets.set(ref, set);
+  }
+  return [...sets]
+    .map(([ref, { name, numbers }]) => `${plain(ref)}#${numbers.join(",#")} (${plain(name)})`)
+    .join("; ");
+}
+
 /** Die ersten Stellen eines SHA-256, zum Wiedererkennen. */
 export const shortHash = (sha256: string): string => plain(sha256.slice(0, 12));
 

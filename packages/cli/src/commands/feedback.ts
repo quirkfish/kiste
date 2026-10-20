@@ -57,12 +57,35 @@ function describeMarks(marks: FeedbackMark[]): string {
   return indent(table, "  ");
 }
 
+const OUTCOME_KINDS: Record<string, string> = { refine: "new run", none: "none fits" };
+const OUTCOME_REASONS: Record<string, string> = {
+  proportions: "proportions",
+  style: "style",
+  detail: "level of detail",
+  prompt: "prompt misunderstood",
+  technical: "technical problems",
+};
+
+/** Was jemand über den ganzen Lauf eines Sets entschieden hat (ADR 0014): „Neuer Lauf“ mit den Favoriten als Basis oder „Keiner passt“. */
+function describeOutcome(outcome: NonNullable<FeedbackGroup["outcome"]>): string {
+  const basis = outcome.basis.map((number) => `#${number}`).join(" ");
+  const reasons = outcome.reasons.map((reason) => OUTCOME_REASONS[reason] ?? plain(reason));
+  return [
+    `  Run decision: ${OUTCOME_KINDS[outcome.kind] ?? plain(outcome.kind)}, by ${who(outcome.by)}, ${when(outcome.at)}`,
+    ...(basis ? [`    Basis: ${basis}`] : []),
+    ...(reasons.length > 0 ? [`    Reasons: ${reasons.join(", ")}`] : []),
+    ...(outcome.note.trim() === "" ? [] : ["    Note:", indent(outcome.note, "      ")]),
+  ].join("\n");
+}
+
 function describeGroup(group: FeedbackGroup): string {
   const isSet = group.kind === "candidate_set";
   const kind = isSet
     ? "candidate set"
     : `asset, v${group.currentVersion ?? "-"}, ${plain(String(group.status ?? "-"))}`;
   const lines = [`${plain(group.ref)}  ${plain(group.name)}  (${kind})`, `  ${plain(group.url)}`];
+  // Vor den Threads: Die Entscheidung über den Lauf ist das, was der Agent zuerst wissen muss.
+  if (group.outcome) lines.push(describeOutcome(group.outcome));
   for (const thread of group.threads) lines.push(describeThread(group, thread));
   if (group.rejection) {
     const { rejection } = group;
@@ -105,8 +128,8 @@ function mergeById<T>(
  * Zusage des Servers (#51) ist, dass nichts verloren geht, und eine nur in der früheren Fassung offene Sache (ein Thread,
  * der erst nach der ersten Seite erledigt oder erneut geändert wurde) darf nicht aus diesem und dem nächsten Abruf fallen.
  * Darum die Vereinigung: Threads nach ID, Kandidaten der Sichtung nach `candidateId`, jeweils mit dem Stand der späteren
- * Fassung, wo beide den Eintrag haben; die Verwerfung der späteren, sonst die der früheren. Ein gerade erledigter Thread
- * steht so höchstens einmal noch als offen da.
+ * Fassung, wo beide den Eintrag haben; Verwerfung und Ausgang des Laufs der späteren, sonst die der früheren. Ein gerade
+ * erledigter Thread steht so höchstens einmal noch als offen da.
  */
 function mergeGroups(earlier: FeedbackGroup, later: FeedbackGroup): FeedbackGroup {
   return {
@@ -119,6 +142,7 @@ function mergeGroups(earlier: FeedbackGroup, later: FeedbackGroup): FeedbackGrou
       (t) => t.createdAt,
     ),
     rejection: later.rejection ?? earlier.rejection,
+    outcome: later.outcome ?? earlier.outcome,
     marks: mergeById(
       earlier.marks,
       later.marks,
@@ -177,6 +201,13 @@ export const feedback: Command = {
     "created or where you are @mentioned, rejected versions that are still current, and what others did with your",
     "candidates (favorite, rejected, promoted). Grouped by asset or candidate set, each with its link.",
     "",
+    "A candidate set can carry a run decision: someone decided what happens with the whole run. It stays here until",
+    "you create a follow-up set that names its origin (or the decision is withdrawn):",
+    "  Run decision: new run, by @rainer, 2026-10-19 15:00 UTC   a new run is wanted; Basis = the favorites to build on",
+    "  Run decision: none fits, by @rainer, 2026-10-19 15:00 UTC  no candidate fits; Reasons and Note say why",
+    "Answer with the follow-up set; --derived-from names candidates of the old set (for none fits: the closest one):",
+    '  kiste set create <project> "<name>" --derived-from <project/set>#<n>[,#<m>…]',
+    "",
     "Options:",
     optionsHelp([
       ["--project <slug>", "Only this project"],
@@ -200,7 +231,8 @@ export const feedback: Command = {
     "Your own comment can point to a spot too: kiste comment --help.",
     "",
     "With --json the output is {groups, nextSince}; the groups are as the API returns them (a thread's anchor and",
-    "anchorPx hold the exact values; both are null for a comment without a spot).",
+    "anchorPx hold the exact values; both are null for a comment without a spot; a set's outcome is the run decision,",
+    "null without one).",
     "Needs a token of a user; the admin token has no feedback.",
   ].join("\n"),
   options: {

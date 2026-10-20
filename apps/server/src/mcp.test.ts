@@ -135,6 +135,25 @@ async function setup(options: Parameters<typeof testApp>[0] = {}) {
 /** Zwei Millisekunden warten: Offenes Feedback meldet nur, was vor dem Abruf geschah (siehe feedback.test.ts). */
 const tick = () => sleep(2);
 
+type Setup = Awaited<ReturnType<typeof setup>>;
+
+/** Der Agent legt das Set `space-boys/anker-lauf` mit `n` Kandidaten an (Nummern 1 bis n); dazu die IDs der Kandidaten. */
+async function setWithCandidates(
+  t: Setup,
+  ok: Awaited<ReturnType<Setup["agentMcp"]>>["ok"],
+  n: number,
+) {
+  const set = await ok("create_candidate_set", { project: "space-boys", name: "Anker-Lauf" });
+  const sha = await t.upload(png, "image/png");
+  const added = await t.token(t.bot.id).request("POST", `/candidate-sets/${set.id}/candidates`, {
+    candidates: Array.from({ length: n }, (_, i) => ({
+      files: [{ path: `${i + 1}.png`, sha256: sha, role: "main" }],
+    })),
+  });
+  expect(added.status).toBe(201);
+  return { set, ids: added.body.items.map((c: { id: string }) => c.id) as string[] };
+}
+
 describe("Endpunkt /mcp", () => {
   test("Cookie ohne Bearer → 401, auch mit eigenem Origin; ungültiges Token → 401", async () => {
     const t = await setup();
@@ -892,6 +911,172 @@ describe("Werkzeuge", () => {
     const after = (await ok("list_open_feedback")).items;
     expect(after.map((g: { outcome: unknown }) => g.outcome)).toEqual([null]);
     expect(after[0].marks).toHaveLength(1);
+  });
+
+  test("list_open_feedback nennt den Ausgang kompakt: Urheber als Handle, mit Art, Gründen, Notiz und Basis", async () => {
+    const t = await setup();
+    const { ok } = await t.agentMcp();
+    const { set, ids } = await setWithCandidates(t, ok, 3);
+    const anna = t.user("anna");
+    // Die Favoriten dieses Moments (1 und 3) sind die Basis eines neuen Laufs.
+    await anna.request("PATCH", `/candidate-sets/${set.id}/candidates`, {
+      ids: [ids[0], ids[2]],
+      mark: "favorite",
+    });
+    const decided = await anna.request("PUT", `/candidate-sets/${set.id}/outcome`, {
+      outcome: "refine",
+      reasons: ["detail", "proportions"],
+      note: "Mehr wie 1, weniger Rost",
+    });
+    expect(decided.status).toBe(200);
+
+    await tick();
+    const [group] = (await ok("list_open_feedback")).items;
+    expect(group.outcome).toEqual({
+      kind: "refine",
+      reasons: ["proportions", "detail"],
+      note: "Mehr wie 1, weniger Rost",
+      basis: [1, 3],
+      by: "anna",
+      at: decided.body.outcome.at,
+    });
+    // Ein Asset hat keinen Ausgang.
+    await ok("create_asset", { project: "space-boys", name: "Anker" });
+    const { url } = await ok("upload_version", {
+      asset: "space-boys/anker",
+      path: "a.png",
+      mime: "image/png",
+    });
+    const version = (await (await t.put(url, png)).json()) as { assetId: string };
+    await anna.request("POST", `/assets/${version.assetId}/comments`, { body: "Zu dunkel" });
+    await tick();
+    const items = (await ok("list_open_feedback")).items as { kind: string; outcome: unknown }[];
+    expect(items.map((g) => [g.kind, g.outcome === null])).toEqual([
+      ["candidate_set", false],
+      ["asset", true],
+    ]);
+  });
+
+  test("create_candidate_set mit derivedFrom: die Antwort nennt die Kette, der Server legt sie ab, und der offene Ausgang entfällt", async () => {
+    const t = await setup();
+    const { ok } = await t.agentMcp();
+    const { set } = await setWithCandidates(t, ok, 2);
+    const anna = t.user("anna");
+    await anna.request("PUT", `/candidate-sets/${set.id}/outcome`, {
+      outcome: "none",
+      reasons: ["style"],
+      note: "Alles zu bunt",
+    });
+    await tick();
+    expect((await ok("list_open_feedback")).items[0].outcome).toMatchObject({ kind: "none" });
+
+    const follow = await ok("create_candidate_set", {
+      project: "space-boys",
+      name: "Anker-Lauf 2",
+      provenance: { tool: "comfyui" },
+      derivedFrom: [
+        { ref: "space-boys/anker-lauf", number: 2 },
+        { ref: "space-boys/anker-lauf", number: 1 },
+      ],
+    });
+    expect(follow).toEqual({
+      ref: "space-boys/anker-lauf-2",
+      id: expect.any(String),
+      name: "Anker-Lauf 2",
+      url: `${TEST_PUBLIC_URL}/p/space-boys/sets/anker-lauf-2`,
+      derivedFrom: [2, 1].map((number) => ({
+        ref: "space-boys/anker-lauf",
+        number,
+        name: "Anker-Lauf",
+        url: `${TEST_PUBLIC_URL}/p/space-boys/sets/anker-lauf?c=${number}`,
+      })),
+    });
+    // Der Server hat die Kette geprüft und abgelegt; die übrige Herkunft bleibt.
+    const stored = (await t.api("GET", `/candidate-sets/${follow.id}`)).body;
+    expect(stored.provenance).toMatchObject({ tool: "comfyui" });
+    expect(stored.derivedFrom.map((d: { number: number }) => d.number)).toEqual([2, 1]);
+
+    // Niemand hat markiert, und der Ausgang ist beantwortet: Für den Agenten ist nichts mehr offen.
+    await tick();
+    expect((await ok("list_open_feedback")).items).toEqual([]);
+    // Ohne derivedFrom bleibt die Antwort, wie sie war: kein Feld `derivedFrom`.
+    const plain = await ok("create_candidate_set", { project: "space-boys", name: "Ganz neu" });
+    expect(Object.keys(plain)).toEqual(["ref", "id", "name", "url"]);
+  });
+
+  test("create_candidate_set: ein Verweis, den es nicht gibt (#99), nennt die gültigen Nummern, ein Hinweis erklärt ihn, und es entsteht kein Set", async () => {
+    const t = await setup();
+    const { ok, fails } = await t.agentMcp();
+    await setWithCandidates(t, ok, 2);
+    const before = (await t.api("GET", "/projects/space-boys/candidate-sets")).body.items.length;
+
+    const number = await fails("create_candidate_set", {
+      project: "space-boys",
+      name: "Anker-Lauf 2",
+      derivedFrom: [{ ref: "space-boys/anker-lauf", number: 99 }],
+    });
+    expect(number).toMatch(
+      /^Error invalid \(HTTP 422\): provenance\.derivedFrom: „space-boys\/anker-lauf“ hat keinen Kandidaten 99; vorhanden sind 1 bis 2\n/,
+    );
+    expect(number).toContain("it lists the candidate numbers that exist");
+    const unknownSet = await fails("create_candidate_set", {
+      project: "space-boys",
+      name: "Anker-Lauf 2",
+      derivedFrom: [{ ref: "space-boys/gibtsnicht", number: 1 }],
+    });
+    expect(unknownSet).toContain(
+      "„space-boys/gibtsnicht“ ist kein Kandidaten-Set in diesem Projekt",
+    );
+
+    // Form und Wert prüft schon die Eingabe des SDK: Nummern sind ganze Zahlen ab 1, die Referenz ist nicht leer.
+    for (const bad of [
+      { ref: "space-boys/anker-lauf", number: 0 },
+      { ref: "space-boys/anker-lauf", number: 1.5 },
+      { ref: "", number: 1 },
+    ]) {
+      const error = await fails("create_candidate_set", {
+        project: "space-boys",
+        name: "Anker-Lauf 2",
+        derivedFrom: [bad],
+      });
+      expect(error).toContain("derivedFrom");
+    }
+    expect((await t.api("GET", "/projects/space-boys/candidate-sets")).body.items).toHaveLength(
+      before,
+    );
+  });
+
+  test("create_candidate_set: derivedFrom und provenance.derivedFrom zugleich sind ein Fehler statt eines stillen Überschreibens", async () => {
+    const t = await setup();
+    const { ok, fails } = await t.agentMcp();
+    await setWithCandidates(t, ok, 1);
+    const error = await fails("create_candidate_set", {
+      project: "space-boys",
+      name: "Anker-Lauf 2",
+      provenance: { derivedFrom: [] },
+      derivedFrom: [{ ref: "space-boys/anker-lauf", number: 1 }],
+    });
+    expect(error).toMatch(
+      /^Error invalid: derivedFrom and provenance\.derivedFrom both name the origin\. Use one of them\./,
+    );
+    expect((await t.api("GET", "/projects/space-boys/candidate-sets")).body.items).toHaveLength(1);
+  });
+
+  test("Beschreibungen und Anleitung nennen den Ausgang und derivedFrom", async () => {
+    const t = await setup();
+    const { client } = await t.agentMcp();
+    const { tools } = await client.listTools();
+    const description = (name: string) => tools.find((tool) => tool.name === name)?.description;
+    expect(description("list_open_feedback")).toContain("outcome");
+    expect(description("list_open_feedback")).toContain("derivedFrom");
+    expect(description("create_candidate_set")).toContain("derivedFrom");
+    const create = tools.find((tool) => tool.name === "create_candidate_set");
+    expect(create?.inputSchema.properties?.derivedFrom).toMatchObject({
+      type: "array",
+      maxItems: 100,
+      items: { type: "object", required: ["ref", "number"] },
+    });
+    expect(client.getInstructions()).toContain("derivedFrom");
   });
 });
 

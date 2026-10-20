@@ -151,3 +151,118 @@ test("Agent über MCP: Werkzeuge → Asset → Upload-URL und PUT → Feedback �
     await client.close();
   }
 });
+
+test("Agent über MCP: Ausgang „Keiner passt“ lesen, Folgelauf mit derivedFrom anlegen, ungültigen Verweis (#99) mit den gültigen Nummern melden", {
+  timeout: TIMEOUT_MS,
+}, async () => {
+  await t.api("POST", "/projects", { name: "Schiff" });
+  const bot = t.agent("lauf-bot");
+  const { token } = t.token(bot.id);
+  const client = new Client({ name: "kiste-e2e", version: "1" });
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp`), {
+      requestInit: { headers: { Authorization: `Bearer ${token}` } },
+    }),
+  );
+  // biome-ignore lint/suspicious/noExplicitAny: Der Test liest beliebige JSON-Ergebnisse.
+  const call = async (name: string, args: Record<string, unknown>): Promise<any> => {
+    const result = await client.callTool({ name, arguments: args });
+    const [content] = result.content as { type: string; text: string }[];
+    return { isError: result.isError, text: content?.text ?? "" };
+  };
+  // biome-ignore lint/suspicious/noExplicitAny: Der Test liest beliebige JSON-Ergebnisse.
+  const ok = async (name: string, args: Record<string, unknown>): Promise<any> => {
+    const result = await call(name, args);
+    expect(result.isError, result.text).toBeFalsy();
+    return JSON.parse(result.text);
+  };
+
+  try {
+    const set = await ok("create_candidate_set", { project: "schiff", name: "Lauf 1" });
+    const { uploads } = await ok("add_candidates", {
+      set: set.ref,
+      candidates: [
+        { path: "1.txt", mime: "text/plain" },
+        { path: "2.txt", mime: "text/plain" },
+      ],
+    });
+    expect(uploads).toHaveLength(2);
+    for (const [i, upload] of uploads.entries()) {
+      const put = await fetch(upload.url, { method: "PUT", body: `Kandidat ${i + 1}` });
+      expect(put.status).toBe(201);
+    }
+
+    // Ein Mensch sichtet in der Web-UI (Session): Kandidat 1 ist ein Favorit, dann „Keiner passt“ mit Gründen und Notiz.
+    const berta = t.user("berta");
+    const asBerta = (method: string, path: string, body: unknown) =>
+      fetch(`${baseUrl}/api/v1${path}`, {
+        method,
+        headers: { Cookie: berta.cookie, Origin: baseUrl, "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    const detail = (await (
+      await fetch(`${baseUrl}/api/v1/candidate-sets/${set.id}`, {
+        headers: { Cookie: berta.cookie },
+      })
+    ).json()) as {
+      candidates: { id: string }[];
+    };
+    const marked = await asBerta("PATCH", `/candidate-sets/${set.id}/candidates`, {
+      ids: [detail.candidates[0]?.id],
+      mark: "favorite",
+    });
+    expect(marked.status).toBe(200);
+    const decided = await asBerta("PUT", `/candidate-sets/${set.id}/outcome`, {
+      outcome: "none",
+      reasons: ["style", "prompt"],
+      note: "Alle zu glatt",
+    });
+    expect(decided.status).toBe(200);
+    await sleep(2);
+
+    const feedback = await ok("list_open_feedback", {});
+    expect(feedback.items).toHaveLength(1);
+    expect(feedback.items[0]).toMatchObject({
+      kind: "candidate_set",
+      ref: "schiff/lauf-1",
+      outcome: {
+        kind: "none",
+        reasons: ["style", "prompt"],
+        note: "Alle zu glatt",
+        basis: [1],
+        by: "berta",
+      },
+    });
+
+    // Ein Verweis auf einen Kandidaten, den es nicht gibt: Der Fehler nennt die gültigen Nummern, der Punkt bleibt offen.
+    const wrong = await call("create_candidate_set", {
+      project: "schiff",
+      name: "Lauf 2",
+      derivedFrom: [{ ref: "schiff/lauf-1", number: 99 }],
+    });
+    expect(wrong.isError).toBe(true);
+    expect(wrong.text).toContain("Error invalid (HTTP 422)");
+    expect(wrong.text).toContain("hat keinen Kandidaten 99; vorhanden sind 1 bis 2");
+    await sleep(2);
+    expect((await ok("list_open_feedback", {})).items[0].outcome).not.toBeNull();
+
+    // Der Folgelauf nennt Kandidat 1 als Ursprung: Die Antwort nennt die Kette, und der Punkt ist weg.
+    const follow = await ok("create_candidate_set", {
+      project: "schiff",
+      name: "Lauf 2",
+      derivedFrom: [{ ref: "schiff/lauf-1", number: 1 }],
+    });
+    expect(follow).toMatchObject({
+      ref: "schiff/lauf-2",
+      derivedFrom: [{ ref: "schiff/lauf-1", number: 1, name: "Lauf 1" }],
+    });
+    await sleep(2);
+    // Die Sichtung (Favorit 1) bleibt, der Ausgang nicht.
+    const after = (await ok("list_open_feedback", {})).items;
+    expect(after).toHaveLength(1);
+    expect(after[0].outcome).toBeNull();
+    expect(after[0].marks).toHaveLength(1);
+  } finally {
+    await client.close();
+  }
+});

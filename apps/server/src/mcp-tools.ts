@@ -3,7 +3,7 @@
 // die der Routen (ADR 0008); hier stehen nur die Beschreibungen für Agenten, das Auflösen von `projekt/asset` und die
 // kompakten Ausgaben. Texte für Agenten sind Englisch wie die Ausgaben der CLI.
 import { z } from "@hono/zod-openapi";
-import { CANDIDATES_PER_REQUEST, COMMENTS_MAX_PAGE_SIZE } from "@kiste/core";
+import { CANDIDATES_PER_REQUEST, COMMENTS_MAX_PAGE_SIZE, DERIVED_FROM_MAX } from "@kiste/core";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { IdempotencyKey } from "./idempotency.ts";
@@ -120,6 +120,8 @@ const HINTS: Record<string, string> = {
   agent_status_forbidden:
     "Agents may only set draft or review; approving and rejecting is up to a human.",
   validation_failed: "The input was rejected; details name the fields.",
+  invalid:
+    "A value was rejected; the message says which one and why (for derivedFrom it lists the candidate numbers that exist).",
   idempotency_in_progress:
     "A call with the same idempotencyKey is still running. Retry later with the same key.",
   idempotency_key_reused:
@@ -256,6 +258,18 @@ const SetRef = z
   .min(1)
   .max(300)
   .describe('Candidate set reference "project/set" or set ID');
+const DerivedFrom = z
+  .array(
+    z.object({
+      ref: z
+        .string()
+        .min(1)
+        .max(300)
+        .describe('The earlier candidate set as "project/set"; it must be in the same project'),
+      number: z.number().int().min(1).describe("Number of the candidate in that set"),
+    }),
+  )
+  .max(DERIVED_FROM_MAX);
 /** Höchstlänge eines `idempotencyKey`: Mit Werkzeugname und Nummer (`toolKey`) bleibt der Schlüssel unter 255 Zeichen. */
 const KEY_MAX_LENGTH = 200;
 const Key = IdempotencyKey.max(KEY_MAX_LENGTH).describe(
@@ -274,8 +288,9 @@ const toolKey = (tool: string, key: string | undefined, entry?: number) =>
 const SERVER_INSTRUCTIONS = `Kiste stores the assets of creative projects (images, 3D models, audio, text) with versions, a review status, comment threads and candidate sets. Humans review in the web UI; every result links there.
 
 - Refer to assets and candidate sets as "project/asset" (e.g. "space-boys/anchor") or by ID; comments by ID.
-- Start with list_open_feedback: it lists what to work on next (comments on your uploads, @mentions, rejections, marks on your candidates). Pass its nextSince as since in the next call.
+- Start with list_open_feedback: it lists what to work on next (comments on your uploads, @mentions, rejections, marks on your candidates, the decision on a whole run). Pass its nextSince as since in the next call.
 - A comment can point to a spot of its version: list_open_feedback shows it as anchor (and anchorPx for images), add_comment sets it.
+- A decision on a run (outcome of a candidate set) stays open until you answer with create_candidate_set and derivedFrom naming candidates of that set.
 - Files never go through MCP. upload_version and add_candidates return presigned URLs: upload with curl -sS --fail-with-body -T <file> "<url>" (no token; not -f, which hides the error JSON of a failed upload). get_download_url returns a URL for curl -fsSo <file> "<url>".
 - Status of a version: draft, review, approved, rejected. Agents set only draft or review; approving and rejecting is up to humans.
 - Tools that create something take an optional idempotencyKey: one random key per operation, the same key when retrying.
@@ -675,7 +690,7 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
     {
       title: "Create a candidate set",
       description:
-        "Create an empty candidate set in a project: a contact sheet for many variants of one generation run (e.g. seeds of a ComfyUI workflow). Humans mark favorites and promote the good ones to assets. Add files with add_candidates. Needs scope write.",
+        "Create an empty candidate set in a project: a contact sheet for many variants of one generation run (e.g. seeds of a ComfyUI workflow). Humans mark favorites and promote the good ones to assets. Add files with add_candidates. A run that follows from an earlier one names the candidates it builds on in derivedFrom; the result then lists that chain, and a decision a human took on the earlier run (outcome in list_open_feedback) is answered. Needs scope write.",
       inputSchema: z.object({
         project: AssetCreate.shape.project.describe("Project slug or ID"),
         name: CandidateSetCreate.shape.name.describe("Display name, e.g. the run"),
@@ -686,19 +701,44 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
         provenance: CandidateSetCreate.shape.provenance.describe(
           "Optional provenance shared by all candidates (tool, workflow, model); a candidate's own values win",
         ),
+        derivedFrom: DerivedFrom.optional().describe(
+          'Optional: the candidates this run follows from, e.g. [{"ref": "space-boys/anchor-run-1", "number": 17}]. Each names a candidate set of the same project and a candidate number that exists, else the error lists the valid numbers. This ends the open decision on those sets (outcome in list_open_feedback). Use it instead of provenance.derivedFrom.',
+        ),
         idempotencyKey: Key.optional(),
       }),
       annotations: WRITES,
     },
-    ({ project, idempotencyKey, ...body }) =>
+    ({ project, idempotencyKey, derivedFrom, provenance, ...body }) =>
       respond(async () => {
+        if (derivedFrom && provenance && "derivedFrom" in provenance) {
+          throw new ToolError(
+            "invalid",
+            "derivedFrom and provenance.derivedFrom both name the origin. Use one of them.",
+          );
+        }
         const set = await api<CandidateSetDto>({
           method: "POST",
           path: `/projects/${segment(project)}/candidate-sets`,
-          body,
+          body: { ...body, provenance: derivedFrom ? { ...provenance, derivedFrom } : provenance },
           idempotencyKey: toolKey("create_candidate_set", idempotencyKey),
         });
-        return { ref: set.ref, id: set.id, name: set.name, url: assetWebUrl(publicUrl, set) };
+        return {
+          ref: set.ref,
+          id: set.id,
+          name: set.name,
+          url: assetWebUrl(publicUrl, set),
+          // Ohne Vorgänger fehlt das Feld (kompakt).
+          ...(set.derivedFrom.length > 0
+            ? {
+                derivedFrom: set.derivedFrom.map(({ ref, number, name, url }) => ({
+                  ref,
+                  number,
+                  name,
+                  url,
+                })),
+              }
+            : {}),
+        };
       }),
   );
 
@@ -777,7 +817,7 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
     {
       title: "List open feedback",
       description:
-        "Your open feedback, the main entry point for agents: open comment threads on versions and candidates you created or that @mention you, open rejections of your versions (open while the rejected version is the current one), and marks and promotions of your candidates by others. Grouped by asset or set, oldest first, with web links; comments are Markdown. A thread whose first comment points to a spot of its version has anchor: kind point or rect (image or video: x, y, w, h normalized 0 to 1 from the top left; t seconds for video), time (from, to in seconds), lines (from, to 1-based, quote = the marked text) or surface (3D: position in meters, node = glTF node name, camera); for a point or rectangle in an image of known size also anchorPx, the pixel in the main file (download it with get_download_url and look there). Without a spot both are absent. Poll in a loop: first call without since; afterwards pass since = nextSince of the previous call to get only what changed. If nextCursor is present, call again with cursor = nextCursor until it is absent; only then move since forward. Reply with add_comment (parentId = thread id), mark a thread done with resolve_comment, upload a fix with upload_version and set it to review with set_status. Needs scope read.",
+        "Your open feedback, the main entry point for agents: open comment threads on versions and candidates you created or that @mention you, open rejections of your versions (open while the rejected version is the current one), and marks and promotions of your candidates by others. Grouped by asset or set, oldest first, with web links; comments are Markdown. A thread whose first comment points to a spot of its version has anchor: kind point or rect (image or video: x, y, w, h normalized 0 to 1 from the top left; t seconds for video), time (from, to in seconds), lines (from, to 1-based, quote = the marked text) or surface (3D: position in meters, node = glTF node name, camera); for a point or rectangle in an image of known size also anchorPx, the pixel in the main file (download it with get_download_url and look there). Without a spot both are absent. A set can carry outcome, the decision a human took on the whole run: kind refine (a new run is wanted; basis = numbers of the favorites it builds on) or none (no candidate fits), with reasons (proportions, style, detail, prompt, technical), a note, by and at. It stays until you create a follow-up set with create_candidate_set and derivedFrom naming candidates of that set (or the human withdraws it). Poll in a loop: first call without since; afterwards pass since = nextSince of the previous call to get only what changed. If nextCursor is present, call again with cursor = nextCursor until it is absent; only then move since forward. Reply with add_comment (parentId = thread id), mark a thread done with resolve_comment, upload a fix with upload_version and set it to review with set_status. Needs scope read.",
       inputSchema: z.object({
         project: feedback.project.describe("Only this project (slug or ID)"),
         since: feedback.since.describe(
@@ -808,6 +848,7 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
               rejectedBy: handle(g.rejection.rejectedBy),
             },
             marks: g.marks.map((m) => ({ ...m, markedBy: handle(m.markedBy) })),
+            outcome: g.outcome && { ...g.outcome, by: handle(g.outcome.by) },
           })),
           nextCursor: f.nextCursor,
           nextSince: f.nextSince,

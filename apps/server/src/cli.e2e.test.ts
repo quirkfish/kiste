@@ -1025,6 +1025,106 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
     expect(fourth.groups).toEqual([]);
   });
 
+  test("Lauf-Entscheidung: feedback zeigt „Neuer Lauf“ mit Basis, Gründen und Notiz; set create --derived-from beendet sie, ein ungültiger Verweis (#99) endet mit Exit 2 und nennt die gültigen Nummern", async () => {
+    const bot = agent("lauf-bot");
+    const human = t.user("lauf-mensch");
+    for (const name of ["l-1.png", "l-2.png", "l-3.png"]) write(name, randomBytes(500));
+    const set = await json(bot.run, ["set", "create", "review", "Lauf 7"]);
+    const { items } = await json(bot.run, ["set", "add", set.ref, "l-1.png", "l-2.png", "l-3.png"]);
+
+    // Der Mensch favorisiert 1 und 3 und entscheidet über den Lauf: ein neuer, mit Gründen und Notiz.
+    const marked = await human.request("PATCH", `/candidate-sets/${set.id}/candidates`, {
+      ids: [items[0].id, items[2].id],
+      mark: "favorite",
+    });
+    expect(marked.status).toBe(200);
+    const decided = await human.request("PUT", `/candidate-sets/${set.id}/outcome`, {
+      outcome: "refine",
+      reasons: ["style", "detail"],
+      note: "Mehr wie 1,\nweniger glatt",
+    });
+    expect(decided.status).toBe(200);
+
+    const feedback = await bot.run(["feedback"]);
+    expect(feedback.code).toBe(0);
+    expect(feedback.stderr).toBe("");
+    expect(feedback.stdout).toMatch(
+      /^ {2}Run decision: new run, by @lauf-mensch, \d{4}-\d\d-\d\d \d\d:\d\d UTC$/m,
+    );
+    expect(feedback.stdout).toContain(
+      "    Basis: #1 #3\n    Reasons: style, level of detail\n    Note:\n      Mehr wie 1,\n      weniger glatt\n",
+    );
+    // --json: der Ausgang, wie der Server ihn liefert.
+    const machine = await json(bot.run, ["feedback"]);
+    const group = machine.groups.find((g: { ref: string }) => g.ref === set.ref);
+    expect(group.outcome).toEqual({
+      kind: "refine",
+      reasons: ["style", "detail"],
+      note: "Mehr wie 1,\nweniger glatt",
+      basis: [1, 3],
+      by: expect.objectContaining({ handle: "lauf-mensch" }),
+      at: decided.body.outcome.at,
+    });
+
+    // Ein Verweis auf einen Kandidaten, den es nicht gibt: Exit 2, die Meldung nennt die gültigen Nummern, nichts entsteht.
+    const sets = async () =>
+      (await t.api("GET", "/projects/review/candidate-sets?limit=200")).body.items;
+    const before = (await sets()).length;
+    const wrong = await bot.run([
+      "set",
+      "create",
+      "review",
+      "Lauf 8",
+      "--derived-from",
+      `${set.ref}#99`,
+    ]);
+    expect(wrong.code).toBe(2);
+    expect(wrong.stdout).toBe("");
+    expect(wrong.stderr).toContain("vorhanden sind 1 bis 3");
+    expect(wrong.stderr).not.toContain(bot.token);
+    const badValue = await bot.run([
+      "set",
+      "create",
+      "review",
+      "Lauf 8",
+      "--derived-from",
+      set.ref,
+    ]);
+    expect(badValue.code).toBe(2);
+    expect(await sets()).toHaveLength(before);
+    expect((await json(bot.run, ["feedback"])).groups[0].outcome).not.toBeNull();
+
+    // Der Folgelauf nennt seine Ursprünge: Die Ausgabe nennt die Kette, und der Punkt ist weg; die Sichtung bleibt.
+    const follow = await bot.run([
+      "set",
+      "create",
+      "review",
+      "Lauf 8",
+      "--derived-from",
+      `${set.ref}#1,#3`,
+    ]);
+    expect(follow.code).toBe(0);
+    expect(follow.stderr).toBe("");
+    expect(follow.stdout).toContain(`Derived from: ${set.ref}#1,#3 (Lauf 7)\n`);
+    const after = await bot.run(["feedback"]);
+    expect(after.stdout).toContain(`${set.ref}  Lauf 7  (candidate set)`);
+    expect(after.stdout).not.toContain("Run decision");
+    const marksLeft = (await json(bot.run, ["feedback"])).groups.find(
+      (g: { ref: string }) => g.ref === set.ref,
+    );
+    expect(marksLeft).toMatchObject({ outcome: null });
+    expect(marksLeft.marks).toHaveLength(2);
+
+    // show nennt die Kette des neuen Sets, auch mit --json.
+    const shown = await bot.run(["show", "review/lauf-8"]);
+    expect(shown.stdout).toContain(`Derived from: ${set.ref}#1,#3 (Lauf 7)\n`);
+    const shownJson = await json(bot.run, ["show", "review/lauf-8"]);
+    expect(shownJson.derivedFrom.map((d: { number: number }) => d.number)).toEqual([1, 3]);
+    for (const output of [feedback, wrong, follow, after, shown]) {
+      expect(output.stdout + output.stderr).not.toContain(bot.token);
+    }
+  });
+
   test("101 Dateien sind zwei Stapel; derselbe Befehl mit demselben Schlüssel legt nichts doppelt an", async () => {
     const bot = agent("stapel-bot");
     const set = await json(bot.run, ["set", "create", "review", "Lauf 3"]);

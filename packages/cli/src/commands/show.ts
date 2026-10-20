@@ -1,14 +1,22 @@
-import type { Asset, Comment, UserRef, Version } from "@kiste/api";
+import type { Asset, CandidateSet, Comment, UserRef, Version } from "@kiste/api";
 import { COMMENTS_MAX_PAGE_SIZE } from "@kiste/core";
 import { parseRef, resolveAsset } from "../assets.ts";
 import { call, createApiClient, resolveConnection } from "../connection.ts";
 import { usageError } from "../errors.ts";
-import { excerpt, formatAnchor, formatSize, formatTime, plain, renderTable } from "../format.ts";
+import {
+  excerpt,
+  formatAnchor,
+  formatDerivedFrom,
+  formatSize,
+  formatTime,
+  plain,
+  renderTable,
+} from "../format.ts";
 import type { Command } from "./command.ts";
 
 const handle = (user: UserRef | null) => (user ? `@${plain(user.handle)}` : "-");
 
-function describeAsset(asset: Asset): string {
+function describeAsset(asset: Asset, derivedFrom: CandidateSet["derivedFrom"]): string {
   const lines = [
     `${plain(asset.ref)}  ${plain(asset.name)}`,
     `Kind:      ${asset.kind === "candidate_set" ? "candidate set (its versions are the candidates)" : `asset, ${plain(asset.type)}`}`,
@@ -19,6 +27,7 @@ function describeAsset(asset: Asset): string {
   ];
   if (asset.archivedAt) lines.push(`Archived:  ${formatTime(asset.archivedAt)} UTC`);
   if (asset.description) lines.push(`About:     ${excerpt(asset.description, 200)}`);
+  if (derivedFrom.length > 0) lines.push(`Derived from: ${formatDerivedFrom(derivedFrom)}`);
   return lines.join("\n");
 }
 
@@ -61,12 +70,13 @@ export const show: Command = {
   usage: "show <project/asset>",
   details: [
     "Shows the asset, all its versions (the current one marked with *) and the open comment threads.",
-    "Also works for a candidate set; its versions are the candidates.",
+    "Also works for a candidate set; its versions are the candidates. A set that follows from others (kiste set create",
+    "--derived-from) shows them in a line Derived from: space/lauf-1#3,#11 (Lauf 1), as --derived-from takes them.",
     "A thread that points to a spot of the version shows it after the time: @ x 0.61 · y 0.56 (image), @ 0:42-0:48 (audio,",
     "video), @ lines 12-14 (text), @ node Hull_Aft · x 1.24 y 0.31 z -0.4 m (3D model). Pixels and the marked text of such",
     "a thread are in kiste feedback (for your own versions) and in --json.",
     "With --json the output is {asset, versions, comments}, where comments are the open threads as the API returns",
-    "them (a thread's replies follow it with parentId set).",
+    "them (a thread's replies follow it with parentId set). A candidate set with predecessors also has derivedFrom.",
   ].join("\n"),
   async run(ctx, { positionals }) {
     if (positionals.length !== 1) {
@@ -95,16 +105,31 @@ export const show: Command = {
       } while (cursor);
       return items;
     }
-    const [versions, comments] = await Promise.all([
+    /** Die Kette eines Sets: Nur `GET /candidate-sets/{id}` liefert sie (mit einem Kandidaten, die Liste brauchen wir nicht). */
+    async function chain(): Promise<CandidateSet["derivedFrom"]> {
+      if (asset.kind !== "candidate_set") return [];
+      const set = await call(
+        server,
+        client.api.GET("/candidate-sets/{id}", { params: { path, query: { limit: 1 } } }),
+      );
+      return set.derivedFrom;
+    }
+    const [versions, comments, derivedFrom] = await Promise.all([
       call(server, client.api.GET("/assets/{id}/versions", { params: { path } })),
       openComments(),
+      chain(),
     ]);
 
     const openThreads = comments.filter((c) => c.parentId === null).length;
     ctx.out.result(
-      { asset, versions: versions.items, comments },
+      {
+        asset,
+        versions: versions.items,
+        comments,
+        ...(derivedFrom.length > 0 ? { derivedFrom } : {}),
+      },
       [
-        describeAsset(asset),
+        describeAsset(asset, derivedFrom),
         "",
         `Versions (${versions.items.length}):`,
         describeVersions(asset, versions.items),
