@@ -28,11 +28,14 @@ export function AssetFilters({
   search,
   onChange,
   showKind = false,
+  searchFieldId,
 }: {
   search: AssetSearch;
   onChange: (patch: SearchPatch) => void;
   /** Den Filter „Art“ anbieten (Assets oder Kandidaten-Sets). */
   showKind?: boolean;
+  /** `id` des Suchfelds, damit ⌘K es fokussieren kann. */
+  searchFieldId?: string;
 }) {
   const { t } = useTranslation();
   const panelId = useId();
@@ -79,6 +82,7 @@ export function AssetFilters({
     >
       <div className="flex gap-2">
         <Input
+          id={searchFieldId}
           type="search"
           name="q"
           value={draft.q}

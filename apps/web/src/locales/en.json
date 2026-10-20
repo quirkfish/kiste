@@ -2,7 +2,21 @@
   "nav": {
     "menu": "Menu",
     "close": "Close menu",
-    "projects": "Projects"
+    "main": "Main",
+    "workshop": "Workshop",
+    "inbox": "Inbox",
+    "waiting": "Waiting for agents",
+    "library": "Library",
+    "assets": "All assets",
+    "search": "Search",
+    "projects": "Projects",
+    "manageProjects": "Manage",
+    "agents": "Agents"
+  },
+  "library": {
+    "title": "Library",
+    "project": "Project: {{name}}",
+    "showAllProjects": "Show all projects"
   },
   "common": {
     "cancel": "Cancel",
@@ -493,11 +507,6 @@
     "title": "Page not found",
     "description": "There is nothing at this address. It may be misspelled, or the project does not exist.",
     "back": "Back to projects"
-  },
-  "search": {
-    "label": "Search all projects",
-    "placeholder": "Search all projects …",
-    "title": "Search"
   },
   "theme": {
     "toggle": "Toggle light/dark"

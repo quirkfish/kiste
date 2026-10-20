@@ -1,100 +1,12 @@
-import { type Project, unwrap } from "@kiste/api";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
-import { PlusIcon } from "lucide-react";
-import { useState } from "react";
-import { useTranslation } from "react-i18next";
-import { client, PROJECTS_KEY, projectsQuery } from "@/api";
-import { FormError } from "@/components/form";
-import { ProjectCard } from "@/components/project-card";
-import { ProjectDialog } from "@/components/project-dialog";
-import { EmptyState, ErrorState, LoadingState } from "@/components/states";
-import { Button } from "@/components/ui/button";
-import { hardError } from "@/lib/errors";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { LIBRARY } from "@/lib/nav";
 
-export const Route = createFileRoute("/_app/")({ component: ProjectsPage });
-
-// So viele Spalten, wie mit mindestens 16rem Breite passen; auf dem Handy eine.
-const GRID = "grid grid-cols-[repeat(auto-fill,minmax(min(16rem,100%),1fr))] gap-3";
-
-function ProjectsPage() {
-  const { t } = useTranslation();
-  const projects = useQuery(projectsQuery);
-
-  return (
-    <>
-      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <h1 className="font-semibold text-2xl">{t("projects.title")}</h1>
-        <ProjectDialog>
-          <Button className="ml-auto">
-            <PlusIcon />
-            {t("projects.new")}
-          </Button>
-        </ProjectDialog>
-      </div>
-      {projects.isPending ? (
-        <LoadingState className={GRID} />
-      ) : hardError(projects) ? (
-        <ErrorState error={projects.error} onRetry={() => projects.refetch()} />
-      ) : (
-        <ProjectList projects={projects.data} />
-      )}
-    </>
-  );
-}
-
-function ProjectList({ projects }: { projects: Project[] }) {
-  const { t } = useTranslation();
-  const queryClient = useQueryClient();
-  const [showArchived, setShowArchived] = useState(false);
-
-  const setArchived = useMutation({
-    mutationFn: async ({ id, archived }: { id: string; archived: boolean }) => {
-      const params = { params: { path: { project: id } } };
-      return unwrap(
-        archived
-          ? await client.api.POST("/projects/{project}/archive", params)
-          : await client.api.POST("/projects/{project}/unarchive", params),
-      );
-    },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: PROJECTS_KEY }),
-  });
-
-  const active = projects.filter((p) => !p.archivedAt);
-  const archived = projects.filter((p) => p.archivedAt);
-  const visible = showArchived ? [...active, ...archived] : active;
-  const noProjects = projects.length === 0;
-
-  return (
-    <>
-      <FormError error={setArchived.error} />
-      {archived.length > 0 && (
-        <label className="mb-3 flex w-fit items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={showArchived}
-            onChange={(e) => setShowArchived(e.target.checked)}
-          />
-          {t("projects.showArchived", { count: archived.length })}
-        </label>
-      )}
-      {visible.length === 0 ? (
-        <EmptyState
-          title={t(noProjects ? "projects.empty" : "projects.emptyActive")}
-          hint={noProjects ? t("projects.emptyHint", { action: t("projects.new") }) : undefined}
-        />
-      ) : (
-        <ul className={GRID}>
-          {visible.map((project) => (
-            <ProjectCard
-              key={project.id}
-              project={project}
-              busy={setArchived.isPending}
-              onArchive={(archived) => setArchived.mutate({ id: project.id, archived })}
-            />
-          ))}
-        </ul>
-      )}
-    </>
-  );
-}
+/**
+ * Die Startseite ist bis M4.5-03 die Bibliothek; dann der Eingang. Projektliste und -verwaltung liegen unter
+ * `/projekte`.
+ */
+export const Route = createFileRoute("/_app/")({
+  beforeLoad: () => {
+    throw redirect({ to: LIBRARY });
+  },
+});

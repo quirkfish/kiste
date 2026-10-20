@@ -67,6 +67,20 @@ test("der Router liest `?q=2024` als Zahl; sie bleibt ein Suchbegriff", () => {
   expect(parseAssetSearch({ q: true }).q).toBeUndefined();
 });
 
+test("Projekt aus der Adresse (Seitenleiste): ein Slug, auch eine Zahl wie `?project=2024`", () => {
+  expect(parseAssetSearch({ project: "moon-base" }).project).toBe("moon-base");
+  expect(parseAssetSearch({ project: 2024 }).project).toBe("2024");
+  expect(parseAssetSearch({ project: "  " }).project).toBeUndefined();
+  expect(parseAssetSearch({ project: true }).project).toBeUndefined();
+});
+
+test("das Projekt der Adresse ist kein Filter: Zurücksetzen lässt es stehen, es zählt nicht mit", () => {
+  const current = parseAssetSearch({ project: "moon-base", type: "image" });
+  expect(activeFilters(current)).toBe(1);
+  expect(defined(changeAssetSearch(current, NO_FILTERS))).toEqual({ project: "moon-base" });
+  expect(defined(changeAssetSearch(current, { project: "" }))).toEqual({ type: "image" });
+});
+
 test("Daten, die es im Kalender nicht gibt, fallen weg: der Server lehnt sie mit 422 ab", () => {
   const from = (value: string) => parseAssetSearch({ from: value }).from;
   expect(from("2026-02-28")).toBe("2026-02-28");
@@ -118,6 +132,7 @@ test("jeder Schlüssel steht im Ergebnis, damit der Router Ungültiges überschr
       "from",
       "kind",
       "openComments",
+      "project",
       "q",
       "sort",
       "status",
@@ -177,6 +192,14 @@ test("Abfrage an den Server: Projekt, Standardsortierung, archivierte einblenden
     openComments: "true",
     sort: "updated",
   });
+});
+
+test("Abfrage an den Server: das Projekt der Adresse gilt in der Bibliothek, das der Projektseite geht vor", () => {
+  expect(defined(searchParams({ project: "moon-base" }))).toEqual({
+    project: "moon-base",
+    sort: "created",
+  });
+  expect(searchParams({ project: "moon-base" }, "space-boys").project).toBe("space-boys");
 });
 
 test("bei Sets gibt es keinen Status: Er fällt aus Adresse, Änderungen und Abfrage", () => {

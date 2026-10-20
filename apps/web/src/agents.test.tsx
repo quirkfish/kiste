@@ -61,9 +61,10 @@ test("Nicht-Admin: /admin/agents zeigt die 404-Seite und fragt keine Agenten ab;
   const router = renderApp("/admin/agents");
 
   await screen.findByRole("heading", { name: "Page not found", level: 1 });
-  expect(screen.queryByRole("heading", { name: "Agents" })).toBeNull();
+  // Die Überschrift der Seite fehlt; der Abschnitt „Agents“ der Seitenleiste ist eine h2 und gehört zum Rahmen.
+  expect(screen.queryByRole("heading", { name: "Agents", level: 1 })).toBeNull();
   expect(screen.queryByText("Comfy Bot")).toBeNull();
-  // Die Seite steckt im App-Rahmen (Menü, Suche), der Link zurück führt zu den Projekten.
+  // Die Seite steckt im App-Rahmen (Seitenleiste, Menü), der Link zurück führt zu den Projekten.
   expect(screen.getByRole("button", { name: "User menu" })).toBeTruthy();
   expect(calls.some((c) => c.route.startsWith("GET /agents"))).toBe(false);
 

@@ -1,0 +1,325 @@
+import type { Page } from "@playwright/test";
+import { seed, setupAdmin } from "./data.ts";
+import { expect, test } from "./fixtures.ts";
+import { agentNav, mainNav, projectNav, sidebar } from "./helpers.ts";
+
+/** Zwei Projekte mit je einer Notiz und ein Agent: genug für die Seitenleiste. */
+async function seedShell(baseURL: string) {
+  const data = seed(baseURL);
+  await data.createProject("Moon Base");
+  await data.createProject("Mars Base");
+  await data.createNote("moon-base", "Hull");
+  await data.createNote("mars-base", "Dome");
+  await data.createAgent("comfy-bot", "ComfyUI");
+}
+
+const library = (page: Page) => page.getByRole("heading", { name: "Library", level: 1 });
+/** Der Name eines Assets als Überschrift seiner Karte. */
+const card = (page: Page, name: string) =>
+  page.getByRole("heading", { name, exact: true, level: 2 });
+const searchField = (page: Page) => page.getByRole("searchbox", { name: "Search text" });
+
+test("sidebar: from the library to a project, an agent and project management", async ({
+  page,
+  baseURL,
+}) => {
+  await setupAdmin(page);
+  await seedShell(baseURL);
+
+  // Die Startseite ist bis zum Eingang (M4.5-03) die Bibliothek; die Werkstatt steht noch nicht da.
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/bibliothek$/);
+  await expect(library(page)).toBeVisible();
+  const all = mainNav(page).getByRole("link", { name: "All assets" });
+  await expect(all).toHaveAttribute("aria-current", "page");
+  await expect(mainNav(page).getByRole("heading", { name: "Library" })).toBeVisible();
+  await expect(page.getByText("Workshop")).toHaveCount(0);
+  await expect(card(page, "Hull")).toBeVisible();
+  await expect(card(page, "Dome")).toBeVisible();
+
+  // Ein Projekt filtert die Bibliothek; der Hinweis nennt es und hebt es auf.
+  const moon = projectNav(page).getByRole("link", { name: "Moon Base" });
+  await moon.click();
+  await expect(page).toHaveURL(/\/bibliothek\?project=moon-base$/);
+  await expect(card(page, "Hull")).toBeVisible();
+  await expect(card(page, "Dome")).toBeHidden();
+  await expect(moon).toHaveAttribute("aria-current", "page");
+  await expect(all).not.toHaveAttribute("aria-current", "page");
+  await page.getByRole("button", { name: "Project: Moon Base" }).click();
+  await expect(page).toHaveURL(/\/bibliothek$/);
+  await expect(card(page, "Dome")).toBeVisible();
+  await expect(all).toHaveAttribute("aria-current", "page");
+
+  // Auch auf den Seiten eines Projekts bleibt es markiert.
+  await page.goto("/p/moon-base");
+  await expect(page.getByRole("heading", { name: "Moon Base", level: 1 })).toBeVisible();
+  await expect(moon).toHaveAttribute("aria-current", "page");
+
+  // Ein Agent führt zu dem, was er angelegt hat.
+  const comfy = agentNav(page).getByRole("link", { name: "ComfyUI" });
+  await comfy.click();
+  await expect(page).toHaveURL(/\/bibliothek\?creator=comfy-bot$/);
+  await expect(comfy).toHaveAttribute("aria-current", "page");
+
+  // „Manage“ führt zur Projektverwaltung.
+  await projectNav(page).getByRole("link", { name: "Manage" }).click();
+  await expect(page).toHaveURL(/\/projekte$/);
+  await expect(page.getByRole("heading", { name: "Projects", level: 1 })).toBeVisible();
+
+  // Die alte Adresse der Suche leitet mit ihren Parametern um.
+  await page.goto("/search?q=hull&type=text");
+  await expect(page).toHaveURL(/\/bibliothek\?q=hull&type=text$/);
+  await expect(library(page)).toBeVisible();
+});
+
+test.describe("light and dark", () => {
+  test.use({ colorScheme: "light" });
+
+  test("the switch at the bottom of the sidebar changes the whole page and survives a reload", async ({
+    page,
+  }) => {
+    await setupAdmin(page);
+    await page.goto("/bibliothek");
+    await expect(library(page)).toBeVisible();
+
+    // Grund hell `#ECEEF2`, dunkel `#121214` (ADR 0012).
+    const LIGHT = "rgb(236, 238, 242)";
+    const DARK = "rgb(18, 18, 20)";
+    const html = page.locator("html");
+    await expect(html).not.toHaveClass(/dark/);
+    await expect(page.locator("body")).toHaveCSS("background-color", LIGHT);
+
+    await page.getByRole("button", { name: "Toggle light/dark" }).click();
+    await expect(html).toHaveClass(/dark/);
+    await expect(page.locator("body")).toHaveCSS("background-color", DARK);
+
+    // Die Wahl gilt auch nach dem Neuladen, schon vor dem ersten Rendern (kein Aufblitzen).
+    await page.reload();
+    await expect(library(page)).toBeVisible();
+    await expect(html).toHaveClass(/dark/);
+    await expect(page.locator("body")).toHaveCSS("background-color", DARK);
+
+    await page.getByRole("button", { name: "Toggle light/dark" }).click();
+    await page.reload();
+    await expect(library(page)).toBeVisible();
+    await expect(html).not.toHaveClass(/dark/);
+    await expect(page.locator("body")).toHaveCSS("background-color", LIGHT);
+  });
+});
+
+test("language: the switch translates the sidebar and the page and survives a reload", async ({
+  page,
+  baseURL,
+}) => {
+  await setupAdmin(page);
+  await seedShell(baseURL);
+  await page.goto("/bibliothek");
+  await expect(library(page)).toBeVisible();
+
+  await page.getByRole("button", { name: "Auf Deutsch umschalten" }).click();
+  await expect(page.getByRole("heading", { name: "Bibliothek", level: 1 })).toBeVisible();
+  const german = page.getByRole("navigation", { name: "Hauptnavigation" });
+  await expect(german.getByRole("link", { name: "Alle Assets" })).toBeVisible();
+  await expect(german.getByRole("button", { name: "Suche" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Projekte" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Verwalten" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Agenten" })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("lang", "de");
+
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Bibliothek", level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "Switch to English" }).click();
+  await expect(library(page)).toBeVisible();
+});
+
+test("⌘K: from any page into the search field of the library", async ({ page, baseURL }) => {
+  await setupAdmin(page);
+  await seedShell(baseURL);
+
+  // Von einer Seite ohne Suche.
+  await page.goto("/tokens");
+  await expect(page.getByRole("heading", { name: "My tokens", level: 1 })).toBeVisible();
+  await page.keyboard.press("Control+K");
+  await expect(page).toHaveURL(/\/bibliothek$/);
+  await expect(searchField(page)).toBeFocused();
+
+  // Von der Projektseite, die ein eigenes Suchfeld hat: Den Fokus bekommt das der Bibliothek, nicht das der Projektseite.
+  await page.goto("/p/moon-base");
+  await expect(page.getByRole("heading", { name: "Moon Base", level: 1 })).toBeVisible();
+  await expect(searchField(page)).not.toBeFocused();
+  await page.keyboard.press("Meta+K");
+  await expect(page).toHaveURL(/\/bibliothek$/);
+  await expect(searchField(page)).toBeFocused();
+
+  // In der Bibliothek selbst: Der Fokus kehrt zurück, der Text ist markiert, die Adresse bleibt.
+  await searchField(page).fill("hull");
+  await expect(page).toHaveURL(/\/bibliothek\?q=hull$/);
+  await library(page).click();
+  await expect(searchField(page)).not.toBeFocused();
+  await page.keyboard.press("Control+K");
+  await expect(searchField(page)).toBeFocused();
+  await page.keyboard.type("dome");
+  await expect(searchField(page)).toHaveValue("dome");
+  await expect(page).toHaveURL(/\/bibliothek\?q=dome$/);
+  await expect(card(page, "Dome")).toBeVisible();
+  await expect(card(page, "Hull")).toBeHidden();
+
+  // Der Eintrag „Search“ der Seitenleiste tut dasselbe.
+  await page.goto("/password");
+  await expect(page.getByRole("heading", { name: "Change password", level: 1 })).toBeVisible();
+  await mainNav(page).getByRole("button", { name: "Search" }).click();
+  await expect(page).toHaveURL(/\/bibliothek$/);
+  await expect(searchField(page)).toBeFocused();
+});
+
+test("projects: create, rename and archive under /projekte, the sidebar follows", async ({
+  page,
+}) => {
+  await setupAdmin(page);
+  await page.goto("/projekte");
+  await expect(page.getByRole("heading", { name: "Projects", level: 1 })).toBeVisible();
+  const link = (name: string) => projectNav(page).getByRole("link", { name });
+
+  await page.getByRole("button", { name: "New project" }).click();
+  const create = page.getByRole("dialog", { name: "New project" });
+  await create.getByLabel("Name").fill("Moon Base");
+  await create.getByRole("button", { name: "Save" }).click();
+  await expect(create).toBeHidden();
+  await expect(link("Moon Base")).toHaveAttribute("href", "/bibliothek?project=moon-base");
+
+  await page.getByRole("button", { name: "Edit Moon Base" }).click();
+  const edit = page.getByRole("dialog", { name: "Edit project" });
+  await edit.getByLabel("Name").fill("Moon Colony");
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect(edit).toBeHidden();
+  await expect(link("Moon Colony")).toBeVisible();
+  await expect(link("Moon Base")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Archive Moon Colony" }).click();
+  await expect(link("Moon Colony")).toHaveCount(0);
+  await expect(projectNav(page)).toContainText("No active projects");
+
+  await page.getByRole("checkbox", { name: "Show archived (1)" }).check();
+  await page.getByRole("button", { name: "Restore Moon Colony" }).click();
+  await expect(link("Moon Colony")).toBeVisible();
+});
+
+test("fonts: Instrument Sans and JetBrains Mono come from our own server and nothing else is requested", async ({
+  page,
+  baseURL,
+}) => {
+  await setupAdmin(page);
+  const origins = new Set<string>();
+  const fonts: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.protocol === "http:" || url.protocol === "https:") origins.add(url.origin);
+    if (request.resourceType() === "font") fonts.push(url.pathname);
+  });
+
+  await page.goto("/bibliothek");
+  await expect(library(page)).toBeVisible();
+  const loaded = () =>
+    page.evaluate(async () => {
+      await document.fonts.ready;
+      return [...document.fonts]
+        .filter((face) => face.status === "loaded")
+        .map((face) => face.family.replaceAll('"', ""));
+    });
+  // Die Sans-Schrift trägt den Text, die Mono-Schrift das Kürzel ⌘K in der Seitenleiste.
+  await expect
+    .poll(loaded)
+    .toEqual(expect.arrayContaining(["Instrument Sans Variable", "JetBrains Mono Variable"]));
+  expect([...origins]).toEqual([new URL(baseURL).origin]);
+  expect(fonts.length).toBeGreaterThan(0);
+  expect(fonts.every((path) => /^\/assets\/.+\.woff2$/.test(path))).toBe(true);
+
+  // Keine Schrift ist als data:-URI eingebettet (die CSP erlaubt das nicht, ADR 0007), auch nicht die kleinste Teilmenge,
+  // die diese Seite gar nicht lädt.
+  const faces = await page.evaluate(() =>
+    [...document.styleSheets]
+      .flatMap((sheet) => [...sheet.cssRules])
+      .filter((rule): rule is CSSFontFaceRule => rule instanceof CSSFontFaceRule)
+      .map((rule) => ({
+        family: rule.style.getPropertyValue("font-family").replaceAll(/["']/g, ""),
+        src: rule.style.getPropertyValue("src"),
+      })),
+  );
+  expect(new Set(faces.map((face) => face.family))).toEqual(
+    new Set(["Instrument Sans Variable", "JetBrains Mono Variable"]),
+  );
+  for (const { src } of faces) expect(src).toMatch(/^url\("?\/assets\/[^")]+\.woff2"?\)/);
+});
+
+test.describe("phone", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("the sidebar is a drawer, every target is at least 44 px and nothing scrolls sideways", async ({
+    page,
+    baseURL,
+  }) => {
+    await setupAdmin(page);
+    await seedShell(baseURL);
+
+    await page.goto("/bibliothek");
+    await expect(library(page)).toBeVisible();
+    const drawer = sidebar(page);
+    await expect(drawer).toBeHidden();
+    const menu = page.getByRole("button", { name: "Menu", exact: true });
+    const size = async (locator: ReturnType<Page["locator"]>) => {
+      const rect = await locator.boundingBox();
+      if (!rect) throw new Error("nicht sichtbar");
+      return rect;
+    };
+    expect((await size(menu)).height).toBeGreaterThanOrEqual(44);
+    expect((await size(menu)).width).toBeGreaterThanOrEqual(44);
+
+    await menu.click();
+    await expect(drawer).toBeVisible();
+    await expect(menu).toHaveAttribute("aria-expanded", "true");
+    // Alle Ziele der Schublade, Links wie Knöpfe, sind mindestens 44 px hoch und breit.
+    const targets = await drawer.locator("a, button").all();
+    expect(targets.length).toBeGreaterThan(8);
+    const small: string[] = [];
+    for (const target of targets) {
+      const { width, height } = await size(target);
+      if (width < 44 || height < 44) {
+        const name = (await target.getAttribute("aria-label")) ?? (await target.innerText());
+        small.push(`${name.trim()}: ${Math.round(width)}×${Math.round(height)}`);
+      }
+    }
+    expect(small).toEqual([]);
+
+    // Ein Projekt zu wählen schließt die Schublade; Esc schließt sie auch.
+    await projectNav(page).getByRole("link", { name: "Moon Base" }).click();
+    await expect(page).toHaveURL(/\/bibliothek\?project=moon-base$/);
+    await expect(drawer).toBeHidden();
+    await menu.click();
+    await expect(drawer).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+    await expect(menu).toHaveAttribute("aria-expanded", "false");
+
+    // Auf keiner Seite des Rahmens scrollt etwas waagerecht, weder die Seite noch die Fläche darin.
+    for (const path of [
+      "/bibliothek",
+      "/bibliothek?project=moon-base",
+      "/projekte",
+      "/tokens",
+      "/password",
+      "/p/moon-base",
+      "/p/moon-base/a/hull",
+    ]) {
+      await page.goto(path);
+      await expect(page.getByRole("main").getByRole("heading").first()).toBeVisible();
+      const overflow = await page.evaluate(() => {
+        const main = document.querySelector("main");
+        return {
+          page: document.documentElement.scrollWidth - window.innerWidth,
+          main: (main?.scrollWidth ?? 0) - (main?.clientWidth ?? 0),
+        };
+      });
+      expect({ path, ...overflow }).toEqual({ path, page: 0, main: 0 });
+    }
+  });
+});

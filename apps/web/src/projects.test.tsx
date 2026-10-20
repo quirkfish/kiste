@@ -18,7 +18,7 @@ const closed = () => waitFor(() => expect(screen.queryByRole("dialog")).toBeNull
 
 test("Übersicht und Seitenleiste zeigen die aktiven Projekte, nicht die archivierten", async () => {
   fakeServer({ loggedIn: true, projects: [SPACE, OLD] });
-  renderApp("/");
+  renderApp("/projekte");
 
   await screen.findByRole("heading", { name: "Projects", level: 1 });
   expect(await sidebar().findByRole("link", { name: "Space Boys" })).toBeTruthy();
@@ -31,7 +31,7 @@ test("Übersicht und Seitenleiste zeigen die aktiven Projekte, nicht die archivi
 
 test("archivierte Projekte lassen sich einblenden und wiederherstellen", async () => {
   const calls = fakeServer({ loggedIn: true, projects: [SPACE, OLD] });
-  renderApp("/");
+  renderApp("/projekte");
   const main = await page();
 
   fireEvent.click(await main.findByRole("checkbox", { name: "Show archived (1)" }));
@@ -47,7 +47,7 @@ test("archivierte Projekte lassen sich einblenden und wiederherstellen", async (
 
 test("Projekt archivieren nimmt es aus Übersicht und Seitenleiste", async () => {
   const calls = fakeServer({ loggedIn: true, projects: [SPACE] });
-  renderApp("/");
+  renderApp("/projekte");
   const main = await page();
 
   fireEvent.click(await main.findByRole("button", { name: "Archive Space Boys" }));
@@ -60,7 +60,7 @@ test("Projekt archivieren nimmt es aus Übersicht und Seitenleiste", async () =>
 
 test("Projekt anlegen: Slug folgt dem Namen, bis er von Hand geändert wird", async () => {
   const calls = fakeServer({ loggedIn: true, projects: [] });
-  renderApp("/");
+  renderApp("/projekte");
 
   fireEvent.click(await screen.findByRole("button", { name: "New project" }));
   await screen.findByRole("dialog", { name: "New project" });
@@ -81,13 +81,13 @@ test("Projekt anlegen: Slug folgt dem Namen, bis er von Hand geändert wird", as
     description: "Das Wrack",
   });
   const link = await sidebar().findByRole("link", { name: "Bergeschlepper Rumpf 2" });
-  expect(link.getAttribute("href")).toBe("/p/rumpf");
+  expect(link.getAttribute("href")).toBe("/bibliothek?project=rumpf");
   expect((await page()).getByText("Das Wrack")).toBeTruthy();
 });
 
 test("vergebener Slug: Fehlermeldung, Dialog bleibt mit den Eingaben offen", async () => {
   fakeServer({ loggedIn: true, projects: [SPACE] });
-  renderApp("/");
+  renderApp("/projekte");
 
   fireEvent.click(await screen.findByRole("button", { name: "New project" }));
   await screen.findByRole("dialog");
@@ -103,7 +103,7 @@ test("vergebener Slug: Fehlermeldung, Dialog bleibt mit den Eingaben offen", asy
 
 test("Projekt umbenennen und beschreiben ändert den Slug nicht", async () => {
   const calls = fakeServer({ loggedIn: true, projects: [SPACE] });
-  renderApp("/");
+  renderApp("/projekte");
 
   fireEvent.click(await screen.findByRole("button", { name: "Edit Space Boys" }));
   await screen.findByRole("dialog", { name: "Edit project" });
@@ -119,13 +119,13 @@ test("Projekt umbenennen und beschreiben ändert den Slug nicht", async () => {
     description: "Sterne",
   });
   const link = await sidebar().findByRole("link", { name: "Star Boys" });
-  expect(link.getAttribute("href")).toBe("/p/space-boys");
+  expect(link.getAttribute("href")).toBe("/bibliothek?project=space-boys");
   expect((await page()).getByText("Sterne")).toBeTruthy();
 });
 
 test("leere Zustände: keine Projekte und nur archivierte", async () => {
   fakeServer({ loggedIn: true, projects: [] });
-  renderApp("/");
+  renderApp("/projekte");
   const main = await page();
   await main.findByText("No projects yet");
   expect(main.getByText(/Create the first one with “New project”/)).toBeTruthy();
@@ -133,7 +133,7 @@ test("leere Zustände: keine Projekte und nur archivierte", async () => {
   cleanup();
 
   fakeServer({ loggedIn: true, projects: [OLD] });
-  renderApp("/");
+  renderApp("/projekte");
   await (await page()).findByText("No active projects");
 });
 
@@ -146,10 +146,10 @@ test("Ladezustand als Skeleton, dann die Liste", async () => {
       release = resolve;
     }),
   });
-  renderApp("/");
+  renderApp("/projekte");
 
-  const loading = await screen.findAllByRole("status", { name: "Loading …" });
-  expect(loading.length).toBe(2); // Übersicht und Seitenleiste
+  expect(await (await page()).findByRole("status", { name: "Loading …" })).toBeTruthy(); // Übersicht
+  expect(await sidebar().findByRole("status", { name: "Loading …" })).toBeTruthy(); // Seitenleiste
   release();
   await screen.findByText("Raumschiffe");
   expect(screen.queryByRole("status")).toBeNull();
@@ -158,7 +158,7 @@ test("Ladezustand als Skeleton, dann die Liste", async () => {
 test("Fehler im einheitlichen API-Format, danach erneut versuchen", async () => {
   const state = { loggedIn: true, projects: [SPACE], failing: ["GET /projects"] };
   fakeServer(state);
-  renderApp("/");
+  renderApp("/projekte");
 
   const alerts = await screen.findAllByRole("alert");
   expect(alerts.map((a) => a.textContent)).toEqual([
@@ -183,7 +183,7 @@ test.each(FAILURES)(
   async (_kind, how) => {
     const failures = { failing: [] as string[], offline: [] as string[] };
     fakeServer({ loggedIn: true, projects: [SPACE], ...failures });
-    const router = renderApp("/");
+    const router = renderApp("/projekte");
     const main = await page();
     await main.findByText("Raumschiffe");
     await sidebar().findByRole("link", { name: "Space Boys" });
@@ -275,7 +275,7 @@ test("unbekannte Adresse: 404-Seite mit Weg zurück zu den Projekten", async () 
   await screen.findByRole("heading", { name: "Page not found" });
   fireEvent.click(screen.getByRole("link", { name: "Back to projects" }));
   await screen.findByRole("heading", { name: "Projects", level: 1 });
-  expect(router.state.location.pathname).toBe("/");
+  expect(router.state.location.pathname).toBe("/projekte");
 });
 
 test("unbekannte Adresse ohne Anmeldung führt zum Login mit Rücksprung", async () => {
@@ -288,7 +288,7 @@ test("unbekannte Adresse ohne Anmeldung führt zum Login mit Rücksprung", async
 
 test("Handy: Menü öffnet die Seitenleiste, ein Projekt schließt sie wieder", async () => {
   fakeServer({ loggedIn: true, projects: [SPACE] });
-  const router = renderApp("/");
+  const router = renderApp("/projekte");
 
   const menu = await screen.findByRole("button", { name: "Menu" });
   expect(menu.getAttribute("aria-expanded")).toBe("false");
@@ -296,14 +296,15 @@ test("Handy: Menü öffnet die Seitenleiste, ein Projekt schließt sie wieder", 
   expect(menu.getAttribute("aria-expanded")).toBe("true");
 
   fireEvent.click(await sidebar().findByRole("link", { name: "Space Boys" }));
-  await screen.findByRole("heading", { name: "Space Boys" });
-  expect(router.state.location.pathname).toBe("/p/space-boys");
+  await screen.findByRole("heading", { name: "Library", level: 1 });
+  expect(router.state.location.pathname).toBe("/bibliothek");
+  expect(router.state.location.search).toEqual({ project: "space-boys" });
   expect(menu.getAttribute("aria-expanded")).toBe("false");
 });
 
 test("Oberfläche lässt sich auf Deutsch umschalten", async () => {
   fakeServer({ loggedIn: true, projects: [SPACE, OLD] });
-  renderApp("/");
+  renderApp("/projekte");
 
   try {
     fireEvent.click(await screen.findByRole("button", { name: "Auf Deutsch umschalten" }));

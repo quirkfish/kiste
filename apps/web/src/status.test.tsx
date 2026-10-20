@@ -436,7 +436,6 @@ test("a und r ruhen in Eingabefeldern und auf der Viewer-Bühne", async () => {
   const { page, calls: all } = await open();
   for (const key of ["a", "r"]) {
     press(page.getByLabelText("Add tag"), { key });
-    press(screen.getByLabelText("Search all projects …"), { key });
     press(await page.findByRole("application", { name: "Image view: Hull" }), { key });
   }
   expect(screen.queryByRole("dialog")).toBeNull();

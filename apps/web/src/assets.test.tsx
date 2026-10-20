@@ -201,9 +201,7 @@ test("zu langer Suchbegriff und ungültiger Tag: Hinweis statt Fehlerkarte, ohne
 
 test("Tag-Filter „stil“ zeigt auch Assets mit dem Tag „stil/lowpoly“", async () => {
   const calls = fakeServer({ loggedIn: true, projects: [SPACE], assets: [HULL, ANCHOR, CABIN] });
-  const router = renderApp("/");
-  await screen.findByRole("heading", { name: "Projects", level: 1 });
-  router.history.push("/search");
+  const router = renderApp("/bibliothek");
   const page = await main();
   await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor", "Cabin"]));
 
@@ -318,7 +316,7 @@ test("Enter im Suchfeld übernimmt den Text sofort, ohne die Ruhezeit abzuwarten
   expect((page.getByLabelText("Sort by") as HTMLSelectElement).value).toBe("relevance");
 });
 
-test("Suchfeld im Kopf: Enter zeigt Treffer über alle Projekte mit Hervorhebung und Projektname", async () => {
+test("Suche in der Bibliothek zeigt Treffer über alle Projekte mit Hervorhebung und Projektname", async () => {
   const hullDoor = hit("moon-base", "Hull Door", {
     highlights: {
       name: "<mark>Hull</mark> Door",
@@ -338,19 +336,16 @@ test("Suchfeld im Kopf: Enter zeigt Treffer über alle Projekte mit Hervorhebung
       ANCHOR,
     ],
   });
-  const router = renderApp("/");
+  const router = renderApp("/bibliothek");
 
-  const box = await screen.findByRole("searchbox", { name: "Search all projects …" });
-  fireEvent.change(box, { target: { value: "hull" } });
-  fireEvent.submit(box.closest("form") as HTMLFormElement);
+  await screen.findByRole("heading", { name: "Library", level: 1 });
+  type("Search text", "hull");
 
-  await screen.findByRole("heading", { name: "Search", level: 1 });
   const page = await main();
   await waitFor(() => expect(cards(page)).toEqual(["Hull", "Hull Door"]));
-  expect(router.state.location.pathname).toBe("/search");
+  expect(router.state.location.pathname).toBe("/bibliothek");
   expect(router.state.location.search).toEqual({ q: "hull" });
   expect(lastSearch(calls)?.has("project")).toBe(false);
-  expect((box as HTMLInputElement).value).toBe("hull");
 
   // Projektname am Treffer, verlinkt auf das Projekt.
   const door = card("Hull Door");
@@ -367,7 +362,7 @@ test("Suchfeld im Kopf: Enter zeigt Treffer über alle Projekte mit Hervorhebung
 
 test("Relevanz ist nur mit Suchbegriff wählbar", async () => {
   const calls = fakeServer({ loggedIn: true, projects: [SPACE], assets: ASSETS });
-  const router = renderApp("/search");
+  const router = renderApp("/bibliothek");
   const page = await main();
   await waitFor(() => expect(cards(page)).toHaveLength(3));
 
@@ -483,7 +478,7 @@ test("leere Zustände: Projekt ohne Assets, Suche ohne Treffer mit Zurücksetzen
   expect(page.getByText("Assets added to this project appear here.")).toBeTruthy();
   expect(page.queryByRole("button", { name: "Clear search and filters" })).toBeNull();
 
-  router.history.push("/search?q=gibtsnicht&type=image");
+  router.history.push("/bibliothek?q=gibtsnicht&type=image");
   await page.findByText("No matching assets");
   fireEvent.click(page.getByRole("button", { name: "Clear search and filters" }));
   await waitFor(() => expect(cards(page)).toEqual(["Hull"]));
@@ -492,7 +487,7 @@ test("leere Zustände: Projekt ohne Assets, Suche ohne Treffer mit Zurücksetzen
 
 test("leere Suche über alle Projekte: der Hinweis spricht nicht von „diesem Projekt“", async () => {
   fakeServer({ loggedIn: true, projects: [SPACE], assets: [] });
-  renderApp("/search");
+  renderApp("/bibliothek");
   const page = await main();
 
   await page.findByText("No assets yet");

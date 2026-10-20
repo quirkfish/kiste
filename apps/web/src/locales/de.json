@@ -2,7 +2,21 @@
   "nav": {
     "menu": "Menü",
     "close": "Menü schließen",
-    "projects": "Projekte"
+    "main": "Hauptnavigation",
+    "workshop": "Werkstatt",
+    "inbox": "Eingang",
+    "waiting": "Wartet auf Agenten",
+    "library": "Bibliothek",
+    "assets": "Alle Assets",
+    "search": "Suche",
+    "projects": "Projekte",
+    "manageProjects": "Verwalten",
+    "agents": "Agenten"
+  },
+  "library": {
+    "title": "Bibliothek",
+    "project": "Projekt: {{name}}",
+    "showAllProjects": "Alle Projekte zeigen"
   },
   "common": {
     "cancel": "Abbrechen",
@@ -493,11 +507,6 @@
     "title": "Seite nicht gefunden",
     "description": "Unter dieser Adresse gibt es nichts. Vielleicht ist sie falsch geschrieben oder das Projekt existiert nicht.",
     "back": "Zu den Projekten"
-  },
-  "search": {
-    "label": "Alle Projekte durchsuchen",
-    "placeholder": "Alle Projekte durchsuchen …",
-    "title": "Suche"
   },
   "theme": {
     "toggle": "Hell/Dunkel umschalten"

@@ -12,6 +12,9 @@ export default defineConfig({
   build: {
     // Der Chunk des 3D-Viewers (three.js, ~1 MB) liegt darüber; er wird erst geladen, wenn ein Modell zu sehen ist.
     chunkSizeWarningLimit: 1100,
+    // Schriften nie als data:-URI einbetten: Die CSP (ADR 0007) erlaubt data: nicht für Schriften, und die kleinste
+    // Teilmenge von JetBrains Mono (cyrillic-ext, 2 KB) läge unter dem Standardlimit von 4 KiB.
+    assetsInlineLimit: (file) => (file.endsWith(".woff2") ? false : undefined),
   },
   server: {
     proxy: { "/api": "http://localhost:3000" },

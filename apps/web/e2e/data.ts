@@ -122,6 +122,10 @@ export function seed(baseUrl: string) {
     async createProject(name: string) {
       return unwrap(await client.api.POST("/projects", { body: { name } }));
     },
+    /** Agent (eigene Identität ohne Passwort); er steht danach in der Seitenleiste. */
+    async createAgent(handle: string, name: string) {
+      return unwrap(await client.api.POST("/agents", { body: { handle, name } }));
+    },
     /** Bild mit ComfyUI-Metadaten: nach den Jobs mit Thumbnail und durchsuchbarem Prompt. */
     createImage: (project: string, name: string, tags?: string[]) =>
       createAsset(

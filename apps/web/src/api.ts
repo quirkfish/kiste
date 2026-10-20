@@ -474,6 +474,21 @@ export const agentsQuery = queryOptions({
   queryFn: async ({ signal }) => unwrap(await client.api.GET("/agents", { signal })).items,
 });
 
+/**
+ * Die Agenten für die Seitenleiste, nach Handle, ohne deaktivierte. Jede angemeldete Person darf sie sehen (anders als
+ * `agentsQuery`, nur für Admins). Liegt unter `AGENTS_KEY`: Wer Agenten anlegt, umbenennt oder deaktiviert, frischt sie auf.
+ * ponytail: `GET /users` kennt keinen Filter nach Art; die Abfrage holt die ersten 100 Benutzer (das Maximum) und behält die
+ * Agenten. Gibt es einmal mehr als 100 Menschen und Agenten, braucht der Server einen Filter `kind`.
+ */
+export const agentNavQuery = queryOptions({
+  queryKey: [...AGENTS_KEY, "nav"],
+  queryFn: async ({ signal }) =>
+    unwrap(
+      await client.api.GET("/users", { params: { query: { limit: 100 } }, signal }),
+    ).items.filter((user) => user.kind === "agent"),
+  staleTime: 60_000,
+});
+
 /** Tokens eines Agenten, neueste zuerst; liegt unter `TOKENS_KEY`, damit Anlegen und Widerrufen sie mit auffrischen. */
 export const agentTokensQuery = (agentId: string) =>
   queryOptions({

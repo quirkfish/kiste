@@ -423,7 +423,10 @@ test("Widerrufen fragt nach: Abbrechen ändert nichts, Bestätigen widerruft und
   expect(laptop?.queryByRole("button")).toBeNull();
   expect(server?.getByRole("button", { name: "Revoke token Server" })).toBeTruthy();
   // Die Schaltfläche ist weg; der Fokus ging auf das Token statt auf die Seite.
-  await waitFor(() => expect(document.activeElement).toBe(screen.getAllByRole("listitem")[0]));
+  // Die Listeneinträge der Seitenleiste stehen davor: nur die der Token-Liste zählen.
+  await waitFor(async () =>
+    expect(document.activeElement).toBe((await items()).getAllByRole("listitem")[0]),
+  );
 });
 
 test("Widerrufen scheitert: Meldung im Dialog, das Token bleibt aktiv", async () => {

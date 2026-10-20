@@ -239,8 +239,8 @@ test("contact sheet: API set, favorite, promote — the new asset is in the asse
   await expect(card(page, "Wing final")).toBeVisible();
   await expect(card(page, "Hull")).toBeVisible();
   await expect(card(page, "Wing")).toBeHidden();
-  // Die Suche über alle Projekte zeigt die Assets und darüber eine Zeile mit den passenden Sets.
-  await page.goto("/search?q=wing");
+  // Die Bibliothek zeigt die Assets aller Projekte und darüber eine Zeile mit den passenden Sets.
+  await page.goto("/bibliothek?q=wing");
   await expect(card(page, "Wing final")).toBeVisible();
   await expect(card(page, "Wing")).toBeHidden();
   const row = page.getByRole("region", { name: "Candidate sets" });

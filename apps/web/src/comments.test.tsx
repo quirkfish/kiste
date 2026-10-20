@@ -720,7 +720,6 @@ test("in Eingabefeldern, im Tag-Feld und in der Viewer-Bühne öffnet c nichts",
   await comments.findByText("Textur sieht gut aus.");
 
   press(page.getByLabelText("Add tag"), { key: "c" });
-  press(screen.getByLabelText("Search all projects …"), { key: "c" });
   // Die Bühne des Bild-Viewers nimmt Tasten selbst an.
   press(await page.findByRole("application", { name: "Image view: Hull" }), { key: "c" });
   expect(screen.queryByRole("combobox", { name: "New comment" })).toBeNull();
@@ -753,7 +752,7 @@ test("? zeigt die Kürzel dieser Seite", async () => {
 
 test("auf Seiten ohne Kürzel tut ? nichts", async () => {
   server();
-  renderApp("/");
+  renderApp("/projekte");
   await screen.findByRole("heading", { name: "Projects", level: 1 });
   press(document.body, { key: "?", shiftKey: true });
   expect(screen.queryByRole("dialog")).toBeNull();

@@ -94,6 +94,9 @@ for (const mime of ["image/svg+xml", "image/svg+xml;charset=utf-8"]) {
     // Nur ein <img>: kein Objekt, Rahmen oder eingebettetes Markup, und es ist wirklich sichtbar gezeichnet.
     await expect(page.locator("main object, main iframe, main embed")).toHaveCount(0);
     await expect(stageOf(page, "Logo").locator("script")).toHaveCount(0);
+    // Die Farben stammen aus einem Screenshot: Das Bild muss ganz zu sehen sein, sonst reichen Rahmen und Grund der Seite
+    // in den Ausschnitt.
+    await logo.scrollIntoViewIfNeeded();
     expect(await colorsIn(page, await box(logo))).toEqual(["238,17,17"]); // das rote Rechteck des SVG
     // Das Vektorbild bleibt auch bei starkem Zoom geglättet.
     await page.getByRole("button", { name: "Zoom in" }).click();

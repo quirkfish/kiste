@@ -216,7 +216,7 @@ test("a non-admin sees no admin area, neither in the menu nor at its address", a
   await page.getByLabel("Handle").fill(MEMBER.handle);
   await page.getByLabel("Password").fill(MEMBER.password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { name: "Projects", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Library", level: 1 })).toBeVisible();
 
   await page.getByRole("button", { name: "User menu" }).click();
   await expect(page.getByRole("menuitem", { name: "My tokens" })).toBeVisible();

@@ -20,7 +20,7 @@ async function seedProjects(baseURL: string) {
     .toBeTruthy();
 }
 
-test("asset list: create via API, see it in the project, find it by search", async ({
+test("asset list: create via API, see it in the project, find it in the library", async ({
   page,
   baseURL,
 }) => {
@@ -41,11 +41,14 @@ test("asset list: create via API, see it in the project, find it by search", asy
     .toBeGreaterThan(0);
   await expect(page.getByRole("heading", { name: "Dome" })).toBeHidden(); // anderes Projekt
 
-  // Das Suchfeld im Kopf findet es über ein Wort aus dem ComfyUI-Prompt, projektübergreifend.
-  const search = page.getByRole("searchbox", { name: "Search all projects …" });
+  // ⌘K bringt von der Projektseite in die Bibliothek (nicht in das Suchfeld der Projektseite); ihr Suchfeld findet es über
+  // ein Wort aus dem ComfyUI-Prompt, projektübergreifend.
+  await page.keyboard.press("Control+K");
+  await expect(page).toHaveURL(/\/bibliothek$/);
+  const search = page.getByRole("searchbox", { name: "Search text" });
+  await expect(search).toBeFocused();
   await search.fill("spaceship");
-  await search.press("Enter");
-  await expect(page).toHaveURL(/\/search\?q=spaceship$/);
+  await expect(page).toHaveURL(/\/bibliothek\?q=spaceship$/);
   const found = card(page, "Hull");
   await expect(found).toBeVisible();
   await expect(found.locator("mark", { hasText: "spaceship" })).toBeVisible();
@@ -70,7 +73,7 @@ test("asset list: typing a date never searches for a half-typed year; the finish
     }
   });
 
-  await page.goto("/search");
+  await page.goto("/bibliothek");
   await expect(card(page, "Hull")).toBeVisible();
   // Im echten Datumsfeld (en-US: Monat, Tag, Jahr) ergibt jede Ziffer des Jahres ein gültiges Datum: 0002, 0020, 0202, 2026.
   const from = page.getByLabel("Created from");
@@ -78,7 +81,7 @@ test("asset list: typing a date never searches for a half-typed year; the finish
   await page.keyboard.type("01012026");
   await expect(from).toHaveValue("2026-01-01");
   await expect(from).toBeFocused(); // nichts verlassen
-  await expect(page).toHaveURL(/\/search\?from=2026-01-01$/);
+  await expect(page).toHaveURL(/\/bibliothek\?from=2026-01-01$/);
   await expect(card(page, "Hull")).toBeVisible();
   // Zwischenstände haben die Suche nie erreicht, nur das fertige Datum.
   expect(fromValues).toEqual(["2026-01-01"]);
@@ -88,7 +91,7 @@ test("asset list: tag filter finds sub-tags, state lives in the URL", async ({ p
   await setupAdmin(page);
   await seedProjects(baseURL);
 
-  await page.goto("/search");
+  await page.goto("/bibliothek");
   await expect(card(page, "Hull")).toBeVisible();
   await expect(card(page, "Dome")).toBeVisible();
 
@@ -96,7 +99,7 @@ test("asset list: tag filter finds sub-tags, state lives in the URL", async ({ p
   await page.getByLabel("Tag", { exact: true }).fill("stil");
   await expect(card(page, "Dome")).toBeHidden();
   await expect(card(page, "Hull")).toBeVisible();
-  await expect(page).toHaveURL(/\/search\?tag=stil$/);
+  await expect(page).toHaveURL(/\/bibliothek\?tag=stil$/);
 
   // Die Adresse ist teilbar: Neuladen zeigt dieselbe Ansicht, die Zurück-Taste die vorige.
   await page.reload();
@@ -104,7 +107,7 @@ test("asset list: tag filter finds sub-tags, state lives in the URL", async ({ p
   await expect(card(page, "Hull")).toBeVisible();
   await expect(card(page, "Dome")).toBeHidden();
   await page.goBack();
-  await expect(page).toHaveURL(/\/search$/);
+  await expect(page).toHaveURL(/\/bibliothek$/);
   await expect(card(page, "Dome")).toBeVisible();
 });
 

@@ -88,7 +88,7 @@ export function NotFound() {
       <h1 className="font-semibold text-2xl">{t("notFound.title")}</h1>
       <p className="text-muted-foreground">{t("notFound.description")}</p>
       <Button asChild variant="outline" className="mt-2">
-        <Link to="/">{t("notFound.back")}</Link>
+        <Link to="/projekte">{t("notFound.back")}</Link>
       </Button>
     </div>
   );

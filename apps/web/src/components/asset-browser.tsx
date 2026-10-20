@@ -48,10 +48,13 @@ export function AssetBrowser({
   project,
   search: requested,
   onSearchChange,
+  searchFieldId,
 }: {
   project?: string;
   search: AssetSearch;
   onSearchChange: (search: AssetSearch) => void;
+  /** `id` des Suchfelds, damit ⌘K es findet (siehe `SEARCH_FIELD_ID`); nur die Bibliothek setzt sie. */
+  searchFieldId?: string;
 }) {
   const { t } = useTranslation();
   // Ein `kind` in der Adresse einer Projektansicht gilt dort nicht.
@@ -78,7 +81,12 @@ export function AssetBrowser({
 
   return (
     <>
-      <AssetFilters search={search} onChange={change} showKind={!project} />
+      <AssetFilters
+        search={search}
+        onChange={change}
+        showKind={!project}
+        searchFieldId={searchFieldId}
+      />
       {withSetRow && <SetHitRow search={search} projectName={projectNameOf} />}
       {issue ? (
         <EmptyState title={t("assets.invalid.title")} hint={t(`assets.invalid.${issue}`)} />

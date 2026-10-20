@@ -1,5 +1,15 @@
-// Gemeinsame Helfer der E2E-Tests für Bilder: Maße, Pixelfarben aus Screenshots und echte Berührungen.
+// Gemeinsame Helfer der E2E-Tests: die Seitenleiste sowie bei Bildern Maße, Pixelfarben aus Screenshots und echte
+// Berührungen.
 import type { Locator, Page } from "@playwright/test";
+
+/** Die Seitenleiste: Hauptnavigation, Projekte und Agenten sind darin je eine eigene Navigation. */
+export const sidebar = (page: Page) => page.locator("#sidebar");
+/** Hauptnavigation der Seitenleiste: die Gruppen Werkstatt und Bibliothek. */
+export const mainNav = (page: Page) => page.getByRole("navigation", { name: "Main" });
+/** Die Projekte der Seitenleiste mit „Manage“. */
+export const projectNav = (page: Page) => page.getByRole("navigation", { name: "Projects" });
+/** Die Agenten der Seitenleiste. */
+export const agentNav = (page: Page) => page.getByRole("navigation", { name: "Agents" });
 
 /** Die Maße eines sichtbaren Elements in Pixeln der Seite. */
 export async function box(locator: Locator) {

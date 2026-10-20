@@ -12,6 +12,12 @@ import {
 
 export type AssetSearch = {
   q?: string;
+  /**
+   * Nur Assets dieses Projekts (Slug), gesetzt über die Projekte der Seitenleiste. Es ist kein Filter der Leiste
+   * (`FILTER_KEYS`): Es zählt nicht mit, und „Filter zurücksetzen“ lässt es stehen. Die Projektansicht `/p/<slug>`
+   * hat ihr Projekt in der Adresse, und das geht vor.
+   */
+  project?: string;
   /** Nur Kandidaten-Sets statt Assets (in der Suche über alle Projekte; die Projektansicht hat dafür einen eigenen Reiter). */
   kind?: "candidate_set";
   type?: AssetType;
@@ -101,6 +107,7 @@ const normalize = (search: AssetSearch): AssetSearch => ({
 export function parseAssetSearch(raw: Record<string, unknown>): AssetSearch {
   return normalize({
     q: text(raw.q),
+    project: text(raw.project),
     kind: raw.kind === "candidate_set" ? "candidate_set" : undefined,
     type: oneOf(ASSET_TYPES, raw.type),
     status: oneOf(VERSION_STATUSES, raw.status),
@@ -151,7 +158,7 @@ export const activeFilters = (search: AssetSearch) =>
 export function searchParams(search: AssetSearch, project?: string) {
   return {
     q: search.q,
-    project,
+    project: project ?? search.project,
     kind: search.kind,
     type: search.type,
     status: search.kind === "candidate_set" ? undefined : search.status,

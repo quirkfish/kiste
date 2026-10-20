@@ -24,10 +24,10 @@ export const TYPE_ICONS: Record<AssetType, LucideIcon> = {
 };
 
 const STATUS_STYLES: Record<NonNullable<SearchHit["status"]>, string> = {
-  draft: "",
-  review: "bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-200",
-  approved: "bg-green-100 text-green-900 dark:bg-green-500/20 dark:text-green-200",
-  rejected: "bg-red-100 text-red-900 dark:bg-red-500/20 dark:text-red-200",
+  draft: "bg-status-draft text-status-draft-fg",
+  review: "bg-status-review text-status-review-fg",
+  approved: "bg-status-approved text-status-approved-fg",
+  rejected: "bg-status-rejected text-status-rejected-fg",
 };
 
 /** Status einer Version als farbige Marke. */

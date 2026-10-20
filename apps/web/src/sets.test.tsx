@@ -261,7 +261,7 @@ test("Liste der Sets: leer, mit Fehler und mit „Mehr laden“", async () => {
 
 test("Suche über alle Projekte: Der Filter „Kind“ findet Sets, ihre Karte führt zum Kontaktabzug", async () => {
   const calls = server();
-  const router = renderApp("/search");
+  const router = renderApp("/bibliothek");
   const page = await main();
 
   // Standard: nur Assets, kein `kind` im Request.
@@ -308,7 +308,7 @@ test("Suche über alle Projekte: Der Filter „Kind“ findet Sets, ihre Karte f
 test("Suche mit Suchbegriff: Passende Sets stehen als eigene Zeile über den Assets, mit Link auf alle", async () => {
   const anchorAsset = hit("space-boys", "Anchor Hull");
   const calls = server({ assets: [ANCHOR, HULL, BACKDROP, anchorAsset] });
-  const router = renderApp("/search?q=anchor");
+  const router = renderApp("/bibliothek?q=anchor");
   const page = await main();
 
   // Die Zeile zeigt das passende Set mit der Karte der Sets (Name als Überschrift unter der der Zeile) …
@@ -356,7 +356,7 @@ test("keine Zeile mit Sets: ohne Set-Treffer, ohne Suchbegriff, mit gewähltem K
 
   // Der Suchbegriff passt nur zu einem Asset: Die Sets werden gefragt, die Zeile bleibt leer.
   let calls = server(state);
-  renderApp("/search?q=hull");
+  renderApp("/bibliothek?q=hull");
   await screen.findByRole("heading", { name: "Anchor Hull", level: 2 });
   await waitFor(() => expect(setRequests(calls)).toHaveLength(1));
   await new Promise((resolve) => setTimeout(resolve, 20));
@@ -365,7 +365,7 @@ test("keine Zeile mit Sets: ohne Set-Treffer, ohne Suchbegriff, mit gewähltem K
 
   // Ohne Suchbegriff gibt es keine Anfrage und keine Zeile.
   calls = server(state);
-  renderApp("/search");
+  renderApp("/bibliothek");
   await screen.findByRole("heading", { name: "Hull", level: 2 });
   expect(setRequests(calls)).toHaveLength(0);
   expect(screen.queryByRole("region", { name: "Candidate sets" })).toBeNull();
@@ -373,7 +373,7 @@ test("keine Zeile mit Sets: ohne Set-Treffer, ohne Suchbegriff, mit gewähltem K
 
   // Mit gewähltem Kind sind die Sets die Treffer; eine zweite Zeile dazu gäbe es doppelt.
   calls = server(state);
-  renderApp("/search?q=anchor&kind=candidate_set");
+  renderApp("/bibliothek?q=anchor&kind=candidate_set");
   await screen.findByRole("heading", { name: "Anchor Run", level: 2 });
   expect(setRequests(calls)).toHaveLength(0);
   expect(screen.queryByRole("region", { name: "Candidate sets" })).toBeNull();
@@ -401,7 +401,7 @@ test("der Filter „Kind“ gehört nur der Suche über alle Projekte; die Proje
 test("Status: bei „Art → Sets“ ist der Filter weg und der Status fällt aus der Adresse und der Anfrage", async () => {
   const anchorAsset = hit("space-boys", "Anchor Hull", { status: "approved" });
   const calls = server({ assets: [ANCHOR, HULL, BACKDROP, anchorAsset] });
-  const router = renderApp("/search?q=anchor&status=approved");
+  const router = renderApp("/bibliothek?q=anchor&status=approved");
   const page = await main();
 
   // Bei Assets gibt es den Filter, und er wirkt; die Zeile mit den Sets fragt ohne Status (Sets haben keinen).
