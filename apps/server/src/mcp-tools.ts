@@ -3,7 +3,13 @@
 // die der Routen (ADR 0008); hier stehen nur die Beschreibungen für Agenten, das Auflösen von `projekt/asset` und die
 // kompakten Ausgaben. Texte für Agenten sind Englisch wie die Ausgaben der CLI.
 import { z } from "@hono/zod-openapi";
-import { CANDIDATES_PER_REQUEST, COMMENTS_MAX_PAGE_SIZE, DERIVED_FROM_MAX } from "@kiste/core";
+import {
+  CANDIDATES_PER_REQUEST,
+  COMMENTS_MAX_PAGE_SIZE,
+  DERIVED_FROM_MAX,
+  DomainError,
+  normalizeTag,
+} from "@kiste/core";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { IdempotencyKey } from "./idempotency.ts";
@@ -42,7 +48,7 @@ type DownloadUrlDto = z.infer<typeof DownloadUrlSchema>;
 
 /** Ein Aufruf der REST-API unter `/api/v1`, wie ihn ein Werkzeug braucht. */
 export type ApiRequest = {
-  method: "GET" | "POST";
+  method: "GET" | "POST" | "PATCH" | "PUT";
   /** Pfad unter `/api/v1`, Parameter schon kodiert (`segment`). */
   path: string;
   query?: Record<string, string | number | undefined>;
@@ -222,6 +228,28 @@ const clip = (value: string, max: number) =>
     ? `${value.slice(0, max)}… [${value.length} characters, see the web link]`
     : value;
 
+/** So lang ist die Beschreibung in Trefferlisten höchstens; `get_asset` liefert den ganzen Text. */
+const DESCRIPTION_EXCERPT = 200;
+
+/** Ein Text einzeilig und auf höchstens `max` Zeichen gekürzt, ein Schnitt mit `…`. */
+function excerpt(value: string, max: number) {
+  const line = value.replace(/\s+/g, " ").trim();
+  return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;
+}
+
+/** Ein Tag-Name wie am Server (`normalizeTag`); ein ungültiger ist ein Fehler, bevor etwas geändert wird. */
+function tagName(tag: string) {
+  try {
+    return normalizeTag(tag);
+  } catch (err) {
+    if (!(err instanceof DomainError)) throw err;
+    throw new ToolError(
+      "invalid_tag",
+      `"${tag}" is not a valid tag: use letters, digits, "_" and "-" (spaces become "-"), parts separated by "/" (e.g. style/rust), at most 100 characters.`,
+    );
+  }
+}
+
 const fieldOf = (value: unknown, key: string): unknown =>
   typeof value === "object" && value !== null ? (value as Record<string, unknown>)[key] : undefined;
 
@@ -288,6 +316,7 @@ const toolKey = (tool: string, key: string | undefined, entry?: number) =>
 const SERVER_INSTRUCTIONS = `Kiste stores the assets of creative projects (images, 3D models, audio, text) with versions, a review status, comment threads and candidate sets. Humans review in the web UI; every result links there.
 
 - Refer to assets and candidate sets as "project/asset" (e.g. "space-boys/anchor") or by ID; comments by ID.
+- Make assets findable: give create_asset a description and tags (update_asset changes them later), and look for something that fits with search_assets (match=any) before making something new.
 - Start with list_open_feedback: it lists what to work on next (comments on your uploads, @mentions, rejections, marks on your candidates, the decision on a whole run). Pass its nextSince as since in the next call.
 - A comment can point to a spot of its version: list_open_feedback shows it as anchor (and anchorPx for images), add_comment sets it.
 - A decision on a run (outcome of a candidate set) stays open until you answer with create_candidate_set and derivedFrom naming candidates of that set.
@@ -384,8 +413,7 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
     "search_assets",
     {
       title: "Search assets",
-      description:
-        "Search assets (candidate sets with kind=candidate_set, both in one list with kind=any) by full text over name, description, tags, the prompt of the current version and comments, with filters. By default every word of q must occur; to find what fits a need, describe it in a few keywords with match=any: one word is enough, and hits with more of the words come first. sort=approved lists approved assets first (then in review, draft, rejected), best match first within each group. Returns compact hits with reference and web link, newest first without q; page with cursor=nextCursor. Needs scope read.",
+      description: `Search assets (candidate sets with kind=candidate_set, both in one list with kind=any) by full text over name, description, tags, the prompt of the current version and comments, with filters. By default every word of q must occur; to find what fits a need, describe it in a few keywords (not a sentence: filler words count as words, too) with match=any: one word is enough, and hits with more of the words come first. sort=approved lists approved assets first (then in review, draft, rejected), best match first within each group. Returns compact hits with reference, status, tags, the description cut to ${DESCRIPTION_EXCERPT} characters (get_asset has the whole text) and web link, newest first without q; page with cursor=nextCursor. Needs scope read.`,
       inputSchema: z.object({
         q: SearchQuery.shape.q.describe(
           "Words (also as word prefix); all must occur unless match=any; omit to list by filters only",
@@ -430,7 +458,13 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
           path: "/search",
           query,
         });
-        return { items: result.items.map(compactAsset), nextCursor: result.nextCursor };
+        return {
+          items: result.items.map((hit) => ({
+            ...compactAsset(hit),
+            description: excerpt(hit.description, DESCRIPTION_EXCERPT),
+          })),
+          nextCursor: result.nextCursor,
+        };
       }),
   );
 
@@ -557,14 +591,19 @@ For a candidate set: one page of its candidates by number (default ${CANDIDATE_P
     {
       title: "Create an asset",
       description:
-        "Create an empty asset in a project; then add its first file with upload_version. Returns the asset with its reference project/asset. Needs scope write.",
+        'Create an empty asset in a project; then add its first file with upload_version. Give it a description and tags right away: that is how it is found later (search_assets, the library). Tags are lowercase, "/" makes them hierarchical (e.g. style/rust); few, reusable ones are best. Returns the asset with its reference project/asset. Needs scope write.',
       inputSchema: z.object({
         project: AssetCreate.shape.project.describe("Project slug or ID"),
         name: AssetCreate.shape.name.describe("Display name"),
         slug: AssetCreate.shape.slug.describe(
           "Optional: the asset part of the reference (lowercase, digits, hyphens); derived from the name if omitted",
         ),
-        description: AssetCreate.shape.description.describe("Optional description (Markdown)"),
+        description: AssetCreate.shape.description.describe(
+          "Optional description (Markdown): what it is, in a few keywords or one sentence",
+        ),
+        tags: AssetCreate.shape.tags.describe(
+          'Optional tags, e.g. ["style/rust", "ship"]; at most 100. A tag that is not valid (letters, digits, "_", "-", parts separated by "/") rejects the call, and nothing is created.',
+        ),
         type: AssetCreate.shape.type.describe(
           "Optional; without it the type follows the main file of the current version",
         ),
@@ -581,6 +620,77 @@ For a candidate set: one page of its candidates by number (default ${CANDIDATE_P
           idempotencyKey: toolKey("create_asset", idempotencyKey),
         });
         return { ...compactAsset(a), description: a.description };
+      }),
+  );
+
+  server.registerTool(
+    "update_asset",
+    {
+      title: "Update an asset",
+      description:
+        'Change the name, description or tags of an asset (not of a candidate set), e.g. to make it easier to find. addTags and removeTags change just these tags and leave the others; tag names are lowercased, "/" makes them hierarchical (e.g. style/rust). The reference does not change with the name. Safe to call again after an error. Returns the asset with its tags and description. Needs scopes read and write.',
+      inputSchema: z.object({
+        asset: AssetRef,
+        name: AssetCreate.shape.name.optional().describe("New display name"),
+        description: AssetCreate.shape.description.describe(
+          "New description (Markdown); an empty text clears it",
+        ),
+        addTags: AssetCreate.shape.tags.describe("Tags to add (those it has already are ignored)"),
+        removeTags: AssetCreate.shape.tags.describe(
+          "Tags to remove (those it does not have are ignored); not the same tag as in addTags",
+        ),
+      }),
+      annotations: { ...WRITES, idempotentHint: true },
+    },
+    ({ asset, name, description, addTags, removeTags }) =>
+      respond(async () => {
+        const a = await resolveAsset(asset);
+        if (a.kind === "candidate_set") {
+          throw new ToolError(
+            "candidate_set",
+            `${a.ref} is a candidate set; update_asset works on assets only.`,
+          );
+        }
+        if (
+          name === undefined &&
+          description === undefined &&
+          !addTags?.length &&
+          !removeTags?.length
+        ) {
+          throw new ToolError(
+            "nothing_to_update",
+            "Pass at least one of name, description, addTags, removeTags.",
+          );
+        }
+        const add = (addTags ?? []).map(tagName);
+        const remove = (removeTags ?? []).map(tagName);
+        // „Schiff“ hinzufügen und „schiff“ entfernen ist derselbe Tag: lieber ein Fehler als ein verlorener Tag.
+        const both = add.find((tag) => remove.includes(tag));
+        if (both !== undefined) {
+          throw new ToolError(
+            "tags_conflict",
+            `"${both}" is in both addTags and removeTags; pass it in one of them.`,
+          );
+        }
+        const tags = [...new Set([...a.tags, ...add])].filter((tag) => !remove.includes(tag));
+        // Die Tags zuerst: Sie können am Server noch scheitern (mehr als 100), Name und Beschreibung nach der Prüfung nicht.
+        // `PUT` ersetzt die Liste; wer gleichzeitig Tags ändert, gewinnt als Letzter (kein Abgleich nötig).
+        let updated = a;
+        if (tags.length !== a.tags.length || tags.some((tag) => !a.tags.includes(tag))) {
+          updated = await api<AssetDto>({
+            method: "PUT",
+            path: `/assets/${segment(a.id)}/tags`,
+            body: { tags },
+          });
+        }
+        if (name !== undefined || description !== undefined) {
+          updated = await api<AssetDto>({
+            method: "PATCH",
+            path: `/assets/${segment(a.id)}`,
+            body: { name, description },
+          });
+        }
+        return { ...compactAsset(updated), description: updated.description };
       }),
   );
 

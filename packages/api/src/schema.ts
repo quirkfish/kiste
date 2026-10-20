@@ -5930,6 +5930,14 @@ export interface components {
             slug?: string;
             description?: string;
             type?: components["schemas"]["AssetType"] & unknown;
+            /**
+             * @description Tags, hierarchisch per `/` und kleingeschrieben wie bei `PUT /assets/{id}/tags`; sie entstehen mit dem Asset, ein ungültiger Tag (422 `invalid`) lässt das Anlegen scheitern
+             * @example [
+             *       "stil/rost",
+             *       "schiff"
+             *     ]
+             */
+            tags?: string[];
         };
         AssetUpdate: {
             name?: string;

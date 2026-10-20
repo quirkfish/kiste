@@ -156,6 +156,12 @@ export const AssetSchema = z
   })
   .openapi("Asset");
 
+/**
+ * Tags eines Assets: höchstens 100 zu je 100 Zeichen, bei `PUT /assets/{id}/tags` und beim Anlegen gleich. Normalisiert
+ * und geprüft wird im Kern (`normalizeTag`); ein ungültiger Tag ergibt 422 `invalid`.
+ */
+export const TagNames = z.array(z.string().max(100)).max(100);
+
 export const AssetCreate = z
   .object({
     project: z.string().openapi({ description: "ID oder Slug des Projekts" }),
@@ -163,6 +169,11 @@ export const AssetCreate = z
     slug: Slug.optional(),
     description: Description.optional(),
     type: AssetType.optional().openapi({ description: "Ohne Angabe folgt der Typ der Hauptdatei" }),
+    tags: TagNames.optional().openapi({
+      description:
+        "Tags, hierarchisch per `/` und kleingeschrieben wie bei `PUT /assets/{id}/tags`; sie entstehen mit dem Asset, ein ungültiger Tag (422 `invalid`) lässt das Anlegen scheitern",
+      example: ["stil/rost", "schiff"],
+    }),
   })
   .strict()
   .openapi("AssetCreate");
@@ -860,7 +871,9 @@ export const UploadTarget = z
         description:
           "Neue Version eines Assets, wird zur aktuellen; bei einem Kandidaten-Set ein neuer Kandidat",
       }),
-    AssetCreate.extend({ kind: z.literal("asset") })
+    // Tags gibt es nur beim Anlegen per `POST /assets` (CLI, MCP); eine Absicht legt erst beim Hochladen an.
+    AssetCreate.omit({ tags: true })
+      .extend({ kind: z.literal("asset") })
       .strict()
       .openapi("UploadToNewAsset", {
         description: "Neues Asset im Projekt, die Datei ist seine erste Version",

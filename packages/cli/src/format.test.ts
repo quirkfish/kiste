@@ -36,6 +36,22 @@ describe("renderTable", () => {
       "A    B\nx y   [31mrot",
     );
   });
+
+  test("eine Notiz steht eingerückt unter ihrer Zeile, eine leere oder fehlende nicht; sie macht keine Spalte breiter", () => {
+    const rows = [
+      ["a", "Eins"],
+      ["b", "Zwei"],
+      ["c", "Drei"],
+    ];
+    expect(renderTable(["R", "NAME"], rows, ["ein sehr langer Text\nüber zwei Zeilen", ""])).toBe(
+      ["R  NAME", "a  Eins", "  ein sehr langer Text über zwei Zeilen", "b  Zwei", "c  Drei"].join(
+        "\n",
+      ),
+    );
+    expect(renderTable(["R", "NAME"], rows)).toBe(
+      ["R  NAME", "a  Eins", "b  Zwei", "c  Drei"].join("\n"),
+    );
+  });
 });
 
 test.each([

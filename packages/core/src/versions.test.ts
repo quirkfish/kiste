@@ -77,6 +77,36 @@ describe("createVersions", () => {
     expect(jobs()).toEqual([[JOB_TYPES.metadata, created.version.id]]);
   });
 
+  test("neues Asset mit Beschreibung und Tags: alles zusammen; ein ungültiger Tag legt weder Asset noch Version noch Job an", () => {
+    const created = createVersions(db, {
+      kind: "asset",
+      asset: { project, name: "Notizen", description: "Ruhig", tags: ["Stil/Rost", "schiff"] },
+      version: main(txt, "notizen.txt"),
+    });
+    expect(created.asset.tags).toEqual(["schiff", "stil/rost"]);
+    expect(getAsset(db, created.asset.id)).toMatchObject({
+      description: "Ruhig",
+      tags: ["schiff", "stil/rost"],
+    });
+    const before = jobs();
+    expect(() =>
+      createVersions(db, {
+        kind: "asset",
+        asset: { project, name: "Kaputt", tags: ["gut", "kaputt?"] },
+        version: main(txt, "kaputt.txt"),
+      }),
+    ).toThrow(expect.objectContaining({ code: "invalid" }));
+    expect(
+      db
+        .select()
+        .from(schema.assets)
+        .all()
+        .map((a) => a.name),
+    ).toEqual(["Notizen"]);
+    expect(db.select().from(schema.versions).all()).toHaveLength(1);
+    expect(jobs()).toEqual(before);
+  });
+
   test("Kandidaten eines Sets mit Ersteller, Jobs je Kandidat", () => {
     const set = createCandidateSet(db, { project, name: "Lauf 1" });
     const bot = createAgent(db, { handle: "comfy-bot", name: "Comfy" });

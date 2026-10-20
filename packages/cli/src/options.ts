@@ -1,5 +1,6 @@
 // Optionen eines Befehls lesen und prüfen: `parseArgs` liefert nur Texte, die Befehle wollen Zahlen, Auswahl und JSON.
 import { readFile } from "node:fs/promises";
+import { normalizeTag } from "@kiste/core";
 import type { CommandArgs } from "./commands/command.ts";
 import { usageError } from "./errors.ts";
 
@@ -77,6 +78,39 @@ export function choiceOption<T extends string>(
   return choice;
 }
 
+/**
+ * Ein Text aus einer Option: `<text>` oder `@datei` (deren Inhalt ohne Leerraum am Ende). Die Meldung des Dateisystems
+ * steht nie in der Ausgabe, denn sie zitiert Stücke der Eingabe.
+ */
+export async function textOption(values: Values, name: string): Promise<string | undefined> {
+  const raw = stringOption(values, name);
+  if (raw === undefined || !raw.startsWith("@")) return raw;
+  const path = raw.slice(1);
+  try {
+    return (await readFile(path, "utf8")).trimEnd();
+  } catch {
+    throw usageError(`--${name}: cannot read the file "${path}".`);
+  }
+}
+
+/**
+ * Die Tags einer Option, die mehrfach vorkommen darf, normalisiert wie am Server (`normalizeTag`) und ohne Doppelte, in
+ * der Reihenfolge der Angabe. Ein ungültiger Tag ist ein Aufruffehler, bevor etwas gesendet wird.
+ */
+export function tagsOption(values: Values, name: string): string[] {
+  const tags = stringsOption(values, name).map((tag) => {
+    try {
+      return normalizeTag(tag);
+    } catch {
+      const shown = tag.length > 40 ? `${tag.slice(0, 40)}…` : tag;
+      throw usageError(
+        `--${name}: "${shown}" is not a valid tag. Use letters, digits, "_" and "-", parts separated by "/" (e.g. stil/rost), at most 100 characters.`,
+      );
+    }
+  });
+  return [...new Set(tags)];
+}
+
 /** Ergebnis von `parseJson`: der Wert, oder warum es keiner ist. */
 export type ParsedJson =
   | { ok: true; value: unknown }
@@ -127,16 +161,8 @@ export async function jsonObjectOption(
   name: string,
 ): Promise<Record<string, unknown> | undefined> {
   const raw = stringOption(values, name);
-  if (raw === undefined) return undefined;
-  let text = raw;
-  if (raw.startsWith("@")) {
-    const path = raw.slice(1);
-    try {
-      text = await readFile(path, "utf8");
-    } catch {
-      throw usageError(`--${name}: cannot read the file "${path}".`);
-    }
-  }
+  const text = await textOption(values, name);
+  if (raw === undefined || text === undefined) return undefined;
   const result = parseJson(text);
   if (!result.ok && result.problem === "unsafe-integer") {
     throw usageError(unsafeIntegerMessage(`--${name}`, result.digits));

@@ -37,7 +37,7 @@ import {
   versionFiles,
   versions,
 } from "./schema.ts";
-import { indexAsset, setPromptsChanged, tagsOf } from "./search.ts";
+import { indexAsset, setAssetTags, setPromptsChanged, tagsOf } from "./search.ts";
 import { userRefLookup } from "./users.ts";
 
 /** Erster freier Slug: `base`, `base-2`, `base-3`, … */
@@ -264,6 +264,8 @@ export type AssetInput = {
   type?: AssetType;
   slug?: string;
   description?: string;
+  /** Wie bei `setAssetTags` normalisiert; ein ungültiger Tag lässt das ganze Anlegen scheitern (`invalid`). */
+  tags?: string[];
 };
 
 /** Neues Asset; `kind` und `sharedProvenance` setzt nur `createCandidateSet` (ADR 0006). */
@@ -271,27 +273,31 @@ export function createAsset(
   db: Conn,
   input: AssetInput & { kind?: AssetKind; sharedProvenance?: Record<string, unknown> },
 ): Asset {
-  const project = getProject(db, input.project);
-  const slug =
-    input.slug ?? freeSlug(slugify(input.name), (s) => assetSlugTaken(db, project.id, s));
-  if (input.slug) checkSlug(slug, assetSlugTaken(db, project.id, slug));
-  const { id } = db
-    .insert(assets)
-    .values({
-      id: newId(),
-      projectId: project.id,
-      slug,
-      name: input.name,
-      type: input.type ?? "other",
-      typeAuto: input.type === undefined,
-      description: input.description ?? "",
-      kind: input.kind ?? "asset",
-      sharedProvenance: input.sharedProvenance,
-    })
-    .returning({ id: assets.id })
-    .get();
-  indexAsset(db, id);
-  return getAsset(db, id);
+  // Eine Transaktion: Scheitert ein Tag, gibt es auch das Asset nicht.
+  return db.transaction((tx) => {
+    const project = getProject(tx, input.project);
+    const slug =
+      input.slug ?? freeSlug(slugify(input.name), (s) => assetSlugTaken(tx, project.id, s));
+    if (input.slug) checkSlug(slug, assetSlugTaken(tx, project.id, slug));
+    const { id } = tx
+      .insert(assets)
+      .values({
+        id: newId(),
+        projectId: project.id,
+        slug,
+        name: input.name,
+        type: input.type ?? "other",
+        typeAuto: input.type === undefined,
+        description: input.description ?? "",
+        kind: input.kind ?? "asset",
+        sharedProvenance: input.sharedProvenance,
+      })
+      .returning({ id: assets.id })
+      .get();
+    if (input.tags?.length) setAssetTags(tx, id, input.tags);
+    indexAsset(tx, id);
+    return getAsset(tx, id);
+  });
 }
 
 export type AssetFilter = {

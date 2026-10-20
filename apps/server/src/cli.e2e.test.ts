@@ -375,6 +375,122 @@ describe("kiste.mjs: Asset-Befehle", { timeout: 120_000 }, () => {
     }
   });
 
+  test("Auffindbarkeit: push --new mit Beschreibung und Tags → update --untag → search --any --sort approved nennt das freigegebene Asset zuerst", async () => {
+    await t.api("POST", "/projects", { name: "Klang" });
+    write("weite.mp3", "Weite");
+    write("nebel.mp3", "Nebel");
+    write("sturm.mp3", "Sturm");
+
+    const pushed = await run([
+      "push",
+      "weite.mp3",
+      "--new",
+      "klang",
+      "--description",
+      "Ruhige Hintergrundmusik für das Weltraum-Level",
+      "--tag",
+      "musik",
+      "--tag",
+      "Stil/Ruhig",
+      "--tag",
+      "schiff",
+      "--json",
+    ]);
+    expect(pushed.code).toBe(0);
+    expect(JSON.parse(pushed.stdout)).toMatchObject({
+      ref: "klang/weite",
+      type: "audio",
+      description: "Ruhige Hintergrundmusik für das Weltraum-Level",
+      tags: ["musik", "schiff", "stil/ruhig"],
+    });
+    expect(
+      (
+        await run([
+          "push",
+          "nebel.mp3",
+          "--new",
+          "klang",
+          "--description",
+          "Ruhig und weit",
+          "--tag",
+          "musik",
+        ])
+      ).code,
+    ).toBe(0);
+    expect(
+      (
+        await run([
+          "push",
+          "sturm.mp3",
+          "--new",
+          "klang",
+          "--description",
+          "Laut",
+          "--tag",
+          "musik",
+        ])
+      ).code,
+    ).toBe(0);
+    expect((await run(["status", "klang/nebel", "approved"])).code).toBe(0);
+
+    // `--untag` nimmt genau diesen Tag weg, auch in anderer Schreibweise; die anderen bleiben.
+    const untagged = await run(["update", "klang/weite", "--untag", "SCHIFF"]);
+    expect(untagged.code).toBe(0);
+    expect(untagged.stdout).toContain("Tags: musik, stil/ruhig\n");
+    const shown = await run(["show", "klang/weite", "--json"]);
+    expect(JSON.parse(shown.stdout).asset.tags).toEqual(["musik", "stil/ruhig"]);
+
+    // Nach Bedarf: Weite trifft beide Wörter, Nebel eines; Nebel ist aber freigegeben und steht vorn.
+    const found = await run([
+      "search",
+      "ruhig weltraum",
+      "--type",
+      "audio",
+      "--any",
+      "--sort",
+      "approved",
+    ]);
+    expect(found.code).toBe(0);
+    const rows = found.stdout.split("\n");
+    expect(rows[0]).toMatch(/^REF\s+TYPE\s+STATUS\s+VERSION\s+COMMENTS\s+TAGS\s+NAME$/);
+    expect(rows[1]).toMatch(/^klang\/nebel\s+audio\s+approved\s+v1\s+0\s+musik\s+nebel$/);
+    expect(rows[2]).toBe("  Ruhig und weit");
+    expect(rows[3]).toMatch(/^klang\/weite\s+audio\s+draft\s+v1\s+0\s+musik,stil\/ruhig\s+weite$/);
+    expect(rows[4]).toBe("  Ruhige Hintergrundmusik für das Weltraum-Level");
+    // Sturm trifft kein Wort und fehlt; ohne --any müssten beide Wörter vorkommen.
+    expect(rows).toHaveLength(6);
+    const all = await run(["search", "ruhig weltraum", "--type", "audio", "--json"]);
+    expect(JSON.parse(all.stdout).items.map((hit: { ref: string }) => hit.ref)).toEqual([
+      "klang/weite",
+    ]);
+
+    // Tags und Beschreibung stehen in der --json-Ausgabe der Suche.
+    const json = await run(["search", "weltraum", "--any", "--sort", "approved", "--json"]);
+    expect(JSON.parse(json.stdout).items[0]).toMatchObject({
+      ref: "klang/weite",
+      description: "Ruhige Hintergrundmusik für das Weltraum-Level",
+      tags: ["musik", "stil/ruhig"],
+    });
+
+    // Ungültig: Exit 2, und nichts wird angelegt.
+    const bad = await run([
+      "push",
+      "sturm.mp3",
+      "--new",
+      "klang",
+      "--name",
+      "Kaputt",
+      "--tag",
+      "kaputt?",
+    ]);
+    expect(bad.code).toBe(2);
+    expect(bad.stderr).toContain('--tag: "kaputt?" is not a valid tag');
+    expect((await t.api("GET", "/assets?project=klang")).body.items).toHaveLength(3);
+    for (const output of [pushed, untagged, shown, found, all, json, bad]) {
+      expect(output.stdout + output.stderr).not.toContain(TEST_TOKEN);
+    }
+  });
+
   test(".blend mit --rendition preview-glb=…: die Version trägt die Rendition mit dem richtigen Hash", async () => {
     await t.api("POST", "/projects", { name: "Modelle" });
     // Der Inhalt ist nur ein Platzhalter; niemand liest ihn. Die Anzeige im 3D-Viewer prüft der E2E-Test der Web-App

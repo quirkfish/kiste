@@ -8,6 +8,7 @@ import { search } from "./search.ts";
 import { set } from "./set.ts";
 import { show } from "./show.ts";
 import { status } from "./status.ts";
+import { update } from "./update.ts";
 import { whoami } from "./whoami.ts";
 
 /** Alle Befehle. Ein neuer Befehl ist eine Datei in diesem Ordner und ein Eintrag hier. */
@@ -18,6 +19,7 @@ export const COMMANDS: readonly Command[] = [
   pull,
   search,
   show,
+  update,
   status,
   comment,
   feedback,

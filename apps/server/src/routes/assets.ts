@@ -24,7 +24,10 @@ import {
   VersionStatus,
 } from "../schemas.ts";
 
-const AssetUpdate = AssetCreate.omit({ project: true }).partial().openapi("AssetUpdate");
+// Die Tags ändert nur `PUT /assets/{id}/tags`; ein `tags` am PATCH wäre sonst ein stillschweigend ignoriertes Feld.
+const AssetUpdate = AssetCreate.omit({ project: true, tags: true })
+  .partial()
+  .openapi("AssetUpdate");
 const AssetCreateWithVersion = AssetCreate.extend({
   version: VersionCreate.optional().openapi({
     description: "Legt gleich die erste Version an (Kurzweg)",

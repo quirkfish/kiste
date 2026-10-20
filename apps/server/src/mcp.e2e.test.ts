@@ -32,6 +32,72 @@ afterAll(async () => {
 // Großzügig: Der CI-Runner auf dem NAS hängt zeitweise mehrere Sekunden (siehe ci.yml); der Test macht rund 20 Requests.
 const TIMEOUT_MS = 60_000;
 
+test("Agent über MCP: Asset mit Beschreibung und Tags anlegen, nach Bedarf finden (Freigegebenes zuerst), Tags ändern", {
+  timeout: TIMEOUT_MS,
+}, async () => {
+  await t.api("POST", "/projects", { name: "Klang" });
+  const { token } = t.token(t.agent("sound-bot").id);
+  const client = new Client({ name: "kiste-e2e", version: "1" });
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp`), {
+      requestInit: { headers: { Authorization: `Bearer ${token}` } },
+    }),
+  );
+  // biome-ignore lint/suspicious/noExplicitAny: Der Test liest beliebige JSON-Ergebnisse.
+  const call = async (name: string, args: Record<string, unknown>): Promise<any> => {
+    const result = await client.callTool({ name, arguments: args });
+    const [content] = result.content as { type: string; text: string }[];
+    expect(result.isError, content?.text).toBeFalsy();
+    return JSON.parse(content?.text ?? "null");
+  };
+
+  try {
+    const weite = await call("create_asset", {
+      project: "klang",
+      name: "Weite",
+      description: "Ruhige Hintergrundmusik für das Weltraum-Level",
+      tags: ["musik", "Stil/Ruhig"],
+    });
+    expect(weite.tags).toEqual(["musik", "stil/ruhig"]);
+    const nebel = await call("create_asset", {
+      project: "klang",
+      name: "Nebel",
+      description: "Ruhig und weit",
+      tags: ["musik"],
+    });
+    // Freigeben kann nur ein Mensch, und es braucht eine Version: Hier mit dem Admin-Token.
+    const upload = await call("upload_version", {
+      asset: nebel.ref,
+      path: "n.txt",
+      mime: "text/plain",
+    });
+    expect((await fetch(upload.url, { method: "PUT", body: "Nebel" })).status).toBe(201);
+    await t.api("POST", `/assets/${nebel.id}/versions/1/status`, { status: "approved" });
+
+    // Nach Bedarf: Weite trifft beide Wörter, Nebel nur eines, ist aber freigegeben und steht deshalb vorn.
+    const found = await call("search_assets", {
+      q: "ruhig weltraum",
+      match: "any",
+      sort: "approved",
+    });
+    expect(found.items.map((a: { ref: string }) => a.ref)).toEqual([nebel.ref, weite.ref]);
+    expect(found.items[1]).toMatchObject({
+      description: "Ruhige Hintergrundmusik für das Weltraum-Level",
+      tags: ["musik", "stil/ruhig"],
+    });
+
+    const changed = await call("update_asset", {
+      asset: weite.ref,
+      addTags: ["Weltraum"],
+      removeTags: ["stil/ruhig"],
+    });
+    expect(changed.tags).toEqual(["musik", "weltraum"]);
+    expect((await t.api("GET", `/assets/${weite.id}`)).body.tags).toEqual(["musik", "weltraum"]);
+  } finally {
+    await client.close();
+  }
+});
+
 test("Agent über MCP: Werkzeuge → Asset → Upload-URL und PUT → Feedback → Kommentar erledigen", {
   timeout: TIMEOUT_MS,
 }, async () => {

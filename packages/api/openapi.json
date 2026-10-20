@@ -619,6 +619,19 @@
                 "description": "Ohne Angabe folgt der Typ der Hauptdatei"
               }
             ]
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "maxItems": 100,
+            "description": "Tags, hierarchisch per `/` und kleingeschrieben wie bei `PUT /assets/{id}/tags`; sie entstehen mit dem Asset, ein ungültiger Tag (422 `invalid`) lässt das Anlegen scheitern",
+            "example": [
+              "stil/rost",
+              "schiff"
+            ]
           }
         },
         "required": [

@@ -108,7 +108,7 @@ describe("/assets", () => {
     const created = await api("POST", "/assets", {
       project: "space-boys",
       name: "Anker",
-      tags: ["schiff"],
+      colour: "rost",
     });
     expect(created.status).toBe(400);
     expect(created.body.error.code).toBe("validation_failed");
@@ -117,6 +117,112 @@ describe("/assets", () => {
     const patched = await api("PATCH", `/assets/${asset.id}`, { name: "B", status: "approved" });
     expect(patched.status).toBe(400);
     expect((await api("GET", `/assets/${asset.id}`)).body.name).toBe("A");
+  });
+
+  describe("Tags beim Anlegen (F-46)", () => {
+    test("Beschreibung und Tags in einem Aufruf: normalisiert, sofort lesbar und auffindbar", async () => {
+      const { api } = await setup();
+      const created = await api("POST", "/assets", {
+        project: "space-boys",
+        name: "Nebel",
+        description: "Ruhig und weit",
+        tags: ["Stil/Rost", "stil/rost", "Schiff"],
+      });
+      expect(created.status).toBe(201);
+      expect(created.body).toMatchObject({
+        description: "Ruhig und weit",
+        tags: ["schiff", "stil/rost"],
+      });
+      expect((await api("GET", `/assets/${created.body.id}`)).body.tags).toEqual([
+        "schiff",
+        "stil/rost",
+      ]);
+      expect(
+        (await api("GET", "/search?q=rost")).body.items.map((a: { ref: string }) => a.ref),
+      ).toEqual(["space-boys/nebel"]);
+      expect((await api("GET", "/tags?prefix=stil")).body.items).toEqual([
+        { name: "stil/rost", count: 1 },
+      ]);
+    });
+
+    test("mit erster Version (Kurzweg): Asset, Tags und Version entstehen zusammen", async () => {
+      const { api, upload } = await setup();
+      const sha256 = await upload("Notiz", "text/plain");
+      const created = await api("POST", "/assets", {
+        project: "space-boys",
+        name: "Notiz",
+        tags: ["Schiff"],
+        version: { files: [{ path: "notiz.txt", sha256, role: "main" }] },
+      });
+      expect(created.status).toBe(201);
+      expect(created.body).toMatchObject({ tags: ["schiff"], currentVersion: 1 });
+    });
+
+    test.each([
+      ["ein ungültiger Tag", ["gut", "kaputt?"]],
+      ["ein Tag aus Schrägstrichen", ["/"]],
+    ])("%s: 422 `invalid`, und weder Asset noch Tags noch Version entstehen", async (_, tags) => {
+      const { api, upload } = await setup();
+      const sha256 = await upload("Notiz", "text/plain");
+      const files = [{ path: "notiz.txt", sha256, role: "main" }];
+      for (const body of [
+        { project: "space-boys", name: "Nebel", tags },
+        { project: "space-boys", name: "Nebel", tags, version: { files } },
+      ]) {
+        const refused = await api("POST", "/assets", body);
+        expect(refused.status).toBe(422);
+        expect(refused.body.error.code).toBe("invalid");
+      }
+      expect((await api("GET", "/assets?project=space-boys")).body.items).toEqual([]);
+      expect((await api("GET", "/tags")).body.items).toEqual([]);
+    });
+
+    test("zu viele oder zu lange Tags: 400 `validation_failed`, nichts angelegt", async () => {
+      const { api } = await setup();
+      const tooMany = Array.from({ length: 101 }, (_, i) => `tag${i}`);
+      const tooLong = ["x".repeat(101)];
+      for (const tags of [tooMany, tooLong, [42]]) {
+        const refused = await api("POST", "/assets", { project: "space-boys", name: "A", tags });
+        expect(refused.status).toBe(400);
+        expect(refused.body.error.code).toBe("validation_failed");
+      }
+      // Genau 100 Tags zu je 100 Zeichen gehen durch, wie bei `PUT /assets/{id}/tags`.
+      const limit = Array.from({ length: 100 }, (_, i) => `${i}`.padStart(100, "x"));
+      const created = await api("POST", "/assets", {
+        project: "space-boys",
+        name: "A",
+        tags: limit,
+      });
+      expect(created.status).toBe(201);
+      expect(created.body.tags).toHaveLength(100);
+      expect((await api("GET", "/assets?project=space-boys")).body.items).toHaveLength(1);
+    });
+
+    test("`PATCH /assets/{id}` nimmt kein `tags`: die Tags ändert nur `PUT /assets/{id}/tags`", async () => {
+      const { api } = await setup();
+      const { body: asset } = await api("POST", "/assets", {
+        project: "space-boys",
+        name: "A",
+        tags: ["schiff"],
+      });
+      const patched = await api("PATCH", `/assets/${asset.id}`, { name: "B", tags: [] });
+      expect(patched.status).toBe(400);
+      expect(patched.body.error.code).toBe("validation_failed");
+      expect((await api("GET", `/assets/${asset.id}`)).body).toMatchObject({
+        name: "A",
+        tags: ["schiff"],
+      });
+    });
+
+    test("eine Upload-Absicht für ein neues Asset nimmt kein `tags` (nur `POST /assets`)", async () => {
+      const { api } = await setup();
+      const refused = await api("POST", "/upload-intents", {
+        target: { kind: "asset", project: "space-boys", name: "Anker", tags: ["schiff"] },
+        path: "anker.png",
+      });
+      expect(refused.status).toBe(400);
+      expect(refused.body.error.code).toBe("validation_failed");
+    });
   });
 
   test("ohne Token 401", async () => {

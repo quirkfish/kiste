@@ -57,6 +57,8 @@ function pushServer(
             url: `${SERVER}/p/space/a/neu`,
             currentVersion: 1,
             name: body.name,
+            description: body.description ?? "",
+            tags: body.tags ?? [],
           },
           201,
         ),
@@ -565,6 +567,84 @@ describe("push --new", () => {
     });
   });
 
+  test("--description und --tag (mehrfach): Beschreibung und Tags gehen mit dem Asset in einem Aufruf an den Server, die Tags normalisiert und ohne Doppelte", async () => {
+    const { paths } = files({ "wolke.png": "PNG" });
+    const { fetch, requests } = pushServer();
+    const result = await kiste(
+      [
+        "push",
+        paths["wolke.png"] ?? "",
+        "--new",
+        "space",
+        "--description",
+        "Ruhig und weit",
+        "--tag",
+        "Stil/Rost",
+        "--tag",
+        "schiff",
+        "--tag",
+        "stil/rost",
+      ],
+      { env, fetch },
+    );
+    expect(result.code).toBe(0);
+    expect(result.stdout).toBe(
+      "Created space/neu from wolke.png (3 B), version 1\nWeb UI: http://kiste.test:3000/p/space/a/neu\nTags: stil/rost, schiff\n",
+    );
+    // Ein Aufruf legt alles an: kein zweiter Aufruf für die Tags.
+    expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual([
+      `PUT ${API}/blobs`,
+      `POST ${API}/assets`,
+    ]);
+    expect(jsonBody(requests[1])).toEqual({
+      project: "space",
+      name: "wolke",
+      description: "Ruhig und weit",
+      tags: ["stil/rost", "schiff"],
+      version: { files: [{ path: "wolke.png", sha256: sha256Of("PNG"), role: "main" }] },
+    });
+  });
+
+  test("--description @datei liest den Text aus der Datei; --json zeigt Beschreibung und Tags des angelegten Assets", async () => {
+    const { paths } = files({ "wolke.png": "PNG", "text.md": "Ruhig und weit\n" });
+    const { fetch, requests } = pushServer();
+    const result = await kiste(
+      [
+        "push",
+        paths["wolke.png"] ?? "",
+        "--new",
+        "space",
+        "--description",
+        `@${paths["text.md"]}`,
+        "--tag",
+        "schiff",
+        "--json",
+      ],
+      { env, fetch },
+    );
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      ref: "space/neu",
+      description: "Ruhig und weit",
+      tags: ["schiff"],
+    });
+    expect(jsonBody(requests.at(-1))).toMatchObject({
+      description: "Ruhig und weit",
+      tags: ["schiff"],
+    });
+  });
+
+  test("ohne --description und --tag fehlen beide im Aufruf, und es gibt keine Zeile Tags", async () => {
+    const { paths } = files({ "wolke.png": "PNG" });
+    const { fetch, requests } = pushServer();
+    const result = await kiste(["push", paths["wolke.png"] ?? "", "--new", "space"], {
+      env,
+      fetch,
+    });
+    expect(result.stdout).not.toContain("Tags:");
+    expect(Object.keys(jsonBody(requests.at(-1)))).toEqual(["project", "name", "version"]);
+  });
+
   test("ein unbekanntes Projekt: Exit 1 mit klarer Meldung", async () => {
     const { paths } = files({ "a.png": "x" });
     const { fetch } = pushServer({
@@ -634,6 +714,31 @@ describe("push: Aufruffehler (Exit 2, ohne Anfrage)", () => {
       "--name ohne --new",
       (a: string) => ["push", a, "--asset", "p/a", "--name", "x"],
       /--name only goes with --new/,
+    ],
+    [
+      "--description ohne --new",
+      (a: string) => ["push", a, "--asset", "p/a", "--description", "x"],
+      /--description only goes with --new/,
+    ],
+    [
+      "--tag ohne --new",
+      (a: string) => ["push", a, "--asset", "p/a", "--tag", "x"],
+      /--tag only goes with --new/,
+    ],
+    [
+      "--tag ungültig",
+      (a: string) => ["push", a, "--new", "p", "--tag", "gut", "--tag", "kaputt?"],
+      /--tag: "kaputt\?" is not a valid tag/,
+    ],
+    [
+      "--tag leer",
+      (a: string) => ["push", a, "--new", "p", "--tag", ""],
+      /--tag: "" is not a valid tag/,
+    ],
+    [
+      "--description aus unlesbarer Datei",
+      (a: string) => ["push", a, "--new", "p", "--description", "@/gibt/es/nicht.txt"],
+      /--description: cannot read the file/,
     ],
     ["--new leer", (a: string) => ["push", a, "--new", ""], /--new needs the project/],
     ["--new nur Leerzeichen", (a: string) => ["push", a, "--new", "  "], /--new needs the project/],

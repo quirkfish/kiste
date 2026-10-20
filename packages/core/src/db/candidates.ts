@@ -284,7 +284,7 @@ export function getCandidateSet(db: Conn, id: string): CandidateSet {
  */
 export function createCandidateSet(
   db: Conn,
-  input: Omit<AssetInput, "type"> & { provenance?: Record<string, unknown> },
+  input: Omit<AssetInput, "type" | "tags"> & { provenance?: Record<string, unknown> },
 ): CandidateSet {
   const { provenance, ...asset } = input;
   return db.transaction((tx) => {

@@ -28,6 +28,7 @@ const TOOLS = [
   "resolve_comment",
   "search_assets",
   "set_status",
+  "update_asset",
   "upload_version",
 ];
 
@@ -374,6 +375,10 @@ describe("Rechte wie bei der API", () => {
     expect(error).toContain("Error insufficient_scope (HTTP 403)");
     expect(error).toContain("„write“");
     expect(error).toContain("Ask a human for a token with that scope");
+    expect(
+      await reader.fails("update_asset", { asset: "space-boys/anker", addTags: ["schiff"] }),
+    ).toContain("Error insufficient_scope (HTTP 403)");
+    expect((await t.api("GET", `/assets/${anker.id}`)).body.tags).toEqual([]);
     expect((await reader.ok("get_asset", { asset: "space-boys/anker" })).name).toBe("Anker");
     expect(await reader.fails("add_comment", { asset: "space-boys/anker", body: "x" })).toContain(
       "insufficient_scope",
@@ -412,6 +417,8 @@ describe("Rechte wie bei der API", () => {
         "add_candidates",
         { set: "andere/lauf", candidates: [{ path: "a.png", mime: "image/png" }] },
       ],
+      ["update_asset", { asset: "andere/fremd", name: "X" }],
+      ["update_asset", { asset: foreign.id, addTags: ["x"] }],
       ["create_asset", { project: other.slug, name: "X" }],
       ["create_candidate_set", { project: other.slug, name: "X" }],
       ["list_open_feedback", { project: other.slug }],
@@ -789,6 +796,7 @@ describe("Werkzeuge", () => {
       [
         "archived",
         "currentVersion",
+        "description",
         "id",
         "kind",
         "name",
@@ -1077,6 +1085,179 @@ describe("Werkzeuge", () => {
       items: { type: "object", required: ["ref", "number"] },
     });
     expect(client.getInstructions()).toContain("derivedFrom");
+  });
+});
+
+describe("Auffindbarkeit (F-46)", () => {
+  test("create_asset mit Beschreibung und Tags: normalisiert und sofort auffindbar; ein ungültiger Tag legt nichts an", async () => {
+    const t = await setup();
+    const { ok, fails } = await t.agentMcp();
+    const asset = await ok("create_asset", {
+      project: "space-boys",
+      name: "Nebel",
+      description: "Ruhig und weit",
+      tags: ["Stil/Rost", "Schiff", "schiff"],
+    });
+    expect(asset).toMatchObject({
+      ref: "space-boys/nebel",
+      description: "Ruhig und weit",
+      tags: ["schiff", "stil/rost"],
+    });
+    const found = await ok("search_assets", { q: "rost" });
+    expect(found.items.map((a: { ref: string }) => a.ref)).toEqual(["space-boys/nebel"]);
+
+    const error = await fails("create_asset", {
+      project: "space-boys",
+      name: "Kaputt",
+      tags: ["gut", "kaputt?"],
+    });
+    expect(error).toContain("Error invalid (HTTP 422)");
+    expect((await ok("search_assets", { q: "kaputt" })).items).toEqual([]);
+    expect((await t.api("GET", "/assets?project=space-boys")).body.items).toHaveLength(1);
+  });
+
+  test("search_assets zeigt Beschreibung (einzeilig, gekürzt) und Tags der Treffer", async () => {
+    const t = await setup();
+    const { ok } = await t.agentMcp();
+    await ok("create_asset", {
+      project: "space-boys",
+      name: "Weite",
+      description: "Ruhige Hintergrundmusik\nfür das Weltraum-Level",
+      tags: ["musik", "stil/ruhig"],
+    });
+    const long = "Ruhig und weit. ".repeat(40);
+    await ok("create_asset", { project: "space-boys", name: "Lang", description: long });
+    await ok("create_asset", { project: "space-boys", name: "Leer" });
+
+    const { items } = await ok("search_assets", { sort: "name" });
+    const by = (name: string) => items.find((a: { name: string }) => a.name === name);
+    expect(by("Weite")).toMatchObject({
+      description: "Ruhige Hintergrundmusik für das Weltraum-Level",
+      tags: ["musik", "stil/ruhig"],
+    });
+    expect(by("Leer").description).toBe("");
+    // Gekürzt auf 200 Zeichen mit `…`; den ganzen Text liefert get_asset.
+    expect(by("Lang").description.length).toBeLessThanOrEqual(200);
+    expect(by("Lang").description.length).toBeGreaterThan(190);
+    expect(by("Lang").description.endsWith("…")).toBe(true);
+    expect(long.startsWith(by("Lang").description.slice(0, -1))).toBe(true);
+    expect((await ok("get_asset", { asset: "space-boys/lang" })).description).toBe(long);
+  });
+
+  describe("update_asset", () => {
+    test("Name, Beschreibung und Tags in einem Aufruf: addTags und removeTags ändern genau diese", async () => {
+      const t = await setup();
+      const { ok } = await t.agentMcp();
+      const asset = await ok("create_asset", {
+        project: "space-boys",
+        name: "Anker",
+        description: "Alt",
+        tags: ["schiff", "stil/rost"],
+      });
+
+      // Nur ein Tag fällt weg, der andere bleibt.
+      expect(
+        await ok("update_asset", { asset: "space-boys/anker", removeTags: ["schiff"] }),
+      ).toMatchObject({ ref: "space-boys/anker", name: "Anker", tags: ["stil/rost"] });
+
+      // Alles zusammen; die Namen der Tags werden wie am Server normalisiert (`SCHIFF` ist `schiff`).
+      const updated = await ok("update_asset", {
+        asset: asset.id,
+        name: "Großer Anker",
+        description: "Rostig",
+        addTags: ["Stil/Eisen", "SCHIFF"],
+        removeTags: ["stil/ROST"],
+      });
+      expect(updated).toMatchObject({
+        ref: "space-boys/anker",
+        name: "Großer Anker",
+        description: "Rostig",
+        tags: ["schiff", "stil/eisen"],
+      });
+      expect((await ok("search_assets", { q: "eisen" })).items).toHaveLength(1);
+      expect((await ok("search_assets", { q: "rost" })).items).toHaveLength(1); // „Rostig“
+
+      // Ein leerer Text leert die Beschreibung; ein Tag, der schon da ist, ist kein Fehler.
+      expect(
+        await ok("update_asset", { asset: asset.id, description: "", addTags: ["schiff"] }),
+      ).toMatchObject({ description: "", tags: ["schiff", "stil/eisen"] });
+      // Ein Tag, den es nicht gibt, zu entfernen ändert nichts.
+      expect(
+        (await ok("update_asset", { asset: asset.id, removeTags: ["gibtsnicht"] })).tags,
+      ).toEqual(["schiff", "stil/eisen"]);
+    });
+
+    test("ein Fehler ändert nichts: ungültiger Tag, derselbe Tag in beiden Listen, nichts zu ändern", async () => {
+      const t = await setup();
+      const { ok, fails } = await t.agentMcp();
+      const asset = await ok("create_asset", {
+        project: "space-boys",
+        name: "Anker",
+        description: "Alt",
+        tags: ["schiff"],
+      });
+      const unchanged = async () => {
+        const now = (await t.api("GET", `/assets/${asset.id}`)).body;
+        expect(now).toMatchObject({ name: "Anker", description: "Alt", tags: ["schiff"] });
+        expect(now.updatedAt).toBe(asset.updatedAt);
+      };
+
+      const invalid = await fails("update_asset", {
+        asset: asset.id,
+        name: "Neu",
+        addTags: ["gut", "kaputt?"],
+      });
+      expect(invalid).toContain('Error invalid_tag: "kaputt?" is not a valid tag');
+      await unchanged();
+
+      // „Schiff“ ist nach dem Normalisieren `schiff`: Der Agent wollte die Schreibweise ändern, der Tag fiele weg.
+      const both = await fails("update_asset", {
+        asset: asset.id,
+        name: "Neu",
+        addTags: ["Schiff"],
+        removeTags: ["schiff"],
+      });
+      expect(both).toContain('Error tags_conflict: "schiff" is in both addTags and removeTags');
+      await unchanged();
+
+      expect(await fails("update_asset", { asset: asset.id })).toContain(
+        "Error nothing_to_update:",
+      );
+      expect(
+        await fails("update_asset", { asset: asset.id, addTags: [], removeTags: [] }),
+      ).toContain("Error nothing_to_update:");
+      await unchanged();
+    });
+
+    test("mehr als 100 Tags insgesamt lehnt der Server ab (400), und der Name ändert sich nicht", async () => {
+      const t = await setup();
+      const { ok, fails } = await t.agentMcp();
+      const full = Array.from({ length: 100 }, (_, i) => `t${i}`);
+      const asset = await ok("create_asset", { project: "space-boys", name: "Voll", tags: full });
+      expect(asset.tags).toHaveLength(100);
+      const error = await fails("update_asset", {
+        asset: asset.id,
+        name: "Neu",
+        addTags: ["noch-einer"],
+      });
+      expect(error).toContain("Error validation_failed (HTTP 400)");
+      const now = (await t.api("GET", `/assets/${asset.id}`)).body;
+      expect(now).toMatchObject({ name: "Voll" });
+      expect(now.tags).toHaveLength(100);
+    });
+
+    test("ein Kandidaten-Set und ein unbekanntes Asset: Fehler mit Hinweis", async () => {
+      const t = await setup();
+      const { ok, fails } = await t.agentMcp();
+      const set = await ok("create_candidate_set", { project: "space-boys", name: "Lauf 1" });
+      expect(await fails("update_asset", { asset: set.ref, addTags: ["x"] })).toBe(
+        `Error candidate_set: ${set.ref} is a candidate set; update_asset works on assets only.`,
+      );
+      expect((await t.api("GET", `/assets/${set.id}`)).body.tags).toEqual([]);
+      expect(await fails("update_asset", { asset: "space-boys/nix", name: "X" })).toContain(
+        "Error not_found (HTTP 404)",
+      );
+    });
   });
 });
 

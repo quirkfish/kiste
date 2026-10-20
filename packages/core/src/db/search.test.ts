@@ -13,10 +13,12 @@ import {
   createVersion,
   type Db,
   getAsset,
+  listAssets,
   makeVersionCurrent,
   openDb,
   rebuildSearchIndex,
   registerBlob,
+  schema,
   searchAssets,
   searchPromptOf,
   setAssetTags,
@@ -70,6 +72,33 @@ describe("Tags", () => {
     setAssetTags(db, a.id, []);
     expect(getAsset(db, a.id).tags).toEqual([]);
     expect(suggestTags(db, "stil/l")).toEqual([]);
+  });
+
+  test("beim Anlegen: normalisiert wie `setAssetTags`, und der Index kennt sie sofort", () => {
+    const p = createProject(db, { name: "P" });
+    const created = createAsset(db, {
+      project: p.id,
+      name: "Wolke",
+      tags: ["Stil/Rost", "stil/rost", "Schiff"],
+    });
+    expect(created.tags).toEqual(["schiff", "stil/rost"]);
+    expect(getAsset(db, created.id).tags).toEqual(["schiff", "stil/rost"]);
+    // Ein Wort, das nur als Tag vorkommt, trifft; der Tag-Filter ebenso.
+    expect(names(searchAssets(db, { q: "rost" }))).toEqual(["Wolke"]);
+    expect(names(searchAssets(db, { tag: "stil" }))).toEqual(["Wolke"]);
+    // Ohne `tags` oder mit leerer Liste bleibt es wie bisher.
+    expect(createAsset(db, { project: p.id, name: "Leer" }).tags).toEqual([]);
+    expect(createAsset(db, { project: p.id, name: "Leer", tags: [] }).tags).toEqual([]);
+  });
+
+  test("ein ungültiger Tag beim Anlegen: Fehler `invalid`, weder Asset noch Tags noch Indexeintrag", () => {
+    const p = createProject(db, { name: "P" });
+    expect(() =>
+      createAsset(db, { project: p.id, name: "Wolke", tags: ["gut", "kaputt?"] }),
+    ).toThrow(expect.objectContaining({ code: "invalid" }));
+    expect(listAssets(db, { project: p.id }).items).toEqual([]);
+    expect(db.select().from(schema.tags).all()).toEqual([]);
+    expect(searchAssets(db, { q: "wolke" }).items).toEqual([]);
   });
 });
 

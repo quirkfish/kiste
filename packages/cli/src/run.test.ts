@@ -352,7 +352,7 @@ describe("Hilfe", () => {
     expect((await kiste(["login", "--help"])).stdout).toContain(
       "Usage: kiste [options] login [url]",
     );
-    for (const command of ["push", "pull", "search", "show", "status"]) {
+    for (const command of ["push", "pull", "search", "show", "status", "update"]) {
       expect(root.stdout).toMatch(new RegExp(`^  ${command} `, "m"));
     }
   });
@@ -362,6 +362,8 @@ describe("Hilfe", () => {
     for (const option of [
       "--asset",
       "--new",
+      "--description <text|@file>",
+      "--tag <name>",
       "--rendition",
       "--idempotency-key",
       "kiste set add",

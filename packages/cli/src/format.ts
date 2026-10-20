@@ -47,24 +47,30 @@ export function excerpt(text: string, max: number): string {
   return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;
 }
 
+/** So lang ist die Beschreibung eines Assets in der Ausgabe höchstens (`excerpt`); `kiste show` zeigt sie ganz. */
+export const DESCRIPTION_EXCERPT = 160;
+
 /**
  * Spalten ausgerichtet, durch zwei Leerzeichen getrennt; die letzte Spalte läuft frei, damit lange Namen keine
- * Leerzeichen am Zeilenende hinterlassen. Zellen laufen durch `plain`.
+ * Leerzeichen am Zeilenende hinterlassen. Zellen laufen durch `plain`. `notes[i]` steht, wenn es nicht leer ist,
+ * eingerückt in einer eigenen Zeile unter `rows[i]` (Text, der eine Spalte zu breit machte, etwa eine Beschreibung).
  */
-export function renderTable(header: string[], rows: string[][]): string {
+export function renderTable(header: string[], rows: string[][], notes: string[] = []): string {
   const cells = [header, ...rows].map((row) => row.map(plain));
   const widths = header.map((_, column) =>
     Math.max(...cells.map((row) => row[column]?.length ?? 0)),
   );
   return cells
-    .map((row) =>
-      row
+    .flatMap((row, i) => {
+      const line = row
         .map((cell, column) =>
           column === row.length - 1 ? cell : cell.padEnd(widths[column] ?? 0),
         )
         .join("  ")
-        .trimEnd(),
-    )
+        .trimEnd();
+      const note = notes[i - 1];
+      return note ? [line, `  ${plain(note)}`] : [line];
+    })
     .join("\n");
 }
 

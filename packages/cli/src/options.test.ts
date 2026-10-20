@@ -8,6 +8,8 @@ import {
   parseJson,
   stringOption,
   stringsOption,
+  tagsOption,
+  textOption,
   timeOption,
 } from "./options.ts";
 import { tempDir } from "./testing.ts";
@@ -156,5 +158,56 @@ describe("jsonObjectOption", () => {
       expect(failure).toMatchObject({ code: "usage", exitCode: 2 });
       expect((failure as Error).message).not.toMatch(/geheim|Unexpected|ENOENT|position/);
     }
+  });
+});
+
+describe("textOption", () => {
+  test("Text im Wert oder in einer Datei, aus der Datei ohne Leerraum am Ende", async () => {
+    const dir = tempDir();
+    writeFileSync(join(dir, "t.txt"), "Ruhig und weit\n\n");
+    expect(await textOption({}, "d")).toBeUndefined();
+    expect(await textOption({ d: "direkt" }, "d")).toBe("direkt");
+    expect(await textOption({ d: "" }, "d")).toBe("");
+    expect(await textOption({ d: `@${join(dir, "t.txt")}` }, "d")).toBe("Ruhig und weit");
+  });
+
+  test("unlesbare Datei: Aufruffehler ohne die Meldung des Dateisystems", async () => {
+    await expect(textOption({ d: "@/gibt/es/nicht.txt" }, "d")).rejects.toThrow(
+      expect.objectContaining({
+        code: "usage",
+        exitCode: 2,
+        message: '--d: cannot read the file "/gibt/es/nicht.txt".',
+      }),
+    );
+  });
+});
+
+describe("tagsOption", () => {
+  test("normalisiert wie der Server, ohne Doppelte, in der Reihenfolge der Angabe", () => {
+    expect(tagsOption({}, "tag")).toEqual([]);
+    expect(
+      tagsOption({ tag: ["Stil/Rost", " schiff ", "stil/rost", "Mein Tag", "a//b"] }, "tag"),
+    ).toEqual(["stil/rost", "schiff", "mein-tag", "a/b"]);
+  });
+
+  test.each(["", "/", "kaputt?", "x".repeat(101)])(
+    "%j ist ein Aufruffehler (Exit 2), der die Regeln nennt",
+    (bad) => {
+      expect(() => tagsOption({ untag: ["gut", bad] }, "untag")).toThrow(
+        expect.objectContaining({
+          code: "usage",
+          exitCode: 2,
+          message: expect.stringMatching(
+            /^--untag: ".*" is not a valid tag\. Use letters, digits, "_" and "-", parts separated by "\/" \(e\.g\. stil\/rost\), at most 100 characters\.$/,
+          ),
+        }),
+      );
+    },
+  );
+
+  test("ein langer Tag steht gekürzt in der Meldung", () => {
+    expect(() => tagsOption({ tag: ["?".repeat(300)] }, "tag")).toThrow(
+      expect.objectContaining({ message: expect.not.stringContaining("?".repeat(100)) }),
+    );
   });
 });

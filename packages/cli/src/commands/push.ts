@@ -5,7 +5,13 @@ import { createApiClient, describeFailure, resolveConnection } from "../connecti
 import { CliError, usageError } from "../errors.ts";
 import { formatSize, plain } from "../format.ts";
 import { optionsHelp } from "../help.ts";
-import { jsonObjectOption, stringOption, stringsOption } from "../options.ts";
+import {
+  jsonObjectOption,
+  stringOption,
+  stringsOption,
+  tagsOption,
+  textOption,
+} from "../options.ts";
 import { createUploadStore } from "../state.ts";
 import {
   checkIdempotencyKey,
@@ -62,7 +68,10 @@ function parseTarget(values: CommandArgs["values"]): Target {
   const project = stringOption(values, "new");
   const name = stringOption(values, "name");
   if (assetRef !== undefined && project === undefined) {
-    if (name !== undefined) throw usageError("--name only goes with --new.");
+    // Was ein neues Asset beschreibt, gehört zu `--new`; ein vorhandenes ändert `kiste update`.
+    for (const option of ["name", "description", "tag"]) {
+      if (values[option] !== undefined) throw usageError(`--${option} only goes with --new.`);
+    }
     return { kind: "version", ref: parseRef(assetRef) };
   }
   if (project !== undefined && assetRef === undefined) {
@@ -91,9 +100,19 @@ export const push: Command = {
       ],
     ]),
     "",
+    "Give a new asset a description and tags: that is how it is found later (kiste search).",
+    "",
     "Options:",
     optionsHelp([
       ["--name <name>", "Name of the new asset (with --new)"],
+      [
+        "--description <text|@file>",
+        "Description of the new asset (with --new): what it is, in a few keywords or one sentence;\n@file reads it from a file",
+      ],
+      [
+        "--tag <name>",
+        'Tag for the new asset (with --new), repeatable: --tag stil/rost --tag schiff; lowercase,\n"/" makes it hierarchical',
+      ],
       ["--note <text>", "Note for the version"],
       ["--meta <json|@file>", "Free metadata of the version, a JSON object"],
       [
@@ -119,6 +138,8 @@ export const push: Command = {
     asset: { type: "string" },
     new: { type: "string" },
     name: { type: "string" },
+    description: { type: "string" },
+    tag: { type: "string", multiple: true },
     note: { type: "string" },
     meta: { type: "string" },
     provenance: { type: "string" },
@@ -132,6 +153,8 @@ export const push: Command = {
       throw usageError("push takes exactly one argument: the file to upload.");
     }
     const target = parseTarget(values);
+    const description = await textOption(values, "description");
+    const tags = tagsOption(values, "tag");
     const givenKey = stringOption(values, "idempotency-key");
     const key = checkIdempotencyKey(givenKey ?? newIdempotencyKey());
     const metadata = await jsonObjectOption(values, "meta");
@@ -193,24 +216,31 @@ export const push: Command = {
       // Der Schlüssel gilt für das Anlegen; die Hilfen wiederholen es mit demselben nach vorübergehenden Fehlern.
       const options = { ...shared, idempotencyKey: key };
       const size = formatSize(file.size);
-      const extra =
+      const renditionLine =
         uploaded.length > 0 ? `\nRenditions: ${uploaded.map((r) => r.kind).join(", ")}` : "";
       if (plan.kind === "version") {
         const version = await uploader.uploadVersion(plan.asset.id, files, details, options);
         ctx.out.result(
           version,
-          `Pushed ${fileName} to ${plain(plan.asset.ref)} as version ${version.number} (${size})\nWeb UI: ${plain(plan.asset.url)}${extra}`,
+          `Pushed ${fileName} to ${plain(plan.asset.ref)} as version ${version.number} (${size})\nWeb UI: ${plain(plan.asset.url)}${renditionLine}`,
         );
       } else {
         const created = await uploader.uploadAsset(
-          { project: plan.project, name: plan.name },
+          {
+            project: plan.project,
+            name: plan.name,
+            description,
+            tags: tags.length > 0 ? tags : undefined,
+          },
           files,
           details,
           options,
         );
+        const tagLine =
+          created.tags.length > 0 ? `\nTags: ${created.tags.map(plain).join(", ")}` : "";
         ctx.out.result(
           created,
-          `Created ${plain(created.ref)} from ${fileName} (${size}), version ${created.currentVersion ?? 1}\nWeb UI: ${plain(created.url)}${extra}`,
+          `Created ${plain(created.ref)} from ${fileName} (${size}), version ${created.currentVersion ?? 1}\nWeb UI: ${plain(created.url)}${tagLine}${renditionLine}`,
         );
       }
       await resumption.settled();
