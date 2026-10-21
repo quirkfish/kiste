@@ -82,13 +82,21 @@ export function CommentItem({
   useFocusReturn(editing, editButton);
   useFocusReturn(confirming, deleteButton);
   const when = (iso: string) => formatDateTime(iso, i18n.resolvedLanguage);
+  // Hat jemand anderes als der Autor den Text geändert (Moderation durch einen Admin), steht der Name dabei.
+  const editedByOther = comment.editedBy != null && comment.editedBy.id !== comment.author?.id;
 
   return (
     <div className="grid gap-1.5">
       <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-muted-foreground text-xs">
         <CommentAuthor author={comment.author} />
         <time dateTime={comment.createdAt}>{when(comment.createdAt)}</time>
-        {comment.editedAt && <span title={when(comment.editedAt)}>{t("comments.edited")}</span>}
+        {comment.editedAt && (
+          <span title={when(comment.editedAt)}>
+            {editedByOther
+              ? t("comments.editedBy", { name: comment.editedBy?.name })
+              : t("comments.edited")}
+          </span>
+        )}
         {showVersion && <VersionRef asset={asset} number={comment.version} shown={shown} />}
       </p>
       {editing && canChange ? (

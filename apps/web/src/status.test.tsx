@@ -10,6 +10,7 @@ import {
   hit,
   hitNames,
   hitRow,
+  inboxEntry,
   project,
   renderApp,
   statusChange,
@@ -112,6 +113,7 @@ const group = (page: ReturnType<typeof within>, number = 2) =>
 const press = (target: Element, init: KeyboardEventInit) =>
   fireEvent.keyDown(target, { bubbles: true, cancelable: true, ...init });
 const calls = (all: Call[], route: string) => all.filter((c) => c.route === route);
+const posted = (all: Call[]) => calls(all, statusRoute(2)).map((c) => c.body);
 /** Die Versionsliste im Versions-Panel: der Eintrag (`li`) zu dieser Versionsnummer. */
 const versionItem = (versions: ReturnType<typeof within>, number: number) =>
   within(
@@ -302,6 +304,161 @@ test("scheitert die Änderung, steht die Meldung beim Knopf bzw. im Dialog und n
   fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+// Zwei Menschen haben Version 2 in Prüfung offen; Anna verwirft zuerst, die Ansicht des Tests ist dann veraltet.
+const IN_REVIEW = { ...HULL, status: "review" as const };
+const V2_REVIEW = { ...V2, status: "review" as const };
+type Elsewhere = NonNullable<FakeState["decidedElsewhere"]>[string];
+const elsewhere = (change: Partial<Elsewhere> = {}): Partial<FakeState> => ({
+  assets: [IN_REVIEW],
+  versions: { [HULL.id]: [V1, V2_REVIEW] },
+  decidedElsewhere: {
+    [`${HULL.id}/2`]: {
+      to: "rejected",
+      reason: "Zu dunkel,\nbitte heller",
+      actor: ANNA,
+      ...change,
+    },
+  },
+});
+const ALREADY = "This version has already been rejected. Your text was not saved.";
+const lines = (alert: HTMLElement) => Array.from(alert.querySelectorAll("p"), (p) => p.textContent);
+
+/** Verwirft Version 2 im Dialog am Kopf der Seite mit dieser Begründung und liefert den Dialog. */
+async function rejectWith(page: ReturnType<typeof within>, reason: string) {
+  fireEvent.click(group(page).getByRole("button", { name: "Reject" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Reject version 2" }));
+  fireEvent.change(dialog.getByLabelText("Reason (optional)"), { target: { value: reason } });
+  fireEvent.click(dialog.getByRole("button", { name: "Reject" }));
+  return dialog;
+}
+
+test("schon verworfen (409 already_rejected): Satz und bestehende Begründung samt Urheber im Dialog; danach der echte Stand", async () => {
+  const { page, calls: all } = await open("/p/space-boys/a/hull", elsewhere());
+  const dialog = await rejectWith(page, "Falsche Farbe");
+
+  const alert = await dialog.findByRole("alert");
+  expect(lines(alert)).toEqual([ALREADY, "Reason given by Anna Schmidt: Zu dunkel,\nbitte heller"]);
+  // Der Zeitpunkt der bestehenden Verwerfung steht als `title`.
+  expect(alert.querySelectorAll("p")[1]?.getAttribute("title")).toMatch(/2026/);
+  expect(alert.textContent).not.toContain("Unknown error");
+  expect(alert.textContent).not.toContain("already set up");
+  expect(posted(all)).toEqual([{ status: "rejected", reason: "Falsche Farbe" }]);
+
+  // Die Seite frischt auf, der Dialog bleibt offen, und der Text steht noch im Feld.
+  await waitFor(() => expect(calls(all, historyRoute).length).toBe(2));
+  expect(screen.getByRole("dialog", { name: "Reject version 2" })).toBeTruthy();
+  expect((dialog.getByLabelText("Reason (optional)") as HTMLTextAreaElement).value).toBe(
+    "Falsche Farbe",
+  );
+  expect(screen.getAllByRole("alert")).toHaveLength(1);
+
+  // Geschlossen: Die Version ist verworfen, „Verwerfen“ fehlt, keine Meldung bleibt zurück.
+  fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(buttonNames(group(page))).toEqual(["To review", "Approve"]));
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("schon verworfen ohne Begründung, ohne oder mit unbekannter Form von `details`: nur der erste Satz", async () => {
+  const cases: Partial<Elsewhere>[] = [
+    { reason: null },
+    { details: undefined },
+    { details: null },
+    { details: "Zu dunkel" },
+    { details: { reason: 42 } },
+    { details: { reason: "Zu dunkel", by: "anna" } },
+  ];
+  for (const change of cases) {
+    const { page } = await open("/p/space-boys/a/hull", elsewhere(change));
+    const alert = await (await rejectWith(page, "Falsche Farbe")).findByRole("alert");
+    expect(alert.textContent, JSON.stringify(change)).toBe(ALREADY);
+    cleanup();
+  }
+});
+
+test("schon verworfen vom Admin-Token mit Begründung: das Admin-Token steht als Urheber da", async () => {
+  const { page } = await open("/p/space-boys/a/hull", elsewhere({ actor: null }));
+  const alert = await (await rejectWith(page, "Falsche Farbe")).findByRole("alert");
+  expect(lines(alert)[1]).toBe("Reason given by Admin token: Zu dunkel,\nbitte heller");
+});
+
+test("schon verworfen mit gleicher Begründung: kein Fehler, der Dialog schließt (sicheres Wiederholen)", async () => {
+  const { page } = await open("/p/space-boys/a/hull", elsewhere({ reason: "Zu dunkel" }));
+  await rejectWith(page, "  Zu dunkel ");
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.queryByRole("alert")).toBeNull();
+  await waitFor(() => expect(buttonNames(group(page))).toEqual(["To review", "Approve"]));
+});
+
+test("schon verworfen in der Leiste des Eingangs: Satz und bestehende Begründung im Dialog", async () => {
+  // Die Erwähnung hält den Eintrag in der Liste, auch wenn `review` mit der Verwerfung entfällt.
+  const entry = inboxEntry("space-boys", "Hull", {
+    currentVersion: 2,
+    reasons: ["review", "mentioned"],
+  });
+  const all = server({ ...elsewhere(), inbox: { me: [entry], agents: [] } });
+  renderApp("/");
+  await screen.findByRole("heading", { name: "Hull", level: 2 });
+  const bar = within(await screen.findByRole("group", { name: "Decision" }));
+  fireEvent.click(bar.getByRole("button", { name: "Reject" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Reject version 2" }));
+  fireEvent.change(dialog.getByLabelText("Reason (optional)"), {
+    target: { value: "Falsche Farbe" },
+  });
+  fireEvent.click(dialog.getByRole("button", { name: "Reject" }));
+
+  const alert = await dialog.findByRole("alert");
+  expect(lines(alert)).toEqual([ALREADY, "Reason given by Anna Schmidt: Zu dunkel,\nbitte heller"]);
+  expect(posted(all)).toEqual([{ status: "rejected", reason: "Falsche Farbe" }]);
+  expect((dialog.getByLabelText("Reason (optional)") as HTMLTextAreaElement).value).toBe(
+    "Falsche Farbe",
+  );
+
+  // Geschlossen: In der Leiste fehlt „Verwerfen“ (die Version ist verworfen), keine Meldung bleibt.
+  fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() =>
+    expect(
+      within(screen.getByRole("group", { name: "Decision" })).queryByRole("button", {
+        name: "Reject",
+      }),
+    ).toBeNull(),
+  );
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("Leiste im Eingang: ein anderer Fehler bleibt ein Satz wie bisher", async () => {
+  const entry = inboxEntry("space-boys", "Hull", { currentVersion: 2 });
+  server({ ...elsewhere(), inbox: { me: [entry], agents: [] }, failing: [statusRoute(2)] });
+  renderApp("/");
+  const bar = within(await screen.findByRole("group", { name: "Decision" }));
+  fireEvent.click(bar.getByRole("button", { name: "Approve" }));
+  expect((await bar.findByRole("alert")).textContent).toBe("Internal server error");
+});
+
+test("Deutsch: der Hinweis auf die bestehende Verwerfung ist übersetzt", async () => {
+  await i18n.changeLanguage("de");
+  try {
+    server(elsewhere());
+    renderApp("/p/space-boys/a/hull");
+    const page = await main();
+    await page.findByRole("heading", { name: "Hull", level: 1 });
+    const actions = within(await page.findByRole("group", { name: "Status von Version 2" }));
+    fireEvent.click(actions.getByRole("button", { name: "Verwerfen" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Version 2 verwerfen" }));
+    fireEvent.change(dialog.getByLabelText("Begründung (optional)"), {
+      target: { value: "Falsche Farbe" },
+    });
+    fireEvent.click(dialog.getByRole("button", { name: "Verwerfen" }));
+    expect(lines(await dialog.findByRole("alert"))).toEqual([
+      "Diese Version wurde schon verworfen. Dein Text wurde nicht gespeichert.",
+      "Begründung von Anna Schmidt: Zu dunkel,\nbitte heller",
+    ]);
+  } finally {
+    await i18n.changeLanguage("en");
+  }
 });
 
 test("Verlauf im Versions-Panel: je Version eingeklappt, mit Akteur, Zeit, Wechsel und Begründung", async () => {

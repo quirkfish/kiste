@@ -2,9 +2,9 @@ import type { Asset, Version } from "@kiste/api";
 import { CheckIcon, MessageSquareIcon, XIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FormError } from "@/components/form";
 import { useShortcuts } from "@/components/shortcuts";
 import { RejectDialogContent } from "@/components/status/reject-dialog";
+import { StatusError } from "@/components/status/status-error";
 import { useSetStatus } from "@/components/status/use-status";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogTrigger } from "@/components/ui/dialog";
@@ -172,7 +172,7 @@ export function DecisionBar({
           )}
         </div>
         <div className="basis-full empty:hidden">
-          <FormError error={rejecting ? null : setStatus.error} scope="status" />
+          <StatusError error={rejecting ? null : setStatus.error} />
         </div>
       </fieldset>
       <RejectDialogContent

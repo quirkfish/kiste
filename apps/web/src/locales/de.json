@@ -561,6 +561,7 @@
     "deleteConfirmReplies_one": "Diesen Kommentar mit {{count}} Antwort löschen?",
     "deleteConfirmReplies_other": "Diesen Kommentar mit {{count}} Antworten löschen?",
     "edited": "bearbeitet",
+    "editedBy": "bearbeitet von {{name}}",
     "adminToken": "Admin-Token",
     "kind": {
       "human": "Person",
@@ -933,6 +934,12 @@
       "reason": "Begründung (optional)",
       "hint": "Höchstens {{max}} Zeichen.",
       "submit": "Verwerfen"
+    },
+    "errors": {
+      "already_rejected": "Diese Version wurde schon verworfen. Dein Text wurde nicht gespeichert."
+    },
+    "alreadyRejected": {
+      "reason": "Begründung von {{by}}: {{reason}}"
     },
     "setTo": "hat den Status gesetzt auf",
     "to": "zu",

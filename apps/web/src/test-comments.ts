@@ -154,6 +154,7 @@ export function commentsApi(
         body: text,
         mentions: mentionsIn(text, data.users),
         editedAt: new Date(NOW + (data.comments.length + 1) * 60_000).toISOString(),
+        editedBy: { id: me.id, handle: me.handle, name: me.name, kind: "human" },
       });
       touch(data, found.assetId);
     }

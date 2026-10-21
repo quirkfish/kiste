@@ -54,18 +54,26 @@ export const DIRECT_UPLOAD_LIMIT = 50 * 1024 * 1024;
  * openapi-fetch und liefert Fehler im Ergebnis, `unwrap` macht daraus einen `KisteApiError`.
  */
 
-/** Antwort des Servers mit Fehlerstatus; `code` aus dem Fehlerobjekt `{ error: { code, message } }`, falls es eines ist. */
+/**
+ * Antwort des Servers mit Fehlerstatus; `code` und `details` aus dem Fehlerobjekt `{ error: { code, message, details } }`,
+ * falls es eines ist. `details` ist ungeprüft (die Form hängt vom Code ab, etwa die bestehende Verwerfung bei
+ * `already_rejected`); wer es liest, prüft die Form selbst.
+ */
 export class KisteApiError extends Error {
   readonly kind = "http";
   readonly status: number;
   readonly code?: string;
+  readonly details?: unknown;
 
   constructor(status: number, body: unknown) {
-    const error = (body as { error?: { code?: string; message?: string } } | undefined)?.error;
+    const error = (
+      body as { error?: { code?: string; message?: string; details?: unknown } } | undefined
+    )?.error;
     super(error?.message ?? `HTTP ${status}`);
     this.name = "KisteApiError";
     this.status = status;
     this.code = error?.code;
+    this.details = error?.details;
   }
 }
 

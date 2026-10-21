@@ -6,6 +6,7 @@ import {
   KisteApiError,
   KisteNetworkError,
   KisteProtocolError,
+  unwrap,
 } from "./index.ts";
 
 const HASH = "a".repeat(64);
@@ -405,6 +406,35 @@ test("Fehlerarten: ohne Antwort Netzwerk, unpassende Antwort Protokoll, Fehlerst
     code: "too_large",
   });
   await expect(refused.uploadBlob(bytes)).rejects.toBeInstanceOf(KisteApiError);
+});
+
+test("KisteApiError übernimmt `error.details` der Antwort; ohne das Feld ist es undefined", async () => {
+  const details = { reason: "Zu dunkel", by: null, at: "2026-10-21T10:00:00.000Z" };
+  const answering = (body: unknown) =>
+    createKisteClient({
+      baseUrl: "http://nas:3000",
+      fetch: async () => Response.json(body, { status: 409 }),
+    });
+  const status = (client: ReturnType<typeof createKisteClient>) =>
+    client.api
+      .POST("/assets/{id}/versions/{n}/status", {
+        params: { path: { id: "a1", n: 2 } },
+        body: { status: "rejected", reason: "Falsche Farbe" },
+      })
+      .then(unwrap)
+      .catch((err: unknown) => err);
+
+  const withDetails = await status(
+    answering({ error: { code: "already_rejected", message: "schon verworfen", details } }),
+  );
+  expect(withDetails).toBeInstanceOf(KisteApiError);
+  expect(withDetails).toMatchObject({ status: 409, code: "already_rejected", details });
+
+  const without = await status(answering({ error: { code: "conflict", message: "Konflikt" } }));
+  expect(without).toMatchObject({ status: 409, code: "conflict" });
+  expect((without as KisteApiError).details).toBeUndefined();
+  // Auch ohne Fehlerobjekt (HTML eines Proxys o. Ä.) kein Absturz.
+  expect(new KisteApiError(502, "Bad Gateway").details).toBeUndefined();
 });
 
 test("das Wiederholungsbudget ist einstellbar; die Wartezeit wächst bis höchstens 30 s", async () => {

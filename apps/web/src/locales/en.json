@@ -561,6 +561,7 @@
     "deleteConfirmReplies_one": "Delete this comment with {{count}} reply?",
     "deleteConfirmReplies_other": "Delete this comment with {{count}} replies?",
     "edited": "edited",
+    "editedBy": "edited by {{name}}",
     "adminToken": "Admin token",
     "kind": {
       "human": "Person",
@@ -933,6 +934,12 @@
       "reason": "Reason (optional)",
       "hint": "At most {{max}} characters.",
       "submit": "Reject"
+    },
+    "errors": {
+      "already_rejected": "This version has already been rejected. Your text was not saved."
+    },
+    "alreadyRejected": {
+      "reason": "Reason given by {{by}}: {{reason}}"
     },
     "setTo": "set the status to",
     "to": "to",

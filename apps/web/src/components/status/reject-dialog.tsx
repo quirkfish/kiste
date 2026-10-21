@@ -1,7 +1,8 @@
 import { STATUS_REASON_MAX_LENGTH } from "@kiste/core";
 import { type ComponentProps, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FormError, TextAreaField } from "@/components/form";
+import { TextAreaField } from "@/components/form";
+import { StatusError } from "@/components/status/status-error";
 import { Button } from "@/components/ui/button";
 import {
   DialogClose,
@@ -39,7 +40,7 @@ function RejectForm({
         value={reason}
         onChange={(event) => setReason(event.target.value)}
       />
-      <FormError error={error} scope="status" />
+      <StatusError error={error} />
       <DialogFooter>
         <DialogClose asChild>
           <Button type="button" variant="outline">

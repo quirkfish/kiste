@@ -33,7 +33,7 @@ import { candidatesApi } from "./test-candidates";
 import { commentsApi } from "./test-comments";
 import { type InboxState, inboxApi } from "./test-inbox";
 import { membersApi } from "./test-members";
-import { statusApi } from "./test-status";
+import { type ElsewhereChange, statusApi } from "./test-status";
 import { type TokenData, tokensApi } from "./test-tokens";
 
 export type { FakeAccount, FakeLink } from "./test-accounts";
@@ -70,6 +70,11 @@ export type FakeState = {
   comments?: Comment[];
   /** Statuswechsel aller Assets, älteste zuerst (`GET /assets/{id}/status-history`; der Fake führt sie bei Änderungen fort). */
   statusChanges?: StatusChange[];
+  /**
+   * Statuswechsel, die jemand anderes unmittelbar vor der nächsten Statusänderung an einer Version vornimmt (Schlüssel
+   * `<Asset-ID>/<Versionsnummer>`), je einmal: Die Ansicht des Tests ist dann veraltet wie ein zweiter offener Browser.
+   */
+  decidedElsewhere?: Record<string, ElsewhereChange>;
   /**
    * Der Eingang (`GET /inbox`, `GET /inbox/counts`): die Einträge je Liste, neueste Änderung zuerst. Der Fake liest sie bei
    * jeder Anfrage neu, ein Test kann sie also ändern, als hätte ein Agent etwas geliefert (siehe `inboxApi`).
@@ -574,6 +579,7 @@ export function fakeServer(state: FakeState) {
   const comments = structuredClone(state.comments ?? []);
   const users = structuredClone(state.users ?? []);
   const statusChanges = structuredClone(state.statusChanges ?? []);
+  const elsewhere = new Map(Object.entries(structuredClone(state.decidedElsewhere ?? {})));
   const me = { ...ME, ...state.me };
   const tokenData: TokenData = {
     ...structuredClone({
@@ -729,7 +735,7 @@ export function fakeServer(state: FakeState) {
               url.searchParams,
             ) ??
             statusApi(
-              { assets, versions: detail.versions, statusChanges, comments, me },
+              { assets, versions: detail.versions, statusChanges, comments, me, elsewhere },
               route,
               body,
             ) ??

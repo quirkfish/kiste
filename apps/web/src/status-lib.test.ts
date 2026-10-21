@@ -1,7 +1,13 @@
-import type { Comment, StatusChange } from "@kiste/api";
+import { type Comment, KisteApiError, type StatusChange } from "@kiste/api";
 import { expect, test } from "vitest";
 import type { Thread } from "./lib/comments";
-import { neighbour, STATUS_TARGETS, statusTargets, timeline } from "./lib/status";
+import {
+  alreadyRejectedOf,
+  neighbour,
+  STATUS_TARGETS,
+  statusTargets,
+  timeline,
+} from "./lib/status";
 import { comment, statusChange } from "./test-utils";
 
 test("Aktionen: alle Ziele außer dem jetzigen Status, in fester Reihenfolge; `draft` ist kein Ziel", () => {
@@ -60,4 +66,40 @@ test("Zeitleiste: bei gleicher Zeit steht der Thread vor dem Wechsel; ohne alles
   expect(entries.map((e) => e.kind)).toEqual(["thread", "status"]);
   expect(timeline([], [])).toEqual([]);
   expect(timeline([], [change("s1", at, { reason: null })])).toEqual([]);
+});
+
+const ANNA = { id: "u3", handle: "anna", name: "Anna Schmidt", kind: "human" } as const;
+const conflict = (details?: unknown, code = "already_rejected") =>
+  new KisteApiError(409, { error: { code, message: "schon verworfen", details } });
+
+test("alreadyRejectedOf: liest die bestehende Verwerfung aus `details` eines 409 `already_rejected`", () => {
+  expect(
+    alreadyRejectedOf(conflict({ reason: "Zu dunkel", by: ANNA, at: "2026-01-03T10:30:00.000Z" })),
+  ).toEqual({ reason: "Zu dunkel", by: ANNA, at: "2026-01-03T10:30:00.000Z" });
+  // Ohne Begründung, vom Admin-Token, ohne Verlaufszeile: die Felder sind `null`; eine leere Begründung gilt als keine.
+  expect(alreadyRejectedOf(conflict({ reason: null, by: null, at: null }))).toEqual({
+    reason: null,
+    by: null,
+    at: null,
+  });
+  expect(alreadyRejectedOf(conflict({ reason: "  ", by: null, at: null }))?.reason).toBeNull();
+  expect(alreadyRejectedOf(conflict({}))).toEqual({ reason: null, by: null, at: null });
+});
+
+test("alreadyRejectedOf: anderer Fehler, fehlende oder unbekannte Form ergeben undefined, ohne Absturz", () => {
+  expect(alreadyRejectedOf(null)).toBeUndefined();
+  expect(alreadyRejectedOf(new Error("already_rejected"))).toBeUndefined();
+  expect(alreadyRejectedOf(conflict({ reason: "Zu dunkel" }, "conflict"))).toBeUndefined();
+  for (const details of [
+    undefined,
+    null,
+    "Zu dunkel",
+    ["Zu dunkel"],
+    { reason: 42 },
+    { reason: "Zu dunkel", by: "anna" },
+    { reason: "Zu dunkel", by: { name: "Anna" } },
+    { reason: "Zu dunkel", at: 1735900200000 },
+  ]) {
+    expect(alreadyRejectedOf(conflict(details)), JSON.stringify(details)).toBeUndefined();
+  }
 });

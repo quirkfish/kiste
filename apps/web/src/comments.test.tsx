@@ -350,6 +350,91 @@ test("fremde Kommentare ändern nur Admins; Erledigen und Antworten dürfen alle
   expect(t.getAllByRole("button", { name: "Delete" })).toHaveLength(2);
 });
 
+test("„bearbeitet von“: fremde Bearbeitung mit Namen, eigene und ohne Urheber nur „bearbeitet“, unbearbeitet nichts", async () => {
+  const EDITED = "2026-01-05T09:00:00.000Z";
+  const items = [
+    comment(HULL.id, "e1", {
+      version: 2,
+      author: ANNA,
+      body: "Moderiert",
+      editedAt: EDITED,
+      editedBy: RAINER,
+      createdAt: "2026-01-04T10:00:00.000Z",
+    }),
+    comment(HULL.id, "e2", {
+      version: 2,
+      author: ANNA,
+      body: "Selbst geändert",
+      editedAt: EDITED,
+      editedBy: ANNA,
+      createdAt: "2026-01-04T10:10:00.000Z",
+    }),
+    comment(HULL.id, "e3", {
+      version: 2,
+      author: ANNA,
+      body: "Ohne Urheber geändert",
+      editedAt: EDITED,
+      editedBy: null,
+      createdAt: "2026-01-04T10:20:00.000Z",
+    }),
+    comment(HULL.id, "e4", {
+      version: 2,
+      author: ANNA,
+      body: "Unverändert",
+      createdAt: "2026-01-04T10:30:00.000Z",
+    }),
+    // Eine Antwort, die ein Admin geändert hat: dieselbe Angabe.
+    comment(HULL.id, "e5", {
+      version: 2,
+      parentId: "e4",
+      author: COMFY,
+      body: "Antwort, moderiert",
+      editedAt: EDITED,
+      editedBy: RAINER,
+      createdAt: "2026-01-04T10:40:00.000Z",
+    }),
+  ];
+  const { comments } = await open("/p/space-boys/a/hull", { comments: items });
+  const meta = (text: string) =>
+    within(
+      (comments.getByText(text).closest("div.grid") as HTMLElement).querySelector(
+        "p",
+      ) as HTMLElement,
+    );
+  await comments.findByText("Moderiert");
+  const moderated = meta("Moderiert").getByText("edited by Rainer");
+  expect(moderated.getAttribute("title")).toMatch(/2026/);
+  expect(meta("Selbst geändert").getByText("edited")).toBeTruthy();
+  expect(meta("Selbst geändert").queryByText(/edited by/)).toBeNull();
+  expect(meta("Ohne Urheber geändert").getByText("edited")).toBeTruthy();
+  expect(meta("Ohne Urheber geändert").queryByText(/edited by/)).toBeNull();
+  expect(meta("Unverändert").queryByText(/edited/)).toBeNull();
+  expect(meta("Antwort, moderiert").getByText("edited by Rainer")).toBeTruthy();
+  cleanup();
+
+  await i18n.changeLanguage("de");
+  try {
+    server({ comments: items });
+    renderApp("/p/space-boys/a/hull");
+    const page = await main();
+    const de = within(await page.findByRole("region", { name: "Kommentare" }));
+    await de.findByText("Moderiert");
+    expect(de.getAllByText("bearbeitet von Rainer")).toHaveLength(2);
+    expect(de.getAllByText("bearbeitet")).toHaveLength(2);
+  } finally {
+    await i18n.changeLanguage("en");
+  }
+});
+
+test("bearbeitet ein Admin einen fremden Kommentar, steht danach „bearbeitet von“ mit seinem Namen", async () => {
+  const { comments } = await open("/p/space-boys/a/hull?v=1");
+  const t = thread(await comments.findByText("zu dunkel"));
+  fireEvent.click(t.getAllByRole("button", { name: "Edit" })[0] as HTMLElement);
+  write("Der Rumpf ist etwas dunkel.", "Edit comment");
+  fireEvent.click(t.getByRole("button", { name: "Save" }));
+  expect(await t.findByText("edited by Rainer")).toBeTruthy();
+});
+
 test("löschen fragt nach; Abbrechen behält den Kommentar, Bestätigen löscht ihn samt Antworten", async () => {
   const { comments, calls: all } = await open("/p/space-boys/a/hull?v=1");
   const t = thread(await comments.findByText("zu dunkel"));

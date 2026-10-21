@@ -1,6 +1,6 @@
-// Status von Versionen in der Oberfläche: welche Aktionen es gibt, Nachbarversionen und die Zeitleiste aus
-// Threads und Statuswechseln.
-import type { StatusChange, Version } from "@kiste/api";
+// Status von Versionen in der Oberfläche: welche Aktionen es gibt, Nachbarversionen, die Zeitleiste aus
+// Threads und Statuswechseln und die bestehende Verwerfung nach einem 409 `already_rejected`.
+import { KisteApiError, type StatusChange, type UserRef, type Version } from "@kiste/api";
 import type { VersionStatus } from "@kiste/core";
 import type { Thread } from "@/lib/comments";
 
@@ -56,4 +56,40 @@ export function timeline(
   ];
   // Zeitstempel sind UTC im selben ISO-Format, also ordnet der Textvergleich richtig; `sort` ist stabil.
   return entries.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+}
+
+/** Die bestehende Verwerfung, die der Server bei 409 `already_rejected` in `error.details` mitschickt. */
+export type ExistingRejection = {
+  /** Begründung der bestehenden Verwerfung; `null`, wenn sie keine hat. */
+  reason: string | null;
+  /** Wer verworfen hat; `null` beim Admin-Token (oder ohne Verlaufszeile). */
+  by: UserRef | null;
+  /** Zeitpunkt (ISO); `null` ohne Verlaufszeile. */
+  at: string | null;
+};
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+const stringOrNull = (value: unknown): value is string | null | undefined =>
+  value === undefined || value === null || typeof value === "string";
+const isUserRef = (value: unknown): value is UserRef =>
+  isObject(value) &&
+  typeof value.id === "string" &&
+  typeof value.handle === "string" &&
+  typeof value.name === "string" &&
+  (value.kind === "human" || value.kind === "agent");
+
+/**
+ * Die bestehende Verwerfung aus einem Fehler der Statusänderung: nur bei 409 `already_rejected` mit `details` der
+ * erwarteten Form (`reason`, `by`, `at`, jeweils auch `null`); sonst (anderer Fehler, fehlende oder unbekannte Form)
+ * `undefined`. Eine leere Begründung gilt als keine.
+ */
+export function alreadyRejectedOf(error: Error | null | undefined): ExistingRejection | undefined {
+  if (!(error instanceof KisteApiError) || error.code !== "already_rejected") return undefined;
+  const details = error.details;
+  if (!isObject(details)) return undefined;
+  const { reason, by, at } = details;
+  if (!stringOrNull(reason) || !stringOrNull(at)) return undefined;
+  if (!(by === undefined || by === null || isUserRef(by))) return undefined;
+  return { reason: reason?.trim() ? reason : null, by: by ?? null, at: at ?? null };
 }
