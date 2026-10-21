@@ -4,12 +4,13 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import type { TokenScope } from "@kiste/core";
+import { minRole, TOKEN_SCOPES, type TokenScope } from "@kiste/core";
 import { createComment } from "@kiste/core/db";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { afterAll, afterEach, describe, expect, test } from "vitest";
 import { APP_SHELL_CSP } from "./app.ts";
+import { HINTS } from "./mcp-tools.ts";
 import { TEST_PUBLIC_URL, TEST_TOKEN, testApp } from "./testing.ts";
 
 const png = readFileSync(
@@ -508,6 +509,109 @@ describe("Rechte wie bei der API", () => {
     expect(
       (await human.ok("set_status", { asset: "space-boys/anker", status: "approved" })).status,
     ).toBe("approved");
+  });
+});
+
+describe("Rollen erklären (F-72, #188)", () => {
+  /** „Needs scope(s) … and at least the role … in the project.“ – die Scopes als Liste, die Rolle als Wort. */
+  const NEEDS =
+    /Needs scopes? ([a-z]+(?:(?:, | and )[a-z]+)*) and at least the role ([a-z_]+) in the project\./g;
+
+  test("jede Beschreibung nennt Scopes und die Rolle, die minRole zu genau diesen Scopes ergibt", async () => {
+    const t = await setup();
+    const { client } = await t.agentMcp();
+    const { tools } = await client.listTools();
+    expect(tools.length).toBe(TOOLS.length);
+    for (const tool of tools) {
+      const matches = [...(tool.description ?? "").matchAll(NEEDS)];
+      // Genau ein Satz: Ein neues Werkzeug ohne ihn fällt hier durch, ein doppelter wäre widersprüchlich.
+      expect(matches, tool.name).toHaveLength(1);
+      const [, list = "", role] = matches[0] ?? [];
+      const scopes = list.split(/, | and /);
+      for (const scope of scopes) expect(TOKEN_SCOPES, `${tool.name}: ${scope}`).toContain(scope);
+      expect(role, tool.name).toBe(minRole(scopes as TokenScope[]));
+    }
+    const about = (name: string) => tools.find((tool) => tool.name === name)?.description;
+    expect(about("update_asset")).toContain(
+      "Needs scopes read and write and at least the role editor in the project.",
+    );
+    expect(about("add_comment")).toContain("at least the role commenter");
+    expect(about("search_assets")).toContain("at least the role viewer");
+    expect(about("resolve_comment")).toContain(
+      "Needs scope comment and at least the role commenter",
+    );
+    // Was davor steht, bleibt: set_status erklärt weiter die Regel für Agenten.
+    expect(about("set_status")).toContain("Agents may only set draft or review");
+  });
+
+  test("Anleitung und HINTS.not_found nennen Rollen und Mitgliedschaft", async () => {
+    const t = await setup();
+    const { client } = await t.agentMcp();
+    const instructions = client.getInstructions() ?? "";
+    for (const text of [
+      "role its user has in each project",
+      "editor at most",
+      "agent tokens act as editor",
+      "membership",
+      "Error insufficient_role (HTTP 403)",
+      "ask a project admin",
+      "Neither changes by retrying",
+    ]) {
+      expect(instructions, text).toContain(text);
+    }
+    expect(HINTS.not_found).toContain("not a member");
+    expect(HINTS.not_found).toContain("ask a project admin for access");
+  });
+
+  test("Hinweise der M5-Codes: je ein nicht leerer englischer Satz", () => {
+    for (const code of [
+      "insufficient_role",
+      "route_not_registered",
+      "token_not_allowed",
+      "already_rejected",
+      "last_project_admin",
+      "not_found",
+    ]) {
+      const hint = HINTS[code] ?? "";
+      // Englisch wie alle Texte für Agenten (nur ASCII, keine Umlaute), ganzer Satz mit Großbuchstabe und Punkt.
+      expect(hint, code).toMatch(/^[A-Z][\x20-\x7e]+\.$/);
+    }
+    // Wer weiterhilft, steht im Hinweis: bei der Rolle ein Projekt-Admin.
+    expect(HINTS.insufficient_role).toContain("Ask a project admin.");
+  });
+
+  test("persönliches Token eines Betrachters: Ändern und Kommentieren → insufficient_role mit Hinweis, Lesen geht", async () => {
+    const t = await setup();
+    const files = [{ path: "anker.png", sha256: await t.upload(png, "image/png"), role: "main" }];
+    await t.api("POST", "/assets", { project: "space-boys", name: "Anker", version: { files } });
+    const other = (await t.api("POST", "/projects", { name: "Andere" })).body;
+    await t.api("POST", "/assets", { project: other.id, name: "Fremd" });
+    const vera = t.user("vera", { projects: { "space-boys": "viewer" } });
+    // Alle Scopes, alle Projekte: Es bremst nur die Rolle (und für „andere“ die fehlende Mitgliedschaft).
+    const { call, ok } = await t.mcp(t.token(vera.id).token);
+
+    for (const [tool, args] of [
+      ["update_asset", { asset: "space-boys/anker", addTags: ["schiff"] }],
+      ["update_asset", { asset: "space-boys/anker", name: "Neu" }],
+      ["add_comment", { asset: "space-boys/anker", body: "Zu dunkel" }],
+    ] as const) {
+      const result = await call(tool, args);
+      expect(result.value, tool).toBeUndefined();
+      expect(result.error, tool).toMatch(/^Error insufficient_role \(HTTP 403\): /);
+      expect(result.error, tool).toContain(HINTS.insufficient_role);
+      expect(result.error, tool).toContain('"required":');
+    }
+    const anker = await ok("get_asset", { asset: "space-boys/anker" });
+    expect(anker).toMatchObject({ name: "Anker", tags: [] });
+    expect((await ok("search_assets")).items.map((a: { ref: string }) => a.ref)).toEqual([
+      "space-boys/anker",
+    ]);
+    expect((await t.api("GET", `/assets/${anker.id}/comments`)).body.items).toEqual([]);
+
+    // Ein Projekt ohne Mitgliedschaft sieht aus wie Unbekanntes; der Hinweis nennt beides.
+    const foreign = await call("get_asset", { asset: "andere/fremd" });
+    expect(foreign.error).toMatch(/^Error not_found \(HTTP 404\): /);
+    expect(foreign.error).toContain(HINTS.not_found);
   });
 });
 
@@ -1624,6 +1728,30 @@ describe("list_comments (#169)", () => {
     expect(
       (await agent.ok("list_comments", { asset: "space-boys/anker-lauf", version: 2 })).items,
     ).toEqual([]);
+  });
+
+  test("editedBy (#188): Handle, wenn ein anderer als der Autor den Text geändert hat; sonst fehlt das Feld", async () => {
+    const { t, ok, assetId } = await imageAsset();
+    const anna = t.user("anna", { projects: { "space-boys": "editor" } });
+    const rainer = t.user("rainer", { isAdmin: true });
+    const byAdmin = (await anna.request("POST", `/assets/${assetId}/comments`, { body: "A" })).body;
+    const own = (await anna.request("POST", `/assets/${assetId}/comments`, { body: "B" })).body;
+    const untouched = (await anna.request("POST", `/assets/${assetId}/comments`, { body: "C" }))
+      .body;
+    const patched = await rainer.request("PATCH", `/comments/${byAdmin.id}`, { body: "A, korr." });
+    expect(patched.status).toBe(200);
+    expect((await anna.request("PATCH", `/comments/${own.id}`, { body: "B, korr." })).status).toBe(
+      200,
+    );
+
+    const { items } = await ok("list_comments", { asset: "space-boys/anker" });
+    expect(ids(items)).toEqual([byAdmin.id, own.id, untouched.id]);
+    expect(items[0]).toMatchObject({ author: "anna", editedBy: "rainer", body: "A, korr." });
+    // Der Autor selbst und ein unbearbeiteter Kommentar: kein Feld (kompakt).
+    expect(Object.keys(items[1])).not.toContain("editedBy");
+    expect(items[1].editedAt).not.toBeNull();
+    expect(Object.keys(items[2])).not.toContain("editedBy");
+    expect(items[2].editedAt).toBeNull();
   });
 
   test("ein Kommentar des Admin-Tokens hat den Autor null", async () => {

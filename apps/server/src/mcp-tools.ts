@@ -8,7 +8,9 @@ import {
   COMMENTS_MAX_PAGE_SIZE,
   DERIVED_FROM_MAX,
   DomainError,
+  minRole,
   normalizeTag,
+  type TokenScope,
 } from "@kiste/core";
 import { encodeCommentCursor } from "@kiste/core/db";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -126,7 +128,7 @@ export const HINTS: Record<string, string> = {
   insufficient_role:
     "The user's role in this project is too low for this call (error.details name the required and the current role; limitedBy: token means an API token acts at most as editor). Ask a project admin.",
   not_found:
-    "Not found, or in a project this token may not use. Check the reference (project/asset) or ID.",
+    "Not found, or not visible to this token: a project outside its project list, or one the token's user is not a member of. Check the reference (project/asset) or ID; otherwise ask a project admin for access.",
   agent_status_forbidden:
     "Agents may only set draft or review; approving and rejecting is up to a human.",
   already_rejected:
@@ -341,7 +343,21 @@ const SERVER_INSTRUCTIONS = `Kiste stores the assets of creative projects (image
 - Files never go through MCP. upload_version and add_candidates return presigned URLs: upload with curl -sS --fail-with-body -T <file> "<url>" (no token; not -f, which hides the error JSON of a failed upload). get_download_url returns a URL for curl -fsSo <file> "<url>".
 - Status of a version: draft, review, approved, rejected. Agents set only draft or review; approving and rejecting is up to humans.
 - Tools that create something take an optional idempotencyKey: one random key per operation, the same key when retrying.
+- A token acts with the role its user has in each project, editor at most (agent tokens act as editor in the projects they may use). A 404 for a project or asset you should see means the token's project list or the user's membership does not cover it; Error insufficient_role (HTTP 403) means the role is too low: ask a project admin. Neither changes by retrying.
 - Errors are text with a code, e.g. "Error insufficient_scope (HTTP 403): …".`;
+
+/**
+ * Der Satz zu Scopes und Rolle am Ende einer Beschreibung, z. B. „Needs scopes read and write and at least the role
+ * editor in the project.“ Die Rolle folgt aus den Scopes (`minRole`, ADR 0016), damit beides nie auseinanderläuft; ein
+ * persönliches Token wirkt mit der Rolle seines Menschen im Projekt (Schnittmenge), ein Agenten-Token als Bearbeiter.
+ */
+function needs(...scopes: [TokenScope, ...TokenScope[]]) {
+  const list =
+    scopes.length === 1
+      ? `scope ${scopes[0]}`
+      : `scopes ${scopes.slice(0, -1).join(", ")} and ${scopes.at(-1)}`;
+  return `Needs ${list} and at least the role ${minRole(scopes)} in the project.`;
+}
 
 const READ_ONLY = { readOnlyHint: true, openWorldHint: false } as const;
 const WRITES = { readOnlyHint: false, destructiveHint: false, openWorldHint: false } as const;
@@ -422,6 +438,8 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
     anchorPx: c.anchorPx ?? undefined,
     createdAt: c.createdAt,
     editedAt: c.editedAt,
+    // Nur wenn jemand anderes als der Autor den Text zuletzt geändert hat (etwa ein Admin die Antwort des Agenten).
+    editedBy: c.editedBy !== null && c.editedBy.id !== c.author?.id ? c.editedBy.handle : undefined,
     resolvedBy: c.state === "resolved" ? handle(c.resolvedBy) : undefined,
     resolvedAt: c.resolvedAt ?? undefined,
     resolvedInVersion: c.resolvedInVersion ?? undefined,
@@ -450,7 +468,7 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
     "search_assets",
     {
       title: "Search assets",
-      description: `Search assets (candidate sets with kind=candidate_set, both in one list with kind=any) by full text over name, description, tags, the prompt of the current version and comments, with filters. By default every word of q must occur; to find what fits a need, describe it in a few keywords (not a sentence: filler words count as words, too) with match=any: one word is enough, and hits with more of the words come first. sort=approved lists approved assets first (then in review, draft, rejected), best match first within each group. Returns compact hits with reference, status, tags, the description cut to ${DESCRIPTION_EXCERPT} characters (get_asset has the whole text) and web link, newest first without q; page with cursor=nextCursor. Needs scope read.`,
+      description: `Search assets (candidate sets with kind=candidate_set, both in one list with kind=any) by full text over name, description, tags, the prompt of the current version and comments, with filters. By default every word of q must occur; to find what fits a need, describe it in a few keywords (not a sentence: filler words count as words, too) with match=any: one word is enough, and hits with more of the words come first. sort=approved lists approved assets first (then in review, draft, rejected), best match first within each group. Returns compact hits with reference, status, tags, the description cut to ${DESCRIPTION_EXCERPT} characters (get_asset has the whole text) and web link, newest first without q; page with cursor=nextCursor. ${needs("read")}`,
       inputSchema: z.object({
         q: SearchQuery.shape.q.describe(
           "Words (also as word prefix); all must occur unless match=any; omit to list by filters only",
@@ -509,8 +527,7 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
     "get_asset",
     {
       title: "Get an asset",
-      description:
-        "Get one asset or candidate set: name, description, type, tags, status and number of the current version, number of open comment threads (openComments) and how many of them point to a spot of their version (openAnchored; list_open_feedback shows where), web link. Needs scope read.",
+      description: `Get one asset or candidate set: name, description, type, tags, status and number of the current version, number of open comment threads (openComments) and how many of them point to a spot of their version (openAnchored; list_open_feedback shows where), web link. ${needs("read")}`,
       inputSchema: z.object({ asset: AssetRef }),
       annotations: READ_ONLY,
     },
@@ -576,7 +593,7 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
       title: "List versions",
       description: `List the versions of an asset, oldest first: number, status, note, creator, files (path, size, MIME type), metadata (auto: read from the file, e.g. image size, prompt, seed; without raw PNG chunks), provenance and web link. Values over 2000 characters (e.g. a whole workflow) are replaced by a note; the web UI shows them.
 
-For a candidate set: one page of its candidates by number (default ${CANDIDATE_PAGE.default}, at most ${CANDIDATE_PAGE.max}), compact: number, mark (none, favorite, rejected), seed, thumbnail (true if there is one: get_download_url with version = number and rendition "thumb-256"), promoted (the asset version it became) and web link, plus counts per mark for the whole set. A prompt all candidates of the page share comes once as prompt; otherwise each candidate has its own, cut to ${CANDIDATE_PROMPT_LENGTH} characters. If nextCursor is present, call again with cursor = nextCursor. Needs scope read.`,
+For a candidate set: one page of its candidates by number (default ${CANDIDATE_PAGE.default}, at most ${CANDIDATE_PAGE.max}), compact: number, mark (none, favorite, rejected), seed, thumbnail (true if there is one: get_download_url with version = number and rendition "thumb-256"), promoted (the asset version it became) and web link, plus counts per mark for the whole set. A prompt all candidates of the page share comes once as prompt; otherwise each candidate has its own, cut to ${CANDIDATE_PROMPT_LENGTH} characters. If nextCursor is present, call again with cursor = nextCursor. ${needs("read")}`,
       inputSchema: z.object({
         asset: AssetRef,
         limit: z
@@ -627,8 +644,7 @@ For a candidate set: one page of its candidates by number (default ${CANDIDATE_P
     "create_asset",
     {
       title: "Create an asset",
-      description:
-        'Create an empty asset in a project; then add its first file with upload_version. Give it a description and tags right away: that is how it is found later (search_assets, the library). Tags are lowercase, "/" makes them hierarchical (e.g. style/rust); few, reusable ones are best. Returns the asset with its reference project/asset. Needs scope write.',
+      description: `Create an empty asset in a project; then add its first file with upload_version. Give it a description and tags right away: that is how it is found later (search_assets, the library). Tags are lowercase, "/" makes them hierarchical (e.g. style/rust); few, reusable ones are best. Returns the asset with its reference project/asset. ${needs("write")}`,
       inputSchema: z.object({
         project: AssetCreate.shape.project.describe("Project slug or ID"),
         name: AssetCreate.shape.name.describe("Display name"),
@@ -664,8 +680,7 @@ For a candidate set: one page of its candidates by number (default ${CANDIDATE_P
     "update_asset",
     {
       title: "Update an asset",
-      description:
-        'Change the name, description or tags of an asset (not of a candidate set), e.g. to make it easier to find. addTags and removeTags change just these tags and leave the others; tag names are lowercased, "/" makes them hierarchical (e.g. style/rust). The reference does not change with the name. Safe to call again after an error. Returns the asset with its tags and description. Needs scopes read and write.',
+      description: `Change the name, description or tags of an asset (not of a candidate set), e.g. to make it easier to find. addTags and removeTags change just these tags and leave the others; tag names are lowercased, "/" makes them hierarchical (e.g. style/rust). The reference does not change with the name. Safe to call again after an error. Returns the asset with its tags and description. ${needs("read", "write")}`,
       inputSchema: z.object({
         asset: AssetRef,
         name: AssetCreate.shape.name.optional().describe("New display name"),
@@ -757,7 +772,7 @@ For a candidate set: one page of its candidates by number (default ${CANDIDATE_P
 
 curl -sS --fail-with-body -T <file> "<url>"
 
-Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code and details. The response is the new version as JSON; metadata and thumbnails follow in the background. The URL is valid for one hour and works once. A failed upload (network error, 409, 413 too_large, 422 e.g. sha256_mismatch) does not use it up: just run curl again. If the response of a successful upload got lost, running curl again answers 403 url_used, and its error.details name the version that was created ({ kind, versionId, assetId, ref, number }): the file arrived. 403 issuer_not_authorized: the token lost the right to upload there; get a new URL. Needs scopes read and write.`,
+Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code and details. The response is the new version as JSON; metadata and thumbnails follow in the background. The URL is valid for one hour and works once. A failed upload (network error, 409, 413 too_large, 422 e.g. sha256_mismatch) does not use it up: just run curl again. If the response of a successful upload got lost, running curl again answers 403 url_used, and its error.details name the version that was created ({ kind, versionId, assetId, ref, number }): the file arrived. 403 issuer_not_authorized: the token lost the right to upload there; get a new URL. ${needs("read", "write")}`,
       inputSchema: z.object({ asset: AssetRef, ...UploadFile, idempotencyKey: Key.optional() }),
       annotations: WRITES,
     },
@@ -790,8 +805,7 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
     "get_download_url",
     {
       title: "Get a download URL",
-      description:
-        'Get a URL to download a file of a version (default: the main file of the current version) or one of its renditions (e.g. "thumb-1024"), valid for 15 minutes, without a token: curl -fsSo <file> "<url>". For a candidate set, version is the candidate number. Needs scope read.',
+      description: `Get a URL to download a file of a version (default: the main file of the current version) or one of its renditions (e.g. "thumb-1024"), valid for 15 minutes, without a token: curl -fsSo <file> "<url>". For a candidate set, version is the candidate number. ${needs("read")}`,
       inputSchema: z.object({
         asset: AssetRef,
         version: download.version
@@ -836,8 +850,7 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
     "create_candidate_set",
     {
       title: "Create a candidate set",
-      description:
-        "Create an empty candidate set in a project: a contact sheet for many variants of one generation run (e.g. seeds of a ComfyUI workflow). Humans mark favorites and promote the good ones to assets. Add files with add_candidates. A run that follows from an earlier one names the candidates it builds on in derivedFrom; the result then lists that chain, and a decision a human took on the earlier run (outcome in list_open_feedback) is answered. Needs scope write.",
+      description: `Create an empty candidate set in a project: a contact sheet for many variants of one generation run (e.g. seeds of a ComfyUI workflow). Humans mark favorites and promote the good ones to assets. Add files with add_candidates. A run that follows from an earlier one names the candidates it builds on in derivedFrom; the result then lists that chain, and a decision a human took on the earlier run (outcome in list_open_feedback) is answered. ${needs("write")}`,
       inputSchema: z.object({
         project: AssetCreate.shape.project.describe("Project slug or ID"),
         name: CandidateSetCreate.shape.name.describe("Display name, e.g. the run"),
@@ -897,7 +910,7 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
 
 curl -sS --fail-with-body -T <file> "<url>"
 
-Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code and details. Each upload creates one candidate; the response is the candidate as JSON. The URLs are valid for one hour and work once; a failed upload does not use one up. If the response of a successful upload got lost, running curl again answers 403 url_used, and its error.details name the candidate that was created. If an entry is rejected, the error comes with the URLs issued for the entries before it (second content, JSON). Needs scopes read and write. With idempotencyKey, calling again with the same key and the same list returns the same URLs.`,
+Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code and details. Each upload creates one candidate; the response is the candidate as JSON. The URLs are valid for one hour and work once; a failed upload does not use one up. If the response of a successful upload got lost, running curl again answers 403 url_used, and its error.details name the candidate that was created. If an entry is rejected, the error comes with the URLs issued for the entries before it (second content, JSON). ${needs("read", "write")} With idempotencyKey, calling again with the same key and the same list returns the same URLs.`,
       inputSchema: z.object({
         set: SetRef,
         candidates: z
@@ -963,8 +976,7 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
     "list_open_feedback",
     {
       title: "List open feedback",
-      description:
-        "Your open feedback, the main entry point for agents: open comment threads on versions and candidates you created or that @mention you, open rejections of your versions (open while the rejected version is the current one), and marks and promotions of your candidates by others. Grouped by asset or set, oldest first, with web links; comments are Markdown. A thread whose first comment points to a spot of its version has anchor: kind point or rect (image or video: x, y, w, h normalized 0 to 1 from the top left; t seconds for video), time (from, to in seconds), lines (from, to 1-based, quote = the marked text) or surface (3D: position in meters, node = glTF node name, camera); for a point or rectangle in an image of known size also anchorPx, the pixel in the main file (download it with get_download_url and look there). Without a spot both are absent. A set can carry outcome, the decision a human took on the whole run: kind refine (a new run is wanted; basis = numbers of the favorites it builds on) or none (no candidate fits), with reasons (proportions, style, detail, prompt, technical), a note, by and at. It stays until you create a follow-up set with create_candidate_set and derivedFrom naming candidates of that set (or the human withdraws it). Poll in a loop: first call without since; afterwards pass since = nextSince of the previous call to get only what changed. If nextCursor is present, call again with cursor = nextCursor until it is absent; only then move since forward. Reply with add_comment (parentId = thread id), mark a thread done with resolve_comment, upload a fix with upload_version and set it to review with set_status. Needs scope read.",
+      description: `Your open feedback, the main entry point for agents: open comment threads on versions and candidates you created or that @mention you, open rejections of your versions (open while the rejected version is the current one), and marks and promotions of your candidates by others. Grouped by asset or set, oldest first, with web links; comments are Markdown. A thread whose first comment points to a spot of its version has anchor: kind point or rect (image or video: x, y, w, h normalized 0 to 1 from the top left; t seconds for video), time (from, to in seconds), lines (from, to 1-based, quote = the marked text) or surface (3D: position in meters, node = glTF node name, camera); for a point or rectangle in an image of known size also anchorPx, the pixel in the main file (download it with get_download_url and look there). Without a spot both are absent. A set can carry outcome, the decision a human took on the whole run: kind refine (a new run is wanted; basis = numbers of the favorites it builds on) or none (no candidate fits), with reasons (proportions, style, detail, prompt, technical), a note, by and at. It stays until you create a follow-up set with create_candidate_set and derivedFrom naming candidates of that set (or the human withdraws it). Poll in a loop: first call without since; afterwards pass since = nextSince of the previous call to get only what changed. If nextCursor is present, call again with cursor = nextCursor until it is absent; only then move since forward. Reply with add_comment (parentId = thread id), mark a thread done with resolve_comment, upload a fix with upload_version and set it to review with set_status. ${needs("read")}`,
       inputSchema: z.object({
         project: feedback.project.describe("Only this project (slug or ID)"),
         since: feedback.since.describe(
@@ -1007,7 +1019,7 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
     "list_comments",
     {
       title: "List comments",
-      description: `List the comments of an asset or candidate set, oldest first, each with its full text (Markdown, never cut), author (handle; null for the admin token), mentions, spot (anchor, and anchorPx for images; see list_open_feedback), state (threads only), who resolved it and in which version, and a web link to the version. Use it to read a whole thread or to check that your add_comment arrived; list_open_feedback only names open threads on your own versions and candidates. A reply (parentId) comes after the root comment of its thread and may be on the next page. version filters by version number (in a candidate set: the candidate number); state (open or resolved) filters threads, each root comment with all its replies. A page holds at most limit comments (default ${COMMENT_PAGE.default}, at most ${COMMENT_PAGE.max}) and ends earlier when it would otherwise get too long (about ${LIST_COMMENTS_PAGE_CHARS} characters); if nextCursor is present, call again with cursor = nextCursor. Needs scope read.`,
+      description: `List the comments of an asset or candidate set, oldest first, each with its full text (Markdown, never cut), author (handle; null for the admin token), mentions, spot (anchor, and anchorPx for images; see list_open_feedback), state (threads only), who resolved it and in which version, who last edited it if not its author (editedBy, a handle; absent otherwise), and a web link to the version. Use it to read a whole thread or to check that your add_comment arrived; list_open_feedback only names open threads on your own versions and candidates. A reply (parentId) comes after the root comment of its thread and may be on the next page. version filters by version number (in a candidate set: the candidate number); state (open or resolved) filters threads, each root comment with all its replies. A page holds at most limit comments (default ${COMMENT_PAGE.default}, at most ${COMMENT_PAGE.max}) and ends earlier when it would otherwise get too long (about ${LIST_COMMENTS_PAGE_CHARS} characters); if nextCursor is present, call again with cursor = nextCursor. ${needs("read")}`,
       inputSchema: z.object({
         asset: AssetRef.describe(
           'Asset reference "project/asset" or asset ID; for a candidate set its reference "project/set" or ID',
@@ -1069,8 +1081,7 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
     "add_comment",
     {
       title: "Comment",
-      description:
-        "Comment on a version of an asset (default: the current version; in a candidate set pass the candidate number as version), or reply to a thread with parentId (the thread id from list_open_feedback). Markdown; @handle mentions a user. To point at a spot of the version (a point in an image, a time range, lines of a text, a place on a 3D model) pass anchor with a new thread; the result then has anchor and, for images, anchorPx. Needs scopes read and comment.",
+      description: `Comment on a version of an asset (default: the current version; in a candidate set pass the candidate number as version), or reply to a thread with parentId (the thread id from list_open_feedback). Markdown; @handle mentions a user. To point at a spot of the version (a point in an image, a time range, lines of a text, a place on a 3D model) pass anchor with a new thread; the result then has anchor and, for images, anchorPx. ${needs("read", "comment")}`,
       inputSchema: z.object({
         asset: AssetRef,
         body: CommentCreate.shape.body.describe("The comment in Markdown"),
@@ -1102,8 +1113,7 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
     "resolve_comment",
     {
       title: "Resolve a comment thread",
-      description:
-        "Mark a comment thread as resolved, optionally naming the version that fixes it. Use the thread id from list_open_feedback. Returns the thread's id, assetId, version and new state, but no reference or web link: those would need another call with scope read, and this tool needs only scope comment.",
+      description: `Mark a comment thread as resolved, optionally naming the version that fixes it. Use the thread id from list_open_feedback. Returns the thread's id, assetId, version and new state, but no reference or web link: those would need another call with scope read. ${needs("comment")}`,
       inputSchema: z.object({
         commentId: z.string().min(1).max(100).describe("Id of the thread (its root comment)"),
         version: CommentResolve.shape.version.describe(
@@ -1134,8 +1144,7 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
     "set_status",
     {
       title: "Set the status of a version",
-      description:
-        "Set the review status of a version (default: the current version), optionally with a reason. Agents may only set draft or review; approved and rejected are up to humans (error agent_status_forbidden). Typical: after uploading a fix, set it to review. Needs scopes read and write.",
+      description: `Set the review status of a version (default: the current version), optionally with a reason. Agents may only set draft or review; approved and rejected are up to humans (error agent_status_forbidden). Typical: after uploading a fix, set it to review. ${needs("read", "write")}`,
       inputSchema: z.object({
         asset: AssetRef,
         version: VersionNumber.optional().describe("Version number; default: the current version"),
