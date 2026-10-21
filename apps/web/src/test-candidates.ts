@@ -293,7 +293,14 @@ export async function candidatesApi(
         files: c.files,
       };
       versions.push(version);
-      c.promoted = { versionId: version.id, assetId: asset.id, ref: asset.ref, version: number };
+      c.promoted = {
+        versionId: version.id,
+        assetId: asset.id,
+        ref: asset.ref,
+        version: number,
+        by: null,
+        at: version.createdAt,
+      };
       return version;
     });
     asset.currentVersion = versions.length;

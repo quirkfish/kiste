@@ -111,6 +111,9 @@ export type Candidate = Version & {
     projectId: string;
     ref: string;
     version: number;
+    /** Wer übernommen hat; `null` beim Admin-Token und bei älteren Übernahmen ohne Urheber. */
+    by: UserRef | null;
+    at: Date;
   } | null;
   /** SHA-256 des Listen-Thumbnails (`LIST_THUMBNAIL_KIND`); `null`, solange keins vorliegt. */
   thumbnailSha256: string | null;
@@ -477,6 +480,8 @@ const candidateSelect = (db: Conn) =>
       markedBy: candidates.markedBy,
       markedAt: candidates.markedAt,
       promotedVersionId: candidates.promotedVersionId,
+      promotedAt: candidates.promotedAt,
+      promotedBy: candidates.promotedBy,
       promotedAssetId: promotedAsset.id,
       promotedProjectId: promotedAsset.projectId,
       promotedRef: sql<string | null>`${promotedProject.slug} || '/' || ${promotedAsset.slug}`,
@@ -497,9 +502,9 @@ function toCandidates(db: Conn, rows: CandidateRow[]): Candidate[] {
     db,
     rows.map((r) => r.version),
   );
-  const markerOf = userRefLookup(
+  const userOf = userRefLookup(
     db,
-    rows.map((r) => r.markedBy),
+    rows.flatMap((r) => [r.markedBy, r.promotedBy]),
   );
   const thumbs = new Map(
     db
@@ -522,10 +527,11 @@ function toCandidates(db: Conn, rows: CandidateRow[]): Candidate[] {
     return {
       ...version,
       mark: r.mark,
-      markedBy: markerOf(r.markedBy),
+      markedBy: userOf(r.markedBy),
       markedAt: r.markedAt,
       promoted:
         r.promotedVersionId &&
+        r.promotedAt &&
         r.promotedAssetId &&
         r.promotedProjectId &&
         r.promotedRef &&
@@ -536,6 +542,8 @@ function toCandidates(db: Conn, rows: CandidateRow[]): Candidate[] {
               projectId: r.promotedProjectId,
               ref: r.promotedRef,
               version: r.promotedNumber,
+              by: userOf(r.promotedBy),
+              at: r.promotedAt,
             }
           : null,
       thumbnailSha256: thumbs.get(r.version.id) ?? null,
@@ -814,12 +822,14 @@ export type PromoteTarget =
  * Übernimmt Kandidaten (F-22) in der angegebenen Reihenfolge als neue Versionen des Ziels. Jede neue Version verweist
  * auf dieselben Blobs und bekommt Notiz, Metadaten (samt `auto`) und Renditions des Kandidaten, braucht also nichts
  * neu zu berechnen. Ihre Herkunft ist die des Kandidaten plus `candidate: { set, number }`, Ersteller bleibt, wer
- * den Kandidaten angelegt hat. Jeder Kandidat lässt sich nur einmal übernehmen. Ein archiviertes Set und ein
+ * den Kandidaten angelegt hat; wer übernimmt, steht in `promoted_by` (beim Admin-Token leer), mit einem gemeinsamen
+ * Zeitpunkt für alle Kandidaten der Anfrage. Jeder Kandidat lässt sich nur einmal übernehmen. Ein archiviertes Set und ein
  * archiviertes Ziel-Asset ergeben `conflict` (`set_archived`, `target_archived`): erst wiederherstellen. Die gelieferten
  * Versionen haben wie Listen kein `auto.raw` (siehe `listVersionColumns`).
  */
 export function promoteCandidates(
   db: Conn,
+  actor: CandidateActor,
   setId: string,
   input: { ids: string[]; target: PromoteTarget },
 ): { asset: Asset; versions: Version[] } {
@@ -892,6 +902,8 @@ export function promoteCandidates(
       targetId = asset.id;
     }
 
+    // Ein Zeitpunkt für die ganze Anfrage: `promoted_at` und zugleich `created_at` der neuen Versionen.
+    const promotedAt = new Date();
     const created = chosen.map((candidate) => {
       const version = insertVersion(tx, {
         assetId: targetId,
@@ -903,6 +915,7 @@ export function promoteCandidates(
           candidate: { set: setId, number: candidate.number },
         },
         createdBy: candidate.createdBy ?? undefined,
+        createdAt: promotedAt,
       });
       const copies = tx
         .select({
@@ -919,7 +932,7 @@ export function promoteCandidates(
           .run();
       }
       tx.update(candidates)
-        .set({ promotedVersionId: version.id, promotedAt: version.createdAt })
+        .set({ promotedVersionId: version.id, promotedAt, promotedBy: actor.userId })
         .where(eq(candidates.versionId, candidate.id))
         .run();
       return version.id;

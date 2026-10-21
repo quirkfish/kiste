@@ -22,7 +22,14 @@ const SET = hit("space-boys", "Anchor Run", {
   currentVersion: 12,
 });
 const PATH = "/p/space-boys/sets/anchor-run";
-const PROMOTED = { versionId: "x", assetId: "a-x", ref: "space-boys/x", version: 1 };
+const PROMOTED = {
+  versionId: "x",
+  assetId: "a-x",
+  ref: "space-boys/x",
+  version: 1,
+  by: null,
+  at: "2026-10-19T12:00:00.000Z",
+};
 
 /** 12 Kandidaten mit Seed `1000 + n` und Prompt `anchor variante n`; `marks` überschreibt einzelne (nach Nummer). */
 const candidates = (marks: Record<number, Partial<Candidate>> = {}) =>

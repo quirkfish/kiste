@@ -190,11 +190,14 @@ describe("Kandidaten-Sets", () => {
 
     const after = (await api("GET", `/candidate-sets/${set.id}`)).body;
     expect(after.counts).toMatchObject({ favorite: 3, total: 41, promoted: 2 });
+    // Wer übernommen hat und wann (#185): Anna, zur Zeit der neuen Version.
     expect(after.candidates[6].promoted).toEqual({
       versionId: asNew.body.versions[0].id,
       assetId: asNew.body.asset.id,
       ref: "space-boys/anker-rumpf",
       version: 1,
+      by: { id: anna.id, handle: "anna", name: "anna", kind: "human" },
+      at: asNew.body.versions[0].createdAt,
     });
 
     // Sets erscheinen nicht in der Asset-Liste; die Suche nach Sets findet eins über den Prompt eines Kandidaten.
@@ -490,7 +493,15 @@ describe("Verweise in andere Projekte (F-72, ADR 0016)", () => {
     const adminToken = { request: s.api };
 
     // Im selben Projekt wie das Set: für jeden sichtbar, der das Set sieht.
-    const inA = { versionId: expect.any(String), assetId: s.target.id, ref: "a/anker", version: 1 };
+    // Das Admin-Token hat übernommen: kein Urheber.
+    const inA = {
+      versionId: expect.any(String),
+      assetId: s.target.id,
+      ref: "a/anker",
+      version: 1,
+      by: null,
+      at: expect.any(String),
+    };
     for (const who of [s.ed, s.bo, restricted, s.admin, adminToken]) {
       expect(await detail(who)).toEqual(inA);
     }

@@ -249,7 +249,7 @@ describe("Wartet auf dich: review nach eigenem Kommentar", () => {
     resolveComment(db, botActor, root.id);
     expect(summary(me(rainer.id))).toEqual([["space-boys/anker", "review"]]);
     expect(agents(rainer.id).items).toEqual([]);
-    reopenComment(db, root.id);
+    reopenComment(db, { userId: null, mayModerate: true }, root.id);
     expect(me(rainer.id).items).toEqual([]);
     expect(summary(agents(rainer.id))).toEqual([["space-boys/anker", "open_thread"]]);
   });
@@ -297,7 +297,7 @@ describe("Wartet auf dich: candidates", () => {
 
   test("ein übernommener Kandidat beendet das Warten, auch mit unmarkierten Resten", () => {
     const { rainer, set, ids } = seedSet(3);
-    promoteCandidates(db, set.id, {
+    promoteCandidates(db, { userId: null }, set.id, {
       ids: [ids[0] ?? ""],
       target: { kind: "new-asset", name: "Anker final" },
     });
@@ -384,7 +384,7 @@ describe("Wartet auf dich: fix_reported", () => {
     expect(me(rainer.id).items).toEqual([]);
     makeVersionCurrent(db, anker.id, 2);
     expect(me(rainer.id).items).toHaveLength(1);
-    reopenComment(db, root.id);
+    reopenComment(db, { userId: null, mayModerate: true }, root.id);
     expect(me(rainer.id).items).toEqual([]);
   });
 
@@ -433,7 +433,7 @@ describe("Wartet auf dich: mentioned", () => {
 
     resolveComment(db, anna.actor, root.id);
     expect(summary(me(rainer.id))).toEqual([["space-boys/anker", "mentioned"]]);
-    reopenComment(db, root.id);
+    reopenComment(db, { userId: null, mayModerate: true }, root.id);
     expect(me(rainer.id).items).toHaveLength(2);
     // Wird die Erwähnung herausbearbeitet, fällt der Thread heraus.
     updateComment(db, anna.actor, inRoot.id, "Passt das?");
@@ -456,9 +456,28 @@ describe("Wartet auf dich: mentioned", () => {
     const [entry] = me(rainer.id).items;
     expect([entry?.since.getTime(), entry?.changedAt.getTime()]).toEqual([1000, 3000]);
     resolveComment(db, rainer.actor, root.id);
-    reopenComment(db, root.id);
+    reopenComment(db, { userId: null, mayModerate: true }, root.id);
     setTime("comments", "reopened_at", root.id, 5000);
     expect(me(rainer.id).items[0]?.changedAt.getTime()).toBe(5000);
+  });
+
+  test("öffnet der Erwähnte den Thread selbst wieder, schiebt das `changedAt` nicht vor (#185)", () => {
+    const { rainer, anna, anker } = seed();
+    const root = createComment(db, anna.actor, { assetId: anker.id, body: "@rainer passt das?" });
+    setTime("comments", "created_at", root.id, 1000);
+    const changedAt = () => me(rainer.id).items[0]?.changedAt.getTime();
+    expect(changedAt()).toBe(1000);
+
+    resolveComment(db, anna.actor, root.id);
+    reopenComment(db, rainer.actor, root.id);
+    setTime("comments", "reopened_at", root.id, 5000);
+    expect(changedAt()).toBe(1000);
+
+    // Ein anderer öffnet wieder: eine Änderung.
+    resolveComment(db, rainer.actor, root.id);
+    reopenComment(db, anna.actor, root.id);
+    setTime("comments", "reopened_at", root.id, 6000);
+    expect(changedAt()).toBe(6000);
   });
 });
 
@@ -583,7 +602,7 @@ describe("Wartet auf Agenten", () => {
     expect(agents(rainer.id).items).toHaveLength(1);
     resolveComment(db, botActor, root.id, { version: 1 });
     expect(agents(rainer.id).items).toEqual([]);
-    reopenComment(db, root.id);
+    reopenComment(db, { userId: null, mayModerate: true }, root.id);
     expect(agents(rainer.id).items).toHaveLength(1);
     // Die Sichten sind getrennt: Annas Thread steht bei ihr, nicht bei Rainer.
     expect(summary(agents(anna.id))).toEqual([["space-boys/anker", "open_thread"]]);
@@ -616,7 +635,7 @@ describe("Wartet auf Agenten", () => {
     expect([entry?.since.getTime(), entry?.changedAt.getTime()]).toEqual([1000, 3000]);
 
     resolveComment(db, botActor, root.id);
-    reopenComment(db, root.id);
+    reopenComment(db, { userId: null, mayModerate: true }, root.id);
     setTime("comments", "reopened_at", root.id, 4000);
     entry = agents(rainer.id).items[0];
     expect([entry?.since.getTime(), entry?.changedAt.getTime()]).toEqual([4000, 4000]);

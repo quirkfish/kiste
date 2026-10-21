@@ -976,7 +976,7 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
     });
     expect(root.status).toBe(201);
 
-    // 6. `feedback --since` zeigt den Kommentar (und die Übernahme, die dazukam), jeweils einmal.
+    // 6. `feedback --since` zeigt den Kommentar einmal; die Übernahme hat der Agent selbst gemacht, sie zählt nicht.
     const pending = await json(bot.run, ["feedback", "--since", review.nextSince]);
     const anker = pending.groups.find((g: { ref: string }) => g.ref === "review/anker");
     expect(anker.threads).toHaveLength(1);
@@ -986,16 +986,7 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
       reasons: ["own_version"],
     });
     expect(anker.threads[0].comments[0].body).toBe("Der Rost ist **zu orange**");
-    const lauf = pending.groups.find((g: { ref: string }) => g.ref === "review/lauf-1");
-    // Nach der Zeit der Übernahme sortiert (Kandidat 4 kam zuerst), nicht nach Nummer.
-    expect(
-      lauf.marks
-        .map((m: { number: number; promoted: { ref: string } }) => [m.number, m.promoted.ref])
-        .sort(),
-    ).toEqual([
-      [2, "review/anker"],
-      [4, "review/anker"],
-    ]);
+    expect(pending.groups.map((g: { ref: string }) => g.ref)).toEqual(["review/anker"]);
     const thread = await seen(["feedback", "--since", review.nextSince]);
     expect(thread.stdout).toContain(`Thread ${root.body.id}  v2  (yours)`);
     expect(thread.stdout).toContain("      Der Rost ist **zu orange**");

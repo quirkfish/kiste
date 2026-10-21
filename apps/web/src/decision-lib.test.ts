@@ -4,7 +4,14 @@ import { candidate } from "./test-candidates";
 
 const free = candidate("s", 11);
 const taken = candidate("s", 3, {
-  promoted: { versionId: "v", assetId: "a", ref: "space/anker", version: 1 },
+  promoted: {
+    versionId: "v",
+    assetId: "a",
+    ref: "space/anker",
+    version: 1,
+    by: null,
+    at: "2026-10-19T12:00:00.000Z",
+  },
 });
 const choice = { mode: "new-asset", name: "Anker" } as const;
 const noName = { mode: "new-asset", name: " " } as const;

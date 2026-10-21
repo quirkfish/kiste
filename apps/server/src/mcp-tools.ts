@@ -129,6 +129,8 @@ export const HINTS: Record<string, string> = {
     "Not found, or in a project this token may not use. Check the reference (project/asset) or ID.",
   agent_status_forbidden:
     "Agents may only set draft or review; approving and rejecting is up to a human.",
+  already_rejected:
+    "The version is already rejected with a different reason; error.details name the existing reason, who rejected it and when. Nothing changed; read the existing reason before acting.",
   validation_failed: "The input was rejected; details name the fields.",
   invalid:
     "A value was rejected; the message says which one and why (for derivedFrom it lists the candidate numbers that exist).",

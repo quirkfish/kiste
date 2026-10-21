@@ -409,6 +409,10 @@ export const CommentSchema = z
       .string()
       .nullable()
       .openapi({ description: "Letzte Änderung des Texts; `null`, solange unverändert" }),
+    editedBy: orNull(
+      UserRef,
+      "Wer den Text zuletzt geändert hat (auch ein Admin bei einem fremden Kommentar); `null`, solange unverändert, beim Admin-Token und bei älteren Bearbeitungen ohne Urheber (`editedAt` unterscheidet)",
+    ),
   })
   .openapi("Comment");
 
@@ -429,6 +433,7 @@ export const toCommentDto = (c: Comment): z.infer<typeof CommentSchema> => ({
   resolvedInVersion: c.resolvedInVersion,
   createdAt: c.createdAt.toISOString(),
   editedAt: c.editedAt?.toISOString() ?? null,
+  editedBy: c.editedBy,
 });
 
 export const CandidateCountsSchema = z.object({
@@ -569,6 +574,11 @@ export const CandidateSchema = VersionSchema.extend({
       assetId: z.string(),
       ref: z.string().openapi({ description: "`projekt/asset`", example: "space-boys/anker" }),
       version: z.number().int().openapi({ description: "Nummer der entstandenen Version" }),
+      by: orNull(
+        UserRef,
+        "Wer übernommen hat; `null` beim Admin-Token und bei älteren Übernahmen ohne Urheber",
+      ),
+      at: z.string().openapi({ description: "Zeitpunkt des Übernehmens" }),
     })
     .nullable()
     .openapi({
@@ -607,6 +617,8 @@ export const toCandidateDto = (
           assetId: c.promoted.assetId,
           ref: c.promoted.ref,
           version: c.promoted.version,
+          by: c.promoted.by,
+          at: c.promoted.at.toISOString(),
         }
       : null,
   thumbnailSha256: c.thumbnailSha256,
@@ -768,6 +780,10 @@ const FeedbackMark = z
         ref: z.string().openapi({ description: "`projekt/asset`", example: "space-boys/anker" }),
         version: z.number().int().openapi({ description: "Nummer der entstandenen Version" }),
         versionId: z.string(),
+        by: orNull(
+          UserRef,
+          "Wer übernommen hat; `null` beim Admin-Token und bei älteren Übernahmen ohne Urheber",
+        ),
         at: z.string(),
         url: z.string(),
       })
@@ -887,6 +903,7 @@ const toFeedbackGroupDto = (
           ref: promoted.ref,
           version: promoted.version,
           versionId: promoted.versionId,
+          by: promoted.by,
           at: promoted.at.toISOString(),
           url: webUrl(publicUrl, `${assetPath(targetProject, targetSlug)}?v=${promoted.version}`),
         },

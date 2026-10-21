@@ -1423,6 +1423,17 @@
               "null"
             ],
             "description": "Letzte Änderung des Texts; `null`, solange unverändert"
+          },
+          "editedBy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Wer den Text zuletzt geändert hat (auch ein Admin bei einem fremden Kommentar); `null`, solange unverändert, beim Admin-Token und bei älteren Bearbeitungen ohne Urheber (`editedAt` unterscheidet)"
           }
         },
         "required": [
@@ -1441,7 +1452,8 @@
           "resolvedAt",
           "resolvedInVersion",
           "createdAt",
-          "editedAt"
+          "editedAt",
+          "editedBy"
         ]
       },
       "Anchor": {
@@ -2083,13 +2095,30 @@
                   "version": {
                     "type": "integer",
                     "description": "Nummer der entstandenen Version"
+                  },
+                  "by": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/UserRef"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Wer übernommen hat; `null` beim Admin-Token und bei älteren Übernahmen ohne Urheber"
+                  },
+                  "at": {
+                    "type": "string",
+                    "description": "Zeitpunkt des Übernehmens"
                   }
                 },
                 "required": [
                   "versionId",
                   "assetId",
                   "ref",
-                  "version"
+                  "version",
+                  "by",
+                  "at"
                 ],
                 "description": "Die Version, die beim Übernehmen entstand; `null`, solange nicht übernommen oder wenn das Ziel heute in einem Projekt liegt, das der Akteur nicht sehen darf (es wurde verschoben). Ein erneutes Übernehmen scheitert dann trotzdem mit 409 `conflict`, und `counts.promoted` des Sets zählt den Kandidaten mit"
               },
@@ -2675,6 +2704,17 @@
               "versionId": {
                 "type": "string"
               },
+              "by": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/UserRef"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Wer übernommen hat; `null` beim Admin-Token und bei älteren Übernahmen ohne Urheber"
+              },
               "at": {
                 "type": "string"
               },
@@ -2687,6 +2727,7 @@
               "ref",
               "version",
               "versionId",
+              "by",
               "at",
               "url"
             ],
@@ -6404,7 +6445,7 @@
           "Status"
         ],
         "summary": "Status einer Version setzen (draft, review, approved, rejected), optional mit Begründung; zählt als Aktivität",
-        "description": "Jeder Wechsel zu einem anderen Status ist erlaubt. Beim gleichen Status ändert sich nichts: keine Verlaufszeile, 200 mit der unveränderten Version. Eine Verwerfung ist offen, solange die verworfene Version die aktuelle des Assets ist. Agenten setzen nur `draft` und `review`; `approved` und `rejected` ergeben für sie 403 mit dem Code `agent_status_forbidden`.",
+        "description": "Jeder Wechsel zu einem anderen Status ist erlaubt. Beim gleichen Status ändert sich nichts: keine Verlaufszeile, 200 mit der unveränderten Version (sicheres Wiederholen). Ausnahme: Eine schon verworfene Version erneut mit einer nicht leeren Begründung verwerfen, die von der Begründung der letzten Verwerfung abweicht (fehlt dort eine, gilt sie als leer), ergibt 409 mit dem Code `already_rejected`; `error.details` nennt die bestehende Verwerfung (`reason`, `by`, `at`), nichts ändert sich. Mit gleicher oder ohne Begründung bleibt es bei 200. Eine Verwerfung ist offen, solange die verworfene Version die aktuelle des Assets ist. Agenten setzen nur `draft` und `review`; `approved` und `rejected` ergeben für sie 403 mit dem Code `agent_status_forbidden`.",
         "parameters": [
           {
             "schema": {
@@ -6479,6 +6520,16 @@
           },
           "404": {
             "description": "Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Schon verworfen, mit anderer Begründung (`already_rejected`); `error.details`: `reason` (oder `null`), `by` (Benutzer oder `null`) und `at` (ISO-Zeit oder `null`) der bestehenden Verwerfung",
             "content": {
               "application/json": {
                 "schema": {
@@ -8653,7 +8704,7 @@
           "Feedback"
         ],
         "summary": "Offenes Feedback des Akteurs: Kommentare, Verwerfungen und Sichtung, gruppiert nach Asset bzw. Set",
-        "description": "Was der Akteur als Nächstes bearbeiten soll, Agent oder Mensch, mit Session oder Token:\n\n- offene Threads an Versionen und Kandidaten, die er angelegt hat (auch an übernommenen Versionen); ein eigener Wurzelkommentar erst, wenn jemand anderes geantwortet hat,\n- offene Threads, in denen ihn jemand anderes @erwähnt (im Wurzelkommentar oder in einer Antwort),\n- offene Verwerfungen eigener Versionen: offen, solange die verworfene Version die aktuelle ist,\n- die Sichtung eigener Kandidaten: Markierungen anderer (Favorit, verworfen, zurückgenommen) und Übernahmen,\n- der Ausgang eines Laufs (ADR 0014): Hat jemand anderes an einem Set, in dem der Akteur Kandidaten angelegt hat, „Neuer Lauf“ (mit der Richtung aus den Favoriten) oder „Keiner passt“ festgehalten, steht er mit Gründen und Notiz als `outcome` in der Gruppe des Sets. Er bleibt offen, bis der Akteur ein Folge-Set mit `provenance.derivedFrom` auf dieses Set anlegt (angelegt nach `outcome.at`) oder der Mensch ihn zurücknimmt; ein Abruf mit `since` zeigt ihn nur, wenn er sich seitdem geändert hat.\n\nEin Thread kommt nur einmal, `reasons` nennt die Gründe. Nur aktive Assets in aktiven Projekten; ein auf Projekte beschränktes Token sieht nur seine.\n\n**Abrufen im Kreis.** Der erste Abruf ohne `since` liefert alles Offene und die Sichtung der letzten 7 Tage. Danach jeweils `since` = `nextSince` des vorigen Abrufs: Dann kommt nur, was sich seitdem geändert hat. `nextSince` ist die Serverzeit zu Beginn des Abrufs; ein Abruf meldet nur Änderungen vor dieser Zeit, `since` schließt seinen Zeitpunkt ein. So fällt jede Änderung in genau einen Abruf (Ausnahmen unter „Blättern“); was in derselben Millisekunde wie ein Abruf geschieht, kommt mit dem nächsten.\n\nAls Änderung zählen: ein neuer Thread, eine Antwort oder Bearbeitung durch andere, das Wiederöffnen eines Threads, eine Verwerfung, eine Markierung durch andere, eine Übernahme und der Ausgang eines Laufs (eine neue Entscheidung zählt wieder). Wiederöffnen und Übernehmen zählen auch, wenn der Akteur selbst es war, denn wer es war, wird nicht gespeichert; eigene Kommentare, Bearbeitungen und Markierungen zählen nicht. Mit `since` enthält eine Gruppe nur die geänderten Punkte: `status` kann etwa `rejected` sein und `rejection` trotzdem `null`, weil die Verwerfung älter ist.\n\n**Nicht** als Änderung erkannt werden Vorgänge ohne eigenen Zeitstempel: eine ältere verworfene Version wieder als aktuell markieren, ein Asset oder Projekt aus dem Archiv holen, ein Asset verschieben. Was dadurch offen wird, trägt alte Zeiten und erscheint nur in einem Abruf ohne `since`.\n\n**Blättern.** Gruppen (Assets bzw. Kandidaten-Sets) nach ihrem ältesten Punkt, älteste zuerst, darin jeder Punkt nach seiner Zeit; je Seite höchstens `limit` Gruppen. Weitere Seiten mit `cursor` = `nextCursor`: Der Cursor trägt Abrufzeit, `since` und `project` der ersten Seite, Angaben dazu im Request zählen dann nicht. Alle Seiten tragen dasselbe `nextSince`; `since` erst nach der letzten Seite darauf vorrücken. Ändert sich während des Blätterns etwas, kann eine Gruppe ein zweites Mal kommen, es fehlt aber keine; die Änderung selbst kommt mit dem nächsten Abruf. Ausnahmen, in denen etwas nur noch in einem Abruf ohne `since` erscheint:\n\n- die Vorgänge ohne Zeitstempel oben;\n- eine Antwort, die während des Blätterns geschrieben und wieder gelöscht wird: Ihr Thread fehlt auf den restlichen Seiten. Liegt seine letzte Änderung ohne diese Antwort vor `nextSince`, meldet ihn auch der nächste Abruf mit `since` nicht, sonst schon;\n- eine eigene Markierung an einem übernommenen Kandidaten während des Blätterns: Der Kandidat fehlt auf den restlichen Seiten, und weil eine eigene Markierung nicht zählt, erscheint die Übernahme nur noch in einem Abruf ohne `since` (solange sie keine 7 Tage zurückliegt).\n\nLinks zeigen absolut in die Web-UI. Kommentare kommen als Markdown, rohe Metadaten nie.",
+        "description": "Was der Akteur als Nächstes bearbeiten soll, Agent oder Mensch, mit Session oder Token:\n\n- offene Threads an Versionen und Kandidaten, die er angelegt hat (auch an übernommenen Versionen); ein eigener Wurzelkommentar erst, wenn jemand anderes geantwortet hat,\n- offene Threads, in denen ihn jemand anderes @erwähnt (im Wurzelkommentar oder in einer Antwort),\n- offene Verwerfungen eigener Versionen: offen, solange die verworfene Version die aktuelle ist,\n- die Sichtung eigener Kandidaten: Markierungen anderer (Favorit, verworfen, zurückgenommen) und Übernahmen,\n- der Ausgang eines Laufs (ADR 0014): Hat jemand anderes an einem Set, in dem der Akteur Kandidaten angelegt hat, „Neuer Lauf“ (mit der Richtung aus den Favoriten) oder „Keiner passt“ festgehalten, steht er mit Gründen und Notiz als `outcome` in der Gruppe des Sets. Er bleibt offen, bis der Akteur ein Folge-Set mit `provenance.derivedFrom` auf dieses Set anlegt (angelegt nach `outcome.at`) oder der Mensch ihn zurücknimmt; ein Abruf mit `since` zeigt ihn nur, wenn er sich seitdem geändert hat.\n\nEin Thread kommt nur einmal, `reasons` nennt die Gründe. Nur aktive Assets in aktiven Projekten; ein auf Projekte beschränktes Token sieht nur seine.\n\n**Abrufen im Kreis.** Der erste Abruf ohne `since` liefert alles Offene und die Sichtung der letzten 7 Tage. Danach jeweils `since` = `nextSince` des vorigen Abrufs: Dann kommt nur, was sich seitdem geändert hat. `nextSince` ist die Serverzeit zu Beginn des Abrufs; ein Abruf meldet nur Änderungen vor dieser Zeit, `since` schließt seinen Zeitpunkt ein. So fällt jede Änderung in genau einen Abruf (Ausnahmen unter „Blättern“); was in derselben Millisekunde wie ein Abruf geschieht, kommt mit dem nächsten.\n\nAls Änderung zählen: ein neuer Thread, eine Antwort oder Bearbeitung durch andere, das Wiederöffnen eines Threads durch andere, eine Verwerfung, eine Markierung oder Übernahme durch andere und der Ausgang eines Laufs (eine neue Entscheidung zählt wieder). Eigene Kommentare, Bearbeitungen, Markierungen, Wiederöffnen und Übernehmen zählen nicht; ältere Zeilen ohne Urheber (vor der Aufzeichnung, wer wieder geöffnet oder übernommen hat) zählen. Mit `since` enthält eine Gruppe nur die geänderten Punkte: `status` kann etwa `rejected` sein und `rejection` trotzdem `null`, weil die Verwerfung älter ist.\n\n**Nicht** als Änderung erkannt werden Vorgänge ohne eigenen Zeitstempel: eine ältere verworfene Version wieder als aktuell markieren, ein Asset oder Projekt aus dem Archiv holen, ein Asset verschieben. Was dadurch offen wird, trägt alte Zeiten und erscheint nur in einem Abruf ohne `since`.\n\n**Blättern.** Gruppen (Assets bzw. Kandidaten-Sets) nach ihrem ältesten Punkt, älteste zuerst, darin jeder Punkt nach seiner Zeit; je Seite höchstens `limit` Gruppen. Weitere Seiten mit `cursor` = `nextCursor`: Der Cursor trägt Abrufzeit, `since` und `project` der ersten Seite, Angaben dazu im Request zählen dann nicht. Alle Seiten tragen dasselbe `nextSince`; `since` erst nach der letzten Seite darauf vorrücken. Ändert sich während des Blätterns etwas, kann eine Gruppe ein zweites Mal kommen, es fehlt aber keine; die Änderung selbst kommt mit dem nächsten Abruf. Ausnahmen, in denen etwas nur noch in einem Abruf ohne `since` erscheint:\n\n- die Vorgänge ohne Zeitstempel oben;\n- eine Antwort, die während des Blätterns geschrieben und wieder gelöscht wird: Ihr Thread fehlt auf den restlichen Seiten. Liegt seine letzte Änderung ohne diese Antwort vor `nextSince`, meldet ihn auch der nächste Abruf mit `since` nicht, sonst schon;\n- eine eigene Markierung an einem übernommenen Kandidaten während des Blätterns: Der Kandidat fehlt auf den restlichen Seiten, und weil eine eigene Markierung nicht zählt, erscheint die Übernahme nur noch in einem Abruf ohne `since` (solange sie keine 7 Tage zurückliegt).\n\nLinks zeigen absolut in die Web-UI. Kommentare kommen als Markdown, rohe Metadaten nie.",
         "parameters": [
           {
             "schema": {

@@ -69,6 +69,11 @@ export type Comment = {
   resolvedInVersion: number | null;
   createdAt: Date;
   editedAt: Date | null;
+  /**
+   * Wer den Text zuletzt geändert hat; `null`, solange er unverändert ist, wenn das Admin-Token bearbeitet hat oder bei
+   * älteren Bearbeitungen ohne Urheber (`editedAt` unterscheidet).
+   */
+  editedBy: UserRef | null;
 };
 
 const commentVersion = alias(versions, "comment_version");
@@ -116,7 +121,7 @@ type CommentRow = NonNullable<ReturnType<ReturnType<typeof commentSelect>["get"]
 function toComments(db: Conn, rows: CommentRow[]): Comment[] {
   const userOf = userRefLookup(
     db,
-    rows.flatMap((r) => [r.authorId, r.resolvedBy]),
+    rows.flatMap((r) => [r.authorId, r.resolvedBy, r.editedBy]),
   );
   const mentions = new Map<string, string[]>();
   if (rows.length > 0) {
@@ -152,6 +157,7 @@ function toComments(db: Conn, rows: CommentRow[]): Comment[] {
     resolvedInVersion: r.resolvedInVersion,
     createdAt: r.createdAt,
     editedAt: r.editedAt,
+    editedBy: userOf(r.editedBy),
   }));
 }
 
@@ -363,14 +369,20 @@ export function createComment(db: Conn, actor: CommentActor, input: CommentInput
   });
 }
 
-/** Text ändern (nur eigene, wer moderiert auch fremde); Erwähnungen werden neu aufgelöst. */
+/**
+ * Text ändern (nur eigene, wer moderiert auch fremde); Erwähnungen werden neu aufgelöst. Nur ein geänderter Text setzt
+ * `edited_at` und `edited_by` (beim Admin-Token leer).
+ */
 export function updateComment(db: Conn, actor: CommentActor, id: string, body: string): Comment {
   checkBody(body);
   return db.transaction((tx) => {
     const comment = commentRow(tx, id);
     checkMayChange(actor, comment);
     if (body !== comment.body) {
-      tx.update(comments).set({ body, editedAt: new Date() }).where(eq(comments.id, id)).run();
+      tx.update(comments)
+        .set({ body, editedAt: new Date(), editedBy: actor.userId })
+        .where(eq(comments.id, id))
+        .run();
       const asset = tx
         .select({ projectId: assets.projectId })
         .from(assets)
@@ -466,9 +478,10 @@ export function resolveComment(
 
 /**
  * Wieder öffnen; ein offener Kommentar bleibt unverändert. `reopened_at` merkt sich den Zeitpunkt, damit offenes
- * Feedback mit `since` den Thread wieder meldet (#51).
+ * Feedback mit `since` den Thread wieder meldet (#51), `reopened_by` den Akteur (beim Admin-Token leer), damit das eigene
+ * Wiederöffnen dort nicht zählt (#185). Jeder darf wieder öffnen, wie erledigen.
  */
-export function reopenComment(db: Conn, id: string): Comment {
+export function reopenComment(db: Conn, actor: CommentActor, id: string): Comment {
   return db.transaction((tx) => {
     const comment = rootRow(tx, id);
     if (comment.state !== "open") {
@@ -479,6 +492,7 @@ export function reopenComment(db: Conn, id: string): Comment {
           resolvedAt: null,
           resolvedInVersionId: null,
           reopenedAt: new Date(),
+          reopenedBy: actor.userId,
         })
         .where(eq(comments.id, id))
         .run();

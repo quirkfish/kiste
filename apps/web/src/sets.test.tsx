@@ -33,7 +33,14 @@ const ANCHOR_CANDIDATES = [
   candidate("set1", 3, { mark: "rejected" }),
   candidate("set1", 4, {
     mark: "favorite",
-    promoted: { versionId: "x", assetId: "a-x", ref: "space-boys/x", version: 1 },
+    promoted: {
+      versionId: "x",
+      assetId: "a-x",
+      ref: "space-boys/x",
+      version: 1,
+      by: null,
+      at: "2026-10-19T12:00:00.000Z",
+    },
   }),
   candidate("set1", 5, { thumbnailSha256: null }),
 ];

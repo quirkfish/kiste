@@ -37,6 +37,7 @@ const comment = (overrides: Partial<Comment>): Comment => ({
   resolvedInVersion: null,
   createdAt: "2026-10-19T12:00:00.000Z",
   editedAt: null,
+  editedBy: null,
   ...overrides,
 });
 

@@ -2485,7 +2485,7 @@ export interface paths {
         put?: never;
         /**
          * Status einer Version setzen (draft, review, approved, rejected), optional mit Begründung; zählt als Aktivität
-         * @description Jeder Wechsel zu einem anderen Status ist erlaubt. Beim gleichen Status ändert sich nichts: keine Verlaufszeile, 200 mit der unveränderten Version. Eine Verwerfung ist offen, solange die verworfene Version die aktuelle des Assets ist. Agenten setzen nur `draft` und `review`; `approved` und `rejected` ergeben für sie 403 mit dem Code `agent_status_forbidden`.
+         * @description Jeder Wechsel zu einem anderen Status ist erlaubt. Beim gleichen Status ändert sich nichts: keine Verlaufszeile, 200 mit der unveränderten Version (sicheres Wiederholen). Ausnahme: Eine schon verworfene Version erneut mit einer nicht leeren Begründung verwerfen, die von der Begründung der letzten Verwerfung abweicht (fehlt dort eine, gilt sie als leer), ergibt 409 mit dem Code `already_rejected`; `error.details` nennt die bestehende Verwerfung (`reason`, `by`, `at`), nichts ändert sich. Mit gleicher oder ohne Begründung bleibt es bei 200. Eine Verwerfung ist offen, solange die verworfene Version die aktuelle des Assets ist. Agenten setzen nur `draft` und `review`; `approved` und `rejected` ergeben für sie 403 mit dem Code `agent_status_forbidden`.
          */
         post: {
             parameters: {
@@ -2542,6 +2542,15 @@ export interface paths {
                 };
                 /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Schon verworfen, mit anderer Begründung (`already_rejected`); `error.details`: `reason` (oder `null`), `by` (Benutzer oder `null`) und `at` (ISO-Zeit oder `null`) der bestehenden Verwerfung */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -4292,7 +4301,7 @@ export interface paths {
          *
          *     **Abrufen im Kreis.** Der erste Abruf ohne `since` liefert alles Offene und die Sichtung der letzten 7 Tage. Danach jeweils `since` = `nextSince` des vorigen Abrufs: Dann kommt nur, was sich seitdem geändert hat. `nextSince` ist die Serverzeit zu Beginn des Abrufs; ein Abruf meldet nur Änderungen vor dieser Zeit, `since` schließt seinen Zeitpunkt ein. So fällt jede Änderung in genau einen Abruf (Ausnahmen unter „Blättern“); was in derselben Millisekunde wie ein Abruf geschieht, kommt mit dem nächsten.
          *
-         *     Als Änderung zählen: ein neuer Thread, eine Antwort oder Bearbeitung durch andere, das Wiederöffnen eines Threads, eine Verwerfung, eine Markierung durch andere, eine Übernahme und der Ausgang eines Laufs (eine neue Entscheidung zählt wieder). Wiederöffnen und Übernehmen zählen auch, wenn der Akteur selbst es war, denn wer es war, wird nicht gespeichert; eigene Kommentare, Bearbeitungen und Markierungen zählen nicht. Mit `since` enthält eine Gruppe nur die geänderten Punkte: `status` kann etwa `rejected` sein und `rejection` trotzdem `null`, weil die Verwerfung älter ist.
+         *     Als Änderung zählen: ein neuer Thread, eine Antwort oder Bearbeitung durch andere, das Wiederöffnen eines Threads durch andere, eine Verwerfung, eine Markierung oder Übernahme durch andere und der Ausgang eines Laufs (eine neue Entscheidung zählt wieder). Eigene Kommentare, Bearbeitungen, Markierungen, Wiederöffnen und Übernehmen zählen nicht; ältere Zeilen ohne Urheber (vor der Aufzeichnung, wer wieder geöffnet oder übernommen hat) zählen. Mit `since` enthält eine Gruppe nur die geänderten Punkte: `status` kann etwa `rejected` sein und `rejection` trotzdem `null`, weil die Verwerfung älter ist.
          *
          *     **Nicht** als Änderung erkannt werden Vorgänge ohne eigenen Zeitstempel: eine ältere verworfene Version wieder als aktuell markieren, ein Asset oder Projekt aus dem Archiv holen, ein Asset verschieben. Was dadurch offen wird, trägt alte Zeiten und erscheint nur in einem Abruf ohne `since`.
          *
@@ -6977,6 +6986,8 @@ export interface components {
             createdAt: string;
             /** @description Letzte Änderung des Texts; `null`, solange unverändert */
             editedAt: string | null;
+            /** @description Wer den Text zuletzt geändert hat (auch ein Admin bei einem fremden Kommentar); `null`, solange unverändert, beim Admin-Token und bei älteren Bearbeitungen ohne Urheber (`editedAt` unterscheidet) */
+            editedBy: components["schemas"]["UserRef"] | null;
         };
         /** @description Ort eines Kommentars an seiner Version, nach `kind`: `point` (Bild, Video), `rect` (Bild), `time` (Audio, Video), `lines` (Text, Markdown, JSON), `surface` (3D: `.glb`/`.gltf` oder die Rendition `preview-glb`). Bildwerte sind normiert (0–1, Ursprung links oben), Zeiten Sekunden, Zeilen 1-basiert, Maße Meter. Höchstens 2 KiB als JSON. */
         Anchor: {
@@ -7172,6 +7183,10 @@ export interface components {
                 ref: string;
                 /** @description Nummer der entstandenen Version */
                 version: number;
+                /** @description Wer übernommen hat; `null` beim Admin-Token und bei älteren Übernahmen ohne Urheber */
+                by: components["schemas"]["UserRef"] | null;
+                /** @description Zeitpunkt des Übernehmens */
+                at: string;
             } | null;
             /** @description SHA-256 der Rendition `thumb-256` (Download über /blobs/{sha256}); `null`, solange es keine gibt */
             thumbnailSha256: string | null;
@@ -7342,6 +7357,8 @@ export interface components {
                 /** @description Nummer der entstandenen Version */
                 version: number;
                 versionId: string;
+                /** @description Wer übernommen hat; `null` beim Admin-Token und bei älteren Übernahmen ohne Urheber */
+                by: components["schemas"]["UserRef"] | null;
                 at: string;
                 url: string;
             } | null;

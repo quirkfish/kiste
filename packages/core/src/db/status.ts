@@ -1,6 +1,6 @@
 // Status von Versionen (F-52): Wechsel mit Akteur, Zeitpunkt und Begründung im Verlauf, dazu die offenen
 // Verwerfungen, die Agenten als Feedback lesen (#51).
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import {
   AGENT_STATUSES,
@@ -68,7 +68,10 @@ function checkReason(reason: string | undefined): string | null {
 /**
  * Setzt den Status der Version `number` und schreibt den Wechsel in den Verlauf. Jeder Wechsel zu einem anderen
  * Status ist erlaubt (kein Zustandsautomat); beim gleichen Status ändert sich nichts, es gibt weder einen Eintrag
- * noch Aktivität. Ein Wechsel zählt als Aktivität des Assets (F-43), auch bei einer Version, die nicht die
+ * noch Aktivität (sicheres Wiederholen). Ausnahme (#185): Eine schon verworfene Version erneut mit einer nicht leeren
+ * Begründung verwerfen, die sich von der der letzten Verwerfung unterscheidet (ohne Verlaufszeile oder ohne Begründung
+ * dort gilt diese als leer), ergibt `conflict` mit dem Grund `already_rejected` und der bestehenden Verwerfung in
+ * `details` (`reason`, `by`, `at`); sonst ginge die zweite Begründung still verloren. Ein Wechsel zählt als Aktivität des Assets (F-43), auch bei einer Version, die nicht die
  * aktuelle ist. Agenten dürfen nur `draft` und `review` setzen, Freigeben und Verwerfen bleibt Menschen vorbehalten
  * (ADR 0008); sonst `forbidden` mit dem Grund `agent_status_forbidden`, auch wenn sich nichts ändern würde.
  */
@@ -96,7 +99,31 @@ export function setVersionStatus(
         );
       }
     }
-    if (version.status === input.status) return version;
+    if (version.status === input.status) {
+      if (input.status === "rejected" && reason !== null) {
+        const last = tx
+          .select({
+            reason: statusChanges.reason,
+            actorId: statusChanges.actorId,
+            createdAt: statusChanges.createdAt,
+          })
+          .from(statusChanges)
+          .where(and(eq(statusChanges.versionId, version.id), eq(statusChanges.to, "rejected")))
+          .orderBy(desc(statusChanges.createdAt), desc(statusChanges.id))
+          .limit(1)
+          .get();
+        if ((last?.reason ?? null) !== reason) {
+          const by = last ? userRefLookup(tx, [last.actorId])(last.actorId) : null;
+          throw new DomainError(
+            "conflict",
+            "Die Version ist schon verworfen, mit einer anderen Begründung",
+            "already_rejected",
+            { reason: last?.reason ?? null, by, at: last?.createdAt.toISOString() ?? null },
+          );
+        }
+      }
+      return version;
+    }
     tx.update(versions).set({ status: input.status }).where(eq(versions.id, version.id)).run();
     tx.insert(statusChanges)
       .values({

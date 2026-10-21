@@ -217,7 +217,14 @@ test("ein schon übernommener Favorit lässt sich nicht als Bester wählen und n
         ...FAVORITES,
         7: {
           mark: "favorite",
-          promoted: { versionId: "x", assetId: "a-x", ref: "space-boys/anker", version: 1 },
+          promoted: {
+            versionId: "x",
+            assetId: "a-x",
+            ref: "space-boys/anker",
+            version: 1,
+            by: null,
+            at: "2026-10-19T12:00:00.000Z",
+          },
         },
       }),
     },

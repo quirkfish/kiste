@@ -337,7 +337,7 @@ export function candidateRoutes(db: Db, publicUrl: string) {
           throw new DomainError("invalid", "Ziel-Asset nicht gefunden");
         }
       }
-      const result = promote(db, c.req.valid("param").id, input);
+      const result = promote(db, actingUser(c.get("actor")), c.req.valid("param").id, input);
       return c.json(
         { asset: toAssetDto(result.asset, publicUrl), versions: result.versions.map(toVersionDto) },
         201,

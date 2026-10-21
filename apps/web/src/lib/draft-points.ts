@@ -94,6 +94,7 @@ export function draftPins(set: Asset, candidate: Version, points: readonly Draft
         resolvedInVersion: null,
         createdAt: new Date(0).toISOString(),
         editedAt: null,
+        editedBy: null,
       },
       replies: [],
     },

@@ -162,6 +162,13 @@
       "when": 1792568632348,
       "tag": "0022_audit_events",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1792571630788,
+      "tag": "0023_actor_columns",
+      "breakpoints": true
     }
   ]
 }

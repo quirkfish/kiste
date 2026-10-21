@@ -11,10 +11,10 @@
 //     hat, festgehalten von jemand anderem. Offen, bis ein Folge-Set (`provenance.derivedFrom` auf das Set, angelegt nach
 //     der Entscheidung) existiert oder der Ausgang zurückgenommen wird; ohne `since` also alles Offene, wie alt es auch ist.
 //
-// Abrufe im Kreis: Jeder Punkt hat eine Änderungszeit (Thread: letzter Beitrag anderer oder Wiederöffnen,
-// Verwerfung: ihr Zeitpunkt, Markierung: Markierung durch andere oder Übernahme, Ausgang: die Entscheidung). Eigene
-// Kommentare, Bearbeitungen und Markierungen des Akteurs zählen nicht, ebenso wenig sein eigener Ausgang; Wiederöffnen
-// und Übernehmen schon, denn wer es war, wird nicht gespeichert. Ein Abruf zur Zeit `asOf` meldet nur Punkte, die sich
+// Abrufe im Kreis: Jeder Punkt hat eine Änderungszeit (Thread: letzter Beitrag anderer oder Wiederöffnen durch andere,
+// Verwerfung: ihr Zeitpunkt, Markierung: Markierung oder Übernahme durch andere, Ausgang: die Entscheidung). Eigene
+// Kommentare, Bearbeitungen, Markierungen, Wiederöffnen und Übernehmen des Akteurs zählen nicht, ebenso wenig sein
+// eigener Ausgang; ältere Zeilen ohne Urheber (`reopened_by`, `promoted_by` leer, #185) zählen. Ein Abruf zur Zeit `asOf` meldet nur Punkte, die sich
 // davor geändert haben, mit `since` nur die ab `since` (einschließlich): Jede Änderung fällt so in genau ein Fenster
 // [since, asOf), und `nextSince` = `asOf` schließt lückenlos an. Was in derselben Millisekunde wie der Abruf entsteht,
 // kommt mit dem nächsten.
@@ -112,6 +112,8 @@ export type FeedbackMark = {
     ref: string;
     version: number;
     versionId: string;
+    /** Wer übernommen hat; `null` beim Admin-Token und bei älteren Übernahmen ohne Urheber. */
+    by: UserRef | null;
     at: Date;
   } | null;
   /** Jüngste gemeldete Änderung (Markierung oder Übernahme). */
@@ -228,6 +230,7 @@ type MarkPoint = {
   markedAt: number | null;
   markedBy: string | null;
   promotedAt: number | null;
+  promotedBy: string | null;
 };
 
 /** Ein Set mit offenem Ausgang, ohne Inhalt; `at` ist die Zeit der Entscheidung in Millisekunden. */
@@ -247,7 +250,8 @@ export const activeAssets = (projectIds: readonly string[] | undefined) => sql`
 
 /**
  * Offene Threads aus (a) und (b), je Thread eine Zeile mit allen Gründen. `changedAt`: jüngster Beitrag anderer
- * (angelegt oder bearbeitet) oder letztes Wiederöffnen. Die Abfrage geht über die offenen Wurzelkommentare
+ * (angelegt oder bearbeitet) oder letztes Wiederöffnen, außer der Akteur hat selbst wieder geöffnet (ohne Urheber zählt
+ * es). Die Abfrage geht über die offenen Wurzelkommentare
  * (`comments_open`) und die Erwähnungen des Akteurs (`comment_mentions_user`).
  */
 function threadPoints(db: Conn, userId: string, assetFilter: SQL): ThreadPoint[] {
@@ -267,7 +271,7 @@ function threadPoints(db: Conn, userId: string, assetFilter: SQL): ThreadPoint[]
       group_concat(m.reason) AS reasons,
       max(
         CASE WHEN r.author_id IS NOT ${userId} THEN coalesce(r.edited_at, r.created_at) ELSE 0 END,
-        coalesce(r.reopened_at, 0),
+        CASE WHEN r.reopened_by IS NOT ${userId} THEN coalesce(r.reopened_at, 0) ELSE 0 END,
         coalesce((SELECT max(coalesce(x.edited_at, x.created_at)) FROM comments x
                   WHERE x.parent_id = r.id AND x.author_id IS NOT ${userId}), 0)
       ) AS changedAt
@@ -280,29 +284,32 @@ function threadPoints(db: Conn, userId: string, assetFilter: SQL): ThreadPoint[]
 }
 
 /**
- * Kandidaten des Akteurs, die seit `from` jemand anderes markiert hat oder die übernommen wurden (wer übernimmt,
- * wird nicht gespeichert). Über die Indizes auf `marked_at` und `promoted_at`: Das `+` vor `v.created_by` hält
+ * Kandidaten des Akteurs, die seit `from` jemand anderes markiert oder übernommen hat (eine Übernahme ohne Urheber
+ * zählt). Über die Indizes auf `marked_at` und `promoted_at`: Das `+` vor `v.created_by` hält
  * SQLite davon ab, stattdessen alle Versionen des Akteurs zu durchlaufen (bei einem fleißigen Agenten fast alle).
  */
 function markPoints(db: Conn, userId: string, from: number, assetFilter: SQL): MarkPoint[] {
   return db.all<MarkPoint>(sql`
     SELECT c.version_id AS id, v.asset_id AS assetId, c.marked_at AS markedAt, c.marked_by AS markedBy,
-      c.promoted_at AS promotedAt
+      c.promoted_at AS promotedAt, c.promoted_by AS promotedBy
     FROM candidates c
     JOIN versions v ON v.id = c.version_id
     JOIN assets a ON a.id = v.asset_id
     JOIN projects p ON p.id = a.project_id
-    WHERE ((c.marked_at >= ${from} AND c.marked_by IS NOT ${userId}) OR c.promoted_at >= ${from})
+    WHERE ((c.marked_at >= ${from} AND c.marked_by IS NOT ${userId}) OR (c.promoted_at >= ${from} AND c.promoted_by IS NOT ${userId}))
       AND +v.created_by = ${userId} AND a.kind = 'candidate_set' AND ${assetFilter}`);
 }
 
-/** Zeitpunkt der jüngsten gemeldeten Änderung eines Kandidaten (Markierung durch andere oder Übernahme). */
+/** Zeitpunkt der jüngsten gemeldeten Änderung eines Kandidaten (Markierung oder Übernahme durch andere). */
 function markTime(point: MarkPoint, userId: string, from: number): number {
   const marked =
     point.markedAt !== null && point.markedAt >= from && point.markedBy !== userId
       ? point.markedAt
       : 0;
-  const promoted = point.promotedAt !== null && point.promotedAt >= from ? point.promotedAt : 0;
+  const promoted =
+    point.promotedAt !== null && point.promotedAt >= from && point.promotedBy !== userId
+      ? point.promotedAt
+      : 0;
   return Math.max(marked, promoted);
 }
 
@@ -523,6 +530,7 @@ function withContent(db: Conn, page: Group[]): FeedbackGroup[] {
             generatorPrompt: sql<unknown>`${versions.metadata} ->> '$.auto.generator.prompt'`,
             promotedVersionId: candidates.promotedVersionId,
             promotedAt: candidates.promotedAt,
+            promotedBy: candidates.promotedBy,
             promotedAssetId: promotedAsset.id,
             promotedProjectId: promotedAsset.projectId,
             promotedRef: sql<
@@ -540,7 +548,7 @@ function withContent(db: Conn, page: Group[]): FeedbackGroup[] {
 
   const userOf = userRefLookup(db, [
     ...commentRows.map((c) => c.authorId),
-    ...candidateRows.map((c) => c.markedBy),
+    ...candidateRows.flatMap((c) => [c.markedBy, c.promotedBy]),
     ...page
       .filter((g) => g.outcomeAt !== undefined)
       .map((g) => info.get(g.assetId)?.setOutcomeBy ?? null),
@@ -607,6 +615,7 @@ function withContent(db: Conn, page: Group[]): FeedbackGroup[] {
                     ref: c.promotedRef,
                     version: c.promotedNumber,
                     versionId: c.promotedVersionId,
+                    by: userOf(c.promotedBy),
                     at: c.promotedAt,
                   }
                 : null,

@@ -185,6 +185,64 @@ describe("Kommentare", () => {
     expect((await api("DELETE", `/comments/${other.id}`)).status).toBe(204);
   });
 
+  test("`editedBy` (#185): wer den Text ändert, auch ein Admin bei einem fremden; Admin-Token und unveränderter Text setzen nichts", async () => {
+    const { api, anker, user } = await setup();
+    const anna = user("anna", { projects: { "space-boys": "editor" } });
+    const rainer = user("rainer", { isAdmin: true });
+    const { body: created } = await anna.request("POST", `/assets/${anker.id}/comments`, {
+      body: "von Anna",
+    });
+    expect(created).toMatchObject({ editedAt: null, editedBy: null });
+
+    const same = await rainer.request("PATCH", `/comments/${created.id}`, { body: "von Anna" });
+    expect(same.body).toMatchObject({ editedAt: null, editedBy: null });
+
+    const byAdmin = await rainer.request("PATCH", `/comments/${created.id}`, {
+      body: "von Anna, korrigiert",
+    });
+    expect(byAdmin.status).toBe(200);
+    expect(byAdmin.body).toMatchObject({
+      author: { id: anna.id, handle: "anna" },
+      editedBy: { id: rainer.id, handle: "rainer", name: "rainer", kind: "human" },
+    });
+    expect(byAdmin.body.editedAt).not.toBeNull();
+    expect((await api("GET", `/comments/${created.id}`)).body.editedBy).toMatchObject({
+      handle: "rainer",
+    });
+    expect((await api("GET", `/assets/${anker.id}/comments`)).body.items[0].editedBy).toMatchObject(
+      { handle: "rainer" },
+    );
+
+    const own = await anna.request("PATCH", `/comments/${created.id}`, { body: "wieder Anna" });
+    expect(own.body.editedBy).toMatchObject({ handle: "anna" });
+
+    const byToken = await api("PATCH", `/comments/${created.id}`, { body: "vom Skript" });
+    expect(byToken.body).toMatchObject({ author: { handle: "anna" }, editedBy: null });
+    expect(byToken.body.editedAt).not.toBeNull();
+  });
+
+  test("Wiederöffnen merkt sich, wer es war (#185); ein offener Kommentar bleibt unverändert", async () => {
+    const { api, db, anker, user } = await setup();
+    const anna = user("anna", { projects: { "space-boys": "editor" } });
+    const { body: c } = await api("POST", `/assets/${anker.id}/comments`, { body: "Kette fehlt" });
+    // `reopened_by` bleibt intern (nicht im DTO).
+    const stored = () =>
+      db.$client.prepare("SELECT reopened_by, reopened_at FROM comments WHERE id = ?").get(c.id);
+
+    expect((await anna.request("POST", `/comments/${c.id}/reopen`)).status).toBe(200);
+    expect(stored()).toEqual({ reopened_by: null, reopened_at: null });
+
+    await api("POST", `/comments/${c.id}/resolve`, {});
+    const reopened = await anna.request("POST", `/comments/${c.id}/reopen`);
+    expect(reopened.body.state).toBe("open");
+    expect(reopened.body).not.toHaveProperty("reopenedBy");
+    expect(stored()).toEqual({ reopened_by: anna.id, reopened_at: expect.any(Number) });
+
+    await api("POST", `/comments/${c.id}/resolve`, {});
+    await api("POST", `/comments/${c.id}/reopen`);
+    expect(stored()).toMatchObject({ reopened_by: null });
+  });
+
   test("eigener Wurzelkommentar mit fremder Antwort → 409, Admin löscht samt Antworten", async () => {
     const { api, anker, user } = await setup();
     const anna = user("anna", { projects: { "space-boys": "editor" } });

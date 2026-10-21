@@ -7,6 +7,7 @@ import {
   assetCreatedEvent,
   assetTarget,
   type Candidate,
+  type CandidateActor,
   type Conn,
   claimUploadIntent,
   createAssetWithVersion,
@@ -174,11 +175,12 @@ export function createVersions<T extends VersionTarget>(
  */
 export function promote(
   db: Conn,
+  actor: CandidateActor,
   setId: string,
   input: { ids: string[]; target: PromoteTarget },
 ): { asset: Asset; versions: Version[] } {
   return db.transaction((tx) => {
-    const result = promoteCandidates(tx, setId, input);
+    const result = promoteCandidates(tx, actor, setId, input);
     for (const version of result.versions) enqueueVersionJobs(tx, version.id);
     return result;
   });

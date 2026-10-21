@@ -66,7 +66,14 @@ test("Zähler und Filter rechnen mit den geladenen Kandidaten", () => {
     candidate(SET, 3),
     candidate(SET, 4, {
       mark: "favorite",
-      promoted: { versionId: "v", assetId: "a", ref: "p/a", version: 1 },
+      promoted: {
+        versionId: "v",
+        assetId: "a",
+        ref: "p/a",
+        version: 1,
+        by: null,
+        at: "2026-10-19T12:00:00.000Z",
+      },
     }),
   ];
   expect(countMarks(list)).toEqual({ none: 1, favorite: 2, rejected: 1, total: 4, promoted: 1 });
@@ -240,7 +247,14 @@ test("der Name einer Kachel nennt Nummer, Markierung und Übernahme", async () =
       t,
       candidate(SET, 7, {
         mark: "rejected",
-        promoted: { versionId: "v", assetId: "a", ref: "p/a", version: 1 },
+        promoted: {
+          versionId: "v",
+          assetId: "a",
+          ref: "p/a",
+          version: 1,
+          by: null,
+          at: "2026-10-19T12:00:00.000Z",
+        },
       }),
     ),
   ).toBe("Candidate 7, Rejected, Promoted");

@@ -177,7 +177,7 @@ describe("Quellen", () => {
     expect(summary(feedback(bot.id))).toEqual([
       ["space-boys/kabine", "t:@comfy-bot bitte neu rendern"],
     ]);
-    reopenComment(db, root.id);
+    reopenComment(db, { userId: null, mayModerate: true }, root.id);
     expect(feedback(bot.id).items).toHaveLength(2);
     // Wird die Erwähnung herausbearbeitet, fällt der Thread heraus.
     updateComment(db, anna.actor, inRoot.id, "Bitte neu rendern");
@@ -247,7 +247,7 @@ describe("Quellen", () => {
       bot.id,
     );
     createComment(db, anna.actor, { assetId: set.id, version: 2, body: "Der Rost ist zu orange" });
-    const { asset: promoted } = promoteCandidates(db, set.id, {
+    const { asset: promoted } = promoteCandidates(db, { userId: null }, set.id, {
       ids: [second?.id ?? ""],
       target: { kind: "new-asset", name: "Anker final" },
     });
@@ -323,7 +323,7 @@ describe("Sichtung", () => {
 
     // Eine spätere Markierung und eine Übernahme kommen beim nächsten Abruf.
     markCandidates(db, anna.actor, set.id, { ids: [id(2)], mark: "none" });
-    const { asset: target, versions } = promoteCandidates(db, set.id, {
+    const { asset: target, versions } = promoteCandidates(db, { userId: null }, set.id, {
       ids: [id(4)],
       target: { kind: "new-asset", name: "Anker final" },
     });
@@ -375,6 +375,65 @@ describe("Sichtung", () => {
     markCandidates(db, anna.actor, set.id, { ids: [id(1)], mark: "favorite" });
     setAssetArchived(db, set.id, true);
     expect(feedback(bot.id).items).toEqual([]);
+  });
+
+  test("Übernahme (#185): die eigene zählt nicht, die eines anderen und eine ohne Urheber schon; im Fenster und mit `since`", () => {
+    const { bot, anna, set, id } = seedSet();
+    const before = new Date(Date.now() - 1000);
+    const promote = (actor: { userId: string | null }, n: number) =>
+      promoteCandidates(db, actor, set.id, {
+        ids: [id(n)],
+        target: { kind: "new-asset", name: `Anker ${n}` },
+      });
+    promote({ userId: bot.id }, 1);
+    // Nur die eigene Übernahme: keine Sichtung, weder im Fenster der letzten 7 Tage noch mit `since`.
+    expect(feedback(bot.id).items).toEqual([]);
+    expect(feedback(bot.id, { since: before }).items).toEqual([]);
+
+    promote(anna.actor, 2);
+    promote({ userId: null }, 3);
+    for (const result of [feedback(bot.id), feedback(bot.id, { since: before })]) {
+      expect(summary(result)).toEqual([["space-boys/anker-lauf", "m:2=none", "m:3=none"]]);
+      const [byAnna, byToken] = result.items[0]?.marks ?? [];
+      expect(byAnna?.promoted).toMatchObject({
+        ref: "space-boys/anker-2",
+        by: { id: anna.id, handle: "anna" },
+      });
+      expect(byAnna?.promoted?.at).toBeInstanceOf(Date);
+      expect(byToken?.promoted).toMatchObject({ ref: "space-boys/anker-3", by: null });
+    }
+    // Für Anna, die übernommen hat, ist es ohnehin kein Feedback (sie hat keine Kandidaten angelegt).
+    expect(feedback(anna.id).items).toEqual([]);
+  });
+});
+
+describe("Eigenes Wiederöffnen (#185)", () => {
+  test("zählt für den Akteur nicht als Änderung; durch jemand anderes oder ohne Urheber schon", () => {
+    const { bot, botActor, anna, ben, anker } = seed();
+    const root = createComment(db, anna.actor, { assetId: anker.id, body: "Rost heller" });
+    const t0 = 1_000_000;
+    setTime("comments", "created_at", root.id, t0 - 5);
+    const since = feedback(bot.id, { now: new Date(t0) }).nextSince;
+    const changed = () => feedback(bot.id, { since }).items.map((g) => g.ref);
+    const reopenBy = (actor: CommentActor) => {
+      resolveComment(db, anna.actor, root.id);
+      reopenComment(db, actor, root.id);
+    };
+
+    // Der Agent öffnet selbst wieder: keine Neuigkeit für ihn, ohne `since` bleibt die alte Änderungszeit.
+    reopenBy(botActor);
+    expect(changed()).toEqual([]);
+    expect(feedback(bot.id).items[0]?.threads[0]?.changedAt.getTime()).toBe(t0 - 5);
+
+    // Ben öffnet wieder: für den Agenten eine Änderung.
+    reopenBy(ben.actor);
+    expect(changed()).toEqual(["space-boys/anker"]);
+
+    // Ältere Zeilen ohne Urheber zählen wie bisher.
+    reopenBy(botActor);
+    expect(changed()).toEqual([]);
+    db.$client.prepare("UPDATE comments SET reopened_by = NULL WHERE id = ?").run(root.id);
+    expect(changed()).toEqual(["space-boys/anker"]);
   });
 });
 
@@ -653,7 +712,7 @@ describe("since und nextSince", () => {
     const later = new Date(t0 + 11);
     expect(feedback(bot.id, { since: later }).items).toEqual([]);
     resolveComment(db, anna.actor, root.id);
-    reopenComment(db, root.id);
+    reopenComment(db, { userId: null, mayModerate: true }, root.id);
     expect(feedback(bot.id, { since: later }).items.map((g) => g.ref)).toEqual([
       "space-boys/anker",
     ]);
@@ -812,7 +871,7 @@ describe("Änderungen zwischen zwei Seiten und zwei Abrufen", () => {
         }),
         t0 + 20_000,
       );
-      reopenComment(db, done.id);
+      reopenComment(db, { userId: null, mayModerate: true }, done.id);
     });
     expect(first.map((p) => p.items.map((g) => g.ref))).toEqual([
       ["space-boys/a1", "space-boys/a2"],
@@ -875,7 +934,7 @@ describe("Änderungen zwischen zwei Seiten und zwei Abrufen", () => {
     );
     const set = createCandidateSet(db, { project: project.id, name: "Lauf" });
     const [c1, c2] = addCandidates(db, set.id, [{ files }, { files }], bot.id).map((c) => c.id);
-    promoteCandidates(db, set.id, {
+    promoteCandidates(db, { userId: null }, set.id, {
       ids: [c1 ?? ""],
       target: { kind: "new-asset", name: "Final" },
     });

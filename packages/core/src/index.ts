@@ -285,12 +285,20 @@ export type JobErrorCode = (typeof JOB_ERROR_CODES)[number];
 export class DomainError extends Error {
   readonly code: "not_found" | "conflict" | "invalid" | "forbidden";
   readonly reason?: string;
+  /** Zusätzliche Angaben für den Client (in der API `error.details`), z. B. die bestehende Verwerfung. */
+  readonly details?: Record<string, unknown>;
 
-  constructor(code: DomainError["code"], message: string, reason?: string) {
+  constructor(
+    code: DomainError["code"],
+    message: string,
+    reason?: string,
+    details?: Record<string, unknown>,
+  ) {
     super(message);
     this.name = "DomainError";
     this.code = code;
     this.reason = reason;
+    this.details = details;
   }
 }
 

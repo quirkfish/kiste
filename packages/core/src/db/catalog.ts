@@ -680,8 +680,12 @@ function indexAfterPromptChange(db: Conn, versionId: string, before: string, aft
  * Legt eine Version an und macht sie zur aktuellen, ohne eigene Transaktion und ohne den Volltextindex
  * (`indexAsset`); beides ist Sache des Aufrufers. Bei einem Kandidaten-Set (ADR 0006) entsteht dazu der Kandidat,
  * und die gemeinsame Herkunft des Sets geht in seine ein (eigene Werte gewinnen); `candidate` sagt es dem Aufrufer.
+ * `createdAt` setzt nur das Übernehmen (ein Zeitpunkt für alle Versionen einer Anfrage), sonst gilt die Uhr.
  */
-export function insertVersion(db: Conn, input: VersionInput & { assetId: string }) {
+export function insertVersion(
+  db: Conn,
+  input: VersionInput & { assetId: string; createdAt?: Date },
+) {
   const mainFile = checkVersionInput(input);
   const { files } = input;
   const uploaded = input.renditions ?? [];
@@ -723,6 +727,7 @@ export function insertVersion(db: Conn, input: VersionInput & { assetId: string 
       provenance,
       searchPrompt: searchPromptOf(metadata, provenance),
       createdBy: input.createdBy,
+      createdAt: input.createdAt,
     })
     .returning({
       id: versions.id,

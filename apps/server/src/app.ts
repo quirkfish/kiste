@@ -244,7 +244,10 @@ export function createApp(options: AppOptions) {
   app.notFound((c) => c.json(errorBody("not_found", "Nicht gefunden"), 404));
   app.onError((err, c) => {
     if (err instanceof DomainError) {
-      return c.json(errorBody(err.reason ?? err.code, err.message), DOMAIN_STATUS[err.code]);
+      return c.json(
+        errorBody(err.reason ?? err.code, err.message, err.details),
+        DOMAIN_STATUS[err.code],
+      );
     }
     if (err instanceof ApiError) {
       if (err.status === 429) c.header("Retry-After", "900");

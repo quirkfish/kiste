@@ -357,6 +357,34 @@ describe("Rechte", () => {
     );
   });
 
+  test("`edited_by` (#185): wer den Text ändert; Admin-Token und unveränderter Text ergeben keinen Urheber", () => {
+    const { anker, anna, rainer } = seed();
+    const mine = createComment(db, anna.actor, { assetId: anker.id, body: "von Anna" });
+    expect(mine).toMatchObject({ editedAt: null, editedBy: null });
+
+    // Unveränderter Text: nichts gesetzt.
+    expect(updateComment(db, rainer.actor, mine.id, "von Anna")).toMatchObject({
+      editedAt: null,
+      editedBy: null,
+    });
+    // Ein Admin bearbeitet einen fremden Kommentar: er steht in `editedBy`, der Autor bleibt.
+    const byAdmin = updateComment(db, rainer.actor, mine.id, "vom Admin");
+    expect(byAdmin).toMatchObject({
+      author: { id: anna.id },
+      editedBy: { id: rainer.id, handle: "rainer", name: "Rainer", kind: "human" },
+    });
+    expect(byAdmin.editedAt).toBeInstanceOf(Date);
+    expect(getComment(db, mine.id).editedBy).toMatchObject({ id: rainer.id });
+    // Unverändert lässt auch den letzten Urheber stehen.
+    expect(updateComment(db, anna.actor, mine.id, "vom Admin").editedBy).toMatchObject({
+      id: rainer.id,
+    });
+
+    const byToken = updateComment(db, ADMIN_TOKEN, mine.id, "vom Token");
+    expect(byToken).toMatchObject({ author: { id: anna.id }, editedBy: null });
+    expect(byToken.editedAt).toBeInstanceOf(Date);
+  });
+
   test("ein Wurzelkommentar nimmt beim Löschen eigene Antworten und deren Erwähnungen mit", () => {
     const { anker, anna, bot } = seed();
     const root = createComment(db, anna.actor, { assetId: anker.id, body: "@comfy-bot bitte" });
@@ -442,14 +470,32 @@ describe("Erledigen und wieder öffnen", () => {
     const again = resolveComment(db, ADMIN_TOKEN, c.id);
     expect(again).toMatchObject({ state: "resolved", resolvedBy: null, resolvedInVersion: null });
 
-    const reopened = reopenComment(db, c.id);
+    const reopened = reopenComment(db, ADMIN_TOKEN, c.id);
     expect(reopened).toMatchObject({
       state: "open",
       resolvedBy: null,
       resolvedAt: null,
       resolvedInVersion: null,
     });
-    expect(reopenComment(db, c.id)).toEqual(reopened);
+    expect(reopenComment(db, ADMIN_TOKEN, c.id)).toEqual(reopened);
+  });
+
+  test("`reopened_by` (#185): wer wieder öffnet; ein offener Kommentar bleibt unverändert und setzt nichts", () => {
+    const { anker, anna, bot } = seed();
+    const c = createComment(db, anna.actor, { assetId: anker.id, body: "Kette fehlt" });
+    const stored = () =>
+      db.$client.prepare("SELECT reopened_by, reopened_at FROM comments WHERE id = ?").get(c.id);
+
+    expect(reopenComment(db, bot.actor, c.id)).toEqual(getComment(db, c.id));
+    expect(stored()).toEqual({ reopened_by: null, reopened_at: null });
+
+    resolveComment(db, bot.actor, c.id);
+    reopenComment(db, anna.actor, c.id);
+    expect(stored()).toEqual({ reopened_by: anna.id, reopened_at: expect.any(Number) });
+
+    resolveComment(db, bot.actor, c.id);
+    reopenComment(db, ADMIN_TOKEN, c.id);
+    expect(stored()).toMatchObject({ reopened_by: null });
   });
 
   test("behoben in einer älteren Version als der kommentierten: ungültig mit eigenem Grund", () => {
@@ -474,7 +520,7 @@ describe("Erledigen und wieder öffnen", () => {
     });
     const invalid = expect.objectContaining({ code: "invalid" });
     expect(() => resolveComment(db, anna.actor, reply.id)).toThrow(invalid);
-    expect(() => reopenComment(db, reply.id)).toThrow(invalid);
+    expect(() => reopenComment(db, ADMIN_TOKEN, reply.id)).toThrow(invalid);
   });
 });
 
@@ -504,7 +550,7 @@ describe("Offene Kommentare am Asset und in der Suche", () => {
 
     resolveComment(db, anna.actor, a.id);
     expect(getAsset(db, anker.id).openComments).toBe(1);
-    reopenComment(db, k.id);
+    reopenComment(db, ADMIN_TOKEN, k.id);
     expect(names(searchAssets(db, { openComments: true, sort: "name" }))).toEqual([
       "Anker",
       "Kabine",
@@ -560,8 +606,8 @@ describe("Aktivität (updated_at)", () => {
       bumps(() => createComment(db, anna.actor, { assetId: anker.id, body: "re", parentId: id })),
     ).toBe(true);
     expect(bumps(() => resolveComment(db, anna.actor, id))).toBe(true);
-    expect(bumps(() => reopenComment(db, id))).toBe(true);
-    expect(bumps(() => reopenComment(db, id))).toBe(false); // schon offen
+    expect(bumps(() => reopenComment(db, ADMIN_TOKEN, id))).toBe(true);
+    expect(bumps(() => reopenComment(db, ADMIN_TOKEN, id))).toBe(false); // schon offen
     expect(bumps(() => updateComment(db, anna.actor, id, "geändert"))).toBe(false);
     expect(bumps(() => setAssetTags(db, anker.id, ["schiff"]))).toBe(true);
     expect(bumps(() => setAssetTags(db, anker.id, ["Schiff"]))).toBe(false); // gleiche Tags
@@ -882,7 +928,7 @@ describe("Verortete Kommentare (F-53, ADR 0013)", () => {
     const c = createComment(db, anna.actor, { assetId: ids.image, body: "Rost", anchor: point });
     expect(updateComment(db, anna.actor, c.id, "Viel Rost").anchor).toEqual(point);
     expect(resolveComment(db, anna.actor, c.id).anchor).toEqual(point);
-    expect(reopenComment(db, c.id).anchor).toEqual(point);
+    expect(reopenComment(db, ADMIN_TOKEN, c.id).anchor).toEqual(point);
   });
 
   test("der Volltext bleibt der Text: Zitat und Knotenname des Ankers stehen nicht im Index", () => {

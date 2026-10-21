@@ -20,7 +20,14 @@ const SET = hit("space-boys", "Anchor Run", {
 const PATH = "/p/space-boys/sets/anchor-run";
 const OUTCOME = "PUT /candidate-sets/set1/outcome";
 const BLENDER: UserRef = { id: "u-blender", handle: "blender-bot", name: "Blender", kind: "agent" };
-const PROMOTED = { versionId: "x", assetId: "a-x", ref: "space-boys/x", version: 1 };
+const PROMOTED = {
+  versionId: "x",
+  assetId: "a-x",
+  ref: "space-boys/x",
+  version: 1,
+  by: null,
+  at: "2026-10-19T12:00:00.000Z",
+};
 
 /** 12 Kandidaten; der erste stammt von Blender (so heißt der Agent im Dialog), `marks` überschreibt einzelne. */
 const candidates = (marks: Record<number, Partial<Candidate>> = {}) =>

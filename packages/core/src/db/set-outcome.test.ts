@@ -307,7 +307,7 @@ describe("rejectAll: die offenen Kandidaten verwerfen", () => {
   test("ein übernommener Kandidat bleibt unberührt: Er ist entschieden, nicht offen", () => {
     const { set, rainer } = seed(3);
     const second = listCandidates(db, set.id).items.find((c) => c.number === 2);
-    promoteCandidates(db, set.id, {
+    promoteCandidates(db, { userId: null }, set.id, {
       ids: [second?.id ?? ""],
       target: { kind: "new-asset", name: "Anker" },
     });

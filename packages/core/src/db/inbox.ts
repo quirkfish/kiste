@@ -208,14 +208,15 @@ const fixPoints = (db: Conn, userId: string, assetFilter: SQL) =>
 
 /**
  * `mentioned`: je Kommentar mit Erwähnung durch andere, in einem offenen Thread. Seit dem Schreiben, geändert durch
- * Bearbeiten oder Wiederöffnen des Threads.
+ * Bearbeiten oder Wiederöffnen des Threads; das eigene Wiederöffnen des Erwähnten zählt nicht, eines ohne Urheber schon.
  */
 const mentionPoints = (db: Conn, userId: string, assetFilter: SQL) =>
   spanPoints(
     "mentioned",
     db.all<{ assetId: string; since: number; changedAt: number }>(sql`
       SELECT r.asset_id AS assetId, c.created_at AS since,
-        max(c.created_at, coalesce(c.edited_at, 0), coalesce(r.reopened_at, 0)) AS changedAt
+        max(c.created_at, coalesce(c.edited_at, 0),
+            CASE WHEN r.reopened_by IS NOT ${userId} THEN coalesce(r.reopened_at, 0) ELSE 0 END) AS changedAt
       FROM comment_mentions m
       JOIN comments c ON c.id = m.comment_id
       JOIN comments r ON r.id = coalesce(c.parent_id, c.id)

@@ -336,11 +336,18 @@ export const comments = sqliteTable(
     resolvedAt: integer("resolved_at", { mode: "timestamp_ms" }),
     /** Version, die den Kommentar behebt; gehört zum selben Asset. */
     resolvedInVersionId: text("resolved_in_version_id").references(() => versions.id),
-    /** Letztes Wiederöffnen (nur Wurzelkommentare); zählt im offenen Feedback als Änderung des Threads (#51). */
+    /**
+     * Letztes Wiederöffnen (nur Wurzelkommentare); zählt im offenen Feedback als Änderung des Threads (#51), außer für
+     * den, der wieder geöffnet hat.
+     */
     reopenedAt: integer("reopened_at", { mode: "timestamp_ms" }),
+    /** Wer zuletzt wieder geöffnet hat; leer beim Admin-Token und bei älteren Zeilen (unbekannt, #185). */
+    reopenedBy: text("reopened_by").references(() => users.id),
     createdAt: createdAt(),
     /** Letzte Änderung des Texts; leer, solange er unverändert ist. */
     editedAt: integer("edited_at", { mode: "timestamp_ms" }),
+    /** Wer den Text zuletzt geändert hat; leer beim Admin-Token und bei älteren Zeilen (unbekannt, #185). */
+    editedBy: text("edited_by").references(() => users.id),
   },
   (t) => [
     index("comments_asset").on(t.assetId, t.createdAt),
@@ -393,6 +400,8 @@ export const candidates = sqliteTable(
     promotedVersionId: text("promoted_version_id").references(() => versions.id),
     /** Zeitpunkt des Übernehmens, zugleich `created_at` der entstandenen Version. */
     promotedAt: integer("promoted_at", { mode: "timestamp_ms" }),
+    /** Wer übernommen hat; leer beim Admin-Token und bei älteren Zeilen (unbekannt, #185). */
+    promotedBy: text("promoted_by").references(() => users.id),
     markedBy: text("marked_by").references(() => users.id),
     markedAt: integer("marked_at", { mode: "timestamp_ms" }),
   },

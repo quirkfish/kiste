@@ -219,7 +219,11 @@ export function commentRoutes(db: Db) {
       request: { params: CommentParam },
       responses: { 200: json(CommentSchema, "Offen"), ...errorResponses(404, 422) },
     }),
-    (c) => c.json(toCommentDto(reopenComment(db, c.req.valid("param").id)), 200),
+    (c) =>
+      c.json(
+        toCommentDto(reopenComment(db, actingUser(c.get("actor")), c.req.valid("param").id)),
+        200,
+      ),
   );
 
   return router;

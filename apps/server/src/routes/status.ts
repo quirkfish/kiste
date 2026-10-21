@@ -1,7 +1,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { type Db, listStatusChanges, setVersionStatus } from "@kiste/core/db";
 import { actingUser } from "../auth.ts";
-import { createRouter, errorResponses, json, jsonBody } from "../openapi.ts";
+import { createRouter, errorResponse, errorResponses, json, jsonBody } from "../openapi.ts";
 import {
   StatusChangeSchema,
   StatusUpdate,
@@ -33,11 +33,14 @@ export function statusRoutes(db: Db) {
       summary:
         "Status einer Version setzen (draft, review, approved, rejected), optional mit Begründung; zählt als Aktivität",
       description:
-        "Jeder Wechsel zu einem anderen Status ist erlaubt. Beim gleichen Status ändert sich nichts: keine Verlaufszeile, 200 mit der unveränderten Version. Eine Verwerfung ist offen, solange die verworfene Version die aktuelle des Assets ist. Agenten setzen nur `draft` und `review`; `approved` und `rejected` ergeben für sie 403 mit dem Code `agent_status_forbidden`.",
+        "Jeder Wechsel zu einem anderen Status ist erlaubt. Beim gleichen Status ändert sich nichts: keine Verlaufszeile, 200 mit der unveränderten Version (sicheres Wiederholen). Ausnahme: Eine schon verworfene Version erneut mit einer nicht leeren Begründung verwerfen, die von der Begründung der letzten Verwerfung abweicht (fehlt dort eine, gilt sie als leer), ergibt 409 mit dem Code `already_rejected`; `error.details` nennt die bestehende Verwerfung (`reason`, `by`, `at`), nichts ändert sich. Mit gleicher oder ohne Begründung bleibt es bei 200. Eine Verwerfung ist offen, solange die verworfene Version die aktuelle des Assets ist. Agenten setzen nur `draft` und `review`; `approved` und `rejected` ergeben für sie 403 mit dem Code `agent_status_forbidden`.",
       request: { params: VersionParams, ...jsonBody(StatusUpdate) },
       responses: {
         200: json(VersionSchema, "Version mit dem neuen Status"),
         ...errorResponses(404),
+        409: errorResponse(
+          "Schon verworfen, mit anderer Begründung (`already_rejected`); `error.details`: `reason` (oder `null`), `by` (Benutzer oder `null`) und `at` (ISO-Zeit oder `null`) der bestehenden Verwerfung",
+        ),
       },
     }),
     (c) => {

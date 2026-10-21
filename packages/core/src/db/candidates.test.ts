@@ -515,7 +515,7 @@ describe("Kandidatenlisten ohne auto.raw", () => {
     const raw = (getVersion(db, set.id, 5).metadata.auto as { raw: { workflow: string } }).raw;
     expect(raw.workflow).toBe(workflow);
 
-    const { versions } = promoteCandidates(db, set.id, {
+    const { versions } = promoteCandidates(db, { userId: null }, set.id, {
       ids: [byNumber(candidates, 5).id],
       target: { kind: "new-asset", name: "Anker" },
     });
@@ -553,7 +553,7 @@ describe("Übernehmen", () => {
     const { project, set, bot, c7 } = seedWithRenditions();
     const blobsBefore = blobCount();
 
-    const { asset, versions } = promoteCandidates(db, set.id, {
+    const { asset, versions } = promoteCandidates(db, { userId: null }, set.id, {
       ids: [c7.id],
       target: { kind: "new-asset", name: "Anker", description: "aus dem Lauf" },
     });
@@ -600,6 +600,9 @@ describe("Übernehmen", () => {
       projectId: project.id,
       ref: "space-boys/anker",
       version: 1,
+      // Das Admin-Token hinterlässt keinen Urheber; der Zeitpunkt ist der der neuen Version.
+      by: null,
+      at: v1.createdAt,
     });
     expect(getCandidateSet(db, set.id).counts.promoted).toBe(1);
     // Der Prompt der übernommenen Version zählt für die Suche des neuen Assets.
@@ -615,7 +618,7 @@ describe("Übernehmen", () => {
       files: [{ path: "alt.png", sha256: sha(700), role: "main" }],
     });
 
-    const { asset, versions } = promoteCandidates(db, set.id, {
+    const { asset, versions } = promoteCandidates(db, { userId: null }, set.id, {
       ids: [byNumber(candidates, 5).id, byNumber(candidates, 2).id],
       target: { kind: "new-version", assetId: anker.id },
     });
@@ -634,9 +637,36 @@ describe("Übernehmen", () => {
     ]);
   });
 
+  test("`promoted_by` und `promoted_at` stammen vom Übernehmenden, für alle Kandidaten einer Anfrage gleich (#185)", () => {
+    const { set, candidates, bot } = seed(5);
+    const rainer = addHuman(db, "rainer");
+    const { versions } = promoteCandidates(db, { userId: rainer.id }, set.id, {
+      ids: [3, 1, 4].map((n) => byNumber(candidates, n).id),
+      target: { kind: "new-asset", name: "Anker" },
+    });
+    const promoted = listCandidates(db, set.id)
+      .items.filter((c) => c.promoted)
+      .map((c) => c.promoted);
+    expect(promoted).toHaveLength(3);
+    const when = promoted[0]?.at;
+    expect(when).toBeInstanceOf(Date);
+    for (const p of promoted) {
+      expect(p?.by).toMatchObject({ id: rainer.id, handle: "rainer" });
+      expect(p?.at).toEqual(when);
+    }
+    // Zugleich die Zeit der neuen Versionen; ihr Ersteller bleibt, wer den Kandidaten angelegt hat.
+    expect(versions.map((v) => v.createdAt)).toEqual([when, when, when]);
+    expect(versions.map((v) => v.createdBy)).toEqual([bot, bot, bot]);
+    expect(
+      db.$client
+        .prepare("SELECT DISTINCT promoted_by FROM candidates WHERE promoted_at IS NOT NULL")
+        .all(),
+    ).toEqual([{ promoted_by: rainer.id }]);
+  });
+
   test("mehrere Kandidaten als neues Asset: Versionen 1…n in Auswahlreihenfolge", () => {
     const { set, candidates } = seed(5);
-    const { versions } = promoteCandidates(db, set.id, {
+    const { versions } = promoteCandidates(db, { userId: null }, set.id, {
       ids: [3, 1, 4].map((n) => byNumber(candidates, n).id),
       target: { kind: "new-asset", name: "Anker" },
     });
@@ -655,8 +685,10 @@ describe("Übernehmen", () => {
     const foreignAsset = createAsset(db, { project: elsewhere.id, name: "Fremd" });
     const otherSet = createCandidateSet(db, { project: project.id, name: "Zweiter Lauf" });
     const foreignCandidate = at(addCandidates(db, otherSet.id, inputs(1, 60)), 0);
-    const expectError = (code: string, input: Parameters<typeof promoteCandidates>[2]) =>
-      expect(() => promoteCandidates(db, set.id, input)).toThrow(expect.objectContaining({ code }));
+    const expectError = (code: string, input: Parameters<typeof promoteCandidates>[3]) =>
+      expect(() => promoteCandidates(db, { userId: null }, set.id, input)).toThrow(
+        expect.objectContaining({ code }),
+      );
 
     expectError("invalid", {
       ids: [c1],
@@ -674,14 +706,17 @@ describe("Übernehmen", () => {
       target: { kind: "new-asset", name: "X" },
     });
 
-    promoteCandidates(db, set.id, { ids: [c2], target: { kind: "new-asset", name: "Anker" } });
+    promoteCandidates(db, { userId: null }, set.id, {
+      ids: [c2],
+      target: { kind: "new-asset", name: "Anker" },
+    });
     const assetsBefore = listAssets(db, { project: project.id }).items.length;
     expectError("conflict", { ids: [c1, c2], target: { kind: "new-asset", name: "Kabine" } });
     // Kandidat 1 wurde nicht übernommen, das Asset „Kabine“ nicht angelegt.
     expect(listAssets(db, { project: project.id }).items).toHaveLength(assetsBefore);
     expect(byNumber(listCandidates(db, set.id).items, 1).promoted).toBeNull();
     expect(() =>
-      promoteCandidates(db, "gibt-es-nicht", {
+      promoteCandidates(db, { userId: null }, "gibt-es-nicht", {
         ids: [c1],
         target: { kind: "new-asset", name: "X" },
       }),
@@ -693,7 +728,7 @@ describe("Übernommen, und das Ziel zieht um (ADR 0016, #178)", () => {
   test("`promoted` nennt das heutige Projekt; ein erneutes Übernehmen bleibt conflict, `counts.promoted` zählt mit", () => {
     const { project, set, candidates } = seed(2);
     const c1 = byNumber(candidates, 1).id;
-    const { asset } = promoteCandidates(db, set.id, {
+    const { asset } = promoteCandidates(db, { userId: null }, set.id, {
       ids: [c1],
       target: { kind: "new-asset", name: "Anker" },
     });
@@ -707,7 +742,7 @@ describe("Übernommen, und das Ziel zieht um (ADR 0016, #178)", () => {
       ref: "woanders/anker",
     });
     expect(() =>
-      promoteCandidates(db, set.id, {
+      promoteCandidates(db, { userId: null }, set.id, {
         ids: [c1],
         target: { kind: "new-asset", name: "Noch einmal" },
       }),
@@ -724,27 +759,32 @@ describe("Übernehmen aus archivierten Sets und in archivierte Assets", () => {
     const { project, set, candidates } = seed(2);
     const c1 = byNumber(candidates, 1).id;
     const anker = createAsset(db, { project: project.id, name: "Anker" });
-    const intoAnker: Parameters<typeof promoteCandidates>[2] = {
+    const intoAnker: Parameters<typeof promoteCandidates>[3] = {
       ids: [c1],
       target: { kind: "new-version", assetId: anker.id },
     };
 
     setAssetArchived(db, set.id, true);
     expect(() =>
-      promoteCandidates(db, set.id, { ids: [c1], target: { kind: "new-asset", name: "Neu" } }),
+      promoteCandidates(db, { userId: null }, set.id, {
+        ids: [c1],
+        target: { kind: "new-asset", name: "Neu" },
+      }),
     ).toThrow(expect.objectContaining({ code: "conflict", reason: "set_archived" }));
     expect(listAssets(db, { project: project.id }).items.map((a) => a.name)).toEqual(["Anker"]);
     setAssetArchived(db, set.id, false);
 
     setAssetArchived(db, anker.id, true);
-    expect(() => promoteCandidates(db, set.id, intoAnker)).toThrow(
+    expect(() => promoteCandidates(db, { userId: null }, set.id, intoAnker)).toThrow(
       expect.objectContaining({ code: "conflict", reason: "target_archived" }),
     );
     expect(getAsset(db, anker.id).currentVersion).toBeNull();
     expect(byNumber(listCandidates(db, set.id).items, 1).promoted).toBeNull();
 
     setAssetArchived(db, anker.id, false);
-    expect(promoteCandidates(db, set.id, intoAnker).versions.map((v) => v.number)).toEqual([1]);
+    expect(
+      promoteCandidates(db, { userId: null }, set.id, intoAnker).versions.map((v) => v.number),
+    ).toEqual([1]);
   });
 });
 

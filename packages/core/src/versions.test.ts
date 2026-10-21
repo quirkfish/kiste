@@ -191,7 +191,7 @@ describe("Jobs in derselben Transaktion", () => {
 
     failJobInsertFrom(2);
     expect(() =>
-      promote(db, set.id, { ids, target: { kind: "new-asset", name: "Rumpf" } }),
+      promote(db, { userId: null }, set.id, { ids, target: { kind: "new-asset", name: "Rumpf" } }),
     ).toThrow(/Job kaputt/);
     expect(listCandidates(db, set.id, {}).items.map((c) => c.promoted)).toEqual([null, null]);
     expect(
@@ -203,7 +203,10 @@ describe("Jobs in derselben Transaktion", () => {
     ).toEqual(["Lauf 1"]);
 
     db.run(sql`DROP TRIGGER jobs_fail`);
-    const result = promote(db, set.id, { ids, target: { kind: "new-asset", name: "Rumpf" } });
+    const result = promote(db, { userId: null }, set.id, {
+      ids,
+      target: { kind: "new-asset", name: "Rumpf" },
+    });
     // Das Bild hat schon keine kopierten Thumbnails (der Job des Kandidaten lief nie): Er wird nachgeholt.
     expect(jobs()).toEqual([
       [JOB_TYPES.metadata, result.versions[0]?.id],

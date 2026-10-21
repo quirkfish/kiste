@@ -1,5 +1,6 @@
 import { STATUS_REASON_MAX_LENGTH } from "@kiste/core";
 import { describe, expect, test } from "vitest";
+import { HINTS } from "../mcp-tools.ts";
 import { TEST_PUBLIC_URL, testApp } from "../testing.ts";
 
 /** Anker mit zwei Versionen (Version 2 ist aktuell) und Kabine mit einer. */
@@ -203,5 +204,149 @@ describe("Status setzen", () => {
     expect((await anna.request("GET", `/assets/${anker.id}/versions/2`)).body.status).toBe("draft");
 
     expect((await post({ Cookie: anna.cookie, Origin: TEST_PUBLIC_URL })).status).toBe(200);
+  });
+});
+
+describe("Zweite Verwerfung (#185, #91-3)", () => {
+  /** Begründungen der Verlaufszeilen von Anker v2, die zu `rejected` führen. */
+  const rejections = async (s: Awaited<ReturnType<typeof setup>>) =>
+    (await s.api("GET", `/assets/${s.anker.id}/versions/2/status-history`)).body.items
+      .filter((c: { to: string }) => c.to === "rejected")
+      .map((c: { reason: string | null }) => c.reason);
+
+  test("mit abweichender Begründung: 409 already_rejected mit der bestehenden Verwerfung, die erste Begründung bleibt", async () => {
+    const s = await setup();
+    const anna = s.user("anna", { projects: { "space-boys": "editor" } });
+    const bo = s.user("bo", { projects: { "space-boys": "editor" } });
+    const first = await anna.request("POST", `/assets/${s.anker.id}/versions/2/status`, {
+      status: "rejected",
+      reason: "Zu dunkel",
+    });
+    expect(first.status).toBe(200);
+    const [history] = (await s.api("GET", `/assets/${s.anker.id}/versions/2/status-history`)).body
+      .items;
+
+    const second = await bo.request("POST", `/assets/${s.anker.id}/versions/2/status`, {
+      status: "rejected",
+      reason: "Falsche Farbe",
+    });
+    expect(second.status).toBe(409);
+    expect(second.body.error).toEqual({
+      code: "already_rejected",
+      message: expect.any(String),
+      details: {
+        reason: "Zu dunkel",
+        by: { id: anna.id, handle: "anna", name: "anna", kind: "human" },
+        at: history.createdAt,
+      },
+    });
+    expect(await rejections(s)).toEqual(["Zu dunkel"]);
+    expect((await s.api("GET", `/assets/${s.anker.id}/versions/2`)).body.status).toBe("rejected");
+  });
+
+  test("gleiche oder leere Begründung: 200 ohne neue Verlaufszeile (sicheres Wiederholen)", async () => {
+    const s = await setup();
+    await s.setStatus(s.anker.id, 2, { status: "rejected", reason: "Zu dunkel" });
+    s.resetActivity(s.anker.id);
+    for (const body of [
+      { status: "rejected", reason: "Zu dunkel" },
+      { status: "rejected", reason: "  Zu dunkel " },
+      { status: "rejected" },
+      { status: "rejected", reason: "   " },
+    ]) {
+      const res = await s.setStatus(s.anker.id, 2, body);
+      expect(res.status).toBe(200);
+      expect(res.body.status).toBe("rejected");
+    }
+    expect(await rejections(s)).toEqual(["Zu dunkel"]);
+    expect(await s.updatedAt(s.anker.id)).toBe(1000);
+  });
+
+  test("erste Verwerfung ohne Begründung, zweite mit: 409, `details.reason` null", async () => {
+    const s = await setup();
+    await s.setStatus(s.anker.id, 2, { status: "rejected" });
+    const res = await s.setStatus(s.anker.id, 2, { status: "rejected", reason: "Doch: zu dunkel" });
+    expect(res.status).toBe(409);
+    expect(res.body.error).toMatchObject({
+      code: "already_rejected",
+      details: { reason: null, by: null, at: expect.stringMatching(/^\d{4}-/) },
+    });
+    expect(await rejections(s)).toEqual([null]);
+  });
+
+  test("verworfen vor dem Verlauf (keine Verlaufszeile): 409 nur bei nicht leerer Begründung", async () => {
+    const s = await setup();
+    s.db.$client
+      .prepare("UPDATE versions SET status = 'rejected' WHERE asset_id = ? AND number = 2")
+      .run(s.anker.id);
+    expect((await s.setStatus(s.anker.id, 2, { status: "rejected" })).status).toBe(200);
+    const res = await s.setStatus(s.anker.id, 2, { status: "rejected", reason: "Zu dunkel" });
+    expect(res.status).toBe(409);
+    expect(res.body.error.details).toEqual({ reason: null, by: null, at: null });
+    expect(await rejections(s)).toEqual([]);
+  });
+
+  test("jeder andere Wechsel bleibt unverändert, auch mit Begründung", async () => {
+    const s = await setup();
+    await s.setStatus(s.anker.id, 2, { status: "rejected", reason: "Zu dunkel" });
+    expect((await s.setStatus(s.anker.id, 2, { status: "review", reason: "neu" })).status).toBe(
+      200,
+    );
+    expect((await s.setStatus(s.anker.id, 2, { status: "review", reason: "anders" })).status).toBe(
+      200,
+    );
+    // Nach einem Wechsel weg ist die nächste Verwerfung eine neue, mit eigener Begründung.
+    expect(
+      (await s.setStatus(s.anker.id, 2, { status: "rejected", reason: "Falsche Farbe" })).status,
+    ).toBe(200);
+    expect(await rejections(s)).toEqual(["Zu dunkel", "Falsche Farbe"]);
+  });
+
+  test("zwei gleichzeitige Verwerfungen mit verschiedenen Begründungen: genau eine gewinnt, die andere 409", async () => {
+    const s = await setup();
+    const anna = s.user("anna", { projects: { "space-boys": "editor" } });
+    const bo = s.user("bo", { projects: { "space-boys": "editor" } });
+    const reject = (who: typeof anna, reason: string) =>
+      who.request("POST", `/assets/${s.anker.id}/versions/2/status`, {
+        status: "rejected",
+        reason,
+      });
+    const results = await Promise.all([reject(anna, "Zu dunkel"), reject(bo, "Falsche Farbe")]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    const lost = results.find((r) => r.status === 409);
+    const kept = await rejections(s);
+    expect(kept).toHaveLength(1);
+    // Wer verliert, erfährt die Begründung der anderen; keine Begründung geht still verloren.
+    expect(lost?.body.error.details.reason).toBe(kept[0]);
+  });
+
+  test("ein Agent bekommt bei `rejected` weiter 403 agent_status_forbidden, auch bei schon verworfener Version", async () => {
+    const s = await setup();
+    await s.setStatus(s.anker.id, 2, { status: "rejected", reason: "Zu dunkel" });
+    const bot = s.token(s.agent("comfy-bot").id);
+    for (const reason of [undefined, "Zu dunkel", "anders"]) {
+      const res = await bot.request("POST", `/assets/${s.anker.id}/versions/2/status`, {
+        status: "rejected",
+        reason,
+      });
+      expect([res.status, res.body.error.code]).toEqual([403, "agent_status_forbidden"]);
+    }
+  });
+
+  test("Fehler ohne `details` behalten ihr Format", async () => {
+    const s = await setup();
+    const res = await s.setStatus(s.anker.id, 9, { status: "approved" });
+    expect(res.status).toBe(404);
+    expect(Object.keys(res.body.error).sort()).toEqual(["code", "message"]);
+  });
+
+  test("MCP-Werkzeuge haben einen Hinweis für `already_rejected`, und der OpenAPI-Vertrag nennt den 409", async () => {
+    expect(HINTS.already_rejected).toContain("error.details");
+    const { app } = await setup();
+    const spec = (await (await app.request("/api/v1/openapi.json")).json()) as {
+      paths: Record<string, { post: { responses: Record<string, { description: string }> } }>;
+    };
+    const responses = spec.paths["/assets/{id}/versions/{n}/status"]?.post.responses;
+    expect(responses?.["409"]?.description).toContain("already_rejected");
   });
 });
