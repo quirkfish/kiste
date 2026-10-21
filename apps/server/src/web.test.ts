@@ -1,6 +1,8 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Writable } from "node:stream";
+import { pino } from "pino";
 import { expect, test } from "vitest";
 import { APP_SHELL_CSP } from "./app.ts";
 import { TEST_TOKEN, testApp } from "./testing.ts";
@@ -115,4 +117,61 @@ test("unbekannte API-Pfade bleiben JSON-404", async () => {
 test("API geht vor Web", async () => {
   const res = await app.request("/api/v1/health");
   expect(await res.json()).toMatchObject({ status: "ok" });
+});
+
+// Gast-Seite (ADR 0019): eine Shell-Adresse wie jede, dazu kein Suchindex; das Token steht nie im Log.
+const GUEST_TOKEN = "Gast-Token-Shell-0123456789abcdefghijklmnopq";
+
+test.each(["/s", `/s/${GUEST_TOKEN}`, `/s/${GUEST_TOKEN}/weiter`])(
+  "%s trägt X-Robots-Tag bei unveränderten Shell-Headern",
+  async (path) => {
+    const res = await app.request(path);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain("<title>Kiste</title>");
+    expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    expect(res.headers.get("content-security-policy")).toBe(APP_SHELL_CSP);
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(res.headers.get("referrer-policy")).toBe("same-origin");
+    expect(res.headers.get("cache-control")).toBe("no-cache");
+  },
+);
+
+test.each([
+  "/",
+  "/index.html",
+  "/assets/app-abc123.js",
+  "/theme.js",
+  "/sx",
+  "/projekte/s",
+  "/login",
+])("%s trägt kein X-Robots-Tag", async (path) => {
+  const res = await app.request(path);
+  expect(res.status).toBe(200);
+  expect(res.headers.get("x-robots-tag")).toBeNull();
+});
+
+test("das Token der Gast-Seite steht nicht im Request-Log", async () => {
+  let log = "";
+  const sink = new Writable({
+    write(chunk, _encoding, done) {
+      log += chunk;
+      done();
+    },
+  });
+  const logged = testApp({ webDir, logger: pino({ level: "trace" }, sink) });
+  for (const path of [`/s/${GUEST_TOKEN}`, `/s/${GUEST_TOKEN}/weiter`, `//s/${GUEST_TOKEN}`]) {
+    await logged.app.request(path);
+  }
+  await logged.app.request(`/s/${GUEST_TOKEN}`, { method: "HEAD" });
+  expect(log).not.toContain(GUEST_TOKEN.slice(0, 12));
+  const paths = log
+    .trim()
+    .split("\n")
+    .map((line) => (JSON.parse(line) as { path: string }).path);
+  expect(paths).toEqual([
+    "/s/[redacted]",
+    "/s/[redacted]/weiter",
+    "//s/[redacted]",
+    "/s/[redacted]",
+  ]);
 });

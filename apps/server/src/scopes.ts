@@ -213,6 +213,11 @@ export const ROUTE_ACCESS: ReadonlyMap<string, RouteAccess> = new Map(
     "POST /api/v1/share-links": shareLinks("write"),
     "GET /api/v1/assets/:id/share-links": shareLinks("read"),
     "POST /api/v1/share-links/:id/revoke": shareLinks("write"),
+    // Gast-Routen (ADR 0019): ohne Anmeldung; die Route prüft das Token selbst (`resolveShareLink`), Asset und Version
+    // kommen aus der Link-Zeile. Kein Akteur, keine Rolle.
+    "GET /api/v1/shared/:token": "public",
+    "GET /api/v1/shared/:token/files/:path{.+}": "public",
+    "GET /api/v1/shared/:token/renditions/:kind": "public",
 
     // Protokoll (F-75, ADR 0018): nur Admin-Session und Admin-Token, nie ein API-Token; `adminOnly` an der Route.
     "GET /api/v1/audit": "no-token",

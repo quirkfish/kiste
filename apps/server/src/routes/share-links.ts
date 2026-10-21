@@ -2,7 +2,7 @@
 // Session ab Bearbeiter: Tokens sperrt `noToken` in `scopes.ts` (403 `token_not_allowed`), das Admin-Token hat keinen
 // Benutzer (403 `forbidden`, `sessionOnly`). Die Liste prüft ihr Projekt über den Pfad (`authorize`); Anlegen und
 // Widerrufen nehmen es aus Body bzw. Link-Zeile und prüfen nach der Validierung erst 404, dann 403. Kein
-// `Idempotency-Key`: ADR 0011 speichert die Antwort, und die enthielte das Token. Das Ausliefern an Gäste kommt mit #213.
+// `Idempotency-Key`: ADR 0011 speichert die Antwort, und die enthielte das Token. Gäste bedient `shared.ts`.
 import { createRoute, z } from "@hono/zod-openapi";
 import {
   SHARE_LINK_DEFAULT_DAYS,

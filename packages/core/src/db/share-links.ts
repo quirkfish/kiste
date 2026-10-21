@@ -3,12 +3,15 @@
 // der Rückgabe des Anlegens; gespeichert ist sein SHA-256. Ob ein Link gilt, steht nie in der Zeile: Widerruf und Ablauf
 // ja, alles andere (Rolle des Erstellers, Archivstand, Projekt des Assets) wird bei jeder Prüfung neu gelesen.
 import { timingSafeEqual } from "node:crypto";
-import { and, desc, eq, gt, inArray, isNull, lte, or, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, lte, or, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import {
+  type AssetType,
   type AuditContext,
   DomainError,
+  gltfFormat,
   newId,
+  PREVIEW_GLB_KIND,
   roleAtLeast,
   SHARE_LINK_DEFAULT_DAYS,
   SHARE_LINK_LABEL_MAX_LENGTH,
@@ -18,7 +21,17 @@ import {
 import { hashSecret, newSecret } from "../secrets.ts";
 import { recordAudit } from "./audit.ts";
 import type { Conn } from "./index.ts";
-import { assets, projectMembers, projects, shareLinks, users, versions } from "./schema.ts";
+import {
+  assets,
+  blobs,
+  projectMembers,
+  projects,
+  renditions,
+  shareLinks,
+  users,
+  versionFiles,
+  versions,
+} from "./schema.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** `last_accessed_at` wird höchstens so oft geschrieben (N-2), wie `last_used_at` bei API-Tokens (`TOKEN_TOUCH_MS`). */
@@ -405,4 +418,180 @@ export function touchShareLink(db: Conn, id: string, now = new Date()): boolean 
       .where(and(eq(shareLinks.id, id), due))
       .run().changes > 0
   );
+}
+
+// ---------------------------------------------------------------- Gastsicht (#213)
+
+/**
+ * Renditionsarten, die Gäste sehen und abrufen (ADR 0019): das große Thumbnail und die 3D-Vorschau. Die Art einer
+ * Rendition wählt der Uploader frei (`prompt-txt`, `workflow-json`, …); alles außer diesen ist für Gäste nicht da.
+ * `thumb-256` ist die Karte der Bibliothek, die Gastseite zeigt keine Karten. Eine Art mehr braucht einen Grund.
+ */
+export const SHARED_RENDITION_KINDS: readonly string[] = ["thumb-1024", PREVIEW_GLB_KIND];
+
+/** Eine Datei oder Rendition, wie `serveBlob` sie ausliefert. Der SHA-256 bleibt im Server (ETag), nie in der DTO. */
+export type SharedBlob = { sha256: string; size: number; mime: string };
+export type SharedFile = SharedBlob & { path: string };
+export type SharedRendition = SharedBlob & { kind: string };
+
+/**
+ * Die Gastsicht einer eingefrorenen Version (ADR 0019, „Gastsicht: Whitelist-DTO“), schon geprüft: `image` nur bei
+ * Bildern mit zwei endlichen Maßen größer 0, `model` nur bei Modellen mit gültigen `triangles` oder `size`.
+ */
+export type SharedView = {
+  name: string;
+  type: AssetType;
+  expiresAt: Date;
+  version: {
+    number: number;
+    file: { path: string; size: number; mime: string };
+    renditions: { kind: string; size: number; mime: string }[];
+    image?: { width: number; height: number };
+    model?: { triangles?: number; size?: [number, number, number]; fromPreview: boolean };
+  };
+};
+
+/** Was die Gast-Funktionen vom gültigen Link brauchen: Asset und Version kommen aus der Zeile, nie vom Client. */
+export type SharedLink = Pick<ResolvedShareLink, "assetId" | "versionId" | "expiresAt">;
+
+/** Die Hauptdatei einer Version samt Blob; ohne Hauptdatei (kaputte Daten) `undefined`. */
+function mainFileOf(db: Conn, versionId: string): SharedFile | undefined {
+  return db
+    .select({ path: versionFiles.path, sha256: blobs.sha256, size: blobs.size, mime: blobs.mime })
+    .from(versionFiles)
+    .innerJoin(blobs, eq(blobs.sha256, versionFiles.blobSha256))
+    .where(and(eq(versionFiles.versionId, versionId), eq(versionFiles.role, "main")))
+    .get();
+}
+
+/**
+ * Eine Datei der Version des Links nach Pfad, wenn Gäste sie abrufen dürfen: die Hauptdatei immer, eine `extra`-Datei
+ * nur, wenn die Hauptdatei ein `.gltf` ist (nur dort laden Buffer und Texturen relativ nach; ein `.glb` bringt alles
+ * mit, andere Formate zeigt der Viewer über `preview-glb`). Sonst `undefined`, auch für einen unbekannten Pfad. Der
+ * Pfad wird exakt verglichen; einen Weg zu Dateien anderer Versionen gibt es nicht.
+ */
+export function sharedFile(db: Conn, link: SharedLink, path: string): SharedFile | undefined {
+  const row = db
+    .select({
+      path: versionFiles.path,
+      role: versionFiles.role,
+      sha256: blobs.sha256,
+      size: blobs.size,
+      mime: blobs.mime,
+    })
+    .from(versionFiles)
+    .innerJoin(blobs, eq(blobs.sha256, versionFiles.blobSha256))
+    .where(and(eq(versionFiles.versionId, link.versionId), eq(versionFiles.path, path)))
+    .get();
+  if (!row) return undefined;
+  const { role, ...file } = row;
+  if (role === "main") return file;
+  const main = mainFileOf(db, link.versionId);
+  return main && gltfFormat(main) === "gltf" ? file : undefined;
+}
+
+/** Eine Rendition der Version des Links nach Art, nur für `SHARED_RENDITION_KINDS`; sonst `undefined`. */
+export function sharedRendition(
+  db: Conn,
+  link: SharedLink,
+  kind: string,
+): SharedRendition | undefined {
+  if (!SHARED_RENDITION_KINDS.includes(kind)) return undefined;
+  return db
+    .select({ kind: renditions.kind, sha256: blobs.sha256, size: blobs.size, mime: blobs.mime })
+    .from(renditions)
+    .innerJoin(blobs, eq(blobs.sha256, renditions.blobSha256))
+    .where(and(eq(renditions.versionId, link.versionId), eq(renditions.kind, kind)))
+    .get();
+}
+
+/**
+ * Ein Blatt aus `metadata`, nur wenn es den JSON-Typ `types` hat, sonst `NULL`. Zahlen nur als `integer`/`real`, nicht
+ * `true` (das SQLite sonst als 1 liefert). Ist `metadata` kein JSON nach RFC 8259 (etwa mit `NaN`, das SQLite als JSON5
+ * sonst läse), gibt es nichts; `case` wertet erst danach aus, eine kaputte Zeile wirft also nicht.
+ */
+const leaf = (path: string, types: string) =>
+  sql<unknown>`case when json_valid(${versions.metadata}) then case when json_type(${versions.metadata}, ${path}) in (${sql.raw(types)}) then json_extract(${versions.metadata}, ${path}) end end`;
+const numberLeaf = (path: string) => leaf(path, "'integer', 'real'");
+const textLeaf = (path: string) => leaf(path, "'text'");
+
+const finite = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value);
+
+const BOX_SIZE = "$.auto.model.boundingBox.size";
+
+/**
+ * Die Gastsicht zum gültigen Link, oder `undefined`, wenn Asset, Version oder Hauptdatei fehlen (kaputte Daten; die
+ * Route antwortet dann wie bei einem ungültigen Link). Gelesen werden nur die Spalten der DTO: Name und Typ des Assets,
+ * Nummer der Version, die Hauptdatei, die zugelassenen Renditions und aus `metadata` per `json_extract` genau die
+ * Blätter `auto.image.width`, `auto.image.height`, `auto.model.triangles`, `auto.model.boundingBox.size` und
+ * `auto.model.source`. Herkunft, Notiz, Status, Ersteller, Tags, Beschreibung, Extra-Dateien, SHA-256 und andere
+ * Versionen liest sie gar nicht erst. Jeder Wert aus `metadata` wird geprüft (`metadata.auto` ist frei überschreibbar):
+ * `image` nur bei Bildern mit zwei endlichen Zahlen größer 0, `model` nur bei Modellen mit endlichen `triangles` oder
+ * genau drei endlichen Kantenlängen; `fromPreview` genau bei `auto.model.source = preview-glb`.
+ */
+export function getSharedView(db: Conn, link: SharedLink): SharedView | undefined {
+  const asset = db
+    .select({ name: assets.name, type: assets.type })
+    .from(assets)
+    .where(eq(assets.id, link.assetId))
+    .get();
+  const version = db
+    .select({
+      number: versions.number,
+      width: numberLeaf("$.auto.image.width"),
+      height: numberLeaf("$.auto.image.height"),
+      triangles: numberLeaf("$.auto.model.triangles"),
+      boxLength: sql<unknown>`case when json_valid(${versions.metadata}) then json_array_length(${versions.metadata}, ${BOX_SIZE}) end`,
+      x: numberLeaf(`${BOX_SIZE}[0]`),
+      y: numberLeaf(`${BOX_SIZE}[1]`),
+      z: numberLeaf(`${BOX_SIZE}[2]`),
+      source: textLeaf("$.auto.model.source"),
+    })
+    .from(versions)
+    .where(and(eq(versions.id, link.versionId), eq(versions.assetId, link.assetId)))
+    .get();
+  const main = mainFileOf(db, link.versionId);
+  if (!asset || !version || !main) return undefined;
+  const shared = db
+    .select({ kind: renditions.kind, size: blobs.size, mime: blobs.mime })
+    .from(renditions)
+    .innerJoin(blobs, eq(blobs.sha256, renditions.blobSha256))
+    .where(
+      and(
+        eq(renditions.versionId, link.versionId),
+        inArray(renditions.kind, [...SHARED_RENDITION_KINDS]),
+      ),
+    )
+    .orderBy(asc(renditions.kind))
+    .all();
+
+  const view: SharedView = {
+    name: asset.name,
+    type: asset.type,
+    expiresAt: link.expiresAt,
+    version: {
+      number: version.number,
+      file: { path: main.path, size: main.size, mime: main.mime },
+      renditions: shared,
+    },
+  };
+  const { width, height } = version;
+  if (asset.type === "image" && finite(width) && finite(height) && width > 0 && height > 0) {
+    view.version.image = { width, height };
+  }
+  if (asset.type === "model") {
+    const triangles = finite(version.triangles) ? version.triangles : undefined;
+    const box = [version.x, version.y, version.z];
+    const size =
+      version.boxLength === 3 && box.every(finite) ? (box as [number, number, number]) : undefined;
+    if (triangles !== undefined || size !== undefined) {
+      view.version.model = {
+        ...(triangles !== undefined ? { triangles } : {}),
+        ...(size !== undefined ? { size } : {}),
+        fromPreview: version.source === PREVIEW_GLB_KIND,
+      };
+    }
+  }
+  return view;
 }

@@ -669,3 +669,4 @@ export type AccountLinkLookup = components["schemas"]["AccountLinkLookup"];
 export type PasswordResetCreated = components["schemas"]["PasswordResetCreated"];
 export type ShareLink = components["schemas"]["ShareLink"];
 export type ShareLinkCreated = components["schemas"]["ShareLinkCreated"];
+export type SharedAsset = components["schemas"]["SharedAsset"];

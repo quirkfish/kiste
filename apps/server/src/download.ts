@@ -49,6 +49,17 @@ function contentDisposition(type: "inline" | "attachment", filename: string) {
   return `${type}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(filename)}`;
 }
 
+/** Standard für Dateien: Inhalt zu einem SHA-256 ändert sich nie. */
+export const IMMUTABLE_CACHE = "private, max-age=31536000, immutable";
+
+export type ServeBlobOptions = {
+  /**
+   * `Cache-Control` statt `IMMUTABLE_CACHE`. Gast-Links (ADR 0019) nehmen `private, no-cache`: Jeder Abruf geht durch
+   * die Linkprüfung, ein Widerruf wirkt beim nächsten Request, ETag und 304 bleiben.
+   */
+  cacheControl?: string;
+};
+
 /**
  * Liefert einen Blob aus. Nutzerdateien laufen nie als Dokument dieses Ursprungs:
  * CSP `sandbox` verhindert Skripte (z. B. in SVG), aktive Typen kommen als Download.
@@ -58,13 +69,14 @@ export async function serveBlob(
   blobs: BlobStore,
   blob: { sha256: string; size: number; mime: string },
   filename?: string,
+  options: ServeBlobOptions = {},
 ) {
   const etag = `"${blob.sha256}"`;
   const active = ACTIVE.test(blob.mime);
   const headers = new Headers({
     "Content-Type": contentType(blob.mime, active),
     ETag: etag,
-    "Cache-Control": "private, max-age=31536000, immutable",
+    "Cache-Control": options.cacheControl ?? IMMUTABLE_CACHE,
     "Accept-Ranges": "bytes",
     "Content-Security-Policy":
       "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'",

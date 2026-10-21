@@ -6643,6 +6643,242 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/shared/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Gastsicht eines Gast-Links: die eingefrorene Version, ohne Anmeldung
+         * @description Die Whitelist-DTO `SharedAsset`: Name und Typ des Assets, Ablauf des Links, Nummer der Version, die Hauptdatei (`path`, `size`, `mime`), die zugelassenen Renditions und, wo ausgelesen, Bildgröße oder Kennzahlen eines Modells. Nie: IDs, Projekt, Beschreibung, Tags, Status, Notiz, Ersteller, Herkunft, Prompts, Workflow, freie Metadaten, SHA-256, Kommentare, Etikett, weitere Dateien oder Versionen. `Cache-Control: private, no-store`. Ein Abruf merkt `lastAccessedAt` des Links (höchstens einmal pro Minute); Dateien und Renditions tun das nicht.
+         *
+         *     Ohne Anmeldung (`security: []`); keine Agenten-API: Ein API-Token, ein Cookie oder eine Rolle ändern nichts an der Antwort. Ein mitgeschicktes ungültiges Bearer-Token ergibt wie überall 401. Jeder ungültige Link (unbekannt, abgelaufen, widerrufen, Ersteller deaktiviert oder ohne Rolle ab Bearbeiter im jetzigen Projekt, Asset oder Projekt archiviert) antwortet gleich: 404 `not_found` „Dieser Link ist nicht (mehr) gültig“, gleicher Body, gleiche Header. Kein CORS: Es gibt keine `Access-Control-*`-Header. Jede Antwort trägt `X-Robots-Tag: noindex, nofollow`.
+         *
+         *     Zugelassen sind die Hauptdatei und, nur wenn sie ein `.gltf` ist, die Extra-Dateien der Version (Buffer und Texturen laden relativ zur Adresse nach). Renditions nur `thumb-1024` und `preview-glb`. Alles andere antwortet wie eine unbekannte Datei: 404 `not_found` „Datei nicht gefunden“. Dateien kommen für Gäste nur über diese Routen, nie über `/blobs/{sha256}`.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Das Token aus dem Gast-Link (`/s/<token>`). Es ist das Geheimnis: Wer es hat, sieht die Version. Keine Prüfung der Form, ein kaputtes oder zu langes Token antwortet wie ein unbekanntes */
+                    token: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Gastsicht */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SharedAsset"];
+                    };
+                };
+                /** @description Ungültiges Bearer-Token mitgeschickt */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Link ungültig: 404 `not_found` „Dieser Link ist nicht (mehr) gültig“ */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shared/{token}/files/{path}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Zugelassene Datei eines Gast-Links nach Pfad (Range, ETag); `path` darf `/` enthalten
+         * @description Wie die interne Datei-Route (Range, ETag, 304, 416, CSP `sandbox`, `nosniff`, CORP `same-origin`, aktive Typen wie HTML und SVG als Anhang), aber `Cache-Control: private, no-cache`: Jeder Abruf geht durch die Linkprüfung, auch 304 und `HEAD`.
+         *
+         *     Ohne Anmeldung (`security: []`); keine Agenten-API: Ein API-Token, ein Cookie oder eine Rolle ändern nichts an der Antwort. Ein mitgeschicktes ungültiges Bearer-Token ergibt wie überall 401. Jeder ungültige Link (unbekannt, abgelaufen, widerrufen, Ersteller deaktiviert oder ohne Rolle ab Bearbeiter im jetzigen Projekt, Asset oder Projekt archiviert) antwortet gleich: 404 `not_found` „Dieser Link ist nicht (mehr) gültig“, gleicher Body, gleiche Header. Kein CORS: Es gibt keine `Access-Control-*`-Header. Jede Antwort trägt `X-Robots-Tag: noindex, nofollow`.
+         *
+         *     Zugelassen sind die Hauptdatei und, nur wenn sie ein `.gltf` ist, die Extra-Dateien der Version (Buffer und Texturen laden relativ zur Adresse nach). Renditions nur `thumb-1024` und `preview-glb`. Alles andere antwortet wie eine unbekannte Datei: 404 `not_found` „Datei nicht gefunden“. Dateien kommen für Gäste nur über diese Routen, nie über `/blobs/{sha256}`.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Das Token aus dem Gast-Link (`/s/<token>`). Es ist das Geheimnis: Wer es hat, sieht die Version. Keine Prüfung der Form, ein kaputtes oder zu langes Token antwortet wie ein unbekanntes */
+                    token: string;
+                    path: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Ganze Datei */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/octet-stream": string;
+                    };
+                };
+                /** @description Teilbereich (`Range`) */
+                206: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Unverändert (`If-None-Match`, ETag) */
+                304: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Ungültiges Bearer-Token mitgeschickt */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Link ungültig (404 `not_found` „Dieser Link ist nicht (mehr) gültig“) oder Datei bzw. Art nicht vorhanden oder nicht zugelassen (404 `not_found` „Datei nicht gefunden“) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Bereich nicht erfüllbar */
+                416: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shared/{token}/renditions/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Zugelassene Rendition eines Gast-Links nach Art (Range, ETag), nie nach SHA-256
+         * @description Renditions nach Art (`thumb-1024`, `preview-glb`), Header wie bei den Dateien (`Cache-Control: private, no-cache`).
+         *
+         *     Ohne Anmeldung (`security: []`); keine Agenten-API: Ein API-Token, ein Cookie oder eine Rolle ändern nichts an der Antwort. Ein mitgeschicktes ungültiges Bearer-Token ergibt wie überall 401. Jeder ungültige Link (unbekannt, abgelaufen, widerrufen, Ersteller deaktiviert oder ohne Rolle ab Bearbeiter im jetzigen Projekt, Asset oder Projekt archiviert) antwortet gleich: 404 `not_found` „Dieser Link ist nicht (mehr) gültig“, gleicher Body, gleiche Header. Kein CORS: Es gibt keine `Access-Control-*`-Header. Jede Antwort trägt `X-Robots-Tag: noindex, nofollow`.
+         *
+         *     Zugelassen sind die Hauptdatei und, nur wenn sie ein `.gltf` ist, die Extra-Dateien der Version (Buffer und Texturen laden relativ zur Adresse nach). Renditions nur `thumb-1024` und `preview-glb`. Alles andere antwortet wie eine unbekannte Datei: 404 `not_found` „Datei nicht gefunden“. Dateien kommen für Gäste nur über diese Routen, nie über `/blobs/{sha256}`.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Das Token aus dem Gast-Link (`/s/<token>`). Es ist das Geheimnis: Wer es hat, sieht die Version. Keine Prüfung der Form, ein kaputtes oder zu langes Token antwortet wie ein unbekanntes */
+                    token: string;
+                    kind: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Ganze Datei */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/octet-stream": string;
+                    };
+                };
+                /** @description Teilbereich (`Range`) */
+                206: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Unverändert (`If-None-Match`, ETag) */
+                304: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Ungültiges Bearer-Token mitgeschickt */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Link ungültig (404 `not_found` „Dieser Link ist nicht (mehr) gültig“) oder Datei bzw. Art nicht vorhanden oder nicht zugelassen (404 `not_found` „Datei nicht gefunden“) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Bereich nicht erfüllbar */
+                416: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/blobs": {
         parameters: {
             query?: never;
@@ -8478,6 +8714,49 @@ export interface components {
              * @enum {string}
              */
             state: "active" | "expired" | "revoked" | "suspended";
+        };
+        SharedAsset: {
+            name: string;
+            /** @enum {string} */
+            type: "image" | "model" | "video" | "audio" | "text" | "other";
+            /** @description Ablauf des Links („gültig bis …“) */
+            expiresAt: string;
+            version: {
+                /** @description Nummer der eingefrorenen Version */
+                number: number;
+                file: components["schemas"]["SharedFile"];
+                /** @description Nur, was es gibt: Kurz nach dem Hochladen fehlt das Thumbnail noch (der Job läuft), `[]` ist gültig */
+                renditions: components["schemas"]["SharedRendition"][];
+                /** @description Nur bei Bildern mit ausgelesener Größe */
+                image?: {
+                    width: number;
+                    height: number;
+                };
+                /** @description Nur bei Modellen mit ausgelesenen Kennzahlen (`triangles` oder `size`) */
+                model?: {
+                    triangles?: number;
+                    /** @description Kantenlängen der Bounding Box in Metern */
+                    size?: [
+                        number,
+                        number,
+                        number
+                    ];
+                    /** @description Die Werte stammen aus der Rendition `preview-glb`, weil die Hauptdatei kein glTF ist */
+                    fromPreview: boolean;
+                };
+            };
+        };
+        /** @description Die Hauptdatei der Version, abrufbar unter `/shared/{token}/files/{path}` (ohne SHA-256) */
+        SharedFile: {
+            path: string;
+            size: number;
+            mime: string;
+        };
+        /** @description Eine Rendition, abrufbar unter `/shared/{token}/renditions/{kind}`; nur `thumb-1024` und `preview-glb` */
+        SharedRendition: {
+            kind: string;
+            size: number;
+            mime: string;
         };
         Blob: {
             sha256: string;

@@ -29,12 +29,16 @@ describe("Scope-Tabelle", () => {
       }
     }
     expect(() => pathObject("/api/v1/blobs/:sha256")).toThrow();
-    // Mit Pfadparameter nur die vorsignierten URLs, die ihre Signatur selbst prüfen (ADR 0009).
+    // Mit Pfadparameter nur die vorsignierten URLs, die ihre Signatur selbst prüfen (ADR 0009), und die Gast-Routen, die
+    // ihr Token selbst prüfen (ADR 0019).
     expect([...PUBLIC_ROUTES].sort()).toEqual([
       "GET /api/v1/downloads/:id",
       "GET /api/v1/health",
       "GET /api/v1/openapi.json",
       "GET /api/v1/setup",
+      "GET /api/v1/shared/:token",
+      "GET /api/v1/shared/:token/files/:path{.+}",
+      "GET /api/v1/shared/:token/renditions/:kind",
       "POST /api/v1/account-links/lookup",
       "POST /api/v1/account-links/redeem",
       "POST /api/v1/auth/login",
@@ -57,6 +61,14 @@ describe("Scope-Tabelle", () => {
       ["GET", "/account-links/redeem"],
       ["PUT", "/account-links/lookup"],
       ["POST", "/account-links/lookup/x"],
+      // Gast-Routen (ADR 0019): nur die drei GET-Routen sind öffentlich.
+      ["POST", "/shared/x"],
+      ["GET", "/shared"],
+      ["GET", "/shared/x/files"],
+      ["PUT", "/shared/x/files/a.txt"],
+      ["GET", "/shared/x/other"],
+      ["POST", "/shared/x/renditions/thumb-1024"],
+      ["DELETE", "/shared/x"],
     ] as const) {
       const res = await app.request(`/api/v1${path}?sig=x`, {
         method,
@@ -67,6 +79,7 @@ describe("Scope-Tabelle", () => {
     // HEAD folgt GET, wie bei jeder Route.
     expect((await app.request("/api/v1/health", { method: "HEAD" })).status).toBe(200);
     expect((await app.request("/api/v1/downloads/x?sig=x", { method: "HEAD" })).status).toBe(403);
+    expect((await app.request("/api/v1/shared/x", { method: "HEAD" })).status).toBe(404);
   });
 
   test("jede Route: ohne alle ihre Scopes 403 vor allem anderen, mit ihnen weiter zum Handler", async () => {

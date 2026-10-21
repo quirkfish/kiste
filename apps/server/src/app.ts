@@ -38,6 +38,7 @@ import { presignedRoutes } from "./routes/presigned.ts";
 import { projectRoutes } from "./routes/projects.ts";
 import { searchRoutes } from "./routes/search.ts";
 import { shareLinkRoutes } from "./routes/share-links.ts";
+import { sharedRoutes } from "./routes/shared.ts";
 import { statusRoutes } from "./routes/status.ts";
 import { tokenRoutes } from "./routes/tokens.ts";
 import { userRoutes } from "./routes/users.ts";
@@ -171,6 +172,8 @@ export function createApp(options: AppOptions) {
   api.route("/", invitationRoutes(db, publicUrl));
   api.route("/", accountLinkRoutes(db, publicUrl, guard));
   api.route("/", shareLinkRoutes(db, publicUrl));
+  // Gast-Routen (ADR 0019): öffentlich, mit eigener Prüfung über die Link-Zeile; nie über `/blobs`.
+  api.route("/", sharedRoutes(db, blobs));
   api.route("/", blobRoutes({ db, blobs, uploadDir, logger }));
   api.route(
     "/",
@@ -230,6 +233,8 @@ export function createApp(options: AppOptions) {
 
   if (webDir) {
     const isApi = (path: string) => path === "/api" || path.startsWith("/api/");
+    // Die Gast-Seite (`/s/<token>`, ADR 0019) gehört in keinen Suchindex; sonst ist sie eine Shell-Adresse wie jede.
+    const isGuestPage = (path: string) => path === "/s" || path.startsWith("/s/");
     const files = serveStatic({ root: webDir });
     const spaFallback = serveStatic({ root: webDir, path: "index.html" });
     app.use("*", async (c, next) => {
@@ -244,6 +249,7 @@ export function createApp(options: AppOptions) {
       c.res.headers.set("Content-Security-Policy", APP_SHELL_CSP);
       c.res.headers.set("X-Content-Type-Options", "nosniff");
       c.res.headers.set("Referrer-Policy", "same-origin");
+      if (isGuestPage(c.req.path)) c.res.headers.set("X-Robots-Tag", "noindex, nofollow");
     });
     app.use("*", (c, next) => (isApi(c.req.path) ? next() : files(c, next)));
     app.get("*", (c, next) => (isApi(c.req.path) ? next() : spaFallback(c, next)));

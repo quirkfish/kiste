@@ -16,6 +16,7 @@ import {
   createProject,
   createShareLink,
   type Db,
+  getSharedView,
   getShareLink,
   listShareLinks,
   makeVersionCurrent,
@@ -26,11 +27,14 @@ import {
   resolveShareLink,
   revokeShareLink,
   revokeShareLinksOf,
+  SHARED_RENDITION_KINDS,
   schema,
   setAssetArchived,
   setProjectArchived,
   setUserAdmin,
   setUserDisabled,
+  sharedFile,
+  sharedRendition,
   touchShareLink,
 } from "./index.ts";
 
@@ -658,5 +662,184 @@ describe("Index", () => {
     const { asset } = fixture();
     const plans = queryPlans(db, /"share_links"/, () => listShareLinks(db, asset.id));
     expect(plans[0]).toMatch(/USING INDEX share_links_asset/);
+  });
+});
+
+describe("Gastsicht: was Gäste sehen und abrufen (#213)", () => {
+  let counter = 0;
+  /** Ein Blob mit eindeutigem SHA-256 und dem MIME-Typ `mime`. */
+  const blobOf = (mime: string) => {
+    counter += 1;
+    const sha256 = counter.toString(16).padStart(64, "f");
+    registerBlob(db, { sha256, size: counter, mime });
+    return sha256;
+  };
+  /** Ein Asset mit Hauptdatei `main`, Extra-Dateien und Renditions; dazu ein gültiger Link. */
+  function shared(
+    main: { path: string; mime: string },
+    extras: { path: string; mime: string }[] = [],
+    kinds: string[] = [],
+  ) {
+    const project = createProject(db, { name: `Projekt ${counter}` });
+    const ed = addHuman(db, `ed${counter}`);
+    addMember(db, project.id, ed, "editor");
+    const files = [
+      { path: main.path, sha256: blobOf(main.mime), role: "main" as const },
+      ...extras.map((e) => ({ path: e.path, sha256: blobOf(e.mime), role: "extra" as const })),
+    ];
+    const renditions = kinds.map((kind) => ({ kind, sha256: blobOf("image/png") }));
+    const { asset } = createVersions(db, {
+      kind: "asset",
+      asset: { project: project.id, name: `Geteilt ${counter}` },
+      version: { files, renditions },
+    });
+    const { token } = createShareLink(db, { assetId: asset.id, createdBy: ed.id });
+    const link = resolveShareLink(db, token);
+    if (!link) throw new Error("Link gilt nicht");
+    return { link, files, renditions, asset };
+  }
+
+  test("zugelassen sind thumb-1024 und preview-glb", () => {
+    expect([...SHARED_RENDITION_KINDS].sort()).toEqual(["preview-glb", "thumb-1024"]);
+  });
+
+  test("Bild mit workflow.json als Extra: nur die Hauptdatei; Renditions nur die zugelassenen Arten", () => {
+    const kinds = ["thumb-1024", "preview-glb", "thumb-256", "workflow-json", "prompt-txt"];
+    const { link, files, renditions } = shared(
+      { path: "bild.png", mime: "image/png" },
+      [{ path: "workflow.json", mime: "application/json" }],
+      kinds,
+    );
+    expect(sharedFile(db, link, "bild.png")).toMatchObject({
+      path: "bild.png",
+      sha256: files[0]?.sha256,
+      mime: "image/png",
+    });
+    expect(sharedFile(db, link, "workflow.json")).toBeUndefined();
+    expect(sharedFile(db, link, "gibts-nicht.png")).toBeUndefined();
+    for (const kind of ["thumb-256", "workflow-json", "prompt-txt", "gibts-nicht"]) {
+      expect(sharedRendition(db, link, kind), kind).toBeUndefined();
+    }
+    expect(sharedRendition(db, link, "thumb-1024")?.sha256).toBe(renditions[0]?.sha256);
+    expect(sharedRendition(db, link, "preview-glb")?.sha256).toBe(renditions[1]?.sha256);
+
+    const view = getSharedView(db, link);
+    expect(view?.version.renditions.map((r) => r.kind)).toEqual(["preview-glb", "thumb-1024"]);
+    expect(view?.version.file).toEqual({
+      path: "bild.png",
+      size: expect.any(Number),
+      mime: "image/png",
+    });
+    expect(JSON.stringify(view)).not.toMatch(/workflow|prompt|thumb-256|[0-9a-f]{64}/);
+  });
+
+  test(".glb mit Extra-Datei: die Extra-Datei nicht; .gltf: Buffer und Texturen ja", () => {
+    const glb = shared({ path: "rumpf.glb", mime: "application/octet-stream" }, [
+      { path: "textur.png", mime: "image/png" },
+    ]);
+    expect(sharedFile(db, glb.link, "rumpf.glb")).toBeDefined();
+    expect(sharedFile(db, glb.link, "textur.png")).toBeUndefined();
+
+    const gltf = shared({ path: "model.gltf", mime: "model/gltf+json" }, [
+      { path: "buffer.bin", mime: "application/octet-stream" },
+      { path: "textures/hull.png", mime: "image/png" },
+    ]);
+    for (const path of ["model.gltf", "buffer.bin", "textures/hull.png"]) {
+      expect(sharedFile(db, gltf.link, path)?.path, path).toBe(path);
+    }
+    expect(sharedFile(db, gltf.link, "textures/../buffer.bin")).toBeUndefined();
+    // Die DTO nennt nur die Hauptdatei.
+    expect(getSharedView(db, gltf.link)?.version.file.path).toBe("model.gltf");
+  });
+
+  test("keine Datei einer anderen Version oder eines anderen Assets", () => {
+    const a = shared({ path: "a.png", mime: "image/png" });
+    const b = shared({ path: "b.png", mime: "image/png" });
+    createVersions(db, {
+      kind: "version",
+      assetId: a.asset.id,
+      version: { files: [{ path: "neu.png", sha256: blobOf("image/png"), role: "main" }] },
+    });
+    expect(sharedFile(db, a.link, "neu.png")).toBeUndefined();
+    expect(sharedFile(db, a.link, "b.png")).toBeUndefined();
+    expect(sharedFile(db, b.link, "a.png")).toBeUndefined();
+    expect(getSharedView(db, a.link)?.version).toMatchObject({
+      number: 1,
+      file: { path: "a.png" },
+    });
+  });
+
+  test("ohne Renditions ist die Liste leer", () => {
+    const { link } = shared({ path: "notiz.md", mime: "text/markdown" });
+    expect(getSharedView(db, link)?.version.renditions).toEqual([]);
+  });
+
+  test("Maße aus metadata: nur geprüfte Zahlen, nur bei Bild bzw. Modell", () => {
+    const image = shared({ path: "bild.png", mime: "image/png" });
+    const model = shared({ path: "rumpf.glb", mime: "model/gltf-binary" });
+    const text = shared({ path: "notiz.md", mime: "text/markdown" });
+    const viewOf = (target: typeof image, metadata: unknown) => {
+      sql()
+        .prepare("UPDATE versions SET metadata = ? WHERE id = ?")
+        .run(
+          typeof metadata === "string" ? metadata : JSON.stringify(metadata),
+          target.link.versionId,
+        );
+      return getSharedView(db, target.link)?.version;
+    };
+
+    expect(
+      viewOf(image, { auto: { image: { width: 640, height: 480, format: "png", icc: "x" } } })
+        ?.image,
+    ).toEqual({ width: 640, height: 480 });
+    for (const bad of [
+      { width: "640", height: 480 },
+      { width: true, height: 480 },
+      { width: 0, height: 480 },
+      { width: -1, height: 480 },
+      { width: 640 },
+      { width: [640], height: 480 },
+      { width: { v: 1 }, height: 480 },
+    ]) {
+      expect(viewOf(image, { auto: { image: bad } })?.image, JSON.stringify(bad)).toBeUndefined();
+    }
+    // Kein JSON nach RFC 8259 (NaN) und Zahlen außerhalb von double: kein Maß.
+    expect(viewOf(image, '{"auto":{"image":{"width":NaN,"height":5}}}')?.image).toBeUndefined();
+    expect(viewOf(image, '{"auto":{"image":{"width":1e999,"height":5}}}')?.image).toBeUndefined();
+    // Text: auch mit Maßen weder `image` noch `model`.
+    const textView = viewOf(text, {
+      auto: { image: { width: 1, height: 1 }, model: { triangles: 3 } },
+    });
+    expect(textView).not.toHaveProperty("image");
+    expect(textView).not.toHaveProperty("model");
+
+    expect(
+      viewOf(model, {
+        auto: {
+          model: {
+            triangles: 12,
+            boundingBox: { size: [1, 2, 0.5], min: [0] },
+            source: "preview-glb",
+          },
+        },
+      })?.model,
+    ).toEqual({ triangles: 12, size: [1, 2, 0.5], fromPreview: true });
+    expect(viewOf(model, { auto: { model: { triangles: 12, source: "main" } } })?.model).toEqual({
+      triangles: 12,
+      fromPreview: false,
+    });
+    expect(
+      viewOf(model, { auto: { model: { boundingBox: { size: [1, 2, 3] }, source: true } } })?.model,
+    ).toEqual({ size: [1, 2, 3], fromPreview: false });
+    for (const size of [[1, 2], [1, 2, 3, 4], [1, "2", 3], "1,2,3", null]) {
+      expect(
+        viewOf(model, { auto: { model: { boundingBox: { size } } } })?.model,
+        JSON.stringify(size),
+      ).toBeUndefined();
+    }
+    expect(
+      viewOf(model, { auto: { model: { triangles: "12", source: "preview-glb" } } })?.model,
+    ).toBeUndefined();
+    expect(viewOf(model, {})?.model).toBeUndefined();
   });
 });

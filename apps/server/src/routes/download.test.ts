@@ -1,5 +1,7 @@
 import { schema } from "@kiste/core/db";
+import { Hono } from "hono";
 import { describe, expect, test } from "vitest";
+import { IMMUTABLE_CACHE, serveBlob } from "../download.ts";
 import { TEST_TOKEN, testApp } from "../testing.ts";
 
 const auth = { Authorization: `Bearer ${TEST_TOKEN}` };
@@ -50,6 +52,28 @@ describe("GET /blobs/{sha256}", () => {
     expect(head.status).toBe(200);
     expect(head.headers.get("content-length")).toBe("3");
     expect(await head.text()).toBe("");
+  });
+
+  test("serveBlob: ohne Option unveränderlich, mit `cacheControl` nur dieser Header anders", async () => {
+    const { blobs, upload } = await setup();
+    const sha = await upload("0123456789", "text/plain");
+    const blob = { sha256: sha, size: 10, mime: "text/plain" };
+    const app = new Hono();
+    app.get("/standard", (c) => serveBlob(c, blobs, blob, "a.txt"));
+    app.get("/gast", (c) =>
+      serveBlob(c, blobs, blob, "a.txt", { cacheControl: "private, no-cache" }),
+    );
+    for (const headers of [{}, { Range: "bytes=0-1" }, { "If-None-Match": `"${sha}"` }]) {
+      const standard = await app.request("/standard", { headers });
+      const guest = await app.request("/gast", { headers });
+      expect(standard.headers.get("cache-control")).toBe(IMMUTABLE_CACHE);
+      expect(IMMUTABLE_CACHE).toBe("private, max-age=31536000, immutable");
+      expect(guest.headers.get("cache-control")).toBe("private, no-cache");
+      expect(guest.status).toBe(standard.status);
+      const rest = (res: Response) =>
+        Object.fromEntries([...res.headers].filter(([name]) => name !== "cache-control"));
+      expect(rest(guest)).toEqual(rest(standard));
+    }
   });
 
   test("unbekannt 404, kein Hash 400, ohne Token 401", async () => {

@@ -18,10 +18,25 @@ export const SUSPICIOUS_CODES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Schwärzung von Pfaden, die ein Geheimnis tragen (Gast-Links, ADR 0019), angewandt auf `path` vor dem Schreiben.
- * Jede Regel ersetzt per `String.replace`; ein Muster, das mehrfach treffen kann, braucht das Flag `g`.
+ * Schwärzung von Pfaden, die ein Geheimnis tragen, angewandt auf `path` vor dem Schreiben (`redactedPath`). Jede Regel
+ * ersetzt per `String.replace`; ein Muster, das mehrfach treffen kann, braucht das Flag `g`. Gast-Links (ADR 0019):
+ * Das Token ist das Segment nach `/api/v1/shared/` und nach `/s/` (Gast-Seite der Web-App); der Rest des Pfads
+ * (Dateipfad, Art) bleibt lesbar. Groß- und Kleinschreibung und doppelte Schrägstriche am Anfang zählen nicht: Auch
+ * `//S/<token>` liefert der SPA-Fallback aus.
  */
-export const PATH_REDACTIONS: { pattern: RegExp; replacement: string }[] = [];
+export const PATH_REDACTIONS: { pattern: RegExp; replacement: string }[] = [
+  { pattern: /^(\/+api\/+v1\/+shared\/+)[^/]+/i, replacement: "$1[redacted]" },
+  { pattern: /^(\/+s\/+)[^/]+/i, replacement: "$1[redacted]" },
+];
+
+/** Der Pfad, wie er ins Log kommt: mit allen Regeln aus `PATH_REDACTIONS` geschwärzt. */
+export function redactedPath(path: string) {
+  let redacted = path;
+  for (const { pattern, replacement } of PATH_REDACTIONS) {
+    redacted = redacted.replace(pattern, replacement);
+  }
+  return redacted;
+}
 
 /**
  * Markiert den Request als verdächtig: Das Log schreibt ihn auf `warn` mit `reason`, auch bei einer Antwort, die das
@@ -70,13 +85,10 @@ export function requestLog(logger: Logger) {
     const start = performance.now();
     await next();
     const status = c.res.status;
-    let path = c.req.path;
-    for (const { pattern, replacement } of PATH_REDACTIONS)
-      path = path.replace(pattern, replacement);
     const line: Record<string, unknown> = {
       reqId: c.get("requestId"),
       method: c.req.method,
-      path,
+      path: redactedPath(c.req.path),
       status,
       ms: Math.round(performance.now() - start),
     };

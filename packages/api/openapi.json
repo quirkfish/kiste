@@ -4048,6 +4048,154 @@
           "state"
         ]
       },
+      "SharedAsset": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "image",
+              "model",
+              "video",
+              "audio",
+              "text",
+              "other"
+            ]
+          },
+          "expiresAt": {
+            "type": "string",
+            "description": "Ablauf des Links („gültig bis …“)"
+          },
+          "version": {
+            "type": "object",
+            "properties": {
+              "number": {
+                "type": "integer",
+                "description": "Nummer der eingefrorenen Version"
+              },
+              "file": {
+                "$ref": "#/components/schemas/SharedFile"
+              },
+              "renditions": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/SharedRendition"
+                },
+                "description": "Nur, was es gibt: Kurz nach dem Hochladen fehlt das Thumbnail noch (der Job läuft), `[]` ist gültig"
+              },
+              "image": {
+                "type": "object",
+                "properties": {
+                  "width": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "height": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  }
+                },
+                "required": [
+                  "width",
+                  "height"
+                ],
+                "additionalProperties": false,
+                "description": "Nur bei Bildern mit ausgelesener Größe"
+              },
+              "model": {
+                "type": "object",
+                "properties": {
+                  "triangles": {
+                    "type": "number"
+                  },
+                  "size": {
+                    "type": "array",
+                    "prefixItems": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ],
+                    "description": "Kantenlängen der Bounding Box in Metern"
+                  },
+                  "fromPreview": {
+                    "type": "boolean",
+                    "description": "Die Werte stammen aus der Rendition `preview-glb`, weil die Hauptdatei kein glTF ist"
+                  }
+                },
+                "required": [
+                  "fromPreview"
+                ],
+                "additionalProperties": false,
+                "description": "Nur bei Modellen mit ausgelesenen Kennzahlen (`triangles` oder `size`)"
+              }
+            },
+            "required": [
+              "number",
+              "file",
+              "renditions"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "expiresAt",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "SharedFile": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer"
+          },
+          "mime": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "size",
+          "mime"
+        ],
+        "additionalProperties": false,
+        "description": "Die Hauptdatei der Version, abrufbar unter `/shared/{token}/files/{path}` (ohne SHA-256)"
+      },
+      "SharedRendition": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer"
+          },
+          "mime": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "size",
+          "mime"
+        ],
+        "additionalProperties": false,
+        "description": "Eine Rendition, abrufbar unter `/shared/{token}/renditions/{kind}`; nur `thumb-1024` und `preview-glb`"
+      },
       "Blob": {
         "type": "object",
         "properties": {
@@ -11674,6 +11822,204 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/shared/{token}": {
+      "get": {
+        "tags": [
+          "Gast-Links"
+        ],
+        "security": [],
+        "summary": "Gastsicht eines Gast-Links: die eingefrorene Version, ohne Anmeldung",
+        "description": "Die Whitelist-DTO `SharedAsset`: Name und Typ des Assets, Ablauf des Links, Nummer der Version, die Hauptdatei (`path`, `size`, `mime`), die zugelassenen Renditions und, wo ausgelesen, Bildgröße oder Kennzahlen eines Modells. Nie: IDs, Projekt, Beschreibung, Tags, Status, Notiz, Ersteller, Herkunft, Prompts, Workflow, freie Metadaten, SHA-256, Kommentare, Etikett, weitere Dateien oder Versionen. `Cache-Control: private, no-store`. Ein Abruf merkt `lastAccessedAt` des Links (höchstens einmal pro Minute); Dateien und Renditions tun das nicht.\n\nOhne Anmeldung (`security: []`); keine Agenten-API: Ein API-Token, ein Cookie oder eine Rolle ändern nichts an der Antwort. Ein mitgeschicktes ungültiges Bearer-Token ergibt wie überall 401. Jeder ungültige Link (unbekannt, abgelaufen, widerrufen, Ersteller deaktiviert oder ohne Rolle ab Bearbeiter im jetzigen Projekt, Asset oder Projekt archiviert) antwortet gleich: 404 `not_found` „Dieser Link ist nicht (mehr) gültig“, gleicher Body, gleiche Header. Kein CORS: Es gibt keine `Access-Control-*`-Header. Jede Antwort trägt `X-Robots-Tag: noindex, nofollow`.\n\nZugelassen sind die Hauptdatei und, nur wenn sie ein `.gltf` ist, die Extra-Dateien der Version (Buffer und Texturen laden relativ zur Adresse nach). Renditions nur `thumb-1024` und `preview-glb`. Alles andere antwortet wie eine unbekannte Datei: 404 `not_found` „Datei nicht gefunden“. Dateien kommen für Gäste nur über diese Routen, nie über `/blobs/{sha256}`.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "Das Token aus dem Gast-Link (`/s/<token>`). Es ist das Geheimnis: Wer es hat, sieht die Version. Keine Prüfung der Form, ein kaputtes oder zu langes Token antwortet wie ein unbekanntes"
+            },
+            "required": true,
+            "description": "Das Token aus dem Gast-Link (`/s/<token>`). Es ist das Geheimnis: Wer es hat, sieht die Version. Keine Prüfung der Form, ein kaputtes oder zu langes Token antwortet wie ein unbekanntes",
+            "name": "token",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Gastsicht",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedAsset"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Ungültiges Bearer-Token mitgeschickt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Link ungültig: 404 `not_found` „Dieser Link ist nicht (mehr) gültig“",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/shared/{token}/files/{path}": {
+      "get": {
+        "tags": [
+          "Gast-Links"
+        ],
+        "security": [],
+        "summary": "Zugelassene Datei eines Gast-Links nach Pfad (Range, ETag); `path` darf `/` enthalten",
+        "description": "Wie die interne Datei-Route (Range, ETag, 304, 416, CSP `sandbox`, `nosniff`, CORP `same-origin`, aktive Typen wie HTML und SVG als Anhang), aber `Cache-Control: private, no-cache`: Jeder Abruf geht durch die Linkprüfung, auch 304 und `HEAD`.\n\nOhne Anmeldung (`security: []`); keine Agenten-API: Ein API-Token, ein Cookie oder eine Rolle ändern nichts an der Antwort. Ein mitgeschicktes ungültiges Bearer-Token ergibt wie überall 401. Jeder ungültige Link (unbekannt, abgelaufen, widerrufen, Ersteller deaktiviert oder ohne Rolle ab Bearbeiter im jetzigen Projekt, Asset oder Projekt archiviert) antwortet gleich: 404 `not_found` „Dieser Link ist nicht (mehr) gültig“, gleicher Body, gleiche Header. Kein CORS: Es gibt keine `Access-Control-*`-Header. Jede Antwort trägt `X-Robots-Tag: noindex, nofollow`.\n\nZugelassen sind die Hauptdatei und, nur wenn sie ein `.gltf` ist, die Extra-Dateien der Version (Buffer und Texturen laden relativ zur Adresse nach). Renditions nur `thumb-1024` und `preview-glb`. Alles andere antwortet wie eine unbekannte Datei: 404 `not_found` „Datei nicht gefunden“. Dateien kommen für Gäste nur über diese Routen, nie über `/blobs/{sha256}`.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "Das Token aus dem Gast-Link (`/s/<token>`). Es ist das Geheimnis: Wer es hat, sieht die Version. Keine Prüfung der Form, ein kaputtes oder zu langes Token antwortet wie ein unbekanntes"
+            },
+            "required": true,
+            "description": "Das Token aus dem Gast-Link (`/s/<token>`). Es ist das Geheimnis: Wer es hat, sieht die Version. Keine Prüfung der Form, ein kaputtes oder zu langes Token antwortet wie ein unbekanntes",
+            "name": "token",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "path",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ganze Datei",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "Teilbereich (`Range`)"
+          },
+          "304": {
+            "description": "Unverändert (`If-None-Match`, ETag)"
+          },
+          "401": {
+            "description": "Ungültiges Bearer-Token mitgeschickt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Link ungültig (404 `not_found` „Dieser Link ist nicht (mehr) gültig“) oder Datei bzw. Art nicht vorhanden oder nicht zugelassen (404 `not_found` „Datei nicht gefunden“)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "416": {
+            "description": "Bereich nicht erfüllbar"
+          }
+        }
+      }
+    },
+    "/shared/{token}/renditions/{kind}": {
+      "get": {
+        "tags": [
+          "Gast-Links"
+        ],
+        "security": [],
+        "summary": "Zugelassene Rendition eines Gast-Links nach Art (Range, ETag), nie nach SHA-256",
+        "description": "Renditions nach Art (`thumb-1024`, `preview-glb`), Header wie bei den Dateien (`Cache-Control: private, no-cache`).\n\nOhne Anmeldung (`security: []`); keine Agenten-API: Ein API-Token, ein Cookie oder eine Rolle ändern nichts an der Antwort. Ein mitgeschicktes ungültiges Bearer-Token ergibt wie überall 401. Jeder ungültige Link (unbekannt, abgelaufen, widerrufen, Ersteller deaktiviert oder ohne Rolle ab Bearbeiter im jetzigen Projekt, Asset oder Projekt archiviert) antwortet gleich: 404 `not_found` „Dieser Link ist nicht (mehr) gültig“, gleicher Body, gleiche Header. Kein CORS: Es gibt keine `Access-Control-*`-Header. Jede Antwort trägt `X-Robots-Tag: noindex, nofollow`.\n\nZugelassen sind die Hauptdatei und, nur wenn sie ein `.gltf` ist, die Extra-Dateien der Version (Buffer und Texturen laden relativ zur Adresse nach). Renditions nur `thumb-1024` und `preview-glb`. Alles andere antwortet wie eine unbekannte Datei: 404 `not_found` „Datei nicht gefunden“. Dateien kommen für Gäste nur über diese Routen, nie über `/blobs/{sha256}`.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "Das Token aus dem Gast-Link (`/s/<token>`). Es ist das Geheimnis: Wer es hat, sieht die Version. Keine Prüfung der Form, ein kaputtes oder zu langes Token antwortet wie ein unbekanntes"
+            },
+            "required": true,
+            "description": "Das Token aus dem Gast-Link (`/s/<token>`). Es ist das Geheimnis: Wer es hat, sieht die Version. Keine Prüfung der Form, ein kaputtes oder zu langes Token antwortet wie ein unbekanntes",
+            "name": "token",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "kind",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ganze Datei",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "Teilbereich (`Range`)"
+          },
+          "304": {
+            "description": "Unverändert (`If-None-Match`, ETag)"
+          },
+          "401": {
+            "description": "Ungültiges Bearer-Token mitgeschickt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Link ungültig (404 `not_found` „Dieser Link ist nicht (mehr) gültig“) oder Datei bzw. Art nicht vorhanden oder nicht zugelassen (404 `not_found` „Datei nicht gefunden“)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "416": {
+            "description": "Bereich nicht erfüllbar"
           }
         }
       }
