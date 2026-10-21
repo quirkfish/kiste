@@ -4,7 +4,7 @@ import { and, asc, eq, isNull } from "drizzle-orm";
 import { DomainError, PROJECT_ROLES, type ProjectRole } from "../index.ts";
 import type { Conn } from "./index.ts";
 import { projectMembers, projects, users } from "./schema.ts";
-import type { UserRef } from "./users.ts";
+import { isUserVisible, type UserRef, type UserView } from "./users.ts";
 
 export type Member = { user: UserRef; disabledAt: Date | null; role: ProjectRole; createdAt: Date };
 
@@ -32,6 +32,21 @@ export function listMembers(db: Conn, projectId: string): Member[] {
     .where(eq(projectMembers.projectId, projectId))
     .orderBy(asc(users.handle))
     .all();
+}
+
+/** Ein Mitglied des Projekts, auch deaktiviert; `undefined`, wenn die Person dort kein Mitglied ist. */
+export function getMember(db: Conn, projectId: string, userId: string): Member | undefined {
+  return db
+    .select({
+      user: { id: users.id, handle: users.handle, name: users.name, kind: users.kind },
+      disabledAt: users.disabledAt,
+      role: projectMembers.role,
+      createdAt: projectMembers.createdAt,
+    })
+    .from(projectMembers)
+    .innerJoin(users, eq(users.id, projectMembers.userId))
+    .where(and(eq(projectMembers.projectId, projectId), eq(projectMembers.userId, userId)))
+    .get();
 }
 
 /**
@@ -113,5 +128,50 @@ export function removeMember(
     if (row.role === "project_admin") assertNotLastAdmin(tx, projectId, userId);
     tx.delete(projectMembers).where(where).run();
     return { role: row.role };
+  });
+}
+
+/**
+ * Fügt einen Menschen hinzu (`POST …/members`, ADR 0016). Wen `view` nicht zeigt, ebenso ein unbekannter oder
+ * deaktivierter Benutzer, ergibt `not_found` „Benutzer nicht gefunden“, damit niemand Handles oder IDs durchprobiert;
+ * ein Agent `invalid` (`setMember`), wer schon Mitglied ist, `conflict` `already_member`.
+ */
+export function addMember(
+  db: Conn,
+  input: { projectId: string; userId: string; role: ProjectRole },
+  view: UserView,
+): Member {
+  const { projectId, userId } = input;
+  return db.transaction((tx) => {
+    if (!isUserVisible(tx, view, userId)) {
+      throw new DomainError("not_found", "Benutzer nicht gefunden");
+    }
+    if (getMember(tx, projectId, userId)) {
+      throw new DomainError(
+        "conflict",
+        "Die Person ist schon Mitglied dieses Projekts; ihre Rolle lässt sich ändern",
+        "already_member",
+      );
+    }
+    setMember(tx, input);
+    return getMember(tx, projectId, userId) as Member;
+  });
+}
+
+/**
+ * Ändert die Rolle eines Mitglieds, auch eines deaktivierten (`PATCH …/members/{userId}`); kein Mitglied: `not_found`
+ * „Mitglied nicht gefunden“. Dieselbe Rolle ändert nichts (`previous` gleich `role`); den letzten aktiven Projekt-Admin
+ * schützt `setMember`.
+ */
+export function changeMemberRole(
+  db: Conn,
+  input: { projectId: string; userId: string; role: ProjectRole },
+): { previous: ProjectRole; member: Member } {
+  const { projectId, userId } = input;
+  return db.transaction((tx) => {
+    const current = getMember(tx, projectId, userId);
+    if (!current) throw new DomainError("not_found", "Mitglied nicht gefunden");
+    setMember(tx, input);
+    return { previous: current.role, member: getMember(tx, projectId, userId) as Member };
   });
 }

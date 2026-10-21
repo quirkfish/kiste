@@ -53,6 +53,9 @@ const writeAndComment = (project: ProjectRule) =>
 /** Projektverwaltung und Verschieben (ADR 0016): `write`, aber erst ab Projekt-Admin; ein Token kommt nie so weit. */
 const projectAdmin = (project: ProjectRule) =>
   ({ scopes: ["write"], project, role: "project_admin" }) as const;
+/** Mitglieder verwalten (ADR 0016): ab Projekt-Admin, auch das Lesen, und nie mit einem API-Token. */
+const members = (scope: "read" | "write") =>
+  ({ scopes: [scope], project: "path", role: "project_admin", noToken: true }) as const;
 /**
  * Schreiben mit Projekt aus dem Body oder ohne Projekt: Boden-Regel vor `idempotent`, ein Projekt im Body prüft danach
  * der Handler.
@@ -103,6 +106,13 @@ export const ROUTE_ACCESS: ReadonlyMap<string, RouteAccess> = new Map(
     "PATCH /api/v1/projects/:project": projectAdmin("path"),
     "POST /api/v1/projects/:project/archive": projectAdmin("path"),
     "POST /api/v1/projects/:project/unarchive": projectAdmin("path"),
+
+    // Mitglieder: ab Projekt-Admin, auch die Liste (sie nennt Rolle und Deaktivierung der anderen); ein Token bekommt
+    // 403 `token_not_allowed` vor dem Scope, auch das eines Projekt-Admins oder globalen Admins.
+    "GET /api/v1/projects/:project/members": members("read"),
+    "POST /api/v1/projects/:project/members": members("write"),
+    "PATCH /api/v1/projects/:project/members/:userId": members("write"),
+    "DELETE /api/v1/projects/:project/members/:userId": members("write"),
 
     // Assets: Liste und Referenz filtern bzw. prüfen im Handler, ebenso das Projekt im Body.
     "GET /api/v1/assets": read("handler"),

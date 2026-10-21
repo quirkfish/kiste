@@ -27,6 +27,11 @@ const EXCEPTIONS: Record<string, ProjectRole> = {
   "PATCH /api/v1/projects/:project": "project_admin",
   "POST /api/v1/projects/:project/archive": "project_admin",
   "POST /api/v1/projects/:project/unarchive": "project_admin",
+  // Mitglieder verwalten, auch die Liste (#186).
+  "GET /api/v1/projects/:project/members": "project_admin",
+  "POST /api/v1/projects/:project/members": "project_admin",
+  "PATCH /api/v1/projects/:project/members/:userId": "project_admin",
+  "DELETE /api/v1/projects/:project/members/:userId": "project_admin",
   // Die Quelle; im Ziel genügt Bearbeiter (Handler).
   "POST /api/v1/assets/:id/move": "project_admin",
   // Eigene ab Kommentator; ob ein fremder geht, entscheidet die Moderation im Core.
@@ -50,7 +55,19 @@ function oracle(key: string, scopes: readonly TokenScope[]): ProjectRole {
 const PLAUSIBLE_EXCEPTIONS: string[] = [
   // Ein POST, der nur eine Download-URL ausstellt: lesend, also Betrachter.
   "POST /api/v1/download-urls",
+  // Die Mitgliederliste nennt Rolle und Deaktivierung der anderen: Verwaltung, also Projekt-Admin.
+  "GET /api/v1/projects/:project/members",
 ];
+
+/** Routen mit Projektregel, die nie mit einem Token gehen (`noToken`), unabhängig von der Tabelle gepflegt. */
+const NO_TOKEN_PATH = [
+  "GET /api/v1/projects/:project/members",
+  "POST /api/v1/projects/:project/members",
+  "PATCH /api/v1/projects/:project/members/:userId",
+  "DELETE /api/v1/projects/:project/members/:userId",
+];
+/** Token-Akteure der Matrix, die nicht das Admin-Token sind. */
+const TOKENS: readonly string[] = ["editorToken", "projectAdminToken", "agentToken"];
 
 /**
  * Routen ohne Projekt im Pfad, die keine Boden-Regel tragen, mit Grund. `ANY_ACTOR`: dauerhaft; was ein Akteur sieht,
@@ -157,6 +174,16 @@ describe("Tabelle und Orakel", () => {
         "ALL /api/v1/uploads/*",
       ].sort(),
     );
+  });
+
+  test("`noToken` steht genau an den Routen in NO_TOKEN_PATH", () => {
+    expect(
+      entries
+        .filter(({ access }) => access.noToken)
+        .map(({ key }) => key)
+        .sort(),
+      "Neue Route mit `noToken`: in NO_TOKEN_PATH (access-roles.test.ts) eintragen",
+    ).toEqual([...NO_TOKEN_PATH].sort());
   });
 
   test("jede `no-token`-Route steht in NO_TOKEN_WHO und umgekehrt", () => {
@@ -313,6 +340,16 @@ describe("Matrix: Route mal Akteur", () => {
         const other = await client.request(unknown.method, unknown.path, unknown.body);
         expect([res.status, res.body], label).toEqual([404, other.body]);
         expect(res.body.error.message, label).toBe(notFound);
+        passed[name] = false;
+        continue;
+      }
+      if (NO_TOKEN_PATH.includes(key) && TOKENS.includes(name)) {
+        // Nie mit einem Token: 403 vor Scope und Rolle, ohne Nebenwirkung.
+        const probe = requestFor(key, shared[kind]);
+        const before = snapshot(s);
+        const res = await client.request(probe.method, probe.path, probe.body);
+        expect([res.status, res.body?.error?.code], label).toEqual([403, "token_not_allowed"]);
+        expect(snapshot(s), `${label}: Nebenwirkung trotz 403`).toBe(before);
         passed[name] = false;
         continue;
       }

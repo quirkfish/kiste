@@ -63,6 +63,11 @@ export const ROUTE_AUDIT: ReadonlyMap<string, RouteAudit> = new Map(
     "POST /api/v1/accounts/:id/enable": accounts,
     "PATCH /api/v1/auth/me": accounts,
 
+    // Mitglieder: `member.added`, `member.role_changed`, `member.removed` (#206); dieselbe Rolle schreibt nichts.
+    "POST /api/v1/projects/:project/members": accounts,
+    "PATCH /api/v1/projects/:project/members/:userId": accounts,
+    "DELETE /api/v1/projects/:project/members/:userId": accounts,
+
     // Projekte
     "POST /api/v1/projects": ["project.created"],
     "PATCH /api/v1/projects/:project": ["project.updated"],

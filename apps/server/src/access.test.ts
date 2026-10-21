@@ -77,7 +77,7 @@ describe("Scope-Tabelle", () => {
         const res = await client.request(method, path, body);
         const code = res.body?.error?.code;
         const label = `${key} mit ${scopes.join("+")}`;
-        if (access === "no-token") {
+        if (access === "no-token" || (typeof access === "object" && access.noToken)) {
           expect([res.status, code], label).toEqual([403, "token_not_allowed"]);
         } else if (
           typeof access === "object" &&
@@ -697,7 +697,15 @@ describe.each(["token", "session"] as const)(
 
     test.each(withProject)("%s", async (key, access) => {
       if (typeof access !== "object") throw new Error(`${key}: keine Projektregel`);
-      if (access.project === "path") {
+      if (access.project === "path" && access.noToken && via === "token") {
+        // Ein Token kommt nie bis zur Projektprüfung: dieselbe 403 für fremd, unbekannt und eigen, also kein Orakel.
+        const { kind } = pathObject(key.split(" ")[1] ?? "");
+        for (const object of [s.foreignObject(kind), "gibts-nicht", await s.ownObject(kind)]) {
+          const probe = requestFor(key, object);
+          const res = await s.client.request(probe.method, probe.path, probe.body);
+          expect([res.status, res.body?.error?.code], key).toEqual([403, "token_not_allowed"]);
+        }
+      } else if (access.project === "path") {
         const { kind, notFound } = pathObject(key.split(" ")[1] ?? "");
         const foreign = s.foreignObject(kind);
         // Das fremde Objekt gibt es: Das 404 kommt von der Projektprüfung, nicht davon, dass es fehlt.

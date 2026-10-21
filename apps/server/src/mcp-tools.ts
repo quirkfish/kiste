@@ -152,7 +152,9 @@ export const HINTS: Record<string, string> = {
   set_archived: "The candidate set is archived; a human has to restore it in the web UI first.",
   target_archived: "The target asset is archived; a human has to restore it in the web UI first.",
   token_not_allowed:
-    "API tokens may not do this (managing tokens or agents, creating projects with POST /projects). Ask a human.",
+    "API tokens may not do this (managing tokens, agents or project members, creating projects with POST /projects). Ask a human.",
+  last_project_admin:
+    "The project needs at least one active project admin; make someone else project admin first. Only a human can manage members.",
   route_not_registered:
     "This route is not in Kiste's access table and is therefore blocked for everyone. This is a server bug; report it to a human.",
 };

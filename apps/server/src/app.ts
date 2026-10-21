@@ -31,6 +31,7 @@ import { candidateRoutes } from "./routes/candidates.ts";
 import { commentRoutes } from "./routes/comments.ts";
 import { feedbackRoutes } from "./routes/feedback.ts";
 import { inboxRoutes } from "./routes/inbox.ts";
+import { memberRoutes } from "./routes/members.ts";
 import { presignedRoutes } from "./routes/presigned.ts";
 import { projectRoutes } from "./routes/projects.ts";
 import { searchRoutes } from "./routes/search.ts";
@@ -148,6 +149,7 @@ export function createApp(options: AppOptions) {
   const access = createAccessRecorder({ db, logger });
   api.route("/", authRoutes(db, publicUrl, guard));
   api.route("/", projectRoutes(db));
+  api.route("/", memberRoutes(db));
   api.route("/", assetRoutes(db, publicUrl));
   api.route("/", versionRoutes(db, blobs, publicUrl, access));
   api.route("/", statusRoutes(db));

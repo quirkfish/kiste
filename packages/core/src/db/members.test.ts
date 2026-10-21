@@ -5,9 +5,12 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { addHuman } from "../../test/humans.ts";
 import type { DomainError, ProjectRole } from "../index.ts";
 import {
+  addMember,
+  changeMemberRole,
   createAgent,
   createProject,
   type Db,
+  getMember,
   listMembers,
   openDb,
   projectRolesOf,
@@ -277,5 +280,58 @@ describe("removeMember", () => {
       }),
     ).toThrow("später");
     expect(rows().map((r) => r.r)).toEqual(["editor"]);
+  });
+});
+
+describe("addMember und changeMemberRole (Mitglieder-API, #186)", () => {
+  test("addMember: nur Sichtbare, sonst dieselbe not_found; schon Mitglied already_member; Agent invalid", () => {
+    const space = createProject(db, { name: "Space Boys" });
+    const other = createProject(db, { name: "Andere" });
+    const pia = addHuman(db, "pia").id;
+    const tom = addHuman(db, "tom").id;
+    const zed = addHuman(db, "zed").id;
+    const gone = addHuman(db, "max", { disabled: true }).id;
+    setMember(db, { projectId: other.id, userId: tom, role: "viewer" });
+    setMember(db, { projectId: other.id, userId: gone, role: "viewer" });
+    const view = { kind: "members", projectIds: [space.id, other.id], selfId: pia } as const;
+    const input = (userId: string) => ({ projectId: space.id, userId, role: "editor" as const });
+
+    const member = addMember(db, input(tom), view);
+    expect(member).toMatchObject({ user: { id: tom, handle: "tom" }, role: "editor" });
+    expect(getMember(db, space.id, tom)).toEqual(member);
+    expect(error(() => addMember(db, input(tom), view))).toMatchObject({
+      code: "conflict",
+      reason: "already_member",
+    });
+    for (const userId of [zed, gone, "gibts-nicht"]) {
+      expect(error(() => addMember(db, input(userId), view))).toMatchObject({
+        code: "not_found",
+        message: "Benutzer nicht gefunden",
+      });
+    }
+    expect(addMember(db, input(zed), { kind: "all" }).role).toBe("editor");
+    const bot = createAgent(db, { handle: "bot", name: "Bot" }).id;
+    expect(error(() => addMember(db, input(bot), { kind: "all" })).code).toBe("invalid");
+    expect(getMember(db, space.id, gone)).toBeUndefined();
+  });
+
+  test("changeMemberRole: liefert die vorherige Rolle, Nicht-Mitglied not_found, letzter Projekt-Admin geschützt", () => {
+    const space = createProject(db, { name: "Space Boys" });
+    const pia = addHuman(db, "pia").id;
+    const tom = addHuman(db, "tom").id;
+    setMember(db, { projectId: space.id, userId: pia, role: "project_admin" });
+    const change = (userId: string, role: ProjectRole) =>
+      changeMemberRole(db, { projectId: space.id, userId, role });
+
+    expect(error(() => change(tom, "viewer"))).toMatchObject({
+      code: "not_found",
+      message: "Mitglied nicht gefunden",
+    });
+    expect(getMember(db, space.id, tom)).toBeUndefined();
+    expect(error(() => change(pia, "editor"))).toMatchObject({ reason: "last_project_admin" });
+    setMember(db, { projectId: space.id, userId: tom, role: "viewer" });
+    const { previous, member } = change(tom, "commenter");
+    expect([previous, member.role]).toEqual(["viewer", "commenter"]);
+    expect(change(tom, "commenter").previous).toBe("commenter");
   });
 });
