@@ -167,7 +167,8 @@ function commentRow(db: Conn, id: string) {
 
 /** Position in der Liste: `createdAt` (ms) und ID des letzten Kommentars der vorigen Seite. */
 const CURSOR = /^(\d{1,15})-([0-9a-f-]{36})$/;
-const encodeCursor = (c: Comment) => `${c.createdAt.getTime()}-${c.id}`;
+/** Der Cursor, der hinter dem Kommentar fortsetzt; auch für den, der eine Seite selbst kürzt (MCP `list_comments`). */
+export const encodeCommentCursor = (createdAt: Date, id: string) => `${createdAt.getTime()}-${id}`;
 
 /**
  * Kommentare eines Assets über alle Versionen, älteste zuerst, seitenweise: `cursor` ist `nextCursor` der vorigen Seite,
@@ -199,7 +200,11 @@ export function listComments(
     .all();
   const items = toComments(db, rows.slice(0, limit));
   const last = items.at(-1);
-  return { items, nextCursor: rows.length > limit && last ? encodeCursor(last) : undefined };
+  return {
+    items,
+    nextCursor:
+      rows.length > limit && last ? encodeCommentCursor(last.createdAt, last.id) : undefined,
+  };
 }
 
 /** Anzahl offener Wurzelkommentare je Asset; Assets ohne offene fehlen. Eine Abfrage für eine ganze Seite. */

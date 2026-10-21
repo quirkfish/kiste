@@ -23,6 +23,7 @@ const TOOLS = [
   "create_candidate_set",
   "get_asset",
   "get_download_url",
+  "list_comments",
   "list_open_feedback",
   "list_versions",
   "resolve_comment",
@@ -298,6 +299,7 @@ describe("Endpunkt /mcp", () => {
     const { client } = await t.agentMcp();
     expect(client.getServerVersion()?.name).toBe("kiste");
     expect(client.getInstructions()).toContain("curl -sS --fail-with-body -T");
+    expect(client.getInstructions()).toContain("list_comments");
     const { tools } = await client.listTools();
     expect(tools.map((tool) => tool.name).sort()).toEqual(TOOLS);
     for (const tool of tools) {
@@ -332,6 +334,12 @@ describe("Endpunkt /mcp", () => {
     expect(tools.find((tool) => tool.name === "list_open_feedback")?.description).toContain(
       "anchorPx",
     );
+    // `list_comments` sagt, wie man blättert, und dass Antworten auf der nächsten Seite stehen können.
+    const listing = tools.find((tool) => tool.name === "list_comments");
+    expect(listing?.inputSchema.required).toEqual(["asset"]);
+    for (const text of ["nextCursor", "replies", "candidate number", "Needs scope read"]) {
+      expect(JSON.stringify(listing), text).toContain(text);
+    }
   });
 
   test("Uploads per curl nie mit -f: Anleitung, Werkzeuge und OpenAPI nennen --fail-with-body", async () => {
@@ -386,10 +394,22 @@ describe("Rechte wie bei der API", () => {
 
     // Nur `comment`: Erledigen geht (eine Route), Kommentieren über eine Referenz braucht auch `read` (Auflösen).
     const thread = (await t.api("POST", `/assets/${anker.id}/comments`, { body: "Hm" })).body;
+    // Lesen der Kommentare braucht nur `read`.
+    expect(
+      (await reader.ok("list_comments", { asset: "space-boys/anker" })).items.map(
+        (c: { id: string }) => c.id,
+      ),
+    ).toEqual([thread.id]);
     const commenter = await t.agentMcp({ scopes: ["comment"] });
     expect(
       await commenter.fails("add_comment", { asset: "space-boys/anker", body: "x" }),
     ).toContain("insufficient_scope");
+    // `list_comments` braucht schon zum Auflösen `read`, mit der ID wie mit der Referenz.
+    for (const asset of ["space-boys/anker", anker.id]) {
+      expect(await commenter.fails("list_comments", { asset })).toContain(
+        "Error insufficient_scope (HTTP 403)",
+      );
+    }
     expect((await commenter.ok("resolve_comment", { commentId: thread.id })).state).toBe(
       "resolved",
     );
@@ -422,6 +442,8 @@ describe("Rechte wie bei der API", () => {
       ["create_asset", { project: other.slug, name: "X" }],
       ["create_candidate_set", { project: other.slug, name: "X" }],
       ["list_open_feedback", { project: other.slug }],
+      ["list_comments", { asset: "andere/fremd" }],
+      ["list_comments", { asset: foreign.id }],
     ] as const) {
       const error = await fails(tool, args);
       expect(error, `${tool} ${JSON.stringify(args)}`).toMatch(/^Error not_found \(HTTP 404\)/);
@@ -1261,22 +1283,22 @@ describe("Auffindbarkeit (F-46)", () => {
   });
 });
 
-describe("Verortete Kommentare (F-53)", () => {
-  /** Ein Asset mit einem PNG von 64 × 48 Pixeln; die Größe trägt der Metadaten-Job ein. */
-  async function imageAsset() {
-    const t = await setup();
-    const agent = await t.agentMcp();
-    await agent.ok("create_asset", { project: "space-boys", name: "Anker" });
-    const { url } = await agent.ok("upload_version", {
-      asset: "space-boys/anker",
-      path: "anker.png",
-      mime: "image/png",
-    });
-    const version = (await (await t.put(url, png)).json()) as { assetId: string };
-    await t.drain();
-    return { t, ...agent, assetId: version.assetId };
-  }
+/** Ein Asset mit einem PNG von 64 × 48 Pixeln; die Größe trägt der Metadaten-Job ein. */
+async function imageAsset() {
+  const t = await setup();
+  const agent = await t.agentMcp();
+  await agent.ok("create_asset", { project: "space-boys", name: "Anker" });
+  const { url } = await agent.ok("upload_version", {
+    asset: "space-boys/anker",
+    path: "anker.png",
+    mime: "image/png",
+  });
+  const version = (await (await t.put(url, png)).json()) as { assetId: string };
+  await t.drain();
+  return { t, ...agent, assetId: version.assetId };
+}
 
+describe("Verortete Kommentare (F-53)", () => {
   test("list_open_feedback nennt den Ort eines Threads samt Pixeln; ohne Ort fehlen anchor und anchorPx", async () => {
     const { t, ok, assetId } = await imageAsset();
     const anna = t.user("anna");
@@ -1404,6 +1426,224 @@ describe("Verortete Kommentare (F-53)", () => {
       openComments: 201,
       openAnchored: 1,
     });
+  });
+});
+
+describe("list_comments (#169)", () => {
+  type Core = Parameters<typeof createComment>[2];
+  type Item = { id: string };
+  const ids = (items: Item[]) => items.map((c) => c.id);
+
+  /** Ein Kommentar direkt über den Kern: schnell, auch bei langem Text. Die IDs sind zeitlich geordnet (UUIDv7). */
+  const post = (t: Setup, userId: string, input: Core) =>
+    createComment(t.db, { userId, isAdmin: false }, input);
+
+  test("Threads mit vollem Text, Autor als Handle, Anker samt Pixeln und Erledigung; Felder ohne Wert fehlen", async () => {
+    const { t, ok, assetId } = await imageAsset();
+    const anna = t.user("anna");
+    const text = "Der Rost ist zu **orange**. ".repeat(100);
+    const root = (await anna.request("POST", `/assets/${assetId}/comments`, { body: text })).body;
+    const reply = await ok("add_comment", {
+      asset: "space-boys/anker",
+      parentId: root.id,
+      body: "Kommt in Version 2. @anna",
+    });
+    const pinned = (
+      await anna.request("POST", `/assets/${assetId}/comments`, {
+        body: "Hier fehlt die Kante",
+        anchor: { kind: "point", x: 0.25, y: 0.5 },
+      })
+    ).body;
+    expect(
+      (await anna.request("POST", `/comments/${pinned.id}/resolve`, { version: 1 })).status,
+    ).toBe(200);
+
+    const { items, ...head } = await ok("list_comments", { asset: "space-boys/anker" });
+    expect(head).toEqual({
+      asset: "space-boys/anker",
+      kind: "asset",
+      url: `${TEST_PUBLIC_URL}/p/space-boys/a/anker`,
+    });
+    // Wurzel, ihre Antwort, dann der nächste Thread; der Text steht vollständig da.
+    expect(ids(items)).toEqual([root.id, reply.id, pinned.id]);
+    const url = `${TEST_PUBLIC_URL}/p/space-boys/a/anker?v=1`;
+    expect(items[0]).toMatchObject({
+      parentId: null,
+      version: 1,
+      author: "anna",
+      state: "open",
+      body: text,
+      mentions: [],
+      editedAt: null,
+      url,
+    });
+    expect(items[1]).toMatchObject({
+      parentId: root.id,
+      version: 1,
+      author: "comfy-bot",
+      body: "Kommt in Version 2. @anna",
+      mentions: ["anna"],
+      url,
+    });
+    expect(items[2]).toMatchObject({
+      state: "resolved",
+      anchor: { kind: "point", x: 0.25, y: 0.5 },
+      anchorPx: { x: 16, y: 24 },
+      resolvedBy: "anna",
+      resolvedInVersion: 1,
+    });
+    expect(typeof items[2].resolvedAt).toBe("string");
+    // Kompakt: Was es nicht gibt, steht nicht da (Antworten haben keinen Zustand).
+    const keys = (c: object) => Object.keys(c);
+    for (const key of ["anchor", "anchorPx", "resolvedBy", "resolvedAt", "resolvedInVersion"]) {
+      expect(keys(items[0]), key).not.toContain(key);
+    }
+    expect(keys(items[1])).not.toContain("state");
+  });
+
+  test("ein eigener Wurzelkommentar ist sofort da, auch ohne Antwort eines anderen", async () => {
+    const { ok } = await imageAsset();
+    const mine = await ok("add_comment", { asset: "space-boys/anker", body: "Angekommen?" });
+    await tick();
+    // `list_open_feedback` nennt ihn erst, wenn jemand anderes antwortet.
+    expect((await ok("list_open_feedback")).items).toEqual([]);
+    expect((await ok("list_comments", { asset: "space-boys/anker" })).items).toMatchObject([
+      { id: mine.id, author: "comfy-bot", body: "Angekommen?", state: "open" },
+    ]);
+  });
+
+  test("Blättern: limit, nextCursor und Fortsetzung; ein Thread über die Seitengrenze ist mit beiden Seiten vollständig", async () => {
+    const { t, ok, assetId } = await imageAsset();
+    const anna = t.user("anna");
+    const a = post(t, anna.id, { assetId, body: "A" });
+    const b = post(t, anna.id, { assetId, body: "B" });
+    const reply = post(t, anna.id, { assetId, body: "Antwort auf A", parentId: a.id });
+    const c = post(t, anna.id, { assetId, body: "C" });
+    const d = post(t, anna.id, { assetId, body: "D" });
+
+    const first = await ok("list_comments", { asset: "space-boys/anker", limit: 2 });
+    expect(ids(first.items)).toEqual([a.id, b.id]);
+    // Ohne Kürzung durch den Umfang ist es der Cursor der Route.
+    const route = (await t.api("GET", `/assets/${assetId}/comments?limit=2`)).body;
+    expect(first.nextCursor).toBe(route.nextCursor);
+
+    const second = await ok("list_comments", {
+      asset: "space-boys/anker",
+      limit: 2,
+      cursor: first.nextCursor,
+    });
+    expect(ids(second.items)).toEqual([reply.id, c.id]);
+    expect(second.items[0].parentId).toBe(a.id);
+    const third = await ok("list_comments", {
+      asset: "space-boys/anker",
+      limit: 2,
+      cursor: second.nextCursor,
+    });
+    expect(ids(third.items)).toEqual([d.id]);
+    expect(third.nextCursor).toBeUndefined();
+
+    // Ohne `limit` 50: alles auf einer Seite.
+    const all = await ok("list_comments", { asset: "space-boys/anker" });
+    expect(ids(all.items)).toEqual([a.id, b.id, reply.id, c.id, d.id]);
+    expect(all.nextCursor).toBeUndefined();
+  });
+
+  test("Seitenumfang: drei Kommentare mit je 15.000 Zeichen ergeben 2 + 1; nichts fehlt oder steht doppelt, der Text bleibt ganz", async () => {
+    const { t, ok, call, assetId } = await imageAsset();
+    const anna = t.user("anna");
+    const bodies = ["1", "2", "3"].map((n) => n.repeat(15_000));
+    const posted = bodies.map((body) => post(t, anna.id, { assetId, body }));
+
+    const first = await ok("list_comments", { asset: "space-boys/anker", limit: 50 });
+    expect(ids(first.items)).toEqual(ids(posted).slice(0, 2));
+    expect(first.nextCursor).toBeDefined();
+    // Der Cursor ist der der Route: Mit `limit` 2 stünde sie an derselben Stelle.
+    expect(first.nextCursor).toBe(
+      (await t.api("GET", `/assets/${assetId}/comments?limit=2`)).body.nextCursor,
+    );
+    const second = await ok("list_comments", {
+      asset: "space-boys/anker",
+      cursor: first.nextCursor,
+    });
+    expect(ids(second.items)).toEqual(ids(posted).slice(2));
+    expect(second.nextCursor).toBeUndefined();
+    expect([...first.items, ...second.items].map((c: { body: string }) => c.body)).toEqual(bodies);
+    // Die ganze Antwort bleibt knapp über dem Umfang (Kopf, Rahmen), nicht bei 45.000 Zeichen.
+    const result = await call("list_comments", { asset: "space-boys/anker" });
+    expect(JSON.stringify(result.value).length).toBeLessThan(40_000 + 2_000);
+  });
+
+  test("state filtert Threads samt Antworten, version die Nummer; beide zusammen", async () => {
+    const { t, ok, assetId } = await imageAsset();
+    const { url } = await ok("upload_version", {
+      asset: "space-boys/anker",
+      path: "anker.png",
+      mime: "image/png",
+    });
+    expect((await t.put(url, png)).status).toBe(201);
+    const anna = t.user("anna");
+    const open1 = post(t, anna.id, { assetId, version: 1, body: "offen, Version 1" });
+    const done1 = post(t, anna.id, { assetId, version: 1, body: "erledigt, Version 1" });
+    const open2 = post(t, anna.id, { assetId, version: 2, body: "offen, Version 2" });
+    const replyOpen = post(t, anna.id, { assetId, body: "Antwort offen", parentId: open1.id });
+    const replyDone = post(t, anna.id, { assetId, body: "Antwort erledigt", parentId: done1.id });
+    expect((await anna.request("POST", `/comments/${done1.id}/resolve`, {})).status).toBe(200);
+
+    const list = async (query: Record<string, unknown>) =>
+      ids((await ok("list_comments", { asset: "space-boys/anker", ...query })).items);
+    expect(await list({})).toEqual(ids([open1, done1, open2, replyOpen, replyDone]));
+    // Die Antwort folgt dem Zustand ihrer Wurzel.
+    expect(await list({ state: "open" })).toEqual(ids([open1, open2, replyOpen]));
+    expect(await list({ state: "resolved" })).toEqual(ids([done1, replyDone]));
+    expect(await list({ version: 2 })).toEqual(ids([open2]));
+    expect(await list({ version: 1, state: "open" })).toEqual(ids([open1, replyOpen]));
+    expect(await list({ version: 3 })).toEqual([]);
+  });
+
+  test("bei einem Kandidaten-Set ist version die Kandidatennummer; die Ausgabe nennt das Set", async () => {
+    const t = await setup();
+    const agent = await t.agentMcp();
+    const { set } = await setWithCandidates(t, agent.ok, 3);
+    const anna = t.user("anna");
+    const post = (body: string, version: number) =>
+      anna.request("POST", `/assets/${set.id}/comments`, { body, version });
+    const one = (await post("Kandidat 1: Kante", 1)).body;
+    const three = (await post("Kandidat 3: Farbe", 3)).body;
+
+    const all = await agent.ok("list_comments", { asset: "space-boys/anker-lauf" });
+    expect(all).toMatchObject({
+      asset: "space-boys/anker-lauf",
+      kind: "candidate_set",
+      url: `${TEST_PUBLIC_URL}/p/space-boys/sets/anker-lauf`,
+    });
+    expect(ids(all.items)).toEqual([one.id, three.id]);
+    expect(all.items[1].url).toBe(`${TEST_PUBLIC_URL}/p/space-boys/sets/anker-lauf?c=3`);
+    // Referenz und ID des Sets gehen gleich.
+    const byId = await agent.ok("list_comments", { asset: set.id, version: 3 });
+    expect(byId.items).toMatchObject([{ id: three.id, version: 3 }]);
+    expect(
+      (await agent.ok("list_comments", { asset: "space-boys/anker-lauf", version: 2 })).items,
+    ).toEqual([]);
+  });
+
+  test("ein Kommentar des Admin-Tokens hat den Autor null", async () => {
+    const { t, ok, assetId } = await imageAsset();
+    const posted = await t.api("POST", `/assets/${assetId}/comments`, { body: "vom Admin-Token" });
+    expect(posted.status).toBe(201);
+    expect((await ok("list_comments", { asset: "space-boys/anker" })).items).toMatchObject([
+      { id: posted.body.id, author: null, body: "vom Admin-Token" },
+    ]);
+  });
+
+  test("unbekanntes Asset und ungültiger Cursor: Fehler wie bei der API; ohne Kommentare eine leere Liste", async () => {
+    const { ok, fails } = await imageAsset();
+    expect(await fails("list_comments", { asset: "space-boys/gibt-es-nicht" })).toMatch(
+      /^Error not_found \(HTTP 404\)/,
+    );
+    expect(await fails("list_comments", { asset: "space-boys/anker", cursor: "kaputt" })).toMatch(
+      /^Error \w+ \(HTTP 422\)/,
+    );
+    expect((await ok("list_comments", { asset: "space-boys/anker" })).items).toEqual([]);
   });
 });
 

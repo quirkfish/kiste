@@ -10,6 +10,7 @@ import {
   DomainError,
   normalizeTag,
 } from "@kiste/core";
+import { encodeCommentCursor } from "@kiste/core/db";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { IdempotencyKey } from "./idempotency.ts";
@@ -23,6 +24,7 @@ import {
   CommentCreate,
   CommentResolve,
   type CommentSchema,
+  CommentState,
   DownloadUrlCreate,
   type DownloadUrlSchema,
   FeedbackQuery,
@@ -217,6 +219,13 @@ function compactMetadata({ auto, ...own }: Record<string, unknown>) {
 
 /** Kandidaten je Seite von `list_versions` bei einem Set: Standard und Höchstwert. */
 const CANDIDATE_PAGE = { default: 50, max: 100 } as const;
+/** Kommentare je Seite von `list_comments`: Standard und Höchstwert (die Route erlaubt 200). */
+const COMMENT_PAGE = { default: 50, max: 100 } as const;
+/**
+ * So lang (serialisiert, Summe der Einträge) wird eine Seite von `list_comments` höchstens. Die Route begrenzt nur nach
+ * Anzahl: 50 Kommentare mit je 20 000 Zeichen wären rund 1 MB, und MCP-Clients begrenzen die Antwort eines Werkzeugs.
+ */
+const LIST_COMMENTS_PAGE_CHARS = 40_000;
 /** So lang wird der Prompt eines Kandidaten höchstens, der von dem der anderen abweicht. */
 const CANDIDATE_PROMPT_LENGTH = 300;
 /** So lang wird ein Seed als Zeichenkette höchstens (ComfyUI: bis zu 20 Ziffern). */
@@ -319,6 +328,7 @@ const SERVER_INSTRUCTIONS = `Kiste stores the assets of creative projects (image
 - Make assets findable: give create_asset a description and tags (update_asset changes them later), and look for something that fits with search_assets (match=any) before making something new.
 - Start with list_open_feedback: it lists what to work on next (comments on your uploads, @mentions, rejections, marks on your candidates, the decision on a whole run). Pass its nextSince as since in the next call.
 - A comment can point to a spot of its version: list_open_feedback shows it as anchor (and anchorPx for images), add_comment sets it.
+- To check what was posted (e.g. after add_comment got no answer) or to read a whole thread, use list_comments.
 - A decision on a run (outcome of a candidate set) stays open until you answer with create_candidate_set and derivedFrom naming candidates of that set.
 - Files never go through MCP. upload_version and add_candidates return presigned URLs: upload with curl -sS --fail-with-body -T <file> "<url>" (no token; not -f, which hides the error JSON of a failed upload). get_download_url returns a URL for curl -fsSo <file> "<url>".
 - Status of a version: draft, review, approved, rejected. Agents set only draft or review; approving and rejecting is up to humans.
@@ -388,6 +398,25 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
     anchor: c.anchor ?? undefined,
     anchorPx: c.anchorPx ?? undefined,
     createdAt: c.createdAt,
+    url: assetWebUrl(publicUrl, asset, c.version),
+  });
+
+  /** Ein Kommentar in `list_comments`: mit vollem Text, ohne die Felder, die er nicht hat (Anker, Erledigung). */
+  const listedComment = (asset: AssetDto, c: CommentDto) => ({
+    id: c.id,
+    parentId: c.parentId,
+    version: c.version,
+    author: handle(c.author),
+    state: c.state ?? undefined,
+    body: c.body,
+    mentions: c.mentions,
+    anchor: c.anchor ?? undefined,
+    anchorPx: c.anchorPx ?? undefined,
+    createdAt: c.createdAt,
+    editedAt: c.editedAt,
+    resolvedBy: c.state === "resolved" ? handle(c.resolvedBy) : undefined,
+    resolvedAt: c.resolvedAt ?? undefined,
+    resolvedInVersion: c.resolvedInVersion ?? undefined,
     url: assetWebUrl(publicUrl, asset, c.version),
   });
 
@@ -962,6 +991,68 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
           })),
           nextCursor: f.nextCursor,
           nextSince: f.nextSince,
+        };
+      }),
+  );
+
+  server.registerTool(
+    "list_comments",
+    {
+      title: "List comments",
+      description: `List the comments of an asset or candidate set, oldest first, each with its full text (Markdown, never cut), author (handle; null for the admin token), mentions, spot (anchor, and anchorPx for images; see list_open_feedback), state (threads only), who resolved it and in which version, and a web link to the version. Use it to read a whole thread or to check that your add_comment arrived; list_open_feedback only names open threads on your own versions and candidates. A reply (parentId) comes after the root comment of its thread and may be on the next page. version filters by version number (in a candidate set: the candidate number); state (open or resolved) filters threads, each root comment with all its replies. A page holds at most limit comments (default ${COMMENT_PAGE.default}, at most ${COMMENT_PAGE.max}) and ends earlier when it would otherwise get too long (about ${LIST_COMMENTS_PAGE_CHARS} characters); if nextCursor is present, call again with cursor = nextCursor. Needs scope read.`,
+      inputSchema: z.object({
+        asset: AssetRef.describe(
+          'Asset reference "project/asset" or asset ID; for a candidate set its reference "project/set" or ID',
+        ),
+        version: VersionNumber.optional().describe(
+          "Only comments on this version number (in a candidate set: the candidate number)",
+        ),
+        state: CommentState.optional().describe(
+          "Only threads in this state: open or resolved (a root comment with all its replies)",
+        ),
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(COMMENT_PAGE.max)
+          .optional()
+          .describe(
+            `Comments per page (default ${COMMENT_PAGE.default}, at most ${COMMENT_PAGE.max}); a page ends earlier if it would get too long`,
+          ),
+        cursor: z
+          .string()
+          .max(100)
+          .optional()
+          .describe("nextCursor of the previous page, unchanged"),
+      }),
+      annotations: READ_ONLY,
+    },
+    ({ asset, limit, ...query }) =>
+      respond(async () => {
+        const a = await resolveAsset(asset);
+        const page = await api<{ items: CommentDto[]; nextCursor?: string }>({
+          method: "GET",
+          path: `/assets/${segment(a.id)}/comments`,
+          query: { ...query, limit: limit ?? COMMENT_PAGE.default },
+        });
+        // Der Reihe nach, solange es in die Seite passt; der erste Kommentar kommt immer (höchstens 20 000 Zeichen).
+        let chars = 0;
+        const items = page.items
+          .map((c) => listedComment(a, c))
+          .filter((c, i) => {
+            chars += JSON.stringify(c).length;
+            return i === 0 || chars <= LIST_COMMENTS_PAGE_CHARS;
+          });
+        // Gekürzt: Der Cursor steht hinter dem letzten ausgegebenen Kommentar; sonst ist es der der Route.
+        const last = items.length < page.items.length ? items.at(-1) : undefined;
+        return {
+          asset: a.ref,
+          kind: a.kind,
+          url: assetWebUrl(publicUrl, a),
+          items,
+          nextCursor: last
+            ? encodeCommentCursor(new Date(last.createdAt), last.id)
+            : page.nextCursor,
         };
       }),
   );

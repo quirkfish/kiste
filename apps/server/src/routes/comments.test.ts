@@ -294,6 +294,49 @@ describe("Kommentare", () => {
     expect(await status("limit=201")).toBe(400);
   });
 
+  test("Kandidaten-Set: die Kommentare der Kandidaten, `version` ist die Kandidatennummer, `state` filtert Threads (#169)", async () => {
+    const { api, upload, user } = await setup();
+    const anna = user("anna");
+    const sha = await upload("png", "image/png");
+    const { body: set } = await api("POST", "/projects/space-boys/candidate-sets", {
+      name: "Lauf",
+    });
+    const added = await api("POST", `/candidate-sets/${set.id}/candidates`, {
+      candidates: [1, 2, 3].map((n) => ({
+        files: [{ path: `${n}.png`, sha256: sha, role: "main" }],
+      })),
+    });
+    expect(added.status).toBe(201);
+    const comment = (body: string, version: number, parentId?: string) =>
+      anna.request("POST", `/assets/${set.id}/comments`, { body, version, parentId });
+
+    const first = (await comment("Kandidat 1: Kante", 1)).body;
+    const reply = (await comment("Antwort", 1, first.id)).body;
+    const third = (await comment("Kandidat 3: Farbe", 3)).body;
+    expect((await anna.request("POST", `/comments/${third.id}/resolve`, {})).status).toBe(200);
+
+    const bodies = async (query = "") => {
+      const { status, body } = await api("GET", `/assets/${set.id}/comments${query}`);
+      expect(status).toBe(200);
+      return body.items.map((c: { body: string; version: number }) => [c.version, c.body]);
+    };
+    expect(await bodies()).toEqual([
+      [1, "Kandidat 1: Kante"],
+      [1, "Antwort"],
+      [3, "Kandidat 3: Farbe"],
+    ]);
+    // `version` ist die Kandidatennummer.
+    expect(await bodies("?version=3")).toEqual([[3, "Kandidat 3: Farbe"]]);
+    expect(await bodies("?version=2")).toEqual([]);
+    // `state` filtert Threads: Die Antwort folgt ihrer offenen Wurzel.
+    expect(await bodies("?state=open")).toEqual([
+      [1, "Kandidat 1: Kante"],
+      [1, "Antwort"],
+    ]);
+    expect(await bodies("?state=resolved")).toEqual([[3, "Kandidat 3: Farbe"]]);
+    expect(reply.parentId).toBe(first.id);
+  });
+
   test("Erledigen geht auch ganz ohne Body", async () => {
     const { app, api, anker } = await setup();
     const { body: c } = await api("POST", `/assets/${anker.id}/comments`, { body: "x" });
