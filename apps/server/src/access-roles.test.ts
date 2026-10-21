@@ -37,6 +37,8 @@ const EXCEPTIONS: Record<string, ProjectRole> = {
   // Eigene ab Kommentator; ob ein fremder geht, entscheidet die Moderation im Core.
   "PATCH /api/v1/comments/:id": "commenter",
   "DELETE /api/v1/comments/:id": "commenter",
+  // Die Gast-Links eines Assets: lesend, aber nur für die, die sie auch anlegen dürfen (ADR 0019).
+  "GET /api/v1/assets/:id/share-links": "editor",
 };
 const atLeast = (role: ProjectRole, required: ProjectRole) => RANK[role] >= RANK[required];
 function oracle(key: string, scopes: readonly TokenScope[]): ProjectRole {
@@ -57,6 +59,8 @@ const PLAUSIBLE_EXCEPTIONS: string[] = [
   "POST /api/v1/download-urls",
   // Die Mitgliederliste nennt Rolle und Deaktivierung der anderen: Verwaltung, also Projekt-Admin.
   "GET /api/v1/projects/:project/members",
+  // Die Gast-Links eines Assets nennen öffentliche Zugänge: wer sie anlegen darf, also Bearbeiter (ADR 0019).
+  "GET /api/v1/assets/:id/share-links",
 ];
 
 /** Routen mit Projektregel, die nie mit einem Token gehen (`noToken`), unabhängig von der Tabelle gepflegt. */
@@ -65,6 +69,10 @@ const NO_TOKEN_PATH = [
   "POST /api/v1/projects/:project/members",
   "PATCH /api/v1/projects/:project/members/:userId",
   "DELETE /api/v1/projects/:project/members/:userId",
+  // Gast-Links (ADR 0019): die Liste mit Pfadregel, Anlegen und Widerrufen mit Projekt aus Body bzw. Link-Zeile.
+  "GET /api/v1/assets/:id/share-links",
+  "POST /api/v1/share-links",
+  "POST /api/v1/share-links/:id/revoke",
 ];
 /** Token-Akteure der Matrix, die nicht das Admin-Token sind. */
 const TOKENS: readonly string[] = ["editorToken", "projectAdminToken", "agentToken"];
@@ -162,7 +170,8 @@ describe("Tabelle und Orakel", () => {
         true,
       );
     }
-    // Die Boden-Regel tragen die zwei Routen mit Projekt im Body und die Dateien und Uploads ohne Projekt (#178).
+    // Die Boden-Regel tragen die Routen mit Projekt im Body oder in der Link-Zeile und die Dateien und Uploads ohne
+    // Projekt (#178).
     expect(
       entries
         .filter(({ access }) => access.floor)
@@ -172,6 +181,8 @@ describe("Tabelle und Orakel", () => {
       [
         "POST /api/v1/assets",
         "POST /api/v1/upload-intents",
+        "POST /api/v1/share-links",
+        "POST /api/v1/share-links/:id/revoke",
         "GET /api/v1/blobs/:sha256",
         "PUT /api/v1/blobs",
         "ALL /api/v1/uploads",
@@ -389,9 +400,11 @@ describe("Matrix: Route mal Akteur", () => {
     expect(ladder.indexOf(true) === -1 || ladder.slice(ladder.indexOf(true)).every(Boolean)).toBe(
       true,
     );
-    // Ein Token mit allen Scopes verhält sich wie die Session derselben Rolle bis Bearbeiter, darüber nicht.
-    expect(passed.editorToken).toBe(passed.editor);
-    expect(passed.projectAdminToken).toBe(passed.editor);
+    // Ein Token mit allen Scopes verhält sich wie die Session derselben Rolle bis Bearbeiter, darüber nicht; an
+    // `noToken`-Routen kommt es nie durch.
+    const tokenPasses = NO_TOKEN_PATH.includes(key) ? false : passed.editor;
+    expect(passed.editorToken).toBe(tokenPasses);
+    expect(passed.projectAdminToken).toBe(tokenPasses);
   });
 
   test("Routen ohne Projekt im Pfad: die Boden-Regel, wo sie steht; sonst weist niemand ab", async () => {
@@ -406,7 +419,10 @@ describe("Matrix: Route mal Akteur", () => {
         const label = `${key} als ${name}`;
         const best = ANYWHERE[name];
         const below = best === "none" || (best !== "all" && !atLeast(best.role, required));
-        if (access.floor && below) {
+        if (NO_TOKEN_PATH.includes(key) && TOKENS.includes(name)) {
+          // Nie mit einem Token: 403 vor Scope und Boden-Regel (Gast-Links, ADR 0019).
+          expect([res.status, code], label).toEqual([403, "token_not_allowed"]);
+        } else if (access.floor && below) {
           expect([res.status, code], label).toEqual([403, "insufficient_role"]);
           expect(res.body.error.details, label).toEqual({
             required,

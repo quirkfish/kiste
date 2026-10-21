@@ -56,7 +56,8 @@ export const ROUTE_AUDIT: ReadonlyMap<string, RouteAudit> = new Map(
 
     // Konten: je geändertem Feld eine Zeile.
     "PATCH /api/v1/accounts/:id": ["user.renamed", "user.admin_granted", "user.admin_revoked"],
-    "POST /api/v1/accounts/:id/disable": ["user.disabled"],
+    // Deaktivieren eines Menschen widerruft seine aktiven Gast-Links, je Link eine Zeile (ADR 0019).
+    "POST /api/v1/accounts/:id/disable": ["user.disabled", "share_link.revoked"],
     "POST /api/v1/accounts/:id/enable": ["user.enabled"],
     "POST /api/v1/accounts/:id/password-reset": ["reset.issued"],
     "PATCH /api/v1/auth/me": ["user.renamed"],
@@ -76,6 +77,10 @@ export const ROUTE_AUDIT: ReadonlyMap<string, RouteAudit> = new Map(
     "POST /api/v1/projects/:project/members": ["member.added"],
     "PATCH /api/v1/projects/:project/members/:userId": ["member.role_changed"],
     "DELETE /api/v1/projects/:project/members/:userId": ["member.removed"],
+
+    // Gast-Links; die Liste (`GET`) und die Abrufe der Gäste stehen nicht hier (ADR 0018, 0019).
+    "POST /api/v1/share-links": ["share_link.created"],
+    "POST /api/v1/share-links/:id/revoke": ["share_link.revoked"],
 
     // Projekte
     "POST /api/v1/projects": ["project.created"],

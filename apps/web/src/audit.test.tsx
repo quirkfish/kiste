@@ -157,7 +157,7 @@ test("auf Deutsch: Aktionen, Admin-Token, System, deaktiviert, vorsigniert", asy
 test("jede Aktion des Katalogs zeigt ihren Text, eine unbekannte ihren Code", async () => {
   const events = [
     ...AUDIT_ACTIONS.map((action) => auditEvent(action, { id: `e-${action}` })),
-    auditEvent("share_link.created", { id: "e-unknown" }),
+    auditEvent("board.created", { id: "e-unknown" }),
   ];
   await openAudit({ audit: events });
   await waitFor(() => expect(rows()).toHaveLength(AUDIT_ACTIONS.length + 1));
@@ -166,7 +166,7 @@ test("jede Aktion des Katalogs zeigt ihren Text, eine unbekannte ihren Code", as
     const [object = "", verb = ""] = action.split(".");
     expect(rowOf(`e-${action}`).getByText(String(texts[object]?.[verb]))).toBeTruthy();
   }
-  expect(rowOf("e-unknown").getByText("share_link.created")).toBeTruthy();
+  expect(rowOf("e-unknown").getByText("board.created")).toBeTruthy();
 });
 
 test("jeder Filter steht in der Adresse und löst genau eine Abfrage aus; die Zurück-Taste stellt ihn wieder her", async () => {

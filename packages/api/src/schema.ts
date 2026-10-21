@@ -5743,7 +5743,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Menschen deaktivieren: Sessions enden, seine Tokens ruhen, er fehlt in `GET /users`
+         * Menschen deaktivieren: Sessions enden, seine Tokens ruhen, seine Gast-Links werden endgültig widerrufen, er fehlt in `GET /users`
          * @description Nur mit Admin-Anmeldung oder Admin-Token. Ein Agent als Ziel ist 404. Idempotent. Der Handle bleibt vergeben. Niemand deaktiviert oder stuft sich selbst herab (409 `self_change`, auch wenn es weitere Admins gibt); bliebe danach kein aktiver Admin mit Passwort, 409 `last_admin`. Das Admin-Token unterliegt nur `last_admin`.
          */
         post: {
@@ -6375,6 +6375,259 @@ export interface paths {
                 };
                 /** @description Fachlich ungültig */
                 422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/share-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Gast-Link anlegen; der Link mit dem Token steht nur in dieser Antwort
+         * @description Nur mit Anmeldung (Session) ab der Rolle Bearbeiter im Projekt des Assets; jedes API-Token 403 `token_not_allowed`, das Admin-Token 403 `forbidden`. Ein Gast-Link zeigt ohne Konto **eine** eingefrorene Version eines Assets, nur zur Ansicht, bis zum Ablauf, bis zum Widerruf oder solange sein Ersteller im Projekt des Assets mindestens Bearbeiter ist (sonst ruht er). Gespeichert ist nur der SHA-256 des Tokens. Unbekanntes oder unsichtbares Asset 404; Kandidaten-Set oder Asset ohne Version 422 `invalid`; archiviertes Asset oder Projekt 409 `conflict`; unbekannte Version 404. Kein `Idempotency-Key`: Ging die Antwort verloren, den Link in der Liste widerrufen und neu anlegen.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ShareLinkCreate"];
+                };
+            };
+            responses: {
+                /** @description Angelegt */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ShareLinkCreated"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Konflikt, z. B. Slug vergeben */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Fachlich ungültig */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assets/{id}/share-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Gast-Links eines Assets, neueste zuerst, auch abgelaufene, widerrufene und ruhende; nie das Token
+         * @description Nur mit Anmeldung (Session) ab der Rolle Bearbeiter im Projekt des Assets; jedes API-Token 403 `token_not_allowed`, das Admin-Token 403 `forbidden`. Jeder Bearbeiter sieht alle Links des Assets, auch die anderer; widerrufen darf er nur die eigenen.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID des Assets */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Gast-Links */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ShareLinkList"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/share-links/{id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Gast-Link widerrufen; er gilt ab dem nächsten Abruf nicht mehr. Nochmals widerrufen ändert nichts
+         * @description Nur mit Anmeldung (Session) ab der Rolle Bearbeiter im Projekt des Assets; jedes API-Token 403 `token_not_allowed`, das Admin-Token 403 `forbidden`. Widerrufen darf der Ersteller (solange er Bearbeiter ist), ein Projekt-Admin des jetzigen Projekts des Assets und ein globaler Admin; ein anderer Bearbeiter bekommt 403 `insufficient_role`. Ein unbekannter oder fremder Link 404.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID des Gast-Links */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Widerrufen */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ShareLink"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                404: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -8009,7 +8262,7 @@ export interface components {
             /** @description Zeitpunkt (aus der ID) */
             at: string;
             /** @enum {string} */
-            action: "project.created" | "project.updated" | "project.archived" | "project.unarchived" | "asset.created" | "asset.updated" | "asset.archived" | "asset.unarchived" | "asset.moved" | "asset.tags_changed" | "version.created" | "candidates.added" | "candidate_set.created" | "version.updated" | "version.made_current" | "version.status_changed" | "candidates.promoted" | "set.outcome_set" | "set.outcome_cleared" | "comment.deleted" | "comment.edited_by_other" | "comment.reopened" | "setup.completed" | "password.changed" | "token.created" | "token.revoked" | "agent.created" | "agent.renamed" | "user.created" | "invitation.created" | "invitation.revoked" | "invitation.redeemed" | "reset.issued" | "reset.redeemed" | "user.renamed" | "user.disabled" | "user.enabled" | "user.admin_granted" | "user.admin_revoked" | "member.added" | "member.role_changed" | "member.removed" | "audit.pruned" | "login.locked" | "file.downloaded" | "download_url.issued";
+            action: "project.created" | "project.updated" | "project.archived" | "project.unarchived" | "asset.created" | "asset.updated" | "asset.archived" | "asset.unarchived" | "asset.moved" | "asset.tags_changed" | "version.created" | "candidates.added" | "candidate_set.created" | "version.updated" | "version.made_current" | "version.status_changed" | "candidates.promoted" | "set.outcome_set" | "set.outcome_cleared" | "comment.deleted" | "comment.edited_by_other" | "comment.reopened" | "setup.completed" | "password.changed" | "token.created" | "token.revoked" | "agent.created" | "agent.renamed" | "user.created" | "invitation.created" | "invitation.revoked" | "invitation.redeemed" | "reset.issued" | "reset.redeemed" | "user.renamed" | "user.disabled" | "user.enabled" | "user.admin_granted" | "user.admin_revoked" | "member.added" | "member.role_changed" | "member.removed" | "share_link.created" | "share_link.revoked" | "audit.pruned" | "login.locked" | "file.downloaded" | "download_url.issued";
             actor: {
                 /**
                  * @description Admin-Token, Session, API-Token oder Kiste selbst
@@ -8038,7 +8291,7 @@ export interface components {
             } | null;
             target: {
                 /** @enum {string} */
-                type: "project" | "asset" | "version" | "comment" | "user" | "token" | "invitation";
+                type: "project" | "asset" | "version" | "comment" | "user" | "token" | "invitation" | "share_link";
                 id: string;
                 /** @description Lesbare Referenz zum Zeitpunkt */
                 ref: string | null;
@@ -8183,6 +8436,48 @@ export interface components {
             /** @description Für Login und @Erwähnungen; klein, `a-z`, `0-9`, `-` */
             handle?: string;
             name?: string;
+        };
+        ShareLinkCreated: {
+            id: string;
+            /** @description Der Link zum Weitergeben, `<KISTE_PUBLIC_URL>/s/<token>`; das Token steht nur hier */
+            url: string;
+            label: string;
+            version: number;
+            expiresAt: string;
+            createdAt: string;
+        };
+        ShareLinkCreate: {
+            /** @description ID eines Assets (kein Kandidaten-Set) */
+            assetId: string;
+            /** @description Nummer der Version, die der Link zeigt (eingefroren); Standard die aktuelle. Spätere Versionen und `make-current` ändern den Link nicht */
+            version?: number;
+            /** @description Laufzeit in ganzen Tagen, 1 bis 90, Standard 7; nie unbegrenzt */
+            expiresInDays?: number;
+            /** @description Privater Zettel, etwa für wen der Link ist; wird getrimmt */
+            label?: string;
+        };
+        ShareLinkList: {
+            items: components["schemas"]["ShareLink"][];
+        };
+        ShareLink: {
+            id: string;
+            /** @description Privater Zettel des Erstellers; Gäste sehen ihn nie */
+            label: string;
+            /** @description Nummer der eingefrorenen Version */
+            version: number;
+            createdBy: components["schemas"]["UserRef"];
+            createdAt: string;
+            expiresAt: string;
+            revokedAt: string | null;
+            /** @description Wer widerrufen hat; `null` ohne Widerruf und beim Widerruf durch das Admin-Token (Deaktivieren des Erstellers) */
+            revokedBy: components["schemas"]["UserRef"] | null;
+            /** @description Letzter Abruf eines Gasts mit gültigem Link, auf eine Minute genau; `null` ohne */
+            lastAccessedAt: string | null;
+            /**
+             * @description Abgeleitet, in dieser Reihenfolge: `revoked`, `expired`, `suspended` (zeitlich gültig, aber der Gast bekäme 404: Der Ersteller hat im jetzigen Projekt keine Rolle ab Bearbeiter mehr oder ist nicht aktiv, oder Asset bzw. Projekt sind archiviert; der Link gilt wieder, sobald das nicht mehr zutrifft), sonst `active`
+             * @enum {string}
+             */
+            state: "active" | "expired" | "revoked" | "suspended";
         };
         Blob: {
             sha256: string;

@@ -65,6 +65,14 @@ const writeWithFloor = (project: ProjectRule) =>
 /** Lesen ohne Projekt (Dateien per SHA-256): Boden-Regel, also Betrachter in irgendeinem Projekt. */
 const readWithFloor = (project: ProjectRule) =>
   ({ scopes: ["read"], project, floor: true }) as const;
+/**
+ * Gast-Links verwalten (ADR 0019): ab Bearbeiter und nie mit einem API-Token; das Admin-Token weist die Route ab (keine
+ * Session). Die Liste ist lesend und trotzdem Bearbeiter, Anlegen und Widerrufen nehmen ihr Projekt aus Body bzw. Link.
+ */
+const shareLinks = (scope: "read" | "write") =>
+  scope === "read"
+    ? ({ scopes: ["read"], project: "path", role: "editor", noToken: true } as const)
+    : ({ scopes: ["write"], project: "handler", floor: true, noToken: true } as const);
 
 export const ROUTE_ACCESS: ReadonlyMap<string, RouteAccess> = new Map(
   Object.entries({
@@ -199,6 +207,12 @@ export const ROUTE_ACCESS: ReadonlyMap<string, RouteAccess> = new Map(
     "PUT /api/v1/upload-intents/:id": "public",
     "POST /api/v1/download-urls": read("handler"),
     "GET /api/v1/downloads/:id": "public",
+
+    // Gast-Links (F-76, ADR 0019): nur Menschen mit Session ab Bearbeiter; widerrufen dürfen der Ersteller, Projekt-Admins
+    // und globale Admins (prüft die Route).
+    "POST /api/v1/share-links": shareLinks("write"),
+    "GET /api/v1/assets/:id/share-links": shareLinks("read"),
+    "POST /api/v1/share-links/:id/revoke": shareLinks("write"),
 
     // Protokoll (F-75, ADR 0018): nur Admin-Session und Admin-Token, nie ein API-Token; `adminOnly` an der Route.
     "GET /api/v1/audit": "no-token",

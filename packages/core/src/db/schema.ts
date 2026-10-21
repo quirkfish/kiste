@@ -586,3 +586,38 @@ export const accountLinks = sqliteTable(
     check("account_links_kind_user", sql`(kind = 'reset') = (user_id IS NOT NULL)`),
   ],
 );
+
+/**
+ * Gast-Links (F-76, ADR 0019): eine ablaufende Fähigkeit auf **eine** eingefrorene Version eines Assets, nur Ansicht.
+ * Gespeichert ist nur der SHA-256 des Tokens. Ob ein Link gilt, wird bei jedem Abruf neu abgeleitet (`resolveShareLink`):
+ * Nur Widerruf und Ablauf stehen in der Zeile; Rolle des Erstellers und Archivstand werden nie gespeichert.
+ * `asset_id` und `version_id` sind echte Fremdschlüssel; ein Board als Ziel wäre später eine weitere nullable Spalte.
+ */
+export const shareLinks = sqliteTable(
+  "share_links",
+  {
+    id: text("id").primaryKey(),
+    tokenSha256: text("token_sha256").notNull().unique(),
+    assetId: text("asset_id")
+      .notNull()
+      .references(() => assets.id),
+    /** Die eingefrorene Version; gehört zu `asset_id` (die Auflösung prüft es erneut). */
+    versionId: text("version_id")
+      .notNull()
+      .references(() => versions.id),
+    /** Privater Zettel des Erstellers, höchstens `SHARE_LINK_LABEL_MAX_LENGTH` Zeichen; geht nie an Gäste. */
+    label: text("label").notNull().default(""),
+    /** Immer ein Mensch mit Session. */
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => users.id),
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    revokedAt: integer("revoked_at", { mode: "timestamp_ms" }),
+    /** Leer nur, wenn das Admin-Token ein Konto deaktivierte und dabei dessen Links widerrief. */
+    revokedBy: text("revoked_by").references(() => users.id),
+    /** Letzter gültiger Abruf eines Gasts, höchstens einmal pro Minute geschrieben (N-2). */
+    lastAccessedAt: integer("last_accessed_at", { mode: "timestamp_ms" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("share_links_asset").on(t.assetId, t.createdAt)],
+);

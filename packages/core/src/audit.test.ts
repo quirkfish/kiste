@@ -48,7 +48,7 @@ describe("Katalog", () => {
     );
     expect(actionsWithPrefix("candidates.")).toEqual(["candidates.added", "candidates.promoted"]);
     expect(actionsWithPrefix("nichts.")).toEqual([]);
-    expect(actionsWithPrefix("share_link.")).toEqual([]);
+    expect(actionsWithPrefix("share_link.")).toEqual(["share_link.created", "share_link.revoked"]);
   });
 });
 

@@ -166,6 +166,22 @@ export const RESET_DEFAULT_HOURS = 24;
 /** Höchstlänge eines Link-Tokens in einer Anfrage; mehr ist nie ein gültiges Token. */
 export const ACCOUNT_LINK_TOKEN_MAX_LENGTH = 200;
 
+/**
+ * Gast-Links (F-76, ADR 0019): ein öffentlicher, ablaufender Link auf eine eingefrorene Version, nur Ansicht. Das Token
+ * hat kein Präfix (32 Zufallsbytes als base64url). Laufzeit in ganzen Tagen, Pflicht, 1 bis `SHARE_LINK_MAX_DAYS`.
+ */
+export const SHARE_LINK_DEFAULT_DAYS = 7;
+export const SHARE_LINK_MAX_DAYS = 90;
+/** Höchstlänge des Etiketts (privater Zettel des Erstellers, geht nie an Gäste) in Zeichen, nach dem Trimmen. */
+export const SHARE_LINK_LABEL_MAX_LENGTH = 100;
+/**
+ * Abgeleiteter Zustand eines Gast-Links, nie gespeichert, geprüft in dieser Reihenfolge: `revoked`, `expired`,
+ * `suspended` (zeitlich gültig, aber die Bindung an den Ersteller, das Asset oder das Projekt ist verletzt; der Gast
+ * bekäme 404, der Link lebt wieder auf, sobald sie wieder stimmt), sonst `active`.
+ */
+export const SHARE_LINK_STATES = ["active", "expired", "revoked", "suspended"] as const;
+export type ShareLinkState = (typeof SHARE_LINK_STATES)[number];
+
 export const VERSION_STATUSES = ["draft", "review", "approved", "rejected"] as const;
 export type VersionStatus = (typeof VERSION_STATUSES)[number];
 /** Agenten setzen nur diese Status; Freigeben und Verwerfen bleibt Menschen vorbehalten (ADR 0008). */

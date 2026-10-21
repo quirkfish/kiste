@@ -1114,6 +1114,10 @@
         "role_changed": "changed a member's role",
         "removed": "removed a member"
       },
+      "share_link": {
+        "created": "created a guest link",
+        "revoked": "revoked a guest link"
+      },
       "audit": {
         "pruned": "deleted old log entries"
       },
@@ -1187,6 +1191,7 @@
       "invitation": "Invitations",
       "reset": "Reset links",
       "member": "Members",
+      "share_link": "Guest links",
       "audit": "Audit log",
       "login": "Sign-in",
       "file": "Downloads",

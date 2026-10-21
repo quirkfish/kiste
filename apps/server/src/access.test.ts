@@ -690,6 +690,39 @@ describe.each(["token", "session"] as const)(
             unknown: "gibts/nicht",
           },
         ),
+      // Gast-Links (ADR 0019): nie mit einem Token, also für jedes Ziel dieselbe 403; per Session das Asset aus dem Body.
+      "POST /api/v1/share-links": async (s) => {
+        const create = (assetId: string): Request => ["POST", "/share-links", { assetId }];
+        if (via === "token") {
+          for (const assetId of Object.values(asset(s))) {
+            const res = await s.client.request(...create(assetId));
+            expect([res.status, res.body.error.code], assetId).toEqual([403, "token_not_allowed"]);
+          }
+          return;
+        }
+        await sameAsUnknown(s, create, asset(s));
+      },
+      // Das Projekt kommt aus der Link-Zeile: Ein Link im fremden Projekt sieht aus wie ein unbekannter.
+      "POST /api/v1/share-links/:id/revoke": async (s) => {
+        const revoke = (id: string): Request => ["POST", `/share-links/${id}/revoke`, {}];
+        const linkOf = async (client: Client, assetId: string) => {
+          const res = await client.request("POST", "/share-links", { assetId });
+          expect(res.status, JSON.stringify(res.body)).toBe(201);
+          return res.body.id as string;
+        };
+        const stranger = s.user(`gast-fremd-${via}`, { projects: { [s.foreign.id]: "editor" } });
+        const foreign = await linkOf(stranger, s.tresor.id);
+        if (via === "token") {
+          const owner = s.user(`gast-eigen-${via}`, { projects: { [s.own.id]: "editor" } });
+          for (const id of [foreign, "gibts-nicht", await linkOf(owner, s.anker.id)]) {
+            const res = await s.client.request(...revoke(id));
+            expect([res.status, res.body.error.code], id).toEqual([403, "token_not_allowed"]);
+          }
+          return;
+        }
+        const own = await linkOf(s.client, s.anker.id);
+        await sameAsUnknown(s, revoke, { own, foreign, unknown: "gibts-nicht" });
+      },
       // Set aus dem Pfad, ein bestehendes Ziel-Asset im Body.
       "POST /api/v1/candidate-sets/:id/promote": (s) =>
         sameAsUnknown(

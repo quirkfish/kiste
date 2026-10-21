@@ -331,6 +331,9 @@ describe("OpenAPI", () => {
         "POST /invitations/{id}/revoke",
         "POST /account-links/lookup",
         "POST /account-links/redeem",
+        "POST /share-links",
+        "GET /assets/{id}/share-links",
+        "POST /share-links/{id}/revoke",
       ].sort(),
     );
   });

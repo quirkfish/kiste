@@ -23,7 +23,7 @@ export type AuditAuth = (typeof AUDIT_AUTH)[number];
 export const AUDIT_VIA = ["direct", "presigned", "account_link"] as const;
 export type AuditVia = (typeof AUDIT_VIA)[number];
 
-/** Zieltypen; ein Set ist ein `asset`. `share_link` kommt mit den Gast-Links (#212). */
+/** Zieltypen; ein Set ist ein `asset`. */
 export const AUDIT_TARGET_TYPES = [
   "project",
   "asset",
@@ -32,6 +32,7 @@ export const AUDIT_TARGET_TYPES = [
   "user",
   "token",
   "invitation",
+  "share_link",
 ] as const;
 export type AuditTargetType = (typeof AUDIT_TARGET_TYPES)[number];
 
@@ -94,6 +95,8 @@ export const AUDIT_CATALOG = {
   "member.added": security("user"),
   "member.role_changed": security("user"),
   "member.removed": security("user"),
+  "share_link.created": security("share_link"),
+  "share_link.revoked": security("share_link"),
   "audit.pruned": security(null),
   "login.locked": access("user"),
   "file.downloaded": access("version"),
@@ -260,14 +263,25 @@ export type AuditDetailsMap = {
   };
   "reset.redeemed": { linkId: string; endedSessions: number };
   "user.renamed": FromTo<string>;
-  /** `revokedLinks`: widerrufene offene Reset-Links (nicht Gast-Links). */
-  "user.disabled": { kind: UserKind; endedSessions: number; revokedLinks: number };
+  /**
+   * `revokedLinks`: widerrufene offene Reset-Links (nicht Gast-Links); `revokedShareLinks`: widerrufene Gast-Links des
+   * Menschen (je Link zusätzlich eine Zeile `share_link.revoked`), bei Agenten `0`.
+   */
+  "user.disabled": {
+    kind: UserKind;
+    endedSessions: number;
+    revokedLinks: number;
+    revokedShareLinks: number;
+  };
   "user.enabled": { kind: UserKind };
   "user.admin_granted": Empty;
   "user.admin_revoked": Empty;
   "member.added": { role: ProjectRole; invitationId?: string };
   "member.role_changed": FromTo<ProjectRole>;
   "member.removed": { role: ProjectRole };
+  /** Nie Token, Hash oder Etikett (kein Freitext, F-75). */
+  "share_link.created": { versionNumber: number; expiresAt: string };
+  "share_link.revoked": Empty;
   /** `olderThan`: Zeitpunkt, bis zu dem abgelaufene Zeilen gelöscht wurden. */
   "audit.pruned": { deleted: number; olderThan: string };
   /** `lockedUntil` der ersten Sperre des Tages; `count` und `last_at` zählen die weiteren. */

@@ -3265,6 +3265,8 @@
               "member.added",
               "member.role_changed",
               "member.removed",
+              "share_link.created",
+              "share_link.revoked",
               "audit.pruned",
               "login.locked",
               "file.downloaded",
@@ -3369,7 +3371,8 @@
                   "comment",
                   "user",
                   "token",
-                  "invitation"
+                  "invitation",
+                  "share_link"
                 ]
               },
               "id": {
@@ -3896,6 +3899,153 @@
         "required": [
           "token",
           "password"
+        ]
+      },
+      "ShareLinkCreated": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "Der Link zum Weitergeben, `<KISTE_PUBLIC_URL>/s/<token>`; das Token steht nur hier"
+          },
+          "label": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "expiresAt": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "label",
+          "version",
+          "expiresAt",
+          "createdAt"
+        ]
+      },
+      "ShareLinkCreate": {
+        "type": "object",
+        "properties": {
+          "assetId": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "ID eines Assets (kein Kandidaten-Set)"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Nummer der Version, die der Link zeigt (eingefroren); Standard die aktuelle. Spätere Versionen und `make-current` ändern den Link nicht"
+          },
+          "expiresInDays": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 90,
+            "description": "Laufzeit in ganzen Tagen, 1 bis 90, Standard 7; nie unbegrenzt"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Privater Zettel, etwa für wen der Link ist; wird getrimmt"
+          }
+        },
+        "required": [
+          "assetId"
+        ],
+        "additionalProperties": false
+      },
+      "ShareLinkList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShareLink"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "ShareLink": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string",
+            "description": "Privater Zettel des Erstellers; Gäste sehen ihn nie"
+          },
+          "version": {
+            "type": "integer",
+            "description": "Nummer der eingefrorenen Version"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/UserRef"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string"
+          },
+          "revokedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revokedBy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Wer widerrufen hat; `null` ohne Widerruf und beim Widerruf durch das Admin-Token (Deaktivieren des Erstellers)"
+          },
+          "lastAccessedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Letzter Abruf eines Gasts mit gültigem Link, auf eine Minute genau; `null` ohne"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "active",
+              "expired",
+              "revoked",
+              "suspended"
+            ],
+            "description": "Abgeleitet, in dieser Reihenfolge: `revoked`, `expired`, `suspended` (zeitlich gültig, aber der Gast bekäme 404: Der Ersteller hat im jetzigen Projekt keine Rolle ab Bearbeiter mehr oder ist nicht aktiv, oder Asset bzw. Projekt sind archiviert; der Link gilt wieder, sobald das nicht mehr zutrifft), sonst `active`"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "version",
+          "createdBy",
+          "createdAt",
+          "expiresAt",
+          "revokedAt",
+          "revokedBy",
+          "lastAccessedAt",
+          "state"
         ]
       },
       "Blob": {
@@ -10655,7 +10805,7 @@
         "tags": [
           "Konten"
         ],
-        "summary": "Menschen deaktivieren: Sessions enden, seine Tokens ruhen, er fehlt in `GET /users`",
+        "summary": "Menschen deaktivieren: Sessions enden, seine Tokens ruhen, seine Gast-Links werden endgültig widerrufen, er fehlt in `GET /users`",
         "description": "Nur mit Admin-Anmeldung oder Admin-Token. Ein Agent als Ziel ist 404. Idempotent. Der Handle bleibt vergeben. Niemand deaktiviert oder stuft sich selbst herab (409 `self_change`, auch wenn es weitere Admins gibt); bliebe danach kein aktiver Admin mit Passwort, 409 `last_admin`. Das Admin-Token unterliegt nur `last_admin`.",
         "parameters": [
           {
@@ -11265,6 +11415,258 @@
           },
           "422": {
             "description": "Fachlich ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/share-links": {
+      "post": {
+        "tags": [
+          "Gast-Links"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Gast-Link anlegen; der Link mit dem Token steht nur in dieser Antwort",
+        "description": "Nur mit Anmeldung (Session) ab der Rolle Bearbeiter im Projekt des Assets; jedes API-Token 403 `token_not_allowed`, das Admin-Token 403 `forbidden`. Ein Gast-Link zeigt ohne Konto **eine** eingefrorene Version eines Assets, nur zur Ansicht, bis zum Ablauf, bis zum Widerruf oder solange sein Ersteller im Projekt des Assets mindestens Bearbeiter ist (sonst ruht er). Gespeichert ist nur der SHA-256 des Tokens. Unbekanntes oder unsichtbares Asset 404; Kandidaten-Set oder Asset ohne Version 422 `invalid`; archiviertes Asset oder Projekt 409 `conflict`; unbekannte Version 404. Kein `Idempotency-Key`: Ging die Antwort verloren, den Link in der Liste widerrufen und neu anlegen.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareLinkCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Angelegt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareLinkCreated"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Konflikt, z. B. Slug vergeben",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fachlich ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/assets/{id}/share-links": {
+      "get": {
+        "tags": [
+          "Gast-Links"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Gast-Links eines Assets, neueste zuerst, auch abgelaufene, widerrufene und ruhende; nie das Token",
+        "description": "Nur mit Anmeldung (Session) ab der Rolle Bearbeiter im Projekt des Assets; jedes API-Token 403 `token_not_allowed`, das Admin-Token 403 `forbidden`. Jeder Bearbeiter sieht alle Links des Assets, auch die anderer; widerrufen darf er nur die eigenen.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "ID des Assets"
+            },
+            "required": true,
+            "description": "ID des Assets",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Gast-Links",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareLinkList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/share-links/{id}/revoke": {
+      "post": {
+        "tags": [
+          "Gast-Links"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "summary": "Gast-Link widerrufen; er gilt ab dem nächsten Abruf nicht mehr. Nochmals widerrufen ändert nichts",
+        "description": "Nur mit Anmeldung (Session) ab der Rolle Bearbeiter im Projekt des Assets; jedes API-Token 403 `token_not_allowed`, das Admin-Token 403 `forbidden`. Widerrufen darf der Ersteller (solange er Bearbeiter ist), ein Projekt-Admin des jetzigen Projekts des Assets und ein globaler Admin; ein anderer Bearbeiter bekommt 403 `insufficient_role`. Ein unbekannter oder fremder Link 404.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "ID des Gast-Links"
+            },
+            "required": true,
+            "description": "ID des Gast-Links",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Widerrufen",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareLink"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort)",
             "content": {
               "application/json": {
                 "schema": {

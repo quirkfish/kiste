@@ -31,6 +31,7 @@ import {
 import { recordAudit, userTarget } from "./audit.ts";
 import type { Conn } from "./index.ts";
 import { accountLinks, apiTokens, sessions, users } from "./schema.ts";
+import { revokeShareLinksOf } from "./share-links.ts";
 
 export type User = { id: string; handle: string; name: string; kind: UserKind; isAdmin: boolean };
 
@@ -598,12 +599,13 @@ function assertAdminLeft(tx: Conn) {
 /**
  * Deaktiviert einen Menschen oder Agenten oder aktiviert ihn wieder (ADR 0008, ADR 0017); `kind` ist die Art, die die
  * Route erwartet, jede andere ergibt `not_found`. Deaktivieren löscht alle Sessions (sonst gälten sie nach dem
- * Aktivieren wieder) und widerruft offene Reset-Links (Aktivieren belebt sie nicht); Tokens ruhen nur und gelten nach
+ * Aktivieren wieder) und widerruft offene Reset-Links und die aktiven Gast-Links eines Menschen (ADR 0019, mit
+ * `actingUserId` als `revoked_by`; Aktivieren belebt beides nicht); Tokens ruhen nur und gelten nach
  * dem Aktivieren wieder, sofern nicht widerrufen oder abgelaufen. Doppeltes Deaktivieren oder Aktivieren ändert nichts. Für Menschen gilt beim Deaktivieren zuerst die
  * Selbständerungssperre (`actingUserId`, `null` beim Admin-Token), dann die Zählung des letzten Admins.
  *
- * Alles in einer Transaktion: Hier widerrufen später auch Gast-Links (#212). Mit Kontext `user.disabled` bzw.
- * `user.enabled` mit `kind`, nur bei einem Zustandswechsel; Agenten schreiben dieselben Aktionen.
+ * Alles in einer Transaktion. Mit Kontext `user.disabled` bzw. `user.enabled` mit `kind`, nur bei einem Zustandswechsel;
+ * Agenten schreiben dieselben Aktionen. Je widerrufenem Gast-Link steht davor eine Zeile `share_link.revoked`.
  */
 export function setUserDisabled(
   db: Conn,
@@ -632,14 +634,18 @@ export function setUserDisabled(
       }));
       return;
     }
+    const now = new Date();
     const endedSessions = tx.delete(sessions).where(eq(sessions.userId, id)).run().changes;
-    const revokedLinks = revokeResetLinks(tx, id);
+    const revokedLinks = revokeResetLinks(tx, id, now);
+    // Gast-Links widerrufen endgültig (ADR 0019): Aktivieren brächte sonst alte öffentliche Zugänge zurück.
+    const revokedShareLinks =
+      kind === "human" ? revokeShareLinksOf(tx, id, actingUserId, now, audit) : 0;
     if (kind === "human" && target.isAdmin) assertAdminLeft(tx);
     recordAudit(tx, audit, () => ({
       action: "user.disabled",
       projectId: null,
       target: userTarget(tx, id),
-      details: { kind, endedSessions, revokedLinks },
+      details: { kind, endedSessions, revokedLinks, revokedShareLinks },
     }));
   });
 }

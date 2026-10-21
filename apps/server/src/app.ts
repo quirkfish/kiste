@@ -37,6 +37,7 @@ import { memberRoutes } from "./routes/members.ts";
 import { presignedRoutes } from "./routes/presigned.ts";
 import { projectRoutes } from "./routes/projects.ts";
 import { searchRoutes } from "./routes/search.ts";
+import { shareLinkRoutes } from "./routes/share-links.ts";
 import { statusRoutes } from "./routes/status.ts";
 import { tokenRoutes } from "./routes/tokens.ts";
 import { userRoutes } from "./routes/users.ts";
@@ -169,6 +170,7 @@ export function createApp(options: AppOptions) {
   api.route("/", accountRoutes(db, publicUrl));
   api.route("/", invitationRoutes(db, publicUrl));
   api.route("/", accountLinkRoutes(db, publicUrl, guard));
+  api.route("/", shareLinkRoutes(db, publicUrl));
   api.route("/", blobRoutes({ db, blobs, uploadDir, logger }));
   api.route(
     "/",

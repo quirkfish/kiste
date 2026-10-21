@@ -218,6 +218,21 @@ function ok(reply: Reply): Body {
   return reply.body;
 }
 
+/** Ein Asset „Anker“ mit einer Version in `space-boys` und ein Gast-Link darauf, angelegt von `anna` (Bearbeiterin). */
+async function annasShareLink(f: Fixture) {
+  const sha256 = await f.upload("hallo", "text/plain");
+  const asset = ok(
+    await f.clients.admin("POST", "/assets", {
+      project: f.project.id,
+      name: "Anker",
+      version: { files: [{ path: "a.txt", sha256, role: "main" }] },
+    }),
+  );
+  const created = await f.anna.request("POST", "/share-links", { assetId: asset.id });
+  expect(created.status, JSON.stringify(created.body)).toBe(201);
+  return { asset, link: created.body as { id: string } };
+}
+
 const systemActor: Partial<Row> = {
   auth: "system",
   actor_id: null,
@@ -382,7 +397,7 @@ const SCENARIOS: Scenario[] = [
         action: "user.disabled",
         target_ref: "@comfy-bot",
         target_id: f.bot.id,
-        details: { kind: "agent", endedSessions: 0, revokedLinks: 0 },
+        details: { kind: "agent", endedSessions: 0, revokedLinks: 0, revokedShareLinks: 0 },
       },
     ],
   },
@@ -475,19 +490,26 @@ const SCENARIOS: Scenario[] = [
   },
   {
     route: "POST /api/v1/accounts/:id/disable",
-    name: "Mensch deaktivieren: Sessions und Reset-Links",
+    name: "Mensch deaktivieren: Sessions, Reset-Links und je Gast-Link eine Zeile",
     auth: ADMINS,
     setup: async (f) => {
       createSession(f.db, f.anna.id);
       createPasswordReset(f.db, { userId: f.anna.id, createdBy: null });
+      return annasShareLink(f);
     },
     run: (f, send) => send("POST", `/accounts/${f.anna.id}/disable`),
-    expect: (f) => [
+    expect: (f, { link }) => [
+      {
+        action: "share_link.revoked",
+        project_id: f.project.id,
+        target_ref: "space-boys/anker",
+        target_id: link.id,
+      },
       {
         action: "user.disabled",
         target_ref: "@anna",
         target_id: f.anna.id,
-        details: { kind: "human", endedSessions: 2, revokedLinks: 1 },
+        details: { kind: "human", endedSessions: 2, revokedLinks: 1, revokedShareLinks: 1 },
       },
     ],
   },
@@ -586,6 +608,47 @@ const SCENARIOS: Scenario[] = [
     run: (_f, send, invitation) => send("POST", `/invitations/${invitation.id}/revoke`),
     expect: (_f, invitation) => [
       { action: "invitation.revoked", target_ref: invitation.id, target_id: invitation.id },
+    ],
+  },
+  {
+    route: "POST /api/v1/share-links",
+    name: "Gast-Link anlegen: Version und Ablauf, nie Token oder Etikett",
+    auth: ["session"],
+    setup: async (f) => {
+      const sha256 = await f.upload("hallo", "text/plain");
+      return ok(
+        await f.clients.admin("POST", "/assets", {
+          project: f.project.id,
+          name: "Anker",
+          version: { files: [{ path: "a.txt", sha256, role: "main" }] },
+        }),
+      );
+    },
+    run: (_f, send, asset) =>
+      send("POST", "/share-links", { assetId: asset.id, label: "Studio Foo" }),
+    expect: (f, _asset, reply) => [
+      {
+        action: "share_link.created",
+        project_id: f.project.id,
+        target_ref: "space-boys/anker",
+        target_id: reply.body.id,
+        details: { versionNumber: 1, expiresAt: reply.body.expiresAt },
+      },
+    ],
+  },
+  {
+    route: "POST /api/v1/share-links/:id/revoke",
+    name: "fremden Gast-Link widerrufen (globaler Admin)",
+    auth: ["session"],
+    setup: (f) => annasShareLink(f),
+    run: (_f, send, { link }) => send("POST", `/share-links/${link.id}/revoke`),
+    expect: (f, { link }) => [
+      {
+        action: "share_link.revoked",
+        project_id: f.project.id,
+        target_ref: "space-boys/anker",
+        target_id: link.id,
+      },
     ],
   },
   {

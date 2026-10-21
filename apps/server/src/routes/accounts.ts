@@ -155,7 +155,7 @@ export function accountRoutes(db: Db, publicUrl: string) {
         middleware: [adminOnly] as const,
         summary:
           action === "disable"
-            ? "Menschen deaktivieren: Sessions enden, seine Tokens ruhen, er fehlt in `GET /users`"
+            ? "Menschen deaktivieren: Sessions enden, seine Tokens ruhen, seine Gast-Links werden endgültig widerrufen, er fehlt in `GET /users`"
             : "Menschen wieder aktivieren: seine nicht widerrufenen, nicht abgelaufenen Tokens gelten wieder, Sessions nicht",
         description:
           action === "disable"
