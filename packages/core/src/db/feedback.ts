@@ -102,8 +102,18 @@ export type FeedbackMark = {
   /** Aus der Herkunft, sonst aus den ausgelesenen Metadaten. Seeds als Text, damit große Zahlen genau bleiben. */
   seed: string | null;
   prompt: string | null;
-  /** Ziel der Übernahme; `ref` ist `projekt/asset`. */
-  promoted: { assetId: string; ref: string; version: number; versionId: string; at: Date } | null;
+  /**
+   * Ziel der Übernahme; `ref` ist `projekt/asset`. `projectId` ist das heutige Projekt des Ziels (es kann seitdem
+   * umgezogen sein): Wer es nicht sehen darf, bekommt in der Antwort `null`.
+   */
+  promoted: {
+    assetId: string;
+    projectId: string;
+    ref: string;
+    version: number;
+    versionId: string;
+    at: Date;
+  } | null;
   /** Jüngste gemeldete Änderung (Markierung oder Übernahme). */
   at: Date;
 };
@@ -514,6 +524,7 @@ function withContent(db: Conn, page: Group[]): FeedbackGroup[] {
             promotedVersionId: candidates.promotedVersionId,
             promotedAt: candidates.promotedAt,
             promotedAssetId: promotedAsset.id,
+            promotedProjectId: promotedAsset.projectId,
             promotedRef: sql<
               string | null
             >`${promotedProject.slug} || '/' || ${promotedAsset.slug}`,
@@ -587,10 +598,12 @@ function withContent(db: Conn, page: Group[]): FeedbackGroup[] {
               c.promotedVersionId &&
               c.promotedAt &&
               c.promotedAssetId &&
+              c.promotedProjectId &&
               c.promotedRef &&
               c.promotedNumber !== null
                 ? {
                     assetId: c.promotedAssetId,
+                    projectId: c.promotedProjectId,
                     ref: c.promotedRef,
                     version: c.promotedNumber,
                     versionId: c.promotedVersionId,

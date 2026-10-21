@@ -1689,7 +1689,7 @@
               "provenance": {
                 "type": "object",
                 "additionalProperties": {},
-                "description": "Gemeinsame Herkunft aller Kandidaten (z. B. Werkzeug, Workflow); geht beim Anlegen in jeden Kandidaten ein"
+                "description": "Gemeinsame Herkunft aller Kandidaten (z. B. Werkzeug, Workflow); geht beim Anlegen in jeden Kandidaten ein. `provenance.derivedFrom` enthält nur die Verweise, deren Set in `derivedFrom` steht (ein Vorgänger in einem anderen Projekt fehlt auch hier); alle anderen Schlüssel kommen unverändert"
               },
               "counts": {
                 "type": "object",
@@ -2001,7 +2001,7 @@
                   "ref",
                   "version"
                 ],
-                "description": "Die Version, die beim Übernehmen entstand; `null`, solange nicht übernommen"
+                "description": "Die Version, die beim Übernehmen entstand; `null`, solange nicht übernommen oder wenn das Ziel heute in einem Projekt liegt, das der Akteur nicht sehen darf (es wurde verschoben). Ein erneutes Übernehmen scheitert dann trotzdem mit 409 `conflict`, und `counts.promoted` des Sets zählt den Kandidaten mit"
               },
               "thumbnailSha256": {
                 "type": [
@@ -2600,7 +2600,7 @@
               "at",
               "url"
             ],
-            "description": "Ziel der Übernahme; `null`, solange nicht übernommen"
+            "description": "Ziel der Übernahme; `null`, solange nicht übernommen oder wenn das Ziel heute in einem Projekt liegt, das der Akteur nicht sehen darf (es wurde verschoben)"
           },
           "at": {
             "type": "string",

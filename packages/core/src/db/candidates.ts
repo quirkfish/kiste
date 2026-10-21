@@ -101,8 +101,17 @@ export type Candidate = Version & {
   /** `null`, solange niemand markiert hat oder wenn das Admin-Token markiert hat. */
   markedBy: UserRef | null;
   markedAt: Date | null;
-  /** Die Version, die beim Übernehmen entstand; `ref` ist `projekt/asset`. */
-  promoted: { versionId: string; assetId: string; ref: string; version: number } | null;
+  /**
+   * Die Version, die beim Übernehmen entstand; `ref` ist `projekt/asset`. `projectId` ist das heutige Projekt des Ziels
+   * (es kann seitdem umgezogen sein): Wer es nicht sehen darf, bekommt in der Antwort `null` (siehe `toCandidateDto`).
+   */
+  promoted: {
+    versionId: string;
+    assetId: string;
+    projectId: string;
+    ref: string;
+    version: number;
+  } | null;
   /** SHA-256 des Listen-Thumbnails (`LIST_THUMBNAIL_KIND`); `null`, solange keins vorliegt. */
   thumbnailSha256: string | null;
 };
@@ -469,6 +478,7 @@ const candidateSelect = (db: Conn) =>
       markedAt: candidates.markedAt,
       promotedVersionId: candidates.promotedVersionId,
       promotedAssetId: promotedAsset.id,
+      promotedProjectId: promotedAsset.projectId,
       promotedRef: sql<string | null>`${promotedProject.slug} || '/' || ${promotedAsset.slug}`,
       promotedNumber: promotedVersion.number,
     })
@@ -515,10 +525,15 @@ function toCandidates(db: Conn, rows: CandidateRow[]): Candidate[] {
       markedBy: markerOf(r.markedBy),
       markedAt: r.markedAt,
       promoted:
-        r.promotedVersionId && r.promotedAssetId && r.promotedRef && r.promotedNumber !== null
+        r.promotedVersionId &&
+        r.promotedAssetId &&
+        r.promotedProjectId &&
+        r.promotedRef &&
+        r.promotedNumber !== null
           ? {
               versionId: r.promotedVersionId,
               assetId: r.promotedAssetId,
+              projectId: r.promotedProjectId,
               ref: r.promotedRef,
               version: r.promotedNumber,
             }

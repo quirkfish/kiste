@@ -53,16 +53,9 @@ const PLAUSIBLE_EXCEPTIONS: string[] = [
 ];
 
 /**
- * Routen ohne Projekt im Pfad, die keine Boden-Regel tragen, mit Grund. `PENDING_FLOOR`: Die Boden-Regel kommt in
- * #178, bis dahin ohne Rollenprüfung; #178 löscht die Liste. `ANY_ACTOR`: dauerhaft; was ein Akteur sieht, bestimmt die
- * Domänenlogik (#184), abgewiesen wird keiner.
+ * Routen ohne Projekt im Pfad, die keine Boden-Regel tragen, mit Grund. `ANY_ACTOR`: dauerhaft; was ein Akteur sieht,
+ * bestimmt die Domänenlogik (#184), abgewiesen wird keiner.
  */
-const PENDING_FLOOR = [
-  "GET /api/v1/blobs/:sha256",
-  "PUT /api/v1/blobs",
-  "ALL /api/v1/uploads",
-  "ALL /api/v1/uploads/*",
-];
 const ANY_ACTOR = ["GET /api/v1/users"];
 
 /**
@@ -127,26 +120,37 @@ describe("Tabelle und Orakel", () => {
     expect(odd.sort()).toEqual([...PLAUSIBLE_EXCEPTIONS].sort());
   });
 
-  test("Routen ohne Projekt: jede steht in PENDING_FLOOR oder ANY_ACTOR oder trägt `floor`, und umgekehrt", () => {
+  test("Routen ohne Projekt: jede steht in ANY_ACTOR oder trägt `floor`, und umgekehrt", () => {
     const none = entries.filter(({ access }) => access.project === "none");
     const unlisted = none
-      .filter(({ key, access }) => !access.floor && ![...PENDING_FLOOR, ...ANY_ACTOR].includes(key))
+      .filter(({ key, access }) => !access.floor && !ANY_ACTOR.includes(key))
       .map(({ key }) => key);
     expect(
       unlisted,
-      "Neue Route mit Projektregel `none`: `floor: true` setzen oder mit Grund in PENDING_FLOOR bzw. ANY_ACTOR (access-roles.test.ts) eintragen",
+      "Neue Route mit Projektregel `none`: `floor: true` setzen oder mit Grund in ANY_ACTOR (access-roles.test.ts) eintragen",
     ).toEqual([]);
-    for (const key of [...PENDING_FLOOR, ...ANY_ACTOR]) {
+    for (const key of ANY_ACTOR) {
       const access = ROUTE_ACCESS.get(key);
       expect(typeof access === "object" && access.project === "none" && !access.floor, key).toBe(
         true,
       );
     }
-    // Die Boden-Regel tragen heute genau die zwei Routen mit Projekt im Body.
-    expect(entries.filter(({ access }) => access.floor).map(({ key }) => key)).toEqual([
-      "POST /api/v1/assets",
-      "POST /api/v1/upload-intents",
-    ]);
+    // Die Boden-Regel tragen die zwei Routen mit Projekt im Body und die Dateien und Uploads ohne Projekt (#178).
+    expect(
+      entries
+        .filter(({ access }) => access.floor)
+        .map(({ key }) => key)
+        .sort(),
+    ).toEqual(
+      [
+        "POST /api/v1/assets",
+        "POST /api/v1/upload-intents",
+        "GET /api/v1/blobs/:sha256",
+        "PUT /api/v1/blobs",
+        "ALL /api/v1/uploads",
+        "ALL /api/v1/uploads/*",
+      ].sort(),
+    );
   });
 
   test("jede `no-token`-Route steht in NO_TOKEN_WHO und umgekehrt", () => {
@@ -193,17 +197,23 @@ const IN_A: Record<ActorName, "invisible" | "all" | { role: ProjectRole; uncappe
     projectAdminToken: { role: "editor", uncapped: "project_admin" },
     agentToken: { role: "editor", uncapped: "editor" },
   };
-/** Wer in irgendeinem Projekt Bearbeiter ist (Boden-Regel). */
-const EDITOR_ANYWHERE: ActorName[] = [
-  "editor",
-  "projectAdmin",
-  "adminB",
-  "globalAdmin",
-  "adminToken",
-  "editorToken",
-  "projectAdminToken",
-  "agentToken",
-];
+/**
+ * Die beste Rolle eines Akteurs über alle Projekte (Boden-Regel, nicht je Projekt): keine, alles, oder die wirksame
+ * Rolle samt der vor der Obergrenze eines Tokens. `adminB` ist nur in B etwas.
+ */
+const ANYWHERE: Record<ActorName, "none" | "all" | { role: ProjectRole; uncapped: ProjectRole }> = {
+  none: "none",
+  viewer: { role: "viewer", uncapped: "viewer" },
+  commenter: { role: "commenter", uncapped: "commenter" },
+  editor: { role: "editor", uncapped: "editor" },
+  projectAdmin: { role: "project_admin", uncapped: "project_admin" },
+  adminB: { role: "project_admin", uncapped: "project_admin" },
+  globalAdmin: "all",
+  adminToken: "all",
+  editorToken: { role: "editor", uncapped: "editor" },
+  projectAdminToken: { role: "editor", uncapped: "project_admin" },
+  agentToken: { role: "editor", uncapped: "editor" },
+};
 
 const DENIED = [
   "insufficient_scope",
@@ -341,14 +351,21 @@ describe("Matrix: Route mal Akteur", () => {
     const s = await seed();
     const others = entries.filter(({ access }) => access.project !== "path");
     for (const { key, access } of others) {
+      const required = oracle(key, access.scopes);
       const probe = requestFor(key);
       for (const name of ACTORS) {
         const res = await s.actors[name].request(probe.method, probe.path, probe.body);
         const code = res.body?.error?.code;
         const label = `${key} als ${name}`;
-        if (access.floor && !EDITOR_ANYWHERE.includes(name)) {
+        const best = ANYWHERE[name];
+        const below = best === "none" || (best !== "all" && !atLeast(best.role, required));
+        if (access.floor && below) {
           expect([res.status, code], label).toEqual([403, "insufficient_role"]);
-          expect(res.body.error.details, label).toMatchObject({ required: "editor" });
+          expect(res.body.error.details, label).toEqual({
+            required,
+            role: best === "none" ? null : best.role,
+            ...(best !== "none" && atLeast(best.uncapped, required) ? { limitedBy: "token" } : {}),
+          });
         } else {
           expect(DENIED, `${label}: ${JSON.stringify(res.body)}`).not.toContain(code);
         }

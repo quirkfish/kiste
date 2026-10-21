@@ -486,7 +486,7 @@ const DerivedFromSchema = z
 export const CandidateSetSchema = AssetSchema.extend({
   provenance: Json.openapi({
     description:
-      "Gemeinsame Herkunft aller Kandidaten (z. B. Werkzeug, Workflow); geht beim Anlegen in jeden Kandidaten ein",
+      "Gemeinsame Herkunft aller Kandidaten (z. B. Werkzeug, Workflow); geht beim Anlegen in jeden Kandidaten ein. `provenance.derivedFrom` enthält nur die Verweise, deren Set in `derivedFrom` steht (ein Vorgänger in einem anderen Projekt fehlt auch hier); alle anderen Schlüssel kommen unverändert",
   }),
   counts: CandidateCountsSchema.openapi({ description: "Anzahl der Kandidaten je Markierung" }),
   creator: orNull(
@@ -513,12 +513,31 @@ export const CandidateSetSchema = AssetSchema.extend({
   }),
 }).openapi("CandidateSet");
 
+/**
+ * Die gespeicherte Herkunft eines Sets ohne die Verweise in `derivedFrom`, deren Set nicht in der sichtbaren Kette steht
+ * (ADR 0016): Ein verschobenes Set oder ein verschobener Vorgänger verriete sonst Projekt- und Set-Slug von damals. Alle
+ * anderen Schlüssel und die übrigen Einträge bleiben, wie sie sind.
+ */
+function visibleProvenance(s: CandidateSet): Record<string, unknown> {
+  const provenance = s.sharedProvenance ?? {};
+  if (!Array.isArray(provenance.derivedFrom)) return provenance;
+  const chain = new Set(s.derivedFrom.map((d) => d.assetId));
+  return {
+    ...provenance,
+    derivedFrom: provenance.derivedFrom.filter((entry: unknown) => {
+      const set =
+        typeof entry === "object" && entry !== null ? (entry as { set?: unknown }).set : undefined;
+      return typeof set === "string" && chain.has(set);
+    }),
+  };
+}
+
 export const toCandidateSetDto = (
   s: CandidateSet,
   publicUrl: string,
 ): z.infer<typeof CandidateSetSchema> => ({
   ...toAssetDto(s, publicUrl),
-  provenance: s.sharedProvenance ?? {},
+  provenance: visibleProvenance(s),
   counts: s.counts,
   creator: s.creator,
   previewSha256s: s.previewSha256s,
@@ -553,7 +572,8 @@ export const CandidateSchema = VersionSchema.extend({
     })
     .nullable()
     .openapi({
-      description: "Die Version, die beim Übernehmen entstand; `null`, solange nicht übernommen",
+      description:
+        "Die Version, die beim Übernehmen entstand; `null`, solange nicht übernommen oder wenn das Ziel heute in einem Projekt liegt, das der Akteur nicht sehen darf (es wurde verschoben). Ein erneutes Übernehmen scheitert dann trotzdem mit 409 `conflict`, und `counts.promoted` des Sets zählt den Kandidaten mit",
     }),
   thumbnailSha256: z.string().nullable().openapi({
     description:
@@ -564,12 +584,31 @@ export const CandidateSchema = VersionSchema.extend({
     "Ein Kandidat ist eine Version des Sets (`assetId` ist die Set-ID, `id` die Kandidaten-ID); Dateien, Renditions und Kommentare laufen über die Versions-Routen des Sets. Seine `metadata` hat kein `auto.raw`; die vollständigen Metadaten liefert `GET /assets/{id}/versions/{n}` mit der Kandidaten-Nummer.",
 });
 
-export const toCandidateDto = (c: Candidate): z.infer<typeof CandidateSchema> => ({
+/** Ob ein Projekt in den erlaubten Projekten des Akteurs liegt (`allowedProjects`; `undefined`: alle). */
+const visibleIn = (allowed: readonly string[] | undefined, projectId: string) =>
+  allowed === undefined || allowed.includes(projectId);
+
+/**
+ * `allowed` sind die erlaubten Projekte des Akteurs (`allowedProjects`): `promoted` erscheint nur, wenn er das heutige
+ * Projekt des Ziels sehen darf (ADR 0016); sonst `null`, ohne Ref, ID oder Nummer.
+ */
+export const toCandidateDto = (
+  c: Candidate,
+  allowed: readonly string[] | undefined,
+): z.infer<typeof CandidateSchema> => ({
   ...toVersionDto(c),
   mark: c.mark,
   markedBy: c.markedBy,
   markedAt: c.markedAt?.toISOString() ?? null,
-  promoted: c.promoted,
+  promoted:
+    c.promoted && visibleIn(allowed, c.promoted.projectId)
+      ? {
+          versionId: c.promoted.versionId,
+          assetId: c.promoted.assetId,
+          ref: c.promoted.ref,
+          version: c.promoted.version,
+        }
+      : null,
   thumbnailSha256: c.thumbnailSha256,
 });
 
@@ -733,7 +772,10 @@ const FeedbackMark = z
         url: z.string(),
       })
       .nullable()
-      .openapi({ description: "Ziel der Übernahme; `null`, solange nicht übernommen" }),
+      .openapi({
+        description:
+          "Ziel der Übernahme; `null`, solange nicht übernommen oder wenn das Ziel heute in einem Projekt liegt, das der Akteur nicht sehen darf (es wurde verschoben)",
+      }),
     at: z
       .string()
       .openapi({ description: "Jüngste gemeldete Änderung (Markierung oder Übernahme)" }),
@@ -788,6 +830,7 @@ export const OpenFeedbackSchema = z
 const toFeedbackGroupDto = (
   g: FeedbackGroup,
   publicUrl: string,
+  allowed: readonly string[] | undefined,
 ): z.infer<typeof FeedbackGroupSchema> => {
   // Ein Kandidat öffnet sich im Kontaktabzug mit `?c=`, eine Version auf der Asset-Seite mit `?v=`.
   const versionUrl = (n: number) => assetWebUrl(publicUrl, g, n);
@@ -828,7 +871,9 @@ const toFeedbackGroupDto = (
       url: versionUrl(g.rejection.version),
     },
     marks: g.marks.map((m) => {
-      const [targetProject = "", targetSlug = ""] = m.promoted?.ref.split("/") ?? [];
+      // Ein Ziel, das heute in einem unsichtbaren Projekt liegt, erscheint nicht (wie bei `toCandidateDto`).
+      const promoted = m.promoted && visibleIn(allowed, m.promoted.projectId) ? m.promoted : null;
+      const [targetProject = "", targetSlug = ""] = promoted?.ref.split("/") ?? [];
       return {
         candidateId: m.candidateId,
         number: m.number,
@@ -837,13 +882,13 @@ const toFeedbackGroupDto = (
         markedAt: iso(m.markedAt),
         seed: m.seed,
         prompt: m.prompt,
-        promoted: m.promoted && {
-          assetId: m.promoted.assetId,
-          ref: m.promoted.ref,
-          version: m.promoted.version,
-          versionId: m.promoted.versionId,
-          at: m.promoted.at.toISOString(),
-          url: webUrl(publicUrl, `${assetPath(targetProject, targetSlug)}?v=${m.promoted.version}`),
+        promoted: promoted && {
+          assetId: promoted.assetId,
+          ref: promoted.ref,
+          version: promoted.version,
+          versionId: promoted.versionId,
+          at: promoted.at.toISOString(),
+          url: webUrl(publicUrl, `${assetPath(targetProject, targetSlug)}?v=${promoted.version}`),
         },
         at: m.at.toISOString(),
         url: versionUrl(m.number),
@@ -853,12 +898,16 @@ const toFeedbackGroupDto = (
   };
 };
 
-/** Offenes Feedback mit absoluten Links in die Web-UI (`publicUrl` = `KISTE_PUBLIC_URL`). */
+/**
+ * Offenes Feedback mit absoluten Links in die Web-UI (`publicUrl` = `KISTE_PUBLIC_URL`); `allowed` wie bei
+ * `toCandidateDto`.
+ */
 export const toOpenFeedbackDto = (
   f: OpenFeedback,
   publicUrl: string,
+  allowed: readonly string[] | undefined,
 ): z.infer<typeof OpenFeedbackSchema> => ({
-  items: f.items.map((g) => toFeedbackGroupDto(g, publicUrl)),
+  items: f.items.map((g) => toFeedbackGroupDto(g, publicUrl, allowed)),
   nextCursor: f.nextCursor,
   nextSince: f.nextSince.toISOString(),
 });

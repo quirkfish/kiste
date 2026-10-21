@@ -53,9 +53,15 @@ const writeAndComment = (project: ProjectRule) =>
 /** Projektverwaltung und Verschieben (ADR 0016): `write`, aber erst ab Projekt-Admin; ein Token kommt nie so weit. */
 const projectAdmin = (project: ProjectRule) =>
   ({ scopes: ["write"], project, role: "project_admin" }) as const;
-/** Schreiben mit Projekt aus dem Body: Boden-Regel vor `idempotent`, das Projekt prüft danach der Handler. */
+/**
+ * Schreiben mit Projekt aus dem Body oder ohne Projekt: Boden-Regel vor `idempotent`, ein Projekt im Body prüft danach
+ * der Handler.
+ */
 const writeWithFloor = (project: ProjectRule) =>
   ({ scopes: ["write"], project, floor: true }) as const;
+/** Lesen ohne Projekt (Dateien per SHA-256): Boden-Regel, also Betrachter in irgendeinem Projekt. */
+const readWithFloor = (project: ProjectRule) =>
+  ({ scopes: ["read"], project, floor: true }) as const;
 
 export const ROUTE_ACCESS: ReadonlyMap<string, RouteAccess> = new Map(
   Object.entries({
@@ -154,12 +160,14 @@ export const ROUTE_ACCESS: ReadonlyMap<string, RouteAccess> = new Map(
     // Benutzer: global, für @Erwähnungen.
     "GET /api/v1/users": read("none"),
 
-    // Dateien und Uploads haben kein Projekt (ADR 0008): Lesen braucht `read`, Schreiben `write`.
-    "PUT /api/v1/blobs": write("none"),
-    "GET /api/v1/blobs/:sha256": read("none"),
-    // tus: Anlegen, Fortsetzen (HEAD), Hochladen (PATCH) und Abbrechen gehören alle zum Schreiben.
-    "ALL /api/v1/uploads": write("none"),
-    "ALL /api/v1/uploads/*": write("none"),
+    // Dateien und Uploads haben kein Projekt (ADR 0008): Lesen braucht `read`, Schreiben `write`, dazu die Boden-Regel
+    // (ADR 0016): Lesen ab Betrachter, Schreiben ab Bearbeiter in irgendeinem Projekt.
+    "PUT /api/v1/blobs": writeWithFloor("none"),
+    "GET /api/v1/blobs/:sha256": readWithFloor("none"),
+    // tus: Anlegen, Fortsetzen (HEAD), Hochladen (PATCH) und Abbrechen gehören alle zum Schreiben. Uploads sind nicht an
+    // den Akteur gebunden (#109); die Boden-Regel gilt bei jedem Request, auch beim Fortsetzen.
+    "ALL /api/v1/uploads": writeWithFloor("none"),
+    "ALL /api/v1/uploads/*": writeWithFloor("none"),
 
     // Vorsignierte URLs (ADR 0009): Ausstellen braucht den Scope der Übertragung, das Ziel prüft der Handler. Einlösen
     // geht ohne Anmeldung; die Route prüft die Signatur und die Rechte des Ausstellers (Scope, Projekt) erneut.

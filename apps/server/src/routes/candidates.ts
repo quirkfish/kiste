@@ -14,7 +14,7 @@ import {
   setCandidateSetOutcome,
 } from "@kiste/core/db";
 import { createVersions, promote } from "@kiste/core/versions";
-import { mayAccessProject } from "../access.ts";
+import { allowedProjects, mayAccessProject } from "../access.ts";
 import { actingUser } from "../auth.ts";
 import { IdempotencyHeaders, idempotencyErrors, idempotent, replayable } from "../idempotency.ts";
 import {
@@ -239,7 +239,9 @@ export function candidateRoutes(db: Db, publicUrl: string) {
       return c.json(
         {
           ...toCandidateSetDto(getCandidateSet(db, id), publicUrl),
-          candidates: page.items.map(toCandidateDto),
+          candidates: page.items.map((cand) =>
+            toCandidateDto(cand, allowedProjects(c.get("actor"))),
+          ),
           nextCursor: page.nextCursor,
         },
         200,
@@ -271,7 +273,8 @@ export function candidateRoutes(db: Db, publicUrl: string) {
         },
         actingUser(c.get("actor")).userId ?? undefined,
       );
-      return c.json({ items: candidates.map(toCandidateDto) }, 201);
+      const allowed = allowedProjects(c.get("actor"));
+      return c.json({ items: candidates.map((cand) => toCandidateDto(cand, allowed)) }, 201);
     },
   );
 
@@ -294,7 +297,8 @@ export function candidateRoutes(db: Db, publicUrl: string) {
         c.req.valid("param").id,
         c.req.valid("json"),
       );
-      return c.json({ items: marked.map(toCandidateDto) }, 200);
+      const allowed = allowedProjects(c.get("actor"));
+      return c.json({ items: marked.map((cand) => toCandidateDto(cand, allowed)) }, 200);
     },
   );
 

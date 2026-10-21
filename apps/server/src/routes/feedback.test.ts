@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
+import { moveAsset } from "@kiste/core/db";
 import { describe, expect, test } from "vitest";
 import { testApp } from "../testing.ts";
 
@@ -257,6 +258,48 @@ describe("GET /feedback/open", () => {
         },
       },
     ]);
+  });
+
+  test("`promoted` einer Sichtung: null, wenn das Ziel in ein Projekt zog, das der Akteur nicht sieht (ADR 0016)", async () => {
+    const { api, anna, files, db, join, user } = await setup();
+    const woanders = (await api("POST", "/projects", { name: "Woanders" })).body;
+    // Carl legt den Lauf an und ist nur in Space Boys; Anna markiert und übernimmt.
+    const carl = user("carl", { projects: { "space-boys": "editor" } });
+    const set = await carl.request("POST", "/projects/space-boys/candidate-sets", { name: "Lauf" });
+    const added = await carl.request("POST", `/candidate-sets/${set.body.id}/candidates`, {
+      candidates: [{ files }],
+    });
+    const [one] = added.body.items as { id: string }[];
+    const before = new Date().toISOString();
+    await anna.request("PATCH", `/candidate-sets/${set.body.id}/candidates`, {
+      ids: [one?.id],
+      mark: "favorite",
+    });
+    const promoted = await anna.request("POST", `/candidate-sets/${set.body.id}/promote`, {
+      ids: [one?.id],
+      target: { kind: "new-asset", name: "Anker final" },
+    });
+    expect(promoted.status).toBe(201);
+    const marks = async () =>
+      (await poll(carl, `/feedback/open?since=${encodeURIComponent(before)}`)).body.items[0]?.marks;
+
+    // Im selben Projekt: sichtbar.
+    expect((await marks())[0].promoted).toMatchObject({ ref: "space-boys/anker-final" });
+
+    moveAsset(db, promoted.body.asset.id, woanders.id);
+    const hidden = await marks();
+    expect(hidden).toMatchObject([{ number: 1, mark: "favorite", promoted: null }]);
+    expect(JSON.stringify(hidden)).not.toContain(promoted.body.asset.id);
+    expect(JSON.stringify(hidden)).not.toContain("woanders");
+
+    // Als Mitglied auch des Zielprojekts sieht Carl das Ziel mit Ref und Link von heute.
+    join(carl, woanders.id, "viewer");
+    expect((await marks())[0].promoted).toMatchObject({
+      assetId: promoted.body.asset.id,
+      ref: "woanders/anker-final",
+      version: 1,
+      url: "http://localhost:3000/p/woanders/a/anker-final?v=1",
+    });
   });
 
   test("archivierte Assets und Projekte erscheinen nicht", async () => {

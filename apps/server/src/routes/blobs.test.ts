@@ -3,7 +3,7 @@ import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { getBlob } from "@kiste/core/db";
 import { describe, expect, test, vi } from "vitest";
-import { TEST_TOKEN, testApp } from "../testing.ts";
+import { TEST_PUBLIC_URL, TEST_TOKEN, testApp } from "../testing.ts";
 
 const sha256 = (data: Uint8Array | string) => createHash("sha256").update(data).digest("hex");
 const auth = { Authorization: `Bearer ${TEST_TOKEN}` };
@@ -209,5 +209,173 @@ describe("tus-Upload unter /uploads", () => {
       headers: { "Tus-Resumable": "1.0.0", "Upload-Length": "1" },
     });
     expect(res.status).toBe(401);
+  });
+});
+
+describe("Rollen für Dateien und Uploads: Boden-Regel (ADR 0016, #178)", () => {
+  const b64 = (s: string) => Buffer.from(s).toString("base64");
+  const tusHeaders = { "Tus-Resumable": "1.0.0" };
+  type Who = { headers: Record<string, string> };
+
+  /** Projekte A und B, ein Blob, und Akteure mit Session-Cookie oder Token als Header. */
+  async function setup() {
+    const t = testApp();
+    const a = (await t.api("POST", "/projects", { name: "A" })).body;
+    const b = (await t.api("POST", "/projects", { name: "B" })).body;
+    const sha = await t.upload("vorhanden", "text/plain");
+    const session = (u: { cookie: string }): Who => ({
+      headers: { Cookie: u.cookie, Origin: TEST_PUBLIC_URL },
+    });
+    const bearer = (token: string): Who => ({ headers: { Authorization: `Bearer ${token}` } });
+    const viewerEverywhere = t.user("vera", { projects: { [a.id]: "viewer", [b.id]: "viewer" } });
+    const editorUser = t.user("ed", { projects: { [a.id]: "viewer", [b.id]: "editor" } });
+    const actors = {
+      none: session(t.user("nora")),
+      viewerEverywhere: session(viewerEverywhere),
+      viewerToken: bearer(t.token(viewerEverywhere.id).token),
+      editor: session(editorUser),
+      projectAdmin: session(t.user("pia", { projects: { [a.id]: "project_admin" } })),
+      globalAdmin: session(t.user("rainer", { isAdmin: true })),
+      adminToken: bearer(TEST_TOKEN),
+      agentToken: bearer(t.token(t.agent("comfy-bot").id).token),
+    };
+    const send = (who: Who, path: string, init: RequestInit = {}) =>
+      t.app.request(`/api/v1${path}`, {
+        ...init,
+        headers: { ...(init.headers as Record<string, string>), ...who.headers },
+      });
+    const put = (who: Who, body = "neu") =>
+      send(who, "/blobs", { method: "PUT", headers: { "Content-Type": "text/plain" }, body });
+    const create = (who: Who, length = 5) =>
+      send(who, "/uploads", {
+        method: "POST",
+        headers: {
+          ...tusHeaders,
+          "Upload-Length": String(length),
+          "Upload-Metadata": `filetype ${b64("text/plain")}`,
+        },
+      });
+    const patch = (who: Who, location: string, data: string, offset = 0) =>
+      t.app.request(location, {
+        method: "PATCH",
+        headers: {
+          ...tusHeaders,
+          ...who.headers,
+          "Upload-Offset": String(offset),
+          "Content-Type": "application/offset+octet-stream",
+        },
+        body: data,
+      });
+    const head = (who: Who, location: string) =>
+      t.app.request(location, { method: "HEAD", headers: { ...tusHeaders, ...who.headers } });
+    const remove = (who: Who, location: string) =>
+      t.app.request(location, { method: "DELETE", headers: { ...tusHeaders, ...who.headers } });
+    return { ...t, a, b, sha, actors, editorUser, send, put, create, patch, head, remove };
+  }
+
+  /** 403 `insufficient_role` mit der nötigen Rolle; HEAD hat keinen Body, dort zählt der Status. */
+  async function denied(res: Response, required: string) {
+    expect(res.status).toBe(403);
+    const text = await res.text();
+    if (!text) return;
+    const body = JSON.parse(text) as { error: { code: string; details: { required: string } } };
+    expect(body.error.code).toBe("insufficient_role");
+    expect(body.error.details.required).toBe(required);
+  }
+
+  test("GET /blobs/{sha256}: ab Betrachter in irgendeinem Projekt, ohne jede Rolle 403", async () => {
+    const s = await setup();
+    await denied(await s.send(s.actors.none, `/blobs/${s.sha}`), "viewer");
+    for (const [name, who] of Object.entries(s.actors)) {
+      if (name === "none") continue;
+      const res = await s.send(who, `/blobs/${s.sha}`);
+      expect(res.status, name).toBe(200);
+      expect(await res.text(), name).toBe("vorhanden");
+    }
+  });
+
+  test("PUT /blobs und tus: ab Bearbeiter in irgendeinem Projekt; ohne Rolle, nur Betrachter und deren Token 403", async () => {
+    const s = await setup();
+    const blobCount = () =>
+      (s.db.$client.prepare("SELECT count(*) AS n FROM blobs").get() as { n: number }).n;
+    const before = blobCount();
+    for (const name of ["none", "viewerEverywhere", "viewerToken"] as const) {
+      await denied(await s.put(s.actors[name]), "editor");
+      await denied(await s.create(s.actors[name]), "editor");
+    }
+    expect(blobCount()).toBe(before);
+    expect(readdirSync(join(s.dataDir, "uploads"))).toEqual([]);
+
+    for (const name of [
+      "editor",
+      "projectAdmin",
+      "globalAdmin",
+      "adminToken",
+      "agentToken",
+    ] as const) {
+      const who = s.actors[name];
+      expect((await s.put(who, `direkt ${name}`)).status, name).toBe(201);
+      const created = await s.create(who, name.length);
+      expect(created.status, name).toBe(201);
+      const done = await s.patch(who, created.headers.get("location") ?? "", name);
+      expect(done.status, name).toBe(204);
+      expect(done.headers.get("kiste-blob-sha256"), name).toBe(sha256(name));
+    }
+  });
+
+  test("tus ohne Bearbeiter-Rolle: HEAD, PATCH und DELETE auf einen fremden Upload 403", async () => {
+    const s = await setup();
+    const created = await s.create(s.actors.editor);
+    const location = created.headers.get("location") ?? "";
+    for (const name of ["none", "viewerEverywhere", "viewerToken"] as const) {
+      const who = s.actors[name];
+      await denied(await s.head(who, location), "editor");
+      await denied(await s.patch(who, location, "hallo"), "editor");
+      await denied(await s.remove(who, location), "editor");
+    }
+    // Der Upload ist unberührt.
+    const head = await s.head(s.actors.editor, location);
+    expect([head.status, head.headers.get("upload-offset")]).toEqual([200, "0"]);
+  });
+
+  test("tus: Rolle nach dem Anlegen entzogen, das nächste PATCH 403; mit Rolle geht es weiter", async () => {
+    const s = await setup();
+    const ed = s.actors.editor;
+    const created = await s.create(ed, 10);
+    const location = created.headers.get("location") ?? "";
+    expect((await s.patch(ed, location, "hallo")).status).toBe(204);
+
+    s.join(s.editorUser.id, s.b.id, "viewer");
+    await denied(await s.patch(ed, location, "welt!", 5), "editor");
+    await denied(await s.head(ed, location), "editor");
+
+    s.join(s.editorUser.id, s.b.id, "editor");
+    expect((await s.head(ed, location)).headers.get("upload-offset")).toBe("5");
+    const done = await s.patch(ed, location, "welt!", 5);
+    expect([done.status, done.headers.get("kiste-blob-sha256")]).toEqual([
+      204,
+      sha256("hallowelt!"),
+    ]);
+  });
+
+  test("tus: zwei Anlagen ergeben verschiedene IDs aus 32 Hex-Zeichen (@tus/server ohne namingFunction)", async () => {
+    const s = await setup();
+    const uploadIds: string[] = [];
+    for (const _ of [1, 2]) {
+      const location = (await s.create(s.actors.editor)).headers.get("location") ?? "";
+      uploadIds.push(location.replace(/^\/api\/v1\/uploads\//, ""));
+    }
+    for (const id of uploadIds) expect(id).toMatch(/^[0-9a-f]{32}$/);
+    expect(uploadIds[0]).not.toBe(uploadIds[1]);
+  });
+
+  test("bekannte Lücke (#109): tus-Uploads sind nicht an den Akteur gebunden; ein anderer Bearbeiter mit der ID bekommt bei HEAD 200", async () => {
+    const s = await setup();
+    const created = await s.create(s.actors.editor);
+    const location = created.headers.get("location") ?? "";
+    // Ist-Zustand, kein Soll: Wer die 128-Bit-Kennung kennt und irgendwo Bearbeiter ist, erreicht den Upload.
+    const other = await s.head(s.actors.projectAdmin, location);
+    expect(other.status).toBe(200);
+    expect(other.headers.get("upload-length")).toBe("5");
   });
 });

@@ -27,6 +27,7 @@ import {
   listRenditions,
   makeVersionCurrent,
   markCandidates,
+  moveAsset,
   openDb,
   openRejections,
   promoteCandidates,
@@ -596,6 +597,7 @@ describe("Übernehmen", () => {
     expect(promoted?.promoted).toEqual({
       versionId: v1.id,
       assetId: asset.id,
+      projectId: project.id,
       ref: "space-boys/anker",
       version: 1,
     });
@@ -684,6 +686,36 @@ describe("Übernehmen", () => {
         target: { kind: "new-asset", name: "X" },
       }),
     ).toThrow(expect.objectContaining({ code: "not_found" }));
+  });
+});
+
+describe("Übernommen, und das Ziel zieht um (ADR 0016, #178)", () => {
+  test("`promoted` nennt das heutige Projekt; ein erneutes Übernehmen bleibt conflict, `counts.promoted` zählt mit", () => {
+    const { project, set, candidates } = seed(2);
+    const c1 = byNumber(candidates, 1).id;
+    const { asset } = promoteCandidates(db, set.id, {
+      ids: [c1],
+      target: { kind: "new-asset", name: "Anker" },
+    });
+    const elsewhere = createProject(db, { name: "Woanders" });
+    moveAsset(db, asset.id, elsewhere.id);
+
+    // Der Core liefert das Ziel ungefiltert, mit dem Projekt von heute; ausblenden muss die Antwort an den Akteur.
+    expect(byNumber(listCandidates(db, set.id).items, 1).promoted).toMatchObject({
+      assetId: asset.id,
+      projectId: elsewhere.id,
+      ref: "woanders/anker",
+    });
+    expect(() =>
+      promoteCandidates(db, set.id, {
+        ids: [c1],
+        target: { kind: "new-asset", name: "Noch einmal" },
+      }),
+    ).toThrow(expect.objectContaining({ code: "conflict" }));
+    expect(getCandidateSet(db, set.id).counts.promoted).toBe(1);
+    expect(listAssets(db, { project: project.id }).items.map((a) => a.name)).not.toContain(
+      "Noch einmal",
+    );
   });
 });
 

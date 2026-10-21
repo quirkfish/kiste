@@ -6238,7 +6238,7 @@ export interface components {
             version?: number;
         };
         CandidateSet: components["schemas"]["Asset"] & {
-            /** @description Gemeinsame Herkunft aller Kandidaten (z. B. Werkzeug, Workflow); geht beim Anlegen in jeden Kandidaten ein */
+            /** @description Gemeinsame Herkunft aller Kandidaten (z. B. Werkzeug, Workflow); geht beim Anlegen in jeden Kandidaten ein. `provenance.derivedFrom` enthält nur die Verweise, deren Set in `derivedFrom` steht (ein Vorgänger in einem anderen Projekt fehlt auch hier); alle anderen Schlüssel kommen unverändert */
             provenance: {
                 [key: string]: unknown;
             };
@@ -6324,7 +6324,7 @@ export interface components {
             /** @description Wer zuletzt markiert hat; `null` ohne Markierung oder beim Admin-Token */
             markedBy: components["schemas"]["UserRef"] | null;
             markedAt: string | null;
-            /** @description Die Version, die beim Übernehmen entstand; `null`, solange nicht übernommen */
+            /** @description Die Version, die beim Übernehmen entstand; `null`, solange nicht übernommen oder wenn das Ziel heute in einem Projekt liegt, das der Akteur nicht sehen darf (es wurde verschoben). Ein erneutes Übernehmen scheitert dann trotzdem mit 409 `conflict`, und `counts.promoted` des Sets zählt den Kandidaten mit */
             promoted: {
                 versionId: string;
                 assetId: string;
@@ -6494,7 +6494,7 @@ export interface components {
             /** @description Aus der Herkunft, sonst aus der Datei; als Text, damit große Seeds genau bleiben */
             seed: string | null;
             prompt: string | null;
-            /** @description Ziel der Übernahme; `null`, solange nicht übernommen */
+            /** @description Ziel der Übernahme; `null`, solange nicht übernommen oder wenn das Ziel heute in einem Projekt liegt, das der Akteur nicht sehen darf (es wurde verschoben) */
             promoted: {
                 assetId: string;
                 /**

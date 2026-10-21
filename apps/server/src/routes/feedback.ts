@@ -67,7 +67,7 @@ export function feedbackRoutes(db: Db, publicUrl: string) {
         projectIds: allowedProjects(actor),
         since: since === undefined ? undefined : new Date(since),
       });
-      return c.json(toOpenFeedbackDto(result, publicUrl), 200);
+      return c.json(toOpenFeedbackDto(result, publicUrl, allowedProjects(actor)), 200);
     },
   );
 

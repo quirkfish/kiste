@@ -1,5 +1,6 @@
 import { crc32 } from "node:zlib";
 import { CANDIDATES_PER_REQUEST } from "@kiste/core";
+import { moveAsset } from "@kiste/core/db";
 import sharp from "sharp";
 import { describe, expect, test } from "vitest";
 import { testApp } from "../testing.ts";
@@ -441,6 +442,133 @@ describe("Kandidaten-Sets", () => {
     const intoArchived = await promote({ kind: "new-version", assetId: anker.id });
     expect([intoArchived.status, intoArchived.body.error.code]).toEqual([409, "target_archived"]);
     expect((await api("GET", `/candidate-sets/${set.id}`)).body.counts.promoted).toBe(0);
+  });
+});
+
+describe("Verweise in andere Projekte (F-72, ADR 0016)", () => {
+  /**
+   * Projekte A und B; ein Set in A mit zwei Kandidaten, Kandidat 1 als neues Asset „Anker“ übernommen. Ed ist nur in A
+   * Bearbeiter, Bo in beiden Betrachter, Ada in A Bearbeiter und in B Betrachter.
+   */
+  async function promotedSetup() {
+    const t = testApp();
+    const a = (await t.api("POST", "/projects", { name: "A" })).body;
+    const b = (await t.api("POST", "/projects", { name: "B" })).body;
+    const sha = await t.upload("bild", "image/png");
+    const files = [{ path: "anker.png", sha256: sha, role: "main" }];
+    const set = (await t.api("POST", `/projects/${a.slug}/candidate-sets`, { name: "Lauf" })).body;
+    const added = await t.api("POST", `/candidate-sets/${set.id}/candidates`, {
+      candidates: [{ files }, { files }],
+    });
+    const [c1, c2] = ids(added.body.items);
+    const promoted = await t.api("POST", `/candidate-sets/${set.id}/promote`, {
+      ids: [c1],
+      target: { kind: "new-asset", name: "Anker" },
+    });
+    expect(promoted.status).toBe(201);
+    const ed = t.user("ed", { projects: { [a.id]: "editor" } });
+    const bo = t.user("bo", { projects: { [a.id]: "viewer", [b.id]: "viewer" } });
+    const ada = t.user("ada", { projects: { [a.id]: "editor", [b.id]: "viewer" } });
+    const admin = t.user("rainer", { isAdmin: true });
+    return { ...t, a, b, files, set, c1, c2, target: promoted.body.asset, ed, bo, ada, admin };
+  }
+
+  test("`promoted` nach dem Verschieben des Ziels: null für wen B unsichtbar ist, sonst sichtbar", async () => {
+    const s = await promotedSetup();
+    const restricted = s.token(s.agent("comfy-bot").id, { projects: [s.a.id] });
+    // biome-ignore lint/suspicious/noExplicitAny: Tests lesen beliebige JSON-Antworten.
+    type Reader = { request: (m: string, p: string, b?: unknown) => Promise<{ body: any }> };
+    const detail = async (who: Reader) =>
+      (await who.request("GET", `/candidate-sets/${s.set.id}`)).body.candidates[0].promoted;
+    const marked = async (who: Reader) =>
+      (
+        await who.request("PATCH", `/candidate-sets/${s.set.id}/candidates`, {
+          ids: [s.c1],
+          mark: "favorite",
+        })
+      ).body.items[0].promoted;
+    const adminToken = { request: s.api };
+
+    // Im selben Projekt wie das Set: für jeden sichtbar, der das Set sieht.
+    const inA = { versionId: expect.any(String), assetId: s.target.id, ref: "a/anker", version: 1 };
+    for (const who of [s.ed, s.bo, restricted, s.admin, adminToken]) {
+      expect(await detail(who)).toEqual(inA);
+    }
+    expect(await marked(s.ed)).toEqual(inA);
+
+    moveAsset(s.db, s.target.id, s.b.id);
+
+    // Wer B nicht sieht, erfährt weder Ref noch ID noch Nummer.
+    for (const who of [s.ed, restricted]) {
+      expect(await detail(who)).toBeNull();
+      const res = await who.request("GET", `/candidate-sets/${s.set.id}`);
+      expect(JSON.stringify(res.body)).not.toContain(s.target.id);
+      expect(JSON.stringify(res.body)).not.toContain("b/anker");
+    }
+    expect(await marked(s.ed)).toBeNull();
+    expect(await marked(restricted)).toBeNull();
+    // Mitglieder beider Projekte, der globale Admin und das Admin-Token sehen das Ziel in B.
+    const inB = { ...inA, ref: "b/anker" };
+    for (const who of [s.bo, s.ada, s.admin, adminToken]) expect(await detail(who)).toEqual(inB);
+    expect(await marked(s.ada)).toEqual(inB);
+
+    // Für Ed sieht der Kandidat unübernommen aus; ein erneutes Übernehmen scheitert trotzdem, die Zähler zählen ihn.
+    const again = await s.ed.request("POST", `/candidate-sets/${s.set.id}/promote`, {
+      ids: [s.c1],
+      target: { kind: "new-asset", name: "Nochmal" },
+    });
+    expect([again.status, again.body.error.code]).toEqual([409, "conflict"]);
+    expect((await s.ed.request("GET", `/candidate-sets/${s.set.id}`)).body.counts.promoted).toBe(1);
+  });
+
+  test("die rohe `provenance.derivedFrom` eines Sets folgt der sichtbaren Kette; andere Schlüssel bleiben", async () => {
+    const s = await promotedSetup();
+    const created = await s.api("POST", `/projects/${s.a.slug}/candidate-sets`, {
+      name: "Folge",
+      provenance: { tool: "comfyui", derivedFrom: [{ ref: "a/lauf", number: 2 }] },
+    });
+    expect(created.status).toBe(201);
+    const next = created.body;
+    const read = async () => (await s.api("GET", `/candidate-sets/${next.id}`)).body;
+
+    const before = await read();
+    expect(before.derivedFrom.map((d: { assetId: string }) => d.assetId)).toEqual([s.set.id]);
+    expect(before.provenance).toEqual({
+      tool: "comfyui",
+      derivedFrom: [{ ref: "a/lauf", number: 2, set: s.set.id }],
+    });
+
+    // Das Folge-Set zieht nach B, der Vorgänger bleibt in A: Kette und rohe Verweise sind leer, der Rest bleibt.
+    moveAsset(s.db, next.id, s.b.id);
+    const after = await read();
+    expect(after.derivedFrom).toEqual([]);
+    expect(after.provenance).toEqual({ tool: "comfyui", derivedFrom: [] });
+    expect(JSON.stringify(after)).not.toContain("a/lauf");
+    // Zieht der Vorgänger nach, ist beides wieder da (heutige Slugs in der Kette, gespeicherter Verweis roh).
+    moveAsset(s.db, s.set.id, s.b.id);
+    expect((await read()).provenance.derivedFrom).toEqual([
+      { ref: "a/lauf", number: 2, set: s.set.id },
+    ]);
+  });
+
+  test("benannte Restlücke (ADR 0016): die Kopie der Herkunft in einer Kandidaten-Version behält den Verweis", async () => {
+    const s = await promotedSetup();
+    const next = (
+      await s.api("POST", `/projects/${s.a.slug}/candidate-sets`, {
+        name: "Folge",
+        provenance: { derivedFrom: [{ ref: "a/lauf", number: 2 }] },
+      })
+    ).body;
+    await s.api("POST", `/candidate-sets/${next.id}/candidates`, {
+      candidates: [{ files: s.files }],
+    });
+    moveAsset(s.db, next.id, s.b.id);
+    expect((await s.api("GET", `/candidate-sets/${next.id}`)).body.provenance.derivedFrom).toEqual(
+      [],
+    );
+    // Ist-Zustand: Die Version trägt den Slug von damals weiter (nur Projekt- und Set-Slug, nur nach einem Umzug).
+    const version = (await s.api("GET", `/assets/${next.id}/versions/1`)).body;
+    expect(version.provenance.derivedFrom).toEqual([{ ref: "a/lauf", number: 2, set: s.set.id }]);
   });
 });
 
