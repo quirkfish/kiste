@@ -40,6 +40,8 @@ export type UploadIntent = components["schemas"]["UploadIntent"];
 export type DownloadUrlCreate = components["schemas"]["DownloadUrlCreate"];
 export type DownloadUrl = components["schemas"]["DownloadUrl"];
 export type Notice = components["schemas"]["Notice"];
+export type AuditEvent = components["schemas"]["AuditEvent"];
+export type AuditList = components["schemas"]["AuditList"];
 
 /** Bis zu dieser Größe geht ein Upload direkt per PUT /blobs, darüber fortsetzbar per tus. */
 export const DIRECT_UPLOAD_LIMIT = 50 * 1024 * 1024;

@@ -5141,6 +5141,97 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Protokoll lesen, neueste zuerst
+         * @description Nur mit Admin-Anmeldung oder Admin-Token; ein API-Token bekommt 403 `token_not_allowed`, auch das eines Admins. Filter lassen sich kombinieren; fehlt `nextCursor`, war es die letzte Seite. Neue Einträge verschieben spätere Seiten nicht.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description ID oder Slug; ein unbekanntes Projekt ergibt 404 */
+                    project?: string;
+                    /** @description Benutzer-ID oder Handle, auch eines deaktivierten Benutzers; ein unbekannter ergibt eine leere Liste */
+                    actor?: string;
+                    /** @description Genau eine Aktion des Katalogs (`asset.archived`) oder ein Präfix `objekt.` (`asset.`) */
+                    action?: string;
+                    /** @description Ziel als `typ:id` */
+                    target?: string;
+                    /** @description Ab diesem Zeitpunkt (einschließlich) */
+                    from?: string;
+                    /** @description Bis vor diesen Zeitpunkt (ausschließlich) */
+                    to?: string;
+                    /** @description `nextCursor` der vorigen Seite */
+                    cursor?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Einträge */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AuditList"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/accounts": {
         parameters: {
             query?: never;
@@ -7047,6 +7138,59 @@ export interface components {
         };
         AgentUpdate: {
             name: string;
+        };
+        AuditList: {
+            items: components["schemas"]["AuditEvent"][];
+            /** @description Nächste Seite (als `cursor`); fehlt auf der letzten */
+            nextCursor?: string;
+        };
+        AuditEvent: {
+            id: string;
+            /** @description Zeitpunkt (aus der ID) */
+            at: string;
+            /** @enum {string} */
+            action: "project.created" | "project.updated" | "project.archived" | "project.unarchived" | "asset.created" | "asset.updated" | "asset.archived" | "asset.unarchived" | "asset.moved" | "asset.tags_changed" | "version.created" | "candidates.added" | "candidate_set.created" | "version.updated" | "version.made_current" | "version.status_changed" | "candidates.promoted" | "set.outcome_set" | "set.outcome_cleared" | "comment.deleted" | "comment.edited_by_other" | "comment.reopened" | "setup.completed" | "password.changed" | "token.created" | "token.revoked" | "agent.created" | "agent.renamed" | "user.created" | "invitation.created" | "invitation.revoked" | "invitation.redeemed" | "reset.issued" | "reset.redeemed" | "user.renamed" | "user.disabled" | "user.enabled" | "user.admin_granted" | "user.admin_revoked" | "member.added" | "member.role_changed" | "member.removed" | "audit.pruned" | "login.locked" | "file.downloaded" | "download_url.issued";
+            actor: {
+                /**
+                 * @description Admin-Token, Session, API-Token oder Kiste selbst
+                 * @enum {string}
+                 */
+                auth: "admin" | "session" | "token" | "system";
+                /** @description Benutzer; `null` bei `admin` und `system` */
+                id: string | null;
+                /** @description Handle zum Zeitpunkt (Schnappschuss) */
+                handle: string | null;
+                /**
+                 * @description Heute; `null` ohne Benutzer oder wenn es ihn nicht mehr gibt
+                 * @enum {string|null}
+                 */
+                kind: "human" | "agent" | null;
+                /** @description Heute deaktiviert */
+                disabled: boolean;
+            };
+            /** @enum {string} */
+            via: "direct" | "presigned" | "account_link";
+            /** @description `null` bei Ereignissen ohne Projekt */
+            project: {
+                id: string;
+                /** @description Heutiger Slug; `null`, wenn es das Projekt nicht mehr gibt */
+                slug: string | null;
+            } | null;
+            target: {
+                /** @enum {string} */
+                type: "project" | "asset" | "version" | "comment" | "user" | "token" | "invitation";
+                id: string;
+                /** @description Lesbare Referenz zum Zeitpunkt */
+                ref: string | null;
+            } | null;
+            details: {
+                [key: string]: unknown;
+            };
+            /** @description Zugriffe im Fenster (verdichtet), sonst 1 */
+            count: number;
+            /** @description Letzter Zugriff im Fenster */
+            lastAt: string | null;
+            requestId: string | null;
         };
         AccountList: {
             items: components["schemas"]["Account"][];

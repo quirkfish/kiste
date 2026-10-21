@@ -3080,6 +3080,239 @@
         ],
         "additionalProperties": false
       },
+      "AuditList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditEvent"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "description": "Nächste Seite (als `cursor`); fehlt auf der letzten"
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "AuditEvent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "description": "Zeitpunkt (aus der ID)"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "project.created",
+              "project.updated",
+              "project.archived",
+              "project.unarchived",
+              "asset.created",
+              "asset.updated",
+              "asset.archived",
+              "asset.unarchived",
+              "asset.moved",
+              "asset.tags_changed",
+              "version.created",
+              "candidates.added",
+              "candidate_set.created",
+              "version.updated",
+              "version.made_current",
+              "version.status_changed",
+              "candidates.promoted",
+              "set.outcome_set",
+              "set.outcome_cleared",
+              "comment.deleted",
+              "comment.edited_by_other",
+              "comment.reopened",
+              "setup.completed",
+              "password.changed",
+              "token.created",
+              "token.revoked",
+              "agent.created",
+              "agent.renamed",
+              "user.created",
+              "invitation.created",
+              "invitation.revoked",
+              "invitation.redeemed",
+              "reset.issued",
+              "reset.redeemed",
+              "user.renamed",
+              "user.disabled",
+              "user.enabled",
+              "user.admin_granted",
+              "user.admin_revoked",
+              "member.added",
+              "member.role_changed",
+              "member.removed",
+              "audit.pruned",
+              "login.locked",
+              "file.downloaded",
+              "download_url.issued"
+            ]
+          },
+          "actor": {
+            "type": "object",
+            "properties": {
+              "auth": {
+                "type": "string",
+                "enum": [
+                  "admin",
+                  "session",
+                  "token",
+                  "system"
+                ],
+                "description": "Admin-Token, Session, API-Token oder Kiste selbst"
+              },
+              "id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Benutzer; `null` bei `admin` und `system`"
+              },
+              "handle": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Handle zum Zeitpunkt (Schnappschuss)"
+              },
+              "kind": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "human",
+                  "agent",
+                  null
+                ],
+                "description": "Heute; `null` ohne Benutzer oder wenn es ihn nicht mehr gibt"
+              },
+              "disabled": {
+                "type": "boolean",
+                "description": "Heute deaktiviert"
+              }
+            },
+            "required": [
+              "auth",
+              "id",
+              "handle",
+              "kind",
+              "disabled"
+            ]
+          },
+          "via": {
+            "type": "string",
+            "enum": [
+              "direct",
+              "presigned",
+              "account_link"
+            ]
+          },
+          "project": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "slug": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Heutiger Slug; `null`, wenn es das Projekt nicht mehr gibt"
+              }
+            },
+            "required": [
+              "id",
+              "slug"
+            ],
+            "description": "`null` bei Ereignissen ohne Projekt"
+          },
+          "target": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "project",
+                  "asset",
+                  "version",
+                  "comment",
+                  "user",
+                  "token",
+                  "invitation"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "ref": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Lesbare Referenz zum Zeitpunkt"
+              }
+            },
+            "required": [
+              "type",
+              "id",
+              "ref"
+            ]
+          },
+          "details": {
+            "type": "object",
+            "additionalProperties": {}
+          },
+          "count": {
+            "type": "integer",
+            "description": "Zugriffe im Fenster (verdichtet), sonst 1"
+          },
+          "lastAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Letzter Zugriff im Fenster"
+          },
+          "requestId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "action",
+          "actor",
+          "via",
+          "project",
+          "target",
+          "details",
+          "count",
+          "lastAt",
+          "requestId"
+        ]
+      },
       "AccountList": {
         "type": "object",
         "properties": {
@@ -9159,6 +9392,159 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiToken"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/audit": {
+      "get": {
+        "tags": [
+          "Protokoll"
+        ],
+        "summary": "Protokoll lesen, neueste zuerst",
+        "description": "Nur mit Admin-Anmeldung oder Admin-Token; ein API-Token bekommt 403 `token_not_allowed`, auch das eines Admins. Filter lassen sich kombinieren; fehlt `nextCursor`, war es die letzte Seite. Neue Einträge verschieben spätere Seiten nicht.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "description": "ID oder Slug; ein unbekanntes Projekt ergibt 404"
+            },
+            "required": false,
+            "description": "ID oder Slug; ein unbekanntes Projekt ergibt 404",
+            "name": "project",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "description": "Benutzer-ID oder Handle, auch eines deaktivierten Benutzers; ein unbekannter ergibt eine leere Liste"
+            },
+            "required": false,
+            "description": "Benutzer-ID oder Handle, auch eines deaktivierten Benutzers; ein unbekannter ergibt eine leere Liste",
+            "name": "actor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "description": "Genau eine Aktion des Katalogs (`asset.archived`) oder ein Präfix `objekt.` (`asset.`)",
+              "example": "asset."
+            },
+            "required": false,
+            "description": "Genau eine Aktion des Katalogs (`asset.archived`) oder ein Präfix `objekt.` (`asset.`)",
+            "name": "action",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "description": "Ziel als `typ:id`",
+              "example": "asset:01920000-0000-7000-8000-000000000000"
+            },
+            "required": false,
+            "description": "Ziel als `typ:id`",
+            "name": "target",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "description": "Ab diesem Zeitpunkt (einschließlich)"
+            },
+            "required": false,
+            "description": "Ab diesem Zeitpunkt (einschließlich)",
+            "name": "from",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "description": "Bis vor diesen Zeitpunkt (ausschließlich)"
+            },
+            "required": false,
+            "description": "Bis vor diesen Zeitpunkt (ausschließlich)",
+            "name": "to",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 64,
+              "description": "`nextCursor` der vorigen Seite"
+            },
+            "required": false,
+            "description": "`nextCursor` der vorigen Seite",
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Einträge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditList"
                 }
               }
             }

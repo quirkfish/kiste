@@ -182,6 +182,9 @@ export const ROUTE_ACCESS: ReadonlyMap<string, RouteAccess> = new Map(
     "PUT /api/v1/upload-intents/:id": "public",
     "POST /api/v1/download-urls": read("handler"),
     "GET /api/v1/downloads/:id": "public",
+
+    // Protokoll (F-75, ADR 0018): nur Admin-Session und Admin-Token, nie ein API-Token; `adminOnly` an der Route.
+    "GET /api/v1/audit": "no-token",
   } satisfies Record<string, RouteAccess>),
 );
 

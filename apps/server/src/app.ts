@@ -24,6 +24,7 @@ import { requestLog } from "./request-log.ts";
 import { accountRoutes } from "./routes/accounts.ts";
 import { agentRoutes } from "./routes/agents.ts";
 import { assetRoutes } from "./routes/assets.ts";
+import { auditRoutes } from "./routes/audit.ts";
 import { authRoutes } from "./routes/auth.ts";
 import { blobRoutes } from "./routes/blobs.ts";
 import { candidateRoutes } from "./routes/candidates.ts";
@@ -158,6 +159,7 @@ export function createApp(options: AppOptions) {
   api.route("/", userRoutes(db));
   api.route("/", tokenRoutes(db));
   api.route("/", agentRoutes(db));
+  api.route("/", auditRoutes(db));
   api.route("/", accountRoutes(db));
   api.route("/", blobRoutes({ db, blobs, uploadDir, logger }));
   api.route(

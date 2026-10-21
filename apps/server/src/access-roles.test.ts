@@ -85,6 +85,7 @@ const NO_TOKEN_WHO: Record<string, { who: "admin" | "session" | "admin-token"; b
   "POST /api/v1/agents/:id/tokens": { who: "admin" },
   "POST /api/v1/agents/:id/tokens/:tokenId/revoke": { who: "admin" },
   "POST /api/v1/projects": { who: "admin" },
+  "GET /api/v1/audit": { who: "admin" },
   "GET /api/v1/accounts": { who: "admin" },
   "PATCH /api/v1/accounts/:id": { who: "admin" },
   "POST /api/v1/accounts/:id/disable": { who: "admin" },

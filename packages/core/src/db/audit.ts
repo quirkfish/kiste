@@ -1,7 +1,7 @@
 // Audit-Log (F-75, ADR 0018): Schreiben, Verdichten, Lesen und Aufräumen von `audit_events`. Nur diese Datei (und
 // `schema.ts`) berührt die Tabelle; keine Fachlogik liest sie (Test in audit.test.ts). Der Katalog liegt in `../audit.ts`.
 import { createHash } from "node:crypto";
-import { and, desc, eq, gte, inArray, isNotNull, lt, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, lt, lte, or, sql } from "drizzle-orm";
 import {
   AUDIT_CATALOG,
   type AuditAccessAction,
@@ -15,6 +15,7 @@ import {
   idBoundary,
   idTimestamp,
   newId,
+  type UserKind,
 } from "../index.ts";
 import type { Conn } from "./index.ts";
 import { apiTokens, assets, auditEvents, projects, users, versions } from "./schema.ts";
@@ -234,6 +235,54 @@ export function listAuditQuery(db: Conn, filter: AuditFilter = {}) {
     .orderBy(desc(auditEvents.id))
     .limit(limit + 1);
   return { query, limit };
+}
+
+/**
+ * Benutzer-ID zu einer ID oder einem Handle, auch für deaktivierte Benutzer (Filter `actor` von `GET /audit`); erst die
+ * ID, dann der Handle. Unbekannt: `undefined`.
+ */
+export function auditActorId(db: Conn, idOrHandle: string): string | undefined {
+  const rows = db
+    .select({ id: users.id })
+    .from(users)
+    .where(or(eq(users.id, idOrHandle), eq(users.handle, idOrHandle)))
+    .all();
+  return (rows.find((r) => r.id === idOrHandle) ?? rows[0])?.id;
+}
+
+/** Aktueller Zustand eines Benutzers für die Anzeige einer Zeile. */
+export type AuditUserState = { kind: UserKind; disabled: boolean };
+
+/**
+ * Nachschlagen für eine Seite des Protokolls: aktuelle Slugs der Projekte und Zustand der Benutzer, je eine Abfrage
+ * (kein Join in der Hauptabfrage, ADR 0018). Fehlt ein Projekt oder Benutzer, fehlt der Eintrag; die Zeile behält ihren
+ * Schnappschuss.
+ */
+export function auditPageRefs(db: Conn, rows: readonly AuditRow[]) {
+  const projectIds = [...new Set(rows.flatMap((r) => (r.projectId ? [r.projectId] : [])))];
+  const userIds = [...new Set(rows.flatMap((r) => (r.actorId ? [r.actorId] : [])))];
+  const projectRows =
+    projectIds.length === 0
+      ? []
+      : db
+          .select({ id: projects.id, slug: projects.slug })
+          .from(projects)
+          .where(inArray(projects.id, projectIds))
+          .all();
+  const userRows =
+    userIds.length === 0
+      ? []
+      : db
+          .select({ id: users.id, kind: users.kind, disabledAt: users.disabledAt })
+          .from(users)
+          .where(inArray(users.id, userIds))
+          .all();
+  return {
+    projectSlugs: new Map(projectRows.map((p) => [p.id, p.slug])),
+    users: new Map<string, AuditUserState>(
+      userRows.map((u) => [u.id, { kind: u.kind, disabled: u.disabledAt !== null }]),
+    ),
+  };
 }
 
 /**
