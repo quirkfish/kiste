@@ -2,7 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, test } from "vitest";
-import { addHuman } from "../../test/humans.ts";
+import { addHuman, addMember } from "../../test/humans.ts";
 import {
   addCandidates,
   addGeneratedRendition,
@@ -51,8 +51,11 @@ function seed() {
   registerBlob(db, { sha256: "a".repeat(64), size: 1, mime: "image/png" });
   const bot = createAgent(db, { handle: "comfy-bot", name: "Comfy" });
   const botActor = { userId: bot.id, mayModerate: false } satisfies CommentActor;
+  // Beide Menschen wirken als Bearbeiter mit: Erwähnungen wirken nur bei Mitwirkenden (ADR 0016).
   const rainer = addHuman(db, "rainer");
   const anna = addHuman(db, "anna");
+  addMember(db, project.id, rainer, "editor");
+  addMember(db, project.id, anna, "editor");
   const anker = createAsset(db, { project: project.id, name: "Anker" });
   const v1 = createVersion(db, { assetId: anker.id, files, createdBy: bot.id });
   return { project, bot, botActor, rainer, anna, anker, v1 };
@@ -473,6 +476,83 @@ describe("Wartet auf dich: mehrere Gründe", () => {
     expect(items).toHaveLength(1);
     expect(items[0]?.reasons).toEqual(["review", "mentioned"]);
     expect([items[0]?.since.getTime(), items[0]?.changedAt.getTime()]).toEqual([1000, 5000]);
+  });
+});
+
+describe("Wartet auf dich: nur wo der Benutzer handeln darf (`actionableProjectIds`, ADR 0016)", () => {
+  /**
+   * Im Projekt Space Boys: Anker in Prüfung (`review`), ein Set mit unmarkierten Kandidaten (`candidates`), Kabine mit
+   * einem vom Agenten erledigten Thread Rainers (`fix_reported`), an Anker eine Erwähnung Rainers durch Anna
+   * (`mentioned`) und ein offener Thread Rainers an einer Agenten-Version (`open_thread`). Dazu ein zweites Projekt mit
+   * einem Asset in Prüfung.
+   */
+  function seedAll() {
+    const base = seedSet(2);
+    const { project, bot, botActor, rainer, anna, anker } = base;
+    setVersionStatus(db, botActor, anker.id, 1, { status: "review" });
+    createComment(db, anna.actor, { assetId: anker.id, body: "@rainer schau mal" });
+    const kabine = asset(project.id, "Kabine", bot.id);
+    const root = createComment(db, rainer.actor, { assetId: kabine.id, body: "Rost heller" });
+    resolveComment(db, botActor, root.id, { version: 1 });
+    const boje = asset(project.id, "Boje", bot.id);
+    createComment(db, rainer.actor, { assetId: boje.id, body: "Zu groß" });
+    const other = createProject(db, { name: "Andere" });
+    const fremd = asset(other.id, "Fremd", bot.id);
+    setVersionStatus(db, botActor, fremd.id, 1, { status: "review" });
+    return { ...base, other };
+  }
+  const reasonsOf = (result: Inbox) => [...new Set(result.items.flatMap((e) => e.reasons))].sort();
+
+  test("ohne Handlungsrecht fehlen `review` und `candidates`, die übrigen Gründe bleiben; Zähler gleich den Listen", () => {
+    const { project, other, rainer } = seedAll();
+    const both = [project.id, other.id];
+    expect(reasonsOf(me(rainer.id, { projectIds: both }))).toEqual([
+      "candidates",
+      "fix_reported",
+      "mentioned",
+      "review",
+    ]);
+    // Betrachter oder Kommentator überall: keine Handlung.
+    const none = { projectIds: both, actionableProjectIds: [] };
+    expect(reasonsOf(me(rainer.id, none))).toEqual(["fix_reported", "mentioned"]);
+    expect(summary(me(rainer.id, none)).map(([ref]) => ref)).toEqual(
+      expect.not.arrayContaining(["andere/fremd", "space-boys/anker-lauf"]),
+    );
+    // Bearbeiter nur im zweiten Projekt: dort `review`, in Space Boys nichts zum Handeln.
+    const second = { projectIds: both, actionableProjectIds: [other.id] };
+    expect(summary(me(rainer.id, second)).filter((e) => e.includes("review"))).toEqual([
+      ["andere/fremd", "review"],
+    ]);
+    expect(reasonsOf(me(rainer.id, second))).not.toContain("candidates");
+    // Die Sicht `agents` ist unverändert.
+    expect(agents(rainer.id, none)).toEqual(agents(rainer.id, { projectIds: both }));
+    expect(reasonsOf(agents(rainer.id, none))).toEqual(["open_thread"]);
+    // Zähler und Listen bleiben gleich lang.
+    for (const filter of [{ projectIds: both }, none, second]) {
+      expect(inboxCounts(db, { userId: rainer.id, ...filter })).toEqual({
+        me: me(rainer.id, filter).items.length,
+        agents: agents(rainer.id, filter).items.length,
+      });
+    }
+  });
+
+  test("mit `project` gilt dieselbe Regel; undefiniert heißt alle erlaubten", () => {
+    const { project, other, rainer } = seedAll();
+    const inProject = (actionableProjectIds?: string[]) =>
+      reasonsOf(me(rainer.id, { project: project.slug, actionableProjectIds }));
+    expect(inProject()).toEqual(["candidates", "fix_reported", "mentioned", "review"]);
+    expect(inProject([project.id])).toEqual(["candidates", "fix_reported", "mentioned", "review"]);
+    expect(inProject([other.id])).toEqual(["fix_reported", "mentioned"]);
+    expect(inProject([])).toEqual(["fix_reported", "mentioned"]);
+    // Handlungsrecht außerhalb der Reichweite zählt nicht.
+    expect(
+      reasonsOf(me(rainer.id, { projectIds: [project.id], actionableProjectIds: [other.id] })),
+    ).toEqual(["fix_reported", "mentioned"]);
+    // Ohne Reichweite nichts, in beiden Sichten und in den Zählern.
+    const empty = { projectIds: [], actionableProjectIds: [] };
+    expect(me(rainer.id, empty).items).toEqual([]);
+    expect(agents(rainer.id, empty).items).toEqual([]);
+    expect(inboxCounts(db, { userId: rainer.id, ...empty })).toEqual({ me: 0, agents: 0 });
   });
 });
 

@@ -8,6 +8,7 @@ import {
   getTableColumns,
   gt,
   inArray,
+  isNull,
   or,
   type SQL,
   sql,
@@ -32,7 +33,7 @@ import {
 import { mentionedHandles } from "../mentions.ts";
 import { getAsset, getVersionById, listRenditions, touchAsset } from "./catalog.ts";
 import type { Conn } from "./index.ts";
-import { commentMentions, comments, users, versions } from "./schema.ts";
+import { assets, commentMentions, comments, users, versions } from "./schema.ts";
 import { indexAsset } from "./search.ts";
 import { type UserRef, userRefLookup } from "./users.ts";
 
@@ -224,14 +225,30 @@ export function openCommentsOf(db: Conn, assetIds: string[]): Map<string, number
 
 /**
  * Ersetzt die Erwähnungen eines Kommentars (`mentionedHandles` aus `@kiste/core/mentions`, derselbe Parser wie in der
- * Web-UI); unbekannte Handles bleiben nur Text. Gespeicherte Erwähnungen älterer Kommentare bleiben, bis jemand den
- * Text ändert.
+ * Web-UI). Wirksam ist eine Erwähnung nur bei aktiven Benutzern, die im Projekt `projectId` des Assets mitwirken
+ * (ADR 0016): Mitglieder (jede Rolle, über den Primärschlüssel von `project_members`), globale Admins und Agenten. Alles
+ * andere bleibt nur Text und sieht in `Comment.mentions` aus wie ein unbekannter Handle, sonst verriete die Antwort, wen
+ * `GET /users` verschweigt. Gespeicherte Erwähnungen älterer Kommentare bleiben, bis jemand den Text ändert.
  */
-function saveMentions(db: Conn, commentId: string, body: string) {
+function saveMentions(db: Conn, commentId: string, body: string, projectId: string) {
   db.delete(commentMentions).where(eq(commentMentions.commentId, commentId)).run();
   const handles = mentionedHandles(body);
   if (handles.length === 0) return;
-  const found = db.select({ id: users.id }).from(users).where(inArray(users.handle, handles)).all();
+  const found = db
+    .select({ id: users.id })
+    .from(users)
+    .where(
+      and(
+        inArray(users.handle, handles),
+        isNull(users.disabledAt),
+        or(
+          eq(users.kind, "agent"),
+          eq(users.isAdmin, true),
+          sql`EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = ${projectId} AND m.user_id = ${users.id})`,
+        ),
+      ),
+    )
+    .all();
   if (found.length > 0) {
     db.insert(commentMentions)
       .values(found.map((u) => ({ commentId, userId: u.id })))
@@ -339,7 +356,7 @@ export function createComment(db: Conn, actor: CommentActor, input: CommentInput
         state: input.parentId === undefined ? "open" : null,
       })
       .run();
-    saveMentions(tx, id, input.body);
+    saveMentions(tx, id, input.body, asset.projectId);
     touchAsset(tx, asset.id);
     indexAsset(tx, asset.id);
     return getComment(tx, id);
@@ -354,7 +371,13 @@ export function updateComment(db: Conn, actor: CommentActor, id: string, body: s
     checkMayChange(actor, comment);
     if (body !== comment.body) {
       tx.update(comments).set({ body, editedAt: new Date() }).where(eq(comments.id, id)).run();
-      saveMentions(tx, id, body);
+      const asset = tx
+        .select({ projectId: assets.projectId })
+        .from(assets)
+        .where(eq(assets.id, comment.assetId))
+        .get();
+      if (!asset) throw new Error(`Asset ${comment.assetId} des Kommentars fehlt`);
+      saveMentions(tx, id, body, asset.projectId);
       indexAsset(tx, comment.assetId);
     }
     return getComment(tx, id);

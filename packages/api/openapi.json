@@ -2855,7 +2855,7 @@
                   "string",
                   "null"
                 ],
-                "description": "Nur bei Agenten: jüngste Nutzung eines ihrer Tokens (F-73), `null` ohne Nutzung; bei Menschen fehlt das Feld"
+                "description": "Nur bei Agenten und nur für globale Admins (Admin-Session, Admin-Token): jüngste Nutzung eines ihrer Tokens (F-73), `null` ohne Nutzung; sonst fehlt das Feld (es ist nicht `null`)"
               }
             }
           }
@@ -8107,7 +8107,7 @@
           "Eingang"
         ],
         "summary": "Eingang: was auf den Benutzer wartet und was bei Agenten liegt",
-        "description": "Was auf den Benutzer wartet (`side=me`, „Wartet auf dich“) und was von seinen Punkten bei Agenten liegt (`side=agents`, „Wartet auf Agenten“), mit Session oder Token. Die Listen sind abgeleitet aus Status, Markierungen, Threads und Erwähnungen; es wird nichts zugewiesen und nichts hat eine Fälligkeit. Ein Eintrag je Asset bzw. Set, `reasons` nennt alle Gründe.\n\n**`me`:**\n- `review`: die aktuelle Version eines aktiven Assets ist in Prüfung und stammt nicht vom Benutzer, und er hat an ihr keinen offenen Wurzelthread. Kommentiert er sie, liegt der Ball beim Agenten (`open_thread`), bis dieser den Thread erledigt oder eine neue Version liefert; offene Threads an älteren Versionen, erledigte und fremde Threads und bloße Antworten ändern daran nichts,\n- `candidates`: ein aktives Set hat keinen übernommenen Kandidaten, aber mindestens einen ohne Markierung,\n- `fix_reported`: ein Agent hat einen Wurzelthread des Benutzers in der aktuellen Version des Assets erledigt (`POST /comments/{id}/resolve` mit `version`), und diese ist noch Entwurf oder in Prüfung; Freigeben, Verwerfen oder Wiederöffnen beendet den Punkt,\n- `mentioned`: ein anderer erwähnt den Benutzer in einem offenen Thread.\n\n**`agents`** (nur Punkte des Benutzers):\n- `open_thread`: ein offener Wurzelthread des Benutzers an einer Version oder einem Kandidaten, den ein Agent angelegt hat,\n- `rejected`: die aktuelle Version eines Agenten, die der Benutzer zuletzt verworfen hat; eine neue Version erledigt das.\n\nNur aktive Assets in aktiven Projekten; ein auf Projekte beschränktes Token sieht nur seine. Sortiert nach `changedAt`, die jüngste Änderung zuerst; `since` ist der älteste Grund. Weitere Seiten mit `cursor` = `nextCursor` und denselben `side` und `project`. Bei Kandidaten-Sets stehen die Zähler je Markierung im Eintrag, dieselben wie in `GET /candidate-sets/{id}`.",
+        "description": "Was auf den Benutzer wartet (`side=me`, „Wartet auf dich“) und was von seinen Punkten bei Agenten liegt (`side=agents`, „Wartet auf Agenten“), mit Session oder Token. Die Listen sind abgeleitet aus Status, Markierungen, Threads und Erwähnungen; es wird nichts zugewiesen und nichts hat eine Fälligkeit. Ein Eintrag je Asset bzw. Set, `reasons` nennt alle Gründe.\n\n**`me`:**\n- `review`: die aktuelle Version eines aktiven Assets ist in Prüfung und stammt nicht vom Benutzer, und er hat an ihr keinen offenen Wurzelthread. Kommentiert er sie, liegt der Ball beim Agenten (`open_thread`), bis dieser den Thread erledigt oder eine neue Version liefert; offene Threads an älteren Versionen, erledigte und fremde Threads und bloße Antworten ändern daran nichts,\n- `candidates`: ein aktives Set hat keinen übernommenen Kandidaten, aber mindestens einen ohne Markierung,\n- `fix_reported`: ein Agent hat einen Wurzelthread des Benutzers in der aktuellen Version des Assets erledigt (`POST /comments/{id}/resolve` mit `version`), und diese ist noch Entwurf oder in Prüfung; Freigeben, Verwerfen oder Wiederöffnen beendet den Punkt,\n- `mentioned`: ein anderer erwähnt den Benutzer in einem offenen Thread.\n\n**`agents`** (nur Punkte des Benutzers):\n- `open_thread`: ein offener Wurzelthread des Benutzers an einer Version oder einem Kandidaten, den ein Agent angelegt hat,\n- `rejected`: die aktuelle Version eines Agenten, die der Benutzer zuletzt verworfen hat; eine neue Version erledigt das.\n\nNur aktive Assets in aktiven Projekten, die der Akteur sieht; ein auf Projekte beschränktes Token sieht nur seine. `review` und `candidates` warten auf eine Handlung und erscheinen nur in Projekten, in denen der Benutzer mindestens Bearbeiter ist (nach Rolle, nicht nach den Scopes des Tokens: ein `read`-Token eines Bearbeiters sieht sie); `fix_reported`, `mentioned` und die Gründe von `agents` in allen sichtbaren Projekten. Sortiert nach `changedAt`, die jüngste Änderung zuerst; `since` ist der älteste Grund. Weitere Seiten mit `cursor` = `nextCursor` und denselben `side` und `project`. Bei Kandidaten-Sets stehen die Zähler je Markierung im Eintrag, dieselben wie in `GET /candidate-sets/{id}`.",
         "parameters": [
           {
             "schema": {
@@ -8223,7 +8223,7 @@
           "Eingang"
         ],
         "summary": "Zähler des Eingangs für die Seitenleiste",
-        "description": "So viele Einträge haben die beiden Listen von `GET /inbox`, mit derselben Projektbeschränkung des Tokens.",
+        "description": "So viele Einträge haben die beiden Listen von `GET /inbox`, mit derselben Projektbeschränkung und derselben Regel für `review` und `candidates` (nur ab Bearbeiter).",
         "responses": {
           "200": {
             "description": "Zähler",
@@ -8274,18 +8274,29 @@
           "Benutzer"
         ],
         "summary": "Menschen und Agenten, z. B. für die @-Vervollständigung; nach Handle sortiert",
-        "description": "Bei Agenten steht `lastActiveAt`: die jüngste Nutzung eines ihrer Tokens (`null` ohne Nutzung); bei Menschen fehlt das Feld.",
+        "description": "Nur aktive Benutzer, die der Akteur sehen darf: Agenten sieht jeder. Globale Admins (Admin-Session, Admin-Token) sehen alle Menschen, jeder andere Akteur (auch das API-Token eines globalen Admins) nur die Mitglieder der Projekte seiner Reichweite und sich selbst. Nur globale Admins bekommen bei Agenten `lastActiveAt`: die jüngste Nutzung eines ihrer Tokens (`null` ohne Nutzung); sonst und bei Menschen fehlt das Feld.",
         "parameters": [
           {
             "schema": {
               "type": "string",
               "maxLength": 100,
-              "description": "Handle oder Name beginnt damit (ohne Groß/klein); ein führendes `@` zählt nicht",
+              "description": "Handle oder Name beginnt damit (ohne Groß/klein, auch bei Umlauten); ein führendes `@` zählt nicht",
               "example": "rai"
             },
             "required": false,
-            "description": "Handle oder Name beginnt damit (ohne Groß/klein); ein führendes `@` zählt nicht",
+            "description": "Handle oder Name beginnt damit (ohne Groß/klein, auch bei Umlauten); ein führendes `@` zählt nicht",
             "name": "prefix",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Nur Mitglieder dieses Projekts (ID oder Slug) und die Agenten, z. B. für die @-Vervollständigung an einem Asset; auch der Akteur selbst nur, wenn er dort Mitglied ist. Ein Projekt, das der Akteur nicht sieht, ergibt 404 wie ein unbekanntes",
+              "example": "space-boys"
+            },
+            "required": false,
+            "description": "Nur Mitglieder dieses Projekts (ID oder Slug) und die Agenten, z. B. für die @-Vervollständigung an einem Asset; auch der Akteur selbst nur, wenn er dort Mitglied ist. Ein Projekt, das der Akteur nicht sieht, ergibt 404 wie ein unbekanntes",
+            "name": "project",
             "in": "query"
           },
           {
@@ -8344,6 +8355,16 @@
           },
           "403": {
             "description": "Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort)",
             "content": {
               "application/json": {
                 "schema": {

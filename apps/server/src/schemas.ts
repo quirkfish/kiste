@@ -85,7 +85,7 @@ export const UserRef = z
 export const UserListItem = UserRef.extend({
   lastActiveAt: z.string().nullable().optional().openapi({
     description:
-      "Nur bei Agenten: jüngste Nutzung eines ihrer Tokens (F-73), `null` ohne Nutzung; bei Menschen fehlt das Feld",
+      "Nur bei Agenten und nur für globale Admins (Admin-Session, Admin-Token): jüngste Nutzung eines ihrer Tokens (F-73), `null` ohne Nutzung; sonst fehlt das Feld (es ist nicht `null`)",
   }),
 }).openapi("UserListItem");
 

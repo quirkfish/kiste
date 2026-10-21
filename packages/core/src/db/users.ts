@@ -2,7 +2,20 @@
 import { createHash, randomBytes } from "node:crypto";
 // Argon2id mit den Standardwerten von @node-rs/argon2 (19 MiB, 2 Durchläufe; OWASP-Empfehlung).
 import { hash, verify } from "@node-rs/argon2";
-import { and, asc, eq, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  max,
+  ne,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import {
   DomainError,
   HANDLE_MAX_LENGTH,
@@ -14,8 +27,7 @@ import {
   type UserKind,
 } from "../index.ts";
 import type { Conn } from "./index.ts";
-import { sessions, users } from "./schema.ts";
-import { escapeLike } from "./search.ts";
+import { apiTokens, sessions, users } from "./schema.ts";
 
 export type User = { id: string; handle: string; name: string; kind: UserKind; isAdmin: boolean };
 
@@ -49,49 +61,116 @@ export function userRefLookup(db: Conn, ids: (string | null)[]) {
 }
 
 /**
- * Ein Benutzer in `listUsers`. `lastActiveAt` gibt es nur bei Agenten: die jüngste Nutzung eines ihrer Tokens
- * (F-73), `null` ohne Nutzung; bei Menschen fehlt das Feld.
+ * Ein Benutzer in `listUsers`. `lastActiveAt` gibt es nur bei Agenten und nur für globale Admins (`UserView` `all`): die
+ * jüngste Nutzung eines ihrer Tokens (F-73), `null` ohne Nutzung; sonst fehlt das Feld (es ist nicht `null`).
  */
 export type ListedUser = UserRef & { lastActiveAt?: Date | null };
 
 /**
- * Aktive Benutzer für die @-Vervollständigung: Handle oder Name beginnt mit `prefix` (ohne Groß/klein), nach Handle.
- * Deaktivierte fehlen.
+ * Wen ein Akteur unter den Benutzern sieht (ADR 0016). Agenten sieht jeder (Handle und Name). `all`: globale Admins
+ * (Admin-Token, Admin-Session) sehen alle aktiven Menschen und bei Agenten `lastActiveAt`. `members`: alle anderen sehen
+ * Menschen nur als Mitglieder der Projekte `projectIds` (die Reichweite des Akteurs; `null`: irgendeines Projekts, `[]`:
+ * keines) plus sich selbst (`selfId`), ohne `lastActiveAt`. Deaktivierte sieht niemand.
  */
-export function listUsers(
-  db: Conn,
-  filter: { prefix?: string; limit?: number } = {},
-): ListedUser[] {
-  const prefix = filter.prefix?.trim().replace(/^@/, "") ?? "";
-  const pattern = `${escapeLike(prefix)}%`;
-  const rows = db
-    .select({
-      ...userRefColumns,
-      // Auch widerrufene und abgelaufene Tokens: Wann der Agent zuletzt etwas getan hat, bleibt wahr. `users.id` steht
-      // ausgeschrieben da: Drizzle lässt den Tabellennamen bei einer Tabelle weg, und `id` meinte hier `t.id`.
-      lastUsedAt: sql<
-        number | null
-      >`(SELECT max(t.last_used_at) FROM api_tokens t WHERE t.user_id = users.id)`,
-    })
+export type UserView =
+  | { kind: "all" }
+  | { kind: "members"; projectIds: readonly string[] | null; selfId: string | null };
+
+export type UserListFilter = {
+  view: UserView;
+  /**
+   * Nur Menschen, die Mitglied dieses Projekts sind (ID), plus alle Agenten; auch der Akteur selbst nur als Mitglied. Ob
+   * der Akteur das Projekt sehen darf, prüft der Aufrufer.
+   */
+  projectId?: string;
+  /** Handle oder Name beginnt damit, ohne Groß/klein, auch außerhalb von ASCII; ein führendes `@` zählt nicht. */
+  prefix?: string;
+  /** Standard 20. */
+  limit?: number;
+};
+
+/**
+ * Menschen, die Mitglied eines der Projekte sind (`null`: irgendeines). Mit Liste über den Primärschlüssel
+ * `(project_id, user_id)` von `project_members`, ohne Liste über `project_members_user`; nie ein Scan der Tabelle.
+ */
+function memberOf(projectIds: readonly string[] | null): SQL {
+  if (projectIds === null) {
+    return sql`EXISTS (SELECT 1 FROM project_members m WHERE m.user_id = ${users.id})`;
+  }
+  if (projectIds.length === 0) return sql`0`;
+  return sql`${users.id} IN (SELECT m.user_id FROM project_members m WHERE m.project_id IN (${sql.join(
+    projectIds.map((id) => sql`${id}`),
+    sql`, `,
+  )}))`;
+}
+
+/** Die Bedingung für sichtbare Benutzer: aktiv, und ein Agent oder ein Mensch, den die Sicht zeigt. */
+function visibleUsers(view: UserView, projectId?: string): SQL | undefined {
+  const humans =
+    projectId !== undefined
+      ? memberOf([projectId])
+      : view.kind === "all"
+        ? undefined
+        : or(
+            memberOf(view.projectIds),
+            view.selfId === null ? undefined : eq(users.id, view.selfId),
+          );
+  return and(isNull(users.disabledAt), humans && or(eq(users.kind, "agent"), humans));
+}
+
+/**
+ * Ob der Benutzer in `listUsers` mit dieser Sicht erscheinen kann (ohne Präfix und Grenze): aktiv, und ein Agent oder ein
+ * Mensch, den die Sicht zeigt. Dieselbe Regel für die Mitglieder-API (#186): Wen ein Projekt-Admin nicht sieht, kann er
+ * nicht eintragen.
+ */
+export function isUserVisible(db: Conn, view: UserView, userId: string): boolean {
+  return !!db
+    .select({ id: users.id })
     .from(users)
-    .where(
-      and(
-        isNull(users.disabledAt),
-        prefix
-          ? or(
-              sql`${users.handle} LIKE ${pattern} ESCAPE '\\'`,
-              sql`${users.name} LIKE ${pattern} ESCAPE '\\'`,
-            )
-          : undefined,
-      ),
-    )
-    .orderBy(asc(users.handle))
-    .limit(filter.limit ?? 20)
-    .all();
-  return rows.map(({ lastUsedAt, ...user }) =>
-    user.kind === "agent"
-      ? { ...user, lastActiveAt: lastUsedAt === null ? null : new Date(lastUsedAt) }
-      : user,
+    .where(and(eq(users.id, userId), visibleUsers(view)))
+    .get();
+}
+
+/** Für den Präfix: Unicode-Kompatibilitätsform, kleingeschrieben (wie `suggestTags`). */
+const fold = (text: string) => text.normalize("NFKC").toLowerCase();
+
+/**
+ * Sichtbare aktive Benutzer (`UserView`) für die @-Vervollständigung: Handle oder Name beginnt mit `prefix` (ohne
+ * Groß/klein), nach Handle. Deaktivierte fehlen.
+ */
+export function listUsers(db: Conn, filter: UserListFilter): ListedUser[] {
+  const prefix = fold(filter.prefix?.trim().replace(/^@/, "") ?? "");
+  const limit = filter.limit ?? 20;
+  // ponytail: Mit Präfix filtert JS, weil SQLite Groß/klein nur für ASCII faltet („ömer“ fände „Ömer“ nicht). Geladen
+  // werden dafür alle sichtbaren aktiven Benutzer, bei einer Instanz für ein Team wenige Hundert Zeilen; ab vielen
+  // Tausend eine gefaltete Spalte mit Index anlegen.
+  const query = db
+    .select(userRefColumns)
+    .from(users)
+    .where(visibleUsers(filter.view, filter.projectId))
+    .orderBy(asc(users.handle));
+  const page = prefix
+    ? query
+        .all()
+        .filter((u) => fold(u.handle).startsWith(prefix) || fold(u.name).startsWith(prefix))
+        .slice(0, limit)
+    : query.limit(limit).all();
+  if (filter.view.kind !== "all") return page;
+  const agentIds = page.filter((u) => u.kind === "agent").map((u) => u.id);
+  // Auch widerrufene und abgelaufene Tokens: Wann der Agent zuletzt etwas getan hat, bleibt wahr.
+  const lastUsed = new Map(
+    agentIds.length === 0
+      ? []
+      : db
+          .select({ userId: apiTokens.userId, at: max(apiTokens.lastUsedAt) })
+          .from(apiTokens)
+          .where(inArray(apiTokens.userId, agentIds))
+          .groupBy(apiTokens.userId)
+          .all()
+          .map((r) => [r.userId, r.at]),
+  );
+  return page.map((user) =>
+    user.kind === "agent" ? { ...user, lastActiveAt: lastUsed.get(user.id) ?? null } : user,
   );
 }
 

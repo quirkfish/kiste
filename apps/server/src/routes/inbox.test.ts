@@ -273,3 +273,73 @@ describe("GET /inbox", () => {
     }
   });
 });
+
+describe("GET /inbox nach Rolle (ADR 0016, #184)", () => {
+  /**
+   * Im Projekt Space Boys: Anker des Agenten in Prüfung (`review`), ein Set mit einem unmarkierten Kandidaten
+   * (`candidates`) und eine Erwähnung von Betrachterin, Kommentator und Bearbeiterin durch Anna (`mentioned`).
+   */
+  async function roles() {
+    const s = await setup();
+    const anker = await s.asset(s.bot, "Anker");
+    await s.bot.request("POST", `/assets/${anker.id}/versions/1/status`, { status: "review" });
+    const created = await s.bot.request("POST", "/projects/space-boys/candidate-sets", {
+      name: "Lauf",
+    });
+    await s.bot.request("POST", `/candidate-sets/${created.body.id}/candidates`, {
+      candidates: [{ files: s.files }],
+    });
+    const vera = s.user("vera", { projects: { "space-boys": "viewer" } });
+    const kurt = s.user("kurt", { projects: { "space-boys": "commenter" } });
+    const eddi = s.user("eddi", { projects: { "space-boys": "editor" } });
+    const mention = await s.anna.request("POST", `/assets/${anker.id}/comments`, {
+      body: "@vera @kurt @eddi bitte ansehen",
+    });
+    expect(mention.body.mentions).toEqual(["eddi", "kurt", "vera"]);
+    const reasons = (entries: Entry[]) => [...new Set(entries.flatMap((e) => e.reasons))].sort();
+    return { ...s, anker, vera, kurt, eddi, reasons };
+  }
+
+  test("Betrachter und Kommentator ohne `review` und `candidates`, ein Bearbeiter mit beiden; `mentioned` für alle", async () => {
+    const { vera, kurt, eddi, inbox, reasons } = await roles();
+    for (const client of [vera, kurt]) {
+      const { me, agents, counts } = await inbox(client);
+      expect(reasons(me)).toEqual(["mentioned"]);
+      expect(agents).toEqual([]);
+      expect(counts).toEqual({ me: 1, agents: 0 });
+    }
+    const { me, counts } = await inbox(eddi);
+    expect(reasons(me)).toEqual(["candidates", "mentioned", "review"]);
+    expect(counts).toEqual({ me: 2, agents: 0 });
+  });
+
+  test("mit `?project=` gilt dieselbe Regel", async () => {
+    const { vera, kurt, eddi, inbox, reasons } = await roles();
+    for (const [client, expected] of [
+      [vera, ["mentioned"]],
+      [kurt, ["mentioned"]],
+      [eddi, ["candidates", "mentioned", "review"]],
+    ] as const) {
+      const { me } = await inbox(client, "&project=space-boys");
+      expect(reasons(me)).toEqual(expected);
+    }
+  });
+
+  test("die Rolle zählt, nicht der Scope: ein `read`-Token eines Bearbeiters sieht `review` und `candidates`", async () => {
+    const { eddi, vera, inbox, reasons, token } = await roles();
+    const { me, counts } = await inbox(token(eddi.id, { scopes: ["read"] }));
+    expect(reasons(me)).toEqual(["candidates", "mentioned", "review"]);
+    expect(counts.me).toBe(2);
+    // Ein Token mit allen Scopes macht aus einer Betrachterin keine Bearbeiterin.
+    expect(reasons((await inbox(token(vera.id))).me)).toEqual(["mentioned"]);
+  });
+
+  test("ein Mensch ohne Mitgliedschaft bekommt in beiden Sichten und in den Zählern 0", async () => {
+    const { user, inbox, anna, anker } = await roles();
+    const nobody = user("niemand");
+    // Auch eine Erwähnung macht ihn nicht zum Mitwirkenden.
+    await anna.request("POST", `/assets/${anker.id}/comments`, { body: "@niemand hallo" });
+    const { me, agents, counts } = await inbox(nobody);
+    expect([me, agents, counts]).toEqual([[], [], { me: 0, agents: 0 }]);
+  });
+});

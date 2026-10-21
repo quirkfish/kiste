@@ -11,6 +11,8 @@
 // - `fix_reported`: Ein Wurzelthread des Benutzers ist von einem Agenten in der aktuellen Version des Assets erledigt,
 //   und diese ist noch `draft` oder `review`. Der Status `approved` oder `rejected` beendet das Warten, Wiederöffnen auch.
 // - `mentioned`: Ein offener Thread, in dem jemand anderes den Benutzer @erwähnt (Wurzel oder Antwort).
+// `review` und `candidates` warten auf eine Handlung und erscheinen nur in Projekten, in denen der Benutzer handeln darf
+// (`actionableProjectIds`, ADR 0016: mindestens Bearbeiter); die übrigen Gründe in allen erlaubten Projekten.
 //
 // Gründe `agents` (nur Punkte des Benutzers):
 // - `open_thread`: Ein offener Wurzelthread des Benutzers an einer Version oder einem Kandidaten, den ein Agent angelegt hat.
@@ -90,6 +92,12 @@ export type InboxFilter = {
   project?: string;
   /** Erlaubte Projekte eines Tokens (ADR 0008); nicht Teil der API. */
   projectIds?: readonly string[];
+  /**
+   * Projekte, in denen der Benutzer handeln darf (ADR 0016: mindestens Bearbeiter, nach Rolle): Nur dort erscheinen
+   * `review` und `candidates`, die übrigen Gründe in allen erlaubten Projekten. Undefiniert heißt alle erlaubten, `[]`
+   * keines; nicht Teil der API.
+   */
+  actionableProjectIds?: readonly string[];
   /** Aus `nextCursor` der vorigen Seite; die übrigen Angaben wiederholen die erste Seite. */
   cursor?: string;
   /** Einträge je Seite, Standard `INBOX_PAGE_SIZE`, höchstens `INBOX_MAX_PAGE_SIZE`. */
@@ -278,20 +286,34 @@ const outcomePoints = (db: Conn, userId: string, assetFilter: SQL) => {
 
 type Group = { assetId: string; reasons: Set<InboxReason>; since: number; changedAt: number };
 
-/** Alle Einträge einer Sicht ohne Inhalt, ungeordnet: je Asset die Gründe, das älteste `since`, das jüngste `changedAt`. */
+/** Die Schnittmenge zweier Projektlisten; `undefined` heißt jeweils alle. */
+const intersect = (a: readonly string[] | undefined, b: readonly string[] | undefined) =>
+  a === undefined ? b : b === undefined ? a : a.filter((id) => b.includes(id));
+
+/**
+ * Alle Einträge einer Sicht ohne Inhalt, ungeordnet: je Asset die Gründe, das älteste `since`, das jüngste `changedAt`.
+ * `review` und `candidates` nur in `projectIds` geschnitten mit `actionableProjectIds`.
+ */
 function findEntries(
   db: Conn,
   side: InboxSide,
   userId: string,
   projectIds: readonly string[] | undefined,
+  actionableProjectIds: readonly string[] | undefined,
 ): Group[] {
   if (projectIds?.length === 0) return [];
   const assetFilter = activeAssets(projectIds);
+  const actionable = intersect(projectIds, actionableProjectIds);
+  const actionableFilter = activeAssets(actionable);
   const points =
     side === "me"
       ? [
-          ...reviewPoints(db, userId, assetFilter),
-          ...candidatePoints(db, assetFilter),
+          ...(actionable?.length === 0
+            ? []
+            : [
+                ...reviewPoints(db, userId, actionableFilter),
+                ...candidatePoints(db, actionableFilter),
+              ]),
           ...fixPoints(db, userId, assetFilter),
           ...mentionPoints(db, userId, assetFilter),
         ]
@@ -422,7 +444,13 @@ export function inbox(db: Conn, filter: InboxFilter): Inbox {
     filter.project === undefined ? undefined : getProject(db, filter.project, filter.projectIds).id;
   const projectIds = projectId === undefined ? filter.projectIds : [projectId];
 
-  const sorted = findEntries(db, filter.side, filter.userId, projectIds)
+  const sorted = findEntries(
+    db,
+    filter.side,
+    filter.userId,
+    projectIds,
+    filter.actionableProjectIds,
+  )
     .filter(
       (g) =>
         !cursor ||
@@ -447,8 +475,9 @@ export function inbox(db: Conn, filter: InboxFilter): Inbox {
  */
 export function inboxCounts(
   db: Conn,
-  filter: Pick<InboxFilter, "userId" | "projectIds">,
+  filter: Pick<InboxFilter, "userId" | "projectIds" | "actionableProjectIds">,
 ): InboxCounts {
-  const count = (side: InboxSide) => findEntries(db, side, filter.userId, filter.projectIds).length;
+  const count = (side: InboxSide) =>
+    findEntries(db, side, filter.userId, filter.projectIds, filter.actionableProjectIds).length;
   return { me: count("me"), agents: count("agents") };
 }

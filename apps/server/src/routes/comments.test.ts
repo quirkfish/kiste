@@ -120,6 +120,43 @@ describe("Kommentare", () => {
     expect(rows().map((r) => r.user_id)).toEqual([anna.id]);
   });
 
+  test("ohne Echo (#184): fremdes Mitglied, unbekannter Handle und deaktiviertes Konto antworten gleich; Wirksame im Eingang", async () => {
+    const { api, db, anker, user, agent, token } = await setup();
+    await api("POST", "/projects", { name: "Anderes" });
+    const anna = user("anna", { projects: { "space-boys": "commenter" } });
+    user("fremd", { projects: { anderes: "editor" } });
+    const weg = user("weg", { projects: { "space-boys": "editor" } });
+    db.$client.prepare("UPDATE users SET disabled_at = 1 WHERE id = ?").run(weg.id);
+
+    const post = (body: string) => anna.request("POST", `/assets/${anker.id}/comments`, { body });
+    const neutral = (res: { status: number; body: Record<string, unknown> }) => ({
+      status: res.status,
+      body: { ...res.body, id: "<id>", body: "<text>", createdAt: "<zeit>" },
+    });
+    const answers = [await post("@fremd"), await post("@niemand"), await post("@weg")];
+    for (const res of answers) expect(res.body.mentions).toEqual([]);
+    expect(neutral(answers[1] as never)).toEqual(neutral(answers[0] as never));
+    expect(neutral(answers[2] as never)).toEqual(neutral(answers[0] as never));
+
+    // Wirksam: ein Mitglied (Betrachterin), ein globaler Admin ohne Mitgliedschaft und ein Agent.
+    const vera = user("vera", { projects: { "space-boys": "viewer" } });
+    const rainer = user("rainer", { isAdmin: true });
+    const bot = token(agent("comfy-bot").id);
+    const created = await post("@vera @rainer @comfy-bot bitte");
+    expect(created.body.mentions).toEqual(["comfy-bot", "rainer", "vera"]);
+    for (const client of [vera, rainer, bot]) {
+      const { body } = await client.request("GET", "/inbox?side=me");
+      expect(body.items.map((e: { assetId: string }) => e.assetId)).toEqual([anker.id]);
+      expect(body.items[0].reasons).toContain("mentioned");
+    }
+
+    // Bearbeiten löst nach derselben Regel neu auf: ein neues Mitglied wirkt nach der Änderung, fremd bleibt Text.
+    const first = answers[0]?.body.id as string;
+    user("fremd2", { projects: { "space-boys": "editor" } });
+    const edited = await anna.request("PATCH", `/comments/${first}`, { body: "@fremd @fremd2" });
+    expect(edited.body.mentions).toEqual(["fremd2"]);
+  });
+
   test("fremde Kommentare bearbeiten/löschen → 403; Admin darf löschen", async () => {
     const { api, anker, user } = await setup();
     const anna = user("anna", { projects: { "space-boys": "editor" } });

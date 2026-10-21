@@ -4081,7 +4081,7 @@ export interface paths {
          *     - `open_thread`: ein offener Wurzelthread des Benutzers an einer Version oder einem Kandidaten, den ein Agent angelegt hat,
          *     - `rejected`: die aktuelle Version eines Agenten, die der Benutzer zuletzt verworfen hat; eine neue Version erledigt das.
          *
-         *     Nur aktive Assets in aktiven Projekten; ein auf Projekte beschränktes Token sieht nur seine. Sortiert nach `changedAt`, die jüngste Änderung zuerst; `since` ist der älteste Grund. Weitere Seiten mit `cursor` = `nextCursor` und denselben `side` und `project`. Bei Kandidaten-Sets stehen die Zähler je Markierung im Eintrag, dieselben wie in `GET /candidate-sets/{id}`.
+         *     Nur aktive Assets in aktiven Projekten, die der Akteur sieht; ein auf Projekte beschränktes Token sieht nur seine. `review` und `candidates` warten auf eine Handlung und erscheinen nur in Projekten, in denen der Benutzer mindestens Bearbeiter ist (nach Rolle, nicht nach den Scopes des Tokens: ein `read`-Token eines Bearbeiters sieht sie); `fix_reported`, `mentioned` und die Gründe von `agents` in allen sichtbaren Projekten. Sortiert nach `changedAt`, die jüngste Änderung zuerst; `since` ist der älteste Grund. Weitere Seiten mit `cursor` = `nextCursor` und denselben `side` und `project`. Bei Kandidaten-Sets stehen die Zähler je Markierung im Eintrag, dieselben wie in `GET /candidate-sets/{id}`.
          */
         get: {
             parameters: {
@@ -4174,7 +4174,7 @@ export interface paths {
         };
         /**
          * Zähler des Eingangs für die Seitenleiste
-         * @description So viele Einträge haben die beiden Listen von `GET /inbox`, mit derselben Projektbeschränkung des Tokens.
+         * @description So viele Einträge haben die beiden Listen von `GET /inbox`, mit derselben Projektbeschränkung und derselben Regel für `review` und `candidates` (nur ab Bearbeiter).
          */
         get: {
             parameters: {
@@ -4240,13 +4240,15 @@ export interface paths {
         };
         /**
          * Menschen und Agenten, z. B. für die @-Vervollständigung; nach Handle sortiert
-         * @description Bei Agenten steht `lastActiveAt`: die jüngste Nutzung eines ihrer Tokens (`null` ohne Nutzung); bei Menschen fehlt das Feld.
+         * @description Nur aktive Benutzer, die der Akteur sehen darf: Agenten sieht jeder. Globale Admins (Admin-Session, Admin-Token) sehen alle Menschen, jeder andere Akteur (auch das API-Token eines globalen Admins) nur die Mitglieder der Projekte seiner Reichweite und sich selbst. Nur globale Admins bekommen bei Agenten `lastActiveAt`: die jüngste Nutzung eines ihrer Tokens (`null` ohne Nutzung); sonst und bei Menschen fehlt das Feld.
          */
         get: {
             parameters: {
                 query?: {
-                    /** @description Handle oder Name beginnt damit (ohne Groß/klein); ein führendes `@` zählt nicht */
+                    /** @description Handle oder Name beginnt damit (ohne Groß/klein, auch bei Umlauten); ein führendes `@` zählt nicht */
                     prefix?: string;
+                    /** @description Nur Mitglieder dieses Projekts (ID oder Slug) und die Agenten, z. B. für die @-Vervollständigung an einem Asset; auch der Akteur selbst nur, wenn er dort Mitglied ist. Ein Projekt, das der Akteur nicht sieht, ergibt 404 wie ein unbekanntes */
+                    project?: string;
                     limit?: number;
                 };
                 header?: never;
@@ -4286,6 +4288,15 @@ export interface paths {
                 };
                 /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                404: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -6974,7 +6985,7 @@ export interface components {
             agents: number;
         };
         UserListItem: components["schemas"]["UserRef"] & {
-            /** @description Nur bei Agenten: jüngste Nutzung eines ihrer Tokens (F-73), `null` ohne Nutzung; bei Menschen fehlt das Feld */
+            /** @description Nur bei Agenten und nur für globale Admins (Admin-Session, Admin-Token): jüngste Nutzung eines ihrer Tokens (F-73), `null` ohne Nutzung; sonst fehlt das Feld (es ist nicht `null`) */
             lastActiveAt?: string | null;
         };
         ApiTokenList: {

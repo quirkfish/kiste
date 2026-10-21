@@ -4,18 +4,21 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { hash } from "@node-rs/argon2";
 import { beforeEach, describe, expect, test } from "vitest";
-import { addHuman } from "../../test/humans.ts";
+import { addHuman, addMember } from "../../test/humans.ts";
+import { queryPlans } from "../../test/query-plan.ts";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, RESERVED_HANDLES } from "../index.ts";
 import {
   createAgent,
   createApiToken,
   createFirstAdmin,
+  createProject,
   createSession,
   type Db,
   deleteSession,
   getAgent,
   getHuman,
   getSession,
+  isUserVisible,
   listAccounts,
   listAgents,
   listUsers,
@@ -29,12 +32,14 @@ import {
   setUserAdmin,
   setUserDisabled,
   setupRequired,
+  type UserView,
   updateAccount,
   verifyApiToken,
   verifyPassword,
 } from "./index.ts";
 
 const HOUR = 60 * 60 * 1000;
+const ALL = { view: { kind: "all" } } as const;
 const admin = { handle: "rainer", name: "Rainer", password: "geheim-genug" };
 
 let db: Db;
@@ -104,7 +109,7 @@ describe("Regeln für neue Konten (ADR 0017)", () => {
       .set({ passwordHash: await hash("acht-zei") })
       .run();
     expect(await verifyPassword(db, "admin", "acht-zei")).toMatchObject({ id: old.id });
-    expect(listUsers(db).map((u) => u.handle)).toContain("admin");
+    expect(listUsers(db, ALL).map((u) => u.handle)).toContain("admin");
   });
 
   test("createAgent mit vergebenem Handle: `conflict` mit `handle_taken`", async () => {
@@ -253,13 +258,13 @@ describe("Agenten", () => {
     expect(verifyApiToken(db, token)).toBeUndefined();
     expect(getSession(db, session)).toBeUndefined();
     expect(db.$client.prepare("select count(*) as n from sessions").get()).toEqual({ n: 0 });
-    expect(listUsers(db).map((u) => u.handle)).toEqual([]);
+    expect(listUsers(db, ALL).map((u) => u.handle)).toEqual([]);
     expect(listAgents(db).map((a) => a.handle)).toEqual(["comfy-bot"]);
 
     setUserDisabled(db, bot.id, "agent", false);
     expect(getAgent(db, bot.id).disabledAt).toBeNull();
     expect(verifyApiToken(db, token)?.user.handle).toBe("comfy-bot");
-    expect(listUsers(db).map((u) => u.handle)).toEqual(["comfy-bot"]);
+    expect(listUsers(db, ALL).map((u) => u.handle)).toEqual(["comfy-bot"]);
   });
 
   test("setUserDisabled mit der Art `agent` lehnt Menschen ab und umgekehrt", async () => {
@@ -281,7 +286,7 @@ describe("Agenten", () => {
     createAgent(db, { handle: "idle-bot", name: "Idle" });
     const human = { id: "h1", handle: "anna", name: "Anna", kind: "human" as const };
     db.insert(schema.users).values(human).run();
-    const byHandle = () => new Map(listUsers(db).map((u) => [u.handle, u]));
+    const byHandle = () => new Map(listUsers(db, ALL).map((u) => [u.handle, u]));
 
     // Ohne Token oder ohne Nutzung: `null`.
     createApiToken(db, { userId: bot.id, name: "unbenutzt", scopes: ["read"] });
@@ -474,5 +479,145 @@ describe("Konten der Menschen (ADR 0017)", () => {
     expect(db.$client.prepare("select is_admin from users where id = ?").get(bot.id)).toEqual({
       is_admin: 0,
     });
+  });
+});
+
+describe("listUsers: Sicht des Akteurs (ADR 0016, #184)", () => {
+  /**
+   * Projekte A, B, C; anna in A (Betrachterin), ben in A und B, cleo nur in B, dora ohne Mitgliedschaft, eva deaktiviert
+   * in A, der Admin rainer ohne Mitgliedschaft; zwei Agenten.
+   */
+  function seed() {
+    const a = createProject(db, { name: "A" });
+    const b = createProject(db, { name: "B" });
+    const c = createProject(db, { name: "C" });
+    const anna = addHuman(db, "anna");
+    const ben = addHuman(db, "ben");
+    const cleo = addHuman(db, "cleo");
+    const dora = addHuman(db, "dora");
+    const eva = addHuman(db, "eva", { disabled: true });
+    const rainer = addHuman(db, "rainer", { isAdmin: true });
+    addMember(db, a.id, anna, "viewer");
+    addMember(db, a.id, ben, "editor");
+    addMember(db, b.id, ben, "commenter");
+    addMember(db, b.id, cleo, "project_admin");
+    addMember(db, a.id, eva, "editor");
+    const bot = createAgent(db, { handle: "comfy-bot", name: "Comfy" });
+    createAgent(db, { handle: "zz-bot", name: "Zett" });
+    const { token } = createApiToken(db, { userId: bot.id, name: "t", scopes: ["read"] });
+    verifyApiToken(db, token, new Date(4000));
+    return { a, b, c, anna, ben, cleo, dora, eva, rainer, bot };
+  }
+  const handles = (view: UserView, extra: { projectId?: string; prefix?: string } = {}) =>
+    listUsers(db, { view, ...extra }).map((u) => u.handle);
+  const member = (projectIds: readonly string[] | null, selfId: string | null): UserView => ({
+    kind: "members",
+    projectIds,
+    selfId,
+  });
+
+  test("ohne gemeinsames Projekt unsichtbar, mit gemeinsamem sichtbar; jeder sieht sich selbst und die Agenten", () => {
+    const s = seed();
+    // anna (A) und cleo (B) haben kein gemeinsames Projekt; ben teilt A mit anna und B mit cleo.
+    expect(handles(member([s.a.id], s.anna.id))).toEqual(["anna", "ben", "comfy-bot", "zz-bot"]);
+    expect(handles(member([s.b.id], s.cleo.id))).toEqual(["ben", "cleo", "comfy-bot", "zz-bot"]);
+    expect(handles(member([s.a.id, s.b.id], s.ben.id))).toEqual([
+      "anna",
+      "ben",
+      "cleo",
+      "comfy-bot",
+      "zz-bot",
+    ]);
+    // Ohne Mitgliedschaft: nur sich und die Agenten. Deaktivierte (eva) fehlen überall.
+    expect(handles(member([], s.dora.id))).toEqual(["comfy-bot", "dora", "zz-bot"]);
+    expect(isUserVisible(db, member([s.a.id], s.anna.id), s.cleo.id)).toBe(false);
+    expect(isUserVisible(db, member([s.a.id], s.anna.id), s.ben.id)).toBe(true);
+    expect(isUserVisible(db, member([s.a.id], s.anna.id), s.anna.id)).toBe(true);
+    expect(isUserVisible(db, member([s.a.id], s.anna.id), s.eva.id)).toBe(false);
+    expect(isUserVisible(db, member([], s.dora.id), s.bot.id)).toBe(true);
+    expect(isUserVisible(db, member([s.a.id], s.anna.id), "gibts-nicht")).toBe(false);
+  });
+
+  test("globale Admins sehen alle aktiven Menschen und `lastActiveAt`; alle anderen nie das Feld", () => {
+    const s = seed();
+    const all = listUsers(db, ALL);
+    expect(all.map((u) => u.handle)).toEqual([
+      "anna",
+      "ben",
+      "cleo",
+      "comfy-bot",
+      "dora",
+      "rainer",
+      "zz-bot",
+    ]);
+    expect(all.find((u) => u.handle === "comfy-bot")?.lastActiveAt).toEqual(new Date(4000));
+    expect(all.find((u) => u.handle === "zz-bot")).toHaveProperty("lastActiveAt", null);
+    expect(isUserVisible(db, { kind: "all" }, s.dora.id)).toBe(true);
+    expect(isUserVisible(db, { kind: "all" }, s.eva.id)).toBe(false);
+    // Die Sicht `members`, auch mit `null` (Token eines globalen Admins oder Agenten): kein `lastActiveAt`, auch nicht `null`.
+    for (const view of [member(null, s.rainer.id), member([s.a.id], s.anna.id)]) {
+      for (const user of listUsers(db, { view })) expect(user).not.toHaveProperty("lastActiveAt");
+    }
+  });
+
+  test("Reichweite `null` (Agenten-Token, Token eines Admins): Mitglieder irgendeines Projekts, dazu der Akteur", () => {
+    const s = seed();
+    expect(handles(member(null, s.bot.id))).toEqual(["anna", "ben", "cleo", "comfy-bot", "zz-bot"]);
+    expect(handles(member(null, s.rainer.id))).toEqual([
+      "anna",
+      "ben",
+      "cleo",
+      "comfy-bot",
+      "rainer",
+      "zz-bot",
+    ]);
+    // Eine Projektliste (Agenten-Token auf B): nur die Mitglieder von B.
+    expect(handles(member([s.b.id], s.bot.id))).toEqual(["ben", "cleo", "comfy-bot", "zz-bot"]);
+  });
+
+  test("`projectId`: nur Mitglieder dieses Projekts plus Agenten, auch der Akteur nur als Mitglied", () => {
+    const s = seed();
+    expect(handles(member([s.a.id, s.b.id], s.ben.id), { projectId: s.b.id })).toEqual([
+      "ben",
+      "cleo",
+      "comfy-bot",
+      "zz-bot",
+    ]);
+    expect(handles({ kind: "all" }, { projectId: s.a.id })).toEqual([
+      "anna",
+      "ben",
+      "comfy-bot",
+      "zz-bot",
+    ]);
+    // Der Admin ist nicht Mitglied von C und fehlt dort; Deaktivierte fehlen auch.
+    expect(handles({ kind: "all" }, { projectId: s.c.id })).toEqual(["comfy-bot", "zz-bot"]);
+  });
+
+  test("Präfix „ömer“ findet „Ömer Yılmaz“; Handle-Präfix, `@` und `limit` wie bisher", () => {
+    addHuman(db, "oemer", { name: "Ömer Yılmaz" });
+    addHuman(db, "anna", { name: "Anna" });
+    createAgent(db, { handle: "comfy-bot", name: "Comfy" });
+    const view: UserView = { kind: "all" };
+    expect(handles(view, { prefix: "ömer" })).toEqual(["oemer"]);
+    expect(handles(view, { prefix: "ÖMER Y" })).toEqual(["oemer"]);
+    expect(handles(view, { prefix: "@oe" })).toEqual(["oemer"]);
+    expect(handles(view, { prefix: "  @AN " })).toEqual(["anna"]);
+    expect(handles(view, { prefix: "_" })).toEqual([]);
+    expect(listUsers(db, { view, limit: 2 }).map((u) => u.handle)).toEqual(["anna", "comfy-bot"]);
+    expect(listUsers(db, { view, prefix: "o", limit: 1 }).map((u) => u.handle)).toEqual(["oemer"]);
+  });
+
+  test("EXPLAIN QUERY PLAN: die Mitglieder-Abfrage nutzt den Primärschlüssel von `project_members`, keinen Scan", () => {
+    const s = seed();
+    const plans = queryPlans(db, /project_members/, () => {
+      listUsers(db, { view: member([s.a.id, s.b.id], s.ben.id) });
+      listUsers(db, { view: { kind: "all" }, projectId: s.a.id });
+      isUserVisible(db, member([s.a.id], s.anna.id), s.ben.id);
+    });
+    expect(plans).toHaveLength(3);
+    for (const plan of plans) {
+      expect(plan).toMatch(/sqlite_autoindex_project_members_1/);
+      expect(plan).not.toMatch(/SCAN m\b|SCAN project_members/);
+    }
   });
 });

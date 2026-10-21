@@ -12,6 +12,7 @@ import {
   inboxCounts,
   listAssets,
   listProjects,
+  listUsers,
   openDb,
   openFeedback,
   openRejections,
@@ -27,7 +28,33 @@ let seed: LoadSeed;
 beforeAll(() => {
   db = openDb(mkdtempSync(join(tmpdir(), "kiste-reach-load-")));
   seed = seedLoad(db, { projects: PROJECTS });
+  addMembers();
 }, 180_000);
+
+/**
+ * Mitgliedschaften für `listUsers` (#184): Der Mensch des Seeds ist in allen Projekten Mitglied (600 Mitgliedschaften),
+ * dazu 300 weitere Menschen in je zwei Projekten.
+ */
+const OTHER_HUMANS = 300;
+function addMembers() {
+  const raw = db.$client;
+  raw.transaction(() => {
+    const now = Date.now();
+    const insUser = raw.prepare(
+      "INSERT INTO users (id, handle, name, kind, created_at) VALUES (?, ?, ?, 'human', ?)",
+    );
+    const insMember = raw.prepare(
+      "INSERT INTO project_members (project_id, user_id, role, created_at) VALUES (?, ?, ?, ?)",
+    );
+    for (const id of seed.projectIds) insMember.run(id, seed.human.id, "editor", now);
+    for (let i = 0; i < OTHER_HUMANS; i++) {
+      const id = `u-mensch-${i}`;
+      insUser.run(id, `mensch-${i}`, `Mensch ${i}`, now);
+      insMember.run(loadProjectId(i % PROJECTS), id, "viewer", now);
+      insMember.run(loadProjectId((i * 7 + 1) % PROJECTS), id, "commenter", now);
+    }
+  })();
+}
 
 type Reach = readonly string[] | undefined;
 /** Die gemessenen Reichweiten: Basis ohne Liste, dann Listen mit 1, 12 und 600 Projekten. */
@@ -44,6 +71,9 @@ const NOW = new Date(Date.now() + 60_000);
 const bedarf = { q: "spaceship rusty dragon", match: "any", sort: "approved" } as const;
 const ohneSuche = { type: "image", sort: "updated" } as const;
 
+/** Projekte, in denen der Mensch handeln darf (#184): die Reichweite, bei der Basis alle Projekte als Liste. */
+const actionable = (reach: Reach) => reach ?? seed.projectIds;
+
 /** Alle Aufrufe des Issues für eine Reichweite, als Thunks, damit Messung und Prüfung dieselben benutzen. */
 function calls(reach: Reach) {
   const { human, agent } = seed;
@@ -59,6 +89,34 @@ function calls(reach: Reach) {
     inboxIch: () => inbox(db, { userId: human.id, side: "me", projectIds: reach }),
     inboxAgenten: () => inbox(db, { userId: human.id, side: "agents", projectIds: reach }),
     inboxCounts: () => inboxCounts(db, { userId: human.id, projectIds: reach }),
+    // #184: `review` und `candidates` nur, wo der Mensch handeln darf; hier dieselben Projekte wie die Reichweite (bei
+    // der Basis alle 600 als Liste), damit die Liste wirklich in die Abfrage geht.
+    inboxIchHandeln: () =>
+      inbox(db, {
+        userId: human.id,
+        side: "me",
+        projectIds: reach,
+        actionableProjectIds: actionable(reach),
+      }),
+    inboxAgentenHandeln: () =>
+      inbox(db, {
+        userId: human.id,
+        side: "agents",
+        projectIds: reach,
+        actionableProjectIds: actionable(reach),
+      }),
+    inboxCountsHandeln: () =>
+      inboxCounts(db, {
+        userId: human.id,
+        projectIds: reach,
+        actionableProjectIds: actionable(reach),
+      }),
+    // Die Sicht eines Menschen auf andere: Mitglieder der Projekte seiner Reichweite plus er selbst.
+    listUsers: () =>
+      listUsers(db, {
+        view: { kind: "members", projectIds: actionable(reach), selfId: human.id },
+        limit: 1000,
+      }),
   };
 }
 
@@ -129,6 +187,21 @@ describe("Projektfilter unter Last (N-3, #174)", () => {
           inbox(db, { userId: human.id, side: "agents", project: FIRST, projectIds: reach }),
         ).ms,
       );
+      for (const side of ["me", "agents"] as const) {
+        record(
+          reachName,
+          `inbox${side === "me" ? "Ich" : "Agenten"}ProjektHandeln`,
+          timed(() =>
+            inbox(db, {
+              userId: human.id,
+              side,
+              project: FIRST,
+              projectIds: reach,
+              actionableProjectIds: actionable(reach),
+            }),
+          ).ms,
+        );
+      }
     }
 
     const fmt = (ms: number | undefined) => (ms === undefined ? "–" : ms.toFixed(1));
@@ -171,6 +244,13 @@ describe("Projektfilter unter Last (N-3, #174)", () => {
     const forestOne = searchAssets(db, { ...forest, projectIds: one }).items;
     expect(forestOne).toHaveLength(inFirst);
     expect(forestOne).toEqual(searchAssets(db, { ...forest, project: FIRST }).items);
+    // Die Sicht auf andere Menschen: nur Mitglieder des einen Projekts (siehe `addMembers`), dazu der Mensch und die Agenten.
+    expect(
+      calls(one)
+        .listUsers()
+        .map((u) => u.handle),
+    ).toEqual(["comfy-bot", "mensch-0", "mensch-257", "rainer"]);
+    expect(calls(r.alle).listUsers()).toHaveLength(OTHER_HUMANS + 2);
     const setsOne = calls(one).sets().items;
     expect(setsOne.map((s) => s.projectId)).toEqual([FIRST]);
 
@@ -234,6 +314,11 @@ describe("Projektfilter unter Last (N-3, #174)", () => {
     expect(none.inboxIch().items).toEqual([]);
     expect(none.inboxAgenten().items).toEqual([]);
     expect(none.inboxCounts()).toEqual({ me: 0, agents: 0 });
+    expect(none.inboxIchHandeln().items).toEqual([]);
+    expect(none.inboxAgentenHandeln().items).toEqual([]);
+    expect(none.inboxCountsHandeln()).toEqual({ me: 0, agents: 0 });
+    // Ohne Reichweite sieht der Mensch nur sich und die Agenten.
+    expect(none.listUsers().map((u) => u.handle)).toEqual(["comfy-bot", "rainer"]);
     // Ein Projekt außerhalb der Liste gilt als nicht gefunden.
     const notFound = expect.objectContaining({ code: "not_found" });
     expect(() =>

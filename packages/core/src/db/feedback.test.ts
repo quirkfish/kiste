@@ -2,7 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, test } from "vitest";
-import { addHuman } from "../../test/humans.ts";
+import { addHuman, addMember } from "../../test/humans.ts";
 import { FEEDBACK_MARK_WINDOW_MS } from "../index.ts";
 import {
   addCandidates,
@@ -46,8 +46,11 @@ function seed() {
   registerBlob(db, { sha256: "a".repeat(64), size: 1, mime: "image/png" });
   const bot = createAgent(db, { handle: "comfy-bot", name: "Comfy" });
   const botActor = { userId: bot.id, mayModerate: false } satisfies CommentActor;
+  // Beide wirken als Bearbeiter mit: Erwähnungen wirken nur bei Mitwirkenden (ADR 0016).
   const anna = addHuman(db, "anna");
   const ben = addHuman(db, "ben");
+  addMember(db, project.id, anna, "editor");
+  addMember(db, project.id, ben, "editor");
   const anker = createAsset(db, { project: project.id, name: "Anker" });
   createVersion(db, { assetId: anker.id, files, createdBy: bot.id });
   return { project, bot, botActor, anna, ben, anker };

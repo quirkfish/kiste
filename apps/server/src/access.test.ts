@@ -416,20 +416,23 @@ describe.each(["token", "session"] as const)(
           handle: "comfy-bot",
           everywhere: t.token(bot.id) as Client,
           client: t.token(bot.id, { projects: [own.id] }) as Client,
+          inForeign: <T>(run: () => Promise<T>) => run(),
         };
       }
       const ben = t.user("ben", { projects: { [own.id]: "editor" } });
-      const everywhere: Client = {
-        request: async (method, path, body) => {
-          t.join(ben.id, foreign.id, "editor");
-          try {
-            return await ben.request(method, path, body);
-          } finally {
-            removeMember(t.db, foreign.id, ben.id);
-          }
-        },
+      /** Führt `run` aus, während ben dem fremden Projekt als Bearbeiter angehört. */
+      const inForeign = async <T>(run: () => Promise<T>) => {
+        t.join(ben.id, foreign.id, "editor");
+        try {
+          return await run();
+        } finally {
+          removeMember(t.db, foreign.id, ben.id);
+        }
       };
-      return { handle: "ben", everywhere, client: ben as Client };
+      const everywhere: Client = {
+        request: (method, path, body) => inForeign(() => ben.request(method, path, body)),
+      };
+      return { handle: "ben", everywhere, client: ben as Client, inForeign };
     }
 
     async function seed() {
@@ -438,7 +441,7 @@ describe.each(["token", "session"] as const)(
       const foreign = (await t.api("POST", "/projects", { name: "Geheim" })).body;
       const sha = await t.upload("hallo", "text/plain");
       const version = { files: [{ path: "a.txt", sha256: sha, role: "main" }] };
-      const { handle, everywhere, client } = actors(t, own, foreign);
+      const { handle, everywhere, client, inForeign } = actors(t, own, foreign);
       const create = async (project: string, name: string) =>
         (await everywhere.request("POST", "/assets", { project, name, version })).body;
       const anker = await create(own.slug, "Anker");
@@ -459,11 +462,12 @@ describe.each(["token", "session"] as const)(
       const ownSet = await set(own.slug);
       const foreignSet = await set(foreign.slug);
       // Kommentare eines Menschen an Versionen des Akteurs: offenes Feedback in beiden Projekten. Er erwähnt den Akteur,
-      // der damit in beiden Projekten etwas in seinem Eingang hat (`mentioned`).
+      // der damit in beiden Projekten etwas in seinem Eingang hat (`mentioned`); im fremden Projekt wirkt die Erwähnung
+      // nur, solange der Akteur dort mitwirkt (ADR 0016).
       const anna = t.user("anna", { projects: { [own.slug]: "editor", [foreign.slug]: "editor" } });
       const comment = async (assetId: string) =>
         (await anna.request("POST", `/assets/${assetId}/comments`, { body: `@${handle} Hm` })).body;
-      const foreignComment = await comment(tresor.id);
+      const foreignComment = await inForeign(() => comment(tresor.id));
       await comment(anker.id);
       // Offenes Feedback meldet nur, was vor dem Abruf geschah (siehe feedback.test.ts).
       await sleep(2);
@@ -590,6 +594,29 @@ describe.each(["token", "session"] as const)(
           expect(await counts(client)).toEqual(await lengths(client));
         }
         expect((await counts(s.client)).me).toBeLessThan((await counts(s.everywhere)).me);
+        // Rollenachse (#184): `review` und `candidates` nur ab Bearbeiter, die Zähler folgen den Listen auch dann. Dafür
+        // ein eigenes Asset in Prüfung (andere Proben ändern Anker und das Set).
+        const sha256 = await s.upload("prüfen", "text/plain");
+        const pruefling = await s.api("POST", "/assets", {
+          project: s.own.slug,
+          name: `Prüfling ${via}`,
+          version: { files: [{ path: "p.txt", sha256, role: "main" }] },
+        });
+        const review = await s.api("POST", `/assets/${pruefling.body.id}/versions/1/status`, {
+          status: "review",
+        });
+        expect(review.status).toBe(200);
+        const reasonsOf = async (client: Client) =>
+          (await client.request("GET", "/inbox?side=me&limit=200")).body.items.flatMap(
+            (e: { reasons: string[] }) => e.reasons,
+          );
+        for (const role of ["viewer", "commenter", "editor"] as const) {
+          const client = s.user(`${role}-${via}`, { projects: { [s.own.id]: role } }) as Client;
+          expect(await counts(client), role).toEqual(await lengths(client));
+          const reasons = await reasonsOf(client);
+          if (role === "editor") expect(reasons, role).toContain("review");
+          else expect(reasons, role).toEqual([]);
+        }
       },
       "POST /api/v1/upload-intents": async (s) => {
         const intent = (target: unknown): Request => [

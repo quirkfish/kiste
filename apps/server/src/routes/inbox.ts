@@ -3,7 +3,7 @@
 // dazu.
 import { createRoute } from "@hono/zod-openapi";
 import { type Db, inbox, inboxCounts } from "@kiste/core/db";
-import { allowedProjects } from "../access.ts";
+import { actionableProjects, allowedProjects } from "../access.ts";
 import type { Actor } from "../auth.ts";
 import { ApiError } from "../errors.ts";
 import { createRouter, errorResponses, json } from "../openapi.ts";
@@ -21,7 +21,7 @@ const DESCRIPTION = `Was auf den Benutzer wartet (\`side=me\`, „Wartet auf dic
 - \`open_thread\`: ein offener Wurzelthread des Benutzers an einer Version oder einem Kandidaten, den ein Agent angelegt hat,
 - \`rejected\`: die aktuelle Version eines Agenten, die der Benutzer zuletzt verworfen hat; eine neue Version erledigt das.
 
-Nur aktive Assets in aktiven Projekten; ein auf Projekte beschränktes Token sieht nur seine. Sortiert nach \`changedAt\`, die jüngste Änderung zuerst; \`since\` ist der älteste Grund. Weitere Seiten mit \`cursor\` = \`nextCursor\` und denselben \`side\` und \`project\`. Bei Kandidaten-Sets stehen die Zähler je Markierung im Eintrag, dieselben wie in \`GET /candidate-sets/{id}\`.`;
+Nur aktive Assets in aktiven Projekten, die der Akteur sieht; ein auf Projekte beschränktes Token sieht nur seine. \`review\` und \`candidates\` warten auf eine Handlung und erscheinen nur in Projekten, in denen der Benutzer mindestens Bearbeiter ist (nach Rolle, nicht nach den Scopes des Tokens: ein \`read\`-Token eines Bearbeiters sieht sie); \`fix_reported\`, \`mentioned\` und die Gründe von \`agents\` in allen sichtbaren Projekten. Sortiert nach \`changedAt\`, die jüngste Änderung zuerst; \`since\` ist der älteste Grund. Weitere Seiten mit \`cursor\` = \`nextCursor\` und denselben \`side\` und \`project\`. Bei Kandidaten-Sets stehen die Zähler je Markierung im Eintrag, dieselben wie in \`GET /candidate-sets/{id}\`.`;
 
 /** Der Benutzer, dessen Eingang es ist; das Admin-Token hat keinen. */
 function inboxUser(actor: Actor) {
@@ -60,6 +60,7 @@ export function inboxRoutes(db: Db) {
         ...c.req.valid("query"),
         userId: user.id,
         projectIds: allowedProjects(actor),
+        actionableProjectIds: actionableProjects(actor),
       });
       return c.json(toInboxDto(result), 200);
     },
@@ -72,7 +73,7 @@ export function inboxRoutes(db: Db) {
       tags: ["Eingang"],
       summary: "Zähler des Eingangs für die Seitenleiste",
       description:
-        "So viele Einträge haben die beiden Listen von `GET /inbox`, mit derselben Projektbeschränkung des Tokens.",
+        "So viele Einträge haben die beiden Listen von `GET /inbox`, mit derselben Projektbeschränkung und derselben Regel für `review` und `candidates` (nur ab Bearbeiter).",
       responses: {
         200: json(InboxCountsSchema, "Zähler"),
         ...errorResponses(),
@@ -83,6 +84,7 @@ export function inboxRoutes(db: Db) {
       const counts = inboxCounts(db, {
         userId: inboxUser(actor).id,
         projectIds: allowedProjects(actor),
+        actionableProjectIds: actionableProjects(actor),
       });
       return c.json(counts, 200);
     },

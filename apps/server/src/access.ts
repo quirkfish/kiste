@@ -14,6 +14,7 @@ import {
   listProjects,
   owningProjectId,
   type ProjectBound,
+  type UserView,
 } from "@kiste/core/db";
 import type { Context, MiddlewareHandler } from "hono";
 import { createMiddleware } from "hono/factory";
@@ -214,6 +215,32 @@ export function mayModerate(actor: Actor, projectId: string | undefined): boolea
 
 /** Erlaubte Projekt-IDs für die Filter der Core-Funktionen; `undefined` heißt: alle. */
 export const allowedProjects = (actor: Actor) => actor.projectIds ?? undefined;
+
+/**
+ * Projekte, in denen der Akteur handeln darf, für `review` und `candidates` im Eingang (ADR 0016): wirksam mindestens
+ * Bearbeiter, nach Rolle, nicht nach den Scopes des Tokens. `undefined` heißt alle erlaubten (feste Rolle ab Bearbeiter
+ * bei `projectIds === null`), `[]` keines.
+ */
+export function actionableProjects(actor: Actor): string[] | undefined {
+  if (actor.projectIds === null) {
+    const role = actor.fixedRole && capped(actor, actor.fixedRole);
+    return role && roleAtLeast(role, "editor") ? undefined : [];
+  }
+  return actor.projectIds.filter((projectId) => {
+    const role = roleOf(actor, projectId);
+    return role !== undefined && roleAtLeast(role, "editor");
+  });
+}
+
+/**
+ * Wen der Akteur unter den Benutzern sieht (`UserView`, ADR 0016): Admin-Token und Admin-Session alle aktiven Menschen
+ * samt `lastActiveAt`; jeder andere Akteur, auch das Token eines globalen Admins, die Mitglieder der Projekte seiner
+ * Reichweite plus sich selbst.
+ */
+export const userViewOf = (actor: Actor): UserView =>
+  actor.isAdmin
+    ? { kind: "all" }
+    : { kind: "members", projectIds: actor.projectIds, selfId: actor.user?.id ?? null };
 
 /**
  * Projekt per ID oder Slug aus Body oder Query, wenn der Akteur es sehen darf (sonst 404 wie bei einem unbekannten

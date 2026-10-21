@@ -6,9 +6,10 @@ import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { beforeEach, describe, expect, test } from "vitest";
-import { addHuman } from "../../test/humans.ts";
+import { addHuman, addMember as joinProject } from "../../test/humans.ts";
+import { queryPlans } from "../../test/query-plan.ts";
 import type { Anchor } from "../anchors.ts";
-import { COMMENT_MAX_LENGTH, type UserKind } from "../index.ts";
+import { COMMENT_MAX_LENGTH, type ProjectRole, type UserKind } from "../index.ts";
 import {
   type CommentActor,
   createAsset,
@@ -19,11 +20,13 @@ import {
   deleteComment,
   getAsset,
   getComment,
+  inbox,
   listAssets,
   listComments,
   listUsers,
   openDb,
   registerBlob,
+  removeMember,
   reopenComment,
   resolveComment,
   searchAssets,
@@ -59,9 +62,19 @@ function seed() {
     anker,
     kabine,
     rainer: addUser("rainer", { isAdmin: true }),
-    anna: addUser("anna"),
+    anna: addMember(addUser("anna"), p.id),
     bot: addUser("comfy-bot", { kind: "agent" }),
   };
+}
+
+/** Lässt den Menschen dem Projekt beitreten (Erwähnungen wirken nur bei Mitwirkenden, ADR 0016) und gibt ihn zurück. */
+function addMember<T extends { id: string }>(
+  user: T,
+  projectId: string,
+  role: ProjectRole = "editor",
+): T {
+  joinProject(db, projectId, user, role);
+  return user;
 }
 
 const mentionRows = (commentId: string) =>
@@ -239,6 +252,79 @@ describe("@Erwähnungen", () => {
     const edited = updateComment(db, anna.actor, c.id, `${c.body}\n\nAber @rainer.`);
     expect(edited.mentions).toEqual(["rainer"]);
     expect(mentionRows(c.id)).toEqual([{ user_id: rainer.id }]);
+  });
+
+  /** Ein Kommentar, ohne IDs und Zeiten: Was bleibt, darf nicht verraten, welcher Handle dahinter steckte. */
+  const shape = (c: ReturnType<typeof createComment>) => ({
+    ...c,
+    id: "<id>",
+    body: "<text>",
+    createdAt: "<zeit>",
+    editedAt: null,
+  });
+
+  test("ohne Echo: ein Mitglied nur anderer Projekte, ein unbekannter Handle und ein deaktiviertes Konto bleiben Text", () => {
+    const { anker, anna } = seed();
+    const other = createProject(db, { name: "Anderes" });
+    const fremd = addUser("fremd");
+    joinProject(db, other.id, fremd, "editor");
+    joinProject(db, anker.projectId, addHuman(db, "weg", { disabled: true }), "editor");
+    const answers = ["@fremd", "@niemand", "@weg"].map((body) =>
+      createComment(db, anna.actor, { assetId: anker.id, body }),
+    );
+    for (const c of answers) {
+      expect(c.mentions).toEqual([]);
+      expect(mentionRows(c.id)).toEqual([]);
+    }
+    const [first, ...rest] = answers.map(shape);
+    for (const other of rest) expect(other).toEqual(first);
+    expect(inbox(db, { userId: fremd.id, side: "me" }).items).toEqual([]);
+  });
+
+  test("wirksam: Mitglied jeder Rolle, globaler Admin ohne Mitgliedschaft und Agent; im Eingang `mentioned`", () => {
+    const { anker, anna, rainer, bot } = seed();
+    const vera = addMember(addUser("vera"), anker.projectId, "viewer");
+    const c = createComment(db, anna.actor, {
+      assetId: anker.id,
+      body: "@vera @rainer @comfy-bot bitte",
+    });
+    expect(c.mentions).toEqual(["comfy-bot", "rainer", "vera"]);
+    for (const user of [vera, rainer, bot]) {
+      const entries = inbox(db, { userId: user.id, side: "me" }).items;
+      expect(entries.map((e) => [e.assetId, e.reasons.includes("mentioned")])).toEqual([
+        [anker.id, true],
+      ]);
+    }
+  });
+
+  test("Bearbeiten löst nach derselben Regel neu auf: entfernte bleiben in alten Kommentaren, neue wirken erst nach einer Änderung", () => {
+    const { anker, anna } = seed();
+    const ben = addMember(addUser("ben"), anker.projectId);
+    const cleo = addUser("cleo");
+    const old = createComment(db, anna.actor, { assetId: anker.id, body: "@ben @cleo" });
+    expect(old.mentions).toEqual(["ben"]);
+
+    removeMember(db, anker.projectId, ben.id);
+    joinProject(db, anker.projectId, cleo, "commenter");
+    // Unverändert gelesen: wie gespeichert.
+    expect(getComment(db, old.id).mentions).toEqual(["ben"]);
+    // Derselbe Text noch einmal ändert nichts.
+    expect(updateComment(db, anna.actor, old.id, "@ben @cleo").mentions).toEqual(["ben"]);
+    // Ein geänderter Text löst neu auf: ben wirkt nicht mehr, cleo jetzt schon.
+    expect(updateComment(db, anna.actor, old.id, "@ben @cleo !").mentions).toEqual(["cleo"]);
+  });
+
+  test("EXPLAIN QUERY PLAN: `saveMentions` prüft die Mitgliedschaft über den Primärschlüssel von `project_members`", () => {
+    const { anker, anna } = seed();
+    const plans = queryPlans(db, /project_members/, () => {
+      const c = createComment(db, anna.actor, { assetId: anker.id, body: "@anna @rainer" });
+      updateComment(db, anna.actor, c.id, "@anna und @comfy-bot");
+    });
+    expect(plans).toHaveLength(2);
+    for (const plan of plans) {
+      expect(plan).toMatch(/sqlite_autoindex_project_members_1/);
+      expect(plan).not.toMatch(/SCAN m\b|SCAN project_members/);
+    }
   });
 });
 
@@ -853,14 +939,15 @@ test("listUsers: Präfix auf Handle oder Name, ohne Groß/klein, mit Art", () =>
   addUser("rainer", { isAdmin: true });
   addUser("anna");
   addUser("comfy-bot", { kind: "agent" });
-  const handles = (prefix?: string) => listUsers(db, { prefix }).map((u) => u.handle);
+  const handles = (prefix?: string) =>
+    listUsers(db, { prefix, view: { kind: "all" } }).map((u) => u.handle);
 
   expect(handles()).toEqual(["anna", "comfy-bot", "rainer"]);
   expect(handles("RA")).toEqual(["rainer"]);
   expect(handles("@co")).toEqual(["comfy-bot"]);
   expect(handles("Comfy")).toEqual(["comfy-bot"]);
   expect(handles("%")).toEqual([]);
-  expect(listUsers(db, { prefix: "comfy" })).toEqual([
+  expect(listUsers(db, { prefix: "comfy", view: { kind: "all" } })).toEqual([
     {
       id: expect.any(String),
       handle: "comfy-bot",
@@ -869,5 +956,5 @@ test("listUsers: Präfix auf Handle oder Name, ohne Groß/klein, mit Art", () =>
       lastActiveAt: null,
     },
   ]);
-  expect(listUsers(db, { limit: 1 })).toHaveLength(1);
+  expect(listUsers(db, { limit: 1, view: { kind: "all" } })).toHaveLength(1);
 });
