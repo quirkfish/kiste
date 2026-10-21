@@ -26,6 +26,14 @@ export const BOX_GLB = readFileSync(
 );
 
 /**
+ * `box.glb` und darüber seine Kollisionsform `Rumpf-convcolonly` (Godot: konvexe Kollision, nicht gezeichnet), um 10 %
+ * größer, aus den Core-Tests (#272).
+ */
+export const COLLISION_GLB = readFileSync(
+  fileURLToPath(new URL("../../../packages/core/test/fixtures/collision.glb", import.meta.url)),
+);
+
+/**
  * `box.glb` als `.gltf` mit allem eingebettet, wie Blender es mit „glTF Embedded“ schreibt: der Buffer als
  * `data:`-URI und ein PNG als Textur aus einem Buffer-View (der Loader macht daraus eine `blob:`-Adresse).
  */
@@ -242,6 +250,12 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
       createAsset(project, name, {
         path: `${name.toLowerCase()}.glb`,
         data: new Blob([BOX_GLB], { type: "model/gltf-binary" }),
+      }),
+    /** `COLLISION_GLB` als Hauptdatei: Viewer und Kennzahlen zeigen nur den Quader, die Kollisionsform ist ausgeblendet. */
+    createCollisionBox: (project: string, name: string) =>
+      createAsset(project, name, {
+        path: `${name.toLowerCase()}.glb`,
+        data: new Blob([COLLISION_GLB], { type: "model/gltf-binary" }),
       }),
     /** `outwardBoxGlb` als Hauptdatei (Knoten `Hull_Aft`, Flächen nach außen); Polycount und Bounding Box wie bei `createBox`. */
     createHull: (project: string, name: string) =>

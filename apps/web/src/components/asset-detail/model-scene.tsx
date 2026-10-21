@@ -11,7 +11,7 @@ import {
 import { type PerspectiveCamera, setConsoleFunction } from "three";
 import { Lighting } from "@/components/asset-detail/model-lighting";
 import { type CameraLink, type CameraSeat, newSeat } from "@/lib/camera-link";
-import { type LoadedModel, setWireframe } from "@/lib/load-model";
+import { type LoadedModel, setHiddenShown, setWireframe } from "@/lib/load-model";
 import {
   castAnchor,
   coupleCamera,
@@ -51,6 +51,8 @@ export type ModelCoupling = { link: CameraLink; token: string };
 export type ModelSceneProps = {
   model: LoadedModel;
   wireframe: boolean;
+  /** Zeigt die Knoten, die eine Game-Engine nicht zeichnet (Kollision u. a.), halbtransparent (`setHiddenShown`). */
+  hiddenShown: boolean;
   turntable: boolean;
   lighting: LightPreset;
   /** Bekommt die Kamerasteuerung, für Tasten und „Kamera zurücksetzen“. */
@@ -85,6 +87,7 @@ type Orbit = ComponentRef<typeof OrbitControls>;
 function View({
   model,
   wireframe,
+  hiddenShown,
   turntable,
   controls,
   stage,
@@ -257,6 +260,11 @@ function View({
     setWireframe(model, wireframe);
     invalidate();
   }, [model, wireframe, invalidate]);
+
+  useEffect(() => {
+    setHiddenShown(model, hiddenShown);
+    invalidate();
+  }, [model, hiddenShown, invalidate]);
 
   // Der Turntable braucht Bild für Bild. Die Steuerung meldet jede Drehung selbst, aber nicht jede kleine: Am Anfang (und nach
   // einer Fahrt der Kamera) dreht sie mit Dämpfung erst ein Zwanzigstel eines Schrittes, und liegt das unter ihrer Schwelle,

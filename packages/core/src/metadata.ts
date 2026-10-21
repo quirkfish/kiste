@@ -1,9 +1,10 @@
 // Automatische Metadaten (F-5): Bildgröße, KI-Herkunft aus PNG-Textchunks, glTF-Kennzahlen.
 import { buffer } from "node:stream/consumers";
 import { inflateSync } from "node:zlib";
-import { getBounds, NodeIO } from "@gltf-transform/core";
+import { getBounds, Node, NodeIO } from "@gltf-transform/core";
 import sharp from "sharp";
 import { type Conn, getVersionById, listRenditions, setAutoMetadata } from "./db/index.ts";
+import { isHiddenByEngine } from "./engine-hints.ts";
 import {
   errorDetail,
   gltfFormat,
@@ -43,6 +44,11 @@ export type AutoMetadata = {
      * die der Exporteur des Uploaders erzeugt hat, nicht die Hauptdatei selbst.
      */
     source?: typeof PREVIEW_GLB_KIND;
+    /**
+     * Wie viele Knoten eine Game-Engine nicht zeichnet (Kollision, Occluder, Navmesh; `isHiddenByEngine`); nur, wenn es
+     * welche gibt. Sie und ihre Kinder fehlen in `meshes`, `triangles` und `boundingBox` (#272), wie im 3D-Viewer.
+     */
+    hiddenNodes?: number;
   };
   generator?: Generator;
   /** Unveränderte PNG-Textchunks, z. B. ComfyUI-`workflow`. */
@@ -171,6 +177,32 @@ export function parseA1111(parameters: string): Generator {
   });
 }
 
+/**
+ * Die Knoten, die eine Engine nicht zeichnet (`isHiddenByEngine`), samt Kindern; `hiddenNodes` zählt die mit dem Namen,
+ * nicht ihre Kinder. Ein Gang von den Wurzeln (Knoten ohne Elternknoten) abwärts, ohne Rekursion und jeder Knoten einmal:
+ * Der Graph stammt aus einer hochgeladenen Datei. glTF verbietet Zyklen, glTF-Transform liest sie aber ein (ein Zyklus hängt
+ * dann ohne Wurzel neben der Szene); eine solche Datei gilt als unlesbar, statt dass die Auswertung im Kreis läuft.
+ */
+function hiddenByEngine(nodes: Node[]): { hidden: Set<Node>; hiddenNodes: number } {
+  const hidden = new Set<Node>();
+  const seen = new Set<Node>();
+  let hiddenNodes = 0;
+  const stack: [Node, boolean][] = nodes
+    .filter((node) => !node.getParentNode())
+    .map((node) => [node, false]);
+  for (let next = stack.pop(); next; next = stack.pop()) {
+    const [node, inHidden] = next;
+    if (seen.has(node)) continue;
+    seen.add(node);
+    const named = !inHidden && isHiddenByEngine(node.getName());
+    if (named) hiddenNodes++;
+    if (inHidden || named) hidden.add(node);
+    for (const child of node.listChildren()) stack.push([child, inHidden || named]);
+  }
+  if (seen.size < nodes.length) throw new Error("glTF node hierarchy contains a cycle");
+  return { hidden, hiddenNodes };
+}
+
 async function modelInfo(
   data: Buffer,
   isJson: boolean,
@@ -180,8 +212,14 @@ async function modelInfo(
     ? await io.readJSON({ json: JSON.parse(data.toString("utf8")), resources: {} })
     : await io.readBinary(new Uint8Array(data));
   const root = doc.getRoot();
+  const { hidden, hiddenNodes } = hiddenByEngine(root.listNodes());
+  // Ein Mesh zählt nicht, wenn es nur ausgeblendete Knoten benutzen; eines ohne Knoten zählt wie bisher.
+  const meshes = root.listMeshes().filter((mesh) => {
+    const users = mesh.listParents().filter((parent) => parent instanceof Node);
+    return users.length === 0 || users.some((node) => !hidden.has(node));
+  });
   let triangles = 0;
-  for (const mesh of root.listMeshes()) {
+  for (const mesh of meshes) {
     for (const prim of mesh.listPrimitives()) {
       const count = prim.getIndices()?.getCount() ?? prim.getAttribute("POSITION")?.getCount() ?? 0;
       const mode = prim.getMode();
@@ -189,10 +227,11 @@ async function modelInfo(
       else if (mode === 5 || mode === 6) triangles += Math.max(0, count - 2);
     }
   }
+  for (const node of hidden) node.detach();
   const scene = root.getDefaultScene() ?? root.listScenes()[0];
   const bounds = scene && scene.listChildren().length > 0 ? getBounds(scene) : undefined;
   return {
-    meshes: root.listMeshes().length,
+    meshes: meshes.length,
     triangles,
     materials: root.listMaterials().length,
     textures: root.listTextures().length,
@@ -202,6 +241,7 @@ async function modelInfo(
       max: [...bounds.max],
       size: bounds.max.map((v, i) => v - (bounds.min[i] ?? 0)),
     },
+    ...(hiddenNodes > 0 && { hiddenNodes }),
   };
 }
 

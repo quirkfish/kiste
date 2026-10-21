@@ -120,7 +120,7 @@ beforeEach(() => {
   vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
   Element.prototype.setPointerCapture = vi.fn(); // jsdom kennt es nicht
   Element.prototype.scrollIntoView = vi.fn();
-  fake.loadModel.mockResolvedValue({ id: "ship" } as unknown as LoadedModel);
+  fake.loadModel.mockResolvedValue({ id: "ship", hidden: { roots: [] } } as unknown as LoadedModel);
   // Ein Punkt (x | y | z) steht bei (400 + 100 x | 300 − 100 y) auf der Bühne.
   fake.stage.project.mockImplementation(([x = 0, y = 0]: number[]) => ({
     x: 400 + x * 100,

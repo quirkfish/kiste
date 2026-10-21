@@ -359,6 +359,8 @@ Eine Rendition ist eine abgeleitete Datei einer Version: ein Thumbnail, eine 3D-
 - Die Bounding Box steht in **glTF-Achsen**: Meter, Y oben. Ein Körper, der in Blender 4 × 1 × 0,5 m (x, y, z) misst, zeigt Kiste als `size: [4, 0.5, 1]`.
 - Die **Objektnamen aus Blender** bleiben als Knotennamen in der GLB; ein Punkt am Modell nennt sie als `node` (Abschnitt 10).
 
+**Kollisions- und Hilfsformen.** Knoten, die eine Game-Engine nicht zeichnet, zeigt der 3D-Viewer nicht (ein Schalter blendet sie halbtransparent ein), und `metadata.auto.model` zählt sie samt Kindern nicht mit (Meshes, Dreiecke, Bounding Box); `hiddenNodes` nennt, wie viele es sind. Erkannt werden sie am Namen: Godot-Suffixe `-colonly`, `-convcolonly`, `-occonly`, `-navmesh`, `-noimp` (auch mit `_`, Groß/Klein egal; `-col` und `-convcol` bleiben sichtbar) und Unreal-Präfixe `UCX_`, `UBX_`, `USP_`, `UCP_`. Ein Punkt am Modell trifft sie nie.
+
 Ein `.blend` ohne `preview-glb` bekommt keine Kennzahlen. Die Vorschau wird nur bis 100 MB gelesen, und das Auslesen darf höchstens 10 s dauern. Fehlen die Maße trotz `preview-glb`, nennt `metadata.auto.warnings` den Grund als Code: `preview_too_large`, `preview_timeout`, `preview_unreadable` (die Datei ist kein lesbares GLB) oder `preview_blob_missing` (die Datei fehlt im Speicher).
 
 **Mitliefern.** Die Renditions gehen immer zuerst hoch, dann entsteht die Version samt ihnen. Mit `kiste push`: `--rendition <art>=<datei>`, mehrfach, je Art einmal.

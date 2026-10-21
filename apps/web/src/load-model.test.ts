@@ -1,14 +1,27 @@
 // Das echte three.js (GLTFLoader) in jsdom; nur fetch ist ersetzt. Gezeichnet wird hier nichts.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Mesh } from "three";
+import { type Mesh, PerspectiveCamera } from "three";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { disposeModel, type LoadedModel, loadModel, setWireframe } from "@/lib/load-model";
+import {
+  disposeModel,
+  HIDDEN_BY_ENGINE,
+  type LoadedModel,
+  loadModel,
+  setHiddenShown,
+  setWireframe,
+} from "@/lib/load-model";
+import { castAnchor } from "@/lib/model-anchor";
 import type { ModelSource } from "@/lib/model-source";
+import type { Vec3 } from "@/lib/model-view";
 
 // Unter jsdom ist `import.meta.url` keine file:-Adresse; der Pfad geht deshalb über das Verzeichnis.
 const BOX_GLB = readFileSync(
   join(import.meta.dirname, "../../../packages/core/test/fixtures/box.glb"),
+);
+/** box.glb und darüber seine Kollisionsform `Rumpf-convcolonly` (um 10 % größer, ohne Material). */
+const COLLISION_GLB = readFileSync(
+  join(import.meta.dirname, "../../../packages/core/test/fixtures/collision.glb"),
 );
 const ORIGIN = window.location.origin;
 const FILES = "/api/v1/assets/a1/versions/2/files/";
@@ -172,6 +185,81 @@ describe("loadModel", () => {
     });
     await expect(loadModel(fromFiles("hull.gltf"))).rejects.toThrow(/DRACOLoader/);
     expect(requested).toEqual([`${ORIGIN}${FILES}hull.gltf`]);
+  });
+});
+
+describe("Knoten, die eine Game-Engine nicht zeichnet (Kollision u. a.)", () => {
+  async function drone() {
+    serve({ [`${FILES}drohne.glb`]: COLLISION_GLB });
+    return loadModel(fromFiles("drohne.glb"));
+  }
+
+  test("sind nach dem Laden unsichtbar, nicht in `bounds` und nicht in den Meshes des Drahtgitters", async () => {
+    const model = await drone();
+    expect(model.hidden.roots.map((o) => o.userData.name)).toEqual(["Rumpf-convcolonly"]);
+    expect(model.hidden.roots[0]?.visible).toBe(false);
+    expect(model.hidden.roots[0]?.parent).toBe(model.scene);
+    // Nur der Quader, nicht die um 10 % größere Kollisionsform.
+    expect(model.bounds).toEqual({ min: [-1, -0.5, -0.25], max: [1, 0.5, 0.25] });
+    expect(model.meshes.map(({ mesh }) => mesh.userData.name)).toEqual(["Rumpf"]);
+    expect(model.hidden.meshes).toHaveLength(1);
+    setWireframe(model, true);
+    expect(model.hidden.meshes[0]?.mesh.material).toBe(model.hidden.material);
+  });
+
+  test("lassen sich halbtransparent einblenden und wieder ausblenden", async () => {
+    const model = await drone();
+    const [root] = model.hidden.roots;
+    setHiddenShown(model, true);
+    expect(root?.visible).toBe(true);
+    expect(model.hidden.material.transparent).toBe(true);
+    expect(model.hidden.material.opacity).toBeLessThan(1);
+    setHiddenShown(model, false);
+    expect(root?.visible).toBe(false);
+  });
+
+  test("der Strahl für Punkte trifft sie nicht, auch eingeblendet", async () => {
+    const model = await drone();
+    const camera = new PerspectiveCamera(45, 2, 0.1, 100);
+    camera.position.set(0, 0, 5);
+    camera.lookAt(0, 0, 0);
+    const view = () => {
+      model.scene.updateMatrixWorld(true);
+      return {
+        model: model.scene,
+        camera,
+        target: [0, 0, 0] as Vec3,
+        size: { width: 200, height: 100 },
+      };
+    };
+    const center = { x: 100, y: 50 };
+    setHiddenShown(model, true);
+    expect(castAnchor(view(), center)?.node).toBe("Rumpf");
+    // Ohne den Quader bliebe nur die Kollisionsform zu treffen: kein Treffer.
+    const rumpf = model.meshes[0]?.mesh as Mesh;
+    rumpf.visible = false;
+    expect(castAnchor(view(), center)).toBeUndefined();
+    expect(model.hidden.roots[0]?.userData[HIDDEN_BY_ENGINE]).toBe(true);
+  });
+
+  test("ein Modell ohne solche Knoten hat keine", async () => {
+    serve({ [`${FILES}box.glb`]: BOX_GLB });
+    const model = await loadModel(fromFiles("box.glb"));
+    expect(model.hidden.roots).toEqual([]);
+    expect(model.hidden.meshes).toEqual([]);
+  });
+
+  test("disposeModel gibt auch ihre Materialien und das einheitliche Material frei", async () => {
+    const model = await drone();
+    const disposed: string[] = [];
+    for (const { material } of model.hidden.meshes) {
+      [material]
+        .flat()
+        .forEach((m) => void m.addEventListener("dispose", () => disposed.push("own")));
+    }
+    model.hidden.material.addEventListener("dispose", () => disposed.push("shared"));
+    disposeModel(model);
+    expect(disposed.sort()).toEqual(["own", "shared"]);
   });
 });
 

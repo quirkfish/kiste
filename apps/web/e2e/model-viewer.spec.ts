@@ -1,8 +1,10 @@
 import type { Locator, Page } from "@playwright/test";
 import { seed, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
-import { box, touch } from "./helpers.ts";
+import { box, expectPhoneFit, touch } from "./helpers.ts";
 
+/** Der Schalter für Kollisions- und Hilfsformen; es gibt ihn nur, wenn das Modell solche Knoten hat (#272). */
+const SHOW_HIDDEN = "Show collision and helper shapes";
 const viewerOf = (page: Page) => page.getByRole("region", { name: "3D viewer" });
 const stageOf = (page: Page, name: string) =>
   page.getByRole("application", { name: `3D view: ${name}` });
@@ -102,6 +104,8 @@ test("3D viewer: box.glb shows with its triangles and size in meters, without fo
   await expect(viewer.getByText("12 triangles")).toBeVisible();
   await expect(viewer.getByText("2 × 1 × 0.5 m")).toBeVisible();
   await expect(viewer.getByText(/uploaded .glb preview/)).toHaveCount(0);
+  // Ohne Kollisions- oder Hilfsformen gibt es nichts einzublenden.
+  await expect(page.getByRole("button", { name: SHOW_HIDDEN })).toHaveCount(0);
   await expectModelDrawn(page, stage);
 
   // Werkzeugleiste: Schalter zeigen ihren Zustand, die Licht-Presets wechseln.
@@ -123,6 +127,45 @@ test("3D viewer: box.glb shows with its triangles and size in meters, without fo
 
   expect(requests.urls).toContain(`${baseURL}/api/v1/assets/${box.id}/versions/1/files/box.glb`);
   expect(requests.foreign(baseURL)).toEqual([]);
+  expect(problems).toEqual([]);
+});
+
+test("3D viewer: a collision-only node is hidden and left out of the numbers; the toggle shows it and hides it again", async ({
+  page,
+  baseURL,
+}) => {
+  const problems = recordConsoleProblems(page);
+  await setupAdmin(page);
+  const data = seed(baseURL);
+  await data.createProject("Models");
+  const drone = await data.createCollisionBox("models", "Drone");
+  // Kennzahlen nur des Quaders, die Kollisionsform zählt als ausgeblendet. Erst abwarten: Dann ist die Seite immer gleich
+  // hoch (`centerOf`).
+  await expect
+    .poll(async () => (await data.versions(drone.id))[0]?.metadata.auto)
+    .toMatchObject({ model: { triangles: 12, meshes: 1, hiddenNodes: 1 } });
+
+  await page.goto("/p/models/a/drone");
+  const viewer = viewerOf(page);
+  const stage = stageOf(page, "Drone");
+  await expect(stage).toHaveAttribute("aria-busy", "false");
+  await expect(viewer.getByText("12 triangles")).toBeVisible();
+  await expect(viewer.getByText("2 × 1 × 0.5 m")).toBeVisible();
+  const facts = page.getByRole("region", { name: "Metadata" });
+  await expect(facts.getByText("Hidden (collision etc.)")).toBeVisible();
+  await expectModelDrawn(page, stage);
+
+  // Eingeblendet liegt die Kollisionsform halbtransparent über dem Quader: Die Mitte sieht anders aus, danach wie vorher.
+  const center = centerOf(page, stage);
+  const solid = await stableShot(center);
+  const toggle = page.getByRole("button", { name: SHOW_HIDDEN });
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(async () => (await center()).equals(solid)).toBe(false);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(async () => (await center()).equals(solid)).toBe(true);
   expect(problems).toEqual([]);
 });
 
@@ -229,6 +272,27 @@ test("3D viewer: three.js loads only once a model is shown, not with the rest of
 
 test.describe("on a phone with touch", () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
+
+  test("3D viewer: the toolbar with the toggle for collision shapes fits the screen, every target is 44 px", async ({
+    page,
+    baseURL,
+  }) => {
+    await setupAdmin(page);
+    const data = seed(baseURL);
+    await data.createProject("Models");
+    const drone = await data.createCollisionBox("models", "Drone");
+    await expect
+      .poll(async () => (await data.versions(drone.id))[0]?.metadata.auto)
+      .toMatchObject({ model: { hiddenNodes: 1 } });
+    await page.goto("/p/models/a/drone");
+    await expect(stageOf(page, "Drone")).toHaveAttribute("aria-busy", "false");
+    const toggle = page.getByRole("button", { name: SHOW_HIDDEN });
+    await expect(toggle).toBeVisible();
+    await expectPhoneFit(page, "3D viewer with collision shapes");
+    await toggle.tap();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await expectPhoneFit(page, "3D viewer with collision shapes shown");
+  });
 
   test("3D viewer: the stage is low enough to scroll beside it; one finger on it orbits in every direction and does not scroll", async ({
     page,

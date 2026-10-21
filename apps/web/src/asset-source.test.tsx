@@ -65,7 +65,10 @@ let fetchMock: ReturnType<typeof vi.fn>;
 beforeEach(() => {
   fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => new Response("Erste Zeile\n"));
   vi.stubGlobal("fetch", fetchMock);
-  fake.loadModel.mockResolvedValue({ id: "model" } as unknown as LoadedModel);
+  fake.loadModel.mockResolvedValue({
+    id: "model",
+    hidden: { roots: [] },
+  } as unknown as LoadedModel);
 });
 afterEach(() => {
   cleanup();

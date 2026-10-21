@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
+import { Document, NodeIO } from "@gltf-transform/core";
 import { describe, expect, test } from "vitest";
 import {
   createAsset,
@@ -75,6 +76,131 @@ describe("extractMetadata", () => {
       textures: 0,
       animations: 0,
       boundingBox: { min: [-1, -0.5, -0.25], max: [1, 0.5, 0.25], size: [2, 1, 0.5] },
+    });
+  });
+
+  test("GLB mit Kollisionsform (`…-convcolonly`): Kennzahlen nur des sichtbaren Teils, `hiddenNodes` zählt sie", async () => {
+    // collision.glb: box.glb und darüber `Rumpf-convcolonly`, ein eigenes Mesh, um 10 % größer.
+    const meta = await extractMetadata(fixture("collision.glb"), {
+      mime: "model/gltf-binary",
+      path: "drohne.glb",
+    });
+    expect(meta.model).toEqual({
+      meshes: 1,
+      triangles: 12,
+      materials: 1,
+      textures: 0,
+      animations: 0,
+      boundingBox: { min: [-1, -0.5, -0.25], max: [1, 0.5, 0.25], size: [2, 1, 0.5] },
+      hiddenNodes: 1,
+    });
+  });
+
+  test("ein Zyklus im Knotengraph (aus einer hochgeladenen Datei) macht die Datei unlesbar, statt die Auswertung hängen zu lassen", async () => {
+    const triangle = Buffer.from(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]).buffer);
+    // `A` in der Szene; `B` → `C-colonly` → `B` ist ein Zyklus, wie ihn glTF verbietet.
+    const cyclic = (nodes: object[]) =>
+      Buffer.from(
+        JSON.stringify({
+          asset: { version: "2.0" },
+          scene: 0,
+          scenes: [{ nodes: [0] }],
+          nodes,
+          meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+          accessors: [
+            {
+              bufferView: 0,
+              componentType: 5126,
+              count: 3,
+              type: "VEC3",
+              min: [0, 0, 0],
+              max: [1, 1, 0],
+            },
+          ],
+          bufferViews: [{ buffer: 0, byteLength: 36 }],
+          buffers: [
+            {
+              byteLength: 36,
+              uri: `data:application/octet-stream;base64,${triangle.toString("base64")}`,
+            },
+          ],
+        }),
+      );
+    const nodes = [
+      { name: "A", mesh: 0, children: [1] },
+      { name: "B", mesh: 0, children: [2] },
+      { name: "C-colonly", mesh: 0, children: [1] },
+    ];
+    // glTF-Transform lehnt den Zyklus beim Lesen nicht ab: `B` und `C-colonly` sind einander Eltern.
+    const doc = await new NodeIO().readJSON({
+      json: JSON.parse(cyclic(nodes).toString("utf8")),
+      resources: {},
+    });
+    const [, b, c] = doc.getRoot().listNodes();
+    expect(b?.getParentNode()).toBe(c);
+    expect(c?.getParentNode()).toBe(b);
+
+    // Auch ein Zyklus ohne Kollisionsknoten.
+    const plain = [
+      { name: "A", mesh: 0 },
+      { name: "B", children: [2] },
+      { name: "C", children: [1] },
+    ];
+    for (const graph of [nodes, plain]) {
+      const start = performance.now();
+      const meta = await extractMetadata(cyclic(graph), {
+        mime: "model/gltf+json",
+        path: "a.gltf",
+      });
+      expect(performance.now() - start).toBeLessThan(1000);
+      expect(meta.model).toBeUndefined();
+      expect(meta.warnings).toEqual([
+        { code: "model_unreadable", params: { detail: expect.stringContaining("cycle") } },
+      ]);
+    }
+  });
+
+  test("ausgeblendete Knoten samt Kindern; ein Mesh, das auch ein sichtbarer Knoten nutzt, zählt", async () => {
+    const doc = new Document();
+    const buffer = doc.createBuffer();
+    const triangle = (name: string, positions: number[]) =>
+      doc
+        .createMesh(name)
+        .addPrimitive(
+          doc
+            .createPrimitive()
+            .setAttribute(
+              "POSITION",
+              doc
+                .createAccessor()
+                .setType("VEC3")
+                .setArray(new Float32Array(positions))
+                .setBuffer(buffer),
+            ),
+        );
+    const visible = triangle("Sichtbar", [0, 0, 0, 1, 0, 0, 0, 1, 0]);
+    const shared = triangle("Geteilt", [0, 0, 0, 1, 0, 0, 0, 2, 0]);
+    const far = triangle("Weit", [0, 0, 0, 50, 0, 0, 0, 50, 0]);
+    doc
+      .createScene()
+      .addChild(doc.createNode("Body").setMesh(visible))
+      .addChild(doc.createNode("Body.001").setMesh(shared))
+      .addChild(
+        // Kollision mit Kindern (zählt als ein Knoten), eines nutzt dasselbe Mesh wie `Body.001`.
+        doc
+          .createNode("UCX_Body_01")
+          .setMesh(far)
+          .addChild(doc.createNode("Kind").setMesh(far))
+          .addChild(doc.createNode("Body-colonly").setMesh(shared)),
+      )
+      .addChild(doc.createNode("Nav-navmesh").setMesh(far));
+    const data = Buffer.from(await new NodeIO().writeBinary(doc));
+    const meta = await extractMetadata(data, { mime: "model/gltf-binary", path: "a.glb" });
+    expect(meta.model).toMatchObject({
+      meshes: 2,
+      triangles: 2,
+      boundingBox: { min: [0, 0, 0], max: [1, 2, 0] },
+      hiddenNodes: 2,
     });
   });
 

@@ -586,6 +586,7 @@
         "textures": "Texturen",
         "animations": "Animationen",
         "boundingBox": "Bounding Box",
+        "hiddenNodes": "Ausgeblendet (Kollision u. a.)",
         "modelSource": "Gemessen an",
         "tool": "Werkzeug",
         "model": "Modell",
@@ -1006,6 +1007,7 @@
       "reset": "Kamera zurücksetzen",
       "turntable": "Turntable (automatisch drehen)",
       "wireframe": "Drahtgitter",
+      "showHidden": "Kollision und Hilfsformen zeigen",
       "lighting": "Licht",
       "light": {
         "studio": "Studio",

@@ -132,7 +132,8 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
   fake.links.length = 0;
   fake.loadModel.mockImplementation(
-    async ({ url }: { url: string }) => ({ id: url }) as unknown as LoadedModel,
+    async ({ url }: { url: string }) =>
+      ({ id: url, hidden: { roots: [] } }) as unknown as LoadedModel,
   );
   // Ein Punkt (x | y | z) steht bei (400 + 100 x | 300 − 100 y) auf der Bühne.
   fake.stage.project.mockImplementation(([x = 0, y = 0]: number[]) => ({

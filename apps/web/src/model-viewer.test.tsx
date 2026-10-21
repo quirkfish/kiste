@@ -32,6 +32,7 @@ vi.mock("@/components/asset-detail/model-scene", () => ({
   ModelScene: ({
     model,
     wireframe,
+    hiddenShown,
     turntable,
     lighting,
     controls,
@@ -46,6 +47,7 @@ vi.mock("@/components/asset-detail/model-scene", () => ({
         data-testid="scene"
         data-model={(model as unknown as { id: string }).id}
         data-wireframe={wireframe}
+        data-hidden-shown={hiddenShown}
         data-turntable={turntable}
         data-lighting={lighting}
       />
@@ -57,8 +59,12 @@ vi.mock("@/lib/load-model", () => ({
   disposeModel: fake.disposeModel,
 }));
 
-/** Ein geladenes Modell als Stellvertreter; die Szene oben liest nur seine Kennung. */
-const loaded = (id: string) => ({ id }) as unknown as LoadedModel;
+/**
+ * Ein geladenes Modell als Stellvertreter; die Szene oben liest nur seine Kennung, die Werkzeugleiste, ob es Knoten gibt,
+ * die eine Game-Engine nicht zeichnet (`hidden`, Kollision u. a.).
+ */
+const loaded = (id: string, hidden = 0) =>
+  ({ id, hidden: { roots: Array.from({ length: hidden }, () => ({})) } }) as unknown as LoadedModel;
 /** Ein Laden, das erst auf Zuruf fertig wird. */
 function deferred() {
   let resolve: (model: LoadedModel) => void = () => {};
@@ -308,6 +314,29 @@ describe("Werkzeugleiste", () => {
     fireEvent.click(button("Wireframe"));
     expect(scene().dataset).toMatchObject({ turntable: "false", wireframe: "false" });
     expect(screen.getByRole("group", { name: "Lighting" })).toBeTruthy();
+  });
+
+  test("„Kollision und Hilfsformen zeigen“ gibt es nur mit solchen Knoten; der Schalter blendet sie ein und aus", async () => {
+    show(glb);
+    await screen.findByTestId("scene");
+    expect(screen.queryByRole("button", { name: "Show collision and helper shapes" })).toBeNull();
+    expect(scene().dataset.hiddenShown).toBe("false");
+    cleanup();
+
+    fake.loadModel.mockResolvedValue(loaded("drone", 18));
+    show(glb);
+    await screen.findByTestId("scene");
+    const toggle = "Show collision and helper shapes";
+    expect(pressed(toggle)).toBe("false");
+    expect(scene().dataset).toMatchObject({ model: "drone", hiddenShown: "false" });
+    fireEvent.click(button(toggle));
+    expect(pressed(toggle)).toBe("true");
+    expect(scene().dataset.hiddenShown).toBe("true");
+    fireEvent.click(button(toggle));
+    expect(scene().dataset.hiddenShown).toBe("false");
+
+    await act(() => i18n.changeLanguage("de"));
+    expect(button("Kollision und Hilfsformen zeigen")).toBeTruthy();
   });
 
   test("Kamera zurücksetzen per Knopf und per Taste; Pfeile drehen, andere Tasten bleiben bei der Seite", async () => {

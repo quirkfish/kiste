@@ -87,6 +87,15 @@ test("automatische Werte eines 3D-Modells: Polycount, Anzahlen und Bounding Box"
   expect(fact(facts, "dimensions")).toBeUndefined();
 });
 
+test("ausgeblendete Kollisions- und Hilfsformen (`hiddenNodes`) stehen als eigener Wert da, ohne sie nichts", () => {
+  const model = (hiddenNodes?: number) =>
+    version(A, 1, {
+      metadata: { auto: { model: { meshes: 34, triangles: 24_226, hiddenNodes } } },
+    });
+  expect(fact(autoFacts(model(18), "de"), "hiddenNodes")).toBe("18");
+  expect(autoFacts(model(), "en").map((f) => f.key)).not.toContain("hiddenNodes");
+});
+
 test("Kennzahlen aus der Vorschau einer .blend: `modelSource` steht direkt hinter den Maßen", () => {
   const model = {
     meshes: 1,

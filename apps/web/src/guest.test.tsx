@@ -49,7 +49,10 @@ function serve(link?: FakeShared, state: Partial<FakeState> = {}) {
     shared: link ? { [TOKEN]: link } : {},
     ...state,
   };
-  fake.loadModel.mockResolvedValue({ id: "model" } as unknown as LoadedModel);
+  fake.loadModel.mockResolvedValue({
+    id: "model",
+    hidden: { roots: [] },
+  } as unknown as LoadedModel);
   return { state: full, calls: fakeServer(full) };
 }
 

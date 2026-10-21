@@ -132,4 +132,32 @@ const node = doc.createNode("Rumpf").setMesh(doc.createMesh("Rumpf").addPrimitiv
 doc.createScene("Szene").addChild(node);
 writeFileSync(`${dir}box.glb`, await new NodeIO().writeBinary(doc));
 
+// Wie aus Blender für Godot: der Quader und darüber seine konvexe Kollisionsform `Rumpf-convcolonly` (#272), ein eigenes
+// Mesh ohne Material, um 10 % größer. Viewer und Kennzahlen zeigen bzw. zählen nur den Quader.
+const collisionDoc = new Document();
+const collisionBuffer = collisionDoc.createBuffer();
+const shape = (name: string, material?: string) => {
+  const p = collisionDoc
+    .createPrimitive()
+    .setAttribute(
+      "POSITION",
+      collisionDoc.createAccessor().setType("VEC3").setArray(positions).setBuffer(collisionBuffer),
+    )
+    .setIndices(
+      collisionDoc.createAccessor().setType("SCALAR").setArray(indices).setBuffer(collisionBuffer),
+    );
+  if (material) p.setMaterial(collisionDoc.createMaterial(material));
+  return collisionDoc.createMesh(name).addPrimitive(p);
+};
+collisionDoc
+  .createScene("Szene")
+  .addChild(collisionDoc.createNode("Rumpf").setMesh(shape("Rumpf", "Rumpf")))
+  .addChild(
+    collisionDoc
+      .createNode("Rumpf-convcolonly")
+      .setMesh(shape("Rumpf-convcolonly"))
+      .setScale([1.1, 1.1, 1.1]),
+  );
+writeFileSync(`${dir}collision.glb`, await new NodeIO().writeBinary(collisionDoc));
+
 console.log("Testdateien geschrieben:", dir);

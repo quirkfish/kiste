@@ -2,6 +2,7 @@
 // Dieser Einstieg bleibt browsertauglich; Datenbankzugriff liegt unter `@kiste/core/db`.
 
 export * from "./audit.ts";
+export * from "./engine-hints.ts";
 export * from "./roles.ts";
 
 export const PRODUCT_NAME = "Kiste";

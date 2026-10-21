@@ -93,6 +93,7 @@ export const FACT_KEYS = [
   "animations",
   "boundingBox",
   "modelSource",
+  "hiddenNodes",
   "tool",
   "model",
   "seed",
@@ -142,6 +143,8 @@ export function autoFacts(version: Version, locale?: string): Fact[] {
   // Aus der Vorschau gemessen, nicht an der Hauptdatei (`.blend`): Sonst läsen sich die Werte oben (neben dem Format der
   // Hauptdatei) als deren Eigenschaften. Der Wert ist der Name der Rendition, wie ihn auch die API und die CLI kennen.
   add("modelSource", stats.fromPreview ? PREVIEW_GLB_KIND : undefined);
+  // Kollisions- und Hilfsformen, die der Viewer ausblendet und die Kennzahlen oben nicht enthalten (#272).
+  add("hiddenNodes", num(model.hiddenNodes));
 
   const tool = text(generator.tool);
   add("tool", tool && (TOOLS[tool] ?? tool));

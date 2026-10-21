@@ -15,6 +15,7 @@ import {
   Vector3,
 } from "three";
 import { type CameraLink, type CameraSeat, settle, syncCamera } from "@/lib/camera-link";
+import { HIDDEN_BY_ENGINE } from "@/lib/load-model";
 import {
   FLIGHT_MS,
   type Flight,
@@ -44,9 +45,15 @@ const MARGIN = 16;
 const round = (value: number) => Math.round(value * 1e5) / 1e5 + 0;
 const rounded = (values: readonly number[]) => values.map(round);
 
-/** Ist das Objekt samt seinen Vorfahren sichtbar? three.js lässt den Strahl auch unsichtbare Objekte treffen. */
-function visible(object: Object3D | null): boolean {
-  for (let o = object; o; o = o.parent) if (!o.visible) return false;
+/**
+ * Kann der Strahl das Objekt treffen? Es muss samt seinen Vorfahren sichtbar sein (three.js lässt den Strahl auch
+ * unsichtbare Objekte treffen), und keiner davon darf ein Knoten sein, den eine Game-Engine nicht zeichnet (Kollision u. a.,
+ * `HIDDEN_BY_ENGINE`): Auch eingeblendet sind solche Formen nicht der Ort eines Punkts.
+ */
+function pickable(object: Object3D | null): boolean {
+  for (let o = object; o; o = o.parent) {
+    if (!o.visible || o.userData[HIDDEN_BY_ENGINE]) return false;
+  }
   return true;
 }
 
@@ -54,7 +61,7 @@ function visible(object: Object3D | null): boolean {
 const firstHit = (ray: Raycaster, model: Object3D): Intersection | undefined =>
   ray
     .intersectObject(model, true)
-    .find((hit) => (hit.object as Mesh).isMesh && visible(hit.object));
+    .find((hit) => (hit.object as Mesh).isMesh && pickable(hit.object));
 
 /**
  * Der Name des getroffenen Knotens: der Name aus der glTF-Datei, den GLTFLoader unverändert in `userData.name` legt

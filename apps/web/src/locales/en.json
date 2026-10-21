@@ -586,6 +586,7 @@
         "textures": "Textures",
         "animations": "Animations",
         "boundingBox": "Bounding box",
+        "hiddenNodes": "Hidden (collision etc.)",
         "modelSource": "Measured on",
         "tool": "Tool",
         "model": "Model",
@@ -1006,6 +1007,7 @@
       "reset": "Reset camera",
       "turntable": "Turntable (rotate automatically)",
       "wireframe": "Wireframe",
+      "showHidden": "Show collision and helper shapes",
       "lighting": "Lighting",
       "light": {
         "studio": "Studio",

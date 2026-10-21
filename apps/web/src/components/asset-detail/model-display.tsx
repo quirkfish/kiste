@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { CrosshairIcon, Grid3x3Icon, Rotate3dIcon, RotateCcwIcon } from "lucide-react";
+import { BoxIcon, CrosshairIcon, Grid3x3Icon, Rotate3dIcon, RotateCcwIcon } from "lucide-react";
 import { useCallback, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -34,8 +34,8 @@ export type ModelDisplayProps = ViewerProps & {
 };
 
 /**
- * 3D-Viewer (F-31): Werkzeugleiste mit Kamera, Turntable, Drahtgitter und Licht, darunter die Szene. Einstieg des
- * eigenen Chunks mit three.js; `viewers/model-viewer` lädt ihn erst, wenn es ein Modell zu zeigen gibt. Mit den
+ * 3D-Viewer (F-31): Werkzeugleiste mit Kamera, Turntable, Drahtgitter, Kollisions- und Hilfsformen (nur, wenn das Modell
+ * welche hat) und Licht, darunter die Szene. Einstieg des eigenen Chunks mit three.js; `viewers/model-viewer` lädt ihn erst, wenn es ein Modell zu zeigen gibt. Mit den
  * verorteten Kommentaren der Seite (F-53, `usePins`) trägt die Szene Marker, und ein Punkt lässt sich am Modell setzen.
  * Steht die Ansicht neben anderen (Finale, `useModelShare`), gehören Kamera, Turntable, Drahtgitter und Licht allen und
  * werden außerhalb gesteuert: Dann gibt es hier nur die Bühne.
@@ -78,6 +78,9 @@ export default function ModelDisplay({
     placeable ? [{ key: "p", description: "viewer.model.pins.shortcut", stage: true }] : [],
   );
   const [ownWireframe, setWireframe] = useState(false);
+  // Kollisions- und Hilfsformen (`LoadedModel.hidden`) einblenden; nur für diese Ansicht, nicht gespeichert.
+  const [hiddenShown, setHiddenShown] = useState(false);
+  const hasHidden = !!model && model.hidden.roots.length > 0;
   const [ownLighting, setLighting] = useState<LightPreset>("studio");
   const turntable = share ? share.turntable : ownTurntable;
   const wireframe = share ? share.wireframe : ownWireframe;
@@ -120,6 +123,15 @@ export default function ModelDisplay({
             >
               <Grid3x3Icon />
             </ToolButton>
+            {hasHidden && (
+              <ToolButton
+                label={t("viewer.model.showHidden")}
+                pressed={hiddenShown}
+                onClick={() => setHiddenShown((on) => !on)}
+              >
+                <BoxIcon />
+              </ToolButton>
+            )}
             {placeable && (
               <ToolButton
                 label={t("viewer.model.pins.place")}
@@ -214,6 +226,7 @@ export default function ModelDisplay({
             key={attempt}
             model={model}
             wireframe={wireframe}
+            hiddenShown={hasHidden && hiddenShown}
             turntable={turntable && !point.still}
             lighting={lighting}
             controls={controls}
