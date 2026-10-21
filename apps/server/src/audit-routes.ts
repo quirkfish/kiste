@@ -1,0 +1,114 @@
+// Welche API-Route welche Zeilen im Audit-Log schreibt (F-75, ADR 0018): eine Tabelle wie `ROUTE_ACCESS` (`scopes.ts`),
+// damit eine vergessene Route ein roter Test ist statt einer stillen Lücke. `audit-routes.test.ts` prüft, dass jede
+// Route außer `GET` einen Eintrag hat, von den `GET`-Routen genau die zwei Datei-Routen (`AUDITED_READS`), und dass
+// jeder Eintrag zu einer Route gehört. Eigene Datei, damit `scopes.ts` nicht zur Konfliktstelle paralleler Issues wird.
+//
+// Schlüssel wie in `ROUTE_ACCESS`: Methode, mit der die Route registriert ist (`ALL` bei `router.all`), und ihr Pfad,
+// wie Hono ihn kennt. Jede andere `GET`-Route hat keinen Eintrag, auch `GET /blobs/:sha256` (benannte Lücke, ADR 0018).
+import type { AuditAction } from "@kiste/core";
+
+/**
+ * Gruppen, deren Hooks noch fehlen: `content` (#181, #205), `accounts` (#206), `downloads` (#207). Jedes dieser Issues
+ * ersetzt die Einträge seiner Gruppe durch Aktionen und streicht die Gruppe hier; ist die Liste leer, prüft der Test
+ * von selbst auch, dass jede Katalogaktion in einem Eintrag vorkommt.
+ */
+export const ALLOWED_PENDING = ["content", "accounts", "downloads"] as const;
+export type PendingGroup = (typeof ALLOWED_PENDING)[number];
+
+export type RouteAudit =
+  /** Die Aktionen, die die Route je nach Ausgang schreiben kann. */
+  | readonly AuditAction[]
+  /** Bewusst nicht protokolliert, mit Grund in einem Satz. */
+  | { none: string }
+  /** Nur als Übergang: Die Route schreibt, ihr Hook kommt mit dem Issue der Gruppe. */
+  | { pending: PendingGroup };
+
+/** Die einzigen `GET`-Routen mit Eintrag: Sie liefern Dateien aus (`file.downloaded`). */
+export const AUDITED_READS: ReadonlySet<string> = new Set([
+  "GET /api/v1/assets/:id/versions/:n{[0-9]+}/files/:path{.+}",
+  "GET /api/v1/downloads/:id",
+]);
+
+/** Aktionen, die keine Route schreibt. */
+export const AUDIT_WITHOUT_ROUTE: readonly AuditAction[] = [
+  // Das Aufräumen läuft im Hintergrund (#209).
+  "audit.pruned",
+];
+
+const content = { pending: "content" } as const;
+const accounts = { pending: "accounts" } as const;
+const downloads = { pending: "downloads" } as const;
+
+export const ROUTE_AUDIT: ReadonlyMap<string, RouteAudit> = new Map(
+  Object.entries({
+    // System und Anmeldung; Login und Passwortwechsel schreiben `login.locked` über den Guard.
+    "POST /api/v1/setup": accounts,
+    "POST /api/v1/auth/login": accounts,
+    "POST /api/v1/auth/logout": { none: "Abmelden ändert nur die eigene Session." },
+    "POST /api/v1/auth/password": accounts,
+
+    // Tokens und Agenten
+    "POST /api/v1/tokens": accounts,
+    "POST /api/v1/tokens/:id/revoke": accounts,
+    "POST /api/v1/agents": accounts,
+    "PATCH /api/v1/agents/:id": accounts,
+    "POST /api/v1/agents/:id/disable": accounts,
+    "POST /api/v1/agents/:id/enable": accounts,
+    "POST /api/v1/agents/:id/tokens": accounts,
+    "POST /api/v1/agents/:id/tokens/:tokenId/revoke": accounts,
+
+    // Projekte
+    "POST /api/v1/projects": content,
+    "PATCH /api/v1/projects/:project": content,
+    "POST /api/v1/projects/:project/archive": content,
+    "POST /api/v1/projects/:project/unarchive": content,
+
+    // Assets
+    "POST /api/v1/assets": content,
+    "PATCH /api/v1/assets/:id": content,
+    "POST /api/v1/assets/:id/archive": content,
+    "POST /api/v1/assets/:id/unarchive": content,
+    "POST /api/v1/assets/:id/move": content,
+    "PUT /api/v1/assets/:id/tags": content,
+
+    // Versionen, Status und Dateien
+    "POST /api/v1/assets/:id/versions": content,
+    "PATCH /api/v1/assets/:id/versions/:n": content,
+    "POST /api/v1/assets/:id/versions/:n/make-current": content,
+    "POST /api/v1/assets/:id/versions/:n/status": content,
+    "POST /api/v1/assets/:id/versions/:n/renditions/regenerate": {
+      none: "Renditions sind abgeleitet und ändern die Version nicht.",
+    },
+    "GET /api/v1/assets/:id/versions/:n{[0-9]+}/files/:path{.+}": downloads,
+
+    // Kommentare: Autor und Zeit eigener Kommentare stehen in `comments`; protokolliert wird, was andere tun.
+    "POST /api/v1/assets/:id/comments": { none: "Autor und Zeit stehen in `comments`." },
+    "PATCH /api/v1/comments/:id": content,
+    "DELETE /api/v1/comments/:id": content,
+    "POST /api/v1/comments/:id/resolve": {
+      none: "Wer erledigt hat und wann, steht in `comments`.",
+    },
+    "POST /api/v1/comments/:id/reopen": content,
+
+    // Kandidaten-Sets
+    "POST /api/v1/projects/:project/candidate-sets": content,
+    "POST /api/v1/candidate-sets/:id/candidates": content,
+    "PATCH /api/v1/candidate-sets/:id/candidates": {
+      none: "Markieren ist hochfrequent; der Zustand steht in `candidates.marked_by`.",
+    },
+    "POST /api/v1/candidate-sets/:id/promote": content,
+    "PUT /api/v1/candidate-sets/:id/outcome": content,
+    "DELETE /api/v1/candidate-sets/:id/outcome": content,
+
+    // Dateien und Uploads: Die Version protokolliert die Datei, nicht ihr Weg in den Speicher.
+    "PUT /api/v1/blobs": { none: "Die Version protokolliert die Datei." },
+    "ALL /api/v1/uploads": { none: "Die Version protokolliert die Datei." },
+    "ALL /api/v1/uploads/*": { none: "Die Version protokolliert die Datei." },
+
+    // Vorsignierte URLs: Das Einlösen protokolliert, mit dem Aussteller als Akteur (`issuerContext`).
+    "POST /api/v1/upload-intents": { none: "Erst das Einlösen der Upload-URL protokolliert." },
+    "PUT /api/v1/upload-intents/:id": content,
+    "POST /api/v1/download-urls": downloads,
+    "GET /api/v1/downloads/:id": downloads,
+  } satisfies Record<string, RouteAudit>),
+);

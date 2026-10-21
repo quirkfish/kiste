@@ -879,6 +879,94 @@
     "toggle": "Switch to English",
     "other": "EN"
   },
+  "audit": {
+    "action": {
+      "project": {
+        "created": "hat das Projekt angelegt",
+        "updated": "hat das Projekt geändert",
+        "archived": "hat das Projekt archiviert",
+        "unarchived": "hat das Projekt wiederhergestellt"
+      },
+      "asset": {
+        "created": "hat das Asset angelegt",
+        "updated": "hat das Asset geändert",
+        "archived": "hat das Asset archiviert",
+        "unarchived": "hat das Asset wiederhergestellt",
+        "moved": "hat das Asset verschoben",
+        "tags_changed": "hat die Tags des Assets geändert"
+      },
+      "version": {
+        "created": "hat eine Version hochgeladen",
+        "updated": "hat die Version geändert",
+        "made_current": "hat die Version zur aktuellen gemacht",
+        "status_changed": "hat den Status der Version geändert"
+      },
+      "candidates": {
+        "added": "hat Kandidaten hinzugefügt",
+        "promoted": "hat Kandidaten übernommen"
+      },
+      "candidate_set": {
+        "created": "hat ein Kandidaten-Set angelegt"
+      },
+      "set": {
+        "outcome_set": "hat den Ausgang des Laufs festgelegt",
+        "outcome_cleared": "hat den Ausgang des Laufs zurückgenommen"
+      },
+      "comment": {
+        "deleted": "hat einen Kommentar gelöscht",
+        "edited_by_other": "hat einen fremden Kommentar bearbeitet",
+        "reopened": "hat einen Kommentar wieder geöffnet"
+      },
+      "setup": {
+        "completed": "hat Kiste eingerichtet"
+      },
+      "password": {
+        "changed": "hat das Passwort geändert"
+      },
+      "token": {
+        "created": "hat ein API-Token erstellt",
+        "revoked": "hat ein API-Token widerrufen"
+      },
+      "agent": {
+        "created": "hat einen Agenten angelegt",
+        "renamed": "hat einen Agenten umbenannt"
+      },
+      "user": {
+        "created": "hat das Konto angelegt",
+        "renamed": "hat ein Konto umbenannt",
+        "disabled": "hat ein Konto deaktiviert",
+        "enabled": "hat ein Konto wieder aktiviert",
+        "admin_granted": "hat Admin-Rechte vergeben",
+        "admin_revoked": "hat Admin-Rechte entzogen"
+      },
+      "invitation": {
+        "created": "hat eine Einladung erstellt",
+        "revoked": "hat eine Einladung widerrufen",
+        "redeemed": "hat eine Einladung angenommen"
+      },
+      "reset": {
+        "issued": "hat einen Reset-Link erstellt",
+        "redeemed": "hat einen Reset-Link eingelöst"
+      },
+      "member": {
+        "added": "hat ein Mitglied hinzugefügt",
+        "role_changed": "hat die Rolle eines Mitglieds geändert",
+        "removed": "hat ein Mitglied entfernt"
+      },
+      "audit": {
+        "pruned": "hat alte Protokolleinträge gelöscht"
+      },
+      "login": {
+        "locked": "hat die Anmeldung nach Fehlversuchen gesperrt"
+      },
+      "file": {
+        "downloaded": "hat eine Datei heruntergeladen"
+      },
+      "download_url": {
+        "issued": "hat einen Download-Link erstellt"
+      }
+    }
+  },
   "auth": {
     "handle": "Handle",
     "name": "Name",

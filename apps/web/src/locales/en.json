@@ -879,6 +879,94 @@
     "toggle": "Auf Deutsch umschalten",
     "other": "DE"
   },
+  "audit": {
+    "action": {
+      "project": {
+        "created": "created the project",
+        "updated": "updated the project",
+        "archived": "archived the project",
+        "unarchived": "unarchived the project"
+      },
+      "asset": {
+        "created": "created the asset",
+        "updated": "updated the asset",
+        "archived": "archived the asset",
+        "unarchived": "unarchived the asset",
+        "moved": "moved the asset",
+        "tags_changed": "changed the asset's tags"
+      },
+      "version": {
+        "created": "uploaded a version",
+        "updated": "updated the version",
+        "made_current": "made the version current",
+        "status_changed": "changed the version's status"
+      },
+      "candidates": {
+        "added": "added candidates",
+        "promoted": "promoted candidates"
+      },
+      "candidate_set": {
+        "created": "created a candidate set"
+      },
+      "set": {
+        "outcome_set": "set the run's outcome",
+        "outcome_cleared": "cleared the run's outcome"
+      },
+      "comment": {
+        "deleted": "deleted a comment",
+        "edited_by_other": "edited someone else's comment",
+        "reopened": "reopened a comment"
+      },
+      "setup": {
+        "completed": "completed the setup"
+      },
+      "password": {
+        "changed": "changed the password"
+      },
+      "token": {
+        "created": "created an API token",
+        "revoked": "revoked an API token"
+      },
+      "agent": {
+        "created": "created an agent",
+        "renamed": "renamed an agent"
+      },
+      "user": {
+        "created": "created the account",
+        "renamed": "renamed an account",
+        "disabled": "disabled an account",
+        "enabled": "enabled an account",
+        "admin_granted": "granted admin rights",
+        "admin_revoked": "revoked admin rights"
+      },
+      "invitation": {
+        "created": "created an invitation",
+        "revoked": "revoked an invitation",
+        "redeemed": "accepted an invitation"
+      },
+      "reset": {
+        "issued": "issued a reset link",
+        "redeemed": "redeemed a reset link"
+      },
+      "member": {
+        "added": "added a member",
+        "role_changed": "changed a member's role",
+        "removed": "removed a member"
+      },
+      "audit": {
+        "pruned": "deleted old log entries"
+      },
+      "login": {
+        "locked": "locked sign-in after failed attempts"
+      },
+      "file": {
+        "downloaded": "downloaded a file"
+      },
+      "download_url": {
+        "issued": "issued a download link"
+      }
+    }
+  },
   "auth": {
     "handle": "Handle",
     "name": "Name",

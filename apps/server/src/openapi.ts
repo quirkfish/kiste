@@ -1,10 +1,14 @@
 import { OpenAPIHono, type OpenAPIHonoOptions, z } from "@hono/zod-openapi";
 import { DESCRIPTION_MAX_LENGTH, NAME_MAX_LENGTH } from "@kiste/core";
+import type { RequestIdVariables } from "hono/request-id";
 import type { AuthVariables } from "./auth.ts";
 import { ErrorSchema, errorBody } from "./errors.ts";
 
-/** `suspicious`: Grund, den `markSuspicious` setzt; das Request-Log schreibt den Request dann auf `warn`. */
-export type Env = { Variables: AuthVariables & { suspicious?: string } };
+/**
+ * `suspicious`: Grund, den `markSuspicious` setzt; das Request-Log schreibt den Request dann auf `warn`. `requestId`
+ * setzt die Middleware `requestId()` der äußeren App (`app.ts`); der Audit-Kontext liest sie (`audit.ts`).
+ */
+export type Env = { Variables: AuthVariables & RequestIdVariables & { suspicious?: string } };
 
 /** Höchstgröße eines JSON-Bodys der API und des MCP-Endpunkts; Dateien gehen über eigene Routen mit eigenen Grenzen. */
 export const JSON_BODY_LIMIT = 2 * 1024 * 1024;
