@@ -24,8 +24,8 @@ async function setup(options: { publicUrl?: string } = {}) {
   await t.api("POST", "/projects", { name: "Space Boys" });
   const agent = t.agent("comfy-bot");
   const bot = t.token(agent.id);
-  const anna = t.user("anna");
-  const ben = t.user("ben");
+  const anna = t.user("anna", { projects: { "space-boys": "editor" } });
+  const ben = t.user("ben", { projects: { "space-boys": "editor" } });
   const sha256 = await t.upload("png", "image/png");
   const files = [{ path: "anker.png", sha256, role: "main" }];
   /** Asset mit einer Version, angelegt von `client`. */
@@ -260,8 +260,9 @@ describe("GET /feedback/open", () => {
   });
 
   test("archivierte Assets und Projekte erscheinen nicht", async () => {
-    const { api, bot, anna, asset } = await setup();
+    const { api, join, bot, anna, asset } = await setup();
     await api("POST", "/projects", { name: "Anderes" });
+    join(anna, "anderes", "editor");
     const anker = await asset(bot, "Anker");
     const boje = await asset(bot, "Boje", "anderes");
     for (const a of [anker, boje]) {
@@ -278,8 +279,9 @@ describe("GET /feedback/open", () => {
   });
 
   test("braucht den Scope `read`; ein beschränktes Token sieht nur seine Projekte, ein fremdes ist unbekannt", async () => {
-    const { api, agent, anna, asset, token, bot } = await setup();
+    const { api, join, agent, anna, asset, token, bot } = await setup();
     await api("POST", "/projects", { name: "Anderes" });
+    join(anna, "anderes", "editor");
     const anker = await asset(bot, "Anker");
     const boje = await asset(bot, "Boje", "anderes");
     for (const a of [anker, boje]) {

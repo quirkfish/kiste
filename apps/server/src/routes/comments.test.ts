@@ -1,15 +1,13 @@
 import { readFileSync } from "node:fs";
-import { newId } from "@kiste/core";
-import { createSession, schema } from "@kiste/core/db";
 import { describe, expect, test } from "vitest";
-import { TEST_PUBLIC_URL, TEST_TOKEN, testApp } from "../testing.ts";
+import { TEST_TOKEN, testApp } from "../testing.ts";
 
 const fixture = (name: string) =>
   new Uint8Array(
     readFileSync(new URL(`../../../../packages/core/test/fixtures/${name}`, import.meta.url)),
   );
 
-/** Anker mit zwei Versionen, Kabine mit drei; Benutzer legen die Tests direkt in der Datenbank an (M5 fehlt noch). */
+/** Anker mit zwei Versionen, Kabine mit drei; Benutzer legen die Tests mit `user` an und lassen Menschen beitreten. */
 async function setup() {
   const t = testApp();
   await t.api("POST", "/projects", { name: "Space Boys" });
@@ -28,40 +26,13 @@ async function setup() {
   });
   for (let i = 0; i < 2; i++) await t.api("POST", `/assets/${kabine.id}/versions`, version);
 
-  /** Legt einen Benutzer an und liefert einen Fake-Browser mit seinem Session-Cookie. */
-  function user(handle: string, options: { isAdmin?: boolean; kind?: "human" | "agent" } = {}) {
-    const id = newId();
-    t.db
-      .insert(schema.users)
-      .values({
-        id,
-        handle,
-        name: handle,
-        kind: options.kind ?? "human",
-        isAdmin: !!options.isAdmin,
-      })
-      .run();
-    const cookie = `kiste_session=${createSession(t.db, id)}`;
-    // biome-ignore lint/suspicious/noExplicitAny: Tests lesen beliebige JSON-Antworten.
-    const request = async (method: string, path: string, body?: unknown): Promise<any> => {
-      const res = await t.app.request(`/api/v1${path}`, {
-        method,
-        headers: { Cookie: cookie, Origin: TEST_PUBLIC_URL, "Content-Type": "application/json" },
-        body: body === undefined ? undefined : JSON.stringify(body),
-      });
-      const text = await res.text();
-      return { status: res.status, body: text ? JSON.parse(text) : undefined };
-    };
-    return { id, request };
-  }
-
-  return { ...t, anker, kabine, user };
+  return { ...t, anker, kabine };
 }
 
 describe("Kommentare", () => {
   test("anlegen, antworten, auflisten, filtern; Admin-Token ohne Autor", async () => {
     const { api, anker, user } = await setup();
-    const anna = user("anna");
+    const anna = user("anna", { projects: { "space-boys": "editor" } });
 
     const root = await anna.request("POST", `/assets/${anker.id}/comments`, {
       body: "Zu **dunkel**",
@@ -129,7 +100,7 @@ describe("Kommentare", () => {
   test("@rainer erzeugt eine Erwähnung, @unbekannt nicht; Bearbeiten ersetzt sie", async () => {
     const { api, db, anker, user } = await setup();
     const rainer = user("rainer", { isAdmin: true });
-    const anna = user("anna");
+    const anna = user("anna", { projects: { "space-boys": "editor" } });
     const created = await anna.request("POST", `/assets/${anker.id}/comments`, {
       body: "@rainer schau mal; @unbekannt",
     });
@@ -151,8 +122,8 @@ describe("Kommentare", () => {
 
   test("fremde Kommentare bearbeiten/löschen → 403; Admin darf löschen", async () => {
     const { api, anker, user } = await setup();
-    const anna = user("anna");
-    const bert = user("bert");
+    const anna = user("anna", { projects: { "space-boys": "editor" } });
+    const bert = user("bert", { projects: { "space-boys": "editor" } });
     const rainer = user("rainer", { isAdmin: true });
     const { body: mine } = await anna.request("POST", `/assets/${anker.id}/comments`, {
       body: "von Anna",
@@ -179,8 +150,8 @@ describe("Kommentare", () => {
 
   test("eigener Wurzelkommentar mit fremder Antwort → 409, Admin löscht samt Antworten", async () => {
     const { api, anker, user } = await setup();
-    const anna = user("anna");
-    const bert = user("bert");
+    const anna = user("anna", { projects: { "space-boys": "editor" } });
+    const bert = user("bert", { projects: { "space-boys": "editor" } });
     const rainer = user("rainer", { isAdmin: true });
     const { body: root } = await anna.request("POST", `/assets/${anker.id}/comments`, {
       body: "von Anna",
@@ -296,7 +267,7 @@ describe("Kommentare", () => {
 
   test("Kandidaten-Set: die Kommentare der Kandidaten, `version` ist die Kandidatennummer, `state` filtert Threads (#169)", async () => {
     const { api, upload, user } = await setup();
-    const anna = user("anna");
+    const anna = user("anna", { projects: { "space-boys": "editor" } });
     const sha = await upload("png", "image/png");
     const { body: set } = await api("POST", "/projects/space-boys/candidate-sets", {
       name: "Lauf",
@@ -572,7 +543,7 @@ describe("Benutzer", () => {
     const { api, user } = await setup();
     const rainer = user("rainer", { isAdmin: true });
     user("comfy-bot", { kind: "agent" });
-    user("anna");
+    user("anna"); // ohne Mitgliedschaft: Sie steht nur in der Liste, ihr Konto berührt kein Projekt.
 
     const res = await rainer.request("GET", "/users?prefix=co");
     expect(res.status).toBe(200);

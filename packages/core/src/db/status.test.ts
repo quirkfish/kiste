@@ -2,6 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, test } from "vitest";
+import { addHuman } from "../../test/humans.ts";
 import { newId, STATUS_REASON_MAX_LENGTH, type UserKind, VERSION_STATUSES } from "../index.ts";
 import {
   createAsset,
@@ -33,18 +34,9 @@ beforeEach(() => {
 const ADMIN_TOKEN: StatusActor = { userId: null };
 const files = [{ path: "a.png", sha256: "a".repeat(64), role: "main" as const }];
 
-function addUser(handle: string, options: { kind?: UserKind } = {}) {
-  const id = newId();
-  db.insert(schema.users)
-    .values({
-      id,
-      handle,
-      name: handle[0]?.toUpperCase() + handle.slice(1),
-      kind: options.kind ?? "human",
-    })
-    .run();
-  return { id, actor: { userId: id } satisfies StatusActor };
-}
+/** Menschen und Agenten mit großgeschriebenem Anzeigenamen („Anna“), wie die Erwartungen ihn lesen. */
+const addUser = (handle: string, options: { kind?: UserKind; isAdmin?: boolean } = {}) =>
+  addHuman(db, handle, { name: handle[0]?.toUpperCase() + handle.slice(1), ...options });
 
 /** Anker mit zwei Versionen (Version 1 vom Agenten), Kabine mit zwei; dazu eine Benutzerin und ein Agent. */
 function seed() {

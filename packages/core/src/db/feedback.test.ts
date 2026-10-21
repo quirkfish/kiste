@@ -2,7 +2,8 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, test } from "vitest";
-import { FEEDBACK_MARK_WINDOW_MS, newId } from "../index.ts";
+import { addHuman } from "../../test/humans.ts";
+import { FEEDBACK_MARK_WINDOW_MS } from "../index.ts";
 import {
   addCandidates,
   type CandidateSet,
@@ -25,7 +26,6 @@ import {
   registerBlob,
   reopenComment,
   resolveComment,
-  schema,
   setAssetArchived,
   setCandidateSetOutcome,
   setProjectArchived,
@@ -40,20 +40,14 @@ beforeEach(() => {
 
 const files = [{ path: "a.png", sha256: "a".repeat(64), role: "main" as const }];
 
-function addHuman(handle: string) {
-  const id = newId();
-  db.insert(schema.users).values({ id, handle, name: handle, kind: "human" }).run();
-  return { id, actor: { userId: id, isAdmin: false } satisfies CommentActor };
-}
-
 /** Projekt Space Boys mit dem Agenten `comfy-bot`, den Menschen Anna und Ben; das Asset „Anker“ hat der Agent hochgeladen. */
 function seed() {
   const project = createProject(db, { name: "Space Boys" });
   registerBlob(db, { sha256: "a".repeat(64), size: 1, mime: "image/png" });
   const bot = createAgent(db, { handle: "comfy-bot", name: "Comfy" });
   const botActor = { userId: bot.id, isAdmin: false } satisfies CommentActor;
-  const anna = addHuman("anna");
-  const ben = addHuman("ben");
+  const anna = addHuman(db, "anna");
+  const ben = addHuman(db, "ben");
   const anker = createAsset(db, { project: project.id, name: "Anker" });
   createVersion(db, { assetId: anker.id, files, createdBy: bot.id });
   return { project, bot, botActor, anna, ben, anker };
@@ -943,7 +937,7 @@ describe("Last (N-3)", () => {
   }, () => {
     const raw = db.$client;
     const bot = createAgent(db, { handle: "comfy-bot", name: "Comfy" });
-    const anna = addHuman("anna");
+    const anna = addHuman(db, "anna");
     const now = Date.now();
     raw.transaction(() => {
       const project = createProject(db, { name: "Last" });

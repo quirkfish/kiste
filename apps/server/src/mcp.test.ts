@@ -503,7 +503,7 @@ describe("Rechte wie bei der API", () => {
       url: `${TEST_PUBLIC_URL}/p/space-boys/a/anker?v=1`,
     });
     // Ein Mensch mit persönlichem Token darf freigeben: Die Regel hängt am Benutzer, nicht an MCP.
-    const rainer = t.user("rainer");
+    const rainer = t.user("rainer", { projects: { "space-boys": "editor" } });
     const human = await t.mcp(t.token(rainer.id).token);
     expect(
       (await human.ok("set_status", { asset: "space-boys/anker", status: "approved" })).status,
@@ -856,7 +856,7 @@ describe("Werkzeuge", () => {
       mime: "image/png",
     });
     const version = (await (await t.put(url, png)).json()) as { assetId: string };
-    const anna = t.user("anna");
+    const anna = t.user("anna", { projects: { "space-boys": "editor" } });
     const comment = await anna.request("POST", `/assets/${version.assetId}/comments`, {
       body: "Der Rost ist zu **orange**",
     });
@@ -914,7 +914,7 @@ describe("Werkzeuge", () => {
       candidates: [{ files: [{ path: "1.png", sha256: sha, role: "main" }] }],
     });
     expect(added.status).toBe(201);
-    const anna = t.user("anna");
+    const anna = t.user("anna", { projects: { "space-boys": "editor" } });
     const decided = await anna.request("PUT", `/candidate-sets/${set.id}/outcome`, {
       outcome: "none",
       reasons: ["style", "prompt"],
@@ -947,7 +947,7 @@ describe("Werkzeuge", () => {
     const t = await setup();
     const { ok } = await t.agentMcp();
     const { set, ids } = await setWithCandidates(t, ok, 3);
-    const anna = t.user("anna");
+    const anna = t.user("anna", { projects: { "space-boys": "editor" } });
     // Die Favoriten dieses Moments (1 und 3) sind die Basis eines neuen Laufs.
     await anna.request("PATCH", `/candidate-sets/${set.id}/candidates`, {
       ids: [ids[0], ids[2]],
@@ -991,7 +991,7 @@ describe("Werkzeuge", () => {
     const t = await setup();
     const { ok } = await t.agentMcp();
     const { set } = await setWithCandidates(t, ok, 2);
-    const anna = t.user("anna");
+    const anna = t.user("anna", { projects: { "space-boys": "editor" } });
     await anna.request("PUT", `/candidate-sets/${set.id}/outcome`, {
       outcome: "none",
       reasons: ["style"],
@@ -1301,7 +1301,7 @@ async function imageAsset() {
 describe("Verortete Kommentare (F-53)", () => {
   test("list_open_feedback nennt den Ort eines Threads samt Pixeln; ohne Ort fehlen anchor und anchorPx", async () => {
     const { t, ok, assetId } = await imageAsset();
-    const anna = t.user("anna");
+    const anna = t.user("anna", { projects: { "space-boys": "editor" } });
     const pinned = await anna.request("POST", `/assets/${assetId}/comments`, {
       body: "Rost zu orange",
       anchor: { kind: "point", x: 0.61, y: 0.56 },
@@ -1389,7 +1389,7 @@ describe("Verortete Kommentare (F-53)", () => {
       openComments: 0,
       openAnchored: 0,
     });
-    const anna = t.user("anna");
+    const anna = t.user("anna", { projects: { "space-boys": "editor" } });
     const pin = (body: string) =>
       anna.request("POST", `/assets/${assetId}/comments`, {
         body,
@@ -1412,7 +1412,7 @@ describe("Verortete Kommentare (F-53)", () => {
   // Großzügiges Zeitlimit: Der CI-Runner auf dem NAS hängt zeitweise mehrere Sekunden (siehe mcp.e2e.test.ts).
   test("get_asset zählt über alle Seiten der Kommentare", { timeout: 30_000 }, async () => {
     const { t, ok, assetId } = await imageAsset();
-    const anna = t.user("anna");
+    const anna = t.user("anna", { projects: { "space-boys": "editor" } });
     const actor = { userId: anna.id, isAdmin: false };
     // Mehr als eine Seite (200): Der einzige verortete Thread ist der jüngste und steht auf der letzten. Direkt über
     // den Kern angelegt, nicht in 200 Anfragen: Der CI-Runner ist langsam.
@@ -1440,7 +1440,7 @@ describe("list_comments (#169)", () => {
 
   test("Threads mit vollem Text, Autor als Handle, Anker samt Pixeln und Erledigung; Felder ohne Wert fehlen", async () => {
     const { t, ok, assetId } = await imageAsset();
-    const anna = t.user("anna");
+    const anna = t.user("anna", { projects: { "space-boys": "editor" } });
     const text = "Der Rost ist zu **orange**. ".repeat(100);
     const root = (await anna.request("POST", `/assets/${assetId}/comments`, { body: text })).body;
     const reply = await ok("add_comment", {
@@ -1514,7 +1514,7 @@ describe("list_comments (#169)", () => {
 
   test("Blättern: limit, nextCursor und Fortsetzung; ein Thread über die Seitengrenze ist mit beiden Seiten vollständig", async () => {
     const { t, ok, assetId } = await imageAsset();
-    const anna = t.user("anna");
+    const anna = t.user("anna", { projects: { "space-boys": "editor" } });
     const a = post(t, anna.id, { assetId, body: "A" });
     const b = post(t, anna.id, { assetId, body: "B" });
     const reply = post(t, anna.id, { assetId, body: "Antwort auf A", parentId: a.id });
@@ -1550,7 +1550,7 @@ describe("list_comments (#169)", () => {
 
   test("Seitenumfang: drei Kommentare mit je 15.000 Zeichen ergeben 2 + 1; nichts fehlt oder steht doppelt, der Text bleibt ganz", async () => {
     const { t, ok, call, assetId } = await imageAsset();
-    const anna = t.user("anna");
+    const anna = t.user("anna", { projects: { "space-boys": "editor" } });
     const bodies = ["1", "2", "3"].map((n) => n.repeat(15_000));
     const posted = bodies.map((body) => post(t, anna.id, { assetId, body }));
 
@@ -1581,7 +1581,7 @@ describe("list_comments (#169)", () => {
       mime: "image/png",
     });
     expect((await t.put(url, png)).status).toBe(201);
-    const anna = t.user("anna");
+    const anna = t.user("anna", { projects: { "space-boys": "editor" } });
     const open1 = post(t, anna.id, { assetId, version: 1, body: "offen, Version 1" });
     const done1 = post(t, anna.id, { assetId, version: 1, body: "erledigt, Version 1" });
     const open2 = post(t, anna.id, { assetId, version: 2, body: "offen, Version 2" });
@@ -1604,7 +1604,7 @@ describe("list_comments (#169)", () => {
     const t = await setup();
     const agent = await t.agentMcp();
     const { set } = await setWithCandidates(t, agent.ok, 3);
-    const anna = t.user("anna");
+    const anna = t.user("anna", { projects: { "space-boys": "editor" } });
     const post = (body: string, version: number) =>
       anna.request("POST", `/assets/${set.id}/comments`, { body, version });
     const one = (await post("Kandidat 1: Kante", 1)).body;

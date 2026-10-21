@@ -6,8 +6,9 @@ import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { beforeEach, describe, expect, test } from "vitest";
+import { addHuman } from "../../test/humans.ts";
 import type { Anchor } from "../anchors.ts";
-import { COMMENT_MAX_LENGTH, newId, type UserKind } from "../index.ts";
+import { COMMENT_MAX_LENGTH, type UserKind } from "../index.ts";
 import {
   type CommentActor,
   createAsset,
@@ -25,7 +26,6 @@ import {
   registerBlob,
   reopenComment,
   resolveComment,
-  schema,
   searchAssets,
   setAssetTags,
   updateComment,
@@ -42,20 +42,9 @@ const ADMIN_TOKEN: CommentActor = { userId: null, isAdmin: true };
 const files = [{ path: "a.png", sha256: "a".repeat(64), role: "main" as const }];
 const names = (r: { items: { name: string }[] }) => r.items.map((a) => a.name);
 
-function addUser(handle: string, options: { kind?: UserKind; isAdmin?: boolean } = {}) {
-  const id = newId();
-  db.insert(schema.users)
-    .values({
-      id,
-      handle,
-      name: handle[0]?.toUpperCase() + handle.slice(1),
-      kind: options.kind ?? "human",
-      isAdmin: options.isAdmin ?? false,
-    })
-    .run();
-  const actor: CommentActor = { userId: id, isAdmin: options.isAdmin ?? false };
-  return { id, actor };
-}
+/** Menschen und Agenten mit großgeschriebenem Anzeigenamen („Anna“), wie die Erwartungen ihn lesen. */
+const addUser = (handle: string, options: { kind?: UserKind; isAdmin?: boolean } = {}) =>
+  addHuman(db, handle, { name: handle[0]?.toUpperCase() + handle.slice(1), ...options });
 
 /** Anker mit zwei Versionen, Kabine mit drei; dazu ein Admin, eine Benutzerin und ein Agent. */
 function seed() {

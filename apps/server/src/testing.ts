@@ -3,8 +3,16 @@ import { createHash } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { newId, TOKEN_SCOPES, type TokenScope } from "@kiste/core";
-import { createAgent, createApiToken, createSession, openDb, schema } from "@kiste/core/db";
+import { newId, type ProjectRole, TOKEN_SCOPES, type TokenScope } from "@kiste/core";
+import {
+  createAgent,
+  createApiToken,
+  createSession,
+  getProject,
+  openDb,
+  schema,
+  setMember,
+} from "@kiste/core/db";
 import { createWorker, versionJobHandlers } from "@kiste/core/jobs";
 import { createLocalBlobStore } from "@kiste/core/storage";
 import { type Logger, pino } from "pino";
@@ -67,21 +75,63 @@ export function testApp(
     return ((await res.json()) as { sha256: string }).sha256;
   }
 
+  /** ID eines vorhandenen Projekts (ID oder Slug); ein unbekanntes ist ein Fehler im Test, kein `DomainError`. */
+  function projectIdOf(idOrSlug: string) {
+    try {
+      return getProject(db, idOrSlug).id;
+    } catch {
+      throw new Error(
+        `Testhilfe: Projekt „${idOrSlug}“ gibt es nicht; erst das Projekt anlegen, dann beitreten (user(…, { projects }) oder join)`,
+      );
+    }
+  }
+
   /**
-   * Legt einen Benutzer direkt in der Datenbank an (die Verwaltung folgt mit M5) und liefert einen Fake-Browser
-   * mit seinem Session-Cookie.
+   * Lässt einen Menschen einem vorhandenen Projekt (ID oder Slug) mit `role` beitreten oder ändert seine Rolle, über
+   * `setMember` (wiederholbar). Für Menschen, die vor dem Projekt entstehen, und für Tests, die die Rolle ändern.
    */
-  function user(handle: string, options: { isAdmin?: boolean; kind?: "human" | "agent" } = {}) {
+  function joinProject(member: string | { id: string }, project: string, role: ProjectRole) {
+    const userId = typeof member === "string" ? member : member.id;
+    const row = db.$client.prepare("SELECT kind FROM users WHERE id = ?").get(userId) as
+      | { kind: string }
+      | undefined;
+    const kind = row?.kind;
+    if (kind !== "human") {
+      throw new Error(
+        `Testhilfe: nur Menschen treten Projekten bei, ${kind === "agent" ? "Agenten sind keine Mitglieder" : `Benutzer ${userId} gibt es nicht`}`,
+      );
+    }
+    setMember(db, { projectId: projectIdOf(project), userId, role });
+  }
+
+  /**
+   * Legt einen Benutzer direkt in der Datenbank an und liefert einen Fake-Browser mit seinem Session-Cookie. `projects`
+   * (Slug oder ID eines vorhandenen Projekts → Rolle) lässt einen Menschen beitreten; ohne `projects` entsteht keine
+   * Mitgliedschaft, damit ein vergessener Beitritt auffällt, sobald die Rollen gelten (ADR 0016).
+   */
+  function user(
+    handle: string,
+    options: {
+      isAdmin?: boolean;
+      kind?: "human" | "agent";
+      projects?: Record<string, ProjectRole>;
+    } = {},
+  ) {
+    const kind = options.kind ?? "human";
+    if (options.projects && kind === "agent") {
+      throw new Error(
+        `Testhilfe: user("${handle}") ist ein Agent; Agenten sind keine Projektmitglieder, also kein \`projects\``,
+      );
+    }
+    // Erst alle Projekte auflösen, damit ein unbekanntes keinen halb angelegten Benutzer hinterlässt.
+    const memberships = Object.entries(options.projects ?? {}).map(
+      ([project, role]) => [projectIdOf(project), role] as const,
+    );
     const id = newId();
     db.insert(schema.users)
-      .values({
-        id,
-        handle,
-        name: handle,
-        kind: options.kind ?? "human",
-        isAdmin: !!options.isAdmin,
-      })
+      .values({ id, handle, name: handle, kind, isAdmin: !!options.isAdmin })
       .run();
+    for (const [projectId, role] of memberships) setMember(db, { projectId, userId: id, role });
     const cookie = `kiste_session=${createSession(db, id)}`;
     // biome-ignore lint/suspicious/noExplicitAny: Tests lesen beliebige JSON-Antworten.
     const request = async (method: string, path: string, body?: unknown): Promise<any> => {
@@ -142,6 +192,7 @@ export function testApp(
     api,
     upload,
     user,
+    join: joinProject,
     agent,
     token,
     bearer,

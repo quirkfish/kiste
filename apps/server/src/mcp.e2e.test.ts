@@ -157,7 +157,7 @@ test("Agent über MCP: Werkzeuge → Asset → Upload-URL und PUT → Feedback �
     });
 
     // Ein Mensch kommentiert in der Web-UI (Session, Origin dieses Servers).
-    const anna = t.user("anna");
+    const anna = t.user("anna", { projects: { "space-boys": "editor" } });
     const commented = await fetch(`${baseUrl}/api/v1/assets/${asset.id}/comments`, {
       method: "POST",
       headers: { Cookie: anna.cookie, Origin: baseUrl, "Content-Type": "application/json" },
@@ -259,7 +259,7 @@ test("Agent über MCP: Ausgang „Keiner passt“ lesen, Folgelauf mit derivedFr
     }
 
     // Ein Mensch sichtet in der Web-UI (Session): Kandidat 1 ist ein Favorit, dann „Keiner passt“ mit Gründen und Notiz.
-    const berta = t.user("berta");
+    const berta = t.user("berta", { projects: { schiff: "editor" } });
     const asBerta = (method: string, path: string, body: unknown) =>
       fetch(`${baseUrl}/api/v1${path}`, {
         method,

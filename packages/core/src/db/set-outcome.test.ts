@@ -3,7 +3,8 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, test } from "vitest";
-import { type CandidateMark, DERIVED_FROM_MAX, newId, OUTCOME_NOTE_MAX_LENGTH } from "../index.ts";
+import { addHuman } from "../../test/humans.ts";
+import { type CandidateMark, DERIVED_FROM_MAX, OUTCOME_NOTE_MAX_LENGTH } from "../index.ts";
 import {
   addCandidates,
   clearCandidateSetOutcome,
@@ -20,7 +21,6 @@ import {
   openDb,
   promoteCandidates,
   registerBlob,
-  schema,
   setAssetArchived,
   setCandidateSetOutcome,
   updateAsset,
@@ -33,18 +33,12 @@ beforeEach(() => {
 
 const sha = (i: number) => i.toString(16).padStart(64, "0");
 
-function addHuman(handle: string) {
-  const id = newId();
-  db.insert(schema.users).values({ id, handle, name: handle, kind: "human" }).run();
-  return { id, actor: { userId: id } };
-}
-
 /** Projekt Space Boys, der Agent `comfy-bot`, die Menschen Rainer und Anna, ein Set „Anker-Lauf“ mit `n` Kandidaten des Agenten. */
 function seed(n = 5) {
   const project = createProject(db, { name: "Space Boys" });
   const bot = createAgent(db, { handle: "comfy-bot", name: "Comfy" });
-  const rainer = addHuman("rainer");
-  const anna = addHuman("anna");
+  const rainer = addHuman(db, "rainer");
+  const anna = addHuman(db, "anna");
   const set = createCandidateSet(db, { project: project.id, name: "Anker-Lauf" });
   const inputs = Array.from({ length: n }, (_, k) => {
     registerBlob(db, { sha256: sha(k + 1), size: 100, mime: "image/png" });

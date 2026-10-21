@@ -6,7 +6,7 @@ describe("GET /users", () => {
     const t = testApp();
     t.agent("idle-bot");
     const bot = t.agent("comfy-bot");
-    const anna = t.user("anna");
+    const anna = t.user("anna"); // ohne Mitgliedschaft: Es gibt kein Projekt, sie steht nur in der Liste.
 
     const handles = async () => {
       const { status, body } = await t.api("GET", "/users");

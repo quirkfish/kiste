@@ -291,7 +291,7 @@ describe("Regeln", () => {
     const bot = agent("comfy-bot");
     const one = token(bot.id, { name: "eins" });
     const two = token(bot.id, { name: "zwei" });
-    const anna = user("anna");
+    const anna = user("anna", { projects: { "space-boys": "editor" } });
     const body = { project: project.id, name: "Anker", version: main() };
 
     const viaOne = await send("POST", "/assets", body, "same", one.token);
@@ -312,7 +312,7 @@ describe("Regeln", () => {
 
   test("Session: die Web-UI schickt den Schlüssel, der Benutzer bekommt die erste Antwort", async () => {
     const { app, user, project, main, assetNames } = await setup();
-    const anna = user("anna");
+    const anna = user("anna", { projects: { "space-boys": "editor" } });
     const post = () =>
       app.request("/api/v1/assets", {
         method: "POST",

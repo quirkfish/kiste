@@ -2,7 +2,8 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, test } from "vitest";
-import { CANDIDATES_PER_REQUEST, newId, SET_PREVIEW_SIZE } from "../index.ts";
+import { addHuman } from "../../test/humans.ts";
+import { CANDIDATES_PER_REQUEST, SET_PREVIEW_SIZE } from "../index.ts";
 import {
   addCandidates,
   addGeneratedRendition,
@@ -50,12 +51,6 @@ beforeEach(() => {
 const sha = (i: number) => i.toString(16).padStart(64, "0");
 const blobCount = () => db.$client.prepare("SELECT count(*) AS n FROM blobs").get();
 
-function addUser(handle: string) {
-  const id = newId();
-  db.insert(schema.users).values({ id, handle, name: handle, kind: "human" }).run();
-  return id;
-}
-
 /** `n` Kandidaten-Eingaben mit Seed und Prompt; Kandidat i hat das Bild `sha(i)`. */
 function inputs(n: number, from = 1) {
   return Array.from({ length: n }, (_, k) => {
@@ -71,7 +66,7 @@ function inputs(n: number, from = 1) {
 /** Projekt Space Boys, ein Agent, ein Set „Anker-Lauf“ mit `n` Kandidaten (ComfyUI-Workflow als gemeinsame Herkunft). */
 function seed(n = 41) {
   const project = createProject(db, { name: "Space Boys" });
-  const bot = addUser("comfy-bot");
+  const bot = addHuman(db, "comfy-bot").id;
   const set = createCandidateSet(db, {
     project: project.id,
     name: "Anker-Lauf",
@@ -248,7 +243,7 @@ describe("Kandidaten anlegen", () => {
 describe("Markieren und Lesen", () => {
   test("einzeln und mehrere; gleiche Markierung ändert nichts; Zähler und Filter", () => {
     const { set, candidates } = seed(41);
-    const anna = addUser("anna");
+    const anna = addHuman(db, "anna").id;
     const favorites = [3, 17, 29].map((n) => byNumber(candidates, n).id);
 
     const marked = markCandidates(db, { userId: anna }, set.id, {
@@ -358,7 +353,7 @@ describe("Ersteller und Vorschau eines Sets", () => {
 
   test("Ersteller ist der des ersten Kandidaten, ohne Kandidaten oder ohne Benutzer null", () => {
     const { project, bot, set } = seed(3);
-    const anna = addUser("anna");
+    const anna = addHuman(db, "anna").id;
     addCandidates(db, set.id, inputs(1, 10), anna);
     const empty = createCandidateSet(db, { project: project.id, name: "Leer" });
     const admin = createCandidateSet(db, { project: project.id, name: "Per Token" });
@@ -405,7 +400,7 @@ describe("Ersteller und Vorschau eines Sets", () => {
 
   test("der Suchfilter `creator` meint denselben Ersteller wie die Karte: den des ersten Kandidaten", () => {
     const { project, set } = seed(2);
-    const anna = addUser("anna");
+    const anna = addHuman(db, "anna").id;
     // Der neueste Kandidat (die aktuelle Version des Sets) stammt von Anna, das Set vom Agenten.
     addCandidates(db, set.id, inputs(1, 10), anna);
     const annas = createCandidateSet(db, { project: project.id, name: "Annas Lauf" });

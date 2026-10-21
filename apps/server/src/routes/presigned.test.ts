@@ -444,7 +444,7 @@ describe("Upload-Absichten", () => {
 
   test("Session als Aussteller: zählt der Benutzer, nicht die Session", async () => {
     const { put, asset, user } = await setup();
-    const rainer = user("rainer");
+    const rainer = user("rainer", { projects: { "space-boys": "editor" } });
     const created = await rainer.request("POST", "/upload-intents", {
       target: { kind: "version", assetId: asset.id },
       path: "bild.png",

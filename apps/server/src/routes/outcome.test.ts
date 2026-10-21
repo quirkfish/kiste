@@ -11,8 +11,8 @@ async function setup(n = 3) {
   const t = testApp();
   await t.api("POST", "/projects", { name: "Space Boys" });
   const bot = t.user("comfy-bot", { kind: "agent" });
-  const anna = t.user("anna");
-  const ben = t.user("ben");
+  const anna = t.user("anna", { projects: { "space-boys": "editor" } });
+  const ben = t.user("ben", { projects: { "space-boys": "editor" } });
   const botToken = t.token(bot.id);
   const annaToken = t.token(anna.id);
   const sha = await t.upload("hallo", "text/plain");
@@ -446,6 +446,7 @@ describe("Herkunftskette beim Anlegen eines Sets", () => {
     });
     const home = (await api("GET", "/projects/space-boys")).body;
     await api("POST", "/projects", { name: "Geheim" });
+    // Anna ohne Mitgliedschaft in Geheim: Das Projekt ist für sie fremd.
     // Das Token darf nur das Projekt des Folge-Sets sehen.
     const restricted = token(anna.id, { projects: [home.id] });
     const read = async () =>
@@ -465,6 +466,7 @@ describe("Herkunftskette beim Anlegen eines Sets", () => {
   test("ungültige Verweise ergeben 422 und legen nichts an; die Meldung nennt die gültigen Nummern", async () => {
     const { api, annaToken, first } = await setup(3);
     await api("POST", "/projects", { name: "Geheim" });
+    // Anna ohne Mitgliedschaft in Geheim: Das Projekt ist für sie fremd.
     await api("POST", "/projects/geheim/candidate-sets", { name: "Tresor" });
     const create = (derivedFrom: unknown) =>
       annaToken.request("POST", "/projects/space-boys/candidate-sets", {

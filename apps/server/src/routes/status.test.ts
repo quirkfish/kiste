@@ -99,7 +99,7 @@ describe("Status setzen", () => {
 
   test("Akteur: Benutzer und Agent mit Namen, das Admin-Token ohne", async () => {
     const { api, anker, user } = await setup();
-    const anna = user("anna");
+    const anna = user("anna", { projects: { "space-boys": "editor" } });
     const bot = user("comfy-bot", { kind: "agent" });
 
     expect(
@@ -187,7 +187,7 @@ describe("Status setzen", () => {
         headers: { "Content-Type": "application/json", ...headers },
         body: JSON.stringify({ status: "approved" }),
       });
-    const anna = user("anna");
+    const anna = user("anna", { projects: { "space-boys": "editor" } });
 
     expect((await post({})).status).toBe(401);
     expect((await app.request(`${path}-history`)).status).toBe(401);

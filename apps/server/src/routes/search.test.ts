@@ -149,7 +149,7 @@ describe("GET /search", () => {
     const t = testApp();
     await t.api("POST", "/projects", { name: "Space Boys" });
     const bot = t.token(t.agent("comfy-bot").id);
-    const rainer = t.user("rainer");
+    const rainer = t.user("rainer", { projects: { "space-boys": "editor" } });
     const sha256 = await t.upload("png", "image/png");
     const files = [{ path: "anker.png", sha256, role: "main" }];
     const asset = (name: string) => ({ project: "space-boys", name, version: { files } });

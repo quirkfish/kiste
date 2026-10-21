@@ -858,7 +858,7 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
 
   test("Set mit 5 Bildern anlegen → Mensch favorisiert → promote → Mensch kommentiert → feedback zeigt es → antworten → push neue Version → comment --resolve → feedback leer", async () => {
     const bot = agent("review-bot");
-    const rainer = t.user("rainer");
+    const rainer = t.user("rainer", { projects: { review: "editor" } });
     const outputs: string[] = [];
     const seen = async (args: string[]) => {
       const result = await bot.run(args);
@@ -1027,7 +1027,7 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
 
   test("verortete Kommentare: Mensch setzt einen Punkt im Bild → feedback zeigt ihn mit Pixeln → comment --at legt einen Thread an → show nennt beide; eine Option, die nicht zur Datei passt, endet mit Exit 2", async () => {
     const bot = agent("anchor-bot");
-    const anna = t.user("anchor-anna");
+    const anna = t.user("anchor-anna", { projects: { review: "editor" } });
     // Ein echtes Bild von 64 × 48 Pixeln; seine Größe trägt der Metadaten-Job ein.
     write(
       "rost.png",
@@ -1114,7 +1114,7 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
 
   test("feedback --since <nextSince> zeigt die Sichtung nur einmal; was danach geschieht, genau einmal", async () => {
     const bot = agent("sichter-bot");
-    const rainer = t.user("sichter");
+    const rainer = t.user("sichter", { projects: { review: "editor" } });
     for (const name of ["s-1.png", "s-2.png", "s-3.png"]) write(name, randomBytes(500));
     const set = await json(bot.run, ["set", "create", "review", "Lauf 2"]);
     const { items } = await json(bot.run, ["set", "add", set.ref, "s-1.png", "s-2.png", "s-3.png"]);
@@ -1143,7 +1143,7 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
 
   test("Lauf-Entscheidung: feedback zeigt „Neuer Lauf“ mit Basis, Gründen und Notiz; set create --derived-from beendet sie, ein ungültiger Verweis (#99) endet mit Exit 2 und nennt die gültigen Nummern", async () => {
     const bot = agent("lauf-bot");
-    const human = t.user("lauf-mensch");
+    const human = t.user("lauf-mensch", { projects: { review: "editor" } });
     for (const name of ["l-1.png", "l-2.png", "l-3.png"]) write(name, randomBytes(500));
     const set = await json(bot.run, ["set", "create", "review", "Lauf 7"]);
     const { items } = await json(bot.run, ["set", "add", set.ref, "l-1.png", "l-2.png", "l-3.png"]);

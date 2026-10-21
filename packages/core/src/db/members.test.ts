@@ -2,7 +2,8 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, test } from "vitest";
-import { type DomainError, newId, type ProjectRole } from "../index.ts";
+import { addHuman } from "../../test/humans.ts";
+import type { DomainError, ProjectRole } from "../index.ts";
 import {
   createAgent,
   createProject,
@@ -19,21 +20,6 @@ let db: Db;
 beforeEach(() => {
   db = openDb(join(mkdtempSync(join(tmpdir(), "kiste-members-")), "data"));
 });
-
-function addHuman(handle: string, opts: { isAdmin?: boolean; disabled?: boolean } = {}) {
-  const id = newId();
-  db.insert(schema.users)
-    .values({
-      id,
-      handle,
-      name: handle,
-      kind: "human",
-      isAdmin: opts.isAdmin ?? false,
-      disabledAt: opts.disabled ? new Date() : null,
-    })
-    .run();
-  return id;
-}
 
 const rows = () =>
   db
@@ -58,7 +44,7 @@ const error = (fn: () => unknown) => {
 describe("setMember, listMembers und projectRolesOf", () => {
   test("legt an, ändert mit der vorherigen Rolle und wiederholt dieselbe Rolle ohne Änderung", () => {
     const project = createProject(db, { name: "Space Boys" });
-    const anna = addHuman("anna");
+    const anna = addHuman(db, "anna").id;
     const input = { projectId: project.id, userId: anna };
 
     expect(setMember(db, { ...input, role: "viewer" })).toEqual({ previous: null });
@@ -76,9 +62,9 @@ describe("setMember, listMembers und projectRolesOf", () => {
   test("listMembers nennt Benutzer, Rolle und Deaktivierung nach Handle, projectRolesOf nur die Zeilen des Benutzers", () => {
     const space = createProject(db, { name: "Space Boys" });
     const other = createProject(db, { name: "Andere" });
-    const zoe = addHuman("zoe");
-    const anna = addHuman("anna");
-    const gone = addHuman("max", { disabled: true });
+    const zoe = addHuman(db, "zoe").id;
+    const anna = addHuman(db, "anna").id;
+    const gone = addHuman(db, "max", { disabled: true }).id;
     setMember(db, { projectId: space.id, userId: zoe, role: "project_admin" });
     setMember(db, { projectId: space.id, userId: anna, role: "commenter" });
     setMember(db, { projectId: space.id, userId: gone, role: "viewer" });
@@ -103,12 +89,12 @@ describe("setMember, listMembers und projectRolesOf", () => {
       ]),
     );
     expect(projectRolesOf(db, gone)).toEqual(new Map([[space.id, "viewer"]]));
-    expect(projectRolesOf(db, addHuman("neu"))).toEqual(new Map());
+    expect(projectRolesOf(db, addHuman(db, "neu").id)).toEqual(new Map());
   });
 
   test("ein unbekanntes Projekt und ein unbekannter Benutzer sind not_found", () => {
     const project = createProject(db, { name: "Space Boys" });
-    const anna = addHuman("anna");
+    const anna = addHuman(db, "anna").id;
     expect(
       error(() => setMember(db, { projectId: "nope", userId: anna, role: "viewer" })),
     ).toMatchObject({
@@ -126,7 +112,7 @@ describe("setMember, listMembers und projectRolesOf", () => {
 
   test("ein Agent und eine ungültige Rolle sind invalid", () => {
     const project = createProject(db, { name: "Space Boys" });
-    const anna = addHuman("anna");
+    const anna = addHuman(db, "anna").id;
     const bot = createAgent(db, { handle: "comfy-bot", name: "Comfy" });
     expect(
       error(() => setMember(db, { projectId: project.id, userId: bot.id, role: "viewer" })).code,
@@ -140,8 +126,8 @@ describe("setMember, listMembers und projectRolesOf", () => {
 
   test("globale Admins und deaktivierte Menschen dürfen Mitglied sein", () => {
     const project = createProject(db, { name: "Space Boys" });
-    const root = addHuman("root", { isAdmin: true });
-    const gone = addHuman("gone", { disabled: true });
+    const root = addHuman(db, "root", { isAdmin: true }).id;
+    const gone = addHuman(db, "gone", { disabled: true }).id;
     expect(setMember(db, { projectId: project.id, userId: root, role: "viewer" })).toEqual({
       previous: null,
     });
@@ -153,7 +139,7 @@ describe("setMember, listMembers und projectRolesOf", () => {
 
   test("in einer Transaktion des Aufrufers: ein späterer Fehler nimmt die Mitgliedschaft mit zurück", () => {
     const project = createProject(db, { name: "Space Boys" });
-    const anna = addHuman("anna");
+    const anna = addHuman(db, "anna").id;
     expect(() =>
       db.transaction((tx) => {
         setMember(tx, { projectId: project.id, userId: anna, role: "editor" });
@@ -169,8 +155,8 @@ describe("letzter Projekt-Admin", () => {
 
   test("der einzige Projekt-Admin lässt sich weder herabstufen noch entfernen, nichts ändert sich", () => {
     const project = createProject(db, { name: "Space Boys" });
-    const boss = addHuman("boss");
-    const anna = addHuman("anna");
+    const boss = addHuman(db, "boss").id;
+    const anna = addHuman(db, "anna").id;
     setMember(db, { projectId: project.id, userId: boss, role: "project_admin" });
     setMember(db, { projectId: project.id, userId: anna, role: "editor" });
     const before = rows();
@@ -192,8 +178,8 @@ describe("letzter Projekt-Admin", () => {
 
   test("mit einem zweiten Projekt-Admin gehen beide Wege, dann ist der verbliebene geschützt", () => {
     const project = createProject(db, { name: "Space Boys" });
-    const a = addHuman("a");
-    const b = addHuman("b");
+    const a = addHuman(db, "a").id;
+    const b = addHuman(db, "b").id;
     setMember(db, { projectId: project.id, userId: a, role: "project_admin" });
     setMember(db, { projectId: project.id, userId: b, role: "project_admin" });
 
@@ -208,7 +194,7 @@ describe("letzter Projekt-Admin", () => {
 
   test("ein Projekt ohne Projekt-Admin lässt jede Änderung zu", () => {
     const project = createProject(db, { name: "Space Boys" });
-    const anna = addHuman("anna");
+    const anna = addHuman(db, "anna").id;
     setMember(db, { projectId: project.id, userId: anna, role: "editor" });
     expect(setMember(db, { projectId: project.id, userId: anna, role: "viewer" })).toEqual({
       previous: "editor",
@@ -220,8 +206,8 @@ describe("letzter Projekt-Admin", () => {
   test("zwei Projekte beeinflussen einander nicht", () => {
     const one = createProject(db, { name: "Eins" });
     const two = createProject(db, { name: "Zwei" });
-    const a = addHuman("a");
-    const b = addHuman("b");
+    const a = addHuman(db, "a").id;
+    const b = addHuman(db, "b").id;
     setMember(db, { projectId: one.id, userId: a, role: "project_admin" });
     setMember(db, { projectId: two.id, userId: a, role: "project_admin" });
     setMember(db, { projectId: two.id, userId: b, role: "project_admin" });
@@ -234,8 +220,8 @@ describe("letzter Projekt-Admin", () => {
 
   test("gezählt werden nur aktive Menschen: ein Deaktivierter geht immer, ein einziger aktiver neben ihm bleibt geschützt", () => {
     const project = createProject(db, { name: "Space Boys" });
-    const active = addHuman("aktiv");
-    const gone = addHuman("weg", { disabled: true });
+    const active = addHuman(db, "aktiv").id;
+    const gone = addHuman(db, "weg", { disabled: true }).id;
     setMember(db, { projectId: project.id, userId: active, role: "project_admin" });
     setMember(db, { projectId: project.id, userId: gone, role: "project_admin" });
 
@@ -254,7 +240,7 @@ describe("letzter Projekt-Admin", () => {
 
   test("ein deaktivierter einziger Projekt-Admin lässt sich entfernen und herabstufen (Aufräumen)", () => {
     const project = createProject(db, { name: "Space Boys" });
-    const gone = addHuman("weg", { disabled: true });
+    const gone = addHuman(db, "weg", { disabled: true }).id;
     setMember(db, { projectId: project.id, userId: gone, role: "project_admin" });
     expect(setMember(db, { projectId: project.id, userId: gone, role: "editor" })).toEqual({
       previous: "project_admin",
@@ -268,8 +254,8 @@ describe("letzter Projekt-Admin", () => {
 describe("removeMember", () => {
   test("liefert die entfernte Rolle; für ein Nicht-Mitglied undefined ohne Fehler", () => {
     const project = createProject(db, { name: "Space Boys" });
-    const anna = addHuman("anna");
-    const bert = addHuman("bert");
+    const anna = addHuman(db, "anna").id;
+    const bert = addHuman(db, "bert").id;
     setMember(db, { projectId: project.id, userId: anna, role: "commenter" });
 
     expect(removeMember(db, project.id, bert)).toBeUndefined();
@@ -282,7 +268,7 @@ describe("removeMember", () => {
 
   test("in einer Transaktion des Aufrufers: ein späterer Fehler nimmt das Entfernen zurück", () => {
     const project = createProject(db, { name: "Space Boys" });
-    const anna = addHuman("anna");
+    const anna = addHuman(db, "anna").id;
     setMember(db, { projectId: project.id, userId: anna, role: "editor" });
     expect(() =>
       db.transaction((tx) => {

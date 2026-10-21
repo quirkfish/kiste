@@ -100,7 +100,7 @@ describe("Kandidaten-Sets", () => {
     });
     await drain(); // Metadaten und Thumbnails der Kandidaten
 
-    const anna = user("anna");
+    const anna = user("anna", { projects: { "space-boys": "editor" } });
     const favorites = numbered(all, 7, 12, 30);
     const marked = await anna.request("PATCH", `/candidate-sets/${set.id}/candidates`, {
       ids: favorites,

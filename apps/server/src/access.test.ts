@@ -153,6 +153,7 @@ describe("Scope-Tabelle", () => {
 
   test("Session und Admin-Token prüft die Tabelle nicht", async () => {
     const t = testApp();
+    // ohne Mitgliedschaft: Es gibt kein Projekt, die Anfragen zielen auf erfundene IDs.
     const human = t.user("rainer");
     for (const [key, access] of ROUTE_ACCESS) {
       if (access === "public") continue;
@@ -414,7 +415,7 @@ describe("Sweep: fremdes Projekt auf jeder Route mit Projektbezug", () => {
     const foreignSet = await set(foreign.slug);
     // Kommentare eines Menschen an Versionen des Agenten: offenes Feedback in beiden Projekten. Er erwähnt den Agenten,
     // der damit in beiden Projekten etwas in seinem Eingang hat (`mentioned`).
-    const anna = t.user("anna");
+    const anna = t.user("anna", { projects: { [own.slug]: "editor", [foreign.slug]: "editor" } });
     const comment = async (assetId: string) =>
       (await anna.request("POST", `/assets/${assetId}/comments`, { body: "@comfy-bot Hm" })).body;
     const foreignComment = await comment(tresor.id);

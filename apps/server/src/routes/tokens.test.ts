@@ -25,6 +25,7 @@ function dump(db: ReturnType<typeof testApp>["db"]) {
 describe("eigene Tokens", () => {
   test("anlegen, auflisten, widerrufen per Session; das Token steht nur in der Antwort", async () => {
     const t = testApp();
+    // ohne Mitgliedschaft: Es gibt kein Projekt, eigene Tokens hängen am Benutzer.
     const rainer = t.user("rainer");
     const created = await rainer.request("POST", "/tokens", {
       name: "Laptop",
@@ -58,7 +59,7 @@ describe("eigene Tokens", () => {
     expect((await t.bearer(token).request("GET", "/auth/me")).status).toBe(401);
 
     // Fremde Tokens gibt es für andere nicht.
-    const anna = t.user("anna");
+    const anna = t.user("anna"); // ohne Mitgliedschaft: Es gibt kein Projekt.
     expect((await anna.request("POST", `/tokens/${info.id}/revoke`)).status).toBe(404);
     expect((await anna.request("GET", "/tokens")).body.items).toEqual([]);
   });
@@ -67,6 +68,7 @@ describe("eigene Tokens", () => {
     const t = testApp();
     const rainer = t.user("rainer");
     const project = (await t.api("POST", "/projects", { name: "Space Boys" })).body;
+    t.join(rainer, "space-boys", "editor");
     const later = new Date(Date.now() + 86_400_000).toISOString();
     const ok = await rainer.request("POST", "/tokens", {
       name: "CI",
@@ -169,7 +171,7 @@ describe("Agenten", () => {
         .status,
     ).toBe(201);
 
-    const anna = t.user("anna");
+    const anna = t.user("anna"); // ohne Mitgliedschaft: Es gibt kein Projekt, es geht um Agenten.
     for (const [method, path] of [
       ["GET", "/agents"],
       ["POST", "/agents"],
@@ -282,7 +284,7 @@ describe("Anmeldung mit Token", () => {
       },
     });
     const t = testApp({ logger: pino({ level: "trace" }, sink) });
-    const rainer = t.user("rainer");
+    const rainer = t.user("rainer"); // ohne Mitgliedschaft: Es gibt kein Projekt.
     const created = await rainer.request("POST", "/tokens", { name: "CLI", scopes: ["read"] });
     const { token } = created.body;
     const client = t.bearer(token);
@@ -350,7 +352,7 @@ describe("Agenten als Akteure", () => {
       expect([res.status, res.body.error.code]).toEqual([403, "agent_status_forbidden"]);
     }
     // Menschen dürfen freigeben, auch mit ihrem Token.
-    const anna = user("anna");
+    const anna = user("anna", { projects: { "space-boys": "editor" } });
     expect(
       (await anna.request("POST", `/assets/${asset.id}/versions/1/status`, { status: "approved" }))
         .status,
