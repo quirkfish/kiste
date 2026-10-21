@@ -10,6 +10,7 @@ import { MetadataPanel } from "@/components/asset-detail/metadata-panel";
 import { VersionList } from "@/components/asset-detail/version-list";
 import { Viewer } from "@/components/asset-detail/viewer";
 import { CommentsPanel } from "@/components/comments/comments-panel";
+import { GuestLinksPanel } from "@/components/guest-links/guest-links-panel";
 import { PinsProvider } from "@/components/pins/pins-provider";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
@@ -19,7 +20,8 @@ import { useCan } from "@/lib/can";
 import { hardError } from "@/lib/errors";
 
 /**
- * Detailseite eines Assets: Kopf, darunter der Viewer und die Panels (Versionen, Kommentare, Metadaten, Dateien).
+ * Detailseite eines Assets: Kopf, darunter der Viewer und die Panels (Versionen, Kommentare, Metadaten, Dateien und ab
+ * Bearbeiter die Gast-Links).
  * Auf dem Handy steht der Viewer oben und die Panels folgen darunter (die Kommentare zuerst), ab `lg` liegen sie
  * daneben.
  * `requested` ist die Version aus der Adresse; ohne sie gilt die aktuelle. Eine Datei, die auf die Seite
@@ -110,6 +112,8 @@ export function AssetDetail({ asset, requested }: { asset: Asset; requested?: nu
               )}
               {shown && <MetadataPanel version={shown} />}
               {shown && <FilesPanel asset={asset} version={shown} />}
+              {/* Ab Bearbeiter, auch archiviert: Links ansehen und widerrufen. */}
+              {mayWrite && asset.kind === "asset" && <GuestLinksPanel asset={asset} />}
             </div>
           )}
         </div>

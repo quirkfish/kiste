@@ -1,12 +1,19 @@
 import { type Asset, unwrap } from "@kiste/api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { ArchiveIcon, ArchiveRestoreIcon, FolderInputIcon, UploadIcon } from "lucide-react";
+import {
+  ArchiveIcon,
+  ArchiveRestoreIcon,
+  FolderInputIcon,
+  Link2Icon,
+  UploadIcon,
+} from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { assetQuery, client, meQuery, projectsQuery } from "@/api";
 import { useAssetUpdate } from "@/components/asset-detail/use-asset-update";
 import { FormError, SelectField } from "@/components/form";
+import { GuestLinkDialog } from "@/components/guest-links/guest-link-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -22,14 +29,17 @@ import { FilePickerButton } from "@/components/uploads/file-input";
 import { can, useCan } from "@/lib/can";
 
 /**
- * Aktionen am Asset: neue Version hochladen, in ein anderes Projekt verschieben, archivieren bzw. wiederherstellen. Alle
- * brauchen mindestens die Rolle Bearbeiter; ohne sie gibt es die Leiste nicht.
+ * Aktionen am Asset: neue Version hochladen, einen Gast-Link anlegen, in ein anderes Projekt verschieben, archivieren
+ * bzw. wiederherstellen. Alle brauchen mindestens die Rolle Bearbeiter; ohne sie gibt es die Leiste nicht. Den Gast-Link
+ * gibt es nur für Assets (keine Kandidaten-Sets), nicht archiviert und mit einer angezeigten Version (`version`, ihre Nummer).
  */
 export function AssetActions({
   asset,
+  version,
   onUpload,
 }: {
   asset: Asset;
+  version?: number;
   onUpload: (files: File[]) => void;
 }) {
   const { t } = useTranslation();
@@ -41,6 +51,14 @@ export function AssetActions({
         <UploadIcon />
         {t("uploads.chooseVersion")}
       </FilePickerButton>
+      {asset.kind === "asset" && !asset.archivedAt && version !== undefined && (
+        <GuestLinkDialog asset={asset} version={version}>
+          <Button variant="outline">
+            <Link2Icon />
+            {t("guestLinks.open")}
+          </Button>
+        </GuestLinkDialog>
+      )}
       <MoveDialog asset={asset} />
       <ArchiveButton asset={asset} />
     </div>

@@ -44,7 +44,7 @@ export function AssetHeader({
       </Link>
       <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
         <AssetTitle asset={asset} />
-        <AssetActions asset={asset} onUpload={onUpload} />
+        <AssetActions asset={asset} version={version?.number} onUpload={onUpload} />
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
         <Badge>{t(`assets.type.${asset.type}`)}</Badge>

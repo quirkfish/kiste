@@ -610,6 +610,83 @@
       "failed": "Generating the renditions failed."
     }
   },
+  "guestLinks": {
+    "open": "Guest link",
+    "dialog": {
+      "title": "Create guest link",
+      "description": "A guest link shows one version of “{{name}}” to people without an account, view only, until it expires or you revoke it."
+    },
+    "form": {
+      "version": "Version",
+      "versionOption": "Version {{number}}",
+      "versionHint": "Frozen: the guest doesn't see later versions.",
+      "expires": "Valid for",
+      "days_one": "{{count}} day",
+      "days_other": "{{count}} days",
+      "label": "Label",
+      "labelHint": "For you and your team, guests never see it. At most {{max}} characters.",
+      "exposure": "View only is not copy protection: guests see the file name and can download the main file.",
+      "exposureGltf": "View only is not copy protection: guests see the file names and can download the main file and the files of this version that it loads. Every file of this version is reachable, even one the glTF doesn't reference.",
+      "submit": "Create link",
+      "submitting": "Creating …"
+    },
+    "precheck": {
+      "localhost": "This page runs on localhost: the link will probably point there too, and guests can't reach it. Check KISTE_PUBLIC_URL.",
+      "insecure": "This page uses http: the link's token would probably travel unencrypted over the network."
+    },
+    "warning": {
+      "localhost": "Guests can't reach this address: it points to localhost, so KISTE_PUBLIC_URL is not right.",
+      "insecure": "This link uses http: the token travels unencrypted over the network. Use an https address in KISTE_PUBLIC_URL."
+    },
+    "created": {
+      "title": "Guest link created",
+      "description": "Anyone who has the link can view version {{number}} until {{date}}, without an account.",
+      "link": "Link",
+      "copy": "Copy guest link",
+      "once": "Only visible now: the link can't be shown again.",
+      "lost": "Lost the link? Revoke it in the list and create a new one.",
+      "done": "Done"
+    },
+    "state": {
+      "active": "Active",
+      "expired": "Expired",
+      "revoked": "Revoked",
+      "suspended": "Suspended"
+    },
+    "panel": {
+      "title": "Guest links",
+      "label": "Guest links",
+      "empty": "No guest link yet"
+    },
+    "item": {
+      "untitled": "No label",
+      "version": "Version {{number}}",
+      "createdBy": "Created by",
+      "created": "Created",
+      "validUntil": "Valid until",
+      "expiredOn": "Expired on",
+      "lastOpened": "Last opened",
+      "neverOpened": "never opened",
+      "revokedBy": "revoked by {{name}}",
+      "revoked": "revoked",
+      "suspendedReason": "The link delivers nothing right now: its creator lost the editor role, or the asset or its project is archived. If that changes back, it works again.",
+      "revoke": "Revoke",
+      "revokeLabel": "Revoke guest link “{{label}}” (version {{number}})",
+      "revokeLabelUntitled": "Revoke guest link for version {{number}} from {{date}}"
+    },
+    "revoke": {
+      "title": "Revoke guest link “{{title}}”?",
+      "description": "The link stops working immediately. What a guest has already loaded can't be taken back.",
+      "confirm": "Revoke guest link"
+    },
+    "errors": {
+      "insufficient_role": "Your role in this project doesn't allow this: guest links need at least the editor role, and only their creator or a project admin can revoke them.",
+      "conflict": "The asset or its project is archived.",
+      "invalid": "A set or an asset without a version can't be shared.",
+      "not_found": "The asset, the version or the guest link no longer exists.",
+      "forbidden": "Only a person signed in to the web UI can manage guest links."
+    }
+  },
   "comments": {
     "title": "Comments",
     "write": "Write a comment",

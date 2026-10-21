@@ -54,6 +54,8 @@ type Control =
   | "upload"
   | "move"
   | "archive"
+  | "guestLink"
+  | "guestLinks"
   | "editName"
   | "addTag"
   | "makeCurrent"
@@ -74,6 +76,8 @@ const ASSET_PAGE: Partial<Record<Control, (page: Page) => Locator>> = {
   upload: (page) => page.getByRole("button", { name: "Upload new version" }),
   move: (page) => page.getByRole("button", { name: "Move", exact: true }),
   archive: (page) => page.getByRole("button", { name: "Archive", exact: true }),
+  guestLink: (page) => page.getByRole("button", { name: "Guest link", exact: true }),
+  guestLinks: (page) => page.getByRole("region", { name: "Guest links" }),
   editName: (page) => page.getByRole("button", { name: "Edit name" }),
   addTag: (page) => page.getByLabel("Add tag"),
   makeCurrent: (page) => page.getByRole("button", { name: "Make version 1 current" }),
@@ -111,6 +115,8 @@ const VISIBLE: Record<ProjectRole, readonly Control[]> = {
   editor: [
     "upload",
     "archive",
+    "guestLink",
+    "guestLinks",
     "editName",
     "addTag",
     "makeCurrent",
@@ -130,6 +136,8 @@ const VISIBLE: Record<ProjectRole, readonly Control[]> = {
     "upload",
     "move",
     "archive",
+    "guestLink",
+    "guestLinks",
     "editName",
     "addTag",
     "makeCurrent",
@@ -162,13 +170,13 @@ const NOTICE: Record<ProjectRole, string | null> = {
 };
 
 type Ids = Awaited<ReturnType<typeof seedMatrix>>;
-type Probe = { method: "POST" | "PUT" | "PATCH"; path: string; body?: unknown };
+type Probe = { method: "GET" | "POST" | "PUT" | "PATCH"; path: string; body?: unknown };
 
 /**
  * Die Probe am Server je Knopf: dieselbe Aktion mit der Session des Menschen. Wo es geht, mit einem Körper, den der
  * Server ablehnt (`{}`, 400), damit nichts geschieht; die Rolle prüft er vorher. Die Leiste im Eingang hat keine eigene
- * Route (sie setzt den Status und kommentiert, siehe `approve` und `write`). `archive` steht zuletzt: Danach ist das Asset
- * archiviert.
+ * Route (sie setzt den Status und kommentiert, siehe `approve` und `write`). Das Panel der Gast-Links prüft das Lesen der
+ * Liste (`GET`, ab Bearbeiter). `archive` steht zuletzt: Danach ist das Asset archiviert.
  */
 const PROBES: Record<Exclude<Control, "bar">, (ids: Ids) => Probe> = {
   upload: ({ hull }) => ({ method: "POST", path: `/assets/${hull.id}/versions`, body: {} }),
@@ -209,6 +217,13 @@ const PROBES: Record<Exclude<Control, "bar">, (ids: Ids) => Probe> = {
   promote: ({ set }) => ({ method: "POST", path: `/candidate-sets/${set.id}/promote`, body: {} }),
   none: ({ set }) => ({ method: "PUT", path: `/candidate-sets/${set.id}/outcome`, body: {} }),
   decide: ({ set }) => ({ method: "POST", path: `/candidate-sets/${set.id}/promote`, body: {} }),
+  // Version 99 gibt es nicht: Die Rolle prüft der Server vorher, mit Rolle antwortet er 404, und es entsteht kein Link.
+  guestLink: ({ hull }) => ({
+    method: "POST",
+    path: "/share-links",
+    body: { assetId: hull.id, version: 99 },
+  }),
+  guestLinks: ({ hull }) => ({ method: "GET", path: `/assets/${hull.id}/share-links` }),
   archive: ({ hull }) => ({ method: "POST", path: `/assets/${hull.id}/archive` }),
 };
 

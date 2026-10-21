@@ -535,6 +535,28 @@ export const tagSuggestionsQuery = (prefix: string) =>
     staleTime: 60_000,
   });
 
+/**
+ * Wurzel der Gast-Link-Queries, unter `ASSETS_KEY`: Archivieren, Verschieben und Rollen ändern den Zustand der Links
+ * (`suspended`), und wer Assets ändert, frischt sie damit mit auf. Anlegen und Widerrufen machen sie ungültig.
+ */
+export const GUEST_LINKS_KEY = [...ASSETS_KEY, "guest-links"] as const;
+
+/**
+ * Gast-Links eines Assets (`GET /assets/{id}/share-links`, ab Bearbeiter), neueste zuerst, auch abgelaufene und
+ * widerrufene. Das Token steht nie darin: Es gibt es nur einmal, in der Antwort auf das Anlegen (siehe `GuestLinkDialog`).
+ */
+export const guestLinksQuery = (assetId: string) =>
+  queryOptions({
+    queryKey: [...GUEST_LINKS_KEY, assetId],
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await client.api.GET("/assets/{id}/share-links", {
+          params: { path: { id: assetId } },
+          signal,
+        }),
+      ).items,
+  });
+
 /** Wurzel der Token-Queries (eigene und die der Agenten); wer Tokens anlegt oder widerruft, macht damit alle ungültig. */
 export const TOKENS_KEY = ["tokens"] as const;
 

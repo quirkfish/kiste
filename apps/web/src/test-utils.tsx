@@ -14,6 +14,7 @@ import type {
   ProjectRole,
   RenditionList,
   SearchHit,
+  ShareLink,
   StatusChange,
   UserRef,
   Version,
@@ -35,6 +36,7 @@ import {
 import { auditApi } from "./test-audit";
 import { candidatesApi } from "./test-candidates";
 import { commentsApi } from "./test-comments";
+import { guestLinksApi } from "./test-guest-links";
 import { type InboxState, inboxApi } from "./test-inbox";
 import { membersApi } from "./test-members";
 import { type ElsewhereChange, statusApi } from "./test-status";
@@ -45,6 +47,7 @@ export { account, invitation } from "./test-accounts";
 export { auditEvent } from "./test-audit";
 export { candidate, THUMB } from "./test-candidates";
 export { CONFLICT_MESSAGE, comment } from "./test-comments";
+export { guestTokenOf, LINK_CREATOR, shareLink } from "./test-guest-links";
 export { inboxEntry } from "./test-inbox";
 export { human, member } from "./test-members";
 export { statusChange } from "./test-status";
@@ -115,7 +118,12 @@ export type FakeState = {
    * stellt eine vorn an, Widerrufen und Einlösen ändern den Status.
    */
   invitations?: Invitation[];
-  /** `KISTE_PUBLIC_URL` des Fakes, Anfang der ausgestellten Konto-Links; Vorgabe `https://kiste.example`. */
+  /**
+   * Gast-Links je Asset-ID (`/share-links…`, `GET /assets/{id}/share-links`, ab Bearbeiter), neueste zuerst. Der Fake liest
+   * und ändert sie direkt: Anlegen stellt einen vorn an, Widerrufen setzt `state: "revoked"`.
+   */
+  guestLinks?: Record<string, ShareLink[]>;
+  /** `KISTE_PUBLIC_URL` des Fakes, Anfang der ausgestellten Konto- und Gast-Links; Vorgabe `https://kiste.example`. */
   publicUrl?: string;
   /** Eigene API-Tokens der angemeldeten Person (`GET /tokens`), neueste zuerst. */
   tokens?: ApiToken[];
@@ -622,6 +630,12 @@ export function fakeServer(state: FakeState) {
     keys: new Map(),
   };
   const nths = new Map<string, number>();
+  const guestLinkCount = { count: 0 };
+  // Ohne Kopie: Ein Test kann prüfen, was angelegt oder widerrufen wurde, oder einen Link verschwinden lassen.
+  const guestLinksOf = () => {
+    state.guestLinks ??= {};
+    return state.guestLinks;
+  };
   const accounts = {
     // Ohne Kopie: Ein Test kann einen Link ungültig machen, als hätte ihn jemand anderes eingelöst.
     get links() {
@@ -769,6 +783,19 @@ export function fakeServer(state: FakeState) {
               request.headers,
             )) ??
             tokensApi(tokenData, route, body) ??
+            guestLinksApi(
+              {
+                links: guestLinksOf(),
+                assets,
+                projects,
+                versions: detail.versions,
+                me: { ...me, kind: "human" },
+                publicUrl: state.publicUrl ?? "https://kiste.example",
+                created: guestLinkCount,
+              },
+              route,
+              body,
+            ) ??
             auditApi({ events: state.audit ?? [], projects, me }, route, url.searchParams) ??
             invitationAdminApi(accounts, route, body) ??
             accountAdminApi(accounts, route, body) ??

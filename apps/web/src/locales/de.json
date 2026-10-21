@@ -610,6 +610,83 @@
       "failed": "Das Erzeugen der Renditions ist fehlgeschlagen."
     }
   },
+  "guestLinks": {
+    "open": "Gast-Link",
+    "dialog": {
+      "title": "Gast-Link anlegen",
+      "description": "Ein Gast-Link zeigt eine Version von „{{name}}“ Menschen ohne Konto, nur zur Ansicht, bis er abläuft oder du ihn widerrufst."
+    },
+    "form": {
+      "version": "Version",
+      "versionOption": "Version {{number}}",
+      "versionHint": "Eingefroren: Spätere Versionen sieht der Gast nicht.",
+      "expires": "Gültig für",
+      "days_one": "{{count}} Tag",
+      "days_other": "{{count}} Tage",
+      "label": "Etikett",
+      "labelHint": "Für dich und dein Team, Gäste sehen es nicht. Höchstens {{max}} Zeichen.",
+      "exposure": "Nur Ansicht ist kein Kopierschutz: Gäste sehen den Dateinamen und können die Hauptdatei herunterladen.",
+      "exposureGltf": "Nur Ansicht ist kein Kopierschutz: Gäste sehen die Dateinamen und können die Hauptdatei herunterladen und die Dateien dieser Version, die es nachlädt. Abrufbar ist jede Datei dieser Version, auch eine, die das glTF nicht nennt.",
+      "submit": "Link anlegen",
+      "submitting": "Wird angelegt …"
+    },
+    "precheck": {
+      "localhost": "Diese Seite läuft auf localhost: Der Link zeigt vermutlich auch dorthin, und Gäste erreichen ihn nicht. Prüfe KISTE_PUBLIC_URL.",
+      "insecure": "Diese Seite nutzt http: Das Token des Links ginge vermutlich unverschlüsselt über die Leitung."
+    },
+    "warning": {
+      "localhost": "Gäste erreichen diese Adresse nicht: Sie zeigt auf localhost, KISTE_PUBLIC_URL stimmt nicht.",
+      "insecure": "Dieser Link nutzt http: Das Token geht unverschlüsselt über die Leitung. Setze eine https-Adresse in KISTE_PUBLIC_URL."
+    },
+    "created": {
+      "title": "Gast-Link angelegt",
+      "description": "Wer den Link hat, sieht Version {{number}} bis {{date}}, ohne Konto.",
+      "link": "Link",
+      "copy": "Gast-Link kopieren",
+      "once": "Nur jetzt sichtbar: Der Link lässt sich nicht noch einmal anzeigen.",
+      "lost": "Link verloren? Widerrufe ihn in der Liste und lege einen neuen an.",
+      "done": "Fertig"
+    },
+    "state": {
+      "active": "Aktiv",
+      "expired": "Abgelaufen",
+      "revoked": "Widerrufen",
+      "suspended": "Ruhend"
+    },
+    "panel": {
+      "title": "Gast-Links",
+      "label": "Gast-Links",
+      "empty": "Noch kein Gast-Link"
+    },
+    "item": {
+      "untitled": "Ohne Etikett",
+      "version": "Version {{number}}",
+      "createdBy": "Angelegt von",
+      "created": "Angelegt",
+      "validUntil": "Gültig bis",
+      "expiredOn": "Abgelaufen am",
+      "lastOpened": "Zuletzt geöffnet",
+      "neverOpened": "noch nie geöffnet",
+      "revokedBy": "widerrufen von {{name}}",
+      "revoked": "widerrufen",
+      "suspendedReason": "Der Link liefert gerade nichts: Der Ersteller hat die Rolle Bearbeiter verloren, oder Asset oder Projekt sind archiviert. Kehrt das zurück, gilt er wieder.",
+      "revoke": "Widerrufen",
+      "revokeLabel": "Gast-Link „{{label}}“ (Version {{number}}) widerrufen",
+      "revokeLabelUntitled": "Gast-Link für Version {{number}} vom {{date}} widerrufen"
+    },
+    "revoke": {
+      "title": "Gast-Link „{{title}}“ widerrufen?",
+      "description": "Der Link funktioniert sofort nicht mehr. Was ein Gast schon geladen hat, lässt sich nicht zurückholen.",
+      "confirm": "Gast-Link widerrufen"
+    },
+    "errors": {
+      "insufficient_role": "Deine Rolle in diesem Projekt erlaubt das nicht: Gast-Links brauchen mindestens die Rolle Bearbeiter, widerrufen dürfen nur der Ersteller und Projekt-Admins.",
+      "conflict": "Das Asset oder sein Projekt ist archiviert.",
+      "invalid": "Ein Set oder ein Asset ohne Version lässt sich nicht teilen.",
+      "not_found": "Das Asset, die Version oder der Gast-Link existiert nicht mehr.",
+      "forbidden": "Gast-Links verwaltet nur ein Mensch, der in der Web-Oberfläche angemeldet ist."
+    }
+  },
   "comments": {
     "title": "Kommentare",
     "write": "Kommentar schreiben",
