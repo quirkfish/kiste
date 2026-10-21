@@ -37,10 +37,11 @@ import { indexAsset } from "./search.ts";
 import { type UserRef, userRefLookup } from "./users.ts";
 
 /**
- * Wer handelt: ein Benutzer oder das Admin-Token (`userId: null`). Admins (Admin-Token oder `isAdmin`) dürfen
- * auch fremde Kommentare bearbeiten und löschen.
+ * Wer handelt: ein Benutzer oder das Admin-Token (`userId: null`). Wer moderiert (`mayModerate`: Admin-Token, globaler
+ * Admin oder Projekt-Admin im Projekt des Kommentars, nie per API-Token; ADR 0016), darf auch fremde Kommentare
+ * bearbeiten und löschen.
  */
-export type CommentActor = { userId: string | null; isAdmin: boolean };
+export type CommentActor = { userId: string | null; mayModerate: boolean };
 
 export type Comment = {
   id: string;
@@ -248,7 +249,7 @@ function checkBody(body: string) {
 }
 
 function checkMayChange(actor: CommentActor, comment: { authorId: string | null }) {
-  if (actor.isAdmin || (actor.userId !== null && actor.userId === comment.authorId)) return;
+  if (actor.mayModerate || (actor.userId !== null && actor.userId === comment.authorId)) return;
   throw new DomainError("forbidden", "Nur eigene Kommentare lassen sich ändern oder löschen");
 }
 
@@ -345,7 +346,7 @@ export function createComment(db: Conn, actor: CommentActor, input: CommentInput
   });
 }
 
-/** Text ändern (nur eigene, Admins auch fremde); Erwähnungen werden neu aufgelöst. */
+/** Text ändern (nur eigene, wer moderiert auch fremde); Erwähnungen werden neu aufgelöst. */
 export function updateComment(db: Conn, actor: CommentActor, id: string, body: string): Comment {
   checkBody(body);
   return db.transaction((tx) => {
@@ -361,8 +362,8 @@ export function updateComment(db: Conn, actor: CommentActor, id: string, body: s
 }
 
 /**
- * Löschen (nur eigene, Admins auch fremde); ein Wurzelkommentar nimmt seine Antworten mit. Stehen darunter
- * Antworten anderer (auch des Admin-Tokens), darf das nur ein Admin – sonst `conflict`, damit niemand über den
+ * Löschen (nur eigene, wer moderiert auch fremde); ein Wurzelkommentar nimmt seine Antworten mit. Stehen darunter
+ * Antworten anderer (auch des Admin-Tokens), darf das nur, wer moderiert – sonst `conflict`, damit niemand über den
  * eigenen Wurzelkommentar fremde Beiträge löscht.
  */
 export function deleteComment(db: Conn, actor: CommentActor, id: string) {
@@ -374,7 +375,7 @@ export function deleteComment(db: Conn, actor: CommentActor, id: string) {
       .from(comments)
       .where(eq(comments.parentId, id))
       .all();
-    if (!actor.isAdmin && replies.some((r) => r.authorId !== actor.userId)) {
+    if (!actor.mayModerate && replies.some((r) => r.authorId !== actor.userId)) {
       throw new DomainError(
         "conflict",
         "Der Kommentar hat Antworten anderer; löschen kann ihn dann nur ein Admin",

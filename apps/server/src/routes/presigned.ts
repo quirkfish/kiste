@@ -11,12 +11,14 @@ import {
   listRenditions,
   owningProjectId,
   type UploadIntent,
+  uploadInputProject,
   uploadIntentResult,
+  uploadTargetNotFound,
   uploadTargetProject,
 } from "@kiste/core/db";
 import type { BlobStore, StagedBlob } from "@kiste/core/storage";
 import { type CreatedVersions, fulfilUploadIntent } from "@kiste/core/versions";
-import { allowedProjects, can, mayAccessProject } from "../access.ts";
+import { allowedProjects, assertProjectRole, can } from "../access.ts";
 import { type Issuer, issuerActor, issuerOf } from "../auth.ts";
 import { serveBlob } from "../download.ts";
 import { ApiError } from "../errors.ts";
@@ -62,7 +64,9 @@ curl -sS --fail-with-body -T bild.png "$URL"
 
 Beim Hochladen \`--fail-with-body\` (curl ab 7.76) statt \`-f\`: \`-f\` verwirft den Body einer Fehlerantwort, also Code und \`details\` (etwa \`url_used\`, \`sha256_mismatch\`, \`too_large\`, \`issuer_not_authorized\`).
 
-Die URL gilt eine Stunde und lässt sich einmal einlösen. Das Einlösen legt an, was \`target\` beschreibt (neue Version, neues Asset mit erster Version oder Kandidat eines Sets), mit Notiz, Metadaten, Herkunft und mitgelieferten Renditions (schon hochgeladene Blobs) dieser Absicht; die Datei ist die Hauptdatei unter \`path\`. Dabei zählen die Rechte des Ausstellers von dann: Token nicht widerrufen oder abgelaufen, Benutzer aktiv, Scope \`write\` und mindestens die Rolle Bearbeiter im Projekt, in dem das Ziel dann liegt. Ein unbekanntes oder fremdes Ziel ergibt hier 404 wie bei den REST-Routen.`;
+Die URL gilt eine Stunde und lässt sich einmal einlösen. Das Einlösen legt an, was \`target\` beschreibt (neue Version, neues Asset mit erster Version oder Kandidat eines Sets), mit Notiz, Metadaten, Herkunft und mitgelieferten Renditions (schon hochgeladene Blobs) dieser Absicht; die Datei ist die Hauptdatei unter \`path\`. Dabei zählen die Rechte des Ausstellers von dann: Token nicht widerrufen oder abgelaufen, Benutzer aktiv, Scope \`write\` und mindestens die Rolle Bearbeiter im Projekt, in dem das Ziel dann liegt. Ein unbekanntes oder fremdes Ziel ergibt hier 404 wie bei den REST-Routen.
+
+Ausstellen braucht die Rolle Bearbeiter im Projekt des Ziels (sonst 403 \`insufficient_role\`, ohne dass eine Absicht entsteht); wer nirgends Bearbeiter ist, bekommt das 403 vor allem anderen. Eine Wiederholung mit \`Idempotency-Key\` prüft die Rolle im Projekt, in dem das Ziel jetzt liegt, erneut.`;
 
 const UPLOAD_DESCRIPTION = `Ohne Anmeldung, die Signatur in der URL genügt (z. B. \`curl -sS --fail-with-body -T bild.png "$URL"\`, nicht \`-f\`: Es verwirft den Body einer Fehlerantwort). Der Body ist die Datei, roh und gestreamt, höchstens \`KISTE_MAX_UPLOAD_BYTES\` (Standard 4 GiB), sonst 413. Mit \`X-Content-SHA256\` prüft der Server den Inhalt, bei Abweichung 422 \`sha256_mismatch\`.
 
@@ -230,12 +234,17 @@ export function presignedRoutes({
       middleware: [
         idempotent(db, {
           stored: (body) => ({ id: (body as { id: string }).id }),
-          replayed: (stored) => {
+          replayed: (stored, actor) => {
             const intent = getUploadIntent(db, (stored as { id: string }).id);
             // Benutzt: dieselbe URL, ihr PUT meldet `url_used`, so erfährt der Client, dass die Datei ankam. Abgelaufen
             // (unbenutzt) oder weg: Mit dieser URL geht nichts mehr, für eine neue Absicht braucht es einen neuen Schlüssel.
             if (!intent || (!intent.usedAt && intent.expiresAt <= new Date()))
               throw intentExpired();
+            // Die Rolle im Projekt, in dem das Ziel jetzt liegt, wie beim ersten Mal; ist das Ziel weg, gilt die Absicht
+            // als abgelaufen.
+            const projectId = uploadTargetProject(db, intent.target);
+            if (projectId === undefined) throw intentExpired();
+            assertProjectRole(actor, projectId, "editor", uploadTargetNotFound(intent.target.kind));
             return intentResponse(intent);
           },
         }),
@@ -252,11 +261,19 @@ export function presignedRoutes({
     }),
     (c) => {
       const actor = c.get("actor");
+      const input = c.req.valid("json");
+      // Erst 404 wie ein unbekanntes Ziel, dann die Rolle im Projekt des Ziels (ADR 0016), dann wie bisher.
+      assertProjectRole(
+        actor,
+        uploadInputProject(db, input.target),
+        "editor",
+        uploadTargetNotFound(input.target.kind),
+      );
       const issuer = issuerOf(actor);
       const intent = createUploadIntent(
         db,
         {
-          ...c.req.valid("json"),
+          ...input,
           issuerKind: issuer.kind,
           issuedBy: issuer.userId,
           tokenId: issuer.tokenId,
@@ -398,10 +415,12 @@ export function presignedRoutes({
       const actor = c.get("actor");
       const { assetId, version: number, path, rendition } = c.req.valid("json");
       // Ein Asset aus einem fremden Projekt sieht aus wie ein unbekanntes (ADR 0008).
-      const projectId = owningProjectId(db, "asset", assetId);
-      if (projectId === undefined || !mayAccessProject(actor, projectId)) {
-        throw new DomainError("not_found", "Asset nicht gefunden");
-      }
+      assertProjectRole(
+        actor,
+        owningProjectId(db, "asset", assetId),
+        "viewer",
+        "Asset nicht gefunden",
+      );
       const version = getVersion(db, assetId, number);
       if (path !== undefined && !version.files.some((f) => f.path === path)) {
         throw new DomainError("not_found", `Datei „${path}“ nicht gefunden`);

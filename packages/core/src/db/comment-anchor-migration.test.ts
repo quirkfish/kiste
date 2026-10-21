@@ -66,7 +66,7 @@ test("bestehende Kommentare haben danach keinen Anker und behalten alles andere;
     // Ein neuer Kommentar an der alten Version lässt sich verorten, mit Pixeln aus ihren Metadaten.
     const placed = createComment(
       db,
-      { userId: null, isAdmin: true },
+      { userId: null, mayModerate: true },
       { assetId: "a1", body: "Hier", anchor: { kind: "point", x: 0.5, y: 0.5 } },
     );
     expect(getComment(db, placed.id)).toMatchObject({

@@ -142,7 +142,9 @@ export function commentRoutes(db: Db) {
       method: "patch",
       path: "/comments/{id}",
       tags,
-      summary: "Text ändern: nur eigene Kommentare, Admins auch fremde",
+      summary: "Text ändern: nur eigene Kommentare, wer moderiert auch fremde",
+      description:
+        "Ab Kommentator. Fremde Kommentare ändert nur, wer im Projekt des Kommentars moderiert: Projekt-Admin oder globaler Admin per Anmeldung, oder das Admin-Token; nie ein API-Token (403 `forbidden`).",
       request: {
         params: CommentParam,
         ...jsonBody(z.object({ body: CommentBody }).openapi("CommentUpdate")),
@@ -152,7 +154,7 @@ export function commentRoutes(db: Db) {
     (c) => {
       const comment = updateComment(
         db,
-        actingUser(c.get("actor")),
+        actingUser(c.get("actor"), c.get("projectId")),
         c.req.valid("param").id,
         c.req.valid("json").body,
       );
@@ -166,14 +168,14 @@ export function commentRoutes(db: Db) {
       path: "/comments/{id}",
       tags,
       summary:
-        "Löschen: nur eigene Kommentare, Admins auch fremde; ein Wurzelkommentar nimmt seine Antworten mit",
+        "Löschen: nur eigene Kommentare, wer moderiert auch fremde; ein Wurzelkommentar nimmt seine Antworten mit",
       description:
-        "Hat ein Wurzelkommentar Antworten anderer (auch des Admin-Tokens), löscht ihn nur ein Admin; sonst 409.",
+        "Ab Kommentator. Fremde Kommentare löscht nur, wer im Projekt des Kommentars moderiert: Projekt-Admin oder globaler Admin per Anmeldung, oder das Admin-Token; nie ein API-Token (403 `forbidden`). Hat ein Wurzelkommentar Antworten anderer (auch des Admin-Tokens), löscht ihn ebenfalls nur, wer moderiert; sonst 409.",
       request: { params: CommentParam },
       responses: { 204: { description: "Gelöscht" }, ...errorResponses(403, 404, 409) },
     }),
     (c) => {
-      deleteComment(db, actingUser(c.get("actor")), c.req.valid("param").id);
+      deleteComment(db, actingUser(c.get("actor"), c.get("projectId")), c.req.valid("param").id);
       return c.body(null, 204);
     },
   );

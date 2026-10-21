@@ -38,7 +38,7 @@ beforeEach(() => {
   db = openDb(dataDir);
 });
 
-const ADMIN_TOKEN: CommentActor = { userId: null, isAdmin: true };
+const ADMIN_TOKEN: CommentActor = { userId: null, mayModerate: true };
 const files = [{ path: "a.png", sha256: "a".repeat(64), role: "main" as const }];
 const names = (r: { items: { name: string }[] }) => r.items.map((a) => a.name);
 

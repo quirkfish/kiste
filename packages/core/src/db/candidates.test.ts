@@ -867,7 +867,7 @@ describe("Sets in Listen, Zählern und Suche", () => {
     const { set } = seed(3);
     const comment = createComment(
       db,
-      { userId: null, isAdmin: true },
+      { userId: null, mayModerate: true },
       { assetId: set.id, version: 2, body: "Der Rost ist zu orange" },
     );
     expect(comment).toMatchObject({ assetId: set.id, version: 2, state: "open" });

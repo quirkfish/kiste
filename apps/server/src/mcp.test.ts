@@ -1413,7 +1413,7 @@ describe("Verortete Kommentare (F-53)", () => {
   test("get_asset zählt über alle Seiten der Kommentare", { timeout: 30_000 }, async () => {
     const { t, ok, assetId } = await imageAsset();
     const anna = t.user("anna", { projects: { "space-boys": "editor" } });
-    const actor = { userId: anna.id, isAdmin: false };
+    const actor = { userId: anna.id, mayModerate: false };
     // Mehr als eine Seite (200): Der einzige verortete Thread ist der jüngste und steht auf der letzten. Direkt über
     // den Kern angelegt, nicht in 200 Anfragen: Der CI-Runner ist langsam.
     for (let i = 0; i < 200; i++) createComment(t.db, actor, { assetId, body: `Thread ${i}` });
@@ -1436,7 +1436,7 @@ describe("list_comments (#169)", () => {
 
   /** Ein Kommentar direkt über den Kern: schnell, auch bei langem Text. Die IDs sind zeitlich geordnet (UUIDv7). */
   const post = (t: Setup, userId: string, input: Core) =>
-    createComment(t.db, { userId, isAdmin: false }, input);
+    createComment(t.db, { userId, mayModerate: false }, input);
 
   test("Threads mit vollem Text, Autor als Handle, Anker samt Pixeln und Erledigung; Felder ohne Wert fehlen", async () => {
     const { t, ok, assetId } = await imageAsset();

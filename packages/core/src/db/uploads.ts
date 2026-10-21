@@ -76,6 +76,25 @@ const NOT_FOUND = {
   candidate: "Kandidaten-Set nicht gefunden",
 } as const;
 
+/** Die Meldung der REST-Route für ein unbekanntes Ziel dieser Art. */
+export const uploadTargetNotFound = (kind: UploadTarget["kind"]) => NOT_FOUND[kind];
+
+/**
+ * Projekt des Ziels einer Anfrage, bevor die Absicht entsteht (für die Rollenprüfung, ADR 0016): `asset` das Projekt im
+ * Ziel, `version` das des Assets, `candidate` das des Sets; `undefined`, wenn es das Ziel nicht gibt. Ein künftiges
+ * Ziel ohne Projekt (#182) wäre hier ein eigener Fall, für den nur die Boden-Regel gilt.
+ */
+export function uploadInputProject(db: Conn, input: UploadTargetInput): string | undefined {
+  switch (input.kind) {
+    case "asset":
+      return owningProjectId(db, "project", input.project);
+    case "version":
+      return owningProjectId(db, "asset", input.assetId);
+    case "candidate":
+      return owningProjectId(db, "candidate_set", input.setId);
+  }
+}
+
 /** Projekt des Ziels, wie es jetzt ist (ein Asset kann umgezogen sein); `undefined`, wenn es das Ziel nicht gibt. */
 export function uploadTargetProject(db: Conn, target: UploadTarget): string | undefined {
   switch (target.kind) {

@@ -4,7 +4,7 @@
 //
 // Schlüssel ist die Methode, mit der die Route registriert ist (`ALL` bei `router.all`), und ihr Pfad, wie Hono ihn
 // kennt (`c.req.routePath`): mit `/api/v1` davor und `:param` statt `{param}`.
-import type { TokenScope } from "@kiste/core";
+import type { ProjectRole, TokenScope } from "@kiste/core";
 
 /** Woher die Projektbeschränkung eines Tokens das Projekt einer Route nimmt. */
 export type ProjectRule =
@@ -24,12 +24,25 @@ export type RouteAccess =
   /** Jeder angemeldete Akteur, auch ein Token ohne passenden Scope (`GET /auth/me` für `kiste whoami`). */
   | "any"
   /**
-   * Nie mit einem API-Token: eigenes Konto, Tokens, Agenten, Ersteinrichtung. Ob Session oder Admin-Token genügt,
-   * prüft die Route.
+   * Nie mit einem API-Token: eigenes Konto, Tokens, Agenten, Projekte anlegen, Ersteinrichtung. Ob Session oder
+   * Admin-Token genügt, prüft die Route.
    */
   | "no-token"
-  /** Ein Token braucht alle diese Scopes (meist einen); Admin-Token und Session haben alle. */
-  | { scopes: readonly TokenScope[]; project: ProjectRule };
+  /**
+   * Ein Token braucht alle diese Scopes (meist einen); Admin-Token und Session haben alle. Dazu die Rolle (ADR 0016):
+   * - `role`: Mindestrolle im Projekt; ohne Angabe `minRole(scopes)`. Nur an den Ausnahmen der Leiter.
+   * - `floor`: Boden-Regel; der Akteur braucht die Mindestrolle in irgendeinem erreichbaren Projekt, bevor
+   *   `idempotent` und der Handler laufen (Routen, deren Projekt erst der Body nennt oder die keines haben).
+   * - `noToken`: nie mit einem API-Token (403 `token_not_allowed` noch vor dem Scope); Sessions durchlaufen Pfadregel
+   *   und Mindestrolle wie sonst, das Admin-Token geht durch.
+   */
+  | {
+      scopes: readonly TokenScope[];
+      project: ProjectRule;
+      role?: ProjectRole;
+      floor?: true;
+      noToken?: true;
+    };
 
 const read = (project: ProjectRule) => ({ scopes: ["read"], project }) as const;
 const write = (project: ProjectRule) => ({ scopes: ["write"], project }) as const;
@@ -37,6 +50,12 @@ const comment = (project: ProjectRule) => ({ scopes: ["comment"], project }) as 
 /** Der Ausgang eines Laufs gibt Feedback (`comment`: Gründe, Notiz) und markiert auf Wunsch (`write`): beides (ADR 0014). */
 const writeAndComment = (project: ProjectRule) =>
   ({ scopes: ["write", "comment"], project }) as const;
+/** Projektverwaltung und Verschieben (ADR 0016): `write`, aber erst ab Projekt-Admin; ein Token kommt nie so weit. */
+const projectAdmin = (project: ProjectRule) =>
+  ({ scopes: ["write"], project, role: "project_admin" }) as const;
+/** Schreiben mit Projekt aus dem Body: Boden-Regel vor `idempotent`, das Projekt prüft danach der Handler. */
+const writeWithFloor = (project: ProjectRule) =>
+  ({ scopes: ["write"], project, floor: true }) as const;
 
 export const ROUTE_ACCESS: ReadonlyMap<string, RouteAccess> = new Map(
   Object.entries({
@@ -63,24 +82,25 @@ export const ROUTE_ACCESS: ReadonlyMap<string, RouteAccess> = new Map(
     "POST /api/v1/agents/:id/tokens": "no-token",
     "POST /api/v1/agents/:id/tokens/:tokenId/revoke": "no-token",
 
-    // Projekte: Die Liste filtert, beschränkte Tokens legen keine Projekte an.
+    // Projekte: Die Liste filtert. Anlegen nur globale Admins (`adminOnly`), nie per Token; ändern und archivieren
+    // Projekt-Admins, den Slug nur globale Admins (prüft die Route).
     "GET /api/v1/projects": read("handler"),
-    "POST /api/v1/projects": write("handler"),
+    "POST /api/v1/projects": "no-token",
     "GET /api/v1/projects/:project": read("path"),
-    "PATCH /api/v1/projects/:project": write("path"),
-    "POST /api/v1/projects/:project/archive": write("path"),
-    "POST /api/v1/projects/:project/unarchive": write("path"),
+    "PATCH /api/v1/projects/:project": projectAdmin("path"),
+    "POST /api/v1/projects/:project/archive": projectAdmin("path"),
+    "POST /api/v1/projects/:project/unarchive": projectAdmin("path"),
 
     // Assets: Liste und Referenz filtern bzw. prüfen im Handler, ebenso das Projekt im Body.
     "GET /api/v1/assets": read("handler"),
-    "POST /api/v1/assets": write("handler"),
+    "POST /api/v1/assets": writeWithFloor("handler"),
     "GET /api/v1/assets/by-ref": read("handler"),
     "GET /api/v1/assets/:id": read("path"),
     "PATCH /api/v1/assets/:id": write("path"),
     "POST /api/v1/assets/:id/archive": write("path"),
     "POST /api/v1/assets/:id/unarchive": write("path"),
-    // Quelle aus dem Pfad; das Zielprojekt im Body prüft der Handler.
-    "POST /api/v1/assets/:id/move": write("path"),
+    // Quelle aus dem Pfad (Projekt-Admin); das Zielprojekt im Body prüft der Handler (Bearbeiter).
+    "POST /api/v1/assets/:id/move": projectAdmin("path"),
 
     // Versionen und Dateien
     "GET /api/v1/assets/:id/versions": read("path"),
@@ -106,6 +126,7 @@ export const ROUTE_ACCESS: ReadonlyMap<string, RouteAccess> = new Map(
     "GET /api/v1/assets/:id/comments": read("path"),
     "POST /api/v1/assets/:id/comments": comment("path"),
     "GET /api/v1/comments/:id": read("path"),
+    // Eigene ändern und löschen ab Kommentator; fremde nur, wer moderiert (entscheidet der Core, `mayModerate`).
     "PATCH /api/v1/comments/:id": comment("path"),
     "DELETE /api/v1/comments/:id": comment("path"),
     "POST /api/v1/comments/:id/resolve": comment("path"),
@@ -142,7 +163,7 @@ export const ROUTE_ACCESS: ReadonlyMap<string, RouteAccess> = new Map(
 
     // Vorsignierte URLs (ADR 0009): Ausstellen braucht den Scope der Übertragung, das Ziel prüft der Handler. Einlösen
     // geht ohne Anmeldung; die Route prüft die Signatur und die Rechte des Ausstellers (Scope, Projekt) erneut.
-    "POST /api/v1/upload-intents": write("handler"),
+    "POST /api/v1/upload-intents": writeWithFloor("handler"),
     "PUT /api/v1/upload-intents/:id": "public",
     "POST /api/v1/download-urls": read("handler"),
     "GET /api/v1/downloads/:id": "public",

@@ -21,6 +21,27 @@ import { createApp } from "./app.ts";
 export const TEST_TOKEN = "test-token-0123456789";
 export const TEST_PUBLIC_URL = "http://localhost:3000";
 
+/**
+ * Ein Request auf eine Route der Scope-Tabelle (Schlüssel wie in `ROUTE_ACCESS`), mit Platzhaltern für die Parameter
+ * (Version 1, Datei `a.txt`, sonst `x`); `object` ersetzt den Parameter, der das Objekt mit Projekt nennt (Regel
+ * `path`, siehe `pathObject`). Ändernde Methoden bekommen `{}` als Body.
+ */
+export function requestFor(key: string, object?: string) {
+  const [registered = "", path = ""] = key.split(" ");
+  const method = registered === "ALL" ? (path.endsWith("*") ? "PATCH" : "POST") : registered;
+  const segments = path.split("/");
+  if (object !== undefined) segments[4] = encodeURIComponent(object);
+  const filled = segments
+    .join("/")
+    .replace(/^\/api\/v1/, "")
+    .replace(/:n\{[^}]+\}/g, "1")
+    .replace(/:n\b/g, "1")
+    .replace(/:path\{[^}]+\}/g, "a.txt")
+    .replace(/:\w+/g, "x")
+    .replace(/\*$/, "x");
+  return { method, path: filled, body: method === "GET" ? undefined : {} };
+}
+
 /** Body einer Antwort: JSON geparst, sonst Text (z. B. von tus), leer `undefined`. */
 async function bodyOf(res: Response) {
   const text = await res.text();

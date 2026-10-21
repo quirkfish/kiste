@@ -399,7 +399,13 @@ describe("Token ∩ Rolle", () => {
       const asset = await client.request("GET", `/assets/${s.a("A")}`);
       expect([asset.status, asset.body]).toEqual([404, s.unknownAsset]);
       const created = await client.request("POST", "/assets", { project: "a", name: "X" });
-      expect([created.status, created.body]).toEqual([404, s.unknownProject]);
+      // Nirgends Bearbeiter: Die Boden-Regel antwortet vor dem Projekt, für A wie für ein unbekanntes.
+      const unknown = await client.request("POST", "/assets", {
+        project: "gibts-nicht",
+        name: "X",
+      });
+      expect([created.status, created.body]).toEqual([403, unknown.body]);
+      expect(created.body.error.code).toBe("insufficient_role");
       // Auch B bleibt unsichtbar: Die ausdrückliche Liste wird nie zu „alle“.
       expect((await client.request("GET", `/assets/${s.a("B")}`)).status).toBe(404);
       expect((await client.request("GET", "/auth/me")).status).toBe(200);

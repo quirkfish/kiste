@@ -26,8 +26,8 @@ export function createRouter(hook: RequestHook = invalidRequestHook) {
 const ERROR_DESCRIPTIONS = {
   400: "Ungültige Anfrage",
   401: "Nicht angemeldet oder Token ungültig",
-  403: "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
-  404: "Nicht gefunden",
+  403: "Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF)",
+  404: "Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort)",
   409: "Konflikt, z. B. Slug vergeben",
   410: "Nicht mehr gültig",
   413: "Body zu groß",

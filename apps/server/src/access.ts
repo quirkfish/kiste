@@ -21,7 +21,7 @@ import { matchedRoutes } from "hono/route";
 import type { RouterRoute } from "hono/types";
 import type { Actor, AuthVariables } from "./auth.ts";
 import { ApiError, errorBody } from "./errors.ts";
-import { ROUTE_ACCESS } from "./scopes.ts";
+import { ROUTE_ACCESS, type RouteAccess } from "./scopes.ts";
 
 export const API_PREFIX = "/api/v1";
 
@@ -119,6 +119,22 @@ export function canAnywhere(actor: Actor, scope: TokenScope): boolean {
   return actor.projectIds.some((projectId) => can(actor, scope, projectId));
 }
 
+/**
+ * Die höchste Rolle des Akteurs über alle erreichbaren Projekte, ohne (`uncapped`) und mit Obergrenze; `undefined`
+ * ohne jede. Bei `projectIds === null` zählt die feste Rolle, auch wenn es noch kein Projekt gibt.
+ */
+function bestRole(actor: Actor): { uncapped?: ProjectRole; role?: ProjectRole } {
+  const roles =
+    actor.projectIds === null
+      ? [actor.fixedRole ?? undefined]
+      : actor.projectIds.map((projectId) => uncappedRoleOf(actor, projectId));
+  let uncapped: ProjectRole | undefined;
+  for (const role of roles) {
+    if (role && (!uncapped || roleAtLeast(role, uncapped))) uncapped = role;
+  }
+  return { uncapped, role: uncapped && capped(actor, uncapped) };
+}
+
 /** Deutscher Name einer Rolle für Meldungen. */
 const ROLE_NAMES: Record<ProjectRole, string> = {
   viewer: "Betrachter",
@@ -135,7 +151,16 @@ const ROLE_NAMES: Record<ProjectRole, string> = {
  */
 export function assertRole(actor: Actor, projectId: string | null, required: ProjectRole) {
   const uncapped = uncappedRoleOf(actor, projectId);
-  const role = uncapped && capped(actor, uncapped);
+  roleError(uncapped, uncapped && capped(actor, uncapped), required, "in diesem Projekt");
+}
+
+/** 403 `insufficient_role`, wenn `role` unter `required` liegt (siehe `assertRole`). */
+function roleError(
+  uncapped: ProjectRole | undefined,
+  role: ProjectRole | undefined,
+  required: ProjectRole,
+  where: string,
+) {
   if (role !== undefined && roleAtLeast(role, required)) return;
   const limitedByToken = uncapped !== undefined && roleAtLeast(uncapped, required);
   throw new ApiError(
@@ -143,27 +168,62 @@ export function assertRole(actor: Actor, projectId: string | null, required: Pro
     "insufficient_role",
     limitedByToken
       ? `Dafür braucht es die Rolle ${ROLE_NAMES[required]}. Ein API-Token wirkt höchstens als Bearbeiter; das geht nur mit Anmeldung`
-      : `Dafür braucht es in diesem Projekt mindestens die Rolle ${ROLE_NAMES[required]}`,
+      : `Dafür braucht es ${where} mindestens die Rolle ${ROLE_NAMES[required]}`,
     { required, role: role ?? null, ...(limitedByToken ? { limitedBy: "token" } : {}) },
   );
+}
+
+/**
+ * Boden-Regel (ADR 0016): 403 `insufficient_role`, wenn der Akteur in keinem erreichbaren Projekt mindestens `required`
+ * hat. Für Routen, deren Projekt erst der Body nennt oder die keines haben; `details.role` ist die beste Rolle.
+ */
+export function assertRoleAnywhere(actor: Actor, required: ProjectRole) {
+  if (actor.kind === "admin") return;
+  const { uncapped, role } = bestRole(actor);
+  roleError(uncapped, role, required, "in einem Projekt");
+}
+
+/**
+ * Prüft ein schon ermitteltes Projekt (aus Body, Ziel oder gespeicherter Antwort) wie die Pfadregel: unbekannt
+ * (`undefined`) oder unsichtbar 404 mit `notFound`, der Meldung der Route für ein unbekanntes Objekt; dann 403
+ * `insufficient_role` unter `minRole`. Sichtbarkeit und Rolle gibt es nur zusammen, damit kein Handler eine vergisst.
+ */
+export function assertProjectRole(
+  actor: Actor,
+  projectId: string | undefined,
+  minRole: ProjectRole,
+  notFound: string,
+): asserts projectId is string {
+  if (projectId === undefined || !mayAccessProject(actor, projectId)) {
+    throw new DomainError("not_found", notFound);
+  }
+  assertRole(actor, projectId, minRole);
+}
+
+/**
+ * Ob der Akteur im Projekt fremde Kommentare moderieren darf (ADR 0016): das Admin-Token, eine Session mit globalem
+ * Admin-Recht oder mit der Rolle Projekt-Admin dort; nie ein Token, auch nicht das eines Admins. Ohne `projectId` (nur
+ * bei unbeschränkten Akteuren, siehe `authorize`) zählt allein die feste Rolle.
+ */
+export function mayModerate(actor: Actor, projectId: string | undefined): boolean {
+  if (actor.kind === "admin") return true;
+  if (actor.kind !== "session") return false;
+  if (actor.isAdmin) return true;
+  return uncappedRoleOf(actor, projectId ?? null) === "project_admin";
 }
 
 /** Erlaubte Projekt-IDs für die Filter der Core-Funktionen; `undefined` heißt: alle. */
 export const allowedProjects = (actor: Actor) => actor.projectIds ?? undefined;
 
-/** Projekt per ID oder Slug, wenn der Akteur es sehen darf; sonst 404 wie bei einem unbekannten Projekt. */
-export const accessibleProject = (db: Db, actor: Actor, idOrSlug: string) =>
-  getProject(db, idOrSlug, allowedProjects(actor));
-
-/** Beschränkte Tokens legen keine Projekte an: Sie kämen an das neue Projekt danach selbst nicht heran. */
-export function assertMayCreateProject(actor: Actor) {
-  if (actor.projectIds !== null) {
-    throw new ApiError(
-      403,
-      "token_not_allowed",
-      "Ein auf Projekte beschränktes Token kann keine Projekte anlegen",
-    );
-  }
+/**
+ * Projekt per ID oder Slug aus Body oder Query, wenn der Akteur es sehen darf (sonst 404 wie bei einem unbekannten
+ * Projekt) und dort mindestens `minRole` hat (sonst 403 `insufficient_role`). Die Rolle ist Pflicht: Wer nur lesen
+ * will, sagt `viewer`.
+ */
+export function accessibleProject(db: Db, actor: Actor, idOrSlug: string, minRole: ProjectRole) {
+  const project = getProject(db, idOrSlug, allowedProjects(actor));
+  assertRole(actor, project.id, minRole);
+  return project;
 }
 
 /**
@@ -215,13 +275,13 @@ const decode = (segment: string) => {
 };
 
 /**
- * Prüft nach der Anmeldung jeden Akteur gleich (ADR 0016), in dieser Reihenfolge: Eine Route ohne Eintrag in
- * `ROUTE_ACCESS` ist gesperrt (fail closed; Token `token_not_allowed`, Session `route_not_registered`), `no-token`
- * sperrt Tokens, dann der Scope (nur Tokens, Sessions haben alle), bei der Regel `path` 404 für ein unbekanntes oder
- * unsichtbares Objekt und danach 403 `insufficient_role` unter der Mindestrolle der Scopes (`minRole`). Nur das
- * Admin-Token geht nach der Routensuche sofort durch.
+ * Prüft nach der Anmeldung jeden Akteur gleich (ADR 0016), in dieser Reihenfolge: Eine Route ohne Eintrag in `table`
+ * ist gesperrt (fail closed; Token `token_not_allowed`, Session `route_not_registered`), `no-token` und `noToken`
+ * sperren Tokens, dann der Scope (nur Tokens, Sessions haben alle), die Boden-Regel (`floor`), bei der Regel `path` 404
+ * für ein unbekanntes oder unsichtbares Objekt und danach 403 `insufficient_role` unter der Mindestrolle (`role`, sonst
+ * `minRole(scopes)`). Nur das Admin-Token geht nach der Routensuche sofort durch. `table` nur für Tests anders.
  */
-export function authorize(db: Db) {
+export function authorize(db: Db, table: ReadonlyMap<string, RouteAccess> = ROUTE_ACCESS) {
   return apiMiddleware(
     createMiddleware<{ Variables: AuthVariables }>(async (c, next) => {
       const actor = c.get("actor");
@@ -232,7 +292,7 @@ export function authorize(db: Db) {
       if (!route) return next();
       if (actor.kind === "admin") return next();
 
-      const access = ROUTE_ACCESS.get(routeKey(route));
+      const access = table.get(routeKey(route));
       if (access === "public" || access === "any") return next();
       if (access === undefined && actor.kind === "session") {
         throw new ApiError(
@@ -241,17 +301,20 @@ export function authorize(db: Db) {
           "Diese Route steht nicht in der Zugriffstabelle und ist deshalb gesperrt",
         );
       }
-      if (access === undefined || access === "no-token") {
-        // Sessions prüft bei `no-token` die Route selbst.
-        if (actor.kind === "session") return next();
-        return c.json(
+      const tokenNotAllowed = () =>
+        c.json(
           errorBody(
             "token_not_allowed",
             "Mit einem API-Token nicht erlaubt, nur mit Anmeldung oder Admin-Token",
           ),
           403,
         );
+      if (access === undefined || access === "no-token") {
+        // Sessions prüft bei `no-token` die Route selbst.
+        if (actor.kind === "session") return next();
+        return tokenNotAllowed();
       }
+      if (access.noToken && actor.kind === "token") return tokenNotAllowed();
       const missing = access.scopes.filter((scope) => !actor.scopes.includes(scope));
       if (missing.length > 0) {
         // Der Header nennt alle nötigen Scopes (RFC 6750), die Meldung nur, was fehlt.
@@ -269,6 +332,9 @@ export function authorize(db: Db) {
           403,
         );
       }
+      const required = access.role ?? minRole(access.scopes);
+      // Vor `idempotent` und der Validierung: Wer nirgends die Rolle hat, bekommt auch keine gespeicherte Antwort.
+      if (access.floor) assertRoleAnywhere(actor, required);
       if (access.project === "path") {
         const object = pathObject(route.path);
         // Bei `projectIds === null` gibt es nichts zu verbergen: keine Suche, ein unbekanntes Objekt meldet der Handler.
@@ -283,7 +349,7 @@ export function authorize(db: Db) {
           projectId = owning;
           c.set("projectId", projectId);
         }
-        assertRole(actor, projectId, minRole(access.scopes));
+        assertRole(actor, projectId, required);
       }
       return next();
     }),

@@ -45,7 +45,7 @@ function seed() {
   const project = createProject(db, { name: "Space Boys" });
   registerBlob(db, { sha256: "a".repeat(64), size: 1, mime: "image/png" });
   const bot = createAgent(db, { handle: "comfy-bot", name: "Comfy" });
-  const botActor = { userId: bot.id, isAdmin: false } satisfies CommentActor;
+  const botActor = { userId: bot.id, mayModerate: false } satisfies CommentActor;
   const anna = addHuman(db, "anna");
   const ben = addHuman(db, "ben");
   const anker = createAsset(db, { project: project.id, name: "Anker" });
@@ -137,7 +137,7 @@ describe("Quellen", () => {
     const other = createComment(db, botActor, { assetId: anker.id, body: "Zweite Notiz" });
     createComment(
       db,
-      { userId: null, isAdmin: true },
+      { userId: null, mayModerate: true },
       { assetId: anker.id, parentId: other.id, body: "ok" },
     );
     expect(feedback(bot.id).items[0]?.threads).toHaveLength(2);

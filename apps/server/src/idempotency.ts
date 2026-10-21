@@ -82,8 +82,11 @@ export type IdempotentOptions = {
    * URL etwa leitet `replayed` neu ab.
    */
   stored?: (body: unknown) => unknown;
-  /** Der Body einer Wiederholung aus dem Gespeicherten (Standard: unverändert). */
-  replayed?: (stored: unknown) => unknown;
+  /**
+   * Der Body einer Wiederholung aus dem Gespeicherten (Standard: unverändert). Bekommt den Akteur, damit Routen mit
+   * Projekt im Body die Rolle erneut prüfen (ADR 0016): Ein Fehler, den sie werfen, ist die Antwort der Wiederholung.
+   */
+  replayed?: (stored: unknown, actor: Actor) => unknown;
 };
 
 /**
@@ -147,7 +150,7 @@ export function idempotent(db: Db, options: IdempotentOptions = {}) {
           422,
         );
       }
-      const body = options.replayed ? options.replayed(claim.body) : claim.body;
+      const body = options.replayed ? options.replayed(claim.body, actor) : claim.body;
       c.header("Idempotent-Replayed", "true");
       return c.json(body, claim.status as ContentfulStatusCode);
     }

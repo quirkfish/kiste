@@ -119,7 +119,7 @@ function segment(value: string | number) {
 // ---------------------------------------------------------------- Ausgaben
 
 /** Was ein Agent zu einem Fehlercode wissen sollte; die Meldung des Servers ist Deutsch und allgemein. */
-const HINTS: Record<string, string> = {
+export const HINTS: Record<string, string> = {
   unauthorized: "The token is unknown, revoked or expired, or its user is disabled.",
   insufficient_scope:
     "The token lacks the scope this tool needs (read, write or comment). Ask a human for a token with that scope.",
@@ -152,7 +152,7 @@ const HINTS: Record<string, string> = {
   set_archived: "The candidate set is archived; a human has to restore it in the web UI first.",
   target_archived: "The target asset is archived; a human has to restore it in the web UI first.",
   token_not_allowed:
-    "API tokens may not do this (managing tokens or agents, a project-restricted token creating projects). Ask a human.",
+    "API tokens may not do this (managing tokens or agents, creating projects with POST /projects). Ask a human.",
   route_not_registered:
     "This route is not in Kiste's access table and is therefore blocked for everyone. This is a server bug; report it to a human.",
 };

@@ -4,27 +4,7 @@ import { owningProjectId, removeMember } from "@kiste/core/db";
 import { beforeAll, describe, expect, test } from "vitest";
 import { isApiRoute, pathObject, routeKey } from "./access.ts";
 import { PUBLIC_ROUTES, RAW_BODY_ROUTES, ROUTE_ACCESS } from "./scopes.ts";
-import { testApp } from "./testing.ts";
-
-/**
- * Ein Request auf eine Route der Tabelle, mit Platzhaltern für die Parameter; `object` ersetzt den Parameter, der das
- * Objekt mit Projekt nennt (Regel `path`, siehe `pathObject`).
- */
-function requestFor(key: string, object?: string) {
-  const [registered = "", path = ""] = key.split(" ");
-  const method = registered === "ALL" ? (path.endsWith("*") ? "PATCH" : "POST") : registered;
-  const segments = path.split("/");
-  if (object !== undefined) segments[4] = encodeURIComponent(object);
-  const filled = segments
-    .join("/")
-    .replace(/^\/api\/v1/, "")
-    .replace(/:n\{[^}]+\}/g, "1")
-    .replace(/:n\b/g, "1")
-    .replace(/:path\{[^}]+\}/g, "a.txt")
-    .replace(/:\w+/g, "x")
-    .replace(/\*$/, "x");
-  return { method, path: filled, body: method === "GET" ? undefined : {} };
-}
+import { requestFor, testApp } from "./testing.ts";
 
 const DENIED = ["insufficient_scope", "token_not_allowed"];
 
@@ -371,9 +351,9 @@ describe("Projektbeschränkung", () => {
       201,
     );
 
-    // Verschieben braucht Quelle und Ziel.
+    // Verschieben geht mit keinem Token (Projekt-Admin der Quelle, ADR 0016); ein fremdes Asset bleibt unbekannt.
     const out = await client.request("POST", `/assets/${anker.id}/move`, { project: foreign.slug });
-    expect([out.status, out.body]).toEqual([404, notFound]);
+    expect([out.status, out.body.error.code]).toEqual([403, "insufficient_role"]);
     const into = await client.request("POST", `/assets/${tresor.id}/move`, { project: own.slug });
     expect(into.status).toBe(404);
     expect((await api("GET", `/assets/${anker.id}`)).body.projectId).toBe(own.id);
@@ -567,12 +547,6 @@ describe.each(["token", "session"] as const)(
      */
     const HANDLER_PROBES: Record<string, (s: Seed) => Promise<void>> = {
       "GET /api/v1/projects": (s) => listHides(s, "/projects?archive=all", s.foreign.id, s.own.id),
-      "POST /api/v1/projects": async (s) => {
-        // Ein beschränktes Token legt gar keine Projekte an: Es käme an das neue selbst nicht heran.
-        const res = await s.client.request("POST", "/projects", { name: "Neu" });
-        expect([res.status, res.body.error.code]).toEqual([403, "token_not_allowed"]);
-        expect((await s.everywhere.request("POST", "/projects", { name: "Neu" })).status).toBe(201);
-      },
       "GET /api/v1/assets": async (s) => {
         await listHides(s, "/assets", s.tresor.id, s.anker.id);
         await listHides(s, "/assets?kind=candidate_set", s.foreignSet.id, s.ownSet.id);
@@ -641,9 +615,21 @@ describe.each(["token", "session"] as const)(
           (assetId) => ["POST", "/download-urls", { assetId, version: 1, path: "a.txt" }],
           asset(s),
         ),
-      // Quelle aus dem Pfad (prüft der Sweep wie jede `path`-Route), das Zielprojekt im Body.
-      "POST /api/v1/assets/:id/move": (s) =>
-        sameAsUnknown(s, (p) => ["POST", `/assets/${s.anker.id}/move`, { project: p }], project(s)),
+      // Quelle aus dem Pfad (prüft der Sweep wie jede `path`-Route), das Zielprojekt im Body. Verschieben braucht den
+      // Projekt-Admin der Quelle: Ein Token kommt nie so weit (Obergrenze), der Mensch wird es für die Probe.
+      "POST /api/v1/assets/:id/move": async (s) => {
+        const move = (p: string): Request => ["POST", `/assets/${s.anker.id}/move`, { project: p }];
+        if (via === "token") {
+          for (const p of Object.values(project(s))) {
+            const res = await s.client.request(...move(p));
+            expect([res.status, res.body.error.code], p).toEqual([403, "insufficient_role"]);
+          }
+          return;
+        }
+        // Ein zweiter Mensch, in `own` Projekt-Admin statt Bearbeiter wie `ben`, in `foreign` ohne Rolle.
+        const pia = s.user("pia", { projects: { [s.own.id]: "project_admin" } });
+        await sameAsUnknown({ ...s, client: pia }, move, project(s));
+      },
       // Projekt aus dem Pfad (prüft der Sweep wie jede `path`-Route), im Body nennt `provenance.derivedFrom` ein Set: Eines
       // aus einem fremden Projekt sieht aus wie ein unbekanntes, mit derselben Meldung; Name und Link bleiben verborgen.
       "POST /api/v1/projects/:project/candidate-sets": (s) =>
@@ -684,8 +670,6 @@ describe.each(["token", "session"] as const)(
 
     test.each(withProject)("%s", async (key, access) => {
       if (typeof access !== "object") throw new Error(`${key}: keine Projektregel`);
-      // Wer Projekte anlegt, baut #177 um (nur globale Admins, kein Token); bis dahin prüft der Sweep es nur beim Token.
-      if (via === "session" && key === "POST /api/v1/projects") return;
       if (access.project === "path") {
         const { kind, notFound } = pathObject(key.split(" ")[1] ?? "");
         const foreign = s.foreignObject(kind);

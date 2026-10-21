@@ -20,6 +20,7 @@ import {
 import type { Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";
+import { mayModerate } from "./access.ts";
 import { errorBody } from "./errors.ts";
 
 /**
@@ -65,12 +66,13 @@ const ADMIN: Actor = {
 const TOKEN_CEILING: ProjectRole = "editor";
 
 /**
- * Der Akteur für die Domänenlogik: der handelnde Benutzer (`null` beim Admin-Token) und ob er Admin-Rechte hat. Als
- * `createdBy`, Autor, Markierender oder Akteur eines Statuswechsels.
+ * Der Akteur für die Domänenlogik: der handelnde Benutzer (`null` beim Admin-Token), als `createdBy`, Autor,
+ * Markierender oder Akteur eines Statuswechsels, und ob er im Projekt `projectId` fremde Kommentare moderieren darf
+ * (`mayModerate` in `access.ts`; die Kommentar-Routen geben das Projekt aus dem Kontext mit).
  */
-export const actingUser = (actor: Actor) => ({
+export const actingUser = (actor: Actor, projectId?: string) => ({
   userId: actor.user?.id ?? null,
-  isAdmin: actor.isAdmin,
+  mayModerate: mayModerate(actor, projectId),
 });
 
 export const SESSION_COOKIE = "kiste_session";

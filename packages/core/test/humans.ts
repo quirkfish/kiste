@@ -7,7 +7,7 @@ export type TestHuman = {
   id: string;
   handle: string;
   /** Passt auf `CommentActor` und `StatusActor`. */
-  actor: { userId: string; isAdmin: boolean };
+  actor: { userId: string; mayModerate: boolean };
 };
 
 /**
@@ -31,7 +31,7 @@ export function addHuman(
       disabledAt: options.disabled ? new Date() : null,
     })
     .run();
-  return { id, handle, actor: { userId: id, isAdmin } };
+  return { id, handle, actor: { userId: id, mayModerate: isAdmin } };
 }
 
 /** Lässt `user` dem Projekt (ID oder Slug) mit `role` beitreten oder ändert die Rolle, über `setMember`. */

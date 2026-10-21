@@ -351,7 +351,7 @@ describe("Reichweite einer Session aus den Mitgliedschaften", () => {
     return [method, filled, method === "GET" ? undefined : {}] as const;
   }
 
-  test("ohne Mitgliedschaft: leere Listen, jedes Objekt im Pfad wie unbekannt, POST /assets 404, /auth/me 200", async () => {
+  test("ohne Mitgliedschaft: leere Listen, jedes Objekt im Pfad wie unbekannt, POST /assets 403 (Boden-Regel), /auth/me 200", async () => {
     const s = await seed();
     const anna = s.user("anna");
     for (const path of ["/projects", "/assets", "/search", "/tags", "/inbox", "/feedback/open"]) {
@@ -384,8 +384,12 @@ describe("Reichweite einer Session aus den Mitgliedschaften", () => {
 
     const created = await anna.request("POST", "/assets", { project: s.project.slug, name: "X" });
     const unknown = await anna.request("POST", "/assets", { project: "gibts-nicht", name: "X" });
-    expect([created.status, created.body]).toEqual([404, unknown.body]);
-    expect(unknown.status).toBe(404);
+    // Die Boden-Regel kommt vor dem Projekt: Wer nirgends Bearbeiter ist, erfährt nicht, ob es das Projekt gibt.
+    expect([created.status, created.body]).toEqual([403, unknown.body]);
+    expect(unknown.body.error).toMatchObject({
+      code: "insufficient_role",
+      details: { required: "editor", role: null },
+    });
     expect((await anna.request("GET", "/auth/me")).status).toBe(200);
   });
 

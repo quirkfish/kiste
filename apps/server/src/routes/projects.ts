@@ -8,7 +8,8 @@ import {
   setProjectArchived,
   updateProject,
 } from "@kiste/core/db";
-import { allowedProjects, assertMayCreateProject } from "../access.ts";
+import { adminOnly, allowedProjects } from "../access.ts";
+import { ApiError } from "../errors.ts";
 import {
   Archive,
   createRouter,
@@ -83,14 +84,13 @@ export function projectRoutes(db: Db) {
       method: "post",
       path: "/projects",
       tags,
-      description: "Ein auf Projekte beschränktes Token kann keine Projekte anlegen (403).",
+      description:
+        "Nur globale Admins (Admin-Anmeldung oder Admin-Token): jede andere Anmeldung 403 `admin_required`, jedes API-Token 403 `token_not_allowed`, auch das eines Admins. 409: Slug vergeben oder gleich der ID eines Projekts.",
+      middleware: [adminOnly] as const,
       request: jsonBody(ProjectCreate),
       responses: { 201: json(ProjectSchema, "Angelegt"), ...errorResponses(409, 422) },
     }),
-    (c) => {
-      assertMayCreateProject(c.get("actor"));
-      return c.json(toProjectDto(createProject(db, c.req.valid("json"))), 201);
-    },
+    (c) => c.json(toProjectDto(createProject(db, c.req.valid("json"))), 201),
   );
 
   router.openapi(
@@ -109,12 +109,23 @@ export function projectRoutes(db: Db) {
       method: "patch",
       path: "/projects/{project}",
       tags,
+      description:
+        "Ab Projekt-Admin, nur per Anmeldung oder Admin-Token (ein API-Token wirkt höchstens als Bearbeiter: 403 `insufficient_role`). Den Slug ändern nur globale Admins: Ein abweichender `slug` ergibt sonst 403 `admin_required` ohne Änderung; der bisherige Slug ist erlaubt. 409: Slug vergeben oder gleich der ID eines Projekts.",
       request: { params: ProjectParam, ...jsonBody(ProjectUpdate) },
       responses: { 200: json(ProjectSchema, "Geändert"), ...errorResponses(404, 409, 422) },
     }),
     (c) => {
-      const project = updateProject(db, c.req.valid("param").project, c.req.valid("json"));
-      return c.json(toProjectDto(project), 200);
+      const patch = c.req.valid("json");
+      const current = getProject(db, c.req.valid("param").project);
+      // Der Slug ist die Adresse jedes Assets; seine Kollisionsantwort verriete fremde Projekte (ADR 0016).
+      if (patch.slug !== undefined && patch.slug !== current.slug && !c.get("actor").isAdmin) {
+        throw new ApiError(
+          403,
+          "admin_required",
+          "Den Slug eines Projekts ändern nur Admins (Admin-Anmeldung oder Admin-Token)",
+        );
+      }
+      return c.json(toProjectDto(updateProject(db, current.id, patch)), 200);
     },
   );
 
@@ -124,6 +135,8 @@ export function projectRoutes(db: Db) {
         method: "post",
         path: `/projects/{project}/${action}`,
         tags,
+        description:
+          "Ab Projekt-Admin, nur per Anmeldung oder Admin-Token (ein API-Token wirkt höchstens als Bearbeiter: 403 `insufficient_role`).",
         request: { params: ProjectParam },
         responses: {
           200: json(ProjectSchema, action === "archive" ? "Archiviert" : "Wiederhergestellt"),

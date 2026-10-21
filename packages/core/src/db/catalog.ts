@@ -69,8 +69,21 @@ function archiveCondition(
 
 export type Project = typeof projects.$inferSelect;
 
+/** Vergeben ist ein Slug, den ein Projekt trägt oder der die ID eines Projekts ist: Ein Projekt gilt eindeutig. */
 const projectSlugTaken = (db: Conn, slug: string) =>
-  db.select({ id: projects.id }).from(projects).where(eq(projects.slug, slug)).get() !== undefined;
+  db
+    .select({ id: projects.id })
+    .from(projects)
+    .where(or(eq(projects.slug, slug), eq(projects.id, slug)))
+    .get() !== undefined;
+
+/**
+ * Projekt per ID oder Slug, die ID zuerst (ADR 0016): Glich ein Slug früher der ID eines anderen Projekts, träfen
+ * `authorize` und Handler sonst verschiedene Projekte.
+ */
+const findProject = (db: Conn, idOrSlug: string) =>
+  db.select().from(projects).where(eq(projects.id, idOrSlug)).get() ??
+  db.select().from(projects).where(eq(projects.slug, idOrSlug)).get();
 
 export function createProject(
   db: Conn,
@@ -86,15 +99,11 @@ export function createProject(
 }
 
 /**
- * Projekt per ID oder Slug. Mit `allowed` (erlaubte Projekt-IDs eines beschränkten Tokens, ADR 0008) gilt ein
- * anderes Projekt als nicht gefunden, mit derselben Meldung, damit nichts über fremde Projekte durchsickert.
+ * Projekt per ID oder Slug (eine ID gewinnt). Mit `allowed` (erlaubte Projekt-IDs eines beschränkten Tokens, ADR 0008)
+ * gilt ein anderes Projekt als nicht gefunden, mit derselben Meldung, damit nichts über fremde Projekte durchsickert.
  */
 export function getProject(db: Conn, idOrSlug: string, allowed?: readonly string[]): Project {
-  const project = db
-    .select()
-    .from(projects)
-    .where(or(eq(projects.id, idOrSlug), eq(projects.slug, idOrSlug)))
-    .get();
+  const project = findProject(db, idOrSlug);
   if (!project || (allowed && !allowed.includes(project.id))) {
     throw new DomainError("not_found", "Projekt nicht gefunden");
   }
@@ -127,13 +136,7 @@ export type ProjectBound = "project" | "asset" | "candidate_set" | "comment";
  * Projektbeschränkung von Tokens (ADR 0008); ein Kandidaten-Set ist nur ein Asset der Art `candidate_set`.
  */
 export function owningProjectId(db: Conn, kind: ProjectBound, id: string): string | undefined {
-  if (kind === "project") {
-    return db
-      .select({ id: projects.id })
-      .from(projects)
-      .where(or(eq(projects.id, id), eq(projects.slug, id)))
-      .get()?.id;
-  }
+  if (kind === "project") return findProject(db, id)?.id;
   if (kind === "comment") {
     return db
       .select({ projectId: assets.projectId })

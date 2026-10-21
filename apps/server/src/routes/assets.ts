@@ -10,7 +10,7 @@ import {
   updateAsset,
 } from "@kiste/core/db";
 import { createVersions } from "@kiste/core/versions";
-import { accessibleProject, allowedProjects } from "../access.ts";
+import { accessibleProject, allowedProjects, assertProjectRole } from "../access.ts";
 import { actingUser } from "../auth.ts";
 import { IdempotencyHeaders, idempotencyErrors, idempotent, replayable } from "../idempotency.ts";
 import { Archive, createRouter, errorResponses, json, jsonBody } from "../openapi.ts";
@@ -36,6 +36,7 @@ const AssetCreateWithVersion = AssetCreate.extend({
 const AssetParam = z.object({ id: z.string().openapi({ param: { name: "id", in: "path" } }) });
 
 const tags = ["Assets"];
+const PROJECT_NOT_FOUND = "Projekt nicht gefunden";
 
 export function assetRoutes(db: Db, publicUrl: string) {
   const router = createRouter();
@@ -81,7 +82,18 @@ export function assetRoutes(db: Db, publicUrl: string) {
       method: "post",
       path: "/assets",
       tags,
-      middleware: [idempotent(db)] as const,
+      description:
+        "Ab Bearbeiter im Projekt. Wer nirgends Bearbeiter ist, bekommt 403 `insufficient_role` vor allem anderen; ein unsichtbares Projekt ergibt dasselbe 404 wie ein unbekanntes. Eine Wiederholung mit `Idempotency-Key` prüft die Rolle neu.",
+      // Die Wiederholung prüft die Rolle im Projekt der gespeicherten Antwort, wie der Handler beim ersten Mal.
+      middleware: [
+        idempotent(db, {
+          replayed: (stored, actor) => {
+            const { projectId } = stored as { projectId: string };
+            assertProjectRole(actor, projectId, "editor", PROJECT_NOT_FOUND);
+            return stored;
+          },
+        }),
+      ] as const,
       request: { ...jsonBody(AssetCreateWithVersion), headers: IdempotencyHeaders },
       responses: {
         201: replayable(json(AssetSchema, "Angelegt")),
@@ -92,7 +104,7 @@ export function assetRoutes(db: Db, publicUrl: string) {
     (c) => {
       const { version, ...input } = c.req.valid("json");
       const actor = c.get("actor");
-      accessibleProject(db, actor, input.project);
+      accessibleProject(db, actor, input.project, "editor");
       if (!version) return c.json(toAssetDto(createAsset(db, input), publicUrl), 201);
       const created = createVersions(
         db,
@@ -176,6 +188,8 @@ export function assetRoutes(db: Db, publicUrl: string) {
       method: "post",
       path: "/assets/{id}/move",
       tags,
+      description:
+        "Ab Projekt-Admin im bisherigen Projekt und Bearbeiter im Zielprojekt, nur per Anmeldung oder Admin-Token (ein API-Token wirkt höchstens als Bearbeiter: 403 `insufficient_role`). Ein unsichtbares Zielprojekt ergibt dasselbe 404 wie ein unbekanntes.",
       request: {
         params: AssetParam,
         ...jsonBody(
@@ -187,8 +201,8 @@ export function assetRoutes(db: Db, publicUrl: string) {
       responses: { 200: json(AssetSchema, "Verschoben"), ...errorResponses(404) },
     }),
     (c) => {
-      // Die Quelle prüft `authorize` (Pfad), das Ziel gilt bei einem beschränkten Token nur, wenn es seins ist.
-      const target = accessibleProject(db, c.get("actor"), c.req.valid("json").project);
+      // Die Quelle prüft `authorize` (Pfad, Projekt-Admin), im Ziel genügt Bearbeiter.
+      const target = accessibleProject(db, c.get("actor"), c.req.valid("json").project, "editor");
       return c.json(toAssetDto(moveAsset(db, c.req.valid("param").id, target.id), publicUrl), 200);
     },
   );

@@ -254,7 +254,7 @@ describe("Projektbeschränkung", () => {
     const { a, b, anker, tresor } = seed();
     const comment = createComment(
       db,
-      { userId: null, isAdmin: true },
+      { userId: null, mayModerate: true },
       {
         assetId: tresor.id,
         body: "Hallo",

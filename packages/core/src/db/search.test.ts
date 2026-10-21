@@ -673,7 +673,7 @@ describe("Suche nach Bedarf (F-46)", () => {
       });
       createComment(
         db,
-        { userId: null, isAdmin: true },
+        { userId: null, mayModerate: true },
         { assetId: asset.id, body: "Mehr Licht am hull" },
       );
       for (let i = 0; i < 6; i++) mk(p.id, `Füller ${i}`, { description: "Explosion" });

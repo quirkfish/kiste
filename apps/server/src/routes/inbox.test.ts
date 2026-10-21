@@ -220,7 +220,7 @@ describe("GET /inbox", () => {
   test("archivierte Assets und Projekte erscheinen nicht", async () => {
     const { api, join, rainer, bot, asset, inbox } = await setup();
     await api("POST", "/projects", { name: "Anderes" });
-    join(rainer, "anderes", "editor");
+    join(rainer, "anderes", "project_admin");
     const anker = await asset(bot, "Anker");
     const boje = await asset(bot, "Boje", "anderes");
     for (const a of [anker, boje]) {

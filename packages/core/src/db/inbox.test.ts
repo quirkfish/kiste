@@ -50,7 +50,7 @@ function seed() {
   const project = createProject(db, { name: "Space Boys" });
   registerBlob(db, { sha256: "a".repeat(64), size: 1, mime: "image/png" });
   const bot = createAgent(db, { handle: "comfy-bot", name: "Comfy" });
-  const botActor = { userId: bot.id, isAdmin: false } satisfies CommentActor;
+  const botActor = { userId: bot.id, mayModerate: false } satisfies CommentActor;
   const rainer = addHuman(db, "rainer");
   const anna = addHuman(db, "anna");
   const anker = createAsset(db, { project: project.id, name: "Anker" });

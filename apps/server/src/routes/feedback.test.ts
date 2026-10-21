@@ -262,7 +262,7 @@ describe("GET /feedback/open", () => {
   test("archivierte Assets und Projekte erscheinen nicht", async () => {
     const { api, join, bot, anna, asset } = await setup();
     await api("POST", "/projects", { name: "Anderes" });
-    join(anna, "anderes", "editor");
+    join(anna, "anderes", "project_admin");
     const anker = await asset(bot, "Anker");
     const boje = await asset(bot, "Boje", "anderes");
     for (const a of [anker, boje]) {
