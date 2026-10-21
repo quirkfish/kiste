@@ -155,6 +155,13 @@
       "when": 1792556289813,
       "tag": "0021_project_members",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "6",
+      "when": 1792568632348,
+      "tag": "0022_audit_events",
+      "breakpoints": true
     }
   ]
 }

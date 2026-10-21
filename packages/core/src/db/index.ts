@@ -9,6 +9,7 @@ import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
 import * as schema from "./schema.ts";
 import { ensureSearchIndex } from "./search.ts";
 
+export * from "./audit.ts";
 export * from "./candidates.ts";
 export * from "./catalog.ts";
 export * from "./comments.ts";

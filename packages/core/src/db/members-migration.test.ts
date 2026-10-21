@@ -82,5 +82,5 @@ test("das Journal hat aufsteigende `when`-Werte, 0021 liegt über 0020", () => {
   expect(new Set(whens).size).toBe(whens.length);
   const when = (tag: string) => journal.entries.find((e) => e.tag === tag)?.when ?? 0;
   expect(when(MIGRATION)).toBeGreaterThan(when("0020_set_outcome"));
-  expect(journal.entries.at(-1)?.tag).toBe(MIGRATION);
+  expect(journal.entries.find((e) => e.tag === MIGRATION)?.idx).toBe(21);
 });

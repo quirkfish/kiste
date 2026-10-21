@@ -12,6 +12,8 @@ import type { Anchor } from "../anchors.ts";
 import {
   ASSET_KINDS,
   ASSET_TYPES,
+  AUDIT_AUTH,
+  AUDIT_VIA,
   CANDIDATE_MARKS,
   COMMENT_STATES,
   ISSUER_KINDS,
@@ -484,5 +486,52 @@ export const idempotencyKeys = sqliteTable(
   (t) => [
     primaryKey({ columns: [t.actor, t.route, t.key] }),
     index("idempotency_keys_expires").on(t.expiresAt),
+  ],
+);
+
+/**
+ * Audit-Log (F-75, ADR 0018): nur anhängend, eine Zeile je Änderung bzw. je verdichtetem Zugriff. Absichtlich ohne
+ * Fremdschlüssel, auch nicht auf `users`: Das Protokoll überlebt das Löschen seiner Ziele (F-94) und hält Handle, Präfix
+ * und Referenz so fest, wie sie damals waren. Geschrieben und gelesen wird nur in `db/audit.ts`; keine Fachlogik liest
+ * die Tabelle. `created_at` ist der Zeitstempel der ID, Zeitfilter laufen darum über ID-Grenzen (kein Index auf
+ * `created_at`).
+ */
+export const auditEvents = sqliteTable(
+  "audit_events",
+  {
+    id: text("id").primaryKey(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    /** Code aus `AUDIT_ACTIONS`. */
+    action: text("action").notNull(),
+    auth: text("auth", { enum: AUDIT_AUTH }).notNull(),
+    /** Benutzer und Handle zum Zeitpunkt; leer bei `admin` und `system` (das Handle auch, wenn es den Benutzer nicht gab). */
+    actorId: text("actor_id"),
+    actorHandle: text("actor_handle"),
+    /** Bei `auth = token`: das Token und sein Präfix zum Zeitpunkt. */
+    tokenId: text("token_id"),
+    tokenPrefix: text("token_prefix"),
+    via: text("via", { enum: AUDIT_VIA }).notNull().default("direct"),
+    /** Denormalisiert; leer bei Ereignissen ohne Projekt (Konten, Tokens, Sperren). */
+    projectId: text("project_id"),
+    targetType: text("target_type"),
+    targetId: text("target_id"),
+    targetRef: text("target_ref"),
+    details: text("details", { mode: "json" }).$type<Record<string, unknown>>().notNull(),
+    requestId: text("request_id"),
+    /** Verdichtung, nur Zugriffe: Zahl der Zugriffe im Fenster und Zeitpunkt des letzten. */
+    count: integer("count").notNull().default(1),
+    lastAt: integer("last_at", { mode: "timestamp_ms" }),
+    /** Nur Zugriffe: Schlüssel des Fensters (`recordAccess`). */
+    dedupeKey: text("dedupe_key"),
+    /** Ablauf nach der Aufbewahrung der Klasse; leer heißt unbegrenzt. */
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [
+    index("audit_project").on(t.projectId, t.id),
+    index("audit_actor").on(t.actorId, t.id),
+    index("audit_target").on(t.targetType, t.targetId, t.id),
+    index("audit_action").on(t.action, t.id),
+    uniqueIndex("audit_dedupe").on(t.dedupeKey).where(sql`${t.dedupeKey} IS NOT NULL`),
+    index("audit_expires").on(t.expiresAt).where(sql`${t.expiresAt} IS NOT NULL`),
   ],
 );
