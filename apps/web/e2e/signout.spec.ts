@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { Page } from "@playwright/test";
-import { ADMIN, createMember, MEMBER, seed, setupAdmin } from "./data.ts";
+import { ADMIN, seed, setupAdmin } from "./data.ts";
+import { inviteMember, OUTSIDER } from "./data-team.ts";
 import { ADMIN_TOKEN, expect, test } from "./fixtures.ts";
 
 // Abmelden am geteilten Browser (#172): Was einer zurücklässt, sieht oder setzt der Nächste nicht fort. Angefangene
@@ -92,13 +93,12 @@ test("sign out: a failed resumable upload is discarded on the server before the 
 test("sign out: two people at one browser do not see each other's recently viewed assets", async ({
   page,
   baseURL,
-  dataDir,
 }) => {
   await setupAdmin(page);
   const data = seed(baseURL);
   await data.createProject("Moon Base");
   await data.createImage("moon-base", "Spaceship");
-  createMember(dataDir);
+  await inviteMember(baseURL, OUTSIDER);
   const recent = page.getByRole("region", { name: "Recently viewed" });
 
   // A öffnet das Asset; die Bibliothek zeigt es unter „Recently viewed“.
@@ -114,7 +114,7 @@ test("sign out: two people at one browser do not see each other's recently viewe
   expect(keys.filter((key) => key.endsWith(".recent"))).toHaveLength(1);
 
   // B am selben Browser sieht nichts davon.
-  await signIn(page, MEMBER);
+  await signIn(page, OUTSIDER);
   await page.goto("/bibliothek");
   await expect(page.getByRole("heading", { name: "Library", level: 1 })).toBeVisible();
   await expect(recent).toBeHidden();

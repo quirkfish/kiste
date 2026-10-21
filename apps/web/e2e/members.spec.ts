@@ -1,5 +1,6 @@
 import type { APIRequestContext } from "@playwright/test";
-import { createMember, MEMBER, seed, setupAdmin } from "./data.ts";
+import { seed, setupAdmin } from "./data.ts";
+import { apiAs, inviteMember, OUTSIDER } from "./data-team.ts";
 import { expect, test } from "./fixtures.ts";
 
 // Mitgliederverwaltung in den Projekteinstellungen (#193) gegen den echten Server (#186): Ein globaler Admin fügt einen
@@ -17,27 +18,19 @@ const visibleProjects = async (request: APIRequestContext) => {
 
 test("a global admin adds, changes and removes a member; the member sees the project only in between; an editor gets 404 and 403", async ({
   page,
-  browser,
-  dataDir,
+  openAs,
   baseURL,
 }) => {
   await setupAdmin(page);
   await seed(baseURL).createProject("Space Boys");
-  createMember(dataDir);
+  const person = OUTSIDER;
+  const memberId = (await inviteMember(baseURL, person)).id;
 
   // Der Mensch meldet sich in einem zweiten Kontext an.
-  const other = await browser.newContext({ baseURL });
-  const memberPage = await other.newPage();
-  await memberPage.goto("/login");
-  await memberPage.getByLabel("Handle").fill(MEMBER.handle);
-  await memberPage.getByLabel("Password").fill(MEMBER.password);
-  await memberPage.getByRole("button", { name: "Sign in" }).click();
+  const memberPage = await openAs(person);
+  const other = memberPage.context();
+  await memberPage.goto("/");
   await expect(memberPage.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
-  const memberId = (
-    (await (await other.request.get("/api/v1/auth/me")).json()) as {
-      user: { id: string };
-    }
-  ).user.id;
   expect(await visibleProjects(other.request)).toEqual([]);
   expect((await other.request.get("/api/v1/projects/space-boys")).status()).toBe(404);
 
@@ -47,11 +40,11 @@ test("a global admin adds, changes and removes a member; the member sees the pro
   await expect(page.getByText("No members yet")).toBeVisible();
   await page.getByRole("button", { name: "Add member" }).click();
   const dialog = page.getByRole("dialog", { name: "Add member" });
-  await dialog.getByLabel("Person").selectOption({ label: `${MEMBER.name} (@${MEMBER.handle})` });
+  await dialog.getByLabel("Person").selectOption({ label: `${person.name} (@${person.handle})` });
   await expect(dialog.getByLabel("Role")).toHaveValue("viewer");
   await dialog.getByRole("button", { name: "Add member" }).click();
   await expect(dialog).toBeHidden();
-  const role = page.getByRole("combobox", { name: `Role of ${MEMBER.name}` });
+  const role = page.getByRole("combobox", { name: `Role of ${person.name}` });
   await expect(role).toHaveValue("viewer");
   expect(await visibleProjects(other.request)).toEqual(["space-boys viewer"]);
 
@@ -71,15 +64,11 @@ test("a global admin adds, changes and removes a member; the member sees the pro
   await memberPage.goto("/p/space-boys");
   await expect(memberPage.getByRole("link", { name: "Candidate sets" })).toBeVisible();
   await expect(memberPage.getByRole("link", { name: "Settings" })).toHaveCount(0);
-  const headers = { Origin: new URL(baseURL).origin };
   const members = "/api/v1/projects/space-boys/members";
   for (const res of [
-    await other.request.post(members, { headers, data: { userId: memberId, role: "viewer" } }),
-    await other.request.patch(`${members}/${memberId}`, {
-      headers,
-      data: { role: "project_admin" },
-    }),
-    await other.request.delete(`${members}/${memberId}`, { headers }),
+    await apiAs(other, "POST", members, { userId: memberId, role: "viewer" }),
+    await apiAs(other, "PATCH", `${members}/${memberId}`, { role: "project_admin" }),
+    await apiAs(other, "DELETE", `${members}/${memberId}`),
   ]) {
     expect(res.status(), res.url()).toBe(403);
     expect((await res.json()).error.code).toBe("insufficient_role");
@@ -87,13 +76,11 @@ test("a global admin adds, changes and removes a member; the member sees the pro
   expect((await other.request.get(members)).status()).toBe(403);
 
   // Entfernen nach der Rückfrage.
-  await page.getByRole("button", { name: `Remove ${MEMBER.name}` }).click();
-  const confirm = page.getByRole("dialog", { name: `Remove ${MEMBER.name}?` });
+  await page.getByRole("button", { name: `Remove ${person.name}` }).click();
+  const confirm = page.getByRole("dialog", { name: `Remove ${person.name}?` });
   await confirm.getByRole("button", { name: "Remove" }).click();
   await expect(confirm).toBeHidden();
   await expect(page.getByText("No members yet")).toBeVisible();
   expect(await visibleProjects(other.request)).toEqual([]);
   expect((await other.request.get("/api/v1/projects/space-boys")).status()).toBe(404);
-
-  await other.close();
 });

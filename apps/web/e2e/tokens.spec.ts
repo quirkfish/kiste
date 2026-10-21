@@ -1,6 +1,7 @@
 import { createKisteClient, unwrap } from "@kiste/api";
 import type { Locator, Page } from "@playwright/test";
-import { ADMIN, createMember, MEMBER, seed, setupAdmin } from "./data.ts";
+import { ADMIN, seed, setupAdmin } from "./data.ts";
+import { inviteMember, ROLE_USERS } from "./data-team.ts";
 import { expect, test } from "./fixtures.ts";
 
 const TOKEN = /^kiste_[A-Za-z0-9_-]{43}$/;
@@ -215,18 +216,21 @@ test("my tokens: an admin's personal token is never an admin", async ({ page, ba
 /** Ein Mensch ohne Admin-Rechte sieht den Admin-Bereich weder im Menü noch unter seiner Adresse; der Server sperrt ihn auch. */
 test("a non-admin sees no admin area, neither in the menu nor at its address", async ({
   page,
-  dataDir,
   baseURL,
 }) => {
   await setupAdmin(page);
   // Mit einer Mitgliedschaft als Bearbeiter: Ohne Projekt ließe das Token-Formular keinen Scope zu (#191).
   await seed(baseURL).createProject("Moon Base");
-  createMember(dataDir, [{ project: "moon-base", role: "editor" }]);
+  const editor = ROLE_USERS.editor;
+  await inviteMember(baseURL, {
+    ...editor,
+    memberships: [{ project: "moon-base", role: "editor" }],
+  });
   await page.context().clearCookies();
 
   await page.goto("/login");
-  await page.getByLabel("Handle").fill(MEMBER.handle);
-  await page.getByLabel("Password").fill(MEMBER.password);
+  await page.getByLabel("Handle").fill(editor.handle);
+  await page.getByLabel("Password").fill(editor.password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
 

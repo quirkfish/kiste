@@ -1,4 +1,5 @@
-import { COMFY_PNG, createMember, MEMBER, seed, setupAdmin } from "./data.ts";
+import { COMFY_PNG, seed, setupAdmin } from "./data.ts";
+import { inviteMember, ROLE_USERS } from "./data-team.ts";
 import { expect, test } from "./fixtures.ts";
 import { dropFiles } from "./helpers.ts";
 
@@ -9,17 +10,20 @@ import { dropFiles } from "./helpers.ts";
 
 test("a viewer drops a file on the project page: the notice shows, the drop is cancelled and nothing is uploaded", async ({
   page,
-  dataDir,
   baseURL,
 }) => {
   await setupAdmin(page);
   await seed(baseURL).createProject("Space Boys");
-  createMember(dataDir, [{ project: "space-boys", role: "viewer" }]);
+  const viewer = ROLE_USERS.viewer;
+  await inviteMember(baseURL, {
+    ...viewer,
+    memberships: [{ project: "space-boys", role: "viewer" }],
+  });
   await page.context().clearCookies();
 
   await page.goto("/login");
-  await page.getByLabel("Handle").fill(MEMBER.handle);
-  await page.getByLabel("Password").fill(MEMBER.password);
+  await page.getByLabel("Handle").fill(viewer.handle);
+  await page.getByLabel("Password").fill(viewer.password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
 

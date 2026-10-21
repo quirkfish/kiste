@@ -1,4 +1,5 @@
-import { createMember, MEMBER, seed, setMemberRole, setupAdmin } from "./data.ts";
+import { seed, setupAdmin } from "./data.ts";
+import { apiAs, inviteMember, ROLE_USERS } from "./data-team.ts";
 import { expect, test } from "./fixtures.ts";
 
 // Die Rolle im Web folgt dem Server live (#189): Wer herabgestuft wird, während die Seite offen ist, bekommt bei der
@@ -6,22 +7,21 @@ import { expect, test } from "./fixtures.ts";
 // wird das Netz, nicht der Text in der Seite: Seit die Knöpfe nach der Rolle verschwinden (#190), geht die Meldung mit.
 
 test("a demoted editor gets 403 insufficient_role on the next action and the project list reloads with the new role", async ({
-  page,
-  dataDir,
+  page: admin,
+  openAs,
   baseURL,
 }) => {
-  await setupAdmin(page);
+  await setupAdmin(admin);
   const data = seed(baseURL);
   await data.createProject("Space Boys");
   const note = await data.createNote("space-boys", "Briefing");
-  createMember(dataDir, [{ project: "space-boys", role: "editor" }]);
-  await page.context().clearCookies();
-
-  await page.goto("/login");
-  await page.getByLabel("Handle").fill(MEMBER.handle);
-  await page.getByLabel("Password").fill(MEMBER.password);
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
+  const editor = ROLE_USERS.editor;
+  const member = await inviteMember(baseURL, {
+    ...editor,
+    memberships: [{ project: "space-boys", role: "editor" }],
+  });
+  // Der Bearbeiter in einem eigenen Kontext; `admin` behält die Session des Admins für die Herabstufung.
+  const page = await openAs(editor);
 
   await page.goto(`/p/space-boys/a/${note.slug}`);
   await expect(page.getByRole("heading", { name: "Briefing", level: 1 })).toBeVisible();
@@ -39,8 +39,14 @@ test("a demoted editor gets 403 insufficient_role on the next action and the pro
     await route.continue();
   });
 
-  // Ein Admin macht die Person zur Betrachterin; der Knopf ist veraltet noch da.
-  setMemberRole(dataDir, "space-boys", "viewer");
+  // Der Admin macht die Person über die Mitglieder-API (#186) zur Betrachterin; der Knopf ist veraltet noch da.
+  const demoted = await apiAs(
+    admin.context(),
+    "PATCH",
+    `/api/v1/projects/space-boys/members/${member.id}`,
+    { role: "viewer" },
+  );
+  expect(demoted.status()).toBe(200);
 
   // Antworten in der Reihenfolge ihres Eintreffens: Die Projektliste muss *nach* dem 403 neu kommen.
   // Der Platz in der Liste entsteht beim Eintreffen der Antwort, der Text, sobald der Body gelesen ist.

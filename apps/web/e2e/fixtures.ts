@@ -197,7 +197,6 @@ export type Credentials = { handle: string; password: string };
 export const test = base.extend<{
   server: { url: string; dataDir: string };
   baseURL: string;
-  dataDir: string;
   cspGuard: undefined;
   openAs: (user: Credentials) => Promise<Page>;
   visitor: Page;
@@ -212,8 +211,6 @@ export const test = base.extend<{
     }
   },
   baseURL: async ({ server }, use) => use(server.url),
-  /** Datenverzeichnis des Test-Servers, für Testdaten, die keine API anlegen kann (siehe `createMember`). */
-  dataDir: async ({ server }, use) => use(server.dataDir),
 
   cspGuard: [
     async ({ context, baseURL }, use) => {

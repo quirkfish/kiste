@@ -1,18 +1,20 @@
 // Menschen mit Rollen auf dem echten Weg: über die Einladung (F-71, F-72, ADR 0016, ADR 0017, #196). Die einzige Stelle
 // der E2E-Tests, die Einladungen anlegt (`POST /invitations`) und einlöst (`POST /account-links/redeem`); Nutzer sind die
-// Annahme-Seite (#202), die Verwaltung (#203, #204), der anonyme Besucher (#215) und die Rollenmatrix, die `createMember`
-// aus `data.ts` ablöst (#198). Kein zweiter Helfer mit denselben Aufrufen.
+// Annahme-Seite (#202), die Verwaltung (#203, #204), der anonyme Besucher (#215), die Rollenmatrix (`roles.spec.ts`, #198)
+// und jede andere Spec, die einen Menschen ohne Admin-Rechte braucht. Kein zweiter Helfer mit denselben Aufrufen.
 //
 // Kosten: Jede Annahme rechnet einen Argon2-Hash, jede Anmeldung (`openAs`) einen weiteren. Je Test höchstens ein Mensch
 // mit Rolle und zwei Kontexte.
 import { createKisteClient, unwrap } from "@kiste/api";
 import type { ProjectRole } from "@kiste/core";
 import type { APIResponse, BrowserContext } from "@playwright/test";
-import type { Membership } from "./data.ts";
 import { ADMIN_TOKEN, originOf } from "./fixtures.ts";
 
 /** Zugangsdaten eines eingeladenen Menschen. */
 export type Person = { handle: string; name: string; password: string };
+
+/** Eine Mitgliedschaft der Einladung: Projekt per ID oder Slug, Rolle darin. */
+export type Membership = { project: string; role: ProjectRole };
 
 /**
  * Feste Zugangsdaten je Projektrolle, nur für den Wegwerf-Server eines Tests (wie `ADMIN` in `data.ts`). Passwörter mit
@@ -33,10 +35,17 @@ export const ROLE_USERS: Record<ProjectRole, Person> = {
   },
 };
 
+/** Ein Mensch, der (zunächst) in keinem Projekt Mitglied ist; Zugangsdaten wie bei `ROLE_USERS`. */
+export const OUTSIDER: Person = {
+  handle: "e2e-outsider",
+  name: "E2E Outsider",
+  password: "e2e-outsider-pass-1234",
+};
+
 /**
- * Stellt eine Einladung mit dem Admin-Token aus, optional mit Mitgliedschaften (Projekt per ID oder Slug, wie bei
- * `createMember`), und liefert ihr Token (`inv_…`) und den Link. Erst nach `setupAdmin`: Solange die Einrichtung offen
- * ist, antwortet der Server 409 `setup_required`.
+ * Stellt eine Einladung mit dem Admin-Token aus, optional mit Mitgliedschaften (Projekt per ID oder Slug), und liefert
+ * ihr Token (`inv_…`) und den Link. Erst nach `setupAdmin`: Solange die Einrichtung offen ist, antwortet der Server 409
+ * `setup_required`.
  */
 export async function createInvitation(
   baseURL: string,
@@ -57,7 +66,7 @@ export async function acceptInvitation(baseURL: string, token: string, person: P
   return unwrap(await client.api.POST("/account-links/redeem", { body: { token, ...person } }));
 }
 
-/** Legt einen Menschen mit Mitgliedschaften über die Einladung an (Ersatz für `createMember`, #198); liefert den `User`. */
+/** Legt einen Menschen mit Mitgliedschaften über die Einladung an, wie ein Admin es täte; liefert den `User`. */
 export async function inviteMember(
   baseURL: string,
   { memberships = [], ...person }: Person & { memberships?: Membership[] },

@@ -2,9 +2,8 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createKisteClient, unwrap } from "@kiste/api";
-import { CANDIDATES_PER_REQUEST, PREVIEW_GLB_KIND, type ProjectRole, slugify } from "@kiste/core";
+import { CANDIDATES_PER_REQUEST, PREVIEW_GLB_KIND, slugify } from "@kiste/core";
 import type { Anchor } from "@kiste/core/anchors";
-import { getProject, openDb, schema, setMember } from "@kiste/core/db";
 import { expect, type Page } from "@playwright/test";
 import { ADMIN_TOKEN } from "./fixtures.ts";
 import { png } from "./png.ts";
@@ -132,65 +131,6 @@ export async function setupAdmin(page: Page) {
     data: ADMIN,
   });
   expect(res.status()).toBe(201);
-}
-
-/** Zugangsdaten eines Menschen ohne Admin-Rechte (siehe `createMember`): dasselbe Passwort wie der Admin. */
-export const MEMBER = { name: "E2E Member", handle: "e2e-member", password: ADMIN.password };
-const MEMBER_ID = "e2e-member";
-
-/** Eine Mitgliedschaft für `createMember`: Projekt per Slug, Rolle darin. */
-export type Membership = { project: string; role: ProjectRole };
-
-/**
- * Legt einen zweiten Menschen ohne Admin-Rechte an, direkt in der Datenbank des Test-Servers: Die API kennt bis zur
- * Benutzerverwaltung (M5) nur den ersten Admin. Er bekommt das Passwort des Admins (der Hash wird kopiert, `setupAdmin`
- * muss vorher gelaufen sein) und die Mitgliedschaften aus `memberships` (die Projekte müssen schon da sein). SQLite im
- * WAL-Modus verträgt den zweiten Schreiber neben dem Server. Mit `person` entsteht statt `MEMBER` ein weiterer Mensch
- * (ID gleich Handle, dasselbe Passwort). Zwischenstand, bis Einladungen ihn ersetzen (#197, #198).
- */
-export function createMember(
-  dataDir: string,
-  memberships: Membership[] = [],
-  person: { handle: string; name: string } = MEMBER,
-) {
-  const id = person === MEMBER ? MEMBER_ID : person.handle;
-  const db = openDb(dataDir);
-  try {
-    const admin = db
-      .select()
-      .from(schema.users)
-      .all()
-      .find((user) => user.handle === ADMIN.handle);
-    expect(admin?.passwordHash).toBeTruthy();
-    db.insert(schema.users)
-      .values({
-        id,
-        handle: person.handle,
-        name: person.name,
-        kind: "human",
-        passwordHash: admin?.passwordHash,
-        isAdmin: false,
-      })
-      .run();
-    for (const { project, role } of memberships) {
-      setMember(db, { projectId: getProject(db, project).id, userId: id, role });
-    }
-  } finally {
-    db.$client.close();
-  }
-}
-
-/**
- * Ändert die Rolle des Menschen aus `createMember` im Projekt (Slug), wie ein Admin es täte; der Server löst die Rolle je
- * Request auf und kennt sie ab der nächsten Anfrage. Zwischenstand wie `createMember`.
- */
-export function setMemberRole(dataDir: string, project: string, role: ProjectRole) {
-  const db = openDb(dataDir);
-  try {
-    setMember(db, { projectId: getProject(db, project).id, userId: MEMBER_ID, role });
-  } finally {
-    db.$client.close();
-  }
 }
 
 /**

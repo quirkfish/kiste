@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
-import { createMember, MEMBER, seed, setupAdmin } from "./data.ts";
+import { seed, setupAdmin } from "./data.ts";
+import { inviteMember, OUTSIDER, type Person } from "./data-team.ts";
 import { expect, test } from "./fixtures.ts";
 import { expectPhoneFit } from "./helpers.ts";
 
@@ -7,12 +8,12 @@ import { expectPhoneFit } from "./helpers.ts";
 // archivierten Projekt (dann steht „Show archived“ da) und für einen Menschen ohne Mitgliedschaft (Leerzustand). In einer
 // eigenen Datei, damit mehrere Web-Issues nicht dieselbe Stelle in `phone.spec.ts` ändern.
 
-/** Meldet den Menschen aus `createMember` an; danach steht der Eingang da. */
-async function signIn(page: Page) {
+/** Meldet `person` (aus `inviteMember`) über das Formular an; danach steht der Eingang da. */
+async function signIn(page: Page, person: Person) {
   await page.context().clearCookies();
   await page.goto("/login");
-  await page.getByLabel("Handle").fill(MEMBER.handle);
-  await page.getByLabel("Password").fill(MEMBER.password);
+  await page.getByLabel("Handle").fill(person.handle);
+  await page.getByLabel("Password").fill(person.password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
 }
@@ -47,11 +48,11 @@ test.describe("phone, 390 × 844", () => {
 
   test("the project list fits the phone for a person without a project", async ({
     page,
-    dataDir,
+    baseURL,
   }) => {
     await setupAdmin(page);
-    createMember(dataDir, []);
-    await signIn(page);
+    await inviteMember(baseURL, OUTSIDER);
+    await signIn(page, OUTSIDER);
 
     await page.goto("/projekte");
     await expect(page.getByText("You are not a member of any project yet")).toBeVisible();

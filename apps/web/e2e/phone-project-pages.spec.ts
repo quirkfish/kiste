@@ -1,5 +1,6 @@
 import type { ProjectRole } from "@kiste/api";
-import { createMember, MEMBER, seed, setupAdmin } from "./data.ts";
+import { seed, setupAdmin } from "./data.ts";
+import { inviteMember, ROLE_USERS } from "./data-team.ts";
 import { expect, test } from "./fixtures.ts";
 import { expectPhoneFit } from "./helpers.ts";
 
@@ -19,19 +20,19 @@ test.describe("phone, 390 × 844", () => {
   for (const { role, notice, upload } of ROLES) {
     test(`project pages as ${role}: asset list and set list fit the phone`, async ({
       page,
-      dataDir,
       baseURL,
     }) => {
       await setupAdmin(page);
       const data = seed(baseURL);
       await data.createProject("Space Boys");
       await data.createNote("space-boys", "Briefing");
-      createMember(dataDir, [{ project: "space-boys", role }]);
+      const person = ROLE_USERS[role];
+      await inviteMember(baseURL, { ...person, memberships: [{ project: "space-boys", role }] });
       await page.context().clearCookies();
 
       await page.goto("/login");
-      await page.getByLabel("Handle").fill(MEMBER.handle);
-      await page.getByLabel("Password").fill(MEMBER.password);
+      await page.getByLabel("Handle").fill(person.handle);
+      await page.getByLabel("Password").fill(person.password);
       await page.getByRole("button", { name: "Sign in" }).click();
       await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
 

@@ -1,17 +1,18 @@
 import type { Page } from "@playwright/test";
-import { createMember, MEMBER, seed, setupAdmin } from "./data.ts";
+import { seed, setupAdmin } from "./data.ts";
+import { inviteMember, type Person, ROLE_USERS } from "./data-team.ts";
 import { expect, test } from "./fixtures.ts";
 import { box, expectPhoneFit } from "./helpers.ts";
 
 // Handy-Prüfungen zu #191 (F-72, ADR 0016, ADR 0015): der Dialog „New token“ und die Entscheidungsleiste des Eingangs mit
 // weniger Knöpfen, je Rolle. In einer eigenen Datei, damit mehrere Web-Issues nicht dieselbe Stelle in `phone.spec.ts` ändern.
 
-/** Meldet den Menschen aus `createMember` an; danach steht der Eingang da. */
-async function signIn(page: Page) {
+/** Meldet `person` (aus `inviteMember`) über das Formular an; danach steht der Eingang da. */
+async function signIn(page: Page, person: Person) {
   await page.context().clearCookies();
   await page.goto("/login");
-  await page.getByLabel("Handle").fill(MEMBER.handle);
-  await page.getByLabel("Password").fill(MEMBER.password);
+  await page.getByLabel("Handle").fill(person.handle);
+  await page.getByLabel("Password").fill(person.password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
 }
@@ -21,13 +22,16 @@ test.describe("phone, 390 × 844", () => {
 
   test("the “New token” dialog fits the phone: every choice is a 44 px target", async ({
     page,
-    dataDir,
     baseURL,
   }) => {
     await setupAdmin(page);
     await seed(baseURL).createProject("Space Boys");
-    createMember(dataDir, [{ project: "space-boys", role: "editor" }]);
-    await signIn(page);
+    const editor = ROLE_USERS.editor;
+    await inviteMember(baseURL, {
+      ...editor,
+      memberships: [{ project: "space-boys", role: "editor" }],
+    });
+    await signIn(page, editor);
 
     await page.goto("/tokens");
     await page.getByRole("button", { name: "New token" }).tap();
@@ -44,7 +48,6 @@ test.describe("phone, 390 × 844", () => {
   ] as const) {
     test(`inbox, an entry that only mentions a ${role}: ${bar ? "one full-width button of 56 px" : "no decision bar"}`, async ({
       page,
-      dataDir,
       baseURL,
     }) => {
       await setupAdmin(page);
@@ -52,9 +55,10 @@ test.describe("phone, 390 × 844", () => {
       await data.createProject("Space Boys");
       const anchor = await data.createImage("space-boys", "Anchor");
       // Erst die Mitgliedschaft, dann die Erwähnung: Erwähnt werden nur Mitglieder.
-      createMember(dataDir, [{ project: "space-boys", role }]);
-      await data.createComment(anchor.id, `@${MEMBER.handle} schau dir das an`);
-      await signIn(page);
+      const person = ROLE_USERS[role];
+      await inviteMember(baseURL, { ...person, memberships: [{ project: "space-boys", role }] });
+      await data.createComment(anchor.id, `@${person.handle} schau dir das an`);
+      await signIn(page, person);
 
       const entries = page.getByRole("region", { name: "Entries" });
       await entries.getByRole("link", { name: /^Anchor/ }).tap();

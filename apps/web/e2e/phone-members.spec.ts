@@ -1,4 +1,5 @@
-import { ADMIN, createMember, MEMBER, seed, setupAdmin } from "./data.ts";
+import { ADMIN, seed, setupAdmin } from "./data.ts";
+import { inviteMember, type Person, ROLE_USERS } from "./data-team.ts";
 import { expect, test } from "./fixtures.ts";
 import { box, expectPhoneFit } from "./helpers.ts";
 
@@ -6,23 +7,29 @@ import { box, expectPhoneFit } from "./helpers.ts";
 // hinzufügen“ und die Rückfrage zum Entfernen passen ohne seitliches Scrollen; Tippflächen mindestens 44 px, Felder
 // mindestens 16 px, die Rollen sind native Auswahlen (Systemdialog).
 
-const ANNA = { handle: "e2e-anna", name: "Anna" };
-const DORA = { handle: "e2e-dora", name: "Dora" };
+const ANNA: Person = { handle: "e2e-anna", name: "Anna", password: "e2e-anna-pass-1234" };
+const DORA: Person = { handle: "e2e-dora", name: "Dora", password: "e2e-dora-pass-1234" };
+const VIEWER = ROLE_USERS.viewer;
 
 test.describe("phone, 390 × 844", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
   test("project settings: member list, add dialog and remove confirmation fit the phone", async ({
     page,
-    dataDir,
     baseURL,
   }) => {
     await setupAdmin(page);
     await seed(baseURL).createProject("Space Boys");
-    createMember(dataDir, [{ project: "space-boys", role: "viewer" }]);
-    createMember(dataDir, [{ project: "space-boys", role: "editor" }], ANNA);
+    await inviteMember(baseURL, {
+      ...VIEWER,
+      memberships: [{ project: "space-boys", role: "viewer" }],
+    });
+    await inviteMember(baseURL, {
+      ...ANNA,
+      memberships: [{ project: "space-boys", role: "editor" }],
+    });
     // Dora ist noch kein Mitglied: Der Dialog hat jemanden zur Auswahl.
-    createMember(dataDir, [], DORA);
+    await inviteMember(baseURL, DORA);
     // Der Admin wird selbst Mitglied, als dritte Zeile (Projekt-Admin).
     const me = (await (await page.request.get("/api/v1/auth/me")).json()) as {
       user: { id: string };
@@ -38,7 +45,7 @@ test.describe("phone, 390 × 844", () => {
     await expect(list.getByRole("heading", { level: 3 })).toHaveText([
       ADMIN.name,
       ANNA.name,
-      MEMBER.name,
+      VIEWER.name,
     ]);
     await expect(page.getByRole("link", { name: "Settings" })).toHaveAttribute(
       "aria-current",
