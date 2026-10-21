@@ -1064,6 +1064,16 @@
       }
     }
   },
+  "guest": {
+    "title": "Geteilte Datei",
+    "version": "Stand v{{number}}",
+    "validUntil": "Gültig bis {{date}}",
+    "download": "Herunterladen",
+    "invalid": {
+      "title": "Dieser Link ist nicht (mehr) gültig",
+      "hint": "Er ist abgelaufen oder wurde widerrufen. Frag die Person, die ihn geschickt hat, nach einem neuen."
+    }
+  },
   "status": {
     "group": "Status von Version {{number}}",
     "actions": {

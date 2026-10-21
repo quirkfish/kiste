@@ -22,6 +22,7 @@ import { Route as AppPasswordRouteImport } from './routes/_app/password'
 import { Route as AppProjekteRouteImport } from './routes/_app/projekte'
 import { Route as AppSearchRouteImport } from './routes/_app/search'
 import { Route as AppTokensRouteImport } from './routes/_app/tokens'
+import { Route as STokenRouteImport } from './routes/s.$token'
 import { Route as AppAdminIndexRouteImport } from './routes/_app/admin/index'
 import { Route as AppAdminAgentsRouteImport } from './routes/_app/admin/agents'
 import { Route as AppAdminAuditRouteImport } from './routes/_app/admin/audit'
@@ -98,6 +99,11 @@ const AppTokensRoute = AppTokensRouteImport.update({
   path: '/tokens',
   getParentRoute: () => AppRoute,
 } as any)
+const STokenRoute = STokenRouteImport.update({
+  id: '/s/$token',
+  path: '/s/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AppAdminIndexRoute = AppAdminIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -169,6 +175,7 @@ export interface FileRoutesByFullPath {
   '/projekte': typeof AppProjekteRoute
   '/search': typeof AppSearchRoute
   '/tokens': typeof AppTokensRoute
+  '/s/$token': typeof STokenRoute
   '/admin/agents': typeof AppAdminAgentsRoute
   '/admin/audit': typeof AppAdminAuditRoute
   '/admin/users': typeof AppAdminUsersRoute
@@ -192,6 +199,7 @@ export interface FileRoutesByTo {
   '/projekte': typeof AppProjekteRoute
   '/search': typeof AppSearchRoute
   '/tokens': typeof AppTokensRoute
+  '/s/$token': typeof STokenRoute
   '/': typeof AppIndexRoute
   '/admin/agents': typeof AppAdminAgentsRoute
   '/admin/audit': typeof AppAdminAuditRoute
@@ -219,6 +227,7 @@ export interface FileRoutesById {
   '/_app/projekte': typeof AppProjekteRoute
   '/_app/search': typeof AppSearchRoute
   '/_app/tokens': typeof AppTokensRoute
+  '/s/$token': typeof STokenRoute
   '/_app/': typeof AppIndexRoute
   '/_app/admin/agents': typeof AppAdminAgentsRoute
   '/_app/admin/audit': typeof AppAdminAuditRoute
@@ -247,6 +256,7 @@ export interface FileRouteTypes {
     | '/projekte'
     | '/search'
     | '/tokens'
+    | '/s/$token'
     | '/admin/agents'
     | '/admin/audit'
     | '/admin/users'
@@ -270,6 +280,7 @@ export interface FileRouteTypes {
     | '/projekte'
     | '/search'
     | '/tokens'
+    | '/s/$token'
     | '/'
     | '/admin/agents'
     | '/admin/audit'
@@ -296,6 +307,7 @@ export interface FileRouteTypes {
     | '/_app/projekte'
     | '/_app/search'
     | '/_app/tokens'
+    | '/s/$token'
     | '/_app/'
     | '/_app/admin/agents'
     | '/_app/admin/audit'
@@ -315,6 +327,7 @@ export interface RootRouteChildren {
   EinladungRoute: typeof EinladungRoute
   LoginRoute: typeof LoginRoute
   SetupRoute: typeof SetupRoute
+  STokenRoute: typeof STokenRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -409,6 +422,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/tokens'
       preLoaderRoute: typeof AppTokensRouteImport
       parentRoute: typeof AppRoute
+    }
+    '/s/$token': {
+      id: '/s/$token'
+      path: '/s/$token'
+      fullPath: '/s/$token'
+      preLoaderRoute: typeof STokenRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/_app/admin/': {
       id: '/_app/admin/'
@@ -553,6 +573,7 @@ const rootRouteChildren: RootRouteChildren = {
   EinladungRoute: EinladungRoute,
   LoginRoute: LoginRoute,
   SetupRoute: SetupRoute,
+  STokenRoute: STokenRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

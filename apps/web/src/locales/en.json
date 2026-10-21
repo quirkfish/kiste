@@ -1064,6 +1064,16 @@
       }
     }
   },
+  "guest": {
+    "title": "Shared file",
+    "version": "As of v{{number}}",
+    "validUntil": "Valid until {{date}}",
+    "download": "Download",
+    "invalid": {
+      "title": "This link is not valid (anymore)",
+      "hint": "It has expired or was revoked. Ask the person who sent it for a new one."
+    }
+  },
   "status": {
     "group": "Status of version {{number}}",
     "actions": {

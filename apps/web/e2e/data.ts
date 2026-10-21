@@ -1,11 +1,12 @@
 // Testdaten über die API, wie ein Agent oder die CLI sie anlegen würde (Bearer-Token des Test-Servers).
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { createKisteClient, unwrap } from "@kiste/api";
+import { createKisteClient, type ShareLinkCreated, unwrap } from "@kiste/api";
 import { CANDIDATES_PER_REQUEST, PREVIEW_GLB_KIND, slugify } from "@kiste/core";
 import type { Anchor } from "@kiste/core/anchors";
-import { expect, type Page } from "@playwright/test";
-import { ADMIN_TOKEN } from "./fixtures.ts";
+import { openDb } from "@kiste/core/db";
+import { type BrowserContext, expect, type Page } from "@playwright/test";
+import { ADMIN_TOKEN, originOf } from "./fixtures.ts";
 import { png } from "./png.ts";
 
 /** Zugangsdaten des ersten Admins nur für den Wegwerf-Server eines Tests. */
@@ -404,4 +405,46 @@ export async function seedAsAgent(baseUrl: string, handle: string, name: string)
     }),
   );
   return { agent, ...seed(baseUrl, token) };
+}
+
+/**
+ * Legt einen Gast-Link mit der Session von `context` an (nur Menschen mit Session dürfen das, ADR 0019); der Header
+ * `Origin` ist nötig, sonst lehnt der CSRF-Schutz das `POST` mit Cookie ab. `token` ist der letzte Teil von `url`.
+ */
+export async function createGuestLink(
+  context: BrowserContext,
+  assetId: string,
+  options: { version?: number; expiresInDays?: number; label?: string } = {},
+): Promise<ShareLinkCreated & { token: string }> {
+  const res = await context.request.post("/api/v1/share-links", {
+    headers: { Origin: originOf(context) },
+    data: { assetId, ...options },
+  });
+  expect(res.status(), "Gast-Link anlegen").toBe(201);
+  const link = (await res.json()) as ShareLinkCreated;
+  return { ...link, token: new URL(link.url).pathname.split("/").at(-1) ?? "" };
+}
+
+/** Widerruft einen Gast-Link mit der Session von `context` (wie in der Linkliste am Asset). */
+export async function revokeGuestLink(context: BrowserContext, id: string) {
+  const res = await context.request.post(`/api/v1/share-links/${id}/revoke`, {
+    headers: { Origin: originOf(context) },
+  });
+  expect(res.ok(), "Gast-Link widerrufen").toBe(true);
+}
+
+/**
+ * Lässt einen Gast-Link ablaufen, ohne zu warten: `expires_at` direkt in der Datenbank des Test-Servers in die
+ * Vergangenheit. SQLite im WAL-Modus verträgt den zweiten Schreiber neben dem Server; der löst den Link je Request auf.
+ */
+export function expireGuestLink(dataDir: string, id: string) {
+  const db = openDb(dataDir);
+  try {
+    const changed = db.$client
+      .prepare("UPDATE share_links SET expires_at = ? WHERE id = ?")
+      .run(Date.now() - 60_000, id).changes;
+    expect(changed, "abgelaufener Gast-Link").toBe(1);
+  } finally {
+    db.$client.close();
+  }
 }

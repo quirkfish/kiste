@@ -36,6 +36,7 @@ import {
 import { auditApi } from "./test-audit";
 import { candidatesApi } from "./test-candidates";
 import { commentsApi } from "./test-comments";
+import { type FakeShared, guestApi } from "./test-guest";
 import { guestLinksApi } from "./test-guest-links";
 import { type InboxState, inboxApi } from "./test-inbox";
 import { membersApi } from "./test-members";
@@ -47,6 +48,8 @@ export { account, invitation } from "./test-accounts";
 export { auditEvent } from "./test-audit";
 export { candidate, THUMB } from "./test-candidates";
 export { CONFLICT_MESSAGE, comment } from "./test-comments";
+export type { FakeShared } from "./test-guest";
+export { sharedAsset } from "./test-guest";
 export { guestTokenOf, LINK_CREATOR, shareLink } from "./test-guest-links";
 export { inboxEntry } from "./test-inbox";
 export { human, member } from "./test-members";
@@ -125,6 +128,11 @@ export type FakeState = {
   guestLinks?: Record<string, ShareLink[]>;
   /** `KISTE_PUBLIC_URL` des Fakes, Anfang der ausgestellten Konto- und Gast-Links; Vorgabe `https://kiste.example`. */
   publicUrl?: string;
+  /**
+   * Gast-Links je Klartext-Token für die öffentlichen Routen `GET /shared/{token}…` (ohne Anmeldung). Der Fake liest sie
+   * bei jeder Anfrage neu, ohne Kopie: Entfernt ein Test einen Eintrag, ist der Link ab der nächsten Anfrage widerrufen.
+   */
+  shared?: Record<string, FakeShared>;
   /** Eigene API-Tokens der angemeldeten Person (`GET /tokens`), neueste zuerst. */
   tokens?: ApiToken[];
   /** API-Tokens je Agenten-ID (`GET /agents/{id}/tokens`), neueste zuerst. */
@@ -676,7 +684,11 @@ export function fakeServer(state: FakeState) {
     "fetch",
     // Der Client ruft `fetch(Adresse, Optionen)`, openapi-fetch `fetch(Request)`.
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const request = new Request(input, init);
+      // Relative Adressen (der Text-Viewer lädt Dateien per `fetch("/api/v1/…")`) wie der Browser zum eigenen Ursprung.
+      const request = new Request(
+        typeof input === "string" ? new URL(input, window.location.origin) : input,
+        init,
+      );
       const url = new URL(request.url);
       const route = `${request.method} ${url.pathname.replace("/api/v1", "")}`;
       // Nur JSON lesen; Dateiinhalte (Uploads) gehören den Upload-Endpunkten.
@@ -711,6 +723,9 @@ export function fakeServer(state: FakeState) {
       if (denied) return error(403, denied);
       const conflict = state.conflicts?.[route];
       if (conflict) return error(409, conflict);
+      // Öffentlich wie beim Server (Gast-Links): ohne Anmeldung.
+      const guest = guestApi(state.shared ?? {}, route, request);
+      if (guest) return guest;
       switch (route) {
         case "GET /setup":
           return Response.json({ required: state.setupRequired ?? false });
