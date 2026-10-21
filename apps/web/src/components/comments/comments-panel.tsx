@@ -195,6 +195,7 @@ function Comments({
         <PhoneSheet ref={editorBox} label={t("comments.newLabel")}>
           <CommentEditor
             label={t("comments.newLabel")}
+            project={asset.projectSlug}
             hint={
               place
                 ? t("comments.forVersionAt", {

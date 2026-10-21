@@ -29,9 +29,12 @@ export function CommentEditor({
   textareaRef,
   onSubmit,
   onCancel,
+  project,
 }: {
   /** Beschriftung des Textfelds. */
   label: string;
+  /** Projekt (Slug), in dem der Kommentar steht; die @-Vorschläge beschränken sich auf seine Mitglieder und Agenten. */
+  project: string;
   /** Erklärung über dem Feld, z. B. zu welcher Version der Kommentar gehört. */
   hint?: string;
   initial?: string;
@@ -116,6 +119,7 @@ export function CommentEditor({
       ) : (
         <MentionTextarea
           textareaRef={ref}
+          project={project}
           aria-label={label}
           aria-describedby={hint ? hintId : undefined}
           value={body}

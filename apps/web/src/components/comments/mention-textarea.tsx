@@ -36,9 +36,12 @@ export function MentionTextarea({
   onChange,
   onSubmit,
   onEscape,
+  project,
   ...props
 }: {
   textareaRef: RefObject<HTMLTextAreaElement | null>;
+  /** Projekt (Slug) des Assets: Vorgeschlagen werden nur, wer es sieht (Mitglieder und Agenten). */
+  project?: string;
   value: string;
   onChange: (value: string) => void;
   onSubmit?: () => void;
@@ -58,7 +61,7 @@ export function MentionTextarea({
   const prefix = (trigger?.prefix ?? "").toLowerCase();
   const debounced = useDebounced(prefix, 150);
   const users = useQuery({
-    ...userSuggestionsQuery(debounced),
+    ...userSuggestionsQuery(debounced, project),
     enabled: open,
     placeholderData: keepPreviousData,
   });

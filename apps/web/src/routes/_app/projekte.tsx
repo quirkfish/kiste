@@ -4,13 +4,14 @@ import { createFileRoute } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { client, PROJECTS_KEY, projectsQuery } from "@/api";
+import { client, meQuery, PROJECTS_KEY, projectsQuery } from "@/api";
 import { FormError } from "@/components/form";
 import { ProjectCard } from "@/components/project-card";
 import { ProjectDialog } from "@/components/project-dialog";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { hardError } from "@/lib/errors";
+import { useNoProjects } from "@/lib/projects";
 
 export const Route = createFileRoute("/_app/projekte")({ component: ProjectsPage });
 
@@ -20,17 +21,21 @@ const GRID = "grid grid-cols-[repeat(auto-fill,minmax(min(16rem,100%),1fr))] gap
 function ProjectsPage() {
   const { t } = useTranslation();
   const projects = useQuery(projectsQuery);
+  // Projekte anlegen dürfen nur globale Admins (ADR 0016); `me` steht schon vor der Liste fest, der Knopf flackert nicht.
+  const isAdmin = useQuery(meQuery).data?.isAdmin ?? false;
 
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
         <h1 className="font-semibold text-2xl">{t("projects.title")}</h1>
-        <ProjectDialog>
-          <Button className="ml-auto">
-            <PlusIcon />
-            {t("projects.new")}
-          </Button>
-        </ProjectDialog>
+        {isAdmin && (
+          <ProjectDialog>
+            <Button className="ml-auto">
+              <PlusIcon />
+              {t("projects.new")}
+            </Button>
+          </ProjectDialog>
+        )}
       </div>
       {projects.isPending ? (
         <LoadingState className={GRID} />
@@ -64,12 +69,14 @@ function ProjectList({ projects }: { projects: Project[] }) {
   const archived = projects.filter((p) => p.archivedAt);
   const visible = showArchived ? [...active, ...archived] : active;
   const noProjects = projects.length === 0;
+  // Ohne Mitgliedschaft und ohne Admin-Rechte: weder etwas zu sehen noch etwas anzulegen.
+  const noAccess = useNoProjects();
 
   return (
     <>
       <FormError error={setArchived.error} />
       {archived.length > 0 && (
-        <label className="mb-3 flex w-fit items-center gap-2 text-sm">
+        <label className="mb-3 flex w-fit items-center gap-2 text-sm max-lg:min-h-11">
           <input
             type="checkbox"
             checked={showArchived}
@@ -78,7 +85,9 @@ function ProjectList({ projects }: { projects: Project[] }) {
           {t("projects.showArchived", { count: archived.length })}
         </label>
       )}
-      {visible.length === 0 ? (
+      {noAccess ? (
+        <EmptyState title={t("projects.noAccess.title")} hint={t("projects.noAccess.hint")} />
+      ) : visible.length === 0 ? (
         <EmptyState
           title={t(noProjects ? "projects.empty" : "projects.emptyActive")}
           hint={noProjects ? t("projects.emptyHint", { action: t("projects.new") }) : undefined}

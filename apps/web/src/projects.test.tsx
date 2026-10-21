@@ -2,6 +2,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import i18n from "i18next";
 import { afterEach, expect, test } from "vitest";
 import { projectQuery, projectsQuery } from "./api";
+import { ROLES, roleLoaded } from "./test-roles";
 import { fakeServer, project, refetchOnce, renderApp, type } from "./test-utils";
 
 const SPACE = project("space-boys", { name: "Space Boys", description: "Raumschiffe" });
@@ -316,4 +317,105 @@ test("Oberfläche lässt sich auf Deutsch umschalten", async () => {
   } finally {
     await i18n.changeLanguage("en");
   }
+});
+
+// Rollen (F-72, ADR 0016): Projekte anlegen nur globale Admins; bearbeiten, archivieren und wiederherstellen nur der
+// Projekt-Admin des jeweiligen Projekts und globale Admins. Der Server prüft ohnehin; hier, was die Oberfläche anbietet.
+
+/** Wer was auf `/projekte` sieht: „New project“ und die zwei Knöpfe der Karte. */
+const BY_ROLE = [
+  { who: "global admin", isAdmin: true, role: "viewer", create: true, manage: true },
+  { who: "project_admin", isAdmin: false, role: "project_admin", create: false, manage: true },
+  { who: "editor", isAdmin: false, role: "editor", create: false, manage: false },
+  { who: "commenter", isAdmin: false, role: "commenter", create: false, manage: false },
+  { who: "viewer", isAdmin: false, role: "viewer", create: false, manage: false },
+] as const;
+
+test("die Tabelle deckt jede Projektrolle ab", () => {
+  expect(BY_ROLE.filter((r) => !r.isAdmin).map((r) => r.role)).toEqual([...ROLES].reverse());
+});
+
+test.each(BY_ROLE)(
+  "$who: „New project“ $create, Bearbeiten und Archivieren $manage",
+  async ({ isAdmin, role, create, manage }) => {
+    fakeServer({
+      loggedIn: true,
+      me: { isAdmin },
+      projects: [project("space-boys", { name: "Space Boys", role })],
+    });
+    renderApp("/projekte");
+    await roleLoaded("Space Boys");
+    const main = await page();
+    await main.findByRole("link", { name: "Space Boys" });
+
+    expect(main.queryByRole("button", { name: "New project" }) !== null).toBe(create);
+    expect(main.queryByRole("button", { name: "Edit Space Boys" }) !== null).toBe(manage);
+    expect(main.queryByRole("button", { name: "Archive Space Boys" }) !== null).toBe(manage);
+  },
+);
+
+test("Projekt-Admin von A und Bearbeiter in B: die Knöpfe nur an der Karte von A, auch an archivierten", async () => {
+  fakeServer({
+    loggedIn: true,
+    me: { isAdmin: false },
+    projects: [
+      project("alpha", {
+        name: "Alpha",
+        role: "project_admin",
+        archivedAt: "2026-01-02T00:00:00.000Z",
+      }),
+      project("beta", { name: "Beta", role: "editor", archivedAt: "2026-01-02T00:00:00.000Z" }),
+      project("gamma", { name: "Gamma", role: "project_admin" }),
+      project("delta", { name: "Delta", role: "editor" }),
+    ],
+  });
+  renderApp("/projekte");
+  await roleLoaded("Gamma");
+  const main = await page();
+  fireEvent.click(await main.findByRole("checkbox", { name: "Show archived (2)" }));
+
+  expect(main.getByRole("button", { name: "Edit Gamma" })).toBeTruthy();
+  expect(main.getByRole("button", { name: "Archive Gamma" })).toBeTruthy();
+  expect(main.getByRole("button", { name: "Restore Alpha" })).toBeTruthy();
+  expect(main.queryByRole("button", { name: "Edit Delta" })).toBeNull();
+  expect(main.queryByRole("button", { name: "Archive Delta" })).toBeNull();
+  expect(main.queryByRole("button", { name: "Edit Beta" })).toBeNull();
+  expect(main.queryByRole("button", { name: "Restore Beta" })).toBeNull();
+  // Die Karte ohne Knöpfe bleibt ein Link mit Namen und der Marke „Archiviert“.
+  const beta = main.getByRole("link", { name: "Beta" }).closest("li") as HTMLElement;
+  expect(within(beta).getByText("Archived")).toBeTruthy();
+  expect(within(beta).queryAllByRole("button")).toEqual([]);
+  expect(main.queryByRole("button", { name: "New project" })).toBeNull();
+});
+
+test("vor dem Laden der Liste: der globale Admin sieht „New project“ sofort, alle anderen keinen Knopf", async () => {
+  let release = () => {};
+  const blocked = () =>
+    new Promise<void>((resolve) => {
+      release = resolve;
+    });
+  fakeServer({ loggedIn: true, projects: [SPACE], projectsBlocked: blocked() });
+  renderApp("/projekte");
+  const main = await page();
+  expect(await main.findByRole("status", { name: "Loading …" })).toBeTruthy();
+  expect(main.getByRole("button", { name: "New project" })).toBeTruthy();
+  release();
+  // Mit der Liste kommen die Karten, beim globalen Admin gleich mit beiden Knöpfen.
+  expect(await main.findByRole("button", { name: "Edit Space Boys" })).toBeTruthy();
+  expect(main.getByRole("button", { name: "Archive Space Boys" })).toBeTruthy();
+  cleanup();
+
+  fakeServer({
+    loggedIn: true,
+    me: { isAdmin: false },
+    projects: [project("space-boys", { name: "Space Boys", role: "project_admin" })],
+    projectsBlocked: blocked(),
+  });
+  renderApp("/projekte");
+  const other = await page();
+  expect(await other.findByRole("status", { name: "Loading …" })).toBeTruthy();
+  expect(other.queryAllByRole("button")).toEqual([]);
+  release();
+  expect(await other.findByRole("button", { name: "Edit Space Boys" })).toBeTruthy();
+  expect(other.queryByRole("button", { name: "New project" })).toBeNull();
 });

@@ -499,14 +499,18 @@ export const USERS_KEY = ["users"] as const;
 /** Treffer pro Anfrage der @-Vervollständigung. */
 const USER_SUGGESTIONS = 8;
 
-/** Menschen und Agenten, deren Handle oder Name mit `prefix` beginnt, nach Handle sortiert (@-Vervollständigung). */
-export const userSuggestionsQuery = (prefix: string) =>
+/**
+ * Menschen und Agenten, deren Handle oder Name mit `prefix` beginnt, nach Handle sortiert (@-Vervollständigung). Mit
+ * `project` (Slug oder ID) nur Mitglieder dieses Projekts und Agenten (ADR 0016): Wer das Asset nicht sieht, wäre
+ * vergeblich erwähnt. Das Projekt steht im Schlüssel, damit zwei Projekte nicht dieselbe Liste teilen.
+ */
+export const userSuggestionsQuery = (prefix: string, project?: string) =>
   queryOptions({
-    queryKey: [...USERS_KEY, prefix],
+    queryKey: [...USERS_KEY, project ?? "", prefix],
     queryFn: async ({ signal }) =>
       unwrap(
         await client.api.GET("/users", {
-          params: { query: { prefix: prefix || undefined, limit: USER_SUGGESTIONS } },
+          params: { query: { prefix: prefix || undefined, project, limit: USER_SUGGESTIONS } },
           signal,
         }),
       ).items,

@@ -63,6 +63,10 @@
       },
       "filtered": {
         "title": "No entries match these filters"
+      },
+      "noProjects": {
+        "title": "You are not a member of any project yet",
+        "hint": "Ask an admin to add you to a project. New versions and sets from agents then appear here."
       }
     },
     "header": {
@@ -297,6 +301,11 @@
     "empty": "No projects yet",
     "emptyHint": "Create the first one with “{{action}}”.",
     "emptyActive": "No active projects",
+    "noAccess": {
+      "title": "You are not a member of any project yet",
+      "hint": "Ask an admin to add you to a project."
+    },
+    "noAccessShort": "Not a member of any project",
     "new": "New project",
     "newDescription": "The slug appears in the project's address.",
     "editTitle": "Edit project",
@@ -376,6 +385,10 @@
     "emptyHintSearch": "Assets from all projects appear here.",
     "noMatch": "No matching assets",
     "noMatchHint": "Change the search or reset the filters.",
+    "noAccess": {
+      "title": "You are not a member of any project yet",
+      "hint": "Assets appear here once an admin adds you to a project."
+    },
     "invalid": {
       "title": "Invalid search",
       "qTooLong": "The search text is too long (500 characters at most).",

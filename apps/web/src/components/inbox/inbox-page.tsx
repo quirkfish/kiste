@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { inboxCountsQuery, inboxQuery } from "@/api";
 import { AssetEntry } from "@/components/inbox/asset-entry";
 import type { CompareMode } from "@/components/inbox/inbox-compare";
-import { InboxList } from "@/components/inbox/inbox-list";
+import { emptyKey, InboxList } from "@/components/inbox/inbox-list";
 import { SetEntry } from "@/components/inbox/set-entry";
 import { useShortcuts } from "@/components/shortcuts";
 import { hardError } from "@/lib/errors";
@@ -21,6 +21,7 @@ import {
   selectEntry,
   sideOf,
 } from "@/lib/inbox";
+import { useNoProjects } from "@/lib/projects";
 
 /**
  * Der Text für eine `aria-live`-Region, die Änderungen ansagt: Der erste Stand (beim Laden) bleibt stumm, jeder
@@ -58,6 +59,7 @@ export function InboxPage({
   const { me } = useRouteContext({ from: "/_app" });
   const side = sideOf(search);
   const narrowed = Boolean(search.project || search.type);
+  const noProjects = useNoProjects();
   const list = useInfiniteQuery(inboxQuery(side, search.project));
   const counts = useQuery(inboxCountsQuery);
   const { hasNextPage, isFetching, isFetchingNextPage, fetchNextPage } = list;
@@ -178,10 +180,10 @@ export function InboxPage({
     setEntryAnnouncement(
       selected
         ? t("inbox.announce.entry", { name: selected.name, number: index + 1, total })
-        : t(narrowed ? "inbox.empty.filtered.title" : `inbox.empty.${side}.title`),
+        : t(`${emptyKey(side, narrowed, noProjects)}.title`),
     );
     if (!byKey) recoverFocus(page.current);
-  }, [ready, searching, selectedRef, selected, index, total, side, narrowed, t]);
+  }, [ready, searching, selectedRef, selected, index, total, side, narrowed, noProjects, t]);
 
   // Am Handy ersetzen sich Liste und Detail: Das Element, das den Fokus hatte (die Zeile, der Zurück-Knopf), ist dann
   // verborgen. Der Fokus geht zur Überschrift des Details, beim Zurück zur gewählten Zeile.
@@ -265,6 +267,7 @@ export function InboxPage({
         moreError={list.isFetchNextPageError ? list.error : null}
         onLoadMore={() => void fetchNextPage()}
         onRetry={() => void list.refetch()}
+        noProjects={noProjects}
         // Am Handy sind Liste und Detail je die ganze Seite: Ist ein Eintrag geöffnet, steht nur er da.
         className={cn("w-full lg:w-[340px] lg:shrink-0 lg:border-r", chosen && "max-lg:hidden")}
       />

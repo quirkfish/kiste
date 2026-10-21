@@ -63,6 +63,10 @@
       },
       "filtered": {
         "title": "Keine Einträge für diese Filter"
+      },
+      "noProjects": {
+        "title": "Du bist keinem Projekt zugeordnet",
+        "hint": "Bitte einen Admin, dich zu einem Projekt hinzuzufügen. Dann erscheinen hier neue Versionen und Sets von Agenten."
       }
     },
     "header": {
@@ -297,6 +301,11 @@
     "empty": "Noch keine Projekte",
     "emptyHint": "Lege mit „{{action}}“ das erste an.",
     "emptyActive": "Keine aktiven Projekte",
+    "noAccess": {
+      "title": "Du bist keinem Projekt zugeordnet",
+      "hint": "Bitte einen Admin, dich zu einem Projekt hinzuzufügen."
+    },
+    "noAccessShort": "Keinem Projekt zugeordnet",
     "new": "Neues Projekt",
     "newDescription": "Der Slug steht in der Adresse des Projekts.",
     "editTitle": "Projekt bearbeiten",
@@ -376,6 +385,10 @@
     "emptyHintSearch": "Assets aus allen Projekten erscheinen hier.",
     "noMatch": "Keine passenden Assets",
     "noMatchHint": "Ändere die Suche oder setze die Filter zurück.",
+    "noAccess": {
+      "title": "Du bist keinem Projekt zugeordnet",
+      "hint": "Assets erscheinen hier, sobald dich ein Admin zu einem Projekt hinzufügt."
+    },
     "invalid": {
       "title": "Ungültige Suche",
       "qTooLong": "Der Suchbegriff ist zu lang (höchstens 500 Zeichen).",

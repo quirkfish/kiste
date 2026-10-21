@@ -185,6 +185,7 @@ export function CommentThread({
       {mayComment && replying && (
         <CommentEditor
           label={t("comments.replyLabel")}
+          project={asset.projectSlug}
           draftKey={replyKey}
           submitLabel={t("comments.reply")}
           pending={create.isPending}

@@ -8,6 +8,7 @@ import { ErrorState } from "@/components/states";
 import { Skeleton } from "@/components/ui/skeleton";
 import { hardError } from "@/lib/errors";
 import { LIBRARY } from "@/lib/nav";
+import { useNoProjects } from "@/lib/projects";
 
 /**
  * Seitenleiste: die aktiven Projekte als Filter der Bibliothek (`/bibliothek?project=<slug>`), dahinter „Verwalten“
@@ -18,6 +19,7 @@ export function ProjectNav({ onNavigate }: { onNavigate: () => void }) {
   const projects = useQuery(projectsQuery);
   const scope = useNavScope();
   const active = projects.data?.filter((p) => !p.archivedAt);
+  const noAccess = useNoProjects();
 
   return (
     <NavSection label={t("nav.projects")}>
@@ -32,7 +34,9 @@ export function ProjectNav({ onNavigate }: { onNavigate: () => void }) {
         <ErrorState error={projects.error} onRetry={() => projects.refetch()} />
       )}
       {active?.length === 0 && (
-        <p className="px-2.5 py-1 text-muted-foreground text-sm">{t("projects.emptyActive")}</p>
+        <p className="px-2.5 py-1 text-muted-foreground text-sm">
+          {t(noAccess ? "projects.noAccessShort" : "projects.emptyActive")}
+        </p>
       )}
       <ul className="grid gap-0.5">
         {active?.map((project) => (

@@ -26,6 +26,7 @@ import {
   searchIssue,
 } from "@/lib/asset-search";
 import { hardError } from "@/lib/errors";
+import { useNoProjects } from "@/lib/projects";
 
 /** Ruft `onVisible` auf, solange das Element im sichtbaren Bereich oder bis 24 rem davor liegt. */
 function useLoadMore(onVisible: () => void, enabled: boolean) {
@@ -93,6 +94,8 @@ export function AssetBrowser({
   const hidden = hits.length - visible.length;
   const approved = visible.filter((hit) => hit.status === "approved").length;
   const narrowed = Boolean(search.q) || activeFilters(search) > 0;
+  // Die ganze Bibliothek einer Person ohne Projekt ist leer, mit oder ohne Filter: Das sagt der Leerzustand.
+  const noAccess = useNoProjects() && !project;
   const grid = search.view === "grid";
   const projectNameOf = (hit: SearchHit) =>
     project
@@ -273,7 +276,9 @@ export function AssetBrowser({
                   </Button>
                 )}
               </div>
-              {visible.length === 0 ? (
+              {visible.length === 0 && noAccess ? (
+                <EmptyState title={t("assets.noAccess.title")} hint={t("assets.noAccess.hint")} />
+              ) : visible.length === 0 ? (
                 <EmptyState
                   title={t(narrowed ? "assets.noMatch" : "assets.empty")}
                   hint={t(

@@ -294,6 +294,15 @@ function More({
 }
 
 /**
+ * Der Leerzustand der Liste (Schlüssel ohne `.title`/`.hint`): Ohne Projekt gibt es nichts zu erledigen und nichts zu
+ * filtern, das geht vor; sonst die Filter, sonst die Seite. Die Ansage in `inbox-page.tsx` nimmt denselben.
+ */
+export function emptyKey(side: InboxSide, narrowed: boolean, noProjects: boolean) {
+  if (noProjects) return "inbox.empty.noProjects";
+  return narrowed ? "inbox.empty.filtered" : (`inbox.empty.${side}` as const);
+}
+
+/**
  * Die Liste links (am Handy die ganze Seite): Titel, die zwei Reiter „Wartet auf dich“ und „Wartet auf Agenten“ mit den
  * Zählern der API, die Filter und die Einträge, gruppiert nach Heute, Gestern und Früher. Alles Zustand steht in der
  * Adresse (`search`); `entries` sind die geladenen Einträge nach dem Filter des Typs.
@@ -313,6 +322,7 @@ export function InboxList({
   moreError,
   onLoadMore,
   onRetry,
+  noProjects = false,
   className,
 }: {
   side: InboxSide;
@@ -330,10 +340,13 @@ export function InboxList({
   moreError: Error | null;
   onLoadMore: () => void;
   onRetry: () => void;
+  /** Die Person ist keinem Projekt zugeordnet (`useNoProjects`): eigener Leerzustand statt „Alles erledigt“. */
+  noProjects?: boolean;
   className?: string;
 }) {
   const { t } = useTranslation();
   const narrowed = Boolean(search.project || search.type);
+  const empty = emptyKey(side, narrowed, noProjects);
   const change = (patch: Partial<InboxSearch>) =>
     onSearchChange({ ...search, ...patch, entry: undefined });
 
@@ -386,10 +399,10 @@ export function InboxList({
             <div className="grid justify-items-start gap-1 px-2 py-4">
               {/* Bleibt nach der letzten Entscheidung nichts übrig, geht der Fokus hierher. */}
               <h2 tabIndex={-1} data-inbox-focus className="font-semibold text-base outline-none">
-                {t(narrowed ? "inbox.empty.filtered.title" : `inbox.empty.${side}.title`)}
+                {t(`${empty}.title`)}
               </h2>
-              {!narrowed && (
-                <p className="text-muted-foreground text-sm">{t(`inbox.empty.${side}.hint`)}</p>
+              {empty !== "inbox.empty.filtered" && (
+                <p className="text-muted-foreground text-sm">{t(`${empty}.hint`)}</p>
               )}
               {narrowed && (
                 <Button

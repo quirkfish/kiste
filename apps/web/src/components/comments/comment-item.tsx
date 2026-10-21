@@ -94,6 +94,7 @@ export function CommentItem({
       {editing && canChange ? (
         <CommentEditor
           label={t("comments.editLabel")}
+          project={asset.projectSlug}
           initial={comment.body}
           draftKey={editKey}
           submitLabel={t("common.save")}

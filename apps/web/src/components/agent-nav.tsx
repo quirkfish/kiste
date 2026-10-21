@@ -17,6 +17,9 @@ import { LIBRARY } from "@/lib/nav";
  * trägt die Unterscheidung), mit „aktiv vor …“ aus der letzten Nutzung eines Tokens (`lastActiveAt`, F-73) und einem
  * Punkt, solange das nur Minuten her ist. Ein Klick zeigt in der Bibliothek, was der Agent angelegt hat. Ohne Agenten
  * gibt es den Abschnitt nicht.
+ *
+ * `lastActiveAt` teilt der Server nur globalen Admins mit (ADR 0016). Fehlt das Feld, heißt das „nicht mitgeteilt“:
+ * keine Aktivitätszeile, neutraler Punkt, nur der Name. `null` heißt „noch nie aktiv“.
  */
 export function AgentNav({ onNavigate }: { onNavigate: () => void }) {
   const { t, i18n } = useTranslation();
@@ -35,6 +38,7 @@ export function AgentNav({ onNavigate }: { onNavigate: () => void }) {
       {hardError(agents) && <ErrorState error={agents.error} onRetry={() => agents.refetch()} />}
       <ul className="grid gap-0.5">
         {agents.data?.map((agent) => {
+          const known = agent.lastActiveAt !== undefined;
           const active = isRecentlyActive(agent.lastActiveAt);
           return (
             <li key={agent.id}>
@@ -44,19 +48,24 @@ export function AgentNav({ onNavigate }: { onNavigate: () => void }) {
                 activeOptions={{ exact: true }}
                 aria-current={scope?.creator === agent.handle ? "page" : undefined}
                 onClick={onNavigate}
-                // Zwei Zeilen: Name und Aktivität.
-                className={cn(NAV_ITEM, "py-1 lg:min-h-11")}
+                // Zwei Zeilen: Name und Aktivität (sofern mitgeteilt).
+                className={cn(NAV_ITEM, known && "py-1 lg:min-h-11")}
               >
                 <Actor user={agent} size="md" decorative />
                 <span className="flex min-w-0 flex-col leading-tight">
-                  <span className="truncate">{agent.name}</span>{" "}
-                  <span className="truncate font-normal text-muted-foreground text-xs">
-                    {agent.lastActiveAt
-                      ? t("nav.agentActive", {
-                          when: formatRelative(agent.lastActiveAt, i18n.resolvedLanguage),
-                        })
-                      : t("nav.agentNeverActive")}
-                  </span>
+                  <span className="truncate">{agent.name}</span>
+                  {known && (
+                    <>
+                      {" "}
+                      <span className="truncate font-normal text-muted-foreground text-xs">
+                        {agent.lastActiveAt
+                          ? t("nav.agentActive", {
+                              when: formatRelative(agent.lastActiveAt, i18n.resolvedLanguage),
+                            })
+                          : t("nav.agentNeverActive")}
+                      </span>
+                    </>
+                  )}
                 </span>
                 <span
                   aria-hidden

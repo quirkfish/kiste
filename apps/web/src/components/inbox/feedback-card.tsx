@@ -99,6 +99,7 @@ export function FeedbackCard({
           <PhoneSheet ref={editorBox} label={t("comments.newLabel")}>
             <CommentEditor
               label={t("comments.newLabel")}
+              project={asset.projectSlug}
               hint={t("comments.forVersion", { number: shown.number })}
               submitLabel={t("comments.submit")}
               pending={create.isPending}

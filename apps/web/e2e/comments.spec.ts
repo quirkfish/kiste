@@ -18,6 +18,8 @@ async function commentReplyResolve(page: Page, baseURL: string, phone: boolean) 
   const data = seed(baseURL);
   await data.createProject("Moon Base");
   await data.createNote("moon-base", "Brief");
+  // Vorgeschlagen werden die Mitglieder des Projekts und die Agenten (#194); der Admin ist hier kein Mitglied.
+  await data.createAgent("comfy-bot", "ComfyUI");
   const comments = panel(page, "Comments");
   const overflows = () =>
     page.evaluate(() => {
@@ -50,8 +52,8 @@ async function commentReplyResolve(page: Page, baseURL: string, phone: boolean) 
   const editor = comments.getByRole("combobox", { name: "New comment" });
   await expect(editor).toBeFocused();
   await editor.fill("Bitte ");
-  await editor.pressSequentially("@e2e");
-  const option = page.getByRole("option", { name: /E2E Admin/ });
+  await editor.pressSequentially("@comf");
+  const option = page.getByRole("option", { name: /ComfyUI/ });
   await expect(option).toBeVisible();
   if (phone) {
     const rect = await option.boundingBox();
@@ -59,7 +61,7 @@ async function commentReplyResolve(page: Page, baseURL: string, phone: boolean) 
   }
   await editor.press("ArrowDown");
   await editor.press("Enter");
-  await expect(editor).toHaveValue("Bitte @e2e-admin ");
+  await expect(editor).toHaveValue("Bitte @comfy-bot ");
   await editor.pressSequentially("die **Kanten** prüfen");
   await press(comments.getByRole("button", { name: "Comment", exact: true }), phone);
 
@@ -67,7 +69,7 @@ async function commentReplyResolve(page: Page, baseURL: string, phone: boolean) 
   await expect(thread.getByText("E2E Admin")).toBeVisible();
   await expect(thread.locator("strong", { hasText: "Kanten" })).toBeVisible();
   // Die Erwähnung ist hervorgehobener Text, kein Link.
-  await expect(thread.locator(".mention", { hasText: "@e2e-admin" })).toBeVisible();
+  await expect(thread.locator(".mention", { hasText: "@comfy-bot" })).toBeVisible();
   await expect(thread.getByRole("link")).toHaveCount(0);
   await expect(editor).toBeHidden();
 

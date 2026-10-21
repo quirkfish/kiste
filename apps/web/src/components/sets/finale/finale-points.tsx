@@ -172,6 +172,7 @@ export function FinalePoints({
           <PhoneSheet label={t("finale.points.editorLabel", { number: next })}>
             <CommentEditor
               label={t("finale.points.editorLabel", { number: next })}
+              project={set.projectSlug}
               hint={t("finale.points.editorHint", {
                 number: next,
                 candidate: best.number,
