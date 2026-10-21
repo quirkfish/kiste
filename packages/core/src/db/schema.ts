@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   type AnySQLiteColumn,
+  check,
   index,
   integer,
   primaryKey,
@@ -10,6 +11,7 @@ import {
 } from "drizzle-orm/sqlite-core";
 import type { Anchor } from "../anchors.ts";
 import {
+  ACCOUNT_LINK_KINDS,
   ASSET_KINDS,
   ASSET_TYPES,
   AUDIT_AUTH,
@@ -19,6 +21,7 @@ import {
   ISSUER_KINDS,
   type OutcomeReason,
   PROJECT_ROLES,
+  type ProjectRole,
   SET_OUTCOMES,
   type TokenScope,
   USER_KINDS,
@@ -542,5 +545,44 @@ export const auditEvents = sqliteTable(
     index("audit_action").on(t.action, t.id),
     uniqueIndex("audit_dedupe").on(t.dedupeKey).where(sql`${t.dedupeKey} IS NOT NULL`),
     index("audit_expires").on(t.expiresAt).where(sql`${t.expiresAt} IS NOT NULL`),
+  ],
+);
+
+/**
+ * Einmalige Links für Konten (F-71, ADR 0017): Einladung (`invite`) und Passwort-Reset (`reset`, nur mit `user_id`).
+ * Gespeichert ist nur der SHA-256 des Tokens. Der Status wird nie gespeichert, sondern aus `used_at`, `revoked_at` und
+ * `expires_at` abgeleitet. Absichtlich ohne `is_admin` und `handle`: Ein Link trägt weder Admin-Recht noch einen
+ * vorab vergebenen Namen.
+ */
+export const accountLinks = sqliteTable(
+  "account_links",
+  {
+    id: text("id").primaryKey(),
+    kind: text("kind", { enum: ACCOUNT_LINK_KINDS }).notNull(),
+    tokenSha256: text("token_sha256").notNull().unique(),
+    /** Nur `reset`: das Konto. */
+    userId: text("user_id").references(() => users.id),
+    /** Aussteller; leer beim Admin-Token. */
+    createdBy: text("created_by").references(() => users.id),
+    /** Für die Admin-Liste; der Empfänger sieht sie nie. */
+    note: text("note").notNull().default(""),
+    /** Nur `invite`: Vorbelegung des Namens. */
+    suggestedName: text("suggested_name"),
+    /** Nur `invite`: geprüfte Projekt-IDs mit Rolle. */
+    memberships: text("memberships", { mode: "json" })
+      .$type<{ projectId: string; role: ProjectRole }[]>()
+      .notNull()
+      .default([]),
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    usedAt: integer("used_at", { mode: "timestamp_ms" }),
+    /** `invite`: der neue Benutzer; `reset`: dasselbe Konto. */
+    usedBy: text("used_by").references(() => users.id),
+    revokedAt: integer("revoked_at", { mode: "timestamp_ms" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("account_links_user").on(t.userId),
+    index("account_links_expires").on(t.expiresAt),
+    check("account_links_kind_user", sql`(kind = 'reset') = (user_id IS NOT NULL)`),
   ],
 );

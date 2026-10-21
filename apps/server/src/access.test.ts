@@ -35,6 +35,8 @@ describe("Scope-Tabelle", () => {
       "GET /api/v1/health",
       "GET /api/v1/openapi.json",
       "GET /api/v1/setup",
+      "POST /api/v1/account-links/lookup",
+      "POST /api/v1/account-links/redeem",
       "POST /api/v1/auth/login",
       "POST /api/v1/auth/logout",
       "PUT /api/v1/upload-intents/:id",
@@ -52,6 +54,9 @@ describe("Scope-Tabelle", () => {
       ["GET", "/downloads/x/y"],
       ["PUT", "/downloads/x"],
       ["GET", "/health/x"],
+      ["GET", "/account-links/redeem"],
+      ["PUT", "/account-links/lookup"],
+      ["POST", "/account-links/lookup/x"],
     ] as const) {
       const res = await app.request(`/api/v1${path}?sig=x`, {
         method,

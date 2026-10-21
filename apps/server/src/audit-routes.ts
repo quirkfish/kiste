@@ -62,6 +62,12 @@ export const ROUTE_AUDIT: ReadonlyMap<string, RouteAudit> = new Map(
     "POST /api/v1/accounts/:id/disable": accounts,
     "POST /api/v1/accounts/:id/enable": accounts,
     "PATCH /api/v1/auth/me": accounts,
+    // `invitation.created`, `invitation.revoked`; die Annahme `invitation.redeemed` mit `user.created` und je
+    // Mitgliedschaft `member.added` (#206).
+    "POST /api/v1/invitations": accounts,
+    "POST /api/v1/invitations/:id/revoke": accounts,
+    "POST /api/v1/account-links/redeem": accounts,
+    "POST /api/v1/account-links/lookup": { none: "Nachschlagen verbraucht nichts." },
 
     // Mitglieder: `member.added`, `member.role_changed`, `member.removed` (#206); dieselbe Rolle schreibt nichts.
     "POST /api/v1/projects/:project/members": accounts,

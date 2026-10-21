@@ -97,6 +97,12 @@ export const ROUTE_ACCESS: ReadonlyMap<string, RouteAccess> = new Map(
     "POST /api/v1/accounts/:id/disable": "no-token",
     "POST /api/v1/accounts/:id/enable": "no-token",
     "PATCH /api/v1/auth/me": "no-token",
+    "GET /api/v1/invitations": "no-token",
+    "POST /api/v1/invitations": "no-token",
+    "POST /api/v1/invitations/:id/revoke": "no-token",
+    // Nachschlagen und Annehmen eines Links ohne Anmeldung; das Token steht im Body, nie im Pfad.
+    "POST /api/v1/account-links/lookup": "public",
+    "POST /api/v1/account-links/redeem": "public",
 
     // Projekte: Die Liste filtert. Anlegen nur globale Admins (`adminOnly`), nie per Token; ändern und archivieren
     // Projekt-Admins, den Slug nur globale Admins (prüft die Route).

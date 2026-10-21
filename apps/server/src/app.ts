@@ -21,6 +21,7 @@ import { MCP_PATH, mcpRoute } from "./mcp.ts";
 import { createRouter, JSON_BODY_LIMIT } from "./openapi.ts";
 import { createPresigner, presignSecret } from "./presign.ts";
 import { requestLog } from "./request-log.ts";
+import { accountLinkRoutes } from "./routes/account-links.ts";
 import { accountRoutes } from "./routes/accounts.ts";
 import { agentRoutes } from "./routes/agents.ts";
 import { assetRoutes } from "./routes/assets.ts";
@@ -31,6 +32,7 @@ import { candidateRoutes } from "./routes/candidates.ts";
 import { commentRoutes } from "./routes/comments.ts";
 import { feedbackRoutes } from "./routes/feedback.ts";
 import { inboxRoutes } from "./routes/inbox.ts";
+import { invitationRoutes } from "./routes/invitations.ts";
 import { memberRoutes } from "./routes/members.ts";
 import { presignedRoutes } from "./routes/presigned.ts";
 import { projectRoutes } from "./routes/projects.ts";
@@ -163,6 +165,8 @@ export function createApp(options: AppOptions) {
   api.route("/", agentRoutes(db));
   api.route("/", auditRoutes(db));
   api.route("/", accountRoutes(db));
+  api.route("/", invitationRoutes(db, publicUrl));
+  api.route("/", accountLinkRoutes(db, publicUrl));
   api.route("/", blobRoutes({ db, blobs, uploadDir, logger }));
   api.route(
     "/",

@@ -5898,6 +5898,398 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Einladungen, neueste zuerst, mit Status, Aussteller, Konto und Mitgliedschaften
+         * @description Nur mit Admin-Anmeldung oder Admin-Token, nie mit einem API-Token. Nie Token oder Hash.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Einladungen */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["InvitationList"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Einladung ausstellen; Token und Link stehen nur in dieser Antwort
+         * @description Nur mit Admin-Anmeldung oder Admin-Token, nie mit einem API-Token. Einmalig, nie mit Admin-Recht (befördert wird danach per `PATCH /accounts/{id}`); den Handle wählt der Eingeladene. Solange es keinen Menschen gibt, 409 `setup_required`. Unbekanntes oder doppeltes Projekt 422 `invalid`. Kein `Idempotency-Key`: Ging die Antwort verloren, widerrufen und neu ausstellen.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["InvitationCreate"];
+                };
+            };
+            responses: {
+                /** @description Ausgestellt */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["InvitationCreated"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Konflikt, z. B. Slug vergeben */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Fachlich ungültig */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/invitations/{id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Einladung widerrufen; idempotent, eine angenommene bleibt angenommen
+         * @description Nur mit Admin-Anmeldung oder Admin-Token, nie mit einem API-Token.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID der Einladung */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Widerrufen */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Invitation"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/account-links/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Einen Link nachschlagen, ohne ihn zu verbrauchen
+         * @description Nennt nie Notiz, Projekte oder Rolle. Unbekannt, benutzt, abgelaufen und widerrufen ergeben dasselbe 404 `link_invalid` mit demselben Body.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AccountLinkToken"];
+                };
+            };
+            responses: {
+                /** @description Gültig */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AccountLinkLookup"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/account-links/redeem": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Einladung annehmen: Konto anlegen und anmelden
+         * @description Legt einen Menschen ohne Admin-Recht an, samt den Mitgliedschaften der Einladung, beendet eine vorhandene Session dieses Browsers und setzt ein neues Session-Cookie. Unbekannt, benutzt, abgelaufen und widerrufen ergeben dasselbe 404 `link_invalid` mit demselben Body. Erst danach: fehlt `handle` oder `name`, 422 `invalid`; Handle reserviert 422 `handle_reserved`, vergeben 409 `handle_taken` (der Link bleibt gültig).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AccountLinkRedeem"];
+                };
+            };
+            responses: {
+                /** @description Konto angelegt; Session-Cookie gesetzt */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["User"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Konflikt, z. B. Slug vergeben */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Fachlich ungültig */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/blobs": {
         parameters: {
             query?: never;
@@ -7572,6 +7964,85 @@ export interface components {
         AccountUpdate: {
             name?: string;
             isAdmin?: boolean;
+        };
+        InvitationCreated: components["schemas"]["Invitation"] & {
+            /** @description Das Token im Klartext (`inv_…`), nur in dieser Antwort */
+            token: string;
+            /** @description Der Link zum Weitergeben: `<KISTE_PUBLIC_URL>/einladung#t=<token>`, nur in dieser Antwort */
+            url: string;
+        };
+        Invitation: {
+            id: string;
+            /**
+             * @description Abgeleitet, in dieser Reihenfolge: `used` (angenommen), `revoked`, `expired` (Ablauf erreicht), sonst `pending`
+             * @enum {string}
+             */
+            status: "pending" | "used" | "revoked" | "expired";
+            /** @description Nur für die Admin-Liste; der Empfänger sieht sie nie */
+            note: string;
+            suggestedName: string | null;
+            memberships: {
+                project: {
+                    id: string;
+                    slug: string;
+                    name: string;
+                };
+                role: components["schemas"]["ProjectRole"];
+            }[];
+            /** @description Wer eingeladen hat; `null` beim Admin-Token */
+            createdBy: components["schemas"]["UserRef"] | null;
+            /** @description Das neue Konto, sobald angenommen */
+            usedBy: components["schemas"]["UserRef"] | null;
+            expiresAt: string;
+            usedAt: string | null;
+            revokedAt: string | null;
+            createdAt: string;
+        };
+        InvitationCreate: {
+            note?: string;
+            /** @description Vorbelegung des Namens */
+            suggestedName?: string;
+            /**
+             * @description Laufzeit in Tagen, Standard 7
+             * @enum {number}
+             */
+            expiresInDays?: 1;
+            /** @description Mitgliedschaften, die mit dem Konto entstehen; jedes Projekt höchstens einmal, archivierte zählen */
+            memberships?: {
+                /** @description ID oder Slug */
+                project: string;
+                role: components["schemas"]["ProjectRole"];
+            }[];
+        };
+        InvitationList: {
+            items: components["schemas"]["Invitation"][];
+        };
+        AccountLinkLookup: {
+            /**
+             * @description Art des Links; `reset` folgt
+             * @enum {string}
+             */
+            kind: "invite";
+            expiresAt: string;
+            /** @description Namensvorschlag des Admins */
+            suggestedName?: string;
+            /** @description Wer eingeladen hat; `null` beim Admin-Token */
+            invitedBy?: {
+                handle: string;
+                name: string;
+            } | null;
+        };
+        AccountLinkToken: {
+            /** @description Das Token aus dem Fragment des Links (`#t=…`) */
+            token: string;
+        };
+        AccountLinkRedeem: {
+            /** @description Das Token aus dem Fragment des Links (`#t=…`) */
+            token: string;
+            password: string;
+            /** @description Für Login und @Erwähnungen; klein, `a-z`, `0-9`, `-` */
+            handle?: string;
+            name?: string;
         };
         Blob: {
             sha256: string;

@@ -3497,6 +3497,290 @@
         },
         "additionalProperties": false
       },
+      "InvitationCreated": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Invitation"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "token": {
+                "type": "string",
+                "description": "Das Token im Klartext (`inv_…`), nur in dieser Antwort"
+              },
+              "url": {
+                "type": "string",
+                "description": "Der Link zum Weitergeben: `<KISTE_PUBLIC_URL>/einladung#t=<token>`, nur in dieser Antwort"
+              }
+            },
+            "required": [
+              "token",
+              "url"
+            ]
+          }
+        ]
+      },
+      "Invitation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "used",
+              "revoked",
+              "expired"
+            ],
+            "description": "Abgeleitet, in dieser Reihenfolge: `used` (angenommen), `revoked`, `expired` (Ablauf erreicht), sonst `pending`"
+          },
+          "note": {
+            "type": "string",
+            "description": "Nur für die Admin-Liste; der Empfänger sieht sie nie"
+          },
+          "suggestedName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "memberships": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "project": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "slug": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "slug",
+                    "name"
+                  ]
+                },
+                "role": {
+                  "$ref": "#/components/schemas/ProjectRole"
+                }
+              },
+              "required": [
+                "project",
+                "role"
+              ]
+            }
+          },
+          "createdBy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Wer eingeladen hat; `null` beim Admin-Token"
+          },
+          "usedBy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Das neue Konto, sobald angenommen"
+          },
+          "expiresAt": {
+            "type": "string"
+          },
+          "usedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revokedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "note",
+          "suggestedName",
+          "memberships",
+          "createdBy",
+          "usedBy",
+          "expiresAt",
+          "usedAt",
+          "revokedAt",
+          "createdAt"
+        ]
+      },
+      "InvitationCreate": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "suggestedName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Vorbelegung des Namens"
+          },
+          "expiresInDays": {
+            "type": "number",
+            "enum": [
+              1
+            ],
+            "description": "Laufzeit in Tagen, Standard 7"
+          },
+          "memberships": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "project": {
+                  "type": "string",
+                  "maxLength": 200,
+                  "description": "ID oder Slug"
+                },
+                "role": {
+                  "$ref": "#/components/schemas/ProjectRole"
+                }
+              },
+              "required": [
+                "project",
+                "role"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 100,
+            "description": "Mitgliedschaften, die mit dem Konto entstehen; jedes Projekt höchstens einmal, archivierte zählen"
+          }
+        },
+        "additionalProperties": false
+      },
+      "InvitationList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Invitation"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "AccountLinkLookup": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "invite"
+            ],
+            "description": "Art des Links; `reset` folgt"
+          },
+          "expiresAt": {
+            "type": "string"
+          },
+          "suggestedName": {
+            "type": "string",
+            "description": "Namensvorschlag des Admins"
+          },
+          "invitedBy": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "handle": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "handle",
+              "name"
+            ],
+            "description": "Wer eingeladen hat; `null` beim Admin-Token"
+          }
+        },
+        "required": [
+          "kind",
+          "expiresAt"
+        ]
+      },
+      "AccountLinkToken": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Das Token aus dem Fragment des Links (`#t=…`)"
+          }
+        },
+        "required": [
+          "token"
+        ]
+      },
+      "AccountLinkRedeem": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Das Token aus dem Fragment des Links (`#t=…`)"
+          },
+          "password": {
+            "type": "string",
+            "minLength": 12,
+            "maxLength": 1000
+          },
+          "handle": {
+            "type": "string",
+            "maxLength": 32,
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "description": "Für Login und @Erwähnungen; klein, `a-z`, `0-9`, `-`"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "token",
+          "password"
+        ]
+      },
       "Blob": {
         "type": "object",
         "properties": {
@@ -10374,6 +10658,373 @@
           },
           "404": {
             "description": "Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/invitations": {
+      "post": {
+        "tags": [
+          "Konten"
+        ],
+        "summary": "Einladung ausstellen; Token und Link stehen nur in dieser Antwort",
+        "description": "Nur mit Admin-Anmeldung oder Admin-Token, nie mit einem API-Token. Einmalig, nie mit Admin-Recht (befördert wird danach per `PATCH /accounts/{id}`); den Handle wählt der Eingeladene. Solange es keinen Menschen gibt, 409 `setup_required`. Unbekanntes oder doppeltes Projekt 422 `invalid`. Kein `Idempotency-Key`: Ging die Antwort verloren, widerrufen und neu ausstellen.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvitationCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Ausgestellt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationCreated"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Konflikt, z. B. Slug vergeben",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fachlich ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Konten"
+        ],
+        "summary": "Einladungen, neueste zuerst, mit Status, Aussteller, Konto und Mitgliedschaften",
+        "description": "Nur mit Admin-Anmeldung oder Admin-Token, nie mit einem API-Token. Nie Token oder Hash.",
+        "responses": {
+          "200": {
+            "description": "Einladungen",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/invitations/{id}/revoke": {
+      "post": {
+        "tags": [
+          "Konten"
+        ],
+        "summary": "Einladung widerrufen; idempotent, eine angenommene bleibt angenommen",
+        "description": "Nur mit Admin-Anmeldung oder Admin-Token, nie mit einem API-Token.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "ID der Einladung"
+            },
+            "required": true,
+            "description": "ID der Einladung",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Widerrufen",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Invitation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/account-links/lookup": {
+      "post": {
+        "tags": [
+          "Anmeldung"
+        ],
+        "security": [],
+        "summary": "Einen Link nachschlagen, ohne ihn zu verbrauchen",
+        "description": "Nennt nie Notiz, Projekte oder Rolle. Unbekannt, benutzt, abgelaufen und widerrufen ergeben dasselbe 404 `link_invalid` mit demselben Body.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountLinkToken"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Gültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountLinkLookup"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/account-links/redeem": {
+      "post": {
+        "tags": [
+          "Anmeldung"
+        ],
+        "security": [],
+        "summary": "Einladung annehmen: Konto anlegen und anmelden",
+        "description": "Legt einen Menschen ohne Admin-Recht an, samt den Mitgliedschaften der Einladung, beendet eine vorhandene Session dieses Browsers und setzt ein neues Session-Cookie. Unbekannt, benutzt, abgelaufen und widerrufen ergeben dasselbe 404 `link_invalid` mit demselben Body. Erst danach: fehlt `handle` oder `name`, 422 `invalid`; Handle reserviert 422 `handle_reserved`, vergeben 409 `handle_taken` (der Link bleibt gültig).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountLinkRedeem"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Konto angelegt; Session-Cookie gesetzt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Konflikt, z. B. Slug vergeben",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fachlich ungültig",
             "content": {
               "application/json": {
                 "schema": {

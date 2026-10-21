@@ -98,7 +98,8 @@ export const toUserListItemDto = ({
     : { ...user, lastActiveAt: lastActiveAt?.toISOString() ?? null };
 
 /** Absolute Adresse in der Web-UI; `publicUrl` ist `KISTE_PUBLIC_URL`. */
-const webUrl = (publicUrl: string, path: string) => `${publicUrl.replace(/\/+$/, "")}${path}`;
+export const webUrl = (publicUrl: string, path: string) =>
+  `${publicUrl.replace(/\/+$/, "")}${path}`;
 const assetPath = (projectSlug: string, slug: string) =>
   `/p/${encodeURIComponent(projectSlug)}/a/${encodeURIComponent(slug)}`;
 const setPath = (projectSlug: string, slug: string) =>

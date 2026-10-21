@@ -144,6 +144,23 @@ export const TOKEN_PREFIX = "kiste_";
 export const TOKEN_PREFIX_LENGTH = 8;
 export const TOKEN_NAME_MAX_LENGTH = 100;
 
+/**
+ * Einmalige Links für Konten (ADR 0017): Einladung (`invite`) und Passwort-Reset (`reset`). Ein Link-Token ist das
+ * Präfix plus 32 Zufallsbytes als base64url, nie `kiste_`: Es soll nie wie ein API-Token aussehen.
+ */
+export const ACCOUNT_LINK_KINDS = ["invite", "reset"] as const;
+export type AccountLinkKind = (typeof ACCOUNT_LINK_KINDS)[number];
+export const INVITATION_PREFIX = "inv_";
+/** Wählbare Laufzeiten einer Einladung in Tagen; nie unbegrenzt. */
+export const INVITATION_DAYS = [1, 7, 30] as const;
+export const INVITATION_DEFAULT_DAYS = 7;
+/** Höchstlänge der Notiz einer Einladung (nur für die Admin-Liste) in Zeichen. */
+export const INVITATION_NOTE_MAX_LENGTH = 200;
+/** Höchstzahl der Mitgliedschaften, die eine Einladung trägt. */
+export const INVITATION_MEMBERSHIPS_MAX = 100;
+/** Höchstlänge eines Link-Tokens in einer Anfrage; mehr ist nie ein gültiges Token. */
+export const ACCOUNT_LINK_TOKEN_MAX_LENGTH = 200;
+
 export const VERSION_STATUSES = ["draft", "review", "approved", "rejected"] as const;
 export type VersionStatus = (typeof VERSION_STATUSES)[number];
 /** Agenten setzen nur diese Status; Freigeben und Verwerfen bleibt Menschen vorbehalten (ADR 0008). */

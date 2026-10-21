@@ -325,6 +325,11 @@ describe("OpenAPI", () => {
         "POST /accounts/{id}/disable",
         "POST /accounts/{id}/enable",
         "PATCH /auth/me",
+        "GET /invitations",
+        "POST /invitations",
+        "POST /invitations/{id}/revoke",
+        "POST /account-links/lookup",
+        "POST /account-links/redeem",
       ].sort(),
     );
   });
