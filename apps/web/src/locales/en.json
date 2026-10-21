@@ -1284,7 +1284,7 @@
       "file": "Downloads",
       "download_url": "Download links"
     },
-    "intro": "Who did what and when: changes to content, accounts, members and tokens, sign-in locks and downloads. Repeated downloads of the same file are condensed into one row (×n). Kiste deletes entries after the configured retention period, accesses sooner than changes. Thumbnails, renditions and the 3D preview are not recorded.",
+    "intro": "Who did what and when: changes to content, accounts, members, tokens and guest links, sign-in locks and downloads. Repeated downloads of the same file are condensed into one row (×n). Kiste deletes entries after the configured retention period, accesses sooner than changes. Thumbnails, renditions and the 3D preview are not recorded, nor are visits by guests through a guest link.",
     "list": "Events",
     "loadMore": "Load more",
     "loadingMore": "Loading …",

@@ -1284,7 +1284,7 @@
       "file": "Downloads",
       "download_url": "Download-Links"
     },
-    "intro": "Wer wann was getan hat: Änderungen an Inhalten, Konten, Mitgliedern und Tokens, Anmeldesperren und Downloads. Wiederholte Downloads derselben Datei stehen verdichtet in einer Zeile (×n). Kiste löscht Einträge nach der eingestellten Frist, Zugriffe früher als Änderungen. Nicht erfasst werden Thumbnails, Renditions und die 3D-Vorschau.",
+    "intro": "Wer wann was getan hat: Änderungen an Inhalten, Konten, Mitgliedern, Tokens und Gast-Links, Anmeldesperren und Downloads. Wiederholte Downloads derselben Datei stehen verdichtet in einer Zeile (×n). Kiste löscht Einträge nach der eingestellten Frist, Zugriffe früher als Änderungen. Nicht erfasst werden Thumbnails, Renditions und die 3D-Vorschau, ebenso Abrufe von Gästen über einen Gast-Link.",
     "list": "Ereignisse",
     "loadMore": "Mehr laden",
     "loadingMore": "Lädt …",

@@ -45,6 +45,8 @@ Agenten und ihre Tokens verwaltet nur ein globaler Admin.
 | Asset oder Set in ein anderes Projekt verschieben | – | – | – | im Quellprojekt (im Ziel genügt Bearbeiter) | ja | nein |
 | Projekt ändern, archivieren, wiederherstellen; Mitglieder verwalten | – | – | – | ja | ja | nein |
 | Projekte anlegen, Slug eines Projekts ändern; Agenten mit ihren Tokens, Konten und Einladungen verwalten; Audit-Log lesen | – | – | – | – | ja | nein |
+| Gast-Links eines Assets anlegen und ansehen (nur in der Web-UI) | – | – | ja | ja | ja | nein |
+| Gast-Link widerrufen | – | – | den eigenen | ja | ja | nein |
 | Eigenes Konto: Passwort, Name, persönliche Tokens | ja | ja | ja | ja | ja | nein |
 
 Die Projekte beschränken das Token: leer heißt alle, auch später angelegte; sonst nur die gewählten. Agenten haben **keine Mitgliedschaft** in Projekten: Ihr Zugriff hängt allein am Token, und in jedem Projekt, das es erreicht, wirkt es als Bearbeiter (mit der Statusregel aus Abschnitt 5). Kein Token legt Projekte an (403 `token_not_allowed`). Ein fremdes Projekt antwortet wie ein unbekanntes (404), damit das Token nichts über andere Projekte verrät. Der Ablauf ist 30, 90 oder 365 Tage oder nie (vorbelegt: 90 Tage). Jedes Token lässt sich widerrufen; die Liste zeigt, wann es zuletzt benutzt wurde. Einen Agenten zu deaktivieren sperrt alle seine Tokens, bis er wieder aktiviert wird.
@@ -294,7 +296,7 @@ Jedes Werkzeug ist eine Folge von API-Aufrufen mit dem Token des Agenten: Es dar
 - **`list_versions` bei einem Kandidaten-Set** liefert eine Seite Kandidaten nach Nummer, kompakt (ein Set hat leicht Hunderte): `limit` 1 bis 100 (Standard 50), `cursor` = `nextCursor` der vorigen Seite, bis er fehlt. Das Ergebnis hat `asset`, `kind`, `currentVersion`, `url`, `counts` für das ganze Set (`none`, `favorite`, `rejected`, `total`, `promoted`) und `items`: je Kandidat `number`, `mark` (`none`, `favorite`, `rejected`), `seed`, `thumbnail` (`true`, wenn es eins gibt: `get_download_url` mit `version` = Nummer und `rendition` `thumb-256`), `promoted` (`{ref, version}`, wenn übernommen) und `url`. Einen Prompt, den alle Kandidaten der Seite teilen, nennt das Ergebnis einmal als `prompt`; sonst hat jeder Kandidat seinen eigenen, auf 300 Zeichen gekürzt. Herkunft, Metadaten und Dateien der Kandidaten stehen nicht darin (die Web-UI zeigt sie). Normale Assets listet `list_versions` wie bisher vollständig.
 - `version` heißt bei einem Kandidaten-Set die Kandidatennummer. Ohne Angabe gilt die aktuelle Version; bei einem Set ist das der jüngste Kandidat, deshalb besser immer die Nummer nennen.
 - `add_candidates` mit mehreren Einträgen: Lehnt die API einen Eintrag ab, kommen die URLs der Einträge davor als zweiter Inhalt der Fehlerantwort mit; sie gelten weiter.
-- **Nicht über MCP:** Kandidaten übernehmen (`set promote` der CLI; im Alltag übernimmt ein Mensch im Kontaktabzug) und Projekte auflisten. **Nie über MCP und nie mit einem API-Token**, auch nicht dem eines Admins: Projekte anlegen und verwalten, Mitglieder, Einladungen, Konten, Agenten und Tokens, das Audit-Log.
+- **Nicht über MCP:** Kandidaten übernehmen (`set promote` der CLI; im Alltag übernimmt ein Mensch im Kontaktabzug) und Projekte auflisten. **Nie über MCP und nie mit einem API-Token**, auch nicht dem eines Admins: Projekte anlegen und verwalten, Mitglieder, Einladungen, Konten, Agenten und Tokens, Gast-Links, das Audit-Log.
 - `resolve_comment` mit einer `version`, die älter ist als die kommentierte, ergibt 422 `fixed_in_before_comment`.
 
 ### 4.2 Anleitung des Servers
@@ -633,7 +635,7 @@ Die Meldungen des Servers sind Deutsch; der Code ist maßgeblich.
 | 401 | `unauthorized` | Token unbekannt, widerrufen, abgelaufen oder Benutzer deaktiviert (immer dieselbe Antwort). Neues Token holen. |
 | 403 | `insufficient_scope` | Dem Token fehlt `read`, `write` oder `comment`. Ein Mensch stellt ein Token mit dem Scope aus. |
 | 403 | `insufficient_role` | Die Rolle im Projekt reicht nicht. `details` nennt `required` (die nötige Rolle) und `role` (die wirksame); `limitedBy: "token"` heißt, erst die Obergrenze eines API-Tokens (Bearbeiter) begrenzt, etwa bei Projektverwaltung, Verschieben oder Moderation. Kommt auch beim Hochladen, wenn das Token nirgends Bearbeiter ist. Wiederholen hilft nicht: Ein Projekt-Admin vergibt eine höhere Rolle, oder ein Mensch erledigt es in der Web-UI. |
-| 403 | `token_not_allowed` | Die Route ist nichts für API-Tokens, auch nicht für das eines Admins: Projekte anlegen, Mitglieder, Einladungen, Konten, Agenten, Tokens, das Audit-Log. Ein Mensch erledigt das in der Web-UI. |
+| 403 | `token_not_allowed` | Die Route ist nichts für API-Tokens, auch nicht für das eines Admins: Projekte anlegen, Mitglieder, Einladungen, Konten, Agenten, Tokens, Gast-Links, das Audit-Log. Ein Mensch erledigt das in der Web-UI. (Das Admin-Token bekommt bei Gast-Links 403 `forbidden`.) |
 | 403 | `admin_required` | Nur für globale Admins (z. B. Projekte anlegen, den Slug eines Projekts ändern, das Audit-Log lesen). |
 | 403 | `route_not_registered` | Die Route fehlt in der Zugriffstabelle des Servers und ist deshalb für alle gesperrt: ein Fehler in Kiste, einem Menschen melden. |
 | 403 | `api_token_required` | Das Admin-Token an `/mcp`. Ein Agenten- oder persönliches Token nehmen. (An `feedback` ergibt es 403 `forbidden`: Offenes Feedback gibt es nur für Benutzer.) |
@@ -951,6 +953,7 @@ kiste status space-boys/schiff review --reason "bitte prüfen"
 - **Die Lauf-Entscheidung setzt nur ein Mensch** in der Web-UI; CLI und MCP lesen sie nur (Abschnitt 11).
 - **Kein eigener Befehl und kein Werkzeug listet Projekte.** Den Slug nennt ein Mensch. `kiste whoami` zeigt die Projekte, die das Token erreicht, mit Rolle (höchstens acht; bei einem Token für alle Projekte nur `all`); REST: `GET /api/v1/projects`.
 - **Verwaltung nie mit Token:** Projekte anlegen und verwalten, Mitglieder, Einladungen, Konten, Agenten, Tokens und das Audit-Log gehen nur mit einer Anmeldung in der Web-UI (oder dem Admin-Token), nie über CLI, MCP oder ein API-Token (403 `token_not_allowed` bzw. `insufficient_role`).
+- **Gast-Links** (ein öffentlicher, ablaufender Link auf eine eingefrorene Version für Menschen ohne Konto, README, Abschnitt „Gast-Links“) legt nur ein Mensch ab der Rolle Bearbeiter in der Web-UI an; widerrufen dürfen der Ersteller, Projekt-Admins und globale Admins, ebenfalls nur dort. Es gibt dafür keinen CLI-Befehl und kein MCP-Werkzeug, jedes API-Token bekommt 403 `token_not_allowed`, das Admin-Token 403 `forbidden`. Ein Agent kann eine hochgeladene Version also nicht selbst teilen; die Gast-Routen unter `/api/v1/shared/…` sind keine Agenten-API.
 - **Unter Windows ist die CLI nicht durchgehend geprüft** (Pfadtrenner, #113).
 - **Kein Blender-Worker** (M6): Vorschau und Thumbnail einer `.blend` kommen vom Agenten.
 - **Keine Webhooks** (P2): Der Agent holt sein Feedback ab (Abschnitt 9).
