@@ -17,6 +17,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { suggestHandle } from "@/lib/agents";
+import { NEVER_PAUSE } from "@/lib/mutation-mode";
 
 /**
  * Dialog zum Anlegen (ohne `agent`) oder Umbenennen eines Agenten; `children` ist der Auslöser. Beim Umbenennen ändert
@@ -53,9 +54,7 @@ function AgentForm({ agent, onSaved }: { agent?: Agent; onSaved: () => void }) {
   const handle = handleEdit ?? suggestHandle(name);
 
   const save = useMutation({
-    // Offline nicht pausieren: Sonst liefe die Aktion erst nach der Verbindung, auch wenn der Dialog inzwischen
-    // abgebrochen wurde. So scheitert sie sofort und der Dialog zeigt den Fehler.
-    networkMode: "always",
+    ...NEVER_PAUSE,
     mutationFn: async () =>
       agent
         ? unwrap(

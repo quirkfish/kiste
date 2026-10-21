@@ -6,6 +6,7 @@ import { useState } from "react";
 import { ASSETS_KEY, candidateSetQuery, client, refreshAfterJobs } from "@/api";
 import { type PendingMark, withCandidates } from "@/lib/candidates";
 import { createKeyring } from "@/lib/idempotency";
+import { NEVER_PAUSE } from "@/lib/mutation-mode";
 
 /** Schlüssel der Markierungen eines Sets: Alle Anfragen dazu teilen ihn. */
 const marksKey = (setId: string) => ["mark-candidates", setId] as const;
@@ -95,12 +96,14 @@ export function useMarkFailures(setId: string) {
 /**
  * Zieht Kandidaten in ein neues Asset oder als neue Versionen in ein bestehendes über. Jeder Anlauf trägt einen
  * `Idempotency-Key` (ADR 0011), bei einer Wiederholung mit demselben Inhalt denselben: Ging die Antwort verloren, legt der
- * zweite Anlauf nichts doppelt an, sondern bekommt die gespeicherte Antwort.
+ * zweite Anlauf nichts doppelt an, sondern bekommt die gespeicherte Antwort. Eine Entscheidung: Offline scheitert sie
+ * sofort, statt zu pausieren (`NEVER_PAUSE`).
  */
 export function usePromote(setId: string) {
   const queryClient = useQueryClient();
   const [keys] = useState(createKeyring);
   return useMutation({
+    ...NEVER_PAUSE,
     mutationFn: async (body: components["schemas"]["CandidatesPromote"]) =>
       unwrap(
         await client.api.POST("/candidate-sets/{id}/promote", {
@@ -120,12 +123,13 @@ export type OutcomeInput = components["schemas"]["SetOutcomeInput"];
 /**
  * Hält den Ausgang des Laufs fest (ADR 0014): „Neuer Lauf“ (`refine`, die Favoriten sind die Richtung) oder „Keiner passt“
  * (`none`); mit `rejectAll` verwirft der Server in derselben Anfrage die offenen Kandidaten. Ein vorhandener Ausgang wird
- * ersetzt. Wie die Übernahme mit `Idempotency-Key`; danach laden Set, Listen und Eingang neu.
+ * ersetzt. Wie die Übernahme mit `Idempotency-Key` und ohne Pausieren offline; danach laden Set, Listen und Eingang neu.
  */
 export function useSetOutcome(setId: string) {
   const queryClient = useQueryClient();
   const [keys] = useState(createKeyring);
   return useMutation({
+    ...NEVER_PAUSE,
     mutationFn: async (body: OutcomeInput) =>
       unwrap(
         await client.api.PUT("/candidate-sets/{id}/outcome", {
@@ -138,11 +142,15 @@ export function useSetOutcome(setId: string) {
   });
 }
 
-/** Nimmt den Ausgang zurück: Der Punkt entfällt auch im Feedback des Agenten; Markierungen von `rejectAll` bleiben. */
+/**
+ * Nimmt den Ausgang zurück: Der Punkt entfällt auch im Feedback des Agenten; Markierungen von `rejectAll` bleiben. Wie das
+ * Festhalten ohne Pausieren offline.
+ */
 export function useRevokeOutcome(setId: string) {
   const queryClient = useQueryClient();
   const [keys] = useState(createKeyring);
   return useMutation({
+    ...NEVER_PAUSE,
     mutationFn: async () =>
       unwrap(
         await client.api.DELETE("/candidate-sets/{id}/outcome", {

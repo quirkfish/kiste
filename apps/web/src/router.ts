@@ -19,6 +19,8 @@ export function createAppRouter(history?: RouterHistory) {
   const queryClient = new QueryClient({
     queryCache: new QueryCache({ onError }),
     mutationCache: new MutationCache({ onError }),
+    // Mutationen behalten den Netzmodus-Standard von TanStack Query, `online` (offline pausieren); welche nie pausieren,
+    // regelt `NEVER_PAUSE` in `lib/mutation-mode.ts`.
     defaultOptions: {
       queries: {
         // Antworten 4xx (z. B. 404 für ein unbekanntes Projekt) ändern sich beim Wiederholen nicht.

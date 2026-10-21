@@ -4,11 +4,16 @@ import { unwrap } from "@kiste/api";
 import type { VersionStatus } from "@kiste/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { client, refreshAfterStatus } from "@/api";
+import { NEVER_PAUSE } from "@/lib/mutation-mode";
 
-/** Setzt den Status der Version `number`, optional mit Begründung. Auffrischen auch nach einem Fehler: Der Stand kann sich geändert haben. */
+/**
+ * Setzt den Status der Version `number`, optional mit Begründung. Auffrischen auch nach einem Fehler: Der Stand kann sich
+ * geändert haben. Eine Entscheidung: Offline scheitert sie sofort, statt zu pausieren (`NEVER_PAUSE`).
+ */
 export function useSetStatus(assetId: string) {
   const queryClient = useQueryClient();
   return useMutation({
+    ...NEVER_PAUSE,
     mutationFn: async (input: { number: number; status: VersionStatus; reason?: string }) =>
       unwrap(
         await client.api.POST("/assets/{id}/versions/{n}/status", {

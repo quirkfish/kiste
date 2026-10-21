@@ -11,6 +11,7 @@ import { TokenList } from "@/components/tokens/token-list";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/format";
+import { NEVER_PAUSE } from "@/lib/mutation-mode";
 
 /**
  * Ein Agent mit Umbenennen, Deaktivieren bzw. Aktivieren (jeweils nach Rückfrage) und seinen Tokens, die sich aufklappen
@@ -29,9 +30,7 @@ export function AgentCard({ agent }: { agent: Agent }) {
   const disabled = agent.disabledAt !== null;
 
   const toggle = useMutation({
-    // Offline nicht pausieren: Sonst liefe die Aktion erst nach der Verbindung, auch wenn der Dialog inzwischen
-    // abgebrochen wurde. So scheitert sie sofort und der Dialog zeigt den Fehler.
-    networkMode: "always",
+    ...NEVER_PAUSE,
     mutationFn: async () =>
       unwrap(
         await client.api.POST(

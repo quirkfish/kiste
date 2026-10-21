@@ -115,6 +115,54 @@ test("status: reject with a reason, the reason shows, a new version starts as a 
   ).toHaveAttribute("href", /\?v=1$/);
 });
 
+/**
+ * Offline pausiert eine Entscheidung nicht (#173, `NEVER_PAUSE`): „Approve“ scheitert sofort mit Meldung, statt in „läuft“
+ * hängen zu bleiben, und kommt die Verbindung wieder, geht keine Anfrage nach; der Status auf dem Server bleibt.
+ */
+test("status: offline, approve fails at once with a message; back online, nothing is sent later", async ({
+  page,
+  baseURL,
+}) => {
+  await setupAdmin(page);
+  const data = seed(baseURL);
+  await data.createProject("Moon Base");
+  const hull = await data.createImage("moon-base", "Hull");
+  await page.goto("/p/moon-base/a/hull");
+  await expect(head(page).getByText("Draft", { exact: true })).toBeVisible();
+
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/versions/1/status")) {
+      sent.push(request.url());
+    }
+  });
+
+  await page.context().setOffline(true);
+  await actions(page, 1).getByRole("button", { name: "Approve" }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText(
+    "No connection to the server. Check your connection and try again.",
+  );
+  await expect(head(page).getByText("Draft", { exact: true })).toBeVisible();
+  await expect(actions(page, 1).getByRole("button", { name: "Approve" })).toBeEnabled();
+  const offline = sent.length;
+  expect(offline).toBeLessThanOrEqual(1);
+
+  await page.context().setOffline(false);
+  // Die Verbindung ist zurück (die Seite lädt wieder); eine pausierte Mutation liefe jetzt nach.
+  await page.waitForTimeout(500);
+  expect(sent.length).toBe(offline);
+  const asset = unwrap(
+    await data.client.api.GET("/assets/{id}", { params: { path: { id: hull.id } } }),
+  );
+  expect(asset.status).toBe("draft");
+  const history = unwrap(
+    await data.client.api.GET("/assets/{id}/status-history", {
+      params: { path: { id: hull.id } },
+    }),
+  ).items;
+  expect(history).toEqual([]);
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true });
 

@@ -10,6 +10,7 @@ import { Field, FormError, SelectField } from "@/components/form";
 import { ErrorState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { DialogClose, DialogFooter } from "@/components/ui/dialog";
+import { NEVER_PAUSE } from "@/lib/mutation-mode";
 import {
   DEFAULT_EXPIRY,
   DEFAULT_SCOPES,
@@ -107,9 +108,7 @@ export function TokenForm({
   const [expiry, setExpiry] = useState<ExpiryChoice>(DEFAULT_EXPIRY);
 
   const create = useMutation({
-    // Offline nicht pausieren: Ein pausiertes Anlegen schickte seine Anfrage erst nach der Verbindung, wenn der Dialog längst zu
-    // ist, und die Antwort mit dem Token ginge verloren. So scheitert es sofort und der Dialog zeigt den Fehler.
-    networkMode: "always",
+    ...NEVER_PAUSE,
     mutationFn: async () => {
       onPendingChange(true);
       try {
