@@ -3,7 +3,16 @@ import { createHash, randomBytes } from "node:crypto";
 // Argon2id mit den Standardwerten von @node-rs/argon2 (19 MiB, 2 Durchläufe; OWASP-Empfehlung).
 import { hash, verify } from "@node-rs/argon2";
 import { and, asc, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
-import { DomainError, HANDLE_MAX_LENGTH, HANDLE_PATTERN, newId, type UserKind } from "../index.ts";
+import {
+  DomainError,
+  HANDLE_MAX_LENGTH,
+  HANDLE_PATTERN,
+  newId,
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+  RESERVED_HANDLES,
+  type UserKind,
+} from "../index.ts";
 import type { Conn } from "./index.ts";
 import { sessions, users } from "./schema.ts";
 import { escapeLike } from "./search.ts";
@@ -109,9 +118,45 @@ export function setupRequired(db: Conn): boolean {
   return !db.select({ id: users.id }).from(users).where(eq(users.kind, "human")).limit(1).get();
 }
 
-function checkHandle(handle: string) {
+/**
+ * Handle eines neuen Kontos (ADR 0017): Muster, Länge und Sperrliste (`handle_reserved`). Vorhandene Konten prüft
+ * niemand nach.
+ */
+export function checkHandle(handle: string) {
   if (!HANDLE_PATTERN.test(handle) || handle.length > HANDLE_MAX_LENGTH) {
     throw new DomainError("invalid", `Ungültiger Handle „${handle}“`);
+  }
+  if (RESERVED_HANDLES.includes(handle)) {
+    throw new DomainError("invalid", `Der Handle „${handle}“ ist reserviert`, "handle_reserved");
+  }
+}
+
+/** `conflict` mit `handle_taken`, wenn ein Mensch oder Agent den Handle schon trägt. */
+export function assertHandleFree(db: Conn, handle: string) {
+  if (db.select({ id: users.id }).from(users).where(eq(users.handle, handle)).get()) {
+    throw new DomainError(
+      "conflict",
+      `Der Handle „${handle}“ ist bereits vergeben`,
+      "handle_taken",
+    );
+  }
+}
+
+/** Länge eines neuen Passworts (ADR 0017); das Login prüft sie nicht, ältere kürzere Passwörter bleiben gültig. */
+export function checkNewPassword(password: string) {
+  if (password.length < PASSWORD_MIN_LENGTH) {
+    throw new DomainError(
+      "invalid",
+      `Das Passwort braucht mindestens ${PASSWORD_MIN_LENGTH} Zeichen`,
+      "password_too_short",
+    );
+  }
+  if (password.length > PASSWORD_MAX_LENGTH) {
+    throw new DomainError(
+      "invalid",
+      `Das Passwort darf höchstens ${PASSWORD_MAX_LENGTH} Zeichen haben`,
+      "password_too_long",
+    );
   }
 }
 
@@ -121,9 +166,12 @@ export async function createFirstAdmin(
   input: { handle: string; name: string; password: string },
 ): Promise<User> {
   checkHandle(input.handle);
+  checkNewPassword(input.password);
   const passwordHash = await hash(input.password);
   return db.transaction((tx) => {
+    // Erst „bereits eingerichtet“, dann der Handle: Nach dem Setup soll niemand erfahren, welche Handles es gibt.
     if (!setupRequired(tx)) throw new DomainError("conflict", "Kiste ist bereits eingerichtet");
+    assertHandleFree(tx, input.handle);
     const user = tx
       .insert(users)
       .values({ id: newId(), ...input, kind: "human", passwordHash, isAdmin: true })
@@ -156,6 +204,7 @@ export async function setPassword(
   password: string,
   keepSessionToken?: string,
 ) {
+  checkNewPassword(password);
   const passwordHash = await hash(password);
   db.transaction((tx) => {
     tx.update(users).set({ passwordHash }).where(eq(users.id, userId)).run();
@@ -256,15 +305,15 @@ export function listAgents(db: Conn): Agent[] {
     .all();
 }
 
-/** Neuer Agent ohne Passwort und nie Admin; er arbeitet nur mit Tokens. Ein vergebener Handle ergibt `conflict`. */
+/**
+ * Neuer Agent ohne Passwort und nie Admin; er arbeitet nur mit Tokens. Ein vergebener Handle ergibt `conflict` mit
+ * `handle_taken`, ein reservierter `invalid` mit `handle_reserved`.
+ */
 export function createAgent(db: Conn, input: { handle: string; name: string }): Agent {
   checkHandle(input.handle);
   checkName(input.name);
   return db.transaction((tx) => {
-    const taken = tx.select({ id: users.id }).from(users).where(eq(users.handle, input.handle));
-    if (taken.get()) {
-      throw new DomainError("conflict", `Der Handle „${input.handle}“ ist bereits vergeben`);
-    }
+    assertHandleFree(tx, input.handle);
     const id = newId();
     tx.insert(users)
       .values({ id, handle: input.handle, name: input.name, kind: "agent", isAdmin: false })

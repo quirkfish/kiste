@@ -150,6 +150,7 @@ test("Agent anlegen mit vergebenem Handle: Meldung, der Dialog bleibt mit den Ei
   type("Name", "Comfy Bot");
   fireEvent.click(dialog().getByRole("button", { name: "Save" }));
 
+  // Der Text aus `agents.errors.handle_taken`, nicht der allgemeine aus `errors.handle_taken`.
   expect((await dialog().findByRole("alert")).textContent).toBe(
     "This handle is already taken, also by people.",
   );

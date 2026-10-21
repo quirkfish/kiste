@@ -1041,7 +1041,7 @@
       "confirm": "Agent aktivieren"
     },
     "errors": {
-      "conflict": "Dieser Handle ist bereits vergeben, auch an Menschen.",
+      "handle_taken": "Dieser Handle ist bereits vergeben, auch an Menschen.",
       "invalid": "Ungültige Eingabe: Prüfe den Namen und den Handle."
     }
   },
@@ -1096,10 +1096,14 @@
     "reload": "Seite neu laden"
   },
   "errors": {
+    "handle_reserved": "Dieser Handle ist reserviert, bitte einen anderen wählen.",
+    "handle_taken": "Dieser Handle ist bereits vergeben.",
     "invalid_credentials": "Handle oder Passwort falsch",
     "locked": "Zu viele Fehlversuche. Bitte in 15 Minuten erneut versuchen.",
     "wrong_password": "Das aktuelle Passwort ist falsch",
     "password_mismatch": "Die Passwörter stimmen nicht überein",
+    "password_too_long": "Das Passwort ist zu lang (höchstens 1000 Zeichen).",
+    "password_too_short": "Das Passwort ist zu kurz (mindestens 12 Zeichen).",
     "unauthorized": "Nicht angemeldet oder die Sitzung ist abgelaufen. Bitte neu anmelden.",
     "conflict": "Kiste ist bereits eingerichtet",
     "validation_failed": "Eingaben ungültig, bitte prüfen",

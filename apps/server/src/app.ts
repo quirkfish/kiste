@@ -11,7 +11,7 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Logger } from "pino";
 import pkg from "../package.json" with { type: "json" };
 import { apiMiddleware, authorize, endpointKey } from "./access.ts";
-import { authenticate, SESSION_COOKIE } from "./auth.ts";
+import { authenticate, createPasswordGuard, type PasswordGuard, SESSION_COOKIE } from "./auth.ts";
 import { CLI_BUNDLE_PATH, cliBundleRoute } from "./cli-bundle.ts";
 import { DEFAULT_MAX_UPLOAD_BYTES } from "./config.ts";
 import { ApiError, errorBody } from "./errors.ts";
@@ -92,6 +92,8 @@ export type AppOptions = {
   webDir?: string;
   /** Gebündelte CLI (packages/cli/dist/kiste.mjs) für `GET /cli/kiste.mjs`; fehlt sie, antwortet die Route mit 404. */
   cliBundle?: string;
+  /** Sperre gegen Durchprobieren von Passwörtern; ohne Angabe eine neue. Tests reichen eine eigene herein. */
+  passwordGuard?: PasswordGuard;
 };
 
 export function createApp(options: AppOptions) {
@@ -121,7 +123,9 @@ export function createApp(options: AppOptions) {
   );
 
   api.openapi(healthRoute, (c) => c.json({ status: "ok" as const, version: pkg.version }, 200));
-  api.route("/", authRoutes(db, publicUrl));
+  // Ein Guard für alle Routen, die Passwörter prüfen oder neu setzen: Sie teilen Zähler und Sperre.
+  const guard = options.passwordGuard ?? createPasswordGuard(db);
+  api.route("/", authRoutes(db, publicUrl, guard));
   api.route("/", projectRoutes(db));
   api.route("/", assetRoutes(db, publicUrl));
   api.route("/", versionRoutes(db, blobs, publicUrl));

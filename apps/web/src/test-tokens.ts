@@ -2,7 +2,7 @@
 // eigene Tokens, Agenten (nur für Admins, sonst 403 `admin_required`) und deren Tokens; das Klartext-Token steht nur in der
 // Antwort auf das Anlegen, 409 für ein Token eines deaktivierten Agenten und für einen vergebenen Handle.
 import type { Agent, ApiToken, Project } from "@kiste/api";
-import { HANDLE_MAX_LENGTH, HANDLE_PATTERN, TOKEN_SCOPES } from "@kiste/core";
+import { HANDLE_MAX_LENGTH, HANDLE_PATTERN, RESERVED_HANDLES, TOKEN_SCOPES } from "@kiste/core";
 
 const NOW = "2026-01-01T00:00:00.000Z";
 
@@ -131,8 +131,9 @@ export function tokensApi(
       if (!name || !HANDLE_PATTERN.test(handle) || handle.length > HANDLE_MAX_LENGTH) {
         return error(400, "validation_failed");
       }
+      if (RESERVED_HANDLES.includes(handle)) return error(422, "handle_reserved");
       if (handle === data.me.handle || data.agents.some((a) => a.handle === handle)) {
-        return error(409, "conflict");
+        return error(409, "handle_taken");
       }
       const created = agent(handle, { name, createdAt: new Date().toISOString() });
       data.agents.push(created);

@@ -89,7 +89,29 @@ export function deriveAssetType(mime: string, path: string): AssetType {
 /** Handle für Login und @Erwähnungen: klein, Ziffern, Bindestriche zwischen Teilen. */
 export const HANDLE_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 export const HANDLE_MAX_LENGTH = 32;
-export const PASSWORD_MIN_LENGTH = 8;
+/**
+ * Länge neuer Passwörter (ADR 0017). Bestehende kürzere Passwörter bleiben gültig; das Login prüft keine Länge, damit
+ * ältere Konten sich weiter anmelden.
+ */
+export const PASSWORD_MIN_LENGTH = 12;
+export const PASSWORD_MAX_LENGTH = 1000;
+/**
+ * Handles, die kein neues Konto bekommt (ADR 0017): sie sähen nach System, Rolle oder Sammel-Erwähnung aus.
+ * Vorhandene Konten mit einem davon bleiben unberührt.
+ */
+export const RESERVED_HANDLES: readonly string[] = Object.freeze([
+  "admin",
+  "root",
+  "system",
+  "kiste",
+  "me",
+  "all",
+  "everyone",
+  "here",
+  "channel",
+  "team",
+  "anonymous",
+]);
 
 /**
  * Höchstlängen in Zeichen: Name (Projekt, Asset, Kandidaten-Set, Agent) und Beschreibung bzw. Notiz einer Version. Die API

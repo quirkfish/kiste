@@ -68,7 +68,10 @@ export interface paths {
             };
         };
         put?: never;
-        /** Ersteinrichtung: ersten Benutzer als Admin anlegen und anmelden (nur mit Admin-Token) */
+        /**
+         * Ersteinrichtung: ersten Benutzer als Admin anlegen und anmelden (nur mit Admin-Token)
+         * @description Nach der Einrichtung 409 `conflict`. Trägt schon ein Agent den Handle: 409 `handle_taken`; reservierte Handles (z. B. `admin`, `team`): 422 `handle_reserved`.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -4508,7 +4511,7 @@ export interface paths {
         put?: never;
         /**
          * Agenten anlegen: eigene Identität ohne Passwort, arbeitet nur mit Tokens
-         * @description Nur mit Admin-Anmeldung oder Admin-Token. Der Handle ist danach fest (siehe `PATCH /agents/{id}`).
+         * @description Nur mit Admin-Anmeldung oder Admin-Token. Der Handle ist danach fest (siehe `PATCH /agents/{id}`). Trägt ihn schon ein Mensch oder Agent: 409 `handle_taken`; reservierte Handles (z. B. `admin`, `team`): 422 `handle_reserved`.
          */
         post: {
             parameters: {

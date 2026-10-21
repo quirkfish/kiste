@@ -2,7 +2,10 @@ import { createHash } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { hash } from "@node-rs/argon2";
 import { beforeEach, describe, expect, test } from "vitest";
+import { addHuman } from "../../test/humans.ts";
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, RESERVED_HANDLES } from "../index.ts";
 import {
   createAgent,
   createApiToken,
@@ -58,6 +61,82 @@ describe("Ersteinrichtung", () => {
       });
     },
   );
+});
+
+describe("Regeln für neue Konten (ADR 0017)", () => {
+  test("createFirstAdmin mit dem Handle eines Agenten: `handle_taken`, Ersteinrichtung steht weiter aus", async () => {
+    createAgent(db, { handle: "rainer", name: "Bot" });
+    await expect(createFirstAdmin(db, admin)).rejects.toMatchObject({
+      name: "DomainError",
+      code: "conflict",
+      reason: "handle_taken",
+    });
+    expect(setupRequired(db)).toBe(true);
+    const humans = db.$client.prepare("select * from users where kind = 'human'").all();
+    expect(humans).toHaveLength(0);
+  });
+
+  test("ein zweiter Setup bleibt `conflict` ohne `reason`, auch mit vergebenem Handle", async () => {
+    await createFirstAdmin(db, admin);
+    const second = createFirstAdmin(db, admin);
+    await expect(second).rejects.toMatchObject({ code: "conflict" });
+    await expect(second).rejects.not.toHaveProperty("reason", expect.anything());
+  });
+
+  test.each(RESERVED_HANDLES)("Handle „%s“ ist für neue Konten gesperrt", async (handle) => {
+    await expect(createFirstAdmin(db, { ...admin, handle })).rejects.toMatchObject({
+      code: "invalid",
+      reason: "handle_reserved",
+    });
+    expect(() => createAgent(db, { handle, name: "X" })).toThrow(
+      expect.objectContaining({ code: "invalid", reason: "handle_reserved" }),
+    );
+  });
+
+  test("ein vorhandenes Konto mit gesperrtem Handle und kurzem Passwort bleibt nutzbar", async () => {
+    const old = addHuman(db, "admin");
+    db.update(schema.users)
+      .set({ passwordHash: await hash("acht-zei") })
+      .run();
+    expect(await verifyPassword(db, "admin", "acht-zei")).toMatchObject({ id: old.id });
+    expect(listUsers(db).map((u) => u.handle)).toContain("admin");
+  });
+
+  test("createAgent mit vergebenem Handle: `conflict` mit `handle_taken`", async () => {
+    await createFirstAdmin(db, admin);
+    expect(() => createAgent(db, { handle: "rainer", name: "X" })).toThrow(
+      expect.objectContaining({ code: "conflict", reason: "handle_taken" }),
+    );
+  });
+
+  test("Passwortlänge: 12 bis 1000 Zeichen bei createFirstAdmin und setPassword", async () => {
+    expect(PASSWORD_MIN_LENGTH).toBe(12);
+    expect(PASSWORD_MAX_LENGTH).toBe(1000);
+    const short = "a".repeat(11);
+    const long = "a".repeat(1001);
+    await expect(createFirstAdmin(db, { ...admin, password: short })).rejects.toMatchObject({
+      code: "invalid",
+      reason: "password_too_short",
+    });
+    await expect(createFirstAdmin(db, { ...admin, password: long })).rejects.toMatchObject({
+      code: "invalid",
+      reason: "password_too_long",
+    });
+    expect(setupRequired(db)).toBe(true);
+    const { id } = await createFirstAdmin(db, { ...admin, password: "a".repeat(12) });
+
+    await expect(setPassword(db, id, short)).rejects.toMatchObject({
+      code: "invalid",
+      reason: "password_too_short",
+    });
+    await expect(setPassword(db, id, long)).rejects.toMatchObject({
+      code: "invalid",
+      reason: "password_too_long",
+    });
+    expect(await verifyPassword(db, "rainer", "a".repeat(12))).toBeDefined();
+    await setPassword(db, id, "b".repeat(12));
+    expect(await verifyPassword(db, "rainer", "b".repeat(12))).toBeDefined();
+  });
 });
 
 test("verifyPassword: nur passendes Paar; unbekannter Handle wie falsches Passwort", async () => {

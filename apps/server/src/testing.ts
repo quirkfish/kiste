@@ -17,6 +17,7 @@ import { createWorker, versionJobHandlers } from "@kiste/core/jobs";
 import { createLocalBlobStore } from "@kiste/core/storage";
 import { type Logger, pino } from "pino";
 import { createApp } from "./app.ts";
+import { createPasswordGuard } from "./auth.ts";
 
 export const TEST_TOKEN = "test-token-0123456789";
 export const TEST_PUBLIC_URL = "http://localhost:3000";
@@ -61,6 +62,8 @@ export function testApp(
   const dataDir = join(mkdtempSync(join(tmpdir(), "kiste-test-")), "data");
   const db = openDb(dataDir);
   const blobs = createLocalBlobStore(join(dataDir, "blobs"));
+  /** Der Guard der App, damit Tests `reset` aufrufen können wie später die Link-Routen. */
+  const guard = createPasswordGuard(db);
   const app = createApp({
     logger: options.logger ?? pino({ level: "silent" }),
     db,
@@ -71,6 +74,7 @@ export function testApp(
     maxUploadBytes: options.maxUploadBytes,
     webDir: options.webDir,
     cliBundle: options.cliBundle,
+    passwordGuard: guard,
   });
 
   /** JSON-Request an /api/v1 mit Token; liefert Status und geparsten Body. */
@@ -209,6 +213,7 @@ export function testApp(
     app,
     db,
     blobs,
+    guard,
     dataDir,
     api,
     upload,

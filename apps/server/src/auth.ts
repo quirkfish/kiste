@@ -293,16 +293,19 @@ export function authenticate(options: {
 const MAX_FAILURES = 10;
 const LOCK_MS = 15 * 60 * 1000;
 
+export type PasswordGuard = ReturnType<typeof createPasswordGuard>;
+
 /**
  * Passwortprüfung mit Sperre gegen Durchprobieren: nach 10 Fehlversuchen pro Handle innerhalb von
  * 15 Minuten ist der Handle 15 Minuten gesperrt, auch für das richtige Passwort. Unbekannte Handles
- * zählen genauso, damit die Sperre nicht verrät, welche es gibt.
+ * zählen genauso, damit die Sperre nicht verrät, welche es gibt. Login und Passwortwechsel teilen den Zähler;
+ * `reset(handle)` hebt die Sperre eines Handles von außen auf (z. B. nach einem neuen Passwort per Link).
  */
 export function createPasswordGuard(db: Db) {
   // ponytail: im Speicher, also pro Prozess und nach Neustart leer; reicht für einen Server (N-2).
   const failures = new Map<string, { count: number; until: number }>();
 
-  return async (handle: string, password: string): Promise<User | "locked" | undefined> => {
+  const check = async (handle: string, password: string): Promise<User | "locked" | undefined> => {
     const now = Date.now();
     const entry = failures.get(handle);
     const active = entry && entry.until > now ? entry : undefined;
@@ -316,4 +319,8 @@ export function createPasswordGuard(db: Db) {
     if (user) failures.delete(handle);
     return user;
   };
+  const reset = (handle: string) => {
+    failures.delete(handle);
+  };
+  return { check, reset };
 }

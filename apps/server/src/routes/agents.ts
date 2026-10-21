@@ -74,7 +74,7 @@ export function agentRoutes(db: Db) {
       tags,
       middleware: [adminOnly] as const,
       summary: "Agenten anlegen: eigene Identität ohne Passwort, arbeitet nur mit Tokens",
-      description: `${ADMIN_ONLY} Der Handle ist danach fest (siehe \`PATCH /agents/{id}\`).`,
+      description: `${ADMIN_ONLY} Der Handle ist danach fest (siehe \`PATCH /agents/{id}\`). Trägt ihn schon ein Mensch oder Agent: 409 \`handle_taken\`; reservierte Handles (z. B. \`admin\`, \`team\`): 422 \`handle_reserved\`.`,
       request: jsonBody(z.object({ handle: Handle, name: Name }).strict().openapi("AgentCreate")),
       responses: { 201: json(AgentSchema, "Angelegt"), ...errorResponses(403, 409, 422) },
     }),

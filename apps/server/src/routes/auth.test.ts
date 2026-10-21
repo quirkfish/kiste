@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { createProject, setMember } from "@kiste/core/db";
+import { newId } from "@kiste/core";
+import { createProject, schema, setMember } from "@kiste/core/db";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { pathObject } from "../access.ts";
 import { ROUTE_ACCESS } from "../scopes.ts";
@@ -81,6 +82,86 @@ describe("Ersteinrichtung", () => {
       body: { ...ADMIN, handle: " Rainer " },
     });
     expect(ok.body.handle).toBe("rainer");
+  });
+});
+
+describe("Regeln für neue Konten (ADR 0017)", () => {
+  test("Setup mit dem Handle eines Agenten: 409 `handle_taken` statt 500; danach geht er mit anderem Handle", async () => {
+    const { http, api, setup } = setUp();
+    expect((await api("POST", "/agents", { handle: "rainer", name: "Bot" })).status).toBe(201);
+    const taken = await setup();
+    expect(taken.status).toBe(409);
+    expect(taken.body.error.code).toBe("handle_taken");
+    expect((await http("GET", "/setup")).body).toEqual({ required: true });
+
+    const ok = await http("POST", "/setup", {
+      bearer: TEST_TOKEN,
+      body: { ...ADMIN, handle: "rainer-w" },
+    });
+    expect(ok.status).toBe(201);
+    const second = await http("POST", "/setup", {
+      bearer: TEST_TOKEN,
+      body: { ...ADMIN, handle: "noch-einer" },
+    });
+    expect(second.status).toBe(409);
+    expect(second.body.error.code).toBe("conflict");
+  });
+
+  test("POST /agents: gesperrter Handle 422 `handle_reserved`, vergebener 409 `handle_taken`", async () => {
+    const { api, setup } = setUp();
+    await setup();
+    const reserved = await api("POST", "/agents", { handle: "team", name: "Team" });
+    expect(reserved.status).toBe(422);
+    expect(reserved.body.error.code).toBe("handle_reserved");
+    expect((await api("POST", "/agents", { handle: "bot", name: "Bot" })).status).toBe(201);
+    for (const handle of ["bot", "rainer"]) {
+      const taken = await api("POST", "/agents", { handle, name: "X" });
+      expect(taken.status).toBe(409);
+      expect(taken.body.error.code).toBe("handle_taken");
+    }
+  });
+
+  test("Setup und Passwortwechsel: 11 Zeichen 400 `validation_failed`, 12 Zeichen gehen", async () => {
+    const { http } = setUp();
+    const short = await http("POST", "/setup", {
+      bearer: TEST_TOKEN,
+      body: { ...ADMIN, password: "a".repeat(11) },
+    });
+    expect(short.status).toBe(400);
+    expect(short.body.error.code).toBe("validation_failed");
+    const ok = await http("POST", "/setup", {
+      bearer: TEST_TOKEN,
+      body: { ...ADMIN, password: "a".repeat(12) },
+    });
+    expect(ok.status).toBe(201);
+
+    const change = (newPassword: string) =>
+      http("POST", "/auth/password", {
+        cookie: ok.cookie,
+        body: { currentPassword: "a".repeat(12), newPassword },
+      });
+    const tooShort = await change("b".repeat(11));
+    expect(tooShort.status).toBe(400);
+    expect(tooShort.body.error.code).toBe("validation_failed");
+    expect((await change("b".repeat(12))).status).toBe(204);
+  });
+
+  test("ein vorhandenes Konto mit 8-Zeichen-Passwort meldet sich weiter an", async () => {
+    const { db, setup, login } = setUp();
+    await setup();
+    db.insert(schema.users)
+      .values({
+        id: newId(),
+        handle: "alt",
+        name: "Alt",
+        kind: "human",
+        isAdmin: false,
+        // Argon2id von „acht-zei“, vorab erzeugt: Der Server hängt nicht selbst an @node-rs/argon2.
+        passwordHash:
+          "$argon2id$v=19$m=19456,t=2,p=1$q42s7EReP5lCjilLze+RCQ$oXo3m/cHqvTJMEftBR1t9Wt5HY1fXlsTYkc7VGlOvaM",
+      })
+      .run();
+    expect((await login("acht-zei", "alt")).status).toBe(200);
   });
 });
 
@@ -195,6 +276,36 @@ describe("Sperre gegen Durchprobieren", () => {
     for (let i = 0; i < 10; i++) await login("x", "niemand");
     expect((await login("x", "niemand")).status).toBe(429);
     expect((await login()).status).toBe(200);
+  });
+
+  test("`guard.reset(handle)` hebt die Sperre eines Handles auf, andere bleiben gesperrt", async () => {
+    const { setup, login, guard } = setUp();
+    await setup();
+    for (let i = 0; i < 10; i++) await login("falsch");
+    for (let i = 0; i < 10; i++) await login("x", "niemand");
+    expect((await login()).status).toBe(429);
+
+    guard.reset("rainer");
+    expect((await login()).status).toBe(200);
+    expect((await login("x", "niemand")).status).toBe(429);
+  });
+
+  test("Login und Passwortwechsel teilen einen Zähler", async () => {
+    const { http, setup, login } = setUp();
+    const { cookie } = await setup();
+    for (let i = 0; i < 10; i++) {
+      const res = await http("POST", "/auth/password", {
+        cookie,
+        body: { currentPassword: "falsch", newPassword: "ganz-neues-passwort" },
+      });
+      expect(res.status).toBe(422);
+    }
+    expect((await login()).status).toBe(429);
+    const change = await http("POST", "/auth/password", {
+      cookie,
+      body: { currentPassword: ADMIN.password, newPassword: "ganz-neues-passwort" },
+    });
+    expect(change.status).toBe(429);
   });
 
   test("erfolgreiches Login setzt den Zähler zurück", async () => {

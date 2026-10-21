@@ -1,5 +1,11 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { HANDLE_MAX_LENGTH, HANDLE_PATTERN, PASSWORD_MIN_LENGTH, USER_KINDS } from "@kiste/core";
+import {
+  HANDLE_MAX_LENGTH,
+  HANDLE_PATTERN,
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+  USER_KINDS,
+} from "@kiste/core";
 import {
   createFirstAdmin,
   createSession,
@@ -12,7 +18,7 @@ import {
 } from "@kiste/core/db";
 import { getCookie } from "hono/cookie";
 import { reachableProjects } from "../access.ts";
-import { type Actor, createPasswordGuard, SESSION_COOKIE, sessionCookie } from "../auth.ts";
+import { type Actor, type PasswordGuard, SESSION_COOKIE, sessionCookie } from "../auth.ts";
 import { ApiError } from "../errors.ts";
 import { createRouter, errorResponses, json, jsonBody, Name } from "../openapi.ts";
 import { ProjectRole, TokenScope } from "../schemas.ts";
@@ -34,7 +40,8 @@ export const Handle = z
   .max(HANDLE_MAX_LENGTH)
   .regex(HANDLE_PATTERN)
   .openapi({ description: "Für Login und @Erwähnungen; klein, `a-z`, `0-9`, `-`" });
-const NewPassword = z.string().min(PASSWORD_MIN_LENGTH).max(1000);
+/** Neues Passwort (Setup, Passwortwechsel, später Einladung und Reset-Link); der Core prüft dieselben Grenzen. */
+export const NewPassword = z.string().min(PASSWORD_MIN_LENGTH).max(PASSWORD_MAX_LENGTH);
 
 const MeSchema = z
   .object({
@@ -92,10 +99,9 @@ const tags = ["Anmeldung"];
 const userOnly = () => new ApiError(403, "forbidden", "Nur mit Anmeldung, nicht mit einem Token");
 const locked = () => new ApiError(429, "locked", "Zu viele Fehlversuche, bitte 15 Minuten warten");
 
-export function authRoutes(db: Db, publicUrl: string) {
+export function authRoutes(db: Db, publicUrl: string, guard: PasswordGuard) {
   const router = createRouter();
   const cookie = sessionCookie(publicUrl);
-  const checkPassword = createPasswordGuard(db);
 
   router.openapi(
     createRoute({
@@ -119,6 +125,8 @@ export function authRoutes(db: Db, publicUrl: string) {
       security: [{ bearerAuth: [] }],
       summary:
         "Ersteinrichtung: ersten Benutzer als Admin anlegen und anmelden (nur mit Admin-Token)",
+      description:
+        "Nach der Einrichtung 409 `conflict`. Trägt schon ein Agent den Handle: 409 `handle_taken`; reservierte Handles (z. B. `admin`, `team`): 422 `handle_reserved`.",
       request: jsonBody(
         z.object({ handle: Handle, name: Name, password: NewPassword }).openapi("SetupInput"),
       ),
@@ -158,7 +166,7 @@ export function authRoutes(db: Db, publicUrl: string) {
     }),
     async (c) => {
       const { handle, password } = c.req.valid("json");
-      const user = await checkPassword(handle, password);
+      const user = await guard.check(handle, password);
       if (user === "locked") throw locked();
       if (!user) throw new ApiError(401, "invalid_credentials", "Handle oder Passwort falsch");
       cookie.set(c, createSession(db, user.id));
@@ -214,7 +222,7 @@ export function authRoutes(db: Db, publicUrl: string) {
       const actor = c.get("actor");
       if (actor.kind !== "session") throw userOnly();
       const { currentPassword, newPassword } = c.req.valid("json");
-      const result = await checkPassword(getUser(db, actor.user.id).handle, currentPassword);
+      const result = await guard.check(getUser(db, actor.user.id).handle, currentPassword);
       if (result === "locked") throw locked();
       if (!result) throw new ApiError(422, "wrong_password", "Aktuelles Passwort ist falsch");
       await setPassword(db, actor.user.id, newPassword, getCookie(c, SESSION_COOKIE));
