@@ -139,9 +139,10 @@ test("status: offline, approve fails at once with a message; back online, nothin
 
   await page.context().setOffline(true);
   await actions(page, 1).getByRole("button", { name: "Approve" }).click();
-  await expect(page.getByRole("main").getByRole("alert")).toHaveText(
-    "No connection to the server. Check your connection and try again.",
-  );
+  // Offline kann auch das Bild in voller Auflösung scheitern (eigener Alert); gesucht ist nur die Meldung der Aktion.
+  await expect(
+    page.getByRole("main").getByRole("alert").filter({ hasText: "No connection to the server." }),
+  ).toHaveText("No connection to the server. Check your connection and try again.");
   await expect(head(page).getByText("Draft", { exact: true })).toBeVisible();
   await expect(actions(page, 1).getByRole("button", { name: "Approve" })).toBeEnabled();
   const offline = sent.length;
