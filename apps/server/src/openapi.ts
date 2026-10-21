@@ -3,7 +3,8 @@ import { DESCRIPTION_MAX_LENGTH, NAME_MAX_LENGTH } from "@kiste/core";
 import type { AuthVariables } from "./auth.ts";
 import { ErrorSchema, errorBody } from "./errors.ts";
 
-export type Env = { Variables: AuthVariables };
+/** `suspicious`: Grund, den `markSuspicious` setzt; das Request-Log schreibt den Request dann auf `warn`. */
+export type Env = { Variables: AuthVariables & { suspicious?: string } };
 
 /** Höchstgröße eines JSON-Bodys der API und des MCP-Endpunkts; Dateien gehen über eigene Routen mit eigenen Grenzen. */
 export const JSON_BODY_LIMIT = 2 * 1024 * 1024;

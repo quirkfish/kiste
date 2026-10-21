@@ -18,6 +18,7 @@ import { ApiError, errorBody } from "./errors.ts";
 import { MCP_PATH, mcpRoute } from "./mcp.ts";
 import { createRouter, JSON_BODY_LIMIT } from "./openapi.ts";
 import { createPresigner, presignSecret } from "./presign.ts";
+import { requestLog } from "./request-log.ts";
 import { agentRoutes } from "./routes/agents.ts";
 import { assetRoutes } from "./routes/assets.ts";
 import { authRoutes } from "./routes/auth.ts";
@@ -164,22 +165,7 @@ export function createApp(options: AppOptions) {
   const app = new OpenAPIHono<{ Variables: RequestIdVariables }>();
 
   app.use(requestId());
-  app.use(async (c, next) => {
-    const start = performance.now();
-    await next();
-    // Healthchecks (Docker alle 30 s) nur auf debug, sonst fluten sie das Log.
-    const level = c.req.path === "/api/v1/health" ? "debug" : "info";
-    logger[level](
-      {
-        reqId: c.get("requestId"),
-        method: c.req.method,
-        path: c.req.path,
-        status: c.res.status,
-        ms: Math.round(performance.now() - start),
-      },
-      "request",
-    );
-  });
+  app.use(requestLog(logger));
 
   app.route("/api/v1", api);
 
