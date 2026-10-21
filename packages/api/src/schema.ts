@@ -320,7 +320,61 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Eigenen Namen ändern; der Handle bleibt fest
+         * @description Nur mit Anmeldung (Session), auch ohne Mitgliedschaft; das Admin-Token bekommt 403 `forbidden`, ein API-Token 403 `token_not_allowed`. Ein `handle` im Body ergibt 400.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MeUpdate"];
+                };
+            };
+            responses: {
+                /** @description Geändert */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["User"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
         trace?: never;
     };
     "/auth/password": {
@@ -5076,6 +5130,337 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Alle Menschen, auch deaktivierte, nach Handle
+         * @description Nur mit Admin-Anmeldung oder Admin-Token. Ein Agent als Ziel ist 404.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Konten */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AccountList"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/accounts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Name und Admin-Recht eines Menschen ändern, beides in einer Transaktion
+         * @description Nur mit Admin-Anmeldung oder Admin-Token. Ein Agent als Ziel ist 404. Der Handle bleibt fest; ein `handle` oder `email` im Body und ein leerer Body ergeben 400. Niemand deaktiviert oder stuft sich selbst herab (409 `self_change`, auch wenn es weitere Admins gibt); bliebe danach kein aktiver Admin mit Passwort, 409 `last_admin`. Das Admin-Token unterliegt nur `last_admin`. Scheitert eine Prüfung, bleibt auch der Name unverändert.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID des Kontos */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AccountUpdate"];
+                };
+            };
+            responses: {
+                /** @description Geändert */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Account"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Konflikt, z. B. Slug vergeben */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Fachlich ungültig */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/accounts/{id}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Menschen deaktivieren: Sessions enden, seine Tokens ruhen, er fehlt in `GET /users`
+         * @description Nur mit Admin-Anmeldung oder Admin-Token. Ein Agent als Ziel ist 404. Idempotent. Der Handle bleibt vergeben. Niemand deaktiviert oder stuft sich selbst herab (409 `self_change`, auch wenn es weitere Admins gibt); bliebe danach kein aktiver Admin mit Passwort, 409 `last_admin`. Das Admin-Token unterliegt nur `last_admin`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID des Kontos */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deaktiviert */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Account"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Konflikt, z. B. Slug vergeben */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/accounts/{id}/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Menschen wieder aktivieren: seine nicht widerrufenen, nicht abgelaufenen Tokens gelten wieder, Sessions nicht
+         * @description Nur mit Admin-Anmeldung oder Admin-Token. Ein Agent als Ziel ist 404. Idempotent.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID des Kontos */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Aktiviert */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Account"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/blobs": {
         parameters: {
             query?: never;
@@ -5838,6 +6223,9 @@ export interface components {
          * @enum {string}
          */
         ProjectRole: "viewer" | "commenter" | "editor" | "project_admin";
+        MeUpdate: {
+            name: string;
+        };
         PasswordChange: {
             currentPassword: string;
             newPassword: string;
@@ -6648,6 +7036,25 @@ export interface components {
         };
         AgentUpdate: {
             name: string;
+        };
+        AccountList: {
+            items: components["schemas"]["Account"][];
+        };
+        Account: {
+            id: string;
+            /** @example anna */
+            handle: string;
+            name: string;
+            isAdmin: boolean;
+            /** @description Gesetzt, solange das Konto deaktiviert ist */
+            disabledAt: string | null;
+            createdAt: string;
+            /** @description Jüngste Nutzung einer Session oder eines persönlichen Tokens; `null` ohne beides (auch nach dem Abmelden ohne Token) */
+            lastActiveAt: string | null;
+        };
+        AccountUpdate: {
+            name?: string;
+            isAdmin?: boolean;
         };
         Blob: {
             sha256: string;

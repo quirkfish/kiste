@@ -14,17 +14,22 @@ import {
   type Db,
   deleteSession,
   getAgent,
+  getHuman,
   getSession,
+  listAccounts,
   listAgents,
   listUsers,
   openDb,
   renameAgent,
+  renameUser,
   revokeApiToken,
   SESSION_TTL_MS,
   schema,
-  setAgentDisabled,
   setPassword,
+  setUserAdmin,
+  setUserDisabled,
   setupRequired,
+  updateAccount,
   verifyApiToken,
   verifyPassword,
 } from "./index.ts";
@@ -240,18 +245,35 @@ describe("Agenten", () => {
     const session = createSession(db, bot.id);
     expect(verifyApiToken(db, token)).toBeDefined();
 
-    const disabled = setAgentDisabled(db, bot.id, true);
+    setUserDisabled(db, bot.id, "agent", true);
+    const disabled = getAgent(db, bot.id);
     expect(disabled.disabledAt).toBeInstanceOf(Date);
-    expect(setAgentDisabled(db, bot.id, true).disabledAt).toEqual(disabled.disabledAt);
+    setUserDisabled(db, bot.id, "agent", true);
+    expect(getAgent(db, bot.id).disabledAt).toEqual(disabled.disabledAt);
     expect(verifyApiToken(db, token)).toBeUndefined();
     expect(getSession(db, session)).toBeUndefined();
     expect(db.$client.prepare("select count(*) as n from sessions").get()).toEqual({ n: 0 });
     expect(listUsers(db).map((u) => u.handle)).toEqual([]);
     expect(listAgents(db).map((a) => a.handle)).toEqual(["comfy-bot"]);
 
-    expect(setAgentDisabled(db, bot.id, false).disabledAt).toBeNull();
+    setUserDisabled(db, bot.id, "agent", false);
+    expect(getAgent(db, bot.id).disabledAt).toBeNull();
     expect(verifyApiToken(db, token)?.user.handle).toBe("comfy-bot");
     expect(listUsers(db).map((u) => u.handle)).toEqual(["comfy-bot"]);
+  });
+
+  test("setUserDisabled mit der Art `agent` lehnt Menschen ab und umgekehrt", async () => {
+    const human = await createFirstAdmin(db, admin);
+    const bot = createAgent(db, { handle: "comfy-bot", name: "Comfy" });
+    expect(() => setUserDisabled(db, human.id, "agent", true)).toThrow(
+      expect.objectContaining({ code: "not_found" }),
+    );
+    expect(() => setUserDisabled(db, bot.id, "human", true)).toThrow(
+      expect.objectContaining({ code: "not_found" }),
+    );
+    expect(() => setUserDisabled(db, "gibt-es-nicht", "human", true)).toThrow(
+      expect.objectContaining({ code: "not_found" }),
+    );
   });
 
   test("listUsers: Agenten tragen `lastActiveAt` aus der jüngsten Nutzung ihrer Tokens, Menschen das Feld nicht", () => {
@@ -291,4 +313,166 @@ test("deaktivierte Menschen: kein Login, keine Session, wie ein falsches Passwor
   db.update(schema.users).set({ disabledAt: new Date() }).run();
   expect(await verifyPassword(db, "rainer", admin.password)).toBeUndefined();
   expect(getSession(db, session)).toBeUndefined();
+});
+
+describe("Konten der Menschen (ADR 0017)", () => {
+  /** Mensch mit Passwort-Hash: Nur so zählt ein Admin für `last_admin`. */
+  function human(handle: string, options: { isAdmin?: boolean; disabled?: boolean } = {}) {
+    const h = addHuman(db, handle, options);
+    db.$client.prepare("update users set password_hash = 'x' where id = ?").run(h.id);
+    return h;
+  }
+
+  test("ohne setUserDisabled: Wird `disabled_at` direkt gesetzt und wieder geleert, gilt die alte Session erneut", () => {
+    const anna = human("anna");
+    const session = createSession(db, anna.id);
+    db.$client.prepare("update users set disabled_at = ? where id = ?").run(Date.now(), anna.id);
+    expect(getSession(db, session)).toBeUndefined();
+    db.$client.prepare("update users set disabled_at = null where id = ?").run(anna.id);
+    // Das Wiederaufleben: Genau das verhindert setUserDisabled, indem es beim Deaktivieren die Sessions löscht.
+    expect(getSession(db, session)?.user.id).toBe(anna.id);
+  });
+
+  test("setUserDisabled löscht alle Sessions des Menschen; nach dem Aktivieren gelten sie nicht wieder", () => {
+    human("rainer", { isAdmin: true });
+    const anna = human("anna");
+    const sessions = [createSession(db, anna.id), createSession(db, anna.id)];
+    const { token } = createApiToken(db, { userId: anna.id, name: "ci", scopes: ["read"] });
+
+    setUserDisabled(db, anna.id, "human", true);
+    const count = db.$client.prepare("select count(*) as n from sessions where user_id = ?");
+    expect(count.get(anna.id)).toEqual({ n: 0 });
+    expect(verifyApiToken(db, token)).toBeUndefined();
+    expect(getHuman(db, anna.id).disabledAt).toBeInstanceOf(Date);
+
+    setUserDisabled(db, anna.id, "human", false);
+    for (const s of sessions) expect(getSession(db, s)).toBeUndefined();
+    expect(verifyApiToken(db, token)?.user.id).toBe(anna.id);
+    expect(getHuman(db, anna.id).disabledAt).toBeNull();
+  });
+
+  test("getHuman und listAccounts: nur Menschen, auch deaktivierte, nach Handle; Agenten sind `not_found`", () => {
+    const bot = createAgent(db, { handle: "a-bot", name: "Bot" });
+    human("zora", { disabled: true });
+    const anna = human("anna", { isAdmin: true });
+    expect(listAccounts(db).map((a) => [a.handle, a.isAdmin, a.disabledAt !== null])).toEqual([
+      ["anna", true, false],
+      ["zora", false, true],
+    ]);
+    expect(Object.keys(getHuman(db, anna.id)).sort()).toEqual(
+      ["createdAt", "disabledAt", "handle", "id", "isAdmin", "lastActiveAt", "name"].sort(),
+    );
+    expect(() => getHuman(db, bot.id)).toThrow(
+      expect.objectContaining({ code: "not_found", message: "Konto nicht gefunden" }),
+    );
+  });
+
+  test("lastActiveAt: jüngster Wert aus Session und Token, `null` ohne beides", () => {
+    const anna = human("anna");
+    expect(getHuman(db, anna.id).lastActiveAt).toBeNull();
+    createApiToken(db, { userId: anna.id, name: "unbenutzt", scopes: ["read"] });
+    expect(getHuman(db, anna.id).lastActiveAt).toBeNull();
+
+    createSession(db, anna.id, new Date(1_000_000));
+    expect(getHuman(db, anna.id).lastActiveAt).toEqual(new Date(1_000_000));
+    const { apiToken } = createApiToken(db, { userId: anna.id, name: "b", scopes: ["read"] });
+    db.$client
+      .prepare("update api_tokens set last_used_at = ? where id = ?")
+      .run(2_000_000, apiToken.id);
+    expect(getHuman(db, anna.id).lastActiveAt).toEqual(new Date(2_000_000));
+    createSession(db, anna.id, new Date(3_000_000));
+    expect(listAccounts(db)[0]?.lastActiveAt).toEqual(new Date(3_000_000));
+  });
+
+  test("letzter Admin: Herabstufen und Deaktivieren scheitern; ein deaktivierter oder passwortloser Admin zählt nicht", () => {
+    const a = human("a", { isAdmin: true });
+    const b = human("b", { isAdmin: true });
+    // Admin-Token: ohne handelnden Benutzer.
+    setUserAdmin(db, a.id, false);
+    expect(() => setUserAdmin(db, b.id, false)).toThrow(
+      expect.objectContaining({ code: "conflict", reason: "last_admin" }),
+    );
+    expect(() => setUserDisabled(db, b.id, "human", true)).toThrow(
+      expect.objectContaining({ reason: "last_admin" }),
+    );
+    expect(getHuman(db, b.id)).toMatchObject({ isAdmin: true, disabledAt: null });
+
+    // Ein deaktivierter Admin zählt nicht mit.
+    human("c", { isAdmin: true, disabled: true });
+    expect(() => setUserAdmin(db, b.id, false)).toThrow(
+      expect.objectContaining({ reason: "last_admin" }),
+    );
+    // Ein Admin ohne Passwort (kann sich nicht anmelden) auch nicht.
+    addHuman(db, "ohne-passwort", { isAdmin: true });
+    expect(() => setUserAdmin(db, b.id, false)).toThrow(
+      expect.objectContaining({ reason: "last_admin" }),
+    );
+    // Scheitern löscht keine Sessions.
+    const session = createSession(db, b.id);
+    expect(() => setUserDisabled(db, b.id, "human", true)).toThrow();
+    expect(getSession(db, session)?.user.id).toBe(b.id);
+  });
+
+  test("Selbständerung: eigenes Deaktivieren und Herabstufen `self_change`, vor `last_admin`; Name und Beförderung gehen", () => {
+    const a = human("a", { isAdmin: true });
+    const b = human("b", { isAdmin: true });
+    expect(() => setUserAdmin(db, a.id, false, a.id)).toThrow(
+      expect.objectContaining({ code: "conflict", reason: "self_change" }),
+    );
+    expect(() => setUserDisabled(db, a.id, "human", true, a.id)).toThrow(
+      expect.objectContaining({ reason: "self_change" }),
+    );
+    setUserAdmin(db, b.id, false, a.id);
+    // a ist jetzt der einzige Admin und sieht bei sich trotzdem `self_change`.
+    expect(() => setUserAdmin(db, a.id, false, a.id)).toThrow(
+      expect.objectContaining({ reason: "self_change" }),
+    );
+    setUserAdmin(db, a.id, true, a.id);
+    expect(updateAccount(db, a.id, { name: "Neu" }, a.id)).toMatchObject({
+      name: "Neu",
+      isAdmin: true,
+    });
+  });
+
+  test("zwei Admins stufen sich gleichzeitig gegenseitig herab: genau eine Änderung gelingt", async () => {
+    const a = human("a", { isAdmin: true });
+    const b = human("b", { isAdmin: true });
+    const results = await Promise.allSettled([
+      Promise.resolve().then(() => setUserAdmin(db, b.id, false, a.id)),
+      Promise.resolve().then(() => setUserAdmin(db, a.id, false, b.id)),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const failed = results.filter((r) => r.status === "rejected");
+    expect(failed).toHaveLength(1);
+    expect((failed[0] as PromiseRejectedResult).reason).toMatchObject({ reason: "last_admin" });
+    expect(listAccounts(db).filter((x) => x.isAdmin)).toHaveLength(1);
+  });
+
+  test("updateAccount: scheitert `isAdmin`, bleibt auch der Name unverändert", () => {
+    const a = human("a", { isAdmin: true });
+    human("b");
+    expect(() => updateAccount(db, a.id, { name: "Anders", isAdmin: false })).toThrow(
+      expect.objectContaining({ reason: "last_admin" }),
+    );
+    expect(() => updateAccount(db, a.id, { name: "Anders", isAdmin: false }, a.id)).toThrow(
+      expect.objectContaining({ reason: "self_change" }),
+    );
+    expect(getHuman(db, a.id)).toMatchObject({ name: "a", isAdmin: true });
+  });
+
+  test("Agenten sind nie Ziel: setUserAdmin, renameUser und updateAccount ergeben `not_found`", () => {
+    human("rainer", { isAdmin: true });
+    const bot = createAgent(db, { handle: "comfy-bot", name: "Comfy" });
+    for (const call of [
+      () => setUserAdmin(db, bot.id, true),
+      () => renameUser(db, bot.id, "X"),
+      () => updateAccount(db, bot.id, { name: "X" }),
+    ]) {
+      expect(call).toThrow(expect.objectContaining({ code: "not_found" }));
+    }
+    expect(getAgent(db, bot.id).name).toBe("Comfy");
+    expect(db.$client.prepare("select is_admin from users where id = ?").get(bot.id)).toEqual({
+      is_admin: 0,
+    });
+  });
 });

@@ -2,7 +2,7 @@
 import { createHash, randomBytes } from "node:crypto";
 // Argon2id mit den Standardwerten von @node-rs/argon2 (19 MiB, 2 Durchläufe; OWASP-Empfehlung).
 import { hash, verify } from "@node-rs/argon2";
-import { and, asc, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
 import {
   DomainError,
   HANDLE_MAX_LENGTH,
@@ -333,20 +333,180 @@ export function renameAgent(db: Conn, id: string, name: string): Agent {
   return getAgent(db, id);
 }
 
+// ---------------------------------------------------------------- Konten (Menschen, ADR 0017)
+
+/** Ein Mensch in der Kontoverwaltung; `disabledAt` ist gesetzt, solange er deaktiviert ist. */
+export type Account = Pick<User, "id" | "handle" | "name" | "isAdmin"> & {
+  disabledAt: Date | null;
+  createdAt: Date;
+  /** Jüngste Nutzung einer Session (`last_seen_at`) oder eines Tokens (`last_used_at`); `null` ohne beides. */
+  lastActiveAt: Date | null;
+};
+
+function selectAccounts(db: Conn) {
+  return db
+    .select({
+      id: users.id,
+      handle: users.handle,
+      name: users.name,
+      isAdmin: users.isAdmin,
+      disabledAt: users.disabledAt,
+      createdAt: users.createdAt,
+      // `users.id` ausgeschrieben wie in `listUsers`; `max` als Aggregat überspringt NULL (unbenutzte Tokens).
+      lastActiveAt: sql<number | null>`(SELECT max(v) FROM (
+        SELECT s.last_seen_at AS v FROM sessions s WHERE s.user_id = users.id
+        UNION ALL SELECT t.last_used_at FROM api_tokens t WHERE t.user_id = users.id))`,
+    })
+    .from(users)
+    .$dynamic();
+}
+
+const toAccount = ({
+  lastActiveAt,
+  ...row
+}: Omit<Account, "lastActiveAt"> & { lastActiveAt: number | null }): Account => ({
+  ...row,
+  lastActiveAt: lastActiveAt === null ? null : new Date(lastActiveAt),
+});
+
+/** Mensch per ID; Unbekannte und Agenten ergeben `not_found` (ein Agent ist nie Ziel einer Konten-Route). */
+export function getHuman(db: Conn, id: string): Account {
+  const row = selectAccounts(db)
+    .where(and(eq(users.id, id), eq(users.kind, "human")))
+    .get();
+  if (!row) throw new DomainError("not_found", "Konto nicht gefunden");
+  return toAccount(row);
+}
+
+/** Alle Menschen, auch deaktivierte, nach Handle. */
+export function listAccounts(db: Conn): Account[] {
+  return selectAccounts(db)
+    .where(eq(users.kind, "human"))
+    .orderBy(asc(users.handle))
+    .all()
+    .map(toAccount);
+}
+
+/** Ziel einer Verwaltungsfunktion: gibt es den Benutzer mit dieser Art? Sonst `not_found`. */
+function getTarget(db: Conn, id: string, kind: UserKind) {
+  const user = db
+    .select({ id: users.id, isAdmin: users.isAdmin, disabledAt: users.disabledAt })
+    .from(users)
+    .where(and(eq(users.id, id), eq(users.kind, kind)))
+    .get();
+  if (!user) {
+    throw new DomainError(
+      "not_found",
+      kind === "agent" ? "Agent nicht gefunden" : "Konto nicht gefunden",
+    );
+  }
+  return user;
+}
+
+/** Selbständerungssperre (ADR 0017): Niemand deaktiviert oder stuft sich selbst herab. */
+function assertNotSelf(id: string, actingUserId: string | null, message: string) {
+  if (actingUserId === id) throw new DomainError("conflict", message, "self_change");
+}
+
 /**
- * Deaktiviert einen Agenten oder aktiviert ihn wieder. Solange er deaktiviert ist, gilt keines seiner Tokens; sie
- * bleiben aber erhalten und gelten nach dem Aktivieren wieder, sofern nicht widerrufen oder abgelaufen. Sessions
- * (die Agenten normalerweise nicht haben) enden.
+ * Zählung des letzten Admins (ADR 0017), in der Transaktion **nach** der Änderung: Bleibt kein aktiver Mensch mit
+ * Admin-Recht und Passwort, wirft sie, und die Transaktion rollt zurück. Transaktionen laufen auf der einen Verbindung
+ * hintereinander, zwei gleichzeitige Änderungen sehen also nie beide den alten Stand.
  */
-export function setAgentDisabled(db: Conn, id: string, disabled: boolean): Agent {
-  return db.transaction((tx) => {
-    const agent = getAgent(tx, id);
-    if (disabled === (agent.disabledAt !== null)) return agent;
+function assertAdminLeft(tx: Conn) {
+  const left = tx
+    .select({ id: users.id })
+    .from(users)
+    .where(
+      and(
+        eq(users.kind, "human"),
+        eq(users.isAdmin, true),
+        isNull(users.disabledAt),
+        isNotNull(users.passwordHash),
+      ),
+    )
+    .limit(1)
+    .get();
+  if (!left) {
+    throw new DomainError("conflict", "Danach gäbe es keinen aktiven Admin mehr", "last_admin");
+  }
+}
+
+/**
+ * Deaktiviert einen Menschen oder Agenten oder aktiviert ihn wieder (ADR 0008, ADR 0017); `kind` ist die Art, die die
+ * Route erwartet, jede andere ergibt `not_found`. Deaktivieren löscht alle Sessions (sonst gälten sie nach dem
+ * Aktivieren wieder); Tokens ruhen nur und gelten nach dem Aktivieren wieder, sofern nicht widerrufen oder abgelaufen.
+ * Doppeltes Deaktivieren oder Aktivieren ändert nichts. Für Menschen gilt beim Deaktivieren zuerst die
+ * Selbständerungssperre (`actingUserId`, `null` beim Admin-Token), dann die Zählung des letzten Admins.
+ *
+ * Alles in einer Transaktion: Hier widerrufen später auch offene Reset-Links (#201) und Gast-Links (#212), und der
+ * Audit-Kontext (#206) schreibt hier seine Zeile.
+ */
+export function setUserDisabled(
+  db: Conn,
+  id: string,
+  kind: UserKind,
+  disabled: boolean,
+  actingUserId: string | null = null,
+) {
+  db.transaction((tx) => {
+    const target = getTarget(tx, id, kind);
+    if (kind === "human" && disabled) {
+      assertNotSelf(id, actingUserId, "Das eigene Konto lässt sich nicht deaktivieren");
+    }
+    if (disabled === (target.disabledAt !== null)) return;
     tx.update(users)
       .set({ disabledAt: disabled ? new Date() : null })
       .where(eq(users.id, id))
       .run();
-    if (disabled) tx.delete(sessions).where(eq(sessions.userId, id)).run();
-    return getAgent(tx, id);
+    if (!disabled) return;
+    tx.delete(sessions).where(eq(sessions.userId, id)).run();
+    if (kind === "human" && target.isAdmin) assertAdminLeft(tx);
+  });
+}
+
+/**
+ * Admin-Recht eines Menschen setzen oder entziehen; Agenten ergeben `not_found`, es gibt also nie einen Agenten als
+ * Admin. Herabstufen prüft zuerst die Selbständerungssperre (`actingUserId`, `null` beim Admin-Token), dann die
+ * Zählung des letzten Admins. Nimmt eine Verbindung oder Transaktion (`PATCH /accounts/{id}`, `updateAccount`).
+ */
+export function setUserAdmin(
+  db: Conn,
+  id: string,
+  isAdmin: boolean,
+  actingUserId: string | null = null,
+) {
+  db.transaction((tx) => {
+    const target = getTarget(tx, id, "human");
+    if (!isAdmin)
+      assertNotSelf(id, actingUserId, "Das eigene Admin-Recht lässt sich nicht entziehen");
+    if (target.isAdmin === isAdmin) return;
+    tx.update(users).set({ isAdmin }).where(eq(users.id, id)).run();
+    if (!isAdmin) assertAdminLeft(tx);
+  });
+}
+
+/** Name eines Menschen ändern (Admin für jeden, jeder Mensch für sich); der Handle bleibt fest. */
+export function renameUser(db: Conn, id: string, name: string) {
+  checkName(name);
+  getTarget(db, id, "human");
+  db.update(users).set({ name }).where(eq(users.id, id)).run();
+}
+
+/**
+ * `PATCH /accounts/{id}`: Name und Admin-Recht in **einer** Transaktion. Scheitert eine Prüfung (`self_change`,
+ * `last_admin`), bleibt auch der Name unverändert. Liefert das Konto danach.
+ */
+export function updateAccount(
+  db: Conn,
+  id: string,
+  input: { name?: string; isAdmin?: boolean },
+  actingUserId: string | null = null,
+): Account {
+  return db.transaction((tx) => {
+    getTarget(tx, id, "human");
+    if (input.name !== undefined) renameUser(tx, id, input.name);
+    if (input.isAdmin !== undefined) setUserAdmin(tx, id, input.isAdmin, actingUserId);
+    return getHuman(tx, id);
   });
 }

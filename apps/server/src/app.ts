@@ -19,6 +19,7 @@ import { MCP_PATH, mcpRoute } from "./mcp.ts";
 import { createRouter, JSON_BODY_LIMIT } from "./openapi.ts";
 import { createPresigner, presignSecret } from "./presign.ts";
 import { requestLog } from "./request-log.ts";
+import { accountRoutes } from "./routes/accounts.ts";
 import { agentRoutes } from "./routes/agents.ts";
 import { assetRoutes } from "./routes/assets.ts";
 import { authRoutes } from "./routes/auth.ts";
@@ -138,6 +139,7 @@ export function createApp(options: AppOptions) {
   api.route("/", userRoutes(db));
   api.route("/", tokenRoutes(db));
   api.route("/", agentRoutes(db));
+  api.route("/", accountRoutes(db));
   api.route("/", blobRoutes({ db, blobs, uploadDir, logger }));
   api.route(
     "/",

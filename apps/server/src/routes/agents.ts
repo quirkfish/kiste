@@ -11,7 +11,7 @@ import {
   listApiTokens,
   renameAgent,
   revokeApiToken,
-  setAgentDisabled,
+  setUserDisabled,
 } from "@kiste/core/db";
 import { adminOnly } from "../access.ts";
 import { createRouter, errorResponses, json, jsonBody, Name } from "../openapi.ts";
@@ -122,8 +122,9 @@ export function agentRoutes(db: Db) {
         },
       }),
       (c) => {
-        const agent = setAgentDisabled(db, c.req.valid("param").id, action === "disable");
-        return c.json(toAgentDto(agent), 200);
+        const { id } = c.req.valid("param");
+        setUserDisabled(db, id, "agent", action === "disable");
+        return c.json(toAgentDto(getAgent(db, id)), 200);
       },
     );
   }

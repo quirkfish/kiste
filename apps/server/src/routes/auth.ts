@@ -13,6 +13,7 @@ import {
   deleteSession,
   getApiToken,
   getUser,
+  renameUser,
   setPassword,
   setupRequired,
 } from "@kiste/core/db";
@@ -202,6 +203,26 @@ export function authRoutes(db: Db, publicUrl: string, guard: PasswordGuard) {
       responses: { 200: json(MeSchema, "Akteur") },
     }),
     (c) => c.json(toMe(db, c.get("actor")), 200),
+  );
+
+  router.openapi(
+    createRoute({
+      method: "patch",
+      path: "/auth/me",
+      tags,
+      security: [{ cookieAuth: [] }],
+      summary: "Eigenen Namen ändern; der Handle bleibt fest",
+      description:
+        "Nur mit Anmeldung (Session), auch ohne Mitgliedschaft; das Admin-Token bekommt 403 `forbidden`, ein API-Token 403 `token_not_allowed`. Ein `handle` im Body ergibt 400.",
+      request: jsonBody(z.object({ name: Name }).strict().openapi("MeUpdate")),
+      responses: { 200: json(UserSchema, "Geändert"), ...errorResponses(403) },
+    }),
+    (c) => {
+      const actor = c.get("actor");
+      if (actor.kind !== "session") throw userOnly();
+      renameUser(db, actor.user.id, c.req.valid("json").name);
+      return c.json(getUser(db, actor.user.id), 200);
+    },
   );
 
   router.openapi(

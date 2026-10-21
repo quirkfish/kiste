@@ -57,6 +57,13 @@ export const ROUTE_AUDIT: ReadonlyMap<string, RouteAudit> = new Map(
     "POST /api/v1/agents/:id/tokens": accounts,
     "POST /api/v1/agents/:id/tokens/:tokenId/revoke": accounts,
 
+    // Konten und Einladungen: `user.renamed`, `user.admin_granted`, `user.admin_revoked`, `user.disabled`,
+    // `user.enabled` (#206).
+    "PATCH /api/v1/accounts/:id": accounts,
+    "POST /api/v1/accounts/:id/disable": accounts,
+    "POST /api/v1/accounts/:id/enable": accounts,
+    "PATCH /api/v1/auth/me": accounts,
+
     // Projekte
     "POST /api/v1/projects": content,
     "PATCH /api/v1/projects/:project": content,

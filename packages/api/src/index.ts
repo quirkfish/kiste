@@ -30,6 +30,7 @@ export type TokenScope = components["schemas"]["TokenScope"];
 export type ApiToken = components["schemas"]["ApiToken"];
 export type ApiTokenCreated = components["schemas"]["ApiTokenCreated"];
 export type Agent = components["schemas"]["Agent"];
+export type Account = components["schemas"]["Account"];
 export type OpenFeedback = components["schemas"]["OpenFeedback"];
 export type FeedbackGroup = components["schemas"]["FeedbackGroup"];
 export type FeedbackThread = components["schemas"]["FeedbackThread"];

@@ -88,6 +88,13 @@ export const ROUTE_ACCESS: ReadonlyMap<string, RouteAccess> = new Map(
     "POST /api/v1/agents/:id/tokens": "no-token",
     "POST /api/v1/agents/:id/tokens/:tokenId/revoke": "no-token",
 
+    // Konten und Einladungen (ADR 0017): nur globale Admins (`adminOnly`), den eigenen Namen jeder Mensch per Session.
+    "GET /api/v1/accounts": "no-token",
+    "PATCH /api/v1/accounts/:id": "no-token",
+    "POST /api/v1/accounts/:id/disable": "no-token",
+    "POST /api/v1/accounts/:id/enable": "no-token",
+    "PATCH /api/v1/auth/me": "no-token",
+
     // Projekte: Die Liste filtert. Anlegen nur globale Admins (`adminOnly`), nie per Token; ändern und archivieren
     // Projekt-Admins, den Slug nur globale Admins (prüft die Route).
     "GET /api/v1/projects": read("handler"),

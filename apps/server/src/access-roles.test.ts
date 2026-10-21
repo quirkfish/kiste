@@ -85,6 +85,11 @@ const NO_TOKEN_WHO: Record<string, { who: "admin" | "session" | "admin-token"; b
   "POST /api/v1/agents/:id/tokens": { who: "admin" },
   "POST /api/v1/agents/:id/tokens/:tokenId/revoke": { who: "admin" },
   "POST /api/v1/projects": { who: "admin" },
+  "GET /api/v1/accounts": { who: "admin" },
+  "PATCH /api/v1/accounts/:id": { who: "admin" },
+  "POST /api/v1/accounts/:id/disable": { who: "admin" },
+  "POST /api/v1/accounts/:id/enable": { who: "admin" },
+  "PATCH /api/v1/auth/me": { who: "session", body: { name: "Neuer Name" } },
 };
 
 const entries = [...ROUTE_ACCESS].flatMap(([key, access]) =>

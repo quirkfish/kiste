@@ -315,6 +315,11 @@ describe("OpenAPI", () => {
         "GET /agents/{id}/tokens",
         "POST /agents/{id}/tokens",
         "POST /agents/{id}/tokens/{tokenId}/revoke",
+        "GET /accounts",
+        "PATCH /accounts/{id}",
+        "POST /accounts/{id}/disable",
+        "POST /accounts/{id}/enable",
+        "PATCH /auth/me",
       ].sort(),
     );
   });
