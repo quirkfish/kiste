@@ -28,6 +28,7 @@ import { useShortcuts } from "@/components/shortcuts";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { isAudio, toggleAudioIn } from "@/lib/audio";
 import { useCan } from "@/lib/can";
 import {
   adjacent,
@@ -88,7 +89,8 @@ const FILTERS = ["all", "none", "favorite", "rejected"] as const;
  * Tastatur (über `useShortcuts`, die Bildbühne bekommt nicht von selbst den Fokus): ←/→ vorheriger und nächster Kandidat,
  * `f` Favorit, `x` verwerfen (dieselbe Taste noch einmal nimmt die Markierung zurück), Leertaste auswählen, Enter öffnet die
  * Einzelansicht, Esc führt zurück ins Raster, `p` übernimmt die Auswahl (der Kurzweg), `v` öffnet das Finale (ab zwei
- * Favoriten). Sie wirken auf den hervorgehobenen Kandidaten im Raster bzw. auf den gezeigten in der Einzelansicht. Die
+ * Favoriten), bei Audio `k` abspielen/anhalten (Abspielknopf der Kachel bzw. Player der Einzelansicht). Sie wirken auf den
+ * hervorgehobenen Kandidaten im Raster bzw. auf den gezeigten in der Einzelansicht. Die
  * Auswahl zum Übernehmen gilt über Filter und Ansichten hinweg.
  *
  * Unten klebt die Entscheidungsleiste (`DecisionBar`): „Nichts dabei?“ mit **Neuer Lauf …** und **Keiner passt …**
@@ -214,6 +216,23 @@ export function ContactSheet({
       ? [
           { key: "ArrowLeft", description: "sets.shortcuts.previous", handler: () => step(-1) },
           { key: "ArrowRight", description: "sets.shortcuts.next", handler: () => step(1) },
+          ...(isAudio(set, active)
+            ? [
+                {
+                  key: "k",
+                  description: "sets.shortcuts.play",
+                  // Der Abspielknopf der Kachel bzw. der Player der Einzelansicht: Es läuft nur eine Wiedergabe.
+                  handler: () =>
+                    toggleAudioIn(
+                      document.querySelector(
+                        inSingle
+                          ? '[data-slot="candidate-view"]'
+                          : `li[data-number="${active.number}"]`,
+                      ),
+                    ),
+                },
+              ]
+            : []),
           ...(inSingle
             ? []
             : [

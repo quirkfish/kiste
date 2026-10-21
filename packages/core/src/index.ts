@@ -75,13 +75,41 @@ export const isGltf = (file: { path: string; mime: string }) => gltfFormat(file)
 const MODEL_EXTENSIONS = /\.(glb|gltf|obj|fbx|stl|blend|usdz?)$/i;
 const TEXT_EXTENSIONS = /\.(md|markdown|txt|json|ya?ml|tscn|tres|gd|csv|xml)$/i;
 
-/** Asset-Typ aus MIME-Typ und Dateiname der Hauptdatei; der MIME-Typ darf Parameter und Großbuchstaben haben. */
+/**
+ * MIME-Typ der Audioformate nach Endung (klein, ohne Punkt). Eine Tabelle für alle: Der Web-Upload setzt den Typ, wenn der
+ * Browser keinen nennt (Windows liefert für `.flac` oft keinen), die CLI für jede Datei, und `deriveAssetType` erkennt
+ * Audio daran, wenn der Uploader nur einen allgemeinen Typ geschickt hat. `.opus` ist Opus im Ogg-Container.
+ */
+export const AUDIO_MIME_BY_EXTENSION: Readonly<Record<string, string>> = Object.freeze({
+  flac: "audio/flac",
+  wav: "audio/wav",
+  mp3: "audio/mpeg",
+  ogg: "audio/ogg",
+  oga: "audio/ogg",
+  opus: "audio/ogg",
+  m4a: "audio/mp4",
+  aac: "audio/aac",
+});
+
+/** Der Audio-MIME-Typ zur Endung von `path` (Groß- und Kleinschreibung egal), sonst `undefined`. */
+export function audioMimeOf(path: string): string | undefined {
+  const extension = /\.([^./\\]+)$/.exec(path)?.[1]?.toLowerCase();
+  return extension && Object.hasOwn(AUDIO_MIME_BY_EXTENSION, extension)
+    ? AUDIO_MIME_BY_EXTENSION[extension]
+    : undefined;
+}
+
+/**
+ * Asset-Typ aus MIME-Typ und Dateiname der Hauptdatei; der MIME-Typ darf Parameter und Großbuchstaben haben. Ist er leer
+ * oder allgemein (`application/octet-stream`), entscheidet bei Modellen, Text und Audio die Endung.
+ */
 export function deriveAssetType(mime: string, path: string): AssetType {
   const type = normalizeMime(mime);
   if (type.startsWith("image/")) return "image";
   if (type.startsWith("model/") || MODEL_EXTENSIONS.test(path)) return "model";
   if (type.startsWith("video/")) return "video";
   if (type.startsWith("audio/")) return "audio";
+  if (type === GENERIC_MIME && audioMimeOf(path)) return "audio";
   if (type.startsWith("text/") || type === "application/json" || TEXT_EXTENSIONS.test(path)) {
     return "text";
   }

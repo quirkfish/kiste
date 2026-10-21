@@ -14,6 +14,7 @@ import FileInfoViewer from "@/components/asset-detail/viewers/file-info-viewer";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { SourceFile } from "@/lib/asset-source";
+import { isAudio } from "@/lib/audio";
 import { isChunkError } from "@/lib/errors";
 import { isModel } from "@/lib/model-source";
 import { isText } from "@/lib/text-source";
@@ -50,7 +51,7 @@ type ViewerEntry = {
  * Die Viewer in der Reihenfolge der Prüfung; der erste Treffer zeigt die Version. Ein neuer Viewer braucht eine
  * Komponente unter `viewers/` (als Default-Export) und hier einen Eintrag, z. B.
  *
- *   { matches: ({ version }) => isAudio(version), load: () => import("./viewers/audio-viewer") }
+ *   { matches: ({ version }) => isVideo(version), load: () => import("./viewers/video-viewer") }
  *
  * Wer nichts trifft, bekommt die Dateiinfo mit Download (F-33).
  */
@@ -69,6 +70,11 @@ const VIEWERS: ViewerEntry[] = [
     // Textdateien jeder Art; was sich beim Laden als Binärdatei zeigt, fällt im Viewer auf die Dateiinfo zurück.
     matches: ({ asset, version }) => isText(asset, version),
     load: () => import("./viewers/text-viewer"),
+  },
+  {
+    // Audio nach MIME-Typ bzw. Endung; was der Browser nicht abspielen kann, fällt im Viewer auf die Dateiinfo zurück.
+    matches: ({ asset, version }) => isAudio(asset, version),
+    load: () => import("./viewers/audio-viewer"),
   },
 ];
 

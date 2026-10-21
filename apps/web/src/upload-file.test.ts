@@ -3,7 +3,7 @@ import { KisteNetworkError, KisteProtocolError } from "@kiste/api";
 import { afterEach, expect, test, vi } from "vitest";
 import { client } from "./api";
 import { createResumeStore } from "./lib/resume-store";
-import { assetName, createUploader } from "./lib/upload-file";
+import { assetName, createUploader, uploadMime } from "./lib/upload-file";
 import type { Upload, UploadHooks, UploadTarget } from "./lib/upload-queue";
 import { fakeServer, hit, project } from "./test-utils";
 
@@ -70,6 +70,26 @@ test("neues Asset: Blob hochladen, dann Asset mit Version 1 aus dem Dateinamen a
     version: { files: [{ path: "Hull.final.png", sha256: sha("bytes"), role: "main" }] },
   });
   expect(progress).toEqual([0, 5]);
+});
+
+test("uploadMime: ohne Typ des Browsers bei Audio der Typ zur Endung, sonst der des Browsers", () => {
+  expect(uploadMime(file("x", "Take 1.FLAC"))).toBe("audio/flac");
+  expect(uploadMime(file("x", "take.wav", "application/octet-stream"))).toBe("audio/wav");
+  expect(uploadMime(file("x", "take.opus"))).toBe("audio/ogg");
+  // Was der Browser nennt, bleibt; andere Dateien ohne Typ auch.
+  expect(uploadMime(file("x", "take.flac", "audio/x-flac"))).toBeUndefined();
+  expect(uploadMime(file("x", "notes.bin"))).toBeUndefined();
+});
+
+test("Audio ohne Typ des Browsers geht mit dem Typ zur Endung hoch, direkt wie fortsetzbar", async () => {
+  const calls = fakeServer({ loggedIn: true, projects: [MOON], assets: [] });
+  await runner()(upload(file("klein", "take.flac"), PROJECT), hooks().hooks);
+  expect(calls.find((c) => c.route === "PUT /blobs")?.headers.get("content-type")).toBe(
+    "audio/flac",
+  );
+  await runner()(upload(file("0123456789abcdef", "loop.wav"), PROJECT, "vorgang-2"), hooks().hooks);
+  const created = calls.find((c) => c.route === "POST /uploads");
+  expect(created?.headers.get("upload-metadata")).toBe(`filetype ${btoa("audio/wav")}`);
 });
 
 test("neue Version: Datei als Hauptdatei an das Asset, Notiz getrimmt, leere Notiz entfällt", async () => {

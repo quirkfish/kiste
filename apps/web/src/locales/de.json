@@ -806,7 +806,8 @@
       "l": "Große Kacheln"
     },
     "tile": {
-      "select": "Kandidat {{number}} auswählen"
+      "select": "Kandidat {{number}} auswählen",
+      "candidate": "Kandidat {{number}}"
     },
     "single": {
       "back": "Zurück zur Übersicht",
@@ -847,7 +848,8 @@
       "reject": "Verwerfen (nochmal: Markierung entfernen)",
       "select": "Zum Übernehmen auswählen",
       "promote": "Auswahl übernehmen",
-      "compare": "Favoriten im Finale vergleichen"
+      "compare": "Favoriten im Finale vergleichen",
+      "play": "Kandidaten abspielen oder anhalten"
     },
     "errors": {
       "conflict": "Ein Kandidat wurde schon übernommen, oder es gibt schon ein Asset mit diesem Namen. Die Übersicht wurde aktualisiert.",
@@ -1064,6 +1066,15 @@
         "renderedHint": "Kommentare zu Zeilen zeigt die Quellansicht.",
         "reindented": "Die gezeigten Zeilen weichen von denen der Datei ab, darum gibt es keine Kommentare zu Zeilen."
       }
+    },
+    "audio": {
+      "label": "Audioplayer",
+      "player": "Audioplayer für {{name}}",
+      "loop": "Schleife",
+      "play": "{{name}} abspielen",
+      "pause": "{{name}} anhalten",
+      "failed": "{{name}} lässt sich nicht abspielen",
+      "unsupported": "Dieses Audioformat kann dein Browser nicht abspielen. Die Datei steht zum Download bereit."
     }
   },
   "guest": {

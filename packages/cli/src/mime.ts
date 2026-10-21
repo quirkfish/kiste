@@ -2,6 +2,7 @@
 // Thumbnails noch ausgelesene Bildmetadaten, und der Typ des Assets (`deriveAssetType`) hinge allein am Dateinamen. Ein
 // Browser erledigt das bei `File.type` selbst; ein Node-Prozess nicht, und eine Bibliothek dafür wäre mehr als diese Liste.
 import { extname } from "node:path";
+import { AUDIO_MIME_BY_EXTENSION } from "@kiste/core";
 
 const MIME_BY_EXTENSION: Record<string, string> = {
   // Bilder (die Arten, die der Server als Thumbnail erzeugen kann, siehe `canThumbnail` in `@kiste/core`)
@@ -18,14 +19,14 @@ const MIME_BY_EXTENSION: Record<string, string> = {
   ".glb": "model/gltf-binary",
   ".gltf": "model/gltf+json",
   ".blend": "application/x-blender",
-  // Video und Audio
+  // Video
   ".mp4": "video/mp4",
   ".webm": "video/webm",
   ".mov": "video/quicktime",
-  ".mp3": "audio/mpeg",
-  ".wav": "audio/wav",
-  ".ogg": "audio/ogg",
-  ".flac": "audio/flac",
+  // Audio: die Tabelle aus `@kiste/core`, die auch der Web-Upload und `deriveAssetType` lesen
+  ...Object.fromEntries(
+    Object.entries(AUDIO_MIME_BY_EXTENSION).map(([extension, mime]) => [`.${extension}`, mime]),
+  ),
   // Text
   ".txt": "text/plain",
   ".md": "text/markdown",

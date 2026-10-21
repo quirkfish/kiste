@@ -160,4 +160,85 @@ collisionDoc
   );
 writeFileSync(`${dir}collision.glb`, await new NodeIO().writeBinary(collisionDoc));
 
+// Audio (#274): eine halbe Sekunde Ton (440 Hz, Mono, 16 Bit, 8 kHz) als WAV und als FLAC, je rund 8 KB. Das FLAC schreibt
+// dieses Skript selbst (ohne Encoder): Frames mit VERBATIM-Subframes, also unkomprimiert, aber gültig mit CRC-8 und CRC-16.
+const RATE = 8000;
+const samples = Int16Array.from({ length: RATE / 2 }, (_, i) =>
+  Math.round(0.4 * 32767 * Math.sin((2 * Math.PI * 440 * i) / RATE)),
+);
+
+const wav = Buffer.alloc(44 + samples.length * 2);
+wav.write("RIFF", 0, "latin1");
+wav.writeUInt32LE(wav.length - 8, 4);
+wav.write("WAVEfmt ", 8, "latin1");
+wav.writeUInt32LE(16, 16); // Länge des fmt-Chunks
+wav.writeUInt16LE(1, 20); // PCM
+wav.writeUInt16LE(1, 22); // Kanäle
+wav.writeUInt32LE(RATE, 24);
+wav.writeUInt32LE(RATE * 2, 28); // Bytes pro Sekunde
+wav.writeUInt16LE(2, 32); // Bytes pro Abtastwert
+wav.writeUInt16LE(16, 34); // Bits pro Abtastwert
+wav.write("data", 36, "latin1");
+wav.writeUInt32LE(samples.length * 2, 40);
+samples.forEach((sample, i) => {
+  wav.writeInt16LE(sample, 44 + i * 2);
+});
+writeFileSync(`${dir}tone.wav`, wav);
+
+/** CRC-8 des Frame-Kopfs (Polynom 0x07) und CRC-16 des ganzen Frames (Polynom 0x8005), beide ab 0, MSB zuerst. */
+function flacCrc(bytes: Uint8Array, width: 8 | 16, polynomial: number) {
+  const top = 1 << (width - 1);
+  const mask = (1 << width) - 1;
+  let crc = 0;
+  for (const byte of bytes) {
+    crc ^= byte << (width - 8);
+    for (let bit = 0; bit < 8; bit++)
+      crc = crc & top ? ((crc << 1) ^ polynomial) & mask : (crc << 1) & mask;
+  }
+  return crc;
+}
+
+const BLOCK = 1000; // Abtastwerte je Frame; 4 Frames
+const frames: Buffer[] = [];
+for (let n = 0; n * BLOCK < samples.length; n++) {
+  const block = samples.subarray(n * BLOCK, (n + 1) * BLOCK);
+  const head = Buffer.from([
+    0xff,
+    0xf8, // Sync, feste Blockgröße
+    0x74, // Blockgröße: 16 Bit am Ende des Kopfs (0111); Rate 8 kHz (0100)
+    0x08, // Mono (0000), 16 Bit (100), reserviert 0
+    n, // Frame-Nummer (UTF-8-codiert, hier ein Byte)
+    (block.length - 1) >> 8,
+    (block.length - 1) & 0xff,
+  ]);
+  const body = Buffer.alloc(1 + block.length * 2);
+  body[0] = 0x02; // Subframe VERBATIM (000001), ohne Wasted Bits
+  block.forEach((sample, i) => {
+    body.writeInt16BE(sample, 1 + i * 2);
+  });
+  const frame = Buffer.concat([head, Buffer.from([flacCrc(head, 8, 0x07)]), body]);
+  const crc = Buffer.alloc(2);
+  crc.writeUInt16BE(flacCrc(frame, 16, 0x8005));
+  frames.push(Buffer.concat([frame, crc]));
+}
+// STREAMINFO (34 Byte): Block- und Framegrößen, Rate, Kanäle, Bits, Gesamtzahl der Abtastwerte; MD5 0 = unbekannt.
+const info = Buffer.alloc(34);
+info.writeUInt16BE(BLOCK, 0);
+info.writeUInt16BE(BLOCK, 2);
+const frameSizes = frames.map((frame) => frame.length);
+info.writeUIntBE(Math.min(...frameSizes), 4, 3);
+info.writeUIntBE(Math.max(...frameSizes), 7, 3);
+// 20 Bit Rate, 3 Bit Kanäle − 1, 5 Bit Bits − 1, 36 Bit Abtastwerte: zusammen 64 Bit ab Byte 10.
+info.writeBigUInt64BE(
+  (BigInt(RATE) << 44n) | (0n << 41n) | (15n << 36n) | BigInt(samples.length),
+  10,
+);
+const flac = Buffer.concat([
+  Buffer.from("fLaC", "latin1"),
+  Buffer.from([0x80, 0, 0, 34]), // letzter Metadatenblock, Typ STREAMINFO, Länge 34
+  info,
+  ...frames,
+]);
+writeFileSync(`${dir}tone.flac`, flac);
+
 console.log("Testdateien geschrieben:", dir);

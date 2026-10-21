@@ -487,7 +487,9 @@ test("Vorschau eines Bildes: Angaben, Referenz, Öffnen und Herunterladen; der K
   expect(document.activeElement).toBe(opener);
 });
 
-test("Vorschau von Audio zeigt die Dateiinfo, die eines Sets Zähler und Fortschritt aus dem Treffer", async () => {
+test("Vorschau von Audio spielt die Datei ab, die eines Sets zeigt Zähler und Fortschritt aus dem Treffer", async () => {
+  // jsdom kennt keine Audioformate; der Browser sagt „maybe“.
+  const canPlay = vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("maybe");
   const calls = server();
   renderApp("/bibliothek");
   const page = await main();
@@ -495,11 +497,15 @@ test("Vorschau von Audio zeigt die Dateiinfo, die eines Sets Zähler und Fortsch
 
   fireEvent.click(page.getByRole("button", { name: "Preview of Hangar Ambience" }));
   const audio = within(page.getByRole("complementary", { name: "Preview" }));
-  // Hörprobe und Waveform kommen mit M6; bis dahin die Datei: Name, Typ, Größe, Download.
-  expect(await audio.findByText("hangar.wav")).toBeTruthy();
-  expect(audio.getByText("audio/wav · 4.8 MB")).toBeTruthy();
-  expect(audio.getByText("No preview for this file type yet.")).toBeTruthy();
+  // Der Player der Detailseite mit Name, Typ und Größe der Datei; die Waveform folgt (F-35).
+  const player = within(await audio.findByRole("region", { name: "Audio player" }));
+  expect(player.getByText("hangar.wav")).toBeTruthy();
+  expect(player.getByText("audio/wav · 4.8 MB")).toBeTruthy();
+  expect(document.querySelector("[data-quick-look] audio")?.getAttribute("src")).toBe(
+    `/api/v1/assets/${HANGAR.id}/versions/2/files/hangar.wav`,
+  );
   expect(audio.getByText("Version 2")).toBeTruthy();
+  canPlay.mockRestore();
 
   fireEvent.click(page.getByRole("button", { name: "Preview of Anchor Run" }));
   const set = within(page.getByRole("complementary", { name: "Preview" }));

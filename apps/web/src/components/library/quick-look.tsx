@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { sessionSource } from "@/lib/asset-source";
+import { isAudio } from "@/lib/audio";
 import { fileTextQuery, looksBinary } from "@/lib/file-text";
 import { isModel } from "@/lib/model-source";
 import { isText } from "@/lib/text-source";
@@ -21,6 +22,8 @@ import { autoFacts, mainFile, promptOf, viewableImage } from "@/lib/version-info
 
 // three.js steckt erst hinter diesem Import: Er lädt nur, wenn jemand die Vorschau eines Modells öffnet.
 const ModelViewer = lazy(() => import("@/components/asset-detail/viewers/model-viewer"));
+// Der Player der Detailseite, als eigener Chunk wie dort.
+const AudioViewer = lazy(() => import("@/components/asset-detail/viewers/audio-viewer"));
 
 /** So viele Zeilen eines Textes zeigt die Vorschau. */
 const TEXT_LINES = 12;
@@ -54,7 +57,7 @@ function TextPreview({ hit, version }: { hit: SearchHit; version: Version }) {
   );
 }
 
-/** Die Vorschau je Art: Bild, 3D (der vorhandene Viewer), Text (erste Zeilen), sonst die Dateiinfo; bis die Version da ist das Thumbnail. */
+/** Die Vorschau je Art: Bild, 3D und Audio (die vorhandenen Viewer), Text (erste Zeilen), sonst die Dateiinfo; bis die Version da ist das Thumbnail. */
 function Preview({ hit, version }: { hit: SearchHit; version: Version | undefined }) {
   if (!version) {
     return (
@@ -81,6 +84,13 @@ function Preview({ hit, version }: { hit: SearchHit; version: Version | undefine
     );
   }
   if (isText(hit, version)) return <TextPreview hit={hit} version={version} />;
+  if (isAudio(hit, version)) {
+    return (
+      <Suspense fallback={<Skeleton className="h-40" />}>
+        <AudioViewer asset={hit} version={version} />
+      </Suspense>
+    );
+  }
   return <FileInfoViewer asset={hit} version={version} />;
 }
 

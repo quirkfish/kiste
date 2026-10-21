@@ -33,6 +33,14 @@ export const COLLISION_GLB = readFileSync(
   fileURLToPath(new URL("../../../packages/core/test/fixtures/collision.glb", import.meta.url)),
 );
 
+/** Eine halbe Sekunde Ton (440 Hz, Mono, 8 kHz) als WAV und als FLAC aus den Core-Tests (#274), je rund 8 KB. */
+export const TONE_WAV = readFileSync(
+  fileURLToPath(new URL("../../../packages/core/test/fixtures/tone.wav", import.meta.url)),
+);
+export const TONE_FLAC = readFileSync(
+  fileURLToPath(new URL("../../../packages/core/test/fixtures/tone.flac", import.meta.url)),
+);
+
 /**
  * `box.glb` als `.gltf` mit allem eingebettet, wie Blender es mit „glTF Embedded“ schreibt: der Buffer als
  * `data:`-URI und ein PNG als Textur aus einem Buffer-View (der Loader macht daraus eine `blob:`-Adresse).
@@ -351,6 +359,16 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
         path: `${slug}_${i}.glb`,
         data: new Blob([outwardBoxGlb(i)], { type: "model/gltf-binary" }),
       })),
+    /**
+     * Kandidaten-Set eines Sound-Laufs: Kandidat 1 ist `TONE_WAV` (`audio/wav`), Kandidat 2 `TONE_FLAC` ohne Typ (wie ein
+     * Upload, für den Windows keinen nennt: `application/octet-stream`; Audio wird es an der Endung). Ohne Thumbnails.
+     */
+    createAudioCandidateSet: (project: string, name: string) =>
+      fillCandidateSet(project, name, 2, async (i, slug) =>
+        i === 1
+          ? { path: `${slug}_1.wav`, data: new Blob([TONE_WAV], { type: "audio/wav" }) }
+          : { path: `${slug}_2.flac`, data: new Blob([TONE_FLAC]) },
+      ),
     /** Markiert Kandidaten eines Sets (z. B. als Favoriten), ohne sie im Raster anzuklicken. */
     async markCandidates(setId: string, ids: string[], mark: "none" | "favorite" | "rejected") {
       return unwrap(

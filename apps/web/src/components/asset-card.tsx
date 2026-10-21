@@ -1,14 +1,18 @@
 import type { SearchHit } from "@kiste/api";
 import type { AssetType } from "@kiste/core";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { memo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { blobUrl } from "@/api";
+import { blobUrl, versionQuery } from "@/api";
 import { CreatorMark, OpenCommentsBadge, StatusBadge, TYPE_ICONS } from "@/components/asset-badges";
+import { AudioPlayButton } from "@/components/audio-play-button";
 import { Highlight, plainText } from "@/components/highlight";
 import { Badge } from "@/components/ui/badge";
+import { sessionSource } from "@/lib/asset-source";
 import { useWide } from "@/lib/hooks";
+import { mainFile } from "@/lib/version-info";
 
 /** Raster der Karten in der Liste und der Suche: zwei Spalten auf dem Handy, ab `sm` so viele, wie mit mindestens 11rem Breite passen. */
 export const CARD_GRID =
@@ -176,6 +180,30 @@ export function CardCreator({ hit }: { hit: SearchHit }) {
   );
 }
 
+/** Hat der Treffer etwas zum Abspielen auf der Karte? Ein Audio-Asset (kein Set) mit Version. */
+const playable = (hit: SearchHit) =>
+  hit.kind !== "candidate_set" && hit.type === "audio" && hit.currentVersion !== null;
+
+/**
+ * „Abspielen/Pause“ auf der Karte eines Audio-Assets. Die Karte kennt nur die Versionsnummer: Erst der Klick holt die
+ * Version (aus dem Cache, wenn die Vorschau sie schon hat) und damit den Namen der Hauptdatei.
+ */
+function HitPlayButton({ hit, onFocus }: { hit: SearchHit; onFocus: () => void }) {
+  const queryClient = useQueryClient();
+  return (
+    <AudioPlayButton
+      name={hit.name}
+      className="absolute inset-0 m-auto"
+      onFocus={onFocus}
+      src={async () => {
+        const version = await queryClient.fetchQuery(versionQuery(hit.id, hit.currentVersion ?? 0));
+        const file = mainFile(version);
+        return file && sessionSource(hit.id, version.number).fileUrl(file.path);
+      }}
+    />
+  );
+}
+
 /**
  * Karte eines Assets in der Liste: Vorschau, Name, Ersteller, Typ, Status der aktuellen Version, die Zahl offener
  * Kommentare, Tags und bei einer Suche die Fundstellen. `projectName` zeigt das Projekt an, wenn die Liste mehrere Projekte
@@ -195,7 +223,14 @@ export const AssetCard = memo(function AssetCard({
 
   return (
     <li data-hit-id={hit.id} className={cardClass(pick)} aria-current={pick.current || undefined}>
-      <Thumbnail sha256={hit.thumbnailSha256} type={hit.type} />
+      {playable(hit) ? (
+        <div className="relative">
+          <Thumbnail sha256={hit.thumbnailSha256} type={hit.type} />
+          <HitPlayButton hit={hit} onFocus={() => pick.onCurrent?.(hit.id)} />
+        </div>
+      ) : (
+        <Thumbnail sha256={hit.thumbnailSha256} type={hit.type} />
+      )}
       {pick.onToggle && <CardCheckbox hit={hit} {...pick} onToggle={pick.onToggle} />}
       <div className="flex min-w-0 flex-1 flex-col gap-1.5 p-3">
         <h2 className="line-clamp-2 break-words font-medium text-sm">

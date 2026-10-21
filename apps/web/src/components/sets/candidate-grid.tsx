@@ -5,13 +5,17 @@ import { CheckIcon, StarIcon, XIcon } from "lucide-react";
 import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Thumbnail } from "@/components/asset-card";
+import { AudioPlayButton } from "@/components/audio-play-button";
 import { Badge } from "@/components/ui/badge";
+import { sessionSource } from "@/lib/asset-source";
+import { isAudio } from "@/lib/audio";
 import {
   type CandidateSearch,
   candidateLabel,
   isPromotable,
   type TileSize,
 } from "@/lib/candidates";
+import { mainFile } from "@/lib/version-info";
 
 // Zwei Spalten auf dem Handy, ab `sm` so viele, wie mit der Mindestbreite der Kachelgröße passen.
 const GRID: Record<TileSize, string> = {
@@ -37,7 +41,7 @@ type TileProps = {
 
 /**
  * Eine Kachel: Vorschau (der Link öffnet die Einzelansicht), Nummer, Markierung (Favorit, verworfen), „übernommen“ und
- * das Kästchen zum Auswählen. Der Name der Kachel für Screenreader nennt Nummer, Markierung und Übernahme.
+ * das Kästchen zum Auswählen; bei Audio in der Mitte „Abspielen/Pause“ (er öffnet und wählt nichts). Der Name der Kachel für Screenreader nennt Nummer, Markierung und Übernahme.
  */
 function Tile({
   set,
@@ -52,6 +56,7 @@ function Tile({
 }: TileProps) {
   const { t } = useTranslation();
   const item = useRef<HTMLLIElement>(null);
+  const audio = isAudio(set, candidate) ? mainFile(candidate) : undefined;
   // Das Aufräumen beim Entfernen läuft, bevor React die Kachel aus dem Dokument nimmt: Der Fokus liegt dann noch in ihr
   // (danach wäre er schon auf `body` gefallen, und ein Blur-Ereignis gibt es dafür nicht in jedem Browser).
   useLayoutEffect(() => {
@@ -85,6 +90,14 @@ function Tile({
           {candidate.number}
         </Badge>
       </Link>
+      {audio && (
+        <AudioPlayButton
+          src={sessionSource(set.id, candidate.number).fileUrl(audio.path)}
+          name={t("sets.tile.candidate", { number: candidate.number })}
+          className="absolute inset-0 m-auto"
+          onFocus={onFocusTile}
+        />
+      )}
       {selectable && (
         <label className="absolute top-1 left-1 grid size-9 cursor-pointer place-items-center rounded-lg bg-background/80 has-disabled:cursor-not-allowed has-disabled:opacity-50 max-lg:size-11">
           <input

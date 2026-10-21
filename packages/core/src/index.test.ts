@@ -1,5 +1,13 @@
 import { describe, expect, test } from "vitest";
-import { deriveAssetType, gltfFormat, isGltf, newId, normalizeMime, slugify } from "./index.ts";
+import {
+  audioMimeOf,
+  deriveAssetType,
+  gltfFormat,
+  isGltf,
+  newId,
+  normalizeMime,
+  slugify,
+} from "./index.ts";
 
 describe("newId", () => {
   test("liefert UUIDv7", () => {
@@ -121,4 +129,55 @@ describe("deriveAssetType", () => {
   ])("%j %s → %s", (mime, path, type) => {
     expect(deriveAssetType(mime, path)).toBe(type);
   });
+
+  // Ein Browser nennt für `.flac` unter Windows oft keinen Typ, `curl -T` schickt `application/octet-stream`.
+  const AUDIO_FILES = ["a.flac", "a.wav", "a.mp3", "a.ogg", "a.oga", "a.opus", "a.m4a", "a.aac"];
+  test.each(
+    AUDIO_FILES.flatMap((path) => [
+      ["", path],
+      ["application/octet-stream", path],
+      ["application/octet-stream", path.replace("a.", "Laut.Take 2.").toUpperCase()],
+    ]),
+  )("%j %s → audio", (mime, path) => {
+    expect(deriveAssetType(mime, path)).toBe("audio");
+  });
+
+  test.each([
+    ["audio/x-flac", "a.dat"],
+    ["audio/x-wav", "a.dat"],
+    ["audio/flac", "a"],
+    ["Audio/MPEG; charset=binary", "a.bin"],
+  ])("%j %s → audio", (mime, path) => {
+    expect(deriveAssetType(mime, path)).toBe("audio");
+  });
+
+  test("ein genannter anderer Typ gewinnt über die Audio-Endung", () => {
+    expect(deriveAssetType("video/ogg", "a.ogg")).toBe("video");
+    expect(deriveAssetType("application/zip", "a.wav")).toBe("other");
+    expect(deriveAssetType("", "wav")).toBe("other");
+    expect(deriveAssetType("", "ordner.flac/datei")).toBe("other");
+  });
+});
+
+describe("audioMimeOf", () => {
+  test.each([
+    ["take.flac", "audio/flac"],
+    ["TAKE.WAV", "audio/wav"],
+    ["a.mp3", "audio/mpeg"],
+    ["a.ogg", "audio/ogg"],
+    ["a.oga", "audio/ogg"],
+    ["a.opus", "audio/ogg"],
+    ["a.m4a", "audio/mp4"],
+    ["a.aac", "audio/aac"],
+    ["sounds/a.b.flac", "audio/flac"],
+  ])("%s → %s", (path, mime) => {
+    expect(audioMimeOf(path)).toBe(mime);
+  });
+
+  test.each(["a.png", "flac", "a.", "a.toString", "a.constructor", ""])(
+    "%j → undefined",
+    (path) => {
+      expect(audioMimeOf(path)).toBeUndefined();
+    },
+  );
 });

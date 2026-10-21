@@ -61,6 +61,10 @@ const ENTER_ACTIVATES =
 const SPACE_ACTIVATES =
   'button, summary, input, [role="button"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"]';
 
+/** Tasten, die der Player des Browsers (`<audio controls>`) selbst bedient: Abspielen, Spulen, Lautstärke. */
+const MEDIA_KEYS = [" ", "Enter", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
+const MEDIA_CONTROLS = "audio[controls], video[controls]";
+
 function isTextInput(element: Element) {
   return (
     element instanceof HTMLInputElement &&
@@ -72,7 +76,8 @@ function isTextInput(element: Element) {
  * Gehört diese Taste nicht den Kürzeln? Das gilt für Tasten mit Strg, Meta oder Alt (Browser- und
  * Systemkürzel; Umschalt bleibt erlaubt, `?` braucht es), für Wiederholungen und Eingaben per IME, für Tasten,
  * die schon jemand behandelt hat, für Tasten, die in einem Eingabefeld, einer Viewer-Bühne oder einem
- * Dialog ankommen, und für Enter und Leertaste auf einem Element, das sie auslösen (siehe `ENTER_ACTIVATES`).
+ * Dialog ankommen, für Enter und Leertaste auf einem Element, das sie auslösen (siehe `ENTER_ACTIVATES`), und für
+ * Leertaste, Enter und Pfeile auf dem Player des Browsers (`MEDIA_KEYS`).
  */
 export function ignoresShortcuts(event: KeyboardEvent): boolean {
   if (event.defaultPrevented || event.isComposing || event.repeat) return true;
@@ -81,5 +86,6 @@ export function ignoresShortcuts(event: KeyboardEvent): boolean {
   if (!(target instanceof Element)) return false;
   if (event.key === "Enter" && target.closest(ENTER_ACTIVATES)) return true;
   if (event.key === " " && target.closest(SPACE_ACTIVATES)) return true;
+  if (MEDIA_KEYS.includes(event.key) && target.closest(MEDIA_CONTROLS)) return true;
   return isTextInput(target) || target.closest(OWN_KEYS) !== null;
 }

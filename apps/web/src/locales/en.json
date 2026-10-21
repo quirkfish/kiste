@@ -806,7 +806,8 @@
       "l": "Large tiles"
     },
     "tile": {
-      "select": "Select candidate {{number}}"
+      "select": "Select candidate {{number}}",
+      "candidate": "candidate {{number}}"
     },
     "single": {
       "back": "Back to overview",
@@ -847,7 +848,8 @@
       "reject": "Reject (again: remove the mark)",
       "select": "Select for promotion",
       "promote": "Promote the selection",
-      "compare": "Compare the favorites in the finale"
+      "compare": "Compare the favorites in the finale",
+      "play": "Play or pause the candidate"
     },
     "errors": {
       "conflict": "A candidate was already promoted, or an asset with this name already exists. The overview has been refreshed.",
@@ -1064,6 +1066,15 @@
         "renderedHint": "Comments on lines are shown in the source view.",
         "reindented": "The lines shown here differ from those of the file, so comments on lines are not available."
       }
+    },
+    "audio": {
+      "label": "Audio player",
+      "player": "Audio player for {{name}}",
+      "loop": "Loop",
+      "play": "Play {{name}}",
+      "pause": "Pause {{name}}",
+      "failed": "{{name}} cannot be played",
+      "unsupported": "Your browser cannot play this audio format. The file is available for download."
     }
   },
   "guest": {

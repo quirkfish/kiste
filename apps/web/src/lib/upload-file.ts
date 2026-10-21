@@ -7,6 +7,7 @@ import {
   type UploadOptions,
   unwrap,
 } from "@kiste/api";
+import { audioMimeOf, normalizeMime } from "@kiste/core";
 import { fingerprint, type ResumeStore } from "@/lib/resume-store";
 import type { Upload, UploadHooks, UploadResult, UploadRunner } from "@/lib/upload-queue";
 
@@ -25,6 +26,16 @@ export function assetName(fileName: string): string {
   const dot = fileName.lastIndexOf(".");
   const name = dot > 0 ? fileName.slice(0, dot) : fileName;
   return (name.trim() || fileName).slice(0, 200);
+}
+
+/**
+ * Der MIME-Typ, mit dem die Datei hochgeht: der des Browsers. Nennt er keinen oder nur einen allgemeinen (Windows liefert
+ * für `.flac` oft `""`), gilt bei Audio der Typ zur Endung; sonst wäre das Asset `other` und ohne Player. `undefined`:
+ * der Typ des Browsers (bzw. `application/octet-stream`, wie der Client ihn ergänzt).
+ */
+export function uploadMime(file: Pick<File, "name" | "type">): string | undefined {
+  if (normalizeMime(file.type) !== "application/octet-stream") return undefined;
+  return audioMimeOf(file.name);
 }
 
 /**
@@ -48,8 +59,10 @@ export function createUploader({
   const uploaded = new WeakMap<File, BlobInfo>();
 
   async function sendBlob(file: File, { signal, onProgress }: UploadHooks): Promise<BlobInfo> {
+    const mime = uploadMime(file);
     const base: UploadOptions = {
       ...options,
+      ...(mime && { mime }),
       signal,
       onProgress: (sent) => onProgress(sent),
     };

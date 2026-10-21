@@ -122,7 +122,7 @@ export function CandidateView({
     candidate.promoted?.ref.split("/") ?? [];
 
   return (
-    <div className="grid gap-4">
+    <div data-slot="candidate-view" className="grid gap-4">
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" variant="outline" aria-keyshortcuts="Escape" onClick={onBack}>
           <LayoutGridIcon />

@@ -277,6 +277,40 @@ test("Enter und Leertaste gehören dem fokussierten Element, das sie auslöst; B
   expect(fired(button, "x")).toEqual({ fired: true, defaultAllowed: false });
 });
 
+test("auf dem Player des Browsers gehören Leertaste, Enter und Pfeile ihm; Buchstaben bleiben Kürzel", () => {
+  const onKey = vi.fn();
+  function Keys() {
+    useShortcuts(
+      [" ", "Enter", "ArrowLeft", "ArrowRight", "f"].map((key) => ({
+        key,
+        description: "common.save",
+        handler: () => onKey(key),
+      })),
+    );
+    return (
+      <main>
+        {/* biome-ignore lint/a11y/useMediaCaption: nur ein Ziel für Tasten */}
+        <audio controls aria-label="Player" />
+        {/* biome-ignore lint/a11y/useMediaCaption: nur ein Ziel für Tasten */}
+        <audio aria-label="Hidden" />
+      </main>
+    );
+  }
+  render(
+    <ShortcutsProvider>
+      <Keys />
+    </ShortcutsProvider>,
+  );
+  const player = document.querySelector("audio[controls]") as HTMLElement;
+  for (const key of [" ", "Enter", "ArrowLeft", "ArrowRight"]) press(player, { key });
+  expect(onKey).not.toHaveBeenCalled();
+  press(player, { key: "f" });
+  expect(onKey).toHaveBeenCalledExactlyOnceWith("f");
+  // Ohne `controls` (der unsichtbare Player eines Abspielknopfs) bedient der Browser nichts.
+  press(document.querySelector("audio:not([controls])") as HTMLElement, { key: "ArrowRight" });
+  expect(onKey).toHaveBeenLastCalledWith("ArrowRight");
+});
+
 test("die Übersicht nennt Leertaste, Enter, Esc und Pfeile mit ihrem Namen statt eines leeren Feldes", () => {
   function Keys() {
     useShortcuts(
