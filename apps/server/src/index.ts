@@ -54,6 +54,7 @@ const app = createApp({
   adminTokenHash: admin.hash,
   publicUrl: config.publicUrl,
   maxUploadBytes: config.maxUploadBytes,
+  auditRetention: config.auditRetention,
   webDir: existsSync(webDir) ? webDir : undefined,
   cliBundle,
 });

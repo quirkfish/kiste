@@ -4,6 +4,12 @@ import { z } from "zod";
 /** Höchstgröße einer Datei über eine vorsignierte Upload-URL, wenn KISTE_MAX_UPLOAD_BYTES fehlt (4 GiB). */
 export const DEFAULT_MAX_UPLOAD_BYTES = 4 * 1024 ** 3;
 
+/** Höchste Aufbewahrung in Tagen (rund 100 Jahre); mehr ist ein Tippfehler, für unbegrenzt gibt es 0. */
+export const MAX_RETENTION_DAYS = 36_500;
+
+const retentionDays = (fallback: number) =>
+  z.coerce.number().int().min(0).max(MAX_RETENTION_DAYS).default(fallback);
+
 const envSchema = z.object({
   KISTE_PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   KISTE_DATA_DIR: z.string().min(1).default("./data"),
@@ -19,6 +25,9 @@ const envSchema = z.object({
     .min(1)
     .max(Number.MAX_SAFE_INTEGER)
     .default(DEFAULT_MAX_UPLOAD_BYTES),
+  // Aufbewahrung im Audit-Log in Tagen, 0 heißt unbegrenzt (ADR 0018); wirkt nur auf neue Zeilen.
+  KISTE_AUDIT_RETENTION_DAYS: retentionDays(0),
+  KISTE_AUDIT_ACCESS_RETENTION_DAYS: retentionDays(90),
 });
 
 export type Config = ReturnType<typeof loadConfig>;
@@ -38,5 +47,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     adminToken: e.KISTE_ADMIN_TOKEN,
     jobConcurrency: e.KISTE_JOB_CONCURRENCY,
     maxUploadBytes: e.KISTE_MAX_UPLOAD_BYTES,
+    auditRetention: {
+      eventsDays: e.KISTE_AUDIT_RETENTION_DAYS,
+      accessDays: e.KISTE_AUDIT_ACCESS_RETENTION_DAYS,
+    },
   };
 }

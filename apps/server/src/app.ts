@@ -1,7 +1,7 @@
 import { serveStatic } from "@hono/node-server/serve-static";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { DomainError, PRODUCT_NAME } from "@kiste/core";
-import type { Db } from "@kiste/core/db";
+import { configureAuditRetention, type Db } from "@kiste/core/db";
 import type { BlobStore } from "@kiste/core/storage";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -12,6 +12,7 @@ import type { Logger } from "pino";
 import pkg from "../package.json" with { type: "json" };
 import { apiMiddleware, authorize, endpointKey } from "./access.ts";
 import { createAccessRecorder } from "./audit.ts";
+import { auditPruneMiddleware, createAuditPruner } from "./audit-prune.ts";
 import { authenticate, createPasswordGuard, type PasswordGuard, SESSION_COOKIE } from "./auth.ts";
 import { CLI_BUNDLE_PATH, cliBundleRoute } from "./cli-bundle.ts";
 import { DEFAULT_MAX_UPLOAD_BYTES } from "./config.ts";
@@ -96,12 +97,27 @@ export type AppOptions = {
   cliBundle?: string;
   /** Sperre gegen Durchprobieren von Passwörtern; ohne Angabe eine neue. Tests reichen eine eigene herein. */
   passwordGuard?: PasswordGuard;
+  /**
+   * Aufbewahrung im Audit-Log in Tagen, 0 heißt unbegrenzt (`config.auditRetention`). Standard wie die Konfiguration:
+   * Ereignisse unbegrenzt, Zugriffe 90 Tage. Eine Prozess-Einstellung im Core, weil `recordAudit` in Domänenfunktionen
+   * ohne Zugriff auf die Konfiguration läuft.
+   */
+  auditRetention?: { eventsDays: number; accessDays: number };
+  /** Abgelaufene Zeilen des Audit-Logs nach API-Antworten löschen (Standard `true`; `testApp()` schaltet es ab). */
+  auditPrune?: boolean;
 };
 
 export function createApp(options: AppOptions) {
   const { logger, db, blobs, uploadDir, adminTokenHash, publicUrl, webDir, cliBundle } = options;
   const maxUploadBytes = options.maxUploadBytes ?? DEFAULT_MAX_UPLOAD_BYTES;
   const api = createRouter();
+  configureAuditRetention(options.auditRetention ?? { eventsDays: 0, accessDays: 90 });
+
+  // Zuerst, damit es nach jeder Antwort läuft, auch nach einer abgewiesenen (ADR 0018: nicht in der Transaktion einer
+  // Änderung, auch ein nur lesend genutzter Server räumt auf).
+  if (options.auditPrune ?? true) {
+    api.use("*", apiMiddleware(auditPruneMiddleware(createAuditPruner({ db, logger }))));
+  }
 
   // Erst wer (Session, Admin-Token, API-Token), dann was: Scope und Projekt eines Tokens (ADR 0008, `scopes.ts`).
   const isPublic = (c: Context) => PUBLIC_ROUTES.has(endpointKey(c) ?? "");

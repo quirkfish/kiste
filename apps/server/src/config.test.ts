@@ -9,6 +9,19 @@ describe("loadConfig", () => {
     expect(config.publicUrl).toBe("http://localhost:3000");
     expect(config.dataDir).toMatch(/data$/);
     expect(config.maxUploadBytes).toBe(4 * 1024 ** 3);
+    expect(config.auditRetention).toEqual({ eventsDays: 0, accessDays: 90 });
+  });
+
+  test.each([
+    ["0", "0", { eventsDays: 0, accessDays: 0 }],
+    ["30", "7", { eventsDays: 30, accessDays: 7 }],
+    ["36500", "36500", { eventsDays: 36500, accessDays: 36500 }],
+  ])("Aufbewahrung %s/%s Tage", (events, access, expected) => {
+    const config = loadConfig({
+      KISTE_AUDIT_RETENTION_DAYS: events,
+      KISTE_AUDIT_ACCESS_RETENTION_DAYS: access,
+    });
+    expect(config.auditRetention).toEqual(expected);
   });
 
   test("übernimmt gültige Werte", () => {
@@ -30,6 +43,12 @@ describe("loadConfig", () => {
     ["KISTE_ADMIN_TOKEN", "zu-kurz"],
     ["KISTE_MAX_UPLOAD_BYTES", "0"],
     ["KISTE_MAX_UPLOAD_BYTES", "4GB"],
+    ...["KISTE_AUDIT_RETENTION_DAYS", "KISTE_AUDIT_ACCESS_RETENTION_DAYS"].flatMap((key) => [
+      [key, "-1"],
+      [key, "1.5"],
+      [key, "36501"],
+      [key, "neunzig"],
+    ]),
   ])("%s=%s bricht mit Meldung ab", (key, value) => {
     expect(() => loadConfig({ [key]: value })).toThrow(
       new RegExp(`Ungültige Konfiguration[\\s\\S]*${key}`),

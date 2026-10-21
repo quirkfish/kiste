@@ -23,6 +23,8 @@ const app = createApp({
   uploadDir: join(dir, "uploads"),
   adminTokenHash: Buffer.alloc(32),
   publicUrl: "http://localhost:3000",
+  // Die Datenbank wird gleich geschlossen; ein Aufräumlauf nach der Antwort träfe sie geschlossen an.
+  auditPrune: false,
 });
 const spec = await (await app.request("/api/v1/openapi.json")).json();
 writeFileSync(target, `${JSON.stringify(spec, null, 2)}\n`);

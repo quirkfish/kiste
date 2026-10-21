@@ -57,6 +57,9 @@ export function testApp(
     cliBundle?: string;
     publicUrl?: string;
     maxUploadBytes?: number;
+    auditRetention?: { eventsDays: number; accessDays: number };
+    /** Standard `false`: Die übrigen Tests laufen ohne Aufräumlauf, der sonst auf schon geschlossene Datenbanken träfe. */
+    auditPrune?: boolean;
   } = {},
 ) {
   const dataDir = join(mkdtempSync(join(tmpdir(), "kiste-test-")), "data");
@@ -75,6 +78,8 @@ export function testApp(
     webDir: options.webDir,
     cliBundle: options.cliBundle,
     passwordGuard: guard,
+    auditRetention: options.auditRetention,
+    auditPrune: options.auditPrune ?? false,
   });
 
   /** JSON-Request an /api/v1 mit Token; liefert Status und geparsten Body. */
