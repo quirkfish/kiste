@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { test as base, expect } from "@playwright/test";
+import { type BrowserContext, test as base, expect, type Page } from "@playwright/test";
 
 export { expect } from "@playwright/test";
 
@@ -130,21 +130,77 @@ async function startServer() {
 /** Name der Funktion, über die jede Seite eine CSP-Verletzung an den Test meldet. */
 const CSP_REPORT = "__kisteReportCspViolation";
 
+/** Die CSP-Wache eines Kontexts: gesammelte Verletzungen und die Prüfung, dass es keine gab. */
+export type CspGuard = { violations: string[]; assertNone: () => void };
+
+/**
+ * Hängt die CSP-Wache an `context` (ADR 0007, N-4): Jede Verletzung auf einer seiner Seiten (`securitypolicyviolation`
+ * oder ein Konsolenfehler über die CSP, auch aus Workern) landet in `violations`. Vor dem ersten `newPage` aufrufen, sonst
+ * fehlt das Init-Skript in schon offenen Seiten.
+ */
+export async function guardCsp(context: BrowserContext): Promise<CspGuard> {
+  const violations: string[] = [];
+  // Die Seite meldet sofort an den Test: Was in einer Seite steht, ginge mit der nächsten
+  // Navigation oder dem Schließen verloren.
+  await context.exposeFunction(CSP_REPORT, (message: string) => {
+    violations.push(message);
+  });
+  await context.addInitScript((report) => {
+    document.addEventListener("securitypolicyviolation", (event) => {
+      const send = (window as unknown as Record<string, unknown>)[report];
+      const what = `${event.violatedDirective} blocked ${event.blockedURI || "inline"}`;
+      if (typeof send === "function") send(`${what} on ${event.documentURI}`);
+    });
+  }, CSP_REPORT);
+  context.on("console", (message) => {
+    if (message.type() === "error" && /Content Security Policy/i.test(message.text())) {
+      violations.push(`console: ${message.text()}`);
+    }
+  });
+  return {
+    violations,
+    assertNone: () => expect(violations, "Verletzungen der Content-Security-Policy").toEqual([]),
+  };
+}
+
+/**
+ * Adresse des Test-Servers je Kontext, für den Header `Origin` ändernder Requests (`apiAs` in `data-team.ts`). Ein
+ * `APIRequestContext` verrät seine `baseURL` nicht; eingetragen werden `context` und die Kontexte aus `openAs`/`visitor`.
+ */
+const origins = new WeakMap<BrowserContext, string>();
+
+/** Origin des Test-Servers, gegen den `context` läuft; nur für Kontexte aus den Fixtures dieser Datei. */
+export function originOf(context: BrowserContext): string {
+  const origin = origins.get(context);
+  if (!origin) throw new Error("Kontext stammt nicht aus `context`, `openAs` oder `visitor`");
+  return origin;
+}
+
+/** Zugangsdaten für `openAs`. */
+export type Credentials = { handle: string; password: string };
+
 /**
  * `test` mit einem eigenen Kiste-Server pro Test: frische Datenbank, fester Admin-Token, freier Port.
  * So hängen Abläufe nicht voneinander ab und laufen parallel, auch zwei Läufe gleichzeitig; `page`
  * öffnet seine Adressen relativ zu diesem Server.
  *
- * Jeder Test prüft nebenbei die Content-Security-Policy der App (ADR 0007, N-4): Eine Verletzung auf
- * irgendeiner Seite (`securitypolicyviolation` oder ein Konsolenfehler über die CSP, auch aus
- * Workern) lässt ihn fehlschlagen, ohne dass die Specs davon wissen müssen. Ein Test, der eine
- * Blockade bewusst auslösen will, nähme `test` aus `@playwright/test` statt dieser Fixture.
+ * Jeder Test prüft nebenbei die Content-Security-Policy der App (ADR 0007, N-4, `guardCsp`): Eine
+ * Verletzung auf irgendeiner Seite lässt ihn fehlschlagen, ohne dass die Specs davon wissen müssen,
+ * auch in den weiteren Kontexten aus `openAs` und `visitor`. Ein Test, der eine Blockade bewusst
+ * auslösen will, nimmt `guardCsp` an einem selbst geöffneten Kontext.
+ *
+ * Weitere Kontexte (zweiter Mensch, anonymer Besucher) laufen gegen denselben Server: `openAs(user)`
+ * öffnet einen frischen Kontext und meldet `user` per API an, `visitor` ist die Seite eines
+ * anonymen Kontexts. Beide bekommen `baseURL` und `locale` ausdrücklich mit (die englischen Texte der
+ * Specs hängen an `locale`) und werden beim Abbau geschlossen, bevor ihre Wache prüft.
  */
 export const test = base.extend<{
   server: { url: string; dataDir: string };
   baseURL: string;
   dataDir: string;
   cspGuard: undefined;
+  openAs: (user: Credentials) => Promise<Page>;
+  visitor: Page;
 }>({
   // biome-ignore lint/correctness/noEmptyPattern: Playwright verlangt hier ein Destrukturierungsmuster.
   server: async ({}, use) => {
@@ -160,30 +216,37 @@ export const test = base.extend<{
   dataDir: async ({ server }, use) => use(server.dataDir),
 
   cspGuard: [
-    async ({ context }, use) => {
-      const violations: string[] = [];
-      // Die Seite meldet sofort an den Test: Was in einer Seite steht, ginge mit der nächsten
-      // Navigation oder dem Schließen verloren.
-      await context.exposeFunction(CSP_REPORT, (message: string) => {
-        violations.push(message);
-      });
-      await context.addInitScript((report) => {
-        document.addEventListener("securitypolicyviolation", (event) => {
-          const send = (window as unknown as Record<string, unknown>)[report];
-          const what = `${event.violatedDirective} blocked ${event.blockedURI || "inline"}`;
-          if (typeof send === "function") send(`${what} on ${event.documentURI}`);
-        });
-      }, CSP_REPORT);
-      context.on("console", (message) => {
-        if (message.type() === "error" && /Content Security Policy/i.test(message.text())) {
-          violations.push(`console: ${message.text()}`);
-        }
-      });
-
+    async ({ context, baseURL }, use) => {
+      origins.set(context, new URL(baseURL).origin);
+      const guard = await guardCsp(context);
       await use(undefined);
-
-      expect(violations, "Verletzungen der Content-Security-Policy").toEqual([]);
+      guard.assertNone();
     },
     { auto: true },
   ],
+
+  openAs: async ({ browser, baseURL, locale }, use) => {
+    const opened: { context: BrowserContext; guard: CspGuard }[] = [];
+    await use(async (user) => {
+      const context = await browser.newContext({ baseURL, locale });
+      origins.set(context, new URL(baseURL).origin);
+      const guard = await guardCsp(context);
+      opened.push({ context, guard });
+      // Frischer Kontext ohne Cookie: Der Login geht ohne `Origin` am CSRF-Schutz vorbei (siehe `apiAs`).
+      const res = await context.request.post("/api/v1/auth/login", { data: user });
+      expect(res.status(), `Anmeldung von ${user.handle}`).toBe(200);
+      return context.newPage();
+    });
+    for (const { context } of opened) await context.close();
+    for (const { guard } of opened) guard.assertNone();
+  },
+
+  visitor: async ({ browser, baseURL, locale }, use) => {
+    const context = await browser.newContext({ baseURL, locale });
+    origins.set(context, new URL(baseURL).origin);
+    const guard = await guardCsp(context);
+    await use(await context.newPage());
+    await context.close();
+    guard.assertNone();
+  },
 });
