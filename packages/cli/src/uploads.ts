@@ -19,6 +19,13 @@ import type { UploadKey, UploadStore } from "./state.ts";
  */
 export const UPLOAD_RETRIES = 6;
 
+/** Art einer Rendition, wie der Server sie prüft (`push --rendition`, `renditions` bei `set add --provenance-from`). */
+export const RENDITION_KIND = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+/** Die Regel von `RENDITION_KIND` in Worten, für Meldungen. */
+export const RENDITION_KIND_RULE =
+  "lowercase letters and digits, separated by single hyphens, e.g. preview-glb";
+
 /** Sichtbare ASCII-Zeichen ohne Leerzeichen, höchstens 255: Was der Server als `Idempotency-Key` annimmt. */
 const IDEMPOTENCY_KEY = /^[\x21-\x7e]{1,255}$/;
 

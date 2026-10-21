@@ -12,6 +12,7 @@ import {
   SERVER,
   sha256Of,
   TOKEN,
+  TUS_BLOB_SHA,
   tempDir,
   tusRoutes,
   VERSION,
@@ -887,6 +888,300 @@ describe("set add", () => {
         const body = jsonBody(only(server.requests, "POST", CANDIDATES)[0]);
         expect(body.candidates.map((c: object) => "provenance" in c)).toEqual([false, false]);
       }
+    });
+  });
+
+  describe("Renditions über --provenance-from", () => {
+    /** Eine JSONL-Datei aus Objekten; Pfade gehen als JSON-Zeichenketten hinein (Backslashes unter Windows). */
+    const jsonl = (...lines: object[]) => `${lines.map((l) => JSON.stringify(l)).join("\n")}\n`;
+
+    test("lädt die Rendition vor dem Anlegen als Blob hoch; dieselbe Datei für zwei Kandidaten nur einmal; nicht in der Herkunft", async () => {
+      const { dir, paths } = files({
+        "a.blend": "blend a",
+        "b.blend": "blend b",
+        "c.png": "bild c",
+        "vorschau.glb": "glb geteilt",
+      });
+      const a = paths["a.blend"] ?? "";
+      const b = paths["b.blend"] ?? "";
+      const c = paths["c.png"] ?? "";
+      writeFileSync(
+        join(dir, "prov.jsonl"),
+        jsonl(
+          { file: a, seed: 1, renditions: { "preview-glb": paths["vorschau.glb"] } },
+          // Derselbe Pfad, anders geschrieben, und ein leeres Objekt: keine Rendition.
+          { file: b, renditions: { "preview-glb": join(dir, "x", "..", "vorschau.glb") } },
+          { file: c, renditions: {} },
+        ),
+      );
+      // Der Hash kommt aus der Antwort des Blob-Uploads, nicht aus der Datei.
+      const answered = (body: Buffer) => sha256Of(`antwort ${body.toString()}`);
+      const server = setServer({
+        routes: {
+          [`PUT ${API}/blobs`]: (r) =>
+            json({ sha256: answered(r.body), size: r.body.length, mime: "x/y" }, 201),
+        },
+      });
+      const result = await kiste(
+        ["set", "add", "space/lauf-1", a, b, c, "--provenance-from", join(dir, "prov.jsonl")],
+        { env, fetch: server.fetch },
+      );
+      expect(result.code).toBe(0);
+      // Kleine Dateien bekommen keine Zeile, auch Renditions nicht.
+      expect(result.stderr).toBe("Adding 3 files to space/lauf-1…\n");
+
+      // Erst die Rendition (einmal), dann die drei Dateien und das Anlegen.
+      expect(server.requests.map((r) => `${r.method} ${r.path}`)).toEqual([
+        `GET ${API}/assets/by-ref`,
+        `PUT ${API}/blobs`,
+        `PUT ${API}/blobs`,
+        `PUT ${API}/blobs`,
+        `PUT ${API}/blobs`,
+        `POST ${CANDIDATES}`,
+      ]);
+      expect(server.requests[1]?.body.toString()).toBe("glb geteilt");
+      expect(server.requests[1]?.headers.get("content-type")).toBe("model/gltf-binary");
+      const glb = answered(Buffer.from("glb geteilt"));
+      expect(jsonBody(server.requests.at(-1))).toEqual({
+        candidates: [
+          {
+            files: [{ path: "a.blend", sha256: answered(Buffer.from("blend a")), role: "main" }],
+            provenance: { seed: 1 },
+            renditions: [{ kind: "preview-glb", sha256: glb }],
+          },
+          {
+            files: [{ path: "b.blend", sha256: answered(Buffer.from("blend b")), role: "main" }],
+            renditions: [{ kind: "preview-glb", sha256: glb }],
+          },
+          { files: [{ path: "c.png", sha256: answered(Buffer.from("bild c")), role: "main" }] },
+        ],
+      });
+    });
+
+    test("in Stapeln: eine Rendition, die Kandidaten in zwei Stapeln nennen, geht nur im ersten hoch", async () => {
+      const made = manyFiles(101);
+      const glb = join(made.dir, "vorschau.glb");
+      writeFileSync(glb, "glb");
+      const first = made.list[0] ?? "";
+      const last = made.list[100] ?? "";
+      writeFileSync(
+        join(made.dir, "prov.jsonl"),
+        jsonl(
+          { file: first, renditions: { "preview-glb": glb } },
+          { file: last, renditions: { "preview-glb": glb } },
+        ),
+      );
+      const server = setServer();
+      const result = await kiste(
+        [
+          "set",
+          "add",
+          "space/lauf-1",
+          ...made.list,
+          "--provenance-from",
+          join(made.dir, "prov.jsonl"),
+        ],
+        { env, fetch: server.fetch },
+      );
+      expect(result.code).toBe(0);
+      const puts = only(server.requests, "PUT", `${API}/blobs`);
+      expect(puts.filter((r) => r.body.toString() === "glb")).toHaveLength(1);
+      const posts = only(server.requests, "POST", CANDIDATES);
+      expect(posts.map((r) => r.headers.get("idempotency-key")?.replace(/^.*-/, ""))).toEqual([
+        "1",
+        "2",
+      ]);
+      const rendition = [{ kind: "preview-glb", sha256: sha256Of("glb") }];
+      expect(jsonBody(posts[0]).candidates[0].renditions).toEqual(rendition);
+      expect(jsonBody(posts[1]).candidates[0].renditions).toEqual(rendition);
+    });
+
+    test.each([
+      ["kein Objekt (Zeichenkette)", (glb: string) => glb, '"renditions" must be a JSON object'],
+      ["kein Objekt (Liste)", (glb: string) => [glb], '"renditions" must be a JSON object'],
+      ["kein Objekt (null)", () => null, '"renditions" must be a JSON object'],
+      [
+        "ungültige Art",
+        (glb: string) => ({ Preview_GLB: glb }),
+        '"Preview_GLB" is not a valid rendition kind (lowercase letters and digits, separated by single hyphens, e.g. preview-glb)',
+      ],
+      [
+        "leerer Pfad",
+        () => ({ "preview-glb": "" }),
+        'the rendition "preview-glb" needs the path of its file',
+      ],
+      [
+        "fehlender Pfad",
+        () => ({ "preview-glb": null }),
+        'the rendition "preview-glb" needs the path of its file',
+      ],
+      [
+        "fehlende Datei",
+        (glb: string) => ({ "preview-glb": `${glb}.weg` }),
+        "rendition preview-glb: ",
+      ],
+      [
+        "leere Datei",
+        (_: string, empty: string) => ({ "preview-glb": empty }),
+        "is empty; Kiste does not store empty files",
+      ],
+    ])(
+      "%s: Aufruffehler (Exit 2) mit Zeilennummer vor jedem Request",
+      async (_, renditions, message) => {
+        const { dir, paths } = files({
+          "a.blend": "a",
+          "b.blend": "b",
+          "a.glb": "glb",
+          "leer.glb": "",
+        });
+        const glb = paths["a.glb"] ?? "";
+        writeFileSync(
+          join(dir, "prov.jsonl"),
+          `${JSON.stringify({ file: paths["a.blend"], renditions: { "preview-glb": glb } })}\n\n${JSON.stringify(
+            { file: paths["b.blend"], renditions: renditions(glb, paths["leer.glb"] ?? "") },
+          )}\n`,
+        );
+        const server = setServer();
+        const result = await kiste(
+          [
+            "set",
+            "add",
+            "space/lauf-1",
+            paths["a.blend"] ?? "",
+            paths["b.blend"] ?? "",
+            "--provenance-from",
+            join(dir, "prov.jsonl"),
+          ],
+          { env, fetch: server.fetch },
+        );
+        expect(result.code).toBe(2);
+        expect(result.stderr).toMatch(/^kiste: --provenance-from: line 3[:,] /);
+        expect(result.stderr).toContain(message);
+        expect(result.stderr).toMatch(/ Nothing was uploaded\.\n$/);
+        expect(result.stderr).not.toContain("ENOENT");
+        expect(server.requests).toEqual([]);
+      },
+    );
+
+    describe("große Renditions", { timeout: 60_000 }, () => {
+      /** Eine Sparse-Datei knapp über 50 MB: Das Anlegen kostet nichts, gelesen werden Nullen. */
+      function bigFile(dir: string, name: string) {
+        const path = join(dir, name);
+        writeFileSync(path, "");
+        truncateSync(path, DIRECT_UPLOAD_LIMIT + 1);
+        return path;
+      }
+
+      test("eine Rendition über 50 MB geht fortsetzbar hoch (tus); nach Strg+C setzt derselbe Befehl fort", async () => {
+        const dir = tempDir();
+        const blend = join(dir, "schiff.blend");
+        writeFileSync(blend, "blend");
+        const glb = bigFile(dir, "gross.glb");
+        writeFileSync(
+          join(dir, "prov.jsonl"),
+          jsonl({ file: blend, renditions: { "preview-glb": glb } }),
+        );
+        const tus = tusRoutes();
+        const server = setServer({ routes: tus.routes });
+        const controller = new AbortController();
+        tus.hooks.onPatch = (n) => {
+          if (n === 2) controller.abort();
+        };
+        const argv = [
+          "set",
+          "add",
+          "space/lauf-1",
+          blend,
+          "--provenance-from",
+          join(dir, "prov.jsonl"),
+          "--idempotency-key",
+          "lauf-9",
+        ];
+        const first = await kiste(argv, {
+          dir,
+          env,
+          fetch: server.fetch,
+          signal: controller.signal,
+        });
+        expect(first.code).toBe(1);
+        expect(first.stderr).toContain("Uploading preview-glb rendition gross.glb (50 MB)…");
+        expect(first.stderr).toContain("kiste: Cancelled");
+        expect(only(server.requests, "POST", CANDIDATES)).toHaveLength(0);
+
+        tus.hooks.onPatch = () => {};
+        const from = server.requests.length;
+        const second = await kiste(argv, { dir, env, fetch: server.fetch });
+        expect(second.code).toBe(0);
+        expect(second.stderr).toBe(
+          "Adding 1 file to space/lauf-1…\nUploading preview-glb rendition gross.glb (50 MB)…\nResuming the earlier upload of gross.glb…\n",
+        );
+        const uploads = server.requests
+          .slice(from)
+          .filter((r) => r.path.startsWith(`${API}/uploads`));
+        // Kein neuer Upload, und es geht bei 16 MiB weiter (zwei Abschnitte zu 8 MiB hat der Server).
+        expect(uploads.map((r) => r.method)).not.toContain("POST");
+        expect(uploads[0]?.method).toBe("HEAD");
+        expect(uploads.filter((r) => r.method === "PATCH")[0]?.headers.get("upload-offset")).toBe(
+          String(16 * 1024 * 1024),
+        );
+        const posts = only(server.requests, "POST", CANDIDATES);
+        expect(posts).toHaveLength(1);
+        expect(jsonBody(posts[0]).candidates[0].renditions).toEqual([
+          { kind: "preview-glb", sha256: TUS_BLOB_SHA },
+        ]);
+        expect(server.candidates.size).toBe(1);
+      });
+
+      test("Zeilen nur für große Renditions, beim Beginn ihrer Übertragung", async () => {
+        const dir = tempDir();
+        const a = join(dir, "a.blend");
+        const b = join(dir, "b.blend");
+        writeFileSync(a, "blend a");
+        writeFileSync(b, "blend b");
+        const small = join(dir, "klein.glb");
+        writeFileSync(small, "klein");
+        const r1 = bigFile(dir, "r1.glb");
+        const r2 = bigFile(dir, "r2.mp4");
+        writeFileSync(
+          join(dir, "prov.jsonl"),
+          jsonl(
+            { file: a, renditions: { "preview-glb": r1 } },
+            { file: b, renditions: { "preview-glb": small, "turntable-mp4": r2 } },
+          ),
+        );
+        const tus = tusRoutes();
+        const server = setServer({ routes: tus.routes });
+        const result = await kiste(
+          ["set", "add", "space/lauf-1", a, b, "--provenance-from", join(dir, "prov.jsonl")],
+          { dir, env, fetch: server.fetch },
+        );
+        expect(result.code).toBe(0);
+        expect(result.stderr).toBe(
+          "Adding 2 files to space/lauf-1…\nUploading preview-glb rendition r1.glb (50 MB)…\nUploading turntable-mp4 rendition r2.mp4 (50 MB)…\n",
+        );
+        const { timeline } = result;
+        const at = (entry: string) => timeline.indexOf(entry);
+        const lastOf = (entry: string) => timeline.lastIndexOf(entry);
+        const line1 = at("stderr: Uploading preview-glb rendition r1.glb (50 MB)…");
+        const line2 = at("stderr: Uploading turntable-mp4 rendition r2.mp4 (50 MB)…");
+        // r1.glb ist der Upload u1, r2.mp4 der Upload u2; klein.glb geht dazwischen in einem PUT.
+        expect(at("stderr: Adding 2 files to space/lauf-1…")).toBeLessThan(line1);
+        expect(line1).toBeLessThan(at(`POST ${API}/uploads`));
+        expect(line2).toBeGreaterThan(lastOf(`PATCH ${API}/uploads/u1`));
+        expect(line2).toBeGreaterThan(at(`PUT ${API}/blobs`));
+        expect(line2).toBeLessThan(lastOf(`POST ${API}/uploads`));
+        expect(line2).toBeLessThan(at(`PATCH ${API}/uploads/u2`));
+        // Alle Renditions vor dem Anlegen.
+        expect(lastOf(`PATCH ${API}/uploads/u2`)).toBeLessThan(at(`POST ${CANDIDATES}`));
+        const body = jsonBody(only(server.requests, "POST", CANDIDATES)[0]);
+        expect(body.candidates.map((c: { renditions: unknown }) => c.renditions)).toEqual([
+          [{ kind: "preview-glb", sha256: TUS_BLOB_SHA }],
+          [
+            { kind: "preview-glb", sha256: "c".repeat(64) },
+            { kind: "turntable-mp4", sha256: TUS_BLOB_SHA },
+          ],
+        ]);
+      });
     });
   });
 

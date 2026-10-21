@@ -4,7 +4,7 @@ import { type Candidate, newIdempotencyKey, type UploadFile } from "@kiste/api";
 import { CANDIDATES_PER_REQUEST } from "@kiste/core";
 import { parseRef, resolveCandidateSet } from "../assets.ts";
 import { createApiClient, describeFailure, resolveConnection } from "../connection.ts";
-import { usageError } from "../errors.ts";
+import { CliError, usageError } from "../errors.ts";
 import { formatSize, plain, renderTable } from "../format.ts";
 import { optionsHelp } from "../help.ts";
 import { parseJson, stringOption, unsafeIntegerMessage } from "../options.ts";
@@ -15,6 +15,8 @@ import {
   type LocalFile,
   localFile,
   outcomeUnknown,
+  RENDITION_KIND,
+  RENDITION_KIND_RULE,
   restartHint,
   UPLOAD_RETRIES,
   withHint,
@@ -24,13 +26,49 @@ import type { Subcommand } from "./command.ts";
 /** Zeichen, die für den Zusatz `-<Stapel>` am Schlüssel des Laufs frei bleiben (Stapel 1 bis 99999). */
 const BATCH_SUFFIX = 6;
 
-/** Die Herkunft einer Datei aus einer Zeile der JSONL-Datei; `line` für Meldungen. */
-type ProvenanceLine = { line: number; file: string; provenance: Record<string, unknown> };
+/** Eine Rendition aus dem Feld `renditions` einer Zeile: Art und Pfad wie in der Zeile (relativ zum aktuellen Verzeichnis). */
+type RenditionSpec = { kind: string; path: string };
+
+/** Herkunft und Renditions einer Datei aus einer Zeile der JSONL-Datei; `line` für Meldungen. */
+type ProvenanceLine = {
+  line: number;
+  file: string;
+  provenance: Record<string, unknown>;
+  renditions: RenditionSpec[];
+};
 
 /**
- * Liest die Datei von `--provenance-from`: je Zeile ein JSON-Objekt, `file` ist der Pfad der Datei und alles andere ihre
- * Herkunft (`{"file": "a.png", "seed": 7, "prompt": "…"}`). Leere Zeilen zählen nicht. Die Meldungen von `JSON.parse`
- * und des Dateisystems stehen nie in der Ausgabe, denn sie zitieren Stücke der Eingabe.
+ * Das Feld `renditions` einer Zeile: ein Objekt von Art zu Pfad (`{"preview-glb": "a.glb"}`), jede Art wie bei
+ * `push --rendition`. Doppelte Arten gibt es nicht: In einem JSON-Objekt gilt jeder Schlüssel nur einmal.
+ */
+function parseRenditionField(value: unknown, line: number): RenditionSpec[] {
+  if (value === undefined) return [];
+  const where = `--provenance-from: line ${line}`;
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    throw usageError(
+      `${where}: "renditions" must be a JSON object from kind to file, like {"preview-glb": "a.glb"}. Nothing was uploaded.`,
+    );
+  }
+  return Object.entries(value).map(([kind, path]) => {
+    if (!RENDITION_KIND.test(kind)) {
+      throw usageError(
+        `${where}: "${kind}" is not a valid rendition kind (${RENDITION_KIND_RULE}). Nothing was uploaded.`,
+      );
+    }
+    if (typeof path !== "string" || path === "") {
+      throw usageError(
+        `${where}: the rendition "${kind}" needs the path of its file, a non-empty string. Nothing was uploaded.`,
+      );
+    }
+    return { kind, path };
+  });
+}
+
+/**
+ * Liest die Datei von `--provenance-from`: je Zeile ein JSON-Objekt, `file` ist der Pfad der Datei, `renditions` ihre
+ * Renditions (`parseRenditionField`) und alles andere ihre Herkunft (`{"file": "a.png", "seed": 7, "prompt": "…"}`).
+ * Leere Zeilen zählen nicht. Die Meldungen von `JSON.parse` und des Dateisystems stehen nie in der Ausgabe, denn sie
+ * zitieren Stücke der Eingabe.
  */
 async function readProvenanceFile(path: string): Promise<ProvenanceLine[]> {
   let text: string;
@@ -58,13 +96,14 @@ async function readProvenanceFile(path: string): Promise<ProvenanceLine[]> {
         `--provenance-from: line ${line} must be a JSON object like {"file": "a.png", "seed": 7}.`,
       );
     }
-    const { file, ...provenance } = parsed as Record<string, unknown>;
+    // `renditions` gehört nicht zur Herkunft (früher landete ein so genannter Schlüssel dort).
+    const { file, renditions, ...provenance } = parsed as Record<string, unknown>;
     if (typeof file !== "string" || file === "") {
       throw usageError(
         `--provenance-from: line ${line} has no "file" (the path of the file as given on the command line).`,
       );
     }
-    entries.push({ line, file, provenance });
+    entries.push({ line, file, provenance, renditions: parseRenditionField(renditions, line) });
   }
   return entries;
 }
@@ -74,11 +113,11 @@ async function readProvenanceFile(path: string): Promise<ProvenanceLine[]> {
  * aktuellen Verzeichnis, nicht zur JSONL-Datei), und jede höchstens einmal. Eine Datei ohne Zeile hat keine Herkunft;
  * die PNG-Metadaten liest der Server.
  */
-function provenanceByFile(
+function lineByFile(
   entries: ProvenanceLine[],
   byPath: Map<string, LocalFile>,
-): Map<LocalFile, Record<string, unknown>> {
-  const result = new Map<LocalFile, Record<string, unknown>>();
+): Map<LocalFile, ProvenanceLine> {
+  const result = new Map<LocalFile, ProvenanceLine>();
   const lineOf = new Map<LocalFile, number>();
   for (const entry of entries) {
     const file = byPath.get(resolve(entry.file));
@@ -94,7 +133,34 @@ function provenanceByFile(
       );
     }
     lineOf.set(file, entry.line);
-    if (Object.keys(entry.provenance).length > 0) result.set(file, entry.provenance);
+    result.set(file, entry);
+  }
+  return result;
+}
+
+/** Eine Rendition, bereit zum Hochladen. */
+type RenditionFile = { kind: string; file: LocalFile };
+
+/**
+ * Prüft die Dateien der Renditions, bevor etwas hochgeht: Jede muss eine nicht leere Datei sein (Pfad relativ zum
+ * aktuellen Verzeichnis, wie `file`). Die Meldung nennt die Zeile.
+ */
+async function renditionFiles(lines: Map<LocalFile, ProvenanceLine>) {
+  const result = new Map<LocalFile, RenditionFile[]>();
+  for (const [file, entry] of lines) {
+    if (entry.renditions.length === 0) continue;
+    const found: RenditionFile[] = [];
+    for (const { kind, path } of entry.renditions) {
+      try {
+        found.push({
+          kind,
+          file: await localFile(path, `--provenance-from: line ${entry.line}, rendition ${kind}`),
+        });
+      } catch (err) {
+        throw err instanceof CliError ? withHint(err, "Nothing was uploaded.") : err;
+      }
+    }
+    result.set(file, found);
   }
   return result;
 }
@@ -113,7 +179,7 @@ export const setAdd: Subcommand = {
     optionsHelp([
       [
         "--provenance-from <jsonl>",
-        'Where each file comes from: a file with one JSON object per line, "file" is the path as on the\ncommand line, the other fields are the provenance (tool, seed, prompt, …) of that candidate:\n{"file": "img1.png", "seed": 7, "prompt": "a blue anchor"}\nFiles without a line get none; the server reads the metadata of PNG files itself.\nA path in the file that is not on the command line is an error, before anything is uploaded.',
+        'Where each file comes from: a file with one JSON object per line, "file" is the path as on the\ncommand line, the other fields are the provenance (tool, seed, prompt, …) of that candidate:\n{"file": "img1.png", "seed": 7, "prompt": "a blue anchor"}\nFiles without a line get none; the server reads the metadata of PNG files itself.\nThe field "renditions" is not provenance: it ships derived files with the candidate, kind to file,\ne.g. the 3D preview of a .blend: {"file": "a.blend", "renditions": {"preview-glb": "a.glb"}}\n(paths relative to the current directory; a file named in several lines goes up once).\nA path in the file that is not on the command line is an error, before anything is uploaded.',
       ],
       [
         "--idempotency-key <key>",
@@ -145,7 +211,8 @@ export const setAdd: Subcommand = {
       if (byPath.has(file.absolute)) throw usageError(`The file "${file.path}" is given twice.`);
       byPath.set(file.absolute, file);
     }
-    const provenance = provenanceByFile(entries, byPath);
+    const lines = lineByFile(entries, byPath);
+    const renditions = await renditionFiles(lines);
 
     const connection = await resolveConnection(ctx);
     const { server } = connection;
@@ -160,6 +227,8 @@ export const setAdd: Subcommand = {
     );
     const batches = chunks(files, CANDIDATES_PER_REQUEST);
     const added: Candidate[] = [];
+    /** Die Hashes der schon gesendeten Renditions nach absolutem Pfad: Jede Datei geht je Lauf nur einmal hoch. */
+    const sentRenditions = new Map<string, string>();
     try {
       for (const [index, batch] of batches.entries()) {
         ctx.out.note(
@@ -169,6 +238,22 @@ export const setAdd: Subcommand = {
         );
         const candidates = [];
         for (const file of batch) {
+          // Die Renditions vor dem Anlegen: Erst ihre Hashes stehen in den Kandidaten. Zeilen wie bei den Dateien.
+          const shipped = [];
+          for (const { kind, file: rendition } of renditions.get(file) ?? []) {
+            let sha256 = sentRenditions.get(rendition.absolute);
+            if (sha256 === undefined) {
+              const options = await resumption.optionsFor(rendition, () =>
+                ctx.out.note(
+                  `Uploading ${kind} rendition ${basename(rendition.path)} (${formatSize(rendition.size)})…`,
+                ),
+              );
+              sha256 = (await uploader.uploadBlob(rendition.data, { ...shared, ...options }))
+                .sha256;
+              sentRenditions.set(rendition.absolute, sha256);
+            }
+            shipped.push({ kind, sha256 });
+          }
           // Große Dateien bekommen eine Zeile, wenn ihre Übertragung beginnt (die Dateien gehen nacheinander hoch),
           // kleine keine: Ein Stapel hat bis zu 100.
           const upload: UploadFile = {
@@ -178,7 +263,14 @@ export const setAdd: Subcommand = {
               ctx.out.note(`Uploading ${basename(file.path)} (${formatSize(file.size)})…`),
             ),
           };
-          candidates.push({ files: [upload], details: { provenance: provenance.get(file) } });
+          const provenance = lines.get(file)?.provenance ?? {};
+          candidates.push({
+            files: [upload],
+            details: {
+              provenance: Object.keys(provenance).length > 0 ? provenance : undefined,
+              renditions: shipped.length > 0 ? shipped : undefined,
+            },
+          });
         }
         // Ein Schlüssel je Stapel: Wiederholt der Client einen Stapel, nimmt er denselben, und ein neuer Lauf mit dem
         // Schlüssel des Laufs legt die schon angelegten Stapel nicht noch einmal an.

@@ -18,14 +18,13 @@ import {
   createResumption,
   localFile,
   outcomeUnknown,
+  RENDITION_KIND,
+  RENDITION_KIND_RULE,
   restartHint,
   UPLOAD_RETRIES,
   withHint,
 } from "../uploads.ts";
 import type { Command, CommandArgs } from "./command.ts";
-
-/** Art einer Rendition, wie der Server sie prüft. */
-const RENDITION_KIND = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 /** Asset-Name aus dem Dateinamen ohne Endung (`rumpf.v2.glb` wird `rumpf.v2`), höchstens 200 Zeichen; wie die Web-UI. */
 function assetName(path: string): string {
@@ -46,9 +45,7 @@ function parseRenditions(values: string[]): { kind: string; path: string }[] {
       );
     }
     if (!RENDITION_KIND.test(kind)) {
-      throw usageError(
-        `--rendition: "${kind}" is not a valid kind (lowercase letters and digits, separated by single hyphens, e.g. preview-glb).`,
-      );
+      throw usageError(`--rendition: "${kind}" is not a valid kind (${RENDITION_KIND_RULE}).`);
     }
     return { kind, path };
   });

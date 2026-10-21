@@ -1272,6 +1272,60 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
     expect(posts()).toHaveLength(4);
   });
 
+  test("set add mit Renditions aus --provenance-from: jeder Kandidat trägt seine preview-glb mit dem richtigen Hash", async () => {
+    // Ein Mensch, der ausdrücklich als Bearbeiter beitritt: Die Rollen gelten (ADR 0016).
+    const human = t.user("modell-mensch", { projects: { review: "editor" } });
+    const { token } = t.token(human.id);
+    const run = (args: string[]) =>
+      kiste(cli.dir, args, { env: { KISTE_SERVER: baseUrl, KISTE_TOKEN: token } });
+    const set = await json(run, ["set", "create", "review", "Modelle 1"]);
+    // Die .blend-Inhalte sind Platzhalter; wie beim push-Test mit --rendition geht es um den Weg bis zur Rendition.
+    const blends = ["boot-a.blend", "boot-b.blend", "boot-c.blend"];
+    for (const name of blends)
+      write(name, Buffer.concat([Buffer.from("BLENDER-v400"), randomBytes(100)]));
+    const ownSha = write("boot-a.glb", randomBytes(2000));
+    const sharedSha = write("boot-geteilt.glb", randomBytes(1500));
+    writeFileSync(
+      join(cli.dir, "modelle.jsonl"),
+      [
+        { file: "boot-a.blend", seed: 3, renditions: { "preview-glb": "boot-a.glb" } },
+        { file: "boot-b.blend", renditions: { "preview-glb": "boot-geteilt.glb" } },
+        { file: "boot-c.blend", renditions: { "preview-glb": "boot-geteilt.glb" } },
+      ]
+        .map((line) => JSON.stringify(line))
+        .join("\n"),
+    );
+
+    requestLog.length = 0;
+    const added = await json(run, [
+      "set",
+      "add",
+      set.ref,
+      ...blends,
+      "--provenance-from",
+      "modelle.jsonl",
+    ]);
+    expect(added.items).toHaveLength(3);
+    // Zwei Renditions (die geteilte einmal) und drei Dateien.
+    expect(requestLog.filter((r) => r.method === "PUT" && r.path === "/api/v1/blobs")).toHaveLength(
+      5,
+    );
+
+    const expected = [ownSha, sharedSha, sharedSha];
+    for (const [i, candidate] of (added.items as { number: number }[]).entries()) {
+      const renditions = await t.api(
+        "GET",
+        `/assets/${set.id}/versions/${candidate.number}/renditions`,
+      );
+      expect(renditions.body.items).toMatchObject([
+        { kind: "preview-glb", sha256: expected[i], source: "uploaded", mime: "model/gltf-binary" },
+      ]);
+    }
+    // `renditions` gehört nicht zur Herkunft.
+    const first = await t.api("GET", `/assets/${set.id}/versions/${added.items[0].number}`);
+    expect(first.body.provenance).toEqual({ seed: 3 });
+  });
+
   test("set create: derselbe --idempotency-key in einem neuen Lauf gibt dasselbe Set zurück, ohne Schlüssel entsteht ein zweites", async () => {
     const bot = agent("anleg-bot");
     const argv = ["set", "create", "review", "Lauf 6", "--idempotency-key", "anlegen-1"];
