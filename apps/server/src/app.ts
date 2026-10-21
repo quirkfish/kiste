@@ -11,7 +11,7 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Logger } from "pino";
 import pkg from "../package.json" with { type: "json" };
 import { apiMiddleware, authorize, endpointKey } from "./access.ts";
-import { createAccessRecorder } from "./audit.ts";
+import { createAccessRecorder, createLockRecorder } from "./audit.ts";
 import { auditPruneMiddleware, createAuditPruner } from "./audit-prune.ts";
 import { authenticate, createPasswordGuard, type PasswordGuard, SESSION_COOKIE } from "./auth.ts";
 import { CLI_BUNDLE_PATH, cliBundleRoute } from "./cli-bundle.ts";
@@ -147,6 +147,8 @@ export function createApp(options: AppOptions) {
   api.openapi(healthRoute, (c) => c.json({ status: "ok" as const, version: pkg.version }, 200));
   // Ein Guard für alle Routen, die Passwörter prüfen oder neu setzen: Sie teilen Zähler und Sperre.
   const guard = options.passwordGuard ?? createPasswordGuard(db);
+  // Der Eintritt einer Sperre kommt als `login.locked` ins Audit-Log (fail-open, ADR 0018).
+  guard.onLock(createLockRecorder({ db, logger }));
   // Ein Recorder für alle Routen, die Dateien ausliefern oder Download-URLs ausstellen (fail-open, ADR 0018).
   const access = createAccessRecorder({ db, logger });
   api.route("/", authRoutes(db, publicUrl, guard));

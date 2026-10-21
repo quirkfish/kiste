@@ -3,6 +3,8 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { and, desc, eq, type SQL } from "drizzle-orm";
 import {
+  AUDIT_TOKEN_PROJECTS_MAX,
+  type AuditContext,
   DomainError,
   newId,
   TOKEN_NAME_MAX_LENGTH,
@@ -11,6 +13,7 @@ import {
   TOKEN_SCOPES,
   type TokenScope,
 } from "../index.ts";
+import { recordAudit } from "./audit.ts";
 import { getProject } from "./catalog.ts";
 import type { Conn } from "./index.ts";
 import { apiTokens, users } from "./schema.ts";
@@ -56,12 +59,14 @@ export type ApiTokenInput = {
 /**
  * Legt ein Token an und liefert es im Klartext, das einzige Mal. Das Token ist `kiste_` plus 32 Zufallsbytes als
  * base64url; gespeichert werden sein SHA-256 und die ersten acht Zeichen nach `kiste_` als Präfix. Projekte müssen
- * existieren und in `allowedProjects` liegen, ein deaktivierter Benutzer bekommt kein Token (`conflict`).
+ * existieren und in `allowedProjects` liegen, ein deaktivierter Benutzer bekommt kein Token (`conflict`). Mit Kontext
+ * `token.created` (Ziel das Token mit Präfix, nie Token oder Hash); der Akteur kann ein anderer sein als der Besitzer.
  */
 export function createApiToken(
   db: Conn,
   input: ApiTokenInput,
   now = new Date(),
+  audit?: AuditContext,
 ): { token: string; apiToken: ApiToken } {
   const name = input.name.trim();
   if (name.length === 0 || name.length > TOKEN_NAME_MAX_LENGTH) {
@@ -76,7 +81,7 @@ export function createApiToken(
   }
   return db.transaction((tx) => {
     const user = tx
-      .select({ disabledAt: users.disabledAt })
+      .select({ handle: users.handle, disabledAt: users.disabledAt })
       .from(users)
       .where(eq(users.id, input.userId))
       .get();
@@ -102,6 +107,19 @@ export function createApiToken(
       })
       .returning(tokenColumns)
       .get();
+    recordAudit(tx, audit, () => ({
+      action: "token.created",
+      projectId: null,
+      target: { type: "token", id: apiToken.id, ref: apiToken.prefix },
+      details: {
+        name: apiToken.name,
+        scopes: apiToken.scopes,
+        projectCount: apiToken.projectIds.length,
+        projectIds: apiToken.projectIds.slice(0, AUDIT_TOKEN_PROJECTS_MAX),
+        expiresAt: apiToken.expiresAt?.toISOString() ?? null,
+        ownerHandle: user.handle,
+      },
+    }));
     return { token, apiToken };
   });
 }
@@ -139,23 +157,38 @@ export function getApiToken(db: Conn, id: string): ApiToken {
 
 /**
  * Widerruft ein Token des Benutzers `userId`; ein Token eines anderen gilt als nicht gefunden. Ein schon
- * widerrufenes bleibt unverändert.
+ * widerrufenes bleibt unverändert; nur ein echter Widerruf schreibt mit Kontext `token.revoked`.
  */
-export function revokeApiToken(db: Conn, userId: string, id: string, now = new Date()): ApiToken {
+export function revokeApiToken(
+  db: Conn,
+  userId: string,
+  id: string,
+  now = new Date(),
+  audit?: AuditContext,
+): ApiToken {
   return db.transaction((tx) => {
-    const token = tx
-      .select(tokenColumns)
+    const row = tx
+      .select({ token: tokenColumns, ownerHandle: users.handle })
       .from(apiTokens)
+      .innerJoin(users, eq(users.id, apiTokens.userId))
       .where(and(eq(apiTokens.id, id), eq(apiTokens.userId, userId)))
       .get();
-    if (!token) throw new DomainError("not_found", "Token nicht gefunden");
+    if (!row) throw new DomainError("not_found", "Token nicht gefunden");
+    const { token, ownerHandle } = row;
     if (token.revokedAt) return token;
-    return tx
+    const revoked = tx
       .update(apiTokens)
       .set({ revokedAt: now })
       .where(eq(apiTokens.id, id))
       .returning(tokenColumns)
       .get();
+    recordAudit(tx, audit, () => ({
+      action: "token.revoked",
+      projectId: null,
+      target: { type: "token", id: token.id, ref: token.prefix },
+      details: { name: token.name, ownerHandle },
+    }));
+    return revoked;
   });
 }
 

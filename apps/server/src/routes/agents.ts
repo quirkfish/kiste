@@ -14,6 +14,7 @@ import {
   setUserDisabled,
 } from "@kiste/core/db";
 import { adminOnly } from "../access.ts";
+import { auditContext } from "../audit.ts";
 import { createRouter, errorResponses, json, jsonBody, Name } from "../openapi.ts";
 import { ApiTokenCreate, ApiTokenCreated, ApiTokenSchema, toApiTokenDto } from "../schemas.ts";
 import { Handle } from "./auth.ts";
@@ -79,7 +80,7 @@ export function agentRoutes(db: Db) {
       responses: { 201: json(AgentSchema, "Angelegt"), ...errorResponses(403, 409, 422) },
     }),
     (c) => {
-      return c.json(toAgentDto(createAgent(db, c.req.valid("json"))), 201);
+      return c.json(toAgentDto(createAgent(db, c.req.valid("json"), auditContext(c))), 201);
     },
   );
 
@@ -98,7 +99,12 @@ export function agentRoutes(db: Db) {
       responses: { 200: json(AgentSchema, "Geändert"), ...errorResponses(403, 404, 422) },
     }),
     (c) => {
-      const agent = renameAgent(db, c.req.valid("param").id, c.req.valid("json").name);
+      const agent = renameAgent(
+        db,
+        c.req.valid("param").id,
+        c.req.valid("json").name,
+        auditContext(c),
+      );
       return c.json(toAgentDto(agent), 200);
     },
   );
@@ -123,7 +129,7 @@ export function agentRoutes(db: Db) {
       }),
       (c) => {
         const { id } = c.req.valid("param");
-        setUserDisabled(db, id, "agent", action === "disable");
+        setUserDisabled(db, id, "agent", action === "disable", null, auditContext(c));
         return c.json(toAgentDto(getAgent(db, id)), 200);
       },
     );
@@ -159,7 +165,12 @@ export function agentRoutes(db: Db) {
     }),
     (c) => {
       const agent = getAgent(db, c.req.valid("param").id);
-      const { token, apiToken } = createApiToken(db, tokenInput(agent.id, c.req.valid("json")));
+      const { token, apiToken } = createApiToken(
+        db,
+        tokenInput(agent.id, c.req.valid("json")),
+        undefined,
+        auditContext(c),
+      );
       return c.json({ ...toApiTokenDto(apiToken), token }, 201);
     },
   );
@@ -182,7 +193,8 @@ export function agentRoutes(db: Db) {
     (c) => {
       const { id, tokenId } = c.req.valid("param");
       const agent = getAgent(db, id);
-      return c.json(toApiTokenDto(revokeApiToken(db, agent.id, tokenId)), 200);
+      const revoked = revokeApiToken(db, agent.id, tokenId, undefined, auditContext(c));
+      return c.json(toApiTokenDto(revoked), 200);
     },
   );
 

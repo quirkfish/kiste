@@ -8,11 +8,11 @@
 import type { AuditAction } from "@kiste/core";
 
 /**
- * Gruppen, deren Hooks noch fehlen: `accounts` (#206). Jedes dieser Issues
- * ersetzt die Einträge seiner Gruppe durch Aktionen und streicht die Gruppe hier; ist die Liste leer, prüft der Test
- * von selbst auch, dass jede Katalogaktion in einem Eintrag vorkommt.
+ * Gruppen, deren Hooks noch fehlen; leer, seit #206 die letzte (`accounts`) verdrahtet hat. Kommt eine neue Gruppe
+ * dazu, ersetzt ihr Issue die Einträge durch Aktionen und streicht sie wieder; solange die Liste leer ist, prüft der
+ * Test auch, dass jede Katalogaktion in einem Eintrag vorkommt.
  */
-export const ALLOWED_PENDING = ["accounts"] as const;
+export const ALLOWED_PENDING = [] as const;
 export type PendingGroup = (typeof ALLOWED_PENDING)[number];
 
 export type RouteAudit =
@@ -35,45 +35,47 @@ export const AUDIT_WITHOUT_ROUTE: readonly AuditAction[] = [
   "audit.pruned",
 ];
 
-const accounts = { pending: "accounts" } as const;
-
 export const ROUTE_AUDIT: ReadonlyMap<string, RouteAudit> = new Map(
   Object.entries({
-    // System und Anmeldung; Login und Passwortwechsel schreiben `login.locked` über den Guard.
-    "POST /api/v1/setup": accounts,
-    "POST /api/v1/auth/login": accounts,
+    // System und Anmeldung. Login und Passwortwechsel schreiben `login.locked` über den Guard, nur beim Eintritt der
+    // Sperre eines bestehenden Handles; erfolgreiche Anmeldungen und einfache Fehlversuche stehen nur im Request-Log.
+    "POST /api/v1/setup": ["setup.completed"],
+    "POST /api/v1/auth/login": ["login.locked"],
     "POST /api/v1/auth/logout": { none: "Abmelden ändert nur die eigene Session." },
-    "POST /api/v1/auth/password": accounts,
+    "POST /api/v1/auth/password": ["password.changed", "login.locked"],
 
-    // Tokens und Agenten
-    "POST /api/v1/tokens": accounts,
-    "POST /api/v1/tokens/:id/revoke": accounts,
-    "POST /api/v1/agents": accounts,
-    "PATCH /api/v1/agents/:id": accounts,
-    "POST /api/v1/agents/:id/disable": accounts,
-    "POST /api/v1/agents/:id/enable": accounts,
-    "POST /api/v1/agents/:id/tokens": accounts,
-    "POST /api/v1/agents/:id/tokens/:tokenId/revoke": accounts,
+    // Tokens und Agenten; Deaktivieren eines Agenten ist `user.disabled` mit `kind: "agent"`.
+    "POST /api/v1/tokens": ["token.created"],
+    "POST /api/v1/tokens/:id/revoke": ["token.revoked"],
+    "POST /api/v1/agents": ["agent.created"],
+    "PATCH /api/v1/agents/:id": ["agent.renamed"],
+    "POST /api/v1/agents/:id/disable": ["user.disabled"],
+    "POST /api/v1/agents/:id/enable": ["user.enabled"],
+    "POST /api/v1/agents/:id/tokens": ["token.created"],
+    "POST /api/v1/agents/:id/tokens/:tokenId/revoke": ["token.revoked"],
 
-    // Konten und Einladungen: `user.renamed`, `user.admin_granted`, `user.admin_revoked`, `user.disabled`,
-    // `user.enabled` (#206).
-    "PATCH /api/v1/accounts/:id": accounts,
-    "POST /api/v1/accounts/:id/disable": accounts,
-    "POST /api/v1/accounts/:id/enable": accounts,
-    // `reset.issued` (#206).
-    "POST /api/v1/accounts/:id/password-reset": accounts,
-    "PATCH /api/v1/auth/me": accounts,
-    // `invitation.created`, `invitation.revoked`; die Annahme `invitation.redeemed` mit `user.created` und je
-    // Mitgliedschaft `member.added`, das Einlösen eines Reset-Links `reset.redeemed` (#206).
-    "POST /api/v1/invitations": accounts,
-    "POST /api/v1/invitations/:id/revoke": accounts,
-    "POST /api/v1/account-links/redeem": accounts,
+    // Konten: je geändertem Feld eine Zeile.
+    "PATCH /api/v1/accounts/:id": ["user.renamed", "user.admin_granted", "user.admin_revoked"],
+    "POST /api/v1/accounts/:id/disable": ["user.disabled"],
+    "POST /api/v1/accounts/:id/enable": ["user.enabled"],
+    "POST /api/v1/accounts/:id/password-reset": ["reset.issued"],
+    "PATCH /api/v1/auth/me": ["user.renamed"],
+    // Einladungen; die Annahme schreibt `user.created`, `invitation.redeemed` und je Mitgliedschaft `member.added`,
+    // das Einlösen eines Reset-Links `reset.redeemed`, beides mit dem Konto als Akteur (`via = account_link`).
+    "POST /api/v1/invitations": ["invitation.created"],
+    "POST /api/v1/invitations/:id/revoke": ["invitation.revoked"],
+    "POST /api/v1/account-links/redeem": [
+      "user.created",
+      "invitation.redeemed",
+      "member.added",
+      "reset.redeemed",
+    ],
     "POST /api/v1/account-links/lookup": { none: "Nachschlagen verbraucht nichts." },
 
-    // Mitglieder: `member.added`, `member.role_changed`, `member.removed` (#206); dieselbe Rolle schreibt nichts.
-    "POST /api/v1/projects/:project/members": accounts,
-    "PATCH /api/v1/projects/:project/members/:userId": accounts,
-    "DELETE /api/v1/projects/:project/members/:userId": accounts,
+    // Mitglieder; dieselbe Rolle schreibt nichts.
+    "POST /api/v1/projects/:project/members": ["member.added"],
+    "PATCH /api/v1/projects/:project/members/:userId": ["member.role_changed"],
+    "DELETE /api/v1/projects/:project/members/:userId": ["member.removed"],
 
     // Projekte
     "POST /api/v1/projects": ["project.created"],

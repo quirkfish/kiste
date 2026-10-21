@@ -3,6 +3,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { createApiToken, type Db, listApiTokens, revokeApiToken } from "@kiste/core/db";
 import { allowedProjects } from "../access.ts";
+import { auditContext } from "../audit.ts";
 import type { Actor } from "../auth.ts";
 import { ApiError } from "../errors.ts";
 import { createRouter, errorResponses, json, jsonBody } from "../openapi.ts";
@@ -67,10 +68,12 @@ export function tokenRoutes(db: Db) {
       const actor = c.get("actor");
       const userId = sessionUser(actor);
       // Fremde Projekte wie unbekannte (kein Orakel für Slugs); Agenten-Tokens des Admins bleiben unbeschränkt.
-      const { token, apiToken } = createApiToken(db, {
-        ...tokenInput(userId, c.req.valid("json")),
-        allowedProjects: allowedProjects(actor),
-      });
+      const { token, apiToken } = createApiToken(
+        db,
+        { ...tokenInput(userId, c.req.valid("json")), allowedProjects: allowedProjects(actor) },
+        undefined,
+        auditContext(c),
+      );
       return c.json({ ...toApiTokenDto(apiToken), token }, 201);
     },
   );
@@ -88,7 +91,14 @@ export function tokenRoutes(db: Db) {
     }),
     (c) => {
       const userId = sessionUser(c.get("actor"));
-      return c.json(toApiTokenDto(revokeApiToken(db, userId, c.req.valid("param").id)), 200);
+      const revoked = revokeApiToken(
+        db,
+        userId,
+        c.req.valid("param").id,
+        undefined,
+        auditContext(c),
+      );
+      return c.json(toApiTokenDto(revoked), 200);
     },
   );
 

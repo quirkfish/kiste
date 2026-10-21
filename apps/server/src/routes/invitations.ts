@@ -16,6 +16,7 @@ import {
   revokeInvitation,
 } from "@kiste/core/db";
 import { adminOnly } from "../access.ts";
+import { auditContext } from "../audit.ts";
 import { actingUser } from "../auth.ts";
 import { createRouter, errorResponses, json, jsonBody, Name } from "../openapi.ts";
 import { orNull, ProjectRole, UserRef, webUrl } from "../schemas.ts";
@@ -126,13 +127,18 @@ export function invitationRoutes(db: Db, publicUrl: string) {
     }),
     (c) => {
       const body = c.req.valid("json");
-      const { token, invitation } = createInvitation(db, {
-        createdBy: actingUser(c.get("actor")).userId,
-        note: body.note,
-        suggestedName: body.suggestedName,
-        expiresInDays: body.expiresInDays,
-        memberships: body.memberships,
-      });
+      const { token, invitation } = createInvitation(
+        db,
+        {
+          createdBy: actingUser(c.get("actor")).userId,
+          note: body.note,
+          suggestedName: body.suggestedName,
+          expiresInDays: body.expiresInDays,
+          memberships: body.memberships,
+        },
+        undefined,
+        auditContext(c),
+      );
       const url = `${webUrl(publicUrl, INVITATION_PAGE)}#t=${token}`;
       return c.json({ ...toInvitationDto(invitation), token, url }, 201);
     },
@@ -168,7 +174,10 @@ export function invitationRoutes(db: Db, publicUrl: string) {
       request: { params: InvitationParam },
       responses: { 200: json(InvitationSchema, "Widerrufen"), ...errorResponses(403, 404) },
     }),
-    (c) => c.json(toInvitationDto(revokeInvitation(db, c.req.valid("param").id)), 200),
+    (c) => {
+      const revoked = revokeInvitation(db, c.req.valid("param").id, undefined, auditContext(c));
+      return c.json(toInvitationDto(revoked), 200);
+    },
   );
 
   return router;

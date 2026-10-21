@@ -295,32 +295,50 @@ const LOCK_MS = 15 * 60 * 1000;
 
 export type PasswordGuard = ReturnType<typeof createPasswordGuard>;
 
+/** Eintritt einer Sperre: Handle (wie eingegeben), Ende der Sperre und die Request-ID des Versuchs, der sie auslöste. */
+export type PasswordLock = { handle: string; lockedUntil: Date; requestId: string | null };
+
 /**
  * Passwortprüfung mit Sperre gegen Durchprobieren: nach 10 Fehlversuchen pro Handle innerhalb von
  * 15 Minuten ist der Handle 15 Minuten gesperrt, auch für das richtige Passwort. Unbekannte Handles
  * zählen genauso, damit die Sperre nicht verrät, welche es gibt. Login und Passwortwechsel teilen den Zähler;
  * `reset(handle)` hebt die Sperre eines Handles von außen auf (z. B. nach einem neuen Passwort per Link).
+ *
+ * `onLock(listener)` meldet den Eintritt einer Sperre: genau den Versuch, der den Zähler auf 10 bringt und scheitert,
+ * nicht die danach abgewiesenen (`createApp` schreibt daraus `login.locked`). Der Listener darf nicht werfen.
  */
 export function createPasswordGuard(db: Db) {
   // ponytail: im Speicher, also pro Prozess und nach Neustart leer; reicht für einen Server (N-2).
   const failures = new Map<string, { count: number; until: number }>();
+  let listener: ((lock: PasswordLock) => void) | undefined;
 
-  const check = async (handle: string, password: string): Promise<User | "locked" | undefined> => {
+  const check = async (
+    handle: string,
+    password: string,
+    requestId: string | null = null,
+  ): Promise<User | "locked" | undefined> => {
     const now = Date.now();
     const entry = failures.get(handle);
     const active = entry && entry.until > now ? entry : undefined;
     if (active && active.count >= MAX_FAILURES) return "locked";
     // Vorab zählen, damit parallele Versuche die Grenze nicht überholen; Erfolg setzt zurück.
-    failures.set(handle, { count: (active?.count ?? 0) + 1, until: now + LOCK_MS });
+    const counted = { count: (active?.count ?? 0) + 1, until: now + LOCK_MS };
+    failures.set(handle, counted);
     if (failures.size > 10_000) {
       for (const [key, value] of failures) if (value.until <= now) failures.delete(key);
     }
     const user = await verifyPassword(db, handle, password);
     if (user) failures.delete(handle);
+    else if (counted.count === MAX_FAILURES) {
+      listener?.({ handle, lockedUntil: new Date(counted.until), requestId });
+    }
     return user;
   };
   const reset = (handle: string) => {
     failures.delete(handle);
   };
-  return { check, reset };
+  const onLock = (next: (lock: PasswordLock) => void) => {
+    listener = next;
+  };
+  return { check, reset, onLock };
 }

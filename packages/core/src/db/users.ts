@@ -18,6 +18,7 @@ import {
   sql,
 } from "drizzle-orm";
 import {
+  type AuditContext,
   DomainError,
   HANDLE_MAX_LENGTH,
   HANDLE_PATTERN,
@@ -27,6 +28,7 @@ import {
   RESERVED_HANDLES,
   type UserKind,
 } from "../index.ts";
+import { recordAudit, userTarget } from "./audit.ts";
 import type { Conn } from "./index.ts";
 import { accountLinks, apiTokens, sessions, users } from "./schema.ts";
 
@@ -193,6 +195,14 @@ export function getActiveUser(db: Conn, id: string): User | undefined {
   return user && toUser(user);
 }
 
+/**
+ * ID des Benutzers mit genau diesem Handle, auch deaktiviert oder Agent; sonst `undefined`. Für `login.locked`: Nur die
+ * Sperre eines bestehenden Handles kommt ins Audit-Log.
+ */
+export function userIdByHandle(db: Conn, handle: string): string | undefined {
+  return db.select({ id: users.id }).from(users).where(eq(users.handle, handle)).get()?.id;
+}
+
 /** true, solange es keinen Menschen gibt, die Ersteinrichtung also noch aussteht. */
 export function setupRequired(db: Conn): boolean {
   return !db.select({ id: users.id }).from(users).where(eq(users.kind, "human")).limit(1).get();
@@ -240,10 +250,11 @@ export function checkNewPassword(password: string) {
   }
 }
 
-/** Ersteinrichtung: legt den ersten Menschen als Admin an; danach `conflict`. */
+/** Ersteinrichtung: legt den ersten Menschen als Admin an; danach `conflict`. Mit Kontext `setup.completed`. */
 export async function createFirstAdmin(
   db: Conn,
   input: { handle: string; name: string; password: string },
+  audit?: AuditContext,
 ): Promise<User> {
   checkHandle(input.handle);
   checkNewPassword(input.password);
@@ -257,6 +268,12 @@ export async function createFirstAdmin(
       .values({ id: newId(), ...input, kind: "human", passwordHash, isAdmin: true })
       .returning()
       .get();
+    recordAudit(tx, audit, () => ({
+      action: "setup.completed",
+      projectId: null,
+      target: userTarget(tx, user.id),
+      details: {},
+    }));
     return toUser(user);
   });
 }
@@ -277,21 +294,32 @@ export async function verifyPassword(
   return ok && user?.passwordHash && !user.disabledAt ? toUser(user) : undefined;
 }
 
-/** Setzt ein neues Passwort und beendet alle Sessions des Benutzers außer `keepSessionToken`. */
+/**
+ * Setzt ein neues Passwort und beendet alle Sessions des Benutzers außer `keepSessionToken`. Mit Kontext
+ * `password.changed` (nur `POST /auth/password`; die Annahme eines Resets schreibt `reset.redeemed`, ADR 0018).
+ */
 export async function setPassword(
   db: Conn,
   userId: string,
   password: string,
   keepSessionToken?: string,
+  audit?: AuditContext,
 ) {
   checkNewPassword(password);
   const passwordHash = await hash(password);
   db.transaction((tx) => {
     tx.update(users).set({ passwordHash }).where(eq(users.id, userId)).run();
     const keep = keepSessionToken ? ne(sessions.tokenSha256, sha256(keepSessionToken)) : undefined;
-    tx.delete(sessions)
+    const endedSessions = tx
+      .delete(sessions)
       .where(and(eq(sessions.userId, userId), keep))
-      .run();
+      .run().changes;
+    recordAudit(tx, audit, () => ({
+      action: "password.changed",
+      projectId: null,
+      target: userTarget(tx, userId),
+      details: { endedSessions },
+    }));
   });
 }
 
@@ -389,7 +417,11 @@ export function listAgents(db: Conn): Agent[] {
  * Neuer Agent ohne Passwort und nie Admin; er arbeitet nur mit Tokens. Ein vergebener Handle ergibt `conflict` mit
  * `handle_taken`, ein reservierter `invalid` mit `handle_reserved`.
  */
-export function createAgent(db: Conn, input: { handle: string; name: string }): Agent {
+export function createAgent(
+  db: Conn,
+  input: { handle: string; name: string },
+  audit?: AuditContext,
+): Agent {
   checkHandle(input.handle);
   checkName(input.name);
   return db.transaction((tx) => {
@@ -398,19 +430,34 @@ export function createAgent(db: Conn, input: { handle: string; name: string }): 
     tx.insert(users)
       .values({ id, handle: input.handle, name: input.name, kind: "agent", isAdmin: false })
       .run();
+    recordAudit(tx, audit, () => ({
+      action: "agent.created",
+      projectId: null,
+      target: userTarget(tx, id),
+      details: { name: input.name },
+    }));
     return getAgent(tx, id);
   });
 }
 
 /**
  * Nur der Name ist änderbar. Der Handle bleibt, weil @Erwähnungen in Kommentaren und die Ersteller-Suche ihn
- * verwenden.
+ * verwenden. Derselbe Name ändert nichts und schreibt kein `agent.renamed`.
  */
-export function renameAgent(db: Conn, id: string, name: string): Agent {
+export function renameAgent(db: Conn, id: string, name: string, audit?: AuditContext): Agent {
   checkName(name);
-  getAgent(db, id);
-  db.update(users).set({ name }).where(eq(users.id, id)).run();
-  return getAgent(db, id);
+  return db.transaction((tx) => {
+    const agent = getAgent(tx, id);
+    if (agent.name === name) return agent;
+    tx.update(users).set({ name }).where(eq(users.id, id)).run();
+    recordAudit(tx, audit, () => ({
+      action: "agent.renamed",
+      projectId: null,
+      target: userTarget(tx, id),
+      details: { from: agent.name, to: name },
+    }));
+    return getAgent(tx, id);
+  });
 }
 
 // ---------------------------------------------------------------- Konten (Menschen, ADR 0017)
@@ -501,7 +548,12 @@ export function revokeResetLinks(tx: Conn, userId: string, now = new Date()): nu
 /** Ziel einer Verwaltungsfunktion: gibt es den Benutzer mit dieser Art? Sonst `not_found`. */
 function getTarget(db: Conn, id: string, kind: UserKind) {
   const user = db
-    .select({ id: users.id, isAdmin: users.isAdmin, disabledAt: users.disabledAt })
+    .select({
+      id: users.id,
+      name: users.name,
+      isAdmin: users.isAdmin,
+      disabledAt: users.disabledAt,
+    })
     .from(users)
     .where(and(eq(users.id, id), eq(users.kind, kind)))
     .get();
@@ -550,8 +602,8 @@ function assertAdminLeft(tx: Conn) {
  * dem Aktivieren wieder, sofern nicht widerrufen oder abgelaufen. Doppeltes Deaktivieren oder Aktivieren ändert nichts. Für Menschen gilt beim Deaktivieren zuerst die
  * Selbständerungssperre (`actingUserId`, `null` beim Admin-Token), dann die Zählung des letzten Admins.
  *
- * Alles in einer Transaktion: Hier widerrufen später auch Gast-Links (#212), und der Audit-Kontext (#206) schreibt
- * hier seine Zeile.
+ * Alles in einer Transaktion: Hier widerrufen später auch Gast-Links (#212). Mit Kontext `user.disabled` bzw.
+ * `user.enabled` mit `kind`, nur bei einem Zustandswechsel; Agenten schreiben dieselben Aktionen.
  */
 export function setUserDisabled(
   db: Conn,
@@ -559,6 +611,7 @@ export function setUserDisabled(
   kind: UserKind,
   disabled: boolean,
   actingUserId: string | null = null,
+  audit?: AuditContext,
 ) {
   db.transaction((tx) => {
     const target = getTarget(tx, id, kind);
@@ -570,10 +623,24 @@ export function setUserDisabled(
       .set({ disabledAt: disabled ? new Date() : null })
       .where(eq(users.id, id))
       .run();
-    if (!disabled) return;
-    tx.delete(sessions).where(eq(sessions.userId, id)).run();
-    revokeResetLinks(tx, id);
+    if (!disabled) {
+      recordAudit(tx, audit, () => ({
+        action: "user.enabled",
+        projectId: null,
+        target: userTarget(tx, id),
+        details: { kind },
+      }));
+      return;
+    }
+    const endedSessions = tx.delete(sessions).where(eq(sessions.userId, id)).run().changes;
+    const revokedLinks = revokeResetLinks(tx, id);
     if (kind === "human" && target.isAdmin) assertAdminLeft(tx);
+    recordAudit(tx, audit, () => ({
+      action: "user.disabled",
+      projectId: null,
+      target: userTarget(tx, id),
+      details: { kind, endedSessions, revokedLinks },
+    }));
   });
 }
 
@@ -587,6 +654,7 @@ export function setUserAdmin(
   id: string,
   isAdmin: boolean,
   actingUserId: string | null = null,
+  audit?: AuditContext,
 ) {
   db.transaction((tx) => {
     const target = getTarget(tx, id, "human");
@@ -595,30 +663,50 @@ export function setUserAdmin(
     if (target.isAdmin === isAdmin) return;
     tx.update(users).set({ isAdmin }).where(eq(users.id, id)).run();
     if (!isAdmin) assertAdminLeft(tx);
+    recordAudit(tx, audit, () => ({
+      action: isAdmin ? "user.admin_granted" : "user.admin_revoked",
+      projectId: null,
+      target: userTarget(tx, id),
+      details: {},
+    }));
   });
 }
 
-/** Name eines Menschen ändern (Admin für jeden, jeder Mensch für sich); der Handle bleibt fest. */
-export function renameUser(db: Conn, id: string, name: string) {
+/**
+ * Name eines Menschen ändern (Admin für jeden, jeder Mensch für sich); der Handle bleibt fest. Derselbe Name ändert
+ * nichts und schreibt kein `user.renamed`.
+ */
+export function renameUser(db: Conn, id: string, name: string, audit?: AuditContext) {
   checkName(name);
-  getTarget(db, id, "human");
-  db.update(users).set({ name }).where(eq(users.id, id)).run();
+  db.transaction((tx) => {
+    const target = getTarget(tx, id, "human");
+    if (target.name === name) return;
+    tx.update(users).set({ name }).where(eq(users.id, id)).run();
+    recordAudit(tx, audit, () => ({
+      action: "user.renamed",
+      projectId: null,
+      target: userTarget(tx, id),
+      details: { from: target.name, to: name },
+    }));
+  });
 }
 
 /**
  * `PATCH /accounts/{id}`: Name und Admin-Recht in **einer** Transaktion. Scheitert eine Prüfung (`self_change`,
- * `last_admin`), bleibt auch der Name unverändert. Liefert das Konto danach.
+ * `last_admin`), bleibt auch der Name unverändert. Liefert das Konto danach. Mit Kontext je geändertem Feld eine Zeile
+ * (`user.renamed`, `user.admin_granted` bzw. `user.admin_revoked`).
  */
 export function updateAccount(
   db: Conn,
   id: string,
   input: { name?: string; isAdmin?: boolean },
   actingUserId: string | null = null,
+  audit?: AuditContext,
 ): Account {
   return db.transaction((tx) => {
     getTarget(tx, id, "human");
-    if (input.name !== undefined) renameUser(tx, id, input.name);
-    if (input.isAdmin !== undefined) setUserAdmin(tx, id, input.isAdmin, actingUserId);
+    if (input.name !== undefined) renameUser(tx, id, input.name, audit);
+    if (input.isAdmin !== undefined) setUserAdmin(tx, id, input.isAdmin, actingUserId, audit);
     return getHuman(tx, id);
   });
 }

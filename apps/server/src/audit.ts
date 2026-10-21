@@ -1,10 +1,16 @@
 // Der Kontext einer Zeile im Audit-Log (F-75, ADR 0018): wer handelt, wie angemeldet, auf welchem Weg, mit welcher
 // Request-ID. Nie Token, Hash oder Handle darin: Handle und Token-Präfix liest `recordAudit` beim Schreiben selbst.
 import type { AuditAccessAction, AuditAuth, AuditContext, AuditEvent, AuditVia } from "@kiste/core";
-import { type Db, recordAccess } from "@kiste/core/db";
+import {
+  AUDIT_LOCK_WINDOW_MS,
+  type Db,
+  recordAccess,
+  userIdByHandle,
+  userTarget,
+} from "@kiste/core/db";
 import type { Context } from "hono";
 import type { Logger } from "pino";
-import type { Issuer } from "./auth.ts";
+import type { Issuer, PasswordLock } from "./auth.ts";
 import type { Env } from "./openapi.ts";
 
 /**
@@ -68,9 +74,12 @@ export function systemContext(requestId?: string | null): AuditContext {
   };
 }
 
-/** Schreibt Zugriffe (Klasse Zugriff) ins Audit-Log, ohne je eine Antwort zu verhindern. */
+/**
+ * Schreibt Zugriffe (Klasse Zugriff) ins Audit-Log, ohne je eine Antwort zu verhindern. `windowMs`: Fenster der
+ * Verdichtung (Standard `AUDIT_ACCESS_WINDOW_MS`; `login.locked` nimmt `AUDIT_LOCK_WINDOW_MS`).
+ */
 export type AccessRecorder = {
-  record(audit: AuditContext, event: () => AuditEvent<AuditAccessAction>): void;
+  record(audit: AuditContext, event: () => AuditEvent<AuditAccessAction>, windowMs?: number): void;
 };
 
 /**
@@ -80,12 +89,12 @@ export type AccessRecorder = {
  */
 export function createAccessRecorder({ db, logger }: { db: Db; logger: Logger }): AccessRecorder {
   return {
-    record(audit, event) {
+    record(audit, event, windowMs) {
       let action: string | undefined;
       try {
         const built = event();
         action = built.action;
-        recordAccess(db, audit, built);
+        recordAccess(db, audit, built, windowMs);
       } catch (err) {
         logger.warn(
           { err, reqId: audit.requestId, action },
@@ -93,5 +102,36 @@ export function createAccessRecorder({ db, logger }: { db: Db; logger: Logger })
         );
       }
     },
+  };
+}
+
+/**
+ * Die Sperre eines Handles nach Fehlversuchen als `login.locked` (ADR 0018): Kiste handelt (`systemContext` mit der
+ * Request-ID des auslösenden Versuchs), Ziel der Benutzer, verdichtet je Benutzer und Tag (`AUDIT_LOCK_WINDOW_MS`).
+ * Nur für einen Handle, den es gibt (auch deaktiviert): Für unbekannte Handles schreibt niemand eine Zeile, sonst
+ * füllten Unangemeldete die Tabelle. Eine Beobachtung, keine Änderung: Fehler werden mit `warn` geloggt und geschluckt.
+ */
+export function createLockRecorder({ db, logger }: { db: Db; logger: Logger }) {
+  const access = createAccessRecorder({ db, logger });
+  return (lock: PasswordLock) => {
+    try {
+      const userId = userIdByHandle(db, lock.handle);
+      if (!userId) return;
+      access.record(
+        systemContext(lock.requestId),
+        () => ({
+          action: "login.locked",
+          projectId: null,
+          target: userTarget(db, userId),
+          details: { lockedUntil: lock.lockedUntil.toISOString() },
+        }),
+        AUDIT_LOCK_WINDOW_MS,
+      );
+    } catch (err) {
+      logger.warn(
+        { err, reqId: lock.requestId, action: "login.locked" },
+        "Zugriff nicht ins Audit-Log geschrieben",
+      );
+    }
   };
 }

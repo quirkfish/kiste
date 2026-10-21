@@ -13,6 +13,7 @@ import {
   updateAccount,
 } from "@kiste/core/db";
 import { adminOnly } from "../access.ts";
+import { auditContext } from "../audit.ts";
 import { actingUser } from "../auth.ts";
 import { createRouter, errorResponses, json, jsonBody, Name } from "../openapi.ts";
 import { webUrl } from "../schemas.ts";
@@ -139,6 +140,7 @@ export function accountRoutes(db: Db, publicUrl: string) {
         c.req.valid("param").id,
         c.req.valid("json"),
         actingUser(c.get("actor")).userId,
+        auditContext(c),
       );
       return c.json(toAccountDto(account), 200);
     },
@@ -167,7 +169,14 @@ export function accountRoutes(db: Db, publicUrl: string) {
       }),
       (c) => {
         const { id } = c.req.valid("param");
-        setUserDisabled(db, id, "human", action === "disable", actingUser(c.get("actor")).userId);
+        setUserDisabled(
+          db,
+          id,
+          "human",
+          action === "disable",
+          actingUser(c.get("actor")).userId,
+          auditContext(c),
+        );
         return c.json(toAccountDto(getHuman(db, id)), 200);
       },
     );
@@ -189,12 +198,17 @@ export function accountRoutes(db: Db, publicUrl: string) {
     }),
     (c) => {
       const body = c.req.valid("json");
-      const created = createPasswordReset(db, {
-        userId: c.req.valid("param").id,
-        createdBy: actingUser(c.get("actor")).userId,
-        revokeTokens: body.revokeTokens,
-        expiresInHours: body.expiresInHours,
-      });
+      const created = createPasswordReset(
+        db,
+        {
+          userId: c.req.valid("param").id,
+          createdBy: actingUser(c.get("actor")).userId,
+          revokeTokens: body.revokeTokens,
+          expiresInHours: body.expiresInHours,
+        },
+        undefined,
+        auditContext(c),
+      );
       return c.json(
         {
           id: created.id,

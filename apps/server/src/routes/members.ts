@@ -13,6 +13,7 @@ import {
   removeMember,
 } from "@kiste/core/db";
 import { userViewOf } from "../access.ts";
+import { auditContext } from "../audit.ts";
 import { createRouter, errorResponses, json, jsonBody } from "../openapi.ts";
 import { ProjectRole, UserRef } from "../schemas.ts";
 
@@ -100,6 +101,7 @@ export function memberRoutes(db: Db) {
         db,
         { projectId: project.id, ...c.req.valid("json") },
         userViewOf(c.get("actor")),
+        auditContext(c),
       );
       return c.json(toMemberDto(member), 201);
     },
@@ -118,11 +120,11 @@ export function memberRoutes(db: Db) {
     (c) => {
       const { project: idOrSlug, userId } = c.req.valid("param");
       const project = getProject(db, idOrSlug);
-      const { member } = changeMemberRole(db, {
-        projectId: project.id,
-        userId,
-        role: c.req.valid("json").role,
-      });
+      const { member } = changeMemberRole(
+        db,
+        { projectId: project.id, userId, role: c.req.valid("json").role },
+        auditContext(c),
+      );
       return c.json(toMemberDto(member), 200);
     },
   );
@@ -140,7 +142,7 @@ export function memberRoutes(db: Db) {
     (c) => {
       const { project: idOrSlug, userId } = c.req.valid("param");
       const project = getProject(db, idOrSlug);
-      if (!removeMember(db, project.id, userId)) {
+      if (!removeMember(db, project.id, userId, auditContext(c))) {
         throw new DomainError("not_found", "Mitglied nicht gefunden");
       }
       return c.body(null, 204);

@@ -12,6 +12,7 @@ import {
   redeemAccountLink,
 } from "@kiste/core/db";
 import { getCookie } from "hono/cookie";
+import { accountLinkContext } from "../audit.ts";
 import { type PasswordGuard, SESSION_COOKIE, sessionCookie } from "../auth.ts";
 import { createRouter, errorResponses, json, jsonBody, Name } from "../openapi.ts";
 import { Handle, NewPassword, UserSchema } from "./auth.ts";
@@ -111,7 +112,10 @@ export function accountLinkRoutes(db: Db, publicUrl: string, guard: PasswordGuar
       },
     }),
     async (c) => {
-      const { kind, user } = await redeemAccountLink(db, c.req.valid("json"));
+      const requestId = c.get("requestId") ?? null;
+      const { kind, user } = await redeemAccountLink(db, c.req.valid("json"), undefined, (userId) =>
+        accountLinkContext(userId, requestId),
+      );
       // Wer fremde Fehlversuche ausgelöst hat, soll das neue Passwort nicht weiter aussperren.
       if (kind === "reset") guard.reset(user.handle);
       const previous = getCookie(c, SESSION_COOKIE);

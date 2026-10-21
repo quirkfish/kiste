@@ -53,10 +53,11 @@ describe("Audit-Tabelle", () => {
     for (const key of AUDITED_READS) expect(ROUTE_ACCESS.has(key), key).toBe(true);
   });
 
-  test("die Meldung einer fehlenden Route nennt Datei und Gruppe", () => {
+  test("die Meldung einer fehlenden Route nennt die Datei, aber keine Übergangsgruppe mehr", () => {
     expect(missingEntry("POST /api/v1/accounts/:id/disable")).toContain(FILE);
-    expect(missingEntry("POST /api/v1/accounts/:id/disable")).toContain('pending: "accounts"');
-    // Inhalt ist fertig verdrahtet (#205): Für eine neue Inhaltsroute gibt es keine Übergangsgruppe mehr.
+    // Inhalt (#205) und Konten (#206) sind fertig verdrahtet: Eine neue Route braucht Aktionen oder `none`.
+    expect(ALLOWED_PENDING).toEqual([]);
+    expect(missingEntry("POST /api/v1/accounts/:id/disable")).not.toContain("pending");
     expect(missingEntry("POST /api/v1/assets/:id/pin")).not.toContain("pending");
   });
 
@@ -143,7 +144,7 @@ describe("Zugriffe (Klasse Zugriff)", () => {
 
   /**
    * Je Route mit Aktionen der Klasse Zugriff ein erfolgreicher Request. `login.locked` (Klasse Zugriff, über den Guard
-   * von Login und Passwortwechsel) testet #206 dort.
+   * von Login und Passwortwechsel) testet `audit-login-lock.test.ts`.
    */
   const SCENARIOS: Record<string, (t: Fixture) => Promise<Response>> = {
     "GET /api/v1/assets/:id/versions/:n{[0-9]+}/files/:path{.+}": (t) =>

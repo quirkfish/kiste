@@ -1,7 +1,8 @@
 // Mitgliedschaft in Projekten (F-72, ADR 0016). Alles synchron und mit `Conn`, damit die Funktionen in einer Transaktion
 // laufen (die Einladung trägt Mitgliedschaften atomar mit dem Konto ein, ADR 0017). Die Richtlinie dazu steht in `roles.ts`.
 import { and, asc, eq, isNull } from "drizzle-orm";
-import { DomainError, PROJECT_ROLES, type ProjectRole } from "../index.ts";
+import { type AuditContext, DomainError, PROJECT_ROLES, type ProjectRole } from "../index.ts";
+import { recordAudit, userTarget } from "./audit.ts";
 import type { Conn } from "./index.ts";
 import { projectMembers, projects, users } from "./schema.ts";
 import { isUserVisible, type UserRef, type UserView } from "./users.ts";
@@ -79,12 +80,15 @@ function assertNotLastAdmin(tx: Conn, projectId: string, userId: string) {
 /**
  * Legt die Mitgliedschaft an oder ändert die Rolle (Upsert, wiederholbar) und liefert die vorherige Rolle, `null` für ein
  * neues Mitglied. Dieselbe Rolle noch einmal ändert nichts. Nur Menschen; globale Admins und Deaktivierte dürfen Zeilen haben.
+ * Mit Kontext `member.added` (neue Zeile, bei einer Einladung mit `invitationId`) bzw. `member.role_changed`; dieselbe
+ * Rolle schreibt nichts.
  */
 export function setMember(
   db: Conn,
-  input: { projectId: string; userId: string; role: ProjectRole },
+  input: { projectId: string; userId: string; role: ProjectRole; invitationId?: string },
+  audit?: AuditContext,
 ): { previous: ProjectRole | null } {
-  const { projectId, userId, role } = input;
+  const { projectId, userId, role, invitationId } = input;
   if (!PROJECT_ROLES.includes(role)) {
     throw new DomainError("invalid", `Ungültige Rolle „${role}“`);
   }
@@ -111,15 +115,34 @@ export function setMember(
         set: { role },
       })
       .run();
+    recordAudit(tx, audit, () =>
+      previous === undefined
+        ? {
+            action: "member.added",
+            projectId,
+            target: userTarget(tx, userId),
+            details: invitationId === undefined ? { role } : { role, invitationId },
+          }
+        : {
+            action: "member.role_changed",
+            projectId,
+            target: userTarget(tx, userId),
+            details: { from: previous, to: role },
+          },
+    );
     return { previous: previous ?? null };
   });
 }
 
-/** Entfernt die Mitgliedschaft und liefert die entfernte Rolle; war die Person kein Mitglied, `undefined` ohne Fehler. */
+/**
+ * Entfernt die Mitgliedschaft und liefert die entfernte Rolle; war die Person kein Mitglied, `undefined` ohne Fehler.
+ * Mit Kontext `member.removed`.
+ */
 export function removeMember(
   db: Conn,
   projectId: string,
   userId: string,
+  audit?: AuditContext,
 ): { role: ProjectRole } | undefined {
   return db.transaction((tx) => {
     const where = and(eq(projectMembers.projectId, projectId), eq(projectMembers.userId, userId));
@@ -127,6 +150,12 @@ export function removeMember(
     if (!row) return undefined;
     if (row.role === "project_admin") assertNotLastAdmin(tx, projectId, userId);
     tx.delete(projectMembers).where(where).run();
+    recordAudit(tx, audit, () => ({
+      action: "member.removed",
+      projectId,
+      target: userTarget(tx, userId),
+      details: { role: row.role },
+    }));
     return { role: row.role };
   });
 }
@@ -140,6 +169,7 @@ export function addMember(
   db: Conn,
   input: { projectId: string; userId: string; role: ProjectRole },
   view: UserView,
+  audit?: AuditContext,
 ): Member {
   const { projectId, userId } = input;
   return db.transaction((tx) => {
@@ -153,7 +183,7 @@ export function addMember(
         "already_member",
       );
     }
-    setMember(tx, input);
+    setMember(tx, input, audit);
     return getMember(tx, projectId, userId) as Member;
   });
 }
@@ -166,12 +196,13 @@ export function addMember(
 export function changeMemberRole(
   db: Conn,
   input: { projectId: string; userId: string; role: ProjectRole },
+  audit?: AuditContext,
 ): { previous: ProjectRole; member: Member } {
   const { projectId, userId } = input;
   return db.transaction((tx) => {
     const current = getMember(tx, projectId, userId);
     if (!current) throw new DomainError("not_found", "Mitglied nicht gefunden");
-    setMember(tx, input);
+    setMember(tx, input, audit);
     return { previous: current.role, member: getMember(tx, projectId, userId) as Member };
   });
 }

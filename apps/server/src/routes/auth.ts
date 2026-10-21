@@ -19,6 +19,7 @@ import {
 } from "@kiste/core/db";
 import { getCookie } from "hono/cookie";
 import { reachableProjects } from "../access.ts";
+import { auditContext } from "../audit.ts";
 import { type Actor, type PasswordGuard, SESSION_COOKIE, sessionCookie } from "../auth.ts";
 import { ApiError } from "../errors.ts";
 import { createRouter, errorResponses, json, jsonBody, Name } from "../openapi.ts";
@@ -139,7 +140,7 @@ export function authRoutes(db: Db, publicUrl: string, guard: PasswordGuard) {
     async (c) => {
       if (c.get("actor").kind !== "admin")
         throw new ApiError(403, "forbidden", "Nur mit Admin-Token");
-      const user = await createFirstAdmin(db, c.req.valid("json"));
+      const user = await createFirstAdmin(db, c.req.valid("json"), auditContext(c));
       cookie.set(c, createSession(db, user.id));
       return c.json(user, 201);
     },
@@ -167,7 +168,7 @@ export function authRoutes(db: Db, publicUrl: string, guard: PasswordGuard) {
     }),
     async (c) => {
       const { handle, password } = c.req.valid("json");
-      const user = await guard.check(handle, password);
+      const user = await guard.check(handle, password, c.get("requestId") ?? null);
       if (user === "locked") throw locked();
       if (!user) throw new ApiError(401, "invalid_credentials", "Handle oder Passwort falsch");
       cookie.set(c, createSession(db, user.id));
@@ -220,7 +221,7 @@ export function authRoutes(db: Db, publicUrl: string, guard: PasswordGuard) {
     (c) => {
       const actor = c.get("actor");
       if (actor.kind !== "session") throw userOnly();
-      renameUser(db, actor.user.id, c.req.valid("json").name);
+      renameUser(db, actor.user.id, c.req.valid("json").name, auditContext(c));
       return c.json(getUser(db, actor.user.id), 200);
     },
   );
@@ -243,10 +244,20 @@ export function authRoutes(db: Db, publicUrl: string, guard: PasswordGuard) {
       const actor = c.get("actor");
       if (actor.kind !== "session") throw userOnly();
       const { currentPassword, newPassword } = c.req.valid("json");
-      const result = await guard.check(getUser(db, actor.user.id).handle, currentPassword);
+      const result = await guard.check(
+        getUser(db, actor.user.id).handle,
+        currentPassword,
+        c.get("requestId") ?? null,
+      );
       if (result === "locked") throw locked();
       if (!result) throw new ApiError(422, "wrong_password", "Aktuelles Passwort ist falsch");
-      await setPassword(db, actor.user.id, newPassword, getCookie(c, SESSION_COOKIE));
+      await setPassword(
+        db,
+        actor.user.id,
+        newPassword,
+        getCookie(c, SESSION_COOKIE),
+        auditContext(c),
+      );
       return c.body(null, 204);
     },
   );
