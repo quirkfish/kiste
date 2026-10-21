@@ -1,11 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { basename, resolve } from "node:path";
-import {
-  type Candidate,
-  DIRECT_UPLOAD_LIMIT,
-  newIdempotencyKey,
-  type UploadFile,
-} from "@kiste/api";
+import { type Candidate, newIdempotencyKey, type UploadFile } from "@kiste/api";
 import { CANDIDATES_PER_REQUEST } from "@kiste/core";
 import { parseRef, resolveCandidateSet } from "../assets.ts";
 import { createApiClient, describeFailure, resolveConnection } from "../connection.ts";
@@ -20,6 +15,7 @@ import {
   type LocalFile,
   localFile,
   outcomeUnknown,
+  restartHint,
   UPLOAD_RETRIES,
   withHint,
 } from "../uploads.ts";
@@ -173,13 +169,14 @@ export const setAdd: Subcommand = {
         );
         const candidates = [];
         for (const file of batch) {
-          if (file.size > DIRECT_UPLOAD_LIMIT) {
-            ctx.out.note(`Uploading ${basename(file.path)} (${formatSize(file.size)})…`);
-          }
+          // Große Dateien bekommen eine Zeile, wenn ihre Übertragung beginnt (die Dateien gehen nacheinander hoch),
+          // kleine keine: Ein Stapel hat bis zu 100.
           const upload: UploadFile = {
             path: basename(file.path),
             data: file.data,
-            upload: await resumption.optionsFor(file),
+            upload: await resumption.optionsFor(file, () =>
+              ctx.out.note(`Uploading ${basename(file.path)} (${formatSize(file.size)})…`),
+            ),
           };
           candidates.push({ files: [upload], details: { provenance: provenance.get(file) } });
         }
@@ -194,23 +191,23 @@ export const setAdd: Subcommand = {
       }
       await resumption.settled();
     } catch (err) {
-      await resumption.afterFailure(err);
+      const restarted = await resumption.afterFailure(err);
       const failure = describeFailure(server, err);
+      let explained = failure;
       if (added.length > 0) {
         // Ein neuer Lauf ohne den Schlüssel legte diese Kandidaten noch einmal an.
-        throw withHint(
+        explained = withHint(
           failure,
           `${added.length} of ${files.length} files were already added to ${set.ref}. Run the same command again${givenKey === undefined ? ` with --idempotency-key ${runKey}` : ""}: the files already added are not added twice.`,
         );
-      }
-      // Ohne Antwort (oder nach Strg+C) weiß niemand, ob der Server den Stapel angelegt hat.
-      if (givenKey === undefined && outcomeUnknown(err, failure)) {
-        throw withHint(
+      } else if (givenKey === undefined && outcomeUnknown(err, failure)) {
+        // Ohne Antwort (oder nach Strg+C) weiß niemand, ob der Server den Stapel angelegt hat.
+        explained = withHint(
           failure,
           `Run the same command again with --idempotency-key ${runKey} to be sure nothing is added twice.`,
         );
       }
-      throw failure;
+      throw restartHint(explained, restarted);
     }
 
     const rows = added.map((candidate) => {

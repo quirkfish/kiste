@@ -57,42 +57,88 @@ export async function localFile(path: string, what: string) {
  * fortsetzen; kleinere gehen in einem `PUT`, da gibt es nichts fortzusetzen. Der Stand liegt in `state.ts`.
  */
 export function createResumption(store: UploadStore, server: string, note: (text: string) => void) {
-  const keys: UploadKey[] = [];
+  /** Je Datei dieses Laufs: ob ein gespeicherter Stand verwendet wurde und ob der Server schon alles hat. */
+  const entries: { key: UploadKey; name: string; resumed: boolean; done: boolean }[] = [];
   return {
-    /** Die Optionen für `uploadBlob` bzw. `UploadFile.upload`; ohne etwas Fortsetzbares keine. */
-    async optionsFor(file: LocalFile): Promise<FileUploadOptions | undefined> {
+    /**
+     * Die Optionen für `uploadBlob` bzw. `UploadFile.upload`; ohne etwas Fortsetzbares keine. Ohne `onStart` steht
+     * „Resuming …“ sofort in der Ausgabe (der Aufrufer lädt gleich danach hoch); mit `onStart` erst, wenn die
+     * Übertragung der Datei beginnt, direkt nach dem, was `onStart` ausgibt. Das gilt einmal je Datei, auch wenn der
+     * Client nach einem vom Server vergessenen Upload von vorn beginnt.
+     */
+    async optionsFor(
+      file: LocalFile,
+      onStart?: () => void,
+    ): Promise<FileUploadOptions | undefined> {
       if (file.size <= DIRECT_UPLOAD_LIMIT) return undefined;
       const key = { server, path: file.absolute, size: file.size, mtimeMs: file.mtimeMs };
-      keys.push(key);
       const uploadUrl = await store.find(key);
-      if (uploadUrl) note(`Resuming the earlier upload of ${basename(file.path)}…`);
+      const entry = {
+        key,
+        name: basename(file.path),
+        resumed: uploadUrl !== undefined,
+        done: false,
+      };
+      entries.push(entry);
+      const resuming = () => {
+        if (uploadUrl) note(`Resuming the earlier upload of ${entry.name}…`);
+      };
+      let started = onStart === undefined;
+      if (started) resuming();
       return {
         uploadUrl,
         // Jeden neuen Upload merken (auch den, der an die Stelle eines vom Server vergessenen tritt) ...
         onUploadUrl: (url) => void store.save(key, url),
-        // ... und vergessen, sobald der Server alles hat: Danach führt die Adresse ins Leere.
         onProgress: (sent, total) => {
-          if (sent >= total) void store.forget(key);
+          if (!started && sent === 0) {
+            started = true;
+            onStart?.();
+            resuming();
+          }
+          // ... und vergessen, sobald der Server alles hat: Danach führt die Adresse ins Leere.
+          if (sent >= total) {
+            entry.done = true;
+            void store.forget(key);
+          }
         },
       };
     },
 
     /**
      * Nach einem Fehler: Der Stand bleibt, wenn ein neuer Lauf dort weitermachen kann (Verbindung weg, Strg+C, abgelaufene
-     * Anmeldung); sonst gilt er als abgelehnt und der nächste Lauf beginnt von vorn.
+     * Anmeldung); sonst gilt er als abgelehnt und der nächste Lauf beginnt von vorn. Liefert die Namen der Dateien, deren
+     * gespeicherter Stand dabei verloren geht: verwendet, aber nicht fertig hochgeladen (siehe `restartHint`).
      */
-    async afterFailure(err: unknown) {
+    async afterFailure(err: unknown): Promise<string[]> {
       const resumable =
         isTransient(err) ||
         (err instanceof CliError && err.code === "cancelled") ||
         (err instanceof KisteApiError && err.status === 401);
-      if (!resumable) await Promise.all(keys.map((key) => store.forget(key)));
+      if (!resumable) await Promise.all(entries.map((entry) => store.forget(entry.key)));
       await store.settled();
+      return resumable ? [] : entries.filter((e) => e.resumed && !e.done).map((e) => e.name);
     },
 
     /** Wartet, bis der Stand geschrieben ist (vor dem Ende des Befehls). */
     settled: () => store.settled(),
   };
+}
+
+/**
+ * Hängt an die Meldung je Datei einen Satz, dass ihr früherer Upload nicht fortgesetzt werden konnte (`afterFailure`):
+ * Sonst wundert sich, wer denselben Befehl noch einmal startet, dass alles von vorn hochgeht.
+ */
+export function restartHint(failure: CliError, names: string[]): CliError {
+  if (names.length === 0) return failure;
+  return withHint(
+    failure,
+    names
+      .map(
+        (name) =>
+          `The earlier upload of ${name} could not be continued; the next run starts it from the beginning.`,
+      )
+      .join(" "),
+  );
 }
 
 /** Die Meldung eines Fehlers mit einem Hinweis dahinter; endet sie schon mit einem Satzzeichen, folgt kein zweiter Punkt. */

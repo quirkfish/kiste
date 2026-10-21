@@ -1,4 +1,4 @@
-import { mkdirSync, truncateSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, truncateSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Asset } from "@kiste/api";
 import { DIRECT_UPLOAD_LIMIT } from "@kiste/api";
@@ -1027,6 +1027,176 @@ describe("set add", () => {
     );
     expect(only(server.requests, "POST", CANDIDATES)).toHaveLength(1);
     expect(server.candidates.size).toBe(1);
+  });
+
+  describe("große Dateien: Zeilen beim Beginn der Übertragung, Hinweis bei abgelehntem Stand", {
+    timeout: 60_000,
+  }, () => {
+    /** Eine Sparse-Datei knapp über 50 MB in `dir`. */
+    function bigFile(dir: string, name: string) {
+      const path = join(dir, name);
+      writeFileSync(path, "");
+      truncateSync(path, DIRECT_UPLOAD_LIMIT + 1);
+      return path;
+    }
+
+    /** Ein erster Lauf, der nach dem zweiten Abschnitt mit Strg+C endet (der Server hat dann 16 MiB). */
+    async function interrupted(
+      server: ReturnType<typeof setServer>,
+      tus: ReturnType<typeof tusRoutes>,
+      dir: string,
+      argv: string[],
+    ) {
+      const controller = new AbortController();
+      let patches = 0;
+      tus.hooks.onPatch = () => {
+        if (++patches === 2) controller.abort();
+      };
+      const result = await kiste(argv, {
+        dir,
+        env,
+        fetch: server.fetch,
+        signal: controller.signal,
+      });
+      tus.hooks.onPatch = () => {};
+      expect(result.code).toBe(1);
+      expect(result.stateFile && existsSync(result.stateFile)).toBe(true);
+      return result;
+    }
+
+    const HINT = "could not be continued; the next run starts it from the beginning";
+
+    test("zwei große Dateien: die Zeile der zweiten erst nach der letzten Anfrage der ersten; kleine Dateien ohne Zeile", async () => {
+      const dir = tempDir();
+      const a = bigFile(dir, "a.bin");
+      const b = bigFile(dir, "b.bin");
+      const small = join(dir, "klein.png");
+      writeFileSync(small, "klein");
+      const tus = tusRoutes();
+      const server = setServer({ routes: tus.routes });
+      const result = await kiste(["set", "add", "space/lauf-1", a, small, b], {
+        dir,
+        env,
+        fetch: server.fetch,
+      });
+      expect(result.code).toBe(0);
+      expect(result.stderr).toBe(
+        "Adding 3 files to space/lauf-1…\nUploading a.bin (50 MB)…\nUploading b.bin (50 MB)…\n",
+      );
+      const { timeline } = result;
+      const at = (entry: string) => timeline.indexOf(entry);
+      const lastOf = (entry: string) => timeline.lastIndexOf(entry);
+      const lineA = at("stderr: Uploading a.bin (50 MB)…");
+      const lineB = at("stderr: Uploading b.bin (50 MB)…");
+      // a.bin ist der Upload u1, b.bin der Upload u2; die kleine Datei geht dazwischen in einem PUT.
+      expect(at("stderr: Adding 3 files to space/lauf-1…")).toBeLessThan(lineA);
+      expect(lineA).toBeLessThan(at(`POST ${API}/uploads`));
+      expect(lineB).toBeGreaterThan(lastOf(`PATCH ${API}/uploads/u1`));
+      expect(lineB).toBeGreaterThan(at(`PUT ${API}/blobs`));
+      expect(lineB).toBeLessThan(lastOf(`POST ${API}/uploads`));
+      expect(lineB).toBeLessThan(at(`PATCH ${API}/uploads/u2`));
+      expect(server.candidates.size).toBe(3);
+    });
+
+    test("hat der Server den Upload vergessen (404 auf den HEAD), beginnt er neu; je Datei trotzdem genau eine Zeile", async () => {
+      const dir = tempDir();
+      const big = bigFile(dir, "gross.png");
+      const tus = tusRoutes();
+      const server = setServer({ routes: tus.routes });
+      const argv = ["set", "add", "space/lauf-1", big];
+      await interrupted(server, tus, dir, argv);
+      tus.uploads.clear();
+      const from = server.requests.length;
+
+      const result = await kiste(argv, { dir, env, fetch: server.fetch });
+      expect(result.code).toBe(0);
+      expect(result.stderr).toBe(
+        "Adding 1 file to space/lauf-1…\nUploading gross.png (50 MB)…\nResuming the earlier upload of gross.png…\n",
+      );
+      const uploads = server.requests
+        .slice(from)
+        .filter((r) => r.path.startsWith(`${API}/uploads`));
+      expect(uploads.slice(0, 2).map((r) => r.method)).toEqual(["HEAD", "POST"]);
+      expect(server.candidates.size).toBe(1);
+    });
+
+    test("lehnt der Server die gespeicherte Adresse ab (403): Hinweis, Stand vergessen, der nächste Lauf beginnt von vorn", async () => {
+      const dir = tempDir();
+      const big = bigFile(dir, "gross.png");
+      const tus = tusRoutes();
+      const server = setServer({ routes: tus.routes });
+      const argv = ["set", "add", "space/lauf-1", big, "--idempotency-key", "lauf-5"];
+      await interrupted(server, tus, dir, argv);
+      tus.hooks.headStatus = 403;
+
+      const rejected = await kiste(argv, { dir, env, fetch: server.fetch });
+      expect(rejected.code).toBe(1);
+      expect(rejected.stderr).toContain(
+        "Not allowed (HTTP 403): Nein. The earlier upload of gross.png could not be continued; the next run starts it from the beginning.",
+      );
+      expect(existsSync(rejected.stateFile ?? "")).toBe(false);
+
+      // Mit --json steht der Satz in error.message; der Stand ist vergessen, also erst ein neuer abgebrochener Lauf.
+      tus.hooks.headStatus = undefined;
+      await interrupted(server, tus, dir, argv);
+      tus.hooks.headStatus = 403;
+      const asJson = await kiste([...argv, "--json"], { dir, env, fetch: server.fetch });
+      expect(asJson.code).toBe(1);
+      expect(JSON.parse(asJson.stdout).error.message).toContain(HINT);
+
+      tus.hooks.headStatus = undefined;
+      const from = server.requests.length;
+      const fresh = await kiste(argv, { dir, env, fetch: server.fetch });
+      expect(fresh.code).toBe(0);
+      expect(fresh.stderr).not.toContain("Resuming");
+      const uploads = server.requests
+        .slice(from)
+        .filter((r) => r.path.startsWith(`${API}/uploads`));
+      expect(uploads[0]?.method).toBe("POST");
+      expect(uploads.find((r) => r.method === "PATCH")?.headers.get("upload-offset")).toBe("0");
+    });
+
+    test("kein Hinweis ohne gespeicherten Stand (403 auf POST /uploads)", async () => {
+      const dir = tempDir();
+      const big = bigFile(dir, "gross.png");
+      const tus = tusRoutes();
+      const server = setServer({
+        routes: {
+          ...tus.routes,
+          [`POST ${API}/uploads`]: () =>
+            json({ error: { code: "forbidden", message: "Nein" } }, 403),
+        },
+      });
+      const result = await kiste(["set", "add", "space/lauf-1", big], {
+        dir,
+        env,
+        fetch: server.fetch,
+      });
+      expect(result.code).toBe(1);
+      expect(result.stderr).toContain("Not allowed (HTTP 403)");
+      expect(result.stderr).not.toContain(HINT);
+    });
+
+    test("kein Hinweis, wenn der Fehler erst nach dem fortgesetzten, vollständigen Upload kommt (422 beim Anlegen)", async () => {
+      const dir = tempDir();
+      const big = bigFile(dir, "gross.png");
+      const tus = tusRoutes();
+      const server = setServer({
+        routes: tus.routes,
+        onCandidates: () =>
+          json({ error: { code: "validation_failed", message: "Ungültig" } }, 422),
+      });
+      const argv = ["set", "add", "space/lauf-1", big];
+      await interrupted(server, tus, dir, argv);
+
+      const result = await kiste(argv, { dir, env, fetch: server.fetch });
+      expect(result.code).toBe(1);
+      expect(result.stderr).toContain("Resuming the earlier upload of gross.png…");
+      expect(result.stderr).toContain("Ungültig");
+      expect(result.stderr).not.toContain(HINT);
+      expect(tus.uploads.get("u1")?.offset).toBe(DIRECT_UPLOAD_LIMIT + 1);
+      expect(existsSync(result.stateFile ?? "")).toBe(false);
+    });
   });
 });
 

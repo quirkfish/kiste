@@ -236,7 +236,9 @@ describe("push: große Dateien über mehrere Läufe fortsetzen", { timeout: 60_0
       fetch: server.fetch,
     });
     expect(rejected.code).toBe(1);
-    expect(rejected.stderr).toContain("Not allowed (HTTP 403)");
+    expect(rejected.stderr).toContain(
+      "Not allowed (HTTP 403): Nein. The earlier upload of schiff.bin could not be continued; the next run starts it from the beginning.",
+    );
     expect(existsSync(rejected.stateFile ?? "")).toBe(false);
 
     server.hooks.headStatus = undefined;

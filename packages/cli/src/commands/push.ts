@@ -18,6 +18,7 @@ import {
   createResumption,
   localFile,
   outcomeUnknown,
+  restartHint,
   UPLOAD_RETRIES,
   withHint,
 } from "../uploads.ts";
@@ -245,7 +246,7 @@ export const push: Command = {
       }
       await resumption.settled();
     } catch (err) {
-      await resumption.afterFailure(err);
+      const restarted = await resumption.afterFailure(err);
       const failure = describeFailure(server, err);
       // 404 beim Anlegen eines Assets heißt: Das Projekt gibt es nicht (oder das Token darf es nicht).
       const explained =
@@ -257,13 +258,14 @@ export const push: Command = {
           : failure;
       // Ohne Antwort (auch nach Strg+C oder einer Zeitüberschreitung) weiß niemand, ob der Server angelegt hat: Wer es
       // noch einmal versucht, nimmt denselben Schlüssel.
-      if (givenKey === undefined && outcomeUnknown(err, explained)) {
-        throw withHint(
-          explained,
-          `Run the same command again with --idempotency-key ${key} to be sure nothing is created twice.`,
-        );
-      }
-      throw explained;
+      const hinted =
+        givenKey === undefined && outcomeUnknown(err, explained)
+          ? withHint(
+              explained,
+              `Run the same command again with --idempotency-key ${key} to be sure nothing is created twice.`,
+            )
+          : explained;
+      throw restartHint(hinted, restarted);
     }
   },
 };

@@ -269,12 +269,26 @@ export async function kiste(argv: string[], options: TestOptions = {}) {
   const dir = options.dir ?? tempDir();
   const stdout: string[] = [];
   const stderr: string[] = [];
+  /** Zeilen auf stderr (`stderr: <Zeile>`) und Anfragen (`<METHODE> <Pfad>`) in der Reihenfolge, in der sie geschehen. */
+  const timeline: string[] = [];
+  const fetch = options.fetch ?? stubServer().fetch;
   const rt: Runtime = {
     env: { ...configHome(dir), ...options.env },
     stdin: Readable.from(options.stdin === undefined ? [] : [options.stdin]),
     stdout: { write: (chunk) => stdout.push(chunk) },
-    stderr: { write: (chunk) => stderr.push(chunk) },
-    fetch: options.fetch ?? stubServer().fetch,
+    stderr: {
+      write: (chunk) => {
+        stderr.push(chunk);
+        for (const line of chunk.split("\n")) if (line !== "") timeline.push(`stderr: ${line}`);
+      },
+    },
+    fetch: (input, init) => {
+      // Ohne neues `Request`: Das nähme einen Body als Stream an sich.
+      const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+      const url = input instanceof Request ? input.url : String(input);
+      timeline.push(`${method.toUpperCase()} ${new URL(url).pathname}`);
+      return fetch(input, init);
+    },
     platform: process.platform,
     homedir: "homedir" in options ? options.homedir : dir,
     signal: options.signal,
@@ -285,6 +299,7 @@ export async function kiste(argv: string[], options: TestOptions = {}) {
     dir,
     stdout: stdout.join(""),
     stderr: stderr.join(""),
+    timeline,
     configFile: join(dir, "kiste", "config.json"),
     /** Die Datei mit dem Stand angefangener Uploads (siehe `state.ts`); liegt unter `dir`, nie im echten Zuhause. */
     stateFile: stateFilePath(rt.env, rt.platform, rt.homedir),
