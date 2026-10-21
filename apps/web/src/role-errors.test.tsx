@@ -91,13 +91,13 @@ test("403 forbidden (CSRF): CSRF-Text, weder Projektliste noch me laden neu", as
   expect(count(calls, "GET /auth/me")).toBe(meBefore);
 });
 
-test("403 admin_required: ein herabgestufter Admin verliert den Menüeintrag „Agents“ ohne Neuladen", async () => {
+test("403 admin_required: ein herabgestufter Admin verliert den Menüeintrag „Administration“ ohne Neuladen", async () => {
   const state: FakeState = { loggedIn: true, me: { isAdmin: true }, agents: [] };
   const calls = fakeServer(state);
   renderApp("/admin/agents");
   await screen.findByRole("heading", { name: "Agents", level: 1 });
   await openUserMenu();
-  expect(await screen.findByRole("menuitem", { name: "Agents" })).toBeTruthy();
+  expect(await screen.findByRole("menuitem", { name: "Administration" })).toBeTruthy();
   fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
   await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
 
@@ -115,7 +115,7 @@ test("403 admin_required: ein herabgestufter Admin verliert den Menüeintrag „
   );
   await openUserMenu();
   expect(await screen.findByRole("menuitem", { name: "My tokens" })).toBeTruthy();
-  expect(screen.queryByRole("menuitem", { name: "Agents" })).toBeNull();
+  expect(screen.queryByRole("menuitem", { name: "Administration" })).toBeNull();
 });
 
 const apiError = (code: string, status = 403) =>

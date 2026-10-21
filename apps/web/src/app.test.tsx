@@ -13,10 +13,10 @@ afterEach(() => {
 
 test("ohne Anmeldung zum Login, danach zurück zur gewünschten Seite", async () => {
   const calls = fakeServer({ loggedIn: false });
-  const router = renderApp("/password");
+  const router = renderApp("/account");
 
   await screen.findByRole("heading", { name: "Sign in" });
-  expect(router.state.location.search).toEqual({ redirect: "/password" });
+  expect(router.state.location.search).toEqual({ redirect: "/account" });
 
   type("Handle", "rainer");
   type("Password", "falsch");
@@ -113,7 +113,7 @@ test("die Einrichtung leert den Query-Cache ebenso", async () => {
 test("401 während der Arbeit führt zum Login mit Rücksprung", async () => {
   const state = { loggedIn: true };
   fakeServer(state);
-  const router = renderApp("/password");
+  const router = renderApp("/account");
   await screen.findByRole("heading", { name: "Change password" });
 
   state.loggedIn = false; // Session abgelaufen
@@ -123,7 +123,7 @@ test("401 während der Arbeit führt zum Login mit Rücksprung", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Change password" }));
 
   await screen.findByRole("heading", { name: "Sign in" });
-  expect(router.state.location.search).toEqual({ redirect: "/password" });
+  expect(router.state.location.search).toEqual({ redirect: "/account" });
 });
 
 test("Benutzermenü meldet ab", async () => {

@@ -570,6 +570,15 @@ export const agentNavQuery = queryOptions({
   staleTime: 60_000,
 });
 
+/** Wurzel der Konto-Queries; wer ein Konto deaktiviert, aktiviert oder sein Admin-Recht ändert, macht damit die Liste ungültig. */
+export const ACCOUNTS_KEY = ["accounts"] as const;
+
+/** Alle Menschen, auch deaktivierte, nach Handle; keine Agenten. Nur für Admins (sonst 403 `admin_required`). */
+export const accountsQuery = queryOptions({
+  queryKey: [...ACCOUNTS_KEY, "list"],
+  queryFn: async ({ signal }) => unwrap(await client.api.GET("/accounts", { signal })).items,
+});
+
 /** Tokens eines Agenten, neueste zuerst; liegt unter `TOKENS_KEY`, damit Anlegen und Widerrufen sie mit auffrischen. */
 export const agentTokensQuery = (agentId: string) =>
   queryOptions({

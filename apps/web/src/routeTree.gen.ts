@@ -15,12 +15,16 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppSplatRouteImport } from './routes/_app/$'
+import { Route as AppAccountRouteImport } from './routes/_app/account'
+import { Route as AppAdminRouteImport } from './routes/_app/admin'
 import { Route as AppBibliothekRouteImport } from './routes/_app/bibliothek'
 import { Route as AppPasswordRouteImport } from './routes/_app/password'
 import { Route as AppProjekteRouteImport } from './routes/_app/projekte'
 import { Route as AppSearchRouteImport } from './routes/_app/search'
 import { Route as AppTokensRouteImport } from './routes/_app/tokens'
+import { Route as AppAdminIndexRouteImport } from './routes/_app/admin/index'
 import { Route as AppAdminAgentsRouteImport } from './routes/_app/admin/agents'
+import { Route as AppAdminUsersRouteImport } from './routes/_app/admin/users'
 import { Route as AppPProjectIndexRouteImport } from './routes/_app/p/$project/index'
 import { Route as AppPProjectSettingsRouteImport } from './routes/_app/p/$project/settings'
 import { Route as AppPProjectAAssetRouteImport } from './routes/_app/p/$project/a.$asset'
@@ -58,6 +62,16 @@ const AppSplatRoute = AppSplatRouteImport.update({
   path: '/$',
   getParentRoute: () => AppRoute,
 } as any)
+const AppAccountRoute = AppAccountRouteImport.update({
+  id: '/account',
+  path: '/account',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAdminRoute = AppAdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppBibliothekRoute = AppBibliothekRouteImport.update({
   id: '/bibliothek',
   path: '/bibliothek',
@@ -83,10 +97,20 @@ const AppTokensRoute = AppTokensRouteImport.update({
   path: '/tokens',
   getParentRoute: () => AppRoute,
 } as any)
+const AppAdminIndexRoute = AppAdminIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppAdminRoute,
+} as any)
 const AppAdminAgentsRoute = AppAdminAgentsRouteImport.update({
-  id: '/admin/agents',
-  path: '/admin/agents',
-  getParentRoute: () => AppRoute,
+  id: '/agents',
+  path: '/agents',
+  getParentRoute: () => AppAdminRoute,
+} as any)
+const AppAdminUsersRoute = AppAdminUsersRouteImport.update({
+  id: '/users',
+  path: '/users',
+  getParentRoute: () => AppAdminRoute,
 } as any)
 const AppPProjectIndexRoute = AppPProjectIndexRouteImport.update({
   id: '/p/$project/',
@@ -132,12 +156,16 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/setup': typeof SetupRoute
   '/$': typeof AppSplatRoute
+  '/account': typeof AppAccountRoute
+  '/admin': typeof AppAdminRouteWithChildren
   '/bibliothek': typeof AppBibliothekRoute
   '/password': typeof AppPasswordRoute
   '/projekte': typeof AppProjekteRoute
   '/search': typeof AppSearchRoute
   '/tokens': typeof AppTokensRoute
   '/admin/agents': typeof AppAdminAgentsRoute
+  '/admin/users': typeof AppAdminUsersRoute
+  '/admin/': typeof AppAdminIndexRoute
   '/p/$project/settings': typeof AppPProjectSettingsRoute
   '/p/$project/': typeof AppPProjectIndexRoute
   '/p/$project/a/$asset': typeof AppPProjectAAssetRoute
@@ -151,6 +179,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/setup': typeof SetupRoute
   '/$': typeof AppSplatRoute
+  '/account': typeof AppAccountRoute
   '/bibliothek': typeof AppBibliothekRoute
   '/password': typeof AppPasswordRoute
   '/projekte': typeof AppProjekteRoute
@@ -158,6 +187,8 @@ export interface FileRoutesByTo {
   '/tokens': typeof AppTokensRoute
   '/': typeof AppIndexRoute
   '/admin/agents': typeof AppAdminAgentsRoute
+  '/admin/users': typeof AppAdminUsersRoute
+  '/admin': typeof AppAdminIndexRoute
   '/p/$project/settings': typeof AppPProjectSettingsRoute
   '/p/$project': typeof AppPProjectIndexRoute
   '/p/$project/a/$asset': typeof AppPProjectAAssetRoute
@@ -173,6 +204,8 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/setup': typeof SetupRoute
   '/_app/$': typeof AppSplatRoute
+  '/_app/account': typeof AppAccountRoute
+  '/_app/admin': typeof AppAdminRouteWithChildren
   '/_app/bibliothek': typeof AppBibliothekRoute
   '/_app/password': typeof AppPasswordRoute
   '/_app/projekte': typeof AppProjekteRoute
@@ -180,6 +213,8 @@ export interface FileRoutesById {
   '/_app/tokens': typeof AppTokensRoute
   '/_app/': typeof AppIndexRoute
   '/_app/admin/agents': typeof AppAdminAgentsRoute
+  '/_app/admin/users': typeof AppAdminUsersRoute
+  '/_app/admin/': typeof AppAdminIndexRoute
   '/_app/p/$project/settings': typeof AppPProjectSettingsRoute
   '/_app/p/$project/': typeof AppPProjectIndexRoute
   '/_app/p/$project/a/$asset': typeof AppPProjectAAssetRoute
@@ -196,12 +231,16 @@ export interface FileRouteTypes {
     | '/login'
     | '/setup'
     | '/$'
+    | '/account'
+    | '/admin'
     | '/bibliothek'
     | '/password'
     | '/projekte'
     | '/search'
     | '/tokens'
     | '/admin/agents'
+    | '/admin/users'
+    | '/admin/'
     | '/p/$project/settings'
     | '/p/$project/'
     | '/p/$project/a/$asset'
@@ -215,6 +254,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/setup'
     | '/$'
+    | '/account'
     | '/bibliothek'
     | '/password'
     | '/projekte'
@@ -222,6 +262,8 @@ export interface FileRouteTypes {
     | '/tokens'
     | '/'
     | '/admin/agents'
+    | '/admin/users'
+    | '/admin'
     | '/p/$project/settings'
     | '/p/$project'
     | '/p/$project/a/$asset'
@@ -236,6 +278,8 @@ export interface FileRouteTypes {
     | '/login'
     | '/setup'
     | '/_app/$'
+    | '/_app/account'
+    | '/_app/admin'
     | '/_app/bibliothek'
     | '/_app/password'
     | '/_app/projekte'
@@ -243,6 +287,8 @@ export interface FileRouteTypes {
     | '/_app/tokens'
     | '/_app/'
     | '/_app/admin/agents'
+    | '/_app/admin/users'
+    | '/_app/admin/'
     | '/_app/p/$project/settings'
     | '/_app/p/$project/'
     | '/_app/p/$project/a/$asset'
@@ -303,6 +349,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSplatRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/account': {
+      id: '/_app/account'
+      path: '/account'
+      fullPath: '/account'
+      preLoaderRoute: typeof AppAccountRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/admin': {
+      id: '/_app/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AppAdminRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/bibliothek': {
       id: '/_app/bibliothek'
       path: '/bibliothek'
@@ -338,12 +398,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppTokensRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/admin/': {
+      id: '/_app/admin/'
+      path: '/'
+      fullPath: '/admin/'
+      preLoaderRoute: typeof AppAdminIndexRouteImport
+      parentRoute: typeof AppAdminRoute
+    }
     '/_app/admin/agents': {
       id: '/_app/admin/agents'
-      path: '/admin/agents'
+      path: '/agents'
       fullPath: '/admin/agents'
       preLoaderRoute: typeof AppAdminAgentsRouteImport
-      parentRoute: typeof AppRoute
+      parentRoute: typeof AppAdminRoute
+    }
+    '/_app/admin/users': {
+      id: '/_app/admin/users'
+      path: '/users'
+      fullPath: '/admin/users'
+      preLoaderRoute: typeof AppAdminUsersRouteImport
+      parentRoute: typeof AppAdminRoute
     }
     '/_app/p/$project/': {
       id: '/_app/p/$project/'
@@ -397,15 +471,32 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AppAdminRouteChildren {
+  AppAdminAgentsRoute: typeof AppAdminAgentsRoute
+  AppAdminUsersRoute: typeof AppAdminUsersRoute
+  AppAdminIndexRoute: typeof AppAdminIndexRoute
+}
+
+const AppAdminRouteChildren: AppAdminRouteChildren = {
+  AppAdminAgentsRoute: AppAdminAgentsRoute,
+  AppAdminUsersRoute: AppAdminUsersRoute,
+  AppAdminIndexRoute: AppAdminIndexRoute,
+}
+
+const AppAdminRouteWithChildren = AppAdminRoute._addFileChildren(
+  AppAdminRouteChildren,
+)
+
 interface AppRouteChildren {
   AppSplatRoute: typeof AppSplatRoute
+  AppAccountRoute: typeof AppAccountRoute
+  AppAdminRoute: typeof AppAdminRouteWithChildren
   AppBibliothekRoute: typeof AppBibliothekRoute
   AppPasswordRoute: typeof AppPasswordRoute
   AppProjekteRoute: typeof AppProjekteRoute
   AppSearchRoute: typeof AppSearchRoute
   AppTokensRoute: typeof AppTokensRoute
   AppIndexRoute: typeof AppIndexRoute
-  AppAdminAgentsRoute: typeof AppAdminAgentsRoute
   AppPProjectSettingsRoute: typeof AppPProjectSettingsRoute
   AppPProjectIndexRoute: typeof AppPProjectIndexRoute
   AppPProjectAAssetRoute: typeof AppPProjectAAssetRoute
@@ -417,13 +508,14 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppSplatRoute: AppSplatRoute,
+  AppAccountRoute: AppAccountRoute,
+  AppAdminRoute: AppAdminRouteWithChildren,
   AppBibliothekRoute: AppBibliothekRoute,
   AppPasswordRoute: AppPasswordRoute,
   AppProjekteRoute: AppProjekteRoute,
   AppSearchRoute: AppSearchRoute,
   AppTokensRoute: AppTokensRoute,
   AppIndexRoute: AppIndexRoute,
-  AppAdminAgentsRoute: AppAdminAgentsRoute,
   AppPProjectSettingsRoute: AppPProjectSettingsRoute,
   AppPProjectIndexRoute: AppPProjectIndexRoute,
   AppPProjectAAssetRoute: AppPProjectAAssetRoute,

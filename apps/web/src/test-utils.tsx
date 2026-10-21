@@ -22,7 +22,13 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { vi } from "vitest";
 import type { Origin } from "@/lib/origin";
 import { createAppRouter } from "./router";
-import { accountsApi, type FakeLink } from "./test-accounts";
+import {
+  account,
+  accountAdminApi,
+  accountsApi,
+  type FakeAccount,
+  type FakeLink,
+} from "./test-accounts";
 import { candidatesApi } from "./test-candidates";
 import { commentsApi } from "./test-comments";
 import { type InboxState, inboxApi } from "./test-inbox";
@@ -30,7 +36,8 @@ import { membersApi } from "./test-members";
 import { statusApi } from "./test-status";
 import { type TokenData, tokensApi } from "./test-tokens";
 
-export type { FakeLink } from "./test-accounts";
+export type { FakeAccount, FakeLink } from "./test-accounts";
+export { account } from "./test-accounts";
 export { candidate, THUMB } from "./test-candidates";
 export { CONFLICT_MESSAGE, comment } from "./test-comments";
 export { inboxEntry } from "./test-inbox";
@@ -85,6 +92,12 @@ export type FakeState = {
    * Einlösen meldet den Fake als das neue bzw. zurückgesetzte Konto an (`loggedIn`, `me`).
    */
   links?: Record<string, FakeLink>;
+  /**
+   * Konten der Menschen für `/accounts…` (nur für Admins, wie beim Server), ohne Angabe nur die angemeldete Person. Der
+   * Fake liest und ändert sie direkt (ein Test kann also prüfen, was geändert wurde, oder etwas ändern, als hätte es ein
+   * anderer Admin getan). Ändert eine Anfrage das eigene Konto (`PATCH /auth/me`, eigenes Admin-Recht), folgt `me`.
+   */
+  accounts?: FakeAccount[];
   /** Eigene API-Tokens der angemeldeten Person (`GET /tokens`), neueste zuerst. */
   tokens?: ApiToken[];
   /** API-Tokens je Agenten-ID (`GET /agents/{id}/tokens`), neueste zuerst. */
@@ -96,6 +109,8 @@ export type FakeState = {
   me?: Partial<typeof ME>;
   /** Routen (`POST /assets/a1/archive`), die mit 403 und diesem Code antworten; der Fake liest sie bei jeder Anfrage neu. */
   denied?: Record<string, string>;
+  /** Routen (`POST /accounts/u-anna/disable`), die mit 409 und diesem Code antworten; der Fake liest sie bei jeder Anfrage neu. */
+  conflicts?: Record<string, string>;
   /** Routen (`GET /projects`), die mit 500 antworten, solange sie in der Liste stehen. */
   failing?: string[];
   /** Routen, bei denen der Server nicht erreichbar ist (`fetch` wirft einen `TypeError`), solange sie in der Liste stehen. */
@@ -602,6 +617,17 @@ export function fakeServer(state: FakeState) {
       state.loggedIn = true;
       state.me = { id: user.id, handle: user.handle, name: user.name, isAdmin: user.isAdmin };
     },
+    get accounts() {
+      state.accounts ??= [account(me.handle, { id: me.id, name: me.name, isAdmin: me.isAdmin })];
+      return state.accounts;
+    },
+    get me() {
+      return { ...me, kind: "human" as const };
+    },
+    updateMe: (fields: { name?: string; isAdmin?: boolean }) => {
+      state.me = { ...state.me, ...fields };
+      Object.assign(me, fields);
+    },
   };
 
   vi.stubGlobal(
@@ -641,6 +667,8 @@ export function fakeServer(state: FakeState) {
       if (state.offline?.includes(route)) throw new TypeError("Failed to fetch");
       const denied = state.denied?.[route];
       if (denied) return error(403, denied);
+      const conflict = state.conflicts?.[route];
+      if (conflict) return error(409, conflict);
       switch (route) {
         case "GET /setup":
           return Response.json({ required: state.setupRequired ?? false });
@@ -713,6 +741,7 @@ export function fakeServer(state: FakeState) {
               request.headers,
             )) ??
             tokensApi(tokenData, route, body) ??
+            accountAdminApi(accounts, route, body) ??
             membersApi(
               {
                 members: state.members ?? {},

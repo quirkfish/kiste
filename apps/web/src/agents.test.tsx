@@ -23,13 +23,19 @@ const card = async (name: string) => {
   return within(heading.closest("li") as HTMLElement);
 };
 
-test("Admin: Benutzermenü führt zu „My tokens“ und „Agents“", async () => {
+test("Admin: Benutzermenü führt über „Administration“ zu den Agenten und zu „My tokens“", async () => {
   fakeServer({ loggedIn: true, agents: [COMFY] });
   const router = renderApp("/");
   await openUserMenu();
 
   expect(await screen.findByRole("menuitem", { name: "My tokens" })).toBeTruthy();
-  fireEvent.click(screen.getByRole("menuitem", { name: "Agents" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Administration" }));
+  await screen.findByRole("heading", { name: "Users", level: 1 });
+  fireEvent.click(
+    within(screen.getByRole("navigation", { name: "Administration" })).getByRole("link", {
+      name: "Agents",
+    }),
+  );
   await screen.findByRole("heading", { name: "Agents", level: 1 });
   expect(router.state.location.pathname).toBe("/admin/agents");
   await card("Comfy Bot");
@@ -40,13 +46,14 @@ test("Admin: Benutzermenü führt zu „My tokens“ und „Agents“", async ()
   expect(router.state.location.pathname).toBe("/tokens");
 });
 
-test("Nicht-Admin: kein Menüeintrag für Agenten, aber für die eigenen Tokens", async () => {
+test("Nicht-Admin: kein Menüeintrag für die Verwaltung, aber für die eigenen Tokens", async () => {
   fakeServer({ loggedIn: true, me: { isAdmin: false } });
   renderApp("/");
   await openUserMenu();
 
   expect(await screen.findByRole("menuitem", { name: "My tokens" })).toBeTruthy();
-  expect(screen.getByRole("menuitem", { name: "Change password" })).toBeTruthy();
+  expect(screen.getByRole("menuitem", { name: "Account" })).toBeTruthy();
+  expect(screen.queryByRole("menuitem", { name: "Administration" })).toBeNull();
   expect(screen.queryByRole("menuitem", { name: "Agents" })).toBeNull();
   expect(screen.queryByText("Administration")).toBeNull();
 });

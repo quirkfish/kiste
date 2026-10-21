@@ -227,7 +227,7 @@ test("Projekt in der Seitenleiste filtert die Bibliothek; Filter darin lassen es
 
 test("⌘K führt von jeder Seite zur Bibliothek und fokussiert das Suchfeld", async () => {
   fakeServer({ loggedIn: true });
-  const router = renderApp("/password");
+  const router = renderApp("/account");
   await screen.findByRole("heading", { name: "Change password" });
 
   fireEvent.keyDown(document.body, { key: "k", metaKey: true });
@@ -260,7 +260,7 @@ test("Strg+K gilt ebenso; in der Bibliothek holt es den Fokus zurück und lässt
 
 test("K ohne Strg oder Meta, mit Alt oder Umschalt tut nichts", async () => {
   fakeServer({ loggedIn: true });
-  const router = renderApp("/password");
+  const router = renderApp("/account");
   await screen.findByRole("heading", { name: "Change password" });
 
   for (const modifiers of [
@@ -277,7 +277,7 @@ test("K ohne Strg oder Meta, mit Alt oder Umschalt tut nichts", async () => {
     document.body.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(false);
   }
-  expect(router.state.location.pathname).toBe("/password");
+  expect(router.state.location.pathname).toBe("/account");
 });
 
 test("⌘K gilt nicht in einem offenen Dialog: Die Seite dahinter bleibt, wo sie ist", async () => {
@@ -300,7 +300,7 @@ test("⌘K gilt nicht in einem offenen Dialog: Die Seite dahinter bleibt, wo sie
 
 test("der Eintrag „Search“ in der Seitenleiste tut dasselbe wie ⌘K", async () => {
   fakeServer({ loggedIn: true });
-  const router = renderApp("/password");
+  const router = renderApp("/account");
 
   fireEvent.click(await (await nav("Main")).findByRole("button", { name: "Search" }));
 

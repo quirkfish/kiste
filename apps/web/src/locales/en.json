@@ -1076,10 +1076,9 @@
   },
   "userMenu": {
     "label": "User menu",
-    "changePassword": "Change password",
+    "account": "Account",
     "tokens": "My tokens",
     "admin": "Administration",
-    "agents": "Agents",
     "logout": "Sign out",
     "confirmLogout": {
       "title": "Sign out?",
@@ -1192,6 +1191,26 @@
       "invalid": "The server rejected the token. Check the name, the scopes and the projects; the expiry must lie in the future."
     }
   },
+  "account": {
+    "title": "Account",
+    "name": {
+      "title": "Name",
+      "label": "Name",
+      "hint": "This is how you appear in comments and the history. Your handle @{{handle}} stays.",
+      "submit": "Save name",
+      "saved": "Name saved."
+    },
+    "errors": {
+      "validation_failed": "Enter a name of at most 200 characters."
+    }
+  },
+  "admin": {
+    "nav": "Administration",
+    "tabs": {
+      "users": "Users",
+      "agents": "Agents"
+    }
+  },
   "agents": {
     "title": "Agents",
     "intro": "Agents are identities for tools such as ComfyUI or scripts. They have no password and work with tokens only, are never admin, and can only set the status “Draft” or “In review”. Their work shows up under their name.",
@@ -1277,6 +1296,45 @@
       "network": "The connection was interrupted. The upload continues where it stopped once the connection is back, or with “Try again”.",
       "unreadable": "The file can't be read. Was it moved, deleted or changed?",
       "protocol": "The server answered unexpectedly. Trying again starts the upload anew."
+    }
+  },
+  "users": {
+    "title": "Users",
+    "intro": "Everyone with an account, including disabled ones. Agents are under the “Agents” tab.",
+    "list": "Users",
+    "empty": "No users yet",
+    "you": "You",
+    "admin": "Admin",
+    "disabled": "Disabled",
+    "lastActive": "last active {{when}}",
+    "neverActive": "never active",
+    "disable": "Disable",
+    "disableLabel": "Disable {{name}}",
+    "enable": "Enable",
+    "enableLabel": "Enable {{name}}",
+    "grant": "Make admin",
+    "grantLabel": "Make {{name}} an admin",
+    "revoke": "Revoke admin",
+    "revokeLabel": "Revoke admin rights of {{name}}",
+    "disableDialog": {
+      "title": "Disable {{name}}?",
+      "description": "All sessions end immediately, and no token works while the account is disabled; an open reset link expires. The handle stays taken, and past work stays.",
+      "confirm": "Disable account"
+    },
+    "enableDialog": {
+      "title": "Enable {{name}}?",
+      "description": "The person can sign in again; their tokens that are neither revoked nor expired work again.",
+      "confirm": "Enable account"
+    },
+    "grantDialog": {
+      "title": "Make {{name}} an admin?",
+      "description": "Admins manage accounts, agents and all projects, and are project admin in every project.",
+      "confirm": "Make admin"
+    },
+    "revokeDialog": {
+      "title": "Revoke admin rights of {{name}}?",
+      "description": "The person keeps their memberships and roles in projects, but no longer manages accounts, agents or other projects.",
+      "confirm": "Revoke admin"
     }
   },
   "routerError": {

@@ -1,26 +1,17 @@
 import type { Agent } from "@kiste/api";
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, notFound } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { agentsQuery } from "@/api";
 import { AgentCard } from "@/components/agents/agent-card";
 import { AgentDialog } from "@/components/agents/agent-dialog";
-import { EmptyState, ErrorState, LoadingState, NotFound } from "@/components/states";
+import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { hardError } from "@/lib/errors";
 
-/**
- * Agenten (F-73), nur für Admins. Alle anderen bekommen die 404-Seite, als gäbe es sie nicht; der Menüeintrag fehlt dann
- * auch. Das sichert nichts ab, das tut der Server (403 `admin_required`), es erspart nur die Anfrage und einen toten Link.
- */
-export const Route = createFileRoute("/_app/admin/agents")({
-  beforeLoad: ({ context }) => {
-    if (!context.me.isAdmin) throw notFound();
-  },
-  notFoundComponent: NotFound,
-  component: AgentsPage,
-});
+/** Agenten (F-73), nur für Admins: Das Tor des Verwaltungsbereichs (`admin.tsx`) zeigt allen anderen die 404-Seite. */
+export const Route = createFileRoute("/_app/admin/agents")({ component: AgentsPage });
 
 function AgentsPage() {
   const { t } = useTranslation();

@@ -27,7 +27,7 @@ import { errorText } from "@/lib/errors";
 import { createResumeStore } from "@/lib/resume-store";
 
 /**
- * Menü der angemeldeten Person am Fuß der Seitenleiste: Passwort, Tokens, Verwaltung (nur für Admins) und Abmelden, mit
+ * Menü der angemeldeten Person am Fuß der Seitenleiste: Konto, Tokens, Verwaltung (nur für Admins) und Abmelden, mit
  * Rückfrage, solange Uploads laufen.
  */
 export function UserMenu() {
@@ -100,22 +100,18 @@ export function UserMenu() {
           <DropdownMenuLabel>{me.name}</DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuItem asChild>
-            <Link to="/password">{t("userMenu.changePassword")}</Link>
+            <Link to="/account">{t("userMenu.account")}</Link>
           </DropdownMenuItem>
           <DropdownMenuItem asChild>
             <Link to="/tokens">{t("userMenu.tokens")}</Link>
           </DropdownMenuItem>
-          {/* Der Admin-Bereich nur für Admins; die Route und der Server sperren ihn auch (ADR 0008). */}
+          {/* Der Verwaltungsbereich nur für Admins; die Route und der Server sperren ihn auch (ADR 0008). */}
           {me.isAdmin && (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuLabel>{t("userMenu.admin")}</DropdownMenuLabel>
-              <DropdownMenuItem asChild>
-                <Link to="/admin/agents">{t("userMenu.agents")}</Link>
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-            </>
+            <DropdownMenuItem asChild>
+              <Link to="/admin">{t("userMenu.admin")}</Link>
+            </DropdownMenuItem>
           )}
+          <DropdownMenuSeparator />
           {/* Mit laufenden Uploads erst nach Rückfrage: Abmelden würde sie abbrechen. */}
           <DropdownMenuItem onSelect={() => (uploading ? setConfirming(true) : void logout())}>
             {t("userMenu.logout")}

@@ -46,7 +46,12 @@ test("agent → token → the token works against the API → revoke → 401", a
 
   await page.goto("/");
   await page.getByRole("button", { name: "User menu" }).click();
-  await page.getByRole("menuitem", { name: "Agents" }).click();
+  await page.getByRole("menuitem", { name: "Administration" }).click();
+  await expect(page).toHaveURL(/\/admin\/users$/);
+  await page
+    .getByRole("navigation", { name: "Administration" })
+    .getByRole("link", { name: "Agents" })
+    .click();
   await expect(page).toHaveURL(/\/admin\/agents$/);
   await expect(page.getByText("No agents yet")).toBeVisible();
 
@@ -227,7 +232,7 @@ test("a non-admin sees no admin area, neither in the menu nor at its address", a
 
   await page.getByRole("button", { name: "User menu" }).click();
   await expect(page.getByRole("menuitem", { name: "My tokens" })).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: "Agents" })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "Administration" })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
   await page.goto("/admin/agents");

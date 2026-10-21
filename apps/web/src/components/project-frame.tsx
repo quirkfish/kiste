@@ -56,10 +56,10 @@ export function ProjectHeading({ project, children }: { project: Project; childr
   );
 }
 
-/** Ein Reiter; am Handy 44 px hoch (Tippfläche). */
-const TAB =
+/** Ein Reiter (Projektansichten, Verwaltung); am Handy 44 px hoch (Tippfläche). */
+export const TAB =
   "-mb-px inline-flex items-center border-b-2 border-transparent px-3 py-2 text-muted-foreground text-sm hover:text-foreground max-lg:min-h-11";
-const ACTIVE_TAB = { className: "border-primary font-medium text-foreground" };
+export const ACTIVE_TAB = { className: "border-primary font-medium text-foreground" };
 
 /**
  * Umschalter zwischen den Ansichten eines Projekts: „Assets“, „Kandidaten-Sets“ und, nur wer das Projekt verwalten darf,

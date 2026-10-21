@@ -178,8 +178,8 @@ test("⌘K: from any page into the search field of the library", async ({ page, 
   await expect(card(page, "Hull")).toBeHidden();
 
   // Der Eintrag „Search“ der Seitenleiste tut dasselbe.
-  await page.goto("/password");
-  await expect(page.getByRole("heading", { name: "Change password", level: 1 })).toBeVisible();
+  await page.goto("/account");
+  await expect(page.getByRole("heading", { name: "Account", level: 1 })).toBeVisible();
   await mainNav(page).getByRole("button", { name: "Search" }).click();
   await expect(page).toHaveURL(/\/bibliothek$/);
   await expect(searchField(page)).toBeFocused();
@@ -319,7 +319,7 @@ test.describe("phone", () => {
       "/bibliothek?project=moon-base",
       "/projekte",
       "/tokens",
-      "/password",
+      "/account",
       "/p/moon-base",
       "/p/moon-base/a/hull",
     ]) {

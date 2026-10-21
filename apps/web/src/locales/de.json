@@ -1076,10 +1076,9 @@
   },
   "userMenu": {
     "label": "Benutzermenü",
-    "changePassword": "Passwort ändern",
+    "account": "Konto",
     "tokens": "Meine Tokens",
     "admin": "Verwaltung",
-    "agents": "Agenten",
     "logout": "Abmelden",
     "confirmLogout": {
       "title": "Abmelden?",
@@ -1192,6 +1191,26 @@
       "invalid": "Der Server hat das Token abgelehnt. Prüfe Namen, Scopes und Projekte; der Ablauf muss in der Zukunft liegen."
     }
   },
+  "account": {
+    "title": "Konto",
+    "name": {
+      "title": "Name",
+      "label": "Name",
+      "hint": "So erscheinst du in Kommentaren und im Verlauf. Dein Handle @{{handle}} bleibt.",
+      "submit": "Name speichern",
+      "saved": "Name gespeichert."
+    },
+    "errors": {
+      "validation_failed": "Gib einen Namen ein, höchstens 200 Zeichen."
+    }
+  },
+  "admin": {
+    "nav": "Verwaltung",
+    "tabs": {
+      "users": "Benutzer",
+      "agents": "Agenten"
+    }
+  },
   "agents": {
     "title": "Agenten",
     "intro": "Agenten sind Identitäten für Werkzeuge wie ComfyUI oder Skripte. Sie haben kein Passwort und arbeiten nur mit Tokens, sind nie Admin und setzen nur den Status „Entwurf“ oder „In Prüfung“. Ihre Arbeit erscheint unter ihrem Namen.",
@@ -1277,6 +1296,45 @@
       "network": "Die Verbindung wurde unterbrochen. Sobald sie wieder da ist, geht der Upload dort weiter, wo er stehen geblieben ist, ebenso mit „Erneut versuchen“.",
       "unreadable": "Die Datei lässt sich nicht lesen. Wurde sie verschoben, gelöscht oder geändert?",
       "protocol": "Der Server hat unerwartet geantwortet. Ein neuer Versuch beginnt den Upload von vorn."
+    }
+  },
+  "users": {
+    "title": "Benutzer",
+    "intro": "Alle Menschen mit Konto, auch deaktivierte. Agenten stehen im Reiter „Agenten“.",
+    "list": "Benutzer",
+    "empty": "Noch keine Benutzer",
+    "you": "Du",
+    "admin": "Admin",
+    "disabled": "Deaktiviert",
+    "lastActive": "zuletzt aktiv {{when}}",
+    "neverActive": "nie aktiv",
+    "disable": "Deaktivieren",
+    "disableLabel": "{{name}} deaktivieren",
+    "enable": "Aktivieren",
+    "enableLabel": "{{name}} aktivieren",
+    "grant": "Zum Admin machen",
+    "grantLabel": "{{name}} zum Admin machen",
+    "revoke": "Admin-Recht entziehen",
+    "revokeLabel": "{{name}} das Admin-Recht entziehen",
+    "disableDialog": {
+      "title": "{{name}} deaktivieren?",
+      "description": "Alle Sitzungen enden sofort, und kein Token gilt, solange das Konto deaktiviert ist; ein offener Reset-Link verfällt. Der Handle bleibt vergeben, die bisherige Arbeit bleibt.",
+      "confirm": "Konto deaktivieren"
+    },
+    "enableDialog": {
+      "title": "{{name}} aktivieren?",
+      "description": "Die Person kann sich wieder anmelden; ihre nicht widerrufenen, nicht abgelaufenen Tokens gelten wieder.",
+      "confirm": "Konto aktivieren"
+    },
+    "grantDialog": {
+      "title": "{{name}} zum Admin machen?",
+      "description": "Admins verwalten Konten, Agenten und alle Projekte und sind in jedem Projekt Projekt-Admin.",
+      "confirm": "Zum Admin machen"
+    },
+    "revokeDialog": {
+      "title": "{{name}} das Admin-Recht entziehen?",
+      "description": "Die Person behält ihre Mitgliedschaften und Rollen in den Projekten, verwaltet aber keine Konten, Agenten oder fremden Projekte mehr.",
+      "confirm": "Admin-Recht entziehen"
     }
   },
   "routerError": {
