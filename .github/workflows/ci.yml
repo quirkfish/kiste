@@ -18,7 +18,14 @@ jobs:
     # Wird das Repo öffentlich (M7), braucht es für Fork-PRs einen GitHub-Runner.
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, tnas]
-    timeout-minutes: 10
+    # Laufzeit, Median / Maximum der letzten zehn grünen PR-Läufe (gemessen am 21.10.2026): check 162 / 174 s,
+    # e2e 174 / 217 s, docker 43 / 47 s. `timeout-minutes` begrenzt hängende Läufe, es ist kein Ziel; 15 Minuten für
+    # check und e2e lassen Platz für das Wachstum in M5 (Rollen-Matrix, Last-Test, Argon2-Hashes, neue E2E-Specs).
+    # Regel: Wer die Laufzeit merklich verlängert (neue E2E-Specs, Last-Tests, viele Argon2-Hashes), nennt in der
+    # PR-Beschreibung die Dauer von `check` und `e2e` vorher und nachher.
+    # Schwelle: Liegt der Median von `e2e` nach Welle 2 von M5 über 8 Minuten, kommt ein eigenes Issue für
+    # Playwright-Sharding (Matrix mit `--shard`).
+    timeout-minutes: 15
     container:
       image: node:24
       # Benanntes Volume auf dem Runner: pnpm-Store und Corepack bleiben zwischen Läufen erhalten.
@@ -35,6 +42,39 @@ jobs:
       - run: pnpm install --frozen-lockfile --store-dir /cache/pnpm-store
       - run: pnpm lint
       - run: pnpm typecheck
+      # `schema.ts` und `packages/core/drizzle` dürfen nicht auseinanderlaufen. Eine Migration erzeugen und was dabei zu
+      # beachten ist (drei Dateien, Rebase, Reihenfolge der PRs, die `when`-Falle): Kopfkommentar in
+      # packages/core/drizzle.config.ts.
+      - name: Migrationen passen zum Schema
+        run: |
+          # Der Runner führt `run:` mit `sh -e` aus (dash): kein `pipefail`, keine bash-Syntax in diesem Schritt.
+          # Zuerst `check`: Es endet bei zwei Migrationen mit demselben Vorgänger mit 1. `generate` meldet dieselbe
+          # Kollision, endet aber mit 0.
+          pnpm --filter @kiste/core exec drizzle-kit check
+          log="$(mktemp)"
+          pnpm --filter @kiste/core exec drizzle-kit generate --name ci_check > "$log" 2>&1 || { cat "$log"; exit 1; }
+          cat "$log"
+          # drizzle-kit endet auch dann mit 0, wenn es eine Migration schreibt oder wegen einer Rückfrage ohne Terminal
+          # abbricht (umbenannte Spalte: „Interactive prompts require a TTY terminal“, geschrieben wird nichts). Nur
+          # diese Zeile belegt „nichts zu migrieren“. Bleibt sie nach einem Update von drizzle-kit aus, ist die Zeile
+          # hier anzupassen; der Schritt wird nicht entfernt.
+          grep -q "No schema changes, nothing to migrate" "$log" || {
+            echo "::error::schema.ts und packages/core/drizzle passen nicht zusammen: Migration fehlt, oder drizzle-kit hat nachgefragt (siehe seine Ausgabe darüber)"
+            exit 1
+          }
+          test -z "$(git status --porcelain -- packages/core/drizzle)"
+      # Eine schon gemergte Migration darf nicht geändert, entfernt oder umsortiert sein, und der PR muss auf seiner
+      # Basis aufbauen: Die Einträge von `_journal.json` der Basis sind ein unveränderter Präfix der Einträge im PR.
+      # Basis ist der Stand beim Öffnen/Aktualisieren des PR (`base.sha`), nicht der aktuelle Kopf von `main`; sonst wäre
+      # jeder PR ohne Migration rot, sobald `main` eine neue bekommt. Gelesen über die REST-API, weil der Checkout kein
+      # Token behält (`persist-credentials: false`). Ist die Basis nicht lesbar, ist der Schritt rot.
+      - name: Journal gegen die Basis
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node packages/core/test/check-journal-base.ts
       # Der NAS-Runner hängt zeitweise mehrere Sekunden (selbst ein 10×10-PNG-Test brauchte 8,8 s). Hier 20 s je Test,
       # lokal bleibt Vitests Grenze von 5 s, damit wirklich langsame Tests auffallen. Die Hooks (`hookTimeout`) stehen
       # in den Projektkonfigurationen: Die Kommandozeilenoption greift dort nicht.
@@ -51,7 +91,8 @@ jobs:
   e2e:
     needs: check
     runs-on: [self-hosted, tnas]
-    timeout-minutes: 10
+    # Laufzeit, Regel und Schwelle für Sharding: siehe Job `check`.
+    timeout-minutes: 15
     container:
       image: mcr.microsoft.com/playwright:v1.64.1-noble
       volumes:
