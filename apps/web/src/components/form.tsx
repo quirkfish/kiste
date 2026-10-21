@@ -57,14 +57,15 @@ export function Field({
   );
 }
 
-/** Beschriftete Auswahl (native `<select>`: auf dem Handy mit dem Auswahldialog des Systems). */
+/** Beschriftete Auswahl (native `<select>`: auf dem Handy mit dem Auswahldialog des Systems) mit optionalem Hinweis. */
 export function SelectField({
   label,
+  hint,
   className,
   ...props
-}: { label: string } & ComponentProps<"select">) {
+}: { label: string; hint?: string } & ComponentProps<"select">) {
   return (
-    <Labelled label={label}>
+    <Labelled label={label} hint={hint}>
       {(aria) => (
         <select
           {...aria}

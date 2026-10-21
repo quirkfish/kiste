@@ -263,6 +263,12 @@
     "notice": {
       "viewer": "In diesem Projekt kannst du nur ansehen.",
       "commenter": "In diesem Projekt kannst du ansehen und kommentieren."
+    },
+    "description": {
+      "viewer": "Kann Assets, Versionen und Kommentare ansehen.",
+      "commenter": "Kann ansehen und kommentieren.",
+      "editor": "Kann außerdem hochladen, Assets ändern und über sie entscheiden.",
+      "project_admin": "Kann außerdem die Mitglieder des Projekts verwalten."
     }
   },
   "projects": {
@@ -295,7 +301,52 @@
     "views": "Ansichten des Projekts",
     "tabs": {
       "assets": "Assets",
-      "sets": "Kandidaten-Sets"
+      "sets": "Kandidaten-Sets",
+      "settings": "Einstellungen"
+    }
+  },
+  "members": {
+    "title": "Mitglieder",
+    "intro": "Wer in diesem Projekt was darf.",
+    "adminsHint": "Globale Admins wirken in jedem Projekt als Projekt-Admin; hier stehen sie nur, wenn sie selbst Mitglied sind.",
+    "agentsHint": "Agenten sind keine Mitglieder: Was sie dürfen, hängt an ihrem Token.",
+    "agentsLink": "Agenten verwalten",
+    "list": "Mitglieder",
+    "empty": "Noch keine Mitglieder",
+    "you": "Du",
+    "disabled": "Deaktiviert",
+    "role": "Rolle",
+    "roleOf": "Rolle von {{name}}",
+    "saving": "Speichert …",
+    "lastAdmin": "Letzter Projekt-Admin: Mache zuerst jemand anderen dazu.",
+    "remove": "Entfernen",
+    "removeLabel": "{{name}} entfernen",
+    "removeDialog": {
+      "title": "{{name}} entfernen?",
+      "description": "{{name}} verliert den Zugriff auf dieses Projekt. Die Tokens bleiben gültig, reichen aber nicht mehr hinein.",
+      "confirm": "Entfernen"
+    },
+    "leaveRemove": {
+      "title": "Dich selbst entfernen?",
+      "description": "Du verlierst den Zugriff auf dieses Projekt, und diese Seite verschwindet für dich.",
+      "confirm": "Mich entfernen"
+    },
+    "leaveDemote": {
+      "title": "Deine eigene Rolle ändern?",
+      "description": "Als {{role}} kannst du dieses Projekt nicht mehr verwalten, und diese Seite verschwindet für dich.",
+      "confirm": "Meine Rolle ändern"
+    },
+    "add": "Mitglied hinzufügen",
+    "addDescription": "Die Person bekommt mit der gewählten Rolle Zugriff auf dieses Projekt.",
+    "person": "Person",
+    "choosePerson": "Person wählen",
+    "candidatesHint": "Du siehst nur Menschen aus deinen anderen Projekten; ein globaler Admin kann jeden hinzufügen.",
+    "noCandidates": "Es gibt niemanden mehr, den du hinzufügen könntest.",
+    "errors": {
+      "already_member": "Die Person ist schon Mitglied; ändere stattdessen ihre Rolle.",
+      "last_project_admin": "Ein Projekt braucht mindestens einen Projekt-Admin. Mache zuerst jemand anderen dazu.",
+      "not_found": "Die Person gibt es nicht mehr für dich, oder sie ist kein Mitglied mehr.",
+      "invalid": "Nur Menschen können Mitglieder sein, keine Agenten."
     }
   },
   "assets": {

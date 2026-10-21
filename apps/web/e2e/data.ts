@@ -145,9 +145,15 @@ export type Membership = { project: string; role: ProjectRole };
  * Legt einen zweiten Menschen ohne Admin-Rechte an, direkt in der Datenbank des Test-Servers: Die API kennt bis zur
  * Benutzerverwaltung (M5) nur den ersten Admin. Er bekommt das Passwort des Admins (der Hash wird kopiert, `setupAdmin`
  * muss vorher gelaufen sein) und die Mitgliedschaften aus `memberships` (die Projekte müssen schon da sein). SQLite im
- * WAL-Modus verträgt den zweiten Schreiber neben dem Server. Zwischenstand, bis Einladungen ihn ersetzen (#197, #198).
+ * WAL-Modus verträgt den zweiten Schreiber neben dem Server. Mit `person` entsteht statt `MEMBER` ein weiterer Mensch
+ * (ID gleich Handle, dasselbe Passwort). Zwischenstand, bis Einladungen ihn ersetzen (#197, #198).
  */
-export function createMember(dataDir: string, memberships: Membership[] = []) {
+export function createMember(
+  dataDir: string,
+  memberships: Membership[] = [],
+  person: { handle: string; name: string } = MEMBER,
+) {
+  const id = person === MEMBER ? MEMBER_ID : person.handle;
   const db = openDb(dataDir);
   try {
     const admin = db
@@ -158,16 +164,16 @@ export function createMember(dataDir: string, memberships: Membership[] = []) {
     expect(admin?.passwordHash).toBeTruthy();
     db.insert(schema.users)
       .values({
-        id: MEMBER_ID,
-        handle: MEMBER.handle,
-        name: MEMBER.name,
+        id,
+        handle: person.handle,
+        name: person.name,
         kind: "human",
         passwordHash: admin?.passwordHash,
         isAdmin: false,
       })
       .run();
     for (const { project, role } of memberships) {
-      setMember(db, { projectId: getProject(db, project).id, userId: MEMBER_ID, role });
+      setMember(db, { projectId: getProject(db, project).id, userId: id, role });
     }
   } finally {
     db.$client.close();

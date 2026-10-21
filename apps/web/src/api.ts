@@ -585,3 +585,34 @@ export const fileUrl = (assetId: string, version: number, path: string) =>
     .split("/")
     .map(encodeURIComponent)
     .join("/")}`;
+
+/**
+ * Wurzel der Mitglieder-Queries (Listen und Kandidaten); wer Mitglieder hinzufügt, ihre Rolle ändert oder sie entfernt,
+ * macht damit alle ungültig.
+ */
+export const MEMBERS_KEY = ["members"] as const;
+
+/** Mitglieder eines Projekts (Slug oder ID), auch deaktivierte; nur ab Projekt-Admin (sonst 403 `insufficient_role`). */
+export const membersQuery = (project: string) =>
+  queryOptions({
+    queryKey: [...MEMBERS_KEY, "list", project],
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await client.api.GET("/projects/{project}/members", {
+          params: { path: { project } },
+          signal,
+        }),
+      ).items,
+  });
+
+/**
+ * Die Benutzer, unter denen „Mitglied hinzufügen“ wählt: alle, die die angemeldete Person sieht (globale Admins jeden
+ * aktiven Menschen, Projekt-Admins die Mitglieder ihrer anderen Projekte, #184); Agenten und Mitglieder filtert die Seite.
+ * ponytail: `GET /users` liefert höchstens 100 und kennt keinen Filter nach Art; mit mehr Menschen und Agenten fehlen
+ * welche in der Auswahl. Dann braucht der Server einen Filter `kind` (wie bei `agentNavQuery`) oder die Auswahl eine Suche.
+ */
+export const memberCandidatesQuery = queryOptions({
+  queryKey: [...MEMBERS_KEY, "candidates"],
+  queryFn: async ({ signal }) =>
+    unwrap(await client.api.GET("/users", { params: { query: { limit: 100 } }, signal })).items,
+});

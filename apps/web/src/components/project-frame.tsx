@@ -7,6 +7,7 @@ import { projectQuery } from "@/api";
 import { RoleNotice } from "@/components/role-notice";
 import { ErrorState, LoadingState, NotFound } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
+import { useCan } from "@/lib/can";
 import { hardError, isNotFound } from "@/lib/errors";
 
 /**
@@ -61,12 +62,14 @@ const TAB =
 const ACTIVE_TAB = { className: "border-primary font-medium text-foreground" };
 
 /**
- * Umschalter zwischen den Ansichten eines Projekts: „Assets“ und „Kandidaten-Sets“, zwei Routen mit Link-Reitern. Der
- * aktive trägt `aria-current="page"`. Die Suchparameter der Adresse (Filter der Asset-Ansicht) zählen für „aktiv“ nicht:
- * `exact` verlangt sonst, dass sie dem des Links entsprechen, und auf `?q=hull` wäre kein Reiter aktiv.
+ * Umschalter zwischen den Ansichten eines Projekts: „Assets“, „Kandidaten-Sets“ und, nur wer das Projekt verwalten darf,
+ * „Einstellungen“; je eine Route mit Link-Reiter. Der aktive trägt `aria-current="page"`. Die Suchparameter der Adresse
+ * (Filter der Asset-Ansicht) zählen für „aktiv“ nicht: `exact` verlangt sonst, dass sie dem des Links entsprechen, und auf
+ * `?q=hull` wäre kein Reiter aktiv.
  */
 export function ProjectTabs({ slug }: { slug: string }) {
   const { t } = useTranslation();
+  const manage = useCan(slug, "manage");
   return (
     <nav aria-label={t("project.views")} className="mt-4 flex gap-1 border-b">
       <Link
@@ -87,6 +90,17 @@ export function ProjectTabs({ slug }: { slug: string }) {
       >
         {t("project.tabs.sets")}
       </Link>
+      {manage && (
+        <Link
+          to="/p/$project/settings"
+          params={{ project: slug }}
+          activeOptions={{ includeSearch: false }}
+          activeProps={ACTIVE_TAB}
+          className={TAB}
+        >
+          {t("project.tabs.settings")}
+        </Link>
+      )}
     </nav>
   );
 }

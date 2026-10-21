@@ -21,6 +21,7 @@ import { Route as AppSearchRouteImport } from './routes/_app/search'
 import { Route as AppTokensRouteImport } from './routes/_app/tokens'
 import { Route as AppAdminAgentsRouteImport } from './routes/_app/admin/agents'
 import { Route as AppPProjectIndexRouteImport } from './routes/_app/p/$project/index'
+import { Route as AppPProjectSettingsRouteImport } from './routes/_app/p/$project/settings'
 import { Route as AppPProjectAAssetRouteImport } from './routes/_app/p/$project/a.$asset'
 import { Route as AppPProjectSetsIndexRouteImport } from './routes/_app/p/$project/sets.index'
 import { Route as AppPProjectSetsSetRouteImport } from './routes/_app/p/$project/sets.$set'
@@ -86,6 +87,11 @@ const AppPProjectIndexRoute = AppPProjectIndexRouteImport.update({
   path: '/p/$project/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppPProjectSettingsRoute = AppPProjectSettingsRouteImport.update({
+  id: '/p/$project/settings',
+  path: '/p/$project/settings',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppPProjectAAssetRoute = AppPProjectAAssetRouteImport.update({
   id: '/p/$project/a/$asset',
   path: '/p/$project/a/$asset',
@@ -125,6 +131,7 @@ export interface FileRoutesByFullPath {
   '/search': typeof AppSearchRoute
   '/tokens': typeof AppTokensRoute
   '/admin/agents': typeof AppAdminAgentsRoute
+  '/p/$project/settings': typeof AppPProjectSettingsRoute
   '/p/$project/': typeof AppPProjectIndexRoute
   '/p/$project/a/$asset': typeof AppPProjectAAssetRoute
   '/p/$project/sets/$set': typeof AppPProjectSetsSetRoute
@@ -143,6 +150,7 @@ export interface FileRoutesByTo {
   '/tokens': typeof AppTokensRoute
   '/': typeof AppIndexRoute
   '/admin/agents': typeof AppAdminAgentsRoute
+  '/p/$project/settings': typeof AppPProjectSettingsRoute
   '/p/$project': typeof AppPProjectIndexRoute
   '/p/$project/a/$asset': typeof AppPProjectAAssetRoute
   '/p/$project/sets/$set': typeof AppPProjectSetsSetRoute
@@ -163,6 +171,7 @@ export interface FileRoutesById {
   '/_app/tokens': typeof AppTokensRoute
   '/_app/': typeof AppIndexRoute
   '/_app/admin/agents': typeof AppAdminAgentsRoute
+  '/_app/p/$project/settings': typeof AppPProjectSettingsRoute
   '/_app/p/$project/': typeof AppPProjectIndexRoute
   '/_app/p/$project/a/$asset': typeof AppPProjectAAssetRoute
   '/_app/p/$project/sets/$set': typeof AppPProjectSetsSetRoute
@@ -183,6 +192,7 @@ export interface FileRouteTypes {
     | '/search'
     | '/tokens'
     | '/admin/agents'
+    | '/p/$project/settings'
     | '/p/$project/'
     | '/p/$project/a/$asset'
     | '/p/$project/sets/$set'
@@ -201,6 +211,7 @@ export interface FileRouteTypes {
     | '/tokens'
     | '/'
     | '/admin/agents'
+    | '/p/$project/settings'
     | '/p/$project'
     | '/p/$project/a/$asset'
     | '/p/$project/sets/$set'
@@ -220,6 +231,7 @@ export interface FileRouteTypes {
     | '/_app/tokens'
     | '/_app/'
     | '/_app/admin/agents'
+    | '/_app/p/$project/settings'
     | '/_app/p/$project/'
     | '/_app/p/$project/a/$asset'
     | '/_app/p/$project/sets/$set'
@@ -320,6 +332,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppPProjectIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/p/$project/settings': {
+      id: '/_app/p/$project/settings'
+      path: '/p/$project/settings'
+      fullPath: '/p/$project/settings'
+      preLoaderRoute: typeof AppPProjectSettingsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/p/$project/a/$asset': {
       id: '/_app/p/$project/a/$asset'
       path: '/p/$project/a/$asset'
@@ -367,6 +386,7 @@ interface AppRouteChildren {
   AppTokensRoute: typeof AppTokensRoute
   AppIndexRoute: typeof AppIndexRoute
   AppAdminAgentsRoute: typeof AppAdminAgentsRoute
+  AppPProjectSettingsRoute: typeof AppPProjectSettingsRoute
   AppPProjectIndexRoute: typeof AppPProjectIndexRoute
   AppPProjectAAssetRoute: typeof AppPProjectAAssetRoute
   AppPProjectSetsSetRoute: typeof AppPProjectSetsSetRoute
@@ -384,6 +404,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppTokensRoute: AppTokensRoute,
   AppIndexRoute: AppIndexRoute,
   AppAdminAgentsRoute: AppAdminAgentsRoute,
+  AppPProjectSettingsRoute: AppPProjectSettingsRoute,
   AppPProjectIndexRoute: AppPProjectIndexRoute,
   AppPProjectAAssetRoute: AppPProjectAAssetRoute,
   AppPProjectSetsSetRoute: AppPProjectSetsSetRoute,

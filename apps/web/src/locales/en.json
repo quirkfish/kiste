@@ -263,6 +263,12 @@
     "notice": {
       "viewer": "In this project you can only view.",
       "commenter": "In this project you can view and comment."
+    },
+    "description": {
+      "viewer": "Can view assets, versions and comments.",
+      "commenter": "Can view and comment.",
+      "editor": "Can also upload, change and decide on assets.",
+      "project_admin": "Can also manage the members of the project."
     }
   },
   "projects": {
@@ -295,7 +301,52 @@
     "views": "Project views",
     "tabs": {
       "assets": "Assets",
-      "sets": "Candidate sets"
+      "sets": "Candidate sets",
+      "settings": "Settings"
+    }
+  },
+  "members": {
+    "title": "Members",
+    "intro": "Who may do what in this project.",
+    "adminsHint": "Global admins act as project admins in every project; they are only listed here if they are members themselves.",
+    "agentsHint": "Agents are not members: what they may do depends on their token.",
+    "agentsLink": "Manage agents",
+    "list": "Members",
+    "empty": "No members yet",
+    "you": "You",
+    "disabled": "Disabled",
+    "role": "Role",
+    "roleOf": "Role of {{name}}",
+    "saving": "Saving …",
+    "lastAdmin": "Last project admin: make someone else one first.",
+    "remove": "Remove",
+    "removeLabel": "Remove {{name}}",
+    "removeDialog": {
+      "title": "Remove {{name}}?",
+      "description": "{{name}} loses access to this project. Their tokens stay valid but no longer reach it.",
+      "confirm": "Remove"
+    },
+    "leaveRemove": {
+      "title": "Remove yourself?",
+      "description": "You lose access to this project, and this page disappears for you.",
+      "confirm": "Remove myself"
+    },
+    "leaveDemote": {
+      "title": "Change your own role?",
+      "description": "As {{role}} you can no longer manage this project, and this page disappears for you.",
+      "confirm": "Change my role"
+    },
+    "add": "Add member",
+    "addDescription": "The person gets access to this project with the chosen role.",
+    "person": "Person",
+    "choosePerson": "Choose a person",
+    "candidatesHint": "You only see people from your other projects; a global admin can add anyone.",
+    "noCandidates": "There is no one left you could add.",
+    "errors": {
+      "already_member": "This person is already a member; change their role instead.",
+      "last_project_admin": "A project needs at least one project admin. Make someone else one first.",
+      "not_found": "This person is no longer available, or no longer a member.",
+      "invalid": "Only people can be members, not agents."
     }
   },
   "assets": {

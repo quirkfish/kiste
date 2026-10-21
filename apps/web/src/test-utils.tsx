@@ -7,6 +7,7 @@ import type {
   CandidateSet,
   Comment,
   Me,
+  Member,
   Project,
   ProjectRole,
   RenditionList,
@@ -24,12 +25,14 @@ import { createAppRouter } from "./router";
 import { candidatesApi } from "./test-candidates";
 import { commentsApi } from "./test-comments";
 import { type InboxState, inboxApi } from "./test-inbox";
+import { membersApi } from "./test-members";
 import { statusApi } from "./test-status";
 import { type TokenData, tokensApi } from "./test-tokens";
 
 export { candidate, THUMB } from "./test-candidates";
 export { CONFLICT_MESSAGE, comment } from "./test-comments";
 export { inboxEntry } from "./test-inbox";
+export { human, member } from "./test-members";
 export { statusChange } from "./test-status";
 export { agent, apiToken, secretOf } from "./test-tokens";
 
@@ -65,6 +68,13 @@ export type FakeState = {
   inbox?: InboxState;
   /** Benutzer für `GET /users` (@-Vervollständigung, die Agenten der Seitenleiste mit `lastActiveAt`). */
   users?: (UserRef & { lastActiveAt?: string | null })[];
+  /**
+   * Mitglieder je Projekt-Slug (`/projects/{project}/members…`, ab Projekt-Admin). Hinzufügen lassen sich nur Benutzer aus
+   * `users`. Der Fake liest sie bei jeder Anfrage neu und ersetzt sie bei Änderungen (ein Test kann sie also ändern, als
+   * hätte ein anderer Admin etwas getan). Ändert eine Anfrage die eigene Zeile, folgt die Rolle in `projects` (Entfernen
+   * nimmt das Projekt heraus).
+   */
+  members?: Record<string, Member[]>;
   /** Agenten für `GET /agents` (nur für Admins, wie beim Server). */
   agents?: Agent[];
   /** Eigene API-Tokens der angemeldeten Person (`GET /tokens`), neueste zuerst. */
@@ -552,6 +562,16 @@ export function fakeServer(state: FakeState) {
     me: { handle: me.handle, isAdmin: me.isAdmin },
     created: { count: 0 },
   };
+  /** Die eigene Rolle ändert sich durch eine Mitglieder-Anfrage; `null`: Das Projekt ist für die Person weg. */
+  const setOwnRole = (projectId: string, role: ProjectRole | null) => {
+    if (role === null) {
+      const at = projects.findIndex((p) => p.id === projectId);
+      if (at >= 0 && !me.isAdmin) projects.splice(at, 1);
+      if (!me.isAdmin) state.projects = state.projects?.filter((p) => p.id !== projectId);
+      return;
+    }
+    state.projects = state.projects?.map((p) => (p.id === projectId ? { ...p, role } : p));
+  };
   const storage: FakeStorage = { blobs: new Map(), tus: new Map() };
   const sets = {
     outcomes: new Map(Object.entries(structuredClone(state.outcomes ?? {}))),
@@ -665,6 +685,20 @@ export function fakeServer(state: FakeState) {
               request.headers,
             )) ??
             tokensApi(tokenData, route, body) ??
+            membersApi(
+              {
+                members: state.members ?? {},
+                setMembers: (slug, list) => {
+                  state.members = { ...state.members, [slug]: list };
+                },
+                users,
+                projects,
+                me,
+                setOwnRole,
+              },
+              route,
+              body,
+            ) ??
             projectsApi(projects, me, route, body) ??
             assetsApi(detail, assets, projects, route, body, url.searchParams) ??
             searchApi(assets, route, url.searchParams) ??
