@@ -20,7 +20,7 @@ Voraussetzungen:
 ### 1.1 Agent und Token anlegen (Mensch, Web-UI, Admin)
 
 1. Benutzermenü, Verwaltung, **Agenten**, **Neuer Agent**: Name (erscheint im Verlauf und in Kommentaren, z. B. „ComfyUI“) und Handle (`comfy-bot`; klein, `a-z`, `0-9`, `-`, höchstens 32 Zeichen). Der Handle steht in @Erwähnungen und lässt sich nicht mehr ändern.
-2. Beim Agenten **Tokens** aufklappen, **Neues Token**: Name (wofür, z. B. „ComfyUI-Rechner“), Scopes, Projekte, Ablauf.
+2. Beim Agenten **Tokens** aufklappen, **Neues Token**: Name (wofür, z. B. „ComfyUI-Rechner“), Scopes, Projekte, Ablauf. Vorbelegt sind der Name des Agenten mit dem heutigen Datum (z. B. „ComfyUI 2026-10-20“), alle drei Scopes, alle Projekte und 90 Tage; so genügt ein Klick auf **Token anlegen**. Wer Tokens für mehrere Rechner holt, passt den Namen an (z. B. „ComfyUI Werkstatt-PC“), damit sie in der Liste unterscheidbar bleiben.
 3. Das Token **sofort kopieren**: Es steht nur einmal im Klartext da. Der Dialog bietet fertige Befehle für den CLI-Login, die Umgebungsvariablen und MCP.
 
 | Scope | Erlaubt |
@@ -29,11 +29,11 @@ Voraussetzungen:
 | `write` | Assets, Versionen und Kandidaten-Sets anlegen, hochladen, Status setzen (`draft`, `review`), Kandidaten markieren und übernehmen |
 | `comment` | Kommentare schreiben, ändern und erledigen |
 
-Üblich sind alle drei. Ein Agent, der nur prüft, braucht `read` und `comment`. Die meisten Befehle brauchen `read` mit: Eine Referenz wie `space-boys/anker` löst Kiste über eine Leseabfrage auf (Tabellen in 2.1 und 4.1).
+Üblich sind alle drei, deshalb sind sie vorbelegt. Ein Agent, der nur prüft, braucht `read` und `comment`. Die meisten Befehle brauchen `read` mit: Eine Referenz wie `space-boys/anker` löst Kiste über eine Leseabfrage auf (Tabellen in 2.1 und 4.1).
 
 Die Projekte beschränken das Token: leer heißt alle, auch später angelegte; sonst nur die gewählten. Ein beschränktes Token kann keine Projekte anlegen. Ein fremdes Projekt antwortet wie ein unbekanntes (404), damit das Token nichts über andere Projekte verrät. Der Ablauf ist 30, 90 oder 365 Tage oder nie (vorbelegt: 90 Tage). Jedes Token lässt sich widerrufen; die Liste zeigt, wann es zuletzt benutzt wurde. Einen Agenten zu deaktivieren sperrt alle seine Tokens, bis er wieder aktiviert wird.
 
-Ein Token pro Rechner und Aufgabe, mit sprechendem Namen: So lässt sich eines widerrufen, ohne die anderen anzufassen. Menschen können sich für ihre eigene Kommandozeile unter „Meine Tokens“ ein persönliches Token holen; es handelt als sie. Das Admin-Token (`KISTE_ADMIN_TOKEN`) gehört nicht in die Konfiguration eines Agenten: Es hat keinen Benutzer, deshalb gibt es damit kein Feedback und kein MCP.
+Ein Token pro Rechner und Aufgabe, mit sprechendem Namen: So lässt sich eines widerrufen, ohne die anderen anzufassen. Menschen können sich für ihre eigene Kommandozeile unter „Meine Tokens“ ein persönliches Token holen; es handelt als sie. Dort ist der Name „Kommandozeile“ mit dem heutigen Datum vorbelegt, die Scopes wie beim Agenten. Das Admin-Token (`KISTE_ADMIN_TOKEN`) gehört nicht in die Konfiguration eines Agenten: Es hat keinen Benutzer, deshalb gibt es damit kein Feedback und kein MCP.
 
 Hintergrund: [ADR 0008](decisions/0008-api-tokens-scopes-projektbeschraenkung.md).
 

@@ -10,6 +10,12 @@ const SPACE = project("space-boys", { name: "Space Boys" });
 const OLD = project("old-stuff", { name: "Old Stuff", archivedAt: "2026-01-02T00:00:00.000Z" });
 const DAY = 24 * 60 * 60 * 1000;
 const at = (offset: number) => new Date(Date.now() + offset).toISOString();
+/** Heutiges Datum (lokal) wie im vorbelegten Namen. */
+const today = () => {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+};
 
 afterEach(() => {
   cleanup();
@@ -91,7 +97,7 @@ test("keine Tokens: Hinweis statt Liste", async () => {
   expect(screen.queryByRole("list", { name: "API tokens" })).toBeNull();
 });
 
-test("Anlegen: Voreinstellung ist nur „Read“, 90 Tage und alle Projekte; ohne Scope geht es nicht", async () => {
+test("Anlegen: Voreinstellung ist Name mit Datum, alle drei Scopes, 90 Tage und alle Projekte; ohne Scope geht es nicht", async () => {
   fakeServer({ loggedIn: true, projects: [MOON, OLD] });
   renderApp("/tokens");
 
@@ -99,9 +105,10 @@ test("Anlegen: Voreinstellung ist nur „Read“, 90 Tage und alle Projekte; ohn
   await screen.findByRole("dialog", { name: "New token" });
   await dialog().findByRole("checkbox", { name: "Moon Base" });
 
+  expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe(`Command line ${today()}`);
   expect(checkbox(/^Read/).checked).toBe(true);
-  expect(checkbox(/^Write/).checked).toBe(false);
-  expect(checkbox(/^Comment/).checked).toBe(false);
+  expect(checkbox(/^Write/).checked).toBe(true);
+  expect(checkbox(/^Comment/).checked).toBe(true);
   expect(checkbox("Moon Base").checked).toBe(false);
   // Archivierte Projekte bietet der Dialog nicht an.
   expect(dialog().queryByRole("checkbox", { name: "Old Stuff" })).toBeNull();
@@ -112,10 +119,12 @@ test("Anlegen: Voreinstellung ist nur „Read“, 90 Tage und alle Projekte; ohn
     ),
   ).toBeTruthy();
 
-  type("Name", "Laptop");
   const submit = dialog().getByRole("button", { name: "Create token" }) as HTMLButtonElement;
   expect(submit.disabled).toBe(false);
   fireEvent.click(checkbox(/^Read/));
+  fireEvent.click(checkbox(/^Write/));
+  expect(submit.disabled).toBe(false);
+  fireEvent.click(checkbox(/^Comment/));
   expect(submit.disabled).toBe(true);
   fireEvent.click(checkbox(/^Comment/));
   expect(submit.disabled).toBe(false);
@@ -131,6 +140,7 @@ test("Anlegen: Name, Scopes, Projekte (als IDs) und Ablauf gehen an den Server",
   fireEvent.click(await screen.findByRole("button", { name: "New token" }));
   await dialog().findByRole("checkbox", { name: "Moon Base" });
   type("Name", "  Laptop CLI ");
+  // Abwählen geht: ohne „Write“.
   fireEvent.click(checkbox(/^Write/));
   fireEvent.click(checkbox("Space Boys"));
   fireEvent.change(screen.getByLabelText("Expires"), { target: { value: "365" } });
@@ -140,12 +150,30 @@ test("Anlegen: Name, Scopes, Projekte (als IDs) und Ablauf gehen an den Server",
   const body = calls.find((c) => c.route === "POST /tokens")?.body as Record<string, string>;
   expect(body).toMatchObject({
     name: "Laptop CLI",
-    scopes: ["read", "write"],
+    scopes: ["read", "comment"],
     projects: [SPACE.id],
   });
   expect(Math.abs(Date.parse(body.expiresAt ?? "") - (Date.now() + 365 * DAY))).toBeLessThan(
     60_000,
   );
+});
+
+test("Anlegen ohne Eingabe: vorbelegter Name, alle drei Scopes, alle Projekte, 90 Tage", async () => {
+  const calls = fakeServer({ loggedIn: true, projects: [MOON] });
+  renderApp("/tokens");
+
+  fireEvent.click(await screen.findByRole("button", { name: "New token" }));
+  await dialog().findByRole("checkbox", { name: "Moon Base" });
+  fireEvent.click(dialog().getByRole("button", { name: "Create token" }));
+
+  await screen.findByRole("dialog", { name: "Token created" });
+  const body = calls.find((c) => c.route === "POST /tokens")?.body as Record<string, string>;
+  expect(body).toMatchObject({
+    name: `Command line ${today()}`,
+    scopes: ["read", "write", "comment"],
+    projects: [],
+  });
+  expect(Math.abs(Date.parse(body.expiresAt ?? "") - (Date.now() + 90 * DAY))).toBeLessThan(60_000);
 });
 
 test("Anlegen mit „Never“: kein Ablauf; ein Fehler bleibt im Dialog, die Eingaben auch", async () => {
@@ -352,10 +380,10 @@ test("einmalige Anzeige: Token und Schnipsel mit Adresse, Kopieren; nach „Done
   expect(JSON.stringify([{ ...localStorage }, { ...sessionStorage }])).not.toContain(secret);
   expect(await screen.findByText("kiste_Fake0001…")).toBeTruthy();
 
-  // Ein neuer Dialog beginnt leer; vom Token ist nichts übrig.
+  // Ein neuer Dialog beginnt mit der Vorbelegung; vom Token ist nichts übrig.
   fireEvent.click(screen.getByRole("button", { name: "New token" }));
   await screen.findByRole("dialog", { name: "New token" });
-  expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("");
+  expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe(`Command line ${today()}`);
   expect(document.body.textContent).not.toContain(secret);
 });
 
@@ -457,6 +485,11 @@ test("auf Deutsch: Seite, Dialog und Hinweise", async () => {
     await screen.findByRole("dialog", { name: "Neues Token" });
     expect(await dialog().findByText(/^Nichts gewählt: /)).toBeTruthy();
     expect(checkbox(/^Lesen/).checked).toBe(true);
+    expect(checkbox(/^Schreiben/).checked).toBe(true);
+    expect(checkbox(/^Kommentieren/).checked).toBe(true);
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe(
+      `Kommandozeile ${today()}`,
+    );
   } finally {
     await i18n.changeLanguage("en");
   }

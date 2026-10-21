@@ -1,7 +1,14 @@
-import { HANDLE_MAX_LENGTH, HANDLE_PATTERN } from "@kiste/core";
+import { HANDLE_MAX_LENGTH, HANDLE_PATTERN, TOKEN_NAME_MAX_LENGTH } from "@kiste/core";
 import { expect, test } from "vitest";
 import { suggestHandle } from "./lib/agents";
-import { expiryDate, projectNames, tokenSnippets, tokenState } from "./lib/tokens";
+import {
+  DEFAULT_SCOPES,
+  defaultTokenName,
+  expiryDate,
+  projectNames,
+  tokenSnippets,
+  tokenState,
+} from "./lib/tokens";
 import { project } from "./test-utils";
 
 const NOW = Date.parse("2026-06-15T12:00:00.000Z");
@@ -12,6 +19,19 @@ test("Ablauf: 30, 90 und 365 Tage ab jetzt, „nie“ ist kein Ablauf", () => {
   expect(expiryDate("90", NOW)).toBe("2026-09-13T12:00:00.000Z");
   expect(expiryDate("365", NOW)).toBe("2027-06-15T12:00:00.000Z");
   expect(expiryDate("never", NOW)).toBeNull();
+});
+
+test("Vorbelegung: alle drei Scopes; Name mit lokalem Datum, gekürzt auf die Höchstlänge", () => {
+  expect(DEFAULT_SCOPES).toEqual(["read", "write", "comment"]);
+  const day = new Date(2026, 9, 20, 23, 59);
+  expect(defaultTokenName("ComfyUI", day)).toBe("ComfyUI 2026-10-20");
+  expect(defaultTokenName("  Kommandozeile ", new Date(2026, 0, 5))).toBe(
+    "Kommandozeile 2026-01-05",
+  );
+  const long = defaultTokenName(`${"a".repeat(88)} ${"b".repeat(100)}`, day);
+  expect(long.length).toBeLessThanOrEqual(TOKEN_NAME_MAX_LENGTH);
+  expect(long).toBe(`${"a".repeat(88)} 2026-10-20`);
+  expect(defaultTokenName("", day)).toBe("2026-10-20");
 });
 
 test("Zustand: widerrufen geht vor abgelaufen, die Grenze des Ablaufs gilt schon als abgelaufen", () => {

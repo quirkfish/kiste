@@ -286,8 +286,12 @@ test("Tokens eines Agenten: aufklappen, anlegen (einmalige Anzeige), widerrufen"
   fireEvent.click(comfy.getByRole("button", { name: "New token" }));
   await screen.findByRole("dialog", { name: "New token for Comfy Bot" });
   await dialog().findByRole("checkbox", { name: "Moon Base" });
+  // Vorbelegt: Name des Agenten mit Datum, alle drei Scopes.
+  expect((screen.getByLabelText("Name") as HTMLInputElement).value).toMatch(
+    /^Comfy Bot \d{4}-\d{2}-\d{2}$/,
+  );
   type("Name", "Workstation");
-  fireEvent.click(dialog().getByRole("checkbox", { name: /^Write/ }));
+  fireEvent.click(dialog().getByRole("checkbox", { name: /^Comment/ }));
   fireEvent.click(dialog().getByRole("checkbox", { name: "Moon Base" }));
   fireEvent.click(dialog().getByRole("button", { name: "Create token" }));
 

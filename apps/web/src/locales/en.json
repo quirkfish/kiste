@@ -926,6 +926,7 @@
     "form": {
       "name": "Name",
       "nameHint": "What it is for, e.g. “Laptop CLI” or “ComfyUI workstation”",
+      "defaultName": "Command line",
       "scopes": "Scopes",
       "scopesHint": "Choose at least one.",
       "projects": "Projects",

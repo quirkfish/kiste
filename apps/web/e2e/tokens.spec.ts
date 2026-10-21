@@ -60,13 +60,15 @@ test("agent → token → the token works against the API → revoke → 401", a
   const comfy = card(page, "Comfy Bot");
   await expect(comfy.getByText("@comfy-bot")).toBeVisible();
 
-  // Token mit „Write“ und nur für Moon Base.
+  // Token ohne „Comment“ (vorbelegt sind alle drei Scopes) und nur für Moon Base.
   await comfy.getByRole("button", { name: "Tokens of Comfy Bot" }).click();
   await expect(comfy.getByText("No tokens yet")).toBeVisible();
   await comfy.getByRole("button", { name: "New token" }).click();
   const dialog = page.getByRole("dialog", { name: "New token for Comfy Bot" });
+  await expect(dialog.getByLabel("Name")).toHaveValue(/^Comfy Bot \d{4}-\d{2}-\d{2}$/);
   await dialog.getByLabel("Name").fill("Workstation");
-  await dialog.getByRole("checkbox", { name: /^Write/ }).check();
+  await expect(dialog.getByRole("checkbox", { name: /^Write/ })).toBeChecked();
+  await dialog.getByRole("checkbox", { name: /^Comment/ }).uncheck();
   await dialog.getByRole("checkbox", { name: "Moon Base" }).check();
   await dialog.getByRole("button", { name: "Create token" }).click();
 
@@ -207,6 +209,7 @@ test("my tokens: an admin's personal token is never an admin", async ({ page, ba
 test("a non-admin sees no admin area, neither in the menu nor at its address", async ({
   page,
   dataDir,
+  baseURL,
 }) => {
   await setupAdmin(page);
   createMember(dataDir);
@@ -236,9 +239,15 @@ test("a non-admin sees no admin area, neither in the menu nor at its address", a
   await page.goto("/tokens");
   await page.getByRole("button", { name: "New token" }).click();
   const dialog = page.getByRole("dialog", { name: "New token" });
-  await dialog.getByLabel("Name").fill("Member CLI");
+  // Ohne Eingabe: Name und alle drei Scopes sind vorbelegt.
+  await expect(dialog.getByLabel("Name")).toHaveValue(/^Command line \d{4}-\d{2}-\d{2}$/);
   await dialog.getByRole("button", { name: "Create token" }).click();
-  await readToken(page.getByRole("dialog", { name: "Token created" }));
+  const token = await readToken(page.getByRole("dialog", { name: "Token created" }));
+  const client = createKisteClient({ baseUrl: baseURL, token });
+  expect(unwrap(await client.api.GET("/auth/me"))).toMatchObject({
+    scopes: ["read", "write", "comment"],
+    token: { name: expect.stringMatching(/^Command line \d{4}-\d{2}-\d{2}$/) },
+  });
 });
 
 test.describe("on a phone", () => {

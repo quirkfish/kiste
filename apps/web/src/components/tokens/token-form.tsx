@@ -10,7 +10,14 @@ import { Field, FormError, SelectField } from "@/components/form";
 import { ErrorState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { DialogClose, DialogFooter } from "@/components/ui/dialog";
-import { DEFAULT_EXPIRY, EXPIRY_CHOICES, type ExpiryChoice, expiryDate } from "@/lib/tokens";
+import {
+  DEFAULT_EXPIRY,
+  DEFAULT_SCOPES,
+  defaultTokenName,
+  EXPIRY_CHOICES,
+  type ExpiryChoice,
+  expiryDate,
+} from "@/lib/tokens";
 
 /** Das neue Token mit seinem Klartext; der lebt nur im Zustand des Dialogs (siehe `TokenDialog`). */
 export type CreatedToken = { token: string; apiToken: ApiToken };
@@ -90,9 +97,12 @@ export function TokenForm({
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const projects = useQuery(projectsQuery);
-  const [name, setName] = useState("");
-  // Wenigstes Recht als Vorbelegung: wer mehr braucht, wählt es bewusst.
-  const [scopes, setScopes] = useState<ReadonlySet<TokenScope>>(new Set<TokenScope>(["read"]));
+  // Vorbelegt, damit ein Klick auf „Anlegen“ genügt (#116): Name mit Datum, damit er je Rechner eindeutig bleibt, und alle
+  // drei Scopes, weil ein Token nur zum Lesen die Ausnahme ist. Beides lässt sich vor dem Anlegen ändern.
+  const [name, setName] = useState(() =>
+    defaultTokenName(agent ? agent.name : t("tokens.form.defaultName")),
+  );
+  const [scopes, setScopes] = useState<ReadonlySet<TokenScope>>(() => new Set(DEFAULT_SCOPES));
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [expiry, setExpiry] = useState<ExpiryChoice>(DEFAULT_EXPIRY);
 
