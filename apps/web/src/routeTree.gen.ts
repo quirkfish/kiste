@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
+import { Route as EinladungRouteImport } from './routes/einladung'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
@@ -30,6 +31,11 @@ import { Route as AppPProjectSetsSetFinaleRouteImport } from './routes/_app/p/$p
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EinladungRoute = EinladungRouteImport.update({
+  id: '/einladung',
+  path: '/einladung',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -122,6 +128,7 @@ const AppPProjectSetsSetFinaleRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
+  '/einladung': typeof EinladungRoute
   '/login': typeof LoginRoute
   '/setup': typeof SetupRoute
   '/$': typeof AppSplatRoute
@@ -140,6 +147,7 @@ export interface FileRoutesByFullPath {
   '/p/$project/sets/$set/finale': typeof AppPProjectSetsSetFinaleRoute
 }
 export interface FileRoutesByTo {
+  '/einladung': typeof EinladungRoute
   '/login': typeof LoginRoute
   '/setup': typeof SetupRoute
   '/$': typeof AppSplatRoute
@@ -161,6 +169,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
+  '/einladung': typeof EinladungRoute
   '/login': typeof LoginRoute
   '/setup': typeof SetupRoute
   '/_app/$': typeof AppSplatRoute
@@ -183,6 +192,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/einladung'
     | '/login'
     | '/setup'
     | '/$'
@@ -201,6 +211,7 @@ export interface FileRouteTypes {
     | '/p/$project/sets/$set/finale'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/einladung'
     | '/login'
     | '/setup'
     | '/$'
@@ -221,6 +232,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/_app'
+    | '/einladung'
     | '/login'
     | '/setup'
     | '/_app/$'
@@ -242,6 +254,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
+  EinladungRoute: typeof EinladungRoute
   LoginRoute: typeof LoginRoute
   SetupRoute: typeof SetupRoute
 }
@@ -253,6 +266,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/einladung': {
+      id: '/einladung'
+      path: '/einladung'
+      fullPath: '/einladung'
+      preLoaderRoute: typeof EinladungRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -417,6 +437,7 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
+  EinladungRoute: EinladungRoute,
   LoginRoute: LoginRoute,
   SetupRoute: SetupRoute,
 }

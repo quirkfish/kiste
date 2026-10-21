@@ -135,6 +135,26 @@
       "commented": "Comment on {{name}} sent."
     }
   },
+  "invite": {
+    "loading": "Account link",
+    "handleHint": "For sign-in and @mentions: lowercase letters, digits, hyphens",
+    "signedIn": "You are signed in as {{name}} (@{{handle}}). Continuing signs you out and into this account.",
+    "invalid": {
+      "title": "Link not valid"
+    },
+    "invite": {
+      "title": "Accept invitation",
+      "intro": "You have been invited to Kiste. Choose your name, handle and password.",
+      "introBy": "{{name}} (@{{handle}}) invited you to Kiste. Choose your name, handle and password.",
+      "submit": "Create account"
+    },
+    "reset": {
+      "title": "Set new password",
+      "intro": "Choose a new password for {{name}} (@{{handle}}).",
+      "password": "New password",
+      "submit": "Set password"
+    }
+  },
   "library": {
     "title": "Library",
     "searchPlaceholder": "What do you need?",

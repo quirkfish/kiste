@@ -67,6 +67,25 @@ export async function inviteMember(
 }
 
 /**
+ * Stellt mit dem Admin-Token einen Reset-Link für das Konto `accountId` aus (`POST /accounts/{id}/password-reset`, #201)
+ * und liefert sein Token und den Link (`<KISTE_PUBLIC_URL>/einladung#t=…`).
+ */
+export async function createPasswordReset(
+  baseURL: string,
+  accountId: string,
+  options: { expiresInHours?: number; revokeTokens?: boolean } = {},
+) {
+  const client = createKisteClient({ baseUrl: baseURL, token: ADMIN_TOKEN });
+  const { token, url, id } = unwrap(
+    await client.api.POST("/accounts/{id}/password-reset", {
+      params: { path: { id: accountId } },
+      body: options,
+    }),
+  );
+  return { id, token, url };
+}
+
+/**
  * Ein Request mit der Session von `context` und dem Header `Origin` des Test-Servers. Ohne ihn lehnt der Server jeden
  * ändernden Request mit Cookie als 403 `forbidden` ab (CSRF-Schutz, `authenticate` im Server); lesende Requests
  * brauchen ihn nicht, schaden aber nicht. `context` stammt aus `context`, `openAs` oder `visitor` (siehe `originOf`).

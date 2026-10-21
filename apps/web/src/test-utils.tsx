@@ -22,6 +22,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { vi } from "vitest";
 import type { Origin } from "@/lib/origin";
 import { createAppRouter } from "./router";
+import { accountsApi, type FakeLink } from "./test-accounts";
 import { candidatesApi } from "./test-candidates";
 import { commentsApi } from "./test-comments";
 import { type InboxState, inboxApi } from "./test-inbox";
@@ -29,6 +30,7 @@ import { membersApi } from "./test-members";
 import { statusApi } from "./test-status";
 import { type TokenData, tokensApi } from "./test-tokens";
 
+export type { FakeLink } from "./test-accounts";
 export { candidate, THUMB } from "./test-candidates";
 export { CONFLICT_MESSAGE, comment } from "./test-comments";
 export { inboxEntry } from "./test-inbox";
@@ -77,6 +79,12 @@ export type FakeState = {
   members?: Record<string, Member[]>;
   /** Agenten für `GET /agents` (nur für Admins, wie beim Server). */
   agents?: Agent[];
+  /**
+   * Konto-Links (Einladung, Passwort-Reset) je Klartext-Token für `POST /account-links/lookup|redeem` (öffentlich). Der
+   * Fake liest und ändert sie direkt (das Einlösen setzt `state: "used"`), ein Test legt sie also je Test neu an. Das
+   * Einlösen meldet den Fake als das neue bzw. zurückgesetzte Konto an (`loggedIn`, `me`).
+   */
+  links?: Record<string, FakeLink>;
   /** Eigene API-Tokens der angemeldeten Person (`GET /tokens`), neueste zuerst. */
   tokens?: ApiToken[];
   /** API-Tokens je Agenten-ID (`GET /agents/{id}/tokens`), neueste zuerst. */
@@ -579,6 +587,22 @@ export function fakeServer(state: FakeState) {
     keys: new Map(),
   };
   const nths = new Map<string, number>();
+  const accounts = {
+    // Ohne Kopie: Ein Test kann einen Link ungültig machen, als hätte ihn jemand anderes eingelöst.
+    get links() {
+      state.links ??= {};
+      return state.links;
+    },
+    takenHandles: [
+      me.handle,
+      ...users.map((u) => u.handle),
+      ...(state.agents ?? []).map((a) => a.handle),
+    ],
+    signIn: (user: { id: string; handle: string; name: string; isAdmin: boolean }) => {
+      state.loggedIn = true;
+      state.me = { id: user.id, handle: user.handle, name: user.name, isAdmin: user.isAdmin };
+    },
+  };
 
   vi.stubGlobal(
     "fetch",
@@ -654,6 +678,10 @@ export function fakeServer(state: FakeState) {
           return new Response(null, { status: 204 });
         case "POST /auth/password":
           return state.loggedIn ? new Response(null, { status: 204 }) : error(401, "unauthorized");
+        // Öffentlich wie beim Server: vor dem `default`, der eine Anmeldung verlangt.
+        case "POST /account-links/lookup":
+        case "POST /account-links/redeem":
+          return accountsApi(accounts, route, body) ?? error(404, "not_found");
         default: {
           if (!state.loggedIn) return error(401, "unauthorized");
           const response =

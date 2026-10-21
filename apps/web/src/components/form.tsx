@@ -7,10 +7,13 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { errorText } from "@/lib/errors";
 
-/** Seite ohne App-Rahmen für Einrichtung und Anmeldung. */
+/**
+ * Seite ohne App-Rahmen für Einrichtung, Anmeldung und Konto-Links. Die Ränder weichen Kerbe und Home-Balken aus
+ * (`viewport-fit=cover`): Quer am Handy lag das Ende der Karte sonst unter dem Streifen unten.
+ */
 export function AuthPage({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <main className="grid min-h-dvh place-items-center p-4">
+    <main className="grid min-h-dvh place-items-center pt-[max(1rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))]">
       <div className="w-full max-w-sm rounded-xl border bg-card p-6 text-card-foreground shadow-sm">
         <p className="font-semibold text-muted-foreground text-sm">{PRODUCT_NAME}</p>
         <h1 className="mb-4 font-semibold text-2xl">{title}</h1>

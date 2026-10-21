@@ -135,6 +135,26 @@
       "commented": "Kommentar zu {{name}} gesendet."
     }
   },
+  "invite": {
+    "loading": "Konto-Link",
+    "handleHint": "Für Anmeldung und @Erwähnungen: Kleinbuchstaben, Ziffern, Bindestriche",
+    "signedIn": "Du bist als {{name}} (@{{handle}}) angemeldet. Wenn du fortfährst, wirst du abgemeldet und mit diesem Konto angemeldet.",
+    "invalid": {
+      "title": "Link ungültig"
+    },
+    "invite": {
+      "title": "Einladung annehmen",
+      "intro": "Du bist zu Kiste eingeladen. Wähle Name, Handle und Passwort.",
+      "introBy": "{{name}} (@{{handle}}) hat dich zu Kiste eingeladen. Wähle Name, Handle und Passwort.",
+      "submit": "Konto anlegen"
+    },
+    "reset": {
+      "title": "Neues Passwort setzen",
+      "intro": "Wähle ein neues Passwort für {{name}} (@{{handle}}).",
+      "password": "Neues Passwort",
+      "submit": "Passwort setzen"
+    }
+  },
   "library": {
     "title": "Bibliothek",
     "searchPlaceholder": "Was brauchst du?",
