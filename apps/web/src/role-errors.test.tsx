@@ -47,12 +47,11 @@ async function openAsset(extra: Partial<FakeState> = {}) {
 }
 
 test("403 insufficient_role: eigener Text, Projektliste und me laden neu", async () => {
-  const { calls, page, state } = await openAsset({ denied: { [ARCHIVE]: "insufficient_role" } });
+  const { calls, page } = await openAsset({ denied: { [ARCHIVE]: "insufficient_role" } });
   const projectsBefore = count(calls, "GET /projects");
   const meBefore = count(calls, "GET /auth/me");
 
-  // Ein Admin hat die Person inzwischen zur Betrachterin gemacht; der Knopf ist veraltet noch da.
-  state.projects = [project("space-boys", { role: "viewer" })];
+  // Der Server lehnt ab, die Rolle bleibt aber Bearbeiter: Der Knopf bleibt, und mit ihm die Meldung.
   fireEvent.click(page.getByRole("button", { name: "Archive" }));
 
   expect((await page.findByRole("alert")).textContent).toBe(
@@ -60,6 +59,21 @@ test("403 insufficient_role: eigener Text, Projektliste und me laden neu", async
   );
   await waitFor(() => expect(count(calls, "GET /projects")).toBe(projectsBefore + 1));
   await waitFor(() => expect(count(calls, "GET /auth/me")).toBe(meBefore + 1));
+  expect(page.getByRole("alert").textContent).toBe(
+    "Your role in this project does not allow this.",
+  );
+});
+
+test("403 insufficient_role nach einem Rollenwechsel: der veraltete Knopf verschwindet, der Rollenhinweis kommt (#190)", async () => {
+  const { page, state } = await openAsset({ denied: { [ARCHIVE]: "insufficient_role" } });
+
+  // Ein Admin hat die Person inzwischen zur Betrachterin gemacht; der Knopf ist veraltet noch da.
+  state.projects = [project("space-boys", { role: "viewer" })];
+  fireEvent.click(page.getByRole("button", { name: "Archive" }));
+
+  // Die Projektliste lädt neu und kennt die neue Rolle: Archivieren gibt es nicht mehr, der Hinweis erklärt es.
+  expect(await page.findByText("In this project you can only view.")).toBeTruthy();
+  expect(page.queryByRole("button", { name: "Archive" })).toBeNull();
 });
 
 test("403 forbidden (CSRF): CSRF-Text, weder Projektliste noch me laden neu", async () => {

@@ -8,6 +8,7 @@ import { RejectDialogContent } from "@/components/status/reject-dialog";
 import { useSetStatus } from "@/components/status/use-status";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogTrigger } from "@/components/ui/dialog";
+import { useCan } from "@/lib/can";
 import { type StatusTarget, statusTargets } from "@/lib/status";
 
 const ICONS = { review: SendIcon, approved: CheckIcon, rejected: XIcon } as const;
@@ -27,6 +28,7 @@ const focusLost = () => !document.activeElement || document.activeElement === do
  * jetzigen Status setzen würde. Verwerfen fragt in einem Dialog nach einer Begründung (sie darf leer bleiben), die
  * anderen wirken sofort. Kürzel: `a` gibt frei, `r` öffnet den Dialog. Ändert sich der Status und verschwindet dabei
  * die Schaltfläche, die den Fokus hatte, geht er auf die Gruppe, und ein Hinweis für Screenreader sagt den neuen Status an.
+ * Ohne Schreibrecht im Projekt (ab Bearbeiter) gibt es weder Knöpfe noch Kürzel.
  */
 export function StatusActions({ asset, version }: { asset: Asset; version: Version }) {
   const { t } = useTranslation();
@@ -35,7 +37,7 @@ export function StatusActions({ asset, version }: { asset: Asset; version: Versi
   const group = useRef<HTMLFieldSetElement>(null);
   const rejectButton = useRef<HTMLButtonElement>(null);
   const setStatus = useSetStatus(asset.id);
-  const targets = statusTargets(version.status);
+  const targets = statusTargets(version.status, useCan(asset.projectSlug, "write"));
 
   function change(status: StatusTarget, reason?: string) {
     if (setStatus.isPending) return;
@@ -76,6 +78,7 @@ export function StatusActions({ asset, version }: { asset: Asset; version: Versi
       group.current?.focus({ preventScroll: true });
     }
   }, [version.number, version.status]);
+  if (targets.length === 0) return null;
 
   const button = (target: StatusTarget) => {
     const Icon = ICONS[target];

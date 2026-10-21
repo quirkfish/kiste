@@ -91,7 +91,7 @@ export function CommentItem({
         {comment.editedAt && <span title={when(comment.editedAt)}>{t("comments.edited")}</span>}
         {showVersion && <VersionRef asset={asset} number={comment.version} shown={shown} />}
       </p>
-      {editing ? (
+      {editing && canChange ? (
         <CommentEditor
           label={t("comments.editLabel")}
           initial={comment.body}

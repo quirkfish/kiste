@@ -6,6 +6,7 @@ import type { Asset, Version } from "@kiste/api";
 import { useQuery } from "@tanstack/react-query";
 import { createContext, type ReactNode, use, useEffect, useMemo, useState } from "react";
 import { commentsQuery } from "@/api";
+import { useCan } from "@/lib/can";
 import { buildThreads } from "@/lib/comments";
 import { type Anchor, ghostsOf, type Pin, pinsOf } from "@/lib/pins";
 
@@ -29,6 +30,11 @@ export type PinsApi = {
   draft: Anchor | null;
   /** Setzt den Ort des entstehenden Kommentars; `null` nimmt ihn zurück. Das Panel öffnet dafür seinen Editor. */
   place: (anchor: Anchor | null) => void;
+  /**
+   * Darf die Person hier Orte setzen (Punkt, Fläche, Zeilen)? Ohne gibt es kein Werkzeug und kein Kürzel dafür; Marker,
+   * Geisterpunkte und die Wahl eines Threads bleiben, sie sind Lesen.
+   */
+  canPlace: boolean;
   selected: PinSelection | null;
   select: (id: string | null, focus?: PinSelection["focus"]) => void;
   /** Der Thread, über dem der Zeiger steht (Marker oder Panel). */
@@ -48,7 +54,7 @@ export const Pins = createContext<PinsApi | null>(null);
 /**
  * Hält den gemeinsamen Zustand für Viewer und Kommentar-Panel einer Seite; die Kommentare holt sie aus demselben Cache
  * wie das Panel. Ohne angezeigte Version (sie lädt noch) gibt es keine Marker. Wechselt die Version, fallen Ort und Wahl
- * weg: Sie gehörten zur vorigen.
+ * weg: Sie gehörten zur vorigen. Orte setzen darf, wer im Projekt kommentieren darf (ab Kommentator).
  */
 export function PinsProvider({
   asset,
@@ -66,6 +72,7 @@ export function PinsProvider({
   const [selected, select] = useState<PinSelection | null>(null);
   const [hovered, hover] = useState<string | null>(null);
   const [shownId, shownNumber, isSet] = [shown?.id, shown?.number, asset.kind === "candidate_set"];
+  const canPlace = useCan(asset.projectSlug, "comment");
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: nur der Wechsel der Version setzt zurück
   useEffect(() => {
@@ -96,12 +103,13 @@ export function PinsProvider({
       pinOf: (id) => byId.get(id),
       draft: placed && placed.version === shownId ? placed.anchor : null,
       place: (anchor) => setPlaced(anchor && shownId ? { anchor, version: shownId } : null),
+      canPlace,
       selected,
       select: (id, focus) => select(id === null ? null : { id, focus }),
       hovered,
       hover,
     };
-  }, [asset, shown, shownId, pins, ghosts, byId, placed, selected, hovered]);
+  }, [asset, shown, shownId, pins, ghosts, byId, placed, canPlace, selected, hovered]);
 
   return <Pins value={api}>{children}</Pins>;
 }

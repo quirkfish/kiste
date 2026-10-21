@@ -10,14 +10,19 @@ import { FormError } from "@/components/form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useCan } from "@/lib/can";
 import { useDebounced } from "@/lib/hooks";
 
-/** Tags des Assets: entfernen per ✕, hinzufügen mit Vorschlägen der vorhandenen Tags. */
+/**
+ * Tags des Assets: entfernen per ✕, hinzufügen mit Vorschlägen der vorhandenen Tags. Ohne Schreibrecht im Projekt (ab
+ * Bearbeiter) nur die Liste, ohne ✕ und ohne Eingabe; ohne Tags dann nichts.
+ */
 export function AssetTags({ asset }: { asset: Asset }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const update = useAssetUpdate();
   const listId = useId();
+  const editable = useCan(asset.projectSlug, "write");
   const [draft, setDraft] = useState("");
   const [touched, setTouched] = useState(false);
   const [invalid, setInvalid] = useState(false);
@@ -56,66 +61,71 @@ export function AssetTags({ asset }: { asset: Asset }) {
     else save.mutate([...asset.tags, name], { onSuccess: () => setDraft("") });
   }
 
+  if (!editable && asset.tags.length === 0) return null;
   return (
     <div className="grid gap-2">
       {asset.tags.length > 0 && (
         <ul className="flex flex-wrap gap-1" aria-label={t("assets.tags")}>
           {asset.tags.map((tag) => (
             <li key={tag}>
-              <Badge className="gap-1 pr-0.5 font-mono">
+              <Badge className={editable ? "gap-1 pr-0.5 font-mono" : "font-mono"}>
                 {tag}
-                <button
-                  type="button"
-                  aria-label={t("assetDetail.tags.remove", { tag })}
-                  disabled={save.isPending}
-                  onClick={() => save.mutate(asset.tags.filter((existing) => existing !== tag))}
-                  className="grid size-4 place-items-center rounded-sm hover:bg-foreground/10 disabled:opacity-50"
-                >
-                  <XIcon className="size-3" aria-hidden />
-                </button>
+                {editable && (
+                  <button
+                    type="button"
+                    aria-label={t("assetDetail.tags.remove", { tag })}
+                    disabled={save.isPending}
+                    onClick={() => save.mutate(asset.tags.filter((existing) => existing !== tag))}
+                    className="grid size-4 place-items-center rounded-sm hover:bg-foreground/10 disabled:opacity-50"
+                  >
+                    <XIcon className="size-3" aria-hidden />
+                  </button>
+                )}
               </Badge>
             </li>
           ))}
         </ul>
       )}
-      <form
-        className="flex max-w-sm gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          add();
-        }}
-      >
-        <Input
-          value={draft}
-          onChange={(e) => {
-            setDraft(e.target.value);
-            setInvalid(false);
+      {editable && (
+        <form
+          className="flex max-w-sm gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            add();
           }}
-          onFocus={() => setTouched(true)}
-          list={listId}
-          aria-label={t("assetDetail.tags.add")}
-          placeholder={t("assetDetail.tags.placeholder")}
-          aria-invalid={invalid}
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-        />
-        <datalist id={listId}>
-          {suggestions.data
-            ?.filter((tag) => !asset.tags.includes(tag.name))
-            .map((tag) => (
-              <option
-                key={tag.name}
-                value={tag.name}
-                label={t("assets.filters.tagCount", { count: tag.count })}
-              />
-            ))}
-        </datalist>
-        <Button type="submit" variant="outline" disabled={save.isPending || !draft.trim()}>
-          <PlusIcon />
-          {t("assetDetail.tags.addButton")}
-        </Button>
-      </form>
+        >
+          <Input
+            value={draft}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              setInvalid(false);
+            }}
+            onFocus={() => setTouched(true)}
+            list={listId}
+            aria-label={t("assetDetail.tags.add")}
+            placeholder={t("assetDetail.tags.placeholder")}
+            aria-invalid={invalid}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+          />
+          <datalist id={listId}>
+            {suggestions.data
+              ?.filter((tag) => !asset.tags.includes(tag.name))
+              .map((tag) => (
+                <option
+                  key={tag.name}
+                  value={tag.name}
+                  label={t("assets.filters.tagCount", { count: tag.count })}
+                />
+              ))}
+          </datalist>
+          <Button type="submit" variant="outline" disabled={save.isPending || !draft.trim()}>
+            <PlusIcon />
+            {t("assetDetail.tags.addButton")}
+          </Button>
+        </form>
+      )}
       {invalid && (
         <p role="alert" className="text-destructive text-sm">
           {t("assetDetail.tags.invalid")}

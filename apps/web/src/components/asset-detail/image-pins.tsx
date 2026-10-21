@@ -48,7 +48,9 @@ const clampTo = (rect: Rect, { x, y }: Point): Point => ({
  * Panel öffnet den Editor dazu. Das Werkzeug gilt für einen Punkt und ruht danach. Ein Fadenkreuz folgt dem Zeiger und
  * den Pfeiltasten (Umschalt: größere Schritte): Eingabe setzt den Punkt dort, Esc bricht ab, `P` schaltet das Werkzeug.
  * Das Fadenkreuz selbst zeichnet nur, wer die Tastatur benutzt; mit der Maus ist der Zeiger das Fadenkreuz.
- * `stage` ist der Rahmen, der Tasten annimmt; ohne `pins` oder bevor Rahmen und Bild bekannt sind, gibt es kein Werkzeug.
+ * `stage` ist der Rahmen, der Tasten annimmt; ohne `pins` oder bevor Rahmen und Bild bekannt sind, gibt es kein Werkzeug,
+ * ohne `pins.canPlace` (die Rolle erlaubt kein Kommentieren) auch nicht: Dann nehmen Esc und das Antippen nur die Wahl
+ * zurück.
  */
 export function usePointTool(
   { stage, view, frame, panBy }: ImageView,
@@ -62,7 +64,9 @@ export function usePointTool(
   const crosshair = useRef<Point>({ x: 0, y: 0 });
   const [, redraw] = useReducer((count: number) => count + 1, 0);
   const area = view && canvas && frame ? visibleRect(view, canvas, frame) : undefined;
-  const ready = !!pins && !!area && !!canvas && !!view;
+  // `known`: Marker der Seite, Rahmen und Bild sind bekannt; `ready`: dazu darf die Person Punkte setzen.
+  const known = !!pins && !!area && !!canvas && !!view;
+  const ready = known && pins.canPlace;
 
   // Das Fadenkreuz folgt dem Zeiger; mit der Maus ist er selbst das Fadenkreuz, und das der Tastatur verschwindet.
   useEffect(() => {
@@ -118,8 +122,8 @@ export function usePointTool(
   };
 
   const onKey = (event: KeyboardEvent<HTMLElement>) => {
-    if (!ready) return false;
-    if (event.key === "p" || event.key === "P") {
+    if (!known) return false;
+    if (ready && (event.key === "p" || event.key === "P")) {
       // Eine gehaltene Taste wiederholt sich: Sie schaltet nur einmal.
       if (!event.repeat) {
         if (active) stop();
@@ -161,7 +165,7 @@ export function usePointTool(
     onKey,
   };
   return {
-    /** Gibt es das Werkzeug (Marker der Seite, Rahmen und Bild bekannt)? */
+    /** Gibt es das Werkzeug (Marker der Seite, Rahmen und Bild bekannt, Setzen erlaubt)? */
     ready,
     active,
     outside,

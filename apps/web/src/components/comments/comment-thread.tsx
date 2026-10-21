@@ -18,6 +18,7 @@ import { PinHead } from "@/components/pins/pin-head";
 import { PinSnippet } from "@/components/pins/pin-snippet";
 import { usePins } from "@/components/pins/pins-provider";
 import { Button } from "@/components/ui/button";
+import { useCan, useRole } from "@/lib/can";
 import { fixingVersions, mayChange, type Thread } from "@/lib/comments";
 import { formatDateTime } from "@/lib/format";
 import { useFocusReturn } from "@/lib/hooks";
@@ -55,7 +56,8 @@ function ResolvedInfo({ asset, root, shown }: { asset: Asset; root: Comment; sho
  * Angefangene Antworten und Änderungen überstehen den Umzug (`drafts.tsx`). Hat der Thread einen Ort (F-53), steht über
  * dem Kommentar seine Kopfzeile (Nummer, Ort) und rechts der Ausschnitt der Stelle; er und sein Marker im Viewer
  * heben einander hervor, wenn der Zeiger oder der Fokus auf einem von beiden liegt, und ein Klick auf den Marker holt
- * den Fokus hierher.
+ * den Fokus hierher. Antworten, Erledigen und Wieder öffnen gibt es ab der Rolle Kommentator; Ändern und Löschen regelt
+ * `mayChange` (eigene ab Kommentator, fremde der Projekt-Admin).
  */
 export function CommentThread({
   asset,
@@ -93,6 +95,8 @@ export function CommentThread({
   const create = useCreateComment(asset.id);
   const resolve = useResolveComment(root.id, onMoved);
   const reopen = useReopenComment(root.id, onMoved);
+  const { role } = useRole(asset.projectSlug);
+  const mayComment = useCan(asset.projectSlug, "comment");
   useFocusReturn(replying, replyButton);
   useFocusReturn(resolving, resolveButton);
 
@@ -114,7 +118,7 @@ export function CommentThread({
     <CommentItem
       asset={asset}
       comment={root}
-      canChange={mayChange(me, root)}
+      canChange={mayChange(me, root, role)}
       replies={replies.length}
       shown={shown}
       showVersion
@@ -169,7 +173,7 @@ export function CommentThread({
               <CommentItem
                 asset={asset}
                 comment={reply}
-                canChange={mayChange(me, reply)}
+                canChange={mayChange(me, reply, role)}
                 shown={shown}
                 onRemoved={onMoved}
               />
@@ -178,7 +182,7 @@ export function CommentThread({
         </ul>
       )}
       {resolved && <ResolvedInfo asset={asset} root={root} shown={shown} />}
-      {replying && (
+      {mayComment && replying && (
         <CommentEditor
           label={t("comments.replyLabel")}
           draftKey={replyKey}
@@ -189,7 +193,7 @@ export function CommentThread({
           onCancel={closeReply}
         />
       )}
-      {resolving && (
+      {mayComment && resolving && (
         <form
           className="flex flex-wrap items-end gap-2"
           onSubmit={(event) => {
@@ -218,7 +222,7 @@ export function CommentThread({
           </Button>
         </form>
       )}
-      {!replying && !resolving && (
+      {mayComment && !replying && !resolving && (
         <div className="flex flex-wrap gap-1">
           {resolved ? (
             <Button

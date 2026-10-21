@@ -4,7 +4,7 @@ import { unwrap } from "@kiste/api";
 import type { FileChooser, Page, Request } from "@playwright/test";
 import { COMFY_PNG, seed, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
-import { hitRow } from "./helpers.ts";
+import { dropFiles, hitRow } from "./helpers.ts";
 
 const MB = 1024 * 1024;
 const PROMPT = "lowpoly spaceship hull, orange paint, studio light";
@@ -12,24 +12,6 @@ const PROMPT = "lowpoly spaceship hull, orange paint, studio light";
 const uploadBar = (page: Page) => page.getByRole("region", { name: "Uploads" });
 /** Zeile eines Assets in der Liste der Projektseite. */
 const card = hitRow;
-
-/** Zieht Dateien auf die Seite, wie der Browser es bei einem Drop aus dem Dateimanager meldet. */
-async function dropFiles(page: Page, files: { name: string; type: string; bytes: Buffer }[]) {
-  await page.evaluate(
-    (dropped) => {
-      const transfer = new DataTransfer();
-      for (const { name, type, base64 } of dropped) {
-        const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
-        transfer.items.add(new File([bytes], name, { type }));
-      }
-      for (const type of ["dragenter", "dragover", "drop"]) {
-        const init = { dataTransfer: transfer, bubbles: true, cancelable: true };
-        document.body.dispatchEvent(new DragEvent(type, init));
-      }
-    },
-    files.map((file) => ({ ...file, base64: file.bytes.toString("base64") })),
-  );
-}
 
 /** Wählt Dateien über die Schaltfläche, also den echten Dateiauswahldialog des Browsers. */
 async function chooseFiles(

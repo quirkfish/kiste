@@ -4,7 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { ArchiveIcon, ArchiveRestoreIcon, FolderInputIcon, UploadIcon } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { assetQuery, client, projectsQuery } from "@/api";
+import { assetQuery, client, meQuery, projectsQuery } from "@/api";
 import { useAssetUpdate } from "@/components/asset-detail/use-asset-update";
 import { FormError, SelectField } from "@/components/form";
 import { Button } from "@/components/ui/button";
@@ -19,8 +19,12 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { FilePickerButton } from "@/components/uploads/file-input";
+import { can, useCan } from "@/lib/can";
 
-/** Aktionen am Asset: neue Version hochladen, in ein anderes Projekt verschieben, archivieren bzw. wiederherstellen. */
+/**
+ * Aktionen am Asset: neue Version hochladen, in ein anderes Projekt verschieben, archivieren bzw. wiederherstellen. Alle
+ * brauchen mindestens die Rolle Bearbeiter; ohne sie gibt es die Leiste nicht.
+ */
 export function AssetActions({
   asset,
   onUpload,
@@ -29,6 +33,8 @@ export function AssetActions({
   onUpload: (files: File[]) => void;
 }) {
   const { t } = useTranslation();
+  const mayWrite = useCan(asset.projectSlug, "write");
+  if (!mayWrite) return null;
   return (
     <div className="flex flex-wrap items-center gap-2">
       <FilePickerButton onFiles={onUpload}>
@@ -41,11 +47,15 @@ export function AssetActions({
   );
 }
 
-/** Archivieren bzw. wiederherstellen, mit der Meldung daneben, wenn es scheitert; für Assets und Kandidaten-Sets. */
+/**
+ * Archivieren bzw. wiederherstellen, mit der Meldung daneben, wenn es scheitert; für Assets und Kandidaten-Sets. Nur mit
+ * Schreibrecht im Projekt (ab Bearbeiter); sonst nichts.
+ */
 export function ArchiveButton({ asset }: { asset: Asset }) {
   const { t } = useTranslation();
   const update = useAssetUpdate();
   const archived = asset.archivedAt !== null;
+  const mayWrite = useCan(asset.projectSlug, "write");
 
   const setArchived = useMutation({
     mutationFn: async () => {
@@ -59,6 +69,7 @@ export function ArchiveButton({ asset }: { asset: Asset }) {
     onSuccess: update,
   });
 
+  if (!mayWrite) return null;
   return (
     <>
       <Button
@@ -76,17 +87,24 @@ export function ArchiveButton({ asset }: { asset: Asset }) {
 
 /**
  * Dialog zur Wahl des Zielprojekts; danach liegt das Asset unter einer neuen Adresse (der Slug kann sich ändern). Ein
- * Kandidaten-Set öffnet sich danach im Kontaktabzug.
+ * Kandidaten-Set öffnet sich danach im Kontaktabzug. Verschieben darf nur der Projekt-Admin der Quelle (und globale
+ * Admins); Ziele sind die aktiven anderen Projekte, in denen die Person mindestens Bearbeiter ist.
  */
 export function MoveDialog({ asset }: { asset: Asset }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [target, setTarget] = useState<string>();
   const projects = useQuery(projectsQuery);
+  const isAdmin = useQuery(meQuery).data?.isAdmin ?? false;
+  const mayManage = useCan(asset.projectSlug, "manage");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const update = useAssetUpdate();
-  const targets = projects.data?.filter((p) => !p.archivedAt && p.slug !== asset.projectSlug) ?? [];
+  const targets =
+    projects.data?.filter(
+      (p) =>
+        !p.archivedAt && p.slug !== asset.projectSlug && can({ isAdmin, role: p.role }, "write"),
+    ) ?? [];
   // Titel und Erklärung nennen, was wandert: ein Asset mit Versionen oder ein Set mit Kandidaten.
   const texts = asset.kind === "candidate_set" ? "sets.move" : "assetDetail.move";
   const selected = target ?? targets[0]?.slug;
@@ -118,6 +136,7 @@ export function MoveDialog({ asset }: { asset: Asset }) {
     },
   });
 
+  if (!mayManage) return null;
   return (
     <Dialog
       open={open}

@@ -15,6 +15,7 @@ import { useShortcuts } from "@/components/shortcuts";
 import { ErrorState, LoadingState } from "@/components/states";
 import { StatusEntry } from "@/components/status/status-entry";
 import { Button } from "@/components/ui/button";
+import { useCan } from "@/lib/can";
 import { buildThreads, type Thread } from "@/lib/comments";
 import { hardError } from "@/lib/errors";
 import { useFocusReturn } from "@/lib/hooks";
@@ -29,7 +30,7 @@ const COMPOSE_KEY = "c";
  * aller Versionen; erledigte Threads sind eingeklappt. Hier entsteht auch ein neuer Kommentar zur angezeigten
  * Version, per Schaltfläche oder mit `c`. Antworten, Ändern, Löschen, Erledigen und Wiederöffnen stehen an den
  * Threads. Statuswechsel mit Begründung stehen als eigene, nur lesbare Einträge zwischen den offenen Threads, nach Zeit
- * geordnet; Kommentare sind sie nicht.
+ * geordnet; Kommentare sind sie nicht. Schreiben (Knopf, Editor, `c`) gibt es ab der Rolle Kommentator.
  */
 export function CommentsPanel(props: {
   asset: Asset;
@@ -64,6 +65,7 @@ function Comments({
   const comments = useQuery(commentsQuery(asset.id));
   const statusChanges = useQuery(statusChangesQuery(asset.id)).data;
   const create = useCreateComment(asset.id);
+  const mayComment = useCan(asset.projectSlug, "comment");
   const [allVersions, setAllVersions] = useState(false);
   const [composing, setComposing] = useState(false);
   const [showResolved, setShowResolved] = useState(false);
@@ -88,7 +90,9 @@ function Comments({
       setComposing(true);
     }
   }
-  useShortcuts([{ key: COMPOSE_KEY, description: "comments.shortcut", handler: openEditor }]);
+  useShortcuts(
+    mayComment ? [{ key: COMPOSE_KEY, description: "comments.shortcut", handler: openEditor }] : [],
+  );
 
   // Ein gesetzter Ort (Punkt im Bild, gewählte Zeilen) öffnet den Editor und holt den Fokus in ihn; ein neuer Ort
   // ersetzt den alten, der angefangene Text bleibt.
@@ -163,7 +167,7 @@ function Comments({
   return (
     <Panel title={t("comments.title")} className={className}>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        {!composing && (
+        {mayComment && !composing && (
           <Button
             ref={composeButton}
             type="button"
@@ -187,7 +191,7 @@ function Comments({
           {t("comments.allVersions")}
         </label>
       </div>
-      {composing && (
+      {mayComment && composing && (
         <PhoneSheet ref={editorBox} label={t("comments.newLabel")}>
           <CommentEditor
             label={t("comments.newLabel")}

@@ -151,7 +151,9 @@ type CodeViewProps = {
   wrap: boolean;
   /** Kommentare zu Zeilen (F-53): die Seite und ihre Threads, sonst `null`. */
   pins: PinsApi | null;
-  /** Gibt es Zeilenkommentare? Dann sind die Nummern anklickbar, und die Zeilenspalte zeigt Marker. */
+  /** Gibt es Zeilenkommentare? Dann zeigt die Zeilenspalte Marker. */
+  marked: boolean;
+  /** Lassen sich Zeilen für einen Kommentar wählen (die Rolle erlaubt es)? Dann sind die Nummern anklickbar. */
   commentable: boolean;
   selection?: LineSelection;
   onSelectLine: (line: number, extend: boolean) => void;
@@ -168,6 +170,7 @@ function CodeView({
   highlight,
   wrap,
   pins,
+  marked,
   commentable,
   selection,
   onSelectLine,
@@ -179,13 +182,13 @@ function CodeView({
   // Die Marker nach ihrer ersten Zeile; jede Zeile bekommt immer dieselbe Liste, solange sich die Threads nicht ändern.
   const marks = useMemo(() => {
     const byLine = new Map<number, Pin[]>();
-    for (const pin of commentable ? (pins?.pins ?? []) : []) {
+    for (const pin of marked ? (pins?.pins ?? []) : []) {
       if (pin.anchor.kind === "lines") {
         byLine.set(pin.anchor.from, [...(byLine.get(pin.anchor.from) ?? []), pin]);
       }
     }
     return byLine;
-  }, [pins?.pins, commentable]);
+  }, [pins?.pins, marked]);
   // Hervorgehoben: die gewählten Zeilen, der Ort des Kommentars in Arbeit, die Zeilen des gewählten oder überfahrenen Threads.
   const draft = pins?.draft?.kind === "lines" ? lineSpan(pins.draft) : undefined;
   const threads = [pins?.hovered, pins?.selected?.id].flatMap((id) => {
@@ -224,7 +227,7 @@ function CodeView({
         className={cn(
           "code-lines font-mono text-[13px] leading-5",
           // Mit Zeilenmarkern bekommt die Zeilenspalte links Platz für sie.
-          commentable ? "py-3 pr-3 pl-10" : "p-3",
+          marked ? "py-3 pr-3 pl-10" : "p-3",
           wrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "w-max min-w-full whitespace-pre",
         )}
         style={{ "--digits": digits } as CSSProperties}
@@ -336,8 +339,10 @@ export default function TextDisplay({ asset, version, file, text, truncated }: T
   // einen Anker `lines` nur für Textdateien (nach MIME-Typ und Endung); ein Asset, das jemand auf „Text“ gestellt hat,
   // obwohl die Datei etwas anderes ist, bekäme 422 `anchor_invalid`.
   const reindented = prepared.text !== text;
-  const commentable =
+  const marked =
     !!pins && !rendered && !reindented && deriveAssetType(file.mime, file.path) === "text";
+  // Zeilen wählen darf, wer kommentieren darf; die Marker sieht jede Rolle.
+  const commentable = marked && !!pins?.canPlace;
   // Was bei dieser Datei nicht geht, steht neben den Knöpfen, damit niemand die Ursache sucht.
   const limits = [
     markdown && !renderable && t("viewer.text.renderOff"),
@@ -445,6 +450,7 @@ export default function TextDisplay({ asset, version, file, text, truncated }: T
           highlight={highlight}
           wrap={wrap}
           pins={pins}
+          marked={marked}
           commentable={commentable}
           selection={selection}
           onSelectLine={(line, extend) => setSelection((old) => selectLine(old, line, extend))}

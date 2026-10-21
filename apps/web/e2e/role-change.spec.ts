@@ -3,7 +3,7 @@ import { expect, test } from "./fixtures.ts";
 
 // Die Rolle im Web folgt dem Server live (#189): Wer herabgestuft wird, während die Seite offen ist, bekommt bei der
 // nächsten Aktion 403 `insufficient_role`, und die Oberfläche lädt die Projektliste mit der neuen Rolle nach. Geprüft
-// wird das Netz, nicht der Text in der Seite: Sobald die Knöpfe nach der Rolle verschwinden (#190), ginge die Meldung mit.
+// wird das Netz, nicht der Text in der Seite: Seit die Knöpfe nach der Rolle verschwinden (#190), geht die Meldung mit.
 
 test("a demoted editor gets 403 insufficient_role on the next action and the project list reloads with the new role", async ({
   page,
@@ -28,6 +28,17 @@ test("a demoted editor gets 403 insufficient_role on the next action and the pro
   const before = await page.request.get("/api/v1/projects");
   expect((await before.json()).items).toEqual([expect.objectContaining({ role: "editor" })]);
 
+  // Lädt die Projektliste vor dem Klick nach (etwa beim Fokus), kennt die Seite die neue Rolle schon, und der Knopf
+  // verschwindet (#190). Darum warten solche Anfragen, bis das 403 da ist: So bleibt der Knopf veraltet stehen.
+  let denied = () => {};
+  const afterDenial = new Promise<void>((resolve) => {
+    denied = resolve;
+  });
+  await page.route("**/api/v1/projects", async (route) => {
+    if (route.request().method() === "GET") await afterDenial;
+    await route.continue();
+  });
+
   // Ein Admin macht die Person zur Betrachterin; der Knopf ist veraltet noch da.
   setMemberRole(dataDir, "space-boys", "viewer");
 
@@ -41,6 +52,7 @@ test("a demoted editor gets 403 insufficient_role on the next action and the pro
     const projects = method === "GET" && path === "/api/v1/projects";
     if (!archive && !projects) return;
     const at = events.push("pending") - 1;
+    if (archive) denied();
     const body = await r.json();
     events[at] = archive
       ? `archive ${r.status()} ${body.error?.code}`

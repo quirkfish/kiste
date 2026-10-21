@@ -53,20 +53,23 @@ const carriesFiles = (event: DragEvent) => event.dataTransfer?.types.includes("F
 /**
  * Nimmt Dateien an, die irgendwo auf die Seite gezogen werden, und zeigt dabei `label` über der Seite.
  * Mit `single` zählt nur eine einzelne Datei. Dateien, die neben dem Rahmen landen, öffnet der Browser
- * sonst in der Seite und wirft damit die App weg; solange der Rahmen steht, verhindert er das.
+ * sonst in der Seite und wirft damit die App weg; solange der Rahmen steht, verhindert er das. Mit `readOnly` (die Rolle
+ * erlaubt kein Hochladen) bleibt genau das: keine Überlagerung, kein `onFiles`, ein Drop zeigt nur den Hinweis dazu.
  */
 export function FileDropZone({
   onFiles,
   label,
   single = false,
+  readOnly = false,
 }: {
   onFiles: (files: File[]) => void;
   label: string;
   single?: boolean;
+  readOnly?: boolean;
 }) {
   const { t } = useTranslation();
   const [dragging, setDragging] = useState(false);
-  const [notice, setNotice] = useState<"folders" | "single">();
+  const [notice, setNotice] = useState<"folders" | "single" | "readOnly">();
   const latest = useRef(onFiles);
   latest.current = onFiles;
 
@@ -76,7 +79,7 @@ export function FileDropZone({
     const update = () => {
       for (const target of targets)
         if (target instanceof Node && !target.isConnected) targets.delete(target);
-      setDragging(targets.size > 0);
+      setDragging(!readOnly && targets.size > 0);
     };
     const enter = (event: DragEvent) => {
       if (!carriesFiles(event) || !event.target) return;
@@ -86,7 +89,7 @@ export function FileDropZone({
     };
     const over = (event: DragEvent) => {
       if (!carriesFiles(event)) return;
-      event.preventDefault(); // erlaubt das Ablegen
+      event.preventDefault(); // erlaubt das Ablegen (auch ohne Recht: Sonst öffnete der Browser die Datei)
       if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
     };
     const leave = (event: DragEvent) => {
@@ -99,6 +102,7 @@ export function FileDropZone({
       event.preventDefault();
       targets.clear();
       update();
+      if (readOnly) return setNotice("readOnly");
       const { files, folders } = filesOf(event.dataTransfer);
       if (single && files.length + folders > 1) return setNotice("single");
       if (folders > 0) setNotice("folders");
@@ -113,7 +117,7 @@ export function FileDropZone({
         window.removeEventListener(type, handler as EventListener);
       }
     };
-  }, [single]);
+  }, [single, readOnly]);
 
   return (
     <>

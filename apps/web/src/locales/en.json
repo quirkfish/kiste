@@ -1152,6 +1152,7 @@
     "notice": {
       "folders": "Folders can't be uploaded yet, only files.",
       "single": "A version is made from one file. Please drop a single file.",
+      "readOnly": "Uploading needs at least the Editor role in this project.",
       "dismiss": "Dismiss message"
     },
     "summary": {

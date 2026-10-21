@@ -21,6 +21,38 @@ export const hitRow = (page: Page, name: string) =>
     .locator("main [data-hit-id]")
     .filter({ has: page.locator(`[data-hit-name=${JSON.stringify(name)}]`) });
 
+/**
+ * Zieht Dateien auf die Seite, wie der Browser es bei einem Drop aus dem Dateimanager meldet (`dragenter`, `dragover`,
+ * `drop` an `body`). Gibt zurück, ob die Seite den Drop abgebrochen hat (`preventDefault`): Nur dann öffnet ihn der
+ * Browser nicht selbst. Ein echter Drop, der die App durch die Datei ersetzt, lässt sich synthetisch nicht auslösen.
+ */
+export async function dropFiles(
+  page: Page,
+  files: { name: string; type: string; bytes: Buffer }[],
+) {
+  return page.evaluate(
+    (dropped) => {
+      const transfer = new DataTransfer();
+      for (const { name, type, base64 } of dropped) {
+        const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+        transfer.items.add(new File([bytes], name, { type }));
+      }
+      let prevented = false;
+      for (const type of ["dragenter", "dragover", "drop"]) {
+        const event = new DragEvent(type, {
+          dataTransfer: transfer,
+          bubbles: true,
+          cancelable: true,
+        });
+        document.body.dispatchEvent(event);
+        if (type === "drop") prevented = event.defaultPrevented;
+      }
+      return prevented;
+    },
+    files.map((file) => ({ ...file, base64: file.bytes.toString("base64") })),
+  );
+}
+
 /** Die Maße eines sichtbaren Elements in Pixeln der Seite. */
 export async function box(locator: Locator) {
   const rect = await locator.boundingBox();

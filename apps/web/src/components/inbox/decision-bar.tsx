@@ -8,6 +8,7 @@ import { RejectDialogContent } from "@/components/status/reject-dialog";
 import { useSetStatus } from "@/components/status/use-status";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogTrigger } from "@/components/ui/dialog";
+import { useCan } from "@/lib/can";
 import { statusTargets } from "@/lib/status";
 
 /** Die Knöpfe der Leiste: am Rechner 40 px mit Symbol und Text in einer Zeile, am Handy 56 px mit dem Symbol darüber. */
@@ -52,7 +53,7 @@ export function DecisionBar({
   const { t } = useTranslation();
   const [rejecting, setRejecting] = useState(false);
   const setStatus = useSetStatus(asset.id);
-  const targets = statusTargets(version.status);
+  const targets = statusTargets(version.status, useCan(asset.projectSlug, "write"));
   // Solange der Wechsel läuft (die Liste lädt noch), bleiben die Knöpfe: Sonst verschwände „Freigeben“, sobald das Asset
   // „freigegeben“ meldet, noch vor dem Sprung zum nächsten Eintrag.
   const canApprove = setStatus.isPending || targets.includes("approved");

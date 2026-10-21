@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { projectQuery } from "@/api";
+import { RoleNotice } from "@/components/role-notice";
 import { ErrorState, LoadingState, NotFound } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { hardError, isNotFound } from "@/lib/errors";
@@ -31,7 +32,10 @@ export function ProjectLoader({
   return children(project.data);
 }
 
-/** Kopf einer Projektansicht: Name, Hinweis „archiviert“, Aktionen (`children`, rechts) und die Beschreibung. */
+/**
+ * Kopf einer Projektansicht: Name, Hinweis „archiviert“, Aktionen (`children`, rechts), die Beschreibung und für
+ * Betrachter und Kommentatoren der Rollenhinweis.
+ */
 export function ProjectHeading({ project, children }: { project: Project; children?: ReactNode }) {
   const { t } = useTranslation();
   return (
@@ -46,12 +50,14 @@ export function ProjectHeading({ project, children }: { project: Project; childr
           {project.description}
         </p>
       )}
+      <RoleNotice project={project.slug} className="mt-2" />
     </>
   );
 }
 
+/** Ein Reiter; am Handy 44 px hoch (Tippfläche). */
 const TAB =
-  "-mb-px border-b-2 border-transparent px-3 py-2 text-muted-foreground text-sm hover:text-foreground";
+  "-mb-px inline-flex items-center border-b-2 border-transparent px-3 py-2 text-muted-foreground text-sm hover:text-foreground max-lg:min-h-11";
 const ACTIVE_TAB = { className: "border-primary font-medium text-foreground" };
 
 /**

@@ -6,10 +6,16 @@ import { comment, statusChange } from "./test-utils";
 
 test("Aktionen: alle Ziele außer dem jetzigen Status, in fester Reihenfolge; `draft` ist kein Ziel", () => {
   expect(STATUS_TARGETS).toEqual(["review", "approved", "rejected"]);
-  expect(statusTargets("draft")).toEqual(["review", "approved", "rejected"]);
-  expect(statusTargets("review")).toEqual(["approved", "rejected"]);
-  expect(statusTargets("approved")).toEqual(["review", "rejected"]);
-  expect(statusTargets("rejected")).toEqual(["review", "approved"]);
+  expect(statusTargets("draft", true)).toEqual(["review", "approved", "rejected"]);
+  expect(statusTargets("review", true)).toEqual(["approved", "rejected"]);
+  expect(statusTargets("approved", true)).toEqual(["review", "rejected"]);
+  expect(statusTargets("rejected", true)).toEqual(["review", "approved"]);
+});
+
+test("Aktionen ohne Schreibrecht (unter Bearbeiter): keine, bei jedem Status", () => {
+  for (const status of ["draft", "review", "approved", "rejected"] as const) {
+    expect(statusTargets(status, false)).toEqual([]);
+  }
 });
 
 test("Nachbarversionen: die nächstkleinere und nächstgrößere Nummer, auch bei Lücken; am Rand nichts", () => {

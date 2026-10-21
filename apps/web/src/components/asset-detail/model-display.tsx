@@ -72,7 +72,11 @@ export default function ModelDisplay({
   }, [link, token, point.still]);
   useRestoreView(pins, stage, source.preview);
   // `P` behandelt die Bühne selbst (auf ihr ruhen die Kürzel der Seite); die Hilfe führt es trotzdem auf.
-  useShortcuts(pins ? [{ key: "p", description: "viewer.model.pins.shortcut", stage: true }] : []);
+  // Punkte setzen darf, wer kommentieren darf (`canPlace`); die Marker sieht jede Rolle.
+  const placeable = !!pins?.canPlace;
+  useShortcuts(
+    placeable ? [{ key: "p", description: "viewer.model.pins.shortcut", stage: true }] : [],
+  );
   const [ownWireframe, setWireframe] = useState(false);
   const [ownLighting, setLighting] = useState<LightPreset>("studio");
   const turntable = share ? share.turntable : ownTurntable;
@@ -116,7 +120,7 @@ export default function ModelDisplay({
             >
               <Grid3x3Icon />
             </ToolButton>
-            {pins && (
+            {placeable && (
               <ToolButton
                 label={t("viewer.model.pins.place")}
                 hint="P"
@@ -184,7 +188,7 @@ export default function ModelDisplay({
         // biome-ignore lint/a11y/noNoninteractiveTabindex: eigenes Bedienelement; es muss den Fokus bekommen, um Tasten anzunehmen
         tabIndex={0}
         aria-label={t("viewer.model.stage", { name: share?.name ?? asset.name })}
-        aria-keyshortcuts={pins ? `${VIEW_KEYS} P` : VIEW_KEYS}
+        aria-keyshortcuts={placeable ? `${VIEW_KEYS} P` : VIEW_KEYS}
         aria-busy={!drawn}
         className={cn(
           share?.stageClassName ?? (compact ? "h-64" : MODEL_STAGE_SIZE),

@@ -73,7 +73,8 @@ const surfacePins = (pins: PinsApi, preview: boolean) =>
  * Punkt und ruht danach. Per Tastatur bewegen die Pfeiltasten ein Fadenkreuz (Umschalt: größere Schritte), Eingabe wirft
  * den Strahl dort, Esc bricht ab, `P` schaltet das Werkzeug; das Fadenkreuz selbst zeichnet nur, wer die Tastatur
  * benutzt (mit der Maus ist der Zeiger das Fadenkreuz). `element` ist die Bühne, die Tasten annimmt; `ready` sagt, dass
- * das erste Bild steht. Ohne `pins` (Vergleich, eigenständige Ansicht) gibt es kein Werkzeug.
+ * das erste Bild steht. Ohne `pins` (Vergleich, eigenständige Ansicht) gibt es kein Werkzeug, ohne `pins.canPlace` (die
+ * Rolle erlaubt kein Kommentieren) auch nicht; Esc und das Antippen nehmen dann nur die Wahl zurück.
  */
 export function useModelPointTool(
   pins: PinsApi | null,
@@ -91,7 +92,7 @@ export function useModelPointTool(
   const crosshair = useRef<Pixel>({ x: 0, y: 0 });
   const [, redraw] = useReducer((count: number) => count + 1, 0);
   const down = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null);
-  const usable = !!pins && ready;
+  const usable = !!pins && pins.canPlace && ready;
 
   /** Der Anker an der Stelle der Bühne; bei einer Vorschau mit der Rendition, auf die er sich bezieht. */
   const cast = (at: Pixel): SurfaceAnchor | undefined => {
@@ -134,8 +135,8 @@ export function useModelPointTool(
 
   /** Tasten der Bühne; `true`, wenn die Taste zum Werkzeug gehört (dann soll sie nicht auch das Modell drehen). */
   const onKey = (event: KeyboardEvent<HTMLElement>) => {
-    if (!usable) return false;
-    if (event.key === "p" || event.key === "P") {
+    if (!pins || !ready) return false;
+    if (usable && (event.key === "p" || event.key === "P")) {
       // Eine gehaltene Taste wiederholt sich: Sie schaltet nur einmal.
       if (!event.repeat) {
         if (active) stop();
@@ -217,7 +218,7 @@ export function useModelPointTool(
       (pin) => pin.thread.root.id === pins.selected?.id && pin.anchor.kind === "surface",
     );
   return {
-    /** Gibt es das Werkzeug (Marker der Seite und ein erstes Bild)? */
+    /** Gibt es das Werkzeug (Marker der Seite, ein erstes Bild, Setzen erlaubt)? */
     ready: usable,
     active,
     outside,

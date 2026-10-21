@@ -13,7 +13,8 @@ const focusOnMount = (element: HTMLElement | null) => element?.focus();
 /**
  * Text, der direkt an Ort und Stelle bearbeitet wird: `children` zeigt ihn mit einer Schaltfläche zum
  * Bearbeiten, ein Klick darauf öffnet das Eingabefeld. Speichern per Enter (einzeilig) oder Schaltfläche,
- * Esc und Abbrechen verwerfen. Schlägt `onSave` fehl, bleibt das Feld mit der Meldung offen.
+ * Esc und Abbrechen verwerfen. Schlägt `onSave` fehl, bleibt das Feld mit der Meldung offen. Ohne `editable` (die Rolle
+ * erlaubt kein Ändern) steht nur `children` da, ohne Schaltfläche.
  */
 export function EditableText({
   value,
@@ -22,6 +23,7 @@ export function EditableText({
   multiline = false,
   maxLength,
   required = false,
+  editable = true,
   onSave,
   children,
 }: {
@@ -33,6 +35,7 @@ export function EditableText({
   multiline?: boolean;
   maxLength: number;
   required?: boolean;
+  editable?: boolean;
   onSave: (value: string) => Promise<unknown>;
   children: ReactNode;
 }) {
@@ -58,6 +61,7 @@ export function EditableText({
     setEditing(true);
   }
 
+  if (!editable) return <div className="min-w-0">{children}</div>;
   if (!editing) {
     return (
       <div className="flex min-w-0 items-start gap-1">

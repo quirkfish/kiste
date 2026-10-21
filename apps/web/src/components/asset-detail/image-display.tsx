@@ -117,9 +117,11 @@ export function ImageDisplay({
   const pinned = overlay ? undefined : (pins ?? undefined);
   const pointTool = usePointTool(imageView, image, pinned);
   useImperativeHandle(toolRef, () => pointTool);
+  // Punkte setzen darf, wer kommentieren darf (`canPlace`); Marker und Geisterpunkte sieht jede Rolle.
+  const placeable = !!pinned?.canPlace;
   // `P` behandelt die Bühne selbst (auf ihr ruhen die Kürzel der Seite); die Hilfe führt es trotzdem auf.
   useShortcuts(
-    pinned ? [{ key: "p", description: "viewer.image.pins.shortcut", stage: true }] : [],
+    placeable ? [{ key: "p", description: "viewer.image.pins.shortcut", stage: true }] : [],
   );
   const gestures = useImageGestures(imageView, pinned && pointTool.tool);
   const { view, frame, isFit, canPan } = imageView;
@@ -198,16 +200,18 @@ export function ImageDisplay({
         )}
         {pinned && !compact && (
           <>
-            <ToolButton
-              label={t("viewer.image.pins.place")}
-              hint="P"
-              pressed={pointTool.active}
-              atLimit={!pointTool.ready}
-              // `detail` ist 0, wenn die Tastatur den Knopf auslöste: Dann zeigt sich auch das Fadenkreuz.
-              onClick={(event) => pointTool.toggle(event.detail === 0)}
-            >
-              <CrosshairIcon />
-            </ToolButton>
+            {placeable && (
+              <ToolButton
+                label={t("viewer.image.pins.place")}
+                hint="P"
+                pressed={pointTool.active}
+                atLimit={!pointTool.ready}
+                // `detail` ist 0, wenn die Tastatur den Knopf auslöste: Dann zeigt sich auch das Fadenkreuz.
+                onClick={(event) => pointTool.toggle(event.detail === 0)}
+              >
+                <CrosshairIcon />
+              </ToolButton>
+            )}
             {pinned.ghosts.length > 0 && (
               <ToolButton
                 label={t("viewer.image.pins.ghosts")}
@@ -243,7 +247,7 @@ export function ImageDisplay({
             ? t("viewer.image.compareStage", { a: source.alt, b: overlay.alt })
             : t("viewer.image.stage", { name: source.alt })
         }
-        aria-keyshortcuts={`+ - 0 1 ${pinned ? "P " : ""}ArrowLeft ArrowRight ArrowUp ArrowDown`}
+        aria-keyshortcuts={`+ - 0 1 ${placeable ? "P " : ""}ArrowLeft ArrowRight ArrowUp ArrowDown`}
         data-checker={dark ? "dark" : "light"}
         className={cn(
           stageClassName ?? STAGE_SIZE,

@@ -1152,6 +1152,7 @@
     "notice": {
       "folders": "Ordner lassen sich noch nicht hochladen, nur Dateien.",
       "single": "Eine Version entsteht aus einer Datei. Bitte nur eine Datei ablegen.",
+      "readOnly": "Zum Hochladen brauchst du in diesem Projekt mindestens die Rolle Bearbeiter.",
       "dismiss": "Hinweis schließen"
     },
     "summary": {

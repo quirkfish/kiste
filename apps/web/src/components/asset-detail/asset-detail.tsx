@@ -15,6 +15,7 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { FileDropZone } from "@/components/uploads/file-input";
 import { NewVersionDialog } from "@/components/uploads/new-version-dialog";
+import { useCan } from "@/lib/can";
 import { hardError } from "@/lib/errors";
 
 /**
@@ -22,7 +23,8 @@ import { hardError } from "@/lib/errors";
  * Auf dem Handy steht der Viewer oben und die Panels folgen darunter (die Kommentare zuerst), ab `lg` liegen sie
  * daneben.
  * `requested` ist die Version aus der Adresse; ohne sie gilt die aktuelle. Eine Datei, die auf die Seite
- * gezogen oder gewählt wird, wird nach Rückfrage nach einer Notiz eine neue Version.
+ * gezogen oder gewählt wird, wird nach Rückfrage nach einer Notiz eine neue Version; das braucht die Rolle Bearbeiter.
+ * Ohne sie bleibt die Drop-Zone eingehängt (sonst öffnete der Browser die Datei), meldet aber nur, dass es nicht geht.
  */
 export function AssetDetail({ asset, requested }: { asset: Asset; requested?: number }) {
   const { t } = useTranslation();
@@ -47,13 +49,21 @@ export function AssetDetail({ asset, requested }: { asset: Asset; requested?: nu
   useEffect(() => {
     if (outdated && !isFetching) void refetch();
   }, [outdated, isFetching, refetch]);
+  const mayWrite = useCan(asset.projectSlug, "write");
   const [newVersion, setNewVersion] = useState<File | null>(null);
   const pick = ([file]: File[]) => file && setNewVersion(file);
 
   return (
     <div className="grid gap-4">
-      <FileDropZone single onFiles={pick} label={t("uploads.dropVersion", { asset: asset.name })} />
-      <NewVersionDialog asset={asset} file={newVersion} onClose={() => setNewVersion(null)} />
+      <FileDropZone
+        single
+        readOnly={!mayWrite}
+        onFiles={pick}
+        label={t("uploads.dropVersion", { asset: asset.name })}
+      />
+      {mayWrite && (
+        <NewVersionDialog asset={asset} file={newVersion} onClose={() => setNewVersion(null)} />
+      )}
       <AssetHeader asset={asset} version={shown} onUpload={pick} />
       {/* Viewer und Kommentare teilen die verorteten Kommentare (Marker, Punkt setzen, gewählter Thread). */}
       <PinsProvider asset={asset} shown={shown}>

@@ -15,6 +15,7 @@ import { StatusHistory } from "@/components/status/status-history";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { compareSearch } from "@/lib/asset-compare";
+import { useCan } from "@/lib/can";
 import { hardError } from "@/lib/errors";
 import { neighbour } from "@/lib/status";
 
@@ -25,7 +26,7 @@ const COMPARE_COUNT = 2;
  * Versionen des Assets, neueste zuerst (F-11): Ein Klick zeigt sie an (`?v=`), „Als aktuell markieren“
  * macht eine ältere wieder zur aktuellen (F-12); nichts wird gelöscht. Zwei Versionen lassen sich ankreuzen
  * und vergleichen (F-13). Unter jeder Version steht der Verlauf ihrer Statuswechsel (F-52); `j` und `k` zeigen die
- * vorige und die nächste Version.
+ * vorige und die nächste Version. „Als aktuell markieren“ gibt es ab der Rolle Bearbeiter.
  */
 export function VersionList({
   asset,
@@ -41,6 +42,7 @@ export function VersionList({
   const update = useAssetUpdate();
   const navigate = useNavigate();
   const statusChanges = useQuery(statusChangesQuery(asset.id));
+  const mayWrite = useCan(asset.projectSlug, "write");
   // Die zum Vergleich angekreuzten Versionsnummern; ist das Maximum erreicht, sind die übrigen gesperrt.
   const [chosen, setChosen] = useState<number[]>([]);
   const toggle = (number: number) =>
@@ -110,7 +112,7 @@ export function VersionList({
                 </Link>
                 {isCurrent && <Badge>{t("assetDetail.versions.current")}</Badge>}
                 <StatusBadge status={version.status} />
-                {!isCurrent && (
+                {!isCurrent && mayWrite && (
                   <Button
                     variant="outline"
                     size="xs"

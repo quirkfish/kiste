@@ -4,6 +4,7 @@
 import type { Asset, Version } from "@kiste/api";
 import { type ReactNode, useMemo } from "react";
 import { type PinSelection, Pins, type PinsApi } from "@/components/pins/pins-provider";
+import { useCan } from "@/lib/can";
 import { type DraftAction, type DraftState, draftPins, pointsOf } from "@/lib/draft-points";
 import type { Anchor } from "@/lib/pins";
 
@@ -20,7 +21,7 @@ export type PointStore = {
 /**
  * Gibt `usePins()` unter sich die Punkte von `shown` (einem Kandidaten im Set `asset`); ohne `active` gibt es unter ihm keine
  * (die Karten, an denen niemand Punkte setzt). Setzt ein Viewer einen Ort (`place`), landet er im Speicher, und die Liste der
- * Punkte öffnet ihren Editor dazu.
+ * Punkte öffnet ihren Editor dazu. Die Punkte werden mit „Übernehmen“ Inhalt: Setzen braucht die Rolle Bearbeiter.
  */
 export function DraftPinsProvider({
   store,
@@ -36,6 +37,7 @@ export function DraftPinsProvider({
   children: ReactNode;
 }) {
   const { drafts, dispatch, selected, select, hovered, hover } = store;
+  const canPlace = useCan(asset.projectSlug, "write");
   const points = pointsOf(drafts, shown.number);
   const pins = useMemo(() => draftPins(asset, shown, points), [asset, shown, points]);
   const draft: Anchor | null =
@@ -52,13 +54,14 @@ export function DraftPinsProvider({
             pinOf: (id) => pins.find((pin) => pin.thread.root.id === id),
             draft,
             place: (anchor) => dispatch({ type: "place", candidate: shown.number, anchor }),
+            canPlace,
             selected,
             select,
             hovered,
             hover,
           }
         : null,
-    [active, asset, shown, pins, draft, dispatch, selected, select, hovered, hover],
+    [active, asset, shown, pins, draft, dispatch, canPlace, selected, select, hovered, hover],
   );
   return <Pins value={api}>{children}</Pins>;
 }

@@ -8,12 +8,14 @@ import { StatusBadge } from "@/components/asset-badges";
 import { AssetActions } from "@/components/asset-detail/asset-actions";
 import { AssetTags } from "@/components/asset-detail/asset-tags";
 import { AssetTitle } from "@/components/asset-detail/asset-title";
+import { RoleNotice } from "@/components/role-notice";
 import { StatusActions } from "@/components/status/status-actions";
 import { Badge } from "@/components/ui/badge";
 
 /**
  * Kopf der Detailseite: Projekt, Name und Beschreibung (direkt bearbeitbar), Typ, Status der angezeigten
- * Version mit den Aktionen am Status (Prüfung, Freigabe, Verwerfen), Tags und die Aktionen am Asset.
+ * Version mit den Aktionen am Status (Prüfung, Freigabe, Verwerfen), Tags und die Aktionen am Asset. Was die Rolle im
+ * Projekt nicht erlaubt, fehlt; für Betrachter und Kommentatoren erklärt das der Rollenhinweis.
  */
 export function AssetHeader({
   asset,
@@ -57,6 +59,7 @@ export function AssetHeader({
           </span>
         )}
       </div>
+      <RoleNotice project={asset.projectSlug} />
       {version && <StatusActions asset={asset} version={version} />}
       <AssetTags asset={asset} />
     </header>

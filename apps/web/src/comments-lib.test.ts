@@ -1,4 +1,4 @@
-import { KisteApiError, type User } from "@kiste/api";
+import { KisteApiError, type ProjectRole, type User } from "@kiste/api";
 import i18n from "i18next";
 import { expect, test } from "vitest";
 import { buildThreads, fixingVersions, mayChange } from "./lib/comments";
@@ -24,18 +24,30 @@ test("Threads: Wurzeln in der Reihenfolge der Liste, Antworten an ihrer Wurzel, 
   expect(buildThreads([])).toEqual([]);
 });
 
-test("ändern und löschen dürfen eigene Kommentare; Admins auch fremde und die des Admin-Tokens", () => {
+// Wer darf ändern und löschen (ADR 0016): [eigener, fremder, autorloser Kommentar (Admin-Token)] je Rolle im Projekt.
+// Von Hand geschrieben, nicht aus `can` berechnet; `undefined` heißt: Die Rolle ist (noch) nicht bekannt oder fehlt.
+const MAY_CHANGE: [ProjectRole | undefined, [boolean, boolean, boolean]][] = [
+  [undefined, [false, false, false]],
+  ["viewer", [false, false, false]],
+  ["commenter", [true, false, false]],
+  ["editor", [true, false, false]],
+  ["project_admin", [true, true, true]],
+];
+
+test.each(MAY_CHANGE)("ändern und löschen mit Rolle %s", (role, expected) => {
   const own = comment("a", "c1", { author: ME });
   const foreign = comment("a", "c2", { author: ANNA });
   const token = comment("a", "c3", { author: null });
-  expect([own, foreign, token].map((c) => mayChange(ME, c))).toEqual([true, false, false]);
-  expect([own, foreign, token].map((c) => mayChange({ ...ME, isAdmin: true }, c))).toEqual([
+  expect([own, foreign, token].map((c) => mayChange(ME, c, role))).toEqual(expected);
+  // Globale Admins dürfen alles, mit jeder Rolle und ohne.
+  expect([own, foreign, token].map((c) => mayChange({ ...ME, isAdmin: true }, c, role))).toEqual([
     true,
     true,
     true,
   ]);
-  expect(mayChange(null, own)).toBe(false);
-  expect(mayChange(undefined, own)).toBe(false);
+  // Ohne angemeldete Person nichts.
+  expect(mayChange(null, own, role)).toBe(false);
+  expect(mayChange(undefined, own, role)).toBe(false);
 });
 
 test("beheben kann einen Kommentar nur eine spätere Version, die neueste zuerst", () => {

@@ -15,9 +15,13 @@ export const STATUS_TARGETS = [
 ] as const satisfies readonly VersionStatus[];
 export type StatusTarget = (typeof STATUS_TARGETS)[number];
 
-/** Die Aktionen einer Version mit diesem Status: alle Ziele außer dem Status selbst (der wäre keine Änderung). */
-export const statusTargets = (current: VersionStatus): StatusTarget[] =>
-  STATUS_TARGETS.filter((target) => target !== current);
+/**
+ * Die Aktionen einer Version mit diesem Status: alle Ziele außer dem Status selbst (der wäre keine Änderung). Ohne
+ * Schreibrecht im Projekt (`mayWrite`, ab Bearbeiter) keine: Den Status setzen ist Inhalt ändern (ADR 0016, E1). Der
+ * Parameter hat keine Vorgabe, damit kein Aufrufer ihn still vergisst.
+ */
+export const statusTargets = (current: VersionStatus, mayWrite: boolean): StatusTarget[] =>
+  mayWrite ? STATUS_TARGETS.filter((target) => target !== current) : [];
 
 /** Nummer der Version vor (`-1`) oder nach (`1`) `shown`; `undefined`, wenn es keine gibt. */
 export function neighbour(
