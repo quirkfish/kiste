@@ -3,6 +3,7 @@ import { COMMENTS_MAX_PAGE_SIZE } from "@kiste/core";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import i18n from "i18next";
 import { afterEach, expect, test } from "vitest";
+import { asRole } from "./test-roles";
 import {
   type Call,
   CONFLICT_MESSAGE,
@@ -290,7 +291,7 @@ test("antworten: Antwort an den Wurzelkommentar, ohne eigene Version", async () 
 });
 
 test("eigene Kommentare bearbeiten: Änderung, Marke „bearbeitet“, Abbrechen und Esc", async () => {
-  const { comments, calls: all } = await open("/p/space-boys/a/hull", { me: { isAdmin: false } });
+  const { comments, calls: all } = await open("/p/space-boys/a/hull", asRole("editor"));
   const t = thread(await comments.findByText("Textur sieht gut aus."));
 
   fireEvent.click(t.getByRole("button", { name: "Edit" }));
@@ -334,7 +335,7 @@ test("Speichern ohne Änderung schickt nichts an den Server (auch bei Zeilenumbr
 });
 
 test("fremde Kommentare ändern nur Admins; Erledigen und Antworten dürfen alle", async () => {
-  const { comments } = await open("/p/space-boys/a/hull?v=1", { me: { isAdmin: false } });
+  const { comments } = await open("/p/space-boys/a/hull?v=1", asRole("editor"));
   const foreign = thread(await comments.findByText("zu dunkel"));
   expect(foreign.queryByRole("button", { name: "Edit" })).toBeNull();
   expect(foreign.queryByRole("button", { name: "Delete" })).toBeNull();
@@ -384,7 +385,7 @@ test("löschen mit Antworten anderer: 409 vom Server, die Meldung steht überset
     body: "Antwort von Anna",
   });
   const { comments, calls: all } = await open("/p/space-boys/a/hull", {
-    me: { isAdmin: false },
+    ...asRole("editor"),
     comments: [own, reply],
   });
   const t = thread(await comments.findByText("Mein Wurzelkommentar"));

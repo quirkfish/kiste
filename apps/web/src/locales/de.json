@@ -255,6 +255,16 @@
       "failed": "Kopieren fehlgeschlagen"
     }
   },
+  "roles": {
+    "viewer": "Betrachter",
+    "commenter": "Kommentator",
+    "editor": "Bearbeiter",
+    "project_admin": "Projekt-Admin",
+    "notice": {
+      "viewer": "In diesem Projekt kannst du nur ansehen.",
+      "commenter": "In diesem Projekt kannst du ansehen und kommentieren."
+    }
+  },
   "projects": {
     "title": "Projekte",
     "empty": "Noch keine Projekte",
@@ -1111,6 +1121,8 @@
     "insufficient_scope": "Dem Token fehlt das nötige Recht (Scope) für diese Aktion.",
     "token_not_allowed": "Mit einem API-Token nicht erlaubt. Bitte in der Web-UI anmelden.",
     "admin_required": "Nur Admins können das.",
+    "insufficient_role": "Dafür reicht deine Rolle in diesem Projekt nicht.",
+    "last_project_admin": "Ein Projekt braucht mindestens einen Projekt-Admin.",
     "agent_status_forbidden": "Agenten dürfen nur „Entwurf“ oder „In Prüfung“ setzen; Freigeben und Verwerfen bleibt Menschen vorbehalten.",
     "not_found": "Nicht gefunden",
     "invalid": "Ungültige Eingabe",

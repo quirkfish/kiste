@@ -5842,6 +5842,7 @@ export interface components {
             currentPassword: string;
             newPassword: string;
         };
+        /** @description `role` ist die wirksame Rolle des Anfragenden in diesem Projekt (ADR 0016), nie `null`: die Mitgliedschaft bei Menschen, `project_admin` bei globalen Admins und beim Admin-Token, `editor` bei Agenten; ein API-Token wirkt höchstens als `editor`. Token-Scopes verengen sie nicht. */
         Project: {
             id: string;
             /** @example space-boys */
@@ -5851,6 +5852,7 @@ export interface components {
             archivedAt: string | null;
             createdAt: string;
             updatedAt: string;
+            role: components["schemas"]["ProjectRole"];
         };
         ProjectCreate: {
             name: string;

@@ -8,6 +8,7 @@ import type {
   Comment,
   Me,
   Project,
+  ProjectRole,
   RenditionList,
   SearchHit,
   StatusChange,
@@ -38,6 +39,11 @@ export const PASSWORD = "richtiges-passwort";
 export type FakeState = {
   loggedIn: boolean;
   setupRequired?: boolean;
+  /**
+   * Projekte; `role` ist die Rolle der Person darin (Vorgabe `editor`, globale Admins bekommen wie beim Server
+   * `project_admin`). Die Rolle liest der Fake bei jeder Anfrage neu: Ändert ein Test sie hier, ist das ein Rollenwechsel
+   * durch einen Admin, den der Server ab der nächsten Anfrage kennt.
+   */
   projects?: Project[];
   /** Assets für `GET /search`, neueste zuerst; der Fake filtert und blättert wie der Server, nur einfacher. */
   assets?: SearchHit[];
@@ -65,8 +71,13 @@ export type FakeState = {
   tokens?: ApiToken[];
   /** API-Tokens je Agenten-ID (`GET /agents/{id}/tokens`), neueste zuerst. */
   agentTokens?: Record<string, ApiToken[]>;
-  /** Abweichungen des angemeldeten Benutzers von `ME`, z. B. `{ isAdmin: false }`. */
+  /**
+   * Abweichungen des angemeldeten Benutzers von `ME`, z. B. `{ isAdmin: false }`. Der Fake liest sie bei jeder Anfrage
+   * neu: Ändert ein Test `isAdmin`, ist die Person ab der nächsten Anfrage herabgestuft.
+   */
   me?: Partial<typeof ME>;
+  /** Routen (`POST /assets/a1/archive`), die mit 403 und diesem Code antworten; der Fake liest sie bei jeder Anfrage neu. */
+  denied?: Record<string, string>;
   /** Routen (`GET /projects`), die mit 500 antworten, solange sie in der Liste stehen. */
   failing?: string[];
   /** Routen, bei denen der Server nicht erreichbar ist (`fetch` wirft einen `TypeError`), solange sie in der Liste stehen. */
@@ -118,6 +129,8 @@ export function project(slug: string, fields: Partial<Project> = {}): Project {
     archivedAt: null,
     createdAt: NOW,
     updatedAt: NOW,
+    // Bearbeiter: volle Inhaltsrechte; Moderation und Verwaltung brauchen `project_admin` ausdrücklich.
+    role: "editor",
     ...fields,
   };
 }
@@ -174,36 +187,54 @@ export function version(assetId: string, number: number, fields: Partial<Version
 const error = (status: number, code: string) =>
   Response.json({ error: { code, message: code } }, { status });
 
-/** Projekt-Endpunkte wie der echte Server: nach Name sortiert, Slug eindeutig, 404/409 im API-Format. */
-function projectsApi(projects: Project[], route: string, body?: Record<string, string>) {
+/** Die Rolle der Person im Projekt, wie der Server sie liefert: globale Admins sind überall Projekt-Admin. */
+const roleIn = (p: Project, me: { isAdmin: boolean }): ProjectRole =>
+  me.isAdmin ? "project_admin" : p.role;
+
+/**
+ * Projekt-Endpunkte wie der echte Server: nach Name sortiert, Slug eindeutig, 404/409 im API-Format, `role` aus Sicht
+ * der angemeldeten Person.
+ */
+function projectsApi(
+  projects: Project[],
+  me: { isAdmin: boolean },
+  route: string,
+  body?: Record<string, string>,
+) {
   const [method, path = ""] = route.split(" ");
   const match = path.match(/^\/projects(?:\/([^/]+)(?:\/(archive|unarchive))?)?$/);
   if (!match) return undefined;
   const [, ref, action] = match;
+  const dto = (p: Project, init?: ResponseInit) =>
+    Response.json({ ...p, role: roleIn(p, me) }, init);
 
   if (!ref) {
     if (method === "GET") {
-      return Response.json({ items: [...projects].sort((a, b) => a.name.localeCompare(b.name)) });
+      return Response.json({
+        items: [...projects]
+          .sort((a, b) => a.name.localeCompare(b.name))
+          .map((p) => ({ ...p, role: roleIn(p, me) })),
+      });
     }
     if (method === "POST") {
       if (projects.some((p) => p.slug === body?.slug)) return error(409, "conflict");
       const created = project(body?.slug ?? "", body);
       projects.push(created);
-      return Response.json(created, { status: 201 });
+      return dto(created, { status: 201 });
     }
     return undefined;
   }
 
   const found = projects.find((p) => p.id === ref || p.slug === ref);
   if (!found) return error(404, "not_found");
-  if (method === "GET" && !action) return Response.json(found);
+  if (method === "GET" && !action) return dto(found);
   if (method === "PATCH" && !action) {
     Object.assign(found, body);
-    return Response.json(found);
+    return dto(found);
   }
   if (method === "POST" && action) {
     found.archivedAt = action === "archive" ? NOW : null;
-    return Response.json(found);
+    return dto(found);
   }
   return undefined;
 }
@@ -543,6 +574,13 @@ export function fakeServer(state: FakeState) {
       calls.push({ route, body, headers: request.headers, query: url.searchParams });
       const nth = (nths.get(route) ?? 0) + 1;
       nths.set(route, nth);
+      // Wie der Server je Request: aktuelle Admin-Rechte und Rollen aus dem Zustand des Tests.
+      Object.assign(me, ME, state.me);
+      tokenData.me.isAdmin = me.isAdmin;
+      for (const p of projects) {
+        const role = state.projects?.find((s) => s.id === p.id)?.role;
+        if (role) p.role = role;
+      }
       const intercepted = state.intercept?.({ route, body, nth });
       if (intercepted === "offline") throw new TypeError("Failed to fetch");
       if (intercepted === "fail") return error(500, "internal_error");
@@ -557,6 +595,8 @@ export function fakeServer(state: FakeState) {
         return error(500, "internal_error");
       }
       if (state.offline?.includes(route)) throw new TypeError("Failed to fetch");
+      const denied = state.denied?.[route];
+      if (denied) return error(403, denied);
       switch (route) {
         case "GET /setup":
           return Response.json({ required: state.setupRequired ?? false });
@@ -577,16 +617,11 @@ export function fakeServer(state: FakeState) {
                 user: { ...me, kind: "human" },
                 isAdmin: me.isAdmin,
                 scopes: ["read", "write", "comment"],
-                // Wie der Server: Ein Admin erreicht alle Projekte als Projekt-Admin; sonst ist die Person hier in
-                // jedem Fake-Projekt Bearbeiter (die Fake-Projekte haben noch keine eigene Rolle).
+                // Wie der Server: Ein Admin erreicht alle Projekte als Projekt-Admin, sonst gilt die Rolle je Projekt.
                 allProjects: me.isAdmin,
                 projects: [...projects]
                   .sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0))
-                  .map((p) => ({
-                    id: p.id,
-                    slug: p.slug,
-                    role: me.isAdmin ? "project_admin" : "editor",
-                  })),
+                  .map((p) => ({ id: p.id, slug: p.slug, role: roleIn(p, me) })),
                 token: null,
               } satisfies Me)
             : error(401, "unauthorized");
@@ -630,7 +665,7 @@ export function fakeServer(state: FakeState) {
               request.headers,
             )) ??
             tokensApi(tokenData, route, body) ??
-            projectsApi(projects, route, body) ??
+            projectsApi(projects, me, route, body) ??
             assetsApi(detail, assets, projects, route, body, url.searchParams) ??
             searchApi(assets, route, url.searchParams) ??
             error(404, "not_found");

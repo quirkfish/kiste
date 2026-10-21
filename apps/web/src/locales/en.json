@@ -255,6 +255,16 @@
       "failed": "Copy failed"
     }
   },
+  "roles": {
+    "viewer": "Viewer",
+    "commenter": "Commenter",
+    "editor": "Editor",
+    "project_admin": "Project admin",
+    "notice": {
+      "viewer": "In this project you can only view.",
+      "commenter": "In this project you can view and comment."
+    }
+  },
   "projects": {
     "title": "Projects",
     "empty": "No projects yet",
@@ -1111,6 +1121,8 @@
     "insufficient_scope": "The token lacks the permission (scope) required for this action.",
     "token_not_allowed": "Not allowed with an API token. Please sign in to the web UI.",
     "admin_required": "Only admins can do this.",
+    "insufficient_role": "Your role in this project does not allow this.",
+    "last_project_admin": "A project needs at least one project admin.",
     "agent_status_forbidden": "Agents may only set “Draft” or “In review”; approving and rejecting is reserved for humans.",
     "not_found": "Not found",
     "invalid": "Invalid input",

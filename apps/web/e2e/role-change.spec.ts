@@ -1,0 +1,57 @@
+import { createMember, MEMBER, seed, setMemberRole, setupAdmin } from "./data.ts";
+import { expect, test } from "./fixtures.ts";
+
+// Die Rolle im Web folgt dem Server live (#189): Wer herabgestuft wird, während die Seite offen ist, bekommt bei der
+// nächsten Aktion 403 `insufficient_role`, und die Oberfläche lädt die Projektliste mit der neuen Rolle nach. Geprüft
+// wird das Netz, nicht der Text in der Seite: Sobald die Knöpfe nach der Rolle verschwinden (#190), ginge die Meldung mit.
+
+test("a demoted editor gets 403 insufficient_role on the next action and the project list reloads with the new role", async ({
+  page,
+  dataDir,
+  baseURL,
+}) => {
+  await setupAdmin(page);
+  const data = seed(baseURL);
+  await data.createProject("Space Boys");
+  const note = await data.createNote("space-boys", "Briefing");
+  createMember(dataDir, [{ project: "space-boys", role: "editor" }]);
+  await page.context().clearCookies();
+
+  await page.goto("/login");
+  await page.getByLabel("Handle").fill(MEMBER.handle);
+  await page.getByLabel("Password").fill(MEMBER.password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
+
+  await page.goto(`/p/space-boys/a/${note.slug}`);
+  await expect(page.getByRole("heading", { name: "Briefing", level: 1 })).toBeVisible();
+  const before = await page.request.get("/api/v1/projects");
+  expect((await before.json()).items).toEqual([expect.objectContaining({ role: "editor" })]);
+
+  // Ein Admin macht die Person zur Betrachterin; der Knopf ist veraltet noch da.
+  setMemberRole(dataDir, "space-boys", "viewer");
+
+  // Antworten in der Reihenfolge ihres Eintreffens: Die Projektliste muss *nach* dem 403 neu kommen.
+  // Der Platz in der Liste entsteht beim Eintreffen der Antwort, der Text, sobald der Body gelesen ist.
+  const events: string[] = [];
+  page.on("response", async (r) => {
+    const path = new URL(r.url()).pathname;
+    const method = r.request().method();
+    const archive = method === "POST" && path === `/api/v1/assets/${note.id}/archive`;
+    const projects = method === "GET" && path === "/api/v1/projects";
+    if (!archive && !projects) return;
+    const at = events.push("pending") - 1;
+    const body = await r.json();
+    events[at] = archive
+      ? `archive ${r.status()} ${body.error?.code}`
+      : `projects ${body.items.map((p: { role: string }) => p.role).join(",")}`;
+  });
+  await page.getByRole("button", { name: "Archive" }).click();
+
+  await expect
+    .poll(() => {
+      const denied = events.indexOf("archive 403 insufficient_role");
+      return denied >= 0 && events.slice(denied + 1).includes("projects viewer");
+    })
+    .toBe(true);
+});

@@ -1,4 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
+import type { ProjectRole as Role } from "@kiste/core";
 import {
   createProject,
   type Db,
@@ -8,7 +9,8 @@ import {
   setProjectArchived,
   updateProject,
 } from "@kiste/core/db";
-import { adminOnly, allowedProjects } from "../access.ts";
+import { adminOnly, allowedProjects, roleOf } from "../access.ts";
+import type { Actor } from "../auth.ts";
 import { ApiError } from "../errors.ts";
 import {
   Archive,
@@ -20,6 +22,7 @@ import {
   Name,
   Slug,
 } from "../openapi.ts";
+import { ProjectRole } from "../schemas.ts";
 
 export const ProjectSchema = z
   .object({
@@ -30,10 +33,26 @@ export const ProjectSchema = z
     archivedAt: z.string().nullable(),
     createdAt: z.string(),
     updatedAt: z.string(),
+    role: ProjectRole,
   })
-  .openapi("Project");
+  .openapi("Project", {
+    description:
+      "`role` ist die wirksame Rolle des Anfragenden in diesem Projekt (ADR 0016), nie `null`: die Mitgliedschaft bei Menschen, `project_admin` bei globalen Admins und beim Admin-Token, `editor` bei Agenten; ein API-Token wirkt höchstens als `editor`. Token-Scopes verengen sie nicht.",
+  });
 
-export const toProjectDto = (p: Project): z.infer<typeof ProjectSchema> => ({
+/**
+ * Die wirksame Rolle des Akteurs in einem Projekt, das er sieht. Ein sichtbares Projekt hat immer eine; fehlt sie, ist
+ * die Sichtbarkeit falsch geprüft worden: ein Programmfehler (500), keine Antwort mit `role: null`.
+ */
+function visibleRole(actor: Actor, projectId: string): Role {
+  const role = roleOf(actor, projectId);
+  if (!role)
+    throw new Error(`Projekt ${projectId} ist für den Akteur nicht sichtbar, hat also keine Rolle`);
+  return role;
+}
+
+/** DTO eines Projekts mit der wirksamen Rolle von `actor` darin. */
+export const toProjectDto = (p: Project, actor: Actor): z.infer<typeof ProjectSchema> => ({
   id: p.id,
   slug: p.slug,
   name: p.name,
@@ -41,6 +60,7 @@ export const toProjectDto = (p: Project): z.infer<typeof ProjectSchema> => ({
   archivedAt: p.archivedAt?.toISOString() ?? null,
   createdAt: p.createdAt.toISOString(),
   updatedAt: p.updatedAt.toISOString(),
+  role: visibleRole(actor, p.id),
 });
 
 const ProjectCreate = z
@@ -74,8 +94,9 @@ export function projectRoutes(db: Db) {
     }),
     (c) => {
       const { archive } = c.req.valid("query");
-      const items = listProjects(db, { archive, ids: allowedProjects(c.get("actor")) });
-      return c.json({ items: items.map(toProjectDto) }, 200);
+      const actor = c.get("actor");
+      const items = listProjects(db, { archive, ids: allowedProjects(actor) });
+      return c.json({ items: items.map((p) => toProjectDto(p, actor)) }, 200);
     },
   );
 
@@ -90,7 +111,7 @@ export function projectRoutes(db: Db) {
       request: jsonBody(ProjectCreate),
       responses: { 201: json(ProjectSchema, "Angelegt"), ...errorResponses(409, 422) },
     }),
-    (c) => c.json(toProjectDto(createProject(db, c.req.valid("json"))), 201),
+    (c) => c.json(toProjectDto(createProject(db, c.req.valid("json")), c.get("actor")), 201),
   );
 
   router.openapi(
@@ -101,7 +122,7 @@ export function projectRoutes(db: Db) {
       request: { params: ProjectParam },
       responses: { 200: json(ProjectSchema, "Projekt"), ...errorResponses(404) },
     }),
-    (c) => c.json(toProjectDto(getProject(db, c.req.valid("param").project)), 200),
+    (c) => c.json(toProjectDto(getProject(db, c.req.valid("param").project), c.get("actor")), 200),
   );
 
   router.openapi(
@@ -125,7 +146,7 @@ export function projectRoutes(db: Db) {
           "Den Slug eines Projekts ändern nur Admins (Admin-Anmeldung oder Admin-Token)",
         );
       }
-      return c.json(toProjectDto(updateProject(db, current.id, patch)), 200);
+      return c.json(toProjectDto(updateProject(db, current.id, patch), c.get("actor")), 200);
     },
   );
 
@@ -145,7 +166,7 @@ export function projectRoutes(db: Db) {
       }),
       (c) => {
         const project = setProjectArchived(db, c.req.valid("param").project, action === "archive");
-        return c.json(toProjectDto(project), 200);
+        return c.json(toProjectDto(project, c.get("actor")), 200);
       },
     );
   }
