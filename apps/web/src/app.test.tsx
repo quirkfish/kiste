@@ -1,5 +1,5 @@
 import { createMemoryHistory, RouterContextProvider } from "@tanstack/react-router";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import i18n from "i18next";
 import { afterEach, expect, test, vi } from "vitest";
 import { RouterError } from "@/components/router-error";
@@ -65,6 +65,49 @@ test("Einrichtung mit falschem Admin-Token: Meldung zum Token, nicht die zur Sit
   type("Repeat password", PASSWORD);
   fireEvent.click(screen.getByRole("button", { name: "Set up" }));
   expect((await screen.findByRole("alert")).textContent).toBe("Invalid admin token");
+});
+
+test("der Login leert den Query-Cache: Zwischengespeicherte Daten des Vorgängers sind danach weg", async () => {
+  // Die Sitzung des Vorgängers lief ab; seine Daten liegen noch im Cache.
+  fakeServer({ loggedIn: false });
+  const router = renderApp("/login");
+  await screen.findByRole("heading", { name: "Sign in" });
+  const { queryClient } = router.options.context;
+  queryClient.setQueryData(["projects"], [{ slug: "geheim" }]);
+  queryClient.setQueryData(["assets", "fremd"], { name: "Plan" });
+  // Was im Cache steht, sobald der neue Benutzer hineinkommt (vor den ersten Abfragen der Seiten).
+  let atLogin: unknown[] | undefined;
+  const cache = queryClient.getQueryCache();
+  cache.subscribe((event) => {
+    if (event.type === "added" && event.query.queryKey[0] === "me" && !atLogin) {
+      atLogin = cache.getAll().map((query) => query.queryKey);
+    }
+  });
+
+  type("Handle", "rainer");
+  type("Password", PASSWORD);
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  await waitFor(() => expect(atLogin).toEqual([["me"]]));
+  await screen.findByRole("heading", { name: "Inbox", level: 1 });
+  expect(queryClient.getQueryData(["projects"])).not.toEqual([{ slug: "geheim" }]);
+  expect(queryClient.getQueryData(["assets", "fremd"])).toBeUndefined();
+});
+
+test("die Einrichtung leert den Query-Cache ebenso", async () => {
+  fakeServer({ loggedIn: false, setupRequired: true });
+  const router = renderApp("/");
+  await screen.findByRole("heading", { name: "Setup" });
+  const { queryClient } = router.options.context;
+  queryClient.setQueryData(["assets", "fremd"], { name: "Plan" });
+
+  type("Admin token", "admin-token-123");
+  type("Name", "Rainer");
+  type("Handle", "rainer");
+  type("Password", PASSWORD);
+  type("Repeat password", PASSWORD);
+  fireEvent.click(screen.getByRole("button", { name: "Set up" }));
+  await screen.findByRole("heading", { name: "Inbox", level: 1 });
+  expect(queryClient.getQueryData(["assets", "fremd"])).toBeUndefined();
 });
 
 test("401 während der Arbeit führt zum Login mit Rücksprung", async () => {

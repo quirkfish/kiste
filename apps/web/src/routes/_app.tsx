@@ -29,8 +29,10 @@ export const Route = createFileRoute("/_app")({
  * (`useShortcuts`) gelten für die Seite, die gerade da ist.
  */
 function AppLayout() {
+  const { me } = Route.useRouteContext();
   return (
-    <UploadProvider>
+    // Je Benutzer eine eigene Warteschlange: Nichts aus der Sitzung des Vorgängers läuft weiter.
+    <UploadProvider key={me.id}>
       <ShortcutsProvider>
         <AppShell />
       </ShortcutsProvider>

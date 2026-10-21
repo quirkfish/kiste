@@ -65,11 +65,18 @@ export function createUploadQueue(options: {
   concurrency?: number;
   /** Nach jedem erfolgreichen Upload. */
   onDone?: (upload: Upload & { result: UploadResult }) => void;
+  /**
+   * Verwirft den gespeicherten Stand eines abgebrochenen oder aus der Liste genommenen Uploads, der nicht fertig war
+   * (auf dem Server und lokal). Bei einem laufenden erst, wenn sein Lauf geendet hat.
+   */
+  onDiscard?: (upload: Upload) => Promise<void> | void;
 }) {
-  const { run, concurrency = MAX_PARALLEL_UPLOADS, onDone } = options;
+  const { run, concurrency = MAX_PARALLEL_UPLOADS, onDone, onDiscard } = options;
   let uploads: readonly Upload[] = [];
   let nextId = 1;
   const controllers = new Map<number, AbortController>();
+  /** Je laufendem Upload: erfüllt, sobald sein Lauf geendet hat. */
+  const runs = new Map<number, Promise<void>>();
   const listeners = new Set<() => void>();
 
   function set(next: readonly Upload[]) {
@@ -98,6 +105,13 @@ export function createUploadQueue(options: {
   async function start(upload: Upload) {
     const controller = new AbortController();
     controllers.set(upload.id, controller);
+    let ended = () => {};
+    runs.set(
+      upload.id,
+      new Promise<void>((resolve) => {
+        ended = resolve;
+      }),
+    );
     patch(upload.id, { status: "uploading", sent: 0, error: undefined });
     let finished: (Upload & { result: UploadResult }) | undefined;
     try {
@@ -119,9 +133,22 @@ export function createUploadQueue(options: {
       }
     } finally {
       controllers.delete(upload.id);
+      runs.delete(upload.id);
+      ended();
     }
     pump();
     if (finished) onDone?.(finished);
+  }
+
+  /** Verwirft den Stand eines Uploads, der die Liste verlässt, ohne fertig zu sein; Fehler dabei zählen nicht. */
+  async function discard(upload: Upload) {
+    if (!onDiscard || upload.status === "done") return;
+    await runs.get(upload.id);
+    try {
+      await onDiscard(upload);
+    } catch {
+      // Bleibt der Stand auf dem Server liegen, räumt der Server ihn nach 7 Tagen auf.
+    }
   }
 
   function retry(id: number) {
@@ -164,11 +191,16 @@ export function createUploadQueue(options: {
       pump();
     },
 
-    /** Bricht einen laufenden Upload ab bzw. nimmt einen wartenden, fertigen oder fehlgeschlagenen aus der Liste. */
-    cancel(id: number) {
+    /**
+     * Bricht einen laufenden Upload ab bzw. nimmt einen wartenden, fertigen oder fehlgeschlagenen aus der Liste. Erfüllt,
+     * sobald sein Stand verworfen ist (`onDiscard`).
+     */
+    cancel(id: number): Promise<void> {
+      const upload = uploads.find((candidate) => candidate.id === id);
       controllers.get(id)?.abort();
-      set(uploads.filter((upload) => upload.id !== id));
+      set(uploads.filter((candidate) => candidate.id !== id));
       pump();
+      return upload ? discard(upload) : Promise.resolve();
     },
 
     /** Versucht einen fehlgeschlagenen Upload noch einmal. */
@@ -188,10 +220,12 @@ export function createUploadQueue(options: {
       set(uploads.filter((upload) => upload.status !== "done"));
     },
 
-    /** Bricht alles ab und leert die Liste. */
-    cancelAll() {
+    /** Bricht alles ab und leert die Liste. Erfüllt, sobald der Stand aller Uploads verworfen ist (`onDiscard`). */
+    async cancelAll(): Promise<void> {
+      const removed = uploads;
       for (const controller of controllers.values()) controller.abort();
       set([]);
+      await Promise.all(removed.map(discard));
     },
   };
 }

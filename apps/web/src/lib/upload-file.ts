@@ -27,6 +27,13 @@ export function assetName(fileName: string): string {
   return (name.trim() || fileName).slice(0, 200);
 }
 
+/**
+ * Der Lauf eines Uploads und `discard`: verwirft den gespeicherten Stand eines Uploads, auf dem Server
+ * (`cancelUpload`) und im Speicher. Scheitert das Verwerfen auf dem Server, bleibt der Upload dort liegen, bis der Server
+ * ihn nach 7 Tagen aufräumt.
+ */
+export type Uploader = UploadRunner & { discard: (upload: Upload) => Promise<void> };
+
 /** `client` und der Speicher sind austauschbar, damit Tests ohne Browser auskommen. */
 export function createUploader({
   client,
@@ -36,7 +43,7 @@ export function createUploader({
   client: KisteClient;
   store: ResumeStore;
   options?: UploadOptions;
-}): UploadRunner {
+}): Uploader {
   // Ist die Datei oben, schlägt aber das Anlegen von Asset oder Version fehl, soll der nächste Versuch sie nicht erneut senden.
   const uploaded = new WeakMap<File, BlobInfo>();
 
@@ -60,12 +67,8 @@ export function createUploader({
       store.delete(key);
       return blob;
     } catch (error) {
-      // Abbrechen heißt verwerfen; bei jedem anderen Fehler bleibt der Stand für den nächsten Versuch.
-      if (signal.aborted) {
-        const url = store.get(key);
-        store.delete(key);
-        if (url) client.cancelUpload(url).catch(() => {}); // ponytail: bleibt er liegen, räumt ihn der Server nach 7 Tagen auf
-      }
+      // Bei einem Fehler bleibt der Stand für den nächsten Versuch. Ein Abbruch verwirft ihn erst mit `discard`, den die
+      // Warteschlange nach dem Ende des Laufs ruft: So kommt keine Adresse mehr nach, wenn schon verworfen ist.
       // Passt der Stand des Servers nicht zum Protokoll (etwa fertig, aber ohne Hash), führte ein Fortsetzen wieder
       // dorthin: Der nächste Versuch beginnt von vorn.
       if (error instanceof KisteProtocolError) store.delete(key);
@@ -73,7 +76,16 @@ export function createUploader({
     }
   }
 
-  return async (upload: Upload, hooks: UploadHooks): Promise<UploadResult> => {
+  async function discard({ file }: Upload) {
+    // Kleine Dateien gehen in einem Stück, von ihnen gibt es keinen Stand.
+    if (file.size <= (options.directLimit ?? Number.POSITIVE_INFINITY)) return;
+    const key = await fingerprint(file);
+    const url = store.get(key);
+    store.delete(key);
+    if (url) await client.cancelUpload(url);
+  }
+
+  const run = async (upload: Upload, hooks: UploadHooks): Promise<UploadResult> => {
     const { file, target } = upload;
     let blob = uploaded.get(file);
     if (!blob) {
@@ -113,4 +125,5 @@ export function createUploader({
       version: version.number,
     };
   };
+  return Object.assign(run, { discard });
 }

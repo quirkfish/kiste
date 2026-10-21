@@ -141,15 +141,15 @@ test("markSeen: behält höchstens SEEN_MAX Einträge, die jüngsten", () => {
 
 test("loadSeen und saveSeen: der Stand liegt im localStorage; ein kaputter oder gesperrter Speicher ist eine leere Liste", () => {
   localStorage.clear();
-  expect(loadSeen()).toEqual({});
-  saveSeen({ "me:a1": "2026-10-20T10:00:00.000Z" });
-  expect(loadSeen()).toEqual({ "me:a1": "2026-10-20T10:00:00.000Z" });
+  expect(loadSeen("u1")).toEqual({});
+  saveSeen("u1", { "me:a1": "2026-10-20T10:00:00.000Z" });
+  expect(loadSeen("u1")).toEqual({ "me:a1": "2026-10-20T10:00:00.000Z" });
 
   // Fremde Inhalte unter dem Schlüssel: nur Text-Paare zählen.
-  localStorage.setItem("kiste.inbox.seen", JSON.stringify({ "me:a1": "x", "me:a2": 5 }));
-  expect(loadSeen()).toEqual({ "me:a1": "x" });
-  localStorage.setItem("kiste.inbox.seen", "{kaputt");
-  expect(loadSeen()).toEqual({});
+  localStorage.setItem("kiste.user.u1.inbox.seen", JSON.stringify({ "me:a1": "x", "me:a2": 5 }));
+  expect(loadSeen("u1")).toEqual({ "me:a1": "x" });
+  localStorage.setItem("kiste.user.u1.inbox.seen", "{kaputt");
+  expect(loadSeen("u1")).toEqual({});
 
   const locked = {
     getItem: () => {
@@ -158,9 +158,30 @@ test("loadSeen und saveSeen: der Stand liegt im localStorage; ein kaputter oder 
     setItem: () => {
       throw new Error("gesperrt");
     },
+    removeItem: () => {
+      throw new Error("gesperrt");
+    },
   } as unknown as Storage;
-  expect(loadSeen(locked)).toEqual({});
-  expect(() => saveSeen({ "me:a1": "x" }, locked)).not.toThrow();
+  expect(loadSeen("u1", locked)).toEqual({});
+  expect(() => saveSeen("u1", { "me:a1": "x" }, locked)).not.toThrow();
+  localStorage.clear();
+});
+
+test("loadSeen und saveSeen: je Benutzer getrennt; der alte Schlüssel ohne Benutzer wird gelöscht und nicht übernommen", () => {
+  localStorage.clear();
+  localStorage.setItem("kiste.inbox.seen", JSON.stringify({ "me:a1": "2026-10-20T10:00:00.000Z" }));
+  expect(loadSeen("u2")).toEqual({});
+  expect(localStorage.getItem("kiste.inbox.seen")).toBeNull();
+
+  saveSeen("u1", { "me:a1": "x" });
+  saveSeen("u2", { "me:a2": "y" });
+  expect(loadSeen("u1")).toEqual({ "me:a1": "x" });
+  expect(loadSeen("u2")).toEqual({ "me:a2": "y" });
+  expect(loadSeen("u3")).toEqual({});
+  expect(Object.keys(localStorage).sort()).toEqual([
+    "kiste.user.u1.inbox.seen",
+    "kiste.user.u2.inbox.seen",
+  ]);
   localStorage.clear();
 });
 

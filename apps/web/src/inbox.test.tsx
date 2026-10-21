@@ -305,10 +305,9 @@ test("neu: Der Punkt steht, bis der Eintrag gewählt war, und bleibt über das N
   press("j");
   await detailHeading("Bergeschlepper Rumpf");
   await waitFor(() => expect(within(row(/^Bergeschlepper Rumpf/)).queryByText("New")).toBeNull());
-  expect(Object.keys(JSON.parse(localStorage.getItem("kiste.inbox.seen") ?? "{}")).sort()).toEqual([
-    "me:a-space-boys-anker",
-    "me:a-space-boys-bergeschlepper-rumpf",
-  ]);
+  expect(
+    Object.keys(JSON.parse(localStorage.getItem("kiste.user.u1.inbox.seen") ?? "{}")).sort(),
+  ).toEqual(["me:a-space-boys-anker", "me:a-space-boys-bergeschlepper-rumpf"]);
 
   // Ein neuer Browsergang (Seite neu aufgebaut) kennt den Stand aus dem Speicher.
   cleanup();
@@ -323,7 +322,7 @@ test("neu: Der Punkt steht, bis der Eintrag gewählt war, und bleibt über das N
 
 test("neu: Eine spätere Änderung macht einen gesehenen Eintrag wieder neu", async () => {
   localStorage.setItem(
-    "kiste.inbox.seen",
+    "kiste.user.u1.inbox.seen",
     JSON.stringify({ "me:a-space-boys-bergeschlepper-rumpf": at(20, 8, 0) }),
   );
   fakeServer(state());

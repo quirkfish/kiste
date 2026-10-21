@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouteContext } from "@tanstack/react-router";
 import { cn } from "cn";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -54,6 +55,7 @@ export function InboxPage({
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const { me } = useRouteContext({ from: "/_app" });
   const side = sideOf(search);
   const narrowed = Boolean(search.project || search.type);
   const list = useInfiniteQuery(inboxQuery(side, search.project));
@@ -125,8 +127,8 @@ export function InboxPage({
   }, [search.type, entries.length, hasNextPage, ready, isFetching, fetchNextPage]);
 
   // Gesehen: Der Eintrag war im Detail zu sehen. Am Handy gilt das nur, wenn man ihn geöffnet hat.
-  const [seen, setSeen] = useState(loadSeen);
-  useEffect(() => saveSeen(seen), [seen]);
+  const [seen, setSeen] = useState(() => loadSeen(me.id));
+  useEffect(() => saveSeen(me.id, seen), [me.id, seen]);
   useEffect(() => {
     const split = window.matchMedia?.("(min-width: 64rem)").matches ?? true;
     if (selected && (split || search.entry !== undefined)) {

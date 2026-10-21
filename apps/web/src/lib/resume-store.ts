@@ -1,10 +1,18 @@
 // Merkt sich je Datei die Adresse ihres angefangenen tus-Uploads, damit ein neuer Versuch dort weitermacht:
 // im Speicher der Seite (Wiederholen nach einem Abbruch) und, soweit der Browser es erlaubt, in
-// localStorage (Weitermachen nach dem Neuladen, wenn die Datei erneut gewählt wird).
+// localStorage (Weitermachen nach dem Neuladen, wenn die Datei erneut gewählt wird). Die Einträge gehören einem
+// Benutzer (`kiste.user.<userId>.upload.<Kennung>`): tus bindet einen Upload nicht an den, der ihn angelegt hat; wer
+// danach am selben Browser angemeldet ist, setzte sonst den Upload des Vorgängers fort.
 
-const PREFIX = "kiste.upload.";
+/** Schlüssel ohne Benutzer aus der Zeit vor den Einladungen: werden gelöscht, nicht übernommen. */
+const LEGACY_PREFIX = "kiste.upload.";
+/** Resume-Schlüssel irgendeines Benutzers (Benutzer-IDs enthalten keinen Punkt). */
+const ANY_USER = /^kiste\.user\.[^.]+\.upload\./;
 /** Der Server verwirft unfertige Uploads nach 7 Tagen; die Adresse gilt etwas kürzer. */
 export const MAX_AGE_MS = 6 * 24 * 60 * 60 * 1000;
+
+/** Präfix der Resume-Schlüssel eines Benutzers. */
+export const resumePrefix = (userId: string) => `kiste.user.${userId}.upload.`;
 
 type Entry = { url: string; at: number };
 
@@ -12,6 +20,10 @@ export type ResumeStore = {
   get(key: string): string | undefined;
   set(key: string, url: string): void;
   delete(key: string): void;
+  /** Alle gültigen Einträge des Benutzers (Kennung und Adresse), aus dem Speicher der Seite und aus localStorage. */
+  entries(): [key: string, url: string][];
+  /** Vergisst alle Einträge des Benutzers (beim Abmelden); die anderer Benutzer bleiben. */
+  clear(): void;
 };
 
 /** localStorage, oder `undefined`, wenn der Browser den Zugriff verweigert (privates Fenster, gesperrte Cookies). */
@@ -33,27 +45,47 @@ function parse(raw: string | null): Entry | undefined {
   }
 }
 
-export function createResumeStore(
-  storage: () => Storage | undefined = browserStorage,
-  now: () => number = Date.now,
-): ResumeStore {
+const keysOf = (store: Storage) =>
+  Array.from({ length: store.length }, (_, i) => store.key(i)).filter(
+    (key): key is string => key !== null,
+  );
+
+export function createResumeStore({
+  userId,
+  storage = browserStorage,
+  now = Date.now,
+}: {
+  userId: string;
+  storage?: () => Storage | undefined;
+  now?: () => number;
+}): ResumeStore {
+  const prefix = resumePrefix(userId);
   const memory = new Map<string, Entry>();
+  let legacyDropped = false;
   /** Zugriff auf den Speicher des Browsers; jeder Fehler (voll, gesperrt) heißt nur: nicht gemerkt. */
   const persistent = <T>(action: (storage: Storage) => T): T | undefined => {
     try {
       const store = storage();
-      return store ? action(store) : undefined;
+      if (!store) return undefined;
+      if (!legacyDropped) {
+        // Beim ersten Zugriff: Die alten Schlüssel gehören niemandem; wer sie zuerst läse, übernähme fremde Uploads.
+        for (const key of keysOf(store)) if (key.startsWith(LEGACY_PREFIX)) store.removeItem(key);
+        legacyDropped = true;
+      }
+      return action(store);
     } catch {
       return undefined;
     }
   };
   const expired = (entry: Entry) => now() - entry.at > MAX_AGE_MS;
 
-  /** Entfernt abgelaufene Einträge, damit nicht jede je gewählte Datei eine Spur hinterlässt. */
+  /**
+   * Entfernt abgelaufene und kaputte Einträge aller Benutzer, damit nicht jede je gewählte Datei eine Spur hinterlässt.
+   * Gültige Einträge anderer Benutzer bleiben.
+   */
   function prune(store: Storage) {
-    const keys = Array.from({ length: store.length }, (_, i) => store.key(i));
-    for (const key of keys) {
-      if (!key?.startsWith(PREFIX)) continue;
+    for (const key of keysOf(store)) {
+      if (!ANY_USER.test(key) && !key.startsWith(prefix)) continue;
       const entry = parse(store.getItem(key));
       if (!entry || expired(entry)) store.removeItem(key);
     }
@@ -61,7 +93,7 @@ export function createResumeStore(
 
   const store: ResumeStore = {
     get(key) {
-      const entry = memory.get(key) ?? persistent((s) => parse(s.getItem(PREFIX + key)));
+      const entry = memory.get(key) ?? persistent((s) => parse(s.getItem(prefix + key)));
       if (!entry) return undefined;
       if (expired(entry)) {
         store.delete(key);
@@ -74,12 +106,28 @@ export function createResumeStore(
       memory.set(key, entry);
       persistent((s) => {
         prune(s);
-        s.setItem(PREFIX + key, JSON.stringify(entry));
+        s.setItem(prefix + key, JSON.stringify(entry));
       });
     },
     delete(key) {
       memory.delete(key);
-      persistent((s) => s.removeItem(PREFIX + key));
+      persistent((s) => s.removeItem(prefix + key));
+    },
+    entries() {
+      const keys = new Set(memory.keys());
+      persistent((s) => {
+        for (const key of keysOf(s)) if (key.startsWith(prefix)) keys.add(key.slice(prefix.length));
+      });
+      return [...keys].flatMap((key) => {
+        const url = store.get(key);
+        return url === undefined ? [] : [[key, url] as [string, string]];
+      });
+    },
+    clear() {
+      memory.clear();
+      persistent((s) => {
+        for (const key of keysOf(s)) if (key.startsWith(prefix)) s.removeItem(key);
+      });
     },
   };
   return store;

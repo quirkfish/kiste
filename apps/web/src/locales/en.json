@@ -903,6 +903,12 @@
       "description": "Uploads are still running. Signing out cancels them.",
       "stay": "Stay signed in",
       "confirm": "Sign out and cancel uploads"
+    },
+    "logoutFailed": {
+      "title": "Sign-out failed",
+      "cancelled": "The uploads have already been cancelled.",
+      "retry": "Try again",
+      "close": "Close"
     }
   },
   "password": {

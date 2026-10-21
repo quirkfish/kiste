@@ -60,7 +60,8 @@ function UploadRow({ upload }: { upload: Upload }) {
               : "uploads.dismissLabel",
             { name: file.name },
           )}
-          onClick={() => queue.cancel(upload.id)}
+          // Abbrechen wie Verwerfen eines fehlgeschlagenen Uploads verwirft auch seinen Stand auf dem Server.
+          onClick={() => void queue.cancel(upload.id)}
         >
           <XIcon />
         </Button>

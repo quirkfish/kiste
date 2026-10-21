@@ -37,7 +37,7 @@ const bodyOf = (calls: ReturnType<typeof fakeServer>, route: string) =>
 
 // Kleine Dateien gehen direkt, große in Abschnitten von 8 Byte; Wartezeiten entfallen.
 const TUS = { directLimit: 10, chunkSize: 8, retryDelayMs: 0 };
-const runner = (options = TUS, store = createResumeStore()) =>
+const runner = (options = TUS, store = createResumeStore({ userId: "u1" })) =>
   createUploader({ client, store, options });
 
 test("assetName: Dateiname ohne Endung", () => {
@@ -176,7 +176,7 @@ test("nach dem Neuladen der Seite setzt die erneut gewählte Datei den Upload fo
   expect(localStorage.length).toBe(0);
 });
 
-test("Abbrechen verwirft den angefangenen Upload auf dem Server und vergisst ihn", async () => {
+test("Abbrechen behält den Stand, bis `discard` ihn auf dem Server verwirft und vergisst", async () => {
   const calls = fakeServer({
     loggedIn: true,
     projects: [MOON],
@@ -184,18 +184,44 @@ test("Abbrechen verwirft den angefangenen Upload auf dem Server und vergisst ihn
     uploadsBlocked: new Promise(() => {}), // der erste Abschnitt hängt
   });
   const controller = new AbortController();
-  const running = runner()(
-    upload(file("0123456789abcdefghij", "big.bin"), PROJECT),
-    hooks(controller.signal).hooks,
-  );
+  const run = runner();
+  const big = upload(file("0123456789abcdefghij", "big.bin"), PROJECT);
+  const running = run(big, hooks(controller.signal).hooks);
   const rejected = expect(running).rejects.toMatchObject({ name: "AbortError" });
   await vi.waitFor(() => expect(localStorage.length).toBe(1));
 
   controller.abort();
   await rejected;
-  await vi.waitFor(() => expect(calls.map((c) => c.route)).toContain("DELETE /uploads/u1"));
+  // Der Lauf selbst verwirft nichts: Das tut die Warteschlange mit `discard`, wenn der Lauf geendet hat.
+  expect(calls.map((c) => c.route)).not.toContain("DELETE /uploads/u1");
+  expect(localStorage.length).toBe(1);
+
+  await run.discard(big);
+  expect(calls.map((c) => c.route)).toContain("DELETE /uploads/u1");
   expect(localStorage.length).toBe(0);
   expect(calls.some((c) => c.route === "POST /assets")).toBe(false);
+});
+
+test("discard eines gescheiterten Uploads: verwirft ihn auf dem Server und lokal; ohne Stand und für kleine Dateien tut es nichts", async () => {
+  const calls = fakeServer({ loggedIn: true, projects: [MOON], assets: [] });
+  const content = "0123456789abcdefghijklmnopqrstuvwxyz";
+  interruptAfter(2);
+  const run = runner();
+  const big = upload(file(content, "big.bin"), PROJECT);
+  await expect(run(big, hooks().hooks)).rejects.toThrow(KisteNetworkError);
+  expect(localStorage.length).toBe(1);
+
+  vi.unstubAllGlobals();
+  const after = fakeServer({ loggedIn: true, projects: [MOON], assets: [] });
+  await run.discard(big);
+  expect(after.map((c) => c.route)).toEqual(["DELETE /uploads/u1"]);
+  expect(localStorage.length).toBe(0);
+
+  // Schon verworfen, und eine kleine Datei hat nie einen Stand: keine Anfrage.
+  await run.discard(big);
+  await run.discard(upload(file("klein", "a.png"), PROJECT));
+  expect(after).toHaveLength(1);
+  expect(calls.filter((c) => c.route === "POST /uploads")).toHaveLength(1);
 });
 
 test("scheitert nur das Anlegen des Assets, sendet der nächste Versuch die Datei nicht noch einmal", async () => {

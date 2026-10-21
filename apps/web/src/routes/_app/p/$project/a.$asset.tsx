@@ -13,7 +13,8 @@ export const Route = createFileRoute("/_app/p/$project/a/$asset")({
 
 /** Merkt sich das geöffnete Asset für „Zuletzt angesehen“ in der Bibliothek (`lib/recent.ts`). */
 function Remembered({ asset }: { asset: Asset }) {
-  useEffect(() => rememberAsset(asset), [asset]);
+  const { me } = Route.useRouteContext();
+  useEffect(() => rememberAsset(me.id, asset), [me.id, asset]);
   return null;
 }
 

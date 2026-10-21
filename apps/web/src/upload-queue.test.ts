@@ -304,10 +304,80 @@ test("cancelAll bricht alles ab und leert die Liste", async () => {
   const { run, calls } = manualRunner();
   const queue = createUploadQueue({ run });
   queue.add([file("a"), file("b"), file("c"), file("d")], PROJECT);
-  queue.cancelAll();
+  void queue.cancelAll();
   expect(queue.getSnapshot()).toEqual([]);
   expect(calls.every((c) => c.hooks.signal.aborted)).toBe(true);
   expect(run).toHaveBeenCalledTimes(3); // d war nie dran
+});
+
+test("cancelAll verwirft laufende (nach dem Ende ihres Laufs), wartende und fehlgeschlagene, fertige nicht; erfüllt danach", async () => {
+  const { run, named } = manualRunner();
+  const order: string[] = [];
+  let release = () => {};
+  const slow = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const onDiscard = vi.fn(async (upload: Upload) => {
+    order.push(`discard ${upload.file.name}`);
+    if (upload.file.name === "b") await slow;
+    // Ein Fehler beim Verwerfen hält nichts auf.
+    if (upload.file.name === "c") throw new Error("Server weg");
+  });
+  const queue = createUploadQueue({ run, onDiscard, concurrency: 2 });
+  queue.add([file("fertig"), file("a"), file("b"), file("c")], PROJECT);
+  named("fertig").finish();
+  await tick();
+  named("a").fail(new Error("kaputt"));
+  await tick();
+  expect(states(queue)).toEqual({ fertig: "done", a: "error", b: "uploading", c: "uploading" });
+
+  let settled = false;
+  const all = queue.cancelAll().then(() => {
+    settled = true;
+  });
+  expect(queue.getSnapshot()).toEqual([]);
+  await tick();
+  expect(order.sort()).toEqual(["discard a", "discard b", "discard c"]);
+  expect(settled).toBe(false); // b verwirft noch
+  release();
+  await all;
+  expect(settled).toBe(true);
+});
+
+test("ein abgebrochener Lauf wird erst verworfen, wenn er geendet hat: So kommt keine Adresse mehr nach", async () => {
+  let end = () => {};
+  // Ein Lauf, der den Abbruch erst später bemerkt (etwa mitten im Lesen der Datei).
+  const run = () =>
+    new Promise<UploadResult>((_resolve, reject) => {
+      end = () => reject(new Error("abgebrochen"));
+    });
+  const onDiscard = vi.fn();
+  const queue = createUploadQueue({ run, onDiscard });
+  queue.add([file("a")], PROJECT);
+  const cancelled = queue.cancelAll();
+  await tick();
+  expect(onDiscard).not.toHaveBeenCalled();
+  end();
+  await cancelled;
+  expect(onDiscard).toHaveBeenCalledTimes(1);
+});
+
+test("cancel eines fehlgeschlagenen Uploads (✕) verwirft seinen Stand; eines fertigen nicht", async () => {
+  const { run, named } = manualRunner();
+  const onDiscard = vi.fn();
+  const queue = createUploadQueue({ run, onDiscard });
+  queue.add([file("a"), file("b")], PROJECT);
+  named("a").fail(new Error("kaputt"));
+  named("b").finish();
+  await tick();
+  const [failed, done] = queue.getSnapshot();
+
+  await queue.cancel(failed?.id ?? 0);
+  expect(onDiscard).toHaveBeenCalledTimes(1);
+  expect(onDiscard.mock.calls[0]?.[0]).toMatchObject({ id: failed?.id, status: "error" });
+  await queue.cancel(done?.id ?? 0);
+  expect(onDiscard).toHaveBeenCalledTimes(1);
+  expect(queue.getSnapshot()).toEqual([]);
 });
 
 test("isActive: wartend und laufend zählen, fertig und fehlgeschlagen nicht", async () => {

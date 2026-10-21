@@ -25,6 +25,8 @@ function LoginPage() {
         }),
       ),
     onSuccess: (me) => {
+      // Lief die Sitzung des Vorgängers ab, liegen seine Daten noch im Cache; der neue Benutzer soll sie nicht sehen.
+      queryClient.clear();
       queryClient.setQueryData(meQuery.queryKey, me);
       router.history.push(safeRedirect(redirect));
     },

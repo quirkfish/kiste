@@ -136,9 +136,12 @@ export function recoverFocus(root: ParentNode | null, target = "[data-inbox-focu
   root?.querySelector<HTMLElement>(target)?.focus({ preventScroll: true });
 }
 
-/** Welche Stände der Einträge dieser Browser gesehen hat: `<Liste>:<Asset-ID>` → `changedAt`. */
+/** Welche Stände der Einträge der Benutzer in diesem Browser gesehen hat: `<Liste>:<Asset-ID>` → `changedAt`. */
 export type Seen = Record<string, string>;
-export const SEEN_KEY = "kiste.inbox.seen";
+/** Je Benutzer: Teilen sich mehrere einen Browser, sieht keiner die Einträge (Asset-IDs) des anderen. */
+export const seenStorageKey = (userId: string) => `kiste.user.${userId}.inbox.seen`;
+/** Der Schlüssel ohne Benutzer von früher: wird gelöscht, nicht übernommen. */
+const LEGACY_SEEN_KEY = "kiste.inbox.seen";
 /** So viele Stände merkt sich der Browser höchstens; die ältesten fallen weg (und sind dann wieder „neu“). */
 export const SEEN_MAX = 500;
 
@@ -165,10 +168,15 @@ export function markSeen(
   return Object.fromEntries(newest.slice(0, SEEN_MAX));
 }
 
-/** Der gemerkte Stand; ein kaputter oder gesperrter Speicher (privates Fenster) ist eine leere Liste. */
-export function loadSeen(storage?: Pick<Storage, "getItem">): Seen {
+/**
+ * Der gemerkte Stand des Benutzers; ein kaputter oder gesperrter Speicher (privates Fenster) ist eine leere Liste. Den
+ * alten Schlüssel ohne Benutzer löscht das Lesen.
+ */
+export function loadSeen(userId: string, storage?: Pick<Storage, "getItem" | "removeItem">): Seen {
   try {
-    const parsed: unknown = JSON.parse((storage ?? localStorage).getItem(SEEN_KEY) ?? "{}");
+    const store = storage ?? localStorage;
+    store.removeItem(LEGACY_SEEN_KEY);
+    const parsed: unknown = JSON.parse(store.getItem(seenStorageKey(userId)) ?? "{}");
     if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return {};
     const pairs = Object.entries(parsed).filter(
       (pair): pair is [string, string] => typeof pair[1] === "string",
@@ -179,10 +187,10 @@ export function loadSeen(storage?: Pick<Storage, "getItem">): Seen {
   }
 }
 
-/** Merkt den Stand; scheitert der Speicher, gilt er nur bis zum Neuladen. */
-export function saveSeen(seen: Seen, storage?: Pick<Storage, "setItem">) {
+/** Merkt den Stand des Benutzers; scheitert der Speicher, gilt er nur bis zum Neuladen. */
+export function saveSeen(userId: string, seen: Seen, storage?: Pick<Storage, "setItem">) {
   try {
-    (storage ?? localStorage).setItem(SEEN_KEY, JSON.stringify(seen));
+    (storage ?? localStorage).setItem(seenStorageKey(userId), JSON.stringify(seen));
   } catch {
     // Der Punkt „neu“ ist eine Bequemlichkeit; ohne Speicher erscheint er nach dem Neuladen wieder.
   }

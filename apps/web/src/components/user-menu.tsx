@@ -1,3 +1,4 @@
+import { unwrap } from "@kiste/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouteContext } from "@tanstack/react-router";
 import { useRef, useState } from "react";
@@ -22,6 +23,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useUploadQueue, useUploadsActive } from "@/components/uploads/use-uploads";
+import { errorText } from "@/lib/errors";
+import { createResumeStore } from "@/lib/resume-store";
 
 /**
  * Menü der angemeldeten Person am Fuß der Seitenleiste: Passwort, Tokens, Verwaltung (nur für Admins) und Abmelden, mit
@@ -35,23 +38,38 @@ export function UserMenu() {
   const queue = useUploadQueue();
   const uploading = useUploadsActive();
   const [confirming, setConfirming] = useState(false);
+  /** Das Abmelden ist gescheitert: warum, und ob dabei schon Uploads abgebrochen wurden. */
+  const [failure, setFailure] = useState<{ error: Error; cancelled: boolean } | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
 
   async function logout() {
     setConfirming(false);
-    // 401: Die Sitzung war schon beendet, auch das ist abgemeldet. Scheitert es sonst (Server nicht erreichbar), bleibt man
-    // angemeldet, und die Uploads laufen weiter oder warten mit ihrer Meldung auf „Erneut versuchen“.
-    const done = await client.api.POST("/auth/logout").then(
-      ({ response }) => response.ok || response.status === 401,
-      () => false,
-    );
-    if (!done) return;
-    // Abmelden bricht laufende Uploads ab; sie sollen nicht mehr senden, wenn die Sitzung endet.
-    queue.cancelAll();
+    setFailure(null);
+    // Erst alle Uploads abbrechen und ihren Stand auf dem Server verwerfen, solange die Sitzung noch gilt (danach antwortete
+    // der Server mit 401, und der Upload bliebe liegen); höchstens 5 Sekunden, ein Fehler dabei hält das Abmelden nicht auf.
+    const cancelled =
+      Boolean(failure?.cancelled) || queue.getSnapshot().some((upload) => upload.status !== "done");
+    await settleWithin(queue.cancelAll(), DISCARD_TIMEOUT_MS);
+    // 401: Die Sitzung war schon beendet, auch das ist abgemeldet.
+    try {
+      const result = await client.api.POST("/auth/logout");
+      if (result.response.status !== 401) unwrap(result);
+    } catch (error) {
+      // Man bleibt angemeldet; die Uploads sind dann schon abgebrochen, und die Meldung sagt es.
+      setFailure({ error: error instanceof Error ? error : new Error(String(error)), cancelled });
+      return;
+    }
+    createResumeStore({ userId: me.id }).clear();
     queryClient.clear();
     queryClient.setQueryData(meQuery.queryKey, null);
     await navigate({ to: "/login", search: {} });
   }
+
+  /** Nach einem Dialog kehrt der Fokus zum Menü zurück: Dessen Eintrag gibt es beim Schließen nicht mehr. */
+  const focusTrigger = (event: Event) => {
+    event.preventDefault();
+    trigger.current?.focus();
+  };
 
   return (
     <>
@@ -107,10 +125,7 @@ export function UserMenu() {
       <Dialog open={confirming} onOpenChange={setConfirming}>
         <DialogContent
           // Das Menü ist beim Öffnen schon zu, seinen Eintrag gibt es nicht mehr: Der Fokus kehrt sonst nicht zurück.
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            trigger.current?.focus();
-          }}
+          onCloseAutoFocus={focusTrigger}
         >
           <DialogHeader>
             <DialogTitle>{t("userMenu.confirmLogout.title")}</DialogTitle>
@@ -128,6 +143,45 @@ export function UserMenu() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <Dialog open={failure !== null} onOpenChange={(open) => !open && setFailure(null)}>
+        <DialogContent onCloseAutoFocus={focusTrigger}>
+          <DialogHeader>
+            <DialogTitle>{t("userMenu.logoutFailed.title")}</DialogTitle>
+            <DialogDescription asChild>
+              <p role="alert" className="text-destructive">
+                {failure && errorText(t, failure.error)}
+                {failure?.cancelled && ` ${t("userMenu.logoutFailed.cancelled")}`}
+              </p>
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button type="button" variant="outline">
+                {t("userMenu.logoutFailed.close")}
+              </Button>
+            </DialogClose>
+            <Button type="button" onClick={() => void logout()}>
+              {t("userMenu.logoutFailed.retry")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
+}
+
+/** So lange darf das Verwerfen der Uploads vor dem Abmelden höchstens dauern. */
+const DISCARD_TIMEOUT_MS = 5000;
+
+/** Wartet auf `promise`, aber höchstens `ms`; wie es ausgeht, zählt nicht. */
+async function settleWithin(promise: Promise<unknown>, ms: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, ms);
+  });
+  try {
+    await Promise.race([promise.catch(() => {}), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
 }

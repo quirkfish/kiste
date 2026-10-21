@@ -36,6 +36,8 @@ function SetupPage() {
       );
     },
     onSuccess: async (me) => {
+      // Wie beim Login: Nichts aus einem früheren Stand des Caches gehört dem neuen Benutzer.
+      queryClient.clear();
       queryClient.setQueryData(meQuery.queryKey, me);
       await navigate({ to: "/" });
     },

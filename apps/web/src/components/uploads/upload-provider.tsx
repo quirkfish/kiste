@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { useRouteContext } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
 import { ASSETS_KEY, client } from "@/api";
 import { UploadBar } from "@/components/uploads/upload-bar";
@@ -18,17 +19,22 @@ import { createJobWatcher } from "@/lib/watch-jobs";
  */
 export function UploadProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
+  // Der Stand angefangener Uploads gehört dem Benutzer; `_app` baut den Provider für jeden Benutzer neu auf.
+  const { me } = useRouteContext({ from: "/_app" });
   const [queue] = useState(() => {
     const watcher = createJobWatcher(queryClient);
+    const uploader = createUploader({ client, store: createResumeStore({ userId: me.id }) });
     return createUploadQueue({
-      run: createUploader({ client, store: createResumeStore() }),
+      run: uploader,
+      onDiscard: uploader.discard,
       onDone: ({ result }) => {
         void queryClient.invalidateQueries({ queryKey: ASSETS_KEY });
         watcher.watch(result.assetId, result.version);
       },
     });
   });
-  useEffect(() => () => queue.cancelAll(), [queue]);
+  // Das Netz: Wer die App ohne Abmelden verlässt, bricht die Uploads ab und verwirft ihren Stand.
+  useEffect(() => () => void queue.cancelAll(), [queue]);
   useEffect(() => {
     const resume = () => queue.retryFailed(isResumable);
     window.addEventListener("online", resume);

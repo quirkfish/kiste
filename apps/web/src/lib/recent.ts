@@ -1,9 +1,12 @@
 // „Zuletzt angesehen“ der Bibliothek: die zuletzt geöffneten Assets, nur in diesem Browser (`localStorage`). Die
 // Asset-Seite schreibt, die Bibliothek liest. Der Speicher kann fehlen oder Fremdes enthalten (privates Fenster, andere
-// Version): Alles wird defensiv gelesen, und ein Fehler beim Schreiben bleibt folgenlos.
+// Version): Alles wird defensiv gelesen, und ein Fehler beim Schreiben bleibt folgenlos. Die Reihe gehört einem Benutzer:
+// Teilen sich mehrere einen Browser, sieht keiner die Projekte und Assets des anderen.
 import { ASSET_TYPES, type AssetType } from "@kiste/core";
 
-const KEY = "kiste.recent";
+export const recentKey = (userId: string) => `kiste.user.${userId}.recent`;
+/** Der Schlüssel ohne Benutzer von früher: wird gelöscht, nicht übernommen. */
+const LEGACY_KEY = "kiste.recent";
 
 /** So viele Assets merkt sich die Reihe höchstens. */
 export const RECENT_MAX = 12;
@@ -39,10 +42,11 @@ function valid(entry: unknown): Recent | undefined {
   };
 }
 
-/** Die zuletzt angesehenen Assets, das neueste zuerst. */
-export function readRecent(): Recent[] {
+/** Die zuletzt angesehenen Assets des Benutzers, das neueste zuerst. Den alten Schlüssel ohne Benutzer löscht das Lesen. */
+export function readRecent(userId: string): Recent[] {
   try {
-    const stored: unknown = JSON.parse(localStorage.getItem(KEY) ?? "[]");
+    localStorage.removeItem(LEGACY_KEY);
+    const stored: unknown = JSON.parse(localStorage.getItem(recentKey(userId)) ?? "[]");
     if (!Array.isArray(stored)) return [];
     return stored.flatMap((entry) => valid(entry) ?? []).slice(0, RECENT_MAX);
   } catch {
@@ -51,14 +55,17 @@ export function readRecent(): Recent[] {
 }
 
 /** Merkt sich das Asset als das zuletzt angesehene; ein Thumbnail, das schon bekannt war, bleibt, wenn keins hinzukommt. */
-export function rememberAsset(asset: {
-  projectSlug: string;
-  slug: string;
-  name: string;
-  type: AssetType;
-  thumbnailSha256?: string | null;
-}) {
-  const previous = readRecent();
+export function rememberAsset(
+  userId: string,
+  asset: {
+    projectSlug: string;
+    slug: string;
+    name: string;
+    type: AssetType;
+    thumbnailSha256?: string | null;
+  },
+) {
+  const previous = readRecent(userId);
   const same = (entry: Recent) => entry.project === asset.projectSlug && entry.slug === asset.slug;
   const thumbnailSha256 = asset.thumbnailSha256 ?? previous.find(same)?.thumbnailSha256;
   const entry: Recent = {
@@ -70,7 +77,7 @@ export function rememberAsset(asset: {
   };
   try {
     localStorage.setItem(
-      KEY,
+      recentKey(userId),
       JSON.stringify([entry, ...previous.filter((other) => !same(other))].slice(0, RECENT_MAX)),
     );
   } catch {

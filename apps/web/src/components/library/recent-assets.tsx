@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useRouteContext } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Thumbnail } from "@/components/asset-card";
@@ -12,7 +12,8 @@ export function RecentAssets({ project }: { project?: string }) {
   const { t } = useTranslation();
   const titleId = useId();
   // Beim Öffnen der Seite gelesen: Das Asset, das man gerade ansieht, ändert die Reihe erst beim nächsten Besuch.
-  const [recent] = useState(readRecent);
+  const { me } = useRouteContext({ from: "/_app" });
+  const [recent] = useState(() => readRecent(me.id));
   const shown = recent.filter((entry) => !project || entry.project === project);
   if (shown.length === 0) return null;
 

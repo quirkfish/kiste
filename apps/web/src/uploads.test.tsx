@@ -472,35 +472,130 @@ test("Abmelden mit laufendem Upload: Bestätigen bricht den Upload ab und meldet
   expect(routes(calls)).not.toContain("POST /assets");
 });
 
+const MB = 1024 * 1024;
+/** Über der Grenze für direkte Uploads (8 MB): geht fortsetzbar über tus, mit Adresse im localStorage. */
+const bigFile = (name = "big.bin") =>
+  new File([new Uint8Array(9 * MB)], name, { type: "application/octet-stream", lastModified: 1 });
+const resumeKeys = () => Object.keys(localStorage).filter((key) => key.includes(".upload."));
+
+test("Abmelden mit laufendem tus-Upload: erst verwirft der Server ihn, dann wird abgemeldet; kein Resume-Schlüssel bleibt", async () => {
+  const blocked = gate();
+  const { calls } = await projectPage({ loggedIn: true, uploadsBlocked: blocked.promise });
+  localStorage.setItem("kiste.user.u1.recent", "[]");
+  localStorage.setItem("kiste.user.u2.upload.fremd", JSON.stringify({ url: "/x", at: Date.now() }));
+  drop(bigFile());
+  await waitFor(() => expect(routes(calls)).toContain("PATCH /uploads/u1"));
+  expect(resumeKeys()).toContainEqual(expect.stringMatching(/^kiste\.user\.u1\.upload\.big\.bin:/));
+
+  await chooseSignOut();
+  const dialog = await screen.findByRole("dialog", { name: "Sign out?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Sign out and cancel uploads" }));
+  await screen.findByRole("heading", { name: "Sign in" });
+
+  const order = routes(calls).filter(
+    (r) => r === "DELETE /uploads/u1" || r === "POST /auth/logout",
+  );
+  expect(order).toEqual(["DELETE /uploads/u1", "POST /auth/logout"]);
+  // Die Schlüssel des Benutzers sind weg; die eines anderen und „Zuletzt angesehen“ bleiben.
+  expect(resumeKeys()).toEqual(["kiste.user.u2.upload.fremd"]);
+  expect(localStorage.getItem("kiste.user.u1.recent")).toBe("[]");
+});
+
+/** Eine Projektseite mit einem tus-Upload, dessen zweiter Abschnitt mit 500 scheitert: Er steht im Zustand `error`. */
+async function failedBigUpload() {
+  const calls = fakeServer({
+    loggedIn: true,
+    projects: [MOON],
+    assets: [],
+    intercept: ({ route, nth }) =>
+      route === "PATCH /uploads/u1" && nth === 2 ? "fail" : undefined,
+  });
+  renderApp("/p/moon-base");
+  const page = await main();
+  await page.findByText("No assets yet");
+  drop(bigFile());
+  await within(bar()).findByRole("button", { name: "Try again: big.bin" }, { timeout: 5000 });
+  expect(resumeKeys()).toHaveLength(1);
+  return calls;
+}
+
+test("einen fehlgeschlagenen tus-Upload verwerfen (✕): verworfen auf dem Server und im localStorage", async () => {
+  const calls = await failedBigUpload();
+  fireEvent.click(within(bar()).getByRole("button", { name: "Dismiss big.bin" }));
+  await waitFor(() => expect(routes(calls)).toContain("DELETE /uploads/u1"));
+  expect(resumeKeys()).toEqual([]);
+  expect(screen.queryByRole("region", { name: "Uploads" })).toBeNull();
+});
+
+test("Abmelden mit einem fehlgeschlagenen tus-Upload: ohne Rückfrage, aber erst verworfen, dann abgemeldet", async () => {
+  const calls = await failedBigUpload();
+  await chooseSignOut();
+  await screen.findByRole("heading", { name: "Sign in" });
+  const order = routes(calls).filter(
+    (r) => r === "DELETE /uploads/u1" || r === "POST /auth/logout",
+  );
+  expect(order).toEqual(["DELETE /uploads/u1", "POST /auth/logout"]);
+  expect(resumeKeys()).toEqual([]);
+});
+
 test.each([
-  ["Server nicht erreichbar", { offline: ["POST /auth/logout"] }],
-  ["Server antwortet mit 500", { failing: ["POST /auth/logout"] }],
+  [
+    "Server nicht erreichbar",
+    "offline" as const,
+    "No connection to the server. Check your connection and try again.",
+  ],
+  ["Server antwortet mit 500", "failing" as const, "Internal server error"],
 ])(
-  "Abmelden scheitert (%s): man bleibt angemeldet, die Upload-Leiste bleibt",
-  async (_name, broken) => {
+  "Abmelden scheitert (%s): Meldung im Dialog, man bleibt angemeldet; die Uploads sind schon abgebrochen; „Try again“ meldet ab",
+  async (_name, broken, reason) => {
     const blocked = gate();
-    const { calls } = await projectPage({
+    const state: Parameters<typeof fakeServer>[0] = {
       loggedIn: true,
+      projects: [MOON],
+      assets: [],
       uploadsBlocked: blocked.promise,
-      ...broken,
-    });
+      [broken]: ["POST /auth/logout"],
+    };
+    const calls = fakeServer(state);
+    const router = renderApp("/p/moon-base");
+    const page = await main();
+    await page.findByText("No assets yet");
     drop(file("a.png"));
     await within(bar()).findByRole("progressbar");
 
     await chooseSignOut();
-    const dialog = await screen.findByRole("dialog", { name: "Sign out?" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Sign out and cancel uploads" }));
-    await waitFor(() => expect(routes(calls)).toContain("POST /auth/logout"));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    const confirm = await screen.findByRole("dialog", { name: "Sign out?" });
+    fireEvent.click(within(confirm).getByRole("button", { name: "Sign out and cancel uploads" }));
 
-    // Der Upload ist nicht abgebrochen, die Seite bleibt, und er wird fertig.
-    expect(within(bar()).getByRole("progressbar")).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Moon Base", level: 1 })).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "Sign in" })).toBeNull();
+    const dialog = await screen.findByRole("dialog", { name: "Sign-out failed" });
+    expect(within(dialog).getByRole("alert").textContent).toBe(
+      `${reason} The uploads have already been cancelled.`,
+    );
+    // Angemeldet, auf derselben Seite (hinter dem Dialog); der Upload ist abgebrochen und kommt nicht mehr an.
+    const hidden = { hidden: true };
+    expect(router.state.location.pathname).toBe("/p/moon-base");
+    expect(screen.getByRole("heading", { name: "Moon Base", level: 1, ...hidden })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Sign in", ...hidden })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Uploads", ...hidden })).toBeNull();
     blocked.release();
-    await within(bar()).findByText("1 file uploaded");
-    expect(routes(calls)).toContain("POST /assets");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(routes(calls)).not.toContain("POST /assets");
+
+    // „Close“ schließt nur; der Fokus kehrt zum Benutzermenü zurück.
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "User menu" })),
+    );
+
+    // Noch einmal: wieder die Meldung (die Uploads bleiben darin genannt); ist der Server zurück, meldet „Try again“ ab.
+    await chooseSignOut();
+    const again = await screen.findByRole("dialog", { name: "Sign-out failed" });
+    expect(within(again).getByRole("alert").textContent).toBe(reason);
+    state[broken] = [];
+    fireEvent.click(within(again).getByRole("button", { name: "Try again" }));
+    await screen.findByRole("heading", { name: "Sign in" });
+    expect(routes(calls).filter((r) => r === "POST /auth/logout")).toHaveLength(3);
   },
 );
 

@@ -903,6 +903,12 @@
       "description": "Es laufen noch Uploads. Beim Abmelden werden sie abgebrochen.",
       "stay": "Angemeldet bleiben",
       "confirm": "Abmelden und Uploads abbrechen"
+    },
+    "logoutFailed": {
+      "title": "Abmelden fehlgeschlagen",
+      "cancelled": "Die Uploads sind bereits abgebrochen.",
+      "retry": "Erneut versuchen",
+      "close": "Schließen"
     }
   },
   "password": {

@@ -605,7 +605,7 @@ test("Brief „Nichts Passendes dabei?“: Text aus Suchtext, Typ und Referenzen
 
 test("Zuletzt angesehen: ohne Suchtext eine Reihe der zuletzt geöffneten Assets, aus dem Browser", async () => {
   localStorage.setItem(
-    "kiste.recent",
+    "kiste.user.u1.recent",
     JSON.stringify([
       { project: "space-boys", slug: "hangar-ambience", name: "Hangar Ambience", type: "audio" },
       {
@@ -643,7 +643,7 @@ test("Zuletzt angesehen: Die Asset-Seite merkt sich das Asset, ein Set nicht", a
   server();
   renderApp("/p/space-boys/a/hangar-ambience");
   await screen.findByRole("heading", { name: "Hangar Ambience", level: 1 });
-  expect(readRecent()).toEqual([
+  expect(readRecent("u1")).toEqual([
     {
       project: "space-boys",
       slug: "hangar-ambience",
@@ -656,7 +656,7 @@ test("Zuletzt angesehen: Die Asset-Seite merkt sich das Asset, ein Set nicht", a
 
   renderApp("/p/space-boys/a/anchor-run");
   await screen.findByRole("heading", { name: "Anchor Run", level: 1 });
-  expect(readRecent().map((r) => r.slug)).toEqual(["hangar-ambience"]);
+  expect(readRecent("u1").map((r) => r.slug)).toEqual(["hangar-ambience"]);
 });
 
 test("Raster als zweite Darstellung: Karten mit Auswahl und Cursor, steht in der Adresse", async () => {
