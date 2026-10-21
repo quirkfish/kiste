@@ -105,3 +105,12 @@ export async function serveBlob(
   const stream = await blobs.get(blob.sha256, { start, end });
   return new Response(Readable.toWeb(stream) as ReadableStream, { status, headers });
 }
+
+/**
+ * Ob eine Antwort von `serveBlob` als Abruf ins Audit-Log gehört (`file.downloaded`): nur `GET` mit 200 oder 206. 304
+ * (der Client hat die Datei schon), 416 und `HEAD` liefern keinen Inhalt aus. Ein Video mit vielen `Range`-Abrufen
+ * verdichtet `recordAccess` zu einer Zeile.
+ */
+export function deliversContent(c: Context, res: Response) {
+  return c.req.method === "GET" && (res.status === 200 || res.status === 206);
+}

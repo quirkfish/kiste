@@ -1,7 +1,9 @@
 // Der Kontext einer Zeile im Audit-Log (F-75, ADR 0018): wer handelt, wie angemeldet, auf welchem Weg, mit welcher
 // Request-ID. Nie Token, Hash oder Handle darin: Handle und Token-Präfix liest `recordAudit` beim Schreiben selbst.
-import type { AuditAuth, AuditContext, AuditVia } from "@kiste/core";
+import type { AuditAccessAction, AuditAuth, AuditContext, AuditEvent, AuditVia } from "@kiste/core";
+import { type Db, recordAccess } from "@kiste/core/db";
 import type { Context } from "hono";
+import type { Logger } from "pino";
 import type { Issuer } from "./auth.ts";
 import type { Env } from "./openapi.ts";
 
@@ -63,5 +65,33 @@ export function systemContext(requestId?: string | null): AuditContext {
     tokenId: null,
     via: "direct",
     requestId: requestId ?? null,
+  };
+}
+
+/** Schreibt Zugriffe (Klasse Zugriff) ins Audit-Log, ohne je eine Antwort zu verhindern. */
+export type AccessRecorder = {
+  record(audit: AuditContext, event: () => AuditEvent<AuditAccessAction>): void;
+};
+
+/**
+ * Zugriffe fail-open (ADR 0018): Ein Download oder eine Download-URL darf nie daran scheitern, dass das Protokoll nicht
+ * schreibt. Jeder Fehler, auch beim Bauen des Ereignisses (Ziel nachschlagen), wird mit `warn` geloggt und geschluckt.
+ * `createApp` baut den Recorder einmal und reicht ihn an die Routen, die Dateien ausliefern oder URLs ausstellen.
+ */
+export function createAccessRecorder({ db, logger }: { db: Db; logger: Logger }): AccessRecorder {
+  return {
+    record(audit, event) {
+      let action: string | undefined;
+      try {
+        const built = event();
+        action = built.action;
+        recordAccess(db, audit, built);
+      } catch (err) {
+        logger.warn(
+          { err, reqId: audit.requestId, action },
+          "Zugriff nicht ins Audit-Log geschrieben",
+        );
+      }
+    },
   };
 }

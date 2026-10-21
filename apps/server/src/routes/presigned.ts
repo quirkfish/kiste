@@ -15,12 +15,14 @@ import {
   uploadIntentResult,
   uploadTargetNotFound,
   uploadTargetProject,
+  versionTarget,
 } from "@kiste/core/db";
 import type { BlobStore, StagedBlob } from "@kiste/core/storage";
 import { type CreatedVersions, fulfilUploadIntent } from "@kiste/core/versions";
 import { allowedProjects, assertProjectRole, can } from "../access.ts";
+import { type AccessRecorder, auditContext, issuerContext } from "../audit.ts";
 import { type Issuer, issuerActor, issuerOf } from "../auth.ts";
-import { serveBlob } from "../download.ts";
+import { deliversContent, serveBlob } from "../download.ts";
 import { ApiError } from "../errors.ts";
 import { IdempotencyHeaders, idempotencyErrors, idempotent, replayable } from "../idempotency.ts";
 import { createRouter, errorResponse, errorResponses, json, jsonBody } from "../openapi.ts";
@@ -138,6 +140,7 @@ export function presignedRoutes({
   publicUrl,
   presigner,
   maxUploadBytes,
+  access,
 }: {
   db: Db;
   blobs: BlobStore;
@@ -145,6 +148,8 @@ export function presignedRoutes({
   publicUrl: string;
   presigner: Presigner;
   maxUploadBytes: number;
+  /** Schreibt Ausstellen und Einlösen von Download-URLs ins Audit-Log (fail-open). */
+  access: AccessRecorder;
 }) {
   const router = createRouter();
   const base = `${publicUrl.replace(/\/+$/, "")}/api/v1`;
@@ -444,6 +449,14 @@ export function presignedRoutes({
         e: expiresAt,
       });
       const sig = presigner.sign("download", id);
+      // Erst nach den Prüfungen: Ein 404 schreibt nichts. Verdichtet, denn ein Token mit `read` kann beliebig viele
+      // URLs ausstellen; `count` zählt die Ausstellungen.
+      access.record(auditContext(c), () => ({
+        action: "download_url.issued",
+        ...versionTarget(db, assetId, number),
+        // Das Schema verlangt genau eins von `path` und `rendition`.
+        details: path !== undefined ? { number, path } : { number, rendition: rendition ?? "" },
+      }));
       return c.json(
         {
           url: `${base}/downloads/${id}?sig=${sig}`,
@@ -488,20 +501,28 @@ export function presignedRoutes({
       if (!grant) throw invalidSignature();
       if (grant.e <= Date.now()) throw expired();
       const version = getVersionById(db, grant.v);
-      authorizeIssuer(
-        { kind: grant.k, userId: grant.u, tokenId: grant.t },
-        "read",
-        owningProjectId(db, "asset", version.assetId),
-      );
+      const issuer: Issuer = { kind: grant.k, userId: grant.u, tokenId: grant.t };
+      authorizeIssuer(issuer, "read", owningProjectId(db, "asset", version.assetId));
+      /** Ein Abruf zählt für den Aussteller (ADR 0009), auch wenn ein anderer die URL benutzt. */
+      const downloaded = (res: Response, details: { path: string } | { rendition: string }) => {
+        if (deliversContent(c, res)) {
+          access.record(issuerContext(issuer, c.get("requestId") ?? null), () => ({
+            action: "file.downloaded",
+            ...versionTarget(db, version.assetId, version.number),
+            details: { number: version.number, ...details },
+          }));
+        }
+        return res;
+      };
       if (grant.p !== undefined) {
         const path = grant.p;
         const file = version.files.find((f) => f.path === path);
         if (!file) throw new DomainError("not_found", `Datei „${path}“ nicht gefunden`);
-        return serveBlob(c, blobs, file, path.split("/").at(-1));
+        return downloaded(await serveBlob(c, blobs, file, path.split("/").at(-1)), { path });
       }
       const rendition = listRenditions(db, version.id).find((r) => r.kind === grant.r);
       if (!rendition) throw new DomainError("not_found", `Rendition „${grant.r}“ nicht gefunden`);
-      return serveBlob(c, blobs, rendition);
+      return downloaded(await serveBlob(c, blobs, rendition), { rendition: rendition.kind });
     },
   );
 

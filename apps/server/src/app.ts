@@ -11,6 +11,7 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Logger } from "pino";
 import pkg from "../package.json" with { type: "json" };
 import { apiMiddleware, authorize, endpointKey } from "./access.ts";
+import { createAccessRecorder } from "./audit.ts";
 import { authenticate, createPasswordGuard, type PasswordGuard, SESSION_COOKIE } from "./auth.ts";
 import { CLI_BUNDLE_PATH, cliBundleRoute } from "./cli-bundle.ts";
 import { DEFAULT_MAX_UPLOAD_BYTES } from "./config.ts";
@@ -126,10 +127,12 @@ export function createApp(options: AppOptions) {
   api.openapi(healthRoute, (c) => c.json({ status: "ok" as const, version: pkg.version }, 200));
   // Ein Guard für alle Routen, die Passwörter prüfen oder neu setzen: Sie teilen Zähler und Sperre.
   const guard = options.passwordGuard ?? createPasswordGuard(db);
+  // Ein Recorder für alle Routen, die Dateien ausliefern oder Download-URLs ausstellen (fail-open, ADR 0018).
+  const access = createAccessRecorder({ db, logger });
   api.route("/", authRoutes(db, publicUrl, guard));
   api.route("/", projectRoutes(db));
   api.route("/", assetRoutes(db, publicUrl));
-  api.route("/", versionRoutes(db, blobs, publicUrl));
+  api.route("/", versionRoutes(db, blobs, publicUrl, access));
   api.route("/", statusRoutes(db));
   api.route("/", searchRoutes(db, publicUrl));
   api.route("/", commentRoutes(db));
@@ -148,6 +151,7 @@ export function createApp(options: AppOptions) {
       blobs,
       publicUrl,
       maxUploadBytes,
+      access,
       presigner: createPresigner(presignSecret(db)),
     }),
   );

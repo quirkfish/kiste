@@ -6,12 +6,14 @@ import {
   listVersions,
   makeVersionCurrent,
   updateVersion,
+  versionTarget,
 } from "@kiste/core/db";
 import { regenerateRenditions, renditionStatus } from "@kiste/core/jobs";
 import type { BlobStore } from "@kiste/core/storage";
 import { createVersions } from "@kiste/core/versions";
+import { type AccessRecorder, auditContext } from "../audit.ts";
 import { actingUser } from "../auth.ts";
-import { serveBlob } from "../download.ts";
+import { deliversContent, serveBlob } from "../download.ts";
 import { IdempotencyHeaders, idempotencyErrors, idempotent, replayable } from "../idempotency.ts";
 import { createRouter, Description, errorResponses, json, jsonBody } from "../openapi.ts";
 import {
@@ -35,7 +37,7 @@ const VersionParams = AssetParam.extend({
 });
 const tags = ["Versionen"];
 
-export function versionRoutes(db: Db, blobs: BlobStore, publicUrl: string) {
+export function versionRoutes(db: Db, blobs: BlobStore, publicUrl: string, access: AccessRecorder) {
   const router = createRouter();
 
   router.openapi(
@@ -192,7 +194,16 @@ export function versionRoutes(db: Db, blobs: BlobStore, publicUrl: string) {
     const path = c.req.param("path");
     const file = version.files.find((f) => f.path === path);
     if (!file) throw new DomainError("not_found", `Datei „${path}“ nicht gefunden`);
-    return serveBlob(c, blobs, file, path.split("/").at(-1));
+    const res = await serveBlob(c, blobs, file, path.split("/").at(-1));
+    // Anzeigen im Viewer und Herunterladen sind dieselbe Route: Beides zählt als Abruf (F-75).
+    if (deliversContent(c, res)) {
+      access.record(auditContext(c), () => ({
+        action: "file.downloaded",
+        ...versionTarget(db, version.assetId, version.number),
+        details: { number: version.number, path },
+      }));
+    }
+    return res;
   });
   router.openAPIRegistry.registerPath({
     method: "get",

@@ -8,11 +8,11 @@
 import type { AuditAction } from "@kiste/core";
 
 /**
- * Gruppen, deren Hooks noch fehlen: `content` (#181, #205), `accounts` (#206), `downloads` (#207). Jedes dieser Issues
+ * Gruppen, deren Hooks noch fehlen: `content` (#181, #205), `accounts` (#206). Jedes dieser Issues
  * ersetzt die Einträge seiner Gruppe durch Aktionen und streicht die Gruppe hier; ist die Liste leer, prüft der Test
  * von selbst auch, dass jede Katalogaktion in einem Eintrag vorkommt.
  */
-export const ALLOWED_PENDING = ["content", "accounts", "downloads"] as const;
+export const ALLOWED_PENDING = ["content", "accounts"] as const;
 export type PendingGroup = (typeof ALLOWED_PENDING)[number];
 
 export type RouteAudit =
@@ -37,7 +37,6 @@ export const AUDIT_WITHOUT_ROUTE: readonly AuditAction[] = [
 
 const content = { pending: "content" } as const;
 const accounts = { pending: "accounts" } as const;
-const downloads = { pending: "downloads" } as const;
 
 export const ROUTE_AUDIT: ReadonlyMap<string, RouteAudit> = new Map(
   Object.entries({
@@ -86,7 +85,8 @@ export const ROUTE_AUDIT: ReadonlyMap<string, RouteAudit> = new Map(
     "POST /api/v1/assets/:id/versions/:n/renditions/regenerate": {
       none: "Renditions sind abgeleitet und ändern die Version nicht.",
     },
-    "GET /api/v1/assets/:id/versions/:n{[0-9]+}/files/:path{.+}": downloads,
+    // Anzeigen im Viewer zählt wie Herunterladen; nur `GET` mit 200 oder 206 (`deliversContent`).
+    "GET /api/v1/assets/:id/versions/:n{[0-9]+}/files/:path{.+}": ["file.downloaded"],
 
     // Kommentare: Autor und Zeit eigener Kommentare stehen in `comments`; protokolliert wird, was andere tun.
     "POST /api/v1/assets/:id/comments": { none: "Autor und Zeit stehen in `comments`." },
@@ -115,7 +115,7 @@ export const ROUTE_AUDIT: ReadonlyMap<string, RouteAudit> = new Map(
     // Vorsignierte URLs: Das Einlösen protokolliert, mit dem Aussteller als Akteur (`issuerContext`).
     "POST /api/v1/upload-intents": { none: "Erst das Einlösen der Upload-URL protokolliert." },
     "PUT /api/v1/upload-intents/:id": content,
-    "POST /api/v1/download-urls": downloads,
-    "GET /api/v1/downloads/:id": downloads,
+    "POST /api/v1/download-urls": ["download_url.issued"],
+    "GET /api/v1/downloads/:id": ["file.downloaded"],
   } satisfies Record<string, RouteAudit>),
 );

@@ -1,5 +1,6 @@
 // Vollständigkeit des Audit-Logs (ADR 0018): `ROUTE_AUDIT` deckt dieselben Routen wie `ROUTE_ACCESS` ab, außer `GET`.
-import { AUDIT_ACTIONS, type AuditAction } from "@kiste/core";
+import { AUDIT_ACTIONS, type AuditAction, auditClassOf } from "@kiste/core";
+import { schema } from "@kiste/core/db";
 import { describe, expect, it, test } from "vitest";
 import {
   ALLOWED_PENDING,
@@ -9,7 +10,7 @@ import {
   type RouteAudit,
 } from "./audit-routes.ts";
 import { PUBLIC_ROUTES, ROUTE_ACCESS } from "./scopes.ts";
-import { testApp } from "./testing.ts";
+import { TEST_TOKEN, testApp } from "./testing.ts";
 
 const FILE = "apps/server/src/audit-routes.ts";
 
@@ -18,7 +19,6 @@ const needsEntry = (key: string) => !key.startsWith("GET ") || AUDITED_READS.has
 
 /** Gruppe, unter der eine neue Route übergangsweise steht, nach ihrem Pfad geschätzt. */
 function suggestedGroup(key: string) {
-  if (/download|\/files\//.test(key)) return "downloads";
   if (/\/(setup|auth|tokens|agents|accounts|account-links|invitations|members|users)\b/.test(key)) {
     return "accounts";
   }
@@ -117,5 +117,71 @@ describe("öffentliche Routen", () => {
       n: number;
     };
     expect(n).toBe(0);
+  });
+});
+
+describe("Zugriffe (Klasse Zugriff)", () => {
+  /** Ein Projekt mit einer Version und ihrer Datei `a.txt`, angefragt mit dem Admin-Token. */
+  async function fixture() {
+    const t = testApp();
+    const project = (await t.api("POST", "/projects", { name: "Space Boys" })).body;
+    const asset = (await t.api("POST", "/assets", { project: project.id, name: "Anker" })).body;
+    const sha256 = await t.upload("0123456789", "text/plain");
+    await t.api("POST", `/assets/${asset.id}/versions`, {
+      files: [{ path: "a.txt", sha256, role: "main" }],
+    });
+    const get = async (path: string) =>
+      t.app.request(path, { headers: { Authorization: `Bearer ${TEST_TOKEN}` } });
+    const downloadUrl = async () =>
+      (await t.api("POST", "/download-urls", { assetId: asset.id, version: 1, path: "a.txt" })).body
+        .url as string;
+    return { ...t, asset, get, downloadUrl };
+  }
+  type Fixture = Awaited<ReturnType<typeof fixture>>;
+
+  /**
+   * Je Route mit Aktionen der Klasse Zugriff ein erfolgreicher Request. `login.locked` (Klasse Zugriff, über den Guard
+   * von Login und Passwortwechsel) testet #206 dort.
+   */
+  const SCENARIOS: Record<string, (t: Fixture) => Promise<Response>> = {
+    "GET /api/v1/assets/:id/versions/:n{[0-9]+}/files/:path{.+}": (t) =>
+      t.get(`/api/v1/assets/${t.asset.id}/versions/1/files/a.txt`),
+    "POST /api/v1/download-urls": async (t) =>
+      t.app.request("/api/v1/download-urls", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${TEST_TOKEN}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ assetId: t.asset.id, version: 1, path: "a.txt" }),
+      }),
+    "GET /api/v1/downloads/:id": async (t) => {
+      const { pathname, search } = new URL(await t.downloadUrl());
+      return t.app.request(pathname + search);
+    },
+  };
+
+  const accessActions = (entry: RouteAudit) =>
+    actionsOf(entry).filter(
+      (action) => auditClassOf(action) === "access" && action !== "login.locked",
+    );
+  const accessRoutes = [...ROUTE_AUDIT].filter(([, entry]) => accessActions(entry).length > 0);
+
+  test("zu jeder Route mit Zugriffs-Aktionen gibt es ein Szenario", () => {
+    expect(Object.keys(SCENARIOS).sort()).toEqual(accessRoutes.map(([key]) => key).sort());
+  });
+
+  test.each(accessRoutes)("%s schreibt seinen Zugriff", async (key, entry) => {
+    const scenario = SCENARIOS[key];
+    if (!scenario) throw new Error(`${key}: Szenario fehlt`);
+    const t = await fixture();
+    const rows = () =>
+      t.db
+        .select()
+        .from(schema.auditEvents)
+        .all()
+        .filter((r) => (accessActions(entry) as string[]).includes(r.action));
+    const before = rows().length;
+    const res = await scenario(t);
+    expect(res.status, key).toBeLessThan(300);
+    expect(rows().length, key).toBe(before + 1);
+    t.db.$client.close();
   });
 });
