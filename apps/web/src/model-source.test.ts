@@ -1,9 +1,11 @@
 import type { RenditionList, VersionFile } from "@kiste/api";
 import { describe, expect, test } from "vitest";
+import { sessionSource } from "@/lib/asset-source";
 import { allowedUrl, isModel, type ModelSource, modelSource } from "@/lib/model-source";
 import { hit, version } from "./test-utils";
 
 const ASSET = hit("space-boys", "Hull", { type: "model" });
+const SOURCE = sessionSource(ASSET.id, 2);
 const file = (path: string, mime = "application/octet-stream"): VersionFile => ({
   path,
   sha256: "a".repeat(64),
@@ -41,29 +43,29 @@ describe("isModel", () => {
 
 describe("modelSource", () => {
   test("glTF als Hauptdatei: die Datei selbst; externe Dateien dürfen aus derselben Version kommen", () => {
-    expect(modelSource(ASSET, withFile("models/hull v2.gltf"), undefined)).toEqual({
+    expect(modelSource(SOURCE, withFile("models/hull v2.gltf"), undefined)).toEqual({
       url: `/api/v1/assets/${ASSET.id}/versions/2/files/models/hull%20v2.gltf`,
       base: `/api/v1/assets/${ASSET.id}/versions/2/files/`,
       preview: false,
     });
     // Auch wenn eine Vorschau mitkam, zeigt der Viewer das glTF selbst.
-    expect(modelSource(ASSET, withFile("hull.glb"), renditions("preview-glb"))?.preview).toBe(
+    expect(modelSource(SOURCE, withFile("hull.glb"), renditions("preview-glb"))?.preview).toBe(
       false,
     );
   });
 
   test("anderes Modellformat: die Rendition preview-glb, ohne sie nichts", () => {
     const blend = withFile("ship.blend", "application/x-blender");
-    expect(modelSource(ASSET, blend, renditions("thumb-256", "preview-glb"))).toEqual({
+    expect(modelSource(SOURCE, blend, renditions("thumb-256", "preview-glb"))).toEqual({
       url: "/api/v1/blobs/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
       preview: true,
     });
-    expect(modelSource(ASSET, blend, renditions("preview-glb"))).toEqual({
+    expect(modelSource(SOURCE, blend, renditions("preview-glb"))).toEqual({
       url: `/api/v1/blobs/${PREVIEW}`,
       preview: true,
     });
-    expect(modelSource(ASSET, blend, renditions("thumb-256", "thumb-1024"))).toBeUndefined();
-    expect(modelSource(ASSET, blend, undefined)).toBeUndefined();
+    expect(modelSource(SOURCE, blend, renditions("thumb-256", "thumb-1024"))).toBeUndefined();
+    expect(modelSource(SOURCE, blend, undefined)).toBeUndefined();
   });
 });
 

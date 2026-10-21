@@ -1,15 +1,18 @@
 // Woher der 3D-Viewer ein Modell lädt (F-31, F-82) und welche Adressen das Modell nachladen darf.
 // Ohne three.js: Die Auswahl des Viewers braucht das schon im Haupt-Bundle.
-import type { Asset, RenditionList, Version } from "@kiste/api";
+import type { Asset, VersionFile } from "@kiste/api";
 import { deriveAssetType, isGltf, PREVIEW_GLB_KIND } from "@kiste/core";
-import { blobUrl, fileUrl } from "@/api";
+import type { AssetSource, SourceRenditionList } from "@/lib/asset-source";
 import { mainFile } from "@/lib/version-info";
+
+/** Was die Auswahl des Viewers und `modelSource` von den Dateien einer Version lesen. */
+type ModelFiles = { files: readonly Pick<VersionFile, "path" | "mime" | "role">[] };
 
 /**
  * Gehört die Version in den 3D-Viewer? Ja bei glTF als Hauptdatei, bei anderen Modellformaten (`.blend`, `.fbx`, …)
  * und bei Assets vom Typ „Modell“. Ohne glTF entscheidet erst die Rendition `preview-glb`, ob es etwas zu zeigen gibt.
  */
-export function isModel(asset: Asset, version: Version): boolean {
+export function isModel(asset: Pick<Asset, "type">, version: ModelFiles): boolean {
   const file = mainFile(version);
   if (asset.type === "model") return true;
   return !!file && (isGltf(file) || deriveAssetType(file.mime, file.path) === "model");
@@ -30,23 +33,19 @@ export type ModelSource = {
 
 /**
  * Das Modell einer Version: die Hauptdatei, wenn sie ein glTF ist, sonst die Rendition `preview-glb`; ohne beides
- * `undefined` (dann bleibt es bei der Dateiinfo).
+ * `undefined` (dann bleibt es bei der Dateiinfo). Die Adressen kommen aus `source`.
  */
 export function modelSource(
-  asset: Asset,
-  version: Version,
-  renditions: RenditionList | undefined,
+  source: AssetSource,
+  version: ModelFiles,
+  renditions: SourceRenditionList | undefined,
 ): ModelSource | undefined {
   const file = mainFile(version);
   if (file && isGltf(file)) {
-    return {
-      url: fileUrl(asset.id, version.number, file.path),
-      base: fileUrl(asset.id, version.number, ""),
-      preview: false,
-    };
+    return { url: source.fileUrl(file.path), base: source.fileUrl(""), preview: false };
   }
   const preview = renditions?.items.find((item) => item.kind === PREVIEW_GLB_KIND);
-  return preview && { url: blobUrl(preview.sha256), preview: true };
+  return preview && { url: source.renditionUrl(preview), preview: true };
 }
 
 /**

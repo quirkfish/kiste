@@ -4,7 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { DownloadIcon, XIcon } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { fileUrl, versionQuery } from "@/api";
+import { versionQuery } from "@/api";
 import { CreatorMark, SetBadge, StatusBadge } from "@/components/asset-badges";
 import { Thumbnail } from "@/components/asset-card";
 import FileInfoViewer from "@/components/asset-detail/viewers/file-info-viewer";
@@ -13,6 +13,7 @@ import { SetProgress } from "@/components/sets/set-progress";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { sessionSource } from "@/lib/asset-source";
 import { fileTextQuery, looksBinary } from "@/lib/file-text";
 import { isModel } from "@/lib/model-source";
 import { isText } from "@/lib/text-source";
@@ -33,8 +34,7 @@ function TextPreview({ hit, version }: { hit: SearchHit; version: Version }) {
   const file = mainFile(version);
   const text = useQuery({
     ...fileTextQuery(
-      hit.id,
-      version.number,
+      sessionSource(hit.id, version.number),
       file ?? { path: "", sha256: "", role: "main", size: 0, mime: "" },
     ),
     enabled: Boolean(file),
@@ -67,7 +67,7 @@ function Preview({ hit, version }: { hit: SearchHit; version: Version | undefine
   if (image) {
     return (
       <img
-        src={fileUrl(hit.id, version.number, image.path)}
+        src={sessionSource(hit.id, version.number).fileUrl(image.path)}
         alt={hit.name}
         className="max-h-80 w-full rounded-lg border bg-muted object-contain"
       />
@@ -258,7 +258,7 @@ export function QuickLook({
           {file && data && (
             <Button asChild variant="outline">
               <a
-                href={fileUrl(hit.id, data.number, file.path)}
+                href={sessionSource(hit.id, data.number).fileUrl(file.path)}
                 download
                 aria-label={t("library.quickLook.download")}
               >

@@ -1,7 +1,7 @@
 // Lädt den Anfang einer Textdatei für den Text-Viewer: höchstens `TEXT_LIMIT` Bytes, auch bei sehr großen Dateien.
-import { KisteApiError, type VersionFile } from "@kiste/api";
+import { KisteApiError } from "@kiste/api";
 import { queryOptions } from "@tanstack/react-query";
-import { fileUrl } from "@/api";
+import type { AssetSource, SourceFile } from "@/lib/asset-source";
 import { TEXT_LIMIT } from "@/lib/text-source";
 
 export type FileText = {
@@ -59,13 +59,14 @@ export async function fetchFileText(
 }
 
 /**
- * Anfang einer Textdatei für den Text-Viewer. Der Inhalt einer Datei ändert sich nie, ihr Hash ist der Schlüssel:
- * Kein Neuladen nach Änderungen an Assets, und dieselbe Datei in zwei Versionen kommt aus dem Cache. Deshalb
- * auch nicht unter `ASSETS_KEY`. Hier statt in `api.ts`, damit der Haupt-Bundle nichts davon mitlädt.
+ * Anfang einer Textdatei für den Text-Viewer, geladen über `source`. Der Inhalt einer Datei ändert sich nie, den Schlüssel
+ * gibt die Quelle (`fileKey`; bei der Session-Quelle der Hash): Kein Neuladen nach Änderungen an Assets, und dieselbe Datei
+ * in zwei Versionen kommt aus dem Cache. Deshalb auch nicht unter `ASSETS_KEY`. Hier statt in `api.ts`, damit der
+ * Haupt-Bundle nichts davon mitlädt.
  */
-export const fileTextQuery = (assetId: string, version: number, file: VersionFile) =>
+export const fileTextQuery = (source: AssetSource, file: SourceFile) =>
   queryOptions({
-    queryKey: ["file-text", file.sha256],
-    queryFn: ({ signal }) => fetchFileText(fileUrl(assetId, version, file.path), file.size, signal),
+    queryKey: source.fileKey(file),
+    queryFn: ({ signal }) => fetchFileText(source.fileUrl(file.path), file.size, signal),
     staleTime: Number.POSITIVE_INFINITY,
   });

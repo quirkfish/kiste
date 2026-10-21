@@ -1,6 +1,7 @@
 import { KisteApiError } from "@kiste/api";
 import { afterEach, expect, test, vi } from "vitest";
-import { decodeText, fetchFileText, looksBinary } from "@/lib/file-text";
+import { type AssetSource, sessionSource } from "@/lib/asset-source";
+import { decodeText, fetchFileText, fileTextQuery, looksBinary } from "@/lib/file-text";
 import { TEXT_LIMIT } from "@/lib/text-source";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -116,4 +117,49 @@ test("fetchFileText: eine Fehlerantwort der API wird zum KisteApiError mit Statu
   const error = await fetchFileText("/api/v1/file", 10).catch((e) => e);
   expect(error).toBeInstanceOf(KisteApiError);
   expect(error.status).toBe(502);
+});
+
+test("fileTextQuery: den Schlüssel gibt die Quelle; bei der Session-Quelle der Hash, gleich in jeder Version", () => {
+  const file = {
+    path: "notes.md",
+    sha256: "c".repeat(64),
+    role: "main",
+    size: 5,
+    mime: "text/markdown",
+  } as const;
+  const v1 = fileTextQuery(sessionSource("a-space-boys-notes", 1), file);
+  const v2 = fileTextQuery(sessionSource("a-space-boys-notes", 2), file);
+  expect(v1.queryKey).toEqual(["file-text", file.sha256]);
+  expect(v2.queryKey).toEqual(v1.queryKey);
+
+  const guest: AssetSource = {
+    ...sessionSource("a-space-boys-notes", 1),
+    fileKey: (f) => ["guest", "file", f.path],
+  };
+  const { sha256: _, ...withoutHash } = file;
+  expect(fileTextQuery(guest, withoutHash).queryKey).toEqual(["guest", "file", "notes.md"]);
+});
+
+test("fileTextQuery: lädt über die Adresse der Quelle", async () => {
+  const fetchMock = vi.fn(async () => new Response("hallo"));
+  vi.stubGlobal("fetch", fetchMock);
+  const source: AssetSource = {
+    ...sessionSource("a-x", 1),
+    fileUrl: (path) => `/guest/t/files/${path}`,
+  };
+  const query = fileTextQuery(source, {
+    path: "a.txt",
+    sha256: "d".repeat(64),
+    role: "main",
+    size: 5,
+    mime: "text/plain",
+  });
+  const queryFn = query.queryFn as unknown as (context: {
+    signal: AbortSignal;
+  }) => Promise<unknown>;
+  expect(await queryFn({ signal: new AbortController().signal })).toEqual({
+    text: "hallo",
+    truncated: false,
+  });
+  expect(fetchMock).toHaveBeenCalledWith("/guest/t/files/a.txt", expect.anything());
 });

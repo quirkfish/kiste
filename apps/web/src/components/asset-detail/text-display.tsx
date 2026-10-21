@@ -1,4 +1,3 @@
-import type { VersionFile } from "@kiste/api";
 import { deriveAssetType } from "@kiste/core";
 import { cn } from "cn";
 import {
@@ -21,7 +20,7 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { fileUrl } from "@/api";
+import { useAssetSource } from "@/components/asset-detail/asset-source-context";
 import { LineSelectionBar } from "@/components/asset-detail/line-selection-bar";
 import type { ViewerProps } from "@/components/asset-detail/viewer";
 import { STAGE_MAX_SIZE, ToolButton } from "@/components/asset-detail/viewer-ui";
@@ -29,6 +28,7 @@ import { type PinsApi, usePins } from "@/components/pins/pins-provider";
 import { ThreadMarker } from "@/components/pins/thread-marker";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { SourceFile } from "@/lib/asset-source";
 import { copyText } from "@/lib/clipboard";
 import { formatBytes } from "@/lib/format";
 import { highlightLines, type TokenLine } from "@/lib/highlight";
@@ -295,7 +295,7 @@ function CopyButton({ text }: { text: string }) {
 }
 
 export type TextDisplayProps = ViewerProps & {
-  file: VersionFile;
+  file: SourceFile;
   /** Der Anfang der Datei: höchstens `TEXT_LIMIT` Bytes. */
   text: string;
   /** Die Datei ist länger als `text`. */
@@ -309,6 +309,7 @@ export type TextDisplayProps = ViewerProps & {
  */
 export default function TextDisplay({ asset, version, file, text, truncated }: TextDisplayProps) {
   const { t, i18n } = useTranslation();
+  const assetSource = useAssetSource(asset, version);
   const language = languageOf(file);
   const prepared = useMemo(() => prepareText(text, language), [text, language]);
   const [source, setSource] = useState(false);
@@ -413,7 +414,7 @@ export default function TextDisplay({ asset, version, file, text, truncated }: T
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-muted/40 px-3 py-2 text-sm">
           <p>{notice}</p>
           <Button asChild variant="outline" size="sm">
-            <a href={fileUrl(asset.id, version.number, file.path)} download>
+            <a href={assetSource.fileUrl(file.path)} download>
               <DownloadIcon />
               {t("assetDetail.download")}
             </a>

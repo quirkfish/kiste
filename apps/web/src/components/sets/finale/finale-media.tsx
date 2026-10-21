@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { cn } from "cn";
 import { type Ref, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { blobUrl, renditionsQuery } from "@/api";
+import { blobUrl } from "@/api";
 import { ImageDisplay } from "@/components/asset-detail/image-display";
 import { type ModelShare, ModelShareProvider } from "@/components/asset-detail/model-share";
 import type { SharedImageView } from "@/components/asset-detail/use-image-view";
@@ -12,6 +12,7 @@ import { Viewer } from "@/components/asset-detail/viewer";
 import type { PointHandle } from "@/components/pins/pins-provider";
 import { usePins } from "@/components/pins/pins-provider";
 import { Skeleton } from "@/components/ui/skeleton";
+import { type AssetSource, sessionSource } from "@/lib/asset-source";
 import { isModel } from "@/lib/model-source";
 import { viewableImage } from "@/lib/version-info";
 
@@ -26,12 +27,14 @@ export type FinaleModelView = Omit<ModelShare, "name" | "stageClassName" | "fall
 
 /** Bild der Karte in voller Auflösung; die Vorschau steht beim ersten Anzeigen fest und wechselt nicht mehr mit. */
 function CardImage({
+  source: assetSource,
   set,
   candidate,
   preview,
   shared,
   toolRef,
 }: {
+  source: AssetSource;
   set: Asset;
   candidate: Candidate;
   preview: string | undefined;
@@ -42,6 +45,7 @@ function CardImage({
   const [previewSrc] = useState(preview);
   const pins = usePins();
   const source = versionImage(
+    assetSource,
     set,
     candidate,
     previewSrc,
@@ -81,7 +85,8 @@ export function FinaleMedia({
 }) {
   const { t } = useTranslation();
   const image = viewableImage(candidate) !== undefined;
-  const renditions = useQuery({ ...renditionsQuery(set.id, candidate.number), enabled: image });
+  const source = sessionSource(set.id, candidate.number);
+  const renditions = useQuery({ ...source.renditions(), enabled: image });
   if (!image) {
     const viewer = <Viewer asset={set} version={candidate} />;
     if (!isModel(set, candidate)) return viewer;
@@ -103,9 +108,10 @@ export function FinaleMedia({
   if (renditions.isPending) return <Skeleton className={`${CARD_STAGE} w-full`} />;
   return (
     <CardImage
+      source={source}
       set={set}
       candidate={candidate}
-      preview={previewOf(renditions.data)}
+      preview={previewOf(source, renditions.data)}
       shared={shared}
       toolRef={toolRef}
     />

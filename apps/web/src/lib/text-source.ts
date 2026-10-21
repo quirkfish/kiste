@@ -1,6 +1,6 @@
 // Wann der Text-Viewer eine Version zeigt (F-32) und welche Sprache er der Datei zuordnet.
 // Ohne Shiki und react-markdown: Die Auswahl des Viewers braucht das schon im Haupt-Bundle.
-import type { Asset, Version, VersionFile } from "@kiste/api";
+import type { Asset, VersionFile } from "@kiste/api";
 import { deriveAssetType, normalizeMime } from "@kiste/core";
 import { mainFile } from "@/lib/version-info";
 
@@ -48,7 +48,7 @@ const BY_MIME: [RegExp, TextLanguage][] = [
  * Die Sprache einer Datei. Die Endung entscheidet, der MIME-Typ ist nur ein Hinweis: Der Server hält für
  * `.tscn`, `.gd` oder `.yaml` oft nur einen allgemeinen Typ (`application/octet-stream`, `text/plain`).
  */
-export function languageOf(file: VersionFile): TextLanguage {
+export function languageOf(file: Pick<VersionFile, "path" | "mime">): TextLanguage {
   const extension = /\.([^./]+)$/.exec(file.path)?.[1]?.toLowerCase();
   const byExtension = extension ? BY_EXTENSION[extension] : undefined;
   if (byExtension) return byExtension;
@@ -61,7 +61,10 @@ export function languageOf(file: VersionFile): TextLanguage {
  * `text` entsteht) und bei Assets, die jemand auf „Text“ gestellt hat. Was sich als Binärdatei entpuppt,
  * erkennt der Viewer beim Laden und zeigt dann die Dateiinfo.
  */
-export function isText(asset: Asset, version: Version): boolean {
+export function isText(
+  asset: Pick<Asset, "type">,
+  version: { files: readonly Pick<VersionFile, "path" | "mime" | "role">[] },
+): boolean {
   const file = mainFile(version);
   if (!file) return false;
   return asset.type === "text" || deriveAssetType(file.mime, file.path) === "text";

@@ -1,7 +1,7 @@
 import { isGltf } from "@kiste/core";
 import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense } from "react";
-import { renditionsQuery } from "@/api";
+import { useAssetSource } from "@/components/asset-detail/asset-source-context";
 import { useModelShare } from "@/components/asset-detail/model-share";
 import type { ViewerProps } from "@/components/asset-detail/viewer";
 import { MODEL_STAGE_SIZE } from "@/components/asset-detail/viewer-ui";
@@ -33,13 +33,14 @@ export default function ModelViewer({
   // Die Form der Bühne, damit beim Laden nichts springt: neben anderen die der Karte, sonst die der Seite oder der Vorschau.
   const stage = share?.stageClassName ?? (compact ? "h-64" : MODEL_STAGE_SIZE);
   const direct = !!file && isGltf(file);
-  const renditions = useQuery({ ...renditionsQuery(asset.id, version.number), enabled: !direct });
+  const assetSource = useAssetSource(asset, version);
+  const renditions = useQuery({ ...assetSource.renditions(), enabled: !direct });
   if (!direct && renditions.isPending) return placeholder(stage);
   if (hardError(renditions)) {
     return <ErrorState error={renditions.error} onRetry={() => renditions.refetch()} />;
   }
 
-  const source = modelSource(asset, version, renditions.data);
+  const source = modelSource(assetSource, version, renditions.data);
   if (!source) return share?.fallback ?? <FileInfoViewer asset={asset} version={version} />;
   return (
     <Suspense fallback={placeholder(stage)}>

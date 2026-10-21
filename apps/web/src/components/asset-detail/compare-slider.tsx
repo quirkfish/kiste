@@ -8,6 +8,7 @@ import { ImageDisplay } from "@/components/asset-detail/image-display";
 import { previewOf, versionImage } from "@/components/asset-detail/version-image";
 import { STAGE_SIZE } from "@/components/asset-detail/viewer-ui";
 import { Skeleton } from "@/components/ui/skeleton";
+import { sessionSource } from "@/lib/asset-source";
 import { positionAt, type Rect, splitX, stepPosition } from "@/lib/compare-slider";
 
 /**
@@ -130,8 +131,8 @@ function Images({
   const [[previewA, previewB]] = useState(previews);
   const name = (version: Version) =>
     t("compare.versionName", { name: asset.name, number: version.number });
-  const first = versionImage(asset, a, previewA, name(a));
-  const second = versionImage(asset, b, previewB, name(b));
+  const first = versionImage(sessionSource(asset.id, a.number), asset, a, previewA, name(a));
+  const second = versionImage(sessionSource(asset.id, b.number), asset, b, previewB, name(b));
   if (!first || !second) return null;
 
   return (
@@ -160,6 +161,14 @@ export function CompareSlider({ asset, a, b }: { asset: Asset; a: Version; b: Ve
   const second = useQuery(renditionsQuery(asset.id, b.number));
   if (first.isPending || second.isPending) return <Skeleton className={`${STAGE_SIZE} w-full`} />;
   return (
-    <Images asset={asset} a={a} b={b} previews={[previewOf(first.data), previewOf(second.data)]} />
+    <Images
+      asset={asset}
+      a={a}
+      b={b}
+      previews={[
+        previewOf(sessionSource(asset.id, a.number), first.data),
+        previewOf(sessionSource(asset.id, b.number), second.data),
+      ]}
+    />
   );
 }

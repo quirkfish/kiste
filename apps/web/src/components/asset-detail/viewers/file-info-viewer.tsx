@@ -1,7 +1,7 @@
 import { DownloadIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { fileUrl } from "@/api";
 import { TYPE_ICONS } from "@/components/asset-badges";
+import { useAssetSource } from "@/components/asset-detail/asset-source-context";
 import type { ViewerProps } from "@/components/asset-detail/viewer";
 import { Button } from "@/components/ui/button";
 import { formatBytes } from "@/lib/format";
@@ -18,6 +18,7 @@ export default function FileInfoViewer({
   failed,
 }: ViewerProps & { failed?: boolean }) {
   const { t, i18n } = useTranslation();
+  const source = useAssetSource(asset, version);
   const file = mainFile(version);
   const Icon = TYPE_ICONS[asset.type];
 
@@ -32,7 +33,7 @@ export default function FileInfoViewer({
               {file.mime} · {formatBytes(file.size, i18n.resolvedLanguage)}
             </p>
             <Button asChild className="mt-2">
-              <a href={fileUrl(asset.id, version.number, file.path)} download>
+              <a href={source.fileUrl(file.path)} download>
                 <DownloadIcon />
                 {t("assetDetail.download")}
               </a>

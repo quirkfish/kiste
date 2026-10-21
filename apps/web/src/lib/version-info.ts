@@ -15,8 +15,9 @@ const num = (value: unknown) =>
   typeof value === "number" && Number.isFinite(value) ? value : undefined;
 
 /** Hauptdatei einer Version (jede hat genau eine; die erste Datei als Notnagel). */
-export const mainFile = (version: Version): VersionFile | undefined =>
-  version.files.find((file) => file.role === "main") ?? version.files[0];
+export const mainFile = <F extends Pick<VersionFile, "role">>(version: {
+  files: readonly F[];
+}): F | undefined => version.files.find((file) => file.role === "main") ?? version.files[0];
 
 /** Ist es ein SVG (Vektorbild)? Parameter und Schreibweise des MIME-Typs zählen nicht (`normalizeMime`). */
 export const isSvg = (mime: string) => normalizeMime(mime) === "image/svg+xml";
@@ -31,7 +32,9 @@ const VIEWABLE_IMAGE_TYPES = [
 ];
 
 /** Die Hauptdatei, wenn sie ein Bild ist, das der Viewer zeigen kann (nach ihrem Typ, nicht nach dem Asset-Typ). */
-export const viewableImage = (version: Version): VersionFile | undefined => {
+export const viewableImage = <F extends Pick<VersionFile, "role" | "mime">>(version: {
+  files: readonly F[];
+}): F | undefined => {
   const file = mainFile(version);
   return file && VIEWABLE_IMAGE_TYPES.includes(normalizeMime(file.mime)) ? file : undefined;
 };
@@ -41,7 +44,7 @@ export const viewableImage = (version: Version): VersionFile | undefined => {
  * `fromPreview`: Sie stammen aus der mitgelieferten Vorschau (`preview-glb`), weil die Hauptdatei kein glTF ist; sie
  * beschreiben dann die Vorschau, nicht die Hauptdatei.
  */
-export function modelStats(version: Version): {
+export function modelStats(version: Pick<Version, "metadata">): {
   triangles?: number;
   size?: [number, number, number];
   fromPreview: boolean;
@@ -70,7 +73,9 @@ export const formatMeters = (size: readonly number[], locale?: string) => {
 };
 
 /** Breite und Höhe laut ausgelesenen Metadaten; `undefined`, wenn sie fehlen. */
-export function imageSize(version: Version): { width: number; height: number } | undefined {
+export function imageSize(
+  version: Pick<Version, "metadata">,
+): { width: number; height: number } | undefined {
   const image = record(record(version.metadata.auto).image);
   const [width, height] = [num(image.width), num(image.height)];
   return width && height ? { width, height } : undefined;

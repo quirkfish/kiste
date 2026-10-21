@@ -13,16 +13,33 @@ import { useTranslation } from "react-i18next";
 import FileInfoViewer from "@/components/asset-detail/viewers/file-info-viewer";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { SourceFile } from "@/lib/asset-source";
 import { isChunkError } from "@/lib/errors";
 import { isModel } from "@/lib/model-source";
 import { isText } from "@/lib/text-source";
 import { viewableImage } from "@/lib/version-info";
 
 /**
- * Was jeder Viewer bekommt: das Asset und die angezeigte Version. Weitere Daten, etwa die Renditions, holt er
- * sich selbst (`useQuery(renditionsQuery(asset.id, version.number))`); die Abfrage teilt der Cache mit der Dateiliste.
+ * Das Asset, so weit die Viewer es lesen. `id` braucht nur die Session-Quelle (ohne `AssetSourceProvider`); die Gastseite
+ * kennt keine IDs. `Asset` und `SearchHit` passen.
  */
-export type ViewerProps = { asset: Asset; version: Version };
+export type ViewerAsset = Pick<Asset, "name" | "type"> & { id?: string };
+
+/**
+ * Die Version, so weit die Viewer sie lesen: Nummer, Metadaten (Bildgröße, Kennzahlen) und Dateien, diese ohne Pflicht-
+ * `sha256`. `id` dient nur als `key` in `Viewer`; `Version` und `Candidate` passen.
+ */
+export type ViewerVersion = Pick<Version, "number" | "metadata"> & {
+  files: SourceFile[];
+  id?: string;
+};
+
+/**
+ * Was jeder Viewer bekommt: das Asset und die angezeigte Version. Adressen und weitere Daten, etwa die Renditions, holt
+ * er sich aus der Quelle (`useAssetSource(asset, version)`, dann `useQuery(source.renditions())`); bei der Session-Quelle
+ * teilt der Cache die Abfrage mit der Dateiliste.
+ */
+export type ViewerProps = { asset: ViewerAsset; version: ViewerVersion };
 
 type ViewerEntry = {
   matches: (props: ViewerProps) => boolean;
@@ -128,9 +145,10 @@ export function Viewer(props: ViewerProps) {
   const [attempt, setAttempt] = useState(0);
   const Picked = pickViewer(props);
   return (
-    // Beim Versionswechsel beginnt der Viewer neu, statt Zustand oder Fehler der vorigen Version zu behalten.
+    // Beim Versionswechsel beginnt der Viewer neu, statt Zustand oder Fehler der vorigen Version zu behalten. Die ID statt
+    // der Nummer, wo es sie gibt: Zwei Assets haben oft dieselbe Versionsnummer.
     <ViewerBoundary
-      key={`${props.version.id}/${attempt}`}
+      key={`${props.version.id ?? props.version.number}/${attempt}`}
       {...props}
       onRetry={() => {
         retryViewer(props);

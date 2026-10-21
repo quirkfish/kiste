@@ -53,6 +53,19 @@ test("fehlt der Chunk eines Viewers, bietet die Dateiinfo „Try again“: neuer
   expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
 });
 
+test("beim Wechsel zu einem anderen Asset mit derselben Versionsnummer beginnt der Viewer neu", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const view = render(<Viewer asset={asset} version={png} />);
+  expect(await screen.findByRole("alert")).toBeTruthy();
+
+  // Ein anderes Asset, ebenfalls Version 1: Der Fehlerzustand der Grenze gehört zum vorigen und fällt weg.
+  chunk.available = true;
+  const other = hit("space-boys", "Deck");
+  view.rerender(<Viewer asset={other} version={version(other.id, 1, { files: png.files })} />);
+  expect(await screen.findByText("image viewer")).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
 test("ohne Ausfall zeigt der Viewer weder Hinweis noch „Try again“", async () => {
   chunk.available = true;
   render(<Viewer asset={asset} version={png} />);
