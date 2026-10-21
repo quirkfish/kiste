@@ -6,6 +6,7 @@ import {
   and,
   asc,
   eq,
+  gt,
   inArray,
   isNotNull,
   isNull,
@@ -27,7 +28,7 @@ import {
   type UserKind,
 } from "../index.ts";
 import type { Conn } from "./index.ts";
-import { apiTokens, sessions, users } from "./schema.ts";
+import { accountLinks, apiTokens, sessions, users } from "./schema.ts";
 
 export type User = { id: string; handle: string; name: string; kind: UserKind; isAdmin: boolean };
 
@@ -420,9 +421,11 @@ export type Account = Pick<User, "id" | "handle" | "name" | "isAdmin"> & {
   createdAt: Date;
   /** Jüngste Nutzung einer Session (`last_seen_at`) oder eines Tokens (`last_used_at`); `null` ohne beides. */
   lastActiveAt: Date | null;
+  /** Der offene Reset-Link (höchstens einer, #201), nie sein Token; `null` ohne. */
+  resetLink: { expiresAt: Date } | null;
 };
 
-function selectAccounts(db: Conn) {
+function selectAccounts(db: Conn, now: Date) {
   return db
     .select({
       id: users.id,
@@ -435,6 +438,10 @@ function selectAccounts(db: Conn) {
       lastActiveAt: sql<number | null>`(SELECT max(v) FROM (
         SELECT s.last_seen_at AS v FROM sessions s WHERE s.user_id = users.id
         UNION ALL SELECT t.last_used_at FROM api_tokens t WHERE t.user_id = users.id))`,
+      // Offen heißt: nicht benutzt, nicht widerrufen, nicht abgelaufen; `min`, falls doch zwei offen wären.
+      resetExpiresAt: sql<number | null>`(SELECT min(l.expires_at) FROM account_links l
+        WHERE l.kind = 'reset' AND l.user_id = users.id AND l.used_at IS NULL AND l.revoked_at IS NULL
+        AND l.expires_at > ${now.getTime()})`,
     })
     .from(users)
     .$dynamic();
@@ -442,15 +449,20 @@ function selectAccounts(db: Conn) {
 
 const toAccount = ({
   lastActiveAt,
+  resetExpiresAt,
   ...row
-}: Omit<Account, "lastActiveAt"> & { lastActiveAt: number | null }): Account => ({
+}: Omit<Account, "lastActiveAt" | "resetLink"> & {
+  lastActiveAt: number | null;
+  resetExpiresAt: number | null;
+}): Account => ({
   ...row,
   lastActiveAt: lastActiveAt === null ? null : new Date(lastActiveAt),
+  resetLink: resetExpiresAt === null ? null : { expiresAt: new Date(resetExpiresAt) },
 });
 
 /** Mensch per ID; Unbekannte und Agenten ergeben `not_found` (ein Agent ist nie Ziel einer Konten-Route). */
-export function getHuman(db: Conn, id: string): Account {
-  const row = selectAccounts(db)
+export function getHuman(db: Conn, id: string, now = new Date()): Account {
+  const row = selectAccounts(db, now)
     .where(and(eq(users.id, id), eq(users.kind, "human")))
     .get();
   if (!row) throw new DomainError("not_found", "Konto nicht gefunden");
@@ -458,12 +470,32 @@ export function getHuman(db: Conn, id: string): Account {
 }
 
 /** Alle Menschen, auch deaktivierte, nach Handle. */
-export function listAccounts(db: Conn): Account[] {
-  return selectAccounts(db)
+export function listAccounts(db: Conn, now = new Date()): Account[] {
+  return selectAccounts(db, now)
     .where(eq(users.kind, "human"))
     .orderBy(asc(users.handle))
     .all()
     .map(toAccount);
+}
+
+/**
+ * Widerruft die offenen Reset-Links eines Kontos (ADR 0017); benutzte, widerrufene und abgelaufene bleiben, wie sie sind.
+ * Für eine laufende Transaktion (neuer Link, Deaktivieren). Liefert die Zahl der widerrufenen Links.
+ */
+export function revokeResetLinks(tx: Conn, userId: string, now = new Date()): number {
+  return tx
+    .update(accountLinks)
+    .set({ revokedAt: now })
+    .where(
+      and(
+        eq(accountLinks.kind, "reset"),
+        eq(accountLinks.userId, userId),
+        isNull(accountLinks.usedAt),
+        isNull(accountLinks.revokedAt),
+        gt(accountLinks.expiresAt, now),
+      ),
+    )
+    .run().changes;
 }
 
 /** Ziel einer Verwaltungsfunktion: gibt es den Benutzer mit dieser Art? Sonst `not_found`. */
@@ -514,12 +546,12 @@ function assertAdminLeft(tx: Conn) {
 /**
  * Deaktiviert einen Menschen oder Agenten oder aktiviert ihn wieder (ADR 0008, ADR 0017); `kind` ist die Art, die die
  * Route erwartet, jede andere ergibt `not_found`. Deaktivieren löscht alle Sessions (sonst gälten sie nach dem
- * Aktivieren wieder); Tokens ruhen nur und gelten nach dem Aktivieren wieder, sofern nicht widerrufen oder abgelaufen.
- * Doppeltes Deaktivieren oder Aktivieren ändert nichts. Für Menschen gilt beim Deaktivieren zuerst die
+ * Aktivieren wieder) und widerruft offene Reset-Links (Aktivieren belebt sie nicht); Tokens ruhen nur und gelten nach
+ * dem Aktivieren wieder, sofern nicht widerrufen oder abgelaufen. Doppeltes Deaktivieren oder Aktivieren ändert nichts. Für Menschen gilt beim Deaktivieren zuerst die
  * Selbständerungssperre (`actingUserId`, `null` beim Admin-Token), dann die Zählung des letzten Admins.
  *
- * Alles in einer Transaktion: Hier widerrufen später auch offene Reset-Links (#201) und Gast-Links (#212), und der
- * Audit-Kontext (#206) schreibt hier seine Zeile.
+ * Alles in einer Transaktion: Hier widerrufen später auch Gast-Links (#212), und der Audit-Kontext (#206) schreibt
+ * hier seine Zeile.
  */
 export function setUserDisabled(
   db: Conn,
@@ -540,6 +572,7 @@ export function setUserDisabled(
       .run();
     if (!disabled) return;
     tx.delete(sessions).where(eq(sessions.userId, id)).run();
+    revokeResetLinks(tx, id);
     if (kind === "human" && target.isAdmin) assertAdminLeft(tx);
   });
 }

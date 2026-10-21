@@ -158,6 +158,11 @@ export const INVITATION_DEFAULT_DAYS = 7;
 export const INVITATION_NOTE_MAX_LENGTH = 200;
 /** Höchstzahl der Mitgliedschaften, die eine Einladung trägt. */
 export const INVITATION_MEMBERSHIPS_MAX = 100;
+export const RESET_PREFIX = "rst_";
+/** Laufzeit eines Reset-Links in Stunden: 1 bis 168 (eine Woche), Standard 24. */
+export const RESET_HOURS_MIN = 1;
+export const RESET_HOURS_MAX = 168;
+export const RESET_DEFAULT_HOURS = 24;
 /** Höchstlänge eines Link-Tokens in einer Anfrage; mehr ist nie ein gültiges Token. */
 export const ACCOUNT_LINK_TOKEN_MAX_LENGTH = 200;
 

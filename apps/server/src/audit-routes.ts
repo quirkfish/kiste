@@ -60,9 +60,11 @@ export const ROUTE_AUDIT: ReadonlyMap<string, RouteAudit> = new Map(
     "PATCH /api/v1/accounts/:id": accounts,
     "POST /api/v1/accounts/:id/disable": accounts,
     "POST /api/v1/accounts/:id/enable": accounts,
+    // `reset.issued` (#206).
+    "POST /api/v1/accounts/:id/password-reset": accounts,
     "PATCH /api/v1/auth/me": accounts,
     // `invitation.created`, `invitation.revoked`; die Annahme `invitation.redeemed` mit `user.created` und je
-    // Mitgliedschaft `member.added` (#206).
+    // Mitgliedschaft `member.added`, das Einlösen eines Reset-Links `reset.redeemed` (#206).
     "POST /api/v1/invitations": accounts,
     "POST /api/v1/invitations/:id/revoke": accounts,
     "POST /api/v1/account-links/redeem": accounts,

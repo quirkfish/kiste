@@ -1,11 +1,12 @@
-// Einmalige Links für Konten (F-71, ADR 0017): Einladungen ausstellen, auflisten, widerrufen, nachschlagen und annehmen.
-// Der Reset-Zweig (`kind = reset`) kommt mit #201; bis dahin gilt eine solche Zeile beim Nachschlagen und Annehmen als
-// ungültig. Das Token gibt es im Klartext genau einmal, in der Rückgabe des Ausstellens; gespeichert ist sein SHA-256.
+// Einmalige Links für Konten (F-71, ADR 0017): Einladungen ausstellen, auflisten, widerrufen; Passwort-Reset-Links
+// ausstellen (#201); beide nachschlagen und annehmen. Das Token gibt es im Klartext genau einmal, in der Rückgabe des
+// Ausstellens; gespeichert ist sein SHA-256.
 import { timingSafeEqual } from "node:crypto";
 // Argon2id wie bei Setup und Passwortwechsel (`users.ts`).
 import { hash } from "@node-rs/argon2";
 import { and, desc, eq, gt, inArray, isNull, lt } from "drizzle-orm";
 import {
+  type AccountLinkKind,
   DomainError,
   INVITATION_DAYS,
   INVITATION_DEFAULT_DAYS,
@@ -16,23 +17,30 @@ import {
   newId,
   PROJECT_ROLES,
   type ProjectRole,
+  RESET_DEFAULT_HOURS,
+  RESET_HOURS_MAX,
+  RESET_HOURS_MIN,
+  RESET_PREFIX,
 } from "../index.ts";
 import { hashSecret, newSecret } from "../secrets.ts";
 import { getProject } from "./catalog.ts";
 import type { Conn } from "./index.ts";
 import { setMember } from "./members.ts";
-import { accountLinks, projects, users } from "./schema.ts";
+import { accountLinks, apiTokens, projects, sessions, users } from "./schema.ts";
 import {
   assertHandleFree,
   checkHandle,
   checkNewPassword,
+  getHuman,
+  revokeResetLinks,
   setupRequired,
   type User,
   type UserRef,
   userRefLookup,
 } from "./users.ts";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
 /** Ausstellen räumt Zeilen weg, die seit mehr als so vielen Tagen abgelaufen sind (Muster der Sessions, kein Job). */
 const CLEANUP_AFTER_MS = 30 * DAY_MS;
 
@@ -86,6 +94,13 @@ const linkInvalid = () =>
     "Der Link ist ungültig, abgelaufen oder schon benutzt; bitte einen neuen anfordern",
     "link_invalid",
   );
+
+/** Löscht Links, die seit mehr als 30 Tagen abgelaufen sind; läuft beim Ausstellen jeder Art mit. */
+function cleanUpLinks(tx: Conn, now: Date) {
+  tx.delete(accountLinks)
+    .where(lt(accountLinks.expiresAt, new Date(now.getTime() - CLEANUP_AFTER_MS)))
+    .run();
+}
 
 /** Projekt-ID zu ID oder Slug; ein unbekanntes Projekt ist eine ungültige Eingabe (wie bei Tokens). */
 function resolveProject(db: Conn, idOrSlug: string): string {
@@ -190,9 +205,7 @@ export function createInvitation(
       }
       seen.add(projectId);
     }
-    tx.delete(accountLinks)
-      .where(lt(accountLinks.expiresAt, new Date(now.getTime() - CLEANUP_AFTER_MS)))
-      .run();
+    cleanUpLinks(tx, now);
 
     const token = newSecret(INVITATION_PREFIX);
     const row = tx
@@ -240,37 +253,147 @@ export function revokeInvitation(db: Conn, id: string, now = new Date()): Invita
   });
 }
 
+export type PasswordResetInput = {
+  /** Das Konto; nur ein Mensch. */
+  userId: string;
+  /** Aussteller; `null` beim Admin-Token. */
+  createdBy: string | null;
+  /** Alle nicht widerrufenen persönlichen Tokens des Kontos sofort widerrufen; Standard aus. */
+  revokeTokens?: boolean;
+  /** Ganze Stunden von `RESET_HOURS_MIN` bis `RESET_HOURS_MAX`, Standard `RESET_DEFAULT_HOURS`. */
+  expiresInHours?: number;
+};
+
+export type PasswordResetCreated = {
+  id: string;
+  /** Das Token (`rst_` plus 43 Zeichen) im Klartext, nur hier. */
+  token: string;
+  expiresAt: Date;
+  /** Zahl der dabei widerrufenen Tokens; schon widerrufene zählen nicht. */
+  revokedTokens: number;
+  /** Zahl der dabei widerrufenen offenen Reset-Links (höchstens einer). */
+  supersededLinks: number;
+};
+
+/**
+ * Stellt einen Passwort-Reset-Link für einen Menschen aus (ADR 0017), alles in einer Transaktion: Agent und Unbekannte
+ * `not_found`, ein deaktiviertes Konto `conflict` `account_disabled`. Ein offener Reset-Link des Kontos wird widerrufen,
+ * es ist also höchstens einer offen. Mit `revokeTokens` gelten die persönlichen Tokens schon ab jetzt nicht mehr (und
+ * damit auch ihre vorsignierten URLs); Sessions enden erst beim Einlösen (bewusste Lücke, ADR 0017).
+ */
+export function createPasswordReset(
+  db: Conn,
+  input: PasswordResetInput,
+  now = new Date(),
+): PasswordResetCreated {
+  const hours = input.expiresInHours ?? RESET_DEFAULT_HOURS;
+  if (!Number.isInteger(hours) || hours < RESET_HOURS_MIN || hours > RESET_HOURS_MAX) {
+    throw new DomainError(
+      "invalid",
+      `Laufzeit: ${RESET_HOURS_MIN} bis ${RESET_HOURS_MAX} ganze Stunden`,
+    );
+  }
+  return db.transaction((tx) => {
+    const account = getHuman(tx, input.userId, now);
+    if (account.disabledAt) {
+      throw new DomainError(
+        "conflict",
+        "Das Konto ist deaktiviert; erst aktivieren, dann einen Reset-Link ausstellen",
+        "account_disabled",
+      );
+    }
+    const supersededLinks = revokeResetLinks(tx, account.id, now);
+    const revokedTokens = input.revokeTokens
+      ? tx
+          .update(apiTokens)
+          .set({ revokedAt: now })
+          .where(and(eq(apiTokens.userId, account.id), isNull(apiTokens.revokedAt)))
+          .run().changes
+      : 0;
+    cleanUpLinks(tx, now);
+
+    const token = newSecret(RESET_PREFIX);
+    const row = tx
+      .insert(accountLinks)
+      .values({
+        id: newId(),
+        kind: "reset",
+        tokenSha256: hashSecret(token),
+        userId: account.id,
+        createdBy: input.createdBy,
+        expiresAt: new Date(now.getTime() + hours * HOUR_MS),
+        createdAt: now,
+      })
+      .returning()
+      .get();
+    return { id: row.id, token, expiresAt: row.expiresAt, revokedTokens, supersededLinks };
+  });
+}
+
 /**
  * Der Link zu einem Token, wenn er gerade eingelöst werden kann, sonst `link_invalid`. Gesucht wird über den
- * Unique-Index, der Treffer in konstanter Zeit bestätigt. Eine Einladung gilt nur, wenn es schon einen Menschen gibt.
+ * Unique-Index, der Treffer in konstanter Zeit bestätigt. Eine Einladung gilt nur, wenn es schon einen Menschen gibt;
+ * ein Reset-Link nur, solange sein Konto ein aktiver Mensch ist. Liefert beim Reset das Konto mit.
  */
-function pendingLink(db: Conn, token: string, now: Date): LinkRow {
+function pendingLink(
+  db: Conn,
+  token: string,
+  now: Date,
+): { link: LinkRow; account: { id: string; handle: string; name: string } | null } {
   const hashed = hashSecret(token);
   const row = db.select().from(accountLinks).where(eq(accountLinks.tokenSha256, hashed)).get();
   if (!row || !timingSafeEqual(Buffer.from(row.tokenSha256, "hex"), Buffer.from(hashed, "hex"))) {
     throw linkInvalid();
   }
-  // Der Reset-Zweig kommt mit #201.
-  if (row.kind !== "invite" || accountLinkStatus(row, now) !== "pending" || setupRequired(db)) {
-    throw linkInvalid();
+  if (accountLinkStatus(row, now) !== "pending") throw linkInvalid();
+  if (row.kind === "invite") {
+    if (setupRequired(db)) throw linkInvalid();
+    return { link: row, account: null };
   }
-  return row;
+  const account = activeHuman(db, row.userId);
+  if (!account) throw linkInvalid();
+  return { link: row, account };
 }
 
-export type AccountLinkLookup = {
-  kind: "invite";
-  expiresAt: Date;
-  suggestedName: string | null;
-  /** Handle und Name des Ausstellers; `null` beim Admin-Token. */
-  invitedBy: { handle: string; name: string } | null;
-};
+/** Handle und Name eines aktiven Menschen oder `undefined` (unbekannt, Agent, deaktiviert). */
+function activeHuman(db: Conn, userId: string | null) {
+  if (!userId) return undefined;
+  return db
+    .select({ id: users.id, handle: users.handle, name: users.name })
+    .from(users)
+    .where(and(eq(users.id, userId), eq(users.kind, "human"), isNull(users.disabledAt)))
+    .get();
+}
+
+export type AccountLinkLookup =
+  | {
+      kind: "invite";
+      expiresAt: Date;
+      suggestedName: string | null;
+      /** Handle und Name des Ausstellers; `null` beim Admin-Token. */
+      invitedBy: { handle: string; name: string } | null;
+    }
+  | {
+      kind: "reset";
+      expiresAt: Date;
+      /** Das Konto, dessen Passwort der Link neu setzt. */
+      account: { handle: string; name: string };
+    };
 
 /**
- * Was die Seite des Links braucht, ohne etwas zu verbrauchen: Art, Ablauf, Namensvorschlag, Aussteller. Nie Notiz,
- * Projekte oder Rolle: Ein geleakter Link soll nichts über die Projekte verraten. Sonst `link_invalid`.
+ * Was die Seite des Links braucht, ohne etwas zu verbrauchen: Art und Ablauf; bei einer Einladung Namensvorschlag und
+ * Aussteller, beim Reset Handle und Name des Kontos. Nie Notiz, Projekte oder Rolle: Ein geleakter Link soll nichts über
+ * die Projekte verraten. Sonst `link_invalid`.
  */
 export function lookupAccountLink(db: Conn, token: string, now = new Date()): AccountLinkLookup {
-  const link = pendingLink(db, token, now);
+  const { link, account } = pendingLink(db, token, now);
+  if (account) {
+    return {
+      kind: "reset",
+      expiresAt: link.expiresAt,
+      account: { handle: account.handle, name: account.name },
+    };
+  }
   const issuer = link.createdBy
     ? db
         .select({ handle: users.handle, name: users.name })
@@ -288,19 +411,58 @@ export function lookupAccountLink(db: Conn, token: string, now = new Date()): Ac
 
 export type RedeemInput = { token: string; password: string; handle?: string; name?: string };
 
+export type RedeemResult = {
+  kind: AccountLinkKind;
+  /** Das neue Konto (Einladung) oder das Konto des Reset-Links. */
+  user: User;
+  /** Nur beim Reset: Zahl der beendeten Sessions des Kontos. */
+  endedSessions: number;
+};
+
 /**
- * Nimmt eine Einladung an und legt den Menschen an (`kind human`, nie Admin) samt Mitgliedschaften; Session und Cookie
- * macht die Route. Reihenfolge billig vor teuer: Link, Pflichtfelder, Handle und Passwortlänge, erst dann Argon2, und
- * zuletzt eine synchrone Transaktion mit dem Claim (alle Bedingungen im `WHERE`, so verliert der Zweite zweier
- * gleichzeitiger Annahmen). Wirft etwas, rollt alles zurück und der Link bleibt gültig: Eine Handle-Kollision verbrennt
- * die Einladung nicht.
+ * Löst einen Link ein; Session und Cookie macht die Route. Reihenfolge billig vor teuer: Link, Pflichtfelder, Handle und
+ * Passwortlänge, erst dann Argon2, und zuletzt eine synchrone Transaktion mit dem Claim (alle Bedingungen im `WHERE`,
+ * so verliert der Zweite zweier gleichzeitiger Annahmen). Wirft etwas, rollt alles zurück und der Link bleibt gültig:
+ * Eine Handle-Kollision verbrennt die Einladung nicht.
+ *
+ * - Einladung: legt den Menschen an (`kind human`, nie Admin) samt Mitgliedschaften; `handle` und `name` Pflicht.
+ * - Reset: setzt das Passwort des Kontos neu und beendet alle seine Sessions; `handle` oder `name` im Body sind
+ *   `invalid` (geprüft nach dem Token, also kein Orakel). Ist das Konto beim Claim deaktiviert, `link_invalid`.
  */
 export async function redeemAccountLink(
   db: Conn,
   input: RedeemInput,
   now = new Date(),
-): Promise<User> {
-  const link = pendingLink(db, input.token, now);
+): Promise<RedeemResult> {
+  const { link, account } = pendingLink(db, input.token, now);
+  return account ? redeemReset(db, link, input, now) : redeemInvitation(db, link, input, now);
+}
+
+/** Der Claim: setzt `used_at` nur, wenn der Link in diesem Moment noch offen ist; sonst `link_invalid`. */
+function claim(tx: Conn, linkId: string, now: Date): LinkRow {
+  const claimed = tx
+    .update(accountLinks)
+    .set({ usedAt: now })
+    .where(
+      and(
+        eq(accountLinks.id, linkId),
+        isNull(accountLinks.usedAt),
+        isNull(accountLinks.revokedAt),
+        gt(accountLinks.expiresAt, now),
+      ),
+    )
+    .returning()
+    .get();
+  if (!claimed) throw linkInvalid();
+  return claimed;
+}
+
+async function redeemInvitation(
+  db: Conn,
+  link: LinkRow,
+  input: RedeemInput,
+  now: Date,
+): Promise<RedeemResult> {
   const handle = input.handle;
   const name = input.name?.trim();
   if (!handle || !name) {
@@ -314,20 +476,7 @@ export async function redeemAccountLink(
   return db.transaction((tx) => {
     // Zweite Sicherung neben dem 409 beim Ausstellen: Der erste Mensch entsteht nur über den Setup.
     if (setupRequired(tx)) throw linkInvalid();
-    const claimed = tx
-      .update(accountLinks)
-      .set({ usedAt: now })
-      .where(
-        and(
-          eq(accountLinks.id, link.id),
-          isNull(accountLinks.usedAt),
-          isNull(accountLinks.revokedAt),
-          gt(accountLinks.expiresAt, now),
-        ),
-      )
-      .returning()
-      .get();
-    if (!claimed) throw linkInvalid();
+    const claimed = claim(tx, link.id, now);
     assertHandleFree(tx, handle);
     const user = tx
       .insert(users)
@@ -351,11 +500,58 @@ export async function redeemAccountLink(
     }
     tx.update(accountLinks).set({ usedBy: user.id }).where(eq(accountLinks.id, link.id)).run();
     return {
-      id: user.id,
-      handle: user.handle,
-      name: user.name,
-      kind: user.kind,
-      isAdmin: user.isAdmin,
+      kind: "invite",
+      user: {
+        id: user.id,
+        handle: user.handle,
+        name: user.name,
+        kind: user.kind,
+        isAdmin: user.isAdmin,
+      },
+      endedSessions: 0,
+    };
+  });
+}
+
+async function redeemReset(
+  db: Conn,
+  link: LinkRow,
+  input: RedeemInput,
+  now: Date,
+): Promise<RedeemResult> {
+  if (input.handle !== undefined || input.name !== undefined) {
+    throw new DomainError(
+      "invalid",
+      "Ein Reset-Link setzt nur das Passwort; Handle und Name bleiben",
+    );
+  }
+  checkNewPassword(input.password);
+  const passwordHash = await hash(input.password);
+
+  return db.transaction((tx) => {
+    claim(tx, link.id, now);
+    // Prüfung bei der Annahme: Wurde das Konto inzwischen deaktiviert (auch ohne Widerruf), gilt der Link nicht.
+    const account = activeHuman(tx, link.userId);
+    if (!account) throw linkInvalid();
+    const user = tx
+      .update(users)
+      .set({ passwordHash })
+      .where(eq(users.id, account.id))
+      .returning()
+      .get();
+    // Wie `setPassword` ohne `keepSessionToken`: alle Sessions des Kontos enden, die neue legt die Route an.
+    const endedSessions = tx.delete(sessions).where(eq(sessions.userId, account.id)).run().changes;
+    tx.update(accountLinks).set({ usedBy: account.id }).where(eq(accountLinks.id, link.id)).run();
+    return {
+      kind: "reset",
+      user: {
+        id: user.id,
+        handle: user.handle,
+        name: user.name,
+        kind: user.kind,
+        isAdmin: user.isAdmin,
+      },
+      endedSessions,
     };
   });
 }

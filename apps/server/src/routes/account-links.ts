@@ -12,7 +12,7 @@ import {
   redeemAccountLink,
 } from "@kiste/core/db";
 import { getCookie } from "hono/cookie";
-import { SESSION_COOKIE, sessionCookie } from "../auth.ts";
+import { type PasswordGuard, SESSION_COOKIE, sessionCookie } from "../auth.ts";
 import { createRouter, errorResponses, json, jsonBody, Name } from "../openapi.ts";
 import { Handle, NewPassword, UserSchema } from "./auth.ts";
 
@@ -22,23 +22,36 @@ const Token = z.string().max(ACCOUNT_LINK_TOKEN_MAX_LENGTH).openapi({
 });
 
 const AccountLinkLookup = z
-  .object({
-    kind: z.literal("invite").openapi({ description: "Art des Links; `reset` folgt" }),
-    expiresAt: z.string(),
-    suggestedName: z.string().optional().openapi({ description: "Namensvorschlag des Admins" }),
-    invitedBy: z
-      .object({ handle: z.string(), name: z.string() })
-      .nullable()
-      .optional()
-      .openapi({ description: "Wer eingeladen hat; `null` beim Admin-Token" }),
-  })
+  .discriminatedUnion("kind", [
+    z
+      .object({
+        kind: z.literal("invite").openapi({ description: "Einladung: Konto anlegen" }),
+        expiresAt: z.string(),
+        suggestedName: z.string().optional().openapi({ description: "Namensvorschlag des Admins" }),
+        invitedBy: z
+          .object({ handle: z.string(), name: z.string() })
+          .nullable()
+          .optional()
+          .openapi({ description: "Wer eingeladen hat; `null` beim Admin-Token" }),
+      })
+      .openapi("InvitationLookup"),
+    z
+      .object({
+        kind: z.literal("reset").openapi({ description: "Passwort-Reset: neues Passwort wählen" }),
+        expiresAt: z.string(),
+        account: z
+          .object({ handle: z.string(), name: z.string() })
+          .openapi({ description: "Das Konto, dessen Passwort der Link neu setzt" }),
+      })
+      .openapi("ResetLookup"),
+  ])
   .openapi("AccountLinkLookup");
 
 const tags = ["Anmeldung"];
 const INVALID =
   "Unbekannt, benutzt, abgelaufen und widerrufen ergeben dasselbe 404 `link_invalid` mit demselben Body.";
 
-export function accountLinkRoutes(db: Db, publicUrl: string) {
+export function accountLinkRoutes(db: Db, publicUrl: string, guard: PasswordGuard) {
   const router = createRouter();
   const cookie = sessionCookie(publicUrl);
 
@@ -49,12 +62,18 @@ export function accountLinkRoutes(db: Db, publicUrl: string) {
       tags,
       security: [],
       summary: "Einen Link nachschlagen, ohne ihn zu verbrauchen",
-      description: `Nennt nie Notiz, Projekte oder Rolle. ${INVALID}`,
+      description: `Art und Ablauf; bei einer Einladung Namensvorschlag und Aussteller, beim Reset Handle und Name des Kontos. Nennt nie Notiz, Projekte oder Rolle. ${INVALID} Ein Reset-Link gilt nur, solange sein Konto aktiv ist.`,
       request: jsonBody(z.object({ token: Token }).openapi("AccountLinkToken")),
       responses: { 200: json(AccountLinkLookup, "Gültig"), ...errorResponses(403, 404) },
     }),
     (c) => {
       const link = lookupAccountLink(db, c.req.valid("json").token);
+      if (link.kind === "reset") {
+        return c.json(
+          { kind: link.kind, expiresAt: link.expiresAt.toISOString(), account: link.account },
+          200,
+        );
+      }
       return c.json(
         {
           kind: link.kind,
@@ -73,8 +92,8 @@ export function accountLinkRoutes(db: Db, publicUrl: string) {
       path: "/account-links/redeem",
       tags,
       security: [],
-      summary: "Einladung annehmen: Konto anlegen und anmelden",
-      description: `Legt einen Menschen ohne Admin-Recht an, samt den Mitgliedschaften der Einladung, beendet eine vorhandene Session dieses Browsers und setzt ein neues Session-Cookie. ${INVALID} Erst danach: fehlt \`handle\` oder \`name\`, 422 \`invalid\`; Handle reserviert 422 \`handle_reserved\`, vergeben 409 \`handle_taken\` (der Link bleibt gültig).`,
+      summary: "Link einlösen: Einladung annehmen oder Passwort neu setzen, und anmelden",
+      description: `Beendet eine vorhandene Session dieses Browsers und setzt ein neues Session-Cookie. ${INVALID} Einladung (201): legt einen Menschen ohne Admin-Recht an, samt den Mitgliedschaften der Einladung; erst nach der Tokenprüfung: fehlt \`handle\` oder \`name\`, 422 \`invalid\`; Handle reserviert 422 \`handle_reserved\`, vergeben 409 \`handle_taken\` (der Link bleibt gültig). Reset (200): setzt das Passwort des Kontos, beendet alle seine Sessions und hebt eine Login-Sperre des Handles auf; \`handle\` oder \`name\` im Body ergeben 422 \`invalid\`; ist das Konto deaktiviert, 404 \`link_invalid\`.`,
       request: jsonBody(
         z
           .object({
@@ -86,16 +105,19 @@ export function accountLinkRoutes(db: Db, publicUrl: string) {
           .openapi("AccountLinkRedeem"),
       ),
       responses: {
-        201: json(UserSchema, "Konto angelegt; Session-Cookie gesetzt"),
+        200: json(UserSchema, "Passwort neu gesetzt (Reset); Session-Cookie gesetzt"),
+        201: json(UserSchema, "Konto angelegt (Einladung); Session-Cookie gesetzt"),
         ...errorResponses(403, 404, 409, 422),
       },
     }),
     async (c) => {
-      const user = await redeemAccountLink(db, c.req.valid("json"));
+      const { kind, user } = await redeemAccountLink(db, c.req.valid("json"));
+      // Wer fremde Fehlversuche ausgelöst hat, soll das neue Passwort nicht weiter aussperren.
+      if (kind === "reset") guard.reset(user.handle);
       const previous = getCookie(c, SESSION_COOKIE);
       if (previous) deleteSession(db, previous);
       cookie.set(c, createSession(db, user.id));
-      return c.json(user, 201);
+      return kind === "reset" ? c.json(user, 200) : c.json(user, 201);
     },
   );
 

@@ -9,17 +9,28 @@ import { addHuman } from "../../test/humans.ts";
 import { newId } from "../index.ts";
 import { hashSecret } from "../secrets.ts";
 import {
+  createApiToken,
   createInvitation,
+  createPasswordReset,
   createProject,
+  createSession,
   type Db,
+  getHuman,
+  getSession,
+  listAccounts,
   listInvitations,
   listMembers,
   lookupAccountLink,
   openDb,
+  type PasswordResetInput,
   type RedeemInput,
   redeemAccountLink,
+  revokeApiToken,
   revokeInvitation,
   setProjectArchived,
+  setUserDisabled,
+  verifyApiToken,
+  verifyPassword,
 } from "./index.ts";
 
 // Zähler um `hash`: Die Originalfunktion läuft weiter, gezählt wird jeder Aufruf.
@@ -82,7 +93,7 @@ describe("Einmaligkeit", () => {
     expect(lost).toHaveLength(1);
     expect((lost[0] as PromiseRejectedResult).reason.reason).toBe("link_invalid");
     expect(userCount()).toBe(before + 1);
-    const winner = (won[0] as PromiseFulfilledResult<{ id: string }>).value;
+    const winner = (won[0] as PromiseFulfilledResult<{ user: { id: string } }>).value.user;
     expect(row(invitation.id).used_by).toBe(winner.id);
   });
 
@@ -263,7 +274,7 @@ describe("Ausstellen", () => {
       { project: { id: a.id, slug: a.slug, name: a.name }, role: "editor" },
       { project: { id: b.id, slug: b.slug, name: b.name }, role: "viewer" },
     ]);
-    const user = await redeem(token);
+    const { user } = await redeem(token);
     expect(listMembers(db, a.id).map((m) => [m.user.id, m.role])).toEqual([[user.id, "editor"]]);
     expect(listMembers(db, b.id).map((m) => [m.user.id, m.role])).toEqual([[user.id, "viewer"]]);
   });
@@ -309,7 +320,7 @@ describe("Ausstellen", () => {
 
   test("die Liste: neueste zuerst, Status in allen vier Zuständen, Aussteller und Benutzer", async () => {
     const used = invite({ createdBy: admin.id });
-    const user = await redeem(used.token);
+    const { user } = await redeem(used.token);
     const revoked = invite();
     revokeInvitation(db, revoked.invitation.id);
     const expired = invite({ createdBy: null, expiresInDays: 1 }, new Date(Date.now() - 2 * DAY));
@@ -344,22 +355,212 @@ describe("Nachschlagen und Annahme", () => {
       });
     }
     expect(row(invitation.id).used_at).toBeNull();
-    expect(lookupAccountLink(db, invite().token).invitedBy).toBeNull();
+    expect(lookupAccountLink(db, invite().token)).toMatchObject({ invitedBy: null });
   });
 
   test("der neue Benutzer ist Mensch, nie Admin, mit Passwort-Hash", async () => {
-    const user = await redeem(invite().token, { handle: "anna", name: " Anna " });
+    const { kind, user } = await redeem(invite().token, { handle: "anna", name: " Anna " });
+    expect(kind).toBe("invite");
     expect(user).toMatchObject({ handle: "anna", name: "Anna", kind: "human", isAdmin: false });
     const stored = db.$client
       .prepare("SELECT password_hash FROM users WHERE id = ?")
       .get(user.id) as { password_hash: string };
     expect(stored.password_hash).toMatch(/^\$argon2id\$/);
   });
+});
 
-  test("eine Reset-Zeile ist bis #201 ungültig", async () => {
-    insertReset("rst_token");
-    expect(await failure(() => lookupAccountLink(db, "rst_token"))).toBe("link_invalid");
-    expect(await failure(redeem("rst_token"))).toBe("link_invalid");
+describe("Passwort-Reset (#201)", () => {
+  const issue = (input: Partial<PasswordResetInput> = {}, now?: Date) =>
+    createPasswordReset(db, { userId: anna.id, createdBy: admin.id, ...input }, now);
+  const reset = (token: string, input: Partial<RedeemInput> = {}, now?: Date) =>
+    redeemAccountLink(db, { token, password: PASSWORD, ...input }, now);
+  let anna: ReturnType<typeof addHuman>;
+  beforeEach(async () => {
+    anna = addHuman(db, "anna", { name: "Anna" });
+    db.$client
+      .prepare("UPDATE users SET password_hash = ? WHERE id = ?")
+      .run(await hash("acht-zei"), anna.id);
+    vi.mocked(hash).mockClear();
+  });
+
+  test("Token rst_ plus 43 Zeichen, nur der SHA-256 gespeichert, Laufzeit Standard 24 Stunden", () => {
+    const now = new Date("2026-10-21T10:00:00Z");
+    const created = issue({}, now);
+    expect(created.token).toMatch(/^rst_[A-Za-z0-9_-]{43}$/);
+    expect(created.expiresAt).toEqual(new Date(now.getTime() + DAY));
+    const stored = row(created.id);
+    expect(stored).toMatchObject({
+      kind: "reset",
+      user_id: anna.id,
+      created_by: admin.id,
+      token_sha256: hashSecret(created.token),
+    });
+    expect(Object.values(stored).some((v) => v === created.token)).toBe(false);
+    expect(issue({ expiresInHours: 1 }, now).expiresAt).toEqual(new Date(now.getTime() + DAY / 24));
+    expect(issue({ expiresInHours: 168 }, now).expiresAt).toEqual(
+      new Date(now.getTime() + 7 * DAY),
+    );
+  });
+
+  test("Agent, Unbekannte, deaktiviertes Konto und falsche Laufzeit", async () => {
+    const bot = addHuman(db, "bot", { kind: "agent" });
+    const zora = addHuman(db, "zora", { disabled: true });
+    expect(await failure(() => issue({ userId: bot.id }))).toBe("not_found");
+    expect(await failure(() => issue({ userId: "nope" }))).toBe("not_found");
+    expect(await failure(() => issue({ userId: zora.id }))).toBe("account_disabled");
+    for (const expiresInHours of [0, 169, 1.5]) {
+      expect(await failure(() => issue({ expiresInHours }))).toBe("invalid");
+    }
+    expect(db.$client.prepare("SELECT count(*) AS n FROM account_links").get()).toEqual({ n: 0 });
+  });
+
+  test("ein zweiter Link widerruft den ersten; höchstens einer offen, listAccounts zeigt ihn", async () => {
+    const first = issue();
+    expect(first.supersededLinks).toBe(0);
+    const second = issue();
+    expect(second.supersededLinks).toBe(1);
+    expect(await failure(() => lookupAccountLink(db, first.token))).toBe("link_invalid");
+    expect(lookupAccountLink(db, second.token).kind).toBe("reset");
+    const open = db.$client
+      .prepare(
+        "SELECT count(*) AS n FROM account_links WHERE user_id = ? AND used_at IS NULL AND revoked_at IS NULL",
+      )
+      .get(anna.id);
+    expect(open).toEqual({ n: 1 });
+    const accounts = listAccounts(db);
+    expect(accounts.find((a) => a.id === anna.id)?.resetLink).toEqual({
+      expiresAt: second.expiresAt,
+    });
+    expect(accounts.find((a) => a.id === admin.id)?.resetLink).toBeNull();
+    // Abgelaufen oder benutzt: kein offener Link mehr.
+    expect(getHuman(db, anna.id, second.expiresAt).resetLink).toBeNull();
+    await reset(second.token);
+    expect(getHuman(db, anna.id).resetLink).toBeNull();
+  });
+
+  test("revokeTokens widerruft beim Ausstellen alle nicht widerrufenen Tokens und zählt nur diese", () => {
+    const a = createApiToken(db, { userId: anna.id, name: "a", scopes: ["read"] });
+    const b = createApiToken(db, { userId: anna.id, name: "b", scopes: ["read"] });
+    const old = createApiToken(db, { userId: anna.id, name: "alt", scopes: ["read"] });
+    revokeApiToken(db, anna.id, old.apiToken.id);
+    const foreign = createApiToken(db, { userId: admin.id, name: "rainer", scopes: ["read"] });
+
+    expect(issue().revokedTokens).toBe(0);
+    expect(verifyApiToken(db, a.token)).toBeDefined();
+    expect(issue({ revokeTokens: true }).revokedTokens).toBe(2);
+    expect(verifyApiToken(db, a.token)).toBeUndefined();
+    expect(verifyApiToken(db, b.token)).toBeUndefined();
+    expect(verifyApiToken(db, foreign.token)?.user.id).toBe(admin.id);
+  });
+
+  test("lookup meldet Art, Ablauf und Konto, nie den Aussteller", () => {
+    const created = issue();
+    expect(lookupAccountLink(db, created.token)).toEqual({
+      kind: "reset",
+      expiresAt: created.expiresAt,
+      account: { handle: "anna", name: "Anna" },
+    });
+    expect(row(created.id).used_at).toBeNull();
+  });
+
+  test("redeem setzt das Passwort, beendet alle Sessions des Kontos und keine fremde", async () => {
+    const created = issue();
+    const own = [createSession(db, anna.id), createSession(db, anna.id)];
+    const foreign = createSession(db, admin.id);
+    const result = await reset(created.token);
+    expect(result).toMatchObject({
+      kind: "reset",
+      user: { id: anna.id, handle: "anna", kind: "human" },
+      endedSessions: 2,
+    });
+    for (const s of own) expect(getSession(db, s)).toBeUndefined();
+    expect(getSession(db, foreign)).toBeDefined();
+    expect(await verifyPassword(db, "anna", "acht-zei")).toBeUndefined();
+    expect(await verifyPassword(db, "anna", PASSWORD)).toMatchObject({ id: anna.id });
+    expect(row(created.id)).toMatchObject({ used_by: anna.id });
+    expect(await failure(reset(created.token))).toBe("link_invalid");
+  });
+
+  test("billig vor teuer: handle oder name im Body invalid, ungültiges Token link_invalid, beides ohne Argon2", async () => {
+    const created = issue();
+    const cases: [string, Promise<unknown>][] = [
+      ["link_invalid", reset("rst_unbekannt", { handle: "anna" })],
+      ["invalid", reset(created.token, { handle: "anna" })],
+      ["invalid", reset(created.token, { name: "Anna" })],
+      ["password_too_short", reset(created.token, { password: "elf-zeichen" })],
+    ];
+    for (const [reason, pending] of cases) expect(await failure(pending)).toBe(reason);
+    expect(hashCalls()).toBe(0);
+    expect(row(created.id).used_at).toBeNull();
+    await reset(created.token);
+    expect(hashCalls()).toBe(1);
+  });
+
+  test("Deaktivieren widerruft den offenen Link, Aktivieren belebt ihn nicht", async () => {
+    const created = issue();
+    setUserDisabled(db, anna.id, "human", true);
+    expect(row(created.id).revoked_at).not.toBeNull();
+    setUserDisabled(db, anna.id, "human", false);
+    expect(await failure(() => lookupAccountLink(db, created.token))).toBe("link_invalid");
+    expect(await failure(reset(created.token))).toBe("link_invalid");
+  });
+
+  test("direkt in der Datenbank deaktiviert: lookup und redeem link_invalid, auch zwischen Nachschlagen und Claim", async () => {
+    const created = issue();
+    lookupAccountLink(db, created.token);
+    const pending = reset(created.token);
+    db.$client.prepare("UPDATE users SET disabled_at = ? WHERE id = ?").run(Date.now(), anna.id);
+    expect(await failure(pending)).toBe("link_invalid");
+    expect(row(created.id).used_at).toBeNull();
+    expect(await failure(() => lookupAccountLink(db, created.token))).toBe("link_invalid");
+    expect(await verifyPassword(db, "anna", PASSWORD)).toBeUndefined();
+  });
+
+  test("zwei gleichzeitige Einlösungen: genau eine gelingt", async () => {
+    const created = issue();
+    const results = await Promise.allSettled([
+      reset(created.token),
+      reset(created.token, { password: "ein-anderes-passwort" }),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const lost = results.find((r) => r.status === "rejected") as PromiseRejectedResult;
+    expect(lost.reason.reason).toBe("link_invalid");
+  });
+
+  test("Ablaufgrenze: bei now = expires_at abgelaufen, eine Millisekunde früher gültig", async () => {
+    const now = new Date("2026-10-21T10:00:00Z");
+    const created = issue({ expiresInHours: 1 }, now);
+    const at = created.expiresAt.getTime();
+    expect(await failure(() => lookupAccountLink(db, created.token, new Date(at)))).toBe(
+      "link_invalid",
+    );
+    expect(await failure(reset(created.token, {}, new Date(at)))).toBe("link_invalid");
+    expect(await failure(reset(created.token, {}, new Date(at - 1)))).toBe("ok");
+  });
+
+  test("scheitert etwas nach dem Claim, rollt alles zurück und der Link bleibt gültig", async () => {
+    const created = issue();
+    const session = createSession(db, anna.id);
+    db.$client.exec(`CREATE TRIGGER fail_reset BEFORE DELETE ON sessions
+      BEGIN SELECT RAISE(ABORT, 'kaputt'); END`);
+    await expect(reset(created.token)).rejects.toThrow("kaputt");
+    db.$client.exec("DROP TRIGGER fail_reset");
+    expect(row(created.id).used_at).toBeNull();
+    expect(getSession(db, session)).toBeDefined();
+    expect(await verifyPassword(db, "anna", "acht-zei")).toMatchObject({ id: anna.id });
+    expect(await failure(reset(created.token))).toBe("ok");
+  });
+
+  test("Ausstellen räumt lange abgelaufene Links weg, auch Einladungen", () => {
+    const now = new Date("2026-10-21T10:00:00Z");
+    const old = invite({ createdBy: null, expiresInDays: 1 }, new Date(now.getTime() - 32 * DAY));
+    const oldReset = issue({ expiresInHours: 1 }, new Date(now.getTime() - 32 * DAY));
+    issue({}, now);
+    expect(
+      db.$client
+        .prepare("SELECT id FROM account_links WHERE id IN (?, ?)")
+        .all(old.invitation.id, oldReset.id),
+    ).toEqual([]);
   });
 });
 

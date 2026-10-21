@@ -5898,6 +5898,97 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/accounts/{id}/password-reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Passwort-Reset-Link ausstellen; Token und Link stehen nur in dieser Antwort
+         * @description Nur mit Admin-Anmeldung oder Admin-Token. Ein Agent als Ziel ist 404. Einmalig; der Mensch wählt damit sein neues Passwort, ein Zwischenpasswort gibt es nicht. Ein offener Reset-Link des Kontos wird widerrufen, es ist also höchstens einer offen. Sessions enden erst beim Einlösen. Deaktiviertes Konto 409 `account_disabled`; Deaktivieren widerruft einen offenen Link. Kein `Idempotency-Key`: Ging die Antwort verloren, einfach neu ausstellen.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID des Kontos */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PasswordResetCreate"];
+                };
+            };
+            responses: {
+                /** @description Ausgestellt */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PasswordResetCreated"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Konflikt, z. B. Slug vergeben */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/invitations": {
         parameters: {
             query?: never;
@@ -6125,7 +6216,7 @@ export interface paths {
         put?: never;
         /**
          * Einen Link nachschlagen, ohne ihn zu verbrauchen
-         * @description Nennt nie Notiz, Projekte oder Rolle. Unbekannt, benutzt, abgelaufen und widerrufen ergeben dasselbe 404 `link_invalid` mit demselben Body.
+         * @description Art und Ablauf; bei einer Einladung Namensvorschlag und Aussteller, beim Reset Handle und Name des Kontos. Nennt nie Notiz, Projekte oder Rolle. Unbekannt, benutzt, abgelaufen und widerrufen ergeben dasselbe 404 `link_invalid` mit demselben Body. Ein Reset-Link gilt nur, solange sein Konto aktiv ist.
          */
         post: {
             parameters: {
@@ -6203,8 +6294,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Einladung annehmen: Konto anlegen und anmelden
-         * @description Legt einen Menschen ohne Admin-Recht an, samt den Mitgliedschaften der Einladung, beendet eine vorhandene Session dieses Browsers und setzt ein neues Session-Cookie. Unbekannt, benutzt, abgelaufen und widerrufen ergeben dasselbe 404 `link_invalid` mit demselben Body. Erst danach: fehlt `handle` oder `name`, 422 `invalid`; Handle reserviert 422 `handle_reserved`, vergeben 409 `handle_taken` (der Link bleibt gültig).
+         * Link einlösen: Einladung annehmen oder Passwort neu setzen, und anmelden
+         * @description Beendet eine vorhandene Session dieses Browsers und setzt ein neues Session-Cookie. Unbekannt, benutzt, abgelaufen und widerrufen ergeben dasselbe 404 `link_invalid` mit demselben Body. Einladung (201): legt einen Menschen ohne Admin-Recht an, samt den Mitgliedschaften der Einladung; erst nach der Tokenprüfung: fehlt `handle` oder `name`, 422 `invalid`; Handle reserviert 422 `handle_reserved`, vergeben 409 `handle_taken` (der Link bleibt gültig). Reset (200): setzt das Passwort des Kontos, beendet alle seine Sessions und hebt eine Login-Sperre des Handles auf; `handle` oder `name` im Body ergeben 422 `invalid`; ist das Konto deaktiviert, 404 `link_invalid`.
          */
         post: {
             parameters: {
@@ -6219,7 +6310,16 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Konto angelegt; Session-Cookie gesetzt */
+                /** @description Passwort neu gesetzt (Reset); Session-Cookie gesetzt */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["User"];
+                    };
+                };
+                /** @description Konto angelegt (Einladung); Session-Cookie gesetzt */
                 201: {
                     headers: {
                         [name: string]: unknown;
@@ -7964,10 +8064,30 @@ export interface components {
             createdAt: string;
             /** @description Jüngste Nutzung einer Session oder eines persönlichen Tokens; `null` ohne beides (auch nach dem Abmelden ohne Token) */
             lastActiveAt: string | null;
+            /** @description Der offene Passwort-Reset-Link (höchstens einer), nie sein Token; `null` ohne */
+            resetLink: {
+                expiresAt: string;
+            } | null;
         };
         AccountUpdate: {
             name?: string;
             isAdmin?: boolean;
+        };
+        PasswordResetCreated: {
+            id: string;
+            /** @description Der Link zum Weitergeben: `<KISTE_PUBLIC_URL>/einladung#t=<token>`, nur in dieser Antwort */
+            url: string;
+            /** @description Das Token im Klartext (`rst_…`), nur in dieser Antwort */
+            token: string;
+            expiresAt: string;
+            /** @description So viele Tokens wurden dabei widerrufen; schon widerrufene zählen nicht */
+            revokedTokens: number;
+        };
+        PasswordResetCreate: {
+            /** @description Alle persönlichen Tokens des Kontos sofort widerrufen (und damit ihre vorsignierten URLs); Standard `false` */
+            revokeTokens?: boolean;
+            /** @description Laufzeit in Stunden, 1 bis 168, Standard 24 */
+            expiresInHours?: number;
         };
         InvitationCreated: components["schemas"]["Invitation"] & {
             /** @description Das Token im Klartext (`inv_…`), nur in dieser Antwort */
@@ -8021,9 +8141,10 @@ export interface components {
         InvitationList: {
             items: components["schemas"]["Invitation"][];
         };
-        AccountLinkLookup: {
+        AccountLinkLookup: components["schemas"]["InvitationLookup"] | components["schemas"]["ResetLookup"];
+        InvitationLookup: {
             /**
-             * @description Art des Links; `reset` folgt
+             * @description Einladung: Konto anlegen (enum property replaced by openapi-typescript)
              * @enum {string}
              */
             kind: "invite";
@@ -8035,6 +8156,19 @@ export interface components {
                 handle: string;
                 name: string;
             } | null;
+        };
+        ResetLookup: {
+            /**
+             * @description Passwort-Reset: neues Passwort wählen (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            kind: "reset";
+            expiresAt: string;
+            /** @description Das Konto, dessen Passwort der Link neu setzt */
+            account: {
+                handle: string;
+                name: string;
+            };
         };
         AccountLinkToken: {
             /** @description Das Token aus dem Fragment des Links (`#t=…`) */

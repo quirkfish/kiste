@@ -3471,6 +3471,21 @@
               "null"
             ],
             "description": "Jüngste Nutzung einer Session oder eines persönlichen Tokens; `null` ohne beides (auch nach dem Abmelden ohne Token)"
+          },
+          "resetLink": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "expiresAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "expiresAt"
+            ],
+            "description": "Der offene Passwort-Reset-Link (höchstens einer), nie sein Token; `null` ohne"
           }
         },
         "required": [
@@ -3480,7 +3495,8 @@
           "isAdmin",
           "disabledAt",
           "createdAt",
-          "lastActiveAt"
+          "lastActiveAt",
+          "resetLink"
         ]
       },
       "AccountUpdate": {
@@ -3493,6 +3509,52 @@
           },
           "isAdmin": {
             "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PasswordResetCreated": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "Der Link zum Weitergeben: `<KISTE_PUBLIC_URL>/einladung#t=<token>`, nur in dieser Antwort"
+          },
+          "token": {
+            "type": "string",
+            "description": "Das Token im Klartext (`rst_…`), nur in dieser Antwort"
+          },
+          "expiresAt": {
+            "type": "string"
+          },
+          "revokedTokens": {
+            "type": "integer",
+            "description": "So viele Tokens wurden dabei widerrufen; schon widerrufene zählen nicht"
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "token",
+          "expiresAt",
+          "revokedTokens"
+        ]
+      },
+      "PasswordResetCreate": {
+        "type": "object",
+        "properties": {
+          "revokeTokens": {
+            "type": "boolean",
+            "description": "Alle persönlichen Tokens des Kontos sofort widerrufen (und damit ihre vorsignierten URLs); Standard `false`"
+          },
+          "expiresInHours": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 168,
+            "description": "Laufzeit in Stunden, 1 bis 168, Standard 24"
           }
         },
         "additionalProperties": false
@@ -3697,6 +3759,23 @@
         ]
       },
       "AccountLinkLookup": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/InvitationLookup"
+          },
+          {
+            "$ref": "#/components/schemas/ResetLookup"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "kind",
+          "mapping": {
+            "invite": "#/components/schemas/InvitationLookup",
+            "reset": "#/components/schemas/ResetLookup"
+          }
+        }
+      },
+      "InvitationLookup": {
         "type": "object",
         "properties": {
           "kind": {
@@ -3704,7 +3783,7 @@
             "enum": [
               "invite"
             ],
-            "description": "Art des Links; `reset` folgt"
+            "description": "Einladung: Konto anlegen"
           },
           "expiresAt": {
             "type": "string"
@@ -3736,6 +3815,42 @@
         "required": [
           "kind",
           "expiresAt"
+        ]
+      },
+      "ResetLookup": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "reset"
+            ],
+            "description": "Passwort-Reset: neues Passwort wählen"
+          },
+          "expiresAt": {
+            "type": "string"
+          },
+          "account": {
+            "type": "object",
+            "properties": {
+              "handle": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "handle",
+              "name"
+            ],
+            "description": "Das Konto, dessen Passwort der Link neu setzt"
+          }
+        },
+        "required": [
+          "kind",
+          "expiresAt",
+          "account"
         ]
       },
       "AccountLinkToken": {
@@ -10689,6 +10804,99 @@
         }
       }
     },
+    "/accounts/{id}/password-reset": {
+      "post": {
+        "tags": [
+          "Konten"
+        ],
+        "summary": "Passwort-Reset-Link ausstellen; Token und Link stehen nur in dieser Antwort",
+        "description": "Nur mit Admin-Anmeldung oder Admin-Token. Ein Agent als Ziel ist 404. Einmalig; der Mensch wählt damit sein neues Passwort, ein Zwischenpasswort gibt es nicht. Ein offener Reset-Link des Kontos wird widerrufen, es ist also höchstens einer offen. Sessions enden erst beim Einlösen. Deaktiviertes Konto 409 `account_disabled`; Deaktivieren widerruft einen offenen Link. Kein `Idempotency-Key`: Ging die Antwort verloren, einfach neu ausstellen.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "ID des Kontos"
+            },
+            "required": true,
+            "description": "ID des Kontos",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordResetCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Ausgestellt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordResetCreated"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Konflikt, z. B. Slug vergeben",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/invitations": {
       "post": {
         "tags": [
@@ -10899,7 +11107,7 @@
         ],
         "security": [],
         "summary": "Einen Link nachschlagen, ohne ihn zu verbrauchen",
-        "description": "Nennt nie Notiz, Projekte oder Rolle. Unbekannt, benutzt, abgelaufen und widerrufen ergeben dasselbe 404 `link_invalid` mit demselben Body.",
+        "description": "Art und Ablauf; bei einer Einladung Namensvorschlag und Aussteller, beim Reset Handle und Name des Kontos. Nennt nie Notiz, Projekte oder Rolle. Unbekannt, benutzt, abgelaufen und widerrufen ergeben dasselbe 404 `link_invalid` mit demselben Body. Ein Reset-Link gilt nur, solange sein Konto aktiv ist.",
         "requestBody": {
           "required": true,
           "content": {
@@ -10970,8 +11178,8 @@
           "Anmeldung"
         ],
         "security": [],
-        "summary": "Einladung annehmen: Konto anlegen und anmelden",
-        "description": "Legt einen Menschen ohne Admin-Recht an, samt den Mitgliedschaften der Einladung, beendet eine vorhandene Session dieses Browsers und setzt ein neues Session-Cookie. Unbekannt, benutzt, abgelaufen und widerrufen ergeben dasselbe 404 `link_invalid` mit demselben Body. Erst danach: fehlt `handle` oder `name`, 422 `invalid`; Handle reserviert 422 `handle_reserved`, vergeben 409 `handle_taken` (der Link bleibt gültig).",
+        "summary": "Link einlösen: Einladung annehmen oder Passwort neu setzen, und anmelden",
+        "description": "Beendet eine vorhandene Session dieses Browsers und setzt ein neues Session-Cookie. Unbekannt, benutzt, abgelaufen und widerrufen ergeben dasselbe 404 `link_invalid` mit demselben Body. Einladung (201): legt einen Menschen ohne Admin-Recht an, samt den Mitgliedschaften der Einladung; erst nach der Tokenprüfung: fehlt `handle` oder `name`, 422 `invalid`; Handle reserviert 422 `handle_reserved`, vergeben 409 `handle_taken` (der Link bleibt gültig). Reset (200): setzt das Passwort des Kontos, beendet alle seine Sessions und hebt eine Login-Sperre des Handles auf; `handle` oder `name` im Body ergeben 422 `invalid`; ist das Konto deaktiviert, 404 `link_invalid`.",
         "requestBody": {
           "required": true,
           "content": {
@@ -10983,8 +11191,18 @@
           }
         },
         "responses": {
+          "200": {
+            "description": "Passwort neu gesetzt (Reset); Session-Cookie gesetzt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
           "201": {
-            "description": "Konto angelegt; Session-Cookie gesetzt",
+            "description": "Konto angelegt (Einladung); Session-Cookie gesetzt",
             "content": {
               "application/json": {
                 "schema": {

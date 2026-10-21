@@ -430,13 +430,6 @@ describe("Annahme", () => {
     }
   });
 
-  test("eine Reset-Zeile ist bis #201 ungültig", async () => {
-    const t = setUp();
-    insertLink(t.db, "rst_token", { kind: "reset", userId: t.admin.id });
-    expect((await t.lookup("rst_token")).body.error.code).toBe("link_invalid");
-    expect((await t.redeem("rst_token")).body.error.code).toBe("link_invalid");
-  });
-
   test("kein Handle-Orakel: mit ungültigem Token immer 404, mit gültigem 409, 422 und 422 invalid", async () => {
     const t = setUp();
     for (const body of [{ handle: "rainer" }, { handle: "admin" }, { handle: undefined }]) {

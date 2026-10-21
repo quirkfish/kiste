@@ -96,6 +96,7 @@ export const ROUTE_ACCESS: ReadonlyMap<string, RouteAccess> = new Map(
     "PATCH /api/v1/accounts/:id": "no-token",
     "POST /api/v1/accounts/:id/disable": "no-token",
     "POST /api/v1/accounts/:id/enable": "no-token",
+    "POST /api/v1/accounts/:id/password-reset": "no-token",
     "PATCH /api/v1/auth/me": "no-token",
     "GET /api/v1/invitations": "no-token",
     "POST /api/v1/invitations": "no-token",

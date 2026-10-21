@@ -324,6 +324,7 @@ describe("OpenAPI", () => {
         "PATCH /accounts/{id}",
         "POST /accounts/{id}/disable",
         "POST /accounts/{id}/enable",
+        "POST /accounts/{id}/password-reset",
         "PATCH /auth/me",
         "GET /invitations",
         "POST /invitations",

@@ -658,3 +658,4 @@ export type KisteClient = ReturnType<typeof createKisteClient>;
 export type Invitation = components["schemas"]["Invitation"];
 export type InvitationCreated = components["schemas"]["InvitationCreated"];
 export type AccountLinkLookup = components["schemas"]["AccountLinkLookup"];
+export type PasswordResetCreated = components["schemas"]["PasswordResetCreated"];

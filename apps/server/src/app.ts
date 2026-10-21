@@ -164,9 +164,9 @@ export function createApp(options: AppOptions) {
   api.route("/", tokenRoutes(db));
   api.route("/", agentRoutes(db));
   api.route("/", auditRoutes(db));
-  api.route("/", accountRoutes(db));
+  api.route("/", accountRoutes(db, publicUrl));
   api.route("/", invitationRoutes(db, publicUrl));
-  api.route("/", accountLinkRoutes(db, publicUrl));
+  api.route("/", accountLinkRoutes(db, publicUrl, guard));
   api.route("/", blobRoutes({ db, blobs, uploadDir, logger }));
   api.route(
     "/",

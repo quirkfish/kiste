@@ -40,7 +40,16 @@ describe("GET /accounts", () => {
     expect(body.items.map((a: { handle: string }) => a.handle)).toEqual(["anna", "mia", "zora"]);
     const byHandle = new Map(body.items.map((a: { handle: string }) => [a.handle, a]));
     expect(Object.keys(byHandle.get("anna") as object).sort()).toEqual(
-      ["createdAt", "disabledAt", "handle", "id", "isAdmin", "lastActiveAt", "name"].sort(),
+      [
+        "createdAt",
+        "disabledAt",
+        "handle",
+        "id",
+        "isAdmin",
+        "lastActiveAt",
+        "name",
+        "resetLink",
+      ].sort(),
     );
     expect(byHandle.get("anna")).toMatchObject({ id: anna.id, isAdmin: true, disabledAt: null });
     // Session beim Anlegen: `last_seen_at`.

@@ -205,6 +205,30 @@ test("setPassword beendet alle anderen Sessions", async () => {
   expect(await verifyPassword(db, "rainer", "ganz-neues-passwort")).toBeDefined();
 });
 
+test("setPassword ohne keepSessionToken beendet alle Sessions des Kontos und keine eines anderen", async () => {
+  const { id } = await createFirstAdmin(db, admin);
+  const anna = addHuman(db, "anna");
+  const own = [createSession(db, id), createSession(db, id)];
+  const foreign = createSession(db, anna.id);
+  await setPassword(db, id, "ganz-neues-passwort");
+  for (const s of own) expect(getSession(db, s)).toBeUndefined();
+  expect(getSession(db, foreign)?.user.id).toBe(anna.id);
+});
+
+test("setPassword lässt Mitgliedschaften und persönliche Tokens des Kontos unberührt", async () => {
+  const { id } = await createFirstAdmin(db, admin);
+  const project = createProject(db, { name: "Space Boys" });
+  addMember(db, project.id, id, "editor");
+  const { token } = createApiToken(db, { userId: id, name: "ci", scopes: ["read"] });
+  const members = () =>
+    db.$client.prepare("select project_id, role from project_members where user_id = ?").all(id);
+  const before = members();
+  await setPassword(db, id, "ganz-neues-passwort");
+  expect(members()).toEqual(before);
+  expect(before).toHaveLength(1);
+  expect(verifyApiToken(db, token)?.user.id).toBe(id);
+});
+
 describe("Agenten", () => {
   test("anlegen: ohne Passwort, nie Admin, Handle eindeutig auch gegenüber Menschen", async () => {
     await createFirstAdmin(db, admin);
@@ -365,7 +389,16 @@ describe("Konten der Menschen (ADR 0017)", () => {
       ["zora", false, true],
     ]);
     expect(Object.keys(getHuman(db, anna.id)).sort()).toEqual(
-      ["createdAt", "disabledAt", "handle", "id", "isAdmin", "lastActiveAt", "name"].sort(),
+      [
+        "createdAt",
+        "disabledAt",
+        "handle",
+        "id",
+        "isAdmin",
+        "lastActiveAt",
+        "name",
+        "resetLink",
+      ].sort(),
     );
     expect(() => getHuman(db, bot.id)).toThrow(
       expect.objectContaining({ code: "not_found", message: "Konto nicht gefunden" }),
