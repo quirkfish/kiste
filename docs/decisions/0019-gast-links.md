@@ -1,6 +1,6 @@
 # ADR 0019: Gast-Links
 
-- Status: angenommen (M5, Freigabe Rainer 20.10.2026), **gilt nur, wenn die Gast-Link-Spur gebaut wird**: Rainer entscheidet (Go/No-Go), bevor die Spur beginnt, nach dem Ende der Spuren Konten und Audit ([ADR 0017](0017-konten-einladung-und-reset.md), [ADR 0018](0018-audit-log.md); siehe „Auslegungen der Planung“). Bei No-Go bleiben F-76 und dieses ADR ohne Umsetzung (siehe „Abtrennbar“). Umsetzung in den Issues #212 bis #216.
+- Status: angenommen (M5, Freigabe Rainer 20.10.2026), **gilt nur, wenn die Gast-Link-Spur gebaut wird**: Rainer entscheidet (Go/No-Go), bevor die Spur beginnt, nach dem Ende der Spuren Konten und Audit ([ADR 0017](0017-konten-einladung-und-reset.md), [ADR 0018](0018-audit-log.md); siehe „Auslegungen der Planung“). Bei No-Go bleiben F-76 und dieses ADR ohne Umsetzung (siehe „Abtrennbar“). Umsetzung in den Issues #212 bis #216. **Stand nach M5 (#217): noch nicht umgesetzt**; die Issues sind entworfen (`needs-spec`), die Entscheidung steht aus.
 - Datum: 20.10.2026
 
 ## Kontext

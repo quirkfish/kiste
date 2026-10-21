@@ -1,6 +1,6 @@
 # ADR 0017: Konten, Einladungen und Passwort-Reset
 
-- Status: angenommen (M5, Freigabe Rainer 20.10.2026; Umsetzung in den Issues des Meilensteins M5)
+- Status: angenommen (M5, Freigabe Rainer 20.10.2026; Umsetzung #195, #196, #200 bis #204)
 - Datum: 20.10.2026
 
 ## Kontext

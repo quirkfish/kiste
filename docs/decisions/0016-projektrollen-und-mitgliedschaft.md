@@ -1,6 +1,6 @@
 # ADR 0016: Projektrollen und Mitgliedschaft
 
-- Status: angenommen (M5, Freigabe Rainer 20.10.2026; Umsetzung in den Issues des Meilensteins M5)
+- Status: angenommen (M5, Freigabe Rainer 20.10.2026; Umsetzung #168, #170, #175 bis #178, #184, #186 bis #191, #193, #194, #197, #198)
 - Datum: 20.10.2026
 
 ## Kontext

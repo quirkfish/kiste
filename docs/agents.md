@@ -7,17 +7,19 @@ Diese Seite bringt einen neuen Agenten in etwa 15 Minuten an: erst der Schnellst
 Es gibt zwei Wege, beide mit demselben Token und denselben Rechten, denn beide rufen die REST-API auf:
 
 - **CLI `kiste`:** eine einzelne Datei, braucht nur Node.js 24. Sie lädt Dateien selbst hoch (große fortsetzbar, mit Renditions) und lädt herunter. Erste Wahl, wenn der Agent eine Shell hat.
-- **MCP:** dreizehn Werkzeuge für Claude Code und andere MCP-Clients. Dateien gehen nie durch MCP; die Werkzeuge liefern vorsignierte URLs, die der Agent mit `curl` nutzt.
+- **MCP:** fünfzehn Werkzeuge für Claude Code und andere MCP-Clients. Dateien gehen nie durch MCP; die Werkzeuge liefern vorsignierte URLs, die der Agent mit `curl` nutzt.
 
 ## 1. Schnellstart
 
 Voraussetzungen:
 
 - Kiste läuft und ist vom Rechner des Agenten erreichbar (README, Abschnitt „Betrieb mit Docker“). `KISTE_PUBLIC_URL` muss die Adresse sein, unter der der Agent Kiste erreicht: Links und vorsignierte URLs zeigen dorthin.
-- Es gibt ein Projekt. Projekte legt ein Mensch in der Web-UI an; CLI und MCP können das nicht. Den Slug nennt die Adresse (`/p/space-boys` heißt `space-boys`); der Agent bekommt ihn gesagt.
+- Es gibt ein Projekt. Projekte legt nur ein **globaler Admin** in der Web-UI an; CLI, MCP und API-Tokens können das nicht. Den Slug nennt die Adresse (`/p/space-boys` heißt `space-boys`); der Agent bekommt ihn gesagt.
 - Auf dem Rechner des Agenten: Node.js 24 (CLI) und `curl` (vorsignierte URLs).
 
-### 1.1 Agent und Token anlegen (Mensch, Web-UI, Admin)
+### 1.1 Agent und Token anlegen (Mensch, Web-UI, globaler Admin)
+
+Agenten und ihre Tokens verwaltet nur ein globaler Admin.
 
 1. Benutzermenü, Verwaltung, **Agenten**, **Neuer Agent**: Name (erscheint im Verlauf und in Kommentaren, z. B. „ComfyUI“) und Handle (`comfy-bot`; klein, `a-z`, `0-9`, `-`, höchstens 32 Zeichen). Der Handle steht in @Erwähnungen und lässt sich nicht mehr ändern.
 2. Beim Agenten **Tokens** aufklappen, **Neues Token**: Name (wofür, z. B. „ComfyUI-Rechner“), Scopes, Projekte, Ablauf. Vorbelegt sind der Name des Agenten mit dem heutigen Datum (z. B. „ComfyUI 2026-10-20“), alle drei Scopes, alle Projekte und 90 Tage; so genügt ein Klick auf **Token anlegen**. Wer Tokens für mehrere Rechner holt, passt den Namen an (z. B. „ComfyUI Werkstatt-PC“), damit sie in der Liste unterscheidbar bleiben.
@@ -31,15 +33,33 @@ Voraussetzungen:
 
 Üblich sind alle drei, deshalb sind sie vorbelegt. Ein Agent, der nur prüft, braucht `read` und `comment`. Die meisten Befehle brauchen `read` mit: Eine Referenz wie `space-boys/anker` löst Kiste über eine Leseabfrage auf (Tabellen in 2.1 und 4.1).
 
-Die Projekte beschränken das Token: leer heißt alle, auch später angelegte; sonst nur die gewählten. Ein beschränktes Token kann keine Projekte anlegen. Ein fremdes Projekt antwortet wie ein unbekanntes (404), damit das Token nichts über andere Projekte verrät. Der Ablauf ist 30, 90 oder 365 Tage oder nie (vorbelegt: 90 Tage). Jedes Token lässt sich widerrufen; die Liste zeigt, wann es zuletzt benutzt wurde. Einen Agenten zu deaktivieren sperrt alle seine Tokens, bis er wieder aktiviert wird.
+**Rollen.** Menschen haben je Projekt eine Rolle (ADR [0016](decisions/0016-projektrollen-und-mitgliedschaft.md)); jede schließt die darunter ein. Die Rollenleiter entspricht der Scope-Leiter: `read` braucht mindestens Betrachter, `comment` Kommentator, `write` Bearbeiter. Für ein Token gilt die Spalte „API-Token“, und zwar nur, soweit auch die Rolle reicht (siehe unten). Dieselbe Tabelle steht in der README:
 
-Ein Token pro Rechner und Aufgabe, mit sprechendem Namen: So lässt sich eines widerrufen, ohne die anderen anzufassen. Menschen können sich für ihre eigene Kommandozeile unter „Meine Tokens“ ein persönliches Token holen; es handelt als sie. Dort ist der Name „Kommandozeile“ mit dem heutigen Datum vorbelegt, die Scopes wie beim Agenten. Das Admin-Token (`KISTE_ADMIN_TOKEN`) gehört nicht in die Konfiguration eines Agenten: Es hat keinen Benutzer, deshalb gibt es damit kein Feedback und kein MCP.
+| Was | Betrachter | Kommentator | Bearbeiter | Projekt-Admin | globaler Admin | API-Token |
+|---|---|---|---|---|---|---|
+| Projekt, Assets, Versionen, Dateien, Kommentare, Sets, Suche und offenes Feedback lesen; Download-URL ausstellen | ja | ja | ja | ja | ja | ja (`read`) |
+| Kommentieren, antworten, Threads erledigen und wiedereröffnen, eigene Kommentare ändern und löschen | – | ja | ja | ja | ja | ja (`comment`) |
+| Hochladen, Asset und Version ändern, Tags, als aktuell markieren, archivieren; Kandidaten-Sets anlegen, markieren, übernehmen, Ausgang eines Laufs festhalten | – | – | ja | ja | ja | ja (`write`; Ausgang mit `comment`) |
+| Status setzen, auch freigeben und verwerfen | – | – | ja | ja | ja | ja (`write`; Agenten nur `draft` und `review`) |
+| Fremde Kommentare ändern oder löschen (Moderation) | – | – | – | ja | ja | nein |
+| Asset oder Set in ein anderes Projekt verschieben | – | – | – | im Quellprojekt (im Ziel genügt Bearbeiter) | ja | nein |
+| Projekt ändern, archivieren, wiederherstellen; Mitglieder verwalten | – | – | – | ja | ja | nein |
+| Projekte anlegen, Slug eines Projekts ändern; Agenten mit ihren Tokens, Konten und Einladungen verwalten; Audit-Log lesen | – | – | – | – | ja | nein |
+| Eigenes Konto: Passwort, Name, persönliche Tokens | ja | ja | ja | ja | ja | nein |
+
+Die Projekte beschränken das Token: leer heißt alle, auch später angelegte; sonst nur die gewählten. Agenten haben **keine Mitgliedschaft** in Projekten: Ihr Zugriff hängt allein am Token, und in jedem Projekt, das es erreicht, wirkt es als Bearbeiter (mit der Statusregel aus Abschnitt 5). Kein Token legt Projekte an (403 `token_not_allowed`). Ein fremdes Projekt antwortet wie ein unbekanntes (404), damit das Token nichts über andere Projekte verrät. Der Ablauf ist 30, 90 oder 365 Tage oder nie (vorbelegt: 90 Tage). Jedes Token lässt sich widerrufen; die Liste zeigt, wann es zuletzt benutzt wurde. Einen Agenten zu deaktivieren sperrt alle seine Tokens, bis er wieder aktiviert wird.
+
+Ein Token pro Rechner und Aufgabe, mit sprechendem Namen: So lässt sich eines widerrufen, ohne die anderen anzufassen.
+
+**Persönliche Tokens.** Ein Mensch kommt über eine Einladung eines globalen Admins zu seinem Konto (README, Abschnitt „Betrieb mit Docker“) und holt sich danach für seine eigene Kommandozeile unter „Meine Tokens“ (Benutzermenü) ein persönliches Token; es handelt als er. Dort ist der Name „Kommandozeile“ mit dem heutigen Datum vorbelegt, die Scopes wie beim Agenten, aber nur, soweit seine Rolle sie in den gewählten Projekten erlaubt: Ein Scope, den keine seiner Rollen dort erlaubt, ist ausgegraut und mit der nötigen Rolle beschriftet. Das wirksame Recht eines persönlichen Tokens ist die **Schnittmenge aus Token-Scopes, Token-Projekten und seiner Rolle**, höchstens Bearbeiter, auch bei einem Projekt-Admin oder globalen Admin (Tabelle oben). Ein Mensch ohne Mitgliedschaft in einem Projekt sieht es nicht (globale Admins sehen alle), auch nicht mit einem Token für alle Projekte. Ein Token für Projekte, die der Mensch nicht sieht, lehnt der Server ab (422).
+
+Das Admin-Token (`KISTE_ADMIN_TOKEN`) gehört nicht in die Konfiguration eines Agenten: Es hat keinen Benutzer, deshalb gibt es damit kein Feedback und kein MCP. Es ist der Rückfall für Menschen: Hat jemand sein Passwort vergessen, stellt ein globaler Admin in der Verwaltung einen Reset-Link aus; ist kein Admin mehr erreichbar, stellt das Admin-Token ihn aus (`GET /api/v1/accounts`, dann `POST /api/v1/accounts/{id}/password-reset`; README, Abschnitt „Betrieb mit Docker“).
 
 Hintergrund: [ADR 0008](decisions/0008-api-tokens-scopes-projektbeschraenkung.md).
 
 ### 1.2 Anbinden
 
-`https://kiste.example.org` steht auf dieser Seite für die **eigene Adresse** (`KISTE_PUBLIC_URL`), `<TOKEN>` für das Token aus 1.1.
+`https://kiste.example.org` steht auf dieser Seite für die **eigene Adresse** (`KISTE_PUBLIC_URL`), `<TOKEN>` für das Token aus 1.1: bei einem Agenten das, das ein globaler Admin unter Verwaltung, Agenten ausstellt; bei einem Menschen sein persönliches Token aus „Meine Tokens“, nachdem er seine Einladung angenommen hat.
 
 **CLI.** Der Server liefert die Datei aus (Auslieferung und Sicherheit: [ADR 0010](decisions/0010-cli-als-bundle.md)). Sie gehört ausführbar in den `PATH` (hier `~/.local/bin`), damit `kiste` auch in Shells ohne Profil gefunden wird:
 
@@ -73,10 +93,10 @@ Server:   https://kiste.example.org
 User:     ComfyUI (@comfy-bot)
 Auth:     API token "ComfyUI-Rechner" (DEMO1234…), expires 2027-01-18T10:00:00.000Z
 Scopes:   read, write, comment
-Projects: restricted to 1
+Projects: space-boys (editor)
 ```
 
-Der Zusatz `expires` steht nur bei einem Token mit Ablauf (vorbelegt sind 90 Tage); danach antwortet der Server mit 401, und ein Mensch stellt ein neues Token aus.
+Der Zusatz `expires` steht nur bei einem Token mit Ablauf (vorbelegt sind 90 Tage); danach antwortet der Server mit 401, und ein Mensch stellt ein neues Token aus. `Projects:` nennt jedes erreichbare Projekt mit der Rolle, in der das Token dort wirkt (höchstens acht, dann `… and N more`); bei einem Token für alle Projekte steht `all (as editor)` (Agent) bzw. `all`, wenn die Rollen verschieden sind, und ohne jedes Projekt `none (no project role)`. Mit `--json` kommt das Objekt von `GET /auth/me` (`allProjects`, `projects` mit `id`, `slug` und `role`).
 
 **MCP** (Streamable HTTP, `<KISTE_PUBLIC_URL>/mcp`), für Claude Code:
 
@@ -186,8 +206,10 @@ Globale Optionen gehen vor oder nach dem Befehl, die eigenen Optionen eines Befe
 | `comment --resolve <id> [--fixed-in n]` | Thread erledigen, optional mit der behebenden Version (mindestens die kommentierte, sonst 422 `fixed_in_before_comment`) | `comment` |
 | `feedback [--project s] [--since zeit]` | offenes Feedback, mit Stellen und Lauf-Entscheidungen (Abschnitte 9 bis 11) | `read` |
 | `set create <projekt> <name> [--derived-from projekt/set#n[,#m…]] [--provenance json\|@datei]` | leeres Kandidaten-Set; gibt `projekt/set` aus; `--derived-from` nennt, woraus der Lauf folgt (Abschnitt 11) | `write` |
-| `set add <projekt/set> <dateien…> [--provenance-from datei.jsonl]` | je Datei ein Kandidat, in Stapeln zu 100 | `read`, `write` |
+| `set add <projekt/set> <dateien…> [--provenance-from datei.jsonl]` | je Datei ein Kandidat, in Stapeln zu 100; Herkunft und Renditions je Datei aus der JSONL-Datei (Abschnitt 7) | `read`, `write` |
 | `set promote <projekt/set> <nr…> (--new name \| --asset projekt/asset)` | Kandidaten übernehmen (Nummern aus `kiste show` bzw. `#` in `kiste feedback`); ein archiviertes Set oder Ziel-Asset ergibt 409 (`set_archived`, `target_archived`), erst in der Web-UI wiederherstellen | `read`, `write` |
+
+**Rolle als Obergrenze:** Die Scopes gelten nur, soweit die Rolle im Projekt reicht (`read` ab Betrachter, `comment` ab Kommentator, `write` ab Bearbeiter; ein Agenten-Token wirkt als Bearbeiter). Mit dem persönlichen Token eines Betrachters endet `push` deshalb mit `insufficient_role` (HTTP 403, Exit 1), auch wenn das Token `write` trägt.
 
 Thread-IDs für `comment --reply` und `--resolve` stehen in der Ausgabe von `kiste feedback` und in `kiste show --json`, nicht in der Textausgabe von `kiste show`. Der Kommentartext ist Markdown, ein Argument in Anführungszeichen; `@handle` erwähnt einen Benutzer (Regeln in Abschnitt 9). Beginnt der Text mit `-`, steht er hinter `--` (`kiste comment space-boys/anker -- "- Rost zu orange"`), sonst hält die CLI ihn für eine Option. `push`, `set create`, `set add` und `set promote` nehmen außerdem `--idempotency-key <schlüssel>` (Abschnitt 12). Weitere Optionen von `push`:
 
@@ -207,13 +229,13 @@ Leere Dateien lehnt die CLI ab (Kiste speichert keine). Ein Kandidaten-Set ist k
 
 Wer kein `kiste` hat, bekommt von MCP (und der API) eine vorsignierte URL. Sie braucht kein Token und ist bis zum Ablauf ein Geheimnis wie ein Token: nicht ins Log, nicht ins Repo. Hintergrund: [ADR 0009](decisions/0009-vorsignierte-urls.md).
 
-**Upload.** `upload_version` und `add_candidates` liefern je Datei eine URL, die eine Stunde gilt und **einmal** eingelöst wird:
+**Upload.** `upload_version`, `upload_rendition` und `add_candidates` liefern je Datei eine URL, die eine Stunde gilt und **einmal** eingelöst wird:
 
 ```bash
 curl -sS --fail-with-body -T anker.png "<url>"
 ```
 
-Die Antwort ist die neue Version (bei einem Kandidaten: der Kandidat) als JSON; Metadaten und Thumbnails entstehen danach im Hintergrund. `--fail-with-body` (curl ab 7.76) statt `-f`: Bei einem Fehler zeigt curl dann den Body mit dem Fehlercode, den `-f` allein verschluckt (dann steht nur `curl: (22) … 403` da). Bei einem älteren curl ohne `-f` aufrufen und die Antwort prüfen: Sie ist bei einem Fehler ein JSON-Objekt mit `error`.
+Die Antwort ist die neue Version (bei einem Kandidaten: der Kandidat; bei einer Rendition aus `upload_rendition` nur `{sha256, size, mime}`, Abschnitt 7) als JSON; Metadaten und Thumbnails entstehen danach im Hintergrund. `--fail-with-body` (curl ab 7.76) statt `-f`: Bei einem Fehler zeigt curl dann den Body mit dem Fehlercode, den `-f` allein verschluckt (dann steht nur `curl: (22) … 403` da). Bei einem älteren curl ohne `-f` aufrufen und die Antwort prüfen: Sie ist bei einem Fehler ein JSON-Objekt mit `error`.
 
 - **Ein gescheiterter Versuch verbraucht die URL nicht** (Netzfehler, 409, 413, 422): einfach noch einmal `curl`.
 - **Antwort verloren, Datei angekommen?** Ein zweites `curl` auf eine schon benutzte URL antwortet 403 `url_used`:
@@ -222,10 +244,10 @@ Die Antwort ist die neue Version (bei einem Kandidaten: der Kandidat) als JSON; 
   {"error":{"code":"url_used","message":"…","details":{"kind":"version","versionId":"…","assetId":"…","ref":"space-boys/anker","number":3}}}
   ```
 
-  `details` (`kind` ist `version` oder `candidate`, `number` die Versionsnummer bzw. Kandidatennummer) nennt, was der erste Upload angelegt hat: Es ist nichts mehr zu tun. `details` fehlt, wenn das Token das Projekt nicht mehr beschreiben darf.
+  `details` (`kind` ist `version` oder `candidate`, `number` die Versionsnummer bzw. Kandidatennummer) nennt, was der erste Upload angelegt hat: Es ist nichts mehr zu tun. `details` fehlt, wenn das Token das Projekt nicht mehr beschreiben darf, und immer bei einer Rendition (der Agent kennt den SHA-256 seiner Datei).
 - **Prüfsumme (optional):** `-H "X-Content-SHA256: <hex>"`; bei Abweichung 422 `sha256_mismatch`, die Datei kommt nicht in den Speicher.
 - **Grenzen:** höchstens `KISTE_MAX_UPLOAD_BYTES` (Standard 4 GiB, sonst 413); der Upload muss innerhalb des Request-Timeouts des Servers (Standard 5 Minuten) fertig werden. Sehr große Dateien und langsame Leitungen gehören zur CLI (fortsetzbar).
-- **Weitere Fehler:** `url_expired` (eine Stunde um; neue URL beim Werkzeug holen), `invalid_signature` (die URL wurde verändert), `issuer_not_authorized` (das Token ist inzwischen widerrufen oder abgelaufen, der Benutzer deaktiviert, oder Scope, Projekt oder das Ziel der URL sind weg: es zählen die Rechte beim Einlösen; neue URL mit einem gültigen Token holen), `upload_in_progress` (409: dieselbe URL wird gerade schon benutzt).
+- **Weitere Fehler:** `url_expired` (eine Stunde um; neue URL beim Werkzeug holen), `invalid_signature` (die URL wurde verändert), `issuer_not_authorized` (das Token ist inzwischen widerrufen oder abgelaufen, der Benutzer deaktiviert, oder Scope, Projekt, die **jetzige Rolle** des Ausstellers (Bearbeiter im Projekt des Ziels, bei einer Rendition in irgendeinem erreichbaren Projekt) oder das Ziel der URL sind weg: es zählen die Rechte beim Einlösen, nicht beim Ausstellen; neue URL mit einem gültigen Token holen), `upload_in_progress` (409: dieselbe URL wird gerade schon benutzt).
 
 **Download.** `get_download_url` liefert eine URL, die 15 Minuten gilt und beliebig oft (auch mit `Range`):
 
@@ -233,53 +255,59 @@ Die Antwort ist die neue Version (bei einem Kandidaten: der Kandidat) als JSON; 
 curl -fsSo anker.png "<url>"
 ```
 
-Die CLI braucht das nicht: `kiste pull` lädt die Hauptdatei und prüft den SHA-256.
+Auch hier zählen die Rechte des Ausstellers beim Abruf (Token gültig, Scope `read`, mindestens Betrachter im Projekt), sonst 403 `issuer_not_authorized`. Abrufe über eine Download-URL stehen (verdichtet) im Audit-Log, und zwar für den Aussteller, auch wenn ein anderer die URL benutzt (README, Abschnitt „Datenschutz und Betrieb“). Die CLI braucht das nicht: `kiste pull` lädt die Hauptdatei und prüft den SHA-256.
 
 ## 4. MCP
 
 Der Endpunkt ist zustandslos (je Request ein neuer Server, keine Sitzung, nur `POST`) und nimmt nur ein gültiges Bearer-Token: Cookies zählen nie (401); das Admin-Token bekommt 403 `api_token_required`. Kiste bietet kein OAuth; MCP-Clients, die nach einem 401 nach OAuth-Metadaten suchen, bekommen unter `/.well-known/*` ein 404 mit JSON und bleiben beim Header. Hintergrund: [ADR 0008](decisions/0008-api-tokens-scopes-projektbeschraenkung.md), Abschnitt MCP.
 
-Jedes Werkzeug ist eine Folge von API-Aufrufen mit dem Token des Agenten: Es darf genau, was das Token über REST darf, und braucht die Scopes aller seiner Aufrufe zusammen.
+Jedes Werkzeug ist eine Folge von API-Aufrufen mit dem Token des Agenten: Es darf genau, was das Token über REST darf, und braucht die Scopes aller seiner Aufrufe zusammen, dazu die passende Rolle im Projekt (Abschnitt 1.1). Jede Werkzeugbeschreibung endet mit einem Satz wie „Needs scopes read and write and at least the role editor in the project.“
 
 ### 4.1 Werkzeuge
 
 `asset` heißt `projekt/asset` (Beispiel `space-boys/anker`) oder die ID, `set` entsprechend `projekt/set`.
 
-| Werkzeug | Eingaben (Auswahl) | Scopes |
+| Werkzeug | Eingaben (Auswahl) | Scopes (Mindestrolle) |
 |---|---|---|
-| `search_assets` | `q`, `match` (`all` oder `any`), `kind` (`asset`, `candidate_set` oder `any`), `project`, `type`, `status`, `tag`, `creator`, `openComments`, `from`, `to`, `sort`, `archive`, `cursor`, `limit` | `read` |
-| `get_asset` | `asset` | `read` |
-| `list_versions` | `asset`; nur für ein Set: `limit`, `cursor` | `read` |
-| `create_asset` | `project`, `name`, `slug`, `description`, `tags`, `type`, `idempotencyKey` | `write` |
-| `update_asset` | `asset`, `name`, `description`, `addTags`, `removeTags` | `read`, `write` |
-| `upload_version` | `asset`, `path`, `mime`, `note`, `metadata`, `provenance`, `idempotencyKey` | `read`, `write` |
-| `get_download_url` | `asset`, `version`, `path`, `rendition` | `read` |
-| `create_candidate_set` | `project`, `name`, `slug`, `description`, `provenance`, `derivedFrom`, `idempotencyKey` | `write` |
-| `add_candidates` | `set`, `candidates` (1 bis 100 Einträge mit `path`, `mime`, `note`, `metadata`, `provenance`), `idempotencyKey` | `read`, `write` |
-| `list_open_feedback` | `project`, `since`, `limit`, `cursor` | `read` |
-| `add_comment` | `asset`, `body`, `version`, `parentId`, `anchor` | `read`, `comment` |
-| `resolve_comment` | `commentId`, `version` | `comment` |
-| `set_status` | `asset`, `version`, `status`, `reason` | `read`, `write` |
+| `search_assets` | `q`, `match` (`all` oder `any`), `kind` (`asset`, `candidate_set` oder `any`), `project`, `type`, `status`, `tag`, `creator`, `openComments`, `from`, `to`, `sort`, `archive`, `cursor`, `limit` | `read` (Betrachter) |
+| `get_asset` | `asset` | `read` (Betrachter) |
+| `list_versions` | `asset`; nur für ein Set: `limit`, `cursor` | `read` (Betrachter) |
+| `create_asset` | `project`, `name`, `slug`, `description`, `tags`, `type`, `idempotencyKey` | `write` (Bearbeiter) |
+| `update_asset` | `asset`, `name`, `description`, `addTags`, `removeTags` | `read`, `write` (Bearbeiter) |
+| `upload_version` | `asset`, `path`, `mime`, `note`, `metadata`, `provenance`, `renditions`, `idempotencyKey` | `read`, `write` (Bearbeiter) |
+| `get_download_url` | `asset`, `version`, `path`, `rendition` | `read` (Betrachter) |
+| `create_candidate_set` | `project`, `name`, `slug`, `description`, `provenance`, `derivedFrom`, `idempotencyKey` | `write` (Bearbeiter) |
+| `upload_rendition` | `files` (1 bis 100 Einträge mit `path`, `mime`), `idempotencyKey` | `write` (Bearbeiter in irgendeinem Projekt) |
+| `add_candidates` | `set`, `candidates` (1 bis 100 Einträge mit `path`, `mime`, `note`, `metadata`, `provenance`, `renditions`), `idempotencyKey` | `read`, `write` (Bearbeiter) |
+| `list_open_feedback` | `project`, `since`, `limit`, `cursor` | `read` (Betrachter) |
+| `list_comments` | `asset`, `version`, `state` (`open` oder `resolved`), `limit`, `cursor` | `read` (Betrachter) |
+| `add_comment` | `asset`, `body`, `version`, `parentId`, `anchor` | `read`, `comment` (Kommentator) |
+| `resolve_comment` | `commentId`, `version` | `comment` (Kommentator) |
+| `set_status` | `asset`, `version`, `status`, `reason` | `read`, `write` (Bearbeiter) |
 
 - Die Ausgaben sind kompaktes JSON mit Referenzen und absoluten Links in die Web-UI (Benutzer als Handle). Freie Werte über 2000 Zeichen, etwa ein ganzer ComfyUI-Workflow in der Herkunft, ersetzt ein Hinweis; die Web-UI zeigt sie vollständig.
-- Fehler sind Text mit Code und HTTP-Status der API (`Error insufficient_scope (HTTP 403): …`) und `isError`. Für die häufigen Codes (u. a. `unauthorized`, `insufficient_scope`, `not_found`, `validation_failed`, `invalid`, `anchor_invalid`, `agent_status_forbidden`, `fixed_in_before_comment`, `idempotency_*`, `intent_expired`) folgt ein englischer Hinweis, was zu tun ist.
+- Fehler sind Text mit Code und HTTP-Status der API (`Error insufficient_scope (HTTP 403): …`) und `isError`. Für die häufigen Codes (u. a. `unauthorized`, `insufficient_scope`, `insufficient_role`, `not_found`, `validation_failed`, `invalid`, `anchor_invalid`, `agent_status_forbidden`, `already_rejected`, `fixed_in_before_comment`, `idempotency_*`, `intent_expired`, `token_not_allowed`) folgt ein englischer Hinweis, was zu tun ist.
+- **`list_comments`** liest die Kommentare eines Assets oder Sets, älteste zuerst, je Kommentar mit ganzem Text (Markdown, nie gekürzt), `author` (Handle, `null` beim Admin-Token), `mentions`, `anchor`/`anchorPx`, `state` (nur Wurzeln), `resolvedBy`/`resolvedAt`/`resolvedInVersion`, `editedAt`, `editedBy` (Handle, nur wenn jemand anderes als der Autor zuletzt geändert hat) und Link auf die Version. `version` filtert nach Versions- bzw. Kandidatennummer, `state` nach Threads (Wurzel samt Antworten). Antworten folgen ihrer Wurzel und können auf der nächsten Seite stehen; eine Seite hat höchstens `limit` Kommentare (Standard 50, höchstens 100) und endet früher, wenn sie zu lang würde (etwa 40.000 Zeichen); mit `cursor` = `nextCursor` weiterblättern, bis er fehlt. Ein eigener Wurzelkommentar steht sofort darin (anders als in `list_open_feedback`).
+- **Renditions** (Abschnitt 7): `upload_rendition` liefert je Datei eine URL; der Upload antwortet mit dem SHA-256, der dann als `renditions: [{kind, sha256}]` in `upload_version` oder einem Eintrag von `add_candidates` steht. Ein unbekannter SHA-256 wird abgelehnt, bevor die Hauptdatei hochgeht.
 - **`search_assets`:** `match`, `sort` und `kind` wirken wie `--any`, `--sort` und `--kind` der CLI (Abschnitt 8). Treffer tragen die Tags und die Beschreibung, einzeilig auf 200 Zeichen gekürzt (`get_asset` liefert sie ganz). Die REST-Route `GET /search` hat dieselben Parameter und nennt je Treffer zusätzlich `matchedTerms`, `creator` und bei Sets `counts` (Abschnitt 8).
 - **Stellen und Lauf-Entscheidung:** `add_comment` nimmt `anchor` (Abschnitt 10); `list_open_feedback` liefert je Thread `anchor` und `anchorPx` und je Set `outcome`; `get_asset` nennt in `openAnchored`, wie viele der offenen Threads an einer Stelle hängen; `create_candidate_set` nimmt `derivedFrom` (Abschnitt 11).
 - **`list_versions` bei einem Kandidaten-Set** liefert eine Seite Kandidaten nach Nummer, kompakt (ein Set hat leicht Hunderte): `limit` 1 bis 100 (Standard 50), `cursor` = `nextCursor` der vorigen Seite, bis er fehlt. Das Ergebnis hat `asset`, `kind`, `currentVersion`, `url`, `counts` für das ganze Set (`none`, `favorite`, `rejected`, `total`, `promoted`) und `items`: je Kandidat `number`, `mark` (`none`, `favorite`, `rejected`), `seed`, `thumbnail` (`true`, wenn es eins gibt: `get_download_url` mit `version` = Nummer und `rendition` `thumb-256`), `promoted` (`{ref, version}`, wenn übernommen) und `url`. Einen Prompt, den alle Kandidaten der Seite teilen, nennt das Ergebnis einmal als `prompt`; sonst hat jeder Kandidat seinen eigenen, auf 300 Zeichen gekürzt. Herkunft, Metadaten und Dateien der Kandidaten stehen nicht darin (die Web-UI zeigt sie). Normale Assets listet `list_versions` wie bisher vollständig.
 - `version` heißt bei einem Kandidaten-Set die Kandidatennummer. Ohne Angabe gilt die aktuelle Version; bei einem Set ist das der jüngste Kandidat, deshalb besser immer die Nummer nennen.
 - `add_candidates` mit mehreren Einträgen: Lehnt die API einen Eintrag ab, kommen die URLs der Einträge davor als zweiter Inhalt der Fehlerantwort mit; sie gelten weiter.
-- **Nicht über MCP:** Renditions (`upload_version` und `add_candidates` kennen sie nicht, Abschnitt 7), Kandidaten übernehmen (`set promote` der CLI; im Alltag übernimmt ein Mensch im Kontaktabzug), Kommentare auflisten (sie kommen über `list_open_feedback`), Projekte, Agenten und Tokens.
+- **Nicht über MCP:** Kandidaten übernehmen (`set promote` der CLI; im Alltag übernimmt ein Mensch im Kontaktabzug) und Projekte auflisten. **Nie über MCP und nie mit einem API-Token**, auch nicht dem eines Admins: Projekte anlegen und verwalten, Mitglieder, Einladungen, Konten, Agenten und Tokens, das Audit-Log.
 - `resolve_comment` mit einer `version`, die älter ist als die kommentierte, ergibt 422 `fixed_in_before_comment`.
 
 ### 4.2 Anleitung des Servers
 
-Der Server schickt MCP-Clients eine kurze Anleitung mit (Referenzen, Beschreibung und Tags beim Anlegen und vor dem Erzeugen suchen, `list_open_feedback` als Einstieg, Stellen, Lauf-Entscheidung, Dateien über `curl`, Statusregel, `idempotencyKey`). Wer einen Agenten ausführlicher briefen will, gibt ihm diese Seite.
+Der Server schickt MCP-Clients eine kurze Anleitung mit (Referenzen, Beschreibung und Tags beim Anlegen und vor dem Erzeugen suchen, `list_open_feedback` als Einstieg, Stellen, `list_comments` zum Nachsehen, Lauf-Entscheidung, Dateien über `curl`, Renditions zuerst über `upload_rendition`, Statusregel, `idempotencyKey`, Rollen). Zu den Rollen sagt sie: Ein Token wirkt mit der Rolle seines Menschen im Projekt, höchstens als Bearbeiter (Agenten-Tokens als Bearbeiter in ihren Projekten); ein 404 für ein Projekt oder Asset, das der Agent sehen sollte, heißt, dass die Projektliste des Tokens oder die Mitgliedschaft des Menschen es nicht abdeckt, und `insufficient_role` (403), dass die Rolle zu klein ist; beides ändert kein Wiederholen, ein Projekt-Admin hilft. Wer einen Agenten ausführlicher briefen will, gibt ihm diese Seite.
 
 ## 5. Statusregel für Agenten
 
 Jede Version hat einen Status: `draft` (Entwurf, der Anfangsstand jeder neuen Version), `review` (in Prüfung), `approved`, `rejected`. Der Status gilt je Version; der des Assets ist der der aktuellen Version.
 
-**Agenten setzen nur `draft` und `review`.** Freigeben und Verwerfen ist Menschen vorbehalten. `approved` und `rejected` ergeben 403 `agent_status_forbidden`, auch wenn die Version den Status schon hat. Die Regel steckt in der Domänenlogik und gilt auf jedem Weg: CLI, MCP, REST.
+**Agenten setzen nur `draft` und `review`.** Freigeben und Verwerfen ist Menschen vorbehalten, und zwar Menschen mit mindestens der Rolle **Bearbeiter** im Projekt (Bearbeiter, Projekt-Admin, globaler Admin; auch mit ihrem persönlichen Token). Kommentatoren und Betrachter setzen gar keinen Status (403 `insufficient_role`). Ein Agent bekommt für `approved` und `rejected` 403 `agent_status_forbidden`, auch wenn die Version den Status schon hat. Die Regel steckt in der Domänenlogik und gilt auf jedem Weg: CLI, MCP, REST.
+
+Verwirft jemand eine schon verworfene Version mit einer **anderen** Begründung, antwortet der Server 409 `already_rejected`; die erste Begründung bleibt, und `error.details` nennt sie mit Urheber und Zeit (`{reason, by, at}`). Dieselbe oder eine leere Begründung ergibt 200: Ein Wiederholen bleibt sicher.
 
 ```bash
 kiste status space-boys/anker review --reason "bitte prüfen"      # MCP: set_status {"asset": "space-boys/anker", "status": "review", "reason": "bitte prüfen"}
@@ -331,7 +359,7 @@ Eine Rendition ist eine abgeleitete Datei einer Version: ein Thumbnail, eine 3D-
 
 Ein `.blend` ohne `preview-glb` bekommt keine Kennzahlen. Die Vorschau wird nur bis 100 MB gelesen, und das Auslesen darf höchstens 10 s dauern. Fehlen die Maße trotz `preview-glb`, nennt `metadata.auto.warnings` den Grund als Code: `preview_too_large`, `preview_timeout`, `preview_unreadable` (die Datei ist kein lesbares GLB) oder `preview_blob_missing` (die Datei fehlt im Speicher).
 
-**Mitliefern.** Nur mit der CLI (oder REST): `--rendition <art>=<datei>`, mehrfach, je Art einmal; die Renditions werden zuerst hochgeladen, dann entsteht die Version samt ihnen.
+**Mitliefern.** Die Renditions gehen immer zuerst hoch, dann entsteht die Version samt ihnen. Mit `kiste push`: `--rendition <art>=<datei>`, mehrfach, je Art einmal.
 
 ```bash
 kiste push schiff.blend --asset space-boys/schiff \
@@ -339,7 +367,23 @@ kiste push schiff.blend --asset space-boys/schiff \
   --rendition thumb-256=thumb-256.png --rendition thumb-1024=thumb-1024.png
 ```
 
-`upload_version` und `add_candidates` (MCP) sowie `kiste set add` kennen keine Renditions; ein Agent, der Renditions braucht, nimmt für Assets `kiste push`. Für Kandidaten bleibt die REST-API (`PUT /api/v1/blobs` für jede Datei, dann `renditions` mit den SHA-256 in `POST /api/v1/upload-intents`, siehe die OpenAPI-Beschreibung).
+Mit `kiste set add` (Kandidaten): je Datei in der Zeile von `--provenance-from` das Feld `renditions`, ein Objekt von Art zu Datei (Pfade relativ zum aktuellen Verzeichnis); es gehört nicht zur Herkunft. Eine Datei, die in mehreren Zeilen steht, geht nur einmal hoch.
+
+```jsonl
+{"file": "out/schiff-1.blend", "seed": 7, "renditions": {"preview-glb": "out/schiff-1.glb", "thumb-256": "out/schiff-1.png"}}
+```
+
+Mit MCP: `upload_rendition` mit `files` (je Rendition `path` und `mime`) liefert je Datei eine vorsignierte URL. Der Upload (`curl -sS --fail-with-body -T schiff.glb "<url>"`) antwortet mit `{sha256, size, mime}` und legt noch nichts an; dieser SHA-256 kommt als `renditions: [{"kind": "preview-glb", "sha256": "…"}]` in `upload_version` oder in den Eintrag von `add_candidates`, danach geht die Hauptdatei hoch. Ein unbekannter SHA-256 wird abgelehnt, bevor die Hauptdatei gesendet wird. Eine Rendition gehört bis dahin zu keinem Projekt, deshalb genügt für `upload_rendition` die Rolle Bearbeiter in irgendeinem Projekt, das das Token erreicht.
+
+```text
+upload_rendition {"files": [{"path": "schiff.glb", "mime": "model/gltf-binary"}]}            → uploads[0].url
+curl -sS --fail-with-body -T schiff.glb "<url>"                                          # → {"sha256": "9f2c…", …}
+upload_version   {"asset": "space-boys/schiff", "path": "schiff.blend", "mime": "application/x-blender",
+                  "renditions": [{"kind": "preview-glb", "sha256": "9f2c…"}]}            → url
+curl -sS --fail-with-body -T schiff.blend "<url>"
+```
+
+REST: Upload-Absicht mit Ziel `{"kind": "blob"}` (oder `PUT /api/v1/blobs`), dann `renditions` mit den SHA-256 in `POST /api/v1/upload-intents` oder `POST /api/v1/assets/{id}/versions` (siehe die OpenAPI-Beschreibung).
 
 **Laden.** `get_download_url` mit `rendition` (z. B. `"preview-glb"`) liefert die URL einer Rendition. `kiste pull` lädt nur die Hauptdatei.
 
@@ -400,12 +444,12 @@ Was darin steht:
 
 - **Threads:** offene Kommentar-Threads an Versionen und Kandidaten, die der Agent angelegt hat (auch an übernommenen Versionen), und offene Threads, in denen jemand ihn @erwähnt. Ein eigener Wurzelkommentar zählt erst, wenn jemand anderes geantwortet hat. `reasons` sagt, warum der Thread dabei ist (`own_version`, `mentioned`); `id` ist die Thread-ID für `comment --reply` und `--resolve`. Hängt der Thread an einer Stelle der Version, trägt er `anchor` und bei Bildern `anchorPx` (Abschnitt 10).
 - **Verwerfungen:** eine Verwerfung einer eigenen Version, **solange sie die aktuelle Version ist**. Mit der nächsten Version ist sie erledigt. Sie nennt die Begründung des Menschen (`rejection.reason`).
-- **Sichtung** (bei Kandidaten-Sets): was Menschen mit den eigenen Kandidaten gemacht haben (Favorit, verworfen, zurückgenommen) und wohin übernommen wurde, mit Seed und Prompt. Das ist Information, kein Auftrag: Welche Seeds gefielen, zeigt die nächste Richtung.
+- **Sichtung** (bei Kandidaten-Sets): was Menschen mit den eigenen Kandidaten gemacht haben (Favorit, verworfen, zurückgenommen) und wohin übernommen wurde (`promoted` mit `by` und `at`; `null`, wenn das übernommene Asset heute in einem Projekt liegt, das das Token nicht sieht), mit Seed und Prompt. Das ist Information, kein Auftrag: Welche Seeds gefielen, zeigt die nächste Richtung.
 - **Lauf-Entscheidung** (bei Kandidaten-Sets, `outcome`): was ein Mensch über den ganzen Lauf entschieden hat, „Neuer Lauf“ oder „Keiner passt“, mit Gründen und Notiz. Das ist ein Auftrag: ein Folge-Set anlegen (Abschnitt 11).
 
-Kommentare kommen als Markdown. Es erscheinen nur aktive Assets in aktiven Projekten (ein archiviertes Asset oder Set fehlt); ein beschränktes Token sieht nur seine Projekte.
+Kommentare kommen als Markdown. Es erscheinen nur aktive Assets in aktiven Projekten (ein archiviertes Asset oder Set fehlt); ein beschränktes Token sieht nur seine Projekte, ein persönliches Token nur die, in denen sein Mensch Mitglied ist.
 
-**Erwähnungen.** `@handle` im Kommentartext erwähnt einen Benutzer; Groß- und Kleinschreibung ist egal, und der Handle muss das ganze Wort sein (`@foo-bar_x` ist keine Erwähnung, auch nicht `@foo`). Kiste liest den Kommentar als Markdown, und `@` zählt nicht in Code (Span und Block), in Links und URLs (auch `https://…/@name`), in E-Mail-Adressen (`name@host.de`) und nicht in Paketnamen oder Domains (`@kiste/core`, `@host.de`). Ein Handle, den es nicht gibt, bleibt gewöhnlicher Text. Wer einen Handle nennen will, ohne zu erwähnen, setzt ihn in Backticks. Erwähnungen älterer Kommentare, die vor dieser Regel gespeichert wurden, bleiben, bis jemand den Text ändert.
+**Erwähnungen.** `@handle` im Kommentartext erwähnt einen Benutzer; Groß- und Kleinschreibung ist egal, und der Handle muss das ganze Wort sein (`@foo-bar_x` ist keine Erwähnung, auch nicht `@foo`). Kiste liest den Kommentar als Markdown, und `@` zählt nicht in Code (Span und Block), in Links und URLs (auch `https://…/@name`), in E-Mail-Adressen (`name@host.de`) und nicht in Paketnamen oder Domains (`@kiste/core`, `@host.de`). Ein Handle, den es nicht gibt, bleibt gewöhnlicher Text, ebenso der eines Menschen, der im Projekt des Assets kein aktives Mitglied ist (es sei denn, er ist globaler Admin); Agenten lassen sich in jedem Projekt erwähnen. `mentions` eines Kommentars nennt nur die wirksamen Erwähnungen. Wer einen Handle nennen will, ohne zu erwähnen, setzt ihn in Backticks. Erwähnungen älterer Kommentare, die vor dieser Regel gespeichert wurden, bleiben, bis jemand den Text ändert.
 
 **Abrufen im Kreis:**
 
@@ -415,7 +459,7 @@ Kommentare kommen als Markdown. Es erscheinen nur aktive Assets in aktiven Proje
 4. **Blättern:** Eine Seite hat höchstens `limit` Gruppen (Standard 20, höchstens 100). Gibt es `nextCursor`, folgt der nächste Abruf mit `cursor = nextCursor` (der Cursor trägt `since` und `project`) und so weiter, bis er fehlt. **Erst danach** rückt `since` auf `nextSince` vor; alle Seiten haben dasselbe `nextSince`. Die CLI blättert selbst und gibt ein `nextSince` aus (`--json`: `{groups, nextSince}`); bei MCP blättert der Agent.
 5. Ändert sich währenddessen etwas, kann eine Gruppe auf zwei Seiten vorkommen; es fehlt keine Gruppe, mit zwei seltenen Ausnahmen, die nur noch ein Abruf ohne `since` zeigt: eine Antwort, die während des Blätterns geschrieben und wieder gelöscht wird, und eine eigene Markierung an einem übernommenen Kandidaten (Einzelheiten in der OpenAPI-Beschreibung von `GET /feedback/open`). Wer selbst blättert (MCP), führt beide Fassungen einer Gruppe zusammen, wie es die CLI tut: Threads nach `id`, die Sichtung nach `candidateId`, bei doppelten Einträgen gilt die spätere Fassung. Ein gerade erledigter Thread steht so höchstens einmal noch als offen da. Ihn noch einmal zu erledigen ist kein Fehler und wird nicht gemeldet: Kiste überschreibt Wer, Wann und Version und antwortet 200.
 
-Was als Änderung zählt: ein neuer Thread, eine Antwort oder Bearbeitung durch andere, ein wieder geöffneter Thread, eine Verwerfung, eine Markierung durch andere, eine Übernahme, eine Lauf-Entscheidung (auch eine neue am selben Set). Eigene Kommentare, Bearbeitungen und Markierungen zählen nicht; Wiederöffnen und Übernehmen zählen auch dann, wenn der Agent es selbst war, denn Kiste speichert nicht, wer es war. Mit `since` enthält eine Gruppe nur die geänderten Punkte: `status` kann `rejected` sein und `rejection` trotzdem `null`, weil die Verwerfung älter ist. Nicht erkannt werden Vorgänge ohne eigenen Zeitstempel (eine ältere Version wieder als aktuell markieren, Archiv, Verschieben); sie erscheinen nur in einem Abruf ohne `since`.
+Was als Änderung zählt: ein neuer Thread, eine Antwort oder Bearbeitung durch andere, ein wieder geöffneter Thread, eine Verwerfung, eine Markierung durch andere, eine Übernahme, eine Lauf-Entscheidung (auch eine neue am selben Set). Eigene Kommentare, Bearbeitungen, Markierungen, eigenes Wiederöffnen und eigenes Übernehmen zählen nicht (Kiste speichert seit M5, wer wiedereröffnet und übernommen hat; ältere Vorgänge ohne Urheber zählen weiter als Änderung). Mit `since` enthält eine Gruppe nur die geänderten Punkte: `status` kann `rejected` sein und `rejection` trotzdem `null`, weil die Verwerfung älter ist. Nicht erkannt werden Vorgänge ohne eigenen Zeitstempel (eine ältere Version wieder als aktuell markieren, Archiv, Verschieben); sie erscheinen nur in einem Abruf ohne `since`.
 
 Danach arbeitet der Agent die Punkte ab:
 
@@ -466,6 +510,8 @@ space-boys/anker  Anker  (asset, v1, draft)
 | `surface` | `node Hull_Aft · x -1.6 y 0.25 z 0.1 m`; ohne Knoten nur `x … y … z … m` (Meter, Y oben) |
 
 Mit `on` hängt `(on preview-glb)` an. `kiste show` nennt die Stelle in der Liste der offenen Kommentare (`@ x 0.61 · y 0.56:`), ohne Pixel und Zitat. Mit `--json` stehen `anchor` und `anchorPx` unverändert im Dokument, beide `null` ohne Stelle. Bei MCP liefert `list_open_feedback` dieselben Felder, bei Threads ohne Stelle fehlen sie; `get_asset` nennt in `openAnchored`, wie viele der offenen Threads an einer Stelle hängen.
+
+**Wer zuletzt geändert hat.** Ändert ein Projekt-Admin einen fremden Kommentar (Moderation), bleibt der Autor, und `editedBy` nennt, wer geändert hat: in `list_comments` als Handle, nur wenn es nicht der Autor war; in `kiste show --json` und `GET /assets/{id}/comments` als Benutzerobjekt (`null` ohne Änderung oder bei einer Änderung mit dem Admin-Token). Die Textausgabe der CLI nennt es nicht.
 
 **Setzen.**
 
@@ -560,7 +606,7 @@ Agenten laden oft über wacklige Verbindungen hoch. Geht die Antwort verloren, n
 
 - Er gilt für `POST /assets`, `POST /assets/{id}/versions`, das Anlegen von Kandidaten-Sets, `POST /candidate-sets/{id}/candidates`, `POST /candidate-sets/{id}/promote` und `POST /upload-intents`. Wert: 1 bis 255 sichtbare ASCII-Zeichen ohne Leerzeichen; üblich ist eine zufällige Kennung je Vorgang (z. B. eine UUID).
 - Derselbe Schlüssel, dasselbe Token, dieselbe Route und dieselbe Anfrage ergeben **die gespeicherte Antwort der ersten** statt einer neuen Anlage (24 Stunden lang, Header `Idempotent-Replayed: true`). Ein anderes Token desselben Agenten ist ein anderer Akteur.
-- Derselbe Schlüssel mit anderer Anfrage: 422 `idempotency_key_reused` (nichts wird angelegt). Läuft die erste Anfrage noch: 409 `idempotency_in_progress` (später mit demselben Schlüssel wiederholen). Gespeichert werden nur Erfolge; nach einem Fehler ist der Schlüssel wieder frei.
+- Derselbe Schlüssel mit anderer Anfrage: 422 `idempotency_key_reused` (nichts wird angelegt). Läuft die erste Anfrage noch: 409 `idempotency_in_progress` (später mit demselben Schlüssel wiederholen). Gespeichert werden nur Erfolge; nach einem Fehler ist der Schlüssel wieder frei. Eine Wiederholung prüft Scope und Rolle neu: Hat das Token die Rolle inzwischen verloren, kommt 403 statt der gespeicherten Antwort. Im Audit-Log zählt eine Wiederholung nicht doppelt.
 
 **CLI:** `push`, `set create`, `set add` und `set promote` schicken je Aufruf einen zufälligen Schlüssel und wiederholen nach vorübergehenden Fehlern mit demselben. Scheitert ein Lauf ohne Antwort (Netz, 502/503/504, Strg+C, Zeitüberschreitung), nennt die Meldung den Schlüssel:
 
@@ -575,7 +621,7 @@ Derselbe Befehl mit demselben Schlüssel (Dateien und Reihenfolge unverändert) 
 **Ohne Schlüssel** sind Kommentare, Erledigen, Status und das Ändern von Beschreibung und Tags (`add_comment`, `resolve_comment`, `set_status`, `update_asset`, in der CLI `comment`, `status` und `update`). Nach einem Fehler ohne Antwort:
 
 - **`set_status`, `resolve_comment`, `update_asset`:** einfach wiederholen. Derselbe Status ändert nichts, dieselben Tags und dieselbe Beschreibung ergeben denselben Stand, und ein schon erledigter Thread wird ohne Fehler noch einmal erledigt (Wer, Wann und Version werden überschrieben). Hat inzwischen ein Mensch entschieden, vorher mit `list_versions` den Status ansehen: Ein wiederholtes `set_status` würde ihn überschreiben.
-- **`add_comment`:** Über MCP lässt sich nicht prüfen, ob der Kommentar angekommen ist. Kein Werkzeug listet Kommentare, und `list_open_feedback` nennt einen eigenen Wurzelkommentar erst, wenn jemand anderes geantwortet hat. Nur eine eigene Antwort in einem offenen Thread steht in dessen `comments` (Abruf ohne `since`; mit `since` zählen eigene Kommentare nicht als Änderung). Wer neben MCP die CLI oder `curl` hat, sieht nach: `kiste show <projekt/asset> --json` liefert alle offenen Kommentare mit Autor (REST: `GET /api/v1/assets/{id}/comments`). Sonst gilt: lieber einen Kommentar zu viel als keinen.
+- **`add_comment`:** vor dem Wiederholen nachsehen, ob der Kommentar angekommen ist: `list_comments` mit `asset` (und `version`) zeigt auch einen eigenen Wurzelkommentar sofort, mit Autor und ganzem Text (`list_open_feedback` nennt ihn erst, wenn jemand anderes geantwortet hat). In der CLI liefert `kiste show <projekt/asset> --json` alle offenen Kommentare mit Autor (REST: `GET /api/v1/assets/{id}/comments`).
 
 ## 13. Fehler im Überblick
 
@@ -586,12 +632,16 @@ Die Meldungen des Servers sind Deutsch; der Code ist maßgeblich.
 | 400 | `validation_failed` | Die Eingabe wurde abgelehnt, auch wegen eines unbekannten Feldes (Abschnitt 15); `details` nennt die Felder. |
 | 401 | `unauthorized` | Token unbekannt, widerrufen, abgelaufen oder Benutzer deaktiviert (immer dieselbe Antwort). Neues Token holen. |
 | 403 | `insufficient_scope` | Dem Token fehlt `read`, `write` oder `comment`. Ein Mensch stellt ein Token mit dem Scope aus. |
-| 403 | `token_not_allowed` | Die Route ist nichts für Tokens (Agenten, Tokens verwalten) oder ein beschränktes Token will ein Projekt anlegen. |
+| 403 | `insufficient_role` | Die Rolle im Projekt reicht nicht. `details` nennt `required` (die nötige Rolle) und `role` (die wirksame); `limitedBy: "token"` heißt, erst die Obergrenze eines API-Tokens (Bearbeiter) begrenzt, etwa bei Projektverwaltung, Verschieben oder Moderation. Kommt auch beim Hochladen, wenn das Token nirgends Bearbeiter ist. Wiederholen hilft nicht: Ein Projekt-Admin vergibt eine höhere Rolle, oder ein Mensch erledigt es in der Web-UI. |
+| 403 | `token_not_allowed` | Die Route ist nichts für API-Tokens, auch nicht für das eines Admins: Projekte anlegen, Mitglieder, Einladungen, Konten, Agenten, Tokens, das Audit-Log. Ein Mensch erledigt das in der Web-UI. |
+| 403 | `admin_required` | Nur für globale Admins (z. B. Projekte anlegen, den Slug eines Projekts ändern, das Audit-Log lesen). |
+| 403 | `route_not_registered` | Die Route fehlt in der Zugriffstabelle des Servers und ist deshalb für alle gesperrt: ein Fehler in Kiste, einem Menschen melden. |
 | 403 | `api_token_required` | Das Admin-Token an `/mcp`. Ein Agenten- oder persönliches Token nehmen. (An `feedback` ergibt es 403 `forbidden`: Offenes Feedback gibt es nur für Benutzer.) |
 | 403 | `agent_status_forbidden` | Ein Agent wollte `approved` oder `rejected` setzen (Abschnitt 5). |
 | 403 | `url_used`, `url_expired`, `issuer_not_authorized` | vorsignierte URL, siehe Abschnitt 3 |
-| 404 | `not_found` | Gibt es nicht **oder** liegt in einem Projekt, das das Token nicht benutzen darf. Referenz `projekt/asset` und Projektbeschränkung prüfen. |
+| 404 | `not_found` | Gibt es nicht **oder** liegt in einem Projekt, das das Token nicht benutzen darf oder in dem der Mensch eines persönlichen Tokens kein Mitglied ist (beides antwortet absichtlich gleich). Referenz `projekt/asset` prüfen; `kiste whoami` nennt die erreichbaren Projekte. Fehlt das Projekt dort, hilft kein Wiederholen: Bei einem Agenten-Token stellt ein globaler Admin ein Token für das Projekt aus, bei einem persönlichen Token trägt ein Projekt-Admin den Menschen ein. |
 | 409 | `idempotency_in_progress` | Dieselbe Anfrage läuft noch; später wiederholen. |
+| 409 | `already_rejected` | Die Version ist schon mit einer anderen Begründung verworfen; nichts geändert. `details` nennt `reason`, `by` und `at` (Abschnitt 5). |
 | 409 | `set_archived`, `target_archived` | Übernehmen aus einem archivierten Set oder in ein archiviertes Asset; nichts wurde angelegt. Ein Mensch stellt es in der Web-UI wieder her. |
 | 413 | `too_large` | Datei über `KISTE_MAX_UPLOAD_BYTES`. |
 | 422 | `idempotency_key_reused` | Der Schlüssel gehört zu einer anderen Anfrage. Neuer Schlüssel für einen neuen Vorgang. |
@@ -599,13 +649,15 @@ Die Meldungen des Servers sind Deutsch; der Code ist maßgeblich.
 | 422 | `anchor_invalid` | Der Anker passt nicht zum Dateityp der Version, liegt außerhalb des Bereichs, ist größer als 2 KiB oder hängt an einer Antwort; die Meldung sagt, was (Abschnitt 10). |
 | 422 | `invalid` | Ein Wert wurde abgelehnt, die Meldung sagt welcher: etwa ein ungültiger Tag oder ein `derivedFrom`, das auf ein unbekanntes Set oder eine Kandidatennummer verweist, die es nicht gibt (sie nennt die vorhandenen Nummern, Abschnitt 11). |
 
+Nur mit einer Anmeldung in der Web-UI oder dem Admin-Token, also nie für einen Agenten, kommen die Codes der Verwaltung: 409 `last_project_admin` („Das Projekt braucht mindestens einen Projekt-Admin; erst jemand anderen dazu machen“) und 409 `already_member` (Mitglieder), 409 `last_admin` und `self_change` (Konten), 409 `handle_taken` und 422 `handle_reserved` (neuer Agent, Ersteinrichtung, Einladung annehmen), 422 `password_too_short` und `password_too_long` (neue Passwörter haben 12 bis 1000 Zeichen), 404 `link_invalid` (Einladungs- oder Reset-Link unbekannt, benutzt, abgelaufen oder widerrufen, immer dieselbe Antwort), 409 `account_disabled` (Reset-Link für ein deaktiviertes Konto) und 409 `setup_required` (Einladung vor der Ersteinrichtung).
+
 **Codes der CLI.** Mit `--json` steht der Code der CLI in `error.code`. Schickte der Server einen Code, kommt er als `error.serverCode` dazu, auch wenn `code` allgemeiner ist; so lässt sich auf `insufficient_scope`, `token_not_allowed` oder `validation_failed` reagieren, ohne den Text zu lesen:
 
 ```json
 {"error": {"code": "forbidden", "message": "Not allowed (HTTP 403): Dem Token fehlt der Scope „comment“", "serverCode": "insufficient_scope"}}
 ```
 
-`serverCode` fehlt bei Fehlern, die die CLI selbst erkennt (`usage`, `not_logged_in`, `network`, `timeout` …); Menschen sehen ihn nicht. `code` selbst nimmt den Code des Servers nur für `agent_status_forbidden`, `fixed_in_before_comment`, `set_archived`, `target_archived`, `idempotency_in_progress` und `idempotency_key_reused` weiter (und erklärt sie auf Englisch). Sonst sind die wichtigsten:
+`serverCode` fehlt bei Fehlern, die die CLI selbst erkennt (`usage`, `not_logged_in`, `network`, `timeout` …); Menschen sehen ihn nicht. `code` selbst nimmt den Code des Servers nur für `agent_status_forbidden`, `insufficient_role`, `already_rejected`, `fixed_in_before_comment`, `set_archived`, `target_archived`, `idempotency_in_progress` und `idempotency_key_reused` weiter (und erklärt sie auf Englisch). Sonst sind die wichtigsten:
 
 | Code | Wann |
 |---|---|
@@ -810,7 +862,7 @@ kiste push schiff.blend --new space-boys --name "Schiff" \
 # Renditions: preview-glb, thumb-256, thumb-1024
 ```
 
-Für spätere Versionen `--asset space-boys/schiff` statt `--new …`. Das geht nur mit der CLI: MCP kennt keine Renditions (Abschnitt 7).
+Für spätere Versionen `--asset space-boys/schiff` statt `--new …`. Mit MCP geht dasselbe in drei Schritten: `upload_rendition` für die drei Renditions, je ein `curl`, dann `upload_version` mit ihren SHA-256 in `renditions` (Abschnitt 7).
 
 **3. Ein Mensch öffnet das Asset im 3D-Viewer.** Kiste zeigt die `preview-glb` (mit dem Hinweis, dass die Hauptdatei die `.blend` ist) samt Dreiecken und Maßen in Metern. Die Maße stehen nach dem Auslesen da (ein Hintergrund-Job, Sekunden); sie stammen aus der Vorschau, und die Web-UI sagt das („aus der Vorschau“). Zum Prüfen: `kiste --json show space-boys/schiff` enthält in `versions[0].metadata.auto.model`:
 
@@ -891,12 +943,14 @@ kiste status space-boys/schiff review --reason "bitte prüfen"
 ## 15. Grenzen und strikte Eingaben
 
 - **Unbekannte Felder ergeben 400 `validation_failed`,** und nichts wird angelegt: Ein Tippfehler wie `provenace` geht nicht still verloren. Das gilt für alles, womit Agenten anlegen und ändern: Assets (auch `POST /assets` mit `version`, `PATCH /assets/{id}`), Versionen, Kommentare, Kandidaten-Sets und Kandidaten, Upload-Absichten, dazu Status, Markieren, Übernehmen, Download-URLs und Tokens. Noch nicht strikt (unbekannte Felder werden ignoriert) sind unter anderem `POST /comments/{id}/resolve`, `PATCH /comments/{id}`, `PUT /assets/{id}/tags`, Projekte und `POST /assets/{id}/move`. Agenten und Skripte schicken nur dokumentierte Felder; CLI und MCP-Werkzeuge tun das.
-- **Die Kommentarliste ist seitenweise:** `GET /assets/{id}/comments` liefert höchstens `limit` Kommentare (Standard 100, höchstens 200) und `nextCursor`, bis er fehlt. Eine Seite kann einen Thread teilen: Antworten verweisen per `parentId` auf ihren Wurzelkommentar, vielleicht auf der nächsten Seite. `kiste show` blättert selbst; kein MCP-Werkzeug listet Kommentare, Agenten lesen sie über `list_open_feedback`.
+- **Die Kommentarliste ist seitenweise:** `GET /assets/{id}/comments` liefert höchstens `limit` Kommentare (Standard 100, höchstens 200) und `nextCursor`, bis er fehlt. Eine Seite kann einen Thread teilen: Antworten verweisen per `parentId` auf ihren Wurzelkommentar, vielleicht auf der nächsten Seite. `kiste show` blättert selbst; bei MCP blättert der Agent mit `list_comments` (Abschnitt 4.1).
 - **Die Web-UI wertet in der Herkunft `prompt`, `seed` und `derivedFrom` aus** (die Kette im Kontaktabzug). `workflow` und `sources` liest noch nichts (Abschnitt 6).
 - **`projekt/asset@3`** versteht keine Referenz in CLI, MCP oder API (`by-ref`); Versionen gibt man mit `--version` bzw. `version` an.
-- **Renditions nur über CLI `push`** und REST; MCP und `kiste set add` kennen sie nicht (Abschnitt 7).
+- **Renditions** liefert der Agent über `kiste push --rendition`, `kiste set add` (Feld `renditions` in `--provenance-from`), MCP (`upload_rendition`, dann `renditions`) oder REST (Abschnitt 7). `kiste pull` lädt nur die Hauptdatei, eine Rendition kommt über `get_download_url`.
 - **Stellen:** Die CLI setzt Punkte, Zeiten und Zeilen (`--at`, `--at-time`, `--at-line`), aber keine Rechtecke (`rect`) und keine Stellen am 3D-Modell (`surface`); das geht über MCP und REST (Abschnitt 10). Die Web-UI nummeriert und zeichnet Marker nur für `point`, `lines` und `surface`; Audio und Video kommen mit M6. Ein Bild der Stelle liefert Kiste nicht.
 - **Die Lauf-Entscheidung setzt nur ein Mensch** in der Web-UI; CLI und MCP lesen sie nur (Abschnitt 11).
-- **Kein Befehl und kein Werkzeug listet Projekte.** Den Slug nennt ein Mensch.
+- **Kein eigener Befehl und kein Werkzeug listet Projekte.** Den Slug nennt ein Mensch. `kiste whoami` zeigt die Projekte, die das Token erreicht, mit Rolle (höchstens acht; bei einem Token für alle Projekte nur `all`); REST: `GET /api/v1/projects`.
+- **Verwaltung nie mit Token:** Projekte anlegen und verwalten, Mitglieder, Einladungen, Konten, Agenten, Tokens und das Audit-Log gehen nur mit einer Anmeldung in der Web-UI (oder dem Admin-Token), nie über CLI, MCP oder ein API-Token (403 `token_not_allowed` bzw. `insufficient_role`).
+- **Unter Windows ist die CLI nicht durchgehend geprüft** (Pfadtrenner, #113).
 - **Kein Blender-Worker** (M6): Vorschau und Thumbnail einer `.blend` kommen vom Agenten.
 - **Keine Webhooks** (P2): Der Agent holt sein Feedback ab (Abschnitt 9).
