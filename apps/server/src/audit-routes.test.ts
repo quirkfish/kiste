@@ -26,10 +26,11 @@ function suggestedGroup(key: string) {
 }
 
 function missingEntry(key: string) {
-  return (
-    `${key}: Eintrag in ${FILE} fehlt. Aktionen aus dem Katalog, { none: "Grund" } oder übergangsweise ` +
-    `{ pending: "${suggestedGroup(key)}" } (erlaubt: ${ALLOWED_PENDING.join(", ") || "keine mehr"})`
-  );
+  const group = suggestedGroup(key);
+  const pending = (ALLOWED_PENDING as readonly string[]).includes(group)
+    ? ` oder übergangsweise { pending: "${group}" }`
+    : "";
+  return `${key}: Eintrag in ${FILE} fehlt. Aktionen aus dem Katalog oder { none: "Grund" }${pending}`;
 }
 
 const isNone = (entry: RouteAudit): entry is { none: string } => "none" in entry;
@@ -55,7 +56,8 @@ describe("Audit-Tabelle", () => {
   test("die Meldung einer fehlenden Route nennt Datei und Gruppe", () => {
     expect(missingEntry("POST /api/v1/accounts/:id/disable")).toContain(FILE);
     expect(missingEntry("POST /api/v1/accounts/:id/disable")).toContain('pending: "accounts"');
-    expect(missingEntry("POST /api/v1/assets/:id/pin")).toContain('pending: "content"');
+    // Inhalt ist fertig verdrahtet (#205): Für eine neue Inhaltsroute gibt es keine Übergangsgruppe mehr.
+    expect(missingEntry("POST /api/v1/assets/:id/pin")).not.toContain("pending");
   });
 
   test("jede genannte Aktion steht im Katalog, ohne Doppel", () => {

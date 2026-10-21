@@ -11,6 +11,7 @@ import {
   resolveComment,
   updateComment,
 } from "@kiste/core/db";
+import { auditContext } from "../audit.ts";
 import { actingUser } from "../auth.ts";
 import { errorBody } from "../errors.ts";
 import {
@@ -154,7 +155,7 @@ export function commentRoutes(db: Db) {
     (c) => {
       const comment = updateComment(
         db,
-        actingUser(c.get("actor"), c.get("projectId")),
+        { ...actingUser(c.get("actor"), c.get("projectId")), audit: auditContext(c) },
         c.req.valid("param").id,
         c.req.valid("json").body,
       );
@@ -175,7 +176,8 @@ export function commentRoutes(db: Db) {
       responses: { 204: { description: "Gelöscht" }, ...errorResponses(403, 404, 409) },
     }),
     (c) => {
-      deleteComment(db, actingUser(c.get("actor"), c.get("projectId")), c.req.valid("param").id);
+      const actor = { ...actingUser(c.get("actor"), c.get("projectId")), audit: auditContext(c) };
+      deleteComment(db, actor, c.req.valid("param").id);
       return c.body(null, 204);
     },
   );
@@ -221,7 +223,13 @@ export function commentRoutes(db: Db) {
     }),
     (c) =>
       c.json(
-        toCommentDto(reopenComment(db, actingUser(c.get("actor")), c.req.valid("param").id)),
+        toCommentDto(
+          reopenComment(
+            db,
+            { ...actingUser(c.get("actor")), audit: auditContext(c) },
+            c.req.valid("param").id,
+          ),
+        ),
         200,
       ),
   );

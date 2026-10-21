@@ -4,11 +4,13 @@ import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import {
   AGENT_STATUSES,
+  type AuditContext,
   DomainError,
   newId,
   STATUS_REASON_MAX_LENGTH,
   type VersionStatus,
 } from "../index.ts";
+import { recordAudit, versionTarget } from "./audit.ts";
 import { getAsset, getVersion, touchAsset } from "./catalog.ts";
 import type { Conn } from "./index.ts";
 import { assets, projects, statusChanges, users, versions } from "./schema.ts";
@@ -17,9 +19,9 @@ import { type UserRef, userRefLookup } from "./users.ts";
 
 /**
  * Wer den Status setzt: ein Benutzer oder das Admin-Token (`userId: null`). Agenten setzen nur `AGENT_STATUSES`;
- * weitere Rechte folgen mit den Rollen (M5).
+ * weitere Rechte folgen mit den Rollen (M5). `audit`: Kontext für das Audit-Log (`version.status_changed`).
  */
-export type StatusActor = { userId: string | null };
+export type StatusActor = { userId: string | null; audit?: AuditContext };
 
 export type StatusChange = {
   id: string;
@@ -125,9 +127,10 @@ export function setVersionStatus(
       return version;
     }
     tx.update(versions).set({ status: input.status }).where(eq(versions.id, version.id)).run();
+    const statusChangeId = newId();
     tx.insert(statusChanges)
       .values({
-        id: newId(),
+        id: statusChangeId,
         versionId: version.id,
         assetId,
         from: version.status,
@@ -136,6 +139,12 @@ export function setVersionStatus(
         actorId: actor.userId,
       })
       .run();
+    // Die Begründung bleibt in `status_changes`; das Protokoll verweist nur auf den Eintrag.
+    recordAudit(tx, actor.audit, () => ({
+      action: "version.status_changed",
+      ...versionTarget(tx, assetId, number),
+      details: { number, from: version.status, to: input.status, statusChangeId },
+    }));
     touchAsset(tx, assetId);
     // Die Suche filtert über die aktuelle Version; der Index bleibt trotzdem in einem Zug mit der Änderung.
     indexAsset(tx, assetId);

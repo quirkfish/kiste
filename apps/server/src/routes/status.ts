@@ -1,5 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { type Db, listStatusChanges, setVersionStatus } from "@kiste/core/db";
+import { auditContext } from "../audit.ts";
 import { actingUser } from "../auth.ts";
 import { createRouter, errorResponse, errorResponses, json, jsonBody } from "../openapi.ts";
 import {
@@ -45,7 +46,8 @@ export function statusRoutes(db: Db) {
     }),
     (c) => {
       const { id, n } = c.req.valid("param");
-      const version = setVersionStatus(db, actingUser(c.get("actor")), id, n, c.req.valid("json"));
+      const actor = { ...actingUser(c.get("actor")), audit: auditContext(c) };
+      const version = setVersionStatus(db, actor, id, n, c.req.valid("json"));
       return c.json(toVersionDto(version), 200);
     },
   );

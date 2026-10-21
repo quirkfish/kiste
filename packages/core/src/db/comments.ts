@@ -23,6 +23,8 @@ import {
   parseAnchor,
 } from "../anchors.ts";
 import {
+  type AuditContext,
+  type AuditTarget,
   COMMENT_MAX_LENGTH,
   COMMENTS_MAX_PAGE_SIZE,
   COMMENTS_PAGE_SIZE,
@@ -31,6 +33,7 @@ import {
   newId,
 } from "../index.ts";
 import { mentionedHandles } from "../mentions.ts";
+import { assetTarget, recordAudit } from "./audit.ts";
 import { getAsset, getVersionById, listRenditions, touchAsset } from "./catalog.ts";
 import type { Conn } from "./index.ts";
 import { assets, commentMentions, comments, users, versions } from "./schema.ts";
@@ -40,9 +43,9 @@ import { type UserRef, userRefLookup } from "./users.ts";
 /**
  * Wer handelt: ein Benutzer oder das Admin-Token (`userId: null`). Wer moderiert (`mayModerate`: Admin-Token, globaler
  * Admin oder Projekt-Admin im Projekt des Kommentars, nie per API-Token; ADR 0016), darf auch fremde Kommentare
- * bearbeiten und löschen.
+ * bearbeiten und löschen. `audit`: Kontext für das Audit-Log (Löschen, fremd Ändern, Wiederöffnen; ADR 0018).
  */
-export type CommentActor = { userId: string | null; mayModerate: boolean };
+export type CommentActor = { userId: string | null; mayModerate: boolean; audit?: AuditContext };
 
 export type Comment = {
   id: string;
@@ -271,6 +274,18 @@ function checkBody(body: string) {
   }
 }
 
+/** Ziel `comment` mit der Referenz `projekt/asset` seines Assets, dazu `project_id`. */
+function commentTarget(db: Conn, commentId: string, assetId: string) {
+  const { projectId, target } = assetTarget(db, assetId);
+  const comment: AuditTarget = { type: "comment", id: commentId, ref: target.ref };
+  return { projectId, target: comment };
+}
+
+/** Handle des Autors zum Zeitpunkt, `null` beim Admin-Token oder wenn es ihn nicht mehr gibt. */
+function authorHandle(db: Conn, authorId: string | null) {
+  return userRefLookup(db, [authorId])(authorId)?.handle ?? null;
+}
+
 function checkMayChange(actor: CommentActor, comment: { authorId: string | null }) {
   if (actor.mayModerate || (actor.userId !== null && actor.userId === comment.authorId)) return;
   throw new DomainError("forbidden", "Nur eigene Kommentare lassen sich ändern oder löschen");
@@ -371,7 +386,8 @@ export function createComment(db: Conn, actor: CommentActor, input: CommentInput
 
 /**
  * Text ändern (nur eigene, wer moderiert auch fremde); Erwähnungen werden neu aufgelöst. Nur ein geänderter Text setzt
- * `edited_at` und `edited_by` (beim Admin-Token leer).
+ * `edited_at` und `edited_by` (beim Admin-Token leer). `actor.audit`: `comment.edited_by_other`, wenn ein anderer als
+ * der Autor den Text ändert (ohne Text).
  */
 export function updateComment(db: Conn, actor: CommentActor, id: string, body: string): Comment {
   checkBody(body);
@@ -391,6 +407,17 @@ export function updateComment(db: Conn, actor: CommentActor, id: string, body: s
       if (!asset) throw new Error(`Asset ${comment.assetId} des Kommentars fehlt`);
       saveMentions(tx, id, body, asset.projectId);
       indexAsset(tx, comment.assetId);
+      if (actor.userId !== comment.authorId) {
+        recordAudit(tx, actor.audit, () => ({
+          action: "comment.edited_by_other",
+          ...commentTarget(tx, id, comment.assetId),
+          details: {
+            assetId: comment.assetId,
+            authorId: comment.authorId,
+            authorHandle: authorHandle(tx, comment.authorId),
+          },
+        }));
+      }
     }
     return getComment(tx, id);
   });
@@ -399,7 +426,8 @@ export function updateComment(db: Conn, actor: CommentActor, id: string, body: s
 /**
  * Löschen (nur eigene, wer moderiert auch fremde); ein Wurzelkommentar nimmt seine Antworten mit. Stehen darunter
  * Antworten anderer (auch des Admin-Tokens), darf das nur, wer moderiert – sonst `conflict`, damit niemand über den
- * eigenen Wurzelkommentar fremde Beiträge löscht.
+ * eigenen Wurzelkommentar fremde Beiträge löscht. `actor.audit`: `comment.deleted` mit Autor, Version und Zahl der
+ * mitgelöschten Antworten, nie mit Text (ADR 0018).
  */
 export function deleteComment(db: Conn, actor: CommentActor, id: string) {
   db.transaction((tx) => {
@@ -419,6 +447,22 @@ export function deleteComment(db: Conn, actor: CommentActor, id: string) {
     tx.delete(commentMentions)
       .where(inArray(commentMentions.commentId, [id, ...replies.map((r) => r.id)]))
       .run();
+    recordAudit(tx, actor.audit, () => ({
+      action: "comment.deleted",
+      ...commentTarget(tx, id, comment.assetId),
+      details: {
+        assetId: comment.assetId,
+        version:
+          tx
+            .select({ number: versions.number })
+            .from(versions)
+            .where(eq(versions.id, comment.versionId))
+            .get()?.number ?? 0,
+        authorId: comment.authorId,
+        authorHandle: authorHandle(tx, comment.authorId),
+        replies: replies.length,
+      },
+    }));
     tx.delete(comments).where(eq(comments.parentId, id)).run();
     tx.delete(comments).where(eq(comments.id, id)).run();
     indexAsset(tx, comment.assetId);
@@ -479,7 +523,8 @@ export function resolveComment(
 /**
  * Wieder öffnen; ein offener Kommentar bleibt unverändert. `reopened_at` merkt sich den Zeitpunkt, damit offenes
  * Feedback mit `since` den Thread wieder meldet (#51), `reopened_by` den Akteur (beim Admin-Token leer), damit das eigene
- * Wiederöffnen dort nicht zählt (#185). Jeder darf wieder öffnen, wie erledigen.
+ * Wiederöffnen dort nicht zählt (#185). Jeder darf wieder öffnen, wie erledigen. `actor.audit`: `comment.reopened` mit
+ * dem bisherigen Erledigenden, nur bei einem Wechsel.
  */
 export function reopenComment(db: Conn, actor: CommentActor, id: string): Comment {
   return db.transaction((tx) => {
@@ -497,6 +542,11 @@ export function reopenComment(db: Conn, actor: CommentActor, id: string): Commen
         .where(eq(comments.id, id))
         .run();
       touchAsset(tx, comment.assetId);
+      recordAudit(tx, actor.audit, () => ({
+        action: "comment.reopened",
+        ...commentTarget(tx, id, comment.assetId),
+        details: { assetId: comment.assetId, previousResolvedById: comment.resolvedBy },
+      }));
     }
     return getComment(tx, id);
   });

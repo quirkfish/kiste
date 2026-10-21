@@ -4,6 +4,8 @@ import { and, asc, count, eq, gt, inArray, isNull, like, max, sql } from "drizzl
 import { alias } from "drizzle-orm/sqlite-core";
 import { z } from "zod";
 import {
+  AUDIT_BASIS_MAX,
+  type AuditContext,
   CANDIDATE_MARKS,
   CANDIDATES_PER_REQUEST,
   type CandidateMark,
@@ -17,6 +19,7 @@ import {
   SET_PREVIEW_SIZE,
   type SetOutcomeKind,
 } from "../index.ts";
+import { assetTarget, recordAudit } from "./audit.ts";
 import {
   type ArchiveFilter,
   type Asset,
@@ -40,8 +43,11 @@ import { assets, candidates, jobs, projects, renditions, versions } from "./sche
 import { indexAsset, setPromptsChanged } from "./search.ts";
 import { type UserRef, userRefLookup } from "./users.ts";
 
-/** Wer markiert: ein Benutzer oder das Admin-Token (`userId: null`). */
-export type CandidateActor = { userId: string | null };
+/**
+ * Wer markiert, übernimmt oder den Ausgang setzt: ein Benutzer oder das Admin-Token (`userId: null`). `audit`: Kontext
+ * für das Audit-Log (Übernehmen, Ausgang; Markieren wird bewusst nicht protokolliert, ADR 0018).
+ */
+export type CandidateActor = { userId: string | null; audit?: AuditContext };
 
 /** Anzahl der Kandidaten je Markierung, insgesamt und übernommen. */
 export type CandidateCounts = Record<CandidateMark, number> & { total: number; promoted: number };
@@ -292,11 +298,12 @@ export function getCandidateSet(db: Conn, id: string): CandidateSet {
  * Neues, leeres Set in einem Projekt. `provenance` ist die gemeinsame Herkunft (z. B. Werkzeug, Workflow); sie geht
  * in jeden Kandidaten ein, der später dazukommt. `provenance.derivedFrom` (`[{ ref: "projekt/set", number: 17 }]`) nennt
  * die Kandidaten, aus denen dieses Set entsteht (ADR 0014): Der Aufruf prüft sie (`resolveDerivedFrom`) und scheitert mit
- * `invalid`, ohne dass etwas entsteht.
+ * `invalid`, ohne dass etwas entsteht. `audit`: genau eine Zeile `candidate_set.created` (`createAsset` läuft ohne Kontext).
  */
 export function createCandidateSet(
   db: Conn,
   input: Omit<AssetInput, "type" | "tags"> & { provenance?: Record<string, unknown> },
+  audit?: AuditContext,
 ): CandidateSet {
   const { provenance, ...asset } = input;
   return db.transaction((tx) => {
@@ -310,6 +317,14 @@ export function createCandidateSet(
       project: project.id,
       kind: "candidate_set",
       sharedProvenance: shared,
+    });
+    recordAudit(tx, audit, () => {
+      const derivedFrom = storedDerivedFrom(shared).length;
+      return {
+        action: "candidate_set.created",
+        ...assetTarget(tx, created.id),
+        details: { name: created.name, ...(derivedFrom > 0 ? { derivedFrom } : {}) },
+      };
     });
     return getCandidateSet(tx, created.id);
   });
@@ -690,7 +705,8 @@ function activeSetOf(db: Conn, id: string): Asset {
  * Entscheidung werden die `basis`; sie bleibt, auch wenn später anders markiert wird. Mit `rejectAll` werden in derselben
  * Transaktion alle noch offenen Kandidaten verworfen (ohne Markierung und nicht übernommen; Favoriten und schon
  * Verworfene bleiben): Scheitert etwas, ändert sich nichts. Ein archiviertes Set ergibt `conflict` (`set_archived`), ein
- * Asset oder eine unbekannte ID `not_found`.
+ * Asset oder eine unbekannte ID `not_found`. `actor.audit`: eine Zeile `set.outcome_set` bei jedem Aufruf (auch mit
+ * demselben Ausgang, dann mit `replaced`), mit der Zahl der verworfenen Kandidaten, nie mit der Notiz.
  */
 export function setCandidateSetOutcome(
   db: Conn,
@@ -716,7 +732,7 @@ export function setCandidateSetOutcome(
   }
   const reasons = OUTCOME_REASONS.filter((r) => input.reasons?.includes(r));
   return db.transaction((tx) => {
-    activeSetOf(tx, setId);
+    const set = activeSetOf(tx, setId);
     const basis = tx
       .select({ number: versions.number })
       .from(candidates)
@@ -726,8 +742,10 @@ export function setCandidateSetOutcome(
       .all()
       .map((r) => r.number);
     const now = new Date();
+    let rejected = 0;
     if (input.rejectAll) {
-      tx.update(candidates)
+      ({ changes: rejected } = tx
+        .update(candidates)
         .set({ mark: "rejected", markedBy: actor.userId, markedAt: now })
         .where(
           and(
@@ -739,7 +757,7 @@ export function setCandidateSetOutcome(
             ),
           ),
         )
-        .run();
+        .run());
     }
     // `updated_at` rückt von selbst vor: Der Ausgang zählt als Aktivität des Sets.
     tx.update(assets)
@@ -753,6 +771,21 @@ export function setCandidateSetOutcome(
       })
       .where(eq(assets.id, setId))
       .run();
+    recordAudit(tx, actor.audit, () => ({
+      action: "set.outcome_set",
+      ...assetTarget(tx, setId),
+      details: {
+        outcome: input.kind,
+        reasons,
+        basis: basis.slice(0, AUDIT_BASIS_MAX),
+        basisCount: basis.length,
+        rejectAll: input.rejectAll === true,
+        rejected,
+        ...(set.setOutcome === null
+          ? {}
+          : { replaced: { outcome: set.setOutcome, byId: set.setOutcomeBy } }),
+      },
+    }));
     return getCandidateSet(tx, setId);
   });
 }
@@ -760,8 +793,13 @@ export function setCandidateSetOutcome(
 /**
  * Nimmt den Ausgang zurück: Der Punkt entfällt auch für den Agenten. Markierungen, die dazu gesetzt wurden, bleiben. Ohne
  * Ausgang ändert sich nichts; sonst wie `setCandidateSetOutcome` (archiviert: `conflict`, kein Set: `not_found`).
+ * `audit`: `set.outcome_cleared` mit dem bisherigen Ausgang, nur wenn einer bestand.
  */
-export function clearCandidateSetOutcome(db: Conn, setId: string): CandidateSet {
+export function clearCandidateSetOutcome(
+  db: Conn,
+  setId: string,
+  audit?: AuditContext,
+): CandidateSet {
   return db.transaction((tx) => {
     const set = activeSetOf(tx, setId);
     if (set.setOutcome !== null) {
@@ -776,6 +814,12 @@ export function clearCandidateSetOutcome(db: Conn, setId: string): CandidateSet 
         })
         .where(eq(assets.id, setId))
         .run();
+      const previous = { outcome: set.setOutcome, byId: set.setOutcomeBy };
+      recordAudit(tx, audit, () => ({
+        action: "set.outcome_cleared",
+        ...assetTarget(tx, setId),
+        details: { previous },
+      }));
     }
     return getCandidateSet(tx, setId);
   });
@@ -825,7 +869,8 @@ export type PromoteTarget =
  * den Kandidaten angelegt hat; wer übernimmt, steht in `promoted_by` (beim Admin-Token leer), mit einem gemeinsamen
  * Zeitpunkt für alle Kandidaten der Anfrage. Jeder Kandidat lässt sich nur einmal übernehmen. Ein archiviertes Set und ein
  * archiviertes Ziel-Asset ergeben `conflict` (`set_archived`, `target_archived`): erst wiederherstellen. Die gelieferten
- * Versionen haben wie Listen kein `auto.raw` (siehe `listVersionColumns`).
+ * Versionen haben wie Listen kein `auto.raw` (siehe `listVersionColumns`). `actor.audit`: eine Zeile
+ * `candidates.promoted` am Set; bei Ziel neues Asset davor `asset.created` (`createAsset` mit dem Kontext, ADR 0018).
  */
 export function promoteCandidates(
   db: Conn,
@@ -873,7 +918,7 @@ export function promoteCandidates(
     const { target } = input;
     if (target.kind === "new-asset") {
       const { kind: _, ...asset } = target;
-      targetId = createAsset(tx, { ...asset, project: set.projectId }).id;
+      targetId = createAsset(tx, { ...asset, project: set.projectId }, actor.audit).id;
     } else {
       const asset = tx
         .select({
@@ -939,6 +984,29 @@ export function promoteCandidates(
     });
     indexAsset(tx, targetId);
     touchAsset(tx, setId);
+    recordAudit(tx, actor.audit, () => {
+      const numbers = new Map(
+        tx
+          .select({ id: versions.id, number: versions.number })
+          .from(versions)
+          .where(inArray(versions.id, created))
+          .all()
+          .map((v) => [v.id, v.number]),
+      );
+      return {
+        action: "candidates.promoted",
+        ...assetTarget(tx, setId),
+        details: {
+          numbers: chosen.map((c) => c.number),
+          target: {
+            assetId: targetId,
+            ref: assetTarget(tx, targetId).target.ref,
+            isNew: target.kind === "new-asset",
+          },
+          versionNumbers: created.map((id) => numbers.get(id) as number),
+        },
+      };
+    });
     // Wie in Listen ohne `auto.raw`: Die Antwort nennt bis zu 100 Versionen; die rohen Chunks stehen in jeder einzeln.
     const versionRows = tx
       .select(listVersionColumns())

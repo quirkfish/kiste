@@ -120,7 +120,10 @@ export function versionRoutes(db: Db, blobs: BlobStore, publicUrl: string, acces
     }),
     (c) => {
       const { id, n } = c.req.valid("param");
-      return c.json(toVersionDto(updateVersion(db, id, n, c.req.valid("json"))), 200);
+      return c.json(
+        toVersionDto(updateVersion(db, id, n, c.req.valid("json"), auditContext(c))),
+        200,
+      );
     },
   );
 
@@ -138,7 +141,7 @@ export function versionRoutes(db: Db, blobs: BlobStore, publicUrl: string, acces
     }),
     (c) => {
       const { id, n } = c.req.valid("param");
-      return c.json(toAssetDto(makeVersionCurrent(db, id, n), publicUrl), 200);
+      return c.json(toAssetDto(makeVersionCurrent(db, id, n, auditContext(c)), publicUrl), 200);
     },
   );
 

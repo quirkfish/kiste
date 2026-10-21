@@ -1,5 +1,6 @@
 // Projekte, Assets, Blobs und Versionen.
 // ponytail: synchron, weil better-sqlite3 nur synchrone Transaktionen kennt; für Postgres (P2) async machen.
+import { isDeepStrictEqual } from "node:util";
 import {
   and,
   asc,
@@ -26,7 +27,7 @@ import {
   slugify,
   type VersionStatus,
 } from "../index.ts";
-import { assetTarget, projectTarget, recordAudit } from "./audit.ts";
+import { assetTarget, projectTarget, recordAudit, versionTarget } from "./audit.ts";
 import { openCommentsOf } from "./comments.ts";
 import type { Conn } from "./index.ts";
 import {
@@ -915,19 +916,45 @@ export function listVersions(db: Conn, assetId: string): Version[] {
 
 /**
  * Macht eine ältere Version wieder zur aktuellen (F-12); nichts wird gelöscht. Ein Kandidaten-Set hat keine
- * fachlich aktuelle Version, dort ist das ungültig.
+ * fachlich aktuelle Version, dort ist das ungültig. `audit`: `version.made_current`, nur wenn sich die aktuelle Version
+ * tatsächlich ändert.
  */
-export function makeVersionCurrent(db: Conn, assetId: string, number: number): Asset {
-  if (getAsset(db, assetId).kind === "candidate_set") {
-    throw new DomainError(
-      "invalid",
-      "Ein Kandidaten-Set hat keine aktuelle Version; Kandidaten werden übernommen, nicht als aktuell markiert",
-    );
-  }
-  const version = getVersion(db, assetId, number);
-  db.update(assets).set({ currentVersionId: version.id }).where(eq(assets.id, assetId)).run();
-  indexAsset(db, assetId);
-  return getAsset(db, assetId);
+export function makeVersionCurrent(
+  db: Conn,
+  assetId: string,
+  number: number,
+  audit?: AuditContext,
+): Asset {
+  return db.transaction((tx) => {
+    const asset = getAsset(tx, assetId);
+    if (asset.kind === "candidate_set") {
+      throw new DomainError(
+        "invalid",
+        "Ein Kandidaten-Set hat keine aktuelle Version; Kandidaten werden übernommen, nicht als aktuell markiert",
+      );
+    }
+    const version = getVersion(tx, assetId, number);
+    const previousId = asset.currentVersionId;
+    tx.update(assets).set({ currentVersionId: version.id }).where(eq(assets.id, assetId)).run();
+    indexAsset(tx, assetId);
+    if (previousId !== version.id) {
+      recordAudit(tx, audit, () => ({
+        action: "version.made_current",
+        ...versionTarget(tx, assetId, number),
+        details: {
+          number,
+          previousNumber: previousId
+            ? (tx
+                .select({ number: versions.number })
+                .from(versions)
+                .where(eq(versions.id, previousId))
+                .get()?.number ?? null)
+            : null,
+        },
+      }));
+    }
+    return getAsset(tx, assetId);
+  });
 }
 
 /** Schreibt automatisch ermittelte Metadaten nach `metadata.auto`; vom Nutzer gesetzte Werte dort gewinnen. */
@@ -952,30 +979,52 @@ export function setAutoMetadata(db: Conn, versionId: string, auto: Record<string
   indexAfterPromptChange(db, versionId, row.searchPrompt, searchPrompt);
 }
 
+/** Nutzer-Metadaten ohne `auto`: Nur sie zählen im Audit-Log als geänderte Metadaten. */
+function userMetadata(metadata: Record<string, unknown> | null | undefined) {
+  const { auto: _, ...rest } = metadata ?? {};
+  return rest;
+}
+
 /**
  * Nur Notiz und Metadaten sind änderbar; Dateien und Herkunft bleiben unveränderlich, der Status ändert sich
  * allein über `setVersionStatus` (mit Verlauf). `metadata` ersetzt die Nutzer-Metadaten, `metadata.auto` bleibt
- * erhalten, wenn es nicht mitkommt.
+ * erhalten, wenn es nicht mitkommt. `audit`: `version.updated` mit den geänderten Feldern (`note`, `metadata` ohne
+ * `auto`), nie ihr Inhalt; ändert sich keins, steht nichts im Audit-Log.
  */
 export function updateVersion(
   db: Conn,
   assetId: string,
   number: number,
   patch: { note?: string; metadata?: Record<string, unknown> },
+  audit?: AuditContext,
 ): Version {
-  const version = getVersion(db, assetId, number);
-  const metadata = patch.metadata && { auto: version.metadata.auto, ...patch.metadata };
-  const searchPrompt = metadata
-    ? searchPromptOf(metadata, version.provenance)
-    : version.searchPrompt;
-  const set = {
-    ...(patch.note === undefined ? {} : { note: patch.note }),
-    ...(metadata ? { metadata, searchPrompt } : {}),
-  };
-  if (Object.keys(set).length > 0) {
-    db.update(versions).set(set).where(eq(versions.id, version.id)).run();
-  }
-  // Eigene Werte in `metadata.auto` können den Prompt ersetzen.
-  indexAfterPromptChange(db, version.id, version.searchPrompt, searchPrompt);
-  return getVersion(db, assetId, number);
+  return db.transaction((tx) => {
+    const version = getVersion(tx, assetId, number);
+    const metadata = patch.metadata && { auto: version.metadata.auto, ...patch.metadata };
+    const searchPrompt = metadata
+      ? searchPromptOf(metadata, version.provenance)
+      : version.searchPrompt;
+    const set = {
+      ...(patch.note === undefined ? {} : { note: patch.note }),
+      ...(metadata ? { metadata, searchPrompt } : {}),
+    };
+    if (Object.keys(set).length > 0) {
+      tx.update(versions).set(set).where(eq(versions.id, version.id)).run();
+    }
+    // Eigene Werte in `metadata.auto` können den Prompt ersetzen.
+    indexAfterPromptChange(tx, version.id, version.searchPrompt, searchPrompt);
+    const fields: ("note" | "metadata")[] = [];
+    if (patch.note !== undefined && patch.note !== version.note) fields.push("note");
+    if (metadata && !isDeepStrictEqual(userMetadata(version.metadata), userMetadata(metadata))) {
+      fields.push("metadata");
+    }
+    if (fields.length > 0) {
+      recordAudit(tx, audit, () => ({
+        action: "version.updated",
+        ...versionTarget(tx, assetId, number),
+        details: { number, fields },
+      }));
+    }
+    return getVersion(tx, assetId, number);
+  });
 }

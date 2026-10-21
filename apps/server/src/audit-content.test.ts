@@ -1,6 +1,6 @@
-// Audit-Log für Projekte, Assets, Tags und das Anlegen von Versionen und Kandidaten (#181, F-75, ADR 0018): je Route
-// eine Szenario-Zeile mit Fixture, Request und den erwarteten Zeilen, gelaufen mit Admin-Token, Session und (wo die
-// Route Tokens annimmt) einem Agenten-Token. #205 erweitert dieselbe Tabelle um Versionen, Status, Sets und Kommentare.
+// Audit-Log für Projekte, Assets, Tags, Versionen, Status, Kandidaten-Sets und Kommentare (#181, #205, F-75, ADR 0018):
+// je Route eine Szenario-Zeile mit Fixture, Request und den erwarteten Zeilen, gelaufen mit Admin-Token, Session und
+// (wo die Route es zulässt) einem Agenten-Token.
 import { createHash } from "node:crypto";
 import { rmSync } from "node:fs";
 import { dirname } from "node:path";
@@ -200,6 +200,37 @@ async function redeem(f: Fixture, url: string, headers: Record<string, string>):
   const res = await f.app.request(f.local(url), { method: "PUT", body: "hochgeladen", headers });
   const text = await res.text();
   return { status: res.status, body: text ? JSON.parse(text) : undefined, res };
+}
+
+/** Prüft, dass ein Vorbereitungsschritt gelang, und liefert den Body. */
+function ok(reply: Reply): Body {
+  expect(reply.status, JSON.stringify(reply.body)).toBeLessThan(300);
+  return reply.body;
+}
+
+/** Asset `anker` mit `count` Versionen (die letzte ist aktuell), über das Admin-Token. */
+async function assetWithVersions(f: Fixture, count = 1) {
+  const asset = await f.asset("Anker", { version: f.version() });
+  for (let i = 1; i < count; i++) {
+    ok(await f.clients.admin("POST", `/assets/${asset.id}/versions`, f.version()));
+  }
+  return asset;
+}
+
+/** Set `lauf` mit `count` Kandidaten, über das Admin-Token. */
+async function setWithCandidates(f: Fixture, count: number) {
+  const set = await f.set();
+  const { items } = ok(
+    await f.clients.admin("POST", `/candidate-sets/${set.id}/candidates`, {
+      candidates: Array.from({ length: count }, (_, i) => f.version(`k${i}.png`)),
+    }),
+  );
+  return { set, candidates: items as { id: string; number: number }[] };
+}
+
+/** Kommentar an der aktuellen Version von `asset`, mit `send` angelegt. */
+async function comment(send: Send, asset: { id: string }, extra: Record<string, unknown> = {}) {
+  return ok(await send("POST", `/assets/${asset.id}/comments`, { body: "Kommentar", ...extra }));
 }
 
 const SCENARIOS: Scenario[] = [
@@ -520,6 +551,308 @@ const SCENARIOS: Scenario[] = [
     expect: () => [],
     silent: true,
   },
+  // Versionen, Status, Kandidaten-Sets und Kommentare (#205)
+  {
+    route: "PATCH /api/v1/assets/:id/versions/:n",
+    name: "Notiz und Metadaten ändern",
+    auth: ALL,
+    setup: (f) => assetWithVersions(f),
+    run: (_f, send, asset) =>
+      send("PATCH", `/assets/${asset.id}/versions/1`, { note: "neu", metadata: { farbe: "rot" } }),
+    expect: (f, _asset, reply) => [
+      {
+        action: "version.updated",
+        project_id: f.project.id,
+        target_ref: "space-boys/anker@1",
+        target_id: reply.body.id,
+        details: { number: 1, fields: ["note", "metadata"] },
+      },
+    ],
+  },
+  {
+    route: "POST /api/v1/assets/:id/versions/:n/make-current",
+    name: "ältere Version aktuell machen",
+    auth: ALL,
+    setup: (f) => assetWithVersions(f, 2),
+    run: (_f, send, asset) => send("POST", `/assets/${asset.id}/versions/1/make-current`),
+    expect: (f) => [
+      {
+        action: "version.made_current",
+        project_id: f.project.id,
+        target_ref: "space-boys/anker@1",
+        details: { number: 1, previousNumber: 2 },
+      },
+    ],
+  },
+  {
+    route: "POST /api/v1/assets/:id/versions/:n/status",
+    name: "Status setzen",
+    auth: ALL,
+    setup: (f) => assetWithVersions(f),
+    run: (_f, send, asset) =>
+      send("POST", `/assets/${asset.id}/versions/1/status`, { status: "review", reason: "bitte" }),
+    expect: (f, _asset, reply) => [
+      {
+        action: "version.status_changed",
+        project_id: f.project.id,
+        target_ref: "space-boys/anker@1",
+        target_id: reply.body.id,
+        details: {
+          number: 1,
+          from: "draft",
+          to: "review",
+          statusChangeId: (
+            f.db.$client.prepare("SELECT id FROM status_changes").get() as { id: string }
+          ).id,
+        },
+      },
+    ],
+  },
+  {
+    route: "PATCH /api/v1/comments/:id",
+    name: "fremden Kommentar ändern",
+    auth: NO_TOKEN,
+    setup: async (f) => comment(f.clients.token, await assetWithVersions(f)),
+    run: (_f, send, c) => send("PATCH", `/comments/${c.id}`, { body: "geändert" }),
+    expect: (f, c) => [
+      {
+        action: "comment.edited_by_other",
+        project_id: f.project.id,
+        target_ref: "space-boys/anker",
+        target_id: c.id,
+        details: { assetId: c.assetId, authorId: f.bot.id, authorHandle: "comfy-bot" },
+      },
+    ],
+  },
+  {
+    route: "DELETE /api/v1/comments/:id",
+    name: "eigenen Kommentar samt Antwort löschen",
+    auth: ALL,
+    setup: async (f, send) => {
+      const root = await comment(send, await assetWithVersions(f));
+      await comment(send, { id: root.assetId }, { parentId: root.id });
+      return root;
+    },
+    run: (_f, send, root) => send("DELETE", `/comments/${root.id}`),
+    expect: (f, root) => [
+      {
+        action: "comment.deleted",
+        project_id: f.project.id,
+        target_ref: "space-boys/anker",
+        target_id: root.id,
+        details: {
+          assetId: root.assetId,
+          version: 1,
+          authorId: root.author?.id ?? null,
+          authorHandle: root.author?.handle ?? null,
+          replies: 1,
+        },
+      },
+    ],
+  },
+  {
+    route: "POST /api/v1/comments/:id/reopen",
+    name: "erledigten Kommentar wieder öffnen",
+    auth: ALL,
+    setup: async (f) => {
+      const c = await comment(f.clients.admin, await assetWithVersions(f));
+      ok(await f.clients.session("POST", `/comments/${c.id}/resolve`, {}));
+      return c;
+    },
+    run: (_f, send, c) => send("POST", `/comments/${c.id}/reopen`),
+    expect: (f, c) => [
+      {
+        action: "comment.reopened",
+        project_id: f.project.id,
+        target_ref: "space-boys/anker",
+        target_id: c.id,
+        details: { assetId: c.assetId, previousResolvedById: f.rainer.id },
+      },
+    ],
+  },
+  {
+    route: "POST /api/v1/projects/:project/candidate-sets",
+    name: "Set anlegen",
+    auth: ALL,
+    run: (f, send) => send("POST", `/projects/${f.project.id}/candidate-sets`, { name: "Lauf" }),
+    expect: (f, _ctx, reply) => [
+      {
+        action: "candidate_set.created",
+        project_id: f.project.id,
+        target_ref: "space-boys/lauf",
+        target_id: reply.body.id,
+        details: { name: "Lauf" },
+      },
+    ],
+  },
+  {
+    route: "POST /api/v1/projects/:project/candidate-sets",
+    name: "Folge-Set mit derivedFrom",
+    auth: ALL,
+    setup: (f) => setWithCandidates(f, 2),
+    run: (f, send) =>
+      send("POST", `/projects/${f.project.slug}/candidate-sets`, {
+        name: "Lauf 2",
+        provenance: {
+          derivedFrom: [
+            { ref: "space-boys/lauf", number: 1 },
+            { ref: "space-boys/lauf", number: 2 },
+          ],
+        },
+      }),
+    expect: (f, _ctx, reply) => [
+      {
+        action: "candidate_set.created",
+        project_id: f.project.id,
+        target_ref: "space-boys/lauf-2",
+        target_id: reply.body.id,
+        details: { name: "Lauf 2", derivedFrom: 2 },
+      },
+    ],
+  },
+  {
+    route: "POST /api/v1/candidate-sets/:id/promote",
+    name: "als neue Versionen übernehmen",
+    auth: ALL,
+    setup: async (f) => ({ ...(await setWithCandidates(f, 2)), asset: await assetWithVersions(f) }),
+    run: (_f, send, { set, candidates, asset }) =>
+      send("POST", `/candidate-sets/${set.id}/promote`, {
+        ids: [candidates[1].id, candidates[0].id],
+        target: { kind: "new-version", assetId: asset.id },
+      }),
+    expect: (f, { set, asset }) => [
+      {
+        action: "candidates.promoted",
+        project_id: f.project.id,
+        target_ref: "space-boys/lauf",
+        target_id: set.id,
+        details: {
+          numbers: [2, 1],
+          target: { assetId: asset.id, ref: "space-boys/anker", isNew: false },
+          versionNumbers: [2, 3],
+        },
+      },
+    ],
+  },
+  {
+    route: "POST /api/v1/candidate-sets/:id/promote",
+    name: "als neues Asset übernehmen",
+    auth: ALL,
+    setup: (f) => setWithCandidates(f, 1),
+    run: (_f, send, { set, candidates }) =>
+      send("POST", `/candidate-sets/${set.id}/promote`, {
+        ids: [candidates[0].id],
+        target: { kind: "new-asset", name: "Boje" },
+      }),
+    expect: (f, { set }, reply) => [
+      {
+        action: "asset.created",
+        project_id: f.project.id,
+        target_ref: "space-boys/boje",
+        target_id: reply.body.asset.id,
+        details: { name: "Boje" },
+      },
+      {
+        action: "candidates.promoted",
+        project_id: f.project.id,
+        target_ref: "space-boys/lauf",
+        target_id: set.id,
+        details: {
+          numbers: [1],
+          target: { assetId: reply.body.asset.id, ref: "space-boys/boje", isNew: true },
+          versionNumbers: [1],
+        },
+      },
+    ],
+  },
+  {
+    route: "PUT /api/v1/candidate-sets/:id/outcome",
+    name: "Ausgang setzen und den Rest verwerfen",
+    auth: ALL,
+    setup: async (f) => {
+      const { set, candidates } = await setWithCandidates(f, 3);
+      ok(
+        await f.clients.admin("PATCH", `/candidate-sets/${set.id}/candidates`, {
+          ids: [candidates[1]?.id],
+          mark: "favorite",
+        }),
+      );
+      return set;
+    },
+    run: (_f, send, set) =>
+      send("PUT", `/candidate-sets/${set.id}/outcome`, {
+        outcome: "refine",
+        reasons: ["style"],
+        note: "heller",
+        rejectAll: true,
+      }),
+    expect: (f, set) => [
+      {
+        action: "set.outcome_set",
+        project_id: f.project.id,
+        target_ref: "space-boys/lauf",
+        target_id: set.id,
+        details: {
+          outcome: "refine",
+          reasons: ["style"],
+          basis: [2],
+          basisCount: 1,
+          rejectAll: true,
+          rejected: 2,
+        },
+      },
+    ],
+  },
+  {
+    route: "PUT /api/v1/candidate-sets/:id/outcome",
+    name: "denselben Ausgang erneut setzen",
+    auth: ALL,
+    setup: async (f) => {
+      const { set } = await setWithCandidates(f, 1);
+      ok(await f.clients.session("PUT", `/candidate-sets/${set.id}/outcome`, { outcome: "none" }));
+      return set;
+    },
+    run: (_f, send, set) => send("PUT", `/candidate-sets/${set.id}/outcome`, { outcome: "none" }),
+    expect: (f, set) => [
+      {
+        action: "set.outcome_set",
+        project_id: f.project.id,
+        target_ref: "space-boys/lauf",
+        target_id: set.id,
+        details: {
+          outcome: "none",
+          reasons: [],
+          basis: [],
+          basisCount: 0,
+          rejectAll: false,
+          rejected: 0,
+          replaced: { outcome: "none", byId: f.rainer.id },
+        },
+      },
+    ],
+  },
+  {
+    route: "DELETE /api/v1/candidate-sets/:id/outcome",
+    name: "Ausgang zurücknehmen",
+    auth: ALL,
+    setup: async (f) => {
+      const { set } = await setWithCandidates(f, 1);
+      ok(
+        await f.clients.session("PUT", `/candidate-sets/${set.id}/outcome`, { outcome: "refine" }),
+      );
+      return set;
+    },
+    run: (_f, send, set) => send("DELETE", `/candidate-sets/${set.id}/outcome`),
+    expect: (f, set) => [
+      {
+        action: "set.outcome_cleared",
+        project_id: f.project.id,
+        target_ref: "space-boys/lauf",
+        target_id: set.id,
+        details: { previous: { outcome: "refine", byId: f.rainer.id } },
+      },
+    ],
+  },
 ];
 
 /** Führt ein Szenario mit `auth` in einer frischen App aus; liefert die neuen Zeilen und den Erwartungswert. */
@@ -709,6 +1042,61 @@ describe("Idempotenz", () => {
         { target: { kind: "version", assetId: asset.id }, path: "a.png" },
       ],
       rows: 0,
+    },
+    {
+      route: "POST /projects/{project}/candidate-sets",
+      setup: (f) => f.set(),
+      fail: (f) => [
+        "POST",
+        `/projects/${f.project.id}/candidate-sets`,
+        { name: "X", slug: "lauf" },
+        409,
+      ],
+      ok: (f) => ["POST", `/projects/${f.project.id}/candidate-sets`, { name: "X", slug: "x" }],
+      rows: 1,
+    },
+    {
+      route: "POST /candidate-sets/{id}/promote",
+      setup: async (f) => ({
+        ...(await setWithCandidates(f, 1)),
+        asset: await assetWithVersions(f),
+      }),
+      fail: (_f, { set, candidates }) => [
+        "POST",
+        `/candidate-sets/${set.id}/promote`,
+        { ids: [candidates[0].id], target: { kind: "new-version", assetId: "gibt-es-nicht" } },
+        422,
+      ],
+      ok: (_f, { set, candidates, asset }) => [
+        "POST",
+        `/candidate-sets/${set.id}/promote`,
+        { ids: [candidates[0].id], target: { kind: "new-version", assetId: asset.id } },
+      ],
+      rows: 1,
+    },
+    {
+      // Der erste Aufruf trifft ein Asset statt eines Sets (404), mit demselben Schlüssel.
+      route: "PUT /candidate-sets/{id}/outcome",
+      setup: async (f) => ({ set: await f.set(), asset: await f.asset() }),
+      fail: (_f, { asset }) => [
+        "PUT",
+        `/candidate-sets/${asset.id}/outcome`,
+        { outcome: "none" },
+        404,
+      ],
+      ok: (_f, { set }) => ["PUT", `/candidate-sets/${set.id}/outcome`, { outcome: "none" }],
+      rows: 1,
+    },
+    {
+      route: "DELETE /candidate-sets/{id}/outcome",
+      setup: async (f) => {
+        const set = await f.set();
+        ok(await f.clients.admin("PUT", `/candidate-sets/${set.id}/outcome`, { outcome: "none" }));
+        return { set, asset: await f.asset() };
+      },
+      fail: (_f, { asset }) => ["DELETE", `/candidate-sets/${asset.id}/outcome`, undefined, 404],
+      ok: (_f, { set }) => ["DELETE", `/candidate-sets/${set.id}/outcome`, undefined],
+      rows: 1,
     },
   ];
 
@@ -948,6 +1336,351 @@ describe("Request-ID", () => {
           token_prefix: f.prefix,
           request_id: "mcp-181",
           target_ref: "space-boys/boje",
+        }),
+      ]);
+    } finally {
+      await client.close();
+    }
+  });
+});
+
+// ---------------------------------------------------------------- Versionen, Status, Sets und Kommentare (#205)
+
+describe("No-ops schreiben nichts (Versionen, Status, Sets, Kommentare)", () => {
+  test("unveränderte Version, aktuelle Version, gleicher Status, kein Ausgang, gleicher Text, offener Kommentar", async () => {
+    const f = await fixture();
+    const asset = await f.asset("Anker", {
+      version: { ...f.version(), note: "n", metadata: { farbe: "rot" } },
+    });
+    const { set } = await setWithCandidates(f, 1);
+    const own = await comment(f.clients.session, asset);
+    const foreign = await comment(f.clients.token, asset);
+    const before = f.count();
+    const replies = [
+      await f.clients.session("PATCH", `/assets/${asset.id}/versions/1`, {
+        note: "n",
+        metadata: { farbe: "rot" },
+      }),
+      await f.clients.session("PATCH", `/assets/${asset.id}/versions/1`, {}),
+      // Nur `auto` geändert: Das zählt nicht als Änderung der Nutzer-Metadaten.
+      await f.clients.session("PATCH", `/assets/${asset.id}/versions/1`, {
+        metadata: { farbe: "rot", auto: { width: 1 } },
+      }),
+      await f.clients.session("POST", `/assets/${asset.id}/versions/1/make-current`),
+      await f.clients.session("POST", `/assets/${asset.id}/versions/1/status`, {
+        status: "draft",
+      }),
+      await f.clients.session("DELETE", `/candidate-sets/${set.id}/outcome`),
+      await f.clients.session("PATCH", `/comments/${foreign.id}`, { body: foreign.body }),
+      await f.clients.admin("PATCH", `/comments/${foreign.id}`, { body: foreign.body }),
+      await f.clients.session("POST", `/comments/${own.id}/reopen`),
+      // Eigener Kommentar, geänderter Text: kein fremdes Ändern.
+      await f.clients.session("PATCH", `/comments/${own.id}`, { body: "selbst geändert" }),
+      await f.clients.token("PATCH", `/comments/${foreign.id}`, { body: "auch selbst" }),
+    ];
+    for (const reply of replies) expect(reply.status, JSON.stringify(reply.body)).toBe(200);
+    expect(f.rows().slice(before)).toEqual([]);
+  });
+
+  test("ein erneutes PUT …/outcome mit demselben Ausgang schreibt dagegen eine Zeile mit `replaced`", async () => {
+    const f = await fixture();
+    const set = await f.set();
+    const before = f.count();
+    for (let i = 0; i < 2; i++) {
+      ok(await f.clients.token("PUT", `/candidate-sets/${set.id}/outcome`, { outcome: "none" }));
+    }
+    expect(
+      f
+        .rows()
+        .slice(before)
+        .map((r) => [r.action, r.details.replaced]),
+    ).toEqual([
+      ["set.outcome_set", undefined],
+      ["set.outcome_set", { outcome: "none", byId: f.bot.id }],
+    ]);
+  });
+});
+
+describe("genau eine Zeile je Vorgang (Sets)", () => {
+  test("`rejectAll` über 50 offene Kandidaten ergibt eine Zeile mit der Zahl der verworfenen", async () => {
+    const f = await fixture();
+    const { set, candidates } = await setWithCandidates(f, 50);
+    ok(
+      await f.api("PATCH", `/candidate-sets/${set.id}/candidates`, {
+        ids: [candidates[0]?.id],
+        mark: "favorite",
+      }),
+    );
+    const before = f.count();
+    ok(
+      await f.clients.session("PUT", `/candidate-sets/${set.id}/outcome`, {
+        outcome: "refine",
+        rejectAll: true,
+      }),
+    );
+    expect(
+      f
+        .rows()
+        .slice(before)
+        .map((r) => [r.action, r.details]),
+    ).toEqual([
+      [
+        "set.outcome_set",
+        {
+          outcome: "refine",
+          reasons: [],
+          basis: [1],
+          basisCount: 1,
+          rejectAll: true,
+          rejected: 49,
+        },
+      ],
+    ]);
+  });
+
+  test("ein Set anlegen ergibt nur `candidate_set.created`, kein `asset.created`", async () => {
+    const f = await fixture();
+    const before = f.count();
+    ok(await f.clients.session("POST", `/projects/${f.project.id}/candidate-sets`, { name: "L" }));
+    expect(
+      f
+        .rows()
+        .slice(before)
+        .map((r) => r.action),
+    ).toEqual(["candidate_set.created"]);
+  });
+});
+
+describe("Kommentare löschen", () => {
+  test("der Moderator steht in der Zeile, nicht der Autor; die Zeile bleibt, wenn der Kommentar weg ist", async () => {
+    const f = await fixture();
+    const asset = await assetWithVersions(f);
+    const pia = f.user("pia", { projects: { "space-boys": "project_admin" } });
+    const first = await comment(f.clients.token, asset);
+    ok(
+      await f.clients.admin("POST", `/assets/${asset.id}/comments`, {
+        body: "Antwort",
+        parentId: first.id,
+      }),
+    );
+    const second = await comment(f.clients.token, asset);
+    const before = f.count();
+    expect((await pia.request("DELETE", `/comments/${first.id}`)).status).toBe(204);
+    expect((await f.clients.session("DELETE", `/comments/${second.id}`)).status).toBe(204);
+    const count = f.db.$client.prepare("SELECT count(*) AS n FROM comments").get() as { n: number };
+    expect(count.n).toBe(0);
+    const rows = f.rows().slice(before);
+    expect(rows.map((r) => [r.action, r.actor_handle, r.target_id, r.details])).toEqual([
+      [
+        "comment.deleted",
+        "pia",
+        first.id,
+        {
+          assetId: asset.id,
+          version: 1,
+          authorId: f.bot.id,
+          authorHandle: "comfy-bot",
+          replies: 1,
+        },
+      ],
+      [
+        "comment.deleted",
+        "rainer",
+        second.id,
+        {
+          assetId: asset.id,
+          version: 1,
+          authorId: f.bot.id,
+          authorHandle: "comfy-bot",
+          replies: 0,
+        },
+      ],
+    ]);
+  });
+});
+
+describe("Fehlerfälle schreiben nichts (Versionen, Status, Sets, Kommentare)", () => {
+  test("404 unbekannt oder fremd, 403 Rolle, Scope oder Recht, 400/422 Validierung, 409", async () => {
+    const f = await fixture();
+    const asset = await assetWithVersions(f);
+    const { set, candidates } = await setWithCandidates(f, 1);
+    ok(
+      await f.api("POST", `/candidate-sets/${set.id}/promote`, {
+        ids: [candidates[0]?.id],
+        target: { kind: "new-version", assetId: asset.id },
+      }),
+    );
+    const foreign = await comment(f.clients.token, asset);
+    const viewer = f.user("vera", { projects: { "space-boys": "viewer" } });
+    const editor = f.user("eddi", { projects: { "space-boys": "editor" } });
+    const stranger = f.user("fremd", { projects: { ziel: "project_admin" } });
+    const reader = f.token(f.bot.id, { scopes: ["read"] });
+    const before = f.count();
+    const v1 = `/assets/${asset.id}/versions/1`;
+    const checks: [string, () => Promise<{ status: number }>, number][] = [
+      [
+        "unbekannte Version",
+        () => f.api("PATCH", `/assets/${asset.id}/versions/9`, { note: "x" }),
+        404,
+      ],
+      ["unbekanntes Asset", () => f.api("POST", "/assets/nein/versions/1/make-current"), 404],
+      ["unbekannter Kommentar", () => f.api("DELETE", "/comments/nein"), 404],
+      ["unbekannter Kommentar", () => f.api("POST", "/comments/nein/reopen"), 404],
+      [
+        "unbekanntes Set",
+        () => f.api("PUT", "/candidate-sets/nein/outcome", { outcome: "none" }),
+        404,
+      ],
+      ["unbekanntes Set", () => f.api("DELETE", "/candidate-sets/nein/outcome"), 404],
+      ["fremd", () => stranger.request("PATCH", v1, { note: "x" }), 404],
+      ["fremd", () => stranger.request("POST", `${v1}/status`, { status: "review" }), 404],
+      ["fremd", () => stranger.request("DELETE", `/comments/${foreign.id}`), 404],
+      [
+        "fremd",
+        () => stranger.request("PUT", `/candidate-sets/${set.id}/outcome`, { outcome: "none" }),
+        404,
+      ],
+      ["Rolle", () => viewer.request("PATCH", v1, { note: "x" }), 403],
+      ["Rolle", () => viewer.request("POST", `${v1}/make-current`), 403],
+      [
+        "Rolle",
+        () => viewer.request("POST", `/projects/${f.project.id}/candidate-sets`, { name: "X" }),
+        403,
+      ],
+      ["Rolle", () => viewer.request("DELETE", `/comments/${foreign.id}`), 403],
+      ["Scope", () => reader.request("POST", `${v1}/status`, { status: "review" }), 403],
+      ["Scope", () => reader.request("DELETE", `/candidate-sets/${set.id}/outcome`), 403],
+      [
+        "kein Moderator",
+        () => editor.request("PATCH", `/comments/${foreign.id}`, { body: "x" }),
+        403,
+      ],
+      ["kein Moderator", () => editor.request("DELETE", `/comments/${foreign.id}`), 403],
+      [
+        "Agent gibt frei",
+        () => f.clients.token("POST", `${v1}/status`, { status: "approved" }),
+        403,
+      ],
+      ["Schema", () => f.api("POST", `${v1}/status`, { status: "kaputt" }), 400],
+      ["Schema", () => f.api("PATCH", v1, { status: "approved" }), 400],
+      ["Set statt Asset", () => f.api("POST", `/assets/${set.id}/versions/1/make-current`), 422],
+      [
+        "Schema",
+        () =>
+          f.api("POST", `/candidate-sets/${set.id}/promote`, {
+            ids: [candidates[0]?.id],
+            target: { kind: "new-asset", name: "X", slug: "Kein Slug" },
+          }),
+        400,
+      ],
+      [
+        "schon übernommen",
+        () =>
+          f.api("POST", `/candidate-sets/${set.id}/promote`, {
+            ids: [candidates[0]?.id],
+            target: { kind: "new-asset", name: "X" },
+          }),
+        409,
+      ],
+      [
+        "derivedFrom ungültig",
+        () =>
+          f.api("POST", `/projects/${f.project.id}/candidate-sets`, {
+            name: "X",
+            provenance: { derivedFrom: [{ ref: "space-boys/lauf", number: 99 }] },
+          }),
+        422,
+      ],
+    ];
+    for (const [name, request, status] of checks) {
+      expect((await request()).status, name).toBe(status);
+    }
+    expect(f.count()).toBe(before);
+  });
+});
+
+describe("keine Texte im Protokoll (Versionen, Status, Sets, Kommentare)", () => {
+  test("Kommentar, Notiz, Metadaten, Status-Begründung und Ausgangs-Notiz kommen in keiner Spalte vor", async () => {
+    const f = await fixture();
+    const asset = await assetWithVersions(f);
+    const { set } = await setWithCandidates(f, 1);
+    const markers = [
+      "MARKE-KOMMENTAR",
+      "MARKE-NOTIZ",
+      "MARKE-META",
+      "MARKE-GRUND",
+      "MARKE-AUSGANG",
+    ];
+    const before = f.count();
+    const c = await comment(f.clients.token, asset, { body: markers[0] });
+    ok(await f.clients.admin("PATCH", `/comments/${c.id}`, { body: `${markers[0]}-2` }));
+    ok(await f.clients.session("POST", `/comments/${c.id}/resolve`, {}));
+    ok(await f.clients.session("POST", `/comments/${c.id}/reopen`));
+    ok(
+      await f.clients.session("PATCH", `/assets/${asset.id}/versions/1`, {
+        note: markers[1],
+        metadata: { info: markers[2] },
+      }),
+    );
+    ok(
+      await f.clients.session("POST", `/assets/${asset.id}/versions/1/status`, {
+        status: "rejected",
+        reason: markers[3],
+      }),
+    );
+    ok(
+      await f.clients.session("PUT", `/candidate-sets/${set.id}/outcome`, {
+        outcome: "none",
+        note: markers[4],
+      }),
+    );
+    expect((await f.clients.admin("DELETE", `/comments/${c.id}`)).status).toBe(204);
+    expect(
+      f
+        .rows()
+        .slice(before)
+        .map((r) => r.action),
+    ).toEqual([
+      "comment.edited_by_other",
+      "comment.reopened",
+      "version.updated",
+      "version.status_changed",
+      "set.outcome_set",
+      "comment.deleted",
+    ]);
+    const all = JSON.stringify(f.db.$client.prepare("SELECT * FROM audit_events").all());
+    for (const marker of markers) expect(all).not.toContain(marker);
+  });
+});
+
+describe("Request-ID (Status)", () => {
+  test("über MCP (`set_status`): Request-ID des MCP-Aufrufs und Präfix des Agenten-Tokens", async () => {
+    const f = await fixture();
+    await assetWithVersions(f);
+    const client = new Client({ name: "kiste-test", version: "1" });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(`${TEST_PUBLIC_URL}/mcp`), {
+        fetch: async (url, init) => f.app.fetch(new Request(url, init)),
+        requestInit: {
+          headers: { Authorization: `Bearer ${f.botToken.token}`, "X-Request-Id": "mcp-205" },
+        },
+      }),
+    );
+    try {
+      const before = f.count();
+      const result = await client.callTool({
+        name: "set_status",
+        arguments: { asset: "space-boys/anker", status: "review" },
+      });
+      expect(result.isError).toBeFalsy();
+      expect(f.rows().slice(before)).toEqual([
+        expect.objectContaining({
+          action: "version.status_changed",
+          auth: "token",
+          actor_handle: "comfy-bot",
+          token_prefix: f.prefix,
+          request_id: "mcp-205",
+          target_ref: "space-boys/anker@1",
         }),
       ]);
     } finally {

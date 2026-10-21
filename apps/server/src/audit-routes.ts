@@ -8,11 +8,11 @@
 import type { AuditAction } from "@kiste/core";
 
 /**
- * Gruppen, deren Hooks noch fehlen: `content` (#181, #205), `accounts` (#206). Jedes dieser Issues
+ * Gruppen, deren Hooks noch fehlen: `accounts` (#206). Jedes dieser Issues
  * ersetzt die Einträge seiner Gruppe durch Aktionen und streicht die Gruppe hier; ist die Liste leer, prüft der Test
  * von selbst auch, dass jede Katalogaktion in einem Eintrag vorkommt.
  */
-export const ALLOWED_PENDING = ["content", "accounts"] as const;
+export const ALLOWED_PENDING = ["accounts"] as const;
 export type PendingGroup = (typeof ALLOWED_PENDING)[number];
 
 export type RouteAudit =
@@ -35,7 +35,6 @@ export const AUDIT_WITHOUT_ROUTE: readonly AuditAction[] = [
   "audit.pruned",
 ];
 
-const content = { pending: "content" } as const;
 const accounts = { pending: "accounts" } as const;
 
 export const ROUTE_AUDIT: ReadonlyMap<string, RouteAudit> = new Map(
@@ -90,9 +89,9 @@ export const ROUTE_AUDIT: ReadonlyMap<string, RouteAudit> = new Map(
 
     // Versionen, Status und Dateien; eine Version eines Kandidaten-Sets ist ein Kandidat.
     "POST /api/v1/assets/:id/versions": ["version.created", "candidates.added"],
-    "PATCH /api/v1/assets/:id/versions/:n": content,
-    "POST /api/v1/assets/:id/versions/:n/make-current": content,
-    "POST /api/v1/assets/:id/versions/:n/status": content,
+    "PATCH /api/v1/assets/:id/versions/:n": ["version.updated"],
+    "POST /api/v1/assets/:id/versions/:n/make-current": ["version.made_current"],
+    "POST /api/v1/assets/:id/versions/:n/status": ["version.status_changed"],
     "POST /api/v1/assets/:id/versions/:n/renditions/regenerate": {
       none: "Renditions sind abgeleitet und ändern die Version nicht.",
     },
@@ -101,22 +100,23 @@ export const ROUTE_AUDIT: ReadonlyMap<string, RouteAudit> = new Map(
 
     // Kommentare: Autor und Zeit eigener Kommentare stehen in `comments`; protokolliert wird, was andere tun.
     "POST /api/v1/assets/:id/comments": { none: "Autor und Zeit stehen in `comments`." },
-    "PATCH /api/v1/comments/:id": content,
-    "DELETE /api/v1/comments/:id": content,
+    "PATCH /api/v1/comments/:id": ["comment.edited_by_other"],
+    "DELETE /api/v1/comments/:id": ["comment.deleted"],
     "POST /api/v1/comments/:id/resolve": {
       none: "Wer erledigt hat und wann, steht in `comments`.",
     },
-    "POST /api/v1/comments/:id/reopen": content,
+    "POST /api/v1/comments/:id/reopen": ["comment.reopened"],
 
     // Kandidaten-Sets
-    "POST /api/v1/projects/:project/candidate-sets": content,
+    "POST /api/v1/projects/:project/candidate-sets": ["candidate_set.created"],
     "POST /api/v1/candidate-sets/:id/candidates": ["candidates.added"],
     "PATCH /api/v1/candidate-sets/:id/candidates": {
       none: "Markieren ist hochfrequent; der Zustand steht in `candidates.marked_by`.",
     },
-    "POST /api/v1/candidate-sets/:id/promote": content,
-    "PUT /api/v1/candidate-sets/:id/outcome": content,
-    "DELETE /api/v1/candidate-sets/:id/outcome": content,
+    // Übernehmen auf ein neues Asset schreibt dazu `asset.created` (ADR 0018).
+    "POST /api/v1/candidate-sets/:id/promote": ["candidates.promoted", "asset.created"],
+    "PUT /api/v1/candidate-sets/:id/outcome": ["set.outcome_set"],
+    "DELETE /api/v1/candidate-sets/:id/outcome": ["set.outcome_cleared"],
 
     // Dateien und Uploads: Die Version protokolliert die Datei, nicht ihr Weg in den Speicher.
     "PUT /api/v1/blobs": { none: "Die Version protokolliert die Datei." },

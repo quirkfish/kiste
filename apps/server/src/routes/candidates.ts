@@ -158,10 +158,11 @@ export function candidateRoutes(db: Db, publicUrl: string) {
       },
     }),
     (c) => {
-      const set = createCandidateSet(db, {
-        ...c.req.valid("json"),
-        project: c.req.valid("param").project,
-      });
+      const set = createCandidateSet(
+        db,
+        { ...c.req.valid("json"), project: c.req.valid("param").project },
+        auditContext(c),
+      );
       return c.json(toCandidateSetDto(set, publicUrl), 201);
     },
   );
@@ -337,7 +338,8 @@ export function candidateRoutes(db: Db, publicUrl: string) {
           throw new DomainError("invalid", "Ziel-Asset nicht gefunden");
         }
       }
-      const result = promote(db, actingUser(c.get("actor")), c.req.valid("param").id, input);
+      const actor = { ...actingUser(c.get("actor")), audit: auditContext(c) };
+      const result = promote(db, actor, c.req.valid("param").id, input);
       return c.json(
         { asset: toAssetDto(result.asset, publicUrl), versions: result.versions.map(toVersionDto) },
         201,
@@ -372,7 +374,8 @@ Braucht die Scopes \`write\` und \`comment\`. 409 \`set_archived\`: archivierte 
     }),
     (c) => {
       const { outcome, ...input } = c.req.valid("json");
-      const set = setCandidateSetOutcome(db, actingUser(c.get("actor")), c.req.valid("param").id, {
+      const actor = { ...actingUser(c.get("actor")), audit: auditContext(c) };
+      const set = setCandidateSetOutcome(db, actor, c.req.valid("param").id, {
         kind: outcome,
         ...input,
       });
@@ -398,7 +401,10 @@ Braucht die Scopes \`write\` und \`comment\`. 409 \`set_archived\`: archivierte 
     }),
     (c) =>
       c.json(
-        toCandidateSetDto(clearCandidateSetOutcome(db, c.req.valid("param").id), publicUrl),
+        toCandidateSetDto(
+          clearCandidateSetOutcome(db, c.req.valid("param").id, auditContext(c)),
+          publicUrl,
+        ),
         200,
       ),
   );
