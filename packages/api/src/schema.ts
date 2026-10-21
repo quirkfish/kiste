@@ -4296,7 +4296,7 @@ export interface paths {
         put?: never;
         /**
          * Eigenes API-Token anlegen, z. B. für CLI oder MCP; das Token steht nur in dieser Antwort
-         * @description Ein Token ist nie Admin, auch nicht das eines Admins, und kann keine Tokens oder Agenten verwalten.
+         * @description Ein Token ist nie Admin, auch nicht das eines Admins, und kann keine Tokens oder Agenten verwalten. `projects` darf nur Projekte nennen, die der Mensch selbst erreicht (ein globaler Admin jedes); ein anderes ergibt 422 `invalid` wie ein unbekanntes. Scopes werden nicht nach der Rolle beschnitten: Was das Token darf, gilt je Request (Scope und Rolle, höchstens Bearbeiter).
          */
         post: {
             parameters: {
@@ -5351,7 +5351,7 @@ export interface paths {
          *
          *     Beim Hochladen `--fail-with-body` (curl ab 7.76) statt `-f`: `-f` verwirft den Body einer Fehlerantwort, also Code und `details` (etwa `url_used`, `sha256_mismatch`, `too_large`, `issuer_not_authorized`).
          *
-         *     Die URL gilt eine Stunde und lässt sich einmal einlösen. Das Einlösen legt an, was `target` beschreibt (neue Version, neues Asset mit erster Version oder Kandidat eines Sets), mit Notiz, Metadaten, Herkunft und mitgelieferten Renditions (schon hochgeladene Blobs) dieser Absicht; die Datei ist die Hauptdatei unter `path`. Dabei zählen die Rechte des Ausstellers von dann: Token nicht widerrufen oder abgelaufen, Benutzer aktiv, Scope `write` und Zugriff auf das Projekt. Ein unbekanntes oder fremdes Ziel ergibt hier 404 wie bei den REST-Routen.
+         *     Die URL gilt eine Stunde und lässt sich einmal einlösen. Das Einlösen legt an, was `target` beschreibt (neue Version, neues Asset mit erster Version oder Kandidat eines Sets), mit Notiz, Metadaten, Herkunft und mitgelieferten Renditions (schon hochgeladene Blobs) dieser Absicht; die Datei ist die Hauptdatei unter `path`. Dabei zählen die Rechte des Ausstellers von dann: Token nicht widerrufen oder abgelaufen, Benutzer aktiv, Scope `write` und mindestens die Rolle Bearbeiter im Projekt, in dem das Ziel dann liegt. Ein unbekanntes oder fremdes Ziel ergibt hier 404 wie bei den REST-Routen.
          */
         post: {
             parameters: {
@@ -5578,7 +5578,7 @@ export interface paths {
         put?: never;
         /**
          * Vorsignierte Download-URL für eine Datei oder Rendition einer Version (15 Minuten)
-         * @description Eine URL, die die Datei ohne Anmeldung ausliefert, 15 Minuten lang und beliebig oft (auch mit `Range`), z. B. `curl -fsS -o bild.png "$URL"`. Beim Abruf zählen die Rechte des Ausstellers von dann (Token, Benutzer, Scope `read`, Projekt).
+         * @description Eine URL, die die Datei ohne Anmeldung ausliefert, 15 Minuten lang und beliebig oft (auch mit `Range`), z. B. `curl -fsS -o bild.png "$URL"`. Beim Abruf zählen die Rechte des Ausstellers von dann (Token, Benutzer, Scope `read`, mindestens Betrachter im Projekt).
          */
         post: {
             parameters: {
@@ -5799,8 +5799,14 @@ export interface components {
             isAdmin: boolean;
             /** @description Bei Session und Admin-Token alle */
             scopes: components["schemas"]["TokenScope"][];
-            /** @description Erlaubte Projekte; leer: alle */
-            projectIds: string[];
+            /** @description Ob der Akteur alle Projekte erreicht, auch später angelegte (Admin-Token, globaler Admin, Agenten-Token ohne Projektliste) */
+            allProjects: boolean;
+            /** @description Die erreichbaren Projekte (auch archivierte) mit der wirksamen Rolle, nach Slug; bei einem Token höchstens `editor`. Bei `allProjects` alle jetzt vorhandenen. Eine leere Liste heißt hier: kein Projekt, nie „alle“ */
+            projects: {
+                id: string;
+                slug: string;
+                role: components["schemas"]["ProjectRole"];
+            }[];
             /** @description Das benutzte API-Token; `null` bei Session und Admin-Token */
             token: {
                 id: string;
@@ -5814,6 +5820,11 @@ export interface components {
          * @enum {string}
          */
         TokenScope: "read" | "write" | "comment";
+        /**
+         * @description Rolle in einem Projekt (ADR 0016), aufsteigend: `viewer` liest, `commenter` kommentiert dazu, `editor` schreibt dazu, `project_admin` verwaltet das Projekt. Ein API-Token wirkt höchstens als `editor`
+         * @enum {string}
+         */
+        ProjectRole: "viewer" | "commenter" | "editor" | "project_admin";
         PasswordChange: {
             currentPassword: string;
             newPassword: string;

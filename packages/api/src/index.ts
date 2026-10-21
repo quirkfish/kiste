@@ -25,6 +25,7 @@ export type CandidatesPromote = components["schemas"]["CandidatesPromote"];
 export type PromoteResult = components["schemas"]["PromoteResult"];
 export type VersionCreate = components["schemas"]["VersionCreate"];
 export type Me = components["schemas"]["Me"];
+export type ProjectRole = components["schemas"]["ProjectRole"];
 export type TokenScope = components["schemas"]["TokenScope"];
 export type ApiToken = components["schemas"]["ApiToken"];
 export type ApiTokenCreated = components["schemas"]["ApiTokenCreated"];

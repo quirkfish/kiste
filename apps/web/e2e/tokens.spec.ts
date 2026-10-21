@@ -101,7 +101,8 @@ test("agent → token → the token works against the API → revoke → 401", a
     user: { handle: "comfy-bot", kind: "agent", isAdmin: false },
     isAdmin: false,
     scopes: ["read", "write"],
-    projectIds: [moon.id],
+    allProjects: false,
+    projects: [{ id: moon.id, slug: "moon-base", role: "editor" }],
     token: { name: "Workstation" },
   });
   expect(unwrap(await agentClient.api.GET("/projects")).items.map((p) => p.slug)).toEqual([
@@ -190,7 +191,8 @@ test("my tokens: an admin's personal token is never an admin", async ({ page, ba
     user: { handle: ADMIN.handle, kind: "human", isAdmin: true },
     isAdmin: false,
     scopes: ["read", "write", "comment"],
-    projectIds: [],
+    // Das Token eines globalen Admins erreicht alle Projekte, wirkt aber höchstens als Bearbeiter.
+    allProjects: true,
     token: { name: "Laptop CLI", expiresAt: null },
   });
   expect(await status(baseURL, token, "/agents")).toBe(403);

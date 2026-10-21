@@ -8,7 +8,13 @@ import {
   roleAtLeast,
   type TokenScope,
 } from "@kiste/core";
-import { type Db, getProject, owningProjectId, type ProjectBound } from "@kiste/core/db";
+import {
+  type Db,
+  getProject,
+  listProjects,
+  owningProjectId,
+  type ProjectBound,
+} from "@kiste/core/db";
 import type { Context, MiddlewareHandler } from "hono";
 import { createMiddleware } from "hono/factory";
 import { matchedRoutes } from "hono/route";
@@ -78,6 +84,21 @@ function uncappedRoleOf(actor: Actor, projectId: string | null): ProjectRole | u
 export function roleOf(actor: Actor, projectId: string): ProjectRole | undefined {
   const role = uncappedRoleOf(actor, projectId);
   return role && capped(actor, role);
+}
+
+/**
+ * Die Projekte, die der Akteur erreicht, mit seiner wirksamen Rolle, nach Slug (für `GET /auth/me`): auch archivierte;
+ * bei `projectIds === null` alle vorhandenen, aus einer Abfrage je Aufruf, also auch später angelegte.
+ */
+export function reachableProjects(db: Db, actor: Actor) {
+  const ids = actor.projectIds ?? undefined;
+  const found = ids?.length === 0 ? [] : listProjects(db, { archive: "all", ids });
+  return found
+    .flatMap((project) => {
+      const role = roleOf(actor, project.id);
+      return role ? [{ id: project.id, slug: project.slug, role }] : [];
+    })
+    .sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));
 }
 
 /** Ob der Akteur `scope` im Projekt ausüben darf: Das Token hat den Scope (Sessions haben alle), die Rolle reicht. */

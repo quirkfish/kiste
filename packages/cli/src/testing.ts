@@ -22,7 +22,8 @@ export const ME_ADMIN = {
   user: null,
   isAdmin: true,
   scopes: ["read", "write", "comment"],
-  projectIds: [],
+  allProjects: true,
+  projects: [{ id: "p1", slug: "space-boys", role: "project_admin" }],
   token: null,
 } satisfies Me;
 
@@ -31,7 +32,11 @@ export const ME_TOKEN = {
   user: { id: "u1", handle: "bot", name: "Bot", kind: "agent", isAdmin: false },
   isAdmin: false,
   scopes: ["read"],
-  projectIds: ["p1", "p2"],
+  allProjects: false,
+  projects: [
+    { id: "p1", slug: "space-boys", role: "editor" },
+    { id: "p2", slug: "moon", role: "editor" },
+  ],
   token: { id: "t1", name: "ci", prefix: "kiste_AbCd", expiresAt: null },
 } satisfies Me;
 

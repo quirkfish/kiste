@@ -271,7 +271,8 @@ describe("Anmeldung mit Token", () => {
       user: { id: bot.id, handle: "comfy-bot", name: "comfy-bot", kind: "agent", isAdmin: false },
       isAdmin: false,
       scopes: ["comment"],
-      projectIds: [project.id],
+      allProjects: false,
+      projects: [{ id: project.id, slug: project.slug, role: "editor" }],
       token: { id: client.id, name: "Lauf", prefix: client.token.slice(6, 14), expiresAt: null },
     });
   });
@@ -471,5 +472,52 @@ describe("Token ∩ Rolle", () => {
     expect((await all.request("POST", `/assets/${s.a("C")}/comments`, comment)).status).toBe(201);
     expect((await onlyA.request("PATCH", `/assets/${s.a("B")}`, { name: "X" })).status).toBe(404);
     expect((await onlyA.request("PATCH", `/assets/${s.a("A")}`, { name: "X" })).status).toBe(200);
+  });
+});
+
+describe("POST /tokens: nur erreichbare Projekte", () => {
+  test("fremdes und unbekanntes Projekt ergeben dieselbe 422; eigenes 201; globaler Admin jedes; Agenten-Tokens unbeschränkt", async () => {
+    const t = testApp();
+    const own = (await t.api("POST", "/projects", { name: "Eigen" })).body;
+    const foreign = (await t.api("POST", "/projects", { name: "Fremd" })).body;
+    const anna = t.user("anna", { projects: { eigen: "viewer" } });
+    type Client = { request: typeof anna.request };
+    const post = (client: Client, projects: string[]) =>
+      client.request("POST", "/tokens", { name: "CLI", scopes: ["read", "write"], projects });
+    const invalid = (value: string) => ({
+      error: { code: "invalid", message: `Unbekanntes Projekt „${value}“` },
+    });
+
+    for (const value of [foreign.slug, foreign.id, "gibts-nicht"]) {
+      const res = await post(anna, [value]);
+      expect([res.status, res.body], value).toEqual([422, invalid(value)]);
+    }
+    // Auch zusammen mit einem eigenen: nichts angelegt.
+    expect((await post(anna, [own.slug, foreign.slug])).status).toBe(422);
+    expect((await anna.request("GET", "/tokens")).body.items).toEqual([]);
+
+    // Scopes bleiben frei: Ein Betrachter bekommt ein write-Token, die Rolle gilt je Request.
+    const ok = await post(anna, [own.slug]);
+    expect([ok.status, ok.body.projectIds, ok.body.scopes]).toEqual([
+      201,
+      [own.id],
+      ["read", "write"],
+    ]);
+
+    const admin = t.user("rainer", { isAdmin: true });
+    const both = await post(admin, [own.slug, foreign.slug]);
+    expect([both.status, both.body.projectIds]).toEqual([201, [own.id, foreign.id]]);
+    expect((await post(admin, ["gibts-nicht"])).body).toEqual(invalid("gibts-nicht"));
+
+    // Agenten-Tokens: jedes vorhandene Projekt, per Admin-Session wie per Admin-Token.
+    const bot = t.agent("comfy-bot");
+    const agentToken = (client: Client) =>
+      client.request("POST", `/agents/${bot.id}/tokens`, {
+        name: "Lauf",
+        scopes: ["read"],
+        projects: [own.slug, foreign.slug],
+      });
+    expect((await agentToken(admin)).status).toBe(201);
+    expect((await agentToken({ request: t.api })).status).toBe(201);
   });
 });

@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Writable } from "node:stream";
+import { removeMember } from "@kiste/core/db";
 import { pino } from "pino";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { createPresigner, presignSecret } from "../presign.ts";
@@ -789,6 +790,77 @@ describe("Download-URLs: Rechte des Ausstellers", () => {
         "issuer_not_authorized",
       ]);
     }
+  });
+});
+
+describe("Rolle des Ausstellers beim Einlösen", () => {
+  test("Upload-URL eines Bearbeiters, Rolle auf Kommentator gesenkt → 403 ohne Version und Datei; zurück → 201", async () => {
+    const { put, asset, api, user, token, join, stored } = await setup();
+    const anna = user("anna", { projects: { "space-boys": "editor" } });
+    const viaToken = token(anna.id);
+    const issue = async (request: typeof anna.request) => {
+      const res = await request("POST", "/upload-intents", {
+        target: { kind: "version", assetId: asset.id },
+        path: "bild.png",
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      return res.body.url as string;
+    };
+    const fromSession = await issue(anna.request);
+    const fromToken = await issue(viaToken.request);
+    const used = await issue(anna.request);
+    expect((await put(used, png)).status).toBe(201);
+    const versions = async () => (await api("GET", `/assets/${asset.id}/versions`)).body.items;
+    const before = stored();
+
+    join(anna, "space-boys", "commenter");
+    for (const url of [fromSession, fromToken]) {
+      expect(await errorCode(await put(url, png))).toEqual([403, "issuer_not_authorized"]);
+    }
+    expect(await versions()).toHaveLength(1);
+    expect(stored()).toEqual(before);
+    // Schon benutzt: `url_used`, aber ohne `details`, solange der Aussteller nicht schreiben darf.
+    expect(await json(await put(used, png))).toEqual({
+      error: { code: "url_used", message: "Die URL wurde schon benutzt" },
+    });
+
+    join(anna, "space-boys", "editor");
+    expect((await json(await put(used, png))).error.details).toMatchObject({ kind: "version" });
+    expect((await put(fromSession, png)).status).toBe(201);
+    expect((await put(fromToken, png)).status).toBe(201);
+    expect(await versions()).toHaveLength(3);
+  });
+
+  test("Download-URL: Betrachter genügt, ohne Mitgliedschaft 403; ein herabgestufter globaler Admin braucht eine", async () => {
+    const { api, asset, user, join, get, upload, db } = await setup();
+    const sha = await upload("0123456789", "text/plain");
+    await api("POST", `/assets/${asset.id}/versions`, {
+      files: [{ path: "a.txt", sha256: sha, role: "main" }],
+    });
+    const downloadUrl = async (request: ReturnType<typeof user>["request"]) => {
+      const res = await request("POST", "/download-urls", {
+        assetId: asset.id,
+        version: 1,
+        path: "a.txt",
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      return res.body.url as string;
+    };
+    const notAuthorized = [403, "issuer_not_authorized"];
+
+    const vera = user("vera", { projects: { "space-boys": "viewer" } });
+    const fromViewer = await downloadUrl(vera.request);
+    expect((await get(fromViewer)).status).toBe(200);
+    removeMember(db, asset.projectId, vera.id);
+    expect(await errorCode(await get(fromViewer))).toEqual(notAuthorized);
+
+    const boss = user("boss", { isAdmin: true });
+    const fromAdmin = await downloadUrl(boss.request);
+    expect((await get(fromAdmin)).status).toBe(200);
+    db.$client.prepare("update users set is_admin = 0 where id = ?").run(boss.id);
+    expect(await errorCode(await get(fromAdmin))).toEqual(notAuthorized);
+    join(boss, "space-boys", "viewer");
+    expect((await get(fromAdmin)).status).toBe(200);
   });
 });
 

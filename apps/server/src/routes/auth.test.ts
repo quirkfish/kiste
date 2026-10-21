@@ -145,7 +145,8 @@ describe("Anmelden und Abmelden", () => {
       user: null,
       isAdmin: true,
       scopes: all,
-      projectIds: [],
+      allProjects: true,
+      projects: [],
       token: null,
     });
     const { cookie, body: user } = await setup();
@@ -154,7 +155,8 @@ describe("Anmelden und Abmelden", () => {
       user,
       isAdmin: true,
       scopes: all,
-      projectIds: [],
+      allProjects: true,
+      projects: [],
       token: null,
     });
   });
@@ -426,5 +428,98 @@ describe("Reichweite einer Session aus den Mitgliedschaften", () => {
     const feedback = await anna.request("GET", "/feedback/open");
     expect(feedback.status).toBe(200);
     expect(feedback.body.items.map((e: { assetId: string }) => e.assetId)).toEqual([own.body.id]);
+  });
+});
+
+describe("GET /auth/me: erreichbare Projekte mit Rolle", () => {
+  type Request = (method: string, path: string) => Promise<{ body: unknown }>;
+  // biome-ignore lint/suspicious/noExplicitAny: Tests lesen beliebige JSON-Antworten.
+  const me = async (request: Request): Promise<any> => (await request("GET", "/auth/me")).body;
+  const entry = (p: { id: string; slug: string }, role: string) => ({
+    id: p.id,
+    slug: p.slug,
+    role,
+  });
+
+  /** Drei Projekte, deren Namen anders sortieren als ihre Slugs; `c` ist archiviert. */
+  async function seed() {
+    const t = testApp();
+    const create = async (name: string, slug: string) =>
+      (await t.api("POST", "/projects", { name, slug })).body as { id: string; slug: string };
+    const a = await create("Zebra", "a");
+    const b = await create("Mond", "b");
+    const c = await create("Anker", "c");
+    expect((await t.api("POST", "/projects/c/archive")).status).toBe(200);
+    return { ...t, a, b, c };
+  }
+
+  test("Admin-Token und globaler Admin: alle Projekte als Projekt-Admin nach Slug, auch ein später angelegtes", async () => {
+    const s = await seed();
+    const boss = s.user("boss", { isAdmin: true });
+    for (const request of [s.api, boss.request]) {
+      const body = await me(request);
+      expect(body).not.toHaveProperty("projectIds");
+      expect(body.allProjects).toBe(true);
+      expect(body.projects).toEqual([s.a, s.b, s.c].map((p) => entry(p, "project_admin")));
+    }
+    const later = (await s.api("POST", "/projects", { name: "Später", slug: "aa" })).body;
+    for (const request of [s.api, boss.request]) {
+      expect((await me(request)).projects).toEqual(
+        [s.a, later, s.b, s.c].map((p) => entry(p, "project_admin")),
+      );
+    }
+    // Das persönliche Token des globalen Admins: alle, aber höchstens Bearbeiter.
+    expect(await me(s.token(boss.id).request)).toMatchObject({
+      allProjects: true,
+      projects: [s.a, later, s.b, s.c].map((p) => entry(p, "editor")),
+    });
+  });
+
+  test("Mitglied per Session und per Token: seine Projekte mit Rolle, am Token höchstens Bearbeiter", async () => {
+    const s = await seed();
+    const anna = s.user("anna", { projects: { b: "commenter", a: "project_admin", c: "viewer" } });
+    expect(await me(anna.request)).toMatchObject({
+      auth: "session",
+      allProjects: false,
+      projects: [entry(s.a, "project_admin"), entry(s.b, "commenter"), entry(s.c, "viewer")],
+    });
+    const body = await me(s.token(anna.id).request);
+    expect(body).not.toHaveProperty("projectIds");
+    expect(body).toMatchObject({
+      auth: "token",
+      allProjects: false,
+      projects: [entry(s.a, "editor"), entry(s.b, "commenter"), entry(s.c, "viewer")],
+    });
+    // Mit Projektliste: nur die Schnittmenge.
+    const onlyB = s.token(anna.id, { projects: [s.b.id] });
+    expect((await me(onlyB.request)).projects).toEqual([entry(s.b, "commenter")]);
+  });
+
+  test("Agenten-Token: ohne Liste alle als Bearbeiter, mit Liste nur diese", async () => {
+    const s = await seed();
+    const bot = s.agent("comfy-bot");
+    expect(await me(s.token(bot.id).request)).toMatchObject({
+      allProjects: true,
+      projects: [s.a, s.b, s.c].map((p) => entry(p, "editor")),
+    });
+    expect(await me(s.token(bot.id, { projects: [s.c.id] }).request)).toMatchObject({
+      allProjects: false,
+      projects: [entry(s.c, "editor")],
+    });
+  });
+
+  test("ohne Mitgliedschaft und Token auf [A] bei Mitgliedschaft nur in B: allProjects false, keine Projekte", async () => {
+    const s = await seed();
+    const nobody = s.user("niemand");
+    expect(await me(nobody.request)).toMatchObject({ allProjects: false, projects: [] });
+    expect(await me(s.token(nobody.id).request)).toMatchObject({
+      allProjects: false,
+      projects: [],
+    });
+    const ben = s.user("ben", { projects: { b: "editor" } });
+    expect(await me(s.token(ben.id, { projects: [s.a.id] }).request)).toMatchObject({
+      allProjects: false,
+      projects: [],
+    });
   });
 });

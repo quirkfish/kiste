@@ -18,6 +18,11 @@ export function describeMe(me: Me): {
     who,
     auth,
     scopes: me.scopes.join(", "),
-    projects: me.projectIds.length === 0 ? "all" : `restricted to ${me.projectIds.length}`,
+    // Eine leere Liste heißt „kein Projekt“, nie „alle“; alle sagt nur `allProjects`.
+    projects: me.allProjects
+      ? "all"
+      : me.projects.length === 0
+        ? "none"
+        : `restricted to ${me.projects.length}`,
   };
 }

@@ -6,6 +6,7 @@ import type {
   ApiToken,
   CandidateSet,
   Comment,
+  Me,
   Project,
   RenditionList,
   SearchHit,
@@ -573,12 +574,21 @@ export function fakeServer(state: FakeState) {
           return state.loggedIn
             ? Response.json({
                 auth: "session",
-                user: me,
+                user: { ...me, kind: "human" },
                 isAdmin: me.isAdmin,
                 scopes: ["read", "write", "comment"],
-                projectIds: [],
+                // Wie der Server: Ein Admin erreicht alle Projekte als Projekt-Admin; sonst ist die Person hier in
+                // jedem Fake-Projekt Bearbeiter (die Fake-Projekte haben noch keine eigene Rolle).
+                allProjects: me.isAdmin,
+                projects: [...projects]
+                  .sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0))
+                  .map((p) => ({
+                    id: p.id,
+                    slug: p.slug,
+                    role: me.isAdmin ? "project_admin" : "editor",
+                  })),
                 token: null,
-              })
+              } satisfies Me)
             : error(401, "unauthorized");
         case "POST /auth/login":
           if (body.password !== PASSWORD) return error(401, "invalid_credentials");

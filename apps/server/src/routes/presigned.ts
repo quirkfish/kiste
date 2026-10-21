@@ -16,7 +16,7 @@ import {
 } from "@kiste/core/db";
 import type { BlobStore, StagedBlob } from "@kiste/core/storage";
 import { type CreatedVersions, fulfilUploadIntent } from "@kiste/core/versions";
-import { allowedProjects, mayAccessProject } from "../access.ts";
+import { allowedProjects, can, mayAccessProject } from "../access.ts";
 import { type Issuer, issuerActor, issuerOf } from "../auth.ts";
 import { serveBlob } from "../download.ts";
 import { ApiError } from "../errors.ts";
@@ -62,13 +62,13 @@ curl -sS --fail-with-body -T bild.png "$URL"
 
 Beim Hochladen \`--fail-with-body\` (curl ab 7.76) statt \`-f\`: \`-f\` verwirft den Body einer Fehlerantwort, also Code und \`details\` (etwa \`url_used\`, \`sha256_mismatch\`, \`too_large\`, \`issuer_not_authorized\`).
 
-Die URL gilt eine Stunde und lässt sich einmal einlösen. Das Einlösen legt an, was \`target\` beschreibt (neue Version, neues Asset mit erster Version oder Kandidat eines Sets), mit Notiz, Metadaten, Herkunft und mitgelieferten Renditions (schon hochgeladene Blobs) dieser Absicht; die Datei ist die Hauptdatei unter \`path\`. Dabei zählen die Rechte des Ausstellers von dann: Token nicht widerrufen oder abgelaufen, Benutzer aktiv, Scope \`write\` und Zugriff auf das Projekt. Ein unbekanntes oder fremdes Ziel ergibt hier 404 wie bei den REST-Routen.`;
+Die URL gilt eine Stunde und lässt sich einmal einlösen. Das Einlösen legt an, was \`target\` beschreibt (neue Version, neues Asset mit erster Version oder Kandidat eines Sets), mit Notiz, Metadaten, Herkunft und mitgelieferten Renditions (schon hochgeladene Blobs) dieser Absicht; die Datei ist die Hauptdatei unter \`path\`. Dabei zählen die Rechte des Ausstellers von dann: Token nicht widerrufen oder abgelaufen, Benutzer aktiv, Scope \`write\` und mindestens die Rolle Bearbeiter im Projekt, in dem das Ziel dann liegt. Ein unbekanntes oder fremdes Ziel ergibt hier 404 wie bei den REST-Routen.`;
 
 const UPLOAD_DESCRIPTION = `Ohne Anmeldung, die Signatur in der URL genügt (z. B. \`curl -sS --fail-with-body -T bild.png "$URL"\`, nicht \`-f\`: Es verwirft den Body einer Fehlerantwort). Der Body ist die Datei, roh und gestreamt, höchstens \`KISTE_MAX_UPLOAD_BYTES\` (Standard 4 GiB), sonst 413. Mit \`X-Content-SHA256\` prüft der Server den Inhalt, bei Abweichung 422 \`sha256_mismatch\`.
 
 Antwort wie bei den REST-Routen: die neue Version, bei Ziel \`candidate\` der Kandidat; Metadaten und Thumbnails folgen per Job. 403 bei falscher Signatur (\`invalid_signature\`), abgelaufener (\`url_expired\`) oder schon benutzter URL (\`url_used\`) und wenn der Aussteller es nicht mehr darf oder es das Ziel nicht mehr gibt (\`issuer_not_authorized\`). Bei \`url_used\` nennt \`error.details\`, was der erste Upload anlegte: \`{ kind: "version" | "candidate", versionId, assetId, ref, number }\` (bei einem Kandidaten ist \`versionId\` die Kandidaten-ID, \`assetId\` die Set-ID). Wer die Antwort auf seinen Upload verlor, erfährt so mit einem zweiten \`PUT\`, dass die Datei ankam; \`details\` fehlt, wenn der Aussteller das Projekt nicht mehr beschreiben darf. Ein zweiter Upload an dieselbe URL, solange einer läuft, ergibt 409 \`upload_in_progress\`, ohne dass der Server etwas liest. Ein gescheiterter Versuch (409, 413, 422, Abbruch) verbraucht die URL nicht und hinterlässt keine Datei.`;
 
-const DOWNLOAD_URL_DESCRIPTION = `Eine URL, die die Datei ohne Anmeldung ausliefert, 15 Minuten lang und beliebig oft (auch mit \`Range\`), z. B. \`curl -fsS -o bild.png "$URL"\`. Beim Abruf zählen die Rechte des Ausstellers von dann (Token, Benutzer, Scope \`read\`, Projekt).`;
+const DOWNLOAD_URL_DESCRIPTION = `Eine URL, die die Datei ohne Anmeldung ausliefert, 15 Minuten lang und beliebig oft (auch mit \`Range\`), z. B. \`curl -fsS -o bild.png "$URL"\`. Beim Abruf zählen die Rechte des Ausstellers von dann (Token, Benutzer, Scope \`read\`, mindestens Betrachter im Projekt).`;
 
 const DOWNLOAD_DESCRIPTION = `Ohne Anmeldung, die Signatur in der URL genügt. Wie \`GET /assets/{id}/versions/{n}/files/{path}\` bzw. \`GET /blobs/{sha256}\`: \`Range\`, \`ETag\`, sichere Header. 403 bei falscher Signatur (\`invalid_signature\`), abgelaufener URL (\`url_expired\`) und wenn der Aussteller es nicht mehr darf (\`issuer_not_authorized\`).`;
 
@@ -148,17 +148,14 @@ export function presignedRoutes({
   const uploading = new Set<string>();
 
   /**
-   * Ob der Aussteller es so, wie er jetzt dasteht, noch darf (ADR 0008): Token und Benutzer gelten noch, der Scope passt,
-   * das Projekt des Ziels ist erlaubt. Fail closed: Lässt sich das Projekt nicht ermitteln (`undefined`), gilt das wie
-   * ein nicht erlaubtes.
+   * Ob der Aussteller es so, wie er jetzt dasteht, noch darf (ADR 0008, ADR 0016): Token und Benutzer gelten noch, und
+   * er darf `scope` im Projekt des Ziels ausüben (`can`: Scope, Sichtbarkeit und Rolle; Hochladen braucht Bearbeiter,
+   * Herunterladen Betrachter). Fail closed: Lässt sich das Projekt nicht ermitteln (`undefined`), gilt das wie ein nicht
+   * erlaubtes.
    */
   function issuerMay(issuer: Issuer, scope: TokenScope, projectId: string | undefined) {
     const actor = issuerActor(db, issuer);
-    return (
-      !!actor?.scopes.includes(scope) &&
-      projectId !== undefined &&
-      mayAccessProject(actor, projectId)
-    );
+    return !!actor && projectId !== undefined && can(actor, scope, projectId);
   }
 
   /**

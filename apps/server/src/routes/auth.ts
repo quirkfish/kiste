@@ -11,10 +11,11 @@ import {
   setupRequired,
 } from "@kiste/core/db";
 import { getCookie } from "hono/cookie";
+import { reachableProjects } from "../access.ts";
 import { type Actor, createPasswordGuard, SESSION_COOKIE, sessionCookie } from "../auth.ts";
 import { ApiError } from "../errors.ts";
 import { createRouter, errorResponses, json, jsonBody, Name } from "../openapi.ts";
-import { TokenScope } from "../schemas.ts";
+import { ProjectRole, TokenScope } from "../schemas.ts";
 
 export const UserSchema = z
   .object({
@@ -47,7 +48,14 @@ const MeSchema = z
         "Admin-Rechte dieses Requests: Admin-Session oder Admin-Token; ein API-Token nie, auch nicht das eines Admins",
     }),
     scopes: z.array(TokenScope).openapi({ description: "Bei Session und Admin-Token alle" }),
-    projectIds: z.array(z.string()).openapi({ description: "Erlaubte Projekte; leer: alle" }),
+    allProjects: z.boolean().openapi({
+      description:
+        "Ob der Akteur alle Projekte erreicht, auch später angelegte (Admin-Token, globaler Admin, Agenten-Token ohne Projektliste)",
+    }),
+    projects: z.array(z.object({ id: z.string(), slug: z.string(), role: ProjectRole })).openapi({
+      description:
+        "Die erreichbaren Projekte (auch archivierte) mit der wirksamen Rolle, nach Slug; bei einem Token höchstens `editor`. Bei `allProjects` alle jetzt vorhandenen. Eine leere Liste heißt hier: kein Projekt, nie „alle“",
+    }),
     token: z
       .object({
         id: z.string(),
@@ -67,7 +75,8 @@ function toMe(db: Db, actor: Actor): z.infer<typeof MeSchema> {
     user: actor.user,
     isAdmin: actor.isAdmin,
     scopes: [...actor.scopes],
-    projectIds: [...(actor.projectIds ?? [])],
+    allProjects: actor.projectIds === null,
+    projects: reachableProjects(db, actor),
     token: token
       ? {
           id: token.id,

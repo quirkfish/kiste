@@ -67,6 +67,20 @@ describe("whoami", () => {
     expect(result.stdout).toContain("Projects: all");
   });
 
+  test("Projekte: all nur bei allProjects, none bei leerer Liste, sonst restricted to N", async () => {
+    const one = [{ id: "p1", slug: "space-boys", role: "viewer" as const }];
+    for (const [me, expected] of [
+      [{ allProjects: true, projects: [] }, "Projects: all"],
+      [{ allProjects: true, projects: one }, "Projects: all"],
+      [{ allProjects: false, projects: [] }, "Projects: none"],
+      [{ allProjects: false, projects: one }, "Projects: restricted to 1"],
+    ] as const) {
+      const fetch = stubServer({ me: { ...ME_TOKEN, ...me } }).fetch;
+      const result = await kiste(["whoami"], { env, fetch });
+      expect(result.stdout, JSON.stringify(me)).toContain(`${expected}\n`);
+    }
+  });
+
   test("--json: ein JSON-Dokument mit der Antwort des Servers, vor oder nach dem Befehl", async () => {
     for (const argv of [
       ["--json", "whoami"],
@@ -74,7 +88,10 @@ describe("whoami", () => {
     ]) {
       const result = await kiste(argv, { env, fetch: stubServer({ me: ME_TOKEN }).fetch });
       expect(result.code).toBe(0);
-      expect(JSON.parse(result.stdout)).toEqual({ server: SERVER, ...ME_TOKEN });
+      const parsed = JSON.parse(result.stdout);
+      expect(parsed).toEqual({ server: SERVER, ...ME_TOKEN });
+      expect(parsed).toMatchObject({ allProjects: false, projects: ME_TOKEN.projects });
+      expect(parsed).not.toHaveProperty("projectIds");
       expect(result.stderr).toBe("");
       expectNoToken(result);
     }

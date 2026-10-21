@@ -17,6 +17,7 @@ import {
   OUTCOME_NOTE_MAX_LENGTH,
   OUTCOME_REASONS,
   PREVIEW_GLB_KIND,
+  PROJECT_ROLES,
   SEARCH_KINDS,
   SEARCH_MATCHES,
   SEARCH_SORTS,
@@ -570,6 +571,11 @@ export const toCandidateDto = (c: Candidate): z.infer<typeof CandidateSchema> =>
   markedAt: c.markedAt?.toISOString() ?? null,
   promoted: c.promoted,
   thumbnailSha256: c.thumbnailSha256,
+});
+
+export const ProjectRole = z.enum(PROJECT_ROLES).openapi("ProjectRole", {
+  description:
+    "Rolle in einem Projekt (ADR 0016), aufsteigend: `viewer` liest, `commenter` kommentiert dazu, `editor` schreibt dazu, `project_admin` verwaltet das Projekt. Ein API-Token wirkt höchstens als `editor`",
 });
 
 export const TokenScope = z.enum(TOKEN_SCOPES).openapi("TokenScope", {

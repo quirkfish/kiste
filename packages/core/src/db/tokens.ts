@@ -44,6 +44,11 @@ export type ApiTokenInput = {
   scopes: TokenScope[];
   /** IDs oder Slugs der erlaubten Projekte; leer oder ohne Angabe: alle Projekte. */
   projects?: string[];
+  /**
+   * Projekt-IDs, die `projects` nennen darf (was der Aussteller erreicht); ohne Angabe: jedes vorhandene. Ein Projekt
+   * außerhalb gilt als unbekannt, damit `POST /tokens` keine fremden Slugs verrät.
+   */
+  allowedProjects?: readonly string[];
   /** Ohne Angabe läuft das Token nicht ab. */
   expiresAt?: Date | null;
 };
@@ -51,7 +56,7 @@ export type ApiTokenInput = {
 /**
  * Legt ein Token an und liefert es im Klartext, das einzige Mal. Das Token ist `kiste_` plus 32 Zufallsbytes als
  * base64url; gespeichert werden sein SHA-256 und die ersten acht Zeichen nach `kiste_` als Präfix. Projekte müssen
- * existieren, ein deaktivierter Benutzer bekommt kein Token (`conflict`).
+ * existieren und in `allowedProjects` liegen, ein deaktivierter Benutzer bekommt kein Token (`conflict`).
  */
 export function createApiToken(
   db: Conn,
@@ -77,7 +82,9 @@ export function createApiToken(
       .get();
     if (!user) throw new DomainError("not_found", "Benutzer nicht gefunden");
     if (user.disabledAt) throw new DomainError("conflict", "Der Benutzer ist deaktiviert");
-    const projectIds = [...new Set((input.projects ?? []).map((p) => resolveProject(tx, p)))];
+    const projectIds = [
+      ...new Set((input.projects ?? []).map((p) => resolveProject(tx, p, input.allowedProjects))),
+    ];
 
     const token = `${TOKEN_PREFIX}${randomBytes(32).toString("base64url")}`;
     const apiToken = tx
@@ -99,10 +106,13 @@ export function createApiToken(
   });
 }
 
-/** Projekt-ID zu ID oder Slug; ein unbekanntes Projekt ist eine ungültige Eingabe, kein fehlendes Objekt der Route. */
-function resolveProject(db: Conn, idOrSlug: string): string {
+/**
+ * Projekt-ID zu ID oder Slug; ein unbekanntes Projekt ist eine ungültige Eingabe, kein fehlendes Objekt der Route. Eines
+ * außerhalb von `allowed` sieht genauso aus wie ein unbekanntes.
+ */
+function resolveProject(db: Conn, idOrSlug: string, allowed?: readonly string[]): string {
   try {
-    return getProject(db, idOrSlug).id;
+    return getProject(db, idOrSlug, allowed).id;
   } catch (err) {
     if (err instanceof DomainError && err.code === "not_found") {
       throw new DomainError("invalid", `Unbekanntes Projekt „${idOrSlug}“`);

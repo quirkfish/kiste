@@ -2,6 +2,7 @@
 // verwalten keine Tokens (`no-token` in der Scope-Tabelle); das Admin-Token hat keinen Benutzer und damit keine.
 import { createRoute, z } from "@hono/zod-openapi";
 import { createApiToken, type Db, listApiTokens, revokeApiToken } from "@kiste/core/db";
+import { allowedProjects } from "../access.ts";
 import type { Actor } from "../auth.ts";
 import { ApiError } from "../errors.ts";
 import { createRouter, errorResponses, json, jsonBody } from "../openapi.ts";
@@ -58,13 +59,18 @@ export function tokenRoutes(db: Db) {
       summary:
         "Eigenes API-Token anlegen, z. B. für CLI oder MCP; das Token steht nur in dieser Antwort",
       description:
-        "Ein Token ist nie Admin, auch nicht das eines Admins, und kann keine Tokens oder Agenten verwalten.",
+        "Ein Token ist nie Admin, auch nicht das eines Admins, und kann keine Tokens oder Agenten verwalten. `projects` darf nur Projekte nennen, die der Mensch selbst erreicht (ein globaler Admin jedes); ein anderes ergibt 422 `invalid` wie ein unbekanntes. Scopes werden nicht nach der Rolle beschnitten: Was das Token darf, gilt je Request (Scope und Rolle, höchstens Bearbeiter).",
       request: jsonBody(ApiTokenCreate),
       responses: { 201: json(ApiTokenCreated, "Angelegt"), ...errorResponses(403, 422) },
     }),
     (c) => {
-      const userId = sessionUser(c.get("actor"));
-      const { token, apiToken } = createApiToken(db, tokenInput(userId, c.req.valid("json")));
+      const actor = c.get("actor");
+      const userId = sessionUser(actor);
+      // Fremde Projekte wie unbekannte (kein Orakel für Slugs); Agenten-Tokens des Admins bleiben unbeschränkt.
+      const { token, apiToken } = createApiToken(db, {
+        ...tokenInput(userId, c.req.valid("json")),
+        allowedProjects: allowedProjects(actor),
+      });
       return c.json({ ...toApiTokenDto(apiToken), token }, 201);
     },
   );
