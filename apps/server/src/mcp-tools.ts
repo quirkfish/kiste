@@ -123,6 +123,8 @@ const HINTS: Record<string, string> = {
   unauthorized: "The token is unknown, revoked or expired, or its user is disabled.",
   insufficient_scope:
     "The token lacks the scope this tool needs (read, write or comment). Ask a human for a token with that scope.",
+  insufficient_role:
+    "The user's role in this project is too low for this call (error.details name the required and the current role; limitedBy: token means an API token acts at most as editor). Ask a project admin.",
   not_found:
     "Not found, or in a project this token may not use. Check the reference (project/asset) or ID.",
   agent_status_forbidden:
@@ -151,6 +153,8 @@ const HINTS: Record<string, string> = {
   target_archived: "The target asset is archived; a human has to restore it in the web UI first.",
   token_not_allowed:
     "API tokens may not do this (managing tokens or agents, a project-restricted token creating projects). Ask a human.",
+  route_not_registered:
+    "This route is not in Kiste's access table and is therefore blocked for everyone. This is a server bug; report it to a human.",
 };
 
 const text = (value: string): CallToolResult => ({ content: [{ type: "text", text: value }] });

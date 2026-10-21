@@ -171,8 +171,9 @@ describe("Kommentare", () => {
   });
 
   test("erledigen mit neuerer Version wird gespeichert und ausgeliefert; fremdes Asset → 422", async () => {
-    const { api, anker, user } = await setup();
-    const bot = user("comfy-bot", { kind: "agent" });
+    const { api, anker, agent, token } = await setup();
+    // Agenten arbeiten mit Token; eine Session eines Agenten hätte keine Reichweite (ADR 0016).
+    const bot = token(agent("comfy-bot").id);
     const { body: c } = await api("POST", `/assets/${anker.id}/comments`, {
       body: "Kette fehlt",
       version: 1,

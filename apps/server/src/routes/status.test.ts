@@ -98,18 +98,24 @@ describe("Status setzen", () => {
   });
 
   test("Akteur: Benutzer und Agent mit Namen, das Admin-Token ohne", async () => {
-    const { api, anker, user } = await setup();
+    const { api, anker, user, agent, token } = await setup();
     const anna = user("anna", { projects: { "space-boys": "editor" } });
-    const bot = user("comfy-bot", { kind: "agent" });
+    // Agenten arbeiten mit Token; eine Session eines Agenten hätte keine Reichweite (ADR 0016).
+    const botAgent = agent("comfy-bot");
+    const bot = token(botAgent.id);
 
     expect(
       (await anna.request("POST", `/assets/${anker.id}/versions/2/status`, { status: "review" }))
         .status,
     ).toBe(200);
-    await bot.request("POST", `/assets/${anker.id}/versions/2/status`, {
-      status: "draft",
-      reason: "Noch nicht fertig",
-    });
+    expect(
+      (
+        await bot.request("POST", `/assets/${anker.id}/versions/2/status`, {
+          status: "draft",
+          reason: "Noch nicht fertig",
+        })
+      ).status,
+    ).toBe(200);
     await api("POST", `/assets/${anker.id}/versions/2/status`, { status: "approved" });
 
     // Auch Benutzer sehen den Verlauf; Aktivität von jedem Angemeldeten.
@@ -117,7 +123,7 @@ describe("Status setzen", () => {
       .body;
     expect(items.map((c: { actor: unknown }) => c.actor)).toEqual([
       { id: anna.id, handle: "anna", name: "anna", kind: "human" },
-      { id: bot.id, handle: "comfy-bot", name: "comfy-bot", kind: "agent" },
+      { id: botAgent.id, handle: "comfy-bot", name: "comfy-bot", kind: "agent" },
       null,
     ]);
   });

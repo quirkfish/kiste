@@ -37,7 +37,8 @@ type Item = { id: string; number: number };
 async function setup() {
   const t = testApp();
   await t.api("POST", "/projects", { name: "Space Boys" });
-  const bot = t.user("comfy-bot", { kind: "agent" });
+  // Ein Agent arbeitet mit Token (Agenten haben keine Session; ihre hätte keine Reichweite, ADR 0016).
+  const bot = t.token(t.agent("comfy-bot").id);
   const { status, body: set } = await bot.request("POST", "/projects/space-boys/candidate-sets", {
     name: "Anker-Lauf",
     description: "41 Seeds",

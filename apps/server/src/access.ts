@@ -1,5 +1,13 @@
-// Was ein Akteur darf (ADR 0008): Scopes je Route aus `scopes.ts` und die Projektbeschränkung von Tokens.
-import { DomainError } from "@kiste/core";
+// Was ein Akteur darf (ADR 0008, ADR 0016): Scopes je Route aus `scopes.ts`, die Sichtbarkeit der Projekte und die
+// Rolle im Projekt, für jeden Akteur (Session wie Token) mit derselben Prüfung.
+import {
+  DomainError,
+  minRole,
+  type ProjectRole,
+  roleAllows,
+  roleAtLeast,
+  type TokenScope,
+} from "@kiste/core";
 import { type Db, getProject, owningProjectId, type ProjectBound } from "@kiste/core/db";
 import type { Context, MiddlewareHandler } from "hono";
 import { createMiddleware } from "hono/factory";
@@ -42,9 +50,82 @@ export function endpointKey(c: Context): string | undefined {
   return route && routeKey(route);
 }
 
-/** Ob der Akteur das Projekt sehen darf: Session und Admin-Token immer, ein Token nur seine Projekte. */
+/** Ob der Akteur das Projekt sehen darf: bei `projectIds === null` jedes, sonst nur die Liste (`[]`: keines). */
 export const mayAccessProject = (actor: Actor, projectId: string) =>
   actor.projectIds === null || actor.projectIds.includes(projectId);
+
+/** Die Rolle höchstens bis zur Obergrenze des Akteurs. */
+const capped = (actor: Actor, role: ProjectRole) =>
+  actor.ceiling && roleAtLeast(role, actor.ceiling) ? actor.ceiling : role;
+
+/**
+ * Die Rolle ohne Obergrenze: feste Rolle oder Mitgliedschaft; `undefined`, wenn das Projekt nicht sichtbar ist. `null`
+ * heißt: welches Projekt, ist nicht ermittelt (nur bei `projectIds === null`); dann zählt allein die feste Rolle.
+ */
+function uncappedRoleOf(actor: Actor, projectId: string | null): ProjectRole | undefined {
+  if (projectId === null) {
+    return actor.projectIds === null ? (actor.fixedRole ?? undefined) : undefined;
+  }
+  if (!mayAccessProject(actor, projectId)) return undefined;
+  return actor.fixedRole ?? actor.roles?.get(projectId);
+}
+
+/**
+ * Die wirksame Rolle des Akteurs im Projekt (ADR 0016): `undefined`, wenn es nicht sichtbar ist, sonst die feste Rolle
+ * oder die der Mitgliedschaft, höchstens `ceiling` (Bearbeiter bei jedem Token). Ohne Abfrage: Die Rollen hat der Akteur
+ * schon beim Bau gelesen.
+ */
+export function roleOf(actor: Actor, projectId: string): ProjectRole | undefined {
+  const role = uncappedRoleOf(actor, projectId);
+  return role && capped(actor, role);
+}
+
+/** Ob der Akteur `scope` im Projekt ausüben darf: Das Token hat den Scope (Sessions haben alle), die Rolle reicht. */
+export function can(actor: Actor, scope: TokenScope, projectId: string): boolean {
+  const role = roleOf(actor, projectId);
+  return actor.scopes.includes(scope) && role !== undefined && roleAllows(role, scope);
+}
+
+/**
+ * Ob der Akteur `scope` in mindestens einem erreichbaren Projekt ausüben darf (Grundlage der Boden-Regel, #177). Bei
+ * `projectIds === null` genügt die feste Rolle nach der Obergrenze, auch wenn es noch kein Projekt gibt.
+ */
+export function canAnywhere(actor: Actor, scope: TokenScope): boolean {
+  if (!actor.scopes.includes(scope)) return false;
+  if (actor.projectIds === null) {
+    return !!actor.fixedRole && roleAllows(capped(actor, actor.fixedRole), scope);
+  }
+  return actor.projectIds.some((projectId) => can(actor, scope, projectId));
+}
+
+/** Deutscher Name einer Rolle für Meldungen. */
+const ROLE_NAMES: Record<ProjectRole, string> = {
+  viewer: "Betrachter",
+  commenter: "Kommentator",
+  editor: "Bearbeiter",
+  project_admin: "Projekt-Admin",
+};
+
+/**
+ * 403 `insufficient_role`, wenn die wirksame Rolle im Projekt unter `required` liegt. `details` nennt die nötige und die
+ * wirksame Rolle, dazu `limitedBy: "token"`, wenn erst die Obergrenze des Tokens den Menschen darunter drückt. Ob das
+ * Projekt sichtbar ist, prüft der Aufrufer vorher (sonst 404); ein unsichtbares ergibt hier fail closed das 403.
+ * `projectId: null` nur bei `projectIds === null`, wenn das Projekt nicht gesucht wurde (siehe `uncappedRoleOf`).
+ */
+export function assertRole(actor: Actor, projectId: string | null, required: ProjectRole) {
+  const uncapped = uncappedRoleOf(actor, projectId);
+  const role = uncapped && capped(actor, uncapped);
+  if (role !== undefined && roleAtLeast(role, required)) return;
+  const limitedByToken = uncapped !== undefined && roleAtLeast(uncapped, required);
+  throw new ApiError(
+    403,
+    "insufficient_role",
+    limitedByToken
+      ? `Dafür braucht es die Rolle ${ROLE_NAMES[required]}. Ein API-Token wirkt höchstens als Bearbeiter; das geht nur mit Anmeldung`
+      : `Dafür braucht es in diesem Projekt mindestens die Rolle ${ROLE_NAMES[required]}`,
+    { required, role: role ?? null, ...(limitedByToken ? { limitedBy: "token" } : {}) },
+  );
+}
 
 /** Erlaubte Projekt-IDs für die Filter der Core-Funktionen; `undefined` heißt: alle. */
 export const allowedProjects = (actor: Actor) => actor.projectIds ?? undefined;
@@ -113,22 +194,35 @@ const decode = (segment: string) => {
 };
 
 /**
- * Prüft nach der Anmeldung Scope und Projekt (ADR 0008). Session und Admin-Token gehen durch, ihre Rechte prüfen
- * die Routen. Ein API-Token braucht alle Scopes aus `ROUTE_ACCESS`; fehlt der Eintrag, ist die Route für Tokens
- * gesperrt. Bei der Regel `path` muss das Objekt im Pfad zu einem erlaubten Projekt gehören, sonst 404.
+ * Prüft nach der Anmeldung jeden Akteur gleich (ADR 0016), in dieser Reihenfolge: Eine Route ohne Eintrag in
+ * `ROUTE_ACCESS` ist gesperrt (fail closed; Token `token_not_allowed`, Session `route_not_registered`), `no-token`
+ * sperrt Tokens, dann der Scope (nur Tokens, Sessions haben alle), bei der Regel `path` 404 für ein unbekanntes oder
+ * unsichtbares Objekt und danach 403 `insufficient_role` unter der Mindestrolle der Scopes (`minRole`). Nur das
+ * Admin-Token geht nach der Routensuche sofort durch.
  */
 export function authorize(db: Db) {
   return apiMiddleware(
     createMiddleware<{ Variables: AuthVariables }>(async (c, next) => {
       const actor = c.get("actor");
-      if (actor?.kind !== "token") return next();
+      // Öffentliche Route ohne Anmeldung: Was dort gilt, prüft die Route.
+      if (!actor) return next();
       const route = endpointOf(c);
       // Keine API-Route: 404 wie für alle.
       if (!route) return next();
+      if (actor.kind === "admin") return next();
 
       const access = ROUTE_ACCESS.get(routeKey(route));
       if (access === "public" || access === "any") return next();
+      if (access === undefined && actor.kind === "session") {
+        throw new ApiError(
+          403,
+          "route_not_registered",
+          "Diese Route steht nicht in der Zugriffstabelle und ist deshalb gesperrt",
+        );
+      }
       if (access === undefined || access === "no-token") {
+        // Sessions prüft bei `no-token` die Route selbst.
+        if (actor.kind === "session") return next();
         return c.json(
           errorBody(
             "token_not_allowed",
@@ -154,13 +248,21 @@ export function authorize(db: Db) {
           403,
         );
       }
-      if (access.project === "path" && actor.projectIds !== null) {
+      if (access.project === "path") {
         const object = pathObject(route.path);
-        const value = decode(c.req.path.split("/")[OBJECT_SEGMENT] ?? "");
-        const projectId = owningProjectId(db, object.kind, value);
-        if (projectId === undefined || !mayAccessProject(actor, projectId)) {
-          throw new DomainError("not_found", object.notFound);
+        // Bei `projectIds === null` gibt es nichts zu verbergen: keine Suche, ein unbekanntes Objekt meldet der Handler.
+        // Die Rolle gilt trotzdem, die feste in jedem Projekt (ein unbeschränktes Agenten-Token bleibt Bearbeiter).
+        let projectId: string | null = null;
+        if (actor.projectIds !== null) {
+          const value = decode(c.req.path.split("/")[OBJECT_SEGMENT] ?? "");
+          const owning = owningProjectId(db, object.kind, value);
+          if (owning === undefined || !mayAccessProject(actor, owning)) {
+            throw new DomainError("not_found", object.notFound);
+          }
+          projectId = owning;
+          c.set("projectId", projectId);
         }
+        assertRole(actor, projectId, minRole(access.scopes));
       }
       return next();
     }),

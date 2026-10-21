@@ -1,5 +1,9 @@
 import { createHash } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
+import { createProject, setMember } from "@kiste/core/db";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { pathObject } from "../access.ts";
+import { ROUTE_ACCESS } from "../scopes.ts";
 import { TEST_PUBLIC_URL, TEST_TOKEN, testApp } from "../testing.ts";
 
 const ADMIN = { handle: "rainer", name: "Rainer", password: "geheim-genug" };
@@ -306,4 +310,121 @@ test("auch die erste Version, die mit dem Asset entsteht, hat den angemeldeten B
   const viaToken = await api("POST", "/assets", { ...body, name: "Rumpf" });
   const other = await api("GET", `/assets/${viaToken.body.id}/versions`);
   expect(other.body.items[0].createdBy).toBeNull();
+});
+
+/**
+ * Sessions sind fail closed (ADR 0016, #175): Ein Mensch sieht nur die Projekte seiner Mitgliedschaften. Ein Projekt mit
+ * Asset, Kommentar und Kandidaten-Set, angelegt mit dem Admin-Token.
+ */
+describe("Reichweite einer Session aus den Mitgliedschaften", () => {
+  async function seed() {
+    const t = testApp();
+    const project = (await t.api("POST", "/projects", { name: "Space Boys" })).body;
+    const sha = await t.upload("hallo", "text/plain");
+    const version = { files: [{ path: "a.txt", sha256: sha, role: "main" }] };
+    const anker = (
+      await t.api("POST", "/assets", { project: project.slug, name: "Anker", version })
+    ).body;
+    await t.api("PUT", `/assets/${anker.id}/tags`, { tags: ["schiff"] });
+    const comment = (await t.api("POST", `/assets/${anker.id}/comments`, { body: "@anna Hm" }))
+      .body;
+    const set = (await t.api("POST", `/projects/${project.slug}/candidate-sets`, { name: "Lauf" }))
+      .body;
+    return { ...t, project, anker, comment, set, version };
+  }
+
+  /** Ein Request auf eine Route der Tabelle; `object` ersetzt den Parameter, der das Objekt nennt. */
+  function requestFor(key: string, object: string) {
+    const [registered = "", path = ""] = key.split(" ");
+    const method = registered === "ALL" ? "POST" : registered;
+    const segments = path.split("/");
+    segments[4] = encodeURIComponent(object);
+    const filled = segments
+      .join("/")
+      .replace(/^\/api\/v1/, "")
+      .replace(/:n\{[^}]+\}/g, "1")
+      .replace(/:n\b/g, "1")
+      .replace(/:path\{[^}]+\}/g, "a.txt")
+      .replace(/:\w+/g, "x");
+    return [method, filled, method === "GET" ? undefined : {}] as const;
+  }
+
+  test("ohne Mitgliedschaft: leere Listen, jedes Objekt im Pfad wie unbekannt, POST /assets 404, /auth/me 200", async () => {
+    const s = await seed();
+    const anna = s.user("anna");
+    for (const path of ["/projects", "/assets", "/search", "/tags", "/inbox", "/feedback/open"]) {
+      const res = await anna.request("GET", path);
+      expect([res.status, res.body.items], path).toEqual([200, []]);
+    }
+    // Gegenprobe: Es gibt etwas zu sehen, nur nicht für sie.
+    expect((await s.api("GET", "/assets")).body.items).toHaveLength(1);
+
+    const objects: Record<string, string> = {
+      project: s.project.slug,
+      asset: s.anker.id,
+      candidate_set: s.set.id,
+      comment: s.comment.id,
+    };
+    let checked = 0;
+    for (const [key, access] of ROUTE_ACCESS) {
+      if (typeof access !== "object" || access.project !== "path") continue;
+      const { kind, notFound } = pathObject(key.split(" ")[1] ?? "");
+      const existing = await anna.request(...requestFor(key, objects[kind] ?? ""));
+      const unknown = await anna.request(...requestFor(key, "gibts-nicht"));
+      expect([existing.status, existing.body], key).toEqual([
+        404,
+        { error: { code: "not_found", message: notFound } },
+      ]);
+      expect(unknown.body, key).toEqual(existing.body);
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(30);
+
+    const created = await anna.request("POST", "/assets", { project: s.project.slug, name: "X" });
+    const unknown = await anna.request("POST", "/assets", { project: "gibts-nicht", name: "X" });
+    expect([created.status, created.body]).toEqual([404, unknown.body]);
+    expect(unknown.status).toBe(404);
+    expect((await anna.request("GET", "/auth/me")).status).toBe(200);
+  });
+
+  test("600 Mitgliedschaften: Projekte, Assets, Suche, Eingang und offenes Feedback mit den richtigen Zeilen", async () => {
+    const s = await seed();
+    const anna = s.user("anna");
+    // Direkt in der Datenbank, eine Transaktion: 600 Projekte über die API dauerten zu lange.
+    const ids = s.db.transaction((tx) =>
+      Array.from({ length: 600 }, (_, i) => {
+        const { id } = createProject(tx, { name: `Projekt ${String(i).padStart(3, "0")}` });
+        setMember(tx, { projectId: id, userId: anna.id, role: "editor" });
+        return id;
+      }),
+    );
+    // Anna legt in einem ihrer Projekte ein Asset an, ein Admin kommentiert es und erwähnt sie dort: offenes Feedback
+    // und Eingang. Das Asset in Space Boys (ohne Mitgliedschaft) erwähnt sie auch, bleibt aber unsichtbar.
+    const own = await anna.request("POST", "/assets", {
+      project: ids[599],
+      name: "Boje",
+      version: s.version,
+    });
+    expect(own.status).toBe(201);
+    await s.api("POST", `/assets/${own.body.id}/comments`, { body: "@anna Zu hell" });
+    await sleep(2);
+
+    const projects = await anna.request("GET", "/projects?limit=1000");
+    expect(projects.status).toBe(200);
+    expect(projects.body.items).toHaveLength(600);
+    expect(projects.body.items.map((p: { id: string }) => p.id)).not.toContain(s.project.id);
+    for (const path of ["/assets", "/search", "/search?q=boje"]) {
+      const res = await anna.request("GET", path);
+      expect([res.status, res.body.items.map((a: { id: string }) => a.id)], path).toEqual([
+        200,
+        [own.body.id],
+      ]);
+    }
+    const inbox = await anna.request("GET", "/inbox");
+    expect(inbox.status).toBe(200);
+    expect(inbox.body.items.map((e: { assetId: string }) => e.assetId)).toEqual([own.body.id]);
+    const feedback = await anna.request("GET", "/feedback/open");
+    expect(feedback.status).toBe(200);
+    expect(feedback.body.items.map((e: { assetId: string }) => e.assetId)).toEqual([own.body.id]);
+  });
 });

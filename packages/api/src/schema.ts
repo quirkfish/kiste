@@ -109,7 +109,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -194,7 +194,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -264,7 +264,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -368,7 +368,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -451,7 +451,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -504,7 +504,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -585,7 +585,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -653,7 +653,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -741,7 +741,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -815,7 +815,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -899,7 +899,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -965,7 +965,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -1054,7 +1054,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -1127,7 +1127,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -1194,7 +1194,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -1281,7 +1281,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -1354,7 +1354,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -1434,7 +1434,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -1508,7 +1508,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -1577,7 +1577,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -1669,7 +1669,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -1742,7 +1742,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -1814,7 +1814,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -1897,7 +1897,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -1978,7 +1978,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -2058,7 +2058,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -2143,7 +2143,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -2217,7 +2217,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -2291,7 +2291,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -2370,7 +2370,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -2458,7 +2458,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -2549,7 +2549,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -2644,7 +2644,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -2720,7 +2720,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -2800,7 +2800,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -2862,7 +2862,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -2936,7 +2936,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -3022,7 +3022,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -3105,7 +3105,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -3193,7 +3193,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -3266,7 +3266,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -3365,7 +3365,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -3460,7 +3460,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -3545,7 +3545,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -3637,7 +3637,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -3750,7 +3750,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -3837,7 +3837,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -3958,7 +3958,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -4063,7 +4063,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -4147,7 +4147,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -4219,7 +4219,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -4282,7 +4282,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -4338,7 +4338,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -4413,7 +4413,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -4486,7 +4486,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -4542,7 +4542,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -4637,7 +4637,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -4720,7 +4720,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -4798,7 +4798,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -4874,7 +4874,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -4942,7 +4942,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -5039,7 +5039,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -5129,7 +5129,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -5230,7 +5230,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -5312,7 +5312,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -5398,7 +5398,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -5513,7 +5513,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -5620,7 +5620,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -5714,7 +5714,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;

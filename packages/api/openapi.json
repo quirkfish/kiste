@@ -3387,7 +3387,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -3468,7 +3468,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -3522,7 +3522,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -3601,7 +3601,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -3699,7 +3699,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -3757,7 +3757,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -3838,7 +3838,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -3917,7 +3917,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4008,7 +4008,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4079,7 +4079,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4233,7 +4233,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4325,7 +4325,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4415,7 +4415,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4484,7 +4484,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4561,7 +4561,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4650,7 +4650,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4719,7 +4719,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4807,7 +4807,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4888,7 +4888,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4989,7 +4989,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -5090,7 +5090,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -5180,7 +5180,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -5261,7 +5261,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -5352,7 +5352,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -5434,7 +5434,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -5519,7 +5519,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -5611,7 +5611,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -5692,7 +5692,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -5762,7 +5762,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -5842,7 +5842,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -5958,7 +5958,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -6210,7 +6210,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -6342,7 +6342,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -6431,7 +6431,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -6510,7 +6510,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -6588,7 +6588,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -6660,7 +6660,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -6751,7 +6751,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -6831,7 +6831,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -6947,7 +6947,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -7074,7 +7074,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -7176,7 +7176,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -7291,7 +7291,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -7391,7 +7391,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -7507,7 +7507,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -7633,7 +7633,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -7747,7 +7747,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -7876,7 +7876,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -7992,7 +7992,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -8063,7 +8063,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -8150,7 +8150,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -8205,7 +8205,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -8269,7 +8269,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -8346,7 +8346,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -8407,7 +8407,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -8466,7 +8466,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -8559,7 +8559,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -8642,7 +8642,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -8715,7 +8715,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -8788,7 +8788,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -8869,7 +8869,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -8970,7 +8970,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -9064,7 +9064,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -9162,7 +9162,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -9219,7 +9219,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -9305,7 +9305,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -9448,7 +9448,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -9549,7 +9549,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {
@@ -9649,7 +9649,7 @@
             }
           },
           "403": {
-            "description": "Verboten, z. B. dem Token fehlt der Scope, fremder Kommentar oder fremder Origin (CSRF)",
+            "description": "Verboten, z. B. dem Token fehlt der Scope, die Rolle im Projekt reicht nicht (`insufficient_role`, ein Token wirkt höchstens als Bearbeiter), fremder Kommentar oder fremder Origin (CSRF)",
             "content": {
               "application/json": {
                 "schema": {

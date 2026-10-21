@@ -1,7 +1,7 @@
 // Authentifizierung (ADR 0004, ADR 0008): Web-UI per Session-Cookie, Skripte und Agenten per Bearer-Token
 // (Admin-Token oder API-Token). Was ein Akteur darf, prüft `access.ts`.
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { TOKEN_SCOPES, type TokenScope } from "@kiste/core";
+import { type ProjectRole, TOKEN_SCOPES, type TokenScope } from "@kiste/core";
 import {
   type ApiToken,
   type Db,
@@ -10,6 +10,7 @@ import {
   getSetting,
   getUsableApiToken,
   issuerConsistent,
+  projectRolesOf,
   SESSION_TTL_MS,
   setSetting,
   type User,
@@ -22,21 +23,32 @@ import { createMiddleware } from "hono/factory";
 import { errorBody } from "./errors.ts";
 
 /**
- * Wer einen Request stellt (ADR 0008):
+ * Wer einen Request stellt (ADR 0008, ADR 0016):
  * - `admin`: das Admin-Token (Skripte, Ersteinrichtung), ohne Benutzer;
  * - `session`: ein in der Web-UI angemeldeter Mensch;
  * - `token`: ein API-Token eines Menschen (CLI, MCP) oder Agenten.
  *
- * `scopes` und `projectIds` (`null`: alle Projekte) beschränken nur Tokens; Admin-Token und Session haben alle.
- * `isAdmin` sind die Admin-Rechte dieses Requests: Admin-Token oder Admin-Session, nie ein Token, auch nicht das
- * persönliche Token eines Admins. `user.isAdmin` ist dagegen nur das Merkmal des Kontos.
+ * `scopes` beschränken nur Tokens; Admin-Token und Session haben alle. `projectIds` ist die Sichtbarkeit: `null` alle
+ * Projekte, `[]` keines (nie „leer heißt alle“, das gibt es nur am gespeicherten `api_tokens.project_ids`). Die Rolle
+ * in einem sichtbaren Projekt kommt aus `fixedRole` (dieselbe in jedem: Projekt-Admin beim Admin-Token und bei globalen
+ * Admins, Bearbeiter bei Agenten) oder aus `roles` (die Mitgliedschaften), höchstens `ceiling` (Bearbeiter bei jedem
+ * Token); `roleOf` in `access.ts` rechnet das aus. `isAdmin` sind die Admin-Rechte dieses Requests: Admin-Token oder
+ * Admin-Session, nie ein Token, auch nicht das persönliche Token eines Admins. `user.isAdmin` ist dagegen nur das
+ * Merkmal des Kontos.
  */
-export type Actor = { scopes: readonly TokenScope[]; projectIds: readonly string[] | null } & (
+export type Actor = {
+  scopes: readonly TokenScope[];
+  projectIds: readonly string[] | null;
+  roles: ReadonlyMap<string, ProjectRole> | null;
+  fixedRole: ProjectRole | null;
+  ceiling: ProjectRole | null;
+} & (
   | { kind: "admin"; user: null; isAdmin: true }
   | { kind: "session"; user: User; isAdmin: boolean }
   | { kind: "token"; user: User; isAdmin: false; tokenId: string }
 );
-export type AuthVariables = { actor: Actor };
+/** `projectId`: das Projekt des Objekts im Pfad, wo `authorize` es kennt (Regel `path`, beschränkte Akteure). */
+export type AuthVariables = { actor: Actor; projectId?: string };
 
 const ADMIN: Actor = {
   kind: "admin",
@@ -44,7 +56,13 @@ const ADMIN: Actor = {
   isAdmin: true,
   scopes: TOKEN_SCOPES,
   projectIds: null,
+  roles: null,
+  fixedRole: "project_admin",
+  ceiling: null,
 };
+
+/** Die Obergrenze jedes API-Tokens (ADR 0016): Verwaltung, Moderation und Verschieben gehen nur per Session. */
+const TOKEN_CEILING: ProjectRole = "editor";
 
 /**
  * Der Akteur für die Domänenlogik: der handelnde Benutzer (`null` beim Admin-Token) und ob er Admin-Rechte hat. Als
@@ -91,24 +109,81 @@ export function sessionCookie(publicUrl: string) {
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
-/** Akteur eines gültigen API-Tokens: seine Scopes und Projekte (leer = alle), nie Admin. */
-const tokenActor = ({ apiToken, user }: { apiToken: ApiToken; user: User }): Actor => ({
-  kind: "token",
-  user,
-  isAdmin: false,
-  tokenId: apiToken.id,
-  scopes: apiToken.scopes,
-  projectIds: apiToken.projectIds.length > 0 ? apiToken.projectIds : null,
-});
+/**
+ * Die Sichtbarkeit eines Tokens eines Menschen: erst den gespeicherten Wert übersetzen (leer: die ganze Sichtbarkeit
+ * des Menschen; sonst die Token-Projekte), dann mit der Sichtbarkeit des Menschen schneiden (`null`: alle). Ein leeres
+ * Ergebnis bleibt `[]` und wird nie zu `null`: Ein Token auf A, dessen Mensch nur noch in B ist, sieht nichts.
+ */
+export function tokenReach(
+  stored: readonly string[],
+  visibility: readonly string[] | null,
+): string[] | null {
+  if (stored.length === 0) return visibility && [...visibility];
+  if (visibility === null) return [...stored];
+  return stored.filter((id) => visibility.includes(id));
+}
 
-/** Akteur einer Session: alle Scopes und Projekte, Admin wie das Konto. */
-const sessionActor = (user: User): Actor => ({
-  kind: "session",
-  user,
-  isAdmin: user.isAdmin,
-  scopes: TOKEN_SCOPES,
-  projectIds: null,
-});
+/** Mitgliedschaften eines Menschen als Rollen und Sichtbarkeit, mit einer Abfrage je Request (kein Cache). */
+function memberships(db: Db, user: User) {
+  const roles = projectRolesOf(db, user.id);
+  return { roles, visibility: [...roles.keys()] };
+}
+
+/**
+ * Akteur eines gültigen API-Tokens (ADR 0016), nie Admin, wirksam höchstens Bearbeiter. Ein Agent bleibt token-definiert
+ * (gespeichert leer: alle Projekte, auch später angelegte; Bearbeiter in jedem). Ein Mensch wirkt als Schnittmenge aus
+ * Token-Projekten und seiner Sichtbarkeit, mit seiner Rolle; ein globaler Admin sieht alle (Projekt-Admin überall).
+ */
+export function tokenActor(db: Db, { apiToken, user }: { apiToken: ApiToken; user: User }): Actor {
+  const base = {
+    kind: "token",
+    user,
+    isAdmin: false,
+    tokenId: apiToken.id,
+    scopes: apiToken.scopes,
+    ceiling: TOKEN_CEILING,
+  } as const;
+  if (user.kind === "agent") {
+    return {
+      ...base,
+      projectIds: tokenReach(apiToken.projectIds, null),
+      roles: null,
+      fixedRole: "editor",
+    };
+  }
+  if (user.isAdmin) {
+    return {
+      ...base,
+      projectIds: tokenReach(apiToken.projectIds, null),
+      roles: null,
+      fixedRole: "project_admin",
+    };
+  }
+  const { roles, visibility } = memberships(db, user);
+  return {
+    ...base,
+    projectIds: tokenReach(apiToken.projectIds, visibility),
+    roles,
+    fixedRole: null,
+  };
+}
+
+/**
+ * Akteur einer Session (ADR 0016): alle Scopes; ein globaler Admin sieht alle Projekte als Projekt-Admin, jeder andere
+ * Mensch nur seine Mitgliedschaften mit deren Rolle (ohne: nichts). Eine Session eines Agenten gibt es nur in Tests
+ * (Agenten haben kein Passwort); sie hat keine Reichweite und keine Admin-Rechte (fail closed).
+ */
+export function sessionActor(db: Db, user: User): Actor {
+  const base = { kind: "session", user, scopes: TOKEN_SCOPES, ceiling: null } as const;
+  if (user.kind === "agent") {
+    return { ...base, isAdmin: false, projectIds: [], roles: new Map(), fixedRole: null };
+  }
+  if (user.isAdmin) {
+    return { ...base, isAdmin: true, projectIds: null, roles: null, fixedRole: "project_admin" };
+  }
+  const { roles, visibility } = memberships(db, user);
+  return { ...base, isAdmin: false, projectIds: visibility, roles, fixedRole: null };
+}
 
 /** Das Token aus `Authorization: Bearer …`; leer bei einem anderen Schema. */
 export const bearerToken = (header: string) =>
@@ -123,7 +198,7 @@ export function bearerActor(db: Db, adminTokenHash: Buffer, token: string): Acto
   if (!token) return undefined;
   if (timingSafeEqual(sha256(token), adminTokenHash)) return ADMIN;
   const found = verifyApiToken(db, token);
-  return found && tokenActor(found);
+  return found && tokenActor(db, found);
 }
 
 /**
@@ -151,11 +226,11 @@ export function issuerActor(db: Db, issuer: Issuer, now = new Date()): Actor | u
   if (issuer.kind === "admin") return ADMIN;
   if (issuer.kind === "token" && issuer.tokenId) {
     const found = getUsableApiToken(db, issuer.tokenId, now);
-    return found?.user.id === issuer.userId ? tokenActor(found) : undefined;
+    return found?.user.id === issuer.userId ? tokenActor(db, found) : undefined;
   }
   if (issuer.kind === "session" && issuer.userId) {
     const user = getActiveUser(db, issuer.userId);
-    return user && sessionActor(user);
+    return user && sessionActor(db, user);
   }
   return undefined;
 }
@@ -205,7 +280,7 @@ export function authenticate(options: {
     const session = token ? getSession(db, token) : undefined;
     if (session && token) {
       if (session.renewed) cookie.set(c, token);
-      c.set("actor", sessionActor(session.user));
+      c.set("actor", sessionActor(db, session.user));
     } else if (!isPublic(c)) {
       return unauthorized();
     }

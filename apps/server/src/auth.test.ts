@@ -76,6 +76,9 @@ describe("authenticate mit Bearer-Token", () => {
       isAdmin: true,
       scopes: ["read", "write", "comment"],
       projectIds: null,
+      roles: null,
+      fixedRole: "project_admin",
+      ceiling: null,
     });
   });
 });

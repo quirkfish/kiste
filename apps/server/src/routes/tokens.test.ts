@@ -1,5 +1,6 @@
 // API-Tokens und Agenten über die API (F-73, F-74, ADR 0008).
 import { Writable } from "node:stream";
+import { removeMember } from "@kiste/core/db";
 import { pino } from "pino";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { TEST_TOKEN, testApp } from "../testing.ts";
@@ -357,5 +358,118 @@ describe("Agenten als Akteure", () => {
       (await anna.request("POST", `/assets/${asset.id}/versions/1/status`, { status: "approved" }))
         .status,
     ).toBe(200);
+  });
+});
+
+/**
+ * Persönliche Tokens wirken als Schnittmenge aus Scopes, Token-Projekten und Rolle (ADR 0016), je Request frisch. Drei
+ * Projekte A, B, C mit je einem Asset; `unknownAsset` und `unknownProject` sind die Antworten für Unbekanntes.
+ */
+describe("Token ∩ Rolle", () => {
+  async function setup() {
+    const t = testApp();
+    const sha = await t.upload("hallo", "text/plain");
+    const files = [{ path: "a.txt", sha256: sha, role: "main" }];
+    const projects: Record<string, string> = {};
+    const assets: Record<string, string> = {};
+    for (const name of ["A", "B", "C"]) {
+      projects[name] = (await t.api("POST", "/projects", { name })).body.id;
+      const project = name.toLowerCase();
+      assets[name] = (
+        await t.api("POST", "/assets", { project, name: "Anker", version: { files } })
+      ).body.id;
+    }
+    const unknownAsset = (await t.api("GET", "/assets/gibts-nicht")).body;
+    const unknownProject = (await t.api("POST", "/assets", { project: "gibts-nicht", name: "X" }))
+      .body;
+    const p = (name: string) => projects[name] ?? "";
+    const a = (name: string) => assets[name] ?? "";
+    return { ...t, p, a, unknownAsset, unknownProject };
+  }
+  type Client = ReturnType<Awaited<ReturnType<typeof setup>>["token"]>;
+  const slugs = async (client: Client) =>
+    (await client.request("GET", "/projects")).body.items.map((x: { slug: string }) => x.slug);
+
+  test("Token auf [A], der Mensch ist nur in B: sieht nichts, A wie unbekannt; nach removeMember ebenso", async () => {
+    const s = await setup();
+    const check = async (client: Client) => {
+      expect((await client.request("GET", "/projects")).body.items).toEqual([]);
+      expect((await client.request("GET", "/assets")).body.items).toEqual([]);
+      const asset = await client.request("GET", `/assets/${s.a("A")}`);
+      expect([asset.status, asset.body]).toEqual([404, s.unknownAsset]);
+      const created = await client.request("POST", "/assets", { project: "a", name: "X" });
+      expect([created.status, created.body]).toEqual([404, s.unknownProject]);
+      // Auch B bleibt unsichtbar: Die ausdrückliche Liste wird nie zu „alle“.
+      expect((await client.request("GET", `/assets/${s.a("B")}`)).status).toBe(404);
+      expect((await client.request("GET", "/auth/me")).status).toBe(200);
+    };
+
+    const anna = s.user("anna", { projects: { b: "editor" } });
+    await check(s.token(anna.id, { projects: [s.p("A")] }));
+
+    // Erst in A und B: Das Token auf [A] sieht A; nach dem Entzug von A schrumpft es auf nichts.
+    const ben = s.user("ben", { projects: { a: "editor", b: "editor" } });
+    const token = s.token(ben.id, { projects: [s.p("A")] });
+    expect(await slugs(token)).toEqual(["a"]);
+    removeMember(s.db, s.p("A"), ben.id);
+    await check(token);
+  });
+
+  test("Bearbeiter in A, Kommentator in B, ohne Rolle in C; Token-Projekt [B] schneidet A weg", async () => {
+    const s = await setup();
+    const anna = s.user("anna", { projects: { a: "editor", b: "commenter" } });
+    const token = s.token(anna.id);
+    const write = (client: Client, name: string) =>
+      client.request("PATCH", `/assets/${s.a(name)}`, { name: `Neu ${name}` });
+    const comment = (client: Client, name: string) =>
+      client.request("POST", `/assets/${s.a(name)}/comments`, { body: "Hallo" });
+
+    expect((await write(token, "A")).status).toBe(200);
+    expect((await comment(token, "A")).status).toBe(201);
+    expect((await comment(token, "B")).status).toBe(201);
+    const denied = await write(token, "B");
+    expect([denied.status, denied.body.error.code]).toEqual([403, "insufficient_role"]);
+    expect(denied.body.error.details).toEqual({ required: "editor", role: "commenter" });
+    for (const res of [await write(token, "C"), await comment(token, "C")]) {
+      expect([res.status, res.body]).toEqual([404, s.unknownAsset]);
+    }
+
+    const onlyB = s.token(anna.id, { projects: [s.p("B")] });
+    expect((await onlyB.request("GET", `/assets/${s.a("A")}`)).status).toBe(404);
+    expect((await write(onlyB, "A")).status).toBe(404);
+    expect((await comment(onlyB, "B")).status).toBe(201);
+  });
+
+  test("Scope vor Rolle: read-Token eines Bearbeiters insufficient_scope, write-Token eines Betrachters insufficient_role", async () => {
+    const s = await setup();
+    const ed = s.user("ed", { projects: { a: "editor" } });
+    const vera = s.user("vera", { projects: { a: "viewer" } });
+    const patch = (client: Client) => client.request("PATCH", `/assets/${s.a("A")}`, { name: "X" });
+
+    const scope = await patch(s.token(ed.id, { scopes: ["read"] }));
+    expect([scope.status, scope.body.error.code]).toEqual([403, "insufficient_scope"]);
+    const role = await patch(s.token(vera.id, { scopes: ["read", "write"] }));
+    expect([role.status, role.body.error.code]).toEqual([403, "insufficient_role"]);
+    // Fehlen Scope und Rolle, kommt der Scope zuerst.
+    const both = await patch(s.token(vera.id, { scopes: ["read"] }));
+    expect(both.body.error.code).toBe("insufficient_scope");
+  });
+
+  test("Agenten-Token wie bisher: leer = alle, auch ein später angelegtes Projekt; mit Liste nur diese; Bearbeiter", async () => {
+    const s = await setup();
+    const bot = s.agent("comfy-bot");
+    const all = s.token(bot.id);
+    const onlyA = s.token(bot.id, { projects: [s.p("A")] });
+    const later = (await s.api("POST", "/projects", { name: "Später" })).body;
+    expect(await slugs(all)).toEqual(["a", "b", "c", later.slug]);
+    expect(await slugs(onlyA)).toEqual(["a"]);
+    const created = await all.request("POST", "/assets", { project: later.slug, name: "Neu" });
+    expect(created.status).toBe(201);
+    // Wirksam Bearbeiter: schreibt und kommentiert in jedem erreichbaren Projekt.
+    expect((await all.request("PATCH", `/assets/${s.a("C")}`, { name: "X" })).status).toBe(200);
+    const comment = { body: "Hallo" };
+    expect((await all.request("POST", `/assets/${s.a("C")}/comments`, comment)).status).toBe(201);
+    expect((await onlyA.request("PATCH", `/assets/${s.a("B")}`, { name: "X" })).status).toBe(404);
+    expect((await onlyA.request("PATCH", `/assets/${s.a("A")}`, { name: "X" })).status).toBe(200);
   });
 });
