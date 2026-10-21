@@ -3714,7 +3714,9 @@
           "expiresInDays": {
             "type": "number",
             "enum": [
-              1
+              1,
+              7,
+              30
             ],
             "description": "Laufzeit in Tagen, Standard 7"
           },

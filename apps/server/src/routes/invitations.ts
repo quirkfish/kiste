@@ -67,7 +67,12 @@ const InvitationCreate = z
     expiresInDays: z
       .literal([...INVITATION_DAYS])
       .optional()
-      .openapi({ description: `Laufzeit in Tagen, Standard ${INVITATION_DEFAULT_DAYS}` }),
+      // Ohne `enum` übernimmt die OpenAPI-Erzeugung nur den ersten Wert eines Literals mit mehreren Werten (der Client
+      // kannte dann nur `1`).
+      .openapi({
+        enum: [...INVITATION_DAYS],
+        description: `Laufzeit in Tagen, Standard ${INVITATION_DEFAULT_DAYS}`,
+      }),
     memberships: z
       .array(
         z

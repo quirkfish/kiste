@@ -139,6 +139,75 @@
       "commented": "Kommentar zu {{name}} gesendet."
     }
   },
+  "invitations": {
+    "invite": "Person einladen",
+    "title": "Einladungen",
+    "intro": "Links für neue Personen. Jeder Link funktioniert einmal; Handle und Passwort wählt die Person selbst.",
+    "dialog": {
+      "title": "Person einladen",
+      "description": "Der Link legt ein Konto ohne Admin-Recht an. Wer ihn öffnet, wählt Handle und Passwort."
+    },
+    "form": {
+      "suggestedName": "Name-Vorschlag",
+      "suggestedNameHint": "Optional; steht auf der Einladungsseite schon im Feld.",
+      "note": "Notiz",
+      "noteHint": "Optional, höchstens {{max}} Zeichen; nur Admins sehen sie.",
+      "expires": "Gültig für",
+      "days_one": "{{count}} Tag",
+      "days_other": "{{count}} Tage",
+      "projects": "Projekte",
+      "project": "Projekt",
+      "role": "Rolle",
+      "roleIn": "Rolle in {{project}}",
+      "remove": "{{project}} entfernen",
+      "removeShort": "Entfernen",
+      "addProject": "Projekt hinzufügen",
+      "noProjects": "Ohne Projekt sieht die Person nichts, bis jemand sie einem Projekt zuordnet.",
+      "noActiveProjects": "Es gibt noch keine aktiven Projekte.",
+      "allProjects": "Alle aktiven Projekte sind gewählt.",
+      "submit": "Link erstellen",
+      "submitting": "Wird erstellt …"
+    },
+    "created": {
+      "title": "Einladung erstellt",
+      "description": "Gib den Link an die Person weiter. Er funktioniert einmal.",
+      "link": "Link",
+      "copy": "Link kopieren",
+      "once": "Nur jetzt sichtbar: Der Link lässt sich nicht noch einmal anzeigen. Gültig bis {{date}}.",
+      "done": "Fertig"
+    },
+    "warning": {
+      "localhost": "Dieser Link zeigt auf localhost: Er funktioniert nur auf diesem Rechner, andere können ihn nicht öffnen. Setze KISTE_PUBLIC_URL auf die Adresse, die andere verwenden.",
+      "http": "Dieser Link ist nicht verschlüsselt (http): Das Passwort ginge im Klartext über das Netz, und das Anmelde-Cookie ist nicht als Secure markiert. Verwende eine https-Adresse in KISTE_PUBLIC_URL."
+    },
+    "status": {
+      "pending": "Offen",
+      "used": "Benutzt",
+      "revoked": "Widerrufen",
+      "expired": "Abgelaufen"
+    },
+    "list": {
+      "label": "Einladungen",
+      "empty": "Noch keine Einladungen",
+      "emptyHint": "Lade Personen mit „Person einladen“ ein.",
+      "untitled": "Einladung vom {{date}}",
+      "suggestedName": "Name-Vorschlag: {{name}}",
+      "validUntil": "gültig bis",
+      "usedBy": "benutzt von @{{handle}}",
+      "revokedAt": "widerrufen am",
+      "expiredAt": "abgelaufen am",
+      "projects": "Projekte",
+      "noProjects": "Keine Projekte",
+      "membership": "{{project}} · {{role}}",
+      "revoke": "Widerrufen",
+      "revokeLabel": "Einladung {{title}} widerrufen"
+    },
+    "revoke": {
+      "title": "Einladung „{{title}}“ widerrufen?",
+      "description": "Der Link funktioniert sofort nicht mehr. Ein schon angelegtes Konto bleibt.",
+      "confirm": "Einladung widerrufen"
+    }
+  },
   "invite": {
     "loading": "Konto-Link",
     "handleHint": "Für Anmeldung und @Erwähnungen: Kleinbuchstaben, Ziffern, Bindestriche",
@@ -1417,6 +1486,33 @@
       "title": "{{name}} das Admin-Recht entziehen?",
       "description": "Die Person behält ihre Mitgliedschaften und Rollen in den Projekten, verwaltet aber keine Konten, Agenten oder fremden Projekte mehr.",
       "confirm": "Admin-Recht entziehen"
+    }
+  },
+  "resetLink": {
+    "action": "Reset-Link",
+    "actionLabel": "Reset-Link für {{name}} ausstellen",
+    "open": "Reset-Link offen bis {{date}}",
+    "dialog": {
+      "title": "Reset-Link für {{name}}",
+      "description": "Mit dem Link wählt die Person ein neues Passwort. Bis dahin gilt ihr bisheriges; mit der Annahme enden alle ihre Sitzungen.",
+      "revokeTokens": "Tokens widerrufen",
+      "revokeTokensHint": "Die persönlichen Tokens des Kontos gelten sofort nicht mehr. Das Passwort bleibt bis zur Annahme des Links gültig.",
+      "expires": "Gültig für",
+      "replaces": "Der offene Link (gültig bis {{date}}) wird ersetzt.",
+      "submit": "Link erstellen",
+      "submitting": "Wird erstellt …"
+    },
+    "expiry": {
+      "1": "1 Stunde",
+      "24": "24 Stunden",
+      "168": "7 Tage"
+    },
+    "created": {
+      "title": "Reset-Link erstellt",
+      "description": "Gib den Link an {{name}} weiter. Er funktioniert einmal.",
+      "replaces": "Nur dieser Link gilt jetzt; ein früherer Reset-Link des Kontos funktioniert nicht mehr.",
+      "revokedTokens_one": "{{count}} Token widerrufen.",
+      "revokedTokens_other": "{{count}} Tokens widerrufen."
     }
   },
   "routerError": {

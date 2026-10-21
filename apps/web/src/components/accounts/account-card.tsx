@@ -7,8 +7,9 @@ import { ACCOUNTS_KEY, client } from "@/api";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { formatRelative } from "@/lib/format";
+import { formatDateTime, formatRelative } from "@/lib/format";
 import { NEVER_PAUSE } from "@/lib/mutation-mode";
+import { ResetLinkDialog } from "./reset-link-dialog";
 
 /** Was eine Karte nach Rückfrage tut: deaktivieren, aktivieren, zum Admin machen, Admin-Recht entziehen. */
 type AccountAction = "disable" | "enable" | "grant" | "revoke";
@@ -32,13 +33,16 @@ async function perform(id: string, action: AccountAction) {
 /**
  * Ein Mensch mit Name, Handle, den Marken „Admin“, „Deaktiviert“ und „Du“ und der letzten Aktivität; Deaktivieren bzw.
  * Aktivieren und das Admin-Recht ändern sich jeweils nach Rückfrage. Bei der eigenen Karte fehlen Deaktivieren und
- * Entziehen: Der Server lehnt beides mit `self_change` ab. Was er sonst ablehnt (`last_admin`), zeigt der Dialog.
+ * Entziehen: Der Server lehnt beides mit `self_change` ab. Was er sonst ablehnt (`last_admin`), zeigt der Dialog. Für ein
+ * aktives Konto stellt „Reset-Link“ einen Link zum Setzen eines neuen Passworts aus (#204); ein offener steht mit seiner
+ * Frist auf der Karte.
  */
 export function AccountCard({ account }: { account: Account }) {
   const { t, i18n } = useTranslation();
   const { me } = useRouteContext({ from: "/_app" });
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState(false);
+  const [resetting, setResetting] = useState(false);
   // Was der Dialog fragt, steht beim Öffnen fest: Nach der Änderung zeigt die Karte den neuen Zustand, der Dialog soll in
   // seiner Ausblendzeit nicht schon die Gegenfrage stellen.
   const [action, setAction] = useState<AccountAction>("disable");
@@ -65,6 +69,7 @@ export function AccountCard({ account }: { account: Account }) {
 
   const toggle: AccountAction | null = disabled ? "enable" : self ? null : "disable";
   const admin: AccountAction | null = !account.isAdmin ? "grant" : self ? null : "revoke";
+  const resettable = !disabled && !self;
 
   return (
     <li className="grid min-w-0 gap-3 rounded-xl border bg-card p-4 text-card-foreground">
@@ -79,6 +84,13 @@ export function AccountCard({ account }: { account: Account }) {
                 })
               : t("users.neverActive")}
           </p>
+          {account.resetLink && (
+            <p className="text-muted-foreground text-xs">
+              {t("resetLink.open", {
+                date: formatDateTime(account.resetLink.expiresAt, i18n.resolvedLanguage),
+              })}
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap gap-1">
           {self && <Badge>{t("users.you")}</Badge>}
@@ -86,8 +98,20 @@ export function AccountCard({ account }: { account: Account }) {
           {disabled && <Badge>{t("users.disabled")}</Badge>}
         </div>
       </div>
-      {(toggle || admin) && (
+      {(toggle || admin || resettable) && (
         <div className="flex flex-wrap gap-1">
+          {/* Kein Reset-Link für ein deaktiviertes Konto (der Server antwortet 409 `account_disabled`) und keiner für sich
+              selbst: Das eigene Passwort ändert die Konto-Seite. */}
+          {resettable && (
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label={t("resetLink.actionLabel", { name: account.name })}
+              onClick={() => setResetting(true)}
+            >
+              {t("resetLink.action")}
+            </Button>
+          )}
           {toggle && (
             <Button
               variant="ghost"
@@ -110,6 +134,7 @@ export function AccountCard({ account }: { account: Account }) {
           )}
         </div>
       )}
+      <ResetLinkDialog account={account} open={resetting} onOpenChange={setResetting} />
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}

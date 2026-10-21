@@ -609,6 +609,17 @@ export const auditQuery = (search: AuditSearch, from: string | undefined) => {
   });
 };
 
+export const INVITATIONS_KEY = ["invitations"] as const;
+
+/**
+ * Einladungen, neueste zuerst, mit Status, Konto und Mitgliedschaften; nie mit Token oder Link (der steht nur in der
+ * Antwort des Ausstellens). Nur für Admins (sonst 403 `admin_required`).
+ */
+export const invitationsQuery = queryOptions({
+  queryKey: [...INVITATIONS_KEY, "list"],
+  queryFn: async ({ signal }) => unwrap(await client.api.GET("/invitations", { signal })).items,
+});
+
 /** Tokens eines Agenten, neueste zuerst; liegt unter `TOKENS_KEY`, damit Anlegen und Widerrufen sie mit auffrischen. */
 export const agentTokensQuery = (agentId: string) =>
   queryOptions({

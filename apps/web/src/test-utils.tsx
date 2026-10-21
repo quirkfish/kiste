@@ -7,6 +7,7 @@ import type {
   AuditEvent,
   CandidateSet,
   Comment,
+  Invitation,
   Me,
   Member,
   Project,
@@ -29,6 +30,7 @@ import {
   accountsApi,
   type FakeAccount,
   type FakeLink,
+  invitationAdminApi,
 } from "./test-accounts";
 import { auditApi } from "./test-audit";
 import { candidatesApi } from "./test-candidates";
@@ -39,7 +41,7 @@ import { type ElsewhereChange, statusApi } from "./test-status";
 import { type TokenData, tokensApi } from "./test-tokens";
 
 export type { FakeAccount, FakeLink } from "./test-accounts";
-export { account } from "./test-accounts";
+export { account, invitation } from "./test-accounts";
 export { auditEvent } from "./test-audit";
 export { candidate, THUMB } from "./test-candidates";
 export { CONFLICT_MESSAGE, comment } from "./test-comments";
@@ -108,6 +110,13 @@ export type FakeState = {
    * anderer Admin getan). Ändert eine Anfrage das eigene Konto (`PATCH /auth/me`, eigenes Admin-Recht), folgt `me`.
    */
   accounts?: FakeAccount[];
+  /**
+   * Einladungen für `/invitations…` (nur für Admins), neueste zuerst. Der Fake liest und ändert sie direkt: Ausstellen
+   * stellt eine vorn an, Widerrufen und Einlösen ändern den Status.
+   */
+  invitations?: Invitation[];
+  /** `KISTE_PUBLIC_URL` des Fakes, Anfang der ausgestellten Konto-Links; Vorgabe `https://kiste.example`. */
+  publicUrl?: string;
   /** Eigene API-Tokens der angemeldeten Person (`GET /tokens`), neueste zuerst. */
   tokens?: ApiToken[];
   /** API-Tokens je Agenten-ID (`GET /agents/{id}/tokens`), neueste zuerst. */
@@ -639,6 +648,14 @@ export function fakeServer(state: FakeState) {
       state.me = { ...state.me, ...fields };
       Object.assign(me, fields);
     },
+    get invitations() {
+      state.invitations ??= [];
+      return state.invitations;
+    },
+    projects,
+    get publicUrl() {
+      return state.publicUrl ?? "https://kiste.example";
+    },
   };
 
   vi.stubGlobal(
@@ -753,6 +770,7 @@ export function fakeServer(state: FakeState) {
             )) ??
             tokensApi(tokenData, route, body) ??
             auditApi({ events: state.audit ?? [], projects, me }, route, url.searchParams) ??
+            invitationAdminApi(accounts, route, body) ??
             accountAdminApi(accounts, route, body) ??
             membersApi(
               {

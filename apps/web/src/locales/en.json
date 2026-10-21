@@ -139,6 +139,75 @@
       "commented": "Comment on {{name}} sent."
     }
   },
+  "invitations": {
+    "invite": "Invite person",
+    "title": "Invitations",
+    "intro": "Links for new people. Each link works once; the person chooses their handle and password.",
+    "dialog": {
+      "title": "Invite person",
+      "description": "The link creates one account without admin rights. Whoever opens it chooses their handle and password."
+    },
+    "form": {
+      "suggestedName": "Suggested name",
+      "suggestedNameHint": "Optional; prefilled on the invitation page.",
+      "note": "Note",
+      "noteHint": "Optional, at most {{max}} characters; only admins see it.",
+      "expires": "Valid for",
+      "days_one": "{{count}} day",
+      "days_other": "{{count}} days",
+      "projects": "Projects",
+      "project": "Project",
+      "role": "Role",
+      "roleIn": "Role in {{project}}",
+      "remove": "Remove {{project}}",
+      "removeShort": "Remove",
+      "addProject": "Add project",
+      "noProjects": "Without a project, the person sees nothing until someone adds them to a project.",
+      "noActiveProjects": "There are no active projects yet.",
+      "allProjects": "All active projects are chosen.",
+      "submit": "Create link",
+      "submitting": "Creating …"
+    },
+    "created": {
+      "title": "Invitation created",
+      "description": "Pass the link on to the person. It works once.",
+      "link": "Link",
+      "copy": "Copy link",
+      "once": "Only visible now: the link can't be shown again. Valid until {{date}}.",
+      "done": "Done"
+    },
+    "warning": {
+      "localhost": "This link points to localhost: it only works on this computer, nobody else can open it. Set KISTE_PUBLIC_URL to the address others use.",
+      "http": "This link is not encrypted (http): the password would travel in plain text, and the sign-in cookie is not marked Secure. Use an https address in KISTE_PUBLIC_URL."
+    },
+    "status": {
+      "pending": "Open",
+      "used": "Used",
+      "revoked": "Revoked",
+      "expired": "Expired"
+    },
+    "list": {
+      "label": "Invitations",
+      "empty": "No invitations yet",
+      "emptyHint": "Invite people with “Invite person”.",
+      "untitled": "Invitation from {{date}}",
+      "suggestedName": "Suggested name: {{name}}",
+      "validUntil": "valid until",
+      "usedBy": "used by @{{handle}}",
+      "revokedAt": "revoked on",
+      "expiredAt": "expired on",
+      "projects": "Projects",
+      "noProjects": "No projects",
+      "membership": "{{project}} · {{role}}",
+      "revoke": "Revoke",
+      "revokeLabel": "Revoke invitation {{title}}"
+    },
+    "revoke": {
+      "title": "Revoke invitation “{{title}}”?",
+      "description": "The link stops working immediately. An account that was already created stays.",
+      "confirm": "Revoke invitation"
+    }
+  },
   "invite": {
     "loading": "Account link",
     "handleHint": "For sign-in and @mentions: lowercase letters, digits, hyphens",
@@ -1417,6 +1486,33 @@
       "title": "Revoke admin rights of {{name}}?",
       "description": "The person keeps their memberships and roles in projects, but no longer manages accounts, agents or other projects.",
       "confirm": "Revoke admin"
+    }
+  },
+  "resetLink": {
+    "action": "Reset link",
+    "actionLabel": "Issue reset link for {{name}}",
+    "open": "Reset link open until {{date}}",
+    "dialog": {
+      "title": "Reset link for {{name}}",
+      "description": "With the link, the person chooses a new password. Their current password works until then; accepting ends all their sessions.",
+      "revokeTokens": "Revoke tokens",
+      "revokeTokensHint": "The account's personal tokens stop working immediately. The password stays valid until the link is accepted.",
+      "expires": "Valid for",
+      "replaces": "The open link (valid until {{date}}) will be replaced.",
+      "submit": "Create link",
+      "submitting": "Creating …"
+    },
+    "expiry": {
+      "1": "1 hour",
+      "24": "24 hours",
+      "168": "7 days"
+    },
+    "created": {
+      "title": "Reset link created",
+      "description": "Pass the link on to {{name}}. It works once.",
+      "replaces": "Only this link works now; an earlier reset link for the account no longer does.",
+      "revokedTokens_one": "{{count}} token revoked.",
+      "revokedTokens_other": "{{count}} tokens revoked."
     }
   },
   "routerError": {

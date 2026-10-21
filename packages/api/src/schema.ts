@@ -8130,7 +8130,7 @@ export interface components {
              * @description Laufzeit in Tagen, Standard 7
              * @enum {number}
              */
-            expiresInDays?: 1;
+            expiresInDays?: 1 | 7 | 30;
             /** @description Mitgliedschaften, die mit dem Konto entstehen; jedes Projekt höchstens einmal, archivierte zählen */
             memberships?: {
                 /** @description ID oder Slug */

@@ -1,25 +1,36 @@
 import type { Account } from "@kiste/api";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
+import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import { accountsQuery } from "@/api";
 import { AccountCard } from "@/components/accounts/account-card";
+import { InvitationList } from "@/components/invitations/invitation-list";
+import { InviteDialog } from "@/components/invitations/invite-dialog";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
+import { Button } from "@/components/ui/button";
 import { hardError } from "@/lib/errors";
 
 /**
  * Benutzer (F-70, F-71, ADR 0017): alle Menschen, auch deaktivierte, mit Deaktivieren, Aktivieren und Admin-Recht. Nur
  * für Admins; das Tor des Verwaltungsbereichs (`admin.tsx`) zeigt allen anderen die 404-Seite. Agenten stehen nebenan.
+ * Darunter die Einladungen mit „Person einladen“ (#204).
  */
 export const Route = createFileRoute("/_app/admin/users")({ component: UsersPage });
 
 function UsersPage() {
   const { t } = useTranslation();
   const accounts = useQuery(accountsQuery);
+  const invitationsHeading = useId();
 
   return (
     <div className="max-w-3xl">
-      <h1 className="mb-2 font-semibold text-2xl">{t("users.title")}</h1>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <h1 className="font-semibold text-2xl">{t("users.title")}</h1>
+        <InviteDialog>
+          <Button>{t("invitations.invite")}</Button>
+        </InviteDialog>
+      </div>
       <p className="mb-4 text-muted-foreground text-sm">{t("users.intro")}</p>
       {accounts.isPending ? (
         <LoadingState />
@@ -28,6 +39,13 @@ function UsersPage() {
       ) : (
         <AccountList accounts={accounts.data} />
       )}
+      <section aria-labelledby={invitationsHeading} className="mt-8">
+        <h2 id={invitationsHeading} className="mb-2 font-semibold text-xl">
+          {t("invitations.title")}
+        </h2>
+        <p className="mb-4 text-muted-foreground text-sm">{t("invitations.intro")}</p>
+        <InvitationList />
+      </section>
     </div>
   );
 }
