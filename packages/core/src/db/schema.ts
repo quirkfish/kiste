@@ -16,6 +16,7 @@ import {
   COMMENT_STATES,
   ISSUER_KINDS,
   type OutcomeReason,
+  PROJECT_ROLES,
   SET_OUTCOMES,
   type TokenScope,
   USER_KINDS,
@@ -101,6 +102,29 @@ export const projects = sqliteTable("projects", {
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
+
+/**
+ * Mitgliedschaft eines Menschen in einem Projekt mit seiner Rolle (F-72, ADR 0016). Keine Zeile heißt kein Zugriff. `role`
+ * ist aus `PROJECT_ROLES`, geprüft im Code wie `users.kind`; Agenten haben keine Zeilen.
+ */
+export const projectMembers = sqliteTable(
+  "project_members",
+  {
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    role: text("role", { enum: PROJECT_ROLES }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.projectId, t.userId] }),
+    // Die Abfrage je Request: die Rollen eines Menschen (`projectRolesOf`).
+    index("project_members_user").on(t.userId),
+  ],
+);
 
 export const assets = sqliteTable(
   "assets",

@@ -1,6 +1,8 @@
 // Domänenlogik und Typen, die Server, Web und CLI gemeinsam nutzen.
 // Dieser Einstieg bleibt browsertauglich; Datenbankzugriff liegt unter `@kiste/core/db`.
 
+export * from "./roles.ts";
+
 export const PRODUCT_NAME = "Kiste";
 
 export const ASSET_TYPES = ["image", "model", "video", "audio", "text", "other"] as const;
