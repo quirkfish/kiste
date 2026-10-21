@@ -1,4 +1,4 @@
-import { SEARCH_SORTS } from "@kiste/core";
+import { AUDIT_ACTIONS, SEARCH_SORTS } from "@kiste/core";
 import { expect, test } from "vitest";
 import de from "./locales/de.json";
 import en from "./locales/en.json";
@@ -26,4 +26,10 @@ test("der Eingang kennt weder Zuweisung noch Fälligkeit (Anforderungen, Abschni
 
 test("jede Sortierung der Suche hat einen Text, denn das Auswahlfeld zeigt alle", () => {
   expect(Object.keys(de.assets.sort).sort()).toEqual([...SEARCH_SORTS].sort());
+});
+
+test("jedes Objekt-Präfix des Audit-Katalogs hat einen Gruppennamen für den Aktionsfilter, und kein Name steht ohne Präfix", () => {
+  const prefixes = [...new Set(AUDIT_ACTIONS.map((action) => action.split(".")[0]))].sort();
+  expect(Object.keys(de.audit.group).sort()).toEqual(prefixes);
+  expect(Object.keys(en.audit.group).sort()).toEqual(prefixes);
 });

@@ -4,6 +4,7 @@ import { createHash, type Hash } from "node:crypto";
 import type {
   Agent,
   ApiToken,
+  AuditEvent,
   CandidateSet,
   Comment,
   Me,
@@ -29,6 +30,7 @@ import {
   type FakeAccount,
   type FakeLink,
 } from "./test-accounts";
+import { auditApi } from "./test-audit";
 import { candidatesApi } from "./test-candidates";
 import { commentsApi } from "./test-comments";
 import { type InboxState, inboxApi } from "./test-inbox";
@@ -38,6 +40,7 @@ import { type TokenData, tokensApi } from "./test-tokens";
 
 export type { FakeAccount, FakeLink } from "./test-accounts";
 export { account } from "./test-accounts";
+export { auditEvent } from "./test-audit";
 export { candidate, THUMB } from "./test-candidates";
 export { CONFLICT_MESSAGE, comment } from "./test-comments";
 export { inboxEntry } from "./test-inbox";
@@ -89,6 +92,8 @@ export type FakeState = {
    * nimmt das Projekt heraus).
    */
   members?: Record<string, Member[]>;
+  /** Einträge des Audit-Logs für `GET /audit` (nur für Admins, wie beim Server), neueste zuerst; der Fake liest sie je Anfrage neu. */
+  audit?: AuditEvent[];
   /** Agenten für `GET /agents` (nur für Admins, wie beim Server). */
   agents?: Agent[];
   /**
@@ -747,6 +752,7 @@ export function fakeServer(state: FakeState) {
               request.headers,
             )) ??
             tokensApi(tokenData, route, body) ??
+            auditApi({ events: state.audit ?? [], projects, me }, route, url.searchParams) ??
             accountAdminApi(accounts, route, body) ??
             membersApi(
               {

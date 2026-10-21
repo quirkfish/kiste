@@ -101,8 +101,8 @@ test("Reiter: der aktive trägt aria-current, „Agents“ zeigt die Agenten-Sei
 
   expect(tabs().getByRole("link", { name: "Users" }).getAttribute("aria-current")).toBe("page");
   expect(tabs().getByRole("link", { name: "Agents" }).getAttribute("aria-current")).toBeNull();
-  // Die Reiter stehen in einer Liste (#210 ergänzt einen weiteren).
-  expect(tabs().getAllByRole("listitem")).toHaveLength(2);
+  // Die Reiter stehen in einer Liste: Benutzer, Agenten, Audit-Log (#210).
+  expect(tabs().getAllByRole("listitem")).toHaveLength(3);
 
   fireEvent.click(tabs().getByRole("link", { name: "Agents" }));
   await screen.findByRole("heading", { name: "Agents", level: 1 });

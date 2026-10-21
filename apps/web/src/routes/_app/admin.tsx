@@ -16,10 +16,11 @@ export const Route = createFileRoute("/_app/admin")({
   component: AdminLayout,
 });
 
-/** Die Reiter des Bereichs, in dieser Reihenfolge; das Audit-Log (#210) kommt als weiterer Eintrag dazu. */
+/** Die Reiter des Bereichs, in dieser Reihenfolge. */
 const ADMIN_TABS = [
   { to: "/admin/users", label: "admin.tabs.users" },
   { to: "/admin/agents", label: "admin.tabs.agents" },
+  { to: "/admin/audit", label: "admin.tabs.audit" },
 ] as const;
 
 /** Reiter über der Seite; die Seiten behalten ihre eigene Überschrift. Der aktive Reiter trägt `aria-current="page"`. */

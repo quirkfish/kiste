@@ -24,6 +24,7 @@ import { Route as AppSearchRouteImport } from './routes/_app/search'
 import { Route as AppTokensRouteImport } from './routes/_app/tokens'
 import { Route as AppAdminIndexRouteImport } from './routes/_app/admin/index'
 import { Route as AppAdminAgentsRouteImport } from './routes/_app/admin/agents'
+import { Route as AppAdminAuditRouteImport } from './routes/_app/admin/audit'
 import { Route as AppAdminUsersRouteImport } from './routes/_app/admin/users'
 import { Route as AppPProjectIndexRouteImport } from './routes/_app/p/$project/index'
 import { Route as AppPProjectSettingsRouteImport } from './routes/_app/p/$project/settings'
@@ -107,6 +108,11 @@ const AppAdminAgentsRoute = AppAdminAgentsRouteImport.update({
   path: '/agents',
   getParentRoute: () => AppAdminRoute,
 } as any)
+const AppAdminAuditRoute = AppAdminAuditRouteImport.update({
+  id: '/audit',
+  path: '/audit',
+  getParentRoute: () => AppAdminRoute,
+} as any)
 const AppAdminUsersRoute = AppAdminUsersRouteImport.update({
   id: '/users',
   path: '/users',
@@ -164,6 +170,7 @@ export interface FileRoutesByFullPath {
   '/search': typeof AppSearchRoute
   '/tokens': typeof AppTokensRoute
   '/admin/agents': typeof AppAdminAgentsRoute
+  '/admin/audit': typeof AppAdminAuditRoute
   '/admin/users': typeof AppAdminUsersRoute
   '/admin/': typeof AppAdminIndexRoute
   '/p/$project/settings': typeof AppPProjectSettingsRoute
@@ -187,6 +194,7 @@ export interface FileRoutesByTo {
   '/tokens': typeof AppTokensRoute
   '/': typeof AppIndexRoute
   '/admin/agents': typeof AppAdminAgentsRoute
+  '/admin/audit': typeof AppAdminAuditRoute
   '/admin/users': typeof AppAdminUsersRoute
   '/admin': typeof AppAdminIndexRoute
   '/p/$project/settings': typeof AppPProjectSettingsRoute
@@ -213,6 +221,7 @@ export interface FileRoutesById {
   '/_app/tokens': typeof AppTokensRoute
   '/_app/': typeof AppIndexRoute
   '/_app/admin/agents': typeof AppAdminAgentsRoute
+  '/_app/admin/audit': typeof AppAdminAuditRoute
   '/_app/admin/users': typeof AppAdminUsersRoute
   '/_app/admin/': typeof AppAdminIndexRoute
   '/_app/p/$project/settings': typeof AppPProjectSettingsRoute
@@ -239,6 +248,7 @@ export interface FileRouteTypes {
     | '/search'
     | '/tokens'
     | '/admin/agents'
+    | '/admin/audit'
     | '/admin/users'
     | '/admin/'
     | '/p/$project/settings'
@@ -262,6 +272,7 @@ export interface FileRouteTypes {
     | '/tokens'
     | '/'
     | '/admin/agents'
+    | '/admin/audit'
     | '/admin/users'
     | '/admin'
     | '/p/$project/settings'
@@ -287,6 +298,7 @@ export interface FileRouteTypes {
     | '/_app/tokens'
     | '/_app/'
     | '/_app/admin/agents'
+    | '/_app/admin/audit'
     | '/_app/admin/users'
     | '/_app/admin/'
     | '/_app/p/$project/settings'
@@ -412,6 +424,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAdminAgentsRouteImport
       parentRoute: typeof AppAdminRoute
     }
+    '/_app/admin/audit': {
+      id: '/_app/admin/audit'
+      path: '/audit'
+      fullPath: '/admin/audit'
+      preLoaderRoute: typeof AppAdminAuditRouteImport
+      parentRoute: typeof AppAdminRoute
+    }
     '/_app/admin/users': {
       id: '/_app/admin/users'
       path: '/users'
@@ -473,12 +492,14 @@ declare module '@tanstack/react-router' {
 
 interface AppAdminRouteChildren {
   AppAdminAgentsRoute: typeof AppAdminAgentsRoute
+  AppAdminAuditRoute: typeof AppAdminAuditRoute
   AppAdminUsersRoute: typeof AppAdminUsersRoute
   AppAdminIndexRoute: typeof AppAdminIndexRoute
 }
 
 const AppAdminRouteChildren: AppAdminRouteChildren = {
   AppAdminAgentsRoute: AppAdminAgentsRoute,
+  AppAdminAuditRoute: AppAdminAuditRoute,
   AppAdminUsersRoute: AppAdminUsersRoute,
   AppAdminIndexRoute: AppAdminIndexRoute,
 }

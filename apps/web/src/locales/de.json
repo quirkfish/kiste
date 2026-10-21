@@ -1057,7 +1057,81 @@
       "download_url": {
         "issued": "hat einen Download-Link erstellt"
       }
-    }
+    },
+    "auth": {
+      "admin": "Admin-Token",
+      "system": "System"
+    },
+    "columns": {
+      "time": "Zeit",
+      "actor": "Wer",
+      "action": "Was",
+      "target": "Ziel"
+    },
+    "count": "×{{count}}",
+    "countTitle": "{{count}} Zugriffe, zuletzt {{time}}",
+    "details": {
+      "summary": "Details",
+      "requestId": "Request-ID"
+    },
+    "disabled": "deaktiviert",
+    "empty": {
+      "title": "Keine Ereignisse für diese Filter",
+      "hintRange": "Im gewählten Zeitraum ist nichts passiert. Wähle einen längeren Zeitraum oder setze die Filter zurück.",
+      "hint": "Ändere die Filter oder setze sie zurück; ältere Einträge löscht Kiste nach der eingestellten Frist."
+    },
+    "filterTarget": "Nach {{target}} filtern",
+    "filters": {
+      "label": "Audit-Log filtern",
+      "project": "Projekt",
+      "allProjects": "Alle Projekte",
+      "action": "Aktion",
+      "allActions": "Alle Aktionen",
+      "allInGroup": "Alle: {{group}}",
+      "actor": "Wer (Handle)",
+      "actorPlaceholder": "z. B. anna",
+      "range": "Zeitraum",
+      "rangeAll": "Gesamter Zeitraum",
+      "ranges": {
+        "1h": "Letzte Stunde",
+        "24h": "Letzte 24 Stunden",
+        "7d": "Letzte 7 Tage",
+        "30d": "Letzte 30 Tage"
+      },
+      "target": "Ziel: {{target}}",
+      "removeTarget": "Filter nach Ziel {{target}} entfernen",
+      "reset": "Filter zurücksetzen"
+    },
+    "group": {
+      "project": "Projekte",
+      "asset": "Assets",
+      "version": "Versionen",
+      "candidates": "Kandidaten",
+      "candidate_set": "Kandidaten-Sets",
+      "set": "Ausgang der Läufe",
+      "comment": "Kommentare",
+      "setup": "Einrichtung",
+      "password": "Passwörter",
+      "token": "API-Tokens",
+      "agent": "Agenten",
+      "user": "Konten",
+      "invitation": "Einladungen",
+      "reset": "Reset-Links",
+      "member": "Mitglieder",
+      "audit": "Audit-Log",
+      "login": "Anmeldung",
+      "file": "Downloads",
+      "download_url": "Download-Links"
+    },
+    "intro": "Wer wann was getan hat: Änderungen an Inhalten, Konten, Mitgliedern und Tokens, Anmeldesperren und Downloads. Wiederholte Downloads derselben Datei stehen verdichtet in einer Zeile (×n). Kiste löscht Einträge nach der eingestellten Frist, Zugriffe früher als Änderungen. Nicht erfasst werden Thumbnails, Renditions und die 3D-Vorschau.",
+    "list": "Ereignisse",
+    "loadMore": "Mehr laden",
+    "loadingMore": "Lädt …",
+    "openTarget": "{{target}} öffnen",
+    "presigned": "vorsigniert",
+    "presignedTitle": "Über eine vorsignierte URL, die diese Person ausgestellt hat",
+    "title": "Audit-Log",
+    "unknownActor": "unbekannt"
   },
   "auth": {
     "handle": "Handle",
@@ -1215,7 +1289,8 @@
     "nav": "Verwaltung",
     "tabs": {
       "users": "Benutzer",
-      "agents": "Agenten"
+      "agents": "Agenten",
+      "audit": "Audit-Log"
     }
   },
   "agents": {

@@ -1057,7 +1057,81 @@
       "download_url": {
         "issued": "issued a download link"
       }
-    }
+    },
+    "auth": {
+      "admin": "Admin token",
+      "system": "System"
+    },
+    "columns": {
+      "time": "Time",
+      "actor": "Who",
+      "action": "What",
+      "target": "Target"
+    },
+    "count": "×{{count}}",
+    "countTitle": "{{count}} accesses, last {{time}}",
+    "details": {
+      "summary": "Details",
+      "requestId": "Request ID"
+    },
+    "disabled": "disabled",
+    "empty": {
+      "title": "No events for these filters",
+      "hintRange": "Nothing happened in the chosen time range. Choose a longer one or reset the filters.",
+      "hint": "Change the filters or reset them; Kiste deletes older entries after the configured retention period."
+    },
+    "filterTarget": "Filter by {{target}}",
+    "filters": {
+      "label": "Filter the audit log",
+      "project": "Project",
+      "allProjects": "All projects",
+      "action": "Action",
+      "allActions": "All actions",
+      "allInGroup": "All: {{group}}",
+      "actor": "Who (handle)",
+      "actorPlaceholder": "e.g. anna",
+      "range": "Time range",
+      "rangeAll": "All time",
+      "ranges": {
+        "1h": "Last hour",
+        "24h": "Last 24 hours",
+        "7d": "Last 7 days",
+        "30d": "Last 30 days"
+      },
+      "target": "Target: {{target}}",
+      "removeTarget": "Remove target filter {{target}}",
+      "reset": "Reset filters"
+    },
+    "group": {
+      "project": "Projects",
+      "asset": "Assets",
+      "version": "Versions",
+      "candidates": "Candidates",
+      "candidate_set": "Candidate sets",
+      "set": "Run outcomes",
+      "comment": "Comments",
+      "setup": "Setup",
+      "password": "Passwords",
+      "token": "API tokens",
+      "agent": "Agents",
+      "user": "Accounts",
+      "invitation": "Invitations",
+      "reset": "Reset links",
+      "member": "Members",
+      "audit": "Audit log",
+      "login": "Sign-in",
+      "file": "Downloads",
+      "download_url": "Download links"
+    },
+    "intro": "Who did what and when: changes to content, accounts, members and tokens, sign-in locks and downloads. Repeated downloads of the same file are condensed into one row (×n). Kiste deletes entries after the configured retention period, accesses sooner than changes. Thumbnails, renditions and the 3D preview are not recorded.",
+    "list": "Events",
+    "loadMore": "Load more",
+    "loadingMore": "Loading …",
+    "openTarget": "Open {{target}}",
+    "presigned": "presigned",
+    "presignedTitle": "Through a presigned URL this person issued",
+    "title": "Audit log",
+    "unknownActor": "unknown"
   },
   "auth": {
     "handle": "Handle",
@@ -1215,7 +1289,8 @@
     "nav": "Administration",
     "tabs": {
       "users": "Users",
-      "agents": "Agents"
+      "agents": "Agents",
+      "audit": "Audit log"
     }
   },
   "agents": {

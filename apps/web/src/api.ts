@@ -10,6 +10,7 @@ import {
 import { COMMENTS_MAX_PAGE_SIZE, INBOX_PAGE_SIZE, type InboxSide } from "@kiste/core";
 import { infiniteQueryOptions, type QueryClient, queryOptions } from "@tanstack/react-query";
 import { type AssetSearch, searchParams } from "@/lib/asset-search";
+import { type AuditSearch, auditParams } from "@/lib/audit";
 import { awaitsPreviews, awaitsThumbnails, THUMBNAIL_POLLS } from "@/lib/candidates";
 import type { InboxCounts } from "@/lib/inbox";
 import { type Origin, originLevels } from "@/lib/origin";
@@ -578,6 +579,35 @@ export const accountsQuery = queryOptions({
   queryKey: [...ACCOUNTS_KEY, "list"],
   queryFn: async ({ signal }) => unwrap(await client.api.GET("/accounts", { signal })).items,
 });
+
+/** Wurzel der Abfragen des Audit-Logs. */
+export const AUDIT_KEY = ["audit"] as const;
+
+/** Einträge je Seite des Audit-Logs (der Server erlaubt bis 200). */
+export const AUDIT_PAGE_SIZE = 50;
+
+/**
+ * Das Audit-Log mit diesen Filtern, neueste zuerst, seitenweise per Cursor. Nur für Admins (sonst 403 `admin_required`).
+ * `from` rechnet der Aufrufer aus dem Zeitraum einmal je Filteränderung aus: Er steht im Abfrageschlüssel, und ein bei jedem
+ * Rendern neuer Zeitpunkt hieße bei jedem Rendern eine neue Abfrage.
+ */
+export const auditQuery = (search: AuditSearch, from: string | undefined) => {
+  const params = auditParams(search, from);
+  return infiniteQueryOptions({
+    queryKey: [...AUDIT_KEY, "list", params],
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam, signal }) =>
+      unwrap(
+        await client.api.GET("/audit", {
+          params: { query: { ...params, limit: AUDIT_PAGE_SIZE, cursor: pageParam } },
+          signal,
+        }),
+      ),
+    getNextPageParam: (last) => last.nextCursor,
+    // Ein Neuladen holt alle bisherigen Seiten nacheinander; nicht bei jedem Fokus.
+    refetchOnWindowFocus: false,
+  });
+};
 
 /** Tokens eines Agenten, neueste zuerst; liegt unter `TOKENS_KEY`, damit Anlegen und Widerrufen sie mit auffrischen. */
 export const agentTokensQuery = (agentId: string) =>
