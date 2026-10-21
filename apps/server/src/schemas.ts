@@ -955,6 +955,13 @@ export const UploadTarget = z
       .object({ kind: z.literal("candidate"), setId: z.string() })
       .strict()
       .openapi("UploadToCandidateSet", { description: "Neuer Kandidat eines Kandidaten-Sets" }),
+    z
+      .object({ kind: z.literal("blob") })
+      .strict()
+      .openapi("UploadToBlob", {
+        description:
+          "Nur ein Blob ohne Version und ohne Projekt, z. B. eine Rendition: Die Antwort des Uploads nennt seinen SHA-256, der dann in `renditions` einer Version oder eines Kandidaten steht. `path` nennt nur die Datei; `note`, `metadata`, `provenance` und `renditions` sind hier 422 `invalid`",
+      }),
   ])
   .openapi("UploadTarget");
 

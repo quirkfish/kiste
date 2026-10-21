@@ -1,5 +1,6 @@
 // Der MCP-Endpunkt (F-63, #56) mit dem MCP-Client des SDK, ohne Netzwerk: Der Client schickt seine Requests an
 // `app.fetch`. Über echtes HTTP mit `curl`-artigem Upload: `mcp.e2e.test.ts`.
+import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -31,6 +32,7 @@ const TOOLS = [
   "search_assets",
   "set_status",
   "update_asset",
+  "upload_rendition",
   "upload_version",
 ];
 
@@ -1211,6 +1213,151 @@ describe("Werkzeuge", () => {
       items: { type: "object", required: ["ref", "number"] },
     });
     expect(client.getInstructions()).toContain("derivedFrom");
+  });
+});
+
+describe("Renditions über MCP (#182)", () => {
+  const glb = new TextEncoder().encode("glTF-vorschau");
+  const glbSha = createHash("sha256").update(glb).digest("hex");
+
+  test("upload_rendition: eine URL je Datei, der Upload nennt den SHA-256; nur write nötig, mit read allein insufficient_scope", async () => {
+    const t = await setup();
+    const writer = await t.agentMcp({ scopes: ["write"] });
+    const { uploads } = await writer.ok("upload_rendition", {
+      files: [
+        { path: "anker.glb", mime: "model/gltf-binary" },
+        { path: "anker-256.webp", mime: "image/webp" },
+      ],
+    });
+    expect(uploads.map((u: { path: string }) => u.path)).toEqual(["anker.glb", "anker-256.webp"]);
+    expect(new Set(uploads.map((u: { url: string }) => u.url)).size).toBe(2);
+    const res = await t.put(uploads[0].url, glb);
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({
+      sha256: glbSha,
+      size: glb.length,
+      mime: "model/gltf-binary",
+    });
+
+    const reader = await t.agentMcp({ scopes: ["read"] });
+    const error = await reader.fails("upload_rendition", {
+      files: [{ path: "a.glb", mime: "model/gltf-binary" }],
+    });
+    expect(error).toContain("Error insufficient_scope (HTTP 403)");
+    expect(error).toContain("„write“");
+  });
+
+  test("upload_version mit renditions: die Version trägt preview-glb", async () => {
+    const t = await setup();
+    const { ok } = await t.agentMcp();
+    await ok("create_asset", { project: "space-boys", name: "Anker" });
+    const [rendition] = (
+      await ok("upload_rendition", { files: [{ path: "anker.glb", mime: "model/gltf-binary" }] })
+    ).uploads;
+    const { sha256 } = (await (await t.put(rendition.url, glb)).json()) as { sha256: string };
+    const { url } = await ok("upload_version", {
+      asset: "space-boys/anker",
+      path: "anker.blend",
+      mime: "application/x-blender",
+      renditions: [{ kind: "preview-glb", sha256 }],
+    });
+    expect((await t.put(url, "blend-datei")).status).toBe(201);
+    const asset = (await t.api("GET", "/assets/by-ref?ref=space-boys/anker")).body;
+    const renditions = (await t.api("GET", `/assets/${asset.id}/versions/1/renditions`)).body;
+    expect(renditions.items).toContainEqual(
+      expect.objectContaining({ kind: "preview-glb", sha256: glbSha, source: "uploaded" }),
+    );
+  });
+
+  test("add_candidates mit renditions je Kandidat: jeder trägt seine", async () => {
+    const t = await setup();
+    const { ok } = await t.agentMcp();
+    const set = await ok("create_candidate_set", { project: "space-boys", name: "Lauf" });
+    const previews = ["eins", "zwei"].map((n) => new TextEncoder().encode(`glb-${n}`));
+    const { uploads } = await ok("upload_rendition", {
+      files: previews.map((_, i) => ({ path: `${i + 1}.glb`, mime: "model/gltf-binary" })),
+    });
+    const shas: string[] = [];
+    for (const [i, u] of uploads.entries()) {
+      const res = await t.put(u.url, previews[i] as Uint8Array);
+      shas.push(((await res.json()) as { sha256: string }).sha256);
+    }
+    const added = await ok("add_candidates", {
+      set: set.ref,
+      candidates: shas.map((sha256, i) => ({
+        path: `${i + 1}.blend`,
+        mime: "application/x-blender",
+        renditions: [{ kind: "preview-glb", sha256 }],
+      })),
+    });
+    for (const [i, u] of added.uploads.entries()) {
+      expect((await t.put(u.url, `blend ${i}`)).status).toBe(201);
+    }
+    for (const [i, sha256] of shas.entries()) {
+      const renditions = (await t.api("GET", `/assets/${set.id}/versions/${i + 1}/renditions`))
+        .body;
+      expect(renditions.items, `Kandidat ${i + 1}`).toContainEqual(
+        expect.objectContaining({ kind: "preview-glb", sha256 }),
+      );
+    }
+  });
+
+  test("unbekannter SHA-256 in renditions: 422 invalid mit Hinweis auf upload_rendition, bevor eine URL entsteht", async () => {
+    const t = await setup();
+    const { fails, call, ok } = await t.agentMcp();
+    await ok("create_asset", { project: "space-boys", name: "Anker" });
+    const unknown = [{ kind: "preview-glb", sha256: "f".repeat(64) }];
+    const error = await fails("upload_version", {
+      asset: "space-boys/anker",
+      path: "anker.blend",
+      mime: "application/x-blender",
+      renditions: unknown,
+    });
+    expect(error).toMatch(/^Error invalid \(HTTP 422\): Unbekannte Blobs/);
+    expect(error).toContain("upload_rendition");
+    const set = await ok("create_candidate_set", { project: "space-boys", name: "Lauf" });
+    const failed = await call("add_candidates", {
+      set: set.ref,
+      candidates: [
+        { path: "1.blend", mime: "application/x-blender" },
+        { path: "2.blend", mime: "application/x-blender", renditions: unknown },
+      ],
+    });
+    expect(failed.error).toMatch(
+      /^Error invalid \(HTTP 422\): File 2 \(2\.blend\): Unbekannte Blobs/,
+    );
+    expect(failed.error).toContain("upload_rendition");
+    expect(failed.partial.uploads.map((u: { path: string }) => u.path)).toEqual(["1.blend"]);
+    expect(t.db.$client.prepare("select count(*) as n from upload_intents").get()).toEqual({
+      n: 1,
+    });
+    // Jede Art nur einmal, schon in der Eingabe des Werkzeugs.
+    const twice = await fails("upload_version", {
+      asset: "space-boys/anker",
+      path: "anker.blend",
+      mime: "application/x-blender",
+      renditions: [unknown[0], unknown[0]],
+    });
+    expect(twice).toContain("at most once");
+  });
+
+  test("Teilerfolg: lehnt die API einen Eintrag von upload_rendition ab, kommen die URLs davor mit dem Fehler", async () => {
+    const t = await setup();
+    const { call } = await t.agentMcp();
+    const failed = await call("upload_rendition", {
+      files: [
+        { path: "1.glb", mime: "model/gltf-binary" },
+        { path: "../2.glb", mime: "model/gltf-binary" },
+      ],
+      idempotencyKey: "vorschau-1",
+    });
+    expect(failed.error).toMatch(/^Error invalid \(HTTP 422\): File 2 \(\.\.\/2\.glb\): /);
+    expect(failed.partial).toMatchObject({
+      failed: { file: 2, path: "../2.glb" },
+      next: expect.stringContaining("same idempotencyKey"),
+    });
+    expect(failed.partial.uploads.map((u: { path: string }) => u.path)).toEqual(["1.glb"]);
+    expect((await t.put(failed.partial.uploads[0].url, glb)).status).toBe(201);
   });
 });
 

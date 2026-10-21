@@ -181,6 +181,8 @@ type Scenario = {
   run: (f: Fixture, send: Send, ctx: any, headers: Record<string, string>) => Promise<Reply>;
   // biome-ignore lint/suspicious/noExplicitAny: siehe `setup`.
   expect: (f: Fixture, ctx: any, reply: Reply) => Expected[];
+  /** Schreibt bewusst keine Zeile (ADR 0018); ohne Audit-Tabelle gelingt er also, „fail closed“ gilt nicht. */
+  silent?: true;
 };
 
 const ALL: readonly Auth[] = ["admin", "session", "token"];
@@ -507,6 +509,17 @@ const SCENARIOS: Scenario[] = [
       },
     ],
   },
+  {
+    // ADR 0018 (#182): Ein Blob ohne Version kommt nicht ins Log, wie bei `PUT /blobs`; erst die Version, die ihn als
+    // Rendition nennt, protokolliert ihre Datei.
+    route: "PUT /api/v1/upload-intents/:id",
+    name: "Blob über eine vorsignierte URL",
+    auth: ALL,
+    setup: (_f, send) => issueUpload(send, { kind: "blob" }),
+    run: (f, _send, intent, headers) => redeem(f, intent.url, headers),
+    expect: () => [],
+    silent: true,
+  },
 ];
 
 /** Führt ein Szenario mit `auth` in einer frischen App aus; liefert die neuen Zeilen und den Erwartungswert. */
@@ -748,7 +761,7 @@ describe("fail closed", () => {
     );
   }
 
-  for (const scenario of SCENARIOS) {
+  for (const scenario of SCENARIOS.filter((s) => !s.silent)) {
     test(`${scenario.route} (${scenario.name}): ohne Tabelle 500 und keine Änderung`, async () => {
       const f = await fixture();
       const ctx = await scenario.setup?.(f, f.clients.admin);

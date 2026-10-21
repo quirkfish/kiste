@@ -186,8 +186,17 @@ export function promote(
   });
 }
 
-/** Das Ziel einer Upload-Absicht mit der hochgeladenen Datei als Hauptdatei. */
-function uploadTarget(intent: UploadIntent, sha256: string): VersionTarget {
+/** Was das Einlösen einer Upload-Absicht ergab: was `createVersions` anlegte oder, beim Ziel `blob`, nur der Blob. */
+export type FulfilledUpload =
+  | CreatedVersions
+  | { kind: "blob"; blob: { sha256: string; size: number; mime: string } };
+
+/** Das Ziel einer Upload-Absicht (außer `blob`) mit der hochgeladenen Datei als Hauptdatei. */
+function uploadTarget(
+  intent: UploadIntent,
+  target: Exclude<UploadIntent["target"], { kind: "blob" }>,
+  sha256: string,
+): VersionTarget {
   const version: VersionInput = {
     files: [{ path: intent.path, sha256, role: "main" }],
     renditions: intent.renditions,
@@ -195,7 +204,6 @@ function uploadTarget(intent: UploadIntent, sha256: string): VersionTarget {
     metadata: intent.metadata,
     provenance: intent.provenance,
   };
-  const { target } = intent;
   switch (target.kind) {
     case "version":
       return { kind: "version", assetId: target.assetId, version };
@@ -217,6 +225,9 @@ function uploadTarget(intent: UploadIntent, sha256: string): VersionTarget {
  * gewinnt genau eine; die andere und jede spätere ergibt `forbidden` (`url_used`), eine abgelaufene `url_expired`. Die
  * Absicht merkt sich die angelegte Version (`uploadIntentResult`), damit ein späteres `url_used` sie nennen kann.
  * `audit`: Kontext des Ausstellers (`via = presigned`); die Zeilen stehen mit `intentId` vor `commit` im Audit-Log.
+ *
+ * Beim Ziel `blob` (#182) entsteht nur der Blob: keine Version, keine Jobs, kein `setUploadIntentVersion` (also kein
+ * `details` bei `url_used`) und keine Zeile im Audit-Log, wie bei `PUT /blobs` (ADR 0018).
  */
 export function fulfilUploadIntent(
   db: Conn,
@@ -226,7 +237,7 @@ export function fulfilUploadIntent(
   startedAt: Date,
   now = new Date(),
   audit?: AuditContext,
-): CreatedVersions {
+): FulfilledUpload {
   const { commit, ...blob } = upload;
   return db.transaction((tx) => {
     const intent = claimUploadIntent(tx, id, now);
@@ -236,10 +247,17 @@ export function fulfilUploadIntent(
       throw new DomainError("forbidden", "Die URL ist abgelaufen", "url_expired");
     }
     authorize(intent);
-    registerBlob(tx, blob);
+    const registered = registerBlob(tx, blob);
+    if (!registered) throw new Error(`Blob ${blob.sha256} nach dem Registrieren nicht gefunden`);
+    const { target } = intent;
+    if (target.kind === "blob") {
+      commit();
+      const { sha256, size, mime } = registered;
+      return { kind: "blob", blob: { sha256, size, mime } };
+    }
     const created = createVersionsIn(
       tx,
-      uploadTarget(intent, blob.sha256),
+      uploadTarget(intent, target, blob.sha256),
       intent.issuedBy ?? undefined,
       audit,
       id,

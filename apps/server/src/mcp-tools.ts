@@ -31,6 +31,7 @@ import {
   type DownloadUrlSchema,
   FeedbackQuery,
   type OpenFeedbackSchema,
+  RenditionInput,
   SearchQuery,
   StatusUpdate,
   UploadIntentCreate,
@@ -116,6 +117,21 @@ function segment(value: string | number) {
   const text = String(value);
   if (/^(\.|%2e){1,2}$/i.test(text)) throw new ToolError("invalid_id", `"${text}" is not an ID`);
   return encodeURIComponent(text);
+}
+
+/**
+ * Ein 422 `invalid` „Unbekannte Blobs“ beim Anlegen einer Upload-Absicht: Eine Rendition in `renditions` ist noch nicht
+ * hochgeladen. Die Meldung des Servers bekommt den Weg dazu (`upload_rendition`); jeder andere Fehler bleibt, wie er ist.
+ */
+function withRenditionHint(err: unknown): unknown {
+  if (!(err instanceof ApiCallError) || err.code !== "invalid") return err;
+  if (!err.message.startsWith("Unbekannte Blobs")) return err;
+  return new ApiCallError(
+    err.status,
+    err.code,
+    `${err.message}. A rendition must be uploaded first: get a URL with upload_rendition, upload the file with curl, and pass the sha256 from its response in renditions. Nothing was created.`,
+    err.details,
+  );
 }
 
 // ---------------------------------------------------------------- Ausgaben
@@ -341,6 +357,7 @@ const SERVER_INSTRUCTIONS = `Kiste stores the assets of creative projects (image
 - To check what was posted (e.g. after add_comment got no answer) or to read a whole thread, use list_comments.
 - A decision on a run (outcome of a candidate set) stays open until you answer with create_candidate_set and derivedFrom naming candidates of that set.
 - Files never go through MCP. upload_version and add_candidates return presigned URLs: upload with curl -sS --fail-with-body -T <file> "<url>" (no token; not -f, which hides the error JSON of a failed upload). get_download_url returns a URL for curl -fsSo <file> "<url>".
+- Renditions (e.g. preview-glb, the 3D preview of a .blend) go first: upload_rendition gives a URL per file, its upload answers with the sha256, and that goes into renditions of upload_version or add_candidates.
 - Status of a version: draft, review, approved, rejected. Agents set only draft or review; approving and rejecting is up to humans.
 - Tools that create something take an optional idempotencyKey: one random key per operation, the same key when retrying.
 - A token acts with the role its user has in each project, editor at most (agent tokens act as editor in the projects they may use). A 404 for a project or asset you should see means the token's project list or the user's membership does not cover it; Error insufficient_role (HTTP 403) means the role is too low: ask a project admin. Neither changes by retrying.
@@ -762,6 +779,25 @@ For a candidate set: one page of its candidates by number (default ${CANDIDATE_P
     provenance: upload.provenance.describe(
       "Optional provenance (JSON object): tool, model, prompt, seed, source assets, …",
     ),
+    renditions: z
+      .array(
+        z.object({
+          kind: RenditionInput.shape.kind.describe(
+            'Kind of rendition, lowercase with "-", e.g. "preview-glb" (3D preview of a non-glTF main file such as a .blend), "thumb-256" or "thumb-1024"',
+          ),
+          sha256: RenditionInput.shape.sha256.describe(
+            "SHA-256 (64 hex characters) of the rendition file, from the response of its upload via upload_rendition",
+          ),
+        }),
+      )
+      .max(50)
+      .refine((list) => new Set(list.map((r) => r.kind)).size === list.length, {
+        message: "Each rendition kind at most once",
+      })
+      .optional()
+      .describe(
+        'Optional renditions that come with this file, each kind once, e.g. [{"kind": "preview-glb", "sha256": "…"}]. Upload each rendition first with upload_rendition; an unknown sha256 is rejected before the main file is sent. Kiste then generates nothing for these kinds.',
+      ),
   };
 
   server.registerTool(
@@ -790,6 +826,8 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
           path: "/upload-intents",
           body: { target: { kind: "version", assetId: a.id }, ...file },
           idempotencyKey: toolKey("upload_version", idempotencyKey),
+        }).catch((err: unknown) => {
+          throw withRenditionHint(err);
         });
         return {
           asset: a.ref,
@@ -902,6 +940,90 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
       }),
   );
 
+  /**
+   * Je Eintrag eine Upload-Absicht (`POST /upload-intents`) mit eigenem Schlüssel (`<werkzeug>:<schlüssel>:<n>`, derselbe
+   * bei derselben Liste). Lehnt die API einen Eintrag ab, kommt der Fehler mit den URLs davor (`PartialFailure`, samt
+   * `context`), statt dass sie unbenutzt verfallen; scheitert schon der erste, nur der Fehler.
+   */
+  async function issueEach<E extends { path: string }>(
+    tool: string,
+    entries: E[],
+    bodyOf: (entry: E) => unknown,
+    idempotencyKey: string | undefined,
+    context: Record<string, unknown> = {},
+  ) {
+    const uploads: { path: string; url: string; expiresAt: string }[] = [];
+    for (const [i, entry] of entries.entries()) {
+      try {
+        const intent = await api<UploadIntentDto>({
+          method: "POST",
+          path: "/upload-intents",
+          body: bodyOf(entry),
+          idempotencyKey: toolKey(tool, idempotencyKey, i + 1),
+        });
+        uploads.push({ path: entry.path, url: intent.url, expiresAt: intent.expiresAt });
+      } catch (raw) {
+        const err = withRenditionHint(raw);
+        if (!(err instanceof ApiCallError)) throw err;
+        const error = new ApiCallError(
+          err.status,
+          err.code,
+          `File ${i + 1} (${entry.path}): ${err.message}`,
+          err.details,
+        );
+        if (i === 0) throw error;
+        throw new PartialFailure(error, {
+          ...context,
+          uploads,
+          failed: { file: i + 1, path: entry.path },
+          next: idempotencyKey
+            ? `The ${i} upload URL(s) above work. Fix file ${i + 1} and call again with the same idempotencyKey and list: the same URLs come back for these files, new ones for the rest.`
+            : `The ${i} upload URL(s) above work: upload those files, then call again with the remaining files only (the same list again would issue new URLs for them).`,
+        });
+      }
+    }
+    return uploads;
+  }
+
+  server.registerTool(
+    "upload_rendition",
+    {
+      title: "Upload renditions",
+      description: `Get one presigned upload URL per rendition file (at most ${CANDIDATES_PER_REQUEST} per call), e.g. the preview-glb (3D preview as .glb) of a .blend. Renditions go first, the version second. Upload each file without a token:
+
+curl -sS --fail-with-body -T <file> "<url>"
+
+Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code and details. The response is { sha256, size, mime }. Pass that sha256 as renditions: [{ kind, sha256 }] to upload_version, or in the entry of add_candidates, then upload the main file. The upload creates no version on its own. The URLs are valid for one hour and work once; a failed upload does not use one up. Running curl again after a successful upload answers 403 url_used without details: you already know the sha256 of your file. If an entry is rejected, the error comes with the URLs issued for the entries before it (second content, JSON). ${needs("write")} A rendition belongs to no project until a version names it, so the role counts in any project the token can use.`,
+      inputSchema: z.object({
+        files: z
+          .array(
+            z.object({
+              path: UploadFile.path.describe('File name of the rendition, e.g. "anchor.glb"'),
+              mime: UploadFile.mime,
+            }),
+          )
+          .min(1)
+          .max(CANDIDATES_PER_REQUEST)
+          .describe("One entry per rendition file, in upload order"),
+        idempotencyKey: IdempotencyKey.max(KEY_MAX_LENGTH)
+          .optional()
+          .describe(
+            `Optional: a random key per operation (at most ${KEY_MAX_LENGTH} characters). Send the same key with the same list when you retry; the URLs already issued come back instead of new ones. Kiste keeps one key per entry, "upload_rendition:<key>:<n>" (n = position in the list, from 1).`,
+          ),
+      }),
+      annotations: WRITES,
+    },
+    ({ files, idempotencyKey }) =>
+      respond(async () => ({
+        uploads: await issueEach(
+          "upload_rendition",
+          files,
+          (file) => ({ target: { kind: "blob" }, ...file }),
+          idempotencyKey,
+        ),
+      })),
+  );
+
   server.registerTool(
     "add_candidates",
     {
@@ -935,39 +1057,15 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
             `${s.ref} is an asset, not a candidate set; add a version to it with upload_version.`,
           );
         }
-        const uploads: { path: string; url: string; expiresAt: string }[] = [];
-        for (const [i, file] of candidates.entries()) {
-          try {
-            const intent = await api<UploadIntentDto>({
-              method: "POST",
-              path: "/upload-intents",
-              body: { target: { kind: "candidate", setId: s.id }, ...file },
-              // Je Eintrag eine eigene Anfrage, also ein eigener Schlüssel; derselbe bei derselben Liste.
-              idempotencyKey: toolKey("add_candidates", idempotencyKey, i + 1),
-            });
-            uploads.push({ path: file.path, url: intent.url, expiresAt: intent.expiresAt });
-          } catch (err) {
-            if (!(err instanceof ApiCallError)) throw err;
-            const error = new ApiCallError(
-              err.status,
-              err.code,
-              `File ${i + 1} (${file.path}): ${err.message}`,
-              err.details,
-            );
-            if (i === 0) throw error;
-            // Die URLs davor gelten: Der Agent bekommt sie mit dem Fehler, statt dass sie unbenutzt verfallen.
-            throw new PartialFailure(error, {
-              set: s.ref,
-              url: assetWebUrl(publicUrl, s),
-              uploads,
-              failed: { file: i + 1, path: file.path },
-              next: idempotencyKey
-                ? `The ${i} upload URL(s) above work. Fix file ${i + 1} and call again with the same idempotencyKey and list: the same URLs come back for these files, new ones for the rest.`
-                : `The ${i} upload URL(s) above work: upload those files, then call again with the remaining files only (the same list again would issue new URLs for them).`,
-            });
-          }
-        }
-        return { set: s.ref, url: assetWebUrl(publicUrl, s), uploads };
+        const context = { set: s.ref, url: assetWebUrl(publicUrl, s) };
+        const uploads = await issueEach(
+          "add_candidates",
+          candidates,
+          (file) => ({ target: { kind: "candidate", setId: s.id }, ...file }),
+          idempotencyKey,
+          context,
+        );
+        return { ...context, uploads };
       }),
   );
 

@@ -110,3 +110,13 @@ Mit einem S3-Backend kann `POST /download-urls` direkt eine vorsignierte GET-URL
 - Node beendet einen Request, der länger als `requestTimeout` dauert (Standard 5 Minuten). Ein Upload über eine vorsignierte URL muss also in dieser Zeit durchlaufen (4 GiB brauchen im Gigabit-LAN rund 35 Sekunden); über langsame Leitungen bleibt tus.
 - Neue öffentliche Routen mit Pfadparametern gehen jetzt; jede muss ihre Berechtigung selbst prüfen wie diese beiden.
 - Laufen mehrere Server-Prozesse (nicht vorgesehen, N-2), gilt die Upload-Sperre nur je Prozess: Die Einmalnutzung bleibt sicher, gleichzeitige Uploads an dieselbe URL schrieben aber wieder je eine temporäre Datei.
+
+## Nachtrag (M5): Ziel `blob`
+
+Mit #182 kennt eine Upload-Absicht ein viertes Ziel, `{ "kind": "blob" }`: Die Datei wird nur ein Blob, ohne Version und ohne Projekt.
+
+- **Zweck:** Renditions für Agenten, die nur MCP und `curl` haben, keinen Token in der Shell (z. B. die `preview-glb` zu einer `.blend`, #107). Der Weg ist hash-first wie bei `kiste push --rendition`: erst die Rendition als Blob (MCP-Werkzeug `upload_rendition`), dann die Version oder der Kandidat mit `renditions: [{ kind, sha256 }]`. Die Antwort des `PUT` nennt `{ sha256, size, mime }`. Die Prüfung auf vorhandene Blobs beim Anlegen einer Absicht bleibt: Ein unbekannter SHA-256 fällt auf, bevor die Hauptdatei gesendet wird. `path` nennt beim Ziel `blob` nur die Datei; `note`, `metadata`, `provenance` und `renditions` sind 422 `invalid`.
+- **Berechtigung nach der Boden-Regel statt nach einem Projekt (ADR 0016):** Ein Blob hat kein Projekt. Ausstellen und Einlösen verlangen wie `PUT /blobs` und tus den Scope `write` und die Rolle Bearbeiter in irgendeinem erreichbaren Projekt (`canAnywhere`), beim Einlösen für den Aussteller von dann. Ein 404 gibt es für dieses Ziel nicht. Für die drei anderen Ziele bleibt es bei der Prüfung im Projekt des Ziels, und ein Ziel, dessen Projekt sich nicht ermitteln lässt, bleibt fail closed.
+- **Kein `details` bei `url_used`:** Es gibt kein angelegtes Objekt, das die Absicht sich merken könnte (keine Migration). Der Agent kennt den SHA-256 seiner Datei und kann ihn mit `GET /blobs/{sha256}` prüfen.
+- **Keine Zeile im Audit-Log (ADR 0018):** wie bei `PUT /blobs`. Die Version und der Kandidat protokollieren ihre Datei, nicht der Blob.
+- **Verwaiste Blobs:** Ein Blob, den keine Version nennt, bleibt bis zu einer Garbage Collection liegen (F-94, noch nicht vorhanden); `PUT /blobs` und tus haben dasselbe Verhalten schon.

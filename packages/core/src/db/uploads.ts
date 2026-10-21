@@ -18,18 +18,24 @@ export const UPLOAD_INTENT_TTL_MS = 60 * 60 * 1000;
 
 /**
  * Ziel beim Anlegen: neue Version eines Assets (bei einem Kandidaten-Set ein Kandidat, wie bei
- * `POST /assets/{id}/versions`), neues Asset in einem Projekt (ID oder Slug) oder Kandidat eines Sets.
+ * `POST /assets/{id}/versions`), neues Asset in einem Projekt (ID oder Slug), Kandidat eines Sets oder ein reiner Blob
+ * ohne Projekt (#182), etwa eine Rendition, deren SHA-256 danach in `renditions` einer anderen Absicht steht.
  */
 export type UploadTargetInput =
   | { kind: "version"; assetId: string }
   | ({ kind: "asset" } & AssetInput)
-  | { kind: "candidate"; setId: string };
+  | { kind: "candidate"; setId: string }
+  | { kind: "blob" };
 
 /** Gespeichertes Ziel: das Projekt eines neuen Assets als ID, damit ein späterer neuer Slug nichts ändert. */
 export type UploadTarget =
   | { kind: "version"; assetId: string }
   | ({ kind: "asset"; projectId: string } & Omit<AssetInput, "project">)
-  | { kind: "candidate"; setId: string };
+  | { kind: "candidate"; setId: string }
+  | { kind: "blob" };
+
+/** Ziele, die in einem Projekt liegen; nur für sie gibt es ein 404 und eine Rollenprüfung im Projekt. */
+export type ProjectUploadTarget = Exclude<UploadTarget, { kind: "blob" }>;
 
 export type UploadIntent = typeof uploadIntents.$inferSelect;
 
@@ -77,12 +83,12 @@ const NOT_FOUND = {
 } as const;
 
 /** Die Meldung der REST-Route für ein unbekanntes Ziel dieser Art. */
-export const uploadTargetNotFound = (kind: UploadTarget["kind"]) => NOT_FOUND[kind];
+export const uploadTargetNotFound = (kind: ProjectUploadTarget["kind"]) => NOT_FOUND[kind];
 
 /**
  * Projekt des Ziels einer Anfrage, bevor die Absicht entsteht (für die Rollenprüfung, ADR 0016): `asset` das Projekt im
- * Ziel, `version` das des Assets, `candidate` das des Sets; `undefined`, wenn es das Ziel nicht gibt. Ein künftiges
- * Ziel ohne Projekt (#182) wäre hier ein eigener Fall, für den nur die Boden-Regel gilt.
+ * Ziel, `version` das des Assets, `candidate` das des Sets; `undefined`, wenn es das Ziel nicht gibt. Ein Blob hat kein
+ * Projekt, auch hier `undefined` (fail closed): Für ihn gilt allein die Boden-Regel, die der Aufrufer selbst prüft.
  */
 export function uploadInputProject(db: Conn, input: UploadTargetInput): string | undefined {
   switch (input.kind) {
@@ -92,10 +98,15 @@ export function uploadInputProject(db: Conn, input: UploadTargetInput): string |
       return owningProjectId(db, "asset", input.assetId);
     case "candidate":
       return owningProjectId(db, "candidate_set", input.setId);
+    case "blob":
+      return undefined;
   }
 }
 
-/** Projekt des Ziels, wie es jetzt ist (ein Asset kann umgezogen sein); `undefined`, wenn es das Ziel nicht gibt. */
+/**
+ * Projekt des Ziels, wie es jetzt ist (ein Asset kann umgezogen sein); `undefined`, wenn es das Ziel nicht gibt, und
+ * für einen Blob (kein Projekt; wer ihn einlöst, prüft die Boden-Regel, siehe `uploadInputProject`).
+ */
 export function uploadTargetProject(db: Conn, target: UploadTarget): string | undefined {
   switch (target.kind) {
     case "version":
@@ -104,6 +115,8 @@ export function uploadTargetProject(db: Conn, target: UploadTarget): string | un
       return owningProjectId(db, "project", target.projectId);
     case "candidate":
       return owningProjectId(db, "candidate_set", target.setId);
+    case "blob":
+      return undefined;
   }
 }
 
@@ -112,11 +125,12 @@ function resolveTarget(
   input: UploadTargetInput,
   allowed?: readonly string[],
 ): UploadTarget {
+  if (input.kind === "blob") return { kind: "blob" };
   if (input.kind === "asset") {
     const { kind, project, ...asset } = input;
     return { kind, projectId: getProject(db, project, allowed).id, ...asset };
   }
-  const target: UploadTarget =
+  const target: ProjectUploadTarget =
     input.kind === "version"
       ? { kind: "version", assetId: input.assetId }
       : { kind: "candidate", setId: input.setId };
@@ -127,10 +141,15 @@ function resolveTarget(
   return target;
 }
 
+/** Was nur eine Version trägt; zusammen mit dem Ziel `blob` ein Fehler statt still verworfen. */
+const VERSION_ONLY = ["note", "metadata", "provenance", "renditions"] as const;
+
 /**
  * Legt eine Upload-Absicht an, gültig `UPLOAD_INTENT_TTL_MS`. Das Ziel muss existieren; mit `allowed` (erlaubte
  * Projekte eines Tokens, ADR 0008) gilt eines aus einem anderen Projekt als nicht gefunden, mit der Meldung der
  * REST-Route. Pfad und Renditions werden schon hier geprüft, damit ein Fehler nicht erst nach dem Upload auffällt.
+ * Beim Ziel `blob` gibt es kein Projekt (die Rolle prüft der Aufrufer mit der Boden-Regel); `path` nennt dann nur die
+ * Datei, und Notiz, Metadaten, Herkunft oder Renditions sind `invalid`.
  */
 export function createUploadIntent(
   db: Conn,
@@ -141,6 +160,15 @@ export function createUploadIntent(
   const issuer = { kind: input.issuerKind, userId: input.issuedBy, tokenId: input.tokenId };
   if (!issuerConsistent(issuer))
     throw new Error(`Aussteller passt nicht zusammen: ${JSON.stringify(issuer)}`);
+  if (input.target.kind === "blob") {
+    const given = VERSION_ONLY.filter((field) => input[field] !== undefined);
+    if (given.length > 0) {
+      throw new DomainError(
+        "invalid",
+        `Beim Ziel blob gibt es keine Version; nicht erlaubt: ${given.join(", ")}`,
+      );
+    }
+  }
   const target = resolveTarget(db, input.target, allowed);
   const renditions = input.renditions ?? [];
   // Der Blob der Hauptdatei kommt erst mit dem Upload; für die Prüfung von Pfad und Renditions zählt er nicht.

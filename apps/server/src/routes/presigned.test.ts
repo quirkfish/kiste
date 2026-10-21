@@ -7,7 +7,7 @@ import { removeMember } from "@kiste/core/db";
 import { pino } from "pino";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { createPresigner, presignSecret } from "../presign.ts";
-import { TEST_PUBLIC_URL, testApp } from "../testing.ts";
+import { TEST_PUBLIC_URL, TEST_TOKEN, testApp } from "../testing.ts";
 
 const png = readFileSync(
   new URL("../../../../packages/core/test/fixtures/comfyui.png", import.meta.url),
@@ -587,6 +587,181 @@ describe("Upload-Absichten", () => {
       mime: "application/json",
       size: file.length,
     });
+  });
+});
+
+describe("Ziel blob (#182)", () => {
+  /** Zeilen in einer Tabelle, für „es entstand nichts“. */
+  const count = (t: Awaited<ReturnType<typeof setup>>, table: string) =>
+    (t.db.$client.prepare(`select count(*) as n from ${table}`).get() as { n: number }).n;
+  const blobIntent = (
+    t: Awaited<ReturnType<typeof setup>>,
+    client = t.api,
+    extra: Record<string, unknown> = {},
+  ) => t.intent({ target: { kind: "blob" }, path: "vorschau.glb", ...extra }, client);
+
+  test("PUT legt nur den Blob an: 201 mit sha256, size, mime; lesbar per GET /blobs; keine Version, kein Job, keine Audit-Zeile", async () => {
+    const t = await setup();
+    const tables = ["versions", "jobs", "audit_events", "assets"];
+    const before = tables.map((table) => count(t, table));
+    const created = await blobIntent(t, t.api, { mime: "model/gltf-binary" });
+    expect(created.method).toBe("PUT");
+    const res = await t.put(created.url, png);
+    expect(res.status).toBe(201);
+    expect(await json(res)).toEqual({
+      sha256: sha256(png),
+      size: png.length,
+      mime: "model/gltf-binary",
+    });
+    const blob = await t.app.request(`/api/v1/blobs/${sha256(png)}`, {
+      headers: { Authorization: `Bearer ${TEST_TOKEN}` },
+    });
+    expect(blob.status).toBe(200);
+    expect(Buffer.from(await blob.arrayBuffer()).equals(png)).toBe(true);
+    expect(tables.map((table) => count(t, table))).toEqual(before);
+    expect(t.stored()).toEqual([sha256(png)]);
+  });
+
+  test("einmal gültig: zweiter PUT 403 url_used ohne details, abgelaufen url_expired; sha256_mismatch verbraucht nichts", async () => {
+    const t = await setup();
+    const created = await blobIntent(t);
+    const wrong = await t.put(created.url, png, { "X-Content-SHA256": "0".repeat(64) });
+    expect(await errorCode(wrong)).toEqual([422, "sha256_mismatch"]);
+    expect(t.stored()).toEqual([]);
+    expect((await t.put(created.url, png, { "X-Content-SHA256": sha256(png) })).status).toBe(201);
+    expect(await json(await t.put(created.url, png))).toEqual({
+      error: { code: "url_used", message: "Die URL wurde schon benutzt" },
+    });
+
+    const later = await blobIntent(t);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.parse(later.expiresAt));
+    expect(await errorCode(await t.put(later.url, "spät"))).toEqual([403, "url_expired"]);
+  });
+
+  test("Notiz, Metadaten, Herkunft oder Renditions zusammen mit blob → 422 invalid, keine Absicht", async () => {
+    const t = await setup();
+    const thumb = await t.upload("vorschau", "image/webp");
+    for (const extra of [
+      { note: "x" },
+      { metadata: { a: 1 } },
+      { provenance: { seed: 1 } },
+      { renditions: [{ kind: "thumb-256", sha256: thumb }] },
+    ]) {
+      const res = await t.api("POST", "/upload-intents", {
+        target: { kind: "blob" },
+        path: "a.glb",
+        ...extra,
+      });
+      expect([res.status, res.body.error.code], JSON.stringify(extra)).toEqual([422, "invalid"]);
+    }
+    // Strikt: Ein Ziel blob mit weiteren Feldern ist kein gültiges Ziel.
+    const extraField = await t.api("POST", "/upload-intents", {
+      target: { kind: "blob", assetId: t.asset.id },
+      path: "a.glb",
+    });
+    expect([extraField.status, extraField.body.error.code]).toEqual([400, "validation_failed"]);
+    expect(count(t, "upload_intents")).toBe(0);
+  });
+
+  test("Rolle des Ausstellers: Bearbeiter irgendwo darf; Betrachter, ohne Mitgliedschaft, Token ohne Bearbeiter-Projekt → 403 insufficient_role", async () => {
+    const t = await setup();
+    const other = (await t.api("POST", "/projects", { name: "Andere" })).body;
+    const anna = t.user("anna", { projects: { [other.id]: "editor" } });
+    const vera = t.user("vera", { projects: { "space-boys": "viewer" } });
+    const nobody = t.user("niemand");
+    // Bearbeiterin in „Andere“, Betrachterin in Space Boys; ihr Token reicht nur nach Space Boys.
+    const mixed = t.user("mia", { projects: { [other.id]: "editor", "space-boys": "viewer" } });
+    const mixedToken = t.token(mixed.id, { projects: [t.project.id] });
+    const bot = t.agent("comfy-bot");
+
+    for (const client of [
+      anna.request,
+      t.token(anna.id).request,
+      t.token(bot.id, { projects: [t.project.id] }).request,
+      t.token(bot.id).request,
+      t.api,
+    ]) {
+      const created = await blobIntent(t, client);
+      expect((await t.put(created.url, `von ${created.id}`)).status).toBe(201);
+    }
+
+    for (const [label, client] of [
+      ["Betrachter", vera.request],
+      ["ohne Mitgliedschaft", nobody.request],
+      ["Token ohne Bearbeiter-Projekt", mixedToken.request],
+    ] as const) {
+      const res = await client("POST", "/upload-intents", {
+        target: { kind: "blob" },
+        path: "a.glb",
+      });
+      expect([res.status, res.body.error.code], label).toEqual([403, "insufficient_role"]);
+    }
+    const reader = t.token(bot.id, { scopes: ["read"] });
+    const denied = await reader.request("POST", "/upload-intents", {
+      target: { kind: "blob" },
+      path: "a.glb",
+    });
+    expect([denied.status, denied.body.error.code]).toEqual([403, "insufficient_scope"]);
+    expect(count(t, "upload_intents")).toBe(5);
+  });
+
+  test("beim Einlösen zählt der Aussteller von dann: herabgestuft, Token widerrufen oder abgelaufen, Benutzer deaktiviert → 403 issuer_not_authorized", async () => {
+    const t = await setup();
+    const notAuthorized = [403, "issuer_not_authorized"];
+    const anna = t.user("anna", { projects: { "space-boys": "editor" } });
+    const annaToken = t.token(anna.id);
+    const fromSession = await blobIntent(t, anna.request);
+    const fromToken = await blobIntent(t, annaToken.request);
+    t.join(anna, "space-boys", "viewer");
+    for (const { url } of [fromSession, fromToken]) {
+      const res = await t.put(url, png);
+      expect(await errorCode(res.clone())).toEqual(notAuthorized);
+      expect((await json(res)).error.message).toBe(
+        "Wer die URL ausgestellt hat, hat in keinem erreichbaren Projekt mehr die nötige Rolle",
+      );
+    }
+    expect(t.stored()).toEqual([]);
+    // Wieder Bearbeiterin: Die gescheiterten Versuche haben die URLs nicht verbraucht.
+    t.join(anna, "space-boys", "editor");
+    expect((await t.put(fromSession.url, png)).status).toBe(201);
+
+    const bot = t.agent("comfy-bot");
+    const revoked = t.token(bot.id);
+    const fromRevoked = await blobIntent(t, revoked.request);
+    await t.api("POST", `/agents/${bot.id}/tokens/${revoked.id}/revoke`);
+    expect(await errorCode(await t.put(fromRevoked.url, png))).toEqual(notAuthorized);
+
+    const fromDisabled = await blobIntent(t, t.token(bot.id).request);
+    await t.api("POST", `/agents/${bot.id}/disable`);
+    expect(await errorCode(await t.put(fromDisabled.url, png))).toEqual(notAuthorized);
+    await t.api("POST", `/agents/${bot.id}/enable`);
+
+    const expiring = t.token(bot.id, { expiresAt: new Date(Date.now() + 30 * MINUTE) });
+    const fromExpiring = await blobIntent(t, expiring.request);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 31 * MINUTE);
+    expect(await errorCode(await t.put(fromExpiring.url, png))).toEqual(notAuthorized);
+  });
+
+  test("Wiederholung mit Idempotency-Key: dieselbe URL, solange der Aussteller irgendwo Bearbeiter ist", async () => {
+    const t = await setup();
+    const anna = t.user("anna", { projects: { "space-boys": "editor" } });
+    const client = t.token(anna.id);
+    const send = () =>
+      t.app.request("/api/v1/upload-intents", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${client.token}`,
+          "Content-Type": "application/json",
+          "Idempotency-Key": "blob-1",
+        },
+        body: JSON.stringify({ target: { kind: "blob" }, path: "a.glb" }),
+      });
+    const first = await json(await send());
+    expect((await json(await send())).url).toBe(first.url);
+    t.join(anna, "space-boys", "viewer");
+    expect(await errorCode(await send())).toEqual([403, "insufficient_role"]);
   });
 });
 

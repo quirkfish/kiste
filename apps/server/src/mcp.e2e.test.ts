@@ -332,3 +332,59 @@ test("Agent über MCP: Ausgang „Keiner passt“ lesen, Folgelauf mit derivedFr
     await client.close();
   }
 });
+
+test("Agent über MCP: preview-glb hash-first (#182): upload_rendition, PUT der .glb, upload_version mit renditions, PUT der Hauptdatei, Download der Rendition", {
+  timeout: TIMEOUT_MS,
+}, async () => {
+  await t.api("POST", "/projects", { name: "Werft" });
+  const { token } = t.token(t.agent("blender-bot").id);
+  const client = new Client({ name: "kiste-e2e", version: "1" });
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp`), {
+      requestInit: { headers: { Authorization: `Bearer ${token}` } },
+    }),
+  );
+  // biome-ignore lint/suspicious/noExplicitAny: Der Test liest beliebige JSON-Ergebnisse.
+  const call = async (name: string, args: Record<string, unknown>): Promise<any> => {
+    const result = await client.callTool({ name, arguments: args });
+    const [content] = result.content as { type: string; text: string }[];
+    expect(result.isError, content?.text).toBeFalsy();
+    return JSON.parse(content?.text ?? "null");
+  };
+
+  try {
+    const asset = await call("create_asset", { project: "werft", name: "Rumpf" });
+    const glb = new TextEncoder().encode("glTF-Vorschau des Rumpfs");
+    const { uploads } = await call("upload_rendition", {
+      files: [{ path: "rumpf.glb", mime: "model/gltf-binary" }],
+    });
+    // Wie `curl -T`: ohne Token, ohne Content-Type; die Antwort nennt den SHA-256.
+    const blobPut = await fetch(uploads[0].url, { method: "PUT", body: glb });
+    expect(blobPut.status).toBe(201);
+    const blob = (await blobPut.json()) as { sha256: string; size: number; mime: string };
+    expect(blob).toMatchObject({ size: glb.length, mime: "model/gltf-binary" });
+
+    const upload = await call("upload_version", {
+      asset: asset.ref,
+      path: "rumpf.blend",
+      mime: "application/x-blender",
+      renditions: [{ kind: "preview-glb", sha256: blob.sha256 }],
+    });
+    const put = await fetch(upload.url, {
+      method: "PUT",
+      body: new TextEncoder().encode("BLENDER-Datei"),
+    });
+    expect(put.status).toBe(201);
+
+    const renditions = (await t.api("GET", `/assets/${asset.id}/versions/1/renditions`)).body;
+    expect(renditions.items).toContainEqual(
+      expect.objectContaining({ kind: "preview-glb", sha256: blob.sha256, source: "uploaded" }),
+    );
+    const download = await call("get_download_url", { asset: asset.ref, rendition: "preview-glb" });
+    const fetched = await fetch(download.url);
+    expect(fetched.status).toBe(200);
+    expect(new Uint8Array(await fetched.arrayBuffer())).toEqual(glb);
+  } finally {
+    await client.close();
+  }
+});

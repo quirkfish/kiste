@@ -640,6 +640,18 @@ describe.each(["token", "session"] as const)(
           foreign: s.foreignSet.id,
           unknown: "gibts-nicht",
         });
+        // Ziel `blob` (#182): kein Projekt, also nichts zu verbergen; die Boden-Regel genügt. Das beschränkte Konto ist in
+        // seinem Projekt Bearbeiter und kommt durch; Betrachter und wer nirgends Mitglied ist, bekommen 403.
+        const blob = intent({ kind: "blob" });
+        const passed = await s.client.request(...blob);
+        expect(passed.status, JSON.stringify(passed.body)).toBe(201);
+        for (const [label, client] of [
+          ["Betrachter", s.user(`blob-viewer-${via}`, { projects: { [s.own.id]: "viewer" } })],
+          ["ohne Mitgliedschaft", s.user(`blob-niemand-${via}`)],
+        ] as const) {
+          const res = await client.request(...blob);
+          expect([res.status, res.body.error.code], label).toEqual([403, "insufficient_role"]);
+        }
       },
       "POST /api/v1/download-urls": (s) =>
         sameAsUnknown(

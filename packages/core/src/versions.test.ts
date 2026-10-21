@@ -355,6 +355,58 @@ describe("fulfilUploadIntent", () => {
     expect(getUploadIntent(db, intent.id)?.usedAt).toEqual(later);
   });
 
+  test("Ziel blob: nur der Blob, keine Version, kein Job, keine Audit-Zeile; danach benutzt ohne Ergebnis", () => {
+    const intent = createUploadIntent(db, {
+      target: { kind: "blob" },
+      path: "vorschau.glb",
+      issuerKind: "admin",
+      issuedBy: null,
+      tokenId: null,
+    });
+    const versionsBefore = db.select().from(schema.versions).all().length;
+    const audit = {
+      auth: "admin",
+      actorId: null,
+      tokenId: null,
+      via: "presigned",
+      requestId: null,
+    } as const;
+    const created = fulfilUploadIntent(db, intent.id, upload, allow, new Date(), new Date(), audit);
+    expect(created).toEqual({ kind: "blob", blob });
+    expect(getBlob(db, blob.sha256)).toEqual(blob);
+    expect(commits).toBe(1);
+    expect(db.select().from(schema.versions).all()).toHaveLength(versionsBefore);
+    expect(jobs()).toEqual([]);
+    expect(db.select().from(schema.auditEvents).all()).toEqual([]);
+    const used = getUploadIntent(db, intent.id);
+    expect(used?.usedAt).not.toBeNull();
+    expect(used?.versionId).toBeNull();
+    expect(used && uploadIntentResult(db, used)).toBeUndefined();
+    expect(() => fulfilUploadIntent(db, intent.id, upload, allow, new Date())).toThrow(
+      expect.objectContaining({ code: "forbidden", reason: "url_used" }),
+    );
+    expect(commits).toBe(1);
+  });
+
+  test("Ziel blob: lehnt `authorize` ab, bleibt die Absicht unbenutzt und der Blob unbekannt", () => {
+    const intent = createUploadIntent(db, {
+      target: { kind: "blob" },
+      path: "vorschau.glb",
+      issuerKind: "admin",
+      issuedBy: null,
+      tokenId: null,
+    });
+    const deny = () => {
+      throw new DomainError("forbidden", "nicht mehr erlaubt");
+    };
+    expect(() => fulfilUploadIntent(db, intent.id, upload, deny, new Date())).toThrow(
+      "nicht mehr erlaubt",
+    );
+    expect(getUploadIntent(db, intent.id)?.usedAt).toBeNull();
+    expect(getBlob(db, blob.sha256)).toBeUndefined();
+    expect(commits).toBe(0);
+  });
+
   test("Kandidat als Ziel", () => {
     const set = createCandidateSet(db, { project, name: "Lauf", provenance: { tool: "comfyui" } });
     const intent = createUploadIntent(db, {

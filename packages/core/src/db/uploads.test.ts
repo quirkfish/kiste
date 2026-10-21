@@ -117,6 +117,45 @@ describe("Upload-Absichten anlegen", () => {
   });
 });
 
+describe("Ziel blob (#182)", () => {
+  test("ohne Projekt, auch für ein Token ohne erlaubte Projekte; path nennt nur die Datei", () => {
+    const intent = createUploadIntent(
+      db,
+      { target: { kind: "blob" }, path: "vorschau.glb", mime: "model/gltf-binary", ...issuer },
+      [],
+    );
+    expect(intent).toMatchObject({
+      target: { kind: "blob" },
+      path: "vorschau.glb",
+      mime: "model/gltf-binary",
+      renditions: [],
+      versionId: null,
+    });
+    expect(uploadTargetProject(db, intent.target)).toBeUndefined();
+    expect(() =>
+      createUploadIntent(db, { target: { kind: "blob" }, path: "../a.glb", ...issuer }),
+    ).toThrow(/Ungültiger Dateipfad/);
+  });
+
+  test("Notiz, Metadaten, Herkunft oder Renditions zusammen mit blob sind ungültig, nicht still verworfen", () => {
+    const thumb = "e".repeat(64);
+    registerBlob(db, { sha256: thumb, size: 1, mime: "image/webp" });
+    for (const extra of [
+      { note: "" },
+      { metadata: {} },
+      { provenance: { seed: 1 } },
+      { renditions: [{ kind: "thumb-256", sha256: thumb }] },
+    ]) {
+      const create = () =>
+        createUploadIntent(db, { target: { kind: "blob" }, path: "a.glb", ...extra, ...issuer });
+      expect(create, JSON.stringify(extra)).toThrow(
+        expect.objectContaining({ code: "invalid", message: expect.stringMatching(/blob/) }),
+      );
+    }
+    expect(db.$client.prepare("select count(*) as n from upload_intents").get()).toEqual({ n: 0 });
+  });
+});
+
 test("Aussteller: Benutzer und Token müssen zur Art passen", () => {
   const asset = createAsset(db, { project, name: "Anker" });
   const create =

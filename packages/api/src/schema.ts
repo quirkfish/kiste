@@ -6579,6 +6579,8 @@ export interface paths {
          *     Die URL gilt eine Stunde und lässt sich einmal einlösen. Das Einlösen legt an, was `target` beschreibt (neue Version, neues Asset mit erster Version oder Kandidat eines Sets), mit Notiz, Metadaten, Herkunft und mitgelieferten Renditions (schon hochgeladene Blobs) dieser Absicht; die Datei ist die Hauptdatei unter `path`. Dabei zählen die Rechte des Ausstellers von dann: Token nicht widerrufen oder abgelaufen, Benutzer aktiv, Scope `write` und mindestens die Rolle Bearbeiter im Projekt, in dem das Ziel dann liegt. Ein unbekanntes oder fremdes Ziel ergibt hier 404 wie bei den REST-Routen.
          *
          *     Ausstellen braucht die Rolle Bearbeiter im Projekt des Ziels (sonst 403 `insufficient_role`, ohne dass eine Absicht entsteht); wer nirgends Bearbeiter ist, bekommt das 403 vor allem anderen. Eine Wiederholung mit `Idempotency-Key` prüft die Rolle im Projekt, in dem das Ziel jetzt liegt, erneut.
+         *
+         *     Ziel `blob` (`{ "kind": "blob" }`): Die Datei wird nur ein Blob, ohne Version und ohne Projekt, etwa eine Rendition wie `preview-glb` zu einer `.blend`. Die Antwort des Uploads nennt ihren SHA-256; der steht dann in `renditions` einer weiteren Absicht oder von `POST /assets/{id}/versions` (hash-first). `path` nennt nur die Datei; `note`, `metadata`, `provenance` und `renditions` ergeben 422 `invalid`. Ein 404 gibt es hier nicht: Ausstellen und Einlösen brauchen statt einer Rolle im Projekt die Rolle Bearbeiter in irgendeinem erreichbaren Projekt (Boden-Regel wie bei `PUT /blobs`; sonst beim Ausstellen 403 `insufficient_role`, beim Einlösen 403 `issuer_not_authorized`). Ein Blob ohne Version kommt nicht ins Audit-Log.
          */
         post: {
             parameters: {
@@ -6690,7 +6692,9 @@ export interface paths {
          * Datei an eine vorsignierte Upload-URL schicken, ohne Anmeldung (`curl -T`)
          * @description Ohne Anmeldung, die Signatur in der URL genügt (z. B. `curl -sS --fail-with-body -T bild.png "$URL"`, nicht `-f`: Es verwirft den Body einer Fehlerantwort). Der Body ist die Datei, roh und gestreamt, höchstens `KISTE_MAX_UPLOAD_BYTES` (Standard 4 GiB), sonst 413. Mit `X-Content-SHA256` prüft der Server den Inhalt, bei Abweichung 422 `sha256_mismatch`.
          *
-         *     Antwort wie bei den REST-Routen: die neue Version, bei Ziel `candidate` der Kandidat; Metadaten und Thumbnails folgen per Job. 403 bei falscher Signatur (`invalid_signature`), abgelaufener (`url_expired`) oder schon benutzter URL (`url_used`) und wenn der Aussteller es nicht mehr darf oder es das Ziel nicht mehr gibt (`issuer_not_authorized`). Bei `url_used` nennt `error.details`, was der erste Upload anlegte: `{ kind: "version" | "candidate", versionId, assetId, ref, number }` (bei einem Kandidaten ist `versionId` die Kandidaten-ID, `assetId` die Set-ID). Wer die Antwort auf seinen Upload verlor, erfährt so mit einem zweiten `PUT`, dass die Datei ankam; `details` fehlt, wenn der Aussteller das Projekt nicht mehr beschreiben darf. Ein zweiter Upload an dieselbe URL, solange einer läuft, ergibt 409 `upload_in_progress`, ohne dass der Server etwas liest. Ein gescheiterter Versuch (409, 413, 422, Abbruch) verbraucht die URL nicht und hinterlässt keine Datei.
+         *     Antwort wie bei den REST-Routen: die neue Version, bei Ziel `candidate` der Kandidat; Metadaten und Thumbnails folgen per Job. 403 bei falscher Signatur (`invalid_signature`), abgelaufener (`url_expired`) oder schon benutzter URL (`url_used`) und wenn der Aussteller es nicht mehr darf oder es das Ziel nicht mehr gibt (`issuer_not_authorized`). Bei `url_used` nennt `error.details`, was der erste Upload anlegte: `{ kind: "version" | "candidate", versionId, assetId, ref, number }` (bei einem Kandidaten ist `versionId` die Kandidaten-ID, `assetId` die Set-ID). Wer die Antwort auf seinen Upload verlor, erfährt so mit einem zweiten `PUT`, dass die Datei ankam; `details` fehlt, wenn der Aussteller das Projekt nicht mehr beschreiben darf.
+         *
+         *     Bei Ziel `blob` ist die Antwort der Blob, `{ sha256, size, mime }`; diesen SHA-256 in `renditions` angeben (`[{ kind, sha256 }]`). Es entsteht weder Version noch Job. `url_used` hat hier nie `details` (es gibt kein angelegtes Objekt): Wer die Antwort verlor, kennt den SHA-256 seiner Datei, und `GET /blobs/{sha256}` zeigt, ob sie ankam. Ein zweiter Upload an dieselbe URL, solange einer läuft, ergibt 409 `upload_in_progress`, ohne dass der Server etwas liest. Ein gescheiterter Versuch (409, 413, 422, Abbruch) verbraucht die URL nicht und hinterlässt keine Datei.
          */
         put: {
             parameters: {
@@ -6713,13 +6717,13 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Angelegt: bei Ziel `candidate` der Kandidat, sonst die neue Version */
+                /** @description Angelegt: bei Ziel `candidate` der Kandidat, bei Ziel `blob` der Blob, sonst die neue Version */
                 201: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Candidate"] | components["schemas"]["Version"];
+                        "application/json": components["schemas"]["Candidate"] | components["schemas"]["Version"] | components["schemas"]["Blob"];
                     };
                 };
                 /** @description Ungültige Anfrage */
@@ -8085,7 +8089,7 @@ export interface components {
              */
             mime?: string;
         };
-        UploadTarget: components["schemas"]["UploadToNewVersion"] | components["schemas"]["UploadToNewAsset"] | components["schemas"]["UploadToCandidateSet"];
+        UploadTarget: components["schemas"]["UploadToNewVersion"] | components["schemas"]["UploadToNewAsset"] | components["schemas"]["UploadToCandidateSet"] | components["schemas"]["UploadToBlob"];
         /** @description Neue Version eines Assets, wird zur aktuellen; bei einem Kandidaten-Set ein neuer Kandidat */
         UploadToNewVersion: {
             /**
@@ -8118,6 +8122,14 @@ export interface components {
              */
             kind: "candidate";
             setId: string;
+        };
+        /** @description Nur ein Blob ohne Version und ohne Projekt, z. B. eine Rendition: Die Antwort des Uploads nennt seinen SHA-256, der dann in `renditions` einer Version oder eines Kandidaten steht. `path` nennt nur die Datei; `note`, `metadata`, `provenance` und `renditions` sind hier 422 `invalid` */
+        UploadToBlob: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "blob";
         };
         DownloadUrl: {
             /** @description Absolute URL samt Signatur (`?sig=…`), ohne Anmeldung nutzbar; wie ein Token geheim halten */
