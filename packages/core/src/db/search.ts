@@ -16,6 +16,9 @@ import {
 import {
   type AssetKind,
   type AssetType,
+  AUDIT_TAG_MAX_LENGTH,
+  AUDIT_TAGS_MAX,
+  type AuditContext,
   DomainError,
   newId,
   normalizeTag,
@@ -24,6 +27,7 @@ import {
   type SearchSort,
   type VersionStatus,
 } from "../index.ts";
+import { assetTarget, recordAudit } from "./audit.ts";
 import { type CandidateCounts, candidateCountsOf, setCreatorsOf } from "./candidates.ts";
 import {
   type ArchiveFilter,
@@ -41,8 +45,20 @@ import type { UserRef } from "./users.ts";
 
 // ---------------------------------------------------------------- Tags
 
-/** Ersetzt die Tags eines Assets; eine Änderung zählt als Aktivität. */
-export function setAssetTags(db: Conn, assetId: string, names: string[]): Asset {
+/** Höchstens `AUDIT_TAGS_MAX` Tags mit je höchstens `AUDIT_TAG_MAX_LENGTH` Zeichen für `asset.tags_changed`. */
+const auditTags = (names: string[]) =>
+  names.slice(0, AUDIT_TAGS_MAX).map((name) => [...name].slice(0, AUDIT_TAG_MAX_LENGTH).join(""));
+
+/**
+ * Ersetzt die Tags eines Assets; eine Änderung zählt als Aktivität. `audit`: `asset.tags_changed` mit hinzugefügten und
+ * entfernten Tags (Listen gekürzt, die Zähler nennen alle); dieselben Tags schreiben nichts.
+ */
+export function setAssetTags(
+  db: Conn,
+  assetId: string,
+  names: string[],
+  audit?: AuditContext,
+): Asset {
   const asset = getAsset(db, assetId);
   const normalized = [...new Set(names.map(normalizeTag))];
   const changed =
@@ -50,6 +66,20 @@ export function setAssetTags(db: Conn, assetId: string, names: string[]): Asset 
     normalized.some((name) => !asset.tags.includes(name));
   if (!changed) return asset;
   db.transaction((tx) => {
+    recordAudit(tx, audit, () => {
+      const added = normalized.filter((name) => !asset.tags.includes(name)).sort();
+      const removed = asset.tags.filter((name) => !normalized.includes(name));
+      return {
+        action: "asset.tags_changed",
+        ...assetTarget(tx, assetId),
+        details: {
+          added: auditTags(added),
+          removed: auditTags(removed),
+          addedCount: added.length,
+          removedCount: removed.length,
+        },
+      };
+    });
     for (const name of normalized) {
       tx.insert(tags).values({ id: newId(), name }).onConflictDoNothing().run();
     }

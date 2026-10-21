@@ -11,6 +11,7 @@ import {
 } from "@kiste/core/db";
 import { createVersions } from "@kiste/core/versions";
 import { accessibleProject, allowedProjects, assertProjectRole } from "../access.ts";
+import { auditContext } from "../audit.ts";
 import { actingUser } from "../auth.ts";
 import { IdempotencyHeaders, idempotencyErrors, idempotent, replayable } from "../idempotency.ts";
 import { Archive, createRouter, errorResponses, json, jsonBody } from "../openapi.ts";
@@ -105,11 +106,13 @@ export function assetRoutes(db: Db, publicUrl: string) {
       const { version, ...input } = c.req.valid("json");
       const actor = c.get("actor");
       accessibleProject(db, actor, input.project, "editor");
-      if (!version) return c.json(toAssetDto(createAsset(db, input), publicUrl), 201);
+      const audit = auditContext(c);
+      if (!version) return c.json(toAssetDto(createAsset(db, input, audit), publicUrl), 201);
       const created = createVersions(
         db,
         { kind: "asset", asset: input, version },
         actingUser(actor).userId ?? undefined,
+        audit,
       );
       return c.json(toAssetDto(created.asset, publicUrl), 201);
     },
@@ -155,7 +158,10 @@ export function assetRoutes(db: Db, publicUrl: string) {
     }),
     (c) =>
       c.json(
-        toAssetDto(updateAsset(db, c.req.valid("param").id, c.req.valid("json")), publicUrl),
+        toAssetDto(
+          updateAsset(db, c.req.valid("param").id, c.req.valid("json"), auditContext(c)),
+          publicUrl,
+        ),
         200,
       ),
   );
@@ -175,7 +181,7 @@ export function assetRoutes(db: Db, publicUrl: string) {
       (c) =>
         c.json(
           toAssetDto(
-            setAssetArchived(db, c.req.valid("param").id, action === "archive"),
+            setAssetArchived(db, c.req.valid("param").id, action === "archive", auditContext(c)),
             publicUrl,
           ),
           200,
@@ -203,7 +209,8 @@ export function assetRoutes(db: Db, publicUrl: string) {
     (c) => {
       // Die Quelle prüft `authorize` (Pfad, Projekt-Admin), im Ziel genügt Bearbeiter.
       const target = accessibleProject(db, c.get("actor"), c.req.valid("json").project, "editor");
-      return c.json(toAssetDto(moveAsset(db, c.req.valid("param").id, target.id), publicUrl), 200);
+      const moved = moveAsset(db, c.req.valid("param").id, target.id, auditContext(c));
+      return c.json(toAssetDto(moved, publicUrl), 200);
     },
   );
 

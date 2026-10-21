@@ -1,8 +1,11 @@
 // Versionen anlegen und ihre Jobs einreihen: ein Weg für die REST-Routen, Upload-Absichten (ADR 0009) und MCP.
+import { eq } from "drizzle-orm";
 import {
   type Asset,
   type AssetInput,
   addCandidates,
+  assetCreatedEvent,
+  assetTarget,
   type Candidate,
   type Conn,
   claimUploadIntent,
@@ -10,14 +13,19 @@ import {
   createVersion,
   type PromoteTarget,
   promoteCandidates,
+  recordAudit,
   registerBlob,
+  schema,
   setUploadIntentVersion,
   type UploadIntent,
   type Version,
   type VersionInput,
+  versionTarget,
 } from "./db/index.ts";
-import { DomainError } from "./index.ts";
+import { type AuditContext, DomainError } from "./index.ts";
 import { enqueueVersionJobs } from "./jobs.ts";
+
+const { assets } = schema;
 
 /** Was entsteht: eine neue Version eines Assets, ein neues Asset mit erster Version oder Kandidaten eines Sets. */
 export type VersionTarget =
@@ -55,23 +63,108 @@ function insert(db: Conn, target: VersionTarget, createdBy?: string): CreatedVer
   }
 }
 
+/** `candidates.added` für neue Kandidaten eines Sets: eine Zeile je Aufruf, gleich wie viele. */
+function candidatesAdded(db: Conn, setId: string, numbers: number[]) {
+  return {
+    action: "candidates.added" as const,
+    ...assetTarget(db, setId),
+    details: {
+      count: numbers.length,
+      firstNumber: Math.min(...numbers),
+      lastNumber: Math.max(...numbers),
+    },
+  };
+}
+
+/** `version.created` für eine neue Version eines Assets; `intentId` beim Einlösen einer Upload-URL. */
+function versionCreated(db: Conn, version: Version, intentId?: string) {
+  const main = version.files.find((f) => f.role === "main");
+  if (!main) throw new Error(`Version ${version.id} ohne Hauptdatei`);
+  return {
+    action: "version.created" as const,
+    ...versionTarget(db, version.assetId, version.number),
+    details: {
+      number: version.number,
+      mainPath: main.path,
+      sha256: main.sha256,
+      size: main.size,
+      ...(intentId ? { intentId } : {}),
+    },
+  };
+}
+
 /**
- * Legt an, was `target` beschreibt, und reiht für jede neue Version die Jobs ein (Metadaten, fehlende Thumbnails), alles
- * in einer Transaktion: Scheitert etwas, gibt es weder Version noch Job. Bei einem Kandidaten-Set als `version`-Ziel
- * entsteht ein Kandidat (siehe `insertVersion`). `createdBy` ist der handelnde Benutzer, leer beim Admin-Token.
+ * Die Zeilen im Audit-Log zu dem, was `insert` anlegte: Ziel `version` auf ein Asset `version.created`, auf ein
+ * Kandidaten-Set `candidates.added`; Ziel `asset` `asset.created` und `version.created`; Ziel `candidates` eine Zeile
+ * `candidates.added`. Die verschachtelten Funktionen bekommen keinen Kontext: ein Vorgang, eine Zeile je Aktion.
  */
-export function createVersions<T extends VersionTarget>(
+function recordCreated(
+  db: Conn,
+  created: CreatedVersions,
+  audit: AuditContext | undefined,
+  intentId?: string,
+) {
+  if (!audit) return;
+  switch (created.kind) {
+    case "candidates": {
+      const [first] = created.candidates;
+      if (!first) return;
+      const numbers = created.candidates.map((c) => c.number);
+      recordAudit(db, audit, () => candidatesAdded(db, first.assetId, numbers));
+      return;
+    }
+    case "asset":
+      recordAudit(db, audit, () => assetCreatedEvent(db, created.asset));
+      recordAudit(db, audit, () => versionCreated(db, created.version, intentId));
+      return;
+    case "version": {
+      const { version } = created;
+      const kind = db
+        .select({ kind: assets.kind })
+        .from(assets)
+        .where(eq(assets.id, version.assetId))
+        .get()?.kind;
+      recordAudit(db, audit, () =>
+        kind === "candidate_set"
+          ? candidatesAdded(db, version.assetId, [version.number])
+          : versionCreated(db, version, intentId),
+      );
+      return;
+    }
+  }
+}
+
+/** `createVersions` mit der ID der eingelösten Upload-Absicht für `version.created`. */
+function createVersionsIn<T extends VersionTarget>(
   db: Conn,
   target: T,
-  createdBy?: string,
+  createdBy: string | undefined,
+  audit: AuditContext | undefined,
+  intentId?: string,
 ): Created<T> {
   return db.transaction((tx) => {
     const created = insert(tx, target, createdBy);
     const versions = created.kind === "candidates" ? created.candidates : [created.version];
     for (const version of versions) enqueueVersionJobs(tx, version.id);
+    recordCreated(tx, created, audit, intentId);
     // `insert` liefert die Art des Ziels; TypeScript verbindet `T["kind"]` und das Ergebnis nicht von selbst.
     return created as Created<T>;
   });
+}
+
+/**
+ * Legt an, was `target` beschreibt, und reiht für jede neue Version die Jobs ein (Metadaten, fehlende Thumbnails), alles
+ * in einer Transaktion: Scheitert etwas, gibt es weder Version noch Job. Bei einem Kandidaten-Set als `version`-Ziel
+ * entsteht ein Kandidat (siehe `insertVersion`). `createdBy` ist der handelnde Benutzer, leer beim Admin-Token. `audit`:
+ * die Zeilen im Audit-Log in derselben Transaktion (siehe `recordCreated`).
+ */
+export function createVersions<T extends VersionTarget>(
+  db: Conn,
+  target: T,
+  createdBy?: string,
+  audit?: AuditContext,
+): Created<T> {
+  return createVersionsIn(db, target, createdBy, audit);
 }
 
 /**
@@ -121,6 +214,7 @@ function uploadTarget(intent: UploadIntent, sha256: string): VersionTarget {
  * unbenutzt und die Datei kommt nie in den Speicher; scheitert `commit`, gibt es keine Version. Von zwei Einlösungen
  * gewinnt genau eine; die andere und jede spätere ergibt `forbidden` (`url_used`), eine abgelaufene `url_expired`. Die
  * Absicht merkt sich die angelegte Version (`uploadIntentResult`), damit ein späteres `url_used` sie nennen kann.
+ * `audit`: Kontext des Ausstellers (`via = presigned`); die Zeilen stehen mit `intentId` vor `commit` im Audit-Log.
  */
 export function fulfilUploadIntent(
   db: Conn,
@@ -129,6 +223,7 @@ export function fulfilUploadIntent(
   authorize: (intent: UploadIntent) => void,
   startedAt: Date,
   now = new Date(),
+  audit?: AuditContext,
 ): CreatedVersions {
   const { commit, ...blob } = upload;
   return db.transaction((tx) => {
@@ -140,10 +235,12 @@ export function fulfilUploadIntent(
     }
     authorize(intent);
     registerBlob(tx, blob);
-    const created = createVersions(
+    const created = createVersionsIn(
       tx,
       uploadTarget(intent, blob.sha256),
       intent.issuedBy ?? undefined,
+      audit,
+      id,
     );
     const [version] = created.kind === "candidates" ? created.candidates : [created.version];
     if (!version) throw new Error("Upload-Absicht ohne angelegte Version eingelöst");

@@ -15,6 +15,7 @@ import {
 } from "@kiste/core/db";
 import { createVersions, promote } from "@kiste/core/versions";
 import { allowedProjects, mayAccessProject } from "../access.ts";
+import { auditContext } from "../audit.ts";
 import { actingUser } from "../auth.ts";
 import { IdempotencyHeaders, idempotencyErrors, idempotent, replayable } from "../idempotency.ts";
 import {
@@ -272,6 +273,7 @@ export function candidateRoutes(db: Db, publicUrl: string) {
           candidates: c.req.valid("json").candidates,
         },
         actingUser(c.get("actor")).userId ?? undefined,
+        auditContext(c),
       );
       const allowed = allowedProjects(c.get("actor"));
       return c.json({ items: candidates.map((cand) => toCandidateDto(cand, allowed)) }, 201);

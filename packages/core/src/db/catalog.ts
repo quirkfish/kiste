@@ -17,6 +17,7 @@ import {
 import {
   type AssetKind,
   type AssetType,
+  type AuditContext,
   DomainError,
   deriveAssetType,
   LIST_THUMBNAIL_KIND,
@@ -25,6 +26,7 @@ import {
   slugify,
   type VersionStatus,
 } from "../index.ts";
+import { assetTarget, projectTarget, recordAudit } from "./audit.ts";
 import { openCommentsOf } from "./comments.ts";
 import type { Conn } from "./index.ts";
 import {
@@ -85,17 +87,27 @@ const findProject = (db: Conn, idOrSlug: string) =>
   db.select().from(projects).where(eq(projects.id, idOrSlug)).get() ??
   db.select().from(projects).where(eq(projects.slug, idOrSlug)).get();
 
+/** `audit`: Kontext des Handelnden; dann steht `project.created` im Audit-Log, in derselben Transaktion. */
 export function createProject(
   db: Conn,
   input: { name: string; slug?: string; description?: string },
+  audit?: AuditContext,
 ) {
-  const slug = input.slug ?? freeSlug(slugify(input.name), (s) => projectSlugTaken(db, s));
-  if (input.slug) checkSlug(slug, projectSlugTaken(db, slug));
-  return db
-    .insert(projects)
-    .values({ id: newId(), slug, name: input.name, description: input.description ?? "" })
-    .returning()
-    .get();
+  return db.transaction((tx) => {
+    const slug = input.slug ?? freeSlug(slugify(input.name), (s) => projectSlugTaken(tx, s));
+    if (input.slug) checkSlug(slug, projectSlugTaken(tx, slug));
+    const project = tx
+      .insert(projects)
+      .values({ id: newId(), slug, name: input.name, description: input.description ?? "" })
+      .returning()
+      .get();
+    recordAudit(tx, audit, () => ({
+      action: "project.created",
+      ...projectTarget(tx, project.id),
+      details: { name: project.name, slug: project.slug },
+    }));
+    return project;
+  });
 }
 
 /**
@@ -157,27 +169,83 @@ export function owningProjectId(db: Conn, kind: ProjectBound, id: string): strin
     .get()?.projectId;
 }
 
+/** Name, Slug bzw. Typ als `{ from, to }`, nur die Felder aus `keys`, deren Wert sich ändert. */
+function changedFields<T, K extends keyof T>(before: T, patch: Partial<T>, keys: readonly K[]) {
+  const changed: { [P in K]?: { from: T[P]; to: T[P] } } = {};
+  for (const key of keys) {
+    const to = patch[key];
+    if (to !== undefined && to !== before[key])
+      changed[key] = { from: before[key], to: to as T[K] };
+  }
+  return changed;
+}
+
+/** Ob `patch` die Beschreibung ändert; im Audit-Log steht dann nur `description: true`, nie der Text. */
+const descriptionChanged = (before: { description: string }, patch: { description?: string }) =>
+  patch.description !== undefined && patch.description !== before.description;
+
+/**
+ * Ändert Name, Slug oder Beschreibung. `audit`: `project.updated` mit den geänderten Feldern; ändert sich kein Wert,
+ * steht nichts im Audit-Log.
+ */
 export function updateProject(
   db: Conn,
   idOrSlug: string,
   patch: { name?: string; slug?: string; description?: string },
+  audit?: AuditContext,
 ): Project {
-  const project = getProject(db, idOrSlug);
-  if (patch.slug !== undefined && patch.slug !== project.slug) {
-    checkSlug(patch.slug, projectSlugTaken(db, patch.slug));
-  }
-  if (Object.keys(patch).length === 0) return project;
-  return db.update(projects).set(patch).where(eq(projects.id, project.id)).returning().get();
+  return db.transaction((tx) => {
+    const project = getProject(tx, idOrSlug);
+    if (patch.slug !== undefined && patch.slug !== project.slug) {
+      checkSlug(patch.slug, projectSlugTaken(tx, patch.slug));
+    }
+    if (Object.keys(patch).length === 0) return project;
+    const updated = tx
+      .update(projects)
+      .set(patch)
+      .where(eq(projects.id, project.id))
+      .returning()
+      .get();
+    const changed = changedFields(project, patch, ["name", "slug"] as const);
+    const description = descriptionChanged(project, patch);
+    if (Object.keys(changed).length > 0 || description) {
+      recordAudit(tx, audit, () => ({
+        action: "project.updated",
+        ...projectTarget(tx, project.id),
+        details: { ...changed, ...(description ? { description: true as const } : {}) },
+      }));
+    }
+    return updated;
+  });
 }
 
-export function setProjectArchived(db: Conn, idOrSlug: string, archived: boolean): Project {
-  const project = getProject(db, idOrSlug);
-  return db
-    .update(projects)
-    .set({ archivedAt: archived ? new Date() : null })
-    .where(eq(projects.id, project.id))
-    .returning()
-    .get();
+/**
+ * Archiviert ein Projekt oder holt es zurück; `archived_at` wird bei jedem Aufruf neu gesetzt. `audit`:
+ * `project.archived` bzw. `project.unarchived`, nur bei einem Wechsel des Zustands.
+ */
+export function setProjectArchived(
+  db: Conn,
+  idOrSlug: string,
+  archived: boolean,
+  audit?: AuditContext,
+): Project {
+  return db.transaction((tx) => {
+    const project = getProject(tx, idOrSlug);
+    const updated = tx
+      .update(projects)
+      .set({ archivedAt: archived ? new Date() : null })
+      .where(eq(projects.id, project.id))
+      .returning()
+      .get();
+    if ((project.archivedAt !== null) !== archived) {
+      recordAudit(tx, audit, () => ({
+        action: archived ? "project.archived" : "project.unarchived",
+        ...projectTarget(tx, project.id),
+        details: {},
+      }));
+    }
+    return updated;
+  });
 }
 
 // ---------------------------------------------------------------- Assets
@@ -290,10 +358,14 @@ export type AssetInput = {
   tags?: string[];
 };
 
-/** Neues Asset; `kind` und `sharedProvenance` setzt nur `createCandidateSet` (ADR 0006). */
+/**
+ * Neues Asset; `kind` und `sharedProvenance` setzt nur `createCandidateSet` (ADR 0006). `audit`: `asset.created`; die
+ * Tags beim Anlegen schreiben keine eigene Zeile.
+ */
 export function createAsset(
   db: Conn,
   input: AssetInput & { kind?: AssetKind; sharedProvenance?: Record<string, unknown> },
+  audit?: AuditContext,
 ): Asset {
   // Eine Transaktion: Scheitert ein Tag, gibt es auch das Asset nicht.
   return db.transaction((tx) => {
@@ -318,8 +390,19 @@ export function createAsset(
       .get();
     if (input.tags?.length) setAssetTags(tx, id, input.tags);
     indexAsset(tx, id);
-    return getAsset(tx, id);
+    const asset = getAsset(tx, id);
+    recordAudit(tx, audit, () => assetCreatedEvent(tx, asset));
+    return asset;
   });
+}
+
+/** Die Zeile `asset.created` zu einem eben angelegten Asset (auch für `createVersions` mit Ziel `asset`). */
+export function assetCreatedEvent(db: Conn, asset: { id: string; name: string; type: AssetType }) {
+  return {
+    action: "asset.created" as const,
+    ...assetTarget(db, asset.id),
+    details: { name: asset.name, type: asset.type },
+  };
 }
 
 export type AssetFilter = {
@@ -367,25 +450,41 @@ export function listAssets(db: Conn, filter: AssetFilter = {}) {
   return { items, nextCursor: rows.length > limit ? items.at(-1)?.id : undefined };
 }
 
+/**
+ * Ändert Name, Slug, Beschreibung oder Typ. `audit`: `asset.updated` mit den geänderten Feldern; ändert sich kein Wert,
+ * steht nichts im Audit-Log.
+ */
 export function updateAsset(
   db: Conn,
   id: string,
   patch: { name?: string; slug?: string; description?: string; type?: AssetType },
+  audit?: AuditContext,
 ): Asset {
-  const asset = getAsset(db, id);
-  if (patch.slug !== undefined && patch.slug !== asset.slug) {
-    checkSlug(patch.slug, assetSlugTaken(db, asset.projectId, patch.slug));
-  }
-  if (Object.keys(patch).length > 0) {
-    // Ein ausdrücklich gesetzter Typ bleibt, auch wenn spätere Versionen andere Dateien haben.
-    const typeAuto = patch.type === undefined ? asset.typeAuto : false;
-    db.update(assets)
-      .set({ ...patch, typeAuto })
-      .where(eq(assets.id, id))
-      .run();
-    indexAsset(db, id);
-  }
-  return getAsset(db, id);
+  return db.transaction((tx) => {
+    const asset = getAsset(tx, id);
+    if (patch.slug !== undefined && patch.slug !== asset.slug) {
+      checkSlug(patch.slug, assetSlugTaken(tx, asset.projectId, patch.slug));
+    }
+    if (Object.keys(patch).length > 0) {
+      // Ein ausdrücklich gesetzter Typ bleibt, auch wenn spätere Versionen andere Dateien haben.
+      const typeAuto = patch.type === undefined ? asset.typeAuto : false;
+      tx.update(assets)
+        .set({ ...patch, typeAuto })
+        .where(eq(assets.id, id))
+        .run();
+      indexAsset(tx, id);
+    }
+    const changed = changedFields(asset, patch, ["name", "slug", "type"] as const);
+    const description = descriptionChanged(asset, patch);
+    if (Object.keys(changed).length > 0 || description) {
+      recordAudit(tx, audit, () => ({
+        action: "asset.updated",
+        ...assetTarget(tx, id),
+        details: { ...changed, ...(description ? { description: true as const } : {}) },
+      }));
+    }
+    return getAsset(tx, id);
+  });
 }
 
 /** Aktivität (F-43): Kommentare, Statuswechsel und Tags setzen `updated_at`, auf das die Sortierung `updated` schaut. */
@@ -393,24 +492,65 @@ export function touchAsset(db: Conn, assetId: string) {
   db.update(assets).set({ updatedAt: new Date() }).where(eq(assets.id, assetId)).run();
 }
 
-export function setAssetArchived(db: Conn, id: string, archived: boolean): Asset {
-  getAsset(db, id);
-  db.update(assets)
-    .set({ archivedAt: archived ? new Date() : null })
-    .where(eq(assets.id, id))
-    .run();
-  return getAsset(db, id);
+/**
+ * Archiviert ein Asset oder holt es zurück; `archived_at` wird bei jedem Aufruf neu gesetzt. `audit`: `asset.archived`
+ * bzw. `asset.unarchived`, nur bei einem Wechsel des Zustands.
+ */
+export function setAssetArchived(
+  db: Conn,
+  id: string,
+  archived: boolean,
+  audit?: AuditContext,
+): Asset {
+  return db.transaction((tx) => {
+    const before = getAsset(tx, id);
+    tx.update(assets)
+      .set({ archivedAt: archived ? new Date() : null })
+      .where(eq(assets.id, id))
+      .run();
+    if ((before.archivedAt !== null) !== archived) {
+      recordAudit(tx, audit, () => ({
+        action: archived ? "asset.archived" : "asset.unarchived",
+        ...assetTarget(tx, id),
+        details: {},
+      }));
+    }
+    return getAsset(tx, id);
+  });
 }
 
-/** Verschiebt ein Asset; ist der Slug im Zielprojekt vergeben, bekommt es einen freien. */
-export function moveAsset(db: Conn, id: string, project: string): Asset {
-  const asset = getAsset(db, id);
-  const target = getProject(db, project);
-  if (target.id !== asset.projectId) {
-    const slug = freeSlug(asset.slug, (s) => assetSlugTaken(db, target.id, s));
-    db.update(assets).set({ projectId: target.id, slug }).where(eq(assets.id, id)).run();
-  }
-  return getAsset(db, id);
+/**
+ * Verschiebt ein Asset; ist der Slug im Zielprojekt vergeben, bekommt es einen freien. `audit`: zwei Zeilen
+ * `asset.moved`, `out` im Quell- und `in` im Zielprojekt (Referenz vorher bzw. nachher); im eigenen Projekt keine.
+ */
+export function moveAsset(db: Conn, id: string, project: string, audit?: AuditContext): Asset {
+  return db.transaction((tx) => {
+    const asset = getAsset(tx, id);
+    const target = getProject(tx, project);
+    if (target.id === asset.projectId) return asset;
+    const before = audit && assetTarget(tx, id);
+    const slug = freeSlug(asset.slug, (s) => assetSlugTaken(tx, target.id, s));
+    tx.update(assets).set({ projectId: target.id, slug }).where(eq(assets.id, id)).run();
+    const details = {
+      from: { projectId: asset.projectId, projectSlug: asset.projectSlug },
+      to: { projectId: target.id, projectSlug: target.slug },
+      slugBefore: asset.slug,
+      slugAfter: slug,
+    };
+    if (before) {
+      recordAudit(tx, audit, () => ({
+        action: "asset.moved",
+        ...before,
+        details: { direction: "out", ...details },
+      }));
+    }
+    recordAudit(tx, audit, () => ({
+      action: "asset.moved",
+      ...assetTarget(tx, id),
+      details: { direction: "in", ...details },
+    }));
+    return getAsset(tx, id);
+  });
 }
 
 // ---------------------------------------------------------------- Blobs und Versionen

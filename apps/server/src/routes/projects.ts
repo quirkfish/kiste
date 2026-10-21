@@ -10,6 +10,7 @@ import {
   updateProject,
 } from "@kiste/core/db";
 import { adminOnly, allowedProjects, roleOf } from "../access.ts";
+import { auditContext } from "../audit.ts";
 import type { Actor } from "../auth.ts";
 import { ApiError } from "../errors.ts";
 import {
@@ -111,7 +112,11 @@ export function projectRoutes(db: Db) {
       request: jsonBody(ProjectCreate),
       responses: { 201: json(ProjectSchema, "Angelegt"), ...errorResponses(409, 422) },
     }),
-    (c) => c.json(toProjectDto(createProject(db, c.req.valid("json")), c.get("actor")), 201),
+    (c) =>
+      c.json(
+        toProjectDto(createProject(db, c.req.valid("json"), auditContext(c)), c.get("actor")),
+        201,
+      ),
   );
 
   router.openapi(
@@ -146,7 +151,8 @@ export function projectRoutes(db: Db) {
           "Den Slug eines Projekts ändern nur Admins (Admin-Anmeldung oder Admin-Token)",
         );
       }
-      return c.json(toProjectDto(updateProject(db, current.id, patch), c.get("actor")), 200);
+      const updated = updateProject(db, current.id, patch, auditContext(c));
+      return c.json(toProjectDto(updated, c.get("actor")), 200);
     },
   );
 
@@ -165,7 +171,12 @@ export function projectRoutes(db: Db) {
         },
       }),
       (c) => {
-        const project = setProjectArchived(db, c.req.valid("param").project, action === "archive");
+        const project = setProjectArchived(
+          db,
+          c.req.valid("param").project,
+          action === "archive",
+          auditContext(c),
+        );
         return c.json(toProjectDto(project, c.get("actor")), 200);
       },
     );

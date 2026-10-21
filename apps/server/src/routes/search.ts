@@ -1,6 +1,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { type Db, searchAssets, setAssetTags, suggestTags } from "@kiste/core/db";
 import { allowedProjects } from "../access.ts";
+import { auditContext } from "../audit.ts";
 import { createRouter, errorResponses, json, jsonBody } from "../openapi.ts";
 import {
   AssetSchema,
@@ -71,7 +72,10 @@ export function searchRoutes(db: Db, publicUrl: string) {
     }),
     (c) =>
       c.json(
-        toAssetDto(setAssetTags(db, c.req.valid("param").id, c.req.valid("json").tags), publicUrl),
+        toAssetDto(
+          setAssetTags(db, c.req.valid("param").id, c.req.valid("json").tags, auditContext(c)),
+          publicUrl,
+        ),
         200,
       ),
   );

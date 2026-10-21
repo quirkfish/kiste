@@ -76,6 +76,7 @@ export function versionRoutes(db: Db, blobs: BlobStore, publicUrl: string, acces
         db,
         { kind: "version", assetId: c.req.valid("param").id, version: c.req.valid("json") },
         actingUser(c.get("actor")).userId ?? undefined,
+        auditContext(c),
       );
       return c.json(toVersionDto(version), 201);
     },

@@ -388,6 +388,9 @@ export function presignedRoutes({
             },
             authorizeUpload,
             startedAt,
+            undefined,
+            // Der Aussteller handelt (ADR 0009), nicht der HTTP-Client.
+            issuerContext(intentIssuer(intent), c.get("requestId") ?? null),
           );
         } catch (err) {
           // Ein anderer Upload hat die Absicht seit der Prüfung oben eingelöst: dieselbe Antwort wie dort.

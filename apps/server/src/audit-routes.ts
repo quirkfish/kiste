@@ -64,21 +64,21 @@ export const ROUTE_AUDIT: ReadonlyMap<string, RouteAudit> = new Map(
     "PATCH /api/v1/auth/me": accounts,
 
     // Projekte
-    "POST /api/v1/projects": content,
-    "PATCH /api/v1/projects/:project": content,
-    "POST /api/v1/projects/:project/archive": content,
-    "POST /api/v1/projects/:project/unarchive": content,
+    "POST /api/v1/projects": ["project.created"],
+    "PATCH /api/v1/projects/:project": ["project.updated"],
+    "POST /api/v1/projects/:project/archive": ["project.archived"],
+    "POST /api/v1/projects/:project/unarchive": ["project.unarchived"],
 
-    // Assets
-    "POST /api/v1/assets": content,
-    "PATCH /api/v1/assets/:id": content,
-    "POST /api/v1/assets/:id/archive": content,
-    "POST /api/v1/assets/:id/unarchive": content,
-    "POST /api/v1/assets/:id/move": content,
-    "PUT /api/v1/assets/:id/tags": content,
+    // Assets; Tags beim Anlegen schreiben keine eigene Zeile.
+    "POST /api/v1/assets": ["asset.created", "version.created"],
+    "PATCH /api/v1/assets/:id": ["asset.updated"],
+    "POST /api/v1/assets/:id/archive": ["asset.archived"],
+    "POST /api/v1/assets/:id/unarchive": ["asset.unarchived"],
+    "POST /api/v1/assets/:id/move": ["asset.moved"],
+    "PUT /api/v1/assets/:id/tags": ["asset.tags_changed"],
 
-    // Versionen, Status und Dateien
-    "POST /api/v1/assets/:id/versions": content,
+    // Versionen, Status und Dateien; eine Version eines Kandidaten-Sets ist ein Kandidat.
+    "POST /api/v1/assets/:id/versions": ["version.created", "candidates.added"],
     "PATCH /api/v1/assets/:id/versions/:n": content,
     "POST /api/v1/assets/:id/versions/:n/make-current": content,
     "POST /api/v1/assets/:id/versions/:n/status": content,
@@ -99,7 +99,7 @@ export const ROUTE_AUDIT: ReadonlyMap<string, RouteAudit> = new Map(
 
     // Kandidaten-Sets
     "POST /api/v1/projects/:project/candidate-sets": content,
-    "POST /api/v1/candidate-sets/:id/candidates": content,
+    "POST /api/v1/candidate-sets/:id/candidates": ["candidates.added"],
     "PATCH /api/v1/candidate-sets/:id/candidates": {
       none: "Markieren ist hochfrequent; der Zustand steht in `candidates.marked_by`.",
     },
@@ -114,7 +114,7 @@ export const ROUTE_AUDIT: ReadonlyMap<string, RouteAudit> = new Map(
 
     // Vorsignierte URLs: Das Einlösen protokolliert, mit dem Aussteller als Akteur (`issuerContext`).
     "POST /api/v1/upload-intents": { none: "Erst das Einlösen der Upload-URL protokolliert." },
-    "PUT /api/v1/upload-intents/:id": content,
+    "PUT /api/v1/upload-intents/:id": ["version.created", "asset.created", "candidates.added"],
     "POST /api/v1/download-urls": ["download_url.issued"],
     "GET /api/v1/downloads/:id": ["file.downloaded"],
   } satisfies Record<string, RouteAudit>),
