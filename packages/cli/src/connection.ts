@@ -185,6 +185,14 @@ const EXPLAINED = new Map([
     "An earlier request with the same idempotency key is still running. Try again in a moment.",
   ],
   [
+    "insufficient_role",
+    "Your role in this project does not allow this. Ask a project admin for a higher role; an API token acts as editor at most.",
+  ],
+  [
+    "already_rejected",
+    "The version was already rejected with a different reason; the first reason stays. Repeat the command with the same --reason, or without one, to confirm it.",
+  ],
+  [
     "idempotency_key_reused",
     "This idempotency key was already used for a different request. Use a new key for a new upload.",
   ],

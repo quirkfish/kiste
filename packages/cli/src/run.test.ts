@@ -1,6 +1,7 @@
 import { chmodSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { PassThrough } from "node:stream";
+import type { Me } from "@kiste/api";
 import { describe, expect, test } from "vitest";
 import { saveConfig } from "./config.ts";
 import type { Input } from "./prompt.ts";
@@ -49,7 +50,7 @@ describe("whoami", () => {
         "User:     Bot (@bot)",
         'Auth:     API token "ci" (kiste_AbCd…)',
         "Scopes:   read",
-        "Projects: restricted to 2",
+        "Projects: space-boys (editor), moon (editor)",
         "",
       ].join("\n"),
     );
@@ -64,21 +65,66 @@ describe("whoami", () => {
     const result = await kiste(["whoami"], { env });
     expect(result.stdout).toContain("User:     none (admin token)");
     expect(result.stdout).toContain("Auth:     admin token");
-    expect(result.stdout).toContain("Projects: all");
+    expect(result.stdout).toContain("Projects: all (as project_admin)\n");
   });
 
-  test("Projekte: all nur bei allProjects, none bei leerer Liste, sonst restricted to N", async () => {
+  test("Projekte: all (mit Rolle, wenn einheitlich) nur bei allProjects, none bei leerer Liste, sonst slug (Rolle)", async () => {
     const one = [{ id: "p1", slug: "space-boys", role: "viewer" as const }];
+    const mixed = [
+      { id: "p2", slug: "moon", role: "commenter" as const },
+      { id: "p1", slug: "space-boys", role: "editor" as const },
+    ];
     for (const [me, expected] of [
       [{ allProjects: true, projects: [] }, "Projects: all"],
-      [{ allProjects: true, projects: one }, "Projects: all"],
-      [{ allProjects: false, projects: [] }, "Projects: none"],
-      [{ allProjects: false, projects: one }, "Projects: restricted to 1"],
+      [{ allProjects: true, projects: one }, "Projects: all (as viewer)"],
+      [{ allProjects: true, projects: mixed }, "Projects: all"],
+      [{ allProjects: false, projects: [] }, "Projects: none (no project role)"],
+      [{ allProjects: false, projects: one }, "Projects: space-boys (viewer)"],
     ] as const) {
       const fetch = stubServer({ me: { ...ME_TOKEN, ...me } }).fetch;
       const result = await kiste(["whoami"], { env, fetch });
       expect(result.stdout, JSON.stringify(me)).toContain(`${expected}\n`);
+      expectNoToken(result);
     }
+  });
+
+  test("Token eines Menschen mit zwei Rollen: slug (Rolle) je Projekt, in der Reihenfolge des Servers", async () => {
+    const me = {
+      ...ME_TOKEN,
+      user: { id: "u2", handle: "ada", name: "Ada", kind: "human", isAdmin: false },
+      projects: [
+        { id: "p2", slug: "moon", role: "commenter" },
+        { id: "p1", slug: "space-boys", role: "editor" },
+      ],
+    } satisfies Me;
+    const result = await kiste(["whoami"], { env, fetch: stubServer({ me }).fetch });
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain("User:     Ada (@ada)\n");
+    expect(result.stdout).toContain("Projects: moon (commenter), space-boys (editor)\n");
+    expectNoToken(result);
+  });
+
+  test("mehr als acht Projekte: die ersten acht, dann „and N more“", async () => {
+    const projects = Array.from({ length: 11 }, (_, i) => ({
+      id: `p${i}`,
+      slug: `p-${String(i).padStart(2, "0")}`,
+      role: i % 2 === 0 ? ("viewer" as const) : ("editor" as const),
+    }));
+    const result = await kiste(["whoami"], {
+      env,
+      fetch: stubServer({ me: { ...ME_TOKEN, projects } }).fetch,
+    });
+    expect(result.stdout).toContain(
+      "Projects: p-00 (viewer), p-01 (editor), p-02 (viewer), p-03 (editor), p-04 (viewer), " +
+        "p-05 (editor), p-06 (viewer), p-07 (editor), … and 3 more\n",
+    );
+    // Genau acht: keine Zusatzangabe.
+    const eight = await kiste(["whoami"], {
+      env,
+      fetch: stubServer({ me: { ...ME_TOKEN, projects: projects.slice(0, 8) } }).fetch,
+    });
+    expect(eight.stdout).toContain("p-07 (editor)\n");
+    expectNoToken(result);
   });
 
   test("--json: ein JSON-Dokument mit der Antwort des Servers, vor oder nach dem Befehl", async () => {
@@ -90,11 +136,26 @@ describe("whoami", () => {
       expect(result.code).toBe(0);
       const parsed = JSON.parse(result.stdout);
       expect(parsed).toEqual({ server: SERVER, ...ME_TOKEN });
-      expect(parsed).toMatchObject({ allProjects: false, projects: ME_TOKEN.projects });
+      expect(parsed).toMatchObject({
+        allProjects: false,
+        projects: [
+          { id: "p1", slug: "space-boys", role: "editor" },
+          { id: "p2", slug: "moon", role: "editor" },
+        ],
+      });
       expect(parsed).not.toHaveProperty("projectIds");
       expect(result.stderr).toBe("");
       expectNoToken(result);
     }
+  });
+
+  test("--json mit Admin-Token: allProjects und die Projekte mit Rolle", async () => {
+    const result = await kiste(["whoami", "--json"], { env });
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      allProjects: true,
+      projects: [{ id: "p1", slug: "space-boys", role: "project_admin" }],
+    });
+    expectNoToken(result);
   });
 
   test("--quiet: nichts ausgeben, der Exit-Code sagt es", async () => {

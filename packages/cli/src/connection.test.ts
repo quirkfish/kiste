@@ -219,7 +219,9 @@ describe("call", () => {
       [403, "insufficient_scope"],
       [403, "token_not_allowed"],
       [403, "agent_status_forbidden"],
+      [403, "insufficient_role"],
       [404, "not_found"],
+      [409, "already_rejected"],
       [413, "too_large"],
     ] as const) {
       const answer = async () => json({ error: { code, message: "x" } }, status);
@@ -238,7 +240,9 @@ describe("call", () => {
       insufficient_scope: ["forbidden", "insufficient_scope"],
       token_not_allowed: ["forbidden", "token_not_allowed"],
       agent_status_forbidden: ["agent_status_forbidden", "agent_status_forbidden"],
+      insufficient_role: ["insufficient_role", "insufficient_role"],
       not_found: ["not_found", "not_found"],
+      already_rejected: ["already_rejected", "already_rejected"],
       too_large: ["server", "too_large"],
     });
     const page = async () => new Response("<html>Proxy</html>", { status: 403 });
@@ -275,6 +279,8 @@ describe("call", () => {
   test("Codes, die die CLI erklärt, ersetzen den Satz des Servers und bleiben der Code des Fehlers", async () => {
     const cases: [number, string][] = [
       [403, "agent_status_forbidden"],
+      [403, "insufficient_role"],
+      [409, "already_rejected"],
       [409, "idempotency_in_progress"],
       [422, "idempotency_key_reused"],
     ];
@@ -290,6 +296,12 @@ describe("call", () => {
     }
     expect(seen.agent_status_forbidden).toBe(
       "Agents may only set the status draft or review. Approving or rejecting a version is up to a human. (HTTP 403)",
+    );
+    expect(seen.insufficient_role).toBe(
+      "Your role in this project does not allow this. Ask a project admin for a higher role; an API token acts as editor at most. (HTTP 403)",
+    );
+    expect(seen.already_rejected).toBe(
+      "The version was already rejected with a different reason; the first reason stays. Repeat the command with the same --reason, or without one, to confirm it. (HTTP 409)",
     );
     // Dasselbe über die Hilfen des Clients (`KisteApiError` trägt den Code).
     const client = createApiClient(

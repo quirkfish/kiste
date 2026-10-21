@@ -134,6 +134,68 @@ describe("status", () => {
     });
   });
 
+  test("409 already_rejected: eine verständliche Meldung statt „HTTP 409“, --json nennt den Code", async () => {
+    const { fetch, requests } = recordingFetch({
+      [`GET ${API}/assets/by-ref`]: () => json(ASSET),
+      [`POST ${API}/assets/a1/versions/2/status`]: () =>
+        json(
+          {
+            error: {
+              code: "already_rejected",
+              message: "Die Version ist schon verworfen, mit einer anderen Begründung",
+              details: { reason: "zu dunkel", by: null, at: "2026-10-01T10:00:00.000Z" },
+            },
+          },
+          409,
+        ),
+    });
+    const text =
+      "The version was already rejected with a different reason; the first reason stays. Repeat the command with the same --reason, or without one, to confirm it. (HTTP 409)";
+    const result = await kiste(["status", "space/anker", "rejected", "--reason", "zu hell"], {
+      env,
+      fetch,
+    });
+    expect(result.code).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toBe(`kiste: ${text}\n`);
+    expect(JSON.parse(requests[1]?.body.toString() ?? "")).toEqual({
+      status: "rejected",
+      reason: "zu hell",
+    });
+
+    const machine = await kiste(
+      ["status", "space/anker", "rejected", "--reason", "zu hell", "--json"],
+      { env, fetch },
+    );
+    expect(machine.code).toBe(1);
+    expect(JSON.parse(machine.stdout)).toEqual({
+      error: { code: "already_rejected", message: text, serverCode: "already_rejected" },
+    });
+    expect(machine.stderr).toBe("");
+  });
+
+  test("403 insufficient_role: die Rolle erklärt, nicht der deutsche Satz", async () => {
+    const { fetch } = recordingFetch({
+      [`GET ${API}/assets/by-ref`]: () => json(ASSET),
+      [`POST ${API}/assets/a1/versions/2/status`]: () =>
+        json(
+          {
+            error: {
+              code: "insufficient_role",
+              message: "Dafür braucht es die Rolle Bearbeiter",
+              details: { required: "editor", role: "viewer" },
+            },
+          },
+          403,
+        ),
+    });
+    const result = await kiste(["status", "space/anker", "review"], { env, fetch });
+    expect(result.code).toBe(1);
+    expect(result.stderr).toBe(
+      "kiste: Your role in this project does not allow this. Ask a project admin for a higher role; an API token acts as editor at most. (HTTP 403)\n",
+    );
+  });
+
   test("unbekanntes Asset, unbekannte Version, Asset ohne aktuelle Version", async () => {
     const { fetch } = statusServer();
     const unknown = await kiste(["status", "space/gibtsnicht", "draft"], { env, fetch });

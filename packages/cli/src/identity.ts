@@ -18,11 +18,25 @@ export function describeMe(me: Me): {
     who,
     auth,
     scopes: me.scopes.join(", "),
-    // Eine leere Liste heißt „kein Projekt“, nie „alle“; alle sagt nur `allProjects`.
-    projects: me.allProjects
-      ? "all"
-      : me.projects.length === 0
-        ? "none"
-        : `restricted to ${me.projects.length}`,
+    projects: describeProjects(me),
   };
+}
+
+/** Höchstens so viele Projekte nennt die Zeile `Projects:` einzeln. */
+const LISTED_PROJECTS = 8;
+
+/**
+ * Die Projekte mit der Rolle je Projekt, in der Reihenfolge des Servers (nach Slug). Eine leere Liste heißt „kein
+ * Projekt“, nie „alle“; alle sagt nur `allProjects`.
+ */
+function describeProjects(me: Me): string {
+  if (me.allProjects) {
+    const roles = new Set(me.projects.map((p) => p.role));
+    const [only] = roles;
+    return roles.size === 1 ? `all (as ${only})` : "all";
+  }
+  if (me.projects.length === 0) return "none (no project role)";
+  const listed = me.projects.slice(0, LISTED_PROJECTS).map((p) => `${p.slug} (${p.role})`);
+  const more = me.projects.length - listed.length;
+  return more > 0 ? `${listed.join(", ")}, … and ${more} more` : listed.join(", ");
 }
