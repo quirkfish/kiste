@@ -112,6 +112,7 @@
     "decision": {
       "region": "Entscheidung",
       "title": "Entscheidung für Version {{number}}",
+      "commentTitle": "Kommentar zu Version {{number}}",
       "hint": "Freigeben setzt den Status, Verwerfen fragt nach einem Grund.",
       "comment": "Kommentieren"
     },
@@ -1084,9 +1085,13 @@
       "defaultName": "Kommandozeile",
       "scopes": "Scopes",
       "scopesHint": "Wähle mindestens einen.",
+      "scopesNone": "Ohne Projekt lässt deine Rolle keinen Scope zu.",
+      "scopeNeedsRole": "Dafür braucht deine Rolle mindestens: {{role}}.",
       "projects": "Projekte",
       "projectsNone": "Es gibt noch keine Projekte. Das Token kann auf alle Projekte zugreifen, auch auf künftige.",
       "projectsAll": "Nichts gewählt: Das Token kann auf alle Projekte zugreifen, auch auf später angelegte.",
+      "projectsNoneOwn": "Du bist noch in keinem Projekt; ein Token könnte nichts erreichen.",
+      "projectsAllOwn": "Nichts gewählt: Das Token gilt für alle deine Projekte, auch für später hinzukommende.",
       "projectsSome_one": "Nur das gewählte Projekt. Ein auf Projekte beschränktes Token kann keine neuen Projekte anlegen.",
       "projectsSome_other": "Nur die {{count}} gewählten Projekte. Ein auf Projekte beschränktes Token kann keine neuen Projekte anlegen.",
       "expires": "Läuft ab",

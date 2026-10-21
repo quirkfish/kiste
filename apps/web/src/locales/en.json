@@ -112,6 +112,7 @@
     "decision": {
       "region": "Decision",
       "title": "Decision for version {{number}}",
+      "commentTitle": "Comment on version {{number}}",
       "hint": "Approve sets the status; Reject asks for a reason.",
       "comment": "Comment"
     },
@@ -1084,9 +1085,13 @@
       "defaultName": "Command line",
       "scopes": "Scopes",
       "scopesHint": "Choose at least one.",
+      "scopesNone": "Your role allows no scope without a project.",
+      "scopeNeedsRole": "This needs at least the role: {{role}}.",
       "projects": "Projects",
       "projectsNone": "There are no projects yet. The token can access all projects, including future ones.",
       "projectsAll": "Nothing selected: the token can access all projects, including ones created later.",
+      "projectsNoneOwn": "You are not in any project yet; a token could not reach anything.",
+      "projectsAllOwn": "Nothing selected: the token applies to all your projects, including ones you join later.",
       "projectsSome_one": "Only the selected project. A token restricted to projects cannot create new projects.",
       "projectsSome_other": "Only the {{count}} selected projects. A token restricted to projects cannot create new projects.",
       "expires": "Expires",

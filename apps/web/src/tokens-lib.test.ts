@@ -1,7 +1,9 @@
+import type { ProjectRole } from "@kiste/api";
 import { HANDLE_MAX_LENGTH, HANDLE_PATTERN, TOKEN_NAME_MAX_LENGTH } from "@kiste/core";
 import { expect, test } from "vitest";
 import { suggestHandle } from "./lib/agents";
 import {
+  allowedScopes,
   DEFAULT_SCOPES,
   defaultTokenName,
   expiryDate,
@@ -80,4 +82,18 @@ test("Handle-Vorschlag folgt dem Namen und erfüllt immer das Muster und die Hö
     expect(HANDLE_PATTERN.test(handle), handle).toBe(true);
     expect(handle.length).toBeLessThanOrEqual(HANDLE_MAX_LENGTH);
   }
+});
+
+test("allowedScopes: was die Rolle in der Auswahl zulässt (von Hand je Rolle); globale Admins alle; leer nichts", () => {
+  const as = (role: ProjectRole) => project(`p-${role}`, { role });
+  expect(allowedScopes([as("viewer")], false)).toEqual(["read"]);
+  expect(allowedScopes([as("commenter")], false)).toEqual(["read", "comment"]);
+  expect(allowedScopes([as("editor")], false)).toEqual(["read", "write", "comment"]);
+  expect(allowedScopes([as("project_admin")], false)).toEqual(["read", "write", "comment"]);
+  // Gemischt: Ein Scope gilt, sobald ihn ein Projekt der Auswahl zulässt.
+  expect(allowedScopes([as("viewer"), as("commenter")], false)).toEqual(["read", "comment"]);
+  expect(allowedScopes([as("viewer"), as("editor")], false)).toEqual(["read", "write", "comment"]);
+  expect(allowedScopes([as("viewer")], true)).toEqual(["read", "write", "comment"]);
+  expect(allowedScopes([], true)).toEqual(["read", "write", "comment"]);
+  expect(allowedScopes([], false)).toEqual([]);
 });

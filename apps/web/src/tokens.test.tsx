@@ -494,3 +494,111 @@ test("auf Deutsch: Seite, Dialog und Hinweise", async () => {
     await i18n.changeLanguage("en");
   }
 });
+
+// Persönliche Tokens wirken höchstens mit der Rolle (#191, F-72, ADR 0016). Die Erwartung je Rolle von Hand.
+const NEEDS_COMMENTER = "This needs at least the role: Commenter.";
+const NEEDS_EDITOR = "This needs at least the role: Editor.";
+
+/** Öffnet „New token“ als Mensch ohne Admin-Rechte mit den Projekten `projects` (je mit Rolle). */
+async function openAs(projects: ReturnType<typeof project>[]) {
+  const calls = fakeServer({ loggedIn: true, me: { isAdmin: false }, projects });
+  renderApp("/tokens");
+  fireEvent.click(await screen.findByRole("button", { name: "New token" }));
+  await screen.findByRole("dialog", { name: "New token" });
+  return calls;
+}
+/** Welche Scopes angehakt und welche gesperrt sind, in der Reihenfolge der Form. */
+const scopeState = () =>
+  [/^Read/, /^Write/, /^Comment/].map((name) => {
+    const box = checkbox(name);
+    return box.disabled ? "locked" : box.checked ? "on" : "off";
+  });
+const submitButton = () =>
+  dialog().getByRole("button", { name: "Create token" }) as HTMLButtonElement;
+const sentBody = (calls: { route: string; body?: unknown }[]) =>
+  calls.find((c) => c.route === "POST /tokens")?.body as { scopes: string[]; projects: string[] };
+
+test.each([
+  ["viewer", ["on", "locked", "locked"], [NEEDS_EDITOR, NEEDS_COMMENTER], ["read"]],
+  ["commenter", ["on", "locked", "on"], [NEEDS_EDITOR], ["read", "comment"]],
+  ["editor", ["on", "on", "on"], [], ["read", "write", "comment"]],
+  ["project_admin", ["on", "on", "on"], [], ["read", "write", "comment"]],
+] as const)(
+  "Token-Formular als %s: nur die Scopes der Rolle, gesperrte mit Hinweis und nie im Body",
+  async (role, state, notes, sent) => {
+    const calls = await openAs([project("moon-base", { name: "Moon Base", role })]);
+    await dialog().findByRole("checkbox", { name: "Moon Base" });
+    await waitFor(() => expect(scopeState()).toEqual(state));
+    for (const note of [NEEDS_COMMENTER, NEEDS_EDITOR]) {
+      expect(dialog().queryByText(note) !== null).toBe((notes as readonly string[]).includes(note));
+    }
+    // Für Menschen ohne Admin-Rechte nennt der Hinweis nur die eigenen Projekte.
+    expect(
+      dialog().getByText(
+        "Nothing selected: the token applies to all your projects, including ones you join later.",
+      ),
+    ).toBeTruthy();
+    // Ein Klick auf ein gesperrtes Kästchen ändert nichts.
+    if (state[1] === "locked") {
+      fireEvent.click(checkbox(/^Write/));
+      expect(scopeState()).toEqual(state);
+    }
+    fireEvent.click(submitButton());
+    await screen.findByRole("dialog", { name: "Token created" });
+    expect(sentBody(calls).scopes).toEqual(sent);
+  },
+);
+
+test("Token-Formular: die Vorbelegung folgt der Projektauswahl", async () => {
+  const calls = await openAs([
+    project("moon-base", { name: "Moon Base", role: "editor" }),
+    project("space-boys", { name: "Space Boys", role: "viewer" }),
+  ]);
+  await dialog().findByRole("checkbox", { name: "Moon Base" });
+  // Nichts gewählt: alle Projekte, Moon Base lässt alles zu.
+  await waitFor(() => expect(scopeState()).toEqual(["on", "on", "on"]));
+  fireEvent.click(checkbox("Moon Base"));
+  fireEvent.click(checkbox("Space Boys"));
+  expect(scopeState()).toEqual(["on", "on", "on"]);
+  // Moon Base abgewählt: In Space Boys ist die Person nur Betrachter, `write` und `comment` entfallen.
+  fireEvent.click(checkbox("Moon Base"));
+  expect(scopeState()).toEqual(["on", "locked", "locked"]);
+  // Wieder gewählt: Der Wunsch gilt wieder.
+  fireEvent.click(checkbox("Moon Base"));
+  expect(scopeState()).toEqual(["on", "on", "on"]);
+  // Was die Person selbst abwählt, bleibt abgewählt.
+  fireEvent.click(checkbox(/^Comment/));
+  expect(scopeState()).toEqual(["on", "on", "off"]);
+  fireEvent.click(checkbox("Moon Base"));
+  expect(scopeState()).toEqual(["on", "locked", "locked"]);
+  fireEvent.click(submitButton());
+  await screen.findByRole("dialog", { name: "Token created" });
+  expect(sentBody(calls)).toMatchObject({ scopes: ["read"], projects: ["id-space-boys"] });
+});
+
+test("Token-Formular: ohne Auswahl zählen auch archivierte Projekte", async () => {
+  await openAs([
+    project("space-boys", { name: "Space Boys", role: "viewer" }),
+    project("old-stuff", {
+      name: "Old Stuff",
+      role: "editor",
+      archivedAt: "2026-01-02T00:00:00.000Z",
+    }),
+  ]);
+  await dialog().findByRole("checkbox", { name: "Space Boys" });
+  await waitFor(() => expect(scopeState()).toEqual(["on", "on", "on"]));
+  fireEvent.click(checkbox("Space Boys"));
+  expect(scopeState()).toEqual(["on", "locked", "locked"]);
+});
+
+test("Token-Formular ohne Projekt: kein Scope erlaubt, „Create token“ gesperrt, ein Hinweis erklärt es", async () => {
+  const calls = await openAs([]);
+  await waitFor(() => expect(scopeState()).toEqual(["locked", "locked", "locked"]));
+  expect(
+    dialog().getByText("You are not in any project yet; a token could not reach anything."),
+  ).toBeTruthy();
+  expect(dialog().getByText("Your role allows no scope without a project.")).toBeTruthy();
+  expect(submitButton().disabled).toBe(true);
+  fireEvent.submit(submitButton().closest("form") as HTMLFormElement);
+  expect(calls.some((c) => c.route === "POST /tokens")).toBe(false);
+});

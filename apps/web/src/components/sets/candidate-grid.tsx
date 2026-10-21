@@ -27,6 +27,8 @@ type TileProps = {
   search: CandidateSearch;
   highlighted: boolean;
   selected: boolean;
+  /** Zeigt das Kästchen zum Auswählen (nur mit `write`). */
+  selectable: boolean;
   /** Wird `true`, wenn die Kachel verschwindet, während der Fokus in ihr liegt. */
   focusLost: RefObject<boolean>;
   onFocusTile: () => void;
@@ -43,6 +45,7 @@ function Tile({
   search,
   highlighted,
   selected,
+  selectable,
   focusLost,
   onFocusTile,
   onToggleSelect,
@@ -82,17 +85,19 @@ function Tile({
           {candidate.number}
         </Badge>
       </Link>
-      <label className="absolute top-1 left-1 grid size-9 cursor-pointer place-items-center rounded-lg bg-background/80 has-disabled:cursor-not-allowed has-disabled:opacity-50 max-lg:size-11">
-        <input
-          type="checkbox"
-          className="size-5 accent-primary"
-          checked={selected}
-          disabled={!isPromotable(candidate)}
-          onFocus={onFocusTile}
-          onChange={onToggleSelect}
-        />
-        <span className="sr-only">{t("sets.tile.select", { number: candidate.number })}</span>
-      </label>
+      {selectable && (
+        <label className="absolute top-1 left-1 grid size-9 cursor-pointer place-items-center rounded-lg bg-background/80 has-disabled:cursor-not-allowed has-disabled:opacity-50 max-lg:size-11">
+          <input
+            type="checkbox"
+            className="size-5 accent-primary"
+            checked={selected}
+            disabled={!isPromotable(candidate)}
+            onFocus={onFocusTile}
+            onChange={onToggleSelect}
+          />
+          <span className="sr-only">{t("sets.tile.select", { number: candidate.number })}</span>
+        </label>
+      )}
       {candidate.mark !== "none" && (
         <span
           aria-hidden
@@ -132,6 +137,7 @@ export function CandidateGrid({
   size,
   cursor,
   selection,
+  selectable = true,
   focusCursor = false,
   onCursor,
   onToggleSelect,
@@ -143,6 +149,8 @@ export function CandidateGrid({
   cursor: number | undefined;
   /** Nummern der gewählten Kandidaten. */
   selection: readonly number[];
+  /** Die Kacheln tragen das Kästchen zum Auswählen (ohne `write` im Projekt nicht). */
+  selectable?: boolean;
   /** Kommt das Raster aus der Einzelansicht zurück, nimmt die hervorgehobene Kachel beim Erscheinen den Fokus (nur der Wert beim ersten Rendern zählt). */
   focusCursor?: boolean;
   onCursor: (number: number) => void;
@@ -182,6 +190,7 @@ export function CandidateGrid({
           search={search}
           highlighted={candidate.number === cursor}
           selected={selection.includes(candidate.number)}
+          selectable={selectable}
           focusLost={focusLost}
           onFocusTile={() => onCursor(candidate.number)}
           onToggleSelect={() => onToggleSelect(candidate)}

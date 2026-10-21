@@ -18,6 +18,7 @@ import { useTranslation } from "react-i18next";
 import { candidateSetQuery } from "@/api";
 import { ToolButton } from "@/components/asset-detail/viewer-ui";
 import type { PointHandle } from "@/components/pins/pins-provider";
+import { RoleNotice } from "@/components/role-notice";
 import { CardRow } from "@/components/sets/finale/card-row";
 import { DecisionPanel } from "@/components/sets/finale/decision-panel";
 import { FinaleCard } from "@/components/sets/finale/finale-card";
@@ -30,6 +31,7 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { createCameraLink } from "@/lib/camera-link";
+import { useCan } from "@/lib/can";
 import { countMarks, openCandidates } from "@/lib/candidates";
 import { type SharedView, zoomShared } from "@/lib/coupled-view";
 import { pointsOf } from "@/lib/draft-points";
@@ -56,7 +58,11 @@ function pointKind(set: Asset, candidate: Parameters<typeof isModel>[1]) {
   return isText(set, candidate) ? "text" : "other";
 }
 
-/** Die Ansicht, sobald das Set geladen ist: links Kopf, Karten und Punkte, rechts die Entscheidung. */
+/**
+ * Die Ansicht, sobald das Set geladen ist: links Kopf, Karten und Punkte, rechts die Entscheidung. Die Wahl „Bester“, die
+ * Punkte und die Entscheidung brauchen `write` im Projekt (ADR 0008, F-72); ohne bleibt der Vergleich der Favoriten
+ * (gekoppelter Zoom, 3D-Kamera), und die Kürzel `p`, `1` bis `4` und `⌘↵` gibt es nicht (das Panel hängt nicht ein).
+ */
 function FinaleView({
   set,
   detail,
@@ -70,6 +76,7 @@ function FinaleView({
 }) {
   const { t } = useTranslation();
   const router = useRouter();
+  const mayWrite = useCan(set.projectSlug, "write");
   const store = usePointStore();
   const improve = useImprove(set);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -113,7 +120,7 @@ function FinaleView({
     });
 
   function choose(number: number) {
-    if (locked) return;
+    if (locked || !mayWrite) return;
     setBest(number);
     // Ein Ort ohne Text gehört dem Kandidaten, an dem er gesetzt wurde.
     store.dispatch({ type: "place", candidate: number, anchor: null });
@@ -127,7 +134,7 @@ function FinaleView({
       description: "finale.shortcuts.back",
       handler: deciding ? () => setDeciding(false) : back,
     },
-    ...(bestCandidate && (kind === "image" || kind === "model") && !locked
+    ...(mayWrite && bestCandidate && (kind === "image" || kind === "model") && !locked
       ? [
           {
             key: "p",
@@ -180,6 +187,7 @@ function FinaleView({
               decided={detail.outcome !== null || counts.promoted > 0}
             />
             <OriginTrail set={set} direct={detail.derivedFrom} />
+            <RoleNotice project={set.projectSlug} />
           </header>
           <p role="status" data-slot="announcement" className="sr-only">
             {announcement}
@@ -239,7 +247,7 @@ function FinaleView({
                     shared={sharedView}
                     model={modelView}
                     toolRef={candidate.number === best ? toolRef : undefined}
-                    onBest={() => choose(candidate.number)}
+                    onBest={mayWrite ? () => choose(candidate.number) : undefined}
                   />
                 ))}
               </CardRow>
@@ -330,7 +338,7 @@ function FinaleView({
                   )}
                 </div>
               )}
-              {bestCandidate ? (
+              {!mayWrite ? null : bestCandidate ? (
                 <FinalePoints
                   set={set}
                   best={bestCandidate}
@@ -350,7 +358,7 @@ function FinaleView({
           )}
         </div>
       </div>
-      {shown.length > 0 && (
+      {shown.length > 0 && mayWrite && (
         <>
           {/* Am Handy: Der Knopf in der Fußleiste öffnet die Entscheidung als Blatt von unten; ab `lg` steht sie rechts. */}
           <div className="sticky bottom-0 z-10 border-t bg-card px-4 pt-2.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] lg:hidden">

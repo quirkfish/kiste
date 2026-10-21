@@ -1,17 +1,18 @@
 import type { Agent, ApiToken, TokenScope } from "@kiste/api";
 import { unwrap } from "@kiste/api";
-import { TOKEN_NAME_MAX_LENGTH, TOKEN_SCOPES } from "@kiste/core";
+import { minRole, TOKEN_NAME_MAX_LENGTH, TOKEN_SCOPES } from "@kiste/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { client, projectsQuery, TOKENS_KEY } from "@/api";
+import { client, meQuery, projectsQuery, TOKENS_KEY } from "@/api";
 import { Field, FormError, SelectField } from "@/components/form";
 import { ErrorState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { DialogClose, DialogFooter } from "@/components/ui/dialog";
 import { NEVER_PAUSE } from "@/lib/mutation-mode";
 import {
+  allowedScopes,
   DEFAULT_EXPIRY,
   DEFAULT_SCOPES,
   defaultTokenName,
@@ -45,28 +46,38 @@ function Choices({
   );
 }
 
+/**
+ * Ein Auswahlkästchen mit Beschriftung. Am Handy ist das Label die Tippfläche (mindestens 44 px hoch), das Kästchen bleibt
+ * klein. Gesperrt (`disabled`) steht `note` als Grund darunter.
+ */
 function Choice({
   label,
   description,
+  note,
   checked,
+  disabled = false,
   onChange,
 }: {
   label: string;
   description?: string;
+  note?: string;
   checked: boolean;
+  disabled?: boolean;
   onChange: (checked: boolean) => void;
 }) {
   return (
-    <label className="flex items-start gap-2 text-sm">
+    <label className="flex items-start gap-2 text-sm has-disabled:cursor-not-allowed max-lg:min-h-11 max-lg:items-center">
       <input
         type="checkbox"
-        className="mt-0.5 size-4 shrink-0 accent-primary"
+        className="mt-0.5 size-4 shrink-0 accent-primary disabled:opacity-50 max-lg:mt-0"
         checked={checked}
+        disabled={disabled}
         onChange={(event) => onChange(event.target.checked)}
       />
-      <span className="min-w-0">
+      <span className={disabled ? "min-w-0 opacity-60" : "min-w-0"}>
         <span className="block">{label}</span>
         {description && <span className="block text-muted-foreground text-xs">{description}</span>}
+        {note && <span className="block text-muted-foreground text-xs italic">{note}</span>}
       </span>
     </label>
   );
@@ -82,8 +93,10 @@ const toggled = <T,>(set: ReadonlySet<T>, value: T, on: boolean) => {
 
 /**
  * Formular für ein neues API-Token: Name, Scopes (mindestens einer), Projekte (keins gewählt heißt alle) und Laufzeit.
- * Ohne `agent` entsteht das Token für die angemeldete Person, sonst für den Agenten. Gelingt es, geht das Klartext-Token
- * an `onCreated`; im Cache der Anfrage bleibt nur das Token ohne Klartext (`ApiToken`), die Liste lädt neu.
+ * Ohne `agent` entsteht das Token für die angemeldete Person, sonst für den Agenten. Ein persönliches Token wirkt höchstens
+ * mit der Rolle der Person (F-72, ADR 0016): Scopes, die keine Rolle der Projektauswahl zulässt (`allowedScopes`), sind
+ * abgewählt, gesperrt und gehen nie an den Server; ohne erlaubten Scope lässt sich nichts anlegen. Gelingt es, geht das
+ * Klartext-Token an `onCreated`; im Cache der Anfrage bleibt nur das Token ohne Klartext (`ApiToken`), die Liste lädt neu.
  */
 export function TokenForm({
   agent,
@@ -98,14 +111,32 @@ export function TokenForm({
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const projects = useQuery(projectsQuery);
+  const me = useQuery(meQuery);
   // Vorbelegt, damit ein Klick auf „Anlegen“ genügt (#116): Name mit Datum, damit er je Rechner eindeutig bleibt, und alle
-  // drei Scopes, weil ein Token nur zum Lesen die Ausnahme ist. Beides lässt sich vor dem Anlegen ändern.
+  // drei Scopes, weil ein Token nur zum Lesen die Ausnahme ist. Beides lässt sich vor dem Anlegen ändern. `scopes` ist der
+  // Wunsch; wirksam ist davon nur, was die Rolle in der Projektauswahl zulässt (`chosen`), so folgt die Vorbelegung der
+  // Auswahl: Wer ein Projekt mit Schreibrecht abwählt, verliert `write`, und wählt er es wieder, ist es wieder da.
   const [name, setName] = useState(() =>
     defaultTokenName(agent ? agent.name : t("tokens.form.defaultName")),
   );
   const [scopes, setScopes] = useState<ReadonlySet<TokenScope>>(() => new Set(DEFAULT_SCOPES));
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [expiry, setExpiry] = useState<ExpiryChoice>(DEFAULT_EXPIRY);
+
+  const isAdmin = me.data?.isAdmin ?? false;
+  const list = projects.data ?? [];
+  // Für Agenten zählt keine Rolle (sie wirken als Bearbeiter, ADR 0016); das Formular bleibt dort, wie es war.
+  const allowed = agent
+    ? TOKEN_SCOPES
+    : allowedScopes(
+        picked.size === 0 ? list : list.filter((project) => picked.has(project.id)),
+        isAdmin,
+      );
+  const ready = projects.isSuccess && (agent !== undefined || me.isSuccess);
+  // Solange Projekte oder Rolle laden, steht der Wunsch da (kein Flackern der Häkchen); gesendet wird erst danach.
+  const chosen = TOKEN_SCOPES.filter(
+    (scope) => scopes.has(scope) && (!ready || allowed.includes(scope)),
+  );
 
   const create = useMutation({
     ...NEVER_PAUSE,
@@ -114,7 +145,7 @@ export function TokenForm({
       try {
         const body = {
           name: name.trim(),
-          scopes: TOKEN_SCOPES.filter((scope) => scopes.has(scope)),
+          scopes: chosen,
           projects: [...picked],
           expiresAt: expiryDate(expiry),
         };
@@ -141,11 +172,13 @@ export function TokenForm({
 
   // Archivierte Projekte bieten wir nicht an; „alle Projekte“ umfasst sie trotzdem.
   const choices = projects.data?.filter((project) => !project.archivedAt) ?? [];
+  // Ein persönliches Token eines Menschen ohne Admin-Rechte reicht nur in seine eigenen Projekte (#175).
+  const own = !agent && !isAdmin;
   const projectHint =
     choices.length === 0
-      ? t("tokens.form.projectsNone")
+      ? t(own ? "tokens.form.projectsNoneOwn" : "tokens.form.projectsNone")
       : picked.size === 0
-        ? t("tokens.form.projectsAll")
+        ? t(own ? "tokens.form.projectsAllOwn" : "tokens.form.projectsAll")
         : t("tokens.form.projectsSome", { count: picked.size });
 
   return (
@@ -154,6 +187,8 @@ export function TokenForm({
       aria-busy={create.isPending}
       onSubmit={(event) => {
         event.preventDefault();
+        // Der Knopf ist dann schon gesperrt; ohne erlaubten Scope geht trotzdem nie etwas an den Server.
+        if (!ready || chosen.length === 0) return;
         create.mutate();
       }}
     >
@@ -165,13 +200,25 @@ export function TokenForm({
         maxLength={TOKEN_NAME_MAX_LENGTH}
         required
       />
-      <Choices legend={t("tokens.form.scopes")} hint={t("tokens.form.scopesHint")}>
+      <Choices
+        legend={t("tokens.form.scopes")}
+        hint={t(
+          ready && allowed.length === 0 ? "tokens.form.scopesNone" : "tokens.form.scopesHint",
+        )}
+      >
         {TOKEN_SCOPES.map((scope) => (
           <Choice
             key={scope}
             label={t(`tokens.scope.${scope}`)}
             description={t(`tokens.scopeDescription.${scope}`)}
-            checked={scopes.has(scope)}
+            // Gesperrt, nicht versteckt: Die drei Scopes bleiben die vertraute Form, der Hinweis nennt die nötige Rolle.
+            note={
+              ready && !allowed.includes(scope)
+                ? t("tokens.form.scopeNeedsRole", { role: t(`roles.${minRole([scope])}`) })
+                : undefined
+            }
+            checked={chosen.includes(scope)}
+            disabled={ready && !allowed.includes(scope)}
             onChange={(on) => setScopes(toggled(scopes, scope, on))}
           />
         ))}
@@ -214,10 +261,7 @@ export function TokenForm({
             {t("common.cancel")}
           </Button>
         </DialogClose>
-        <Button
-          type="submit"
-          disabled={create.isPending || scopes.size === 0 || !projects.isSuccess}
-        >
+        <Button type="submit" disabled={create.isPending || chosen.length === 0 || !ready}>
           {t(create.isPending ? "tokens.form.submitting" : "tokens.form.submit")}
         </Button>
       </DialogFooter>

@@ -33,8 +33,10 @@ function Kbd({ children, inverse }: { children: ReactNode; inverse?: boolean }) 
 
 /**
  * Die Entscheidungsleiste unten bei „Wartet auf dich“: **Verwerfen** (`x`, fragt nach einem Grund), **Kommentieren** (`c`)
- * und **Freigeben** (`f`) für die Version des Eintrags. Freigeben und Verwerfen setzen den Status wie auf der Detailseite;
- * danach verlässt der Eintrag die Liste, und die Ansicht springt zum nächsten (`InboxPage`). `onDecided` meldet den neuen
+ * und **Freigeben** (`f`) für die Version des Eintrags. Freigeben und Verwerfen gibt es nur mit `write` im Projekt
+ * (`statusTargets`); `AssetEntry` hängt die Leiste nur mit `comment` ein. Ohne Entscheidung heißt sie „Kommentar zu
+ * Version N“, ohne den Hinweis zu Freigeben und Verwerfen, und am Handy ist der eine Knopf so breit wie die Leiste.
+ * Freigeben und Verwerfen setzen den Status wie auf der Detailseite; danach verlässt der Eintrag die Liste, und die Ansicht springt zum nächsten (`InboxPage`). `onDecided` meldet den neuen
  * Status als Satz für die Ansage (die Leiste selbst verschwindet mit dem Eintrag, ihre eigene Ansage ginge verloren).
  * Am Handy (unter `lg`) sind es drei gleich breite Knöpfe von 56 px mit dem Symbol über der Beschriftung, bis an den unteren
  * Rand gepolstert (`env(safe-area-inset-bottom)`); der Satz darüber nennt, über welche Version sie entscheiden.
@@ -58,6 +60,7 @@ export function DecisionBar({
   // „freigegeben“ meldet, noch vor dem Sprung zum nächsten Eintrag.
   const canApprove = setStatus.isPending || targets.includes("approved");
   const canReject = setStatus.isPending || targets.includes("rejected");
+  const decides = canApprove || canReject;
 
   // `mutateAsync`: Nach dem Wechsel frischt die Liste auf, und die Leiste verschwindet mit dem Eintrag; Rückrufe von
   // `mutate` kämen dann nicht mehr an.
@@ -111,10 +114,19 @@ export function DecisionBar({
           className="size-2 shrink-0 rounded-full bg-signal [@media(max-height:30rem)]:hidden"
         />
         <p className="min-w-32 flex-1 text-[13.5px] max-lg:text-xs [@media(max-height:30rem)]:hidden">
-          <b>{t("inbox.decision.title", { number: version.number })}</b>{" "}
-          <span className="hidden text-muted-foreground @4xl:inline">
-            · {t("inbox.decision.hint")}
-          </span>
+          <b>
+            {t(decides ? "inbox.decision.title" : "inbox.decision.commentTitle", {
+              number: version.number,
+            })}
+          </b>
+          {decides && (
+            <>
+              {" "}
+              <span className="hidden text-muted-foreground @4xl:inline">
+                · {t("inbox.decision.hint")}
+              </span>
+            </>
+          )}
         </p>
         <div className="ml-auto flex flex-wrap gap-2 max-lg:w-full max-lg:flex-nowrap max-lg:[&>*]:flex-1">
           {canReject && (

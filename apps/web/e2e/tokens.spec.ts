@@ -214,7 +214,9 @@ test("a non-admin sees no admin area, neither in the menu nor at its address", a
   baseURL,
 }) => {
   await setupAdmin(page);
-  createMember(dataDir);
+  // Mit einer Mitgliedschaft als Bearbeiter: Ohne Projekt ließe das Token-Formular keinen Scope zu (#191).
+  await seed(baseURL).createProject("Moon Base");
+  createMember(dataDir, [{ project: "moon-base", role: "editor" }]);
   await page.context().clearCookies();
 
   await page.goto("/login");

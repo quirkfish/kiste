@@ -17,6 +17,7 @@ import { useShortcuts } from "@/components/shortcuts";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useCan } from "@/lib/can";
 import { buildThreads } from "@/lib/comments";
 import { hardError } from "@/lib/errors";
 import { useWide } from "@/lib/hooks";
@@ -115,6 +116,9 @@ export function AssetEntry({
   const rejected = entry.reasons.includes("rejected");
   const statusChanges = useQuery({ ...statusChangesQuery(entry.assetId), enabled: rejected });
   const me = useQuery(meQuery).data;
+  // Kommentieren (Leiste, `c`, „Nachfassen“) braucht `comment` im Projekt; Freigeben und Verwerfen prüft die Leiste selbst.
+  // Wer nicht kommentieren darf, darf auch nicht entscheiden (die Rollen sind eine Leiter): Dann gibt es keine Leiste.
+  const mayComment = useCan(entry.projectSlug, "comment");
   const [composing, setComposing] = useState(false);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -154,7 +158,9 @@ export function AssetEntry({
     else setComposing(true);
   }
   useShortcuts([
-    ...(shown ? [{ key: "c", description: "comments.shortcut", handler: openEditor }] : []),
+    ...(shown && mayComment
+      ? [{ key: "c", description: "comments.shortcut", handler: openEditor }]
+      : []),
     ...(STAGE_TYPES.includes(entry.type)
       ? [{ key: "Escape", description: "inbox.shortcuts.leaveStage", stage: true as const }]
       : []),
@@ -188,9 +194,9 @@ export function AssetEntry({
       shown={version}
       me={me}
       threads={threads}
-      composing={composing}
+      composing={composing && mayComment}
       textareaRef={textarea}
-      onCompose={side === "agents" ? openEditor : undefined}
+      onCompose={side === "agents" && mayComment ? openEditor : undefined}
       onClose={() => setComposing(false)}
       onSent={() => {
         setComposing(false);
@@ -282,7 +288,7 @@ export function AssetEntry({
           )}
         </div>
       </div>
-      {side === "me" && loaded && (
+      {side === "me" && loaded && mayComment && (
         <DecisionBar
           asset={asset.data}
           version={shown}

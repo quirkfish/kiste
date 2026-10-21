@@ -107,8 +107,10 @@ export function CandidateView({
   selected: boolean;
   /** Der Fokus geht beim Erscheinen auf die Überschrift (nur der Wert beim ersten Rendern zählt). */
   focusHeading?: boolean;
-  onMark: (mark: "favorite" | "rejected") => void;
-  onToggleSelect: () => void;
+  /** Favorit und Verwerfen; ohne fehlen die Knöpfe (nur mit `write` im Projekt). */
+  onMark?: (mark: "favorite" | "rejected") => void;
+  /** Das Kästchen zum Auswählen; ohne fehlt es (nur mit `write` im Projekt). */
+  onToggleSelect?: () => void;
   /** Zurück ins Raster (Esc). */
   onBack: () => void;
 }) {
@@ -149,31 +151,35 @@ export function CandidateView({
           />
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          type="button"
-          variant={candidate.mark === "favorite" ? "default" : "outline"}
-          aria-pressed={candidate.mark === "favorite"}
-          aria-keyshortcuts="f"
-          className="max-md:min-w-0 max-md:flex-1"
-          onClick={() => onMark("favorite")}
-        >
-          <StarIcon className={candidate.mark === "favorite" ? "fill-current" : undefined} />
-          {t("sets.action.favorite")}
-          <Hint>f</Hint>
-        </Button>
-        <Button
-          type="button"
-          variant={candidate.mark === "rejected" ? "destructive" : "outline"}
-          aria-pressed={candidate.mark === "rejected"}
-          aria-keyshortcuts="x"
-          className="max-md:min-w-0 max-md:flex-1"
-          onClick={() => onMark("rejected")}
-        >
-          <XIcon />
-          {t("sets.action.reject")}
-          <Hint>x</Hint>
-        </Button>
+      <div className="flex flex-wrap items-center gap-2 empty:hidden">
+        {onMark && (
+          <>
+            <Button
+              type="button"
+              variant={candidate.mark === "favorite" ? "default" : "outline"}
+              aria-pressed={candidate.mark === "favorite"}
+              aria-keyshortcuts="f"
+              className="max-md:min-w-0 max-md:flex-1"
+              onClick={() => onMark("favorite")}
+            >
+              <StarIcon className={candidate.mark === "favorite" ? "fill-current" : undefined} />
+              {t("sets.action.favorite")}
+              <Hint>f</Hint>
+            </Button>
+            <Button
+              type="button"
+              variant={candidate.mark === "rejected" ? "destructive" : "outline"}
+              aria-pressed={candidate.mark === "rejected"}
+              aria-keyshortcuts="x"
+              className="max-md:min-w-0 max-md:flex-1"
+              onClick={() => onMark("rejected")}
+            >
+              <XIcon />
+              {t("sets.action.reject")}
+              <Hint>x</Hint>
+            </Button>
+          </>
+        )}
         {candidate.promoted ? (
           <Badge className="gap-1 bg-green-100 px-2 py-1 text-green-900 text-sm dark:bg-green-500/20 dark:text-green-200">
             <CheckIcon className="size-3.5" aria-hidden />
@@ -187,16 +193,18 @@ export function CandidateView({
             </Link>
           </Badge>
         ) : (
-          <label className="flex min-h-10 items-center gap-2 text-sm max-lg:min-h-11 max-md:w-full md:min-h-8">
-            <input
-              type="checkbox"
-              className="size-5 accent-primary"
-              checked={selected}
-              disabled={!isPromotable(candidate)}
-              onChange={onToggleSelect}
-            />
-            {t("sets.single.select")}
-          </label>
+          onToggleSelect && (
+            <label className="flex min-h-10 items-center gap-2 text-sm max-lg:min-h-11 max-md:w-full md:min-h-8">
+              <input
+                type="checkbox"
+                className="size-5 accent-primary"
+                checked={selected}
+                disabled={!isPromotable(candidate)}
+                onChange={onToggleSelect}
+              />
+              {t("sets.single.select")}
+            </label>
+          )
         )}
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-sm">

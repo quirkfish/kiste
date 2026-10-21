@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { candidateSetQuery } from "@/api";
 import { ArchiveButton, MoveDialog } from "@/components/asset-detail/asset-actions";
 import { AssetTitle } from "@/components/asset-detail/asset-title";
+import { RoleNotice } from "@/components/role-notice";
 import { CandidateGrid } from "@/components/sets/candidate-grid";
 import { CandidateView } from "@/components/sets/candidate-view";
 import { DecisionBar } from "@/components/sets/decision-bar";
@@ -27,6 +28,7 @@ import { useShortcuts } from "@/components/shortcuts";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useCan } from "@/lib/can";
 import {
   adjacent,
   applyMarks,
@@ -49,7 +51,8 @@ import { finaleParam, MIN_COMPARED } from "@/lib/finale";
 
 /**
  * Kopf des Kontaktabzugs wie bei einem Asset: Name und Beschreibung lassen sich an Ort und Stelle ändern (`AssetTitle`),
- * das Set lässt sich verschieben und archivieren; darunter die Marken, ein archiviertes Set trägt „Archiviert“.
+ * das Set lässt sich verschieben und archivieren (das sperren die Bausteine selbst nach Rolle); darunter die Marken, ein
+ * archiviertes Set trägt „Archiviert“, und für Betrachter und Kommentatoren der Rollenhinweis.
  */
 function SetHeader({ set }: { set: Asset }) {
   const { t } = useTranslation();
@@ -69,6 +72,7 @@ function SetHeader({ set }: { set: Asset }) {
         </Badge>
         {set.archivedAt && <Badge>{t("assets.archived")}</Badge>}
       </div>
+      <RoleNotice project={set.projectSlug} />
     </>
   );
 }
@@ -91,6 +95,10 @@ const FILTERS = ["all", "none", "favorite", "rejected"] as const;
  * (Dialoge für Gründe und Notiz), die Auswahl, **Übernehmen** und **Favoriten vergleichen**. Im Kopf stehen die Schritte
  * (Sichten, Finale, Entscheiden), die Herkunftskette und, wenn der Lauf einen Ausgang hat, dieser mit „Zurücknehmen“.
  *
+ * Markieren, Auswählen, Übernehmen und der Ausgang des Laufs sind Entscheidungen und brauchen `write` im Projekt (ADR 0008,
+ * F-72): Ohne fehlen Kästchen, Knöpfe, Dialoge und die Kürzel `f`, `x`, Leertaste und `p`; Blättern, Öffnen und das
+ * Finale (`v`) bleiben.
+ *
  * Fokus: Beim Wechsel zwischen Raster und Einzelansicht verschwindet das Element, auf dem er lag. Die Einzelansicht setzt ihn
  * auf ihre Überschrift (Enter sagt den Wechsel zusätzlich an), das Raster auf die hervorgehobene Kachel; wer die Adresse
  * öffnet, bekommt keinen gesetzt. Fällt die fokussierte Kachel durch Markieren aus dem Filter, übernimmt die neue
@@ -106,6 +114,7 @@ export function ContactSheet({
   onSearchChange: (search: CandidateSearch, options?: { replace?: boolean }) => void;
 }) {
   const { t } = useTranslation();
+  const mayWrite = useCan(set.projectSlug, "write");
   const mark = useMarkCandidates(set.id);
   const pendingMarks = usePendingMarks(set.id);
   const markFailures = useMarkFailures(set.id);
@@ -220,16 +229,28 @@ export function ContactSheet({
                   },
                 },
               ]),
-          {
-            key: "f",
-            description: "sets.shortcuts.favorite",
-            handler: () => markActive("favorite"),
-          },
-          { key: "x", description: "sets.shortcuts.reject", handler: () => markActive("rejected") },
-          { key: " ", description: "sets.shortcuts.select", handler: () => toggleSelect(active) },
+          ...(mayWrite
+            ? [
+                {
+                  key: "f",
+                  description: "sets.shortcuts.favorite",
+                  handler: () => markActive("favorite"),
+                },
+                {
+                  key: "x",
+                  description: "sets.shortcuts.reject",
+                  handler: () => markActive("rejected"),
+                },
+                {
+                  key: " ",
+                  description: "sets.shortcuts.select",
+                  handler: () => toggleSelect(active),
+                },
+              ]
+            : []),
         ]
       : []),
-    ...(chosen.length > 0
+    ...(mayWrite && chosen.length > 0
       ? [{ key: "p", description: "sets.shortcuts.promote", handler: () => setPromoting(true) }]
       : []),
     ...(favorites.length >= MIN_COMPARED
@@ -296,6 +317,7 @@ export function ContactSheet({
             {detail.data.outcome && (
               <OutcomeBand
                 setId={set.id}
+                project={set.projectSlug}
                 outcome={detail.data.outcome}
                 onRevoked={() => setAnnouncement(t("sets.outcome.announce.revoked"))}
               />
@@ -326,8 +348,8 @@ export function ContactSheet({
             search={overview}
             selected={chosen.some((candidate) => candidate.number === single.number)}
             focusHeading={enteringSingle}
-            onMark={markActive}
-            onToggleSelect={() => toggleSelect(single)}
+            onMark={mayWrite ? markActive : undefined}
+            onToggleSelect={mayWrite ? () => toggleSelect(single) : undefined}
             onBack={back}
           />
         ) : (
@@ -377,6 +399,7 @@ export function ContactSheet({
               size={tileSizeOf(search)}
               cursor={highlighted?.number}
               selection={chosen.map((candidate) => candidate.number)}
+              selectable={mayWrite}
               focusCursor={returningToGrid}
               onCursor={setCursor}
               onToggleSelect={toggleSelect}
@@ -389,6 +412,7 @@ export function ContactSheet({
           set={set}
           chosen={chosen}
           favorites={favorites}
+          mayDecide={mayWrite}
           onClear={() => setSelection([])}
           onPromote={() => setPromoting(true)}
           onNewRun={() => setOutcomeKind("refine")}
@@ -398,26 +422,30 @@ export function ContactSheet({
       <p className="hidden text-muted-foreground text-xs lg:block">
         <kbd className="rounded border bg-muted px-1 font-mono">?</kbd> {t("shortcuts.hint")}
       </p>
-      <PromoteDialog
-        set={set}
-        candidates={chosen}
-        open={promoting}
-        onOpenChange={setPromoting}
-        onPromoted={() => setSelection([])}
-      />
-      <OutcomeDialog
-        open={outcomeKind !== null}
-        onOpenChange={(open) => !open && setOutcomeKind(null)}
-        set={set}
-        kind={outcomeKind ?? "none"}
-        agent={agent}
-        favorites={favorites}
-        openCount={openCandidates(all).length}
-        onDone={(kind) => {
-          setOutcomeKind(null);
-          setAnnouncement(t(`sets.outcome.announce.${kind}`));
-        }}
-      />
+      {mayWrite && (
+        <>
+          <PromoteDialog
+            set={set}
+            candidates={chosen}
+            open={promoting}
+            onOpenChange={setPromoting}
+            onPromoted={() => setSelection([])}
+          />
+          <OutcomeDialog
+            open={outcomeKind !== null}
+            onOpenChange={(open) => !open && setOutcomeKind(null)}
+            set={set}
+            kind={outcomeKind ?? "none"}
+            agent={agent}
+            favorites={favorites}
+            openCount={openCandidates(all).length}
+            onDone={(kind) => {
+              setOutcomeKind(null);
+              setAnnouncement(t(`sets.outcome.announce.${kind}`));
+            }}
+          />
+        </>
+      )}
     </div>
   );
 }

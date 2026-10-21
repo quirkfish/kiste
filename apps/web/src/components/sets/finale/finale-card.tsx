@@ -25,7 +25,8 @@ const FACTS: readonly FactKey[] = [
 /**
  * Eine Karte des Finales: Nummer, Favorit, Seed, die Vorschau, die Angaben (Maße, Dreiecke, …) und die Wahl **Bester**.
  * Die Karte des Besten trägt einen Rahmen in der Signalfarbe und die Punkte (`DraftPinsProvider`); die anderen zeigen nur
- * die Vorschau. Ein übernommener Kandidat nennt sein Ziel und lässt sich nicht noch einmal wählen.
+ * die Vorschau. Ein übernommener Kandidat nennt sein Ziel und lässt sich nicht noch einmal wählen. Ohne `onBest` (kein
+ * `write` im Projekt) fehlt die Wahl.
  */
 export function FinaleCard({
   set,
@@ -45,7 +46,8 @@ export function FinaleCard({
   model: FinaleModelView;
   /** Das Werkzeug „Punkt setzen“ der Bühne dieser Karte, wenn sie Bild oder Modell hat (nur die Karte des Besten bekommt es). */
   toolRef?: Ref<PointHandle>;
-  onBest: () => void;
+  /** Wählt diesen Kandidaten als Besten; ohne fehlt die Wahl. */
+  onBest?: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const seed = seedOf(candidate);
@@ -115,27 +117,29 @@ export function FinaleCard({
         </dl>
       )}
       {/* Am Handy ist die Wahl ein Schalter über die ganze Zeile (48 px); es bleibt ein Auswahlfeld, das Tastatur und Screenreader kennen. */}
-      <label
-        className={cn(
-          "flex min-h-9 items-center gap-2 rounded-lg border px-3 font-semibold text-[13.5px] max-lg:min-h-11 max-md:min-h-12",
-          isBest && "border-signal bg-signal/10 text-signal",
-          !isPromotable(candidate) && "opacity-50",
-        )}
-      >
-        <input
-          type="radio"
-          name="best"
-          className="peer size-4 accent-signal max-md:sr-only"
-          checked={isBest}
-          disabled={!isPromotable(candidate)}
-          onChange={onBest}
-        />
-        {t("finale.card.best")}
-        <span
-          aria-hidden
-          className="ml-auto hidden h-6 w-10 shrink-0 rounded-full bg-muted-foreground/30 p-0.5 transition-colors after:block after:size-5 after:rounded-full after:bg-white after:shadow-sm after:transition-transform peer-checked:bg-signal peer-checked:after:translate-x-4 peer-focus-visible:ring-3 peer-focus-visible:ring-ring/50 motion-reduce:transition-none max-md:block"
-        />
-      </label>
+      {onBest && (
+        <label
+          className={cn(
+            "flex min-h-9 items-center gap-2 rounded-lg border px-3 font-semibold text-[13.5px] max-lg:min-h-11 max-md:min-h-12",
+            isBest && "border-signal bg-signal/10 text-signal",
+            !isPromotable(candidate) && "opacity-50",
+          )}
+        >
+          <input
+            type="radio"
+            name="best"
+            className="peer size-4 accent-signal max-md:sr-only"
+            checked={isBest}
+            disabled={!isPromotable(candidate)}
+            onChange={onBest}
+          />
+          {t("finale.card.best")}
+          <span
+            aria-hidden
+            className="ml-auto hidden h-6 w-10 shrink-0 rounded-full bg-muted-foreground/30 p-0.5 transition-colors after:block after:size-5 after:rounded-full after:bg-white after:shadow-sm after:transition-transform peer-checked:bg-signal peer-checked:after:translate-x-4 peer-focus-visible:ring-3 peer-focus-visible:ring-ring/50 motion-reduce:transition-none max-md:block"
+          />
+        </label>
+      )}
     </article>
   );
 }

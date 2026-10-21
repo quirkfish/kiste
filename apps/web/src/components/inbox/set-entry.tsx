@@ -33,7 +33,9 @@ export function SetEntry({ entry, side, position, onMove, onBack }: DetailProps)
           chips={<Badge>{t("inbox.setLabel")}</Badge>}
         />
         <TurnBand entry={entry} side={side} />
-        {outcome && <OutcomeBand setId={entry.assetId} outcome={outcome} />}
+        {outcome && (
+          <OutcomeBand setId={entry.assetId} project={entry.projectSlug} outcome={outcome} />
+        )}
         <section className="flex flex-wrap items-start gap-5 rounded-xl border p-4">
           <EntryPreview entry={entry} className="size-32" />
           <div className="grid min-w-0 content-start gap-2">
