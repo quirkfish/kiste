@@ -8,6 +8,7 @@ import {
   CandidateCountsSchema,
   orNull,
   SearchQuery,
+  SpriteSheetSchema,
   TagNames,
   toAssetDto,
   UserRef,
@@ -44,6 +45,10 @@ const SearchHit = AssetSchema.extend({
   thumbnailSha256: z.string().nullable().openapi({
     description:
       "SHA-256 der Rendition `thumb-256` der aktuellen Version (Download über /blobs/{sha256}); `null`, solange es keine gibt",
+  }),
+  spritesheet: SpriteSheetSchema.optional().openapi({
+    description:
+      "Das Raster der aktuellen Version (`metadata.spritesheet`), so wie es gespeichert ist; fehlt, wenn sie keins hat",
   }),
   creator: orNull(
     UserRef,
@@ -147,6 +152,7 @@ export function searchRoutes(db: Db, publicUrl: string) {
             highlights: hit.highlights,
             matchedTerms: hit.matchedTerms,
             thumbnailSha256: hit.thumbnailSha256,
+            spritesheet: hit.spritesheet,
             creator: hit.creator,
             counts: hit.counts,
           })),

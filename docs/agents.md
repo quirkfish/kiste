@@ -341,6 +341,20 @@ Weitere freie Felder (`model`, `negativePrompt`, `steps`, `blender` …) sind er
 
 **Kandidaten-Sets.** Die Herkunft des Sets (`set create --provenance`, `create_candidate_set`) gilt für jeden Kandidaten; dessen eigene Werte gewinnen. Typisch: `tool` und `workflow` am Set, `seed` und `prompt` je Kandidat. Beim Übernehmen bleibt die Herkunft des Kandidaten erhalten, dazu kommt `candidate: { set, number }`.
 
+**Sprite-Sheets.** Ein Sprite-Sheet ist eine Animation als Raster in einem Bild (etwa die Frames eines Videos aus ComfyUI). Kiste errät das Raster nicht; der Agent gibt es in den freien Metadaten mit: `metadata.spritesheet = {"columns": 8, "rows": 8, "frames": 60, "fps": 24}`. `columns` und `rows` sind je 1–64, `frames` höchstens `columns`·`rows` (ohne Angabe alle Zellen), `fps` 1–120 (ohne Angabe 24); die Frames laufen zeilenweise von links oben, andere Felder sind nicht erlaubt. Ein ungültiges Raster lehnt der Server beim Anlegen mit 422 `invalid` ab (die Meldung nennt das Feld). Die Web-UI spielt solche Bilder als Flipbook ab: im Viewer mit Bildrate, Einzelbild und „Ganzes Sheet“, im Kontaktabzug und in der Bibliothek direkt in der Kachel (beim Darüberfahren und mit „Alle abspielen“ im selben Takt). Fehlt das Raster, kann ein Bearbeiter es im Viewer nachtragen, im Set auch für alle Kandidaten.
+
+```bash
+kiste push boom.png --asset space-boys/boom --meta '{"spritesheet": {"columns": 8, "rows": 8, "frames": 60, "fps": 24}}'
+```
+
+Mit `kiste set add`: das Feld `metadata` in der Zeile von `--provenance-from`; wie `renditions` gehört es nicht zur Herkunft.
+
+```jsonl
+{"file": "out/boom-1.png", "seed": 7, "metadata": {"spritesheet": {"columns": 8, "rows": 8, "frames": 60, "fps": 24}}}
+```
+
+Mit MCP: `metadata` in `upload_version` oder je Eintrag von `add_candidates`, z. B. `{"path": "boom-1.png", "mime": "image/png", "metadata": {"spritesheet": {"columns": 8, "rows": 8, "fps": 24}}}`. Nachträglich (REST): `PATCH /api/v1/assets/{id}/versions/{n}` mit `{"spritesheet": {…}}` setzt nur das Raster (`null` entfernt es), die übrigen Metadaten bleiben; bei einem Set ist `n` die Kandidaten-Nummer.
+
 ## 7. Renditions
 
 Eine Rendition ist eine abgeleitete Datei einer Version: ein Thumbnail, eine 3D-Vorschau. Die Art ist frei wählbar (`[a-z0-9]+(-[a-z0-9]+)*`, bis zu 50 je Version); diese drei haben eine feste Bedeutung:

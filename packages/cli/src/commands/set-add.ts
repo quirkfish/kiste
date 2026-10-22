@@ -29,13 +29,28 @@ const BATCH_SUFFIX = 6;
 /** Eine Rendition aus dem Feld `renditions` einer Zeile: Art und Pfad wie in der Zeile (relativ zum aktuellen Verzeichnis). */
 type RenditionSpec = { kind: string; path: string };
 
-/** Herkunft und Renditions einer Datei aus einer Zeile der JSONL-Datei; `line` für Meldungen. */
+/** Herkunft, Metadaten und Renditions einer Datei aus einer Zeile der JSONL-Datei; `line` für Meldungen. */
 type ProvenanceLine = {
   line: number;
   file: string;
   provenance: Record<string, unknown>;
+  metadata: Record<string, unknown> | undefined;
   renditions: RenditionSpec[];
 };
+
+/**
+ * Das Feld `metadata` einer Zeile: die freien Metadaten des Kandidaten (wie `push --meta`), ein JSON-Objekt, etwa das
+ * Raster eines Sprite-Sheets (`{"spritesheet": {"columns": 8, "rows": 8}}`). Ob das Raster stimmt, prüft der Server.
+ */
+function parseMetadataField(value: unknown, line: number): Record<string, unknown> | undefined {
+  if (value === undefined) return undefined;
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    throw usageError(
+      `--provenance-from: line ${line}: "metadata" must be a JSON object, like {"spritesheet": {"columns": 8, "rows": 8}}. Nothing was uploaded.`,
+    );
+  }
+  return value as Record<string, unknown>;
+}
 
 /**
  * Das Feld `renditions` einer Zeile: ein Objekt von Art zu Pfad (`{"preview-glb": "a.glb"}`), jede Art wie bei
@@ -66,7 +81,8 @@ function parseRenditionField(value: unknown, line: number): RenditionSpec[] {
 
 /**
  * Liest die Datei von `--provenance-from`: je Zeile ein JSON-Objekt, `file` ist der Pfad der Datei, `renditions` ihre
- * Renditions (`parseRenditionField`) und alles andere ihre Herkunft (`{"file": "a.png", "seed": 7, "prompt": "…"}`).
+ * Renditions (`parseRenditionField`), `metadata` ihre freien Metadaten (`parseMetadataField`) und alles andere ihre
+ * Herkunft (`{"file": "a.png", "seed": 7, "prompt": "…"}`).
  * Leere Zeilen zählen nicht. Die Meldungen von `JSON.parse` und des Dateisystems stehen nie in der Ausgabe, denn sie
  * zitieren Stücke der Eingabe.
  */
@@ -96,14 +112,20 @@ async function readProvenanceFile(path: string): Promise<ProvenanceLine[]> {
         `--provenance-from: line ${line} must be a JSON object like {"file": "a.png", "seed": 7}.`,
       );
     }
-    // `renditions` gehört nicht zur Herkunft (früher landete ein so genannter Schlüssel dort).
-    const { file, renditions, ...provenance } = parsed as Record<string, unknown>;
+    // `renditions` und `metadata` gehören nicht zur Herkunft (früher landete ein so genannter Schlüssel dort).
+    const { file, renditions, metadata, ...provenance } = parsed as Record<string, unknown>;
     if (typeof file !== "string" || file === "") {
       throw usageError(
         `--provenance-from: line ${line} has no "file" (the path of the file as given on the command line).`,
       );
     }
-    entries.push({ line, file, provenance, renditions: parseRenditionField(renditions, line) });
+    entries.push({
+      line,
+      file,
+      provenance,
+      metadata: parseMetadataField(metadata, line),
+      renditions: parseRenditionField(renditions, line),
+    });
   }
   return entries;
 }
@@ -179,7 +201,7 @@ export const setAdd: Subcommand = {
     optionsHelp([
       [
         "--provenance-from <jsonl>",
-        'Where each file comes from: a file with one JSON object per line, "file" is the path as on the\ncommand line, the other fields are the provenance (tool, seed, prompt, …) of that candidate:\n{"file": "img1.png", "seed": 7, "prompt": "a blue anchor"}\nFiles without a line get none; the server reads the metadata of PNG files itself.\nThe field "renditions" is not provenance: it ships derived files with the candidate, kind to file,\ne.g. the 3D preview of a .blend: {"file": "a.blend", "renditions": {"preview-glb": "a.glb"}}\n(paths relative to the current directory; a file named in several lines goes up once).\nA path in the file that is not on the command line is an error, before anything is uploaded.',
+        'Where each file comes from: a file with one JSON object per line, "file" is the path as on the\ncommand line, the other fields are the provenance (tool, seed, prompt, …) of that candidate:\n{"file": "img1.png", "seed": 7, "prompt": "a blue anchor"}\nFiles without a line get none; the server reads the metadata of PNG files itself.\nThe field "renditions" is not provenance: it ships derived files with the candidate, kind to file,\ne.g. the 3D preview of a .blend: {"file": "a.blend", "renditions": {"preview-glb": "a.glb"}}\n(paths relative to the current directory; a file named in several lines goes up once).\nThe field "metadata" is not provenance either: it is the free metadata of the candidate, like\npush --meta, e.g. the grid of a sprite sheet (frames row by row from the top left, fps default 24):\n{"file": "boom.png", "metadata": {"spritesheet": {"columns": 8, "rows": 8, "frames": 60, "fps": 24}}}\nA path in the file that is not on the command line is an error, before anything is uploaded.',
       ],
       [
         "--idempotency-key <key>",
@@ -268,6 +290,7 @@ export const setAdd: Subcommand = {
             files: [upload],
             details: {
               provenance: Object.keys(provenance).length > 0 ? provenance : undefined,
+              metadata: lines.get(file)?.metadata,
               renditions: shipped.length > 0 ? shipped : undefined,
             },
           });

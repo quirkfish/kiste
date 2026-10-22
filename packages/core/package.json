@@ -7,6 +7,8 @@
     ".": "./src/index.ts",
     "./anchors": "./src/anchors.ts",
     "./mentions": "./src/mentions.ts",
+    "./spritesheet": "./src/spritesheet.ts",
+    "./spritesheet-schema": "./src/spritesheet-schema.ts",
     "./db": "./src/db/index.ts",
     "./storage": "./src/storage.ts",
     "./metadata": "./src/metadata.ts",

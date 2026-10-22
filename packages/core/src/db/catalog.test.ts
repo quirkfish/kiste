@@ -20,6 +20,7 @@ import {
   schema,
   setAutoMetadata,
   updateAsset,
+  updateVersion,
 } from "./index.ts";
 
 const sha = (c: string) => c.repeat(64);
@@ -212,6 +213,69 @@ describe("ungültige Versionen", () => {
         files: [{ path: "a", sha256: sha("a"), role: "main" }],
       }),
     ).toThrow(expect.objectContaining({ code: "not_found" }));
+  });
+});
+
+describe("metadata.spritesheet", () => {
+  const setup = () => {
+    const project = createProject(db, { name: "P" });
+    const asset = createAsset(db, { project: project.id, name: "A", type: "image" });
+    registerBlob(db, { sha256: sha("a"), size: 1, mime: "image/png" });
+    return asset;
+  };
+  const files = [{ path: "a.png", sha256: sha("a"), role: "main" as const }];
+
+  test("ungültig beim Anlegen → invalid, nichts gespeichert", () => {
+    const asset = setup();
+    expect(() =>
+      createVersion(db, {
+        assetId: asset.id,
+        files,
+        metadata: { spritesheet: { columns: 4, rows: 4, frames: 17 } },
+      }),
+    ).toThrow(expect.objectContaining({ code: "invalid" }));
+    expect(db.select().from(schema.versions).all()).toHaveLength(0);
+  });
+
+  test("gültig beim Anlegen bleibt, wie es kam", () => {
+    const asset = setup();
+    createVersion(db, {
+      assetId: asset.id,
+      files,
+      metadata: { spritesheet: { columns: 4, rows: 4 } },
+    });
+    expect(getVersion(db, asset.id, 1).metadata.spritesheet).toEqual({ columns: 4, rows: 4 });
+  });
+
+  test("`spritesheet` im Patch setzt und entfernt nur das Raster; die übrigen Metadaten und `auto` bleiben", () => {
+    const asset = setup();
+    const { id } = createVersion(db, { assetId: asset.id, files, metadata: { farbe: "rot" } });
+    setAutoMetadata(db, id, { width: 64, height: 64 });
+    updateVersion(db, asset.id, 1, { spritesheet: { columns: 2, rows: 2, fps: 8 } });
+    expect(getVersion(db, asset.id, 1).metadata).toEqual({
+      farbe: "rot",
+      auto: { width: 64, height: 64 },
+      spritesheet: { columns: 2, rows: 2, fps: 8 },
+    });
+    updateVersion(db, asset.id, 1, { spritesheet: null });
+    expect(getVersion(db, asset.id, 1).metadata).toEqual({
+      farbe: "rot",
+      auto: { width: 64, height: 64 },
+    });
+  });
+
+  test("ungültig beim Ändern → invalid, nichts geändert", () => {
+    const asset = setup();
+    createVersion(db, { assetId: asset.id, files, metadata: { farbe: "rot" } });
+    for (const patch of [
+      { spritesheet: { columns: 0, rows: 2 } },
+      { metadata: { spritesheet: { columns: 2, rows: 2, fps: 500 } } },
+    ]) {
+      expect(() => updateVersion(db, asset.id, 1, patch)).toThrow(
+        expect.objectContaining({ code: "invalid" }),
+      );
+    }
+    expect(getVersion(db, asset.id, 1).metadata).toEqual({ farbe: "rot" });
   });
 });
 

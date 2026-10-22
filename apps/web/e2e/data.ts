@@ -40,6 +40,14 @@ export const TONE_WAV = readFileSync(
 export const TONE_FLAC = readFileSync(
   fileURLToPath(new URL("../../../packages/core/test/fixtures/tone.flac", import.meta.url)),
 );
+/**
+ * Sprite-Sheet aus den Core-Tests (#277): 64 × 64 Pixel, 4 × 4 Frames zu 16 × 16, Frame i in der Farbe
+ * Rot (i mod 4)·80 + 15, Grün ⌊i / 4⌋·80 + 15, Blau 128 (`spriteColor`), mit 2 Pixeln durchsichtigem Rand je Frame.
+ */
+export const SPRITE_PNG = readFileSync(
+  fileURLToPath(new URL("../../../packages/core/test/fixtures/sprite-4x4.png", import.meta.url)),
+);
+export const spriteColor = (i: number) => [(i % 4) * 80 + 15, Math.floor(i / 4) * 80 + 15, 128];
 
 /**
  * `box.glb` als `.gltf` mit allem eingebettet, wie Blender es mit „glTF Embedded“ schreibt: der Buffer als
@@ -187,7 +195,10 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
     project: string,
     name: string,
     n: number,
-    file: (i: number, slug: string) => Promise<{ path: string; data: Blob }>,
+    file: (
+      i: number,
+      slug: string,
+    ) => Promise<{ path: string; data: Blob; metadata?: Record<string, unknown> }>,
   ) {
     const slug = slugify(name);
     const set = unwrap(
@@ -199,10 +210,11 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
     const inputs = await Promise.all(
       Array.from({ length: n }, async (_, k) => {
         const i = k + 1;
-        const { path, data } = await file(i, slug);
+        const { path, data, metadata } = await file(i, slug);
         const blob = await client.uploadBlob(data);
         return {
           files: [{ path, sha256: blob.sha256, role: "main" as const }],
+          metadata,
           provenance: { seed: 1000 + i, prompt: `${name} variante ${i}` },
         };
       }),
@@ -369,6 +381,16 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
           ? { path: `${slug}_1.wav`, data: new Blob([TONE_WAV], { type: "audio/wav" }) }
           : { path: `${slug}_2.flac`, data: new Blob([TONE_FLAC]) },
       ),
+    /**
+     * Set mit drei Kandidaten aus dem Sprite-Sheet `SPRITE_PNG`: 1 und 2 mit `metadata.spritesheet` (4 × 4, 4 fps, damit
+     * ein Test jeden Frame sieht), 3 ohne Raster.
+     */
+    createSpriteCandidateSet: (project: string, name: string) =>
+      fillCandidateSet(project, name, 3, async (i, slug) => ({
+        path: `${slug}_${i}.png`,
+        data: new Blob([SPRITE_PNG], { type: "image/png" }),
+        metadata: i < 3 ? { spritesheet: { columns: 4, rows: 4, fps: 4 } } : undefined,
+      })),
     /** Markiert Kandidaten eines Sets (z. B. als Favoriten), ohne sie im Raster anzuklicken. */
     async markCandidates(setId: string, ids: string[], mark: "none" | "favorite" | "rejected") {
       return unwrap(

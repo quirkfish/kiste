@@ -27,6 +27,7 @@ import {
   type SearchSort,
   type VersionStatus,
 } from "../index.ts";
+import type { SpriteSheet } from "../spritesheet.ts";
 import { assetTarget, recordAudit } from "./audit.ts";
 import { type CandidateCounts, candidateCountsOf, setCreatorsOf } from "./candidates.ts";
 import {
@@ -36,6 +37,7 @@ import {
   currentCreatorsOf,
   getAsset,
   getProject,
+  spriteSheetsOf,
   thumbnailsOf,
   touchAsset,
 } from "./catalog.ts";
@@ -276,6 +278,8 @@ export type SearchHit = Asset & {
   matchedTerms?: MatchedTerms;
   /** SHA-256 des Thumbnails der aktuellen Version (`LIST_THUMBNAIL_KIND`); `null`, solange keins vorliegt. */
   thumbnailSha256: string | null;
+  /** Das Raster der aktuellen Version, wenn sie ein (gültiges) `metadata.spritesheet` hat; sonst fehlt es. */
+  spritesheet?: SpriteSheet;
   /**
    * Ersteller der aktuellen Version, bei Sets der des ersten Kandidaten (wie `CandidateSet.creator`); `null` ohne Version
    * bzw. Kandidaten oder wenn sie ohne Benutzer entstand (Admin-Token).
@@ -475,6 +479,10 @@ export function searchAssets(db: Conn, f: SearchFilter = {}) {
     db,
     page.map((r) => r.id),
   );
+  const sheets = spriteSheetsOf(
+    db,
+    page.map((r) => r.id),
+  );
   // Ersteller und Zähler, je Art eine Abfrage für die ganze Seite: Ein Set hat keine fachlich aktuelle Version, sein
   // Ersteller ist der des ersten Kandidaten.
   const idsOf = (kind: AssetKind) =>
@@ -492,6 +500,7 @@ export function searchAssets(db: Conn, f: SearchFilter = {}) {
             highlights: highlights.get(r.id),
             matchedTerms: match ? (matchedTerms.get(r.id) ?? {}) : undefined,
             thumbnailSha256: thumbnails.get(r.id) ?? null,
+            spritesheet: sheets.get(r.id),
             creator:
               (asset.kind === "candidate_set" ? setCreators : assetCreators).get(r.id) ?? null,
             counts: asset.kind === "candidate_set" ? (setCounts.get(r.id) ?? null) : null,

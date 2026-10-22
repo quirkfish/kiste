@@ -45,6 +45,7 @@ import type {
   StatusChange,
   Version,
 } from "@kiste/core/db";
+import { SpriteSheetSchema as SpriteSheetShape } from "@kiste/core/spritesheet-schema";
 import { Archive, Description, Name, Slug } from "./openapi.ts";
 
 export const AssetType = z.enum(ASSET_TYPES).openapi("AssetType");
@@ -243,6 +244,18 @@ export const RenditionSchema = RenditionInput.extend({
   size: z.number().int(),
   mime: z.string(),
 }).openapi("Rendition");
+
+/**
+ * Raster eines Sprite-Sheets (`metadata.spritesheet`); die Form bestimmt `@kiste/core/spritesheet-schema`. Lazy wie `AnchorSchema`:
+ * Das Schema des Kerns entsteht, bevor `@hono/zod-openapi` Zod um `.openapi` erweitert.
+ */
+export const SpriteSheetSchema = z
+  .lazy(() => SpriteSheetShape)
+  .openapi("SpriteSheet", {
+    description:
+      "Raster eines Sprite-Sheets (eine Animation als Raster in einem Bild), Konvention für `metadata.spritesheet` von Bild-Versionen und -Kandidaten: `columns` und `rows` je 1–64, `frames` 1 bis `columns`·`rows` (ohne Angabe `columns`·`rows`), `fps` 1–120 (ohne Angabe 24). Die Frames laufen zeilenweise von links oben. Andere Felder sind nicht erlaubt; ein ungültiges Raster ist beim Speichern 422 `invalid`.",
+    example: { columns: 8, rows: 8, frames: 60, fps: 24 },
+  });
 
 export const VersionCreate = z
   .object({

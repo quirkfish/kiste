@@ -241,4 +241,30 @@ const flac = Buffer.concat([
 ]);
 writeFileSync(`${dir}tone.flac`, flac);
 
+// Sprite-Sheet (`metadata.spritesheet = { columns: 4, rows: 4 }`): 64 × 64 Pixel, 16 Frames zu 16 × 16, jeder in einer
+// eigenen Farbe (Frame i: Rot (i mod 4)·80 + 15, Grün ⌊i / 4⌋·80 + 15, Blau 128), mit einem durchsichtigen Rand von
+// 2 Pixeln um jedes Frame (Alpha wie bei Effekten aus `wan_alpha_t2v`).
+const SPRITE_CELL = 16;
+const SPRITE_GRID = 4;
+const spriteSize = SPRITE_CELL * SPRITE_GRID;
+const spritePixels = Buffer.alloc(spriteSize * spriteSize * 4);
+for (let y = 0; y < spriteSize; y++) {
+  for (let x = 0; x < spriteSize; x++) {
+    const cx = x % SPRITE_CELL;
+    const cy = y % SPRITE_CELL;
+    if (cx < 2 || cy < 2 || cx >= SPRITE_CELL - 2 || cy >= SPRITE_CELL - 2) continue;
+    const i = Math.floor(y / SPRITE_CELL) * SPRITE_GRID + Math.floor(x / SPRITE_CELL);
+    spritePixels.set(
+      [(i % 4) * 80 + 15, Math.floor(i / 4) * 80 + 15, 128, 255],
+      (y * spriteSize + x) * 4,
+    );
+  }
+}
+writeFileSync(
+  `${dir}sprite-4x4.png`,
+  await sharp(spritePixels, { raw: { width: spriteSize, height: spriteSize, channels: 4 } })
+    .png()
+    .toBuffer(),
+);
+
 console.log("Testdateien geschrieben:", dir);

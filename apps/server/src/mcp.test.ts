@@ -694,6 +694,34 @@ describe("Werkzeuge", () => {
     expect([asset.ref, other.ref]).toEqual(["space-boys/b", "space-boys/c"]);
   });
 
+  test("add_candidates nimmt `metadata` je Kandidat, etwa ein Sprite-Sheet; ein ungültiges Raster fällt schon beim Ausstellen auf", async () => {
+    const t = await setup();
+    const { call, ok } = await t.agentMcp();
+    const set = await ok("create_candidate_set", { project: "space-boys", name: "VFX" });
+    const sheet = { columns: 4, rows: 4, frames: 16, fps: 12 };
+    const { uploads } = await ok("add_candidates", {
+      set: set.ref,
+      candidates: [
+        { path: "boom.png", mime: "image/png", metadata: { spritesheet: sheet } },
+        { path: "still.png", mime: "image/png" },
+      ],
+    });
+    for (const { url } of uploads) expect((await t.put(url, png)).status).toBe(201);
+    const { candidates } = (await t.api("GET", `/candidate-sets/${set.id}`)).body;
+    expect(candidates.map((c: { metadata: object }) => c.metadata)).toEqual([
+      expect.objectContaining({ spritesheet: sheet }),
+      expect.not.objectContaining({ spritesheet: expect.anything() }),
+    ]);
+
+    const bad = await call("add_candidates", {
+      set: set.ref,
+      candidates: [{ path: "x.png", mime: "image/png", metadata: { spritesheet: { columns: 0 } } }],
+    });
+    expect(bad.error).toMatch(
+      /^Error invalid \(HTTP 422\): File 1 \(x\.png\): Ungültiges metadata\.spritesheet/,
+    );
+  });
+
   test("ein abgelehnter Eintrag: Fehler samt den schon ausgestellten URLs; mit demselben Schlüssel weiter", async () => {
     const t = await setup();
     const { call, ok } = await t.agentMcp();

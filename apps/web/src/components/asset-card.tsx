@@ -10,9 +10,11 @@ import { CreatorMark, OpenCommentsBadge, StatusBadge, TYPE_ICONS } from "@/compo
 import { AudioPlayButton } from "@/components/audio-play-button";
 import { AudioWaveformOverlay, waveTarget } from "@/components/audio-waveform";
 import { Highlight, plainText } from "@/components/highlight";
+import { SpriteThumb } from "@/components/sprite/sprite-thumb";
 import { Badge } from "@/components/ui/badge";
 import { sessionSource } from "@/lib/asset-source";
 import { useWide } from "@/lib/hooks";
+import { hitSheet } from "@/lib/sprite-sheet";
 import { mainFile } from "@/lib/version-info";
 
 /** Raster der Karten in der Liste und der Suche: zwei Spalten auf dem Handy, ab `sm` so viele, wie mit mindestens 11rem Breite passen. */
@@ -217,6 +219,20 @@ function HitPlayButton({ hit, onFocus }: { hit: SearchHit; onFocus: () => void }
   );
 }
 
+/** Das Sprite-Sheet der aktuellen Version über dem Thumbnail, wenn sie eins ist (`SpriteThumb`). */
+function HitSprite({ hit }: { hit: SearchHit }) {
+  const sheet = hitSheet(hit);
+  if (!sheet || hit.currentVersion === null) return null;
+  return (
+    <SpriteThumb
+      sheet={sheet}
+      assetId={hit.id}
+      number={hit.currentVersion}
+      fallbackSha256={hit.thumbnailSha256}
+    />
+  );
+}
+
 /**
  * Karte eines Assets in der Liste: Vorschau, Name, Ersteller, Typ, Status der aktuellen Version, die Zahl offener
  * Kommentare, Tags und bei einer Suche die Fundstellen. `projectName` zeigt das Projekt an, wenn die Liste mehrere Projekte
@@ -244,6 +260,7 @@ export const AssetCard = memo(function AssetCard({
       ) : (
         <Thumbnail sha256={hit.thumbnailSha256} type={hit.type} />
       )}
+      <HitSprite hit={hit} />
       {pick.onToggle && <CardCheckbox hit={hit} {...pick} onToggle={pick.onToggle} />}
       <div className="flex min-w-0 flex-1 flex-col gap-1.5 p-3">
         <h2 className="line-clamp-2 break-words font-medium text-sm">

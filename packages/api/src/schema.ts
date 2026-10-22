@@ -2084,7 +2084,7 @@ export interface paths {
         head?: never;
         /**
          * Notiz oder Metadaten ändern (Dateien und Herkunft sind unveränderlich; den Status setzt `POST …/status`)
-         * @description Unbekannte Felder, auch `status`, lehnt die Route mit 400 ab.
+         * @description Unbekannte Felder, auch `status`, lehnt die Route mit 400 ab. `metadata` ersetzt die freien Metadaten (`metadata.auto` bleibt, wenn es nicht mitkommt); `spritesheet` setzt nur `metadata.spritesheet` (mit `null`: entfernt es) und lässt die übrigen Metadaten stehen. Ein ungültiges Raster, auch in `metadata`, ist 422 `invalid`. Bei Kandidaten-Sets ist `n` die Kandidaten-Nummer.
          */
         patch: {
             parameters: {
@@ -2141,6 +2141,15 @@ export interface paths {
                 };
                 /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Fachlich ungültig */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -7843,6 +7852,27 @@ export interface components {
             metadata?: {
                 [key: string]: unknown;
             };
+            /** @description Raster des Sprite-Sheets (`metadata.spritesheet`) setzen oder mit `null` entfernen; die übrigen Metadaten bleiben */
+            spritesheet?: components["schemas"]["SpriteSheet"] | null;
+        };
+        /**
+         * @description Raster eines Sprite-Sheets (eine Animation als Raster in einem Bild), Konvention für `metadata.spritesheet` von Bild-Versionen und -Kandidaten: `columns` und `rows` je 1–64, `frames` 1 bis `columns`·`rows` (ohne Angabe `columns`·`rows`), `fps` 1–120 (ohne Angabe 24). Die Frames laufen zeilenweise von links oben. Andere Felder sind nicht erlaubt; ein ungültiges Raster ist beim Speichern 422 `invalid`.
+         * @example {
+         *       "columns": 8,
+         *       "rows": 8,
+         *       "frames": 60,
+         *       "fps": 24
+         *     }
+         */
+        SpriteSheet: {
+            /** @description Spalten des Rasters */
+            columns: number;
+            /** @description Zeilen des Rasters */
+            rows: number;
+            /** @description Zahl der Frames, höchstens columns·rows; ohne Angabe columns·rows (die letzten Zellen dürfen leer sein) */
+            frames?: number;
+            /** @description Bildrate in Frames je Sekunde; ohne Angabe 24 */
+            fps?: number;
         };
         RenditionList: {
             /**
@@ -7923,6 +7953,7 @@ export interface components {
             };
             /** @description SHA-256 der Rendition `thumb-256` der aktuellen Version (Download über /blobs/{sha256}); `null`, solange es keine gibt */
             thumbnailSha256: string | null;
+            spritesheet?: components["schemas"]["SpriteSheet"] & unknown;
             /** @description Wer die aktuelle Version angelegt hat, bei Kandidaten-Sets der Ersteller des ersten Kandidaten (wie `CandidateSet.creator`, danach filtert auch `creator` der Suche); `null` ohne Version bzw. Kandidaten oder wenn sie ohne Benutzer entstand (Admin-Token) */
             creator: components["schemas"]["UserRef"] | null;
             /** @description Nur bei Kandidaten-Sets: Anzahl der Kandidaten je Markierung, dieselben Zähler wie `GET /candidate-sets/{id}`; sonst `null` */

@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Thumbnail } from "@/components/asset-card";
 import { AudioPlayButton } from "@/components/audio-play-button";
 import { AudioWaveformOverlay, waveTarget } from "@/components/audio-waveform";
+import { SpriteThumb } from "@/components/sprite/sprite-thumb";
 import { Badge } from "@/components/ui/badge";
 import { sessionSource } from "@/lib/asset-source";
 import { isAudio } from "@/lib/audio";
@@ -16,6 +17,7 @@ import {
   isPromotable,
   type TileSize,
 } from "@/lib/candidates";
+import { versionSheet } from "@/lib/sprite-sheet";
 import { mainFile } from "@/lib/version-info";
 
 // Zwei Spalten auf dem Handy, ab `sm` so viele, wie mit der Mindestbreite der Kachelgröße passen.
@@ -31,6 +33,8 @@ type TileProps = {
   /** Adresse der Ansicht ohne die Einzelansicht; der Link der Kachel setzt `c`. */
   search: CandidateSearch;
   highlighted: boolean;
+  /** Die hervorgehobene Kachel spielt ihr Sprite-Sheet ab (erst, nachdem jemand den Cursor bewegt hat). */
+  animated: boolean;
   selected: boolean;
   /** Zeigt das Kästchen zum Auswählen (nur mit `write`). */
   selectable: boolean;
@@ -49,6 +53,7 @@ function Tile({
   candidate,
   search,
   highlighted,
+  animated,
   selected,
   selectable,
   focusLost,
@@ -58,6 +63,7 @@ function Tile({
   const { t } = useTranslation();
   const item = useRef<HTMLLIElement>(null);
   const audio = isAudio(set, candidate) ? mainFile(candidate) : undefined;
+  const sheet = versionSheet(candidate);
   // Das Aufräumen beim Entfernen läuft, bevor React die Kachel aus dem Dokument nimmt: Der Fokus liegt dann noch in ihr
   // (danach wäre er schon auf `body` gefallen, und ein Blur-Ereignis gibt es dafür nicht in jedem Browser).
   useLayoutEffect(() => {
@@ -87,6 +93,16 @@ function Tile({
         className="block rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         <Thumbnail sha256={candidate.thumbnailSha256} type={set.type} />
+        {sheet && (
+          <SpriteThumb
+            sheet={sheet}
+            assetId={set.id}
+            number={candidate.number}
+            mainPath={mainFile(candidate)?.path}
+            fallbackSha256={candidate.thumbnailSha256}
+            current={highlighted && animated}
+          />
+        )}
         {audio && (
           <AudioWaveformOverlay
             thumbnail={candidate.thumbnailSha256}
@@ -159,6 +175,7 @@ export function CandidateGrid({
   search,
   size,
   cursor,
+  animateCursor = false,
   selection,
   selectable = true,
   focusCursor = false,
@@ -170,6 +187,8 @@ export function CandidateGrid({
   search: CandidateSearch;
   size: TileSize;
   cursor: number | undefined;
+  /** Die hervorgehobene Kachel spielt ihr Sprite-Sheet ab (der Cursor wurde bewegt, nicht nur die erste Kachel). */
+  animateCursor?: boolean;
   /** Nummern der gewählten Kandidaten. */
   selection: readonly number[];
   /** Die Kacheln tragen das Kästchen zum Auswählen (ohne `write` im Projekt nicht). */
@@ -212,6 +231,7 @@ export function CandidateGrid({
           candidate={candidate}
           search={search}
           highlighted={candidate.number === cursor}
+          animated={animateCursor}
           selected={selection.includes(candidate.number)}
           selectable={selectable}
           focusLost={focusLost}

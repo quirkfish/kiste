@@ -1075,6 +1075,50 @@
       "pause": "Pause {{name}}",
       "failed": "{{name}} cannot be played",
       "unsupported": "Your browser cannot play this audio format. The file is available for download."
+    },
+    "sprite": {
+      "stage": "Flipbook: {{name}}",
+      "frame": "Frame {{number}} of {{total}}",
+      "play": "Play",
+      "pause": "Pause",
+      "previous": "Previous frame",
+      "next": "Next frame",
+      "fps": "Frame rate (frames per second)",
+      "fpsUnit": "fps",
+      "loop": "Loop",
+      "background": {
+        "label": "Background",
+        "checker": "Checkerboard",
+        "dark": "Dark",
+        "light": "Light"
+      },
+      "wholeSheet": "Whole sheet",
+      "edit": "Edit grid",
+      "playAsSheet": "Play as sprite sheet",
+      "shortcuts": {
+        "play": "In the flipbook: play or pause",
+        "previous": "In the flipbook: previous frame",
+        "next": "In the flipbook: next frame"
+      },
+      "form": {
+        "title": "Sprite sheet grid",
+        "hint": "Columns and rows of the grid; frames run row by row from the top left. The preview shows the grid right away.",
+        "columns": "Columns",
+        "rows": "Rows",
+        "frames": "Frames",
+        "fps": "Frame rate (fps)",
+        "invalid": "Columns and rows 1–64 each, frames at most columns × rows, frame rate 1–120.",
+        "tryOnly": "You can try it out; editors can save it.",
+        "save": "Save",
+        "saveAll_one": "Apply to all {{count}} candidates",
+        "saveAll_other": "Apply to all {{count}} candidates",
+        "remove": "Remove grid",
+        "saving": "Saving …",
+        "saved": "Grid saved.",
+        "savedAll_one": "Grid saved for {{count}} candidate.",
+        "savedAll_other": "Grid saved for {{count}} candidates.",
+        "removed": "Grid removed."
+      }
     }
   },
   "guest": {
@@ -1776,5 +1820,8 @@
       "previous": "Previous candidate",
       "next": "Next candidate"
     }
+  },
+  "sprite": {
+    "playAll": "Play all"
   }
 }

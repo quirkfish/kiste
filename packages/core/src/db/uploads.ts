@@ -147,7 +147,7 @@ const VERSION_ONLY = ["note", "metadata", "provenance", "renditions"] as const;
 /**
  * Legt eine Upload-Absicht an, gültig `UPLOAD_INTENT_TTL_MS`. Das Ziel muss existieren; mit `allowed` (erlaubte
  * Projekte eines Tokens, ADR 0008) gilt eines aus einem anderen Projekt als nicht gefunden, mit der Meldung der
- * REST-Route. Pfad und Renditions werden schon hier geprüft, damit ein Fehler nicht erst nach dem Upload auffällt.
+ * REST-Route. Pfad, Renditions und `metadata.spritesheet` werden schon hier geprüft, damit ein Fehler nicht erst nach dem Upload auffällt.
  * Beim Ziel `blob` gibt es kein Projekt (die Rolle prüft der Aufrufer mit der Boden-Regel); `path` nennt dann nur die
  * Datei, und Notiz, Metadaten, Herkunft oder Renditions sind `invalid`.
  */
@@ -172,7 +172,11 @@ export function createUploadIntent(
   const target = resolveTarget(db, input.target, allowed);
   const renditions = input.renditions ?? [];
   // Der Blob der Hauptdatei kommt erst mit dem Upload; für die Prüfung von Pfad und Renditions zählt er nicht.
-  checkVersionInput({ files: [{ path: input.path, sha256: "", role: "main" }], renditions });
+  checkVersionInput({
+    files: [{ path: input.path, sha256: "", role: "main" }],
+    renditions,
+    metadata: input.metadata,
+  });
   const missing = missingBlobs(db, [{ files: [], renditions }]);
   if (missing.length > 0) {
     throw new DomainError("invalid", `Unbekannte Blobs: ${missing.join(", ")}`);

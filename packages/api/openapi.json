@@ -927,9 +927,60 @@
           "metadata": {
             "type": "object",
             "additionalProperties": {}
+          },
+          "spritesheet": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpriteSheet"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Raster des Sprite-Sheets (`metadata.spritesheet`) setzen oder mit `null` entfernen; die übrigen Metadaten bleiben"
           }
         },
         "additionalProperties": false
+      },
+      "SpriteSheet": {
+        "type": "object",
+        "properties": {
+          "columns": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 64,
+            "description": "Spalten des Rasters"
+          },
+          "rows": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 64,
+            "description": "Zeilen des Rasters"
+          },
+          "frames": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Zahl der Frames, höchstens columns·rows; ohne Angabe columns·rows (die letzten Zellen dürfen leer sein)"
+          },
+          "fps": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 120,
+            "description": "Bildrate in Frames je Sekunde; ohne Angabe 24"
+          }
+        },
+        "required": [
+          "columns",
+          "rows"
+        ],
+        "additionalProperties": false,
+        "description": "Raster eines Sprite-Sheets (eine Animation als Raster in einem Bild), Konvention für `metadata.spritesheet` von Bild-Versionen und -Kandidaten: `columns` und `rows` je 1–64, `frames` 1 bis `columns`·`rows` (ohne Angabe `columns`·`rows`), `fps` 1–120 (ohne Angabe 24). Die Frames laufen zeilenweise von links oben. Andere Felder sind nicht erlaubt; ein ungültiges Raster ist beim Speichern 422 `invalid`.",
+        "example": {
+          "columns": 8,
+          "rows": 8,
+          "frames": 60,
+          "fps": 24
+        }
       },
       "RenditionList": {
         "type": "object",
@@ -1234,6 +1285,16 @@
                   "null"
                 ],
                 "description": "SHA-256 der Rendition `thumb-256` der aktuellen Version (Download über /blobs/{sha256}); `null`, solange es keine gibt"
+              },
+              "spritesheet": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SpriteSheet"
+                  },
+                  {
+                    "description": "Das Raster der aktuellen Version (`metadata.spritesheet`), so wie es gespeichert ist; fehlt, wenn sie keins hat"
+                  }
+                ]
               },
               "creator": {
                 "anyOf": [
@@ -6733,7 +6794,7 @@
           "Versionen"
         ],
         "summary": "Notiz oder Metadaten ändern (Dateien und Herkunft sind unveränderlich; den Status setzt `POST …/status`)",
-        "description": "Unbekannte Felder, auch `status`, lehnt die Route mit 400 ab.",
+        "description": "Unbekannte Felder, auch `status`, lehnt die Route mit 400 ab. `metadata` ersetzt die freien Metadaten (`metadata.auto` bleibt, wenn es nicht mitkommt); `spritesheet` setzt nur `metadata.spritesheet` (mit `null`: entfernt es) und lässt die übrigen Metadaten stehen. Ein ungültiges Raster, auch in `metadata`, ist 422 `invalid`. Bei Kandidaten-Sets ist `n` die Kandidaten-Nummer.",
         "parameters": [
           {
             "schema": {
@@ -6808,6 +6869,16 @@
           },
           "404": {
             "description": "Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fachlich ungültig",
             "content": {
               "application/json": {
                 "schema": {

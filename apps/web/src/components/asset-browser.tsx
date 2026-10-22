@@ -15,6 +15,8 @@ import { RecentAssets } from "@/components/library/recent-assets";
 import { SelectionBar } from "@/components/library/selection-bar";
 import { SetHitCard } from "@/components/sets/set-hit-card";
 import { useShortcuts } from "@/components/shortcuts";
+import { PlayAllProvider } from "@/components/sprite/sprite-canvas";
+import { PlayAllToggle } from "@/components/sprite/sprite-thumb";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import {
@@ -27,6 +29,7 @@ import {
 } from "@/lib/asset-search";
 import { hardError } from "@/lib/errors";
 import { useNoProjects } from "@/lib/projects";
+import { hitSheet } from "@/lib/sprite-sheet";
 
 /** Ruft `onVisible` auf, solange das Element im sichtbaren Bereich oder bis 24 rem davor liegt. */
 function useLoadMore(onVisible: () => void, enabled: boolean) {
@@ -112,6 +115,8 @@ export function AssetBrowser({
   const opener = useRef<HTMLElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const [moved, setMoved] = useState("");
+  // „Alle abspielen“ der Sprite-Karten: Startzeit des gemeinsamen Takts, sonst `null`.
+  const [playAll, setPlayAll] = useState<number | null>(null);
   const selection = [...selected.values()];
 
   const toggle = useCallback((hit: SearchHit) => {
@@ -299,25 +304,32 @@ export function AssetBrowser({
                   )}
                 </EmptyState>
               ) : grid ? (
-                <ul className={CARD_GRID}>
-                  {visible.map((hit) =>
-                    hit.kind === "candidate_set" ? (
-                      <SetHitCard
-                        key={hit.id}
-                        hit={hit}
-                        projectName={projectNameOf(hit)}
-                        {...pick(hit)}
-                      />
-                    ) : (
-                      <AssetCard
-                        key={hit.id}
-                        hit={hit}
-                        projectName={projectNameOf(hit)}
-                        {...pick(hit)}
-                      />
-                    ),
+                <PlayAllProvider value={playAll}>
+                  {visible.some((hit) => hitSheet(hit)) && (
+                    <div className="mb-3">
+                      <PlayAllToggle epoch={playAll} onChange={setPlayAll} />
+                    </div>
                   )}
-                </ul>
+                  <ul className={CARD_GRID}>
+                    {visible.map((hit) =>
+                      hit.kind === "candidate_set" ? (
+                        <SetHitCard
+                          key={hit.id}
+                          hit={hit}
+                          projectName={projectNameOf(hit)}
+                          {...pick(hit)}
+                        />
+                      ) : (
+                        <AssetCard
+                          key={hit.id}
+                          hit={hit}
+                          projectName={projectNameOf(hit)}
+                          {...pick(hit)}
+                        />
+                      ),
+                    )}
+                  </ul>
+                </PlayAllProvider>
               ) : (
                 <HitTable
                   hits={visible}

@@ -889,6 +889,41 @@ describe("set add", () => {
         expect(body.candidates.map((c: object) => "provenance" in c)).toEqual([false, false]);
       }
     });
+
+    test("`metadata` einer Zeile sind die Metadaten des Kandidaten (z. B. ein Sprite-Sheet), nicht seine Herkunft", async () => {
+      const { dir, paths } = files({ "a.png": "a", "b.png": "b" });
+      const a = paths["a.png"] ?? "";
+      const b = paths["b.png"] ?? "";
+      const sheet = { columns: 8, rows: 8, frames: 60, fps: 24 };
+      writeFileSync(
+        join(dir, "prov.jsonl"),
+        `${JSON.stringify({ file: a, seed: 7, metadata: { spritesheet: sheet } })}\n${JSON.stringify({ file: b, seed: 8 })}\n`,
+      );
+      const server = setServer();
+      const ok = await kiste(
+        ["set", "add", "space/lauf-1", a, b, "--provenance-from", join(dir, "prov.jsonl")],
+        { env, fetch: server.fetch },
+      );
+      expect(ok.code).toBe(0);
+      const [first, second] = jsonBody(only(server.requests, "POST", CANDIDATES)[0]).candidates;
+      expect(first).toMatchObject({ provenance: { seed: 7 }, metadata: { spritesheet: sheet } });
+      expect(first.provenance).not.toHaveProperty("metadata");
+      expect(second).toMatchObject({ provenance: { seed: 8 } });
+      expect(second).not.toHaveProperty("metadata");
+
+      // Kein Objekt: Fehler vor dem ersten Upload.
+      writeFileSync(join(dir, "kaputt.jsonl"), `${JSON.stringify({ file: a, metadata: [1] })}\n`);
+      const bad = setServer();
+      const refused = await kiste(
+        ["set", "add", "space/lauf-1", a, "--provenance-from", join(dir, "kaputt.jsonl")],
+        { env, fetch: bad.fetch },
+      );
+      expect(refused.code).toBe(2);
+      expect(refused.stderr).toBe(
+        'kiste: --provenance-from: line 1: "metadata" must be a JSON object, like {"spritesheet": {"columns": 8, "rows": 8}}. Nothing was uploaded.\n',
+      );
+      expect(bad.requests).toEqual([]);
+    });
   });
 
   describe("Renditions über --provenance-from", () => {

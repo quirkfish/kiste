@@ -7,7 +7,10 @@ import type { ViewerProps } from "@/components/asset-detail/viewer";
 import { STAGE_SIZE } from "@/components/asset-detail/viewer-ui";
 import FileInfoViewer from "@/components/asset-detail/viewers/file-info-viewer";
 import { usePins } from "@/components/pins/pins-provider";
+import { SpriteViewer } from "@/components/sprite/sprite-viewer";
 import { Skeleton } from "@/components/ui/skeleton";
+import { isSheetImage } from "@/lib/sprite-sheet";
+import { viewableImage } from "@/lib/version-info";
 
 /** Bild der Version in voller Auflösung; die Vorschau steht beim ersten Anzeigen fest und wechselt nicht mehr mit. */
 function VersionImage({ asset, version, preview }: ViewerProps & { preview: string | undefined }) {
@@ -20,14 +23,20 @@ function VersionImage({ asset, version, preview }: ViewerProps & { preview: stri
 }
 
 /**
- * Bild-Viewer der Detailseite (F-30): PNG, JPEG, WebP, GIF und SVG mit Zoom, 1:1-Ansicht und Schachbrett.
+ * Bild-Viewer der Detailseite (F-30): PNG, JPEG, WebP, GIF und SVG mit Zoom, 1:1-Ansicht und Schachbrett; ein Rasterbild
+ * mit `metadata.spritesheet` als Flipbook (`SpriteViewer`, dort auch das Nachtragen eines Rasters).
  * Wartet auf die Renditions, damit ein großes Original nicht geladen wird, bevor das Thumbnail bekannt ist.
  */
 export default function ImageViewer({ asset, version }: ViewerProps) {
   const source = useAssetSource(asset, version);
   const renditions = useQuery(source.renditions());
   if (renditions.isPending) return <Skeleton className={`${STAGE_SIZE} w-full`} />;
-  return (
+  const image = (
     <VersionImage asset={asset} version={version} preview={previewOf(source, renditions.data)} />
+  );
+  const file = viewableImage(version);
+  if (!file || !isSheetImage(version)) return image;
+  return (
+    <SpriteViewer asset={asset} version={version} src={source.fileUrl(file.path)} image={image} />
   );
 }

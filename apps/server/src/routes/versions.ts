@@ -9,18 +9,33 @@ import {
   versionTarget,
 } from "@kiste/core/db";
 import { regenerateRenditions, renditionStatus } from "@kiste/core/jobs";
+import {
+  SpriteSheetSchema as SpriteSheetShape,
+  spriteSheetMessage,
+} from "@kiste/core/spritesheet-schema";
 import type { BlobStore } from "@kiste/core/storage";
 import { createVersions } from "@kiste/core/versions";
 import { type AccessRecorder, auditContext } from "../audit.ts";
 import { actingUser } from "../auth.ts";
 import { deliversContent, serveBlob } from "../download.ts";
+import { errorBody } from "../errors.ts";
 import { IdempotencyHeaders, idempotencyErrors, idempotent, replayable } from "../idempotency.ts";
-import { createRouter, Description, errorResponses, json, jsonBody } from "../openapi.ts";
+import {
+  createRouter,
+  Description,
+  errorResponses,
+  invalidRequestHook,
+  json,
+  jsonBody,
+  type RequestHook,
+} from "../openapi.ts";
 import {
   AssetSchema,
   Json,
   NoticeSchema,
+  orNull,
   RenditionSchema,
+  SpriteSheetSchema,
   toAssetDto,
   toVersionDto,
   VersionCreate,
@@ -37,8 +52,24 @@ const VersionParams = AssetParam.extend({
 });
 const tags = ["Versionen"];
 
+/**
+ * Ein Fehler allein im Raster (`spritesheet` von `PATCH …/versions/{n}`) ist fachlich, kein Formatfehler: 422 `invalid`
+ * wie ein ungültiges `metadata.spritesheet`, mit derselben Meldung. Alles andere bleibt eine ungültige Anfrage (400).
+ */
+const spriteSheetHook: RequestHook = (result, c) => {
+  const issues = result.success ? [] : result.error.issues;
+  if (issues.length > 0 && issues.every((issue) => issue.path[0] === "spritesheet")) {
+    // Die Meldung aus dem Raster selbst: Die Fehler der Union mit `null` sagen nur „ungültig“.
+    const input = (result as { data?: { spritesheet?: unknown } }).data?.spritesheet;
+    const parsed = SpriteSheetShape.safeParse(input);
+    const message = spriteSheetMessage(parsed.success ? issues : parsed.error.issues);
+    return c.json(errorBody("invalid", message), 422);
+  }
+  return invalidRequestHook(result, c);
+};
+
 export function versionRoutes(db: Db, blobs: BlobStore, publicUrl: string, access: AccessRecorder) {
-  const router = createRouter();
+  const router = createRouter(spriteSheetHook);
 
   router.openapi(
     createRoute({
@@ -105,18 +136,26 @@ export function versionRoutes(db: Db, blobs: BlobStore, publicUrl: string, acces
       tags,
       summary:
         "Notiz oder Metadaten ändern (Dateien und Herkunft sind unveränderlich; den Status setzt `POST …/status`)",
-      description: "Unbekannte Felder, auch `status`, lehnt die Route mit 400 ab.",
+      description:
+        "Unbekannte Felder, auch `status`, lehnt die Route mit 400 ab. `metadata` ersetzt die freien Metadaten (`metadata.auto` bleibt, wenn es nicht mitkommt); `spritesheet` setzt nur `metadata.spritesheet` (mit `null`: entfernt es) und lässt die übrigen Metadaten stehen. Ein ungültiges Raster, auch in `metadata`, ist 422 `invalid`. Bei Kandidaten-Sets ist `n` die Kandidaten-Nummer.",
       request: {
         params: VersionParams,
         ...jsonBody(
           z
-            .object({ note: Description, metadata: Json })
+            .object({
+              note: Description,
+              metadata: Json,
+              spritesheet: orNull(
+                SpriteSheetSchema,
+                "Raster des Sprite-Sheets (`metadata.spritesheet`) setzen oder mit `null` entfernen; die übrigen Metadaten bleiben",
+              ),
+            })
             .partial()
             .strict()
             .openapi("VersionUpdate"),
         ),
       },
-      responses: { 200: json(VersionSchema, "Geändert"), ...errorResponses(404) },
+      responses: { 200: json(VersionSchema, "Geändert"), ...errorResponses(404, 422) },
     }),
     (c) => {
       const { id, n } = c.req.valid("param");

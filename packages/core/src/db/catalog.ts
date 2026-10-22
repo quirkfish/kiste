@@ -27,6 +27,8 @@ import {
   slugify,
   type VersionStatus,
 } from "../index.ts";
+import type { SpriteSheet } from "../spritesheet.ts";
+import { checkMetadata, parseSpriteSheet, SpriteSheetSchema } from "../spritesheet-schema.ts";
 import { assetTarget, projectTarget, recordAudit, versionTarget } from "./audit.ts";
 import { openCommentsOf } from "./comments.ts";
 import type { Conn } from "./index.ts";
@@ -316,6 +318,34 @@ export function thumbnailsOf(db: Conn, assetIds: string[]): Map<string, string> 
 }
 
 /**
+ * Das Raster (`metadata.spritesheet`) der aktuellen Version je Asset, eine Abfrage für alle; wie `thumbnailsOf` über
+ * `current_version_id`. Nur gültige Raster, so wie sie gespeichert sind (ohne aufgelöste Standardwerte).
+ */
+export function spriteSheetsOf(db: Conn, assetIds: string[]): Map<string, SpriteSheet> {
+  if (assetIds.length === 0) return new Map();
+  const rows = db
+    .select({
+      assetId: assets.id,
+      sheet: sql<string | null>`json_extract(${versions.metadata}, '$.spritesheet')`,
+    })
+    .from(assets)
+    .innerJoin(versions, eq(versions.id, assets.currentVersionId))
+    .where(
+      and(
+        inArray(assets.id, assetIds),
+        sql`json_type(${versions.metadata}, '$.spritesheet') = 'object'`,
+      ),
+    )
+    .all();
+  const result = new Map<string, SpriteSheet>();
+  for (const row of rows) {
+    const parsed = SpriteSheetSchema.safeParse(row.sheet === null ? null : JSON.parse(row.sheet));
+    if (parsed.success) result.set(row.assetId, parsed.data);
+  }
+  return result;
+}
+
+/**
  * Ersteller der aktuellen Version je Asset, eine Abfrage für alle (Kandidaten-Sets: `setCreatorsOf`); `null` ohne Version
  * oder wenn sie ohne Benutzer entstand (Admin-Token).
  */
@@ -599,7 +629,10 @@ export type VersionInput = {
   createdBy?: string;
 };
 
-/** Prüft eine Version ohne Datenbank: genau eine Hauptdatei, gültige und eindeutige Pfade und Rendition-Arten. */
+/**
+ * Prüft eine Version ohne Datenbank: genau eine Hauptdatei, gültige und eindeutige Pfade und Rendition-Arten, ein gültiges
+ * `metadata.spritesheet` (falls angegeben).
+ */
 export function checkVersionInput(input: VersionInput) {
   const { files } = input;
   const main = files.filter((f) => f.role === "main");
@@ -607,6 +640,7 @@ export function checkVersionInput(input: VersionInput) {
     throw new DomainError("invalid", "Eine Version braucht genau eine Hauptdatei");
   }
   for (const f of files) checkPath(f.path);
+  checkMetadata(input.metadata);
   const uploaded = input.renditions ?? [];
   for (const r of uploaded) {
     if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(r.kind)) {
@@ -988,19 +1022,30 @@ function userMetadata(metadata: Record<string, unknown> | null | undefined) {
 /**
  * Nur Notiz und Metadaten sind änderbar; Dateien und Herkunft bleiben unveränderlich, der Status ändert sich
  * allein über `setVersionStatus` (mit Verlauf). `metadata` ersetzt die Nutzer-Metadaten, `metadata.auto` bleibt
- * erhalten, wenn es nicht mitkommt. `audit`: `version.updated` mit den geänderten Feldern (`note`, `metadata` ohne
+ * erhalten, wenn es nicht mitkommt. `spritesheet` setzt (bzw. mit `null` entfernt) nur `metadata.spritesheet` und lässt
+ * die übrigen Metadaten stehen; ein ungültiges Raster, auch in `metadata`, ist `invalid`. `audit`: `version.updated` mit den geänderten Feldern (`note`, `metadata` ohne
  * `auto`), nie ihr Inhalt; ändert sich keins, steht nichts im Audit-Log.
  */
 export function updateVersion(
   db: Conn,
   assetId: string,
   number: number,
-  patch: { note?: string; metadata?: Record<string, unknown> },
+  patch: { note?: string; metadata?: Record<string, unknown>; spritesheet?: SpriteSheet | null },
   audit?: AuditContext,
 ): Version {
+  checkMetadata(patch.metadata);
+  const spritesheet = patch.spritesheet && parseSpriteSheet(patch.spritesheet);
   return db.transaction((tx) => {
     const version = getVersion(tx, assetId, number);
-    const metadata = patch.metadata && { auto: version.metadata.auto, ...patch.metadata };
+    let metadata: Record<string, unknown> | undefined = patch.metadata && {
+      auto: version.metadata.auto,
+      ...patch.metadata,
+    };
+    if (patch.spritesheet !== undefined) {
+      // Nur das Raster: Die übrigen Metadaten (die mitgeschickten oder die gespeicherten) bleiben, wie sie sind.
+      const { spritesheet: _, ...rest } = metadata ?? version.metadata;
+      metadata = spritesheet ? { ...rest, spritesheet } : rest;
+    }
     const searchPrompt = metadata
       ? searchPromptOf(metadata, version.provenance)
       : version.searchPrompt;

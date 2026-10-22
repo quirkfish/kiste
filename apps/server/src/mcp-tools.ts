@@ -775,7 +775,9 @@ For a candidate set: one page of its candidates by number (default ${CANDIDATE_P
         'MIME type of the file, e.g. "image/png" or "model/gltf-binary". curl -T sends none; without the right type there are no thumbnails or metadata.',
       ),
     note: upload.note.describe("Optional note: what changed, e.g. which comment this addresses"),
-    metadata: upload.metadata.describe("Optional free metadata (JSON object)"),
+    metadata: upload.metadata.describe(
+      'Optional free metadata (JSON object). For a sprite sheet (an animation as a grid in one image, frames row by row from the top left) add its grid, so Kiste plays it as a flipbook: {"spritesheet": {"columns": 8, "rows": 8, "frames": 60, "fps": 24}} (columns and rows 1–64, frames default columns·rows, fps 1–120, default 24); an invalid grid is 422 invalid.',
+    ),
     provenance: upload.provenance.describe(
       "Optional provenance (JSON object): tool, model, prompt, seed, source assets, …",
     ),

@@ -15,6 +15,7 @@ import { VersionByline } from "@/components/asset-detail/version-byline";
 import { Viewer } from "@/components/asset-detail/viewer";
 import { CommentsPanel } from "@/components/comments/comments-panel";
 import { PinsProvider } from "@/components/pins/pins-provider";
+import { SpriteEditProvider } from "@/components/sprite/sprite-edit";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { CandidateSearch } from "@/lib/candidates";
@@ -219,7 +220,9 @@ export function CandidateView({
       <PinsProvider asset={set} shown={candidate}>
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
           <div className="min-w-0">
-            <Viewer asset={set} version={candidate} />
+            <SpriteEditProvider asset={set} shown={candidate} candidates={candidates}>
+              <Viewer asset={set} version={candidate} />
+            </SpriteEditProvider>
           </div>
           <div className="grid min-w-0 gap-4">
             <MetadataPanel version={candidate} />

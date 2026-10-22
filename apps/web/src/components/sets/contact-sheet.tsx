@@ -25,6 +25,8 @@ import {
   usePendingMarks,
 } from "@/components/sets/use-candidates";
 import { useShortcuts } from "@/components/shortcuts";
+import { PlayAllProvider } from "@/components/sprite/sprite-canvas";
+import { PlayAllToggle } from "@/components/sprite/sprite-thumb";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -49,6 +51,7 @@ import {
 } from "@/lib/candidates";
 import { hardError } from "@/lib/errors";
 import { finaleParam, MIN_COMPARED } from "@/lib/finale";
+import { versionSheet } from "@/lib/sprite-sheet";
 
 /**
  * Kopf des Kontaktabzugs wie bei einem Asset: Name und Beschreibung lassen sich an Ort und Stelle ändern (`AssetTitle`),
@@ -130,6 +133,8 @@ export function ContactSheet({
   // Welcher Ausgang gerade im Dialog entsteht („Neuer Lauf …“, „Keiner passt …“), sonst keiner.
   const [outcomeKind, setOutcomeKind] = useState<SetOutcomeKind | null>(null);
   const [announcement, setAnnouncement] = useState("");
+  // „Alle abspielen“: Startzeit des gemeinsamen Takts der Sprite-Kacheln, sonst `null`.
+  const [playAll, setPlayAll] = useState<number | null>(null);
   const router = useRouter();
   // Hat diese Ansicht die Einzelansicht aus dem Raster geöffnet, liegt das Raster im Verlauf direkt darunter.
   const openedFromGrid = useRef(false);
@@ -401,6 +406,9 @@ export function ContactSheet({
               value={tileSizeOf(search)}
               onChange={(size) => change({ size }, true)}
             />
+            {list.some((candidate) => versionSheet(candidate)) && (
+              <PlayAllToggle epoch={playAll} onChange={setPlayAll} />
+            )}
           </div>
           {list.length === 0 ? (
             <EmptyState title={t(all.length === 0 ? "sets.noCandidates" : "sets.noMatch")}>
@@ -411,18 +419,21 @@ export function ContactSheet({
               )}
             </EmptyState>
           ) : (
-            <CandidateGrid
-              set={set}
-              candidates={list}
-              search={overview}
-              size={tileSizeOf(search)}
-              cursor={highlighted?.number}
-              selection={chosen.map((candidate) => candidate.number)}
-              selectable={mayWrite}
-              focusCursor={returningToGrid}
-              onCursor={setCursor}
-              onToggleSelect={toggleSelect}
-            />
+            <PlayAllProvider value={playAll}>
+              <CandidateGrid
+                set={set}
+                candidates={list}
+                search={overview}
+                size={tileSizeOf(search)}
+                cursor={highlighted?.number}
+                animateCursor={cursor !== undefined}
+                selection={chosen.map((candidate) => candidate.number)}
+                selectable={mayWrite}
+                focusCursor={returningToGrid}
+                onCursor={setCursor}
+                onToggleSelect={toggleSelect}
+              />
+            </PlayAllProvider>
           )}
         </>
       )}

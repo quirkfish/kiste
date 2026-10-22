@@ -12,6 +12,7 @@ import { Viewer } from "@/components/asset-detail/viewer";
 import { CommentsPanel } from "@/components/comments/comments-panel";
 import { GuestLinksPanel } from "@/components/guest-links/guest-links-panel";
 import { PinsProvider } from "@/components/pins/pins-provider";
+import { SpriteEditProvider } from "@/components/sprite/sprite-edit";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { FileDropZone } from "@/components/uploads/file-input";
@@ -76,7 +77,9 @@ export function AssetDetail({ asset, requested }: { asset: Asset; requested?: nu
             ) : hardError(versions) ? (
               <ErrorState error={versions.error} onRetry={() => versions.refetch()} />
             ) : shown ? (
-              <Viewer asset={asset} version={shown} />
+              <SpriteEditProvider asset={asset} shown={shown}>
+                <Viewer asset={asset} version={shown} />
+              </SpriteEditProvider>
             ) : number === null ? (
               <EmptyState
                 title={t("assetDetail.noVersions")}

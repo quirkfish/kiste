@@ -1075,6 +1075,50 @@
       "pause": "{{name}} anhalten",
       "failed": "{{name}} lässt sich nicht abspielen",
       "unsupported": "Dieses Audioformat kann dein Browser nicht abspielen. Die Datei steht zum Download bereit."
+    },
+    "sprite": {
+      "stage": "Flipbook: {{name}}",
+      "frame": "Frame {{number}} von {{total}}",
+      "play": "Abspielen",
+      "pause": "Anhalten",
+      "previous": "Frame zurück",
+      "next": "Frame vor",
+      "fps": "Bildrate (Frames je Sekunde)",
+      "fpsUnit": "fps",
+      "loop": "Schleife",
+      "background": {
+        "label": "Hintergrund",
+        "checker": "Schachbrett",
+        "dark": "Dunkel",
+        "light": "Hell"
+      },
+      "wholeSheet": "Ganzes Sheet",
+      "edit": "Raster bearbeiten",
+      "playAsSheet": "Als Sprite-Sheet abspielen",
+      "shortcuts": {
+        "play": "Im Flipbook: abspielen oder anhalten",
+        "previous": "Im Flipbook: ein Frame zurück",
+        "next": "Im Flipbook: ein Frame vor"
+      },
+      "form": {
+        "title": "Raster des Sprite-Sheets",
+        "hint": "Spalten und Zeilen des Rasters; die Frames laufen zeilenweise von links oben. Die Vorschau zeigt das Raster sofort.",
+        "columns": "Spalten",
+        "rows": "Zeilen",
+        "frames": "Frames",
+        "fps": "Bildrate (fps)",
+        "invalid": "Spalten und Zeilen je 1–64, Frames höchstens Spalten × Zeilen, Bildrate 1–120.",
+        "tryOnly": "Ausprobieren geht; speichern dürfen Bearbeiter.",
+        "save": "Speichern",
+        "saveAll_one": "Für alle {{count}} Kandidaten übernehmen",
+        "saveAll_other": "Für alle {{count}} Kandidaten übernehmen",
+        "remove": "Raster entfernen",
+        "saving": "Wird gespeichert …",
+        "saved": "Raster gespeichert.",
+        "savedAll_one": "Raster für {{count}} Kandidaten gespeichert.",
+        "savedAll_other": "Raster für {{count}} Kandidaten gespeichert.",
+        "removed": "Raster entfernt."
+      }
     }
   },
   "guest": {
@@ -1776,5 +1820,8 @@
       "previous": "Voriger Kandidat",
       "next": "Nächster Kandidat"
     }
+  },
+  "sprite": {
+    "playAll": "Alle abspielen"
   }
 }
