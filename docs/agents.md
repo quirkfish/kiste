@@ -317,6 +317,35 @@ kiste status space-boys/anker review --reason "bitte prüfen"      # MCP: set_st
 
 Üblich: neue Version hochladen, auf `review` setzen, Rückmeldung abwarten. Verwirft ein Mensch eine Version (mit Begründung), steht die Verwerfung als offenes Feedback da, bis das Asset eine neuere aktuelle Version hat (Abschnitt 9).
 
+### 5.1 Selbst iterieren
+
+Prüft ein Agent seine Arbeit selbst und bessert nach, bevor ein Mensch sie sieht, gilt:
+
+1. **Zwischenstände bleiben `draft`.** Jede Fix-Runde ist eine neue Version im Status `draft`; `review` setzt der Agent erst an der Version, die er für fertig hält.
+2. **Mängel als verortete Kommentare an der eigenen Version** (Abschnitt 10), nicht nur in der Notiz. Behebt eine spätere Version den Mangel, erledigt der Agent den Thread mit dieser Version: `kiste comment --resolve <id> --fixed-in <n>` (MCP: `resolve_comment` mit `version`).
+3. **Was geprüft wurde, als Checks mitgeben** (unten), damit Menschen es je Version sehen und mit der Vorversion vergleichen können.
+
+Zwischenstände (`draft`, `review`), die eine neuere aktuelle Version abgelöst hat, zeigt die Web-UI in der Versionsliste und im Kopf als „überholt durch v<n>“; das ist reine Anzeige, Status und Daten bleiben. Freigegebene und verworfene alte Versionen bleiben, wie sie sind. In den Eingang zählt ohnehin nur die aktuelle Version.
+
+**Checks (`metadata.checks`).** Eine Liste in den freien Metadaten, höchstens 100 Einträge, je Eintrag:
+
+| Feld | Pflicht | Inhalt |
+|---|---|---|
+| `name` | ja | Name des Checks, 1–200 Zeichen, je Version eindeutig (darüber vergleicht die Web-UI mit der Vorversion) |
+| `pass` | ja | `true` (bestanden) oder `false` |
+| `value` | nein | gemessener Wert: Zahl oder Text bis 200 Zeichen, z. B. `1840` oder `"0.8 m"` |
+| `detail` | nein | Erläuterung, bis 2000 Zeichen |
+| `rendition` | nein | Art einer Rendition derselben Version als Beleg, z. B. `"preview-glb"` oder `"thumb-1024"` |
+
+Andere Felder, doppelte Namen oder falsche Typen lehnt der Server beim Anlegen (Version, Kandidat, Upload-Absicht) und beim Ändern (`PATCH …/versions/{n}`) mit 422 `invalid` ab; die Meldung nennt den Eintrag, z. B. `Ungültiges metadata.checks: [1] name „triangles“ kommt mehrfach vor`. Kiste führt keine Checks aus, es zeigt sie nur: In der Web-UI hat jede Version mit Checks ein Panel „Selbstprüfung“ („9 von 11 bestanden“, Liste mit Wert, Erläuterung und Beleg; gegenüber der Vorversion markiert als neu bestanden, neu gescheitert, neu oder entfallen) und in der Versionsliste eine Marke `9/11`. `kiste show` hat dann eine Spalte `CHECKS` (`9/11`); `list_versions` und `get_asset` (aktuelle Version) geben `checks` kompakt aus: `{"passed": 9, "total": 11, "failed": [{"name": …, "value": …, "detail": …}]}`.
+
+```bash
+kiste push geschuetz-v2.glb --asset 3d-prototyp/geschuetz-low-poly --note "Fix-Runde 1: Maßstab" \
+  --meta '{"checks": [{"name": "triangles", "pass": true, "value": 1840, "detail": "Budget 2000"}, {"name": "scale", "pass": true, "value": "1.0 m"}, {"name": "uv-overlap", "pass": false, "detail": "Inseln am Rohr überlappen", "rendition": "thumb-1024"}]}'
+```
+
+Mit MCP: `metadata` in `upload_version` bzw. je Eintrag von `add_candidates`, z. B. `{"checks": [{"name": "triangles", "pass": true, "value": 1840}]}`. Aus einer Pipeline mit Gates lässt sich die Liste direkt erzeugen, je Gate ein Eintrag.
+
 ## 6. Herkunft (Provenance)
 
 Die Herkunft ist ein freies JSON-Objekt je Version (`--provenance`, MCP `provenance`). Sie beantwortet „woher stammt das?“. Davon getrennt sind die freien Metadaten (`--meta`, `metadata`: Eigenschaften der Datei) und `metadata.auto` (vom Server aus der Datei gelesen: Bildgröße, ComfyUI-Prompt und -Seed aus den PNG-Metadaten, Polycount und Bounding Box bei glTF).

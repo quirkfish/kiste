@@ -279,6 +279,44 @@ describe("metadata.spritesheet", () => {
   });
 });
 
+describe("metadata.checks", () => {
+  const setup = () => {
+    const project = createProject(db, { name: "P" });
+    const asset = createAsset(db, { project: project.id, name: "A", type: "image" });
+    registerBlob(db, { sha256: sha("a"), size: 1, mime: "image/png" });
+    return asset;
+  };
+  const files = [{ path: "a.png", sha256: sha("a"), role: "main" as const }];
+  const twice = [
+    { name: "tris", pass: true },
+    { name: "tris", pass: false },
+  ];
+
+  test("gültig beim Anlegen bleibt; Doppelname → invalid, nichts gespeichert", () => {
+    const asset = setup();
+    expect(() =>
+      createVersion(db, { assetId: asset.id, files, metadata: { checks: twice } }),
+    ).toThrow(expect.objectContaining({ code: "invalid" }));
+    expect(db.select().from(schema.versions).all()).toHaveLength(0);
+    const checks = [{ name: "tris", pass: true, value: 1840, rendition: "preview-glb" }];
+    createVersion(db, { assetId: asset.id, files, metadata: { checks } });
+    expect(getVersion(db, asset.id, 1).metadata.checks).toEqual(checks);
+  });
+
+  test("updateVersion: gültig ersetzt, ungültig → invalid, nichts geändert", () => {
+    const asset = setup();
+    createVersion(db, { assetId: asset.id, files, metadata: { farbe: "rot" } });
+    expect(() => updateVersion(db, asset.id, 1, { metadata: { checks: twice } })).toThrow(
+      expect.objectContaining({ code: "invalid" }),
+    );
+    expect(getVersion(db, asset.id, 1).metadata).toEqual({ farbe: "rot" });
+    updateVersion(db, asset.id, 1, { metadata: { checks: [{ name: "tris", pass: false }] } });
+    expect(getVersion(db, asset.id, 1).metadata).toEqual({
+      checks: [{ name: "tris", pass: false }],
+    });
+  });
+});
+
 describe("Asset-Typ", () => {
   test("folgt der Hauptdatei, bis er ausdrücklich gesetzt wird", () => {
     const project = createProject(db, { name: "P" });

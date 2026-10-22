@@ -564,7 +564,24 @@
       "compareHint": "Select two versions to compare them.",
       "compare": "Compare versions {{a}} and {{b}}",
       "shortcutPrevious": "Show the previous version",
-      "shortcutNext": "Show the next version"
+      "shortcutNext": "Show the next version",
+      "superseded": "superseded by v{{number}}"
+    },
+    "checks": {
+      "title": "Self-check",
+      "summary": "{{passed}} of {{total}} passed",
+      "pass": "Passed:",
+      "fail": "Failed:",
+      "compared": "Compared with version {{number}}",
+      "unchanged": "no change",
+      "change": {
+        "fixed": "newly passed",
+        "broken": "newly failed",
+        "added": "new",
+        "removed": "dropped"
+      },
+      "evidence": "Evidence: {{kind}}",
+      "evidenceMissing": "Evidence: {{kind}} (not available)"
     },
     "metadata": {
       "title": "Metadata",

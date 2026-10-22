@@ -11,10 +11,12 @@ import { AssetTitle } from "@/components/asset-detail/asset-title";
 import { RoleNotice } from "@/components/role-notice";
 import { StatusActions } from "@/components/status/status-actions";
 import { Badge } from "@/components/ui/badge";
+import { supersededBy } from "@/lib/version-checks";
 
 /**
  * Kopf der Detailseite: Projekt, Name und Beschreibung (direkt bearbeitbar), Typ, Status der angezeigten
- * Version mit den Aktionen am Status (Prüfung, Freigabe, Verwerfen), Tags und die Aktionen am Asset. Was die Rolle im
+ * Version (bei einem abgelösten Zwischenstand mit „überholt durch v<n>“) mit den Aktionen am Status (Prüfung, Freigabe,
+ * Verwerfen), Tags und die Aktionen am Asset. Was die Rolle im
  * Projekt nicht erlaubt, fehlt; für Betrachter und Kommentatoren erklärt das der Rollenhinweis.
  */
 export function AssetHeader({
@@ -29,6 +31,7 @@ export function AssetHeader({
 }) {
   const { t } = useTranslation();
   const projects = useQuery(projectsQuery);
+  const superseded = version && supersededBy(asset, version);
   const projectName =
     projects.data?.find((project) => project.slug === asset.projectSlug)?.name ?? asset.projectSlug;
 
@@ -49,6 +52,11 @@ export function AssetHeader({
       <div className="flex flex-wrap items-center gap-1.5">
         <Badge>{t(`assets.type.${asset.type}`)}</Badge>
         {version && <StatusBadge status={version.status} />}
+        {superseded !== undefined && (
+          <span className="text-muted-foreground text-xs">
+            {t("assetDetail.versions.superseded", { number: superseded })}
+          </span>
+        )}
         {asset.archivedAt && <Badge>{t("assets.archived")}</Badge>}
         {version && (
           <span className="text-muted-foreground text-xs">

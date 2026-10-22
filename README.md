@@ -16,6 +16,7 @@ Vorhanden:
 - Sichten, Kommentieren und Freigeben auch auf dem Handy (ADR 0015): Eingang, Punkte, Finale und Bibliothek in einer Fassung für schmale Bildschirme unter 1024 px, geprüft bei 360 bis 430 px und quer gehalten; Bedienelemente mindestens 44 px, die Hauptaktionen 56 px
 - Viewer für Bild, 3D (glTF/GLB, `.blend` über eine `preview-glb`) und Text, Versionsvergleich
 - **Sprite-Sheets als Flipbook**: Ein Bild mit `metadata.spritesheet` (Spalten, Zeilen, Frames, fps) spielt im Viewer, im Kontaktabzug und in der Bibliothek ab („Alle abspielen“ im gemeinsamen Takt); fehlt das Raster, trägt es ein Bearbeiter im Viewer nach ([Anleitung für Agenten](docs/agents.md), Abschnitt 6)
+- **Selbstprüfung der Agenten**: Checks in `metadata.checks` (bestanden/nicht bestanden, Wert, Beleg-Rendition) zeigt die Asset-Ansicht je Version mit Vergleich zur Vorversion; abgelöste Zwischenstände stehen in der Versionsliste als „überholt durch v<n>“ ([Anleitung für Agenten](docs/agents.md), Abschnitt 5.1)
 - **Verortete Kommentare** (ADR 0013): ein Kommentar hängt an einem Punkt im Bild, an Zeilen im Text oder an einem Punkt am 3D-Modell (mit Knoten und Kamera); Agenten lesen die Stelle mit Pixeln, Zeilen und Knotennamen und können selbst verorten
 - Versionen mit Metadaten und Herkunft (Prompt, Seed, Werkzeug), Thumbnails
 - Kandidaten-Sets mit Kontaktabzug, Markieren und Übernahme; im **Finale** stehen zwei bis vier Favoriten nebeneinander (Bilder mit gekoppeltem Zoom, 3D mit gekoppelter Kamera), und am Besten lassen sich Punkte setzen

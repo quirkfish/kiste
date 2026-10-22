@@ -130,6 +130,27 @@ describe("show", () => {
     });
   });
 
+  test("Selbstprüfung: Spalte CHECKS mit bestanden/gesamt, nur wenn eine Version Checks hat", async () => {
+    const checks = [
+      { name: "triangles", pass: true, value: 1840 },
+      { name: "scale", pass: false },
+      { name: "uv", pass: true },
+    ];
+    const { fetch } = showServer({
+      versions: [v1, { ...v2, metadata: { checks } }],
+      comments: [],
+    });
+    const result = await kiste(["show", "space/anker"], { env, fetch });
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain(
+      [
+        "VERSION  STATUS    CHECKS  FILE       SIZE  BY       CREATED (UTC)     NOTE",
+        "v1       approved  -       anker.glb  5 B   @bot     2026-10-19 10:00  erste Fassung",
+        "v2*      draft     2/3     anker.glb  5 B   @rainer  2026-10-19 11:30  größer und blauer",
+      ].join("\n"),
+    );
+  });
+
   test("offene Threads nennen ihren Ort (`@ x 0.61 · y 0.56`), Threads ohne Ort nichts; die Antworten bleiben ausgerichtet", async () => {
     const { fetch } = showServer({
       comments: [

@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { client, statusChangesQuery } from "@/api";
 import { StatusBadge } from "@/components/asset-badges";
+import { ChecksBadge } from "@/components/asset-detail/checks-panel";
 import { Panel } from "@/components/asset-detail/panel";
 import { useAssetUpdate } from "@/components/asset-detail/use-asset-update";
 import { VersionByline, VersionNote } from "@/components/asset-detail/version-byline";
@@ -18,6 +19,7 @@ import { compareSearch } from "@/lib/asset-compare";
 import { useCan } from "@/lib/can";
 import { hardError } from "@/lib/errors";
 import { neighbour } from "@/lib/status";
+import { supersededBy } from "@/lib/version-checks";
 
 /** So viele Versionen lassen sich zum Vergleich wählen. */
 const COMPARE_COUNT = 2;
@@ -26,7 +28,9 @@ const COMPARE_COUNT = 2;
  * Versionen des Assets, neueste zuerst (F-11): Ein Klick zeigt sie an (`?v=`), „Als aktuell markieren“
  * macht eine ältere wieder zur aktuellen (F-12); nichts wird gelöscht. Zwei Versionen lassen sich ankreuzen
  * und vergleichen (F-13). Unter jeder Version steht der Verlauf ihrer Statuswechsel (F-52); `j` und `k` zeigen die
- * vorige und die nächste Version. „Als aktuell markieren“ gibt es ab der Rolle Bearbeiter.
+ * vorige und die nächste Version. „Als aktuell markieren“ gibt es ab der Rolle Bearbeiter. Je Version stehen die
+ * Zusammenfassung ihrer Selbstprüfung und bei Zwischenständen, die eine neuere aktuelle Version abgelöst hat, „überholt
+ * durch v<n>“.
  */
 export function VersionList({
   asset,
@@ -81,6 +85,7 @@ export function VersionList({
         {[...versions].reverse().map((version) => {
           const isShown = version.number === shown;
           const isCurrent = version.number === asset.currentVersion;
+          const superseded = supersededBy(asset, version);
           return (
             <li
               key={version.id}
@@ -112,6 +117,12 @@ export function VersionList({
                 </Link>
                 {isCurrent && <Badge>{t("assetDetail.versions.current")}</Badge>}
                 <StatusBadge status={version.status} />
+                {superseded !== undefined && (
+                  <span className="text-muted-foreground text-xs">
+                    {t("assetDetail.versions.superseded", { number: superseded })}
+                  </span>
+                )}
+                <ChecksBadge version={version} />
                 {!isCurrent && mayWrite && (
                   <Button
                     variant="outline"

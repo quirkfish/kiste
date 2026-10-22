@@ -6,6 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./anchors": "./src/anchors.ts",
+    "./checks": "./src/checks.ts",
+    "./checks-schema": "./src/checks-schema.ts",
     "./mentions": "./src/mentions.ts",
     "./spritesheet": "./src/spritesheet.ts",
     "./spritesheet-schema": "./src/spritesheet-schema.ts",

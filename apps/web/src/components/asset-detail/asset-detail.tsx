@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { assetQuery, versionsQuery } from "@/api";
 import { AssetHeader } from "@/components/asset-detail/asset-header";
+import { ChecksPanel } from "@/components/asset-detail/checks-panel";
 import { FilesPanel } from "@/components/asset-detail/files-panel";
 import { MetadataPanel } from "@/components/asset-detail/metadata-panel";
 import { VersionList } from "@/components/asset-detail/version-list";
@@ -19,10 +20,11 @@ import { FileDropZone } from "@/components/uploads/file-input";
 import { NewVersionDialog } from "@/components/uploads/new-version-dialog";
 import { useCan } from "@/lib/can";
 import { hardError } from "@/lib/errors";
+import { previousVersion } from "@/lib/version-checks";
 
 /**
- * Detailseite eines Assets: Kopf, darunter der Viewer und die Panels (Versionen, Kommentare, Metadaten, Dateien und ab
- * Bearbeiter die Gast-Links).
+ * Detailseite eines Assets: Kopf, darunter der Viewer und die Panels (Versionen, Kommentare, Selbstprüfung, Metadaten,
+ * Dateien und ab Bearbeiter die Gast-Links).
  * Auf dem Handy steht der Viewer oben und die Panels folgen darunter (die Kommentare zuerst), ab `lg` liegen sie
  * daneben.
  * `requested` ist die Version aus der Adresse; ohne sie gilt die aktuelle. Eine Datei, die auf die Seite
@@ -111,6 +113,13 @@ export function AssetDetail({ asset, requested }: { asset: Asset; requested?: nu
                   versions={versions.data}
                   shown={shown}
                   className="order-first lg:order-none"
+                />
+              )}
+              {shown && (
+                <ChecksPanel
+                  asset={asset}
+                  version={shown}
+                  previous={previousVersion(versions.data, shown.number)}
                 />
               )}
               {shown && <MetadataPanel version={shown} />}

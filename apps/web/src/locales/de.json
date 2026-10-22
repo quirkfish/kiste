@@ -564,7 +564,24 @@
       "compareHint": "Wähle zwei Versionen aus, um sie zu vergleichen.",
       "compare": "Versionen {{a}} und {{b}} vergleichen",
       "shortcutPrevious": "Vorige Version anzeigen",
-      "shortcutNext": "Nächste Version anzeigen"
+      "shortcutNext": "Nächste Version anzeigen",
+      "superseded": "überholt durch v{{number}}"
+    },
+    "checks": {
+      "title": "Selbstprüfung",
+      "summary": "{{passed}} von {{total}} bestanden",
+      "pass": "Bestanden:",
+      "fail": "Nicht bestanden:",
+      "compared": "Vergleich mit Version {{number}}",
+      "unchanged": "keine Änderung",
+      "change": {
+        "fixed": "neu bestanden",
+        "broken": "neu gescheitert",
+        "added": "neu",
+        "removed": "entfallen"
+      },
+      "evidence": "Beleg: {{kind}}",
+      "evidenceMissing": "Beleg: {{kind}} (nicht vorhanden)"
     },
     "metadata": {
       "title": "Metadaten",

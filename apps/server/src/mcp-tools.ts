@@ -12,6 +12,7 @@ import {
   normalizeTag,
   type TokenScope,
 } from "@kiste/core";
+import { checksOf, checksSummary } from "@kiste/core/checks";
 import { encodeCommentCursor } from "@kiste/core/db";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
@@ -238,9 +239,34 @@ function shorten(values: Record<string, unknown>) {
  * (bei ComfyUI der ganze Workflow); die eigenen Werte wie bei `shorten`.
  */
 function compactMetadata({ auto, ...own }: Record<string, unknown>) {
-  if (typeof auto !== "object" || auto === null) return shorten(own);
+  // Gültige Checks stehen kompakt in `checks` daneben (`compactChecks`), nicht noch einmal (oder als Hinweis) hier.
+  const { checks: _checks, ...rest } = own;
+  const free = checksOf(own) ? rest : own;
+  if (typeof auto !== "object" || auto === null) return shorten(free);
   const { raw: _, ...extracted } = auto as Record<string, unknown>;
-  return { ...shorten(own), auto: extracted };
+  return { ...shorten(free), auto: extracted };
+}
+
+/** So lang wird die Erläuterung eines gescheiterten Checks in `compactChecks` höchstens. */
+const CHECK_DETAIL_LENGTH = 300;
+
+/**
+ * Selbstprüfung einer Version (`metadata.checks`) kompakt: bestanden von gesamt, dazu nur die gescheiterten Checks mit
+ * Wert und gekürzter Erläuterung (100 Checks mit langen Texten sprengten sonst die Antwort); `undefined` ohne Checks.
+ */
+function compactChecks(metadata: Record<string, unknown>) {
+  const checks = checksOf(metadata);
+  if (!checks) return undefined;
+  return {
+    ...checksSummary(checks),
+    failed: checks
+      .filter((check) => !check.pass)
+      .map(({ name, value, detail }) => ({
+        name,
+        value,
+        detail: detail ? clip(detail, CHECK_DETAIL_LENGTH) : undefined,
+      })),
+  };
 }
 
 /** Kandidaten je Seite von `list_versions` bei einem Set: Standard und Höchstwert. */
@@ -544,21 +570,33 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
     "get_asset",
     {
       title: "Get an asset",
-      description: `Get one asset or candidate set: name, description, type, tags, status and number of the current version, number of open comment threads (openComments) and how many of them point to a spot of their version (openAnchored; list_open_feedback shows where), web link. ${needs("read")}`,
+      description: `Get one asset or candidate set: name, description, type, tags, status and number of the current version, number of open comment threads (openComments) and how many of them point to a spot of their version (openAnchored; list_open_feedback shows where), web link. If the current version of an asset carries self-checks (metadata.checks), checks has their summary: passed, total and the failed ones (list_versions has them per version). ${needs("read")}`,
       inputSchema: z.object({ asset: AssetRef }),
       annotations: READ_ONLY,
     },
     ({ asset }) =>
       respond(async () => {
         const a = await resolveAsset(asset);
+        const [openAnchored, checks] = await Promise.all([countAnchored(a), currentChecks(a)]);
         return {
           ...compactAsset(a),
           description: a.description,
           createdAt: a.createdAt,
-          openAnchored: await countAnchored(a),
+          openAnchored,
+          checks,
         };
       }),
   );
+
+  /** Die Selbstprüfung der aktuellen Version eines Assets (nicht eines Sets), kompakt; `undefined` ohne. */
+  async function currentChecks(a: AssetDto) {
+    if (a.kind === "candidate_set" || a.currentVersion === null) return undefined;
+    const version = await api<VersionDto>({
+      method: "GET",
+      path: `/assets/${segment(a.id)}/versions/${a.currentVersion}`,
+    });
+    return compactChecks(version.metadata);
+  }
 
   /**
    * Eine Seite Kandidaten eines Sets, kompakt: Ein Set hat leicht Hunderte, und jeder trägt sonst seine ganze Herkunft
@@ -608,7 +646,7 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
     "list_versions",
     {
       title: "List versions",
-      description: `List the versions of an asset, oldest first: number, status, note, creator, files (path, size, MIME type), metadata (auto: read from the file, e.g. image size, prompt, seed; without raw PNG chunks), provenance and web link. Values over 2000 characters (e.g. a whole workflow) are replaced by a note; the web UI shows them.
+      description: `List the versions of an asset, oldest first: number, status, note, creator, files (path, size, MIME type), metadata (auto: read from the file, e.g. image size, prompt, seed; without raw PNG chunks), self-checks (metadata.checks) as checks: passed, total and the failed ones, provenance and web link. Values over 2000 characters (e.g. a whole workflow) are replaced by a note; the web UI shows them.
 
 For a candidate set: one page of its candidates by number (default ${CANDIDATE_PAGE.default}, at most ${CANDIDATE_PAGE.max}), compact: number, mark (none, favorite, rejected), seed, thumbnail (true if there is one: get_download_url with version = number and rendition "thumb-256"), promoted (the asset version it became) and web link, plus counts per mark for the whole set. A prompt all candidates of the page share comes once as prompt; otherwise each candidate has its own, cut to ${CANDIDATE_PROMPT_LENGTH} characters. If nextCursor is present, call again with cursor = nextCursor. ${needs("read")}`,
       inputSchema: z.object({
@@ -650,6 +688,7 @@ For a candidate set: one page of its candidates by number (default ${CANDIDATE_P
             createdAt: v.createdAt,
             files: v.files.map((f) => ({ path: f.path, role: f.role, size: f.size, mime: f.mime })),
             metadata: compactMetadata(v.metadata),
+            checks: compactChecks(v.metadata),
             provenance: shorten(v.provenance),
             url: assetWebUrl(publicUrl, a, v.number),
           })),
@@ -771,7 +810,7 @@ For a candidate set: one page of its candidates by number (default ${CANDIDATE_P
       ),
     note: upload.note.describe("Optional note: what changed, e.g. which comment this addresses"),
     metadata: upload.metadata.describe(
-      'Optional free metadata (JSON object). For a sprite sheet (an animation as a grid in one image, frames row by row from the top left) add its grid, so Kiste plays it as a flipbook: {"spritesheet": {"columns": 8, "rows": 8, "frames": 60, "fps": 24}} (columns and rows 1–64, frames default columns·rows, fps 1–120, default 24); an invalid grid is 422 invalid.',
+      'Optional free metadata (JSON object). For a sprite sheet (an animation as a grid in one image, frames row by row from the top left) add its grid, so Kiste plays it as a flipbook: {"spritesheet": {"columns": 8, "rows": 8, "frames": 60, "fps": 24}} (columns and rows 1–64, frames default columns·rows, fps 1–120, default 24); an invalid grid is 422 invalid. Report what you checked yourself as self-checks, shown to reviewers per version and compared with the previous one: {"checks": [{"name": "triangles", "pass": true, "value": 1840, "detail": "budget 2000", "rendition": "preview-glb"}]} (at most 100, name 1–200 characters and unique per version, pass true/false, optional value number or text up to 200 characters, detail up to 2000 characters, rendition the kind of a rendition of the same version as evidence); invalid checks are 422 invalid.',
     ),
     provenance: upload.provenance.describe(
       "Optional provenance (JSON object): tool, model, prompt, seed, source assets, …",

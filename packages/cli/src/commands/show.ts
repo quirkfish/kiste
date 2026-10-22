@@ -1,5 +1,6 @@
 import type { Asset, CandidateSet, Comment, UserRef, Version } from "@kiste/api";
 import { COMMENTS_MAX_PAGE_SIZE } from "@kiste/core";
+import { checksOf, checksSummary } from "@kiste/core/checks";
 import { parseRef, resolveAsset } from "../assets.ts";
 import { call, createApiClient, resolveConnection } from "../connection.ts";
 import { usageError } from "../errors.ts";
@@ -31,14 +32,25 @@ function describeAsset(asset: Asset, derivedFrom: CandidateSet["derivedFrom"]): 
   return lines.join("\n");
 }
 
+/** Selbstprüfung einer Version als „bestanden/gesamt“, z. B. `9/11`; `-` ohne Checks. */
+function checksCell(v: Version): string {
+  const checks = checksOf(v.metadata);
+  if (!checks) return "-";
+  const { passed, total } = checksSummary(checks);
+  return `${passed}/${total}`;
+}
+
 function describeVersions(asset: Asset, versions: Version[]): string {
   if (versions.length === 0) return "No versions.";
+  // Die Spalte CHECKS nur, wenn eine Version Checks hat: Sonst wäre sie durchweg leer.
+  const withChecks = versions.some((v) => checksOf(v.metadata));
   const rows = versions.map((v) => {
     const main = v.files.find((f) => f.role === "main");
     return [
       // Ein Stern: die aktuelle Version.
       `v${v.number}${v.number === asset.currentVersion ? "*" : ""}`,
       v.status,
+      ...(withChecks ? [checksCell(v)] : []),
       main ? main.path : "-",
       main ? formatSize(main.size) : "-",
       handle(v.creator),
@@ -46,7 +58,8 @@ function describeVersions(asset: Asset, versions: Version[]): string {
       excerpt(v.note, 60),
     ];
   });
-  return renderTable(["VERSION", "STATUS", "FILE", "SIZE", "BY", "CREATED (UTC)", "NOTE"], rows);
+  const header = ["VERSION", "STATUS", ...(withChecks ? ["CHECKS"] : []), "FILE", "SIZE", "BY"];
+  return renderTable([...header, "CREATED (UTC)", "NOTE"], rows);
 }
 
 /** Offene Threads: der Wurzelkommentar, darunter seine Antworten eingerückt. */
@@ -70,6 +83,7 @@ export const show: Command = {
   usage: "show <project/asset>",
   details: [
     "Shows the asset, all its versions (the current one marked with *) and the open comment threads.",
+    "If a version carries self-checks (metadata.checks), the column CHECKS shows passed/total per version, e.g. 9/11.",
     "Also works for a candidate set; its versions are the candidates. A set that follows from others (kiste set create",
     "--derived-from) shows them in a line Derived from: space/lauf-1#3,#11 (Lauf 1), as --derived-from takes them.",
     "A thread that points to a spot of the version shows it after the time: @ x 0.61 · y 0.56 (image), @ 0:42-0:48 (audio,",

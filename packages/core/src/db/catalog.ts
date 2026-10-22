@@ -15,6 +15,7 @@ import {
   or,
   sql,
 } from "drizzle-orm";
+import { checkChecks } from "../checks-schema.ts";
 import {
   type AssetKind,
   type AssetType,
@@ -631,7 +632,7 @@ export type VersionInput = {
 
 /**
  * Prüft eine Version ohne Datenbank: genau eine Hauptdatei, gültige und eindeutige Pfade und Rendition-Arten, ein gültiges
- * `metadata.spritesheet` (falls angegeben).
+ * `metadata.spritesheet` und gültige `metadata.checks` (falls angegeben).
  */
 export function checkVersionInput(input: VersionInput) {
   const { files } = input;
@@ -641,6 +642,7 @@ export function checkVersionInput(input: VersionInput) {
   }
   for (const f of files) checkPath(f.path);
   checkMetadata(input.metadata);
+  checkChecks(input.metadata);
   const uploaded = input.renditions ?? [];
   for (const r of uploaded) {
     if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(r.kind)) {
@@ -1023,7 +1025,7 @@ function userMetadata(metadata: Record<string, unknown> | null | undefined) {
  * Nur Notiz und Metadaten sind änderbar; Dateien und Herkunft bleiben unveränderlich, der Status ändert sich
  * allein über `setVersionStatus` (mit Verlauf). `metadata` ersetzt die Nutzer-Metadaten, `metadata.auto` bleibt
  * erhalten, wenn es nicht mitkommt. `spritesheet` setzt (bzw. mit `null` entfernt) nur `metadata.spritesheet` und lässt
- * die übrigen Metadaten stehen; ein ungültiges Raster, auch in `metadata`, ist `invalid`. `audit`: `version.updated` mit den geänderten Feldern (`note`, `metadata` ohne
+ * die übrigen Metadaten stehen; ein ungültiges Raster, auch in `metadata`, ist `invalid`, ebenso ungültige `metadata.checks`. `audit`: `version.updated` mit den geänderten Feldern (`note`, `metadata` ohne
  * `auto`), nie ihr Inhalt; ändert sich keins, steht nichts im Audit-Log.
  */
 export function updateVersion(
@@ -1034,6 +1036,7 @@ export function updateVersion(
   audit?: AuditContext,
 ): Version {
   checkMetadata(patch.metadata);
+  checkChecks(patch.metadata);
   const spritesheet = patch.spritesheet && parseSpriteSheet(patch.spritesheet);
   return db.transaction((tx) => {
     const version = getVersion(tx, assetId, number);

@@ -1244,6 +1244,56 @@ describe("Werkzeuge", () => {
   });
 });
 
+describe("Selbstprüfung (metadata.checks, #282)", () => {
+  test("list_versions und get_asset nennen die Checks kompakt; ungültige fallen schon beim Ausstellen auf", async () => {
+    const t = await setup();
+    const { call, ok } = await t.agentMcp();
+    const asset = await ok("create_asset", { project: "space-boys", name: "Geschütz" });
+    const checks = [
+      { name: "triangles", pass: true, value: 1840, rendition: "preview-glb" },
+      { name: "scale", pass: false, value: "0.8 m", detail: "x".repeat(400) },
+      { name: "uv", pass: false },
+    ];
+    const { url } = await ok("upload_version", {
+      asset: asset.ref,
+      path: "geschuetz.png",
+      mime: "image/png",
+      metadata: { stil: "lowpoly", checks },
+    });
+    expect((await t.put(url, png)).status).toBe(201);
+
+    const expected = {
+      passed: 1,
+      total: 3,
+      failed: [
+        {
+          name: "scale",
+          value: "0.8 m",
+          detail: `${"x".repeat(300)}… [400 characters, see the web link]`,
+        },
+        { name: "uv" },
+      ],
+    };
+    const [version] = (await ok("list_versions", { asset: asset.ref })).items;
+    expect(version.checks).toEqual(expected);
+    // Nicht doppelt in den Metadaten; die übrigen freien Werte bleiben.
+    expect(version.metadata).toEqual({ stil: "lowpoly" });
+    expect((await ok("get_asset", { asset: asset.ref })).checks).toEqual(expected);
+
+    // Ohne Checks fehlt das Feld.
+    const plain = await ok("create_asset", { project: "space-boys", name: "Ohne" });
+    expect((await ok("get_asset", { asset: plain.ref })).checks).toBeUndefined();
+
+    const bad = await call("upload_version", {
+      asset: asset.ref,
+      path: "x.png",
+      mime: "image/png",
+      metadata: { checks: [checks[0], checks[0]] },
+    });
+    expect(bad.error).toMatch(/^Error invalid \(HTTP 422\): Ungültiges metadata\.checks: /);
+  });
+});
+
 describe("Renditions über MCP (#182)", () => {
   const glb = new TextEncoder().encode("glTF-vorschau");
   const glbSha = createHash("sha256").update(glb).digest("hex");
