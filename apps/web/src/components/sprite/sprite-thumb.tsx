@@ -100,7 +100,6 @@ export function SpriteThumb({
           src={src}
           sheet={sheet}
           frame={frame}
-          className="size-full object-contain"
           onLoadChange={(state) => setLoaded(state === "loaded")}
         />
       )}

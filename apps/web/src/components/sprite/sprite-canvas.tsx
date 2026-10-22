@@ -57,11 +57,20 @@ export function useInView(ref: RefObject<Element | null>): boolean {
   return inView;
 }
 
+/** Größe einer Zelle in Pixeln des Bildes: Geht die Teilung nicht auf, ist eine Zelle höchstens ein Pixel kleiner. */
+const cellSize = (sheet: ResolvedSpriteSheet, width: number, height: number) => ({
+  width: Math.ceil(width / sheet.columns),
+  height: Math.ceil(height / sheet.rows),
+});
+
 /**
  * Ein Frame des Sprite-Sheets unter `src`, pixelgenau: Das Canvas hat die Größe einer Zelle in Pixeln des Bildes, wird
- * ohne Glätten gezeichnet und per CSS (`image-rendering: pixelated`) vergrößert. Das Bild lädt einmal als verstecktes
- * `<img>`; jeder Frame ist nur ein anderer Ausschnitt davon, kein neues Laden. `data-frame` nennt den Frame (ab 0),
- * `data-loaded` steht, sobald das Bild da ist.
+ * ohne Glätten gezeichnet und per CSS (`image-rendering: pixelated`) vergrößert – unverzerrt im Seitenverhältnis der
+ * Zelle und eingepasst in den Rahmen (`className`, Standard: die ganze Fläche des Elternelements). Dafür ist der Rahmen
+ * ein Size-Container: Das Canvas ist so breit wie der Rahmen, höchstens aber so breit, wie es seine Höhe bei diesem
+ * Seitenverhältnis erlaubt (`min(100cqw, r · 100cqh)`). Das Bild lädt einmal als verstecktes `<img>`; jeder Frame ist nur
+ * ein anderer Ausschnitt davon, kein neues Laden. `data-frame` nennt den Frame (ab 0), `data-loaded` steht, sobald das
+ * Bild da ist.
  */
 export function SpriteCanvas({
   src,
@@ -81,17 +90,17 @@ export function SpriteCanvas({
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const image = useRef<HTMLImageElement>(null);
-  const [loaded, setLoaded] = useState<string | null>(null);
-  const ready = loaded === src;
+  const [loaded, setLoaded] = useState<{ src: string; width: number; height: number } | null>(null);
+  const ready = loaded?.src === src;
+  const cell = ready ? cellSize(sheet, loaded.width, loaded.height) : null;
 
   useLayoutEffect(() => {
     const img = image.current;
     const element = canvas.current;
     if (!ready || !img || !element || img.naturalWidth === 0) return;
     const { naturalWidth: width, naturalHeight: height } = img;
-    // Gleich große Fläche für alle Frames: Geht die Teilung nicht auf, ist eine Zelle höchstens ein Pixel kleiner.
-    const w = Math.ceil(width / sheet.columns);
-    const h = Math.ceil(height / sheet.rows);
+    // Gleich große Fläche für alle Frames.
+    const { width: w, height: h } = cellSize(sheet, width, height);
     if (element.width !== w) element.width = w;
     if (element.height !== h) element.height = h;
     const context = element.getContext("2d");
@@ -103,15 +112,20 @@ export function SpriteCanvas({
   }, [ready, sheet, frame]);
 
   return (
-    <>
+    <div
+      data-slot="sprite-frame"
+      style={{ containerType: "size" }}
+      className={cn("grid size-full place-items-center overflow-hidden", className)}
+    >
       <img
         ref={image}
         src={src}
         alt=""
         hidden
         decoding="async"
-        onLoad={() => {
-          setLoaded(src);
+        onLoad={(event) => {
+          const { naturalWidth: width, naturalHeight: height } = event.currentTarget;
+          setLoaded({ src, width, height });
           onLoadChange?.("loaded");
         }}
         onError={() => onLoadChange?.("failed")}
@@ -124,8 +138,16 @@ export function SpriteCanvas({
         role={label ? "img" : undefined}
         aria-label={label}
         aria-hidden={label ? undefined : true}
-        className={cn("[image-rendering:pixelated]", className)}
+        style={
+          cell
+            ? {
+                aspectRatio: `${cell.width} / ${cell.height}`,
+                width: `min(100cqw, ${cell.width / cell.height} * 100cqh)`,
+              }
+            : { width: 0, height: 0 }
+        }
+        className="[image-rendering:pixelated]"
       />
-    </>
+    </div>
   );
 }

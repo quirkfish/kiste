@@ -1,11 +1,13 @@
 import type { Locator, Page } from "@playwright/test";
-import { seed, setupAdmin, spriteColor } from "./data.ts";
+import { SPRITE_WIDE_COLORS, seed, setupAdmin, spriteColor } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
 import { expectPhoneFit } from "./helpers.ts";
 
 // Sprite-Sheets als Flipbook (#277): Die Kandidaten tragen `metadata.spritesheet` (4 × 4 Frames, 4 fps), jeder Frame des
 // Fixtures hat eine eigene Farbe. Geprüft wird, was das Canvas wirklich zeigt: Frame-Nummer und die Farbe in seiner Mitte.
 
+/** Kacheln spielen aus `thumb-1024`, einem verlustbehafteten WebP (Qualität 80): Die Farben weichen um gut 10 ab. */
+const TILE_TOLERANCE = 24;
 const tile = (page: Page, n: number) => page.locator(`li[data-number="${n}"]`);
 const thumb = (page: Page, n: number) => tile(page, n).locator("[data-slot=sprite-thumb]");
 
@@ -21,13 +23,16 @@ function shownFrame(canvas: Locator) {
   });
 }
 
-/** Die Mitte des Canvas hat die Farbe des Frames, den es nennt (bis auf Rundung beim Verkleinern). */
-async function expectFrameColor(canvas: Locator) {
+/**
+ * Die Mitte des Canvas hat die Farbe des Frames, den es nennt, bis auf `tolerance` je Kanal: im Viewer (Original) nur
+ * Rundung, in Kacheln mehr (`TILE_TOLERANCE`).
+ */
+async function expectFrameColor(canvas: Locator, tolerance = 3) {
   const shown = await shownFrame(canvas);
   expect(shown).not.toBeNull();
   const expected = spriteColor(shown?.frame ?? -1);
   shown?.color.forEach((value, i) => {
-    expect(Math.abs(value - (expected[i] ?? 0))).toBeLessThanOrEqual(3);
+    expect(Math.abs(value - (expected[i] ?? 0))).toBeLessThanOrEqual(tolerance);
   });
   return shown?.frame ?? -1;
 }
@@ -52,9 +57,9 @@ test("contact sheet: a tile plays on hover, “Play all” plays all sprite tile
   await expect(thumb(page, 1)).toHaveAttribute("data-playing", "true");
   const canvas1 = thumb(page, 1).locator("canvas");
   await expect.poll(() => shownFrame(canvas1)).not.toBeNull();
-  const first = await expectFrameColor(canvas1);
+  const first = await expectFrameColor(canvas1, TILE_TOLERANCE);
   await expect.poll(async () => (await shownFrame(canvas1))?.frame).not.toBe(first);
-  await expectFrameColor(canvas1);
+  await expectFrameColor(canvas1, TILE_TOLERANCE);
   await page.mouse.move(0, 0);
   await expect(thumb(page, 1)).not.toHaveAttribute("data-playing");
 
@@ -122,6 +127,130 @@ test("a candidate without a grid gets one in the viewer, saved for all candidate
   ]);
 });
 
+// Nicht-quadratische Zellen (#280): Das Canvas behält das Seitenverhältnis der Zelle (32 × 16) und passt in seinen
+// Rahmen, in einer breiten wie in einer hohen Bühne und in der Kachel. Geprüft an den echten Pixeln eines Screenshots.
+
+const CELL = { width: 32, height: 16 };
+
+/** Die Farben (`[r, g, b]`) an Punkten des Fensters (CSS-Pixel), alle aus einem einzigen Screenshot. */
+async function pixelsAt(page: Page, points: { x: number; y: number }[]) {
+  const shot = (await page.screenshot({ scale: "css" })).toString("base64");
+  const reader = await page.context().newPage();
+  try {
+    return await reader.evaluate(
+      async ({ data, points }) => {
+        const bitmap = await createImageBitmap(
+          await (await fetch(`data:image/png;base64,${data}`)).blob(),
+        );
+        const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("Kein Canvas");
+        context.drawImage(bitmap, 0, 0);
+        return points.map(({ x, y }) => [
+          ...context.getImageData(Math.round(x), Math.round(y), 1, 1).data.slice(0, 3),
+        ]);
+      },
+      { data: shot, points },
+    );
+  } finally {
+    await reader.close();
+  }
+}
+
+/** Index der Frame-Farbe, der `color` entspricht, sonst -1. */
+const frameColorOf = (color: number[]) =>
+  SPRITE_WIDE_COLORS.findIndex((expected) =>
+    expected.every((value, i) => Math.abs(value - (color[i] ?? 0)) <= TILE_TOLERANCE),
+  );
+
+/**
+ * Das Canvas zeigt den ganzen Frame unverzerrt in `frame` (Bühne oder Kachel): Sein Rechteck hat das Seitenverhältnis der
+ * Zelle (±1 px) und liegt ganz im Rahmen; 2 px innerhalb jeder Kante liegt Frame-Inhalt (überall derselbe Frame), 3 px
+ * außerhalb – sofern dort noch Rahmen ist – keine Frame-Farbe. Mit `lossy` (Kacheln aus `thumb-1024`, WebP) liegen die
+ * Punkte innen 2,5 Bildpixel vom Rand: Die Kompression mischt die äußersten Pixel eines Frames mit dem Nachbarframe.
+ * Liefert die Maße des Rahmens.
+ */
+async function expectFrameFits(page: Page, canvas: Locator, frame: Locator, lossy = false) {
+  await expect(canvas).toHaveAttribute("data-loaded", "true");
+  await canvas.scrollIntoViewIfNeeded();
+  const [rect, outer] = await Promise.all(
+    [canvas, frame].map((locator) =>
+      locator.evaluate((element) => element.getBoundingClientRect().toJSON() as DOMRect),
+    ),
+  );
+  if (!rect || !outer) throw new Error("Kein Rechteck");
+  expect(
+    Math.abs(rect.width - (rect.height * CELL.width) / CELL.height),
+    `canvas ${rect.width} × ${rect.height}`,
+  ).toBeLessThanOrEqual(1);
+  expect(rect.left).toBeGreaterThanOrEqual(outer.left - 0.5);
+  expect(rect.top).toBeGreaterThanOrEqual(outer.top - 0.5);
+  expect(rect.right).toBeLessThanOrEqual(outer.right + 0.5);
+  expect(rect.bottom).toBeLessThanOrEqual(outer.bottom + 0.5);
+
+  const inset = lossy ? (2.5 * rect.width) / CELL.width : 2;
+  const midX = rect.left + rect.width / 2;
+  const midY = rect.top + rect.height / 2;
+  const inside = [
+    { x: rect.left + inset, y: midY },
+    { x: rect.right - inset - 1, y: midY },
+    { x: midX, y: rect.top + inset },
+    { x: midX, y: rect.bottom - inset - 1 },
+  ];
+  const outside = [
+    { x: rect.left - 3, y: midY },
+    { x: rect.right + 2, y: midY },
+    { x: midX, y: rect.top - 3 },
+    { x: midX, y: rect.bottom + 2 },
+  ].filter(
+    ({ x, y }) =>
+      x > outer.left + 1 && x < outer.right - 1 && y > outer.top + 1 && y < outer.bottom - 1,
+  );
+  const colors = await pixelsAt(page, [...inside, ...outside]);
+  const frames = colors.map(frameColorOf);
+  const shown = frames.slice(0, inside.length);
+  expect(shown[0], `frame edges ${JSON.stringify(colors)}`).toBeGreaterThanOrEqual(0);
+  expect(shown, `frame edges ${JSON.stringify(colors)}`).toEqual(shown.map(() => shown[0]));
+  expect(frames.slice(inside.length), `around the frame ${JSON.stringify(colors)}`).toEqual(
+    outside.map(() => -1),
+  );
+  return outer;
+}
+
+test.describe("non-square cells, wide stage", () => {
+  test.use({ viewport: { width: 1920, height: 800 } });
+
+  test("the flipbook and a contact sheet tile keep the cell’s aspect ratio and fit", async ({
+    page,
+    baseURL,
+  }) => {
+    await setupAdmin(page);
+    const data = seed(baseURL);
+    await data.createProject("Moon Base");
+    await data.createWideSpriteCandidateSet("moon-base", "Wide Run");
+
+    await page.goto("/p/moon-base/sets/wide-run");
+    await tile(page, 1).hover();
+    await expect(thumb(page, 1)).toHaveAttribute("data-playing", "true");
+    const thumbBox = await expectFrameFits(
+      page,
+      thumb(page, 1).locator("canvas"),
+      thumb(page, 1),
+      true,
+    );
+    // Die Kachel (4 : 3) ist höher als die Zelle: Der Frame füllt die Breite.
+    expect(thumbBox.width / thumbBox.height).toBeLessThan(CELL.width / CELL.height);
+
+    await page.goto("/p/moon-base/sets/wide-run?c=1");
+    const stage = page.getByRole("application", { name: "Flipbook: Wide Run" });
+    await expect(stage).toBeVisible();
+    await page.getByRole("button", { name: "Pause" }).click();
+    const outer = await expectFrameFits(page, stage.locator("canvas"), stage);
+    // Die Bühne ist breiter als die Zelle: Der Frame füllt die Höhe, links und rechts bleibt Hintergrund.
+    expect(outer.width / outer.height).toBeGreaterThan(CELL.width / CELL.height);
+  });
+});
+
 test.describe("phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
@@ -143,5 +272,30 @@ test.describe("phone", () => {
     await page.goto("/p/moon-base/sets/boom-run?c=1");
     await expect(page.getByRole("application", { name: "Flipbook: Boom Run" })).toBeVisible();
     await expectPhoneFit(page, "sprite single view");
+  });
+
+  test("non-square cells: the flipbook in a tall stage keeps the cell’s aspect ratio and fits", async ({
+    page,
+    baseURL,
+  }) => {
+    await setupAdmin(page);
+    const data = seed(baseURL);
+    await data.createProject("Moon Base");
+    await data.createWideSpriteCandidateSet("moon-base", "Wide Run");
+
+    await page.goto("/p/moon-base/sets/wide-run");
+    await page.getByRole("button", { name: "Play all" }).tap();
+    await expect(thumb(page, 1)).toHaveAttribute("data-playing", "true");
+    await expectFrameFits(page, thumb(page, 1).locator("canvas"), thumb(page, 1), true);
+    await expectPhoneFit(page, "wide sprite contact sheet");
+
+    await page.goto("/p/moon-base/sets/wide-run?c=1");
+    const stage = page.getByRole("application", { name: "Flipbook: Wide Run" });
+    await expect(stage).toBeVisible();
+    await page.getByRole("button", { name: "Pause" }).tap();
+    const outer = await expectFrameFits(page, stage.locator("canvas"), stage);
+    // Die Bühne ist höher als die Zelle: Der Frame füllt die Breite, oben und unten bleibt Hintergrund.
+    expect(outer.width / outer.height).toBeLessThan(CELL.width / CELL.height);
+    await expectPhoneFit(page, "wide sprite single view");
   });
 });

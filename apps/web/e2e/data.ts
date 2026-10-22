@@ -48,6 +48,19 @@ export const SPRITE_PNG = readFileSync(
   fileURLToPath(new URL("../../../packages/core/test/fixtures/sprite-4x4.png", import.meta.url)),
 );
 export const spriteColor = (i: number) => [(i % 4) * 80 + 15, Math.floor(i / 4) * 80 + 15, 128];
+/**
+ * Sprite-Sheet mit nicht-quadratischen Zellen aus den Core-Tests (#280): 64 × 32 Pixel, 2 × 2 Frames zu 32 × 16, jeder
+ * bis an den Rand deckend in einer Farbe aus `SPRITE_WIDE_COLORS`.
+ */
+export const SPRITE_WIDE_PNG = readFileSync(
+  fileURLToPath(new URL("../../../packages/core/test/fixtures/sprite-32x16.png", import.meta.url)),
+);
+export const SPRITE_WIDE_COLORS = [
+  [230, 40, 40],
+  [40, 200, 40],
+  [40, 80, 230],
+  [230, 200, 30],
+];
 
 /**
  * `box.glb` als `.gltf` mit allem eingebettet, wie Blender es mit „glTF Embedded“ schreibt: der Buffer als
@@ -390,6 +403,13 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
         path: `${slug}_${i}.png`,
         data: new Blob([SPRITE_PNG], { type: "image/png" }),
         metadata: i < 3 ? { spritesheet: { columns: 4, rows: 4, fps: 4 } } : undefined,
+      })),
+    /** Set mit zwei Kandidaten aus `SPRITE_WIDE_PNG`, beide mit `metadata.spritesheet` (2 × 2, Zellen 32 × 16, 2 fps). */
+    createWideSpriteCandidateSet: (project: string, name: string) =>
+      fillCandidateSet(project, name, 2, async (i, slug) => ({
+        path: `${slug}_${i}.png`,
+        data: new Blob([SPRITE_WIDE_PNG], { type: "image/png" }),
+        metadata: { spritesheet: { columns: 2, rows: 2, fps: 2 } },
       })),
     /** Markiert Kandidaten eines Sets (z. B. als Favoriten), ohne sie im Raster anzuklicken. */
     async markCandidates(setId: string, ids: string[], mark: "none" | "favorite" | "rejected") {

@@ -267,4 +267,29 @@ writeFileSync(
     .toBuffer(),
 );
 
+// Sprite-Sheet mit nicht-quadratischen Zellen (`metadata.spritesheet = { columns: 2, rows: 2 }`): 64 × 32 Pixel, 4 Frames
+// zu 32 × 16, jeder bis an den Rand deckend in einer eigenen, kräftigen Farbe (`SPRITE_WIDE_COLORS`, Frame i), damit ein
+// Test die Ränder des Frames im Bild findet (#280).
+const SPRITE_WIDE_COLORS = [
+  [230, 40, 40],
+  [40, 200, 40],
+  [40, 80, 230],
+  [230, 200, 30],
+];
+const wideCell = { width: 32, height: 16 };
+const wideSize = { width: wideCell.width * 2, height: wideCell.height * 2 };
+const widePixels = Buffer.alloc(wideSize.width * wideSize.height * 4);
+for (let y = 0; y < wideSize.height; y++) {
+  for (let x = 0; x < wideSize.width; x++) {
+    const i = Math.floor(y / wideCell.height) * 2 + Math.floor(x / wideCell.width);
+    widePixels.set([...(SPRITE_WIDE_COLORS[i] ?? []), 255], (y * wideSize.width + x) * 4);
+  }
+}
+writeFileSync(
+  `${dir}sprite-32x16.png`,
+  await sharp(widePixels, { raw: { ...wideSize, channels: 4 } })
+    .png()
+    .toBuffer(),
+);
+
 console.log("Testdateien geschrieben:", dir);

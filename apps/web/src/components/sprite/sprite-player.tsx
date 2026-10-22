@@ -132,7 +132,6 @@ export function SpritePlayer({
           frame={shown}
           label={t("viewer.sprite.frame", { number: shown + 1, total: frames })}
           onLoadChange={(state) => setFailed(state === "failed")}
-          className="size-full object-contain"
         />
       </div>
       {failed && (
