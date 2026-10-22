@@ -6,6 +6,7 @@ import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Thumbnail } from "@/components/asset-card";
 import { AudioPlayButton } from "@/components/audio-play-button";
+import { AudioWaveformOverlay, waveTarget } from "@/components/audio-waveform";
 import { Badge } from "@/components/ui/badge";
 import { sessionSource } from "@/lib/asset-source";
 import { isAudio } from "@/lib/audio";
@@ -41,7 +42,7 @@ type TileProps = {
 
 /**
  * Eine Kachel: Vorschau (der Link öffnet die Einzelansicht), Nummer, Markierung (Favorit, verworfen), „übernommen“ und
- * das Kästchen zum Auswählen; bei Audio in der Mitte „Abspielen/Pause“ (er öffnet und wählt nichts). Der Name der Kachel für Screenreader nennt Nummer, Markierung und Übernahme.
+ * das Kästchen zum Auswählen; bei Audio in der Mitte „Abspielen/Pause“ (er öffnet und wählt nichts) vor der Wellenform. Der Name der Kachel für Screenreader nennt Nummer, Markierung und Übernahme.
  */
 function Tile({
   set,
@@ -86,6 +87,15 @@ function Tile({
         className="block rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         <Thumbnail sha256={candidate.thumbnailSha256} type={set.type} />
+        {audio && (
+          <AudioWaveformOverlay
+            thumbnail={candidate.thumbnailSha256}
+            id={audio.sha256}
+            resolve={() =>
+              waveTarget(audio, sessionSource(set.id, candidate.number).fileUrl(audio.path))
+            }
+          />
+        )}
         <Badge aria-hidden className="absolute bottom-1 left-1 bg-background/80 tabular-nums">
           {candidate.number}
         </Badge>

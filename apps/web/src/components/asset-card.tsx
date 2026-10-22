@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { blobUrl, versionQuery } from "@/api";
 import { CreatorMark, OpenCommentsBadge, StatusBadge, TYPE_ICONS } from "@/components/asset-badges";
 import { AudioPlayButton } from "@/components/audio-play-button";
+import { AudioWaveformOverlay, waveTarget } from "@/components/audio-waveform";
 import { Highlight, plainText } from "@/components/highlight";
 import { Badge } from "@/components/ui/badge";
 import { sessionSource } from "@/lib/asset-source";
@@ -185,22 +186,34 @@ const playable = (hit: SearchHit) =>
   hit.kind !== "candidate_set" && hit.type === "audio" && hit.currentVersion !== null;
 
 /**
- * „Abspielen/Pause“ auf der Karte eines Audio-Assets. Die Karte kennt nur die Versionsnummer: Erst der Klick holt die
+ * „Abspielen/Pause“ auf der Karte eines Audio-Assets, dahinter die Wellenform. Die Karte kennt nur die Versionsnummer: Erst der Klick holt die
  * Version (aus dem Cache, wenn die Vorschau sie schon hat) und damit den Namen der Hauptdatei.
  */
 function HitPlayButton({ hit, onFocus }: { hit: SearchHit; onFocus: () => void }) {
   const queryClient = useQueryClient();
+  const mainOf = async () => {
+    const version = await queryClient.fetchQuery(versionQuery(hit.id, hit.currentVersion ?? 0));
+    const file = mainFile(version);
+    return file && { file, url: sessionSource(hit.id, version.number).fileUrl(file.path) };
+  };
   return (
-    <AudioPlayButton
-      name={hit.name}
-      className="absolute inset-0 m-auto"
-      onFocus={onFocus}
-      src={async () => {
-        const version = await queryClient.fetchQuery(versionQuery(hit.id, hit.currentVersion ?? 0));
-        const file = mainFile(version);
-        return file && sessionSource(hit.id, version.number).fileUrl(file.path);
-      }}
-    />
+    <>
+      {/* Die Wellenform holt die Version erst, wenn die Karte ins Bild kommt. */}
+      <AudioWaveformOverlay
+        thumbnail={hit.thumbnailSha256}
+        id={`${hit.id}/${hit.currentVersion}`}
+        resolve={async () => {
+          const main = await mainOf();
+          return main && waveTarget(main.file, main.url);
+        }}
+      />
+      <AudioPlayButton
+        name={hit.name}
+        className="absolute inset-0 m-auto"
+        onFocus={onFocus}
+        src={async () => (await mainOf())?.url}
+      />
+    </>
   );
 }
 
