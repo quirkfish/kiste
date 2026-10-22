@@ -269,6 +269,49 @@ describe("Kandidaten-Sets", () => {
     expect(current.status).toBe(422);
   });
 
+  test("Tags an Sets: beim Anlegen normalisiert, später über PUT /assets/{id}/tags; Name und Beschreibung über PATCH", async () => {
+    const { api, bot } = await setup();
+    const created = await bot.request("POST", "/projects/space-boys/candidate-sets", {
+      name: "UI-Sounds",
+      description: "Bestätigungstöne für das Hauptmenü",
+      tags: ["Sound/UI", "arcade", "arcade"],
+    });
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({
+      kind: "candidate_set",
+      description: "Bestätigungstöne für das Hauptmenü",
+      tags: ["arcade", "sound/ui"],
+    });
+    const id = created.body.id;
+
+    const tagged = await bot.request("PUT", `/assets/${id}/tags`, { tags: ["sound/ui", "menü"] });
+    expect(tagged.status).toBe(200);
+    expect(tagged.body.tags).toEqual(["menü", "sound/ui"]);
+    const patched = await bot.request("PATCH", `/assets/${id}`, {
+      name: "UI-Sounds Arcade",
+      description: "Neu",
+    });
+    expect(patched.status).toBe(200);
+    expect((await api("GET", `/candidate-sets/${id}`)).body).toMatchObject({
+      ref: "space-boys/ui-sounds",
+      name: "UI-Sounds Arcade",
+      description: "Neu",
+      tags: ["menü", "sound/ui"],
+    });
+    // Die Suche findet das Set über seine Tags.
+    const found = await api("GET", "/search?kind=candidate_set&tag=menü");
+    expect(ids(found.body.items)).toEqual([id]);
+
+    // Ein ungültiger Tag lässt das Anlegen scheitern; es entsteht kein Set.
+    const bad = await bot.request("POST", "/projects/space-boys/candidate-sets", {
+      name: "Kaputt",
+      tags: ["ok", "kaputt?"],
+    });
+    expect(bad.status).toBe(422);
+    expect(bad.body.error.code).toBe("invalid");
+    expect((await api("GET", "/assets/by-ref?ref=space-boys/kaputt")).status).toBe(404);
+  });
+
   test("Liste und Detail tragen Ersteller und die Thumbnails der ersten vier Kandidaten", async () => {
     const { api, bot, set, candidates, drain } = await setup();
     const { body: empty } = await api("POST", "/projects/space-boys/candidate-sets", {

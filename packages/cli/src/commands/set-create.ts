@@ -2,9 +2,15 @@ import { newIdempotencyKey } from "@kiste/api";
 import { explainNotFound } from "../assets.ts";
 import { createApiClient, describeFailure, resolveConnection } from "../connection.ts";
 import { CliError, EXIT_USAGE, usageError } from "../errors.ts";
-import { formatDerivedFrom, plain } from "../format.ts";
+import { DESCRIPTION_EXCERPT, excerpt, formatDerivedFrom, plain } from "../format.ts";
 import { optionsHelp } from "../help.ts";
-import { jsonObjectOption, stringOption, stringsOption } from "../options.ts";
+import {
+  jsonObjectOption,
+  stringOption,
+  stringsOption,
+  tagsOption,
+  textOption,
+} from "../options.ts";
 import { checkIdempotencyKey, outcomeUnknown, UPLOAD_RETRIES, withHint } from "../uploads.ts";
 import type { Subcommand } from "./command.ts";
 
@@ -26,9 +32,18 @@ function parseDerivedFrom(value: string) {
 export const setCreate: Subcommand = {
   name: "create",
   help: [
-    "set create <project> <name> [--derived-from <project/set>#<n>[,#<m>…]] [--provenance <json|@file>] [--idempotency-key <key>]",
+    "set create <project> <name> [--description <text|@file>] [--tag <name>]… [--derived-from <project/set>#<n>[,#<m>…]] [--provenance <json|@file>] [--idempotency-key <key>]",
     "  Create an empty candidate set; its reference (project/set) is the result. Add candidates with set add.",
+    "  Always give it a description: whoever reviews the set needs to see what it is for (kiste update changes it later).",
     optionsHelp([
+      [
+        "--description <text|@file>",
+        "What the set is for, e.g. where the sounds are used; @file reads it from a file",
+      ],
+      [
+        "--tag <name>",
+        'Tag for the set, repeatable: --tag sound/ui --tag arcade; lowercase, "/" makes it hierarchical',
+      ],
       [
         "--derived-from <project/set>#<n>[,#<m>…]",
         "The candidates this run follows from, e.g. after a run decision in kiste feedback. A set of the same\nproject and candidate numbers that exist, else exit 2 with the valid numbers. Repeat the option for\ncandidates of different sets. Ends the open run decision of those sets",
@@ -42,10 +57,12 @@ export const setCreate: Subcommand = {
         "Make the call safe to repeat: after a failure without an answer, run the same command with the\nsame key and no second set appears (default: a random key per run, named in the error message\nwhen it matters)",
       ],
     ]),
-    '  Example: kiste set create space-boys "Schiff Lauf 3" --derived-from space-boys/schiff-lauf-2#3,#11',
+    '  Example: kiste set create space-boys "Schiff Lauf 3" --description "Seeds 1–40 for the hero ship" --derived-from space-boys/schiff-lauf-2#3,#11',
     "  With --json the output is the candidate set as the API returns it.",
   ].join("\n"),
   options: {
+    description: { type: "string" },
+    tag: { type: "string", multiple: true },
     provenance: { type: "string" },
     "idempotency-key": { type: "string" },
     "derived-from": { type: "string", multiple: true },
@@ -60,6 +77,8 @@ export const setCreate: Subcommand = {
     if (project.trim() === "")
       throw usageError("set create needs the project (slug or ID), not an empty value.");
     if (name.trim() === "") throw usageError("The name of the set must not be empty.");
+    const description = await textOption(values, "description");
+    const tags = tagsOption(values, "tag");
     const provenance = await jsonObjectOption(values, "provenance");
     const derivedFrom = stringsOption(values, "derived-from").flatMap(parseDerivedFrom);
     if (derivedFrom.length > 0 && provenance && "derivedFrom" in provenance) {
@@ -76,15 +95,24 @@ export const setCreate: Subcommand = {
     try {
       const set = await client.createCandidateSet(
         project,
-        { name, provenance: derivedFrom.length > 0 ? { ...provenance, derivedFrom } : provenance },
+        {
+          name,
+          description,
+          tags: tags.length > 0 ? tags : undefined,
+          provenance: derivedFrom.length > 0 ? { ...provenance, derivedFrom } : provenance,
+        },
         { signal: ctx.rt.signal, retries: UPLOAD_RETRIES, idempotencyKey: key },
       );
-      const origin =
-        set.derivedFrom.length > 0 ? `\nDerived from: ${formatDerivedFrom(set.derivedFrom)}` : "";
-      ctx.out.result(
-        set,
-        `Created candidate set ${plain(set.ref)}\nWeb UI: ${plain(set.url)}${origin}\nAdd candidates with: kiste set add ${plain(set.ref)} <files…>`,
-      );
+      const lines = [`Created candidate set ${plain(set.ref)}`, `Web UI: ${plain(set.url)}`];
+      if (set.description) {
+        lines.push(`Description: ${excerpt(set.description, DESCRIPTION_EXCERPT)}`);
+      }
+      if (set.tags.length > 0) lines.push(`Tags: ${set.tags.map(plain).join(", ")}`);
+      if (set.derivedFrom.length > 0) {
+        lines.push(`Derived from: ${formatDerivedFrom(set.derivedFrom)}`);
+      }
+      lines.push(`Add candidates with: kiste set add ${plain(set.ref)} <files…>`);
+      ctx.out.result(set, lines.join("\n"));
     } catch (err) {
       const failure = explainNotFound(
         describeFailure(server, err),

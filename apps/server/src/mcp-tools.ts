@@ -351,7 +351,7 @@ const toolKey = (tool: string, key: string | undefined, entry?: number) =>
 const SERVER_INSTRUCTIONS = `Kiste stores the assets of creative projects (images, 3D models, audio, text) with versions, a review status, comment threads and candidate sets. Humans review in the web UI; every result links there.
 
 - Refer to assets and candidate sets as "project/asset" (e.g. "space-boys/anchor") or by ID; comments by ID.
-- Make assets findable: give create_asset a description and tags (update_asset changes them later), and look for something that fits with search_assets (match=any) before making something new.
+- Make assets findable: give create_asset and create_candidate_set a description and tags (update_asset changes them later, for sets too), and look for something that fits with search_assets (match=any) before making something new.
 - Start with list_open_feedback: it lists what to work on next (comments on your uploads, @mentions, rejections, marks on your candidates, the decision on a whole run). Pass its nextSince as since in the next call.
 - A comment can point to a spot of its version: list_open_feedback shows it as anchor (and anchorPx for images), add_comment sets it.
 - To check what was posted (e.g. after add_comment got no answer) or to read a whole thread, use list_comments.
@@ -697,7 +697,7 @@ For a candidate set: one page of its candidates by number (default ${CANDIDATE_P
     "update_asset",
     {
       title: "Update an asset",
-      description: `Change the name, description or tags of an asset (not of a candidate set), e.g. to make it easier to find. addTags and removeTags change just these tags and leave the others; tag names are lowercased, "/" makes them hierarchical (e.g. style/rust). The reference does not change with the name. Safe to call again after an error. Returns the asset with its tags and description. ${needs("read", "write")}`,
+      description: `Change the name, description or tags of an asset or a candidate set, e.g. to make it easier to find or to say what a set is for. addTags and removeTags change just these tags and leave the others; tag names are lowercased, "/" makes them hierarchical (e.g. style/rust). The reference does not change with the name. Safe to call again after an error. Returns the asset with its tags and description. ${needs("read", "write")}`,
       inputSchema: z.object({
         asset: AssetRef,
         name: AssetCreate.shape.name.optional().describe("New display name"),
@@ -713,13 +713,8 @@ For a candidate set: one page of its candidates by number (default ${CANDIDATE_P
     },
     ({ asset, name, description, addTags, removeTags }) =>
       respond(async () => {
+        // Ein Kandidaten-Set ist ein Asset der Art `candidate_set`: PATCH und PUT …/tags gelten für beide.
         const a = await resolveAsset(asset);
-        if (a.kind === "candidate_set") {
-          throw new ToolError(
-            "candidate_set",
-            `${a.ref} is a candidate set; update_asset works on assets only.`,
-          );
-        }
         if (
           name === undefined &&
           description === undefined &&
@@ -897,7 +892,12 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
         slug: CandidateSetCreate.shape.slug.describe(
           "Optional: the set part of the reference; derived from the name if omitted",
         ),
-        description: CandidateSetCreate.shape.description.describe("Optional description"),
+        description: CandidateSetCreate.shape.description.describe(
+          "Description (Markdown): what the set is for, e.g. where the sounds are used; humans reviewing the set without context rely on it. update_asset changes it later",
+        ),
+        tags: CandidateSetCreate.shape.tags.describe(
+          'Optional tags, lowercased, "/" makes them hierarchical (e.g. sound/ui); update_asset changes them later',
+        ),
         provenance: CandidateSetCreate.shape.provenance.describe(
           "Optional provenance shared by all candidates (tool, workflow, model); a candidate's own values win",
         ),

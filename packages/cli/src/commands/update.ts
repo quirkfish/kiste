@@ -9,8 +9,8 @@ import type { Command } from "./command.ts";
 
 export const update: Command = {
   name: "update",
-  summary: "Change the name, description or tags of an asset",
-  usage: "update <project/asset>",
+  summary: "Change the name, description or tags of an asset or a candidate set",
+  usage: "update <project/asset|project/set>",
   details: [
     "Options (at least one):",
     optionsHelp([
@@ -24,8 +24,9 @@ export const update: Command = {
     ]),
     "",
     'Tag names are lowercased, "/" makes them hierarchical (stil/rost); a tag to remove that the asset does not',
-    "have is ignored. Needs the scopes read and write. A candidate set is not an asset: it cannot be updated.",
-    "With --json the output is the asset as the API returns it.",
+    "have is ignored. Works the same on a candidate set (project/set), e.g. to say what it is for:",
+    '  kiste update space-boys/sound-ui-ready --description "Ready sound of the arcade menu" --tag sound/ui',
+    "Needs the scopes read and write. With --json the output is the asset (or set) as the API returns it.",
   ].join("\n"),
   options: {
     name: { type: "string" },
@@ -36,7 +37,9 @@ export const update: Command = {
   async run(ctx, { values, positionals }) {
     // Erst alles prüfen, was lokal geht: Ein Tippfehler soll nichts ändern und keine Anmeldung brauchen.
     if (positionals.length !== 1) {
-      throw usageError("update takes one argument: the asset (project/asset).");
+      throw usageError(
+        "update takes one argument: the asset or candidate set (project/asset or project/set).",
+      );
     }
     const ref = parseRef(positionals[0]);
     const name = stringOption(values, "name");
@@ -57,13 +60,8 @@ export const update: Command = {
     const connection = await resolveConnection(ctx);
     const { server } = connection;
     const client = createApiClient(ctx, connection);
+    // Ein Kandidaten-Set ist ein Asset der Art `candidate_set`: dieselben Routen ändern Name, Beschreibung und Tags.
     const asset = await resolveAsset(server, client, ref);
-    if (asset.kind === "candidate_set") {
-      throw new CliError(
-        "candidate_set",
-        `${asset.ref} is a candidate set, not an asset: "kiste update" works on assets only. Nothing was changed.`,
-      );
-    }
 
     let updated = asset;
     // `PUT` ersetzt die Liste: die vorhandenen Tags lesen, ändern, zurückschreiben. Wer gleichzeitig Tags ändert,

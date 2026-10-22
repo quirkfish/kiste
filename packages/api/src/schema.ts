@@ -8171,6 +8171,14 @@ export interface components {
             /** @example space-boys */
             slug?: string;
             description?: string;
+            /**
+             * @description Tags des Sets, hierarchisch per `/` und kleingeschrieben wie bei `PUT /assets/{id}/tags` (dort auch später zu ändern); sie entstehen mit dem Set, ein ungültiger Tag (422 `invalid`) lässt das Anlegen scheitern
+             * @example [
+             *       "sound",
+             *       "ui"
+             *     ]
+             */
+            tags?: string[];
             /** @description Gemeinsame Herkunft aller Kandidaten, z. B. Werkzeug und Workflow; jeder Kandidat übernimmt sie, seine eigenen Werte gewinnen. `derivedFrom` (`[{ "ref": "projekt/set", "number": 17 }]`, höchstens 100) nennt die Kandidaten, aus denen dieser Lauf hervorgeht (ADR 0014): ein Set desselben Projekts und ein Kandidat, den es gibt, sonst 422 mit den gültigen Nummern. Der Server legt zu jedem Verweis die ID des Sets als `set` ab; die Antwort liefert die Kette als `derivedFrom` */
             provenance?: {
                 [key: string]: unknown;

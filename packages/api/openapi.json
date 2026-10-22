@@ -2056,6 +2056,19 @@
             "type": "string",
             "maxLength": 10000
           },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "maxItems": 100,
+            "description": "Tags des Sets, hierarchisch per `/` und kleingeschrieben wie bei `PUT /assets/{id}/tags` (dort auch später zu ändern); sie entstehen mit dem Set, ein ungültiger Tag (422 `invalid`) lässt das Anlegen scheitern",
+            "example": [
+              "sound",
+              "ui"
+            ]
+          },
           "provenance": {
             "type": "object",
             "additionalProperties": {},

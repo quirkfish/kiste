@@ -173,16 +173,66 @@ describe("update", () => {
     expect(result.stdout + result.stderr).toBe("");
   });
 
-  test("ein Kandidaten-Set wird abgelehnt: Exit 1, nichts geändert", async () => {
-    const set: Asset = { ...ASSET, kind: "candidate_set", ref: "space/lauf-1", slug: "lauf-1" };
+  test("ein Kandidaten-Set: Name, Beschreibung und Tags ändern sich wie bei einem Asset", async () => {
+    const set: Asset = {
+      ...ASSET,
+      id: "s1",
+      kind: "candidate_set",
+      ref: "space/lauf-1",
+      slug: "lauf-1",
+      name: "Lauf 1",
+      description: "",
+      tags: ["sound"],
+      url: `${SERVER}/p/space/sets/lauf-1`,
+    };
     const { fetch, requests } = updateServer({ asset: set });
-    const result = await kiste(["update", "space/lauf-1", "--tag", "x"], { env, fetch });
-    expect(result.code).toBe(1);
-    expect(result.stdout).toBe("");
-    expect(result.stderr).toBe(
-      'kiste: space/lauf-1 is a candidate set, not an asset: "kiste update" works on assets only. Nothing was changed.\n',
+    const result = await kiste(
+      [
+        "update",
+        "space/lauf-1",
+        "--name",
+        "UI Ready Arcade",
+        "--description",
+        "Bestätigungston im Arcade-Menü",
+        "--tag",
+        "ui",
+      ],
+      { env, fetch },
     );
-    expect(calls(requests)).toEqual([`GET ${API}/assets/by-ref`]);
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toBe(
+      [
+        "Updated space/lauf-1",
+        "Name: UI Ready Arcade",
+        "Description: Bestätigungston im Arcade-Menü",
+        "Tags: sound, ui",
+        `Web UI: ${SERVER}/p/space/sets/lauf-1`,
+        "",
+      ].join("\n"),
+    );
+    expect(calls(requests)).toEqual([
+      `GET ${API}/assets/by-ref`,
+      `PUT ${API}/assets/s1/tags`,
+      `PATCH ${API}/assets/s1`,
+    ]);
+    expect(bodyOf(requests[1])).toEqual({ tags: ["sound", "ui"] });
+    expect(bodyOf(requests[2])).toEqual({
+      name: "UI Ready Arcade",
+      description: "Bestätigungston im Arcade-Menü",
+    });
+  });
+
+  test("ein Kandidaten-Set mit --json: das Set danach als ein Dokument, in derselben Form wie bei einem Asset", async () => {
+    const set: Asset = { ...ASSET, id: "s1", kind: "candidate_set", ref: "space/lauf-1" };
+    const { fetch } = updateServer({ asset: set });
+    const result = await kiste(
+      ["update", "space/lauf-1", "--description", "Für das Menü", "--json"],
+      { env, fetch },
+    );
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(JSON.parse(result.stdout)).toEqual({ ...set, description: "Für das Menü" });
   });
 
   test("ein unbekanntes Asset: Exit 1 mit klarer Meldung", async () => {
@@ -229,7 +279,7 @@ describe("update", () => {
   test("--help nennt die Optionen und die Scopes", async () => {
     const help = (await kiste(["update", "--help"])).stdout;
     for (const text of [
-      "Usage: kiste [options] update <project/asset>",
+      "Usage: kiste [options] update <project/asset|project/set>",
       "--name <name>",
       "--description <text|@file>",
       "--tag <name>",

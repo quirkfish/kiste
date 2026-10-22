@@ -298,11 +298,12 @@ export function getCandidateSet(db: Conn, id: string): CandidateSet {
  * Neues, leeres Set in einem Projekt. `provenance` ist die gemeinsame Herkunft (z. B. Werkzeug, Workflow); sie geht
  * in jeden Kandidaten ein, der später dazukommt. `provenance.derivedFrom` (`[{ ref: "projekt/set", number: 17 }]`) nennt
  * die Kandidaten, aus denen dieses Set entsteht (ADR 0014): Der Aufruf prüft sie (`resolveDerivedFrom`) und scheitert mit
- * `invalid`, ohne dass etwas entsteht. `audit`: genau eine Zeile `candidate_set.created` (`createAsset` läuft ohne Kontext).
+ * `invalid`, ohne dass etwas entsteht. `tags` entstehen wie bei `createAsset` mit dem Set; ein ungültiger Tag lässt das
+ * Anlegen scheitern. `audit`: genau eine Zeile `candidate_set.created` (`createAsset` läuft ohne Kontext).
  */
 export function createCandidateSet(
   db: Conn,
-  input: Omit<AssetInput, "type" | "tags"> & { provenance?: Record<string, unknown> },
+  input: Omit<AssetInput, "type"> & { provenance?: Record<string, unknown> },
   audit?: AuditContext,
 ): CandidateSet {
   const { provenance, ...asset } = input;

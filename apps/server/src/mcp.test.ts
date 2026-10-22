@@ -1547,14 +1547,50 @@ describe("Auffindbarkeit (F-46)", () => {
       expect(now.tags).toHaveLength(100);
     });
 
-    test("ein Kandidaten-Set und ein unbekanntes Asset: Fehler mit Hinweis", async () => {
+    test("ein Kandidaten-Set: Name, Beschreibung und Tags ändern sich wie bei einem Asset; die Referenz bleibt", async () => {
       const t = await setup();
-      const { ok, fails } = await t.agentMcp();
-      const set = await ok("create_candidate_set", { project: "space-boys", name: "Lauf 1" });
-      expect(await fails("update_asset", { asset: set.ref, addTags: ["x"] })).toBe(
-        `Error candidate_set: ${set.ref} is a candidate set; update_asset works on assets only.`,
-      );
-      expect((await t.api("GET", `/assets/${set.id}`)).body.tags).toEqual([]);
+      const { ok } = await t.agentMcp();
+      const set = await ok("create_candidate_set", {
+        project: "space-boys",
+        name: "Lauf 1",
+        description: "Sounds für die UI",
+        tags: ["Sound", "ui"],
+      });
+      const created = (await t.api("GET", `/candidate-sets/${set.id}`)).body;
+      expect(created).toMatchObject({ description: "Sounds für die UI", tags: ["sound", "ui"] });
+
+      const changed = await ok("update_asset", {
+        asset: set.ref,
+        name: "UI-Sounds Arcade",
+        description: "Bestätigungstöne für das Hauptmenü",
+        addTags: ["Arcade"],
+        removeTags: ["ui"],
+      });
+      expect(changed).toMatchObject({
+        ref: set.ref,
+        name: "UI-Sounds Arcade",
+        description: "Bestätigungstöne für das Hauptmenü",
+        tags: ["arcade", "sound"],
+      });
+      const now = (await t.api("GET", `/candidate-sets/${set.id}`)).body;
+      expect(now).toMatchObject({
+        ref: set.ref,
+        kind: "candidate_set",
+        name: "UI-Sounds Arcade",
+        description: "Bestätigungstöne für das Hauptmenü",
+        tags: ["arcade", "sound"],
+      });
+      // Mit der ID statt der Referenz: nur die Beschreibung, die Tags bleiben.
+      await ok("update_asset", { asset: set.id, description: "" });
+      expect((await t.api("GET", `/assets/${set.id}`)).body).toMatchObject({
+        description: "",
+        tags: ["arcade", "sound"],
+      });
+    });
+
+    test("ein unbekanntes Asset: Fehler mit Hinweis", async () => {
+      const t = await setup();
+      const { fails } = await t.agentMcp();
       expect(await fails("update_asset", { asset: "space-boys/nix", name: "X" })).toContain(
         "Error not_found (HTTP 404)",
       );

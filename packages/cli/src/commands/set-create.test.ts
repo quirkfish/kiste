@@ -1,6 +1,8 @@
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import type { CandidateSet } from "@kiste/api";
 import { describe, expect, test } from "vitest";
-import { json, kiste, type Recorded, recordingFetch, SERVER, TOKEN } from "../testing.ts";
+import { json, kiste, type Recorded, recordingFetch, SERVER, TOKEN, tempDir } from "../testing.ts";
 
 const env = { KISTE_SERVER: SERVER, KISTE_TOKEN: TOKEN };
 const API = "/api/v1";
@@ -29,6 +31,8 @@ function createServer(reject?: Response) {
       if (reject) return reject.clone();
       const body = jsonBody(request) as {
         name: string;
+        description?: string;
+        tags?: string[];
         provenance?: { derivedFrom?: { ref: string; number: number }[] };
       };
       return json(
@@ -37,6 +41,8 @@ function createServer(reject?: Response) {
           ref: "space/lauf-2",
           kind: "candidate_set",
           name: body.name,
+          description: body.description ?? "",
+          tags: [...(body.tags ?? [])].sort(),
           url: `${SERVER}/p/space/sets/lauf-2`,
           provenance: body.provenance ?? {},
           derivedFrom: (body.provenance?.derivedFrom ?? []).map((d) =>
@@ -50,6 +56,117 @@ function createServer(reject?: Response) {
 }
 
 const sent = (requests: Recorded[]) => requests.map((r) => jsonBody(r));
+
+describe("set create --description/--tag", () => {
+  test("beide gehen mit dem Anlegen in einer Anfrage mit; die Ausgabe nennt sie", async () => {
+    const { fetch, requests } = createServer();
+    const result = await kiste(
+      [
+        "set",
+        "create",
+        "space",
+        "UI Ready",
+        "--description",
+        "Bestätigungston, wenn das Level bereit ist",
+        "--tag",
+        "Sound/UI",
+        "--tag",
+        "arcade",
+        "--tag",
+        "sound/ui",
+      ],
+      { env, fetch },
+    );
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toBe(
+      [
+        "Created candidate set space/lauf-2",
+        `Web UI: ${SERVER}/p/space/sets/lauf-2`,
+        "Description: Bestätigungston, wenn das Level bereit ist",
+        "Tags: arcade, sound/ui",
+        "Add candidates with: kiste set add space/lauf-2 <files…>",
+        "",
+      ].join("\n"),
+    );
+    // Normalisiert und ohne Doppelte, wie am Server.
+    expect(sent(requests)).toEqual([
+      {
+        name: "UI Ready",
+        description: "Bestätigungston, wenn das Level bereit ist",
+        tags: ["sound/ui", "arcade"],
+      },
+    ]);
+  });
+
+  test("--description @datei liest die Datei; eine lange Beschreibung steht gekürzt in der Ausgabe", async () => {
+    const dir = tempDir();
+    const text = "Ruhig und weit. ".repeat(40).trim();
+    writeFileSync(join(dir, "set.md"), `${text}\n`);
+    const { fetch, requests } = createServer();
+    const result = await kiste(
+      ["set", "create", "space", "Lauf 2", "--description", `@${join(dir, "set.md")}`],
+      { env, fetch },
+    );
+    expect(result.code).toBe(0);
+    expect(sent(requests)).toEqual([{ name: "Lauf 2", description: text }]);
+    const line = result.stdout.split("\n").find((l) => l.startsWith("Description: ")) ?? "";
+    expect(line.length).toBeLessThanOrEqual("Description: ".length + 160);
+    expect(line.endsWith("…")).toBe(true);
+    expect(result.stdout).not.toContain("Tags:");
+  });
+
+  test("--json: das Set wie die API es liefert, mit description und tags", async () => {
+    const { fetch } = createServer();
+    const result = await kiste(
+      ["set", "create", "space", "Lauf 2", "--description", "VFX", "--tag", "vfx", "--json"],
+      { env, fetch },
+    );
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      ref: "space/lauf-2",
+      kind: "candidate_set",
+      description: "VFX",
+      tags: ["vfx"],
+      derivedFrom: [],
+    });
+  });
+
+  test("ein ungültiger Tag oder eine unlesbare Datei: Aufruffehler (Exit 2), nichts gesendet", async () => {
+    const { fetch, requests } = createServer();
+    const badTag = await kiste(["set", "create", "space", "Lauf 2", "--tag", "kaputt?"], {
+      env,
+      fetch,
+    });
+    expect(badTag.code).toBe(2);
+    expect(badTag.stderr).toContain('--tag: "kaputt?" is not a valid tag');
+    const badFile = await kiste(
+      ["set", "create", "space", "Lauf 2", "--description", "@/gibt/es/nicht.md"],
+      { env, fetch },
+    );
+    expect(badFile.code).toBe(2);
+    expect(badFile.stderr).toContain("--description: cannot read the file");
+    expect(requests).toEqual([]);
+  });
+
+  test("die Optionen gehören zu set create, nicht zu set add; die Hilfe nennt sie", async () => {
+    const { fetch, requests } = createServer();
+    const foreign = await kiste(["set", "add", "space/lauf-1", "a.png", "--tag", "x"], {
+      env,
+      fetch,
+    });
+    expect(foreign.code).toBe(2);
+    expect(foreign.stderr).toBe('kiste: --tag does not go with "set add".\n');
+    expect(requests).toEqual([]);
+
+    const help = (await kiste(["set", "--help"])).stdout;
+    expect(help).toContain(
+      "set create <project> <name> [--description <text|@file>] [--tag <name>]…",
+    );
+    expect(help).toContain("Always give it a description");
+  });
+});
 
 describe("set create --derived-from", () => {
   test("ein Verweis: die Anfrage trägt provenance.derivedFrom, die Ausgabe nennt die Kette", async () => {
@@ -148,6 +265,8 @@ describe("set create --derived-from", () => {
             id: "s2",
             ref: "space/lauf-2",
             url: `${SERVER}/p/space/sets/lauf-2`,
+            description: "",
+            tags: [],
             derivedFrom: [
               {
                 ...predecessor("space/lauf-1", 1),
@@ -306,11 +425,9 @@ describe("set create --derived-from", () => {
     expect(requests).toEqual([]);
 
     const help = await kiste(["set", "--help"]);
+    expect(help.stdout).toContain("[--derived-from <project/set>#<n>[,#<m>…]]");
     expect(help.stdout).toContain(
-      "set create <project> <name> [--derived-from <project/set>#<n>[,#<m>…]]",
-    );
-    expect(help.stdout).toContain(
-      'kiste set create space-boys "Schiff Lauf 3" --derived-from space-boys/schiff-lauf-2#3,#11',
+      'kiste set create space-boys "Schiff Lauf 3" --description "Seeds 1–40 for the hero ship" --derived-from space-boys/schiff-lauf-2#3,#11',
     );
   });
 });

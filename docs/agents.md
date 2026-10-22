@@ -198,7 +198,7 @@ Globale Optionen gehen vor oder nach dem Befehl, die eigenen Optionen eines Befe
 | `whoami` | wer bin ich, was darf mein Token | jedes gültige Token |
 | `push <datei> --new <projekt> [--name n] [--description text\|@datei] [--tag t]…` | neues Asset mit erster Version, dazu Beschreibung und Tags (Abschnitt 8) | `write` |
 | `push <datei> --asset <projekt/asset>` | neue Version, wird die aktuelle | `read`, `write` |
-| `update <projekt/asset> [--name n] [--description text\|@datei] [--tag t]… [--untag t]…` | Name, Beschreibung und Tags eines Assets ändern, nicht die eines Sets (Abschnitt 8) | `read`, `write` |
+| `update <projekt/asset\|projekt/set> [--name n] [--description text\|@datei] [--tag t]… [--untag t]…` | Name, Beschreibung und Tags eines Assets oder Kandidaten-Sets ändern (Abschnitt 8) | `read`, `write` |
 | `pull <projekt/asset> [--version n] [-o pfad] [--force]` | Hauptdatei laden, SHA-256 prüfen | `read` |
 | `search [begriff…] [--any] [--sort s] [--kind k] [--project s] [--type t] [--status s] [--tag t] [--limit n]` | Volltext und Filter; `--any`: ein Wort genügt, `--sort approved`: Freigegebenes zuerst, `--kind any`: auch Sets (ohne `--kind` stehen Sets nicht in der Liste; Abschnitt 8) | `read` |
 | `show <projekt/asset>` | Asset, Versionen (bei einem Set: die Kandidaten und `Derived from:`), alle offenen Kommentare, jeder mit seiner Stelle (blättert selbst durch die Seiten; die Thread-IDs stehen nur mit `--json` da) | `read` |
@@ -207,7 +207,7 @@ Globale Optionen gehen vor oder nach dem Befehl, die eigenen Optionen eines Befe
 | `comment --reply <id> <text>` | auf einen Thread antworten | `read`, `comment` |
 | `comment --resolve <id> [--fixed-in n]` | Thread erledigen, optional mit der behebenden Version (mindestens die kommentierte, sonst 422 `fixed_in_before_comment`) | `comment` |
 | `feedback [--project s] [--since zeit]` | offenes Feedback, mit Stellen und Lauf-Entscheidungen (Abschnitte 9 bis 11) | `read` |
-| `set create <projekt> <name> [--derived-from projekt/set#n[,#m…]] [--provenance json\|@datei]` | leeres Kandidaten-Set; gibt `projekt/set` aus; `--derived-from` nennt, woraus der Lauf folgt (Abschnitt 11) | `write` |
+| `set create <projekt> <name> [--description text\|@datei] [--tag t]… [--derived-from projekt/set#n[,#m…]] [--provenance json\|@datei]` | leeres Kandidaten-Set, immer mit Beschreibung: wofür es ist (Abschnitt 8); gibt `projekt/set` aus; `--derived-from` nennt, woraus der Lauf folgt (Abschnitt 11) | `write` |
 | `set add <projekt/set> <dateien…> [--provenance-from datei.jsonl]` | je Datei ein Kandidat, in Stapeln zu 100; Herkunft und Renditions je Datei aus der JSONL-Datei (Abschnitt 7) | `read`, `write` |
 | `set promote <projekt/set> <nr…> (--new name \| --asset projekt/asset)` | Kandidaten übernehmen (Nummern aus `kiste show` bzw. `#` in `kiste feedback`); ein archiviertes Set oder Ziel-Asset ergibt 409 (`set_archived`, `target_archived`), erst in der Web-UI wiederherstellen | `read`, `write` |
 
@@ -275,10 +275,10 @@ Jedes Werkzeug ist eine Folge von API-Aufrufen mit dem Token des Agenten: Es dar
 | `get_asset` | `asset` | `read` (Betrachter) |
 | `list_versions` | `asset`; nur für ein Set: `limit`, `cursor` | `read` (Betrachter) |
 | `create_asset` | `project`, `name`, `slug`, `description`, `tags`, `type`, `idempotencyKey` | `write` (Bearbeiter) |
-| `update_asset` | `asset`, `name`, `description`, `addTags`, `removeTags` | `read`, `write` (Bearbeiter) |
+| `update_asset` | `asset` (auch ein Kandidaten-Set), `name`, `description`, `addTags`, `removeTags` | `read`, `write` (Bearbeiter) |
 | `upload_version` | `asset`, `path`, `mime`, `note`, `metadata`, `provenance`, `renditions`, `idempotencyKey` | `read`, `write` (Bearbeiter) |
 | `get_download_url` | `asset`, `version`, `path`, `rendition` | `read` (Betrachter) |
-| `create_candidate_set` | `project`, `name`, `slug`, `description`, `provenance`, `derivedFrom`, `idempotencyKey` | `write` (Bearbeiter) |
+| `create_candidate_set` | `project`, `name`, `slug`, `description`, `tags`, `provenance`, `derivedFrom`, `idempotencyKey` | `write` (Bearbeiter) |
 | `upload_rendition` | `files` (1 bis 100 Einträge mit `path`, `mime`), `idempotencyKey` | `write` (Bearbeiter in irgendeinem Projekt) |
 | `add_candidates` | `set`, `candidates` (1 bis 100 Einträge mit `path`, `mime`, `note`, `metadata`, `provenance`, `renditions`), `idempotencyKey` | `read`, `write` (Bearbeiter) |
 | `list_open_feedback` | `project`, `since`, `limit`, `cursor` | `read` (Betrachter) |
@@ -420,18 +420,35 @@ kiste push anker.png --new space-boys --description "Rostiger Schiffsanker, Seit
 
 `--description @datei` liest die Beschreibung aus einer Datei; `--description` und `--tag` (mehrfach) gehören nur zu `--new`. MCP: `create_asset` mit `description` und `tags`. REST: `POST /assets` nimmt `tags`, `PATCH /assets/{id}` nicht; Tags ändert sonst nur `PUT /assets/{id}/tags` (ersetzt die Liste).
 
-**Später ändern.** `kiste update` bzw. `update_asset` (`name`, `description`, `addTags`, `removeTags`):
+**Kandidaten-Sets immer mit Beschreibung.** Wer ein Set sichtet, kennt den Auftrag oft nicht: Die Beschreibung sagt, wofür der Lauf ist (wo der Sound erklingt, wo der Effekt sitzt), nicht nur, womit er entstand. Sie steht im Kopf des Kontaktabzugs. Tags wie bei Assets:
+
+```bash
+kiste set create 3d-prototyp "Sound UI Ready, Arcade" --description "Kurzer Bestätigungston, wenn das Level im Arcade-Menü bereit ist" --tag sound/ui --tag stil/arcade
+# Created candidate set 3d-prototyp/sound-ui-ready-arcade
+# Web UI: https://kiste.example.org/p/3d-prototyp/sets/sound-ui-ready-arcade
+# Description: Kurzer Bestätigungston, wenn das Level im Arcade-Menü bereit ist
+# Tags: sound/ui, stil/arcade
+# Add candidates with: kiste set add 3d-prototyp/sound-ui-ready-arcade <files…>
+```
+
+MCP: `create_candidate_set` mit `description` und `tags`. REST: `POST /projects/{project}/candidate-sets` nimmt beide; ein ungültiger Tag lehnt das Anlegen ab (422 `invalid`, es entsteht kein Set).
+
+**Später ändern.** `kiste update` bzw. `update_asset` (`name`, `description`, `addTags`, `removeTags`), für Assets und Kandidaten-Sets gleich:
 
 ```bash
 kiste update space-boys/anker --tag eisen --untag schiff
 # Updated space-boys/anker
 # Tags: eisen, stil/rost
 # Web UI: https://kiste.example.org/p/space-boys/a/anker
+kiste update 3d-prototyp/vfx-funken --description "Funken beim Treffer auf Metall, für die Nahkampf-Waffen"
+# Updated 3d-prototyp/vfx-funken
+# Description: Funken beim Treffer auf Metall, für die Nahkampf-Waffen
+# Web UI: https://kiste.example.org/p/3d-prototyp/sets/vfx-funken
 ```
 
 - `--tag` fügt hinzu, `--untag` entfernt genau diesen Tag, die übrigen bleiben; ein Tag, den das Asset nicht hat, ist kein Fehler. `--description ""` leert die Beschreibung.
-- Vor jeder Änderung abgelehnt (CLI: Exit 2): keine Option (MCP `nothing_to_update`), derselbe Tag in `--tag` und `--untag`, auch in anderer Schreibweise (MCP `tags_conflict`), ein ungültiger Tag (MCP `invalid_tag`), ein leerer `--name`. Ein Kandidaten-Set lehnt `update` ab (Exit 1; MCP `candidate_set`): Es arbeitet nur an Assets.
-- `kiste update` ändert ein Asset auf dem Server; die CLI selbst aktualisiert es nicht (dazu `kiste.mjs` neu laden, Abschnitt 1.2). Es sind zwei Anfragen, erst die Tags, dann Name und Beschreibung: Scheitert die zweite, gelten die Tags schon (die Meldung sagt es). Ändert gleichzeitig jemand anderes die Tags, gewinnt, wer zuletzt schreibt.
+- Vor jeder Änderung abgelehnt (CLI: Exit 2): keine Option (MCP `nothing_to_update`), derselbe Tag in `--tag` und `--untag`, auch in anderer Schreibweise (MCP `tags_conflict`), ein ungültiger Tag (MCP `invalid_tag`), ein leerer `--name`. Bei einem Set bleibt die Referenz (`projekt/set`) wie bei einem Asset, auch wenn sich der Name ändert.
+- `kiste update` ändert ein Asset oder Set auf dem Server; die CLI selbst aktualisiert es nicht (dazu `kiste.mjs` neu laden, Abschnitt 1.2). Es sind zwei Anfragen, erst die Tags, dann Name und Beschreibung: Scheitert die zweite, gelten die Tags schon (die Meldung sagt es). Ändert gleichzeitig jemand anderes die Tags, gewinnt, wer zuletzt schreibt.
 
 **Vor dem Erzeugen suchen.** Wer etwas braucht, beschreibt den Bedarf in ein paar Stichwörtern:
 
@@ -601,9 +618,11 @@ Die Art heißt `new run` oder `none fits`. `Basis:` nennt die Nummern der Favori
 
 ```bash
 kiste set create space-boys "Planet, Lauf 2" --derived-from 'space-boys/planet-lauf-1#2,#4' \
+  --description "Startplanet fürs Titelbild, mehr Ringe wie #2 und #4" \
   --provenance '{"tool": "comfyui", "workflow": "planet-v2.json"}'
 # Created candidate set space-boys/planet-lauf-2
 # Web UI: https://kiste.example.org/p/space-boys/sets/planet-lauf-2
+# Description: Startplanet fürs Titelbild, mehr Ringe wie #2 und #4
 # Derived from: space-boys/planet-lauf-1#2,#4 (Planet, Lauf 1)
 # Add candidates with: kiste set add space-boys/planet-lauf-2 <files…>
 ```
@@ -708,9 +727,13 @@ Die Befehle und Ausgaben stammen aus einem Probelauf gegen einen echten Server (
 ```
 
 ```bash
-kiste set create space-boys "Anker, Lauf 1" --provenance '{"tool": "comfyui", "workflow": "anker-v3.json"}'
+kiste set create space-boys "Anker, Lauf 1" --description "Anker fürs Hafen-Level, Seitenansicht" --tag typ/anker \
+  --provenance '{"tool": "comfyui", "workflow": "anker-v3.json"}'
 # Created candidate set space-boys/anker-lauf-1
 # Web UI: https://kiste.example.org/p/space-boys/sets/anker-lauf-1
+# Description: Anker fürs Hafen-Level, Seitenansicht
+# Tags: typ/anker
+# Add candidates with: kiste set add space-boys/anker-lauf-1 <files…>
 kiste set add space-boys/anker-lauf-1 out/anker_*.png --provenance-from herkunft.jsonl
 # Added 41 candidates to space-boys/anker-lauf-1.
 # Web UI: https://kiste.example.org/p/space-boys/sets/anker-lauf-1
@@ -721,6 +744,7 @@ Mit MCP (verkürzt: der Aufruf von `add_candidates` zeigt 2 der 41 Dateien, und 
 
 ```text
 create_candidate_set {"project": "space-boys", "name": "Anker, Lauf 1",
+                      "description": "Anker fürs Hafen-Level, Seitenansicht", "tags": ["typ/anker"],
                       "provenance": {"tool": "comfyui", "workflow": "anker-v3.json"},
                       "idempotencyKey": "run-2026-10-20-a"}                    → ref "space-boys/anker-lauf-1"
 add_candidates       {"set": "space-boys/anker-lauf-1", "idempotencyKey": "run-2026-10-20-a",
