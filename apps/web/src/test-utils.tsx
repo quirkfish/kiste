@@ -369,12 +369,14 @@ function assetsApi(
   if (!found) return error(404, "not_found");
   if (method === "GET" && !number[2]) return Response.json(found);
   if (method === "PATCH" && !number[2]) {
-    // Wie der Server: `spritesheet` setzt (bzw. entfernt mit `null`) nur `metadata.spritesheet`.
-    const { spritesheet, ...patch } = body ?? {};
+    // Wie der Server: `spritesheet` und `model` setzen (bzw. entfernen mit `null`) nur `metadata.spritesheet` bzw.
+    // `metadata.model`.
+    const { spritesheet, model, ...patch } = body ?? {};
     Object.assign(found, patch);
-    if (spritesheet !== undefined) {
-      const { spritesheet: _, ...metadata } = found.metadata;
-      found.metadata = spritesheet === null ? metadata : { ...metadata, spritesheet };
+    for (const [key, value] of Object.entries({ spritesheet, model })) {
+      if (value === undefined) continue;
+      const { [key]: _, ...metadata } = found.metadata;
+      found.metadata = value === null ? metadata : { ...metadata, [key]: value };
     }
     return Response.json(found);
   }

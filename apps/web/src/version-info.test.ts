@@ -3,7 +3,7 @@ import { formatBytes } from "@/lib/format";
 import {
   autoFacts,
   FACT_KEYS,
-  formatMeters,
+  formatSize,
   freeMetadata,
   imageSize,
   isSvg,
@@ -310,14 +310,45 @@ test("modelStats: Dreiecke und Bounding Box aus den Metadaten, Unbrauchbares fä
     stats({ triangles: 12, boundingBox: { size: [2, 1, 0.5] }, source: "preview-glb" }),
   ).toEqual({ triangles: 12, size: [2, 1, 0.5], fromPreview: true });
   expect(stats({ triangles: 12, source: "main" }).fromPreview).toBe(false);
-  expect(formatMeters([2, 1, 0.5], "en")).toBe("2 × 1 × 0.5 m");
-  expect(formatMeters([12.345, 1, 1234.5], "de")).toBe("12,35 × 1 × 1.234,5 m");
+  expect(formatSize([2, 1, 0.5], "en")).toBe("2 × 1 × 0.5 m");
+  expect(formatSize([12.345, 1, 1234.5], "de")).toBe("12,35 × 1 × 1.234,5 m");
 });
 
-test("formatMeters: kleine Maße werden nicht auf „0 m“ gerundet, sondern behalten zwei signifikante Stellen", () => {
-  expect(formatMeters([0.004, 0.0123, 0.5], "en")).toBe("0.004 × 0.012 × 0.5 m");
-  expect(formatMeters([0.005, 0.0004], "de")).toBe("0,005 × 0,0004 m");
-  expect(formatMeters([0, 0.25], "en")).toBe("0 × 0.25 m"); // wirklich null bleibt null
+test("modelStats: OBJ/STL (`unitAssumed`) in Datei-Einheiten werden mit metadata.model in Meter, Y oben umgerechnet", () => {
+  const auto = {
+    model: {
+      triangles: 12,
+      boundingBox: { size: [20, 16, 41.3] },
+      source: "obj",
+      unitAssumed: true,
+    },
+  };
+  const of = (metadata: Record<string, unknown>) => modelStats(version(A, 1, { metadata }));
+  // Ohne Angabe: Meter, Y oben (die Zahlen bleiben, wie sie sind).
+  expect(of({ auto }).size).toEqual([20, 16, 41.3]);
+  const size = of({ auto, model: { up: "z", unit: "mm" } }).size ?? [];
+  [0.02, 0.0413, 0.016].forEach((v, i) => {
+    expect(size[i]).toBeCloseTo(v, 10);
+  });
+  // Eine gerade ausprobierte Angabe gilt vor der gespeicherten.
+  expect(
+    modelStats(version(A, 1, { metadata: { auto } }), { up: "y", unit: "cm" }).size?.[1],
+  ).toBeCloseTo(0.16, 10);
+  // Ohne `unitAssumed` (glTF) gilt metadata.model nicht.
+  expect(
+    of({ auto: { model: { boundingBox: { size: [2, 1, 0.5] } } }, model: { unit: "mm" } }).size,
+  ).toEqual([2, 1, 0.5]);
+});
+
+test("formatSize: Einheit nach der längsten Kante (mm unter 10 cm, cm unter 1 m, sonst m)", () => {
+  expect(formatSize([0.02, 0.0413, 0.016], "de")).toBe("20 × 41,3 × 16 mm");
+  expect(formatSize([0.004, 0.0123, 0.5], "en")).toBe("0.4 × 1.23 × 50 cm");
+  expect(formatSize([0.005, 0.0004], "de")).toBe("5 × 0,4 mm");
+  expect(formatSize([0, 0.25], "en")).toBe("0 × 25 cm"); // wirklich null bleibt null
+  expect(formatSize([0.1, 0.05, 0.02], "en")).toBe("10 × 5 × 2 cm");
+  expect(formatSize([1, 0.5, 0.2], "en")).toBe("1 × 0.5 × 0.2 m");
+  // Kleine Maße behalten zwei signifikante Stellen.
+  expect(formatSize([0.0000123, 0.00002], "en")).toBe("0.012 × 0.02 mm");
 });
 
 test("Seed: aus der Herkunft des Agenten, sonst aus der Datei; Seeds über 2^53 bleiben Text", () => {

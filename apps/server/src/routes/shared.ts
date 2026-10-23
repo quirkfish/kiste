@@ -16,6 +16,7 @@ import {
   sharedRendition,
   touchShareLink,
 } from "@kiste/core/db";
+import { MODEL_UNITS, MODEL_UP_AXES, type ModelUnit } from "@kiste/core/model-orientation";
 import type { BlobStore } from "@kiste/core/storage";
 import type { Context } from "hono";
 import { apiMiddleware } from "../access.ts";
@@ -76,17 +77,30 @@ export const SharedAssetSchema = z
           .object({
             triangles: z.number().optional(),
             size: z.tuple([z.number(), z.number(), z.number()]).optional().openapi({
-              description: "Kantenlängen der Bounding Box in Metern",
+              description:
+                "Kantenlängen der Bounding Box in Metern (Breite, Höhe, Tiefe; bei OBJ/STL mit `unit` und `up` umgerechnet)",
             }),
             fromPreview: z.boolean().openapi({
               description:
-                "Die Werte stammen aus der Rendition `preview-glb`, weil die Hauptdatei kein glTF ist",
+                "Die Werte stammen aus der Rendition `preview-glb`, weil die Hauptdatei kein glTF, OBJ oder STL ist",
             }),
+            up: z.enum(MODEL_UP_AXES).optional().openapi({
+              description:
+                "Nur bei OBJ/STL: die Achse, die in der Datei oben ist (`metadata.model.up`, ohne Angabe `y`)",
+            }),
+            unit: z
+              .enum(MODEL_UNITS as [ModelUnit, ...ModelUnit[]])
+              .optional()
+              .openapi({
+                description:
+                  "Nur bei OBJ/STL: die Einheit der Datei (`metadata.model.unit`, ohne Angabe `m`)",
+              }),
           })
           .strict()
           .optional()
           .openapi({
-            description: "Nur bei Modellen mit ausgelesenen Kennzahlen (`triangles` oder `size`)",
+            description:
+              "Bei Modellen mit ausgelesenen Kennzahlen (`triangles` oder `size`) und bei jedem OBJ/STL (wegen `up` und `unit`)",
           }),
       })
       .strict(),
@@ -116,6 +130,8 @@ function toSharedAssetDto(view: SharedView): z.infer<typeof SharedAssetSchema> {
                 : {}),
               ...(version.model.size ? { size: version.model.size } : {}),
               fromPreview: version.model.fromPreview,
+              ...(version.model.up ? { up: version.model.up } : {}),
+              ...(version.model.unit ? { unit: version.model.unit } : {}),
             },
           }
         : {}),

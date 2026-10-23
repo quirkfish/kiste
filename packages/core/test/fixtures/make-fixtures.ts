@@ -292,4 +292,95 @@ writeFileSync(
     .toBuffer(),
 );
 
+// Eine Miniatur als OBJ und STL (#286): ein Quader 20 × 16 × 41,3 mm (x, y, z), Z oben, auf Z = 0 stehend, wie aus einem
+// CAD-Programm. Das OBJ hat ein Material (`mini.mtl`) mit einer Textur (`mini-texture.png`, 8 × 8, Orange mit blauem
+// Viertel); beide STL (binär und ASCII) beschreiben denselben Quader mit 12 Dreiecken.
+const MINI_VERTICES = [
+  [-10, -8, 0],
+  [10, -8, 0],
+  [10, 8, 0],
+  [-10, 8, 0],
+  [-10, -8, 41.3],
+  [10, -8, 41.3],
+  [10, 8, 41.3],
+  [-10, 8, 41.3],
+] as const;
+/** Die sechs Seiten als Vierecke (Ecken ab 1, gegen den Uhrzeigersinn von außen gesehen). */
+const MINI_QUADS = [
+  [1, 4, 3, 2],
+  [5, 6, 7, 8],
+  [1, 2, 6, 5],
+  [2, 3, 7, 6],
+  [3, 4, 8, 7],
+  [4, 1, 5, 8],
+] as const;
+writeFileSync(
+  `${dir}mini-zup-mm.obj`,
+  [
+    "# Miniatur, Millimeter, Z oben",
+    "mtllib mini.mtl",
+    ...MINI_VERTICES.map((v) => `v ${v.join(" ")}`),
+    "vt 0 0",
+    "vt 1 0",
+    "vt 1 1",
+    "vt 0 1",
+    "o Body",
+    "usemtl paint",
+    ...MINI_QUADS.map((q) => `f ${q.map((i, n) => `${i}/${n + 1}`).join(" ")}`),
+    "",
+  ].join("\n"),
+);
+writeFileSync(
+  `${dir}mini.mtl`,
+  ["newmtl paint", "Kd 1 1 1", "map_Kd mini-texture.png", ""].join("\n"),
+);
+const texturePixels = Buffer.alloc(8 * 8 * 3);
+for (let i = 0; i < 64; i++) {
+  const blue = i % 8 < 4 && i < 32;
+  texturePixels.set(blue ? [30, 60, 230] : [240, 140, 30], i * 3);
+}
+writeFileSync(
+  `${dir}mini-texture.png`,
+  await sharp(texturePixels, { raw: { width: 8, height: 8, channels: 3 } })
+    .png()
+    .toBuffer(),
+);
+const miniTriangles = MINI_QUADS.flatMap(([a, b, c, d]) => [
+  [a, b, c],
+  [a, c, d],
+]).map((corners) => corners.map((i) => MINI_VERTICES[i - 1] as readonly number[]));
+const normalOf = ([p = [], q = [], r = []]: (readonly number[])[]) => {
+  const u = [0, 1, 2].map((k) => (q[k] ?? 0) - (p[k] ?? 0));
+  const w = [0, 1, 2].map((k) => (r[k] ?? 0) - (p[k] ?? 0));
+  const [ux = 0, uy = 0, uz = 0] = u;
+  const [wx = 0, wy = 0, wz = 0] = w;
+  const n = [uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx];
+  const length = Math.hypot(...n) || 1;
+  return n.map((v) => v / length);
+};
+const stl = Buffer.alloc(84 + miniTriangles.length * 50);
+stl.write("mini, mm, Z up", 0, "latin1");
+stl.writeUInt32LE(miniTriangles.length, 80);
+miniTriangles.forEach((triangle, t) => {
+  [...normalOf(triangle), ...triangle.flat()].forEach((value, k) => {
+    stl.writeFloatLE(value, 84 + t * 50 + k * 4);
+  });
+});
+writeFileSync(`${dir}mini.stl`, stl);
+writeFileSync(
+  `${dir}mini-ascii.stl`,
+  [
+    "solid mini",
+    ...miniTriangles.flatMap((triangle) => [
+      `  facet normal ${normalOf(triangle).join(" ")}`,
+      "    outer loop",
+      ...triangle.map((v) => `      vertex ${v.join(" ")}`),
+      "    endloop",
+      "  endfacet",
+    ]),
+    "endsolid mini",
+    "",
+  ].join("\n"),
+);
+
 console.log("Testdateien geschrieben:", dir);

@@ -633,6 +633,8 @@ describe("Verortete Kommentare (F-53, ADR 0013)", () => {
     json: { path: "werte.json", mime: "application/json" },
     glb: { path: "rumpf.glb", mime: "model/gltf-binary" },
     blend: { path: "schiff.blend", mime: "application/octet-stream" },
+    obj: { path: "miniatur.obj", mime: "application/octet-stream" },
+    stl: { path: "miniatur.stl", mime: "model/stl" },
     archive: { path: "paket.zip", mime: "application/zip" },
   };
   const point: Anchor = { kind: "point", x: 0.61, y: 0.56 };
@@ -687,6 +689,8 @@ describe("Verortete Kommentare (F-53, ADR 0013)", () => {
           renditions: [{ kind: "preview-glb", mime: GLB }],
         }),
         blend: make("Schiff ohne Vorschau", files.blend),
+        obj: make("Miniatur", files.obj),
+        stl: make("Miniatur gedruckt", files.stl),
         blendPreview: make("Schiff", files.blend, {
           renditions: [{ kind: "preview-glb", mime: GLB }],
         }),
@@ -719,6 +723,8 @@ describe("Verortete Kommentare (F-53, ADR 0013)", () => {
           camera: { position: [1, 1, 1], target: [0, 0, 0], fov: 60 },
         },
       ],
+      ["obj", surface], // OBJ und STL zeigt der Viewer direkt (#286)
+      ["stl", surface],
       ["blendPreview", surface], // ohne `on`: die Vorschau ersetzt die .blend
       ["blendPreview", { ...surface, on: "preview-glb" }],
       ["glbPreview", { ...surface, on: "preview-glb" }],
@@ -771,6 +777,7 @@ describe("Verortete Kommentare (F-53, ADR 0013)", () => {
       ["Fläche an einer .blend ohne Vorschau", "blend", surface],
       ["Fläche auf die Vorschau, die es nicht gibt", "blend", { ...surface, on: "preview-glb" }],
       ["Punkt an einer .blend, auch mit Vorschau", "blendPreview", point],
+      ["Punkt an einem OBJ", "obj", point],
       ["Anker an einem Archiv", "archive", { kind: "lines", from: 1 }],
       ["Zeit t an einem Bild", "image", { ...point, t: 3 }],
       ["Rendition, die es nicht gibt", "image", { ...point, on: "thumb-1024" }],

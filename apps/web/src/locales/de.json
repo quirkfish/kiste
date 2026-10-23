@@ -1049,6 +1049,31 @@
         "crosshair": "Fadenkreuz bei {{place}}",
         "crosshairMiss": "Fadenkreuz neben dem Modell",
         "draft": "Neuer {{place}}"
+      },
+      "progress": "Modell wird geladen … {{loaded}} von {{total}} ({{percent}} %)",
+      "progressUnknown": "Modell wird geladen … {{loaded}}",
+      "preparing": "Modell wird aufbereitet …",
+      "cancel": "Laden abbrechen",
+      "cancelled": "Laden abgebrochen; unten steht die Dateiinfo.",
+      "loadAnyway": "Doch laden",
+      "orientation": {
+        "edit": "Ausrichtung und Einheit",
+        "assumed": "Die Datei nennt weder Oben-Achse noch Einheit, und die Metadaten auch nicht: angenommen sind Y oben und Meter.",
+        "current": "{{up}} oben, {{unit}}",
+        "title": "Ausrichtung und Einheit",
+        "hint": "Welche Achse zeigt in der Datei nach oben, und in welcher Einheit ist sie gespeichert? Die Vorschau zeigt es sofort.",
+        "up": "Oben",
+        "unit": "Einheit",
+        "units": {
+          "mm": "mm",
+          "cm": "cm",
+          "m": "m",
+          "in": "Zoll"
+        },
+        "tryOnly": "Ausprobieren geht; speichern dürfen Bearbeiter.",
+        "save": "Speichern",
+        "saving": "Wird gespeichert …",
+        "saved": "Ausrichtung und Einheit gespeichert."
       }
     },
     "text": {

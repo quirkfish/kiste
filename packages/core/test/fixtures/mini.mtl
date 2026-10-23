@@ -1,0 +1,3 @@
+newmtl paint
+Kd 1 1 1
+map_Kd mini-texture.png

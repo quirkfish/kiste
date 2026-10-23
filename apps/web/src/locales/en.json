@@ -1049,6 +1049,31 @@
         "crosshair": "Crosshair at {{place}}",
         "crosshairMiss": "Crosshair beside the model",
         "draft": "New {{place}}"
+      },
+      "progress": "Loading model … {{loaded}} of {{total}} ({{percent}}%)",
+      "progressUnknown": "Loading model … {{loaded}}",
+      "preparing": "Preparing model …",
+      "cancel": "Cancel loading",
+      "cancelled": "Loading cancelled; the file info is below.",
+      "loadAnyway": "Load anyway",
+      "orientation": {
+        "edit": "Orientation and unit",
+        "assumed": "Neither the file nor the metadata name an up axis or a unit: assuming Y up and meters.",
+        "current": "{{up}} up, {{unit}}",
+        "title": "Orientation and unit",
+        "hint": "Which axis points up in the file, and which unit is it stored in? The preview shows it right away.",
+        "up": "Up",
+        "unit": "Unit",
+        "units": {
+          "mm": "mm",
+          "cm": "cm",
+          "m": "m",
+          "in": "in"
+        },
+        "tryOnly": "You can try it out; editors can save it.",
+        "save": "Save",
+        "saving": "Saving …",
+        "saved": "Orientation and unit saved."
       }
     },
     "text": {

@@ -9,6 +9,8 @@
     "./checks": "./src/checks.ts",
     "./checks-schema": "./src/checks-schema.ts",
     "./mentions": "./src/mentions.ts",
+    "./model-orientation": "./src/model-orientation.ts",
+    "./model-orientation-schema": "./src/model-orientation-schema.ts",
     "./spritesheet": "./src/spritesheet.ts",
     "./spritesheet-schema": "./src/spritesheet-schema.ts",
     "./db": "./src/db/index.ts",

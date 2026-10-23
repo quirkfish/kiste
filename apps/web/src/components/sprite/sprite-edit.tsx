@@ -1,11 +1,12 @@
 // Nachtragen eines Rasters (`metadata.spritesheet`) aus dem Viewer. Wie `PinsProvider` ein Kontext: Die Detailseite und
 // die Einzelansicht eines Kandidaten stellen ihn, der lazy geladene Bild-Viewer liest ihn. Ohne Provider (Gastseite,
 // Vergleich, Finale, Vorschau) gibt es kein Nachtragen.
-import type { Asset, Candidate, CandidateSetDetail, Version } from "@kiste/api";
+import type { Asset, Candidate, Version } from "@kiste/api";
 import { unwrap } from "@kiste/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, use } from "react";
-import { ASSETS_KEY, candidateSetQuery, client, versionQuery, versionsQuery } from "@/api";
+import { client } from "@/api";
+import { applyVersions } from "@/components/asset-detail/version-cache";
 import { useCan } from "@/lib/can";
 import { isSheetImage, type SpriteSheet } from "@/lib/sprite-sheet";
 
@@ -52,35 +53,13 @@ export function SpriteEditProvider({
       }),
     );
 
-  function apply(updated: Version[]) {
-    const byNumber = new Map(updated.map((version) => [version.number, version]));
-    queryClient.setQueryData<Version[]>(versionsQuery(asset.id).queryKey, (list) =>
-      list?.map((version) => byNumber.get(version.number) ?? version),
-    );
-    for (const version of updated) {
-      queryClient.setQueryData(versionQuery(asset.id, version.number).queryKey, version);
-    }
-    queryClient.setQueryData<CandidateSetDetail>(candidateSetQuery(asset.id).queryKey, (detail) =>
-      detail
-        ? {
-            ...detail,
-            candidates: detail.candidates.map((candidate) => {
-              const version = byNumber.get(candidate.number);
-              return version ? { ...candidate, metadata: version.metadata } : candidate;
-            }),
-          }
-        : detail,
-    );
-    void queryClient.invalidateQueries({ queryKey: ASSETS_KEY });
-  }
-
   async function saveTo(sheet: SpriteSheet | null, list: readonly { number: number }[]) {
     const done: Version[] = [];
     try {
       // Nacheinander: Ein Set hat bis zu einigen hundert Kandidaten, das soll den Server nicht fluten.
       for (const { number } of list) done.push(await patch(number, sheet));
     } finally {
-      apply(done);
+      applyVersions(queryClient, asset.id, done);
     }
   }
 

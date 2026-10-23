@@ -554,3 +554,83 @@ describe("applyAutoMetadata: welche Hauptdateien gelesen werden", () => {
     expect(reads).toEqual([sha256]);
   });
 });
+
+describe("applyAutoMetadata: OBJ und STL (#286)", () => {
+  function setup() {
+    const dataDir = mkdtempSync(join(tmpdir(), "kiste-meta-"));
+    const db = openDb(dataDir);
+    const blobs = createLocalBlobStore(join(dataDir, "blobs"));
+    const asset = createAsset(db, { project: createProject(db, { name: "P" }).id, name: "A" });
+    const store = async (data: Buffer | string, mime: string) => {
+      const { sha256, size } = await blobs.put(Readable.from([Buffer.from(data)]));
+      registerBlob(db, { sha256, size, mime });
+      return sha256;
+    };
+    const version = (path: string, main: string, preview?: string) =>
+      createVersion(db, {
+        assetId: asset.id,
+        files: [{ path, sha256: main, role: "main" }],
+        renditions: preview ? [{ kind: PREVIEW_GLB_KIND, sha256: preview }] : undefined,
+      });
+    return { db, blobs, store, version };
+  }
+  const MINI_BOX = { min: [-10, -8, 0], max: [10, 8, 41.3], size: [20, 16, 41.3] };
+
+  test("OBJ (auch als application/octet-stream): Kennzahlen aus der Datei, Box in Datei-Einheiten, `source: obj`", async () => {
+    const { db, blobs, store, version } = setup();
+    const main = await store(fixture("mini-zup-mm.obj"), "application/octet-stream");
+    const created = version("nystral_mini.obj", main);
+    const auto = (await applyAutoMetadata(db, blobs, created.id)).metadata.auto;
+    expect(auto).toEqual({
+      model: {
+        meshes: 1,
+        triangles: 12,
+        materials: 1,
+        textures: 0,
+        animations: 0,
+        boundingBox: MINI_BOX,
+        source: "obj",
+        unitAssumed: true,
+      },
+    });
+  });
+
+  test("STL binär und ASCII: `source: stl`", async () => {
+    const { db, blobs, store, version } = setup();
+    for (const name of ["mini.stl", "mini-ascii.stl"]) {
+      const created = version(name, await store(fixture(name), "model/stl"));
+      const auto = (await applyAutoMetadata(db, blobs, created.id)).metadata.auto;
+      expect(auto).toMatchObject({ model: { triangles: 12, source: "stl", unitAssumed: true } });
+    }
+  });
+
+  test("OBJ mit `preview-glb`: Die Kennzahlen kommen aus der Hauptdatei, die Vorschau wird nicht gelesen", async () => {
+    const { db, blobs, store, version } = setup();
+    const main = await store(fixture("mini-zup-mm.obj"), "model/obj");
+    const preview = await store("kein glb", "model/gltf-binary");
+    const created = version("mini.obj", main, preview);
+    const auto = (await applyAutoMetadata(db, blobs, created.id)).metadata.auto;
+    expect(auto).toMatchObject({ model: { source: "obj", triangles: 12 } });
+    expect(auto).not.toHaveProperty("warnings");
+  });
+
+  test("kaputtes OBJ: Hinweis `model_unreadable` mit der Meldung, kein `model`", async () => {
+    const { db, blobs, store, version } = setup();
+    const created = version("broken.obj", await store("v 0 0 0\nf 1 2 3\n", "model/obj"));
+    const auto = (await applyAutoMetadata(db, blobs, created.id)).metadata.auto;
+    expect(auto).toEqual({
+      warnings: [
+        { code: "model_unreadable", params: { detail: "face references an unknown vertex" } },
+      ],
+    });
+  });
+
+  test("zu großes OBJ: Hinweis als Code, die Datei wird nicht gelesen", async () => {
+    const { db, blobs, version } = setup();
+    registerBlob(db, { sha256: "c".repeat(64), size: MAX_METADATA_BYTES + 1, mime: "model/obj" });
+    const created = version("huge.obj", "c".repeat(64));
+    expect((await applyAutoMetadata(db, blobs, created.id)).metadata.auto).toEqual({
+      warnings: [{ code: "file_too_large", params: { maxMb: MAX_METADATA_BYTES / 1024 / 1024 } }],
+    });
+  });
+});

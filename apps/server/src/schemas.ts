@@ -45,6 +45,7 @@ import type {
   StatusChange,
   Version,
 } from "@kiste/core/db";
+import { ModelOrientationSchema as ModelOrientationShape } from "@kiste/core/model-orientation-schema";
 import { SpriteSheetSchema as SpriteSheetShape } from "@kiste/core/spritesheet-schema";
 import { Archive, Description, Name, Slug } from "./openapi.ts";
 
@@ -255,6 +256,18 @@ export const SpriteSheetSchema = z
     description:
       "Raster eines Sprite-Sheets (eine Animation als Raster in einem Bild), Konvention für `metadata.spritesheet` von Bild-Versionen und -Kandidaten: `columns` und `rows` je 1–64, `frames` 1 bis `columns`·`rows` (ohne Angabe `columns`·`rows`), `fps` 1–120 (ohne Angabe 24). Die Frames laufen zeilenweise von links oben. Andere Felder sind nicht erlaubt; ein ungültiges Raster ist beim Speichern 422 `invalid`.",
     example: { columns: 8, rows: 8, frames: 60, fps: 24 },
+  });
+
+/**
+ * Ausrichtung und Einheit eines OBJ/STL (`metadata.model`, #286); die Form bestimmt `@kiste/core/model-orientation-schema`.
+ * Lazy wie `SpriteSheetSchema`.
+ */
+export const ModelOrientationSchema = z
+  .lazy(() => ModelOrientationShape)
+  .openapi("ModelOrientation", {
+    description:
+      'Ausrichtung und Einheit eines OBJ- oder STL-Modells, Konvention für `metadata.model`: `up` ist die Achse, die in der Datei nach oben zeigt (`"y"` oder `"z"`, ohne Angabe `"y"`), `unit` die Einheit der Koordinaten (`"mm"`, `"cm"`, `"m"` oder `"in"`, ohne Angabe `"m"`). Der 3D-Viewer dreht und skaliert das Modell danach; glTF hat beides festgelegt (Meter, Y oben), dort gilt es nicht. Andere Felder sind nicht erlaubt; eine ungültige Angabe ist beim Speichern 422 `invalid`.',
+    example: { up: "z", unit: "mm" },
   });
 
 export const VersionCreate = z

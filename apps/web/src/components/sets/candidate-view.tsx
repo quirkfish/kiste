@@ -11,6 +11,7 @@ import {
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { MetadataPanel } from "@/components/asset-detail/metadata-panel";
+import { OrientationEditProvider } from "@/components/asset-detail/model-orientation";
 import { VersionByline } from "@/components/asset-detail/version-byline";
 import { Viewer } from "@/components/asset-detail/viewer";
 import { CommentsPanel } from "@/components/comments/comments-panel";
@@ -221,7 +222,9 @@ export function CandidateView({
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
           <div className="min-w-0">
             <SpriteEditProvider asset={set} shown={candidate} candidates={candidates}>
-              <Viewer asset={set} version={candidate} />
+              <OrientationEditProvider asset={set} shown={candidate}>
+                <Viewer asset={set} version={candidate} />
+              </OrientationEditProvider>
             </SpriteEditProvider>
           </div>
           <div className="grid min-w-0 gap-4">

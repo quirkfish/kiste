@@ -279,6 +279,62 @@ describe("metadata.spritesheet", () => {
   });
 });
 
+describe("metadata.model (Ausrichtung und Einheit, #286)", () => {
+  const setup = () => {
+    const project = createProject(db, { name: "P" });
+    const asset = createAsset(db, { project: project.id, name: "A", type: "model" });
+    registerBlob(db, { sha256: sha("a"), size: 1, mime: "model/obj" });
+    return asset;
+  };
+  const files = [{ path: "mini.obj", sha256: sha("a"), role: "main" as const }];
+
+  test("ungültig beim Anlegen → invalid, nichts gespeichert; gültig bleibt, wie es kam", () => {
+    const asset = setup();
+    expect(() =>
+      createVersion(db, { assetId: asset.id, files, metadata: { model: { up: "x" } } }),
+    ).toThrow(expect.objectContaining({ code: "invalid" }));
+    expect(db.select().from(schema.versions).all()).toHaveLength(0);
+    createVersion(db, { assetId: asset.id, files, metadata: { model: { up: "z", unit: "mm" } } });
+    expect(getVersion(db, asset.id, 1).metadata.model).toEqual({ up: "z", unit: "mm" });
+  });
+
+  test("`model` im Patch setzt, ändert und entfernt nur `metadata.model`; die übrigen Metadaten und `auto` bleiben", () => {
+    const asset = setup();
+    const { id } = createVersion(db, {
+      assetId: asset.id,
+      files,
+      metadata: { farbe: "rot", spritesheet: undefined },
+    });
+    setAutoMetadata(db, id, { model: { triangles: 12 } });
+    updateVersion(db, asset.id, 1, { model: { up: "z", unit: "mm" } });
+    expect(getVersion(db, asset.id, 1).metadata).toEqual({
+      farbe: "rot",
+      auto: { model: { triangles: 12 } },
+      model: { up: "z", unit: "mm" },
+    });
+    updateVersion(db, asset.id, 1, { model: { unit: "cm" } });
+    expect(getVersion(db, asset.id, 1).metadata.model).toEqual({ unit: "cm" });
+    updateVersion(db, asset.id, 1, { model: null });
+    expect(getVersion(db, asset.id, 1).metadata).toEqual({
+      farbe: "rot",
+      auto: { model: { triangles: 12 } },
+    });
+  });
+
+  test("ungültig beim Ändern → invalid, nichts geändert", () => {
+    const asset = setup();
+    createVersion(db, { assetId: asset.id, files, metadata: { farbe: "rot" } });
+    for (const patch of [{ model: { unit: "km" } }, { metadata: { model: "sdxl" } }] as Parameters<
+      typeof updateVersion
+    >[3][]) {
+      expect(() => updateVersion(db, asset.id, 1, patch)).toThrow(
+        expect.objectContaining({ code: "invalid" }),
+      );
+    }
+    expect(getVersion(db, asset.id, 1).metadata).toEqual({ farbe: "rot" });
+  });
+});
+
 describe("metadata.checks", () => {
   const setup = () => {
     const project = createProject(db, { name: "P" });

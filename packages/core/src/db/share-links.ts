@@ -10,6 +10,7 @@ import {
   type AuditContext,
   DomainError,
   gltfFormat,
+  meshFormat,
   newId,
   PREVIEW_GLB_KIND,
   roleAtLeast,
@@ -18,6 +19,7 @@ import {
   SHARE_LINK_MAX_DAYS,
   type ShareLinkState,
 } from "../index.ts";
+import { type ModelOrientation, modelOrientationOf, sizeInMeters } from "../model-orientation.ts";
 import { hashSecret, newSecret } from "../secrets.ts";
 import { recordAudit } from "./audit.ts";
 import type { Conn } from "./index.ts";
@@ -436,7 +438,8 @@ export type SharedRendition = SharedBlob & { kind: string };
 
 /**
  * Die Gastsicht einer eingefrorenen Version (ADR 0019, „Gastsicht: Whitelist-DTO“), schon geprüft: `image` nur bei
- * Bildern mit zwei endlichen Maßen größer 0, `model` nur bei Modellen mit gültigen `triangles` oder `size`.
+ * Bildern mit zwei endlichen Maßen größer 0, `model` nur bei Modellen mit gültigen `triangles` oder `size` und bei jedem
+ * OBJ/STL (dann mit `up` und `unit` aus `metadata.model`, aufgelöst, damit der Viewer es richtig hinstellt).
  */
 export type SharedView = {
   name: string;
@@ -447,7 +450,12 @@ export type SharedView = {
     file: { path: string; size: number; mime: string };
     renditions: { kind: string; size: number; mime: string }[];
     image?: { width: number; height: number };
-    model?: { triangles?: number; size?: [number, number, number]; fromPreview: boolean };
+    model?: {
+      triangles?: number;
+      /** In Metern, Y oben, auch bei OBJ/STL (umgerechnet mit `metadata.model`). */
+      size?: [number, number, number];
+      fromPreview: boolean;
+    } & ModelOrientation;
   };
 };
 
@@ -528,7 +536,9 @@ const BOX_SIZE = "$.auto.model.boundingBox.size";
  * `auto.model.source`. Herkunft, Notiz, Status, Ersteller, Tags, Beschreibung, Extra-Dateien, SHA-256 und andere
  * Versionen liest sie gar nicht erst. Jeder Wert aus `metadata` wird geprüft (`metadata.auto` ist frei überschreibbar):
  * `image` nur bei Bildern mit zwei endlichen Zahlen größer 0, `model` nur bei Modellen mit endlichen `triangles` oder
- * genau drei endlichen Kantenlängen; `fromPreview` genau bei `auto.model.source = preview-glb`.
+ * genau drei endlichen Kantenlängen; `fromPreview` genau bei `auto.model.source = preview-glb`. Bei OBJ und STL (#286)
+ * dazu `model.up` und `model.unit` (gültig, sonst Y oben und Meter) und `size` aus Datei-Einheiten in Meter umgerechnet,
+ * wenn `auto.model.unitAssumed` es sagt.
  */
 export function getSharedView(db: Conn, link: SharedLink): SharedView | undefined {
   const asset = db
@@ -547,6 +557,9 @@ export function getSharedView(db: Conn, link: SharedLink): SharedView | undefine
       y: numberLeaf(`${BOX_SIZE}[1]`),
       z: numberLeaf(`${BOX_SIZE}[2]`),
       source: textLeaf("$.auto.model.source"),
+      unitAssumed: leaf("$.auto.model.unitAssumed", "'true'"),
+      up: textLeaf("$.model.up"),
+      unit: textLeaf("$.model.unit"),
     })
     .from(versions)
     .where(and(eq(versions.id, link.versionId), eq(versions.assetId, link.assetId)))
@@ -583,13 +596,21 @@ export function getSharedView(db: Conn, link: SharedLink): SharedView | undefine
   if (asset.type === "model") {
     const triangles = finite(version.triangles) ? version.triangles : undefined;
     const box = [version.x, version.y, version.z];
-    const size =
+    let size =
       version.boxLength === 3 && box.every(finite) ? (box as [number, number, number]) : undefined;
-    if (triangles !== undefined || size !== undefined) {
+    // OBJ/STL: Ausrichtung und Einheit, damit Gäste das Modell stehend und in echter Größe sehen (nur gültige Werte).
+    const mesh = meshFormat(main) !== undefined;
+    const given = Object.fromEntries(
+      Object.entries({ up: version.up, unit: version.unit }).filter(([, v]) => v !== null),
+    );
+    const { up, unit } = modelOrientationOf({ model: given });
+    if (mesh && size && version.unitAssumed) size = sizeInMeters(size, { up, unit });
+    if (triangles !== undefined || size !== undefined || mesh) {
       view.version.model = {
         ...(triangles !== undefined ? { triangles } : {}),
         ...(size !== undefined ? { size } : {}),
         fromPreview: version.source === PREVIEW_GLB_KIND,
+        ...(mesh ? { up, unit } : {}),
       };
     }
   }

@@ -74,6 +74,13 @@ test("gridSpacing: Meter-Raster, bei kleinen Modellen dazu 10 cm", () => {
   expect(gridSpacing(50)).toEqual({ cell: 1, section: 1 });
 });
 
+test("gridSpacing: kleine Modelle bekommen ein feineres Raster (10 cm/1 cm, 1 cm/1 mm)", () => {
+  expect(gridSpacing(0.5)).toEqual({ cell: 0.01, section: 0.1 });
+  expect(gridSpacing(0.2)).toEqual({ cell: 0.01, section: 0.1 });
+  // Die Miniatur aus #286: 20 × 41,3 × 16 mm, Radius etwa 2,4 cm.
+  expect(gridSpacing(0.024)).toEqual({ cell: 0.001, section: 0.01 });
+});
+
 describe("applyViewKey", () => {
   function controls() {
     return {

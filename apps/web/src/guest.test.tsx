@@ -172,11 +172,14 @@ describe("die Viewer über die Gast-Quelle", () => {
     });
     await open("Box");
     expect(await screen.findByTestId("scene")).toBeTruthy();
-    expect(fake.loadModel).toHaveBeenCalledExactlyOnceWith({
-      url: `${BASE}/files/box.glb`,
-      base: `${BASE}/files/`,
-      preview: false,
-    });
+    expect(fake.loadModel).toHaveBeenCalledExactlyOnceWith(
+      {
+        url: `${BASE}/files/box.glb`,
+        base: `${BASE}/files/`,
+        preview: false,
+      },
+      expect.anything(),
+    );
     expect(screen.getByText("12 triangles")).toBeTruthy();
     expectOnlyGuestRoutes(calls);
   });
@@ -195,10 +198,13 @@ describe("die Viewer über die Gast-Quelle", () => {
     });
     await open("Ship");
     expect(await screen.findByTestId("scene")).toBeTruthy();
-    expect(fake.loadModel).toHaveBeenCalledExactlyOnceWith({
-      url: `${BASE}/renditions/preview-glb`,
-      preview: true,
-    });
+    expect(fake.loadModel).toHaveBeenCalledExactlyOnceWith(
+      {
+        url: `${BASE}/renditions/preview-glb`,
+        preview: true,
+      },
+      expect.anything(),
+    );
     expect(downloads()).toEqual([{ href: `${BASE}/files/ship.blend`, download: true }]);
     expectOnlyGuestRoutes(calls);
   });
@@ -314,6 +320,23 @@ describe("toViewerVersion", () => {
     expect(modelStats(direct)).toEqual({ triangles: 12, size: [2, 1, 0.5], fromPreview: false });
     const preview = toViewerVersion(dto({ model: { triangles: 8, fromPreview: true } }));
     expect(modelStats(preview)).toEqual({ triangles: 8, size: undefined, fromPreview: true });
+  });
+
+  test("OBJ: Ausrichtung und Einheit der DTO landen in metadata.model; die Maße (schon in Metern) bleiben", () => {
+    const mini = toViewerVersion(
+      dto({
+        file: { path: "mini.obj", size: 900, mime: "application/octet-stream" },
+        model: {
+          triangles: 12,
+          size: [0.02, 0.0413, 0.016],
+          fromPreview: false,
+          up: "z",
+          unit: "mm",
+        },
+      }),
+    );
+    expect(mini.metadata.model).toEqual({ up: "z", unit: "mm" });
+    expect(modelStats(mini).size).toEqual([0.02, 0.0413, 0.016]);
   });
 
   test("Text und fehlende Werte: undefined bzw. leere Kennzahlen", () => {

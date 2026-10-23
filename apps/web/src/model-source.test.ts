@@ -54,6 +54,21 @@ describe("modelSource", () => {
     );
   });
 
+  test("OBJ und STL als Hauptdatei: die Datei selbst, auch mit Vorschau; ein OBJ darf MTL und Texturen der Version laden", () => {
+    expect(modelSource(SOURCE, withFile("nystral mini.obj"), undefined)).toEqual({
+      url: `/api/v1/assets/${ASSET.id}/versions/2/files/nystral%20mini.obj`,
+      base: `/api/v1/assets/${ASSET.id}/versions/2/files/`,
+      preview: false,
+      format: "obj",
+    });
+    expect(modelSource(SOURCE, withFile("mini.STL"), renditions("preview-glb"))).toEqual({
+      url: `/api/v1/assets/${ASSET.id}/versions/2/files/mini.STL`,
+      preview: false,
+      format: "stl",
+    });
+    expect(modelSource(SOURCE, withFile("mini.bin", "model/obj"), undefined)?.format).toBe("obj");
+  });
+
   test("anderes Modellformat: die Rendition preview-glb, ohne sie nichts", () => {
     const blend = withFile("ship.blend", "application/x-blender");
     expect(modelSource(SOURCE, blend, renditions("thumb-256", "preview-glb"))).toEqual({

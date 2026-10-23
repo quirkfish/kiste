@@ -1,13 +1,21 @@
 // Das echte three.js (GLTFLoader) in jsdom; nur fetch ist ersetzt. Gezeichnet wird hier nichts.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Mesh, PerspectiveCamera } from "three";
+import {
+  type Mesh,
+  type MeshPhongMaterial,
+  type MeshStandardMaterial,
+  PerspectiveCamera,
+} from "three";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   disposeModel,
+  firstMaterialLibrary,
   HIDDEN_BY_ENGINE,
   type LoadedModel,
+  type LoadProgress,
   loadModel,
+  orientModel,
   setHiddenShown,
   setWireframe,
 } from "@/lib/load-model";
@@ -294,5 +302,156 @@ describe("Drahtgitter und Freigeben", () => {
 
     disposeModel(model);
     expect(disposed.sort()).toEqual(["geometry", "material", "wireframe"]);
+  });
+});
+
+describe("OBJ und STL (#286)", () => {
+  const fixture = (name: string) =>
+    readFileSync(join(import.meta.dirname, `../../../packages/core/test/fixtures/${name}`));
+  const MINI_OBJ = fixture("mini-zup-mm.obj").toString("utf8");
+  const mesh = (format: "obj" | "stl", path: string): ModelSource => ({
+    url: `${FILES}${path}`,
+    ...(format === "obj" ? { base: FILES } : {}),
+    preview: false,
+    format,
+  });
+  const close = (actual: number[] | undefined, expected: number[]) => {
+    expect(actual).toHaveLength(expected.length);
+    expected.forEach((v, i) => {
+      // Float32 in den Geometrien: auf ein Hunderttausendstel genau.
+      expect(actual?.[i]).toBeCloseTo(v, 4);
+    });
+  };
+  /** Die Adressen, die three.js Bildern (Texturen) gibt; jsdom lädt sie nicht. */
+  function images() {
+    const srcs: string[] = [];
+    vi.spyOn(HTMLImageElement.prototype, "src", "set").mockImplementation((value: string) => {
+      srcs.push(value);
+    });
+    return srcs;
+  }
+  const materialOf = (model: LoadedModel) => model.meshes[0]?.mesh.material as MeshPhongMaterial;
+
+  test("OBJ mit MTL und Textur derselben Version: Material mit Textur, Objektname als Knoten", async () => {
+    const srcs = images();
+    const requested = serve({
+      [`${FILES}mini.obj`]: MINI_OBJ,
+      [`${FILES}mini.mtl`]: fixture("mini.mtl").toString("utf8"),
+    });
+    const model = await loadModel(mesh("obj", "mini.obj"));
+    expect(requested).toEqual([`${ORIGIN}${FILES}mini.obj`, `${ORIGIN}${FILES}mini.mtl`]);
+    expect(srcs).toEqual([`${ORIGIN}${FILES}mini-texture.png`]);
+    expect(materialOf(model).name).toBe("paint");
+    expect(materialOf(model).map).toBeTruthy();
+    expect(model.meshes.map(({ mesh }) => mesh.userData.name)).toEqual(["Body"]);
+    // Ohne Angabe: Datei-Einheiten als Meter, Y oben, also liegt die Miniatur.
+    close(model.bounds?.min, [-10, -8, 0]);
+    close(model.bounds?.max, [10, 8, 41.3]);
+  });
+
+  test("orientModel: Z oben wird gedreht, Millimeter werden zu Metern; zurück zu Y oben, Meter", async () => {
+    serve({ [`${FILES}mini.obj`]: MINI_OBJ });
+    const model = await loadModel(mesh("obj", "mini.obj"));
+    const oriented = orientModel(model, { up: "z", unit: "mm" });
+    expect(oriented).not.toBe(model);
+    close(oriented.bounds?.min, [-0.01, 0, -0.008]);
+    close(oriented.bounds?.max, [0.01, 0.0413, 0.008]);
+    const back = orientModel(model, { up: "y", unit: "m" });
+    close(back.bounds?.min, [-10, -8, 0]);
+    close(back.bounds?.max, [10, 8, 41.3]);
+    const inches = orientModel(model, { up: "y", unit: "in" });
+    close(inches.bounds?.max, [0.254, 0.2032, 1.04902]);
+  });
+
+  test("der Strahl für Punkte trifft das gedrehte Modell und nennt das OBJ-Objekt", async () => {
+    serve({ [`${FILES}mini.obj`]: MINI_OBJ });
+    const model = orientModel(await loadModel(mesh("obj", "mini.obj")), { up: "z", unit: "mm" });
+    const camera = new PerspectiveCamera(45, 2, 0.001, 10);
+    camera.position.set(0, 0.02, 0.2);
+    camera.lookAt(0, 0.02, 0);
+    const anchor = castAnchor(
+      { model: model.scene, camera, target: [0, 0.02, 0], size: { width: 200, height: 100 } },
+      { x: 100, y: 50 },
+    );
+    expect(anchor?.node).toBe("Body");
+    // Die Vorderseite der Miniatur (in der Datei bei y = −8 mm) steht nach dem Drehen bei z = +8 mm.
+    expect(anchor?.position[2]).toBeCloseTo(0.008, 5);
+  });
+
+  test("OBJ ohne MTL: neutrales, mattes Material und berechnete Normalen", async () => {
+    const plain = MINI_OBJ.replace("mtllib mini.mtl\n", "").replace("usemtl paint\n", "");
+    serve({ [`${FILES}mini.obj`]: plain });
+    const model = await loadModel(mesh("obj", "mini.obj"));
+    const material = model.meshes[0]?.mesh.material as MeshStandardMaterial;
+    expect(material.isMeshStandardMaterial).toBe(true);
+    expect(model.meshes[0]?.mesh.geometry.getAttribute("normal")).toBeTruthy();
+  });
+
+  test.each([
+    ["eine MTL außerhalb der Version", "mtllib ../../../a2/versions/1/files/evil.mtl", ""],
+    ["eine MTL von einem fremden Host", "mtllib https://cdn.example.com/evil.mtl", ""],
+    [
+      "eine Textur von einem fremden Host",
+      "mtllib mini.mtl",
+      "newmtl paint\nKd 1 0 0\nmap_Kd https://cdn.example.com/paint.png\n",
+    ],
+  ])("%s wird nicht geladen; das Modell erscheint trotzdem", async (_, mtllib, mtl) => {
+    const srcs = images();
+    const requested = serve({
+      [`${FILES}mini.obj`]: MINI_OBJ.replace("mtllib mini.mtl", mtllib),
+      [`${FILES}mini.mtl`]: mtl,
+    });
+    const model = await loadModel(mesh("obj", "mini.obj"));
+    close(model.bounds?.max, [10, 8, 41.3]);
+    expect(srcs).toEqual([]);
+    expect(requested.every((url) => url.startsWith(`${ORIGIN}${FILES}`))).toBe(true);
+    expect((materialOf(model) as unknown as MeshStandardMaterial).map ?? null).toBeNull();
+  });
+
+  test("Hidden-Regeln aus #272 gelten für OBJ-Objektnamen", async () => {
+    const withCollision = `${MINI_OBJ}o UCX_Body\nf 1 2 3\n`;
+    serve({ [`${FILES}mini.obj`]: withCollision });
+    const model = await loadModel(mesh("obj", "mini.obj"));
+    expect(model.hidden.roots.map((o) => o.userData.name)).toEqual(["UCX_Body"]);
+    expect(model.meshes.map(({ mesh }) => mesh.userData.name)).toEqual(["Body"]);
+  });
+
+  test.each(["mini.stl", "mini-ascii.stl"])(
+    "STL (%s): neutrales Material, Box in Datei-Einheiten",
+    async (name) => {
+      const requested = serve({ [`${FILES}${name}`]: new Uint8Array(fixture(name)) });
+      const model = await loadModel(mesh("stl", name));
+      expect(requested).toEqual([`${ORIGIN}${FILES}${name}`]);
+      close(model.bounds?.min, [-10, -8, 0]);
+      close(model.bounds?.max, [10, 8, 41.3]);
+      const material = model.meshes[0]?.mesh.material as MeshStandardMaterial | undefined;
+      expect(material?.isMeshStandardMaterial).toBe(true);
+      close(orientModel(model, { up: "z", unit: "mm" }).bounds?.max, [0.01, 0.0413, 0.008]);
+    },
+  );
+
+  test("meldet den Fortschritt und lässt sich abbrechen", async () => {
+    serve({ [`${FILES}mini.obj`]: MINI_OBJ });
+    const progress: LoadProgress[] = [];
+    await loadModel(mesh("obj", "mini.obj"), { onProgress: (p) => progress.push(p) });
+    expect(progress.at(-1)?.loaded).toBe(MINI_OBJ.length);
+    const controller = new AbortController();
+    controller.abort();
+    await expect(
+      loadModel(mesh("obj", "mini.obj"), { signal: controller.signal }),
+    ).rejects.toThrow();
+  });
+
+  test("ein glTF bleibt bei orientModel, wie es ist", async () => {
+    serve({ [`${FILES}box.glb`]: BOX_GLB });
+    const model = await loadModel(fromFiles("box.glb"));
+    expect(orientModel(model, { up: "z", unit: "mm" })).toBe(model);
+  });
+
+  test("firstMaterialLibrary: die erste mtllib vor der ersten Fläche", () => {
+    expect(firstMaterialLibrary("# x\nmtllib  a b.mtl \nv 0 0 0\n")).toBe("a b.mtl");
+    expect(firstMaterialLibrary("v 0 0 0\nf 1 1 1\nmtllib late.mtl\n")).toBeUndefined();
+    expect(firstMaterialLibrary("mtllibx y\n")).toBeUndefined();
+    expect(firstMaterialLibrary("")).toBeUndefined();
   });
 });

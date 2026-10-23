@@ -842,4 +842,43 @@ describe("Gastsicht: was Gäste sehen und abrufen (#213)", () => {
     ).toBeUndefined();
     expect(viewOf(model, {})?.model).toBeUndefined();
   });
+
+  test("OBJ/STL: Ausrichtung und Einheit aus metadata.model, Maße in Meter mit Y oben umgerechnet (#286)", () => {
+    const obj = shared({ path: "miniatur.obj", mime: "application/octet-stream" }, [
+      { path: "miniatur.mtl", mime: "text/plain" },
+    ]);
+    const viewOf = (metadata: unknown) => {
+      sql()
+        .prepare("UPDATE versions SET metadata = ? WHERE id = ?")
+        .run(JSON.stringify(metadata), obj.link.versionId);
+      return getSharedView(db, obj.link)?.version.model;
+    };
+    const auto = {
+      model: {
+        triangles: 12,
+        boundingBox: { size: [20, 16, 41.3] },
+        source: "obj",
+        unitAssumed: true,
+      },
+    };
+    const model = viewOf({ auto, model: { up: "z", unit: "mm" }, farbe: "rot" });
+    expect(model).toMatchObject({ triangles: 12, fromPreview: false, up: "z", unit: "mm" });
+    expect(model?.size?.[0]).toBeCloseTo(0.02, 10);
+    expect(model?.size?.[1]).toBeCloseTo(0.0413, 10);
+    expect(model?.size?.[2]).toBeCloseTo(0.016, 10);
+    // Ohne (gültige) Angabe: Y oben, Meter; ein Feld allein gilt mit dem Standard des anderen.
+    expect(viewOf({ auto })).toEqual({
+      triangles: 12,
+      size: [20, 16, 41.3],
+      fromPreview: false,
+      up: "y",
+      unit: "m",
+    });
+    expect(viewOf({ auto, model: "sdxl" })).toMatchObject({ up: "y", unit: "m" });
+    expect(viewOf({ auto, model: { up: 7, unit: "cm" } })).toMatchObject({ up: "y", unit: "cm" });
+    // Auch ohne Kennzahlen (Job läuft noch): Ausrichtung, damit der Viewer das Modell richtig hinstellt.
+    expect(viewOf({ model: { up: "z" } })).toEqual({ fromPreview: false, up: "z", unit: "m" });
+    // Die MTL ist eine Extra-Datei und bleibt Gästen verborgen (nur `.gltf` lädt Dateien nach).
+    expect(sharedFile(db, obj.link, "miniatur.mtl")).toBeUndefined();
+  });
 });

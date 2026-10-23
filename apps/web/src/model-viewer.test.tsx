@@ -170,11 +170,14 @@ describe("welches Modell der Viewer lädt", () => {
   test("ein .glb als Hauptdatei direkt, ohne auf die Renditions zu warten", async () => {
     const { calls } = show(glb);
     expect(await screen.findByTestId("scene")).toBeTruthy();
-    expect(fake.loadModel).toHaveBeenCalledExactlyOnceWith({
-      url: `/api/v1/assets/${ASSET.id}/versions/1/files/hull.glb`,
-      base: `/api/v1/assets/${ASSET.id}/versions/1/files/`,
-      preview: false,
-    });
+    expect(fake.loadModel).toHaveBeenCalledExactlyOnceWith(
+      {
+        url: `/api/v1/assets/${ASSET.id}/versions/1/files/hull.glb`,
+        base: `/api/v1/assets/${ASSET.id}/versions/1/files/`,
+        preview: false,
+      },
+      expect.anything(),
+    );
     expect(calls.some((call) => call.route.endsWith("/renditions"))).toBe(false);
     expect(screen.queryByText(/uploaded .glb preview/)).toBeNull();
   });
@@ -182,10 +185,13 @@ describe("welches Modell der Viewer lädt", () => {
   test(".blend mit Rendition preview-glb: die Vorschau, mit Hinweis auf die Hauptdatei", async () => {
     show(blend, withPreview);
     expect(await screen.findByTestId("scene")).toBeTruthy();
-    expect(fake.loadModel).toHaveBeenCalledExactlyOnceWith({
-      url: `/api/v1/blobs/${PREVIEW}`,
-      preview: true,
-    });
+    expect(fake.loadModel).toHaveBeenCalledExactlyOnceWith(
+      {
+        url: `/api/v1/blobs/${PREVIEW}`,
+        preview: true,
+      },
+      expect.anything(),
+    );
     expect(
       screen.getByText("Showing the uploaded .glb preview; the main file is ship.blend."),
     ).toBeTruthy();
@@ -241,10 +247,13 @@ describe("welches Modell der Viewer lädt", () => {
     fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
     expect(await screen.findByTestId("scene")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(fake.loadModel).toHaveBeenCalledExactlyOnceWith({
-      url: `/api/v1/blobs/${PREVIEW}`,
-      preview: true,
-    });
+    expect(fake.loadModel).toHaveBeenCalledExactlyOnceWith(
+      {
+        url: `/api/v1/blobs/${PREVIEW}`,
+        preview: true,
+      },
+      expect.anything(),
+    );
   });
 
   test("scheitert das Laden, erscheint statt des Viewers die Dateiinfo", async () => {

@@ -7,7 +7,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { createAsset, createProject, createVersion, openDb, registerBlob } from "./db/index.ts";
 import { PREVIEW_GLB_KIND } from "./index.ts";
 import { applyAutoMetadata, METADATA_TIMEOUT_MS } from "./metadata.ts";
-import { createLocalBlobStore } from "./storage.ts";
+import { type BlobStore, createLocalBlobStore } from "./storage.ts";
 
 // Nur in dieser Datei: sharp liest Bilder nie zu Ende, und glTF-Transform kommt nicht über eine `.glb` hinweg.
 vi.mock("sharp", () => ({ default: () => ({ metadata: () => new Promise(() => {}) }) }));
@@ -77,4 +77,41 @@ test("hängt das Auslesen der Vorschau, steht ein Hinweis zur Vorschau da, nicht
   expect((await result).metadata.auto).toEqual({
     warnings: [{ code: "preview_timeout", params: { seconds: METADATA_TIMEOUT_MS / 1000 } }],
   });
+});
+
+test("hängt der Strom eines OBJ, steht nach dem Zeitlimit ein Hinweis da, und der Leser hört auf", {
+  timeout: 20_000,
+}, async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), "kiste-meta-timeout-"));
+  const db = openDb(dataDir);
+  const local = createLocalBlobStore(join(dataDir, "blobs"));
+  // Ein Strom, der ein Stück liefert und dann nichts mehr: wie ein Speicher, der hängt.
+  let stream: Readable | undefined;
+  const blobs: BlobStore = {
+    ...local,
+    get: async () => {
+      stream = new Readable({ read() {} });
+      stream.push("v 0 0 0\nv 1 0 0\n");
+      return stream;
+    },
+  };
+  const { sha256, size } = await local.put(Readable.from(["v 0 0 0\n"]));
+  registerBlob(db, { sha256, size, mime: "model/obj" });
+  const asset = createAsset(db, { project: createProject(db, { name: "P" }).id, name: "A" });
+  const version = createVersion(db, {
+    assetId: asset.id,
+    files: [{ path: "mini.obj", sha256, role: "main" }],
+  });
+
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const result = applyAutoMetadata(db, blobs, version.id);
+  await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1), { timeout: 10_000 });
+  await vi.advanceTimersByTimeAsync(METADATA_TIMEOUT_MS);
+
+  expect((await result).metadata.auto).toEqual({
+    warnings: [{ code: "metadata_timeout", params: { seconds: METADATA_TIMEOUT_MS / 1000 } }],
+  });
+  // Kommt danach doch noch etwas, liest es niemand mehr: Der Leser bricht ab und gibt den Strom frei.
+  stream?.push("v 2 0 0\n");
+  await vi.waitFor(() => expect(stream?.destroyed).toBe(true));
 });

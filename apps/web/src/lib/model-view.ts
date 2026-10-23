@@ -70,9 +70,13 @@ export function frameBounds(bounds: Bounds | undefined, aspect: number, fov = FO
 
 /**
  * Teilung des Bodengitters in Metern: Hauptlinien im Meter-Raster, bei kleinen Modellen dazwischen Linien alle
- * 10 cm. Bei großen entfallen die feinen Linien; sie würden auf dem Bildschirm zu einer Fläche verschwimmen.
+ * 10 cm. Bei großen entfallen die feinen Linien; sie würden auf dem Bildschirm zu einer Fläche verschwimmen. Sehr kleine
+ * Modelle (etwa eine Miniatur aus einem OBJ in Millimetern) bekommen Hauptlinien alle 10 cm und Linien alle 1 cm, unter
+ * 5 cm Radius alle 1 cm und 1 mm: Sonst wäre eine Zelle größer als das ganze Modell.
  */
 export function gridSpacing(radius: number): { cell: number; section: number } {
+  if (radius <= 0.05) return { cell: 0.001, section: 0.01 };
+  if (radius <= 0.5) return { cell: 0.01, section: 0.1 };
   return { cell: radius <= 5 ? 0.1 : 1, section: 1 };
 }
 

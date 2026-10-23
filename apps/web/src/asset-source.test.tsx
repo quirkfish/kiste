@@ -125,11 +125,14 @@ describe("mit eigener Quelle kommen alle Adressen aus ihr", () => {
     const source = { ...guestSource(), renditions: () => ({ queryKey: ["guest", "r"], queryFn }) };
     show({ asset: { ...ASSET, type: "model" }, version: gltf }, source);
     expect(await screen.findByTestId("scene")).toBeTruthy();
-    expect(fake.loadModel).toHaveBeenCalledExactlyOnceWith({
-      url: `${BASE}models/hull.gltf`,
-      base: BASE,
-      preview: false,
-    });
+    expect(fake.loadModel).toHaveBeenCalledExactlyOnceWith(
+      {
+        url: `${BASE}models/hull.gltf`,
+        base: BASE,
+        preview: false,
+      },
+      expect.anything(),
+    );
     // Ein glTF braucht keine Vorschau: Die Abfrage der Renditions läuft nicht.
     expect(queryFn).not.toHaveBeenCalled();
     expectNoSessionApi();
@@ -143,10 +146,13 @@ describe("mit eigener Quelle kommen alle Adressen aus ihr", () => {
     };
     show({ asset: { ...ASSET, type: "model" }, version: blend }, guestSource(renditions));
     expect(await screen.findByTestId("scene")).toBeTruthy();
-    expect(fake.loadModel).toHaveBeenCalledExactlyOnceWith({
-      url: "/guest/t0ken/renditions/preview-glb",
-      preview: true,
-    });
+    expect(fake.loadModel).toHaveBeenCalledExactlyOnceWith(
+      {
+        url: "/guest/t0ken/renditions/preview-glb",
+        preview: true,
+      },
+      expect.anything(),
+    );
     expectNoSessionApi();
   });
 

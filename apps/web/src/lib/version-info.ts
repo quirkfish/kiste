@@ -3,6 +3,11 @@
 // wird deshalb defensiv gelesen, statt einem Typ zu vertrauen.
 import type { Notice, Version, VersionFile } from "@kiste/api";
 import { normalizeMime, PREVIEW_GLB_KIND } from "@kiste/core";
+import {
+  type ModelOrientation,
+  modelOrientationOf,
+  sizeInMeters,
+} from "@kiste/core/model-orientation";
 import { formatBytes } from "@/lib/format";
 import { noticeOf } from "@/lib/notices";
 
@@ -40,11 +45,16 @@ export const viewableImage = <F extends Pick<VersionFile, "role" | "mime">>(vers
 };
 
 /**
- * Kennzahlen eines 3D-Modells laut ausgelesenen Metadaten (glTF): Dreiecke und Kantenlängen der Bounding Box in Metern.
- * `fromPreview`: Sie stammen aus der mitgelieferten Vorschau (`preview-glb`), weil die Hauptdatei kein glTF ist; sie
- * beschreiben dann die Vorschau, nicht die Hauptdatei.
+ * Kennzahlen eines 3D-Modells laut ausgelesenen Metadaten: Dreiecke und Kantenlängen der Bounding Box in Metern (Breite,
+ * Höhe, Tiefe mit Y oben). Bei OBJ und STL (`auto.model.unitAssumed`) stehen die Maße in Datei-Einheiten und -Achsen da;
+ * sie werden mit `orientation` (sonst `metadata.model`, ohne Angabe Y oben, Meter) umgerechnet, damit auch ein gerade erst
+ * ausprobierte Angabe sofort gilt. `fromPreview`: Sie stammen aus der mitgelieferten Vorschau (`preview-glb`), weil die
+ * Hauptdatei kein glTF, OBJ oder STL ist; sie beschreiben dann die Vorschau, nicht die Hauptdatei.
  */
-export function modelStats(version: Pick<Version, "metadata">): {
+export function modelStats(
+  version: Pick<Version, "metadata">,
+  orientation?: Required<ModelOrientation>,
+): {
   triangles?: number;
   size?: [number, number, number];
   fromPreview: boolean;
@@ -52,24 +62,38 @@ export function modelStats(version: Pick<Version, "metadata">): {
   const model = record(record(version.metadata.auto).model);
   const size = record(model.boundingBox).size;
   const valid = Array.isArray(size) && size.length === 3 && size.every((v) => num(v) !== undefined);
+  const box = valid ? (size as [number, number, number]) : undefined;
   return {
     triangles: num(model.triangles),
-    size: valid ? (size as [number, number, number]) : undefined,
+    size:
+      box && model.unitAssumed === true
+        ? sizeInMeters(box, orientation ?? modelOrientationOf(version.metadata))
+        : box,
     fromPreview: model.source === PREVIEW_GLB_KIND,
   };
 }
 
+/** Einheiten der Maße-Anzeige mit ihrer Länge in Metern, von klein nach groß. */
+const LENGTH_UNITS = [
+  { unit: "mm", meters: 0.001, below: 0.1 },
+  { unit: "cm", meters: 0.01, below: 1 },
+  { unit: "m", meters: 1, below: Number.POSITIVE_INFINITY },
+] as const;
+
 /**
- * Kantenlängen in Metern lesbar, z. B. `2 × 1 × 0.5 m`. Zwei Nachkommastellen, bei kleinen Maßen aber mindestens
- * zwei signifikante Stellen: Ein Bauteil von 4 mm wird zu `0.004 m`, nicht zu `0 m`.
+ * Kantenlängen (in Metern) lesbar in einer passenden Einheit nach der längsten Kante: unter 10 cm in Millimetern, unter
+ * 1 m in Zentimetern, sonst in Metern, z. B. `20 × 41.3 × 16 mm` oder `2 × 1 × 0.5 m`. Zwei Nachkommastellen, bei kleinen
+ * Maßen aber mindestens zwei signifikante Stellen: Ein Draht von 0,4 mm wird zu `0.4 mm`, nicht zu `0 mm`.
  */
-export const formatMeters = (size: readonly number[], locale?: string) => {
+export const formatSize = (size: readonly number[], locale?: string) => {
+  const longest = Math.max(0, ...size.map((v) => Math.abs(v)));
+  const { unit, meters } = LENGTH_UNITS.find((entry) => longest < entry.below) ?? LENGTH_UNITS[2];
   const number = new Intl.NumberFormat(locale, {
     maximumFractionDigits: 2,
     maximumSignificantDigits: 2,
     roundingPriority: "morePrecision",
   });
-  return `${size.map((v) => number.format(v)).join(" × ")} m`;
+  return `${size.map((v) => number.format(v / meters)).join(" × ")} ${unit}`;
 };
 
 /** Breite und Höhe laut ausgelesenen Metadaten; `undefined`, wenn sie fehlen. */
@@ -139,7 +163,7 @@ export function autoFacts(version: Version, locale?: string): Fact[] {
   add("materials", num(model.materials));
   add("textures", num(model.textures));
   add("animations", num(model.animations));
-  add("boundingBox", stats.size && formatMeters(stats.size, locale));
+  add("boundingBox", stats.size && formatSize(stats.size, locale));
   // Aus der Vorschau gemessen, nicht an der Hauptdatei (`.blend`): Sonst läsen sich die Werte oben (neben dem Format der
   // Hauptdatei) als deren Eigenschaften. Der Wert ist der Name der Rendition, wie ihn auch die API und die CLI kennen.
   add("modelSource", stats.fromPreview ? PREVIEW_GLB_KIND : undefined);

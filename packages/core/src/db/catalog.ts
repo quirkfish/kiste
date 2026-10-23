@@ -28,6 +28,8 @@ import {
   slugify,
   type VersionStatus,
 } from "../index.ts";
+import type { ModelOrientation } from "../model-orientation.ts";
+import { checkModelOrientation, parseModelOrientation } from "../model-orientation-schema.ts";
 import type { SpriteSheet } from "../spritesheet.ts";
 import { checkMetadata, parseSpriteSheet, SpriteSheetSchema } from "../spritesheet-schema.ts";
 import { assetTarget, projectTarget, recordAudit, versionTarget } from "./audit.ts";
@@ -632,7 +634,7 @@ export type VersionInput = {
 
 /**
  * Prüft eine Version ohne Datenbank: genau eine Hauptdatei, gültige und eindeutige Pfade und Rendition-Arten, ein gültiges
- * `metadata.spritesheet` und gültige `metadata.checks` (falls angegeben).
+ * `metadata.spritesheet`, gültige `metadata.checks` und ein gültiges `metadata.model` (falls angegeben).
  */
 export function checkVersionInput(input: VersionInput) {
   const { files } = input;
@@ -643,6 +645,7 @@ export function checkVersionInput(input: VersionInput) {
   for (const f of files) checkPath(f.path);
   checkMetadata(input.metadata);
   checkChecks(input.metadata);
+  checkModelOrientation(input.metadata);
   const uploaded = input.renditions ?? [];
   for (const r of uploaded) {
     if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(r.kind)) {
@@ -1025,19 +1028,28 @@ function userMetadata(metadata: Record<string, unknown> | null | undefined) {
  * Nur Notiz und Metadaten sind änderbar; Dateien und Herkunft bleiben unveränderlich, der Status ändert sich
  * allein über `setVersionStatus` (mit Verlauf). `metadata` ersetzt die Nutzer-Metadaten, `metadata.auto` bleibt
  * erhalten, wenn es nicht mitkommt. `spritesheet` setzt (bzw. mit `null` entfernt) nur `metadata.spritesheet` und lässt
- * die übrigen Metadaten stehen; ein ungültiges Raster, auch in `metadata`, ist `invalid`, ebenso ungültige `metadata.checks`. `audit`: `version.updated` mit den geänderten Feldern (`note`, `metadata` ohne
+ * die übrigen Metadaten stehen; ein ungültiges Raster, auch in `metadata`, ist `invalid`, ebenso ungültige `metadata.checks`.
+ * `model` setzt bzw. entfernt ebenso nur `metadata.model` (Ausrichtung und Einheit eines OBJ/STL, #286); ungültig ist
+ * es `invalid`, auch in `metadata`. `audit`: `version.updated` mit den geänderten Feldern (`note`, `metadata` ohne
  * `auto`), nie ihr Inhalt; ändert sich keins, steht nichts im Audit-Log.
  */
 export function updateVersion(
   db: Conn,
   assetId: string,
   number: number,
-  patch: { note?: string; metadata?: Record<string, unknown>; spritesheet?: SpriteSheet | null },
+  patch: {
+    note?: string;
+    metadata?: Record<string, unknown>;
+    spritesheet?: SpriteSheet | null;
+    model?: ModelOrientation | null;
+  },
   audit?: AuditContext,
 ): Version {
   checkMetadata(patch.metadata);
   checkChecks(patch.metadata);
+  checkModelOrientation(patch.metadata);
   const spritesheet = patch.spritesheet && parseSpriteSheet(patch.spritesheet);
+  const model = patch.model && parseModelOrientation(patch.model);
   return db.transaction((tx) => {
     const version = getVersion(tx, assetId, number);
     let metadata: Record<string, unknown> | undefined = patch.metadata && {
@@ -1048,6 +1060,11 @@ export function updateVersion(
       // Nur das Raster: Die übrigen Metadaten (die mitgeschickten oder die gespeicherten) bleiben, wie sie sind.
       const { spritesheet: _, ...rest } = metadata ?? version.metadata;
       metadata = spritesheet ? { ...rest, spritesheet } : rest;
+    }
+    if (patch.model !== undefined) {
+      // Ebenso nur Ausrichtung und Einheit.
+      const { model: _, ...rest } = metadata ?? version.metadata;
+      metadata = model ? { ...rest, model } : rest;
     }
     const searchPrompt = metadata
       ? searchPromptOf(metadata, version.provenance)

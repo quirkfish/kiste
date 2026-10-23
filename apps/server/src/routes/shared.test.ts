@@ -180,6 +180,8 @@ describe("Whitelist-DTO", () => {
     "version.model.triangles",
     "version.model.size[]",
     "version.model.fromPreview",
+    "version.model.up",
+    "version.model.unit",
   ]);
 
   test("Feldliste für Bild, Modell, Text und unbekannte Dateiart: genau die Whitelist", async () => {
@@ -206,6 +208,32 @@ describe("Whitelist-DTO", () => {
           "version.model.fromPreview",
           "version.model.size[]",
           "version.model.triangles",
+          "version.renditions[]",
+        ],
+      },
+      {
+        name: "OBJ",
+        files: [{ path: "miniatur.obj", content: "v 0 0 0", mime: "application/octet-stream" }],
+        renditions: [],
+        metadata: {
+          farbe: "rot",
+          model: { up: "z", unit: "mm" },
+          auto: {
+            model: {
+              triangles: 12,
+              boundingBox: { size: [20, 16, 41.3] },
+              source: "obj",
+              unitAssumed: true,
+            },
+          },
+        },
+        expected: [
+          ...BASE,
+          "version.model.fromPreview",
+          "version.model.size[]",
+          "version.model.triangles",
+          "version.model.unit",
+          "version.model.up",
           "version.renditions[]",
         ],
       },

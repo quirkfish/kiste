@@ -2084,7 +2084,7 @@ export interface paths {
         head?: never;
         /**
          * Notiz oder Metadaten ändern (Dateien und Herkunft sind unveränderlich; den Status setzt `POST …/status`)
-         * @description Unbekannte Felder, auch `status`, lehnt die Route mit 400 ab. `metadata` ersetzt die freien Metadaten (`metadata.auto` bleibt, wenn es nicht mitkommt); `spritesheet` setzt nur `metadata.spritesheet` (mit `null`: entfernt es) und lässt die übrigen Metadaten stehen. Ein ungültiges Raster, auch in `metadata`, ist 422 `invalid`. Bei Kandidaten-Sets ist `n` die Kandidaten-Nummer.
+         * @description Unbekannte Felder, auch `status`, lehnt die Route mit 400 ab. `metadata` ersetzt die freien Metadaten (`metadata.auto` bleibt, wenn es nicht mitkommt); `spritesheet` setzt nur `metadata.spritesheet` (mit `null`: entfernt es) und lässt die übrigen Metadaten stehen, ebenso `model` nur `metadata.model` (Ausrichtung und Einheit eines OBJ/STL). Ein ungültiges Raster bzw. eine ungültige Angabe, auch in `metadata`, ist 422 `invalid`. Bei Kandidaten-Sets ist `n` die Kandidaten-Nummer.
          */
         patch: {
             parameters: {
@@ -7854,6 +7854,8 @@ export interface components {
             };
             /** @description Raster des Sprite-Sheets (`metadata.spritesheet`) setzen oder mit `null` entfernen; die übrigen Metadaten bleiben */
             spritesheet?: components["schemas"]["SpriteSheet"] | null;
+            /** @description Ausrichtung und Einheit eines OBJ/STL (`metadata.model`) setzen oder mit `null` entfernen; die übrigen Metadaten bleiben */
+            model?: components["schemas"]["ModelOrientation"] | null;
         };
         /**
          * @description Raster eines Sprite-Sheets (eine Animation als Raster in einem Bild), Konvention für `metadata.spritesheet` von Bild-Versionen und -Kandidaten: `columns` und `rows` je 1–64, `frames` 1 bis `columns`·`rows` (ohne Angabe `columns`·`rows`), `fps` 1–120 (ohne Angabe 24). Die Frames laufen zeilenweise von links oben. Andere Felder sind nicht erlaubt; ein ungültiges Raster ist beim Speichern 422 `invalid`.
@@ -7873,6 +7875,25 @@ export interface components {
             frames?: number;
             /** @description Bildrate in Frames je Sekunde; ohne Angabe 24 */
             fps?: number;
+        };
+        /**
+         * @description Ausrichtung und Einheit eines OBJ- oder STL-Modells, Konvention für `metadata.model`: `up` ist die Achse, die in der Datei nach oben zeigt (`"y"` oder `"z"`, ohne Angabe `"y"`), `unit` die Einheit der Koordinaten (`"mm"`, `"cm"`, `"m"` oder `"in"`, ohne Angabe `"m"`). Der 3D-Viewer dreht und skaliert das Modell danach; glTF hat beides festgelegt (Meter, Y oben), dort gilt es nicht. Andere Felder sind nicht erlaubt; eine ungültige Angabe ist beim Speichern 422 `invalid`.
+         * @example {
+         *       "up": "z",
+         *       "unit": "mm"
+         *     }
+         */
+        ModelOrientation: {
+            /**
+             * @description Achse, die in der Datei nach oben zeigt; ohne Angabe y
+             * @enum {string}
+             */
+            up?: "y" | "z";
+            /**
+             * @description Einheit der Koordinaten in der Datei; ohne Angabe m
+             * @enum {string}
+             */
+            unit?: "mm" | "cm" | "m" | "in";
         };
         RenditionList: {
             /**
@@ -8771,17 +8792,27 @@ export interface components {
                     width: number;
                     height: number;
                 };
-                /** @description Nur bei Modellen mit ausgelesenen Kennzahlen (`triangles` oder `size`) */
+                /** @description Bei Modellen mit ausgelesenen Kennzahlen (`triangles` oder `size`) und bei jedem OBJ/STL (wegen `up` und `unit`) */
                 model?: {
                     triangles?: number;
-                    /** @description Kantenlängen der Bounding Box in Metern */
+                    /** @description Kantenlängen der Bounding Box in Metern (Breite, Höhe, Tiefe; bei OBJ/STL mit `unit` und `up` umgerechnet) */
                     size?: [
                         number,
                         number,
                         number
                     ];
-                    /** @description Die Werte stammen aus der Rendition `preview-glb`, weil die Hauptdatei kein glTF ist */
+                    /** @description Die Werte stammen aus der Rendition `preview-glb`, weil die Hauptdatei kein glTF, OBJ oder STL ist */
                     fromPreview: boolean;
+                    /**
+                     * @description Nur bei OBJ/STL: die Achse, die in der Datei oben ist (`metadata.model.up`, ohne Angabe `y`)
+                     * @enum {string}
+                     */
+                    up?: "y" | "z";
+                    /**
+                     * @description Nur bei OBJ/STL: die Einheit der Datei (`metadata.model.unit`, ohne Angabe `m`)
+                     * @enum {string}
+                     */
+                    unit?: "mm" | "cm" | "m" | "in";
                 };
             };
         };

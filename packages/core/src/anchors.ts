@@ -4,7 +4,13 @@
 // Browserfest wie `index.ts`, aber ein eigener Einstieg (`@kiste/core/anchors`): Zod gehört nicht in das, was jede Seite
 // und die CLI laden.
 import { z } from "zod";
-import { type AssetType, DomainError, deriveAssetType, isGltf, PREVIEW_GLB_KIND } from "./index.ts";
+import {
+  type AssetType,
+  DomainError,
+  deriveAssetType,
+  isViewableModel,
+  PREVIEW_GLB_KIND,
+} from "./index.ts";
 
 export const ANCHOR_KINDS = ["point", "rect", "time", "lines", "surface"] as const;
 export type AnchorKind = (typeof ANCHOR_KINDS)[number];
@@ -14,7 +20,7 @@ export const ANCHOR_MAX_BYTES = 2048;
 /** Höchstlänge des markierten Texts (`lines.quote`) in Zeichen. */
 export const ANCHOR_QUOTE_MAX_LENGTH = 500;
 
-/** Welche Arten zu welchem Dateityp passen; ein Modell nur als glTF (`checkAnchorTarget`). */
+/** Welche Arten zu welchem Dateityp passen; ein Modell nur als glTF, OBJ oder STL (`checkAnchorTarget`). */
 export const ANCHOR_KINDS_BY_TYPE: Record<AssetType, readonly AnchorKind[]> = {
   image: ["point", "rect"],
   video: ["point", "time"],
@@ -157,22 +163,26 @@ export type AnchorVersion = {
   renditions: readonly { kind: string; mime: string }[];
 };
 
-/** Dateityp für Anker: wie `deriveAssetType`, aber ein Modell nur als glTF, denn nur das zeigt der 3D-Viewer. */
+/**
+ * Dateityp für Anker: wie `deriveAssetType`, aber ein Modell nur als glTF, OBJ oder STL (`isViewableModel`), denn nur die
+ * zeigt der 3D-Viewer direkt.
+ */
 function anchorFileType(file: { path: string; mime: string }): AssetType {
   const type = deriveAssetType(file.mime, file.path);
-  return type === "model" && !isGltf(file) ? "other" : type;
+  return type === "model" && !isViewableModel(file) ? "other" : type;
 }
 
 /**
  * Passt der Anker zur Version? Seine Art muss zum Dateityp passen, `on` auf eine vorhandene Rendition zeigen, und `t`
- * gibt es nur bei Video. Ohne `on` zählt die Hauptdatei, bei `surface` ohne glTF-Hauptdatei (z. B. `.blend`) die
- * Rendition `preview-glb`. Zeilen und Zeiten werden nicht gegen den Inhalt geprüft: Er liegt nicht in der Datenbank.
+ * gibt es nur bei Video. Ohne `on` zählt die Hauptdatei, bei `surface` ohne direkt gezeigte Hauptdatei (glTF, OBJ, STL;
+ * z. B. bei `.blend`) die Rendition `preview-glb`. Zeilen und Zeiten werden nicht gegen den Inhalt geprüft: Er liegt nicht in der Datenbank.
  */
 export function checkAnchorTarget(anchor: Anchor, version: AnchorVersion) {
   const refuse = (message: string) => new DomainError("invalid", message, "anchor_invalid");
   const { main } = version;
   const name =
-    anchor.on ?? (anchor.kind === "surface" && !isGltf(main) ? PREVIEW_GLB_KIND : undefined);
+    anchor.on ??
+    (anchor.kind === "surface" && !isViewableModel(main) ? PREVIEW_GLB_KIND : undefined);
   let label = main.path;
   let type = anchorFileType(main);
   if (name !== undefined) {
@@ -180,7 +190,7 @@ export function checkAnchorTarget(anchor: Anchor, version: AnchorVersion) {
     if (!rendition) {
       throw refuse(
         anchor.on === undefined
-          ? `Ein Anker der Art „surface“ braucht ein glTF (.glb, .gltf) als Hauptdatei oder die Rendition ${PREVIEW_GLB_KIND}; ${main.path} hat keine`
+          ? `Ein Anker der Art „surface“ braucht ein glTF (.glb, .gltf), OBJ oder STL als Hauptdatei oder die Rendition ${PREVIEW_GLB_KIND}; ${main.path} hat keine`
           : `Die Version hat keine Rendition „${name}“`,
       );
     }

@@ -1,4 +1,4 @@
-// Automatische Metadaten (F-5): Bildgröße, KI-Herkunft aus PNG-Textchunks, glTF-Kennzahlen.
+// Automatische Metadaten (F-5): Bildgröße, KI-Herkunft aus PNG-Textchunks, Kennzahlen von glTF, OBJ und STL.
 import { buffer } from "node:stream/consumers";
 import { inflateSync } from "node:zlib";
 import { getBounds, Node, NodeIO } from "@gltf-transform/core";
@@ -9,11 +9,14 @@ import {
   errorDetail,
   gltfFormat,
   isGltf,
+  isViewableModel,
   type MetadataWarningCode,
+  meshFormat,
   type Notice,
   normalizeMime,
   PREVIEW_GLB_KIND,
 } from "./index.ts";
+import { type MeshMetrics, objMetrics, stlMetrics } from "./mesh-metrics.ts";
 import { type BlobStore, isBlobMissing } from "./storage.ts";
 
 export type Generator = {
@@ -36,14 +39,20 @@ export type AutoMetadata = {
     materials: number;
     textures: number;
     animations: number;
-    /** Meter (glTF-Einheit). */
+    /**
+     * Meter (glTF-Einheit), Y oben. Bei OBJ und STL (`unitAssumed`) dagegen Datei-Einheiten und Datei-Achsen: Die Datei
+     * nennt weder Einheit noch Oben-Achse, die stehen in `metadata.model` (ohne Angabe Meter, Y oben).
+     */
     boundingBox?: { min: number[]; max: number[]; size: number[] };
     /**
-     * Woher die Werte stammen. Fehlt es, aus der Hauptdatei (ein glTF). `preview-glb`: aus der mitgelieferten
-     * Vorschau, weil die Hauptdatei (z. B. `.blend`) kein glTF ist; Dreiecke und Maße beschreiben dann die Vorschau,
-     * die der Exporteur des Uploaders erzeugt hat, nicht die Hauptdatei selbst.
+     * Woher die Werte stammen. Fehlt es, aus der Hauptdatei (ein glTF). `obj`, `stl`: aus der Hauptdatei in diesem
+     * Format (#286). `preview-glb`: aus der mitgelieferten Vorschau, weil die Hauptdatei (z. B. `.blend`) kein glTF, OBJ
+     * oder STL ist; Dreiecke und Maße beschreiben dann die Vorschau, die der Exporteur des Uploaders erzeugt hat, nicht
+     * die Hauptdatei selbst.
      */
-    source?: typeof PREVIEW_GLB_KIND;
+    source?: typeof PREVIEW_GLB_KIND | MeshMetrics["source"];
+    /** Nur bei OBJ und STL: Die Bounding Box ist in Datei-Einheiten, die Einheit nimmt erst `metadata.model` an. */
+    unitAssumed?: true;
     /**
      * Wie viele Knoten eine Game-Engine nicht zeichnet (Kollision, Occluder, Navmesh; `isHiddenByEngine`); nur, wenn es
      * welche gibt. Sie und ihre Kinder fehlen in `meshes`, `triangles` und `boundingBox` (#272), wie im 3D-Viewer.
@@ -297,10 +306,36 @@ class MetadataTimeout extends Error {}
 const timeout = (ms: number) =>
   new Promise<never>((_, reject) => setTimeout(() => reject(new MetadataTimeout()), ms).unref());
 
+/** Eine Datei im Speicher: ganz gelesen (Bilder, glTF) oder als Strom (OBJ, STL). */
+type BlobSource = {
+  buffer: () => Promise<Buffer>;
+  stream: () => Promise<AsyncIterable<Uint8Array>>;
+};
+type Extract = (source: BlobSource, signal: AbortSignal) => Promise<AutoMetadata>;
+
 /** Wertet die mitgelieferte 3D-Vorschau (`preview-glb`, eine `.glb`) aus: Kennzahlen des Modells, `source` nennt die Vorschau. */
-async function extractPreview(data: Buffer): Promise<AutoMetadata> {
-  return { model: { ...(await modelInfo(data, false)), source: PREVIEW_GLB_KIND } };
-}
+const extractPreview: Extract = async (source) => ({
+  model: { ...(await modelInfo(await source.buffer(), false)), source: PREVIEW_GLB_KIND },
+});
+
+/**
+ * Wertet ein OBJ oder STL als Strom aus (`mesh-metrics.ts`), ohne die Datei ganz in den Speicher zu laden. Eine kaputte
+ * Datei wird zum Hinweis `model_unreadable` wie ein kaputtes glTF; das Zeitlimit (`signal`) gilt weiter als Zeitüberschreitung.
+ */
+const extractMesh =
+  (file: { path: string; mime: string; size: number }): Extract =>
+  async (source, signal) => {
+    try {
+      const model =
+        meshFormat(file) === "stl"
+          ? await stlMetrics(source.stream, file.size, signal)
+          : await objMetrics(source.stream, signal);
+      return { model };
+    } catch (err) {
+      if (signal.aborted) throw err;
+      return { warnings: [failed("model_unreadable", err)] };
+    }
+  };
 
 /**
  * Die Hinweise, wenn das Lesen einer Datei scheitert. Die Vorschau hat eigene Codes, damit der Hinweis sagt, welche
@@ -326,7 +361,7 @@ const PREVIEW_CODES = {
 async function readMetadata(
   blobs: BlobStore,
   file: { sha256: string; size: number },
-  extract: (data: Buffer) => Promise<AutoMetadata>,
+  extract: Extract,
   codes: typeof MAIN_FILE_CODES | typeof PREVIEW_CODES,
 ): Promise<AutoMetadata> {
   if (file.size > MAX_METADATA_BYTES) {
@@ -334,9 +369,14 @@ async function readMetadata(
       warnings: [{ code: codes.tooLarge, params: { maxMb: MAX_METADATA_BYTES / 1024 / 1024 } }],
     };
   }
+  // Nach dem Zeitlimit hört ein Leser im Strom auf (er prüft `signal` zwischen zwei Stücken), statt im Hintergrund weiterzulaufen.
+  const controller = new AbortController();
+  const source: BlobSource = {
+    buffer: async () => buffer(await blobs.get(file.sha256)),
+    stream: () => blobs.get(file.sha256),
+  };
   try {
-    const data = await buffer(await blobs.get(file.sha256));
-    return await Promise.race([extract(data), timeout(METADATA_TIMEOUT_MS)]);
+    return await Promise.race([extract(source, controller.signal), timeout(METADATA_TIMEOUT_MS)]);
   } catch (err) {
     // Einen `DomainError` wirft hier nur der Speicher, wenn die Datei fehlt.
     return {
@@ -348,12 +388,14 @@ async function readMetadata(
             : failed(codes.unreadable, err),
       ],
     };
+  } finally {
+    controller.abort();
   }
 }
 
 /**
  * Gibt `extractMetadata` aus dieser Hauptdatei etwas her? Bilder (nach MIME-Typ oder Endung `.png`; bei PNG entscheidet
- * dann die Signatur) und glTF. Alles andere (`.blend`, Text, Archive) ergibt nichts: Es wird nicht gelesen, denn sonst
+ * dann die Signatur) und glTF; OBJ und STL liest `extractMesh` als Strom. Alles andere (`.blend`, Text, Archive) ergibt nichts: Es wird nicht gelesen, denn sonst
  * landeten bis zu 100 MB im Speicher, und eine große `.blend` bekäme den Hinweis „zu groß“ neben den Kennzahlen ihrer
  * Vorschau.
  */
@@ -362,7 +404,7 @@ const hasFileMetadata = (file: { path: string; mime: string }) =>
 
 /**
  * Liest die Hauptdatei einer Version aus und legt das Ergebnis unter `metadata.auto` ab; nach `signal` (Zeitlimit des
- * Workers) nicht mehr. Ist die Hauptdatei kein glTF (etwa eine `.blend`), die Version hat aber die Rendition
+ * Workers) nicht mehr. Ist die Hauptdatei kein glTF, OBJ oder STL (etwa eine `.blend`), die Version hat aber die Rendition
  * `preview-glb`, kommen Dreiecke, Bounding Box und Co. aus ihr; `auto.model.source` nennt dann die Vorschau.
  */
 export async function applyAutoMetadata(
@@ -375,10 +417,17 @@ export async function applyAutoMetadata(
   const main = version.files.find((f) => f.role === "main");
   if (!main) return version;
 
-  const auto: AutoMetadata = hasFileMetadata(main)
-    ? await readMetadata(blobs, main, (data) => extractMetadata(data, main), MAIN_FILE_CODES)
-    : {};
-  const preview = isGltf(main)
+  const auto: AutoMetadata = meshFormat(main)
+    ? await readMetadata(blobs, main, extractMesh(main), MAIN_FILE_CODES)
+    : hasFileMetadata(main)
+      ? await readMetadata(
+          blobs,
+          main,
+          async (source) => extractMetadata(await source.buffer(), main),
+          MAIN_FILE_CODES,
+        )
+      : {};
+  const preview = isViewableModel(main)
     ? undefined
     : listRenditions(db, version.id).find((r) => r.kind === PREVIEW_GLB_KIND);
   if (preview) {

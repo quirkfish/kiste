@@ -72,6 +72,30 @@ export function gltfFormat(file: { path: string; mime: string }): GltfFormat | u
 /** Ist die Datei ein glTF (`.glb` oder `.gltf`), das sich direkt zeigen und auslesen lässt? */
 export const isGltf = (file: { path: string; mime: string }) => gltfFormat(file) !== undefined;
 
+/** Modellformate ohne Szene, Einheit und feste Oben-Achse: Wavefront OBJ und STL (#286). */
+export type MeshFormat = "obj" | "stl";
+
+/**
+ * Das Format einer OBJ- oder STL-Datei oder `undefined`. Die Endung entscheidet, sonst der MIME-Typ (`model/obj`,
+ * `model/stl`, `application/sla`, …): Ein Uploader nennt oft nur `application/octet-stream`.
+ */
+export function meshFormat(file: { path: string; mime: string }): MeshFormat | undefined {
+  const extension = /\.(obj|stl)$/i.exec(file.path)?.[1]?.toLowerCase();
+  if (extension === "obj" || extension === "stl") return extension;
+  const mime = normalizeMime(file.mime);
+  if (mime === "model/obj") return "obj";
+  return ["model/stl", "model/x.stl-binary", "model/x.stl-ascii", "application/sla"].includes(mime)
+    ? "stl"
+    : undefined;
+}
+
+/**
+ * Zeigt der 3D-Viewer die Datei direkt (ohne `preview-glb`)? glTF, OBJ und STL; Kennzahlen liest der Server aus allen
+ * dreien. Andere Formate (`.blend`, `.fbx`, …) brauchen die Vorschau.
+ */
+export const isViewableModel = (file: { path: string; mime: string }) =>
+  isGltf(file) || meshFormat(file) !== undefined;
+
 const MODEL_EXTENSIONS = /\.(glb|gltf|obj|fbx|stl|blend|usdz?)$/i;
 const TEXT_EXTENSIONS = /\.(md|markdown|txt|json|ya?ml|tscn|tres|gd|csv|xml)$/i;
 

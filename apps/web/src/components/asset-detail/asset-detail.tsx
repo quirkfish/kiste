@@ -8,6 +8,7 @@ import { AssetHeader } from "@/components/asset-detail/asset-header";
 import { ChecksPanel } from "@/components/asset-detail/checks-panel";
 import { FilesPanel } from "@/components/asset-detail/files-panel";
 import { MetadataPanel } from "@/components/asset-detail/metadata-panel";
+import { OrientationEditProvider } from "@/components/asset-detail/model-orientation";
 import { VersionList } from "@/components/asset-detail/version-list";
 import { Viewer } from "@/components/asset-detail/viewer";
 import { CommentsPanel } from "@/components/comments/comments-panel";
@@ -80,7 +81,9 @@ export function AssetDetail({ asset, requested }: { asset: Asset; requested?: nu
               <ErrorState error={versions.error} onRetry={() => versions.refetch()} />
             ) : shown ? (
               <SpriteEditProvider asset={asset} shown={shown}>
-                <Viewer asset={asset} version={shown} />
+                <OrientationEditProvider asset={asset} shown={shown}>
+                  <Viewer asset={asset} version={shown} />
+                </OrientationEditProvider>
               </SpriteEditProvider>
             ) : number === null ? (
               <EmptyState

@@ -1,7 +1,7 @@
 // Woher der 3D-Viewer ein Modell lädt (F-31, F-82) und welche Adressen das Modell nachladen darf.
 // Ohne three.js: Die Auswahl des Viewers braucht das schon im Haupt-Bundle.
 import type { Asset, VersionFile } from "@kiste/api";
-import { deriveAssetType, isGltf, PREVIEW_GLB_KIND } from "@kiste/core";
+import { deriveAssetType, isGltf, meshFormat, PREVIEW_GLB_KIND } from "@kiste/core";
 import type { AssetSource, SourceRenditionList } from "@/lib/asset-source";
 import { mainFile } from "@/lib/version-info";
 
@@ -18,22 +18,34 @@ export function isModel(asset: Pick<Asset, "type">, version: ModelFiles): boolea
   return !!file && (isGltf(file) || deriveAssetType(file.mime, file.path) === "model");
 }
 
+/** Die Formate, die der 3D-Viewer lädt: glTF (auch die Vorschau), OBJ und STL (#286). */
+export type ModelFormat = "gltf" | "obj" | "stl";
+
 /** Was der 3D-Viewer lädt. */
 export type ModelSource = {
-  /** Adresse des glTF. */
+  /** Adresse des Modells. */
   url: string;
   /**
-   * Pfad, unter dem ein `.gltf` externe Dateien (Buffer, Texturen) nachladen darf: die Dateien derselben Version.
-   * Fehlt bei der Vorschau, denn eine `.glb` bringt alles mit.
+   * Pfad, unter dem ein `.gltf` externe Dateien (Buffer, Texturen) bzw. ein OBJ seine `.mtl` und Texturen nachladen darf:
+   * die Dateien derselben Version. Fehlt bei der Vorschau, denn eine `.glb` bringt alles mit.
    */
   base?: string;
   /** Die mitgelieferte Vorschau (`preview-glb`) statt der Hauptdatei. */
   preview: boolean;
+  /** Fehlt bei glTF. OBJ und STL haben keine Einheit und keine feste Oben-Achse (`metadata.model`). */
+  format?: Exclude<ModelFormat, "gltf">;
 };
 
+/** Format der Hauptdatei, wenn der Viewer sie direkt zeigt (glTF, OBJ, STL), sonst `undefined`. */
+export function directFormat(version: ModelFiles): ModelFormat | undefined {
+  const file = mainFile(version);
+  if (!file) return undefined;
+  return isGltf(file) ? "gltf" : meshFormat(file);
+}
+
 /**
- * Das Modell einer Version: die Hauptdatei, wenn sie ein glTF ist, sonst die Rendition `preview-glb`; ohne beides
- * `undefined` (dann bleibt es bei der Dateiinfo). Die Adressen kommen aus `source`.
+ * Das Modell einer Version: die Hauptdatei, wenn sie ein glTF, OBJ oder STL ist, sonst die Rendition `preview-glb`;
+ * ohne beides `undefined` (dann bleibt es bei der Dateiinfo). Die Adressen kommen aus `source`.
  */
 export function modelSource(
   source: AssetSource,
@@ -41,8 +53,18 @@ export function modelSource(
   renditions: SourceRenditionList | undefined,
 ): ModelSource | undefined {
   const file = mainFile(version);
-  if (file && isGltf(file)) {
-    return { url: source.fileUrl(file.path), base: source.fileUrl(""), preview: false };
+  const format = directFormat(version);
+  if (file && format) {
+    if (format === "gltf") {
+      return { url: source.fileUrl(file.path), base: source.fileUrl(""), preview: false };
+    }
+    // Ein STL lädt nichts nach; ein OBJ seine `.mtl` und deren Texturen aus derselben Version.
+    return {
+      url: source.fileUrl(file.path),
+      ...(format === "obj" ? { base: source.fileUrl("") } : {}),
+      preview: false,
+      format,
+    };
   }
   const preview = renditions?.items.find((item) => item.kind === PREVIEW_GLB_KIND);
   return preview && { url: source.renditionUrl(preview), preview: true };

@@ -384,6 +384,16 @@ Mit `kiste set add`: das Feld `metadata` in der Zeile von `--provenance-from`; w
 
 Mit MCP: `metadata` in `upload_version` oder je Eintrag von `add_candidates`, z. B. `{"path": "boom-1.png", "mime": "image/png", "metadata": {"spritesheet": {"columns": 8, "rows": 8, "fps": 24}}}`. Nachträglich (REST): `PATCH /api/v1/assets/{id}/versions/{n}` mit `{"spritesheet": {…}}` setzt nur das Raster (`null` entfernt es), die übrigen Metadaten bleiben; bei einem Set ist `n` die Kandidaten-Nummer.
 
+**OBJ und STL: Ausrichtung und Einheit.** Der 3D-Viewer zeigt OBJ (mit der ersten `.mtl`, die es nennt, und deren Texturen, alles aus derselben Version) und STL (binär und ASCII) direkt, ohne `preview-glb`. Beide Formate kennen weder Einheit noch feste Oben-Achse; ohne Angabe läge eine Miniatur aus einem CAD-Programm auf der Seite und wäre 41 m hoch. Der Agent gibt beides in den freien Metadaten mit: `metadata.model = {"up": "z", "unit": "mm"}`. `up` ist die Achse, die in der Datei nach oben zeigt (`"y"` oder `"z"`, ohne Angabe `"y"`), `unit` die Einheit der Koordinaten (`"mm"`, `"cm"`, `"m"` oder `"in"`, ohne Angabe `"m"`); andere Felder sind nicht erlaubt, eine ungültige Angabe ist 422 `invalid`. Ohne Angabe gilt die glTF-Konvention (Y oben, Meter), und der Viewer weist darauf hin; ein Bearbeiter kann „Ausrichtung und Einheit“ im Viewer nachtragen (die Vorschau dreht und skaliert sofort mit). Für glTF gilt `metadata.model` nicht, dort sind Meter und Y oben festgelegt.
+
+```bash
+kiste push nystral_mini.obj --asset dnd/nystral-miniatur --meta '{"model": {"up": "z", "unit": "mm"}}'
+```
+
+Mit `kiste set add`: `"metadata": {"model": {"up": "z", "unit": "mm"}}` in der Zeile von `--provenance-from`. Mit MCP: `metadata` in `upload_version` bzw. je Eintrag von `add_candidates`. Nachträglich (REST): `PATCH /api/v1/assets/{id}/versions/{n}` mit `{"model": {"up": "z", "unit": "mm"}}` setzt nur `metadata.model` (`null` entfernt es).
+
+Der Server liest Dreiecke (Polygone als Fächer), Meshes (je OBJ-Objekt `o`/`g` mit Flächen), Materialien (verschiedene `usemtl`) und die Bounding Box aus der Datei: `metadata.auto.model` mit `source: "obj"` bzw. `"stl"` und `unitAssumed: true`. Die Bounding Box steht dann in **Datei-Einheiten und Datei-Achsen** (die Miniatur: `size: [20, 16, 41.3]`); die Web-UI rechnet sie mit `metadata.model` um und zeigt sie mit Y oben in einer passenden Einheit („20 × 41,3 × 16 mm“). Die Kollisionsregeln aus Abschnitt 7 gelten für die Namen der OBJ-Objekte. Wie bei glTF gilt: höchstens 100 MB, höchstens 10 s, sonst ein Hinweis in `metadata.auto.warnings`; eine kaputte Datei (etwa eine Fläche mit unbekanntem Eckpunkt) ergibt `model_unreadable`. Kennzahlen entstehen beim Hochladen; ein späteres Nachtragen von `metadata.model` ändert die Anzeige, nicht `metadata.auto`.
+
 ## 7. Renditions
 
 Eine Rendition ist eine abgeleitete Datei einer Version: ein Thumbnail, eine 3D-Vorschau. Die Art ist frei wählbar (`[a-z0-9]+(-[a-z0-9]+)*`, bis zu 50 je Version); diese drei haben eine feste Bedeutung:
@@ -546,12 +556,12 @@ Ein Kommentar kann an einer Stelle seiner Version hängen, an einem **Anker** (F
 | `rect` | `x`, `y`, `w`, `h` | Bild | normiert von 0 bis 1 |
 | `time` | `from`, `to` (optional) | Audio, Video | Sekunden |
 | `lines` | `from`, `to` (optional), `quote` (optional) | Text, Markdown, JSON | Zeilen der Datei, ab 1; `quote` ist der markierte Text (höchstens 500 Zeichen) |
-| `surface` | `position`, `normal` (optional), `node` (optional), `camera` | 3D (glTF) | Meter, glTF-Achsen mit Y oben; `camera`: `position`, `target`, `fov` (Grad) |
+| `surface` | `position`, `normal` (optional), `node` (optional), `camera` | 3D (glTF, OBJ, STL) | Meter, glTF-Achsen mit Y oben; `camera`: `position`, `target`, `fov` (Grad) |
 
 Jeder Anker kann `on` tragen, die Datei, auf die er sich bezieht: Standard ist die Hauptdatei, bei einer `.blend` die Rendition `preview-glb` (ohne `on` gilt sie automatisch).
 
 - **Bild:** Die normierten Werte hängen nicht von Zoom und Vorschaugröße ab. `anchorPx` nennt dazu den Pixel der Hauptdatei (`{"x": 390, "y": 269}`, bei `rect` zusätzlich `w` und `h`), gerundet. Es ist `null`, solange der Server die Bildgröße nicht kennt (der Metadaten-Job läuft nach dem Upload), bei einem Video und bei einem Anker mit `on`.
-- **3D:** `position` ist `[x, y, z]` in Metern im Raum der glTF-Datei (das Modell steht unverändert im Ursprung), `normal` zeigt zur Kamera, `node` ist der Name des getroffenen Knotens (fehlt, wenn die Datei keinen Namen trägt), `camera` die Ansicht, aus der geklickt wurde.
+- **3D:** `position` ist `[x, y, z]` in Metern im Raum der glTF-Datei (das Modell steht unverändert im Ursprung), `normal` zeigt zur Kamera, `node` ist der Name des getroffenen Knotens (fehlt, wenn die Datei keinen Namen trägt), `camera` die Ansicht, aus der geklickt wurde. Bei OBJ und STL ist es der Raum, wie der Viewer das Modell zeigt: nach `metadata.model` gedreht und in Meter umgerechnet; `node` ist der Name des OBJ-Objekts (`o`/`g`).
 
 **Lesen.** `kiste feedback` zeigt je verortetem Thread eine Zeile `Location:` zwischen Link und Kommentaren:
 

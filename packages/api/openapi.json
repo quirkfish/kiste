@@ -938,6 +938,17 @@
               }
             ],
             "description": "Raster des Sprite-Sheets (`metadata.spritesheet`) setzen oder mit `null` entfernen; die übrigen Metadaten bleiben"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ModelOrientation"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ausrichtung und Einheit eines OBJ/STL (`metadata.model`) setzen oder mit `null` entfernen; die übrigen Metadaten bleiben"
           }
         },
         "additionalProperties": false
@@ -980,6 +991,35 @@
           "rows": 8,
           "frames": 60,
           "fps": 24
+        }
+      },
+      "ModelOrientation": {
+        "type": "object",
+        "properties": {
+          "up": {
+            "type": "string",
+            "enum": [
+              "y",
+              "z"
+            ],
+            "description": "Achse, die in der Datei nach oben zeigt; ohne Angabe y"
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "mm",
+              "cm",
+              "m",
+              "in"
+            ],
+            "description": "Einheit der Koordinaten in der Datei; ohne Angabe m"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Ausrichtung und Einheit eines OBJ- oder STL-Modells, Konvention für `metadata.model`: `up` ist die Achse, die in der Datei nach oben zeigt (`\"y\"` oder `\"z\"`, ohne Angabe `\"y\"`), `unit` die Einheit der Koordinaten (`\"mm\"`, `\"cm\"`, `\"m\"` oder `\"in\"`, ohne Angabe `\"m\"`). Der 3D-Viewer dreht und skaliert das Modell danach; glTF hat beides festgelegt (Meter, Y oben), dort gilt es nicht. Andere Felder sind nicht erlaubt; eine ungültige Angabe ist beim Speichern 422 `invalid`.",
+        "example": {
+          "up": "z",
+          "unit": "mm"
         }
       },
       "RenditionList": {
@@ -4198,18 +4238,36 @@
                         "type": "number"
                       }
                     ],
-                    "description": "Kantenlängen der Bounding Box in Metern"
+                    "description": "Kantenlängen der Bounding Box in Metern (Breite, Höhe, Tiefe; bei OBJ/STL mit `unit` und `up` umgerechnet)"
                   },
                   "fromPreview": {
                     "type": "boolean",
-                    "description": "Die Werte stammen aus der Rendition `preview-glb`, weil die Hauptdatei kein glTF ist"
+                    "description": "Die Werte stammen aus der Rendition `preview-glb`, weil die Hauptdatei kein glTF, OBJ oder STL ist"
+                  },
+                  "up": {
+                    "type": "string",
+                    "enum": [
+                      "y",
+                      "z"
+                    ],
+                    "description": "Nur bei OBJ/STL: die Achse, die in der Datei oben ist (`metadata.model.up`, ohne Angabe `y`)"
+                  },
+                  "unit": {
+                    "type": "string",
+                    "enum": [
+                      "mm",
+                      "cm",
+                      "m",
+                      "in"
+                    ],
+                    "description": "Nur bei OBJ/STL: die Einheit der Datei (`metadata.model.unit`, ohne Angabe `m`)"
                   }
                 },
                 "required": [
                   "fromPreview"
                 ],
                 "additionalProperties": false,
-                "description": "Nur bei Modellen mit ausgelesenen Kennzahlen (`triangles` oder `size`)"
+                "description": "Bei Modellen mit ausgelesenen Kennzahlen (`triangles` oder `size`) und bei jedem OBJ/STL (wegen `up` und `unit`)"
               }
             },
             "required": [
@@ -6807,7 +6865,7 @@
           "Versionen"
         ],
         "summary": "Notiz oder Metadaten ändern (Dateien und Herkunft sind unveränderlich; den Status setzt `POST …/status`)",
-        "description": "Unbekannte Felder, auch `status`, lehnt die Route mit 400 ab. `metadata` ersetzt die freien Metadaten (`metadata.auto` bleibt, wenn es nicht mitkommt); `spritesheet` setzt nur `metadata.spritesheet` (mit `null`: entfernt es) und lässt die übrigen Metadaten stehen. Ein ungültiges Raster, auch in `metadata`, ist 422 `invalid`. Bei Kandidaten-Sets ist `n` die Kandidaten-Nummer.",
+        "description": "Unbekannte Felder, auch `status`, lehnt die Route mit 400 ab. `metadata` ersetzt die freien Metadaten (`metadata.auto` bleibt, wenn es nicht mitkommt); `spritesheet` setzt nur `metadata.spritesheet` (mit `null`: entfernt es) und lässt die übrigen Metadaten stehen, ebenso `model` nur `metadata.model` (Ausrichtung und Einheit eines OBJ/STL). Ein ungültiges Raster bzw. eine ungültige Angabe, auch in `metadata`, ist 422 `invalid`. Bei Kandidaten-Sets ist `n` die Kandidaten-Nummer.",
         "parameters": [
           {
             "schema": {

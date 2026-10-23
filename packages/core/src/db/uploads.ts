@@ -147,7 +147,7 @@ const VERSION_ONLY = ["note", "metadata", "provenance", "renditions"] as const;
 /**
  * Legt eine Upload-Absicht an, gültig `UPLOAD_INTENT_TTL_MS`. Das Ziel muss existieren; mit `allowed` (erlaubte
  * Projekte eines Tokens, ADR 0008) gilt eines aus einem anderen Projekt als nicht gefunden, mit der Meldung der
- * REST-Route. Pfad, Renditions und `metadata.spritesheet` werden schon hier geprüft, damit ein Fehler nicht erst nach dem Upload auffällt.
+ * REST-Route. Pfad, Renditions und die geprüften Metadaten (`spritesheet`, `checks`, `model`) werden schon hier geprüft, damit ein Fehler nicht erst nach dem Upload auffällt.
  * Beim Ziel `blob` gibt es kein Projekt (die Rolle prüft der Aufrufer mit der Boden-Regel); `path` nennt dann nur die
  * Datei, und Notiz, Metadaten, Herkunft oder Renditions sind `invalid`.
  */

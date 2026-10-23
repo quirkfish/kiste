@@ -40,7 +40,8 @@ export const toViewerAsset = (shared: SharedAsset): ViewerAsset => ({
  * Die Version, die die Viewer lesen, aus der DTO: die eine Hauptdatei (`role: 'main'`) und die ausgelesenen Werte unter
  * `metadata.auto` in der Form der Session-API (`image`, `model` mit `triangles`, `boundingBox.size` und
  * `source: 'preview-glb'` genau dann, wenn die Werte aus der Vorschau stammen). So lesen `imageSize` und `modelStats`
- * (`lib/version-info.ts`) unverändert die Werte der DTO; fehlen sie dort, fehlen sie hier.
+ * (`lib/version-info.ts`) unverändert die Werte der DTO; fehlen sie dort, fehlen sie hier. Bei OBJ/STL steht dazu
+ * `metadata.model` (Oben-Achse und Einheit) da, damit der Viewer das Modell richtig hinstellt.
  */
 export function toViewerVersion(shared: SharedAsset): ViewerVersion {
   const { number, file, image, model } = shared.version;
@@ -53,9 +54,12 @@ export function toViewerVersion(shared: SharedAsset): ViewerVersion {
       ...(model.fromPreview && { source: PREVIEW_GLB_KIND }),
     };
   }
+  // OBJ/STL: Ausrichtung und Einheit, wie der Viewer sie aus `metadata.model` liest. Die Maße der DTO sind schon in Metern
+  // (ohne `unitAssumed`), sie werden nicht noch einmal umgerechnet.
+  const orientation = model?.up && model.unit ? { model: { up: model.up, unit: model.unit } } : {};
   return {
     number,
-    metadata: Object.keys(auto).length > 0 ? { auto } : {},
+    metadata: { ...(Object.keys(auto).length > 0 ? { auto } : {}), ...orientation },
     files: [{ path: file.path, size: file.size, mime: file.mime, role: "main" }],
   };
 }
