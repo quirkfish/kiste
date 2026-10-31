@@ -276,7 +276,11 @@ test("Übernehmen & verbessern: Der Punkt am Modell geht als Kommentar mit Anker
   await setPoint(7, "Heck breiter");
   key("2");
   fireEvent.click(await decision().findByRole("button", { name: /Promote & send 1 point/ }));
-  await waitFor(() => expect(router.state.location.pathname).toBe("/p/space-boys/a/schiff"));
+  // Kein anderes Set wartet: Es geht in den Eingang, der Hinweis führt zum Asset.
+  await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+  expect(screen.getByRole("link", { name: "Open asset" }).getAttribute("href")).toBe(
+    "/p/space-boys/a/schiff",
+  );
   const order = all
     .filter((c) => c.route === PROMOTE || c.route === NEW_COMMENTS)
     .map((c) => (c.route === PROMOTE ? "promote" : `comment: ${c.body?.body}`));

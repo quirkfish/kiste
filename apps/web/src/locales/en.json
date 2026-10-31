@@ -46,6 +46,7 @@
     "reason": {
       "review": "New version",
       "candidates": "{{count}} unrated",
+      "candidates_zero": "Favorites waiting",
       "fix_reported": "Fixes your feedback",
       "mentioned": "Mentions you",
       "open_thread": "Open thread",
@@ -824,6 +825,8 @@
     },
     "tile": {
       "select": "Select candidate {{number}}",
+      "favorite": "Mark candidate {{number}} as favorite",
+      "rejected": "Reject candidate {{number}}",
       "candidate": "candidate {{number}}"
     },
     "single": {
@@ -851,10 +854,10 @@
       "none": "None of the selected candidates can be promoted any more.",
       "submit": "Promote",
       "doneTitle_one": "Promoted {{count}} candidate",
-      "doneTitle_other": "Promoted {{count}} candidates",
-      "doneDescription": "The new versions are ready.",
-      "openAsset": "Open {{name}}",
-      "newVersions": "New versions"
+      "doneTitle_other": "Promoted {{count}} candidates"
+    },
+    "flash": {
+      "backToSet": "Back to the set"
     },
     "shortcuts": {
       "previous": "Previous candidate",

@@ -2,11 +2,37 @@
 // Laufs.
 import { type CandidateMark, type components, unwrap } from "@kiste/api";
 import { useMutation, useMutationState, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
 import { useState } from "react";
-import { ASSETS_KEY, candidateSetQuery, client, refreshAfterJobs } from "@/api";
+import { ASSETS_KEY, candidateSetQuery, client, inboxQuery, refreshAfterJobs } from "@/api";
 import { type PendingMark, withCandidates } from "@/lib/candidates";
 import { createKeyring } from "@/lib/idempotency";
+import { nextOpenSet } from "@/lib/inbox";
 import { NEVER_PAUSE } from "@/lib/mutation-mode";
+
+/**
+ * Nach einer Entscheidung weiter: zum nächsten Set, das auf ein Urteil wartet, sonst in den Eingang.
+ * ponytail: Nur die erste Seite des Eingangs zählt; steht das nächste Set weiter hinten, geht es in den Eingang, und dort
+ * steht es auch.
+ */
+export function useGoToNextSet(set: { id: string; projectSlug: string }) {
+  const queryClient = useQueryClient();
+  const router = useRouter();
+  return async () => {
+    const entries = await queryClient
+      .fetchInfiniteQuery(inboxQuery("me"))
+      .then((inbox) => inbox.pages.flatMap((page) => page.items))
+      .catch(() => []);
+    const next = nextOpenSet(entries, set);
+    await (next
+      ? router.navigate({
+          to: "/p/$project/sets/$set",
+          params: { project: next.projectSlug, set: next.slug },
+          search: { c: undefined, mark: undefined, size: undefined },
+        })
+      : router.navigate({ to: "/", search: {} }));
+  };
+}
 
 /** Schlüssel der Markierungen eines Sets: Alle Anfragen dazu teilen ihn. */
 const marksKey = (setId: string) => ["mark-candidates", setId] as const;

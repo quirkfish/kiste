@@ -2,7 +2,7 @@ import { unwrap } from "@kiste/api";
 import type { Locator, Page } from "@playwright/test";
 import { seed, seedAsAgent, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
-import { mainNav } from "./helpers.ts";
+import { decisionFlash, mainNav } from "./helpers.ts";
 import { png, type Rgba } from "./png.ts";
 
 const RED: Rgba = [200, 30, 30, 255];
@@ -224,9 +224,10 @@ test("inbox: a comment hands the entry to the agent, the fix brings it back", as
 });
 
 /**
- * Sets: Der Eintrag zeigt die Zähler und führt zum Kontaktabzug. Es gibt keine Entscheidungsleiste, `F` tut nichts.
+ * Sets: Die Kandidaten stehen im Eintrag, darunter die Leiste zum Übernehmen; `F` markiert, das Set wartet weiter. Nach dem
+ * Übernehmen rückt der nächste Eintrag nach, der Hinweis führt zum neuen Asset. Der Kontaktabzug bleibt einen Klick entfernt.
  */
-test("inbox: a candidate set shows its counts and opens the contact sheet", async ({
+test("inbox: a candidate set is decided right in its entry, then the next entry follows", async ({
   page,
   baseURL,
 }) => {
@@ -234,19 +235,44 @@ test("inbox: a candidate set shows its counts and opens the contact sheet", asyn
   const data = seed(baseURL);
   await data.createProject("Space Boys");
   const comfy = await seedAsAgent(baseURL, "comfy-bot", "ComfyUI");
+  await comfy.createCandidateSet("space-boys", "Ship run 1", 2);
   const { set } = await comfy.createCandidateSet("space-boys", "Ship run 2", 3);
 
   await page.goto("/");
   await expect(heading(page, "Ship run 2")).toBeVisible();
   await expect(row(page, /^Ship run 2/)).toContainText("3 unrated");
-  await expect(page.getByText("3 candidates", { exact: true })).toBeVisible();
-  await expect(page.getByText("3 open · 0 favorited · 0 rejected")).toBeVisible();
-  await expect(decisions(page)).toHaveCount(0);
+  const candidates = page.getByRole("list", { name: "Candidates" });
+  await expect(candidates.getByRole("listitem")).toHaveCount(3);
+  await expect(page.getByRole("link", { name: "Open contact sheet" })).toHaveAttribute(
+    "href",
+    new RegExp(`/p/space-boys/sets/${set.slug}`),
+  );
+  expect(await noOverflow(page)).toBe(true);
+
+  // `F` gilt dem Kandidaten unter dem Cursor; das Set bleibt im Eingang, bis es entschieden ist.
   await page.keyboard.press("f");
+  await expect
+    .poll(async () => (await data.candidateSet(set.id, "favorite")).candidates.map((c) => c.number))
+    .toEqual([1]);
   await expect(heading(page, "Ship run 2")).toBeVisible();
 
-  await page.getByRole("link", { name: "Open contact sheet" }).click();
-  await expect(page).toHaveURL(new RegExp(`/p/space-boys/sets/${set.slug}`));
+  await candidates.getByRole("checkbox", { name: "Select candidate 2" }).check();
+  await page
+    .getByRole("region", { name: "Decision" })
+    .getByRole("button", { name: "Promote", exact: true })
+    .click();
+  await page.getByRole("dialog").getByRole("button", { name: "Promote", exact: true }).click();
+
+  await expect(heading(page, "Ship run 1")).toBeVisible();
+  await expect(page).toHaveURL(/\/(\?.*)?$/);
+  const flash = decisionFlash(page);
+  await expect(flash).toContainText("Promoted 1 candidate");
+  await expect(flash.getByRole("link", { name: "Open asset" })).toHaveAttribute(
+    "href",
+    /\/p\/space-boys\/a\/ship/,
+  );
+  await flash.getByRole("link", { name: "Back to the set" }).click();
+  await expect(page).toHaveURL(new RegExp(`/p/space-boys/sets/${set.slug}$`));
 });
 
 test.describe("on a phone", () => {

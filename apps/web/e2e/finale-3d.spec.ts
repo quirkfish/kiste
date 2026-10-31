@@ -2,7 +2,7 @@ import { AnchorSchema } from "@kiste/core/anchors";
 import type { Locator, Page } from "@playwright/test";
 import { seed, setupAdmin } from "./data.ts";
 import { expect as baseExpect, test } from "./fixtures.ts";
-import { box, silhouetteDistance } from "./helpers.ts";
+import { box, decisionFlash, silhouetteDistance } from "./helpers.ts";
 
 // Das Finale mit 3D-Modellen (F-26): eine Kamera für alle Karten, ein gemeinsamer Turntable, Punkte am Modell. Gezeichnet
 // wird wirklich (WebGL); die Kandidaten sind gleiche Quader (`outwardBoxGlb`, je eine eigene Datei): Bei gleicher Kamera
@@ -152,7 +152,10 @@ test("finale 3D: one camera for all cards, one turntable, a point on the best mo
   await page.keyboard.press("2");
   await expect(decision(page).getByLabel("Name of the new asset")).toHaveValue("Rumpf");
   await page.keyboard.press("ControlOrMeta+Enter");
-  await expect(page).toHaveURL(/\/p\/moon-base\/a\/rumpf$/);
+  await expect(decisionFlash(page).getByRole("link", { name: "Open asset" })).toHaveAttribute(
+    "href",
+    "/p/moon-base/a/rumpf",
+  );
   const [asset] = await data.search({ project: "moon-base" });
   const comments = await data.comments(asset?.id ?? "");
   expect(comments).toHaveLength(1);

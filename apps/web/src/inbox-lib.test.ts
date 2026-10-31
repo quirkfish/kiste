@@ -5,11 +5,13 @@ import {
   entryTime,
   feedbackThreads,
   groupByDay,
+  type InboxEntry,
   isNew,
   loadSeen,
   markSeen,
   moveSelection,
   neighbourRef,
+  nextOpenSet,
   parseInboxSearch,
   SEEN_MAX,
   saveSeen,
@@ -222,6 +224,21 @@ test("feedbackThreads: meine und erwähnende Threads; offene und die in der aktu
   // „Wartet auf Agenten“ zeigt nur, was offen ist.
   expect(ids(feedbackThreads(threads, me, 2, { openOnly: true }))).toEqual(["c2", "c4", "c6"]);
   expect(feedbackThreads(threads, undefined, 2)).toEqual([]);
+});
+
+test("nextOpenSet: das nächste Set, das auf ein Urteil wartet, zuerst im selben Projekt; das eigene und andere Gründe nie", () => {
+  const entry = (assetId: string, projectSlug: string, reason: InboxEntry["reasons"][number]) =>
+    ({ assetId, projectSlug, reasons: [reason] }) as InboxEntry;
+  const entries = [
+    entry("review", "b", "review"),
+    entry("other", "b", "candidates"),
+    entry("self", "a", "candidates"),
+    entry("mention", "a", "mentioned"),
+    entry("same", "a", "candidates"),
+  ];
+  expect(nextOpenSet(entries, { id: "self", projectSlug: "a" })?.assetId).toBe("same");
+  expect(nextOpenSet(entries, { id: "same", projectSlug: "c" })?.assetId).toBe("other");
+  expect(nextOpenSet(entries.slice(2, 4), { id: "self", projectSlug: "a" })).toBeUndefined();
 });
 
 test("neighbourRef: der Eintrag nach dem entschiedenen, sonst der davor; allein oder unbekannt gibt es keinen", () => {

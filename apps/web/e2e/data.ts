@@ -374,6 +374,14 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
           { type: "image/png" },
         ),
       })),
+    /** Wie `createCandidateSet`, aber die Bilder sind 4:1, also viel breiter als die Kachel (4:3). */
+    createWideCandidateSet: (project: string, name: string, n: number) =>
+      fillCandidateSet(project, name, n, async (i, slug) => ({
+        path: `${slug}_${i}.png`,
+        data: new Blob([png(800, 200, (x) => [(x + i * 47) % 256, 60, 160, 255])], {
+          type: "image/png",
+        }),
+      })),
     /**
      * Wie `createCandidateSet`, aber mit Modellen: je Kandidat `outwardBoxGlb` als Hauptdatei, alle gleich im Bild und
      * jeder eine eigene Datei (`variant`). Gleiche Modelle bei gleicher Kamera zeigen gleiche Bilder; so fällt auf, wenn

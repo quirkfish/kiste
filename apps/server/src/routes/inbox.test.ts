@@ -120,7 +120,7 @@ describe("GET /inbox", () => {
     expect((await inbox(rainer)).counts).toEqual({ me: 0, agents: 0 });
   });
 
-  test("Set mit 41 Kandidaten steht im Eingang, bis alle markiert sind oder einer übernommen ist", async () => {
+  test("Set mit 41 Kandidaten steht im Eingang, bis alle verworfen sind oder einer übernommen ist", async () => {
     const { bot, rainer, files, inbox } = await setup();
     const set = await bot.request("POST", "/projects/space-boys/candidate-sets", {
       name: "Anker-Lauf",
@@ -155,10 +155,13 @@ describe("GET /inbox", () => {
     });
     expect((await mark(ids.slice(0, 40), "rejected")).status).toBe(200);
     expect((await entry())?.counts).toMatchObject({ none: 1, rejected: 40 });
+    // Ein Favorit wartet weiter, aufs Übernehmen; erst wenn alle verworfen sind, ist nichts mehr zu entscheiden.
     expect((await mark(ids.slice(40), "favorite")).status).toBe(200);
+    expect((await entry())?.counts).toMatchObject({ none: 0, favorite: 1, rejected: 40 });
+    expect((await mark(ids.slice(40), "rejected")).status).toBe(200);
     expect(await entry()).toBeUndefined();
-    expect((await mark(ids.slice(0, 1), "none")).status).toBe(200);
-    expect((await entry())?.counts).toMatchObject({ none: 1, favorite: 1, rejected: 39 });
+    expect((await mark(ids.slice(40), "favorite")).status).toBe(200);
+    expect((await entry())?.counts).toMatchObject({ none: 0, favorite: 1, rejected: 40 });
 
     const promoted = await rainer.request("POST", `/candidate-sets/${set.body.id}/promote`, {
       ids: ids.slice(40),

@@ -274,7 +274,7 @@ export function InboxPage({
       <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", !chosen && "max-lg:hidden")}>
         {detail &&
           (detail.entry.kind === "candidate_set" ? (
-            <SetEntry key={detail.entry.assetId} {...detail} />
+            <SetEntry key={detail.entry.assetId} {...detail} onDone={done} />
           ) : (
             <AssetEntry
               key={detail.entry.assetId}

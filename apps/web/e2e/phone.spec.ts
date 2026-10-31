@@ -3,6 +3,7 @@ import { seed, seedAsAgent, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
 import {
   box,
+  decisionFlash,
   emulateSafeArea,
   expectPhoneFit,
   sidewaysFindings,
@@ -537,7 +538,11 @@ test.describe("phone, 390 × 844", () => {
     expect(Math.round((await box(submit)).height)).toBe(56);
     await expectPhoneFit(page, "finale decision sheet, promote");
     await submit.tap();
-    await expect(page).toHaveURL(/\/p\/space-boys\/a\/wing$/);
+    await expect(decisionFlash(page).getByRole("link", { name: "Open asset" })).toHaveAttribute(
+      "href",
+      "/p/space-boys/a/wing",
+    );
+    await expectPhoneFit(page, "the notice after promoting");
     const promoted = (await data.candidateSet(set.id)).candidates.find((c) => c.promoted);
     expect(promoted?.number).toBe(3);
   });

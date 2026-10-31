@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
-import { seed, setupAdmin } from "./data.ts";
+import { seed, seedAsAgent, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
-import { hitRow } from "./helpers.ts";
+import { decisionFlash, hitRow } from "./helpers.ts";
 
 const tile = (page: Page, n: number) => page.locator(`li[data-number="${n}"]`);
 const label = (page: Page, n: number) => tile(page, n).getByRole("link");
@@ -115,13 +115,17 @@ test("contact sheet: review 41 candidates with the keyboard only, promote 3, mar
   await keys(page, "ControlOrMeta+a");
   await page.keyboard.type("Anchor Final");
   await keys(page, "Enter");
-  await expect(dialog.getByRole("heading", { name: "Promoted 3 candidates" })).toBeVisible();
-  await expect(dialog.getByRole("link", { name: "Open Anchor Final" })).toHaveAttribute(
+  await expect(dialog).toBeHidden();
+  // Kein anderes Set wartet: Es geht in den Eingang; der Hinweis führt zum neuen Asset und zurück zum Set.
+  await expect(page).toHaveURL(/\/(\?.*)?$/);
+  const flash = decisionFlash(page);
+  await expect(flash).toContainText("Promoted 3 candidates");
+  await expect(flash.getByRole("link", { name: "Open asset" })).toHaveAttribute(
     "href",
     "/p/moon-base/a/anchor-final",
   );
-  await keys(page, "Escape");
-  await expect(dialog).toBeHidden();
+  await flash.getByRole("link", { name: "Back to the set" }).click();
+  await expect(grid(page).getByRole("listitem")).toHaveCount(41);
   for (const n of [2, 13, 41]) {
     await expect(label(page, n)).toHaveAttribute(
       "aria-label",
@@ -181,6 +185,77 @@ test("contact sheet: marking the focused tile out of the Open filter moves the f
   await expect(label(page, 4)).toBeFocused();
 });
 
+test("contact sheet: few candidates share the window, wide images stay whole, star and ✕ sit on the tile, a decision leads to the next set", async ({
+  page,
+  baseURL,
+}) => {
+  await setupAdmin(page);
+  const data = seed(baseURL);
+  await data.createProject("Moon Base");
+  // Von einem Agenten: Nur dann warten die Sets im Eingang, und der Sprung hat ein Ziel.
+  const comfy = await seedAsAgent(baseURL, "comfy-bot", "ComfyUI");
+  const { set } = await comfy.createWideCandidateSet("moon-base", "Wing", 3);
+  await comfy.createCandidateSet("moon-base", "Hull", 7);
+
+  // Bis 6 Kacheln füllen sie die Breite; die Wahl der Größe entfällt.
+  await page.goto("/p/moon-base/sets/wing");
+  await expect(grid(page).getByRole("listitem")).toHaveCount(3);
+  await expect(page.getByRole("group", { name: "Tile size" })).toBeHidden();
+  const [first, third] = await Promise.all([
+    tile(page, 1).boundingBox(),
+    tile(page, 3).boundingBox(),
+  ]);
+  expect(third?.y).toBe(first?.y);
+  expect(first?.width).toBeGreaterThan(256);
+
+  // Das breite Bild ist ganz zu sehen: Es liegt im Rahmen der Kachel und wird eingepasst, nicht beschnitten.
+  const image = tile(page, 1).locator("img");
+  await expect
+    .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBeGreaterThan(0);
+  expect(
+    await image.evaluate((img) => {
+      const own = img.getBoundingClientRect();
+      const box = (img.parentElement as HTMLElement).getBoundingClientRect();
+      return {
+        fit: getComputedStyle(img).objectFit,
+        inside: own.width <= box.width && own.height <= box.height,
+      };
+    }),
+  ).toEqual({ fit: "contain", inside: true });
+
+  // Stern und ✕ brauchen einen Klick; die Einzelansicht bleibt zu.
+  const star = tile(page, 2).getByRole("button", { name: "Mark candidate 2 as favorite" });
+  await star.click();
+  await expect(star).toHaveAttribute("aria-pressed", "true");
+  await expect(label(page, 2)).toHaveAttribute("aria-label", "Candidate 2, Favorite");
+  await expect(page).toHaveURL(/\/sets\/wing$/);
+  await tile(page, 3).getByRole("button", { name: "Reject candidate 3" }).click();
+  await expect(label(page, 3)).toHaveAttribute("aria-label", "Candidate 3, Rejected");
+  await expect
+    .poll(async () => (await data.candidateSet(set.id, "favorite")).candidates.map((c) => c.number))
+    .toEqual([2]);
+
+  // Nach dem Übernehmen geht es zum nächsten offenen Set; ab 7 Kacheln gibt es die Wahl der Größe wieder.
+  await tile(page, 2).getByRole("checkbox").check();
+  await decisionBar(page).getByRole("button", { name: "Promote", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Promote", exact: true }).click();
+  await expect(page).toHaveURL(/\/p\/moon-base\/sets\/hull$/);
+  await expect(grid(page).getByRole("listitem")).toHaveCount(7);
+  await expect(page.getByRole("group", { name: "Tile size" })).toBeVisible();
+  const flash = decisionFlash(page);
+  await expect(flash).toContainText("Promoted 1 candidate");
+  await expect(flash.getByRole("link", { name: "Open asset" })).toHaveAttribute(
+    "href",
+    /\/p\/moon-base\/a\/wing/,
+  );
+
+  // Der Hinweis führt zurück zum Set, das die Übernahme zeigt.
+  await flash.getByRole("link", { name: "Back to the set" }).click();
+  await expect(page).toHaveURL(/\/p\/moon-base\/sets\/wing$/);
+  await expect(label(page, 2)).toHaveAttribute("aria-label", "Candidate 2, Favorite, Promoted");
+});
+
 test("contact sheet: API set, favorite, promote — the new asset is in the asset list, the set is not", async ({
   page,
   baseURL,
@@ -234,7 +309,7 @@ test("contact sheet: API set, favorite, promote — the new asset is in the asse
   await decisionBar(page).getByRole("button", { name: "Promote", exact: true }).click();
   await page.getByLabel("Name of the new asset").fill("Wing final");
   await page.getByRole("dialog").getByRole("button", { name: "Promote", exact: true }).click();
-  await page.getByRole("link", { name: "Open Wing final" }).click();
+  await decisionFlash(page).getByRole("link", { name: "Open asset" }).click();
   await expect(page.getByRole("heading", { name: "Wing final", level: 1 })).toBeVisible();
   await expect(page.getByText("Version 1", { exact: true }).first()).toBeVisible();
 
@@ -362,8 +437,11 @@ test.describe("on a phone", () => {
     const dialogRect = await dialog.boundingBox();
     expect(dialogRect && dialogRect.x >= 0 && dialogRect.x + dialogRect.width <= 375).toBe(true);
     await dialog.getByRole("button", { name: "Promote", exact: true }).tap();
-    await expect(dialog.getByRole("heading", { name: "Promoted 1 candidate" })).toBeVisible();
-    await dialog.getByRole("button", { name: "Close" }).tap();
+    // Es geht in den Eingang; der Hinweis passt auf den Bildschirm und führt zurück.
+    const flash = decisionFlash(page);
+    await expect(flash).toContainText("Promoted 1 candidate");
+    expect(await overflows()).toBe(false);
+    await flash.getByRole("link", { name: "Back to the set" }).tap();
     await expect(label(page, 2)).toHaveAttribute("aria-label", "Candidate 2, Favorite, Promoted");
     expect(await overflows()).toBe(false);
   });

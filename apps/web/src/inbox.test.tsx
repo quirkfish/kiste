@@ -4,6 +4,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { inboxCountsQuery, inboxQuery } from "@/api";
 import type { InboxEntry } from "@/lib/inbox";
+import { candidate } from "./test-candidates";
 import {
   comment,
   fakeServer,
@@ -720,22 +721,89 @@ test("ohne Feedback zum Eintrag gibt es die Karte nicht, bis man kommentiert", a
   expect(screen.getByText(/^Comment on version 3\./)).toBeTruthy();
 });
 
-test("Set: Zähler und der Knopf „Open contact sheet“, keine Entscheidungsleiste", async () => {
-  fakeServer(state());
-  renderApp("/?entry=space-boys%2Fschiff-lauf-2");
+/** Das Set steht im Eingang, mit Asset und Kandidaten am Server; `J`/`K` führen zum nächsten Eintrag. */
+function withSet() {
+  const asset = hit("space-boys", "Schiff, Lauf 2", {
+    id: SCHIFF.assetId,
+    kind: "candidate_set",
+    description: "Fürs Hangar-Level",
+  });
+  const base = state({ me: [SCHIFF, RUMPF.entry], agents: [] });
+  return {
+    ...base,
+    assets: [...base.assets, asset],
+    versions: {
+      ...base.versions,
+      [SCHIFF.assetId]: [1, 2, 3].map((n) => candidate(SCHIFF.assetId, n)),
+    },
+  };
+}
+
+test("Set: Die Kandidaten stehen im Detail, mit Beschreibung, Entscheidungsleiste und dem Link zum Kontaktabzug", async () => {
+  fakeServer(withSet());
+  renderApp("/");
   await detailHeading("Schiff, Lauf 2");
 
-  expect(await screen.findByText("36 candidates")).toBeTruthy();
-  expect(screen.getByText("24 open · 2 favorited · 10 rejected")).toBeTruthy();
+  const grid = await screen.findByRole("list", { name: "Candidates" });
+  expect(within(grid).getAllByRole("listitem")).toHaveLength(3);
+  expect(screen.getByText("Fürs Hangar-Level")).toBeTruthy();
+  expect(screen.getByRole("region", { name: "Decision" })).toBeTruthy();
   expect(screen.getByRole("link", { name: "Open contact sheet" }).getAttribute("href")).toMatch(
     /^\/p\/space-boys\/sets\/schiff-lauf-2/,
   );
   expect(
     screen.getByText("ComfyUI delivered a set: 24 of 36 candidates are still unrated."),
   ).toBeTruthy();
-  expect(screen.queryByRole("group", { name: "Decision" })).toBeNull();
   // Es gibt ein Set, aber keine Version, die man vergleicht oder freigibt.
   expect(screen.queryByRole("region", { name: "Compare versions" })).toBeNull();
+});
+
+test("Set: `F` markiert den Kandidaten, Enter öffnet ihn auf der Seite des Sets, `J` wechselt den Eintrag", async () => {
+  const calls = fakeServer(withSet());
+  const router = renderApp("/");
+  await detailHeading("Schiff, Lauf 2");
+  await screen.findByRole("list", { name: "Candidates" });
+
+  press("f");
+  await waitFor(() =>
+    expect(calls.filter((c) => c.route.startsWith("PATCH /candidate-sets/"))).toHaveLength(1),
+  );
+
+  press("j");
+  await detailHeading("Bergeschlepper Rumpf");
+  press("k");
+  await detailHeading("Schiff, Lauf 2");
+  await screen.findByRole("list", { name: "Candidates" });
+
+  press("Enter");
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/p/space-boys/sets/schiff-lauf-2"),
+  );
+  expect(router.state.location.search).toMatchObject({ c: 1 });
+});
+
+test("Set: Nach dem Übernehmen rückt der nächste Eintrag nach, der Hinweis führt zum Asset", async () => {
+  fakeServer(withSet());
+  const router = renderApp("/");
+  await detailHeading("Schiff, Lauf 2");
+  const grid = await screen.findByRole("list", { name: "Candidates" });
+
+  fireEvent.click(within(grid).getByRole("checkbox", { name: "Select candidate 2" }));
+  press("p");
+  const dialog = within(await screen.findByRole("dialog"));
+  fireEvent.click(dialog.getByRole("button", { name: "Promote" }));
+
+  await detailHeading("Bergeschlepper Rumpf");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(router.state.location.pathname).toBe("/");
+  // Auch der neue Eintrag hat einen Link „Open asset“; gemeint ist der im Hinweis.
+  const flash = within(screen.getByText("Promoted 1 candidate").parentElement as HTMLElement);
+  expect(flash.getByRole("link", { name: "Open asset" }).getAttribute("href")).toMatch(
+    /^\/p\/space-boys\/a\//,
+  );
+  expect(flash.getByRole("link", { name: "Back to the set" }).getAttribute("href")).toBe(
+    "/p/space-boys/sets/schiff-lauf-2",
+  );
 });
 
 test("Wartet auf Agenten: Bei einem Ausgang des Laufs stehen seine Einzelheiten da, mit „Withdraw“", async () => {
@@ -775,15 +843,6 @@ test("Wartet auf Agenten: Bei einem Ausgang des Laufs stehen seine Einzelheiten 
   expect(band.getByText("Mehr wie #3, weniger Rost.")).toBeTruthy();
   expect(band.getByRole("button", { name: "Withdraw" })).toBeTruthy();
   expect(calls.some((c) => c.route === `GET /candidate-sets/${entry.assetId}`)).toBe(true);
-});
-
-test("ein Set ohne Ausgang liest keine Einzelheiten nach", async () => {
-  const calls = fakeServer(state());
-  renderApp("/?entry=space-boys%2Fschiff-lauf-2");
-  await detailHeading("Schiff, Lauf 2");
-  await screen.findByText("36 candidates");
-  expect(screen.queryByRole("region", { name: "Decision on this run" })).toBeNull();
-  expect(calls.some((c) => c.route.startsWith("GET /candidate-sets/"))).toBe(false);
 });
 
 test("„Du bist dran“ nennt jeden Grund des Eintrags", async () => {

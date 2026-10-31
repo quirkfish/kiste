@@ -42,3 +42,11 @@ Drei Konzepte wurden entworfen und verglichen (A „Leitstand“, B „Lichttisc
 - Anforderungen (`docs/requirements.md`): F-53 ist MVP; neu sind F-25 (Ausgang eines Laufs), F-26 (Finale), F-46 (Suche nach Bedarf), F-47 (Auswahl in der Bibliothek) und F-115 (Eingang).
 - Die bestehenden Viewer, Komponenten (Radix) und Adressen bleiben; ersetzt werden Tokens, App-Shell, Projektseite, Kontaktabzug-Fußleiste und Promote-Dialog.
 - Der Entwurf liegt als Artifact vor („Kiste – Drei Designkonzepte“, privat); die Werte oben sind die verbindliche Fassung.
+
+## Nachtrag (31.10.2026): Sets im Eingang (#289)
+
+Auf dem NAS haben 95 % der Sets höchstens sechs Kandidaten; für sie war der Umweg über die Seite des Sets die meisten Klicks. Darum:
+
+- Das Detail eines Sets im Eingang zeigt die Kandidaten selbst, mit Filter und Entscheidungsleiste. Die Seite des Sets bleibt für die Einzelansicht, Name, Verschieben und Archivieren.
+- Ein Set wartet auch, wenn nur noch Favoriten ohne Entscheidung da sind (nicht mehr nur bei unmarkierten Kandidaten). Sonst fiele es beim letzten Klick aus dem Eingang, bevor man den Favoriten übernehmen kann. Sind alle verworfen, wartet es nicht mehr.
+- Nach einer Entscheidung geht es zum nächsten wartenden Set; ein Hinweis nennt, was geschehen ist, und verlinkt das neue Asset und das Set. Am Ablauf (Sichten, Finale, Ausgang) ändert das nichts.

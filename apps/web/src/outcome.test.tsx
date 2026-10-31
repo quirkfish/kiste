@@ -100,7 +100,9 @@ test("Neuer Lauf …: Dialog mit Basis und Vorschau, `refine` mit Gründen und N
     rejectAll: false,
   });
   expect(calls(all, OUTCOME)[0]?.headers.get("idempotency-key")).toMatch(/^[0-9a-f]{32}$/);
-  expect(announced()).toBe("New run requested.");
+  // Kein anderes Set wartet: Es geht in den Eingang; der Hinweis sagt es und führt zurück.
+  await screen.findByText("New run requested.");
+  fireEvent.click(await screen.findByRole("link", { name: "Back to the set" }));
 
   // Das Set zeigt den Ausgang: wer, Basis, Gründe, Notiz.
   const shown = within(await screen.findByRole("region", { name: "Decision on this run" }));
@@ -164,7 +166,9 @@ test("Keiner passt …: Alle offenen verwerfen ist vorangekreuzt, eine Rückfrag
     note: "Alles zu rund.",
     rejectAll: true,
   });
-  expect(announced()).toBe("Reported: none fits.");
+  await screen.findByText("Reported: none fits.");
+  fireEvent.click(await screen.findByRole("link", { name: "Back to the set" }));
+  await screen.findByRole("list", { name: "Candidates" });
 
   // Alle offenen Kandidaten sind verworfen; Favorit und übernommener bleiben.
   await waitFor(() => expect(label(5)).toBe("Candidate 5, Rejected"));

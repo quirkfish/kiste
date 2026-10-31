@@ -288,8 +288,11 @@ describe("Wartet auf dich: candidates", () => {
     expect(after?.counts).toEqual({ none: 1, favorite: 1, rejected: 1, total: 3, promoted: 0 });
     expect(after?.counts).toEqual(getCandidateSet(db, set.id).counts);
 
-    // Alle markiert: nichts wartet mehr; zurückgenommen, wartet es wieder.
+    // Alle markiert, einer ist Favorit: Die Entscheidung steht noch aus.
     markCandidates(db, rainer.actor, set.id, { ids: [ids[2] ?? ""], mark: "rejected" });
+    expect(summary(me(rainer.id))).toEqual([["space-boys/anker-lauf", "candidates"]]);
+    // Alle verworfen: nichts wartet mehr; zurückgenommen, wartet es wieder.
+    markCandidates(db, rainer.actor, set.id, { ids: [ids[0] ?? ""], mark: "rejected" });
     expect(me(rainer.id).items).toEqual([]);
     markCandidates(db, rainer.actor, set.id, { ids: [ids[2] ?? ""], mark: "none" });
     expect(summary(me(rainer.id))).toEqual([["space-boys/anker-lauf", "candidates"]]);
@@ -318,17 +321,17 @@ describe("Wartet auf dich: candidates", () => {
     expect(items[0]?.thumbnailSha256).toBe("b".repeat(64));
   });
 
-  test("seit: der älteste unmarkierte Kandidat, geändert: der jüngste", () => {
+  test("seit: der älteste Kandidat, der noch wartet, geändert: der jüngste", () => {
     const { rainer, ids } = seedSet(3);
     [100, 200, 300].forEach((at, i) => {
       setTime("versions", "created_at", ids[i] ?? "", at);
     });
     let entry = me(rainer.id).items[0];
     expect([entry?.since.getTime(), entry?.changedAt.getTime()]).toEqual([100, 300]);
-    // Ist der älteste markiert, wartet der nächste am längsten; Markieren ändert nichts am jüngsten.
+    // Ist der älteste verworfen, wartet der nächste am längsten; Markieren ändert nichts am jüngsten.
     markCandidates(db, rainer.actor, entry?.assetId ?? "", {
       ids: [ids[0] ?? ""],
-      mark: "favorite",
+      mark: "rejected",
     });
     entry = me(rainer.id).items[0];
     expect([entry?.since.getTime(), entry?.changedAt.getTime()]).toEqual([200, 300]);
@@ -442,7 +445,7 @@ describe("Wartet auf dich: mentioned", () => {
 
   test("auch an Kandidaten eines Sets; Bearbeiten und Wiederöffnen sind Änderungen", () => {
     const { rainer, anna, set, ids } = seedSet(2);
-    markCandidates(db, rainer.actor, set.id, { ids, mark: "favorite" });
+    markCandidates(db, rainer.actor, set.id, { ids, mark: "rejected" });
     expect(me(rainer.id).items).toEqual([]);
     const root = createComment(db, anna.actor, {
       assetId: set.id,

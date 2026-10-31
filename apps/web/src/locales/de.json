@@ -46,6 +46,7 @@
     "reason": {
       "review": "Neue Version",
       "candidates": "{{count}} ohne Urteil",
+      "candidates_zero": "Favoriten warten",
       "fix_reported": "Behebt dein Feedback",
       "mentioned": "Erwähnt dich",
       "open_thread": "Offener Thread",
@@ -824,6 +825,8 @@
     },
     "tile": {
       "select": "Kandidat {{number}} auswählen",
+      "favorite": "Kandidat {{number}} als Favorit markieren",
+      "rejected": "Kandidat {{number}} verwerfen",
       "candidate": "Kandidat {{number}}"
     },
     "single": {
@@ -851,10 +854,10 @@
       "none": "Keiner der ausgewählten Kandidaten lässt sich noch übernehmen.",
       "submit": "Übernehmen",
       "doneTitle_one": "{{count}} Kandidat übernommen",
-      "doneTitle_other": "{{count}} Kandidaten übernommen",
-      "doneDescription": "Die neuen Versionen sind angelegt.",
-      "openAsset": "{{name}} öffnen",
-      "newVersions": "Neue Versionen"
+      "doneTitle_other": "{{count}} Kandidaten übernommen"
+    },
+    "flash": {
+      "backToSet": "Zurück zum Set"
     },
     "shortcuts": {
       "previous": "Voriger Kandidat",

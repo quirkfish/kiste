@@ -19,6 +19,21 @@ const SET = hit("space-boys", "Schiff, Lauf 2", {
   currentVersion: 12,
 });
 const SET_PATH = "/p/space-boys/sets/schiff-lauf-2";
+
+/** Kein anderes Set wartet: Nach der Entscheidung geht es in den Eingang, der Hinweis führt zum neuen Asset. */
+async function promotedToSchiff(router: ReturnType<typeof renderApp>) {
+  await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+  expect(screen.getByRole("link", { name: "Open asset" }).getAttribute("href")).toBe(
+    "/p/space-boys/a/schiff",
+  );
+}
+
+/** Nach einem Ausgang geht es in den Eingang, der Hinweis führt zurück zum Set. */
+async function backToSet(router: ReturnType<typeof renderApp>) {
+  await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+  fireEvent.click(screen.getByRole("link", { name: "Back to the set" }));
+  await waitFor(() => expect(router.state.location.pathname).toBe(SET_PATH));
+}
 const FINALE = `${SET_PATH}/finale?c=3,7,11`;
 const PROMOTE = "POST /candidate-sets/set1/promote";
 const OUTCOME = "PUT /candidate-sets/set1/outcome";
@@ -164,7 +179,7 @@ test("bei mehr als vier Favoriten wählt man, welche verglichen werden: zwei bis
   );
 });
 
-test("Bester wählen und Übernehmen: Name ist der des Sets ohne Laufangabe und im Feld markiert, die Vorschau nennt das Ziel; danach geht es zum Asset", async () => {
+test("Bester wählen und Übernehmen: Name ist der des Sets ohne Laufangabe und im Feld markiert, die Vorschau nennt das Ziel; danach führt der Hinweis zum Asset", async () => {
   const { calls: all, router } = await open();
   fireEvent.click(best(7));
   expect(best(7)).toHaveProperty("checked", true);
@@ -185,7 +200,7 @@ test("Bester wählen und Übernehmen: Name ist der des Sets ohne Laufangabe und 
   );
 
   fireEvent.click(decision().getByRole("button", { name: /Promote #7/ }));
-  await waitFor(() => expect(router.state.location.pathname).toBe("/p/space-boys/a/schiff"));
+  await promotedToSchiff(router);
   expect(calls(all, PROMOTE)).toHaveLength(1);
   expect(calls(all, PROMOTE)[0]?.body).toEqual({
     ids: ["set1-v7"],
@@ -280,7 +295,7 @@ test("Keiner passt im Finale: Alle offenen verwerfen ist angekreuzt, ⌘↵ frag
   expect(calls(all, OUTCOME)).toHaveLength(0); // erst die Rückfrage
   fireEvent.click(screen.getByRole("button", { name: "Yes, none fits" }));
 
-  await waitFor(() => expect(router.state.location.pathname).toBe(SET_PATH));
+  await backToSet(router);
   expect(calls(all, OUTCOME)[0]?.body).toEqual({
     outcome: "none",
     reasons: ["detail"],
@@ -312,7 +327,7 @@ test("Neuer Lauf im Finale: die Favoriten sind die Basis, Gründe und Notiz gehe
     target: { value: "Mehr wie #3." },
   });
   fireEvent.click(decision().getByRole("button", { name: /Request new run/ }));
-  await waitFor(() => expect(router.state.location.pathname).toBe(SET_PATH));
+  await backToSet(router);
   expect(calls(all, OUTCOME)[0]?.body).toEqual({
     outcome: "refine",
     reasons: ["style"],
@@ -348,7 +363,7 @@ test("Punkte am Besten: setzen, Text eingeben, in der Liste mit Ort sehen, entfe
   expect(announced()).toBe("Point 1 removed.");
 });
 
-test("Übernehmen & verbessern: erst die Übernahme, dann die Punkte als Kommentare mit Anker an der neuen Version, in dieser Reihenfolge; danach geht es zum Asset", async () => {
+test("Übernehmen & verbessern: erst die Übernahme, dann die Punkte als Kommentare mit Anker an der neuen Version, in dieser Reihenfolge; danach führt der Hinweis zum Asset", async () => {
   const { calls: all, router } = await open();
   fireEvent.click(best(7));
   await setPoint(7, "Heck breiter");
@@ -362,7 +377,7 @@ test("Übernehmen & verbessern: erst die Übernahme, dann die Punkte als Komment
   );
 
   fireEvent.click(decision().getByRole("button", { name: /Promote & send 2 points/ }));
-  await waitFor(() => expect(router.state.location.pathname).toBe("/p/space-boys/a/schiff"));
+  await promotedToSchiff(router);
   // Die Reihenfolge der Aufrufe: die Übernahme zuerst, dann ein Kommentar je Punkt.
   const order = all
     .filter((c) => c.route === PROMOTE || c.route === NEW_COMMENTS)
@@ -404,7 +419,7 @@ test("schlägt ein Kommentar fehl, bleibt die Übernahme: „Try again“ wieder
   );
 
   fireEvent.click(within(failure).getByRole("button", { name: "Try again" }));
-  await waitFor(() => expect(router.state.location.pathname).toBe("/p/space-boys/a/schiff"));
+  await promotedToSchiff(router);
   expect(calls(all, PROMOTE)).toHaveLength(1); // keine zweite Übernahme
   expect(calls(all, NEW_COMMENTS).map((c) => c.body?.body)).toEqual([
     "Heck breiter",
@@ -425,7 +440,7 @@ test("ging die Antwort auf einen Kommentar verloren, sieht „Try again“ erst 
   expect(calls(all, NEW_COMMENTS)).toHaveLength(1); // der Server hat ihn angelegt, die Antwort fehlt
 
   fireEvent.click(within(failure).getByRole("button", { name: "Try again" }));
-  await waitFor(() => expect(router.state.location.pathname).toBe("/p/space-boys/a/schiff"));
+  await promotedToSchiff(router);
   expect(calls(all, "GET /assets/a-space-boys-schiff/comments").length).toBeGreaterThan(0);
   // Kein zweiter Aufruf: Der Thread ist da, genau einmal.
   expect(calls(all, NEW_COMMENTS)).toHaveLength(1);
@@ -447,7 +462,7 @@ test("scheitert die Übernahme, passiert nichts weiter: keine Kommentare, die Pu
 
   failing.length = 0;
   fireEvent.click(decision().getByRole("button", { name: /Promote & send 1 point/ }));
-  await waitFor(() => expect(router.state.location.pathname).toBe("/p/space-boys/a/schiff"));
+  await promotedToSchiff(router);
   const keys = calls(all, PROMOTE).map((c) => c.headers.get("idempotency-key"));
   expect(keys).toHaveLength(2);
   expect(keys[1]).toBe(keys[0]);

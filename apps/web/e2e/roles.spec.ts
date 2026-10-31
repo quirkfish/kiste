@@ -66,6 +66,7 @@ type Control =
   | "reply"
   | "resolve"
   | "select"
+  | "mark"
   | "promote"
   | "none"
   | "decide"
@@ -95,6 +96,7 @@ const selectBox = (page: Page) => page.getByRole("checkbox", { name: "Select can
 const decisionPanel = (page: Page) => page.getByRole("complementary", { name: "Decision" });
 const SHEET: Partial<Record<Control, (page: Page) => Locator>> = {
   select: selectBox,
+  mark: (page) => page.getByRole("button", { name: "Mark candidate 1 as favorite" }),
   promote: (page) => sheetBar(page).getByRole("button", { name: /^Promote/ }),
   none: (page) => sheetBar(page).getByRole("button", { name: "None fits …" }),
 };
@@ -127,6 +129,7 @@ const VISIBLE: Record<ProjectRole, readonly Control[]> = {
     "reply",
     "resolve",
     "select",
+    "mark",
     "promote",
     "none",
     "decide",
@@ -148,6 +151,7 @@ const VISIBLE: Record<ProjectRole, readonly Control[]> = {
     "reply",
     "resolve",
     "select",
+    "mark",
     "promote",
     "none",
     "decide",
@@ -210,6 +214,11 @@ const PROBES: Record<Exclude<Control, "bar">, (ids: Ids) => Probe> = {
   }),
   resolve: ({ thread }) => ({ method: "POST", path: `/comments/${thread.id}/resolve`, body: {} }),
   select: ({ set }) => ({
+    method: "PATCH",
+    path: `/candidate-sets/${set.id}/candidates`,
+    body: {},
+  }),
+  mark: ({ set }) => ({
     method: "PATCH",
     path: `/candidate-sets/${set.id}/candidates`,
     body: {},

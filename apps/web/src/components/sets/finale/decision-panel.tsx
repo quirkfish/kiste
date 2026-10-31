@@ -1,17 +1,18 @@
 import type { Asset, Candidate } from "@kiste/api";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useRouter } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { BanIcon, CheckIcon, PencilLineIcon, RefreshCwIcon } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { meQuery } from "@/api";
 import { FormError } from "@/components/form";
+import { type Flash, showFlash } from "@/components/sets/decision-flash";
 import type { Improve } from "@/components/sets/finale/use-improve";
 import { NoneConfirm } from "@/components/sets/outcome-dialog";
 import { AgentReads, OutcomeForm } from "@/components/sets/outcome-form";
 import { PromoteForm } from "@/components/sets/promote-form";
-import { usePromote, useSetOutcome } from "@/components/sets/use-candidates";
+import { useGoToNextSet, usePromote, useSetOutcome } from "@/components/sets/use-candidates";
 import { useShortcuts } from "@/components/shortcuts";
 import { Button } from "@/components/ui/button";
 import { readsOutcome, readsPromote, readsThreads } from "@/lib/agent-reads";
@@ -104,8 +105,8 @@ function Option({
  * dessen, was der Agent liest. **Übernehmen** und **Übernehmen & verbessern** fragen nach Name und Ziel (`PromoteForm`, der
  * Vorschlag ist der Name des Sets ohne Laufangabe), **Neuer Lauf** und **Keiner passt** nach Gründen und Notiz
  * (`OutcomeForm`; bei „Keiner passt“ ist „Alle offenen verwerfen“ angekreuzt, und eine Rückfrage kommt vor dem Absenden).
- * Unten steht die eine Schaltfläche; `⌘↵` löst sie aus, die Tasten `1` bis `4` wählen den Weg. Nach „Übernehmen“ geht es zum
- * Asset, nach einem Ausgang zurück zum Kontaktabzug, wo das Set ihn zeigt. Bei „verbessern“ bleibt die Übernahme bestehen,
+ * Unten steht die eine Schaltfläche; `⌘↵` löst sie aus, die Tasten `1` bis `4` wählen den Weg. Danach sagt ein Hinweis, was
+ * geschehen ist (`DecisionFlash`), und es geht zum nächsten wartenden Set. Bei „verbessern“ bleibt die Übernahme bestehen,
  * wenn ein Punkt nicht ankommt: Dann steht „Erneut versuchen“ da und wiederholt nur das Fehlende.
  */
 export function DecisionPanel({
@@ -131,7 +132,7 @@ export function DecisionPanel({
   improve: Improve;
 }) {
   const { t } = useTranslation();
-  const router = useRouter();
+  const goToNextSet = useGoToNextSet(set);
   const me = useQuery(meQuery).data;
   const promote = usePromote(set.id);
   const outcome = useSetOutcome(set.id);
@@ -160,24 +161,18 @@ export function DecisionPanel({
     setDecision(kind);
   }
 
-  const goToAsset = (asset: { projectSlug: string; slug: string }) =>
-    router.navigate({
-      to: "/p/$project/a/$asset",
-      params: { project: asset.projectSlug, asset: asset.slug },
-      search: { v: undefined },
-    });
-  const goToSet = () =>
-    router.navigate({
-      to: "/p/$project/sets/$set",
-      params: { project: set.projectSlug, set: set.slug },
-      search: { c: undefined, mark: undefined, size: undefined },
-    });
+  function leave(message: string, asset?: Flash["asset"]) {
+    showFlash({ message, set, asset });
+    return goToNextSet();
+  }
+  const leavePromoted = (asset: Flash["asset"]) =>
+    leave(t("sets.promote.doneTitle", { count: 1 }), asset);
 
   async function sendOutcome(kind: "refine" | "none") {
     try {
       await outcome.mutateAsync(outcomeInput(kind, drafts[kind], openCount));
       setAsking(false);
-      await goToSet();
+      await leave(t(`sets.outcome.announce.${kind}`));
     } catch {
       // Der Fehler steht im Formular bzw. in der Rückfrage (`outcome.error`).
     }
@@ -190,9 +185,9 @@ export function DecisionPanel({
       promoteBody(choice, [best.id]),
       points.map(({ anchor, text }) => ({ anchor, text })),
     );
-    // Sind alle Punkte angekommen, geht es zum Asset; sonst bleibt die Ansicht mit „Erneut versuchen“ stehen.
+    // Sind alle Punkte angekommen, geht es weiter; sonst bleibt die Ansicht mit „Erneut versuchen“ stehen.
     if (result.promoted && result.points.every((point) => point.status === "done")) {
-      await goToAsset(result.promoted.asset);
+      await leavePromoted(result.promoted.asset);
     }
   }
 
@@ -203,7 +198,7 @@ export function DecisionPanel({
         if (!best) return;
         try {
           const result = await promote.mutateAsync(promoteBody(choice, [best.id]));
-          await goToAsset(result.asset);
+          await leavePromoted(result.asset);
         } catch {
           // Der Fehler steht im Formular (`promote.error`).
         }

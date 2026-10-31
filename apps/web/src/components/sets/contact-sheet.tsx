@@ -12,6 +12,7 @@ import { RoleNotice } from "@/components/role-notice";
 import { CandidateGrid } from "@/components/sets/candidate-grid";
 import { CandidateView } from "@/components/sets/candidate-view";
 import { DecisionBar } from "@/components/sets/decision-bar";
+import { type Flash, showFlash } from "@/components/sets/decision-flash";
 import { MarkFailures } from "@/components/sets/mark-failures";
 import { OutcomeBand } from "@/components/sets/outcome-band";
 import { OutcomeDialog } from "@/components/sets/outcome-dialog";
@@ -20,6 +21,7 @@ import { Segmented } from "@/components/sets/segmented";
 import { SetProgress } from "@/components/sets/set-progress";
 import { OriginTrail, SetSteps } from "@/components/sets/set-steps";
 import {
+  useGoToNextSet,
   useMarkCandidates,
   useMarkFailures,
   usePendingMarks,
@@ -41,6 +43,7 @@ import {
   changeCandidateSearch,
   countMarks,
   cursorIndex,
+  FILL_TILES,
   filterByMark,
   isPromotable,
   openCandidates,
@@ -99,6 +102,11 @@ const FILTERS = ["all", "none", "favorite", "rejected"] as const;
  * Unten klebt die Entscheidungsleiste (`DecisionBar`): „Nichts dabei?“ mit **Neuer Lauf …** und **Keiner passt …**
  * (Dialoge für Gründe und Notiz), die Auswahl, **Übernehmen** und **Favoriten vergleichen**. Im Kopf stehen die Schritte
  * (Sichten, Finale, Entscheiden), die Herkunftskette und, wenn der Lauf einen Ausgang hat, dieser mit „Zurücknehmen“.
+ * Nach einer Entscheidung sagt ein Hinweis, was geschehen ist (`DecisionFlash`), und es geht zum nächsten wartenden Set.
+ *
+ * Im Eingang (`inbox`) steht das Raster im Detail eines Eintrags: Den Kopf mit Pfad und Name zeigt der Eintrag selbst, die
+ * Schritte entfallen, und nach einer Entscheidung rückt der nächste Eintrag nach. Das `k` für Audio entfällt, dort wechselt
+ * es den Eintrag; die Einzelansicht ist die eigene Seite des Sets (`onSearchChange` bekommt `c`).
  *
  * Markieren, Auswählen, Übernehmen und der Ausgang des Laufs sind Entscheidungen und brauchen `write` im Projekt (ADR 0008,
  * F-72): Ohne fehlen Kästchen, Knöpfe, Dialoge und die Kürzel `f`, `x`, Leertaste und `p`; Blättern, Öffnen und das
@@ -113,12 +121,15 @@ export function ContactSheet({
   set,
   search,
   onSearchChange,
+  inbox,
 }: {
   set: Asset;
   search: CandidateSearch;
   onSearchChange: (search: CandidateSearch, options?: { replace?: boolean }) => void;
+  inbox?: { onDecided: () => void };
 }) {
   const { t } = useTranslation();
+  const goToNextSet = useGoToNextSet(set);
   const mayWrite = useCan(set.projectSlug, "write");
   const mark = useMarkCandidates(set.id);
   const pendingMarks = usePendingMarks(set.id);
@@ -196,14 +207,21 @@ export function ContactSheet({
     else change({ c: undefined }, true);
   }
 
-  function markActive(wanted: "favorite" | "rejected") {
-    if (!active) return;
-    const next = toggledMark(active.mark, wanted);
-    mark.mutate({ ids: [active.id], mark: next });
+  function markCandidate(candidate: Candidate, wanted: "favorite" | "rejected") {
+    const next = toggledMark(candidate.mark, wanted);
+    mark.mutate({ ids: [candidate.id], mark: next });
     // Im Raster bleibt der Cursor auf diesem Kandidaten, auch wenn er aus dem Filter fällt und die Hervorhebung weiterrückt:
     // Würde die Markierung abgelehnt und käme er zurück, bliebe die Hervorhebung sonst bei einem früheren Kandidaten.
-    if (!inSingle) setCursor(active.number);
-    setAnnouncement(t("sets.marked", { number: active.number, context: next }));
+    if (!inSingle) setCursor(candidate.number);
+    setAnnouncement(t("sets.marked", { number: candidate.number, context: next }));
+  }
+
+  const markActive = (wanted: "favorite" | "rejected") => active && markCandidate(active, wanted);
+
+  function decided(flash: Omit<Flash, "set">) {
+    showFlash({ ...flash, set });
+    if (inbox) inbox.onDecided();
+    else void goToNextSet();
   }
 
   function toggleSelect(candidate: Candidate) {
@@ -221,7 +239,7 @@ export function ContactSheet({
       ? [
           { key: "ArrowLeft", description: "sets.shortcuts.previous", handler: () => step(-1) },
           { key: "ArrowRight", description: "sets.shortcuts.next", handler: () => step(1) },
-          ...(isAudio(set, active)
+          ...(isAudio(set, active) && !inbox
             ? [
                 {
                   key: "k",
@@ -311,33 +329,44 @@ export function ContactSheet({
     ),
   }));
   const overview = { ...search, c: undefined };
+  const fill = list.length <= FILL_TILES;
 
   return (
     // Spalte, die die Fläche füllt: Die Entscheidungsleiste sitzt unten, auch wenn wenig zu sehen ist.
-    <div className="flex min-h-full flex-col gap-4">
+    <div className="flex min-h-full flex-1 flex-col gap-4">
       <header className="grid min-w-0 gap-2">
-        <Link
-          to="/p/$project/sets"
-          params={{ project: set.projectSlug }}
-          className="inline-flex w-fit items-center gap-0.5 text-muted-foreground text-sm hover:underline max-lg:min-h-11"
-        >
-          <ChevronLeftIcon className="size-4" aria-hidden />
-          {t("sets.title")}
-        </Link>
-        <SetHeader set={set} />
+        {inbox ? (
+          set.description && <p className="text-muted-foreground text-sm">{set.description}</p>
+        ) : (
+          <>
+            <Link
+              to="/p/$project/sets"
+              params={{ project: set.projectSlug }}
+              className="inline-flex w-fit items-center gap-0.5 text-muted-foreground text-sm hover:underline max-lg:min-h-11"
+            >
+              <ChevronLeftIcon className="size-4" aria-hidden />
+              {t("sets.title")}
+            </Link>
+            <SetHeader set={set} />
+          </>
+        )}
         {detail.data && (
           <>
-            <SetSteps
-              set={set}
-              current="review"
-              counts={counts}
-              favorites={favorites}
-              decided={detail.data.outcome !== null || counts.promoted > 0}
-            />
+            {!inbox && (
+              <SetSteps
+                set={set}
+                current="review"
+                counts={counts}
+                favorites={favorites}
+                decided={detail.data.outcome !== null || counts.promoted > 0}
+              />
+            )}
             <OriginTrail set={set} direct={detail.data.derivedFrom} />
-            <div className="max-w-md">
-              <SetProgress counts={counts} />
-            </div>
+            {!inbox && (
+              <div className="max-w-md">
+                <SetProgress counts={counts} />
+              </div>
+            )}
             {detail.data.outcome && (
               <OutcomeBand
                 setId={set.id}
@@ -399,13 +428,15 @@ export function ContactSheet({
               value={search.mark ?? "all"}
               onChange={(filter) => change({ mark: filter === "all" ? undefined : filter })}
             />
-            <Segmented<TileSize>
-              label={t("sets.size.label")}
-              className="max-sm:hidden"
-              options={sizeOptions}
-              value={tileSizeOf(search)}
-              onChange={(size) => change({ size }, true)}
-            />
+            {!fill && (
+              <Segmented<TileSize>
+                label={t("sets.size.label")}
+                className="max-sm:hidden"
+                options={sizeOptions}
+                value={tileSizeOf(search)}
+                onChange={(size) => change({ size }, true)}
+              />
+            )}
             {list.some((candidate) => versionSheet(candidate)) && (
               <PlayAllToggle epoch={playAll} onChange={setPlayAll} />
             )}
@@ -424,7 +455,7 @@ export function ContactSheet({
                 set={set}
                 candidates={list}
                 search={overview}
-                size={tileSizeOf(search)}
+                size={fill ? "fill" : tileSizeOf(search)}
                 cursor={highlighted?.number}
                 animateCursor={cursor !== undefined}
                 selection={chosen.map((candidate) => candidate.number)}
@@ -432,6 +463,7 @@ export function ContactSheet({
                 focusCursor={returningToGrid}
                 onCursor={setCursor}
                 onToggleSelect={toggleSelect}
+                onMark={markCandidate}
               />
             </PlayAllProvider>
           )}
@@ -459,7 +491,11 @@ export function ContactSheet({
             candidates={chosen}
             open={promoting}
             onOpenChange={setPromoting}
-            onPromoted={() => setSelection([])}
+            onPromoted={({ asset, versions }) => {
+              setSelection([]);
+              setPromoting(false);
+              decided({ message: t("sets.promote.doneTitle", { count: versions.length }), asset });
+            }}
           />
           <OutcomeDialog
             open={outcomeKind !== null}
@@ -471,7 +507,7 @@ export function ContactSheet({
             openCount={openCandidates(all).length}
             onDone={(kind) => {
               setOutcomeKind(null);
-              setAnnouncement(t(`sets.outcome.announce.${kind}`));
+              decided({ message: t(`sets.outcome.announce.${kind}`) });
             }}
           />
         </>

@@ -226,7 +226,7 @@ test("Kachelgröße wählbar: klein, mittel, groß; ersetzt den Eintrag im Verla
   );
 
   fireEvent.click(sizes.getByRole("button", { name: "Small tiles" }));
-  await waitFor(() => expect(grid().className).toContain("minmax(7rem,1fr)"));
+  await waitFor(() => expect(grid().className).toContain("minmax(8.5rem,1fr)"));
   expect(router.state.location.search).toMatchObject({ size: "s" });
   fireEvent.click(sizes.getByRole("button", { name: "Large tiles" }));
   await waitFor(() => expect(grid().className).toContain("minmax(16rem,1fr)"));
@@ -235,6 +235,39 @@ test("Kachelgröße wählbar: klein, mittel, groß; ersetzt den Eintrag im Verla
   // Der Standard steht nicht in der Adresse, und die Größe ist kein Schritt für die Zurück-Taste.
   expect(router.state.location.search.size).toBeUndefined();
   expect(router.history.length).toBe(1);
+});
+
+test("bis 6 Kacheln teilen sie sich die Breite und die Wahl der Größe entfällt; das gilt auch, wenn ein Filter so weit einschränkt", async () => {
+  await open(`${PATH}?mark=favorite&size=s`, {
+    versions: { set1: candidates({ 3: { mark: "favorite" }, 7: { mark: "favorite" } }) },
+  });
+  const grid = screen.getByRole("list", { name: "Candidates" });
+  expect(grid.className).toContain("auto-fit");
+  expect(screen.queryByRole("group", { name: "Tile size" })).toBeNull();
+});
+
+test("Stern und ✕ auf der Kachel: Ein Klick markiert, noch einer nimmt es zurück; der Cursor geht mit, die Einzelansicht bleibt zu", async () => {
+  const { calls: all, router } = await open();
+  const star = () => within(tile(4)).getByRole("button", { name: "Mark candidate 4 as favorite" });
+  const reject = () => within(tile(4)).getByRole("button", { name: "Reject candidate 4" });
+  expect(star().getAttribute("aria-pressed")).toBe("false");
+
+  fireEvent.click(star());
+  await waitFor(() => expect(star().getAttribute("aria-pressed")).toBe("true"));
+  expect(highlighted()).toBe("4");
+  expect(router.state.location.search.c).toBeUndefined();
+  fireEvent.click(reject());
+  await waitFor(() => expect(reject().getAttribute("aria-pressed")).toBe("true"));
+  expect(star().getAttribute("aria-pressed")).toBe("false");
+  fireEvent.click(reject());
+  await waitFor(() => expect(reject().getAttribute("aria-pressed")).toBe("false"));
+  await waitFor(() =>
+    expect(
+      all
+        .filter((c) => c.route === "PATCH /candidate-sets/set1/candidates")
+        .map((c) => (c.body as { mark: string }).mark),
+    ).toEqual(["favorite", "rejected", "none"]),
+  );
 });
 
 test("Tastatur im Raster: Pfeile bewegen die Hervorhebung, Enter öffnet, Esc führt zurück zur selben Kachel", async () => {

@@ -26,7 +26,7 @@ export function Thumbnail({ sha256, type }: { sha256: string | null; type: Asset
   const [failed, setFailed] = useState(false);
   const Icon = TYPE_ICONS[type];
   return (
-    <div className="grid aspect-4/3 place-items-center overflow-hidden bg-muted text-muted-foreground">
+    <div className="relative grid aspect-4/3 place-items-center overflow-hidden bg-muted text-muted-foreground">
       {sha256 && !failed ? (
         <img
           src={blobUrl(sha256)}
@@ -34,7 +34,8 @@ export function Thumbnail({ sha256, type }: { sha256: string | null; type: Asset
           loading="lazy"
           decoding="async"
           onError={() => setFailed(true)}
-          className="size-full object-contain"
+          // `absolute`: In der `auto`-Zeile des Grids löst sich die Höhe `100 %` nicht auf, und das Bild ragte aus dem Kasten.
+          className="absolute inset-0 size-full object-contain"
         />
       ) : (
         <Icon className="size-10" aria-hidden />

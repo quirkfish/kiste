@@ -170,8 +170,9 @@ const reviewPoints = (db: Conn, userId: string, assetFilter: SQL) =>
   );
 
 /**
- * `candidates`: Zeit sind die Anlagezeiten der unmarkierten Kandidaten, der älteste und der jüngste. Ein Set mit Ausgang
- * wartet nicht mehr: Das Urteil über den Lauf liegt vor, auch wenn Kandidaten unmarkiert blieben.
+ * `candidates`: Zeit sind die Anlagezeiten der Kandidaten ohne Urteil und der Favoriten, der älteste und der jüngste. Ein
+ * Favorit wartet noch auf die Entscheidung; sind alle verworfen, wartet nichts mehr. Ein Set mit Ausgang wartet nicht mehr:
+ * Das Urteil über den Lauf liegt vor, auch wenn Kandidaten unmarkiert blieben.
  */
 const candidatePoints = (db: Conn, assetFilter: SQL) =>
   spanPoints(
@@ -182,7 +183,7 @@ const candidatePoints = (db: Conn, assetFilter: SQL) =>
       JOIN projects p ON p.id = a.project_id
       JOIN versions v ON v.asset_id = a.id
       JOIN candidates c ON c.version_id = v.id
-      WHERE a.kind = 'candidate_set' AND a.set_outcome IS NULL AND c.mark = 'none' AND ${assetFilter}
+      WHERE a.kind = 'candidate_set' AND a.set_outcome IS NULL AND c.mark IN ('none', 'favorite') AND ${assetFilter}
         AND NOT EXISTS (SELECT 1 FROM versions pv JOIN candidates pc ON pc.version_id = pv.id
                         WHERE pv.asset_id = a.id AND pc.promoted_version_id IS NOT NULL)
       GROUP BY a.id`),

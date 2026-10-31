@@ -11,6 +11,11 @@ export const mainNav = (page: Page) => page.getByRole("navigation", { name: "Mai
 export const projectNav = (page: Page) => page.getByRole("navigation", { name: "Projects" });
 /** Die Agenten der Seitenleiste. */
 export const agentNav = (page: Page) => page.getByRole("navigation", { name: "Agents" });
+/** Der Hinweis nach einer Entscheidung am oberen Rand: mit dem Satz und den Links zum neuen Asset und zurück zum Set. */
+export const decisionFlash = (page: Page) =>
+  page
+    .locator('[aria-live="polite"]')
+    .filter({ has: page.getByRole("link", { name: "Back to the set" }) });
 
 /**
  * Zeile (Tabelle) oder Karte (Raster) eines Treffers der Bibliothek und der Projektansicht, nach dem vollen Namen. Die

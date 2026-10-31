@@ -1,73 +1,68 @@
-import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { setSummaryQuery } from "@/api";
+import { AssetLoader } from "@/components/asset-detail/asset-loader";
 import { DetailHeader, type DetailProps, TurnBand } from "@/components/inbox/detail-parts";
-import { EntryPreview } from "@/components/inbox/inbox-list";
-import { OutcomeBand } from "@/components/sets/outcome-band";
+import { ContactSheet } from "@/components/sets/contact-sheet";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import type { CandidateSearch } from "@/lib/candidates";
 
 /**
- * Ein Kandidaten-Set im Eingang: die Zähler (Kandidaten, ohne Urteil, Favoriten, verworfen, übernommen) und der Knopf
- * „Kontaktabzug öffnen“. Das Sichten, das Finale und der Ausgang eines Laufs geschehen dort. Die Zähler liefert der Eintrag
- * (`counts`). Steht das Set bei „Wartet auf Agenten“, weil der Benutzer einen Ausgang festgehalten hat (Grund `outcome`),
- * zeigt das Detail dessen Einzelheiten (Art, Basis, Gründe, Notiz, „Zurücknehmen“): Dafür liest es das Set (eine Anfrage).
+ * Ein Kandidaten-Set im Eingang: Die Kandidaten stehen direkt im Detail, sichten und entscheiden geht hier (`ContactSheet`).
+ * Filter und Kachelgröße gelten nur für diesen Eintrag; die Einzelansicht und alles Übrige (Name ändern, verschieben,
+ * archivieren) sind auf der Seite des Sets. Nach einer Entscheidung rückt der nächste Eintrag nach.
  */
-export function SetEntry({ entry, side, position, onMove, onBack }: DetailProps) {
+export function SetEntry({
+  entry,
+  side,
+  position,
+  onMove,
+  onBack,
+  onDone,
+}: DetailProps & { onDone: (ref: string, message: string, advance: boolean) => void }) {
   const { t } = useTranslation();
-  const { counts } = entry;
-  const outcome = useQuery({
-    ...setSummaryQuery(entry.assetId),
-    enabled: entry.reasons.includes("outcome"),
-  }).data?.outcome;
+  const navigate = useNavigate();
+  const [search, setSearch] = useState<CandidateSearch>({});
+  const params = { project: entry.projectSlug, set: entry.slug };
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="grid gap-3 px-6 pt-[18px] pb-4 max-lg:px-4">
-        <DetailHeader
-          entry={entry}
-          position={position}
-          onMove={onMove}
-          onBack={onBack}
-          chips={<Badge>{t("inbox.setLabel")}</Badge>}
-        />
-        <TurnBand entry={entry} side={side} />
-        {outcome && (
-          <OutcomeBand setId={entry.assetId} project={entry.projectSlug} outcome={outcome} />
+    // Wie `main` auf der Seite des Sets: Die Entscheidungsleiste rechnet mit diesem Rand.
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))] lg:px-6 lg:pt-[18px]">
+      <DetailHeader
+        entry={entry}
+        position={position}
+        onMove={onMove}
+        onBack={onBack}
+        chips={<Badge>{t("inbox.setLabel")}</Badge>}
+        actions={
+          <Button asChild variant="outline" size="sm">
+            <Link
+              to="/p/$project/sets/$set"
+              params={params}
+              search={{ c: undefined, mark: undefined, size: undefined }}
+            >
+              {t("inbox.set.open")}
+            </Link>
+          </Button>
+        }
+      />
+      <TurnBand entry={entry} side={side} />
+      <AssetLoader project={entry.projectSlug} slug={entry.slug}>
+        {(set) => (
+          <ContactSheet
+            set={set}
+            search={search}
+            onSearchChange={(next) =>
+              next.c === undefined
+                ? setSearch(next)
+                : void navigate({ to: "/p/$project/sets/$set", params, search: next })
+            }
+            // Keine Ansage über den Eingang: Der Hinweis nach der Entscheidung sagt es schon (`DecisionFlash`).
+            inbox={{ onDecided: () => onDone(entry.ref, "", true) }}
+          />
         )}
-        <section className="flex flex-wrap items-start gap-5 rounded-xl border p-4">
-          <EntryPreview entry={entry} className="size-32" />
-          <div className="grid min-w-0 content-start gap-2">
-            {counts && (
-              <>
-                <p className="font-semibold">{t("sets.count", { count: counts.total })}</p>
-                <p className="mono text-sm">
-                  {t("sets.progress", {
-                    open: counts.none,
-                    favorite: counts.favorite,
-                    rejected: counts.rejected,
-                  })}
-                </p>
-                {counts.promoted > 0 && (
-                  <p className="text-muted-foreground text-sm">
-                    {t("sets.promotedCount", { count: counts.promoted })}
-                  </p>
-                )}
-              </>
-            )}
-            <Button asChild className="mt-1 w-fit">
-              <Link
-                to="/p/$project/sets/$set"
-                params={{ project: entry.projectSlug, set: entry.slug }}
-                search={{ c: undefined, mark: undefined, size: undefined }}
-              >
-                {t("inbox.set.open")}
-              </Link>
-            </Button>
-          </div>
-        </section>
-      </div>
+      </AssetLoader>
     </div>
   );
 }

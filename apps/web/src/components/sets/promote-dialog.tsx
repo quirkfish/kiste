@@ -1,5 +1,4 @@
 import type { Asset, Candidate } from "@kiste/api";
-import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { blobUrl } from "@/api";
@@ -17,6 +16,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { canPromote, initialChoice, promoteBody } from "@/lib/promote";
+
+type PromoteResult = NonNullable<ReturnType<typeof usePromote>["data"]>;
 
 /** Ein gewählter Kandidat in der Liste: Nummer und, soweit da, ein kleines Vorschaubild. */
 function Chosen({ candidate }: { candidate: Candidate }) {
@@ -38,50 +39,6 @@ function Chosen({ candidate }: { candidate: Candidate }) {
   );
 }
 
-/** Nach dem Übernehmen: Links zum Ziel-Asset und zu den neuen Versionen. */
-function Promoted({ result }: { result: NonNullable<ReturnType<typeof usePromote>["data"]> }) {
-  const { t } = useTranslation();
-  const { asset, versions } = result;
-  const params = { project: asset.projectSlug, asset: asset.slug };
-  return (
-    <>
-      <DialogHeader>
-        <DialogTitle>{t("sets.promote.doneTitle", { count: versions.length })}</DialogTitle>
-        <DialogDescription>{t("sets.promote.doneDescription")}</DialogDescription>
-      </DialogHeader>
-      <p>
-        <Link
-          to="/p/$project/a/$asset"
-          params={params}
-          search={{ v: undefined }}
-          className="font-medium underline"
-        >
-          {t("sets.promote.openAsset", { name: asset.name })}
-        </Link>
-      </p>
-      <ul className="flex flex-wrap gap-2" aria-label={t("sets.promote.newVersions")}>
-        {versions.map((version) => (
-          <li key={version.id}>
-            <Link
-              to="/p/$project/a/$asset"
-              params={params}
-              search={{ v: version.number }}
-              className="underline"
-            >
-              {t("assetDetail.versions.number", { number: version.number })}
-            </Link>
-          </li>
-        ))}
-      </ul>
-      <DialogFooter>
-        <DialogClose asChild>
-          <Button type="button">{t("common.close")}</Button>
-        </DialogClose>
-      </DialogFooter>
-    </>
-  );
-}
-
 /** Inhalt des Dialogs; entsteht beim Öffnen neu, so beginnt jede Übernahme mit dem Vorschlag für den Namen. */
 function PromoteContent({
   set,
@@ -90,25 +47,30 @@ function PromoteContent({
 }: {
   set: Asset;
   candidates: readonly Candidate[];
-  onPromoted: () => void;
+  onPromoted: (result: PromoteResult) => void;
 }) {
   const { t } = useTranslation();
   const promote = usePromote(set.id);
   // Der Vorschlag: der Name des Sets ohne Laufangabe (#117), nie mit Kandidatennummer.
   const [choice, setChoice] = useState(() => initialChoice(set.name));
 
-  if (promote.data) return <Promoted result={promote.data} />;
-
   const ready = candidates.length > 0 && canPromote(choice);
-  function submit() {
+  // `mutateAsync`: Im Eingang ist die Ansicht nach dem Auffrischen oft schon weg (der Eintrag geht); Rückrufe von `mutate`
+  // kämen dann nicht mehr an.
+  async function submit() {
     if (!ready || promote.isPending) return;
-    promote.mutate(
-      promoteBody(
-        choice,
-        candidates.map((candidate) => candidate.id),
-      ),
-      { onSuccess: onPromoted },
-    );
+    try {
+      onPromoted(
+        await promote.mutateAsync(
+          promoteBody(
+            choice,
+            candidates.map((candidate) => candidate.id),
+          ),
+        ),
+      );
+    } catch {
+      // Der Fehler steht im Formular (`promote.error`).
+    }
   }
 
   return (
@@ -121,7 +83,7 @@ function PromoteContent({
         className="grid gap-4"
         onSubmit={(e) => {
           e.preventDefault();
-          submit();
+          void submit();
         }}
       >
         <PromoteForm project={set.projectSlug} value={choice} onChange={setChoice} />
@@ -157,8 +119,7 @@ function PromoteContent({
 /**
  * Dialog zum Übernehmen (F-22), der Kurzweg aus dem Raster: die gewählten Kandidaten werden ein neues Asset (Name, vorbelegt mit dem Namen des Sets ohne Laufangabe, im Feld markiert) oder neue
  * Versionen eines bestehenden Assets im selben Projekt (Suche, nur Assets, keine Sets), in der Reihenfolge der Auswahl; die
- * letzte wird die aktuelle Version. Danach stehen Links zum Ziel und zu den neuen Versionen da. `candidates` sind die
- * Kandidaten, die sich noch übernehmen lassen.
+ * letzte wird die aktuelle Version. `candidates` sind die Kandidaten, die sich noch übernehmen lassen.
  */
 export function PromoteDialog({
   set,
@@ -172,7 +133,7 @@ export function PromoteDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Die Übernahme ist gelungen (die Auswahl ist verbraucht). */
-  onPromoted: () => void;
+  onPromoted: (result: PromoteResult) => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

@@ -9,6 +9,8 @@ import { viewableImage } from "@/lib/version-info";
 export const TILE_SIZES = ["s", "m", "l"] as const;
 export type TileSize = (typeof TILE_SIZES)[number];
 export const DEFAULT_TILE_SIZE = "m" as const;
+/** Bis zu so vielen Kacheln teilen sich die ganze Breite (die meisten Sets); eine Wahl der Größe braucht es dann nicht. */
+export const FILL_TILES = 6;
 
 /**
  * Zustand des Kontaktabzugs in der Adresse: `mark` filtert nach Markierung (ohne: alle), `c` ist die Nummer des

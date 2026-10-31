@@ -2,7 +2,7 @@ import { unwrap } from "@kiste/api";
 import type { Locator, Page } from "@playwright/test";
 import { seed, seedAsAgent, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
-import { box } from "./helpers.ts";
+import { box, decisionFlash } from "./helpers.ts";
 
 /** Drückt `key` `times` Mal nacheinander. */
 async function keys(page: Page, key: string, times = 1) {
@@ -97,7 +97,9 @@ test("finale: three favorites, compare, best, point, promote & improve with the 
   ).toBeEnabled();
   await keys(page, "ControlOrMeta+Enter");
 
-  // Das Asset ist da, und der Punkt hängt als offener Thread an seiner ersten Version.
+  // Kein anderes Set wartet: Es geht in den Eingang, der Hinweis führt zum Asset. Der Punkt hängt als offener Thread an
+  // seiner ersten Version.
+  await decisionFlash(page).getByRole("link", { name: "Open asset" }).click();
   await expect(page).toHaveURL(/\/p\/moon-base\/a\/anker$/);
   await expect(page.getByRole("heading", { name: "Anker", level: 1, exact: true })).toBeVisible();
   const [asset] = await data.search({ project: "moon-base" });
@@ -160,7 +162,10 @@ test("finale: a failing comment keeps the promotion, “Try again” repeats onl
   expect(await data.comments(asset?.id ?? "")).toHaveLength(0);
 
   await failure.getByRole("button", { name: "Try again" }).click();
-  await expect(page).toHaveURL(/\/p\/moon-base\/a\/anker$/);
+  await expect(decisionFlash(page).getByRole("link", { name: "Open asset" })).toHaveAttribute(
+    "href",
+    "/p/moon-base/a/anker",
+  );
   expect(await data.comments(asset?.id ?? "")).toHaveLength(1);
   expect(await data.search({ project: "moon-base" })).toHaveLength(1); // nicht zweimal übernommen
 });
@@ -197,7 +202,10 @@ test("finale: a lost response to the comment does not create the thread twice", 
   expect(await data.comments(asset?.id ?? "")).toHaveLength(1);
 
   await failure.getByRole("button", { name: "Try again" }).click();
-  await expect(page).toHaveURL(/\/p\/moon-base\/a\/anker$/);
+  await expect(decisionFlash(page).getByRole("link", { name: "Open asset" })).toHaveAttribute(
+    "href",
+    "/p/moon-base/a/anker",
+  );
   // Nachgesehen statt noch einmal angelegt: Es bleibt ein Thread.
   expect(await data.comments(asset?.id ?? "")).toHaveLength(1);
 });
@@ -228,7 +236,8 @@ test("finale: none fits rejects every open candidate; reasons and note reach the
   await expect(confirm).toBeFocused();
   await keys(page, "Enter");
 
-  // Zurück im Kontaktabzug zeigt das Set den Ausgang, und alle offenen Kandidaten sind verworfen.
+  // Der Hinweis führt zurück in den Kontaktabzug: Das Set zeigt den Ausgang, und alle offenen Kandidaten sind verworfen.
+  await decisionFlash(page).getByRole("link", { name: "Back to the set" }).click();
   await expect(page).toHaveURL(/\/p\/moon-base\/sets\/anker-lauf-1$/);
   const band = page.getByRole("region", { name: "Decision on this run" });
   await expect(band.getByText("None fits")).toBeVisible();

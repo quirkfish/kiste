@@ -20,12 +20,52 @@ import {
 import { versionSheet } from "@/lib/sprite-sheet";
 import { mainFile } from "@/lib/version-info";
 
-// Zwei Spalten auf dem Handy, ab `sm` so viele, wie mit der Mindestbreite der Kachelgröße passen.
-const GRID: Record<TileSize, string> = {
-  s: "sm:grid-cols-[repeat(auto-fill,minmax(7rem,1fr))]",
+// Zwei Spalten auf dem Handy, ab `sm` so viele, wie mit der Mindestbreite der Kachelgröße passen. `fill`: `auto-fit` lässt
+// leere Spalten wegfallen, die Kacheln teilen sich die ganze Breite.
+const GRID: Record<TileSize | "fill", string> = {
+  s: "sm:grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))]",
   m: "sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]",
   l: "sm:grid-cols-[repeat(auto-fill,minmax(16rem,1fr))]",
+  fill: "sm:grid-cols-[repeat(auto-fit,minmax(16rem,1fr))]",
 };
+
+/** Stern oder ✕ auf der Kachel: Ein Klick markiert, noch einer nimmt es zurück (wie `f` und `x`). */
+function MarkButton({
+  number,
+  mark,
+  pressed,
+  onFocus,
+  onClick,
+}: {
+  number: number;
+  mark: "favorite" | "rejected";
+  pressed: boolean;
+  onFocus: () => void;
+  onClick: () => void;
+}) {
+  const { t } = useTranslation();
+  const label = t(`sets.tile.${mark}`, { number });
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-pressed={pressed}
+      title={label}
+      onFocus={onFocus}
+      onClick={onClick}
+      className="grid size-9 cursor-pointer place-items-center rounded-lg text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-lg:size-11"
+    >
+      {mark === "favorite" ? (
+        <StarIcon
+          aria-hidden
+          className={cn("size-4", pressed && "fill-amber-400 text-amber-500")}
+        />
+      ) : (
+        <XIcon aria-hidden className={cn("size-4", pressed && "text-red-500")} />
+      )}
+    </button>
+  );
+}
 
 type TileProps = {
   set: Asset;
@@ -36,17 +76,20 @@ type TileProps = {
   /** Die hervorgehobene Kachel spielt ihr Sprite-Sheet ab (erst, nachdem jemand den Cursor bewegt hat). */
   animated: boolean;
   selected: boolean;
-  /** Zeigt das Kästchen zum Auswählen (nur mit `write`). */
+  /** Zeigt das Kästchen zum Auswählen sowie Stern und ✕ (nur mit `write`). */
   selectable: boolean;
   /** Wird `true`, wenn die Kachel verschwindet, während der Fokus in ihr liegt. */
   focusLost: RefObject<boolean>;
   onFocusTile: () => void;
   onToggleSelect: () => void;
+  onMark: (mark: "favorite" | "rejected") => void;
 };
 
 /**
- * Eine Kachel: Vorschau (der Link öffnet die Einzelansicht), Nummer, Markierung (Favorit, verworfen), „übernommen“ und
- * das Kästchen zum Auswählen; bei Audio in der Mitte „Abspielen/Pause“ (er öffnet und wählt nichts) vor der Wellenform. Der Name der Kachel für Screenreader nennt Nummer, Markierung und Übernahme.
+ * Eine Kachel: Vorschau (der Link öffnet die Einzelansicht) mit Nummer und „übernommen“, bei Audio in der Mitte
+ * „Abspielen/Pause“ (er öffnet und wählt nichts) vor der Wellenform. Darunter die Leiste mit dem Kästchen zum Auswählen,
+ * Stern und ✕: Auf dem Bild verdeckten sie auf kleinen Kacheln fast die Hälfte. Ohne `write` steht nur die Markierung auf
+ * dem Bild. Der Name der Kachel für Screenreader nennt Nummer, Markierung und Übernahme.
  */
 function Tile({
   set,
@@ -59,6 +102,7 @@ function Tile({
   focusLost,
   onFocusTile,
   onToggleSelect,
+  onMark,
 }: TileProps) {
   const { t } = useTranslation();
   const item = useRef<HTMLLIElement>(null);
@@ -84,87 +128,104 @@ function Tile({
         candidate.mark === "rejected" && "opacity-60",
       )}
     >
-      <Link
-        to="/p/$project/sets/$set"
-        params={{ project: set.projectSlug, set: set.slug }}
-        search={{ ...search, c: candidate.number }}
-        aria-label={candidateLabel(t, candidate)}
-        onFocus={onFocusTile}
-        className="block rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-      >
-        <Thumbnail sha256={candidate.thumbnailSha256} type={set.type} />
-        {sheet && (
-          <SpriteThumb
-            sheet={sheet}
-            assetId={set.id}
-            number={candidate.number}
-            mainPath={mainFile(candidate)?.path}
-            fallbackSha256={candidate.thumbnailSha256}
-            current={highlighted && animated}
-          />
-        )}
-        {audio && (
-          <AudioWaveformOverlay
-            thumbnail={candidate.thumbnailSha256}
-            id={audio.sha256}
-            resolve={() =>
-              waveTarget(audio, sessionSource(set.id, candidate.number).fileUrl(audio.path))
-            }
-          />
-        )}
-        <Badge aria-hidden className="absolute bottom-1 left-1 bg-background/80 tabular-nums">
-          {candidate.number}
-        </Badge>
-      </Link>
-      {audio && (
-        <AudioPlayButton
-          src={sessionSource(set.id, candidate.number).fileUrl(audio.path)}
-          name={t("sets.tile.candidate", { number: candidate.number })}
-          className="absolute inset-0 m-auto"
+      <div className="relative">
+        <Link
+          to="/p/$project/sets/$set"
+          params={{ project: set.projectSlug, set: set.slug }}
+          search={{ ...search, c: candidate.number }}
+          aria-label={candidateLabel(t, candidate)}
           onFocus={onFocusTile}
-        />
-      )}
-      {selectable && (
-        <label className="absolute top-1 left-1 grid size-9 cursor-pointer place-items-center rounded-lg bg-background/80 has-disabled:cursor-not-allowed has-disabled:opacity-50 max-lg:size-11">
-          <input
-            type="checkbox"
-            className="size-5 accent-primary"
-            checked={selected}
-            disabled={!isPromotable(candidate)}
-            onFocus={onFocusTile}
-            onChange={onToggleSelect}
-          />
-          <span className="sr-only">{t("sets.tile.select", { number: candidate.number })}</span>
-        </label>
-      )}
-      {candidate.mark !== "none" && (
-        <span
-          aria-hidden
-          className="absolute top-1 right-1 grid size-7 place-items-center rounded-full bg-background/80"
+          className="block rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >
-          {candidate.mark === "favorite" ? (
-            <StarIcon className="size-4 fill-amber-400 text-amber-500" />
-          ) : (
-            <XIcon className="size-4 text-red-500" />
+          <Thumbnail sha256={candidate.thumbnailSha256} type={set.type} />
+          {sheet && (
+            <SpriteThumb
+              sheet={sheet}
+              assetId={set.id}
+              number={candidate.number}
+              mainPath={mainFile(candidate)?.path}
+              fallbackSha256={candidate.thumbnailSha256}
+              current={highlighted && animated}
+            />
           )}
-        </span>
-      )}
-      {candidate.promoted && (
-        <Badge
-          aria-hidden
-          className="absolute right-1 bottom-1 gap-1 bg-green-100 text-green-900 dark:bg-green-500/20 dark:text-green-200"
-        >
-          <CheckIcon className="size-3" />
-          {t("sets.promoted")}
-        </Badge>
+          {audio && (
+            <AudioWaveformOverlay
+              thumbnail={candidate.thumbnailSha256}
+              id={audio.sha256}
+              resolve={() =>
+                waveTarget(audio, sessionSource(set.id, candidate.number).fileUrl(audio.path))
+              }
+            />
+          )}
+          <Badge aria-hidden className="absolute bottom-1 left-1 bg-background/80 tabular-nums">
+            {candidate.number}
+          </Badge>
+        </Link>
+        {audio && (
+          <AudioPlayButton
+            src={sessionSource(set.id, candidate.number).fileUrl(audio.path)}
+            name={t("sets.tile.candidate", { number: candidate.number })}
+            className="absolute inset-0 m-auto"
+            onFocus={onFocusTile}
+          />
+        )}
+        {!selectable && candidate.mark !== "none" && (
+          <span
+            aria-hidden
+            className="absolute top-1 right-1 grid size-7 place-items-center rounded-full bg-background/80"
+          >
+            {candidate.mark === "favorite" ? (
+              <StarIcon className="size-4 fill-amber-400 text-amber-500" />
+            ) : (
+              <XIcon className="size-4 text-red-500" />
+            )}
+          </span>
+        )}
+        {candidate.promoted && (
+          <Badge
+            aria-hidden
+            className="absolute right-1 bottom-1 gap-1 bg-green-100 text-green-900 dark:bg-green-500/20 dark:text-green-200"
+          >
+            <CheckIcon className="size-3" />
+            {t("sets.promoted")}
+          </Badge>
+        )}
+      </div>
+      {selectable && (
+        <div className="flex items-center justify-between lg:p-1">
+          <label className="grid size-9 cursor-pointer place-items-center rounded-lg has-disabled:cursor-not-allowed has-disabled:opacity-50 max-lg:size-11">
+            <input
+              type="checkbox"
+              className="size-5 accent-primary"
+              checked={selected}
+              disabled={!isPromotable(candidate)}
+              onFocus={onFocusTile}
+              onChange={onToggleSelect}
+            />
+            <span className="sr-only">{t("sets.tile.select", { number: candidate.number })}</span>
+          </label>
+          <div className="flex">
+            {(["favorite", "rejected"] as const).map((mark) => (
+              <MarkButton
+                key={mark}
+                number={candidate.number}
+                mark={mark}
+                pressed={candidate.mark === mark}
+                onFocus={onFocusTile}
+                onClick={() => onMark(mark)}
+              />
+            ))}
+          </div>
+        </div>
       )}
     </li>
   );
 }
 
 /**
- * Raster der Kandidaten (der Kontaktabzug): Kacheln nach Nummer, die Kachelgröße ab `sm` wählbar, auf dem Handy zwei
- * Spalten. Bilder laden erst, wenn sie ins Bild kommen. Eine Kachel (`cursor`, ihre Nummer) ist hervorgehoben: Auf sie
+ * Raster der Kandidaten (der Kontaktabzug): Kacheln nach Nummer, die Kachelgröße ab `sm` wählbar oder `fill` (die Kacheln
+ * teilen sich die Breite, höchstens so groß, dass eine Reihe ins Fenster passt), auf dem Handy zwei Spalten. Bilder laden
+ * erst, wenn sie ins Bild kommen. Eine Kachel (`cursor`, ihre Nummer) ist hervorgehoben: Auf sie
  * wirken die Tastenkürzel. Sie kommt beim Wechsel ins Bild; liegt der Fokus im Raster, folgt er ihr, und der Fokus in einer
  * Kachel macht diese zum Cursor. Fällt die Kachel mit dem Fokus aus dem Raster (Markieren im Filter „Offen“), bekommt die
  * neue hervorgehobene den Fokus: Er fiele sonst auf `body`, und die Tastatur finge am Seitenanfang neu an.
@@ -181,22 +242,24 @@ export function CandidateGrid({
   focusCursor = false,
   onCursor,
   onToggleSelect,
+  onMark,
 }: {
   set: Asset;
   candidates: readonly Candidate[];
   search: CandidateSearch;
-  size: TileSize;
+  size: TileSize | "fill";
   cursor: number | undefined;
   /** Die hervorgehobene Kachel spielt ihr Sprite-Sheet ab (der Cursor wurde bewegt, nicht nur die erste Kachel). */
   animateCursor?: boolean;
   /** Nummern der gewählten Kandidaten. */
   selection: readonly number[];
-  /** Die Kacheln tragen das Kästchen zum Auswählen (ohne `write` im Projekt nicht). */
+  /** Die Kacheln tragen das Kästchen zum Auswählen sowie Stern und ✕ (ohne `write` im Projekt nicht). */
   selectable?: boolean;
   /** Kommt das Raster aus der Einzelansicht zurück, nimmt die hervorgehobene Kachel beim Erscheinen den Fokus (nur der Wert beim ersten Rendern zählt). */
   focusCursor?: boolean;
   onCursor: (number: number) => void;
   onToggleSelect: (candidate: Candidate) => void;
+  onMark: (candidate: Candidate, mark: "favorite" | "rejected") => void;
 }) {
   const { t } = useTranslation();
   const list = useRef<HTMLUListElement>(null);
@@ -223,7 +286,18 @@ export function CandidateGrid({
   });
 
   return (
-    <ul ref={list} aria-label={t("sets.grid")} className={cn("grid grid-cols-2 gap-3", GRID[size])}>
+    <ul
+      ref={list}
+      aria-label={t("sets.grid")}
+      className={cn("grid grid-cols-2 gap-3", GRID[size])}
+      // 23rem: Kopf, Filter, Entscheidungsleiste und die Leiste der Kachel. Das Bild hat 4:3, also passt so eine Reihe ins
+      // Fenster. 40rem: In einem sehr flachen Fenster (Handy quer) gäbe das sonst ein schmales oder gar kein Raster.
+      style={
+        size === "fill"
+          ? { maxWidth: `max(40rem, ${candidates.length} * (100dvh - 23rem) * 4 / 3)` }
+          : undefined
+      }
+    >
       {candidates.map((candidate) => (
         <Tile
           key={candidate.id}
@@ -237,6 +311,7 @@ export function CandidateGrid({
           focusLost={focusLost}
           onFocusTile={() => onCursor(candidate.number)}
           onToggleSelect={() => onToggleSelect(candidate)}
+          onMark={(mark) => onMark(candidate, mark)}
         />
       ))}
     </ul>
