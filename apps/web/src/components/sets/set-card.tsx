@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { blobUrl } from "@/api";
 import { CommentAuthor } from "@/components/comments/comment-author";
-import { SetProgress } from "@/components/sets/set-progress";
+import { SetPick } from "@/components/sets/set-pick";
 import { Badge } from "@/components/ui/badge";
 import { formatDateTime } from "@/lib/format";
 
@@ -45,7 +45,7 @@ function PreviewStrip({ sha256s }: { sha256s: readonly string[] }) {
 
 /**
  * Karte eines Sets in der Liste des Projekts: Vorschau der ersten Kandidaten, Name (der Link deckt die ganze Karte ab und
- * führt zum Kontaktabzug), Anzahl, offene Kommentare, Fortschritt der Sichtung und der Ersteller. Vorschau und Ersteller
+ * führt zur Seite des Sets), Anzahl, offene Kommentare, die Wahl (ADR 0020) und der Ersteller. Vorschau und Ersteller
  * liefert die Liste selbst (`previewSha256s`, `creator`), die Karte stellt keine eigene Anfrage.
  */
 export function SetCard({ set }: { set: CandidateSet }) {
@@ -73,7 +73,7 @@ export function SetCard({ set }: { set: CandidateSet }) {
             </Badge>
           )}
         </div>
-        <SetProgress counts={set.counts} />
+        <SetPick pick={set.pick} decision={set.decision?.kind ?? null} />
         <p className="flex min-w-0 flex-wrap items-center gap-x-2 text-muted-foreground text-xs">
           {/* Ohne Ersteller (`null`) war es das Admin-Token; ohne Kandidaten gibt es noch keinen. */}
           {set.counts.total > 0 && (

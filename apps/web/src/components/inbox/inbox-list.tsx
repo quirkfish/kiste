@@ -45,7 +45,7 @@ function ReasonChip({ reason, entry }: { reason: InboxReason; entry: InboxEntry 
       )}
     >
       {Icon && <Icon className="size-3" aria-hidden />}
-      {t(`inbox.reason.${reason}`, { count: entry.counts?.none ?? 0 })}
+      {t(`inbox.reason.${reason}`, { count: entry.counts?.total ?? 0 })}
     </span>
   );
 }

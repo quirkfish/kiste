@@ -11,6 +11,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { client, meQuery } from "@/api";
 import { AuthPage, Field, FormError, field } from "@/components/form";
+import { heldActions } from "@/components/sets/held";
 import { Button } from "@/components/ui/button";
 import { suggestHandle } from "@/lib/agents";
 import { isNotFound } from "@/lib/errors";
@@ -47,8 +48,10 @@ export function LinkForm({ token, link }: { token: string; link: AccountLinkLook
       return unwrap(await client.api.POST("/account-links/redeem", { body }));
     },
     onSuccess: async (user) => {
-      // Der Link ist verbraucht; nichts aus dem Cache gehört dem neuen Konto (wie bei Login und Einrichtung).
+      // Der Link ist verbraucht; nichts aus dem Cache gehört dem neuen Konto (wie bei Login und Einrichtung), auch keine
+      // zurückgehaltene Aktion an einem Set.
       forgetInviteToken();
+      heldActions.claim(user.id);
       queryClient.clear();
       queryClient.setQueryData(meQuery.queryKey, user);
       await navigate({ to: "/", replace: true });

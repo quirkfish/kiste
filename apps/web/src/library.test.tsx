@@ -58,6 +58,7 @@ const ANCHOR = hit("space-boys", "Anchor Run", {
   description: "calm anchor variants",
   creator: COMFY,
   counts: { none: 3, favorite: 1, rejected: 1, total: 5, promoted: 0 },
+  pick: 4,
 });
 const ALL = [DRONE, OLD, HANGAR, ANCHOR];
 
@@ -161,7 +162,7 @@ test("Kandidaten-Set in der Liste: Marke „Candidate set“, Zahl der Kandidate
   }
 });
 
-test("Ersteller und Fortschritt kommen aus dem Treffer: Form nach der Art des Benutzers, keine Anfrage je Set", async () => {
+test("Ersteller und Wahl kommen aus dem Treffer: Form nach der Art des Benutzers, keine Anfrage je Set", async () => {
   const unknown = hit("space-boys", "Token Pad", { type: "audio" }); // ohne Ersteller (Admin-Token)
   const calls = server([HANGAR, DRONE, ANCHOR, unknown]);
   renderApp("/bibliothek");
@@ -178,9 +179,10 @@ test("Ersteller und Fortschritt kommen aus dem Treffer: Form nach der Art des Be
   expect(hitRow("Space Drone").getByText("Rainer")).toBeTruthy();
   expect(human.className).toContain("rounded-full");
   expect(human.textContent).toBe("R");
-  // Ein Set hat den Ersteller seines ersten Kandidaten und seinen Fortschritt aus `counts`.
+  // Ein Set hat den Ersteller seines ersten Kandidaten und die Wahl (ADR 0020); Markierungen zählen nicht mehr.
   expect(hitRow("Anchor Run").getByRole("img", { name: "Agent" })).toBeTruthy();
-  expect(hitRow("Anchor Run").getByText("3 open · 1 favorited · 1 rejected")).toBeTruthy();
+  expect(hitRow("Anchor Run").getByText("Picked: #4")).toBeTruthy();
+  expect(hitRow("Anchor Run").queryByText(/favorited/)).toBeNull();
   // Ohne Ersteller steht keine Marke da.
   expect(hitRow("Token Pad").queryByRole("img")).toBeNull();
   // Nichts davon braucht eine Anfrage je Zeile.
@@ -487,7 +489,7 @@ test("Vorschau eines Bildes: Angaben, Referenz, Öffnen und Herunterladen; der K
   expect(document.activeElement).toBe(opener);
 });
 
-test("Vorschau von Audio spielt die Datei ab, die eines Sets zeigt Zähler und Fortschritt aus dem Treffer", async () => {
+test("Vorschau von Audio spielt die Datei ab, die eines Sets zeigt Zahl und Wahl aus dem Treffer", async () => {
   // jsdom kennt keine Audioformate; der Browser sagt „maybe“.
   const canPlay = vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("maybe");
   const calls = server();
@@ -509,7 +511,7 @@ test("Vorschau von Audio spielt die Datei ab, die eines Sets zeigt Zähler und F
 
   fireEvent.click(page.getByRole("button", { name: "Preview of Anchor Run" }));
   const set = within(page.getByRole("complementary", { name: "Preview" }));
-  expect(set.getByText("3 open · 1 favorited · 1 rejected")).toBeTruthy();
+  expect(set.getByText("Picked: #4")).toBeTruthy();
   expect(set.getByText("ComfyUI Bot")).toBeTruthy();
   expect(set.getByText("Candidate set")).toBeTruthy();
   expect(set.getByText("5 candidates")).toBeTruthy();

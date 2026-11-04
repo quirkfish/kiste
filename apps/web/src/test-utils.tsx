@@ -5,7 +5,6 @@ import type {
   Agent,
   ApiToken,
   AuditEvent,
-  CandidateSet,
   Comment,
   Invitation,
   Me,
@@ -23,6 +22,7 @@ import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { vi } from "vitest";
+import { heldActions } from "@/components/sets/held";
 import type { Origin } from "@/lib/origin";
 import { createAppRouter } from "./router";
 import {
@@ -34,7 +34,7 @@ import {
   invitationAdminApi,
 } from "./test-accounts";
 import { auditApi } from "./test-audit";
-import { candidatesApi } from "./test-candidates";
+import { candidatesApi, type FakeChoices } from "./test-candidates";
 import { commentsApi } from "./test-comments";
 import { type FakeShared, guestApi } from "./test-guest";
 import { guestLinksApi } from "./test-guest-links";
@@ -46,7 +46,7 @@ import { type TokenData, tokensApi } from "./test-tokens";
 export type { FakeAccount, FakeLink } from "./test-accounts";
 export { account, invitation } from "./test-accounts";
 export { auditEvent } from "./test-audit";
-export { candidate, THUMB } from "./test-candidates";
+export { candidate, type FakeChoices, THUMB } from "./test-candidates";
 export { CONFLICT_MESSAGE, comment } from "./test-comments";
 export type { FakeShared } from "./test-guest";
 export { sharedAsset } from "./test-guest";
@@ -158,14 +158,13 @@ export type FakeState = {
   blocked?: Record<string, Promise<void>>;
   /** Das Anlegen von Tokens (`POST /tokens`, `POST /agents/{id}/tokens`) antwortet erst, wenn dieses Promise erfüllt ist (für die laufende Anfrage). */
   tokensBlocked?: Promise<void>;
-  /** Markierungen (`PATCH /candidate-sets/{id}/candidates`) antworten erst, wenn dieses Promise erfüllt ist (für sofort sichtbare Markierungen). */
-  marksBlocked?: Promise<void>;
-  /** Eine Markierung scheitert mit 500 (nach `marksBlocked`), wenn diese Funktion für ihren Body `true` gibt: So scheitert eine Anfrage und die nächste nicht. */
-  marksFail?: (body: { ids: string[]; mark: string }) => boolean;
   /** Uploads (`PUT /blobs`, `PATCH /uploads/…`) warten auf dieses Promise; ein Abbruch beendet das Warten. */
   uploadsBlocked?: Promise<void>;
-  /** Der Ausgang eines Laufs je Set (ID), wie `GET /candidate-sets/{id}` ihn liefert (ADR 0014). */
-  outcomes?: Record<string, NonNullable<CandidateSet["outcome"]>>;
+  /**
+   * Favorit, Wahl, Ziel (Asset-ID in `assets`) und Entscheidung je Set (ID), wie `GET /candidate-sets/{id}` sie liefert
+   * (ADR 0020); ohne Eintrag hat das Set nichts davon. `PUT /candidate-sets/{id}/decision` ändert sie.
+   */
+  choices?: Record<string, Partial<FakeChoices>>;
   /** Die direkten Vorgänger je Set (ID), die `derivedFrom` des Sets nennt: die Herkunftskette zwischen Läufen. */
   derivedFrom?: Record<string, Origin[]>;
   /**
@@ -184,6 +183,8 @@ export type Call = {
   body?: Record<string, unknown>;
   headers: Headers;
   query: URLSearchParams;
+  /** Die Anfrage darf die Seite überleben (`fetch` mit `keepalive`, beim Verlassen der Seite). */
+  keepalive: boolean;
 };
 
 const NOW = "2026-01-01T00:00:00.000Z";
@@ -228,6 +229,8 @@ export function hit(projectSlug: string, name: string, fields: Partial<SearchHit
     thumbnailSha256: null,
     creator: null,
     counts: null,
+    pick: null,
+    decision: null,
     ...fields,
   };
 }
@@ -645,7 +648,7 @@ export function fakeServer(state: FakeState) {
   };
   const storage: FakeStorage = { blobs: new Map(), tus: new Map() };
   const sets = {
-    outcomes: new Map(Object.entries(structuredClone(state.outcomes ?? {}))),
+    choices: new Map(Object.entries(structuredClone(state.choices ?? {}))),
     derived: new Map(Object.entries(structuredClone(state.derivedFrom ?? {}))),
     keys: new Map(),
   };
@@ -707,7 +710,13 @@ export function fakeServer(state: FakeState) {
       const json = request.headers.get("content-type")?.includes("json");
       const text = json ? await request.clone().text() : "";
       const body = text ? JSON.parse(text) : undefined;
-      calls.push({ route, body, headers: request.headers, query: url.searchParams });
+      calls.push({
+        route,
+        body,
+        headers: request.headers,
+        query: url.searchParams,
+        keepalive: request.keepalive,
+      });
       const nth = (nths.get(route) ?? 0) + 1;
       nths.set(route, nth);
       // Wie der Server je Request: aktuelle Admin-Rechte und Rollen aus dem Zustand des Tests.
@@ -722,14 +731,10 @@ export function fakeServer(state: FakeState) {
       if (intercepted === "fail") return error(500, "internal_error");
       if (route === "GET /projects") await state.projectsBlocked;
       await state.blocked?.[route];
-      if (route.startsWith("PATCH /candidate-sets/")) await state.marksBlocked;
       if (route === "POST /tokens" || /^POST \/agents\/[^/]+\/tokens$/.test(route)) {
         await state.tokensBlocked;
       }
       if (state.failing?.includes(route)) return error(500, "internal_error");
-      if (route.startsWith("PATCH /candidate-sets/") && state.marksFail?.(body)) {
-        return error(500, "internal_error");
-      }
       if (state.offline?.includes(route)) throw new TypeError("Failed to fetch");
       const denied = state.denied?.[route];
       if (denied) return error(403, denied);
@@ -790,7 +795,17 @@ export function fakeServer(state: FakeState) {
               body,
               state.uploadsBlocked,
             )) ??
-            inboxApi({ inbox: state.inbox ?? {}, assets, comments, me }, route, url.searchParams) ??
+            inboxApi(
+              {
+                inbox: state.inbox ?? {},
+                assets,
+                comments,
+                me,
+                decided: (setId) => Boolean(sets.choices.get(setId)?.decision),
+              },
+              route,
+              url.searchParams,
+            ) ??
             commentsApi(
               { assets, comments, users, versions: detail.versions, me },
               route,
@@ -882,6 +897,8 @@ export function scrollToEnd() {
 
 export function renderApp(path: string) {
   window.scrollTo = vi.fn(); // jsdom kennt kein scrollTo, der Router ruft es auf
+  // Zurückgehaltene Aktionen an Sets liegen außerhalb von React: Die eines früheren Tests gehören nicht hierher.
+  heldActions.clear();
   observers.clear();
   vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver);
   const { router, queryClient } = createAppRouter(createMemoryHistory({ initialEntries: [path] }));

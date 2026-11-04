@@ -419,20 +419,23 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
         data: new Blob([SPRITE_WIDE_PNG], { type: "image/png" }),
         metadata: { spritesheet: { columns: 2, rows: 2, fps: 2 } },
       })),
-    /** Markiert Kandidaten eines Sets (z. B. als Favoriten), ohne sie im Raster anzuklicken. */
-    async markCandidates(setId: string, ids: string[], mark: "none" | "favorite" | "rejected") {
+    /**
+     * Setzt den Favoriten des Agenten (ADR 0020, `PUT /candidate-sets/{id}/favorite`): Er wird die Wahl und die aktuelle
+     * Version des Ziels. Nur mit dem Token eines Agenten (`seedAsAgent`); sonst 403 `agent_only`.
+     */
+    async setFavorite(setId: string, number: number) {
       return unwrap(
-        await client.api.PATCH("/candidate-sets/{id}/candidates", {
+        await client.api.PUT("/candidate-sets/{id}/favorite", {
           params: { path: { id: setId } },
-          body: { ids, mark },
+          body: { number },
         }),
-      ).items;
+      );
     },
-    /** Ein Kandidaten-Set mit seinen Kandidaten (Markierungen, Übernahme, Thumbnails), optional nur mit einer Markierung. */
-    async candidateSet(id: string, mark?: "none" | "favorite" | "rejected") {
+    /** Ein Kandidaten-Set mit seinen Kandidaten (Favorit, Wahl, Ziel, Entscheidung, Behalten, Thumbnails). */
+    async candidateSet(id: string) {
       return unwrap(
         await client.api.GET("/candidate-sets/{id}", {
-          params: { path: { id }, query: { mark, limit: 200 } },
+          params: { path: { id }, query: { limit: 200 } },
         }),
       );
     },

@@ -7,7 +7,6 @@ import { MENTION_CASES } from "../../../packages/core/test/mention-cases.ts";
 import { insertMention, mentionTrigger } from "./lib/mentions";
 import {
   type Call,
-  candidate,
   comment,
   fakeServer,
   hit,
@@ -135,39 +134,4 @@ test("der Editor im Eingang fragt die Vorschläge mit dem Projekt des Eintrags",
   await screen.findByRole("group", { name: "Decision" });
   fireEvent.keyDown(document.body, { key: "c" });
   expect(await suggest(calls, "New comment", "an")).toEqual(["space-boys"]);
-});
-
-test("der Editor eines Punkts im Finale fragt die Vorschläge mit dem Projekt des Sets", async () => {
-  // Der Rahmen jeder Bühne hat in jsdom keine Größe; hier misst er 800 × 600 (wie in `finale.test.tsx`).
-  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
-  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
-  Element.prototype.setPointerCapture = vi.fn();
-  try {
-    const set = hit("space-boys", "Schiff", {
-      id: "set1",
-      kind: "candidate_set",
-      currentVersion: 2,
-    });
-    const image = { auto: { image: { width: 4000, height: 3000 } } };
-    const calls = fakeServer({
-      loggedIn: true,
-      projects: [SPACE],
-      assets: [set],
-      versions: {
-        set1: [1, 2].map((n) => candidate("set1", n, { metadata: image, mark: "favorite" })),
-      },
-      users: [ANNA, RAINER],
-    });
-    renderApp("/p/space-boys/sets/schiff/finale?c=1,2");
-    await screen.findByRole("heading", { name: "Finale", level: 1 });
-    await waitFor(() => expect(screen.queryAllByRole("application")).toHaveLength(2));
-    const card = within(screen.getByRole("article", { name: "Candidate 1" }));
-    fireEvent.click(card.getByRole("radio", { name: "Best" }));
-    fireEvent.keyDown(document.body, { key: "p" });
-    const stage = screen.getByRole("application", { name: "Image view: Candidate 1" });
-    fireEvent.keyDown(stage, { key: "Enter" });
-    expect(await suggest(calls, /^Text of point/, "an")).toEqual(["space-boys"]);
-  } finally {
-    Reflect.deleteProperty(Element.prototype, "setPointerCapture");
-  }
 });

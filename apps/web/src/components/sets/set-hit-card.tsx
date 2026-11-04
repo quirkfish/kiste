@@ -14,12 +14,13 @@ import {
   Thumbnail,
 } from "@/components/asset-card";
 import { Highlight } from "@/components/highlight";
+import { SetPick } from "@/components/sets/set-pick";
 import { Badge } from "@/components/ui/badge";
 
 /**
  * Karte eines Kandidaten-Sets als Suchtreffer: Vorschau des neuesten Kandidaten, Name (der Link deckt die ganze Karte ab und
- * führt zum Kontaktabzug), der Ersteller (der des ersten Kandidaten), die Marke „Kandidaten-Set“ mit der Zahl der Kandidaten,
- * die Zahl offener Kommentare und die Fundstellen (der Prompt eines beliebigen Kandidaten findet das Set). Status und Typ
+ * führt zur Seite des Sets), der Ersteller (der des ersten Kandidaten), die Marke „Kandidaten-Set“ mit der Zahl der
+ * Kandidaten, die Zahl offener Kommentare, die Wahl (ADR 0020) und die Fundstellen (der Prompt eines beliebigen Kandidaten findet das Set). Status und Typ
  * gibt es bei einem Set nicht.
  */
 export const SetHitCard = memo(function SetHitCard({
@@ -61,6 +62,7 @@ export const SetHitCard = memo(function SetHitCard({
           {hit.archivedAt && <Badge>{t("assets.archived")}</Badge>}
           {hit.openComments > 0 && <OpenCommentsBadge count={hit.openComments} />}
         </div>
+        <SetPick pick={hit.pick} decision={hit.decision} />
         <HitDetails hit={hit} />
         <p className="text-muted-foreground text-xs empty:hidden">
           <MatchedIn hit={hit} />

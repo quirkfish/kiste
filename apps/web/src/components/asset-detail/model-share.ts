@@ -1,4 +1,4 @@
-// Was mehrere 3D-Ansichten teilen, wenn sie nebeneinander stehen (Finale, F-26): die Kamera, der Turntable, Drahtgitter und
+// Was mehrere 3D-Ansichten teilen, wenn sie nebeneinander stehen: die Kamera, der Turntable, Drahtgitter und
 // Licht, dazu die Form der Bühne und das Werkzeug „Punkt setzen“. Wie `usePins` ein Kontext: Der 3D-Viewer liest ihn, ohne
 // dass `Viewer` und die lazy geladenen Chunks darum Eigenschaften durchreichen. Ohne three.js (das steckt im Chunk des Viewers).
 import { createContext, type ReactNode, type Ref, use } from "react";
@@ -12,11 +12,11 @@ export type ModelShare = {
   turntable: boolean;
   wireframe: boolean;
   lighting: LightPreset;
-  /** Wie die Bühne heißt, statt des Namens des Assets: Neben anderen sagt er, welche gemeint ist (Finale: „Kandidat 7“). */
+  /** Wie die Bühne heißt, statt des Namens des Assets: Neben anderen sagt er, welche gemeint ist („Kandidat 7“). */
   name: string;
   /** Form der Bühne statt der Größe der Detailseite, etwa bei Karten nebeneinander. */
   stageClassName: string;
-  /** Was statt der Bühne steht, wenn es nichts in 3D zu zeigen gibt (kein glTF, keine Vorschau): im Finale das Thumbnail. */
+  /** Was statt der Bühne steht, wenn es nichts in 3D zu zeigen gibt (kein glTF, keine Vorschau), etwa das Thumbnail. */
   fallback?: ReactNode;
   /** Gibt das Werkzeug „Punkt setzen“ heraus, damit eine Schaltfläche außerhalb der Bühne es auslösen kann. */
   toolRef?: Ref<PointHandle>;

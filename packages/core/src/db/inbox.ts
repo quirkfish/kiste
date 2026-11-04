@@ -6,8 +6,10 @@
 // - `review`: Die aktuelle Version eines Assets hat den Status `review` und stammt nicht vom Benutzer. Hat er an ihr einen
 //   offenen Wurzelthread angelegt, liegt der Ball beim Agenten (`open_thread`) und `review` entfällt; Threads an älteren
 //   Versionen, erledigte, fremde und bloße Antworten ändern daran nichts.
-// - `candidates`: Ein Set hat keinen übernommenen Kandidaten und keinen Ausgang (ADR 0014), aber mindestens einen ohne
-//   Markierung.
+// - `candidates`: Ein Set hat noch keine Entscheidung (ADR 0020, `set_outcome` leer), mindestens einen Kandidaten und ist
+//   nicht überholt: Kein später angelegtes Set desselben Projekts mit demselben Ziel (`set_target_id`) ist entschieden
+//   oder wartet selbst (siehe `candidatePoints`). Markierungen und
+//   Übernahmen zählen nicht mehr; ein überholtes Set bleibt über seine Seite und die Suche erreichbar.
 // - `fix_reported`: Ein Wurzelthread des Benutzers ist von einem Agenten in der aktuellen Version des Assets erledigt,
 //   und diese ist noch `draft` oder `review`. Der Status `approved` oder `rejected` beendet das Warten, Wiederöffnen auch.
 // - `mentioned`: Ein offener Thread, in dem jemand anderes den Benutzer @erwähnt (Wurzel oder Antwort).
@@ -17,13 +19,13 @@
 // Gründe `agents` (nur Punkte des Benutzers):
 // - `open_thread`: Ein offener Wurzelthread des Benutzers an einer Version oder einem Kandidaten, den ein Agent angelegt hat.
 // - `rejected`: Die aktuelle Version eines Agenten, die der Benutzer zuletzt verworfen hat (wie `openRejections`).
-// - `outcome`: Ein Set mit Kandidaten eines Agenten, an dem der Benutzer einen Ausgang festgehalten hat („Neuer Lauf“,
-//   „Keiner passt“, ADR 0014), solange kein Folge-Set (`provenance.derivedFrom`) danach angelegt wurde und der Ausgang
-//   nicht zurückgenommen ist: dasselbe, was `list_open_feedback` dem Agenten zeigt.
+// - `outcome`: Ein Set mit Kandidaten eines Agenten, an dem der Benutzer „Keiner passt“ entschieden hat (`none`, auch ein
+//   alter Ausgang, ADR 0014/0020), solange kein Folge-Set (`provenance.derivedFrom`) danach angelegt wurde: dasselbe, was
+//   `list_open_feedback` dem Agenten zeigt. Eine Entscheidung `picked` wartet auf niemanden.
 //
 // Zeiten: Jeder Grund hat `since` (ab wann er gilt) und `changedAt` (seine jüngste Änderung durch andere; bei den meisten
 // derselbe Zeitpunkt). Der Eintrag nimmt das älteste `since` und das jüngste `changedAt`; danach ist er sortiert, jüngste
-// Änderung zuerst. Eigene Handlungen des Benutzers (Markieren, eigene Antworten) schieben `changedAt` nicht vor.
+// Änderung zuerst. Eigene Handlungen des Benutzers (eigene Antworten) schieben `changedAt` nicht vor.
 //
 // Aufbau wie `openFeedback`: Erst werden die Gründe ohne Inhalt gesucht (eine Abfrage je Grund, unabhängig von ihrer
 // Zahl), dann nur für die Einträge der Seite Assets, Zähler, Vorschauen und Benutzer nachgeladen.
@@ -170,9 +172,12 @@ const reviewPoints = (db: Conn, userId: string, assetFilter: SQL) =>
   );
 
 /**
- * `candidates`: Zeit sind die Anlagezeiten der Kandidaten ohne Urteil und der Favoriten, der älteste und der jüngste. Ein
- * Favorit wartet noch auf die Entscheidung; sind alle verworfen, wartet nichts mehr. Ein Set mit Ausgang wartet nicht mehr:
- * Das Urteil über den Lauf liegt vor, auch wenn Kandidaten unmarkiert blieben.
+ * `candidates`: Zeit sind die Anlagezeiten der Kandidaten, der älteste und der jüngste. Ein Set wartet, bis ein Mensch
+ * entschieden hat (ADR 0020), wenn es Kandidaten hat und nicht überholt ist: Ein später angelegtes Set desselben Projekts
+ * mit demselben Ziel nimmt seinen Platz ein (bei gleicher Zeit das mit der größeren ID), wenn es entschieden ist oder
+ * selbst wartet (aktiv, mit Kandidaten). Ein leerer Lauf (der Agent brach vor den Kandidaten ab) oder ein verworfener
+ * (archiviert, ohne Entscheidung) nimmt niemandem den Platz: Sonst wartete für dieses Ziel gar nichts mehr. Ohne Ziel ist
+ * ein Set nie überholt. `assets_set_target` hält die Suche nach dem Nachfolger klein.
  */
 const candidatePoints = (db: Conn, assetFilter: SQL) =>
   spanPoints(
@@ -183,9 +188,15 @@ const candidatePoints = (db: Conn, assetFilter: SQL) =>
       JOIN projects p ON p.id = a.project_id
       JOIN versions v ON v.asset_id = a.id
       JOIN candidates c ON c.version_id = v.id
-      WHERE a.kind = 'candidate_set' AND a.set_outcome IS NULL AND c.mark IN ('none', 'favorite') AND ${assetFilter}
-        AND NOT EXISTS (SELECT 1 FROM versions pv JOIN candidates pc ON pc.version_id = pv.id
-                        WHERE pv.asset_id = a.id AND pc.promoted_version_id IS NOT NULL)
+      WHERE a.kind = 'candidate_set' AND a.set_outcome IS NULL AND ${assetFilter}
+        AND NOT EXISTS (SELECT 1 FROM assets n
+                        WHERE n.set_target_id = a.set_target_id AND n.project_id = a.project_id
+                          AND n.kind = 'candidate_set'
+                          AND (n.created_at > a.created_at OR (n.created_at = a.created_at AND n.id > a.id))
+                          AND (n.set_outcome IS NOT NULL
+                               OR (n.archived_at IS NULL
+                                   AND EXISTS (SELECT 1 FROM versions nv JOIN candidates nc ON nc.version_id = nv.id
+                                               WHERE nv.asset_id = n.id))))
       GROUP BY a.id`),
   );
 
@@ -264,9 +275,9 @@ const rejectionPoints = (db: Conn, userId: string, assetFilter: SQL) =>
   );
 
 /**
- * `outcome`: Ausgänge, die der Benutzer an Sets mit Kandidaten eines Agenten festgehalten hat, solange kein Folge-Set
- * danach angelegt wurde (`setsWithFollowUp`). Zeit ist die Entscheidung. Eine Entscheidung `picked` (ADR 0020) wartet
- * auf keinen Agenten; die Regeln des Eingangs zu Entscheidungen folgen mit #294.
+ * `outcome`: Entscheidungen „Keiner passt“ (`none`, auch ein alter Ausgang `refine`) des Benutzers an Sets mit Kandidaten
+ * eines Agenten, solange kein Folge-Set danach angelegt wurde (`setsWithFollowUp`). Zeit ist die Entscheidung. Eine
+ * Entscheidung `picked` (ADR 0020) wartet auf keinen Agenten; eine dabei verworfene Wahl erscheint als `rejected` am Ziel.
  */
 const outcomePoints = (db: Conn, userId: string, assetFilter: SQL) => {
   const rows = db.all<{ assetId: string; at: number }>(sql`

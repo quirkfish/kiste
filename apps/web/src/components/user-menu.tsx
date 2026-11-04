@@ -4,6 +4,7 @@ import { Link, useNavigate, useRouteContext } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { client, meQuery } from "@/api";
+import { heldActions } from "@/components/sets/held";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -38,8 +39,15 @@ export function UserMenu() {
   const queue = useUploadQueue();
   const uploading = useUploadsActive();
   const [confirming, setConfirming] = useState(false);
-  /** Das Abmelden ist gescheitert: warum, und ob dabei schon Uploads abgebrochen wurden. */
-  const [failure, setFailure] = useState<{ error: Error; cancelled: boolean } | null>(null);
+  /**
+   * Das Abmelden ist gescheitert: warum, ob dabei schon Uploads abgebrochen wurden und ob es eine zurückgehaltene Aktion an
+   * einem Set war, die nicht ankam (dann ist man noch angemeldet).
+   */
+  const [failure, setFailure] = useState<{
+    error: Error;
+    cancelled: boolean;
+    held?: boolean;
+  } | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
 
   async function logout() {
@@ -50,6 +58,23 @@ export function UserMenu() {
     const cancelled =
       Boolean(failure?.cancelled) || queue.getSnapshot().some((upload) => upload.status !== "done");
     await settleWithin(queue.cancelAll(), DISCARD_TIMEOUT_MS);
+    // Zurückgehaltene Aktionen an Kandidaten-Sets gehen vorher raus, solange die Sitzung noch gilt (ADR 0020), und was
+    // schon unterwegs ist, kommt erst an; höchstens 5 Sekunden. Scheitert dabei eine, bleibt man angemeldet: Nach dem
+    // Abmelden könnte sie niemand mehr wiederholen. Ihr Hinweis steht oben; ein zweites Abmelden vergisst sie.
+    const pending = new Set(
+      heldActions
+        .getSnapshot()
+        .filter((action) => action.state === "held" || action.state === "sending")
+        .map((action) => action.id),
+    );
+    await settleWithin(heldActions.flush(), DISCARD_TIMEOUT_MS);
+    const lost = heldActions
+      .getSnapshot()
+      .find((action) => pending.has(action.id) && action.state === "failed");
+    if (lost?.error) {
+      setFailure({ error: lost.error, cancelled, held: true });
+      return;
+    }
     // 401: Die Sitzung war schon beendet, auch das ist abgemeldet.
     try {
       const result = await client.api.POST("/auth/logout");
@@ -60,6 +85,7 @@ export function UserMenu() {
       return;
     }
     createResumeStore({ userId: me.id }).clear();
+    heldActions.clear();
     queryClient.clear();
     queryClient.setQueryData(meQuery.queryKey, null);
     await navigate({ to: "/login", search: {} });
@@ -145,7 +171,8 @@ export function UserMenu() {
             <DialogTitle>{t("userMenu.logoutFailed.title")}</DialogTitle>
             <DialogDescription asChild>
               <p role="alert" className="text-destructive">
-                {failure && errorText(t, failure.error)}
+                {failure && errorText(t, failure.error, failure.held ? "sets.held" : undefined)}
+                {failure?.held && ` ${t("userMenu.logoutFailed.held")}`}
                 {failure?.cancelled && ` ${t("userMenu.logoutFailed.cancelled")}`}
               </p>
             </DialogDescription>

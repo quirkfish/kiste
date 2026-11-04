@@ -3,20 +3,20 @@ import i18n from "i18next";
 import { expect, test } from "vitest";
 import {
   adjacent,
-  applyMarks,
   awaitsPreviews,
   awaitsThumbnails,
   candidateLabel,
+  candidateState,
+  canKeep,
+  canTake,
   changeCandidateSearch,
-  countMarks,
   cursorIndex,
-  filterByMark,
-  isPromotable,
+  fileName,
+  keepName,
   parseCandidateSearch,
+  type SetChoices,
   THUMBNAIL_POLLS,
   tileSizeOf,
-  toggledMark,
-  withCandidates,
 } from "@/lib/candidates";
 import "./i18n";
 import { candidateSetQuery, candidateSetsQuery, pollForPreviews, pollForThumbnails } from "./api";
@@ -24,20 +24,26 @@ import { candidate } from "./test-utils";
 
 const SET = "set";
 const NUMBERS = [1, 2, 3, 4, 5].map((n) => candidate(SET, n));
+const KEPT = {
+  versionId: "v",
+  assetId: "a",
+  ref: "p/a",
+  version: 1,
+  by: null,
+  at: "2026-10-19T12:00:00.000Z",
+};
+const NONE: SetChoices = { favorite: null, pick: null, decision: null };
 
-test("Adresse: Filter, Kandidat und Kachelgröße; Ungültiges fällt weg, jeder Schlüssel steht im Ergebnis", () => {
+test("Adresse: Kandidat und Kachelgröße; Ungültiges und das alte `?mark=` fallen weg, jeder Schlüssel steht im Ergebnis", () => {
   expect(parseCandidateSearch({ mark: "favorite", c: 12, size: "l" })).toEqual({
-    mark: "favorite",
     c: 12,
     size: "l",
   });
   // Alle Schlüssel stehen da, auch ohne Wert: Nur so überschreibt der Router einen ungültigen Rohwert.
-  expect(Object.keys(parseCandidateSearch({})).sort()).toEqual(["c", "mark", "size"]);
+  expect(Object.keys(parseCandidateSearch({})).sort()).toEqual(["c", "size"]);
   // Die mittlere Größe ist der Standard und steht nicht in der Adresse.
   expect(parseCandidateSearch({ size: "m" }).size).toBeUndefined();
   expect(parseCandidateSearch({ size: "xl" }).size).toBeUndefined();
-  expect(parseCandidateSearch({ mark: "all" }).mark).toBeUndefined();
-  expect(parseCandidateSearch({ mark: "none" }).mark).toBe("none");
   for (const bad of [0, -1, 1.5, "abc", "", null, Number.NaN, 2 ** 60]) {
     expect(parseCandidateSearch({ c: bad }).c, String(bad)).toBeUndefined();
   }
@@ -46,50 +52,19 @@ test("Adresse: Filter, Kandidat und Kachelgröße; Ungültiges fällt weg, jeder
 });
 
 test("Änderungen an der Adresse: ungültige und leere Werte entfernen den Wert", () => {
-  const current = parseCandidateSearch({ mark: "rejected", c: 3 });
-  expect(changeCandidateSearch(current, { c: 4 })).toEqual({
-    mark: "rejected",
-    c: 4,
-    size: undefined,
-  });
+  const current = parseCandidateSearch({ c: 3, size: "l" });
+  expect(changeCandidateSearch(current, { c: 4 })).toEqual({ c: 4, size: "l" });
   expect(changeCandidateSearch(current, { c: undefined }).c).toBeUndefined();
-  expect(changeCandidateSearch(current, { mark: "bogus" }).mark).toBeUndefined();
+  expect(changeCandidateSearch(current, { size: "bogus" }).size).toBeUndefined();
   expect(changeCandidateSearch(current, { size: "s" }).size).toBe("s");
   expect(tileSizeOf({})).toBe("m");
   expect(tileSizeOf({ size: "s" })).toBe("s");
-});
-
-test("Zähler und Filter rechnen mit den geladenen Kandidaten", () => {
-  const list = [
-    candidate(SET, 1, { mark: "favorite" }),
-    candidate(SET, 2, { mark: "rejected" }),
-    candidate(SET, 3),
-    candidate(SET, 4, {
-      mark: "favorite",
-      promoted: {
-        versionId: "v",
-        assetId: "a",
-        ref: "p/a",
-        version: 1,
-        by: null,
-        at: "2026-10-19T12:00:00.000Z",
-      },
-    }),
-  ];
-  expect(countMarks(list)).toEqual({ none: 1, favorite: 2, rejected: 1, total: 4, promoted: 1 });
-  expect(countMarks([])).toEqual({ none: 0, favorite: 0, rejected: 0, total: 0, promoted: 0 });
-  expect(filterByMark(list).map((c) => c.number)).toEqual([1, 2, 3, 4]);
-  expect(filterByMark(list, "favorite").map((c) => c.number)).toEqual([1, 4]);
-  expect(filterByMark(list, "none").map((c) => c.number)).toEqual([3]);
-  expect(isPromotable(list[0] as (typeof list)[number])).toBe(true);
-  expect(isPromotable(list[3] as (typeof list)[number])).toBe(false);
 });
 
 test("der Cursor des Rasters: seine Kachel, sonst die nächste danach, sonst die letzte; ohne Cursor die erste", () => {
   const list = [2, 4, 6].map((n) => candidate(SET, n));
   expect(cursorIndex(list, undefined)).toBe(0);
   expect(cursorIndex(list, 4)).toBe(1);
-  // Kandidat 3 fiel aus dem Filter: Der Cursor rückt auf die nächste Kachel vor.
   expect(cursorIndex(list, 3)).toBe(1);
   expect(cursorIndex(list, 1)).toBe(0);
   expect(cursorIndex(list, 99)).toBe(2);
@@ -103,19 +78,88 @@ test("Nachbarn nach Nummer, auch von einem Kandidaten, der nicht in der Liste st
   expect(adjacent(list, 4, -1)?.number).toBe(2);
   expect(adjacent(list, 6, 1)).toBeUndefined();
   expect(adjacent(list, 2, -1)).toBeUndefined();
-  // 5 steht nicht in der Liste (der Filter trifft ihn nicht mehr): vor und zurück gehen von seiner Stelle aus.
   expect(adjacent(list, 5, 1)?.number).toBe(6);
   expect(adjacent(list, 5, -1)?.number).toBe(4);
   expect(adjacent([], 1, 1)).toBeUndefined();
 });
 
-test("dieselbe Taste noch einmal nimmt die Markierung zurück", () => {
-  expect(toggledMark("none", "favorite")).toBe("favorite");
-  expect(toggledMark("favorite", "favorite")).toBe("none");
-  expect(toggledMark("rejected", "favorite")).toBe("favorite");
-  expect(toggledMark("none", "rejected")).toBe("rejected");
-  expect(toggledMark("rejected", "rejected")).toBe("none");
-  expect(toggledMark("favorite", "rejected")).toBe("rejected");
+test("Favorit, Wahl, Verworfen, Behalten: was die Kachel trägt und was Nehmen und Behalten dürfen (ADR 0020)", () => {
+  const [one, two, three] = NUMBERS as [
+    (typeof NUMBERS)[number],
+    (typeof NUMBERS)[number],
+    (typeof NUMBERS)[number],
+  ];
+  const kept = { ...three, promoted: KEPT };
+  const set: SetChoices = { favorite: 1, pick: 2, decision: null };
+  // Ohne Favorit und Wahl trägt keine Kachel etwas, und alles geht.
+  expect(candidateState(NONE, one)).toEqual({
+    favorite: false,
+    picked: false,
+    rejected: false,
+    kept: false,
+    keeping: false,
+  });
+  expect([canTake(candidateState(NONE, one)), canKeep(candidateState(NONE, one))]).toEqual([
+    true,
+    true,
+  ]);
+  // Der verdrängte Favorit (#1): Nehmen und Behalten gehen beide.
+  const displaced = candidateState(set, one);
+  expect(displaced).toMatchObject({ favorite: true, picked: false });
+  expect([canTake(displaced), canKeep(displaced)]).toEqual([true, true]);
+  // Die Wahl (#2): weder Nehmen noch Behalten.
+  const picked = candidateState(set, two);
+  expect(picked).toMatchObject({ picked: true, rejected: false });
+  expect([canTake(picked), canKeep(picked)]).toEqual([false, false]);
+  // Behalten (#3): Nehmen geht, Behalten nicht mehr; ebenso, solange „+ Behalten“ wartet.
+  expect([canTake(candidateState(set, kept)), canKeep(candidateState(set, kept))]).toEqual([
+    true,
+    false,
+  ]);
+  const keeping = candidateState(set, three, new Set([3]));
+  expect(keeping).toMatchObject({ kept: false, keeping: true });
+  expect(canKeep(keeping)).toBe(false);
+  // Sobald der Server es behalten hat, ist es nicht mehr „wird behalten“.
+  expect(candidateState(set, kept, new Set([3]))).toMatchObject({ kept: true, keeping: false });
+  // Nach „Keiner passt“ ist die Wahl verworfen.
+  const decision = {
+    kind: "none" as const,
+    pick: null,
+    favorite: 1,
+    reasons: [],
+    note: "",
+    by: null,
+    at: "2026-01-01T00:00:00.000Z",
+  };
+  expect(candidateState({ ...set, decision }, two)).toMatchObject({ picked: true, rejected: true });
+});
+
+test("+ Behalten heißt das neue Asset nach der Hauptdatei ohne Endung", () => {
+  const withFile = (path: string) =>
+    candidate(SET, 7, {
+      files: [{ path, sha256: "0".repeat(64), role: "main", size: 1, mime: "image/png" }],
+    });
+  expect(keepName(withFile("wing_run_3.png"))).toBe("wing_run_3");
+  expect(keepName(withFile("renders/hull.v2.glb"))).toBe("hull.v2");
+  expect(keepName(withFile("README"))).toBe("README");
+  expect(keepName(withFile(".png"))).toBe("#7");
+  expect(fileName(withFile("renders/hull.v2.glb"))).toBe("hull.v2.glb");
+});
+
+test("Thumbnails werden nur für Bild-Kandidaten erwartet", () => {
+  const withThumb = candidate(SET, 1);
+  const waiting = candidate(SET, 2, { thumbnailSha256: null });
+  const model = candidate(SET, 3, {
+    thumbnailSha256: null,
+    files: [
+      { path: "a.glb", sha256: "0".repeat(64), role: "main", size: 1, mime: "model/gltf-binary" },
+    ],
+  });
+  expect(awaitsThumbnails([withThumb])).toBe(false);
+  expect(awaitsThumbnails([withThumb, waiting])).toBe(true);
+  // Ein Modell bekommt nie ein Thumbnail: Darauf wartet niemand.
+  expect(awaitsThumbnails([withThumb, model])).toBe(false);
+  expect(awaitsThumbnails([])).toBe(false);
 });
 
 function detail(): CandidateSetDetail {
@@ -153,64 +197,6 @@ function detail(): CandidateSetDetail {
   };
 }
 
-test("unterwegs befindliche Markierungen liegen über dem bestätigten Stand, in der Reihenfolge der Tasten", () => {
-  const confirmed = NUMBERS.map((c) => (c.number === 3 ? { ...c, mark: "rejected" as const } : c));
-  const marks = (list: readonly { mark: string }[]) => list.map((c) => c.mark);
-
-  // Ohne unterwegs befindliche Markierung ist es dieselbe Liste.
-  expect(applyMarks(confirmed, [])).toBe(confirmed);
-  // Eine Markierung für mehrere Kandidaten; der Rest bleibt, das Original wird nicht verändert.
-  const one = applyMarks(confirmed, [{ ids: [`${SET}-v2`, `${SET}-v4`], mark: "favorite" }]);
-  expect(marks(one)).toEqual(["none", "favorite", "rejected", "favorite", "none"]);
-  expect(marks(confirmed)).toEqual(["none", "none", "rejected", "none", "none"]);
-  expect(one[0]).toBe(confirmed[0]); // unberührte Kandidaten bleiben dieselben Objekte
-  // Zwei Markierungen für denselben Kandidaten: die spätere gilt (f, dann x).
-  const two = applyMarks(confirmed, [
-    { ids: [`${SET}-v2`], mark: "favorite" },
-    { ids: [`${SET}-v2`], mark: "rejected" },
-  ]);
-  expect(two[1]?.mark).toBe("rejected");
-  // Wieder auf den bestätigten Stand gelegt (der Server lehnte die erste ab): Nur die zweite bleibt darüber.
-  expect(applyMarks(confirmed, [{ ids: [`${SET}-v2`], mark: "rejected" }])[1]?.mark).toBe(
-    "rejected",
-  );
-  expect(applyMarks(confirmed, [])[1]?.mark).toBe("none");
-  // Eine Markierung, die dem bestätigten Stand entspricht, ändert nichts; unbekannte IDs werden übergangen.
-  expect(applyMarks(confirmed, [{ ids: [`${SET}-v3`, "unknown"], mark: "rejected" }])[2]).toBe(
-    confirmed[2],
-  );
-});
-
-test("die Antwort des Servers ersetzt die Kandidaten im Cache", () => {
-  const answer = candidate(SET, 1, { mark: "favorite" });
-  const merged = withCandidates(detail(), [answer]);
-  expect(merged.candidates.map((c) => c.mark)).toEqual([
-    "favorite",
-    "none",
-    "none",
-    "none",
-    "none",
-  ]);
-  expect(merged.candidates[0]).toBe(answer);
-  expect(detail().candidates.every((c) => c.mark === "none")).toBe(true);
-});
-
-test("Thumbnails werden nur für Bild-Kandidaten erwartet", () => {
-  const withThumb = candidate(SET, 1);
-  const waiting = candidate(SET, 2, { thumbnailSha256: null });
-  const model = candidate(SET, 3, {
-    thumbnailSha256: null,
-    files: [
-      { path: "a.glb", sha256: "0".repeat(64), role: "main", size: 1, mime: "model/gltf-binary" },
-    ],
-  });
-  expect(awaitsThumbnails([withThumb])).toBe(false);
-  expect(awaitsThumbnails([withThumb, waiting])).toBe(true);
-  // Ein Modell bekommt nie ein Thumbnail: Darauf wartet niemand.
-  expect(awaitsThumbnails([withThumb, model])).toBe(false);
-  expect(awaitsThumbnails([])).toBe(false);
-});
-
 test("die Liste der Sets fragt nach, solange der Server die Vorschau als unfertig meldet, höchstens 40-mal", () => {
   const set = (total: number, previews: number, previewPending: boolean) => ({
     ...detail(),
@@ -240,34 +226,28 @@ test("die Liste der Sets fragt nach, solange der Server die Vorschau als unferti
   expect(candidateSetsQuery("p").refetchInterval).toBe(pollForPreviews);
 });
 
-test("der Name einer Kachel nennt Nummer, Markierung und Übernahme", async () => {
+test("der Name einer Kachel nennt Nummer und Marken", async () => {
   const t = i18n.getFixedT("en");
-  expect(candidateLabel(t, candidate(SET, 12))).toBe("Candidate 12");
-  expect(candidateLabel(t, candidate(SET, 12, { mark: "favorite" }))).toBe(
-    "Candidate 12, Favorite",
+  const set: SetChoices = { favorite: 12, pick: 7, decision: null };
+  expect(candidateLabel(t, candidate(SET, 3), candidateState(set, candidate(SET, 3)))).toBe(
+    "Candidate 3",
   );
+  const twelve = candidate(SET, 12, { promoted: KEPT });
+  expect(candidateLabel(t, twelve, candidateState(set, twelve))).toBe(
+    "Candidate 12, Agent's favorite, Kept",
+  );
+  const seven = candidate(SET, 7);
+  expect(candidateLabel(t, seven, candidateState(set, seven))).toBe("Candidate 7, Picked");
   expect(
-    candidateLabel(
-      t,
-      candidate(SET, 7, {
-        mark: "rejected",
-        promoted: {
-          versionId: "v",
-          assetId: "a",
-          ref: "p/a",
-          version: 1,
-          by: null,
-          at: "2026-10-19T12:00:00.000Z",
-        },
-      }),
-    ),
-  ).toBe("Candidate 7, Rejected, Promoted");
-  expect(candidateLabel(i18n.getFixedT("de"), candidate(SET, 12, { mark: "favorite" }))).toBe(
-    "Kandidat 12, Favorit",
+    candidateLabel(i18n.getFixedT("de"), seven, candidateState({ ...set, favorite: 7 }, seven)),
+  ).toBe("Kandidat 7, Favorit des Agenten, Gewählt");
+  const four = candidate(SET, 4);
+  expect(candidateLabel(t, four, candidateState(set, four, new Set([4])))).toBe(
+    "Candidate 4, Keeping …",
   );
 });
 
-test("die Abfrage der Kandidaten fragt in Abständen nach Thumbnails, solange welche fehlen, und pausiert mit Markierungen unterwegs", () => {
+test("die Abfrage der Kandidaten fragt in Abständen nach Thumbnails, solange welche fehlen", () => {
   const waiting = { ...detail(), candidates: [candidate(SET, 1, { thumbnailSha256: null })] };
   const done = { ...detail(), candidates: [candidate(SET, 1)] };
   const state = (data: CandidateSetDetail | undefined, dataUpdateCount: number) => ({
@@ -278,15 +258,5 @@ test("die Abfrage der Kandidaten fragt in Abständen nach Thumbnails, solange we
   expect(pollForThumbnails(state(undefined, 0))).toBe(false);
   // Nach 40 Anfragen gibt sie auf (ein Bild, das nie ein Thumbnail bekommt, soll nicht ewig nachfragen).
   expect(pollForThumbnails(state(waiting, THUMBNAIL_POLLS))).toBe(false);
-
-  const running = candidateSetQuery(SET);
-  expect(running.refetchInterval).toBe(pollForThumbnails);
-  expect(running.refetchOnWindowFocus).toBe(true);
-  expect(running.refetchOnReconnect).toBe(true);
-  const paused = candidateSetQuery(SET, { paused: true });
-  expect(paused.refetchInterval).toBe(false);
-  expect(paused.refetchOnWindowFocus).toBe(false);
-  expect(paused.refetchOnReconnect).toBe(false);
-  // Derselbe Schlüssel: Pausieren ändert nicht, welche Daten gemeint sind.
-  expect(paused.queryKey).toEqual(running.queryKey);
+  expect(candidateSetQuery(SET).refetchInterval).toBe(pollForThumbnails);
 });

@@ -120,7 +120,7 @@ describe("GET /inbox", () => {
     expect((await inbox(rainer)).counts).toEqual({ me: 0, agents: 0 });
   });
 
-  test("Set mit 41 Kandidaten steht im Eingang, bis alle verworfen sind oder einer übernommen ist", async () => {
+  test("Set mit 41 Kandidaten steht im Eingang, bis ein Mensch entscheidet; ein neuerer Lauf mit demselben Ziel überholt es", async () => {
     const { bot, rainer, files, inbox } = await setup();
     const set = await bot.request("POST", "/projects/space-boys/candidate-sets", {
       name: "Anker-Lauf",
@@ -133,16 +133,14 @@ describe("GET /inbox", () => {
     expect(ids).toHaveLength(41);
 
     /** Der Eintrag des Sets, mit den Zählern von `GET /candidate-sets/{id}` verglichen. */
-    async function entry() {
+    async function entry(id: string = set.body.id) {
       const { me, agents } = await inbox(rainer);
       expect(agents).toEqual([]);
-      const found = me.find((e) => e.assetId === set.body.id);
-      const detail = await rainer.request("GET", `/candidate-sets/${set.body.id}`);
+      const found = me.find((e) => e.assetId === id);
+      const detail = await rainer.request("GET", `/candidate-sets/${id}`);
       if (found) expect(found.counts).toEqual(detail.body.counts);
       return found;
     }
-    const mark = (list: string[], mark: string) =>
-      rainer.request("PATCH", `/candidate-sets/${set.body.id}/candidates`, { ids: list, mark });
 
     expect(await entry()).toMatchObject({
       kind: "candidate_set",
@@ -153,22 +151,42 @@ describe("GET /inbox", () => {
       creator: { handle: "comfy-bot" },
       counts: { none: 41, favorite: 0, rejected: 0, total: 41, promoted: 0 },
     });
-    expect((await mark(ids.slice(0, 40), "rejected")).status).toBe(200);
-    expect((await entry())?.counts).toMatchObject({ none: 1, rejected: 40 });
-    // Ein Favorit wartet weiter, aufs Übernehmen; erst wenn alle verworfen sind, ist nichts mehr zu entscheiden.
-    expect((await mark(ids.slice(40), "favorite")).status).toBe(200);
-    expect((await entry())?.counts).toMatchObject({ none: 0, favorite: 1, rejected: 40 });
-    expect((await mark(ids.slice(40), "rejected")).status).toBe(200);
-    expect(await entry()).toBeUndefined();
-    expect((await mark(ids.slice(40), "favorite")).status).toBe(200);
-    expect((await entry())?.counts).toMatchObject({ none: 0, favorite: 1, rejected: 40 });
-
-    const promoted = await rainer.request("POST", `/candidate-sets/${set.body.id}/promote`, {
-      ids: ids.slice(40),
-      target: { kind: "new-asset", name: "Anker final" },
+    // Alte Markierungen (bis #295) und „Behalten“ sind keine Entscheidung; der Favorit des Agenten auch nicht.
+    const marked = await rainer.request("PATCH", `/candidate-sets/${set.body.id}/candidates`, {
+      ids,
+      mark: "rejected",
     });
-    expect(promoted.status).toBe(201);
+    expect(marked.status).toBe(200);
+    const kept = await rainer.request("POST", `/candidate-sets/${set.body.id}/promote`, {
+      ids: ids.slice(40),
+      target: { kind: "new-asset", name: "Anker extra" },
+    });
+    expect(kept.status).toBe(201);
+    const favorite = await bot.request("PUT", `/candidate-sets/${set.body.id}/favorite`, {
+      number: 2,
+    });
+    expect(favorite.status).toBe(200);
+    expect(await entry()).toMatchObject({ reasons: ["candidates"] });
+
+    // Ein neuerer Lauf mit demselben Ziel: Nur er wartet, der alte ist überholt und weiter lesbar.
+    const next = await bot.request("POST", "/projects/space-boys/candidate-sets", {
+      name: "Anker-Lauf 2",
+      target: favorite.body.target.ref,
+    });
+    await bot.request("POST", `/candidate-sets/${next.body.id}/candidates`, {
+      candidates: [{ files, provenance: { seed: 99 } }],
+    });
     expect(await entry()).toBeUndefined();
+    expect(await entry(next.body.id)).toMatchObject({ reasons: ["candidates"] });
+    expect((await rainer.request("GET", `/candidate-sets/${set.body.id}`)).status).toBe(200);
+
+    // Die Entscheidung eines Menschen beendet das Warten.
+    const decided = await rainer.request("PUT", `/candidate-sets/${next.body.id}/decision`, {
+      kind: "picked",
+      number: 1,
+    });
+    expect(decided.status).toBe(200);
+    expect(await entry(next.body.id)).toBeUndefined();
   });
 
   test("beide Sichten gehören dem Benutzer: Annas Thread steht bei ihr, nicht bei Rainer", async () => {

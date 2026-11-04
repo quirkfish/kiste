@@ -1,13 +1,6 @@
 import type { Asset, Candidate } from "@kiste/api";
 import { Link } from "@tanstack/react-router";
-import {
-  CheckIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  LayoutGridIcon,
-  StarIcon,
-  XIcon,
-} from "lucide-react";
+import { ChevronLeftIcon, ChevronRightIcon, LayoutGridIcon } from "lucide-react";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { MetadataPanel } from "@/components/asset-detail/metadata-panel";
@@ -16,25 +9,13 @@ import { VersionByline } from "@/components/asset-detail/version-byline";
 import { Viewer } from "@/components/asset-detail/viewer";
 import { CommentsPanel } from "@/components/comments/comments-panel";
 import { PinsProvider } from "@/components/pins/pins-provider";
+import { CandidateActions, CandidateBadges, Kbd } from "@/components/sets/candidate-badges";
 import { SpriteEditProvider } from "@/components/sprite/sprite-edit";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import type { CandidateSearch } from "@/lib/candidates";
-import { isPromotable } from "@/lib/candidates";
+import type { CandidateSearch, CandidateState } from "@/lib/candidates";
+import { fileName } from "@/lib/candidates";
 import { useFocusOnMount } from "@/lib/hooks";
 import { seedOf } from "@/lib/version-info";
-
-/** Taste im Namen einer Schaltfläche: nur am Desktop, Screenreader hören `aria-keyshortcuts`. */
-function Hint({ children }: { children: string }) {
-  return (
-    <kbd
-      aria-hidden
-      className="ml-1 hidden rounded border bg-background/60 px-1 font-mono text-muted-foreground text-xs lg:inline"
-    >
-      {children}
-    </kbd>
-  );
-}
 
 /**
  * Schaltfläche zum vorigen oder nächsten Kandidaten: ein Link, der den Eintrag der Einzelansicht im Verlauf ersetzt (die
@@ -79,40 +60,42 @@ function StepButton({
 
 /**
  * Einzelansicht eines Kandidaten (F-21, F-23): das Bild groß (der Viewer der Detailseite), Seed, Herkunft und Prompt,
- * darunter die Kommentare zu diesem Kandidaten. Darüber stehen die Schaltflächen für Favorit und Verwerfen (auf dem Handy
- * groß und über die ganze Breite), das Kästchen zum Auswählen, der Weg zurück ins Raster und zum vorigen und nächsten
- * Kandidaten. `previous` und `next` sind die Nachbarn im gefilterten Raster; fehlt einer, ist die Schaltfläche gesperrt.
- * Wer dem Kandidaten vorher übernommen wurde, bekommt den Link zum Ziel. Kommt die Ansicht aus dem Raster (`focusHeading`),
- * nimmt ihre Überschrift den Fokus: Die Kachel, auf der er lag, ist verschwunden, und der Screenreader liest, wo er ist.
+ * darunter die Kommentare und Punkte zu diesem Kandidaten. Darüber stehen die Marken (Favorit des Agenten, Gewählt,
+ * Behalten), **Nehmen** und **+ Behalten** (auf dem Handy groß, nur mit `write`), der Weg zurück ins Raster und zum
+ * vorigen und nächsten Kandidaten; fehlt ein Nachbar, ist die Schaltfläche gesperrt. Kommt die Ansicht aus dem Raster
+ * (`focusHeading`), nimmt ihre Überschrift den Fokus: Die Kachel, auf der er lag, ist verschwunden, und der Screenreader
+ * liest, wo er ist.
  */
 export function CandidateView({
   set,
   candidate,
   candidates,
+  state,
+  target,
   previous,
   next,
   search,
-  selected,
   focusHeading = false,
-  onMark,
-  onToggleSelect,
+  onTake,
+  onKeep,
   onBack,
 }: {
   set: Asset;
   candidate: Candidate;
   /** Alle Kandidaten des Sets (für die Versionen im Kommentarbereich und die Gesamtzahl). */
   candidates: readonly Candidate[];
+  state: CandidateState;
+  /** Das Ziel des Sets als `projekt/asset`, für den Link von „Gewählt“. */
+  target: string | null;
   previous?: Candidate;
   next?: Candidate;
   /** Adresse der Ansicht ohne die Einzelansicht. */
   search: CandidateSearch;
-  selected: boolean;
   /** Der Fokus geht beim Erscheinen auf die Überschrift (nur der Wert beim ersten Rendern zählt). */
   focusHeading?: boolean;
-  /** Favorit und Verwerfen; ohne fehlen die Knöpfe (nur mit `write` im Projekt). */
-  onMark?: (mark: "favorite" | "rejected") => void;
-  /** Das Kästchen zum Auswählen; ohne fehlt es (nur mit `write` im Projekt). */
-  onToggleSelect?: () => void;
+  /** Nehmen und Behalten; ohne fehlen die Knöpfe (nur mit `write` im Projekt). */
+  onTake?: () => void;
+  onKeep?: () => void;
   /** Zurück ins Raster (Esc). */
   onBack: () => void;
 }) {
@@ -120,8 +103,7 @@ export function CandidateView({
   const heading = useRef<HTMLHeadingElement>(null);
   useFocusOnMount(focusHeading, heading);
   const seed = seedOf(candidate);
-  const [promotedProject = set.projectSlug, promotedAsset = ""] =
-    candidate.promoted?.ref.split("/") ?? [];
+  const name = fileName(candidate);
 
   return (
     <div data-slot="candidate-view" className="grid gap-4">
@@ -130,7 +112,7 @@ export function CandidateView({
           <LayoutGridIcon />
           {/* Auf dem Handy nur das Symbol: Der Platz gehört dem Titel und den Pfeilen. */}
           <span className="max-md:sr-only">{t("sets.single.back")}</span>
-          <Hint>Esc</Hint>
+          <Kbd>Esc</Kbd>
         </Button>
         {/* `tabIndex={-1}`: fokussierbar per Programm, nicht in der Tab-Reihenfolge; ohne Rahmen, es ist keine Bedienfläche. */}
         <h2 ref={heading} tabIndex={-1} className="font-medium outline-none">
@@ -154,62 +136,20 @@ export function CandidateView({
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2 empty:hidden">
-        {onMark && (
-          <>
-            <Button
-              type="button"
-              variant={candidate.mark === "favorite" ? "default" : "outline"}
-              aria-pressed={candidate.mark === "favorite"}
-              aria-keyshortcuts="f"
-              className="max-md:min-w-0 max-md:flex-1"
-              onClick={() => onMark("favorite")}
-            >
-              <StarIcon className={candidate.mark === "favorite" ? "fill-current" : undefined} />
-              {t("sets.action.favorite")}
-              <Hint>f</Hint>
-            </Button>
-            <Button
-              type="button"
-              variant={candidate.mark === "rejected" ? "destructive" : "outline"}
-              aria-pressed={candidate.mark === "rejected"}
-              aria-keyshortcuts="x"
-              className="max-md:min-w-0 max-md:flex-1"
-              onClick={() => onMark("rejected")}
-            >
-              <XIcon />
-              {t("sets.action.reject")}
-              <Hint>x</Hint>
-            </Button>
-          </>
-        )}
-        {candidate.promoted ? (
-          <Badge className="gap-1 bg-green-100 px-2 py-1 text-green-900 text-sm dark:bg-green-500/20 dark:text-green-200">
-            <CheckIcon className="size-3.5" aria-hidden />
-            {t("sets.promotedTo")}
-            <Link
-              to="/p/$project/a/$asset"
-              params={{ project: promotedProject, asset: promotedAsset }}
-              className="font-medium underline"
-            >
-              {candidate.promoted.ref}
-            </Link>
-          </Badge>
-        ) : (
-          onToggleSelect && (
-            <label className="flex min-h-10 items-center gap-2 text-sm max-lg:min-h-11 max-md:w-full md:min-h-8">
-              <input
-                type="checkbox"
-                className="size-5 accent-primary"
-                checked={selected}
-                disabled={!isPromotable(candidate)}
-                onChange={onToggleSelect}
-              />
-              {t("sets.single.select")}
-            </label>
-          )
+        <CandidateBadges candidate={candidate} state={state} target={target} />
+        {onTake && onKeep && (
+          <CandidateActions
+            candidate={candidate}
+            state={state}
+            keys
+            className="max-md:w-full max-md:[&>*]:min-w-0 max-md:[&>*]:flex-1"
+            onTake={onTake}
+            onKeep={onKeep}
+          />
         )}
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+        {name && <p className="mono text-muted-foreground">{name}</p>}
         {seed && (
           <p>
             <span className="text-muted-foreground">{t("assetDetail.metadata.fact.seed")} </span>

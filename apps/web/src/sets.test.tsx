@@ -18,7 +18,7 @@ const SPACE = project("space-boys", { name: "Space Boys" });
 const MOON = project("moon-base", { name: "Moon Base" });
 const COMFY = { id: "u2", handle: "comfy-bot", name: "ComfyUI Bot", kind: "agent" } as const;
 
-/** Ein Set mit 5 Kandidaten: 2 Favoriten (einer übernommen), 1 verworfen, 2 offen. */
+/** Ein Set mit 5 Kandidaten, #4 ist behalten; #2 ist die Wahl (ADR 0020). */
 const ANCHOR = hit("space-boys", "Anchor Run", {
   id: "set1",
   kind: "candidate_set",
@@ -26,6 +26,7 @@ const ANCHOR = hit("space-boys", "Anchor Run", {
   thumbnailSha256: THUMB,
   creator: COMFY,
   counts: { none: 2, favorite: 2, rejected: 1, total: 5, promoted: 1 },
+  pick: 2,
 });
 const ANCHOR_CANDIDATES = [
   candidate("set1", 1, { mark: "favorite", creator: COMFY, thumbnailSha256: "1".repeat(64) }),
@@ -62,6 +63,7 @@ const server = (extra: Partial<FakeState> = {}) =>
     projects: [SPACE, MOON],
     assets: [ANCHOR, HULL, BACKDROP],
     versions: { set1: ANCHOR_CANDIDATES, set2: [candidate("set2", 1)] },
+    choices: { set1: { favorite: 2, pick: 2 } },
     ...extra,
   });
 
@@ -129,7 +131,7 @@ test("Reiter: Der aktive trägt aria-current auch mit Suchparametern der Asset-A
   ).toBeNull();
 }, 15_000); // drei Seiten nacheinander rendern
 
-test("Liste der Sets: Anzahl, Fortschritt, Ersteller, Vorschau der ersten Kandidaten und Link zum Kontaktabzug", async () => {
+test("Liste der Sets: Anzahl, Wahl, Ersteller, Vorschau der ersten Kandidaten und Link zur Seite des Sets", async () => {
   const calls = server();
   renderApp("/p/space-boys/sets");
   const page = await main();
@@ -140,7 +142,8 @@ test("Liste der Sets: Anzahl, Fortschritt, Ersteller, Vorschau der ersten Kandid
     "/p/space-boys/sets/anchor-run",
   );
   expect(card.getByText("5 candidates")).toBeTruthy();
-  expect(card.getByText("2 open · 2 favorited · 1 rejected · 1 promoted")).toBeTruthy();
+  expect(card.getByText("Picked: #2")).toBeTruthy();
+  expect(card.queryByText(/favorited/)).toBeNull();
   // Der Ersteller ist der des ersten Kandidaten (das Set trägt keinen).
   await card.findByText("ComfyUI Bot");
   expect(card.getByText("Created by")).toBeTruthy();
@@ -270,6 +273,37 @@ test("Liste der Sets: leer, mit Fehler und mit „Mehr laden“", async () => {
   expect(lists.map((c) => c.query.get("cursor"))).toEqual([null, "24"]);
 }, 30_000);
 
+test("nach „Keiner passt“ ist die gespeicherte Wahl verworfen: Karte, Zeile und Vorschau sagen „Rejected“, nicht „Picked“", async () => {
+  const decision = {
+    kind: "none" as const,
+    pick: { number: 2, ref: "space-boys/anchor", version: 1, url: "x" },
+    favorite: 2,
+    reasons: [],
+    note: "",
+    by: null,
+    at: "2026-11-04T09:00:00.000Z",
+  };
+  server({
+    assets: [{ ...ANCHOR, decision: "none" }, HULL, BACKDROP],
+    choices: { set1: { favorite: 2, pick: 2, decision } },
+  });
+  renderApp("/p/space-boys/sets");
+  const page = await main();
+  const heading = await page.findByRole("heading", { name: "Anchor Run", level: 2 });
+  const card = within(heading.closest("li") as HTMLElement);
+  expect(card.getByText("Rejected: #2")).toBeTruthy();
+  expect(card.queryByText("Picked: #2")).toBeNull();
+  cleanup();
+
+  renderApp("/bibliothek");
+  await main();
+  await waitFor(() => expect(hitNames()).toContain("Anchor Run"));
+  expect(hitRow("Anchor Run").getByText("Rejected: #2")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Preview of Anchor Run" }));
+  const preview = within(await screen.findByRole("complementary", { name: "Preview" }));
+  expect(preview.getByText("Rejected: #2")).toBeTruthy();
+});
+
 test("Bibliothek: Assets und Sets stehen in einer Liste, die Zeile des Sets führt zum Kontaktabzug", async () => {
   const calls = server();
   const router = renderApp("/bibliothek");
@@ -297,8 +331,8 @@ test("Bibliothek: Assets und Sets stehen in einer Liste, die Zeile des Sets füh
   // Die Zeile des Assets daneben hat Status und Version, aber keine Marke eines Sets.
   expect(hitRow("Hull").getByText("Draft")).toBeTruthy();
   expect(hitRow("Hull").queryByText("Candidate set")).toBeNull();
-  // Der Fortschritt und der Ersteller des Sets kommen mit dem Treffer: keine Anfrage je Set-Zeile.
-  expect(row.getByText("2 open · 2 favorited · 1 rejected · 1 promoted")).toBeTruthy();
+  // Die Wahl und der Ersteller des Sets kommen mit dem Treffer: keine Anfrage je Set-Zeile.
+  expect(row.getByText("Picked: #2")).toBeTruthy();
   expect(row.getByText("ComfyUI Bot")).toBeTruthy();
   expect(calls.filter((c) => c.route.startsWith("GET /candidate-sets/"))).toEqual([]);
 

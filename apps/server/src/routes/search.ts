@@ -8,6 +8,7 @@ import {
   CandidateCountsSchema,
   orNull,
   SearchQuery,
+  SetDecisionKind,
   SpriteSheetSchema,
   TagNames,
   toAssetDto,
@@ -58,6 +59,14 @@ const SearchHit = AssetSchema.extend({
     CandidateCountsSchema,
     "Nur bei Kandidaten-Sets: Anzahl der Kandidaten je Markierung, dieselben Zähler wie `GET /candidate-sets/{id}`; sonst `null`",
   ),
+  pick: z.number().int().nullable().openapi({
+    description:
+      "Nur bei Kandidaten-Sets: Nummer der Wahl (ADR 0020, wie `CandidateSet.pick`), `null` ohne Wahl und bei Assets",
+  }),
+  decision: SetDecisionKind.nullable().openapi({
+    description:
+      "Nur bei Kandidaten-Sets: Art der Entscheidung (wie `CandidateSet.decision.kind`); `null` ohne Entscheidung und bei Assets. Bei `none` ist die Version der Wahl verworfen",
+  }),
 }).openapi("SearchHit");
 
 export function searchRoutes(db: Db, publicUrl: string) {
@@ -155,6 +164,8 @@ export function searchRoutes(db: Db, publicUrl: string) {
             spritesheet: hit.spritesheet,
             creator: hit.creator,
             counts: hit.counts,
+            pick: hit.pick,
+            decision: hit.decision,
           })),
           nextCursor: result.nextCursor,
         },

@@ -1,11 +1,12 @@
-import { createFileRoute, Navigate } from "@tanstack/react-router";
+import { createFileRoute, Navigate, useRouter } from "@tanstack/react-router";
 import { AssetLoader } from "@/components/asset-detail/asset-loader";
-import { ContactSheet } from "@/components/sets/contact-sheet";
+import { SetView } from "@/components/sets/set-view";
 import { parseCandidateSearch } from "@/lib/candidates";
 
 /**
- * Kontaktabzug eines Kandidaten-Sets. Zustand (Filter, Einzelansicht, Kachelgröße) steht in der Adresse: `?mark=`, `?c=`,
- * `?size=`. Hinter dem Slug steht ein normales Asset? Dann gehört die Adresse der Detailseite.
+ * Seite eines Kandidaten-Sets (ADR 0020): dieselbe Ansicht wie im Eingang, dazu Kopf (Name, Verschieben, Archivieren) und
+ * die Einzelansicht. Zustand in der Adresse: `?c=` (Einzelansicht), `?size=` (Kachelgröße). Hinter dem Slug steht ein
+ * normales Asset? Dann gehört die Adresse der Detailseite.
  */
 export const Route = createFileRoute("/_app/p/$project/sets/$set")({
   validateSearch: parseCandidateSearch,
@@ -16,17 +17,19 @@ function SetPage() {
   const { project, set: slug } = Route.useParams();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
+  const router = useRouter();
   return (
     <AssetLoader project={project} slug={slug}>
       {(asset) =>
         asset.kind === "candidate_set" ? (
-          <ContactSheet
-            key={asset.id} // Auswahl und Cursor gehören zu einem Set
+          <SetView
+            key={asset.id} // Cursor und Dialog gehören zu einem Set
             set={asset}
             search={search}
             onSearchChange={(next, options) =>
               void navigate({ search: next, replace: options?.replace })
             }
+            returnTo={() => router.state.location.href}
           />
         ) : (
           <Navigate

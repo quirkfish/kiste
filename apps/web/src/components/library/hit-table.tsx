@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { CreatorMark, OpenCommentsBadge, SetBadge, StatusBadge } from "@/components/asset-badges";
 import { HitDetails, MatchedIn, Thumbnail } from "@/components/asset-card";
 import { Highlight } from "@/components/highlight";
-import { SetProgress } from "@/components/sets/set-progress";
+import { SetPick } from "@/components/sets/set-pick";
 import { Badge } from "@/components/ui/badge";
 import { formatDateTime, formatRelative } from "@/lib/format";
 import { useWide } from "@/lib/hooks";
@@ -50,11 +50,8 @@ function StatusCell({ hit }: { hit: SearchHit }) {
         {hit.archivedAt && <Badge>{t("assets.archived")}</Badge>}
         {hit.openComments > 0 && <OpenCommentsBadge count={hit.openComments} />}
       </div>
-      {isSet && hit.counts && (
-        <div className="w-full">
-          <SetProgress counts={hit.counts} />
-        </div>
-      )}
+      {/* Die Zahl der Kandidaten steht schon als Marke; darunter die Wahl, wenn es eine gibt (ADR 0020). */}
+      {isSet && <SetPick pick={hit.pick} decision={hit.decision} className="w-full" />}
     </div>
   );
 }

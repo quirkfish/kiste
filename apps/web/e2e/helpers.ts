@@ -11,11 +11,12 @@ export const mainNav = (page: Page) => page.getByRole("navigation", { name: "Mai
 export const projectNav = (page: Page) => page.getByRole("navigation", { name: "Projects" });
 /** Die Agenten der Seitenleiste. */
 export const agentNav = (page: Page) => page.getByRole("navigation", { name: "Agents" });
-/** Der Hinweis nach einer Entscheidung am oberen Rand: mit dem Satz und den Links zum neuen Asset und zurück zum Set. */
-export const decisionFlash = (page: Page) =>
-  page
-    .locator('[aria-live="polite"]')
-    .filter({ has: page.getByRole("link", { name: "Back to the set" }) });
+/**
+ * Die Hinweise zu den Aktionen an Kandidaten-Sets am oberen Rand (ADR 0020): „Taken: #3 · Set · Undo“, solange die Aktion
+ * zurückgehalten wird, danach kurz „Open asset“, gescheitert „Try again“. `data-state` ist `held`, `sending`, `failed` oder
+ * `done`.
+ */
+export const heldNotice = (page: Page) => page.locator("[data-slot=held-notice]");
 
 /**
  * Zeile (Tabelle) oder Karte (Raster) eines Treffers der Bibliothek und der Projektansicht, nach dem vollen Namen. Die
@@ -191,8 +192,7 @@ export async function silhouetteDistance(page: Page, a: Buffer, b: Buffer) {
 /**
  * Wo die Seite waagerecht über den Bildschirm hinausragt, als lesbare Liste (leer: nirgends). Das ist mehr als „scrollt die
  * Seite?“: Ein Element, das über den Rand reicht, fällt auch auf, wenn ein Vorfahre es abschneidet (`overflow: hidden`) und
- * die Seite deshalb nicht scrollt. Ausgenommen ist, was in einem Element mit `data-swipe` liegt: Das ist die wischbare Reihe
- * (Finale), die Karten nebeneinander stellt; sie selbst muss im Bild bleiben.
+ * die Seite deshalb nicht scrollt.
  */
 export async function sidewaysFindings(page: Page): Promise<string[]> {
   return page.evaluate(() => {
@@ -222,7 +222,6 @@ export async function sidewaysFindings(page: Page): Promise<string[]> {
     const outside: Element[] = [];
     for (const el of document.querySelectorAll("body *")) {
       if (!el.checkVisibility({ visibilityProperty: true })) continue;
-      if (el.closest("[data-swipe]") && !el.matches("[data-swipe]")) continue;
       // Die Texte für Screenreader (sr-only) sieht niemand.
       if (el.closest(".sr-only")) continue;
       const rect = el.getBoundingClientRect();

@@ -1,20 +1,19 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { seed, seedAsAgent, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
 import {
   box,
-  decisionFlash,
   emulateSafeArea,
   expectPhoneFit,
+  heldNotice,
   sidewaysFindings,
   smallTargets,
-  touch,
 } from "./helpers.ts";
 import { png, type Rgba } from "./png.ts";
 
 // Das Handy (F-110, ADR 0012): Sichten, Kommentieren und Freigeben mit dem Daumen, ohne Zoomen und ohne seitliches
-// Scrollen. Jede Seite der Abläufe geht durch `expectPhoneFit`: Nichts ragt über den Rand (die Reihe der Karten im Finale
-// ist die eine Ausnahme, `data-swipe`), und jedes Bedienelement ist mindestens 44 px groß. Die Maße kommen aus den Bounding
+// Scrollen. Jede Seite der Abläufe geht durch `expectPhoneFit`: Nichts ragt über den Rand, und jedes Bedienelement ist
+// mindestens 44 px groß. Die Maße kommen aus den Bounding
 // Boxes. Die drei Hauptaktionen unten (Verwerfen, Kommentar, Freigeben) sind 56 px hoch.
 
 /** 640 × 480 mit Verlauf: groß genug, dass ein Bild die Breite eines Handys füllt. */
@@ -35,46 +34,6 @@ const SAND: Rgba = [220, 200, 150, 255];
 
 /** Ein Wischen, das Rasten der Reihe und das Scrollen der Seite dauern auf dem langsamen Runner Sekunden. */
 const SCROLLED = { timeout: 20_000 };
-
-/**
- * Wartet, bis die Reihe der Karten stillsteht (ausgerollt und eingerastet): Ihre Scrollposition ändert sich über drei
- * Messungen nicht. Wer sie berührt, solange sie noch rollt, hält sie nur an: Chromium unterdrückt den Tipp dazu, es gibt keinen
- * Klick, und die Reihe bleibt zwischen zwei Karten stehen. Auf dem Runner rollt sie länger; dort liefen die Pfeile damit ins
- * Leere (nachgestellt im Playwright-Image mit einer CPU).
- */
-async function atRest(strip: Locator) {
-  let last = Number.NaN;
-  let still = 0;
-  await expect
-    .poll(
-      async () => {
-        const now = await strip.evaluate((element) => element.scrollLeft);
-        still = now === last ? still + 1 : 0;
-        last = now;
-        return still;
-      },
-      { ...SCROLLED, intervals: [100] },
-    )
-    .toBeGreaterThanOrEqual(3);
-}
-
-/**
- * Führt `gesture` aus, bis die Anzeige `text` nennt. Jeder Versuch beginnt, wenn die Reihe stillsteht, und lässt die Geste aus,
- * wenn das Ziel schon erreicht ist; ein verschluckter Tipp oder Wisch wird so wiederholt, ohne einen zweiten dazuzugeben.
- */
-async function until(
-  strip: Locator,
-  position: Locator,
-  text: string,
-  gesture: () => Promise<void>,
-) {
-  await expect(async () => {
-    await atRest(strip);
-    if ((await position.textContent()) !== text) await gesture();
-    await expect(position).toHaveText(text, { timeout: 3_000 });
-  }).toPass(SCROLLED);
-  await atRest(strip);
-}
 
 /** Ein Agent legt zwei Assets in Prüfung und ein Kandidaten-Set an: Das ist der Eingang eines Morgens. */
 async function seedMorning(page: Page, baseURL: string) {
@@ -98,23 +57,13 @@ async function seedMorning(page: Page, baseURL: string) {
   );
   await comfy.setStatus(anchor.id, 2, "review");
   const { set } = await comfy.createCandidateSet("space-boys", "Wing, run 1", 5);
-  // Drei Favoriten (#2 bis #4): Das Finale vergleicht sie.
-  const { candidates } = await data.candidateSet(set.id);
-  await data.markCandidates(
-    set.id,
-    candidates.slice(1, 4).map((candidate) => candidate.id),
-    "favorite",
-  );
-  return { data, gate, anchor, set };
+  return { data, comfy, gate, anchor, set };
 }
 
 const entries = (page: Page) => page.getByRole("region", { name: "Entries" });
 const row = (page: Page, name: RegExp) => entries(page).getByRole("link", { name });
 const heading = (page: Page, name: string) => page.getByRole("heading", { name, level: 2 });
 const decisions = (page: Page) => page.getByRole("group", { name: "Decision" });
-const decide = (page: Page) => page.getByRole("button", { name: "Decide" });
-const panel = (page: Page) => page.getByRole("complementary", { name: "Decision" });
-const cardsOf = (page: Page) => page.locator("[data-swipe]").getByRole("article");
 
 /**
  * Die Fußleiste und ihre drei Knöpfe messen: je 56 px hoch, gleich breit, bis an den unteren Rand der Seite (`inset`: so viel
@@ -437,161 +386,52 @@ test.describe("phone, 390 × 844", () => {
     await expectPhoneFit(page, "asset page with a ghost point");
   });
 
-  test("contact sheet: a candidate opens in its own view and is marked with a thumb; the selection shows in the bar", async ({
+  test("set page: tiles with Take and Keep, Looks good and None fits at the bottom, the dialog, the single view and the notice fit", async ({
     page,
     baseURL,
   }) => {
     test.slow();
-    const { data, set } = await seedMorning(page, baseURL);
+    const { comfy, set } = await seedMorning(page, baseURL);
+    await comfy.setFavorite(set.id, 2);
     await page.goto("/p/space-boys/sets/wing-run-1");
     const grid = page.getByRole("list", { name: "Candidates" });
     await expect(grid.getByRole("listitem")).toHaveCount(5);
+    await expect(grid.getByText("Agent's favorite")).toBeVisible();
+    await expectPhoneFit(page, "set page");
 
-    // Ein Tipp auf die Kachel öffnet den Kandidaten; Favorit und Verwerfen sind Knöpfe von 44 px.
+    // Die Leiste unten: Passt und Keiner passt sind im Bild und groß genug für den Daumen.
+    const bar = page.getByRole("region", { name: "Decision" });
+    await expect(bar.getByText("Pick: #2")).toBeVisible();
+    const pass = bar.getByRole("button", { name: /^Looks good/ });
+    const none = bar.getByRole("button", { name: /^None fits/ });
+    for (const button of [pass, none]) {
+      const rect = await box(button);
+      expect(rect.height).toBeGreaterThanOrEqual(44);
+      expect(rect.y + rect.height).toBeLessThanOrEqual(844);
+      expect(rect.x + rect.width).toBeLessThanOrEqual(390);
+    }
+
+    // Keiner passt: ein kleiner Dialog, der in die Breite passt.
+    await none.tap();
+    const dialog = page.getByRole("dialog", { name: "None fits" });
+    await expect(dialog.getByRole("button", { name: "Style" })).toBeVisible();
+    await expectPhoneFit(page, "none fits dialog");
+    await dialog.getByRole("button", { name: "Cancel" }).tap();
+    await expect(dialog).toBeHidden();
+
+    // Ein Tipp auf die Kachel öffnet den Kandidaten; Nehmen und Behalten sind Knöpfe von 44 px.
     await grid.getByRole("link", { name: /^Candidate 1/ }).tap();
     await expect(page.getByRole("heading", { name: "Candidate 1 of 5" })).toBeVisible();
     await expectPhoneFit(page, "candidate view");
-    await page.getByRole("button", { name: /^Favorite/ }).tap();
-    await expect
-      .poll(async () => (await data.candidateSet(set.id)).candidates[0]?.mark, SCROLLED)
-      .toBe("favorite");
+    await page.getByRole("button", { name: "Keep candidate 1" }).tap();
+    await expect(heldNotice(page)).toContainText("Kept: #1 · Wing, run 1");
+    await expectPhoneFit(page, "candidate view with the held notice");
+    await expect(heldNotice(page)).toHaveAttribute("data-state", "done", SCROLLED);
+    await expectPhoneFit(page, "the notice after keeping");
     await page.getByRole("link", { name: "Next candidate" }).tap();
     await expect(page.getByRole("heading", { name: "Candidate 2 of 5" })).toBeVisible();
     await page.getByRole("button", { name: "Back to overview" }).tap();
-
-    // Zum Übernehmen wählt man Kacheln mit dem Kästchen; die Leiste unten zählt, ihr Kreuz nimmt die Wahl zurück.
-    await grid.getByRole("checkbox", { name: "Select candidate 3" }).check();
-    const bar = page.getByRole("region", { name: "Decision" });
-    await expect(bar.getByText("1 selected · #3")).toBeVisible();
-    await expectPhoneFit(page, "contact sheet with a selection");
-    await bar.getByRole("button", { name: "Clear selection" }).tap();
-    await expect(bar.getByText(/selected/)).toBeHidden();
-  });
-
-  test("finale: cards in a row you can swipe, “Best” as a switch, the decision as a sheet from below with the four ways", async ({
-    page,
-    baseURL,
-  }) => {
-    test.slow();
-    const { data, set } = await seedMorning(page, baseURL);
-
-    // Vom Kontaktabzug zum Finale: Die Leiste unten hat Ziele von 44 px.
-    await page.goto("/p/space-boys/sets/wing-run-1");
-    await expect(page.getByRole("list", { name: "Candidates" }).getByRole("listitem")).toHaveCount(
-      5,
-    );
-    await expectPhoneFit(page, "contact sheet");
-    await page.getByRole("link", { name: /Compare favorites/ }).tap();
-    await expect(page.getByRole("heading", { name: "Finale", level: 1 })).toBeVisible();
-
-    // Eine Reihe von Karten mit Anzeige „#2 · 1 of 3“: Die erste füllt fast die Breite, die zweite schaut heraus.
-    const position = page.getByText(/^#\d+ · \d of 3$/);
-    await expect(position).toHaveText("#2 · 1 of 3", SCROLLED);
-    const cards = cardsOf(page);
-    await expect(cards).toHaveCount(3);
-    const [first, second] = [await box(cards.nth(0)), await box(cards.nth(1))];
-    expect(first.width).toBeGreaterThan(300);
-    expect(first.x).toBeGreaterThanOrEqual(15);
-    expect(second.x).toBeLessThan(390);
-    // Die Reihe ist die einzige Stelle, die seitlich scrollt: Die Seite selbst tut es nicht.
-    await expectPhoneFit(page, "finale");
-
-    // Wischen, mit dem Finger auf dem Kopf der Karte (auf einer Bühne gehört der Finger dem Zoomen): die zweite Karte.
-    const strip = page.locator("[data-swipe]");
-    const head = await box(cards.nth(0).getByRole("heading", { name: "#2" }));
-    const y = head.y + head.height / 2;
-    await until(strip, position, "#3 · 2 of 3", () =>
-      touch(page, [{ from: { x: 300, y }, to: { x: 60, y } }]),
-    );
-    // Die Pfeile tun dasselbe, mit einem Tipp.
-    const next = page.getByRole("button", { name: "Next candidate" });
-    await until(strip, position, "#4 · 3 of 3", () => next.tap());
-    await expect(next).toHaveAttribute("aria-disabled", "true");
-    await until(strip, position, "#3 · 2 of 3", () =>
-      page.getByRole("button", { name: "Previous candidate" }).tap(),
-    );
-
-    // „Bester“ ist ein Schalter über die ganze Zeile (48 px).
-    const best = cards.nth(1).getByRole("radio", { name: "Best" });
-    const label = best.locator("xpath=ancestor::label");
-    expect((await box(label)).height).toBeGreaterThanOrEqual(48);
-    await label.tap();
-    await expect(best).toBeChecked();
-
-    // Die Entscheidung: Der Knopf unten (56 px) öffnet ein Blatt mit den vier Wegen.
-    expect(Math.round((await box(decide(page))).height)).toBe(56);
-    await expect(panel(page)).toBeHidden();
-    await decide(page).tap();
-    await expect(panel(page)).toBeVisible();
-    const sheet = await box(panel(page));
-    expect(Math.round(sheet.width)).toBe(390);
-    expect(Math.round(sheet.y + sheet.height)).toBe(844);
-    await expect(panel(page).getByRole("radio")).toHaveCount(4);
-    await expectPhoneFit(page, "finale decision sheet");
-
-    // Übernehmen: Der Name steht im Feld, der Knopf (56 px) nennt den Besten und führt zum neuen Asset.
-    await panel(page)
-      .getByRole("radio", { name: /^Promote/ })
-      .first()
-      .tap();
-    const submit = panel(page).getByRole("button", { name: "Promote #3" });
-    expect(Math.round((await box(submit)).height)).toBe(56);
-    await expectPhoneFit(page, "finale decision sheet, promote");
-    await submit.tap();
-    await expect(decisionFlash(page).getByRole("link", { name: "Open asset" })).toHaveAttribute(
-      "href",
-      "/p/space-boys/a/wing",
-    );
-    await expectPhoneFit(page, "the notice after promoting");
-    const promoted = (await data.candidateSet(set.id)).candidates.find((c) => c.promoted);
-    expect(promoted?.number).toBe(3);
-  });
-
-  test("finale with 3D models: the cards, the controls of the shared camera and the light fit the screen, every target is 44 px", async ({
-    page,
-    baseURL,
-  }) => {
-    // Echtes WebGL (auf dem Runner in Software): wie die anderen 3D-Tests mit viel Zeit, gemessen wird nur das Gerüst.
-    test.setTimeout(180_000);
-    await setupAdmin(page);
-    const data = seed(baseURL);
-    await data.createProject("Ships");
-    const comfy = await seedAsAgent(baseURL, "comfy-bot", "ComfyUI");
-    const { set } = await comfy.createModelCandidateSet("ships", "Hull run", 4);
-    const { candidates } = await data.candidateSet(set.id);
-    await data.markCandidates(
-      set.id,
-      candidates.slice(0, 3).map((candidate) => candidate.id),
-      "favorite",
-    );
-    await page.goto("/p/ships/sets/hull-run/finale?c=1,2,3");
-    await expect(cardsOf(page)).toHaveCount(3);
-    await expect(page.getByRole("button", { name: "Reset camera" })).toBeVisible();
-    await expectPhoneFit(page, "finale with 3D models");
-  });
-
-  test("finale: the sheet closes with its button and with Esc, and keeps what was typed", async ({
-    page,
-    baseURL,
-  }) => {
-    test.slow();
-    await seedMorning(page, baseURL);
-    await page.goto("/p/space-boys/sets/wing-run-1/finale?c=2,3,4");
-    await expect(cardsOf(page)).toHaveCount(3);
-    await decide(page).tap();
-    await panel(page)
-      .getByRole("radio", { name: /^None fits/ })
-      .tap();
-    const note = panel(page).getByRole("textbox", { name: /^Note for ComfyUI/ });
-    await note.fill("Alle zu dunkel");
-    await panel(page).getByRole("button", { name: "Close", exact: true }).tap();
-    await expect(panel(page)).toBeHidden();
-    await decide(page).tap();
-    await expect(note).toHaveValue("Alle zu dunkel");
-    // Esc schließt das Blatt; erst ein zweites Esc führt zurück zum Kontaktabzug.
-    await page.keyboard.press("Escape");
-    await expect(panel(page)).toBeHidden();
-    await expect(page).toHaveURL(/\/finale/);
+    await expect(grid).toBeVisible();
   });
 
   test("library: a list, the preview as a sheet from below, the selection as a bar at the bottom", async ({
@@ -704,7 +544,7 @@ for (const size of SIZES) {
   test.describe(`phone, ${where}`, () => {
     test.use({ viewport: size, hasTouch: true, isMobile: true });
 
-    test("inbox, library and finale: nothing sticks out, every target is 44 px, the actions are reachable", async ({
+    test("inbox, library and set page: nothing sticks out, every target is 44 px, the actions are reachable", async ({
       page,
       baseURL,
     }) => {
@@ -740,14 +580,24 @@ for (const size of SIZES) {
       await expect(page.locator("main [data-hit-name]")).toHaveCount(3);
       await expectPhoneFit(page, `library, ${where}`);
 
-      await page.goto("/p/space-boys/sets/wing-run-1/finale?c=2,3,4");
-      await expect(cardsOf(page)).toHaveCount(3);
-      await expectPhoneFit(page, `finale, ${where}`);
-      await decide(page).tap();
-      await expect(panel(page)).toBeVisible();
-      await expectPhoneFit(page, `finale decision sheet, ${where}`);
-      // Das Blatt ist nie höher als der Bildschirm, auch quer: Es scrollt in sich.
-      expect((await box(panel(page))).y).toBeGreaterThanOrEqual(0);
+      await page.goto("/p/space-boys/sets/wing-run-1");
+      const grid = page.getByRole("list", { name: "Candidates" });
+      await expect(grid.getByRole("listitem")).toHaveCount(5);
+      await expectPhoneFit(page, `set page, ${where}`);
+      // Keiner passt ist erreichbar: im Bild, auch wenn der Bildschirm niedrig ist, und frei von den Kerben.
+      const none = page.getByRole("region", { name: "Decision" }).getByRole("button", {
+        name: /^None fits/,
+      });
+      const rect = await box(none);
+      expect(rect.x).toBeGreaterThanOrEqual(side);
+      expect(rect.x + rect.width).toBeLessThanOrEqual(size.width - side);
+      expect(rect.y + rect.height).toBeLessThanOrEqual(size.height);
+      await none.tap();
+      const dialog = page.getByRole("dialog", { name: "None fits" });
+      await expect(dialog).toBeVisible();
+      await expectPhoneFit(page, `none fits dialog, ${where}`);
+      // Der Dialog ist nie höher als der Bildschirm, auch quer: Er scrollt in sich.
+      expect((await box(dialog)).y).toBeGreaterThanOrEqual(0);
     });
   });
 }

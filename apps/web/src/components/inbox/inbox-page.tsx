@@ -8,8 +8,10 @@ import { AssetEntry } from "@/components/inbox/asset-entry";
 import type { CompareMode } from "@/components/inbox/inbox-compare";
 import { emptyKey, InboxList } from "@/components/inbox/inbox-list";
 import { SetEntry } from "@/components/inbox/set-entry";
+import { useHeldActions } from "@/components/sets/held";
 import { useShortcuts } from "@/components/shortcuts";
 import { hardError } from "@/lib/errors";
+import { decidingSetIds } from "@/lib/held-actions";
 import {
   type InboxSearch,
   loadSeen,
@@ -44,7 +46,8 @@ function useAnnouncement(message: string | undefined) {
  *
  * Gewählt ist, was die Adresse nennt (`entry`); sonst der erste. Nach einer Entscheidung geht es zum nächsten Eintrag;
  * verschwindet der gewählte (entschieden, kommentiert, von außen geändert), rückt der nächste an seine Stelle, beim letzten
- * der vorige. `J` und `K` wechseln den Eintrag. Geht dabei der Fokus verloren, nimmt ihn die Überschrift des Details.
+ * der vorige. Sets, über die gerade eine Entscheidung zurückgehalten wird (ADR 0020), blendet die Liste aus: Der Server
+ * kennt sie noch als wartend, und „Rückgängig“ holt sie zurück. `J` und `K` wechseln den Eintrag. Geht dabei der Fokus verloren, nimmt ihn die Überschrift des Details.
  * Ansagen: der Wechsel, die Entscheidung und die Zähler, je in einer eigenen `aria-live`-Region.
  */
 export function InboxPage({
@@ -67,11 +70,18 @@ export function InboxPage({
   // bereit: Dann fragt die Ansicht von selbst nicht weiter (sonst fragte sie bei jedem Fehler wieder).
   const ready = list.isSuccess;
 
-  // Die API filtert nicht nach Typ; die Ansicht filtert die geladenen Einträge.
-  const entries = useMemo(() => {
+  // Die API filtert nicht nach Typ; die Ansicht filtert die geladenen Einträge. Bei „Wartet auf dich“ fehlen Sets mit
+  // zurückgehaltener Entscheidung schon jetzt (`hidden` zählt sie für „n von m“); bei Agenten erscheinen sie erst danach.
+  const held = useHeldActions();
+  const { entries, hidden } = useMemo(() => {
+    const deciding = side === "me" ? decidingSetIds(held) : new Set<string>();
     const loaded = list.data?.pages.flatMap((page) => page.items) ?? [];
-    return search.type ? loaded.filter((entry) => entry.type === search.type) : loaded;
-  }, [list.data, search.type]);
+    const shown = loaded.filter((entry) => !deciding.has(entry.assetId));
+    return {
+      entries: search.type ? shown.filter((entry) => entry.type === search.type) : shown,
+      hidden: loaded.length - shown.length,
+    };
+  }, [list.data, search.type, held, side]);
   const refs = entries.map((entry) => entry.ref);
 
   // Was gerade gewählt war, merkt sich die Ansicht, damit ein neuer Eintrag oben nicht wegnimmt, was man liest, und
@@ -161,7 +171,9 @@ export function InboxPage({
 
   // Die Zahl in „n von m“: Ohne Filter zählt die API alle Einträge der Liste, auch die noch nicht geladenen.
   const total =
-    narrowed || !counts.data ? entries.length : Math.max(counts.data[side], entries.length);
+    narrowed || !counts.data
+      ? entries.length
+      : Math.max(counts.data[side] - hidden, entries.length);
 
   // Wechselt die Auswahl, sagt die Ansicht den neuen Eintrag an (erst, wenn die Liste da ist: vorher wäre „leer“ falsch).
   // Hat nicht die Tastatur gewechselt, und ist der Fokus dabei verloren gegangen (das Element, das ihn hatte, ist weg oder
@@ -274,7 +286,7 @@ export function InboxPage({
       <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", !chosen && "max-lg:hidden")}>
         {detail &&
           (detail.entry.kind === "candidate_set" ? (
-            <SetEntry key={detail.entry.assetId} {...detail} onDone={done} />
+            <SetEntry key={detail.entry.assetId} {...detail} />
           ) : (
             <AssetEntry
               key={detail.entry.assetId}

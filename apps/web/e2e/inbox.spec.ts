@@ -2,7 +2,7 @@ import { unwrap } from "@kiste/api";
 import type { Locator, Page } from "@playwright/test";
 import { seed, seedAsAgent, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
-import { decisionFlash, mainNav } from "./helpers.ts";
+import { heldNotice, mainNav } from "./helpers.ts";
 import { png, type Rgba } from "./png.ts";
 
 const RED: Rgba = [200, 30, 30, 255];
@@ -19,6 +19,8 @@ const counts = (page: Page, waitingForYou: number) => [
   tab(page, `Waiting for you ${waitingForYou}`),
   mainNav(page).getByRole("link", { name: `Inbox ${waitingForYou}` }),
 ];
+/** Länger als die 5 s, die eine Aktion an einem Set zurückgehalten wird, auch auf dem langsamen Runner. */
+const SENT = { timeout: 20_000 };
 const noOverflow = (page: Page) =>
   page.evaluate(() => {
     const main = document.querySelector("main");
@@ -224,23 +226,29 @@ test("inbox: a comment hands the entry to the agent, the fix brings it back", as
 });
 
 /**
- * Sets: Die Kandidaten stehen im Eintrag, darunter die Leiste zum Übernehmen; `F` markiert, das Set wartet weiter. Nach dem
- * Übernehmen rückt der nächste Eintrag nach, der Hinweis führt zum neuen Asset. Der Kontaktabzug bleibt einen Klick entfernt.
+ * Sets (ADR 0020): Die Kandidaten stehen im Eintrag. Passt ist ein Klick auf den Favoriten des Agenten, Nehmen nimmt einen
+ * anderen (der Agent bekommt einen Thread), + Behalten macht ein eigenes Asset und bleibt im Set; Passt und Nehmen gehen
+ * zum nächsten Eintrag. Jede Aktion geht nach 5 s zum Server.
  */
-test("inbox: a candidate set is decided right in its entry, then the next entry follows", async ({
+test("inbox: Looks good takes the agent's favorite in one click, Take picks another, Keep stays; the next entry follows", async ({
   page,
   baseURL,
 }) => {
+  test.setTimeout(90_000);
   await setupAdmin(page);
   const data = seed(baseURL);
   await data.createProject("Space Boys");
   const comfy = await seedAsAgent(baseURL, "comfy-bot", "ComfyUI");
-  await comfy.createCandidateSet("space-boys", "Ship run 1", 2);
+  const { set: hull } = await comfy.createCandidateSet("space-boys", "Hull run 1", 3);
+  await comfy.setFavorite(hull.id, 1);
   const { set } = await comfy.createCandidateSet("space-boys", "Ship run 2", 3);
+  const favored = await comfy.setFavorite(set.id, 2);
+  const target = favored.target;
+  expect(target).toMatchObject({ name: "Ship", version: 1 });
 
   await page.goto("/");
   await expect(heading(page, "Ship run 2")).toBeVisible();
-  await expect(row(page, /^Ship run 2/)).toContainText("3 unrated");
+  await expect(row(page, /^Ship run 2/)).toContainText("3 candidates");
   const candidates = page.getByRole("list", { name: "Candidates" });
   await expect(candidates.getByRole("listitem")).toHaveCount(3);
   await expect(page.getByRole("link", { name: "Open contact sheet" })).toHaveAttribute(
@@ -249,30 +257,106 @@ test("inbox: a candidate set is decided right in its entry, then the next entry 
   );
   expect(await noOverflow(page)).toBe(true);
 
-  // `F` gilt dem Kandidaten unter dem Cursor; das Set bleibt im Eingang, bis es entschieden ist.
-  await page.keyboard.press("f");
-  await expect
-    .poll(async () => (await data.candidateSet(set.id, "favorite")).candidates.map((c) => c.number))
-    .toEqual([1]);
+  // + Behalten an #3: ein neues Asset nach dem Dateinamen; die Ansicht bleibt im Set.
+  await candidates.getByRole("button", { name: "Keep candidate 3" }).click();
+  await expect(heading(page, "Ship run 2")).toBeVisible();
+  const kept = heldNotice(page).filter({ hasText: "Kept: #3" });
+  await expect(kept).toHaveAttribute("data-state", "done", SENT);
+  await expect(kept.getByRole("link", { name: "Open asset" })).toHaveAttribute(
+    "href",
+    "/p/space-boys/a/ship-run-2-3",
+  );
+  expect((await data.candidateSet(set.id)).candidates[2]?.promoted?.ref).toBe(
+    "space-boys/ship-run-2-3",
+  );
   await expect(heading(page, "Ship run 2")).toBeVisible();
 
-  await candidates.getByRole("checkbox", { name: "Select candidate 2" }).check();
-  await page
-    .getByRole("region", { name: "Decision" })
-    .getByRole("button", { name: "Promote", exact: true })
-    .click();
-  await page.getByRole("dialog").getByRole("button", { name: "Promote", exact: true }).click();
+  // Nehmen an #1 (nicht der Favorit): Der nächste Eintrag rückt sofort nach; nach 5 s ist #1 die aktuelle Version des
+  // Ziels, und an ihr steht ein offener Thread für den Agenten.
+  await candidates.getByRole("button", { name: "Take candidate 1" }).click();
+  await expect(heading(page, "Hull run 1")).toBeVisible();
+  await expect(row(page, /^Ship run 2/)).toHaveCount(0);
+  const taken = heldNotice(page).filter({ hasText: "Taken: #1 · Ship run 2" });
+  await expect(taken).toHaveAttribute("data-state", "done", SENT);
+  const decided = await data.candidateSet(set.id);
+  expect(decided).toMatchObject({
+    pick: 1,
+    decision: { kind: "picked", pick: { number: 1, version: 2 } },
+    target: { ref: target?.ref, version: 2 },
+  });
+  const [, version] = await data.versions(target?.id ?? "");
+  expect(version?.provenance.candidate).toMatchObject({ number: 1 });
+  expect(
+    unwrap(
+      await data.client.api.GET("/assets/{id}", { params: { path: { id: target?.id ?? "" } } }),
+    ).currentVersion,
+  ).toBe(2);
+  const threads = await data.commentsOf(target?.id ?? "");
+  expect(threads.map((c) => [c.body, c.version, c.state])).toEqual([
+    ["Gewählt: #1 statt deines Favoriten #2.", 2, "open"],
+  ]);
 
-  await expect(heading(page, "Ship run 1")).toBeVisible();
-  await expect(page).toHaveURL(/\/(\?.*)?$/);
-  const flash = decisionFlash(page);
-  await expect(flash).toContainText("Promoted 1 candidate");
-  await expect(flash.getByRole("link", { name: "Open asset" })).toHaveAttribute(
-    "href",
-    /\/p\/space-boys\/a\/ship/,
+  // Passt am nächsten Set: ein Klick auf die angezeigte Wahl, danach ist der Eingang leer.
+  await expect(page.getByRole("region", { name: "Decision" }).getByText("Pick: #1")).toBeVisible();
+  await page.getByRole("button", { name: /^Looks good/ }).click();
+  await expect(page.getByRole("heading", { name: "All done", level: 2 })).toBeVisible();
+  await expect(heldNotice(page).filter({ hasText: "Looks good: #1 · Hull run 1" })).toHaveAttribute(
+    "data-state",
+    "done",
+    SENT,
   );
-  await flash.getByRole("link", { name: "Back to the set" }).click();
-  await expect(page).toHaveURL(new RegExp(`/p/space-boys/sets/${set.slug}$`));
+  expect((await data.candidateSet(hull.id)).decision).toMatchObject({
+    kind: "picked",
+    pick: { number: 1 },
+    favorite: 1,
+  });
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "All done", level: 2 })).toBeVisible();
+});
+
+test("inbox: None fits with a reason rejects the pick; the set leaves Waiting for you and shows under Waiting for agents", async ({
+  page,
+  baseURL,
+}) => {
+  test.setTimeout(60_000);
+  await setupAdmin(page);
+  const data = seed(baseURL);
+  await data.createProject("Space Boys");
+  const comfy = await seedAsAgent(baseURL, "comfy-bot", "ComfyUI");
+  const { set } = await comfy.createCandidateSet("space-boys", "Ship run 1", 2);
+  const { target } = await comfy.setFavorite(set.id, 1);
+
+  await page.goto("/");
+  await expect(heading(page, "Ship run 1")).toBeVisible();
+  // Die Tasten gelten erst, wenn die Kandidaten geladen sind; die Überschrift steht schon vorher.
+  await expect(page.getByRole("region", { name: "Decision" }).getByText("Pick: #1")).toBeVisible();
+  await page.keyboard.press("x");
+  const dialog = page.getByRole("dialog", { name: "None fits" });
+  await expect(dialog).toContainText("Tell ComfyUI what is wrong. The pick #1 is rejected.");
+  await dialog.getByRole("button", { name: "Style" }).click();
+  await dialog.getByRole("textbox", { name: /^Note for ComfyUI/ }).fill("Zu viel Rost");
+  await dialog.getByRole("button", { name: /^None fits/ }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("heading", { name: "All done", level: 2 })).toBeVisible();
+  await expect(heldNotice(page)).toHaveAttribute("data-state", "done", SENT);
+
+  expect((await data.candidateSet(set.id)).decision).toMatchObject({
+    kind: "none",
+    reasons: ["style"],
+    note: "Zu viel Rost",
+    pick: { number: 1 },
+  });
+  const [version] = await data.versions(target?.id ?? "");
+  expect(version?.status).toBe("rejected");
+  await expect(tab(page, "Waiting for you 0")).toBeVisible();
+
+  // „Wartet auf Agenten“: das Set (keiner passt, noch kein Folge-Set) und die verworfene Version im Ziel.
+  await tab(page, "Waiting for agents 2").click();
+  await expect(row(page, /^Ship run 1/)).toContainText("None fits");
+  await expect(row(page, new RegExp(`^${target?.name} v1`))).toContainText("Rejected");
+  await row(page, /^Ship run 1/).click();
+  await expect(page.getByRole("region", { name: "Decided" })).toContainText("Decided: none fits");
+  await expect(page.getByRole("region", { name: "Decided" })).toContainText("Zu viel Rost");
 });
 
 test.describe("on a phone", () => {

@@ -43,12 +43,12 @@ export type PinsApi = {
 };
 
 /**
- * Das Werkzeug „Punkt setzen“ einer Bühne, soweit andere es auslösen (Finale: der Knopf und `P` neben den Karten);
- * Bild (`usePointTool`) und 3D-Modell (`useModelPointTool`) bieten es gleich an.
+ * Das Werkzeug „Punkt setzen“ einer Bühne, soweit andere es auslösen (ein Knopf neben der Bühne); Bild (`usePointTool`)
+ * und 3D-Modell (`useModelPointTool`) bieten es gleich an.
  */
 export type PointHandle = { toggle: (byKeyboard: boolean) => void };
 
-/** Der Kontext hinter `usePins`; `DraftPinsProvider` (Punkte im Finale, die noch keine Kommentare sind) füllt ihn mit eigenen Daten. */
+/** Der Kontext hinter `usePins`; `PinsProvider` füllt ihn. */
 export const Pins = createContext<PinsApi | null>(null);
 
 /**

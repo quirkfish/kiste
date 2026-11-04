@@ -9,7 +9,7 @@ import { CreatorMark, SetBadge, StatusBadge } from "@/components/asset-badges";
 import { Thumbnail } from "@/components/asset-card";
 import FileInfoViewer from "@/components/asset-detail/viewers/file-info-viewer";
 import { CopyButton } from "@/components/copy-button";
-import { SetProgress } from "@/components/sets/set-progress";
+import { SetPick } from "@/components/sets/set-pick";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -249,7 +249,8 @@ export function QuickLook({
                 </Row>
               )}
             </dl>
-            {isSet && hit.counts && <SetProgress counts={hit.counts} />}
+            {/* Die Zahl der Kandidaten steht schon oben als Marke; hier die Wahl (ADR 0020). */}
+            {isSet && <SetPick pick={hit.pick} decision={hit.decision} />}
           </section>
 
           <div className="mono flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-xs">

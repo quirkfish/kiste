@@ -1,7 +1,8 @@
 // Eingang des Fake-Servers (siehe `test-utils.tsx`): `GET /inbox` und `GET /inbox/counts` aus den Einträgen des Tests,
 // seitenweise wie der Server (der Cursor ist hier die Zahl der gelieferten Einträge). Die Einträge sind in der Reihenfolge
 // der Antwort anzugeben (neueste Änderung zuerst). Ein Asset, dessen Status sich seit dem Eintrag geändert hat (Freigeben,
-// Verwerfen), wartet nicht mehr auf den Benutzer, es sei denn, ihn hält noch ein anderer Grund.
+// Verwerfen), wartet nicht mehr auf den Benutzer, es sei denn, ihn hält noch ein anderer Grund; ebenso ein Set, über das
+// seither entschieden wurde (ADR 0020).
 import type { Comment, SearchHit } from "@kiste/api";
 import type { InboxEntry } from "@/lib/inbox";
 
@@ -45,7 +46,14 @@ export function inboxEntry(
  * Eintrag steht bei „Wartet auf Agenten“ (`open_thread`). So wandert ein Eintrag nach einem Kommentar zwischen den Listen.
  */
 export function inboxApi(
-  data: { inbox: InboxState; assets: SearchHit[]; comments: Comment[]; me: { id: string } },
+  data: {
+    inbox: InboxState;
+    assets: SearchHit[];
+    comments: Comment[];
+    me: { id: string };
+    /** Die Sets (ID), über die entschieden ist. */
+    decided: (setId: string) => boolean;
+  },
   route: string,
   query: URLSearchParams,
 ) {
@@ -75,7 +83,8 @@ export function inboxApi(
         // Freigeben und Verwerfen beenden `review` und `fix_reported`; ein anderer Grund (eine Erwähnung) hält den Eintrag.
         const gone = (reason: string) =>
           (decided && (reason === "review" || reason === "fix_reported")) ||
-          (commented(entry) && reason === "review");
+          (commented(entry) && reason === "review") ||
+          (reason === "candidates" && data.decided(entry.assetId));
         return { ...entry, reasons: entry.reasons.filter((reason) => !gone(reason)) };
       })
       .filter((entry) => entry.reasons.length > 0);

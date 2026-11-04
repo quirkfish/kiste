@@ -25,11 +25,11 @@ function AssetPage() {
     <AssetLoader project={project} slug={slug}>
       {(asset) =>
         asset.kind === "candidate_set" ? (
-          // Ein Set hat keine Detailseite, sondern den Kontaktabzug; `?v=` (z. B. aus einem Kommentar) wird zum Kandidaten.
+          // Ein Set hat keine Detailseite, sondern seine eigene Seite; `?v=` (z. B. aus einem Kommentar) wird zum Kandidaten.
           <Navigate
             to="/p/$project/sets/$set"
             params={{ project: asset.projectSlug, set: asset.slug }}
-            search={{ c: v, mark: undefined, size: undefined }}
+            search={{ c: v, size: undefined }}
             replace
           />
         ) : (

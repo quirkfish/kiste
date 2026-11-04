@@ -214,10 +214,8 @@ describe("Kontaktabzug mit Audio", () => {
   }
   const tile = (n: number) => document.querySelector(`li[data-number="${n}"]`) as HTMLElement;
   const audioOf = (n: number) => tile(n).querySelector("audio") as HTMLAudioElement;
-  const checkbox = (n: number) =>
-    within(tile(n)).getByRole("checkbox", { name: `Select candidate ${n}` }) as HTMLInputElement;
 
-  test("jede Kachel hat einen Abspielknopf; ein zweiter Start stoppt den ersten; der Klick wählt nichts aus", async () => {
+  test("jede Kachel hat einen Abspielknopf; ein zweiter Start stoppt den ersten; der Klick öffnet nichts", async () => {
     const router = await open();
     for (const n of [1, 2, 3]) {
       expect(within(tile(n)).getByRole("button", { name: `Play candidate ${n}` })).toBeTruthy();
@@ -241,8 +239,7 @@ describe("Kontaktabzug mit Audio", () => {
     expect(audioOf(1).paused).toBe(true);
     expect(within(tile(1)).getByRole("button", { name: "Play candidate 1" })).toBeTruthy();
 
-    // Weder ausgewählt noch geöffnet.
-    expect([1, 2, 3].map((n) => checkbox(n).checked)).toEqual([false, false, false]);
+    // Nicht geöffnet.
     expect(router.state.location.search).toEqual({});
 
     // Pause auf demselben Knopf.
@@ -251,19 +248,15 @@ describe("Kontaktabzug mit Audio", () => {
     expect(audioOf(2).paused).toBe(true);
   });
 
-  test("Kürzel: Leertaste wählt weiter aus, auf dem Knopf gehört sie ihm; k spielt die hervorgehobene Kachel", async () => {
+  test("Kürzel: Der Fokus auf dem Abspielknopf macht die Kachel zum Cursor; k spielt die hervorgehobene Kachel", async () => {
     await open();
     const press = (target: Element, key: string) =>
       fireEvent.keyDown(target, { key, bubbles: true, cancelable: true });
 
-    // Leertaste auf der Seite: wie bisher Auswahl der hervorgehobenen Kachel.
-    press(document.body, " ");
-    await waitFor(() => expect(checkbox(1).checked).toBe(true));
     // Leertaste auf dem Abspielknopf: kein Kürzel (der Browser löst den Knopf aus).
     const play2 = within(tile(2)).getByRole("button", { name: "Play candidate 2" });
     play2.focus();
-    press(play2, " ");
-    expect(checkbox(2).checked).toBe(false);
+    expect(press(play2, " ")).toBe(true);
     // Der Fokus auf dem Knopf macht die Kachel zum Cursor; `k` spielt sie ab und hält sie wieder an.
     await waitFor(() => expect(tile(2).getAttribute("aria-current")).toBe("true"));
     expect(document.activeElement).toBe(play2);

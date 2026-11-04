@@ -4643,19 +4643,20 @@ export interface paths {
         };
         /**
          * Eingang: was auf den Benutzer wartet und was bei Agenten liegt
-         * @description Was auf den Benutzer wartet (`side=me`, „Wartet auf dich“) und was von seinen Punkten bei Agenten liegt (`side=agents`, „Wartet auf Agenten“), mit Session oder Token. Die Listen sind abgeleitet aus Status, Markierungen, Threads und Erwähnungen; es wird nichts zugewiesen und nichts hat eine Fälligkeit. Ein Eintrag je Asset bzw. Set, `reasons` nennt alle Gründe.
+         * @description Was auf den Benutzer wartet (`side=me`, „Wartet auf dich“) und was von seinen Punkten bei Agenten liegt (`side=agents`, „Wartet auf Agenten“), mit Session oder Token. Die Listen sind abgeleitet aus Status, Entscheidungen über Sets, Threads und Erwähnungen; es wird nichts zugewiesen und nichts hat eine Fälligkeit. Ein Eintrag je Asset bzw. Set, `reasons` nennt alle Gründe.
          *
          *     **`me`:**
          *     - `review`: die aktuelle Version eines aktiven Assets ist in Prüfung und stammt nicht vom Benutzer, und er hat an ihr keinen offenen Wurzelthread. Kommentiert er sie, liegt der Ball beim Agenten (`open_thread`), bis dieser den Thread erledigt oder eine neue Version liefert; offene Threads an älteren Versionen, erledigte und fremde Threads und bloße Antworten ändern daran nichts,
-         *     - `candidates`: ein aktives Set hat keinen übernommenen Kandidaten, aber mindestens einen ohne Markierung,
+         *     - `candidates`: ein aktives Set hat noch keine Entscheidung (ADR 0020, `PUT /candidate-sets/{id}/decision`), mindestens einen Kandidaten und ist nicht überholt: Kein später angelegtes Set desselben Projekts mit demselben Ziel (`target`) ist entschieden oder wartet selbst (ein leeres oder archiviertes ohne Entscheidung zählt nicht). Ein Favorit des Agenten hält das Set im Eingang; Markierungen und Übernahmen ändern nichts. Ein überholtes Set bleibt über `GET /candidate-sets/{id}` und die Suche erreichbar und lässt sich weiter entscheiden,
          *     - `fix_reported`: ein Agent hat einen Wurzelthread des Benutzers in der aktuellen Version des Assets erledigt (`POST /comments/{id}/resolve` mit `version`), und diese ist noch Entwurf oder in Prüfung; Freigeben, Verwerfen oder Wiederöffnen beendet den Punkt,
          *     - `mentioned`: ein anderer erwähnt den Benutzer in einem offenen Thread.
          *
          *     **`agents`** (nur Punkte des Benutzers):
          *     - `open_thread`: ein offener Wurzelthread des Benutzers an einer Version oder einem Kandidaten, den ein Agent angelegt hat,
-         *     - `rejected`: die aktuelle Version eines Agenten, die der Benutzer zuletzt verworfen hat; eine neue Version erledigt das.
+         *     - `rejected`: die aktuelle Version eines Agenten, die der Benutzer zuletzt verworfen hat; eine neue Version erledigt das. Auch die Wahl eines Sets, die bei „Keiner passt“ verworfen wurde (am Ziel),
+         *     - `outcome`: der Benutzer hat über ein Set eines Agenten „Keiner passt“ entschieden (`none`, auch ein alter Ausgang), und es folgte noch kein Folge-Set mit `provenance.derivedFrom` darauf.
          *
-         *     Nur aktive Assets in aktiven Projekten, die der Akteur sieht; ein auf Projekte beschränktes Token sieht nur seine. `review` und `candidates` warten auf eine Handlung und erscheinen nur in Projekten, in denen der Benutzer mindestens Bearbeiter ist (nach Rolle, nicht nach den Scopes des Tokens: ein `read`-Token eines Bearbeiters sieht sie); `fix_reported`, `mentioned` und die Gründe von `agents` in allen sichtbaren Projekten. Sortiert nach `changedAt`, die jüngste Änderung zuerst; `since` ist der älteste Grund. Weitere Seiten mit `cursor` = `nextCursor` und denselben `side` und `project`. Bei Kandidaten-Sets stehen die Zähler je Markierung im Eintrag, dieselben wie in `GET /candidate-sets/{id}`.
+         *     Nur aktive Assets in aktiven Projekten, die der Akteur sieht; ein auf Projekte beschränktes Token sieht nur seine. `review` und `candidates` warten auf eine Handlung und erscheinen nur in Projekten, in denen der Benutzer mindestens Bearbeiter ist (nach Rolle, nicht nach den Scopes des Tokens: ein `read`-Token eines Bearbeiters sieht sie); `fix_reported`, `mentioned` und die Gründe von `agents` in allen sichtbaren Projekten. Sortiert nach `changedAt`, die jüngste Änderung zuerst; `since` ist der älteste Grund. Weitere Seiten mit `cursor` = `nextCursor` und denselben `side` und `project`. Bei Kandidaten-Sets stehen die Zähler im Eintrag, dieselben wie in `GET /candidate-sets/{id}`.
          */
         get: {
             parameters: {
@@ -8216,7 +8217,15 @@ export interface components {
                 /** @description Davon übernommen */
                 promoted: number;
             } | null;
+            /** @description Nur bei Kandidaten-Sets: Nummer der Wahl (ADR 0020, wie `CandidateSet.pick`), `null` ohne Wahl und bei Assets */
+            pick: number | null;
+            decision: components["schemas"]["SetDecisionKind"];
         };
+        /**
+         * @description Nur bei Kandidaten-Sets: Art der Entscheidung (wie `CandidateSet.decision.kind`); `null` ohne Entscheidung und bei Assets. Bei `none` ist die Version der Wahl verworfen
+         * @enum {string|null}
+         */
+        SetDecisionKind: "picked" | "none" | null;
         CommentList: {
             items: components["schemas"]["Comment"][];
             /** @description Nächste Seite (als `cursor`); fehlt auf der letzten */
@@ -8440,7 +8449,7 @@ export interface components {
             url: string;
         };
         SetDecision: {
-            kind: components["schemas"]["SetDecisionKind"];
+            kind: components["schemas"]["SetDecisionKind"] & unknown;
             /** @description Die Wahl mit ihrer Version im Ziel, bei `none` die verworfene; `null` ohne Wahl (oder wenn das Ziel heute in einem anderen Projekt liegt) */
             pick: components["schemas"]["SetPick"] | null;
             /** @description Nummer des Favoriten des Agenten; `null` ohne Favorit */
@@ -8454,11 +8463,6 @@ export interface components {
             /** @description Zeitpunkt der Entscheidung; bei `none` muss ein Folge-Set (`provenance.derivedFrom`) danach angelegt sein, um sie zu beenden */
             at: string;
         };
-        /**
-         * @description Entscheidung eines Menschen über ein Set (ADR 0020): `picked` („Passt“ oder „Nehmen“: ein Kandidat gilt) oder `none` („Keiner passt“). Ein alter Ausgang `refine` erscheint als `none`
-         * @enum {string}
-         */
-        SetDecisionKind: "picked" | "none";
         SetPick: {
             /** @description Nummer des Kandidaten im Set */
             number: number;
@@ -8775,7 +8779,7 @@ export interface components {
             reasons: components["schemas"]["InboxReason"][];
             /** @description Seit wann der älteste Grund gilt */
             since: string;
-            /** @description Jüngste Änderung durch andere, nach der die Liste sortiert ist (neueste zuerst); Handlungen des Benutzers selbst, etwa Markieren oder eine eigene Antwort, verschieben sie nicht */
+            /** @description Jüngste Änderung durch andere, nach der die Liste sortiert ist (neueste zuerst); Handlungen des Benutzers selbst, etwa eine eigene Antwort, verschieben sie nicht */
             changedAt: string;
             /** @description Wer die aktuelle Version angelegt hat, bei Sets der Ersteller des ersten Kandidaten; `null`, wenn sie ohne Benutzer entstand (Admin-Token) */
             creator: components["schemas"]["UserRef"] | null;
@@ -8792,14 +8796,14 @@ export interface components {
         /**
          * @description Warum ein Eintrag dabei ist. Sicht `me`:
          *     - `review`: die aktuelle Version des Assets ist in Prüfung und stammt nicht vom Benutzer, und er hat an ihr keinen offenen Thread (sonst liegt der Ball beim Agenten: `open_thread`),
-         *     - `candidates`: das Set hat keinen übernommenen Kandidaten und keinen Ausgang, aber mindestens einen Kandidaten ohne Markierung,
+         *     - `candidates`: das Set hat noch keine Entscheidung (ADR 0020), mindestens einen Kandidaten und ist nicht überholt (kein später angelegtes Set desselben Projekts mit demselben Ziel, das entschieden ist oder selbst wartet),
          *     - `fix_reported`: ein Agent hat einen Thread des Benutzers in der aktuellen Version erledigt, und sie ist noch Entwurf oder in Prüfung,
          *     - `mentioned`: ein anderer erwähnt den Benutzer in einem offenen Thread.
          *
          *     Sicht `agents`:
          *     - `open_thread`: offener Thread des Benutzers an einer Version oder einem Kandidaten, den ein Agent angelegt hat,
          *     - `rejected`: der Benutzer hat die aktuelle Version eines Agenten verworfen,
-         *     - `outcome`: der Benutzer hat den Ausgang eines Laufs festgehalten (`PUT /candidate-sets/{id}/outcome`), und es folgte noch kein Folge-Set.
+         *     - `outcome`: der Benutzer hat über ein Set „Keiner passt“ entschieden (`PUT /candidate-sets/{id}/decision` mit `none`, auch ein alter Ausgang), und es folgte noch kein Folge-Set.
          * @enum {string}
          */
         InboxReason: "review" | "candidates" | "fix_reported" | "mentioned" | "open_thread" | "rejected" | "outcome";

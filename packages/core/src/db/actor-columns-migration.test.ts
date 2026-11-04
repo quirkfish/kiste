@@ -71,6 +71,11 @@ test("ein Update legt die drei Spalten leer an (kein Backfill) und lässt alle a
     UPDATE assets SET current_version_id = 'va2' WHERE id = 'a1';
     UPDATE assets SET current_version_id = 'v2' WHERE id = 's1';
   `);
+  // Der Lauf hat einen Ausgang: Sonst machte Migration 0027 (ADR 0020) die Übernahme zur Wahl im Ziel, und diese Zeilen
+  // änderten sich nach dieser Migration noch einmal.
+  sqlite.exec(
+    `UPDATE assets SET set_outcome = 'none', set_outcome_at = ${now + 6} WHERE id = 's1'`,
+  );
   const commentsBefore = sqlite.prepare("SELECT * FROM comments ORDER BY id").all();
   const candidatesBefore = sqlite.prepare("SELECT * FROM candidates ORDER BY version_id").all();
   sqlite.close();

@@ -16,8 +16,8 @@ const THREAD = "Rumpf zu kurz";
 
 /**
  * Projekt A mit dem Bild „Hull“ (zwei Versionen, die zweite in Prüfung), einem offenen Thread des Admins, der `person`
- * erwähnt (der Eintrag „Erwähnt dich“ im Eingang), und einem Kandidaten-Set von ComfyUI mit drei Kandidaten, davon zwei
- * Favoriten; Projekt B mit einer Notiz, ohne Mitgliedschaft. `person` wird vor der Erwähnung eingeladen (erwähnt werden
+ * erwähnt (der Eintrag „Erwähnt dich“ im Eingang), und einem Kandidaten-Set von ComfyUI mit drei Kandidaten, #1 ist sein
+ * Favorit und damit die Wahl (ADR 0020); Projekt B mit einer Notiz, ohne Mitgliedschaft. `person` wird vor der Erwähnung eingeladen (erwähnt werden
  * nur Mitglieder), mit `role` in A oder ohne Mitgliedschaft.
  */
 async function seedMatrix(page: Page, baseURL: string, person: Person, role?: ProjectRole) {
@@ -30,12 +30,8 @@ async function seedMatrix(page: Page, baseURL: string, person: Person, role?: Pr
   await data.setStatus(hull.id, 2, "review");
   const note = await data.createNote(B.slug, "Briefing");
   const comfy = await seedAsAgent(baseURL, "comfy-bot", "ComfyUI");
-  const { set, candidates } = await comfy.createCandidateSet(A.slug, "Anchor Run", 3);
-  await comfy.markCandidates(
-    set.id,
-    candidates.slice(0, 2).map((c) => c.id),
-    "favorite",
-  );
+  const { set } = await comfy.createCandidateSet(A.slug, "Anchor Run", 3);
+  await comfy.setFavorite(set.id, 1);
   const user = await inviteMember(baseURL, {
     ...person,
     memberships: role ? [{ project: A.slug, role }] : [],
@@ -65,11 +61,10 @@ type Control =
   | "write"
   | "reply"
   | "resolve"
-  | "select"
-  | "mark"
-  | "promote"
+  | "take"
+  | "keep"
+  | "pass"
   | "none"
-  | "decide"
   | "bar";
 
 /** Was an der Asset-Seite (aktuelle Version 2, in Prüfung) zu finden ist. */
@@ -92,17 +87,13 @@ const ASSET_PAGE: Partial<Record<Control, (page: Page) => Locator>> = {
 const OLD_VERSION_PAGE: Partial<Record<Control, (page: Page) => Locator>> = {
   review: (page) => status(page, 1).getByRole("button", { name: "To review" }),
 };
-const selectBox = (page: Page) => page.getByRole("checkbox", { name: "Select candidate 1" });
-const decisionPanel = (page: Page) => page.getByRole("complementary", { name: "Decision" });
+/** Die Seite des Sets (ADR 0020): #1 ist die Wahl, Nehmen und Behalten stehen also an #2. */
+const takeButton = (page: Page) => page.getByRole("button", { name: "Take candidate 2" });
 const SHEET: Partial<Record<Control, (page: Page) => Locator>> = {
-  select: selectBox,
-  mark: (page) => page.getByRole("button", { name: "Mark candidate 1 as favorite" }),
-  promote: (page) => sheetBar(page).getByRole("button", { name: /^Promote/ }),
-  none: (page) => sheetBar(page).getByRole("button", { name: "None fits …" }),
-};
-const FINALE: Partial<Record<Control, (page: Page) => Locator>> = {
-  // Am Rechner steht die Entscheidung rechts; der Knopf „Decide“ (öffnet sie am Handy) ist dann ausgeblendet.
-  decide: decisionPanel,
+  take: takeButton,
+  keep: (page) => page.getByRole("button", { name: "Keep candidate 2" }),
+  pass: (page) => sheetBar(page).getByRole("button", { name: /^Looks good/ }),
+  none: (page) => sheetBar(page).getByRole("button", { name: /^None fits/ }),
 };
 
 const status = (page: Page, version: number) =>
@@ -128,11 +119,10 @@ const VISIBLE: Record<ProjectRole, readonly Control[]> = {
     "write",
     "reply",
     "resolve",
-    "select",
-    "mark",
-    "promote",
+    "take",
+    "keep",
+    "pass",
     "none",
-    "decide",
     "bar",
   ],
   project_admin: [
@@ -150,11 +140,10 @@ const VISIBLE: Record<ProjectRole, readonly Control[]> = {
     "write",
     "reply",
     "resolve",
-    "select",
-    "mark",
-    "promote",
+    "take",
+    "keep",
+    "pass",
     "none",
-    "decide",
     "bar",
   ],
 };
@@ -213,19 +202,24 @@ const PROBES: Record<Exclude<Control, "bar">, (ids: Ids) => Probe> = {
     body: { parentId: thread.id },
   }),
   resolve: ({ thread }) => ({ method: "POST", path: `/comments/${thread.id}/resolve`, body: {} }),
-  select: ({ set }) => ({
-    method: "PATCH",
-    path: `/candidate-sets/${set.id}/candidates`,
-    body: {},
+  // Eine Nummer, die es nicht gibt, und ein Grund, den es nicht gibt: Die Rolle prüft der Server vorher, mit Rolle
+  // antwortet er 422, und das Set bleibt unentschieden.
+  take: ({ set }) => ({
+    method: "PUT",
+    path: `/candidate-sets/${set.id}/decision`,
+    body: { kind: "picked", number: 99 },
   }),
-  mark: ({ set }) => ({
-    method: "PATCH",
-    path: `/candidate-sets/${set.id}/candidates`,
-    body: {},
+  keep: ({ set }) => ({ method: "POST", path: `/candidate-sets/${set.id}/promote`, body: {} }),
+  pass: ({ set }) => ({
+    method: "PUT",
+    path: `/candidate-sets/${set.id}/decision`,
+    body: { kind: "picked", number: 99 },
   }),
-  promote: ({ set }) => ({ method: "POST", path: `/candidate-sets/${set.id}/promote`, body: {} }),
-  none: ({ set }) => ({ method: "PUT", path: `/candidate-sets/${set.id}/outcome`, body: {} }),
-  decide: ({ set }) => ({ method: "POST", path: `/candidate-sets/${set.id}/promote`, body: {} }),
+  none: ({ set }) => ({
+    method: "PUT",
+    path: `/candidate-sets/${set.id}/decision`,
+    body: { kind: "none", reasons: ["bogus"] },
+  }),
   // Version 99 gibt es nicht: Die Rolle prüft der Server vorher, mit Rolle antwortet er 404, und es entsteht kein Link.
   guestLink: ({ hull }) => ({
     method: "POST",
@@ -301,24 +295,19 @@ for (const role of ROLES) {
     await roleLoaded(member, role, member.getByRole("button", { name: "Upload new version" }));
     await expectControls(member, OLD_VERSION_PAGE, visible);
 
-    // Kontaktabzug.
+    // Seite des Sets: Ohne `write` nur die Marken, keine Aktionen und keine Kürzel.
     await member.goto(`/p/${A.slug}/sets/anchor-run`);
     await expect(
       member.getByRole("list", { name: "Candidates" }).getByRole("listitem"),
     ).toHaveCount(3);
-    await roleLoaded(member, role, selectBox(member));
+    await expect(member.locator('li[data-number="1"]').getByText("Agent's favorite")).toBeVisible();
+    await roleLoaded(member, role, takeButton(member));
     await expectControls(member, SHEET, visible);
-    if (role === "viewer") await member.keyboard.press("f");
-
-    // Finale mit den beiden Favoriten.
-    await member.goto(`/p/${A.slug}/sets/anchor-run/finale?c=1,2`);
-    await expect(member.getByRole("heading", { name: "Finale", level: 1 })).toBeVisible();
-    await expect(member.getByRole("article")).toHaveCount(2);
-    await roleLoaded(member, role, decisionPanel(member));
-    await expectControls(member, FINALE, visible);
-    await expect(member.getByRole("button", { name: "Decide", includeHidden: true })).toHaveCount(
-      visible.includes("decide") ? 1 : 0,
-    );
+    if (role === "viewer") {
+      for (const key of ["n", "b", "p", "x"]) await member.keyboard.press(key);
+      await expect(member.locator("[data-slot=held-notice]")).toHaveCount(0);
+      await expect(member.getByRole("dialog")).toHaveCount(0);
+    }
 
     // Eingang: der Eintrag „Erwähnt dich“ und seine Leiste.
     await member.goto("/");

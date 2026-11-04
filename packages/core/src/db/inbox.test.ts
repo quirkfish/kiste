@@ -16,6 +16,7 @@ import {
   createProject,
   createVersion,
   type Db,
+  decideSet,
   getCandidateSet,
   type Inbox,
   type InboxFilter,
@@ -30,6 +31,7 @@ import {
   resolveComment,
   setAssetArchived,
   setCandidateSetOutcome,
+  setFavorite,
   setProjectArchived,
   setVersionStatus,
   updateComment,
@@ -265,8 +267,8 @@ describe("Wartet auf dich: review nach eigenem Kommentar", () => {
   });
 });
 
-describe("Wartet auf dich: candidates", () => {
-  test("Set ohne Übernahme mit unmarkierten Kandidaten; die Zähler sind die des Sets", () => {
+describe("Wartet auf dich: candidates (ADR 0020)", () => {
+  test("ein Set ohne Entscheidung mit Kandidaten wartet; Markierungen und Übernahmen ändern nichts; Zähler wie am Set", () => {
     const { rainer, set, ids } = seedSet(3);
     const [entry, ...rest] = me(rainer.id).items;
     expect(rest).toEqual([]);
@@ -282,30 +284,107 @@ describe("Wartet auf dich: candidates", () => {
       counts: { none: 3, favorite: 0, rejected: 0, total: 3, promoted: 0 },
     });
 
-    markCandidates(db, rainer.actor, set.id, { ids: [ids[0] ?? ""], mark: "favorite" });
-    markCandidates(db, rainer.actor, set.id, { ids: [ids[1] ?? ""], mark: "rejected" });
-    const after = me(rainer.id).items[0];
-    expect(after?.counts).toEqual({ none: 1, favorite: 1, rejected: 1, total: 3, promoted: 0 });
-    expect(after?.counts).toEqual(getCandidateSet(db, set.id).counts);
-
-    // Alle markiert, einer ist Favorit: Die Entscheidung steht noch aus.
-    markCandidates(db, rainer.actor, set.id, { ids: [ids[2] ?? ""], mark: "rejected" });
-    expect(summary(me(rainer.id))).toEqual([["space-boys/anker-lauf", "candidates"]]);
-    // Alle verworfen: nichts wartet mehr; zurückgenommen, wartet es wieder.
-    markCandidates(db, rainer.actor, set.id, { ids: [ids[0] ?? ""], mark: "rejected" });
-    expect(me(rainer.id).items).toEqual([]);
-    markCandidates(db, rainer.actor, set.id, { ids: [ids[2] ?? ""], mark: "none" });
-    expect(summary(me(rainer.id))).toEqual([["space-boys/anker-lauf", "candidates"]]);
+    // Alte Markierungen (bis #295) und „Behalten“ (Übernehmen in ein neues Asset) sind keine Entscheidung.
+    markCandidates(db, rainer.actor, set.id, { ids, mark: "rejected" });
+    promoteCandidates(db, rainer.actor, set.id, {
+      ids: [ids[0] ?? ""],
+      target: { kind: "new-asset", name: "Anker extra" },
+    });
+    const after = me(rainer.id).items;
+    expect(summary({ items: after })).toEqual([["space-boys/anker-lauf", "candidates"]]);
+    expect(after[0]?.counts).toEqual(getCandidateSet(db, set.id).counts);
   });
 
-  test("ein übernommener Kandidat beendet das Warten, auch mit unmarkierten Resten", () => {
-    const { rainer, set, ids } = seedSet(3);
-    promoteCandidates(db, { userId: null }, set.id, {
-      ids: [ids[0] ?? ""],
-      target: { kind: "new-asset", name: "Anker final" },
+  test("der Favorit des Agenten lässt das Set warten; Passt, Nehmen oder Keiner passt beendet das Warten", () => {
+    const { rainer, anna, bot, set } = seedSet(3);
+    setFavorite(db, { userId: bot.id }, set.id, 2);
+    expect(summary(me(rainer.id))).toEqual([["space-boys/anker-lauf", "candidates"]]);
+
+    // Wer entschieden hat, ist gleich: Das Set ist entschieden.
+    decideSet(db, anna.actor, set.id, { kind: "picked", number: 2 });
+    expect(me(rainer.id).items).toEqual([]);
+    expect(inboxCounts(db, { userId: rainer.id }).me).toBe(0);
+    decideSet(db, rainer.actor, set.id, { kind: "none", reasons: ["style"] });
+    expect(me(rainer.id).items).toEqual([]);
+  });
+
+  test("überholt: ein später angelegtes Set desselben Projekts mit demselben Ziel nimmt den Platz ein", () => {
+    const { project, rainer, bot, set } = seedSet(2);
+    const { set: first } = setFavorite(db, { userId: bot.id }, set.id, 1);
+    const target = first.target?.ref ?? "";
+    const run = (name: string, options: { target?: string } = {}) => {
+      const created = createCandidateSet(db, { project: project.id, name, ...options });
+      addCandidates(db, created.id, [{ files }], bot.id);
+      return created;
+    };
+    // Ein Set ohne Ziel und eines mit einem anderen Ziel überholen nichts.
+    const other = createAsset(db, { project: project.id, name: "Boje" });
+    run("Ohne Ziel");
+    run("Boje-Lauf", { target: other.id });
+    expect(
+      me(rainer.id)
+        .items.map((e) => e.slug)
+        .sort(),
+    ).toEqual(["anker-lauf", "boje-lauf", "ohne-ziel"]);
+
+    // Ein neuerer Lauf mit demselben Ziel: Nur er wartet; der alte bleibt über seine Seite erreichbar und entscheidbar.
+    const second = run("Zweiter Lauf", { target });
+    const waiting = () =>
+      me(rainer.id)
+        .items.map((e) => e.slug)
+        .sort();
+    expect(waiting()).toEqual(["boje-lauf", "ohne-ziel", "zweiter-lauf"]);
+    expect(inboxCounts(db, { userId: rainer.id }).me).toBe(3);
+    expect(getCandidateSet(db, set.id)).toMatchObject({ decision: null, pick: 1 });
+
+    // Bei gleicher Anlagezeit gilt das mit der größeren ID als später angelegt.
+    for (const id of [set.id, second.id]) setTime("assets", "created_at", id, 1000);
+    const newer = set.id > second.id ? "anker-lauf" : "zweiter-lauf";
+    expect(waiting()).toEqual([newer, "boje-lauf", "ohne-ziel"].sort());
+
+    // Das neuere Set zählt auch entschieden: Für das Ziel hat ein Mensch schon gewählt.
+    decideSet(db, rainer.actor, newer === "anker-lauf" ? set.id : second.id, {
+      kind: "picked",
+      number: 1,
     });
-    expect(getCandidateSet(db, set.id).counts).toMatchObject({ none: 3, promoted: 1 });
-    expect(me(rainer.id).items.map((e) => e.ref)).not.toContain("space-boys/anker-lauf");
+    expect(waiting()).toEqual(["boje-lauf", "ohne-ziel"]);
+  });
+
+  test("ein leerer oder verworfener neuerer Lauf überholt nicht: Sonst wartete für das Ziel gar nichts mehr", () => {
+    const { project, rainer, bot, set } = seedSet(2);
+    const { set: first } = setFavorite(db, { userId: bot.id }, set.id, 1);
+    const target = first.target?.ref ?? "";
+    const waiting = () => me(rainer.id).items.map((e) => e.slug);
+    // Der Agent legt Lauf 2 an und bricht vor den Kandidaten ab: Lauf 1 wartet weiter.
+    const empty = createCandidateSet(db, { project: project.id, name: "Leerer Lauf", target });
+    expect(waiting()).toEqual(["anker-lauf"]);
+    // Kommen die Kandidaten doch noch, nimmt Lauf 2 den Platz ein.
+    addCandidates(db, empty.id, [{ files }], bot.id);
+    expect(waiting()).toEqual(["leerer-lauf"]);
+    // Verwirft Rainer Lauf 2 (archiviert, ohne Entscheidung), wartet wieder Lauf 1.
+    setAssetArchived(db, empty.id, true);
+    expect(waiting()).toEqual(["anker-lauf"]);
+    // Ein archivierter, aber entschiedener Lauf überholt weiter: Für das Ziel ist gewählt.
+    setAssetArchived(db, empty.id, false);
+    decideSet(db, rainer.actor, empty.id, { kind: "picked", number: 1 });
+    setAssetArchived(db, empty.id, true);
+    expect(waiting()).toEqual([]);
+  });
+
+  test("ein überholtes Set in einem anderen Projekt zählt nicht", () => {
+    const { project, rainer, bot, set } = seedSet(2);
+    const { set: first } = setFavorite(db, { userId: bot.id }, set.id, 1);
+    const later = createCandidateSet(db, {
+      project: project.id,
+      name: "Zweiter Lauf",
+      target: first.target?.ref,
+    });
+    addCandidates(db, later.id, [{ files }], bot.id);
+    expect(me(rainer.id).items.map((e) => e.slug)).toEqual(["zweiter-lauf"]);
+    // Das neuere Set zieht in ein anderes Projekt um: Im Projekt des Ziels überholt es nichts mehr.
+    const other = createProject(db, { name: "Andere" });
+    db.$client.prepare("UPDATE assets SET project_id = ? WHERE id = ?").run(other.id, later.id);
+    expect(me(rainer.id).items.map((e) => e.slug)).toContain("anker-lauf");
   });
 
   test("ein leeres Set wartet auf nichts; das Thumbnail ist das des ersten Kandidaten mit einem", () => {
@@ -321,23 +400,15 @@ describe("Wartet auf dich: candidates", () => {
     expect(items[0]?.thumbnailSha256).toBe("b".repeat(64));
   });
 
-  test("seit: der älteste Kandidat, der noch wartet, geändert: der jüngste", () => {
+  test("seit: der älteste Kandidat, geändert: der jüngste", () => {
     const { rainer, ids } = seedSet(3);
     [100, 200, 300].forEach((at, i) => {
       setTime("versions", "created_at", ids[i] ?? "", at);
     });
-    let entry = me(rainer.id).items[0];
+    const entry = me(rainer.id).items[0];
     expect([entry?.since.getTime(), entry?.changedAt.getTime()]).toEqual([100, 300]);
-    // Ist der älteste verworfen, wartet der nächste am längsten; Markieren ändert nichts am jüngsten.
-    markCandidates(db, rainer.actor, entry?.assetId ?? "", {
-      ids: [ids[0] ?? ""],
-      mark: "rejected",
-    });
-    entry = me(rainer.id).items[0];
-    expect([entry?.since.getTime(), entry?.changedAt.getTime()]).toEqual([200, 300]);
   });
 });
-
 describe("Wartet auf dich: fix_reported", () => {
   test("der Agent erledigt einen Thread des Aufrufers in der aktuellen Version", () => {
     const { bot, botActor, rainer, anna, anker } = seed();
@@ -444,8 +515,8 @@ describe("Wartet auf dich: mentioned", () => {
   });
 
   test("auch an Kandidaten eines Sets; Bearbeiten und Wiederöffnen sind Änderungen", () => {
-    const { rainer, anna, set, ids } = seedSet(2);
-    markCandidates(db, rainer.actor, set.id, { ids, mark: "rejected" });
+    const { rainer, anna, set } = seedSet(2);
+    decideSet(db, rainer.actor, set.id, { kind: "none" });
     expect(me(rainer.id).items).toEqual([]);
     const root = createComment(db, anna.actor, {
       assetId: set.id,
@@ -1172,14 +1243,17 @@ describe("Last (N-3)", () => {
         "INSERT INTO candidates (version_id, mark, marked_by, marked_at, promoted_version_id, promoted_at) VALUES (?, ?, ?, ?, ?, ?)",
       );
       const decide = raw.prepare(
-        "UPDATE assets SET set_outcome = 'refine', set_outcome_reasons = '[\"style\"]', set_outcome_note = 'mehr wie #4', set_outcome_basis = '[4,8]', set_outcome_by = ?, set_outcome_at = ? WHERE id = ?",
+        "UPDATE assets SET set_outcome = 'none', set_outcome_reasons = '[\"style\"]', set_outcome_note = 'mehr wie #4', set_outcome_basis = '[]', set_outcome_by = ?, set_outcome_at = ? WHERE id = ?",
+      );
+      const pick = raw.prepare(
+        "UPDATE assets SET set_outcome = 'picked', set_outcome_reasons = '[]', set_outcome_note = '', set_outcome_basis = '[]', set_outcome_by = ?, set_outcome_at = ? WHERE id = ?",
       );
       const insFollowUp = raw.prepare(
         "INSERT INTO assets (id, project_id, slug, name, description, type, type_auto, kind, shared_provenance, created_at, updated_at) VALUES (?, ?, ?, ?, '', 'image', 1, 'candidate_set', ?, ?, ?)",
       );
-      // 50 Sets mit je 40 Kandidaten des Agenten (2.000 Versionen); Rainer hat jeden vierten markiert, in zehn Sets
-      // einen übernommen. Je Set zwei Threads Rainers an Kandidaten, einer offen. In 20 Sets hat Rainer einen Ausgang
-      // festgehalten (ADR 0014), in zehn davon hat der Agent schon ein Folge-Set angelegt.
+      // 50 Sets mit je 40 Kandidaten des Agenten (2.000 Versionen); Rainer hat jeden vierten markiert (das zählt nicht
+      // mehr), in zehn Sets einen genommen (`picked`, ADR 0020). Je Set zwei Threads Rainers an Kandidaten, einer offen. In
+      // 20 Sets hat Rainer „Keiner passt“ entschieden, in zehn davon hat der Agent schon ein Folge-Set angelegt.
       for (let i = 0; i < 50; i++) {
         const id = `s${String(i).padStart(6, "0")}`;
         insAsset.run(id, project.id, id, `Lauf ${i}`, "candidate_set", now - i * 1000, now);
@@ -1197,6 +1271,7 @@ describe("Last (N-3)", () => {
           );
         }
         setCurrent.run(`${id}v40`, id);
+        if (i < 10) pick.run(rainer.id, now - 500, id);
         if (i >= 10 && i < 30) {
           decide.run(rainer.id, now - 500, id);
           if (i < 20) {
@@ -1208,7 +1283,7 @@ describe("Last (N-3)", () => {
             count("agents", "outcome", id);
           }
         } else if (i >= 10) {
-          // Ein Set mit Ausgang wartet nicht mehr auf Rainers Urteil.
+          // Ein entschiedenes Set wartet nicht mehr auf Rainers Urteil.
           count("me", "candidates", id);
         }
         for (const n of [5, 25]) {

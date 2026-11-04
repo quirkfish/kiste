@@ -6,7 +6,7 @@ import { MenuIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { client, meQuery } from "@/api";
-import { DecisionFlash } from "@/components/sets/decision-flash";
+import { HeldNotices } from "@/components/sets/held-notices";
 import { ShortcutsProvider } from "@/components/shortcuts";
 import { Sidebar } from "@/components/sidebar";
 import { Button } from "@/components/ui/button";
@@ -106,7 +106,7 @@ function AppShell() {
           <Outlet />
         </main>
       </div>
-      <DecisionFlash />
+      <HeldNotices />
     </div>
   );
 }

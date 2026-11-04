@@ -25,11 +25,17 @@ import {
   type SearchKind,
   type SearchMatch,
   type SearchSort,
+  type SetDecisionKind,
   type VersionStatus,
 } from "../index.ts";
 import type { SpriteSheet } from "../spritesheet.ts";
 import { assetTarget, recordAudit } from "./audit.ts";
-import { type CandidateCounts, candidateCountsOf, setCreatorsOf } from "./candidates.ts";
+import {
+  type CandidateCounts,
+  candidateCountsOf,
+  setChoicesOf,
+  setCreatorsOf,
+} from "./candidates.ts";
 import {
   type ArchiveFilter,
   type Asset,
@@ -287,7 +293,22 @@ export type SearchHit = Asset & {
   creator: UserRef | null;
   /** Nur bei Kandidaten-Sets: Anzahl der Kandidaten je Markierung (wie `CandidateSet.counts`), sonst `null`. */
   counts: CandidateCounts | null;
+  /** Nur bei Kandidaten-Sets: Nummer der Wahl (ADR 0020, wie `CandidateSet.pick`); `null` ohne Wahl und bei Assets. */
+  pick: number | null;
+  /**
+   * Nur bei Kandidaten-Sets: die Art der Entscheidung (wie `CandidateSet.decision.kind`, ein alter Ausgang `refine` gilt als
+   * `none`); `null` ohne Entscheidung und bei Assets. Bei `none` ist die Version der Wahl verworfen.
+   */
+  decision: SetDecisionKind | null;
 };
+
+/** Die Art der Entscheidung eines Sets (wie `toSetDecision`), sonst `null`. */
+const decisionKind = (asset: Asset): SetDecisionKind | null =>
+  asset.kind !== "candidate_set" || asset.setOutcome === null || asset.setOutcomeAt === null
+    ? null
+    : asset.setOutcome === "picked"
+      ? "picked"
+      : "none";
 
 /** Wörter einer Anfrage: Buchstaben, Ziffern und `_`. Operatoren von außen gibt es nicht, auch `OR` ist ein Wort. */
 const termsOf = (q: string) => q.normalize("NFKC").match(/[\p{L}\p{N}_]+/gu) ?? [];
@@ -490,6 +511,7 @@ export function searchAssets(db: Conn, f: SearchFilter = {}) {
   const setIds = idsOf("candidate_set");
   const setCreators = setCreatorsOf(db, setIds);
   const setCounts = candidateCountsOf(db, setIds);
+  const setChoices = setChoicesOf(db, setIds);
   const assetCreators = currentCreatorsOf(db, idsOf("asset"));
   const items: SearchHit[] = page.flatMap((r) => {
     const asset = found.get(r.id);
@@ -504,6 +526,8 @@ export function searchAssets(db: Conn, f: SearchFilter = {}) {
             creator:
               (asset.kind === "candidate_set" ? setCreators : assetCreators).get(r.id) ?? null,
             counts: asset.kind === "candidate_set" ? (setCounts.get(r.id) ?? null) : null,
+            pick: asset.kind === "candidate_set" ? (setChoices.get(r.id)?.pick ?? null) : null,
+            decision: decisionKind(asset),
           },
         ]
       : [];

@@ -45,13 +45,12 @@
     "new": "Neu",
     "reason": {
       "review": "Neue Version",
-      "candidates": "{{count}} ohne Urteil",
-      "candidates_zero": "Favoriten warten",
+      "candidates": "{{count}} Kandidaten",
       "fix_reported": "Behebt dein Feedback",
       "mentioned": "Erwähnt dich",
       "open_thread": "Offener Thread",
       "rejected": "Verworfen",
-      "outcome": "Ausgang festgehalten"
+      "outcome": "Keiner passt"
     },
     "empty": {
       "me": {
@@ -88,16 +87,16 @@
       "review_anon": "Version {{number}} wartet auf deine Prüfung.",
       "fix_reported": "{{name}} meldet dein Feedback in Version {{number}} als erledigt.",
       "fix_reported_anon": "Dein Feedback ist in Version {{number}} als erledigt gemeldet.",
-      "candidates": "{{name}} hat ein Set geliefert: {{open}} von {{total}} Kandidaten sind noch ohne Urteil.",
-      "candidates_anon": "Ein Set wartet: {{open}} von {{total}} Kandidaten sind noch ohne Urteil.",
+      "candidates": "{{name}} hat ein Set mit {{total}} Kandidaten geliefert.",
+      "candidates_anon": "Ein Set mit {{total}} Kandidaten wartet.",
       "mentioned": "Du wurdest in einem offenen Thread erwähnt.",
       "open_thread": "Deine offenen Threads warten auf {{name}}.",
       "open_thread_anon": "Deine offenen Threads warten auf eine Antwort.",
       "rejected": "Du hast Version {{number}} verworfen. {{name}} hat noch keine neue geliefert.",
       "rejected_anon": "Du hast Version {{number}} verworfen. Eine neue ist noch nicht da.",
       "rejectedReason": "Dein Grund: {{reason}}",
-      "outcome": "Du hast den Ausgang dieses Laufs festgehalten. {{name}} hat noch keinen neuen Lauf angelegt.",
-      "outcome_anon": "Du hast den Ausgang dieses Laufs festgehalten. Ein neuer Lauf wurde noch nicht angelegt."
+      "outcome": "Du hast entschieden, dass keiner passt. {{name}} hat noch keinen neuen Lauf angelegt.",
+      "outcome_anon": "Du hast entschieden, dass keiner passt. Ein neuer Lauf wurde noch nicht angelegt."
     },
     "compare": {
       "region": "Versionen vergleichen",
@@ -781,42 +780,14 @@
     "showAll": "Alle Kandidaten-Sets zeigen",
     "kind": "Kandidaten-Set",
     "empty": "Noch keine Kandidaten-Sets",
-    "emptyHint": "Agenten legen hier die Varianten eines Laufs ab, zum Beispiel ComfyUI-Bilder mit verschiedenen Seeds. Du sichtest sie und übernimmst die besten.",
+    "emptyHint": "Agenten legen hier die Varianten eines Laufs ab, zum Beispiel ComfyUI-Bilder mit verschiedenen Seeds. Du wählst einen und behältst weitere, die dir gefallen.",
     "loadMore": "Mehr laden",
     "count_one": "{{count}} Kandidat",
     "count_other": "{{count}} Kandidaten",
-    "progress": "{{open}} offen · {{favorite}} favorisiert · {{rejected}} verworfen",
-    "promotedCount_one": "{{count}} übernommen",
-    "promotedCount_other": "{{count}} übernommen",
     "createdBy": "Angelegt von",
     "candidate": "Kandidat {{number}}",
-    "promoted": "Übernommen",
-    "promotedTo": "Übernommen als",
     "grid": "Kandidaten",
     "noCandidates": "Dieses Set hat noch keine Kandidaten",
-    "noMatch": "Keine Kandidaten mit dieser Markierung",
-    "mark": {
-      "favorite": "Favorit",
-      "rejected": "Verworfen"
-    },
-    "action": {
-      "favorite": "Favorit",
-      "reject": "Verwerfen"
-    },
-    "marked_none": "Kandidat {{number}}: keine Markierung",
-    "marked_favorite": "Kandidat {{number}}: Favorit",
-    "marked_rejected": "Kandidat {{number}}: verworfen",
-    "markFailed_one": "Die Markierung von Kandidat {{numbers}} konnte nicht gespeichert werden.",
-    "markFailed_other": "Die Markierungen von Kandidaten {{numbers}} konnten nicht gespeichert werden.",
-    "dismiss": "Ausblenden",
-    "filter": {
-      "label": "Nach Markierung filtern",
-      "all": "Alle",
-      "none": "Offen",
-      "favorite": "Favoriten",
-      "rejected": "Verworfen",
-      "showAll": "Alle anzeigen"
-    },
     "size": {
       "label": "Kachelgröße",
       "s": "Kleine Kacheln",
@@ -824,9 +795,6 @@
       "l": "Große Kacheln"
     },
     "tile": {
-      "select": "Kandidat {{number}} auswählen",
-      "favorite": "Kandidat {{number}} als Favorit markieren",
-      "rejected": "Kandidat {{number}} verwerfen",
       "candidate": "Kandidat {{number}}"
     },
     "single": {
@@ -834,141 +802,96 @@
       "title": "Kandidat {{number}} von {{total}}",
       "previous": "Voriger Kandidat",
       "next": "Nächster Kandidat",
-      "select": "Zum Übernehmen auswählen",
       "notFound": "Kandidat {{number}} gibt es nicht"
-    },
-    "promote": {
-      "title_one": "{{count}} Kandidat übernehmen",
-      "title_other": "{{count}} Kandidaten übernehmen",
-      "description": "Die Kandidaten bleiben im Set und gelten als übernommen. Die neuen Versionen nutzen dieselben Dateien, es wird nichts kopiert.",
-      "target": "Übernehmen als",
-      "newAsset": "Neues Asset",
-      "name": "Name des neuen Assets",
-      "newVersion": "Neue Version eines bestehenden Assets",
-      "search": "Assets dieses Projekts suchen",
-      "results": "Passende Assets",
-      "noAssets": "Keine passenden Assets in diesem Projekt.",
-      "selected": "Ausgewählt: {{name}}",
-      "order": "Reihenfolge der neuen Versionen",
-      "orderHint": "In der Reihenfolge deiner Auswahl; die letzte wird die aktuelle Version.",
-      "none": "Keiner der ausgewählten Kandidaten lässt sich noch übernehmen.",
-      "submit": "Übernehmen",
-      "doneTitle_one": "{{count}} Kandidat übernommen",
-      "doneTitle_other": "{{count}} Kandidaten übernommen"
-    },
-    "flash": {
-      "backToSet": "Zurück zum Set"
     },
     "shortcuts": {
       "previous": "Voriger Kandidat",
       "next": "Nächster Kandidat",
       "open": "Kandidaten groß öffnen",
       "back": "Zurück zur Übersicht",
-      "favorite": "Als Favorit markieren (nochmal: Markierung entfernen)",
-      "reject": "Verwerfen (nochmal: Markierung entfernen)",
-      "select": "Zum Übernehmen auswählen",
-      "promote": "Auswahl übernehmen",
-      "compare": "Favoriten im Finale vergleichen",
-      "play": "Kandidaten abspielen oder anhalten"
-    },
-    "errors": {
-      "conflict": "Ein Kandidat wurde schon übernommen, oder es gibt schon ein Asset mit diesem Namen. Die Übersicht wurde aktualisiert.",
-      "invalid": "Der Server hat das abgelehnt. Das Ziel muss ein Asset dieses Projekts sein.",
-      "not_found": "Das Set oder das Ziel gibt es nicht mehr.",
-      "set_archived": "Das Set ist archiviert. Zum Übernehmen erst wiederherstellen.",
-      "target_archived": "Das Ziel-Asset ist archiviert. Erst wiederherstellen oder ein anderes wählen."
+      "play": "Kandidaten abspielen oder anhalten",
+      "take": "Kandidaten nehmen",
+      "keep": "Kandidaten als eigenes Asset behalten",
+      "pass": "Passt: die Wahl nehmen",
+      "none": "Keiner passt …"
     },
     "move": {
       "title": "Kandidaten-Set verschieben",
       "description": "Das Set behält alle Kandidaten. Seine Adresse ändert sich, Links auf die alte Adresse funktionieren dann nicht mehr."
     },
-    "steps": {
-      "label": "Schritte dieses Laufs",
-      "review": "Sichten",
-      "reviewCount": "{{done}} von {{total}} markiert",
-      "finale": "Finale",
-      "finaleCount_one": "{{count}} Favorit",
-      "finaleCount_other": "{{count}} Favoriten",
-      "decide": "Entscheiden"
-    },
     "origin": {
       "label": "Herkunft dieses Laufs",
       "candidate": "Kandidat {{number}} aus {{name}}"
     },
-    "decision": {
-      "label": "Entscheidung",
-      "nothing": "Nichts dabei?",
-      "newRun": "Neuer Lauf …",
-      "none": "Keiner passt …",
-      "selected_one": "{{count}} gewählt",
-      "selected_other": "{{count}} gewählt",
-      "clear": "Auswahl aufheben",
-      "promote": "Übernehmen",
-      "compare": "Favoriten vergleichen · {{count}}",
-      "compareHint": "Markiere mindestens zwei Favoriten, um sie zu vergleichen."
+    "agent": "Agent",
+    "badge": {
+      "favorite": "Favorit des Agenten",
+      "picked": "Gewählt",
+      "pickedLink": "Gewählt: Version {{version}} von {{ref}}",
+      "rejected": "Verworfen",
+      "kept": "Behalten",
+      "keptLink": "Behalten als {{ref}}",
+      "keeping": "Wird behalten …"
     },
-    "outcome": {
-      "title": "Entscheidung zu diesem Lauf",
-      "admin": "Admin",
-      "kind": {
-        "refine": "Neuer Lauf gewünscht",
-        "none": "Keiner passt"
-      },
-      "by": "{{who}}, {{when}}",
-      "basis": "Basis: {{numbers}}",
-      "reasons": "Gründe: {{list}}",
-      "revoke": "Zurücknehmen",
-      "revokeHint": "Der Agent sieht die Entscheidung dann nicht mehr.",
-      "announce": {
-        "refine": "Neuer Lauf angefordert.",
-        "none": "Gemeldet: keiner passt.",
-        "revoked": "Entscheidung zurückgenommen."
-      },
-      "reason": {
-        "proportions": "Proportionen",
-        "style": "Stil",
-        "detail": "Detailgrad",
-        "prompt": "Prompt missverstanden",
-        "technical": "Technik"
-      },
-      "form": {
-        "reasons": "Gründe (optional)",
-        "note": "Notiz für {{agent}} (optional)",
-        "notePlaceholder_refine": "Was soll {{agent}} im nächsten Lauf anders machen?",
-        "notePlaceholder_none": "Woran lag es?",
-        "rejectAll_one": "Den {{count}} offenen Kandidaten verwerfen",
-        "rejectAll_other": "Alle {{count}} offenen Kandidaten verwerfen",
-        "rejectAllHint": "Sie werden als verworfen markiert. Nimmst du die Entscheidung zurück, bleiben diese Markierungen.",
-        "reads": "{{agent}} liest",
-        "readsHint": "so, wie kiste feedback es zeigt"
-      },
-      "refine": {
-        "title": "Neuer Lauf",
-        "description": "Noch nichts Passendes, aber eine Richtung: {{agent}} startet neu, ausgehend von den Favoriten {{numbers}}.",
-        "noBasis": "Kein Favorit markiert: {{agent}} bekommt keine Richtung, nur deine Notiz.",
-        "submit": "Neuen Lauf anfordern"
-      },
-      "none": {
-        "title": "Keiner passt",
-        "description_reject_one": "Der {{count}} offene Kandidat wird verworfen. Sag {{agent}}, woran es lag.",
-        "description_reject_other": "Alle {{count}} offenen Kandidaten werden verworfen. Sag {{agent}}, woran es lag.",
-        "description": "Sag {{agent}}, woran es lag. Die Markierungen bleiben, wie sie sind.",
-        "submit": "Keiner passt melden",
-        "confirmTitle": "Keiner der Kandidaten passt?",
-        "confirmReject_one": "Der {{count}} offene Kandidat wird verworfen, und {{agent}} erfährt, dass keiner passt.",
-        "confirmReject_other": "Alle {{count}} offenen Kandidaten werden verworfen, und {{agent}} erfährt, dass keiner passt.",
-        "confirmKeep": "{{agent}} erfährt, dass keiner passt. Die Markierungen bleiben, wie sie sind.",
-        "confirm": "Ja, keiner passt"
-      },
-      "dialog": {
-        "refineDescription": "Ein neuer Lauf mit Richtung: Die Favoriten und deine Notiz gehen an {{agent}}.",
-        "noneDescription": "Sag, dass keiner der Kandidaten passt, und warum."
-      },
+    "action": {
+      "take": "Nehmen",
+      "takeLabel": "Kandidat {{number}} nehmen",
+      "keep": "Behalten",
+      "keepLabel": "Kandidat {{number}} behalten",
+      "pass": "Passt",
+      "none": "Keiner passt …"
+    },
+    "bar": {
+      "label": "Entscheidung",
+      "pick": "Wahl: #{{number}}",
+      "noPick": "Noch keine Wahl: Nimm einen Kandidaten, oder sag, dass keiner passt."
+    },
+    "decided": {
+      "label": "Entschieden",
+      "picked": "Entschieden: #{{number}} gewählt",
+      "none": "Entschieden: Keiner passt",
+      "reasons": "Gründe: {{list}}"
+    },
+    "none": {
+      "title": "Keiner passt",
+      "description": "Sag {{agent}}, was nicht stimmt.",
+      "descriptionPick": "Sag {{agent}}, was nicht stimmt. Die Wahl #{{number}} wird verworfen.",
+      "reasons": "Gründe (optional)",
+      "note": "Notiz für {{agent}} (optional)",
+      "notePlaceholder": "Was ist schiefgegangen?",
+      "submit": "Keiner passt"
+    },
+    "reason": {
+      "proportions": "Proportionen",
+      "style": "Stil",
+      "detail": "Detailgrad",
+      "prompt": "Prompt missverstanden",
+      "technical": "Technik"
+    },
+    "held": {
+      "pass": "Passt: #{{number}}",
+      "take": "Genommen: #{{number}}",
+      "keep": "Behalten: #{{number}}",
+      "none": "Keiner passt",
+      "undo": "Rückgängig",
+      "sending": "wird gesendet …",
+      "failed": "Nicht gespeichert",
+      "retry": "Erneut versuchen",
+      "toSet": "Zum Set",
+      "openAsset": "Asset öffnen",
       "errors": {
-        "set_archived": "Dieses Set ist archiviert. Stelle es zuerst wieder her.",
-        "invalid": "Der Server hat diese Entscheidung abgelehnt."
-      },
-      "agent": "Agent"
+        "set_decided": "Jemand anderes hat über dieses Set inzwischen entschieden.",
+        "set_archived": "Dieses Set ist archiviert. Erst wiederherstellen.",
+        "target_archived": "Das Ziel-Asset dieses Sets ist archiviert. Erst wiederherstellen.",
+        "target_moved": "Das Ziel-Asset dieses Sets liegt inzwischen in einem anderen Projekt.",
+        "conflict": "Dieser Kandidat ist schon behalten, oder das Set hat sich inzwischen geändert.",
+        "invalid": "Der Server hat diese Aktion abgelehnt.",
+        "not_found": "Das Set gibt es nicht mehr."
+      }
+    },
+    "summary": {
+      "pick": "Gewählt: #{{number}}",
+      "rejected": "Verworfen: #{{number}}"
     }
   },
   "compare": {
@@ -1435,6 +1358,7 @@
     "logoutFailed": {
       "title": "Abmelden fehlgeschlagen",
       "cancelled": "Die Uploads sind bereits abgebrochen.",
+      "held": "Eine Aktion an einem Set ist nicht gespeichert, ihr Hinweis steht oben. „Erneut versuchen“ meldet trotzdem ab.",
       "retry": "Erneut versuchen",
       "close": "Schließen"
     }
@@ -1767,106 +1691,6 @@
     "unknown_job_type": "Unbekannter Job-Typ „{{type}}“",
     "job_failed": "Fehlgeschlagen: {{detail}}",
     "unknown": "Unbekannter Hinweis ({{code}})"
-  },
-  "finale": {
-    "title": "Finale",
-    "back": "{{name}} · Kontaktabzug",
-    "favorites_one": "{{count}} Favorit",
-    "favorites_other": "{{count}} Favoriten",
-    "agentLine": "{{name}} · {{count}} Kandidaten",
-    "cards": "Verglichene Favoriten",
-    "announce": {
-      "best": "Kandidat {{number}} ist der Beste.",
-      "pointAdded": "Punkt {{number}} an Kandidat {{candidate}} hinzugefügt.",
-      "pointRemoved": "Punkt {{number}} entfernt."
-    },
-    "card": {
-      "best": "Bester",
-      "seed": "seed {{seed}}"
-    },
-    "view": {
-      "couple": "Ansichten koppeln",
-      "model": "3D-Ansicht der Karten"
-    },
-    "pick": {
-      "legend": "Diese Favoriten vergleichen (2 bis 4)"
-    },
-    "empty": {
-      "title": "Zu wenige Favoriten zum Vergleichen",
-      "hint": "Das Finale vergleicht zwei bis vier Favoriten. Markiere im Kontaktabzug mindestens zwei.",
-      "back": "Zurück zum Kontaktabzug"
-    },
-    "points": {
-      "title": "Punkte an #{{number}}",
-      "hint_image": "Ein Klick oder Tipp aufs Bild setzt einen Punkt. Er merkt sich die Stelle.",
-      "hint_model": "Ein Klick oder Tipp aufs Modell setzt einen Punkt. Er merkt sich Stelle und Kamera.",
-      "hint_text": "Wähle Zeilen im Text, um einen Punkt zu setzen.",
-      "hint_other": "Für diese Art Datei gibt es noch keine Punkte.",
-      "place": "Punkt setzen",
-      "empty": "Noch keine Punkte.",
-      "chooseBest": "Wähle zuerst den Besten. An ihm setzt du die Punkte.",
-      "remove": "Punkt {{number}} entfernen",
-      "editorLabel": "Text von Punkt {{number}}",
-      "editorHint": "Punkt {{number}} an #{{candidate}} ({{place}}). Markdown wird unterstützt; @handle erwähnt jemanden.",
-      "add": "Punkt hinzufügen",
-      "sent": "Gesendet",
-      "failed": "Konnte nicht gesendet werden"
-    },
-    "decision": {
-      "title": "Entscheidung",
-      "subtitle": "Schritt 3 · was bekommt {{agent}} als Nächstes?",
-      "legend": "Wie geht dieser Lauf weiter?",
-      "back": "Zurück zum Kontaktabzug",
-      "pending": "Einen Moment …",
-      "promote": {
-        "title": "Übernehmen",
-        "text_asset": "#{{number}} wird das neue Asset „{{name}}“ (v1). {{agent}} muss nichts tun.",
-        "text_version": "#{{number}} wird Version {{version}} von „{{name}}“. {{agent}} muss nichts tun.",
-        "text_none": "Der Beste wird ein neues Asset oder eine neue Version. {{agent}} muss nichts tun."
-      },
-      "improve": {
-        "title": "Übernehmen & verbessern",
-        "text_one": "Wie oben, und dein {{count}} Punkt geht als Feedback an {{agent}}.",
-        "text_other": "Wie oben, und deine {{count}} Punkte gehen als Feedback an {{agent}}.",
-        "text_none": "Wie oben, und die Punkte, die du setzt, gehen als Feedback an {{agent}}."
-      },
-      "submit": {
-        "choose": "Weg wählen",
-        "promote": "#{{number}} übernehmen",
-        "improve_one": "Übernehmen & {{count}} Punkt senden",
-        "improve_other": "Übernehmen & {{count}} Punkte senden"
-      },
-      "open": "Entscheiden",
-      "close": "Schließen"
-    },
-    "blocker": {
-      "best": "Wähle zuerst den Besten.",
-      "promoted": "Dieser Kandidat ist schon übernommen. Wähle einen anderen.",
-      "targetAsset": "Gib dem neuen Asset einen Namen.",
-      "targetVersion": "Wähle das Asset, das die neue Version bekommt.",
-      "points": "Setze mindestens einen Punkt oder wähle „Übernehmen“."
-    },
-    "improve": {
-      "promoted": "Übernommen als {{ref}} v{{version}}.",
-      "sending": "Die Punkte werden gesendet …",
-      "failed_one": "{{count}} von {{total}} Punkten konnte nicht gesendet werden.",
-      "failed_other": "{{count}} von {{total}} Punkten konnten nicht gesendet werden.",
-      "open": "{{ref}} öffnen"
-    },
-    "shortcuts": {
-      "back": "Zurück zum Kontaktabzug",
-      "point": "Punkt am besten Kandidaten setzen",
-      "promote": "„Übernehmen“ wählen",
-      "improve": "„Übernehmen & verbessern“ wählen",
-      "refine": "„Neuer Lauf“ wählen",
-      "none": "„Keiner passt“ wählen"
-    },
-    "swipe": {
-      "label": "Kandidaten, seitlich wischen",
-      "position": "#{{number}} · {{index}} von {{count}}",
-      "previous": "Voriger Kandidat",
-      "next": "Nächster Kandidat"
-    }
   },
   "sprite": {
     "playAll": "Alle abspielen"

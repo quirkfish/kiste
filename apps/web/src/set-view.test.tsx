@@ -1,0 +1,1175 @@
+// Die eine Ansicht eines Kandidaten-Sets (ADR 0020, #294) auf der Seite des Sets: Raster mit Marken, Nehmen, + Behalten,
+// Passt und Keiner passt, jede Aktion 5 s zurückgehalten, dazu Einzelansicht, Tastatur und Fokus. Der Eingang hat eigene
+// Tests (`inbox.test.tsx`).
+import type { Candidate } from "@kiste/api";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import i18n from "i18next";
+import { afterEach, expect, test, vi } from "vitest";
+import { heldActions } from "./components/sets/held";
+import { HOLD_MS } from "./lib/held-actions";
+import {
+  type Call,
+  candidate,
+  comment,
+  type FakeChoices,
+  type FakeState,
+  fakeServer,
+  hit,
+  inboxEntry,
+  project,
+  renderApp,
+  THUMB,
+  version,
+} from "./test-utils";
+
+const SPACE = project("space-boys", { name: "Space Boys" });
+const SET = hit("space-boys", "Anchor Run", {
+  id: "set1",
+  kind: "candidate_set",
+  currentVersion: 12,
+});
+const PATH = "/p/space-boys/sets/anchor-run";
+const KEPT = {
+  versionId: "x",
+  assetId: "a-x",
+  ref: "space-boys/anchor-x",
+  version: 1,
+  by: null,
+  at: "2026-10-19T12:00:00.000Z",
+};
+/** Das Ziel des Sets, in dem Favorit und Wahl als Versionen liegen. */
+const TARGET = hit("space-boys", "Anchor", { id: "a-anchor", currentVersion: 1 });
+
+/** 12 Kandidaten mit Seed `1000 + n`, Prompt `anchor variante n` und Hauptdatei `anchor_n.png`; `fields` je Nummer. */
+const candidates = (fields: Record<number, Partial<Candidate>> = {}) =>
+  Array.from({ length: 12 }, (_, i) =>
+    candidate("set1", i + 1, {
+      provenance: { seed: 1000 + i + 1, prompt: `anchor variante ${i + 1}` },
+      files: [
+        {
+          path: `anchor_${i + 1}.png`,
+          sha256: String(i + 1).padStart(64, "0"),
+          role: "main",
+          size: 2048,
+          mime: "image/png",
+        },
+      ],
+      ...fields[i + 1],
+    }),
+  );
+
+/** Der Agent hat #2 als Favorit gesetzt: Er ist die Wahl und Version 1 des Ziels „Anchor“. */
+const FAVORITE: { versions: FakeState["versions"]; choices: Record<string, Partial<FakeChoices>> } =
+  {
+    versions: {
+      set1: candidates({
+        2: {
+          targetVersion: { version: 1, url: "https://kiste.example/p/space-boys/a/anchor?v=1" },
+        },
+      }),
+      [TARGET.id]: [version(TARGET.id, 1)],
+    },
+    choices: { set1: { favorite: 2, pick: 2, targetId: TARGET.id } },
+  };
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+const server = (extra: Partial<FakeState> = {}) =>
+  fakeServer({
+    loggedIn: true,
+    projects: [SPACE],
+    assets: [SET, TARGET],
+    versions: { set1: candidates() },
+    ...extra,
+  });
+
+/** Öffnet die Seite des Sets und wartet, bis das Raster da ist. */
+async function open(path = PATH, extra: Partial<FakeState> = {}) {
+  const calls = server(extra);
+  const router = renderApp(path);
+  await screen.findByRole("heading", { name: "Anchor Run", level: 1 });
+  await screen.findByRole("list", { name: "Candidates" });
+  return { calls, router };
+}
+/** Öffnet die Adresse und wartet nur auf den Kopf des Sets (für Ansichten ohne Raster). */
+async function openHeader(path: string, extra: Partial<FakeState> = {}) {
+  const calls = server(extra);
+  const router = renderApp(path);
+  await screen.findByRole("heading", { name: "Anchor Run", level: 1 });
+  return { calls, router };
+}
+/** Öffnet die Einzelansicht von Kandidat `n` und wartet, bis ihre Überschrift da ist. */
+async function openSingle(n: number, extra: Partial<FakeState> = {}) {
+  const calls = server(extra);
+  const router = renderApp(`${PATH}?c=${n}`);
+  await screen.findByRole("heading", { name: `Candidate ${n} of 12`, level: 2 });
+  return { calls, router };
+}
+
+const press = (target: Element, init: KeyboardEventInit) =>
+  fireEvent.keyDown(target, { bubbles: true, cancelable: true, ...init });
+/** Eine Taste auf der Seite (kein Eingabefeld hat den Fokus). */
+const key = (name: string, target: Element = document.body) => press(target, { key: name });
+const tile = (n: number) => document.querySelector(`li[data-number="${n}"]`) as HTMLElement;
+const tileLink = (n: number) => within(tile(n)).getAllByRole("link")[0] as HTMLElement;
+/** Die Nummer der hervorgehobenen Kachel. */
+const highlighted = () =>
+  document.querySelector('li[aria-current="true"]')?.getAttribute("data-number");
+const numbers = () =>
+  [...document.querySelectorAll("li[data-number]")].map((li) =>
+    Number(li.getAttribute("data-number")),
+  );
+/** Die Leiste unten mit Passt und Keiner passt. */
+const bar = () => within(screen.getByRole("region", { name: "Decision" }));
+/** Die Ansage für Screenreader (die Live-Region der Seite; die Panels haben eigene Statusanzeigen). */
+const announced = () => document.querySelector("[data-slot=announcement]")?.textContent;
+/** Die Hinweise der zurückgehaltenen Aktionen am oberen Rand. */
+const notices = () =>
+  [...document.querySelectorAll<HTMLElement>("[data-slot=held-notice]")].map((n) => ({
+    state: n.dataset.state,
+    text: n.textContent,
+  }));
+const notice = () => within(document.querySelector("[data-slot=held-notice]") as HTMLElement);
+/** Die Anfragen der Aktionen an das Set. */
+const actions = (calls: Call[]) =>
+  calls
+    .filter((c) => /^(PUT|POST) \/candidate-sets\/set1\/(decision|promote)$/.test(c.route))
+    .map((c) => ({ route: c.route, body: c.body, key: c.headers.get("idempotency-key") }));
+/** Wartet einen Moment, bis Anfragen durch sind. */
+const settled = () => act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+/** Lässt die 5 s verstreichen (die Aktion geht raus); die Uhr ist falsch, damit der Test nicht wartet. */
+async function elapse(ms = HOLD_MS) {
+  await act(() => vi.advanceTimersByTimeAsync(ms));
+}
+/** Falsche Uhr nur für Zeitgeber; die Zeit läuft trotzdem weiter, sonst warteten `findBy…` ewig. */
+const fakeTimers = () =>
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+
+const heading = (n: number) =>
+  screen.findByRole("heading", { name: `Candidate ${n} of 12`, level: 2 });
+
+// Der erste Test der Datei lädt die Routen-Chunks kalt; auf dem NAS-Runner braucht er dafür mehrere Sekunden.
+test("Raster: alle Kandidaten nach Nummer mit Dateiname, lazy Thumbnails und den Marken Favorit, Gewählt und Behalten", async () => {
+  await open(PATH, {
+    versions: {
+      ...FAVORITE.versions,
+      set1: candidates({
+        2: {
+          targetVersion: { version: 1, url: "https://kiste.example/p/space-boys/a/anchor?v=1" },
+        },
+        4: { promoted: KEPT },
+        5: { thumbnailSha256: null },
+      }),
+    },
+    choices: FAVORITE.choices,
+  });
+
+  expect(numbers()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  // Der Name der Kachel nennt Nummer und Marken; sie führt zur Einzelansicht.
+  expect(tileLink(1).getAttribute("aria-label")).toBe("Candidate 1");
+  expect(tileLink(2).getAttribute("aria-label")).toBe("Candidate 2, Agent's favorite, Picked");
+  expect(tileLink(4).getAttribute("aria-label")).toBe("Candidate 4, Kept");
+  expect(tileLink(2).getAttribute("href")).toBe(`${PATH}?c=2`);
+  expect(within(tile(1)).getByText("anchor_1.png")).toBeTruthy();
+  // „Gewählt“ führt zur Version im Ziel, „Behalten“ zum eigenen Asset.
+  expect(
+    within(tile(2))
+      .getByRole("link", { name: "Picked: version 1 of space-boys/anchor" })
+      .getAttribute("href"),
+  ).toBe("/p/space-boys/a/anchor?v=1");
+  expect(within(tile(2)).getByText("Agent's favorite")).toBeTruthy();
+  expect(
+    within(tile(4)).getByRole("link", { name: "Kept as space-boys/anchor-x" }).getAttribute("href"),
+  ).toBe("/p/space-boys/a/anchor-x");
+  // Nehmen nicht an der Wahl, Behalten auch nicht an einem schon behaltenen.
+  expect(within(tile(1)).getByRole("button", { name: "Take candidate 1" })).toBeTruthy();
+  expect(within(tile(1)).getByRole("button", { name: "Keep candidate 1" })).toBeTruthy();
+  expect(within(tile(2)).queryByRole("button")).toBeNull();
+  expect(within(tile(4)).getByRole("button", { name: "Take candidate 4" })).toBeTruthy();
+  expect(within(tile(4)).queryByRole("button", { name: "Keep candidate 4" })).toBeNull();
+  // Die Leiste unten nennt die Wahl; Passt und Keiner passt.
+  expect(bar().getByText("Pick: #2")).toBeTruthy();
+  expect(bar().getByText(/Agent's favorite/)).toBeTruthy();
+  expect(
+    bar()
+      .getByRole("button", { name: /^Looks good/ })
+      .getAttribute("aria-keyshortcuts"),
+  ).toBe("p");
+  expect(
+    bar()
+      .getByRole("button", { name: /^None fits/ })
+      .getAttribute("aria-keyshortcuts"),
+  ).toBe("x");
+  // Thumbnails laden erst, wenn sie ins Bild kommen; ohne Thumbnail steht ein Platzhalter da.
+  const images = [...document.querySelectorAll<HTMLImageElement>("li[data-number] img")];
+  expect(images).toHaveLength(11);
+  for (const img of images) {
+    expect(img.getAttribute("loading")).toBe("lazy");
+    expect(img.getAttribute("src")).toBe(`/api/v1/blobs/${THUMB}`);
+  }
+  expect(tile(5).querySelector("img")).toBeNull();
+  expect(highlighted()).toBe("1");
+  // Keine Markierungen, keine Auswahl, kein Finale, keine Schritte, kein Status.
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  expect(screen.queryByRole("button", { name: /favorite/i })).toBeNull();
+  expect(screen.queryByRole("list", { name: "Steps of this run" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+  // Auf dem Handy zwei Spalten, ab `sm` so viele, wie passen; der Standard ist die mittlere Größe.
+  const grid = screen.getByRole("list", { name: "Candidates" });
+  expect(grid.className).toContain("grid-cols-2");
+  expect(grid.className).toContain("minmax(11rem,1fr)");
+}, 30_000);
+
+test("bis 6 Kacheln teilen sie sich die Breite und die Wahl der Größe entfällt; ohne Wahl gibt es kein Passt", async () => {
+  await open(`${PATH}?size=s`, { versions: { set1: candidates().slice(0, 6) } });
+  const grid = screen.getByRole("list", { name: "Candidates" });
+  expect(grid.className).toContain("auto-fit");
+  expect(screen.queryByRole("group", { name: "Tile size" })).toBeNull();
+  expect(bar().getByText("No pick yet: take a candidate, or say that none fits.")).toBeTruthy();
+  expect(bar().queryByRole("button", { name: /^Looks good/ })).toBeNull();
+  expect(bar().getByRole("button", { name: /^None fits/ })).toBeTruthy();
+});
+
+/** Ein zweites Set, das im Eingang wartet: Dorthin geht es nach einer Entscheidung. */
+const WING = hit("space-boys", "Wing Run", {
+  id: "set2",
+  kind: "candidate_set",
+  currentVersion: 2,
+});
+const NEXT = {
+  assets: [SET, TARGET, WING],
+  versions: {
+    ...FAVORITE.versions,
+    set2: [candidate("set2", 1), candidate("set2", 2)],
+  },
+  choices: FAVORITE.choices,
+  inbox: {
+    me: [
+      inboxEntry("space-boys", "Anchor Run", { assetId: "set1", kind: "candidate_set" }),
+      inboxEntry("space-boys", "Wing Run", { assetId: "set2", kind: "candidate_set" }),
+    ],
+  },
+} satisfies Partial<FakeState>;
+
+test("Nehmen: 5 s Rückhalt mit „Rückgängig“, dann `picked` mit Idempotency-Key; die Ansicht ist schon beim nächsten Set", async () => {
+  fakeTimers();
+  const { calls, router } = await open(PATH, NEXT);
+  fireEvent.click(within(tile(5)).getByRole("button", { name: "Take candidate 5" }));
+  // Weiter zum nächsten wartenden Set; der Hinweis bleibt oben stehen.
+  await screen.findByRole("heading", { name: "Wing Run", level: 1 });
+  expect(router.state.location.pathname).toBe("/p/space-boys/sets/wing-run");
+  expect(notices()).toEqual([{ state: "held", text: "Taken: #5 · Anchor RunUndo" }]);
+  await elapse(HOLD_MS - 500);
+  expect(actions(calls)).toEqual([]);
+  const shown = calls.filter((c) => c.route === "GET /candidate-sets/set2").length;
+  await elapse(500);
+  await waitFor(() =>
+    expect(actions(calls)).toEqual([
+      {
+        route: "PUT /candidate-sets/set1/decision",
+        body: { kind: "picked", number: 5 },
+        key: expect.stringMatching(/^[0-9a-f]{32}$/),
+      },
+    ]),
+  );
+  // Angekommen: ein kurzer Hinweis mit dem Link zum Ziel, das jetzt die Version des Kandidaten trägt.
+  const link = await notice().findByRole("link", { name: "Open asset" });
+  expect(link.getAttribute("href")).toBe("/p/space-boys/a/anchor?v=2");
+  expect(notices()[0]?.state).toBe("done");
+  // Was zu sehen ist, lädt danach neu, etwa das Set, bei dem man jetzt ist.
+  await waitFor(() =>
+    expect(calls.filter((c) => c.route === "GET /candidate-sets/set2").length).toBeGreaterThan(
+      shown,
+    ),
+  );
+  await elapse(6000);
+  expect(notices()).toEqual([]);
+});
+
+test("Rückgängig innerhalb der 5 s: Der Server erfährt nichts, und es geht zurück zum Set", async () => {
+  fakeTimers();
+  const { calls, router } = await open(PATH, NEXT);
+  fireEvent.click(within(tile(3)).getByRole("button", { name: "Take candidate 3" }));
+  await screen.findByRole("heading", { name: "Wing Run", level: 1 });
+  await elapse(HOLD_MS - 1000);
+  fireEvent.click(notice().getByRole("button", { name: "Undo" }));
+  await screen.findByRole("heading", { name: "Anchor Run", level: 1 });
+  expect(router.state.location.pathname).toBe(PATH);
+  expect(notices()).toEqual([]);
+  await elapse(HOLD_MS * 3);
+  expect(actions(calls)).toEqual([]);
+});
+
+/** `GET /inbox` antwortet erst nach `release()`: Der Weg zum nächsten Set dauert, wie auf dem ausgelasteten NAS. */
+function slowInbox() {
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { blocked: { "GET /inbox": gate }, release };
+}
+
+test("Rückgängig, solange der Weg zum nächsten Set noch lädt: Man bleibt im Set, statt danach doch weiterzugehen", async () => {
+  fakeTimers();
+  const { blocked, release } = slowInbox();
+  const { calls, router } = await open(PATH, { ...NEXT, blocked });
+  fireEvent.click(within(tile(3)).getByRole("button", { name: "Take candidate 3" }));
+  await waitFor(() => expect(notices()[0]?.state).toBe("held"));
+  fireEvent.click(notice().getByRole("button", { name: "Undo" }));
+  release();
+  await settled();
+  await settled();
+  expect(router.state.location.pathname).toBe(PATH);
+  expect(screen.getByRole("heading", { name: "Anchor Run", level: 1 })).toBeTruthy();
+  await elapse(HOLD_MS * 2);
+  expect(actions(calls)).toEqual([]);
+});
+
+test("Doppelklick auf Passt und noch ein `p`, solange der Weg zum nächsten Set lädt: eine Aktion, ein Hinweis", async () => {
+  fakeTimers();
+  const { blocked, release } = slowInbox();
+  const { calls } = await open(PATH, { ...NEXT, blocked });
+  const pass = bar().getByRole("button", { name: /^Looks good/ });
+  fireEvent.click(pass, { detail: 1 });
+  fireEvent.click(pass, { detail: 2 });
+  key("p");
+  expect(notices()).toEqual([{ state: "held", text: "Looks good: #2 · Anchor RunUndo" }]);
+  release();
+  await screen.findByRole("heading", { name: "Wing Run", level: 1 });
+  await elapse();
+  await waitFor(() =>
+    expect(actions(calls).map((a) => a.body)).toEqual([{ kind: "picked", number: 2 }]),
+  );
+});
+
+test("der zweite Klick eines Doppelklicks entscheidet nichts: Im Eingang träfe er schon den nächsten Eintrag", async () => {
+  await open(PATH, FAVORITE);
+  fireEvent.click(bar().getByRole("button", { name: /^Looks good/ }), { detail: 2 });
+  fireEvent.click(within(tile(5)).getByRole("button", { name: "Take candidate 5" }), {
+    detail: 2,
+  });
+  expect(heldActions.getSnapshot()).toEqual([]);
+  // Mit der Tastatur ausgelöst (`detail` 0) zählt der Klick.
+  fireEvent.click(within(tile(5)).getByRole("button", { name: "Take candidate 5" }), {
+    detail: 0,
+  });
+  expect(heldActions.getSnapshot().map((a) => [a.kind, a.number])).toEqual([["take", 5]]);
+});
+
+test("ohne weiteres wartendes Set geht es nach einer Entscheidung in den Eingang", async () => {
+  fakeTimers();
+  const { router } = await open(PATH, FAVORITE);
+  fireEvent.click(bar().getByRole("button", { name: /^Looks good/ }));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+  expect(notices()[0]?.text).toContain("Looks good: #2");
+});
+
+test("Passt schickt die Nummer der angezeigten Wahl, auch wenn der Agent inzwischen einen anderen Favoriten setzt", async () => {
+  fakeTimers();
+  const choices = { set1: { ...FAVORITE.choices.set1 } };
+  const { calls } = await open(PATH, { ...FAVORITE, choices });
+  expect(bar().getByText("Pick: #2")).toBeTruthy();
+  fireEvent.click(bar().getByRole("button", { name: /^Looks good/ }));
+  // In den 5 s setzt der Agent #7 als Favoriten (und damit als Wahl).
+  Object.assign(choices.set1, { favorite: 7, pick: 7 });
+  await elapse();
+  await waitFor(() =>
+    expect(actions(calls).map((a) => a.body)).toEqual([{ kind: "picked", number: 2 }]),
+  );
+});
+
+test("auch eine Aktion, die nach den 5 s von selbst rausgeht, hat `keepalive`: Sie überlebt ein Neuladen gleich danach", async () => {
+  fakeTimers();
+  const { calls } = await open(PATH, FAVORITE);
+  fireEvent.click(within(tile(5)).getByRole("button", { name: "Take candidate 5" }));
+  await elapse();
+  await waitFor(() =>
+    expect(
+      calls
+        .filter((c) => c.route === "PUT /candidate-sets/set1/decision")
+        .map((c) => [c.body, c.keepalive]),
+    ).toEqual([[{ kind: "picked", number: 5 }, true]]),
+  );
+});
+
+test("Verlassen der Seite (Neuladen) innerhalb der 5 s schickt die Aktion sofort, mit `keepalive`", async () => {
+  fakeTimers();
+  const { calls } = await open(PATH, FAVORITE);
+  fireEvent.click(bar().getByRole("button", { name: /^Looks good/ }));
+  await waitFor(() => expect(notices()[0]?.state).toBe("held"));
+  act(() => {
+    window.dispatchEvent(new Event("pagehide"));
+  });
+  await waitFor(() =>
+    expect(
+      calls
+        .filter((c) => c.route === "PUT /candidate-sets/set1/decision")
+        .map((c) => [c.body, c.keepalive]),
+    ).toEqual([[{ kind: "picked", number: 2 }, true]]),
+  );
+  // Die 5 s danach schicken nichts noch einmal.
+  await elapse(HOLD_MS);
+  expect(actions(calls)).toHaveLength(1);
+});
+
+test("schon wenn die Seite verdeckt wird (Handy: App gewechselt, gesperrt), geht die Aktion sofort raus", async () => {
+  fakeTimers();
+  const { calls } = await open(PATH, FAVORITE);
+  fireEvent.click(bar().getByRole("button", { name: /^Looks good/ }));
+  await waitFor(() => expect(notices()[0]?.state).toBe("held"));
+  // Wieder sichtbar ändert nichts.
+  act(() => {
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await settled();
+  expect(actions(calls)).toEqual([]);
+  const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+  try {
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await waitFor(() =>
+      expect(
+        calls
+          .filter((c) => c.route === "PUT /candidate-sets/set1/decision")
+          .map((c) => [c.body, c.keepalive]),
+      ).toEqual([[{ kind: "picked", number: 2 }, true]]),
+    );
+  } finally {
+    visibility.mockRestore();
+  }
+  await elapse(HOLD_MS);
+  expect(actions(calls)).toHaveLength(1);
+});
+
+test("Abmelden schickt wartende Aktionen vorher; scheitert eine dabei, bleibt man angemeldet und sieht es", async () => {
+  fakeTimers();
+  const { calls } = await open(PATH, {
+    ...FAVORITE,
+    conflicts: { "PUT /candidate-sets/set1/decision": "set_decided" },
+  });
+  fireEvent.click(within(tile(5)).getByRole("button", { name: "Take candidate 5" }));
+  await waitFor(() => expect(notices()[0]?.state).toBe("held"));
+  const signOut = async () => {
+    fireEvent.keyDown(screen.getByRole("button", { name: "User menu" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Sign out" }));
+  };
+  await signOut();
+  const dialog = within(await screen.findByRole("dialog", { name: "Sign-out failed" }));
+  expect(
+    dialog.getByText(/^Someone else decided this set in the meantime\. An action on a set/),
+  ).toBeTruthy();
+  expect(calls.map((c) => c.route)).not.toContain("POST /auth/logout");
+  expect(notices()[0]).toMatchObject({ state: "failed" });
+  // Ein zweites Abmelden vergisst sie.
+  fireEvent.click(dialog.getByRole("button", { name: "Try again" }));
+  await screen.findByRole("heading", { name: "Sign in" });
+  expect(actions(calls)).toHaveLength(1);
+  expect(notices()).toEqual([]);
+});
+
+test("Rückgängig ist an jeder wartenden Aktion erreichbar, ein Fehler bleibt sichtbar; nur Angekommene treten zurück", async () => {
+  fakeTimers();
+  await open(PATH, {
+    ...FAVORITE,
+    conflicts: { "PUT /candidate-sets/set1/decision": "set_decided" },
+  });
+  fireEvent.click(within(tile(5)).getByRole("button", { name: "Take candidate 5" }));
+  await elapse();
+  await waitFor(() => expect(notices()[0]?.state).toBe("failed"));
+  // Vier schnelle Entscheidungen an anderen Sets, etwa im Eingang beim Abarbeiten.
+  act(() => {
+    for (const n of [1, 2, 3, 4]) {
+      heldActions.hold({
+        kind: "pass",
+        set: { id: `other${n}`, projectSlug: "space-boys", slug: `run-${n}`, name: `Run ${n}` },
+        number: 1,
+        body: { kind: "picked", number: 1 },
+        from: PATH,
+      });
+    }
+  });
+  expect(notices().map((n) => n.state)).toEqual(["failed", "held", "held", "held", "held"]);
+  expect(
+    [...document.querySelectorAll("[data-slot=held-notice]")].filter((n) =>
+      within(n as HTMLElement).queryByRole("button", { name: "Undo" }),
+    ),
+  ).toHaveLength(4);
+});
+
+test("+ Behalten an #3: Name aus dem Dateinamen, man bleibt im Set; die Kachel zeigt erst „Keeping …“, dann „Kept“", async () => {
+  fakeTimers();
+  const { calls, router } = await open(PATH, NEXT);
+  fireEvent.click(within(tile(3)).getByRole("button", { name: "Keep candidate 3" }));
+  expect(router.state.location.pathname).toBe(PATH);
+  await waitFor(() =>
+    expect(tileLink(3).getAttribute("aria-label")).toBe("Candidate 3, Keeping …"),
+  );
+  expect(within(tile(3)).queryByRole("button", { name: "Keep candidate 3" })).toBeNull();
+  expect(notices()[0]?.text).toContain("Kept: #3 · Anchor Run");
+  await elapse();
+  await waitFor(() =>
+    expect(actions(calls)).toEqual([
+      {
+        route: "POST /candidate-sets/set1/promote",
+        body: { ids: ["set1-v3"], target: { kind: "new-asset", name: "anchor_3" } },
+        key: expect.any(String),
+      },
+    ]),
+  );
+  await waitFor(() => expect(tileLink(3).getAttribute("aria-label")).toBe("Candidate 3, Kept"));
+  expect(
+    within(tile(3)).getByRole("link", { name: "Kept as space-boys/anchor_3" }).getAttribute("href"),
+  ).toBe("/p/space-boys/a/anchor_3");
+  expect((await notice().findByRole("link", { name: "Open asset" })).getAttribute("href")).toBe(
+    "/p/space-boys/a/anchor_3",
+  );
+  // Der verdrängte Favorit lässt sich auch behalten; die Wahl nicht.
+  expect(within(tile(2)).queryByRole("button", { name: "Keep candidate 2" })).toBeNull();
+  expect(router.state.location.pathname).toBe(PATH);
+});
+
+test("Keiner passt …: fünf Gründe und die Notiz, keine Rückfrage; `none` mit Gründen in der Reihenfolge der Liste", async () => {
+  fakeTimers();
+  const { calls } = await open(PATH, FAVORITE);
+  key("x");
+  const dialog = within(await screen.findByRole("dialog", { name: "None fits" }));
+  expect(dialog.getByText("Tell Agent what is wrong. The pick #2 is rejected.")).toBeTruthy();
+  expect(dialog.getAllByRole("button", { pressed: false }).map((b) => b.textContent)).toEqual([
+    "Proportions",
+    "Style",
+    "Level of detail",
+    "Prompt misunderstood",
+    "Technical problems",
+  ]);
+  // Kein Kästchen „alle verwerfen“, keine Vorschau des Agenten.
+  expect(dialog.queryByRole("checkbox")).toBeNull();
+  expect(dialog.queryByText(/reads/)).toBeNull();
+  const note = dialog.getByRole("textbox", { name: "Note for Agent (optional)" });
+  await waitFor(() => expect(document.activeElement).toBe(note));
+  fireEvent.click(dialog.getByRole("button", { name: "Style" }));
+  fireEvent.click(dialog.getByRole("button", { name: "Proportions" }));
+  fireEvent.change(note, { target: { value: "  Alle zu dunkel  " } });
+  press(note, { key: "Enter", metaKey: true });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(notices()[0]?.text).toContain("None fits · Anchor Run");
+  await elapse();
+  await waitFor(() =>
+    expect(actions(calls).map((a) => a.body)).toEqual([
+      { kind: "none", reasons: ["proportions", "style"], note: "Alle zu dunkel" },
+    ]),
+  );
+});
+
+test("ein später Fehler (409 `set_decided`) bleibt stehen, mit „Zum Set“ und „Erneut versuchen“ mit demselben Schlüssel", async () => {
+  fakeTimers();
+  const state: FakeState = {
+    loggedIn: true,
+    projects: [SPACE],
+    assets: [SET, TARGET],
+    versions: FAVORITE.versions,
+    choices: FAVORITE.choices,
+    conflicts: { "PUT /candidate-sets/set1/decision": "set_decided" },
+  };
+  const calls = fakeServer(state);
+  renderApp(PATH);
+  await screen.findByRole("list", { name: "Candidates" });
+  fireEvent.click(within(tile(5)).getByRole("button", { name: "Take candidate 5" }));
+  await elapse();
+  await waitFor(() => expect(notices()[0]?.state).toBe("failed"));
+  expect(notices()[0]?.text).toContain("Not saved: Taken: #5 · Anchor Run");
+  expect(notice().getByText("Someone else decided this set in the meantime.")).toBeTruthy();
+  expect(notice().getByRole("link", { name: "To the set" }).getAttribute("href")).toBe(PATH);
+  expect(notice().queryByRole("button", { name: "Undo" })).toBeNull();
+  // Er bleibt, bis man ihn schließt oder es noch einmal versucht.
+  await elapse(60_000);
+  expect(notices()[0]?.state).toBe("failed");
+
+  state.conflicts = {};
+  fireEvent.click(notice().getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(notices()[0]?.state).toBe("done"));
+  const [first, second] = calls.filter((c) => c.route === "PUT /candidate-sets/set1/decision");
+  expect(second?.headers.get("idempotency-key")).toBe(first?.headers.get("idempotency-key"));
+  expect(second?.body).toEqual({ kind: "picked", number: 5 });
+  fireEvent.click(notice().getByRole("button", { name: "Close" }));
+  expect(notices()).toEqual([]);
+});
+
+test("ein entschiedenes Set zeigt das schlanke Band ohne Zurücknehmen; alle Aktionen bleiben", async () => {
+  await open(PATH, {
+    ...FAVORITE,
+    choices: {
+      set1: {
+        ...FAVORITE.choices.set1,
+        pick: 7,
+        decision: {
+          kind: "none",
+          pick: { number: 7, ref: "space-boys/anchor", version: 2, url: "x" },
+          favorite: 2,
+          reasons: ["style", "detail"],
+          note: "Zu viel Rost.",
+          by: { id: "u1", handle: "rainer", name: "Rainer", kind: "human" },
+          at: "2026-11-04T09:00:00.000Z",
+        },
+      },
+    },
+  });
+  const band = within(screen.getByRole("region", { name: "Decided" }));
+  expect(band.getByText("Decided: none fits")).toBeTruthy();
+  expect(band.getByText(/Rainer · .* · Reasons: Style, Level of detail/)).toBeTruthy();
+  expect(band.getByText("Zu viel Rost.")).toBeTruthy();
+  expect(band.queryByRole("button")).toBeNull();
+  // Die verworfene Wahl trägt „Rejected“; Nehmen, Behalten, Passt und Keiner passt bleiben.
+  expect(tileLink(7).getAttribute("aria-label")).toBe("Candidate 7, Rejected");
+  expect(tileLink(2).getAttribute("aria-label")).toBe("Candidate 2, Agent's favorite");
+  expect(within(tile(2)).getByRole("button", { name: "Take candidate 2" })).toBeTruthy();
+  expect(bar().getByRole("button", { name: /^Looks good/ })).toBeTruthy();
+  expect(bar().getByRole("button", { name: /^None fits/ })).toBeTruthy();
+});
+
+test("ohne Urheber (Admin-Token, alte Übernahme ohne Urheber) nennt das Band niemanden, auch nicht „Admin“", async () => {
+  await open(PATH, {
+    ...FAVORITE,
+    choices: {
+      set1: {
+        ...FAVORITE.choices.set1,
+        decision: {
+          kind: "picked",
+          pick: { number: 2, ref: "space-boys/anchor", version: 1, url: "x" },
+          favorite: null,
+          reasons: [],
+          note: "",
+          by: null,
+          at: "2026-10-19T09:00:00.000Z",
+        },
+      },
+    },
+  });
+  const band = screen.getByRole("region", { name: "Decided" });
+  expect(band.textContent).toMatch(/^Decided: #2 picked · [^·]+$/);
+  expect(band.textContent).not.toContain("Admin");
+});
+
+test("Tastatur: n nimmt, b behält den hervorgehobenen Kandidaten, an der Wahl tun beide nichts; p heißt Passt", async () => {
+  fakeTimers();
+  const { router } = await open(PATH, FAVORITE);
+  expect(highlighted()).toBe("1");
+  key("b");
+  await waitFor(() =>
+    expect(tileLink(1).getAttribute("aria-label")).toBe("Candidate 1, Keeping …"),
+  );
+  key("ArrowRight"); // 2: die Wahl
+  key("n");
+  key("b");
+  await settled();
+  expect(notices().map((n) => n.text)).toEqual(["Kept: #1 · Anchor RunUndo"]);
+  key("ArrowRight"); // 3
+  key("n");
+  await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+  expect(notices().map((n) => n.text)).toEqual([
+    "Kept: #1 · Anchor RunUndo",
+    "Taken: #3 · Anchor RunUndo",
+  ]);
+  cleanup();
+
+  const again = await open(PATH, FAVORITE);
+  key("p");
+  await waitFor(() => expect(again.router.state.location.pathname).toBe("/"));
+  expect(notices().map((n) => n.text)).toEqual(["Looks good: #2 · Anchor RunUndo"]);
+});
+
+test("Einzelansicht: Bild, Seed, Prompt, Dateiname, Kommentare, Marken, Nehmen (n) und Behalten (b); kein Status", async () => {
+  const { calls } = await openSingle(2, FAVORITE);
+  // Das Bild über den Viewer der Detailseite (ImageDisplay): die Bühne nimmt nicht von selbst den Fokus.
+  const stage = await screen.findByRole("application", { name: "Image view: Anchor Run" });
+  expect(document.activeElement).not.toBe(stage);
+  expect(screen.getByText("1002")).toBeTruthy(); // Seed
+  expect(screen.getByText("anchor variante 2")).toBeTruthy(); // Prompt
+  expect(screen.getByText("anchor_2.png")).toBeTruthy();
+  expect(screen.getByRole("region", { name: "Metadata" })).toBeTruthy();
+  expect(screen.getByRole("region", { name: "Comments" })).toBeTruthy();
+  await waitFor(() =>
+    expect(calls.some((c) => c.route === "GET /assets/set1/versions/2/renditions")).toBe(true),
+  );
+  expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+  // Die Wahl: Marken, aber weder Nehmen noch Behalten.
+  expect(screen.getByText("Agent's favorite")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Picked: version 1 of space-boys/anchor" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Take candidate 2" })).toBeNull();
+  key("ArrowRight");
+  await heading(3);
+  const take = screen.getByRole("button", { name: "Take candidate 3" });
+  expect(take.getAttribute("aria-keyshortcuts")).toBe("n");
+  expect(
+    screen.getByRole("button", { name: "Keep candidate 3" }).getAttribute("aria-keyshortcuts"),
+  ).toBe("b");
+  key("b");
+  await waitFor(() => expect(notices()[0]?.text).toContain("Kept: #3"));
+  // Behalten bleibt in der Einzelansicht; der Knopf ist weg, solange es wartet.
+  expect(screen.getByRole("heading", { name: "Candidate 3 of 12", level: 2 })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Keep candidate 3" })).toBeNull();
+});
+
+test("Auswahl gibt es nicht mehr; der Cursor gehört zu einem Set: Beim Wechsel zu einem anderen beginnt er neu", async () => {
+  const other = hit("space-boys", "Wing Run", {
+    id: "set2",
+    kind: "candidate_set",
+    currentVersion: 3,
+  });
+  const { router } = await open(PATH, {
+    assets: [SET, other],
+    versions: { set1: candidates(), set2: [1, 2, 3].map((n) => candidate("set2", n)) },
+  });
+  const go = (set: string) =>
+    act(() =>
+      router.navigate({ to: "/p/$project/sets/$set", params: { project: "space-boys", set } }),
+    );
+  await go("wing-run");
+  await waitFor(() => expect(numbers()).toEqual([1, 2, 3]));
+  await go("anchor-run");
+  await waitFor(() => expect(numbers()).toHaveLength(12));
+  key("ArrowRight");
+  key("ArrowRight"); // 3
+  expect(highlighted()).toBe("3");
+  await go("wing-run");
+  await screen.findByRole("heading", { name: "Wing Run", level: 1 });
+  await waitFor(() => expect(numbers()).toEqual([1, 2, 3]));
+  expect(highlighted()).toBe("1");
+});
+
+test("Fokus in einer Kachel macht sie zum Cursor, auch auf ihren Knöpfen; Enter auf dem Link gehört dem Link", async () => {
+  await open();
+  const link = tileLink(5);
+  fireEvent.focus(link);
+  expect(highlighted()).toBe("5");
+  // Enter auf einem Link löst ihn aus (nativ): das Kürzel greift nicht ein.
+  expect(press(link, { key: "Enter" })).toBe(true);
+  const take = within(tile(6)).getByRole("button", { name: "Take candidate 6" });
+  fireEvent.focus(take);
+  expect(highlighted()).toBe("6");
+  // Pfeile gelten weiter, und der Fokus im Raster folgt der Hervorhebung.
+  act(() => link.focus());
+  expect(highlighted()).toBe("5");
+  press(link, { key: "ArrowRight" });
+  expect(highlighted()).toBe("6");
+  expect(document.activeElement).toBe(tileLink(6));
+});
+
+test("in Eingabefeldern und Dialogen lösen die Tasten nichts aus", async () => {
+  await openSingle(5, FAVORITE);
+  const comments = within(await screen.findByRole("region", { name: "Comments" }));
+  // `c` öffnet den Editor (die Kürzel der Kommentare gelten hier mit); Tippen darin nimmt und behält nichts.
+  key("c");
+  const editor = await comments.findByRole("combobox", { name: "New comment" });
+  for (const name of ["n", "b", "p", "x", " ", "ArrowRight", "ArrowLeft", "Enter"]) {
+    expect(press(editor, { key: name }), name).toBe(true);
+  }
+  press(editor, { key: "Escape" });
+  await settled();
+  expect(heldActions.getSnapshot()).toEqual([]);
+  expect(screen.getByRole("heading", { name: "Candidate 5 of 12", level: 2 })).toBeTruthy();
+
+  // Hinter einem offenen Dialog (die Hilfe) ruhen sie ebenfalls.
+  press(document.body, { key: "?", shiftKey: true });
+  const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
+  for (const name of ["n", "b", "p", "ArrowRight", "Escape"]) {
+    press(within(dialog).getByRole("button", { name: "Close" }), { key: name });
+  }
+  expect(heldActions.getSnapshot()).toEqual([]);
+  expect(screen.queryByRole("heading", { name: "Candidate 6 of 12" })).toBeNull();
+});
+
+test("auf der Bildbühne gehören Pfeile und Zeichen dem Viewer, die Bühne bekommt nicht von selbst den Fokus", async () => {
+  const { router } = await openSingle(5);
+  const stage = await screen.findByRole("application", { name: "Image view: Anchor Run" });
+  expect(document.activeElement).not.toBe(stage);
+  // Fokussiert, behandelt sie Pfeile selbst: kein Blättern, kein Nehmen.
+  stage.focus();
+  press(stage, { key: "ArrowRight" });
+  press(stage, { key: "n" });
+  press(stage, { key: "Escape" });
+  await settled();
+  expect(router.state.location.search).toMatchObject({ c: 5 });
+  expect(heldActions.getSnapshot()).toEqual([]);
+  // Daneben, auf der Seite, geht es.
+  key("ArrowRight");
+  await screen.findByRole("heading", { name: "Candidate 6 of 12", level: 2 });
+});
+
+test("? nennt die Kürzel der Ansicht: im Raster mit Enter, n, b, p und x, in der Einzelansicht mit Esc", async () => {
+  await open(PATH, FAVORITE);
+  const keys = () =>
+    within(screen.getByRole("dialog", { name: "Keyboard shortcuts" }))
+      .getAllByRole("term")
+      .map((term) => [term.textContent, term.nextElementSibling?.textContent]);
+  press(document.body, { key: "?", shiftKey: true });
+  expect(keys()).toEqual([
+    ["←", "Previous candidate"],
+    ["→", "Next candidate"],
+    ["Enter", "Open the candidate large"],
+    ["n", "Take the candidate"],
+    ["b", "Keep the candidate as its own asset"],
+    ["p", "Looks good: take the pick"],
+    ["x", "None fits …"],
+    ["?", "Show this overview"],
+  ]);
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  key("Enter");
+  await screen.findByRole("heading", { name: "Candidate 1 of 12", level: 2 });
+  press(document.body, { key: "?", shiftKey: true });
+  const single = keys().map(([k]) => k);
+  expect(single).toContain("Esc");
+  expect(single).not.toContain("Enter");
+});
+
+test("Kopf: archivieren kennzeichnet das Set; Behalten an einem archivierten scheitert verständlich", async () => {
+  fakeTimers();
+  await open();
+  const header = () =>
+    within(screen.getByRole("heading", { level: 1 }).closest("header") as HTMLElement);
+  expect(header().queryByText("Archived")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+  expect(await header().findByText("Archived")).toBeTruthy();
+  // Das Set bleibt lesbar; Behalten lehnt der Server ab, der Hinweis sagt, was zu tun ist.
+  fireEvent.click(within(tile(1)).getByRole("button", { name: "Keep candidate 1" }));
+  await elapse();
+  expect(await notice().findByText("This set is archived. Restore it first.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+  await waitFor(() => expect(header().queryByText("Archived")).toBeNull());
+});
+
+test("die alte Adresse des Finales führt auf die Seite des Sets", async () => {
+  const { router } = await openHeader(`${PATH}/finale?c=1,2`);
+  await screen.findByRole("list", { name: "Candidates" });
+  expect(router.state.location.pathname).toBe(PATH);
+  expect(router.state.location.search).toEqual({});
+});
+
+test("alle Texte gibt es auf Deutsch", async () => {
+  fakeTimers();
+  await open(PATH, FAVORITE);
+  await i18n.changeLanguage("de");
+  try {
+    await screen.findByRole("list", { name: "Kandidaten" });
+    expect(tileLink(2).getAttribute("aria-label")).toBe("Kandidat 2, Favorit des Agenten, Gewählt");
+    expect(within(tile(1)).getByRole("button", { name: "Kandidat 1 nehmen" }).textContent).toBe(
+      "Nehmen",
+    );
+    expect(within(tile(1)).getByRole("button", { name: "Kandidat 1 behalten" }).textContent).toBe(
+      "Behalten",
+    );
+    const decision = within(screen.getByRole("region", { name: "Entscheidung" }));
+    expect(decision.getByText("Wahl: #2")).toBeTruthy();
+    expect(decision.getByRole("button", { name: /^Passt/ })).toBeTruthy();
+    expect(decision.getByRole("button", { name: /^Keiner passt …/ })).toBeTruthy();
+    fireEvent.click(decision.getByRole("button", { name: /^Keiner passt …/ }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Keiner passt" }));
+    expect(
+      dialog.getByText("Sag Agent, was nicht stimmt. Die Wahl #2 wird verworfen."),
+    ).toBeTruthy();
+    expect(dialog.getByRole("button", { name: "Stil" })).toBeTruthy();
+    expect(dialog.getByRole("textbox", { name: "Notiz für Agent (optional)" })).toBeTruthy();
+    fireEvent.click(dialog.getByRole("button", { name: "Abbrechen" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.click(within(tile(4)).getByRole("button", { name: "Kandidat 4 behalten" }));
+    await waitFor(() => expect(notices()[0]?.text).toBe("Behalten: #4 · Anchor RunRückgängig"));
+  } finally {
+    await i18n.changeLanguage("en");
+  }
+});
+
+test("Kachelgröße wählbar: klein, mittel, groß; ersetzt den Eintrag im Verlauf", async () => {
+  const { router } = await open();
+  const sizes = within(screen.getByRole("group", { name: "Tile size" }));
+  const grid = () => screen.getByRole("list", { name: "Candidates" });
+  expect(sizes.getByRole("button", { name: "Medium tiles" }).getAttribute("aria-pressed")).toBe(
+    "true",
+  );
+
+  fireEvent.click(sizes.getByRole("button", { name: "Small tiles" }));
+  await waitFor(() => expect(grid().className).toContain("minmax(8.5rem,1fr)"));
+  expect(router.state.location.search).toMatchObject({ size: "s" });
+  fireEvent.click(sizes.getByRole("button", { name: "Large tiles" }));
+  await waitFor(() => expect(grid().className).toContain("minmax(16rem,1fr)"));
+  fireEvent.click(sizes.getByRole("button", { name: "Medium tiles" }));
+  await waitFor(() => expect(grid().className).toContain("minmax(11rem,1fr)"));
+  // Der Standard steht nicht in der Adresse, und die Größe ist kein Schritt für die Zurück-Taste.
+  expect(router.state.location.search.size).toBeUndefined();
+  expect(router.history.length).toBe(1);
+});
+
+test("Tastatur im Raster: Pfeile bewegen die Hervorhebung, Enter öffnet, Esc führt zurück zur selben Kachel", async () => {
+  const { router } = await open();
+  expect(highlighted()).toBe("1");
+
+  expect(key("ArrowRight")).toBe(false); // behandelt: kein Scrollen der Seite
+  key("ArrowRight");
+  key("ArrowRight");
+  expect(highlighted()).toBe("4");
+  expect(announced()).toBe("Candidate 4");
+  key("ArrowLeft");
+  expect(highlighted()).toBe("3");
+  // Am Rand bleibt sie stehen.
+  for (let i = 0; i < 5; i++) key("ArrowLeft");
+  expect(highlighted()).toBe("1");
+  for (let i = 0; i < 15; i++) key("ArrowRight");
+  expect(highlighted()).toBe("12");
+  for (let i = 0; i < 6; i++) key("ArrowLeft");
+  expect(highlighted()).toBe("6");
+
+  // Enter öffnet die Einzelansicht des hervorgehobenen Kandidaten (ein Schritt für die Zurück-Taste) …
+  expect(key("Enter")).toBe(false);
+  await screen.findByRole("heading", { name: "Candidate 6 of 12", level: 2 });
+  expect(router.state.location.search).toMatchObject({ c: 6 });
+  expect(router.history.length).toBe(2);
+  expect(screen.queryByRole("list", { name: "Candidates" })).toBeNull();
+  // … Esc führt zurück ins Raster, auf die Kachel, die zuletzt zu sehen war.
+  key("Escape");
+  await screen.findByRole("list", { name: "Candidates" });
+  expect(router.state.location.search.c).toBeUndefined();
+  expect(highlighted()).toBe("6");
+});
+
+test("Fokus: Enter in die Einzelansicht setzt ihn auf die Überschrift und sagt den Wechsel an", async () => {
+  await open();
+  key("ArrowRight");
+  key("ArrowRight"); // 3
+  expect(announced()).toBe("Candidate 3");
+
+  key("Enter");
+  const title = await heading(3);
+  // Die Kachel mit dem Fokus ist verschwunden: Er liegt auf der Überschrift, die Tab-Reihenfolge bleibt unberührt.
+  await waitFor(() => expect(document.activeElement).toBe(title));
+  expect(title.getAttribute("tabindex")).toBe("-1");
+  expect(announced()).toBe("Candidate 3 of 12");
+  // Von dort geht es mit den Tasten weiter: Pfeile blättern, Esc führt zurück.
+  key("ArrowRight");
+  await heading(4);
+  key("Escape");
+  await screen.findByRole("list", { name: "Candidates" });
+});
+
+test("Fokus: auch ein Klick auf die Kachel setzt ihn auf die Überschrift; Blättern lässt ihn, wo er ist", async () => {
+  await open();
+  fireEvent.click(tileLink(5));
+  const title = await heading(5);
+  await waitFor(() => expect(document.activeElement).toBe(title));
+
+  // Die Schaltfläche „nächster Kandidat“ behält den Fokus, wenn sie ihn hat; die Überschrift holt ihn nicht zurück.
+  const next = screen.getByRole("link", { name: "Next candidate" });
+  act(() => next.focus());
+  fireEvent.click(next);
+  await heading(6);
+  expect(document.activeElement).toBe(screen.getByRole("link", { name: "Next candidate" }));
+});
+
+test("Fokus: Wer die Adresse öffnet, bekommt keinen gesetzt, weder im Raster noch in der Einzelansicht", async () => {
+  await open();
+  expect(document.activeElement).toBe(document.body);
+  cleanup();
+  await openSingle(5);
+  expect(document.activeElement).toBe(document.body);
+});
+
+test("Fokus: Esc zurück ins Raster fokussiert die hervorgehobene Kachel, auch nach dem Blättern", async () => {
+  await open();
+  for (let i = 0; i < 5; i++) key("ArrowRight"); // 6
+  key("Enter");
+  await heading(6);
+  key("ArrowRight");
+  await heading(7);
+
+  key("Escape");
+  await screen.findByRole("list", { name: "Candidates" });
+  expect(highlighted()).toBe("7");
+  await waitFor(() => expect(document.activeElement).toBe(tileLink(7)));
+  // Von dort geht es weiter: Der Fokus folgt der Hervorhebung wie bei jedem Wechsel im Raster.
+  key("ArrowLeft");
+  expect(document.activeElement).toBe(tileLink(6));
+});
+
+test("Fokus: die Schaltfläche „Back to overview“ und die Zurück-Taste des Browsers fokussieren die Kachel ebenso", async () => {
+  const { router } = await open();
+  key("ArrowRight"); // 2
+  key("Enter");
+  await heading(2);
+  fireEvent.click(screen.getByRole("button", { name: "Back to overview" }));
+  await screen.findByRole("list", { name: "Candidates" });
+  await waitFor(() => expect(document.activeElement).toBe(tileLink(2)));
+
+  // Ein Kandidat per Klick geöffnet, dann die Zurück-Taste des Browsers.
+  act(() => (document.activeElement as HTMLElement).blur());
+  fireEvent.click(tileLink(4));
+  await heading(4);
+  act(() => router.history.back());
+  await screen.findByRole("list", { name: "Candidates" });
+  await waitFor(() => expect(document.activeElement).toBe(tileLink(4)));
+});
+
+test("Enter und Esc häufen keine Einträge im Verlauf an: Esc geht einen Schritt zurück", async () => {
+  const { router } = await open();
+  for (let round = 0; round < 3; round++) {
+    key("Enter");
+    await screen.findByRole("heading", { name: "Candidate 1 of 12", level: 2 });
+    expect(router.history.length).toBe(2); // das Raster und die Einzelansicht
+    key("Escape");
+    await screen.findByRole("list", { name: "Candidates" });
+    expect(router.state.location.search.c).toBeUndefined();
+  }
+  // Auch die Schaltfläche „Back to overview“ geht zurück.
+  fireEvent.click(screen.getAllByRole("link", { name: "Candidate 1" })[0] as HTMLElement);
+  await screen.findByRole("heading", { name: "Candidate 1 of 12", level: 2 });
+  fireEvent.click(screen.getByRole("button", { name: "Back to overview" }));
+  await screen.findByRole("list", { name: "Candidates" });
+  expect(router.history.length).toBe(2);
+  expect(router.state.location.search.c).toBeUndefined();
+});
+
+test("Tastatur in der Einzelansicht: Pfeile blättern und ersetzen den Verlaufseintrag; Esc geht zurück", async () => {
+  const { router } = await openSingle(5);
+  const title = (n: number) =>
+    screen.findByRole("heading", { name: `Candidate ${n} of 12`, level: 2 });
+
+  key("ArrowRight");
+  await title(6);
+  key("ArrowRight");
+  await title(7);
+  key("ArrowLeft");
+  await title(6);
+  expect(router.state.location.search).toMatchObject({ c: 6 });
+  expect(announced()).toBe("Candidate 6 of 12");
+  // Blättern ist kein neuer Schritt: Der Verlauf hat nur den einen Eintrag.
+  expect(router.history.length).toBe(1);
+  // Die Zurück-Schaltfläche und die Pfeile haben dieselben Ziele.
+  expect(screen.getByRole("link", { name: "Previous candidate" }).getAttribute("href")).toBe(
+    `${PATH}?c=5`,
+  );
+  expect(screen.getByRole("link", { name: "Next candidate" }).getAttribute("href")).toBe(
+    `${PATH}?c=7`,
+  );
+
+  key("Escape");
+  await screen.findByRole("list", { name: "Candidates" });
+  expect(highlighted()).toBe("6");
+  expect(router.state.location.search.c).toBeUndefined();
+});
+
+test("ohne vorigen oder nächsten Kandidaten sind die Schaltflächen gesperrt, die Pfeile tun nichts", async () => {
+  const { router } = await openSingle(1);
+  expect(
+    (screen.getByRole("button", { name: "Previous candidate" }) as HTMLButtonElement).disabled,
+  ).toBe(true);
+  key("ArrowLeft");
+  await settled();
+  expect(router.state.location.search).toMatchObject({ c: 1 });
+  cleanup();
+
+  const last = await openSingle(12);
+  expect(
+    (screen.getByRole("button", { name: "Next candidate" }) as HTMLButtonElement).disabled,
+  ).toBe(true);
+  key("ArrowRight");
+  await settled();
+  expect(last.router.state.location.search).toMatchObject({ c: 12 });
+});
+
+test("Einzelansicht eines Kandidaten, den es nicht gibt: Hinweis und Weg zurück", async () => {
+  const { router } = await openHeader(`${PATH}?c=99`);
+  expect(await screen.findByText("Candidate 99 does not exist")).toBeTruthy();
+  fireEvent.click(screen.getByRole("link", { name: "Back to overview" }));
+  await screen.findByRole("list", { name: "Candidates" });
+  expect(router.state.location.search.c).toBeUndefined();
+});
+
+test("Kommentare an Kandidaten: ein neuer Kommentar gehört zur Nummer des Kandidaten", async () => {
+  const { calls } = await openSingle(7);
+  const comments = within(await screen.findByRole("region", { name: "Comments" }));
+  await waitFor(() => expect(comments.queryByRole("status")).toBeNull());
+  expect(comments.getByText("No comments on version 7 yet.")).toBeTruthy();
+
+  fireEvent.click(comments.getByRole("button", { name: /Write a comment/ }));
+  fireEvent.change(comments.getByRole("combobox", { name: "New comment" }), {
+    target: { value: "Die Ankerkette ist zu dünn" },
+  });
+  fireEvent.click(comments.getByRole("button", { name: "Comment" }));
+  await comments.findByText("Die Ankerkette ist zu dünn");
+  const created = calls.find((c) => c.route === "POST /assets/set1/comments");
+  expect(created?.body).toMatchObject({ body: "Die Ankerkette ist zu dünn", version: 7 });
+});
+
+test("Kommentare an Kandidaten: Erledigen ohne Auswahl „Fixed in“, auch wenn spätere Kandidaten da sind", async () => {
+  const { calls } = await openSingle(5, {
+    comments: [comment("set1", "cs1", { version: 5, body: "Die Ankerkette ist zu dünn" })],
+  });
+  const comments = within(await screen.findByRole("region", { name: "Comments" }));
+  await comments.findByText("Die Ankerkette ist zu dünn");
+
+  // Kandidaten 6–12 kommen nach dem fünften, sind aber keine Fassungen, die ihn beheben: ein Tipp erledigt.
+  fireEvent.click(comments.getByRole("button", { name: "Resolve" }));
+  await waitFor(() => expect(comments.queryByText("Die Ankerkette ist zu dünn")).toBeNull());
+  expect(comments.queryByLabelText("Fixed in")).toBeNull();
+  expect(calls.filter((c) => c.route === "POST /comments/cs1/resolve").map((c) => c.body)).toEqual([
+    {},
+  ]);
+});
+
+test("Kopf: Name und Beschreibung an Ort und Stelle ändern, der Slug bleibt", async () => {
+  const { calls } = await open();
+  fireEvent.click(screen.getByRole("button", { name: "Edit name" }));
+  const name = screen.getByRole("textbox", { name: "Name" });
+  fireEvent.change(name, { target: { value: "Anchor Run 2" } });
+  fireEvent.submit(name.closest("form") as HTMLFormElement);
+  expect(await screen.findByRole("heading", { name: "Anchor Run 2", level: 1 })).toBeTruthy();
+  expect(calls.filter((c) => c.route === "PATCH /assets/set1").map((c) => c.body)).toEqual([
+    { name: "Anchor Run 2" },
+  ]);
+
+  fireEvent.click(screen.getByRole("button", { name: "Edit description" }));
+  const description = screen.getByRole("textbox", { name: "Description" });
+  fireEvent.change(description, { target: { value: "Seeds 1001–1012" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(await screen.findByText("Seeds 1001–1012")).toBeTruthy();
+  // Die Adresse bleibt, das Raster auch.
+  expect(screen.getByRole("list", { name: "Candidates" })).toBeTruthy();
+});
+
+test("Kopf: verschieben in ein anderes Projekt öffnet das Set unter der neuen Adresse", async () => {
+  const { calls, router } = await open(PATH, {
+    projects: [SPACE, project("moon-base", { name: "Moon Base" })],
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Move" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.getByRole("heading", { name: "Move candidate set" })).toBeTruthy();
+  fireEvent.change(dialog.getByLabelText("Target project"), { target: { value: "moon-base" } });
+  fireEvent.click(dialog.getByRole("button", { name: "Move" }));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/moon-base/sets/anchor-run"));
+  expect(calls.filter((c) => c.route === "POST /assets/set1/move").map((c) => c.body)).toEqual([
+    { project: "moon-base" },
+  ]);
+  expect(await screen.findByRole("list", { name: "Candidates" })).toBeTruthy();
+});
+
+test("200 Kandidaten: alle Kacheln und Bilder lazy, die Tastatur bleibt schnell", async () => {
+  const many = Array.from({ length: 200 }, (_, i) => candidate("set1", i + 1));
+  await open(PATH, { versions: { set1: many } });
+
+  expect(numbers()).toHaveLength(200);
+  const images = [...document.querySelectorAll<HTMLImageElement>("li[data-number] img")];
+  expect(images).toHaveLength(200);
+  expect(
+    images.every(
+      (img) => img.getAttribute("loading") === "lazy" && img.getAttribute("decoding") === "async",
+    ),
+  ).toBe(true);
+  const start = performance.now();
+  for (let i = 0; i < 20; i++) key("ArrowRight");
+  expect(highlighted()).toBe("21");
+  // Jede Taste rendert 200 Kacheln neu; auf dem NAS-Runner ist das rund das Zehnfache von lokal (gut 5 s statt 0,5 s). Die
+  // Grenze fängt nur ein Ausufern ab und muss dort großzügig sein; der Test selbst hat ein Zeitlimit von 30 s.
+  expect(performance.now() - start).toBeLessThan(20_000);
+}, 30_000);

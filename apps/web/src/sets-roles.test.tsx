@@ -1,39 +1,37 @@
-// Der Kontaktabzug je Rolle (#191, F-72, ADR 0016): Markieren, Auswählen, Übernehmen und der Ausgang eines Laufs sind
-// Entscheidungen (`write`); ohne fehlen sie samt Kürzel, der Vergleich der Favoriten und der Text des Ausgangs bleiben. Die
-// Erwartung je Rolle steht als Tabelle von Hand hier, nicht aus `can` berechnet.
-import type { CandidateSet, ProjectRole } from "@kiste/api";
+// Die Ansicht eines Sets je Rolle (#191, F-72, ADR 0016, ADR 0020): Nehmen, + Behalten, Passt und Keiner passt sind
+// Entscheidungen (`write`); ohne fehlen sie samt Kürzel, die Marken und das Band einer Entscheidung bleiben. Die Erwartung
+// je Rolle steht als Tabelle von Hand hier, nicht aus `can` berechnet.
+import type { ProjectRole } from "@kiste/api";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
+import { heldActions } from "./components/sets/held";
 import { roleLoaded } from "./test-roles";
-import {
-  type Call,
-  candidate,
-  type FakeState,
-  fakeServer,
-  hit,
-  project,
-  renderApp,
-} from "./test-utils";
+import { candidate, type FakeState, fakeServer, hit, project, renderApp } from "./test-utils";
 
 const SET = hit("space-boys", "Anchor Run", {
   id: "set1",
   kind: "candidate_set",
   currentVersion: 6,
 });
+const TARGET = hit("space-boys", "Anchor", { id: "a-anchor" });
 const PATH = "/p/space-boys/sets/anchor-run";
-const PATCH = "PATCH /candidate-sets/set1/candidates";
-const OUTCOME: NonNullable<CandidateSet["outcome"]> = {
-  kind: "none",
-  reasons: ["style"],
-  note: "Alles zu bunt",
-  basis: [],
-  by: null,
-  at: "2026-01-01T00:00:00.000Z",
-};
 
-/** Sechs Kandidaten, 3 und 5 sind Favoriten (so gibt es den Vergleich). */
+/** Sechs Kandidaten; #3 ist der Favorit des Agenten und die Wahl, #5 ist behalten. */
 const CANDIDATES = Array.from({ length: 6 }, (_, i) =>
-  candidate("set1", i + 1, { mark: i + 1 === 3 || i + 1 === 5 ? "favorite" : "none" }),
+  candidate("set1", i + 1, {
+    targetVersion: i + 1 === 3 ? { version: 1, url: "x" } : null,
+    promoted:
+      i + 1 === 5
+        ? {
+            versionId: "v",
+            assetId: "a-x",
+            ref: "space-boys/anchor-5",
+            version: 1,
+            by: null,
+            at: "2026-01-01T00:00:00.000Z",
+          }
+        : null,
+  }),
 );
 
 afterEach(cleanup);
@@ -56,9 +54,24 @@ const stateOf = (who: Who): Partial<FakeState> =>
 async function open(who: Who, path = PATH) {
   const calls = fakeServer({
     loggedIn: true,
-    assets: [SET],
+    assets: [SET, TARGET],
     versions: { set1: CANDIDATES },
-    outcomes: { set1: OUTCOME },
+    choices: {
+      set1: {
+        favorite: 3,
+        pick: 3,
+        targetId: TARGET.id,
+        decision: {
+          kind: "none",
+          pick: { number: 3, ref: TARGET.ref, version: 1, url: "x" },
+          favorite: 3,
+          reasons: ["style"],
+          note: "Alles zu bunt",
+          by: null,
+          at: "2026-01-01T00:00:00.000Z",
+        },
+      },
+    },
     ...stateOf(who),
   });
   renderApp(path);
@@ -68,29 +81,26 @@ async function open(who: Who, path = PATH) {
 }
 
 const tile = (n: number) => document.querySelector(`li[data-number="${n}"]`) as HTMLElement;
-const bar = () => within(screen.getByRole("region", { name: "Decision" }));
-const band = () => within(screen.getByRole("region", { name: "Decision on this run" }));
+const bar = () => screen.queryByRole("region", { name: "Decision" });
+const band = () => within(screen.getByRole("region", { name: "Decided" }));
 const key = (name: string) =>
   fireEvent.keyDown(document.body, { key: name, bubbles: true, cancelable: true });
-const count = (calls: Call[], route: string) => calls.filter((c) => c.route === route).length;
 const settled = () => act(() => new Promise((resolve) => setTimeout(resolve, 30)));
 
 /** Was das Raster zeigt, je mit der Abfrage, die es findet. */
 const GRID = {
-  select: () => within(tile(1)).queryByRole("checkbox", { name: "Select candidate 1" }),
-  newRun: () => bar().queryByRole("button", { name: "New run …" }),
-  none: () => bar().queryByRole("button", { name: "None fits …" }),
-  promote: () => bar().queryByRole("button", { name: /^Promote/ }),
-  compare: () => bar().queryByRole("link", { name: /^Compare favorites · 2/ }),
-  withdraw: () => band().queryByRole("button", { name: "Withdraw" }),
+  take: () => within(tile(1)).queryByRole("button", { name: "Take candidate 1" }),
+  keep: () => within(tile(1)).queryByRole("button", { name: "Keep candidate 1" }),
+  pass: () => screen.queryByRole("button", { name: /^Looks good/ }),
+  none: () => screen.queryByRole("button", { name: /^None fits/ }),
 } as const;
 type GridControl = keyof typeof GRID;
 const GRID_ALL = Object.keys(GRID) as GridControl[];
 
-/** Was jede Rolle im Raster sieht (Tabelle im Issue #191, von Hand). */
+/** Was jede Rolle sieht (Tabelle im Issue #191, von Hand): Ohne `write` nur die Marken. */
 const GRID_VISIBLE: Record<Who, readonly GridControl[]> = {
-  viewer: ["compare"],
-  commenter: ["compare"],
+  viewer: [],
+  commenter: [],
   editor: GRID_ALL,
   project_admin: GRID_ALL,
   admin: GRID_ALL,
@@ -104,15 +114,19 @@ const NOTICE: Record<Who, string | null> = {
 };
 
 test.each(WHO)(
-  "Raster als %s: nur, was die Rolle darf; der Ausgang steht für alle da",
+  "Raster als %s: Aktionen nur mit `write`; Marken und das Band der Entscheidung für alle",
   async (who) => {
     await open(who);
     await screen.findByRole("list", { name: "Candidates" });
     await waitFor(() =>
       expect(GRID_ALL.filter((control) => GRID[control]() !== null)).toEqual(GRID_VISIBLE[who]),
     );
-    // Den Text des Ausgangs (Art, Gründe, Notiz) sehen alle.
-    expect(band().getByText("None fits")).toBeTruthy();
+    expect(bar() !== null).toBe(GRID_VISIBLE[who].length > 0);
+    // Marken und Band sehen alle.
+    expect(within(tile(3)).getByText("Agent's favorite")).toBeTruthy();
+    expect(within(tile(3)).getByText("Rejected")).toBeTruthy();
+    expect(within(tile(5)).getByText("Kept")).toBeTruthy();
+    expect(band().getByText("Decided: none fits")).toBeTruthy();
     expect(band().getByText("Alles zu bunt")).toBeTruthy();
     const notice = NOTICE[who];
     if (notice) expect(screen.getByText(notice)).toBeTruthy();
@@ -121,68 +135,43 @@ test.each(WHO)(
 );
 
 test.each(["viewer", "commenter"] as const)(
-  "Raster als %s: f, x, Leertaste und p bewirken nichts (kein PATCH, kein Dialog)",
+  "Raster als %s: n, b, p und x bewirken nichts (nichts zurückgehalten, kein Dialog)",
   async (who) => {
-    const calls = await open(who);
+    await open(who);
     await screen.findByRole("list", { name: "Candidates" });
-    for (const name of ["f", "x", " ", "p"]) key(name);
+    for (const name of ["n", "b", "p", "x"]) key(name);
     await settled();
-    expect(count(calls, PATCH)).toBe(0);
+    expect(heldActions.getSnapshot()).toEqual([]);
     expect(screen.queryByRole("dialog")).toBeNull();
   },
 );
 
 test.each(["editor", "admin"] as const)(
-  "Gegenprobe als %s: f markiert, Leertaste wählt aus, p öffnet Übernehmen",
+  "Gegenprobe als %s: b behält, x öffnet Keiner passt",
   async (who) => {
-    const calls = await open(who);
+    await open(who);
     await screen.findByRole("list", { name: "Candidates" });
-    await waitFor(() => expect(GRID.select()).not.toBeNull());
-    key("f");
-    await waitFor(() => expect(count(calls, PATCH)).toBe(1));
-    key(" ");
-    await waitFor(() => expect(bar().getByText(/1 selected/)).toBeTruthy());
-    key("p");
-    expect(await screen.findByRole("dialog", { name: /Promote/ })).toBeTruthy();
+    await waitFor(() => expect(GRID.keep()).not.toBeNull());
+    key("b");
+    await waitFor(() =>
+      expect(heldActions.getSnapshot().map((a) => [a.kind, a.number])).toEqual([["keep", 1]]),
+    );
+    key("x");
+    expect(await screen.findByRole("dialog", { name: "None fits" })).toBeTruthy();
   },
 );
 
-test("Bearbeiter: Keiner passt öffnet den Dialog zum Ausgang, Zurücknehmen nimmt ihn weg", async () => {
-  const calls = await open("editor");
-  await screen.findByRole("list", { name: "Candidates" });
-  fireEvent.click(bar().getByRole("button", { name: "None fits …" }));
-  expect(await screen.findByRole("dialog")).toBeTruthy();
-  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  fireEvent.click(band().getByRole("button", { name: "Withdraw" }));
-  await waitFor(() => expect(count(calls, "DELETE /candidate-sets/set1/outcome")).toBe(1));
-});
-
-/** Was die Einzelansicht zeigt. */
-const SINGLE = {
-  favorite: () => screen.queryByRole("button", { name: /^Favorite/ }),
-  reject: () => screen.queryByRole("button", { name: /^Reject/ }),
-  select: () => screen.queryByRole("checkbox", { name: "Select for promotion" }),
-} as const;
-type SingleControl = keyof typeof SINGLE;
-const SINGLE_ALL = Object.keys(SINGLE) as SingleControl[];
-const SINGLE_VISIBLE: Record<Who, readonly SingleControl[]> = {
-  viewer: [],
-  commenter: [],
-  editor: SINGLE_ALL,
-  project_admin: SINGLE_ALL,
-  admin: SINGLE_ALL,
-};
-
 test.each(WHO)("Einzelansicht als %s", async (who) => {
-  const calls = await open(who, `${PATH}?c=2`);
+  await open(who, `${PATH}?c=2`);
   await screen.findByRole("heading", { name: "Candidate 2 of 6", level: 2 });
+  const visible = GRID_VISIBLE[who].length > 0;
   await waitFor(() =>
-    expect(SINGLE_ALL.filter((control) => SINGLE[control]() !== null)).toEqual(SINGLE_VISIBLE[who]),
+    expect(screen.queryByRole("button", { name: "Take candidate 2" }) !== null).toBe(visible),
   );
-  key("x");
-  await settled();
-  expect(count(calls, PATCH)).toBe(SINGLE_VISIBLE[who].length > 0 ? 1 : 0);
+  expect(screen.queryByRole("button", { name: "Keep candidate 2" }) !== null).toBe(visible);
   // Blättern bleibt für alle.
   expect(screen.getByRole("link", { name: "Next candidate" })).toBeTruthy();
+  key("n");
+  await settled();
+  expect(heldActions.getSnapshot().map((a) => a.kind)).toEqual(visible ? ["take"] : []);
 });

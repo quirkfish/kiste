@@ -248,7 +248,7 @@ export const pollForPreviews = (query: {
     : false;
 
 /**
- * Die Kandidaten-Sets eines Projekts (Slug) mit Anzahl je Markierung, Ersteller und den Thumbnails der ersten Kandidaten,
+ * Die Kandidaten-Sets eines Projekts (Slug) mit Anzahl, Wahl, Ersteller und den Thumbnails der ersten Kandidaten,
  * neueste zuerst, seitenweise per Cursor: Die Karten brauchen nichts weiter. Sie liegen unter `ASSETS_KEY`: Wer Assets
  * auffrischt (Jobs, Übernahme), frischt auch sie auf. Fehlen Vorschaubilder noch, fragt sie nach (`pollForPreviews`).
  */
@@ -271,13 +271,11 @@ export const candidateSetsQuery = (project: string) =>
 const CANDIDATES_PAGE_SIZE = 200;
 
 /**
- * Ein Set mit allen seinen Kandidaten (nach Nummer), ohne Filter: Raster, Zähler und Einzelansicht rechnen mit derselben
- * Liste, so wirkt eine Markierung sofort überall. Große Sets lädt die Abfrage seitenweise, bis sie vollständig sind.
- * Fehlen Bild-Kandidaten noch die Thumbnails, fragt sie nach (`pollForThumbnails`). Mit `paused` (solange Markierungen zum
- * Server unterwegs sind) fragt sie weder in Abständen noch beim Fokuswechsel oder bei neuer Verbindung nach: Eine Antwort,
- * die vor einer Markierung losging, brächte deren alten Stand zurück.
+ * Ein Set mit allen seinen Kandidaten (nach Nummer): Raster und Einzelansicht rechnen mit derselben Liste. Große Sets lädt
+ * die Abfrage seitenweise, bis sie vollständig sind. Fehlen Bild-Kandidaten noch die Thumbnails, fragt sie nach
+ * (`pollForThumbnails`).
  */
-export const candidateSetQuery = (setId: string, { paused = false }: { paused?: boolean } = {}) =>
+export const candidateSetQuery = (setId: string) =>
   queryOptions({
     queryKey: [...ASSETS_KEY, "candidates", setId],
     queryFn: async ({ signal }): Promise<CandidateSetDetail> => {
@@ -297,31 +295,7 @@ export const candidateSetQuery = (setId: string, { paused = false }: { paused?: 
       }
       return { ...first, candidates, nextCursor: undefined };
     },
-    refetchInterval: paused ? false : pollForThumbnails,
-    refetchOnWindowFocus: !paused,
-    refetchOnReconnect: !paused,
-  });
-
-/** Assets für „neue Version von …“ beim Übernehmen: aktive Assets des Projekts (keine Sets), nach Suchbegriff oder neueste zuerst. */
-export const promoteTargetsQuery = (project: string, q: string) =>
-  queryOptions({
-    queryKey: [...ASSETS_KEY, "promote-targets", project, q],
-    queryFn: async ({ signal }) =>
-      unwrap(
-        await client.api.GET("/search", {
-          params: {
-            query: {
-              project,
-              q: q || undefined,
-              kind: "asset",
-              sort: q ? "relevance" : "created",
-              limit: 8,
-            },
-          },
-          signal,
-        }),
-      ).items,
-    staleTime: 30_000,
+    refetchInterval: pollForThumbnails,
   });
 
 /**
@@ -349,10 +323,9 @@ export const originQuery = (setId: string, direct: readonly Origin[]) =>
 
 /**
  * Eine Liste des Eingangs (F-115): `me` „Wartet auf dich“, `agents` „Wartet auf Agenten“, seitenweise per Cursor, die
- * jüngste Änderung zuerst; mit `project` (Slug) nur dieses Projekt. Der Server leitet sie aus Status, Markierungen, Threads
- * und Erwähnungen ab: Jede Änderung daran macht sie ungültig, darum liegt sie unter `ASSETS_KEY` (Status, Kommentare,
- * Uploads und Jobs frischen sie damit auf, `refreshAfterComment` nennt sie ausdrücklich, und die Markierungen von
- * Kandidaten tun es selbst: `useMarkCandidates`).
+ * jüngste Änderung zuerst; mit `project` (Slug) nur dieses Projekt. Der Server leitet sie aus Status, Entscheidungen über
+ * Sets, Threads und Erwähnungen ab: Jede Änderung daran macht sie ungültig, darum liegt sie unter `ASSETS_KEY` (Status,
+ * Kommentare, Uploads, Jobs und die Aktionen an Sets frischen sie damit auf, `refreshAfterComment` nennt sie ausdrücklich).
  */
 export const inboxQuery = (side: InboxSide, project?: string) =>
   infiniteQueryOptions({

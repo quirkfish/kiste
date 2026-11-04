@@ -136,7 +136,6 @@ export function TurnBand({
                 context,
                 name: creator?.name,
                 number: entry.currentVersion,
-                open: entry.counts?.none,
                 total: entry.counts?.total,
               })}
               {reason === "rejected" && rejection && (

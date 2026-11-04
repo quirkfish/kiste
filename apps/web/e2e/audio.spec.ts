@@ -44,7 +44,7 @@ async function expectPlayed(heard: () => Promise<unknown>) {
     .toEqual({ playing: true, timeRose: true, error: null });
 }
 
-test("contact sheet: WAV and FLAC play from the tile, one at a time, without selecting; the single view plays FLAC", async ({
+test("contact sheet: WAV and FLAC play from the tile, one at a time, without opening it; the single view plays FLAC", async ({
   page,
   baseURL,
 }) => {
@@ -79,14 +79,8 @@ test("contact sheet: WAV and FLAC play from the tile, one at a time, without sel
     .toBe(true);
   await expect(play1).toBeVisible();
 
-  // Der Klick hat nichts ausgewählt und nichts geöffnet.
-  await expect(tile(page, 1).getByRole("checkbox")).not.toBeChecked();
-  await expect(tile(page, 2).getByRole("checkbox")).not.toBeChecked();
+  // Der Klick hat nichts geöffnet.
   await expect(page).toHaveURL(/\/sets\/engine-run$/);
-  // Die Leertaste wählt weiter die hervorgehobene Kachel aus.
-  await tile(page, 1).getByRole("link").focus();
-  await page.keyboard.press("Space");
-  await expect(tile(page, 1).getByRole("checkbox")).toBeChecked();
 
   // Die Einzelansicht von Kandidat 2 spielt das FLAC im Player des Browsers; `k` startet ihn.
   // Die Mitte der Kachel ist der Abspielknopf; Enter auf dem Link öffnet sie.

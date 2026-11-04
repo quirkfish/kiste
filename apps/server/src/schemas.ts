@@ -1324,14 +1324,14 @@ export const InboxSide = z.enum(INBOX_SIDES).openapi("InboxSide", {
 export const InboxReason = z.enum(INBOX_REASONS).openapi("InboxReason", {
   description: `Warum ein Eintrag dabei ist. Sicht \`me\`:
 - \`review\`: die aktuelle Version des Assets ist in Prüfung und stammt nicht vom Benutzer, und er hat an ihr keinen offenen Thread (sonst liegt der Ball beim Agenten: \`open_thread\`),
-- \`candidates\`: das Set hat keinen übernommenen Kandidaten und keinen Ausgang, aber mindestens einen Kandidaten ohne Markierung,
+- \`candidates\`: das Set hat noch keine Entscheidung (ADR 0020), mindestens einen Kandidaten und ist nicht überholt (kein später angelegtes Set desselben Projekts mit demselben Ziel, das entschieden ist oder selbst wartet),
 - \`fix_reported\`: ein Agent hat einen Thread des Benutzers in der aktuellen Version erledigt, und sie ist noch Entwurf oder in Prüfung,
 - \`mentioned\`: ein anderer erwähnt den Benutzer in einem offenen Thread.
 
 Sicht \`agents\`:
 - \`open_thread\`: offener Thread des Benutzers an einer Version oder einem Kandidaten, den ein Agent angelegt hat,
 - \`rejected\`: der Benutzer hat die aktuelle Version eines Agenten verworfen,
-- \`outcome\`: der Benutzer hat den Ausgang eines Laufs festgehalten (\`PUT /candidate-sets/{id}/outcome\`), und es folgte noch kein Folge-Set.`,
+- \`outcome\`: der Benutzer hat über ein Set „Keiner passt“ entschieden (\`PUT /candidate-sets/{id}/decision\` mit \`none\`, auch ein alter Ausgang), und es folgte noch kein Folge-Set.`,
 });
 
 export const InboxEntrySchema = z
@@ -1362,7 +1362,7 @@ export const InboxEntrySchema = z
     since: z.string().openapi({ description: "Seit wann der älteste Grund gilt" }),
     changedAt: z.string().openapi({
       description:
-        "Jüngste Änderung durch andere, nach der die Liste sortiert ist (neueste zuerst); Handlungen des Benutzers selbst, etwa Markieren oder eine eigene Antwort, verschieben sie nicht",
+        "Jüngste Änderung durch andere, nach der die Liste sortiert ist (neueste zuerst); Handlungen des Benutzers selbst, etwa eine eigene Antwort, verschieben sie nicht",
     }),
     creator: orNull(
       UserRef,

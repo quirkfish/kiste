@@ -6,18 +6,17 @@
  * Für Mutationen, die offline nie pausieren dürfen: Sie schicken ihre Anfrage sofort, scheitern ohne Verbindung mit der
  * Meldung `errors.network`, und nach der Verbindung holt nichts sie nach. Das gilt für
  *
- * - (a) Entscheidungen über Inhalt und Status: Freigeben, Verwerfen, Übernehmen, den Ausgang eines Laufs festhalten oder
- *   zurücknehmen. Wer entscheidet, soll wissen, ob es angekommen ist, und eine Entscheidung soll nicht Minuten später
- *   ankommen, wenn die Lage eine andere ist.
+ * - (a) Entscheidungen über Inhalt und Status: Freigeben, Verwerfen. Wer entscheidet, soll wissen, ob es angekommen ist,
+ *   und eine Entscheidung soll nicht Minuten später ankommen, wenn die Lage eine andere ist. Die Aktionen an
+ *   Kandidaten-Sets (Passt, Nehmen, Behalten, Keiner passt) sind keine Mutationen: Sie gehen nach 5 s Rückhalt über
+ *   `components/sets/held.ts` raus und melden einen Fehler sofort, mit „Erneut versuchen“.
  * - (b) Mutationen, deren Antwort ein Geheimnis trägt: Token, Einladungs-, Reset- und Gast-Link. Ein pausiertes Anlegen
  *   schickte seine Anfrage erst, wenn der Dialog längst zu ist; das Geheimnis in der Antwort ginge verloren, gültig wäre es
  *   trotzdem.
  * - (c) Aktionen aus einem Dialog mit Bestätigung, die sonst nach dem Schließen liefen: Tokens widerrufen, Agenten anlegen,
  *   ändern, aktivieren und deaktivieren. Ein abgebrochener Dialog darf nichts mehr auslösen.
  *
- * Pausieren dürfen Mutationen, die man nebenbei abschickt und die in ihrer Reihenfolge ankommen sollen: das Markieren von
- * Kandidaten. Die Ansicht zeigt die Markierungen, die noch unterwegs sind, schon an; nach der Verbindung gehen sie in der
- * gedrückten Reihenfolge raus.
+ * Pausieren dürfen Mutationen, die man nebenbei abschickt und die nach der Verbindung nachkommen dürfen.
  *
  * Gebrauch: `useMutation({ ...NEVER_PAUSE, mutationFn })`. Neue Mutationen der Gruppen (a) bis (c) nehmen diese Konstante,
  * nicht `networkMode` selbst.

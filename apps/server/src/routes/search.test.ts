@@ -176,6 +176,10 @@ describe("GET /search", () => {
       expect(marked.status).toBe(200);
     }
     await t.api("POST", "/projects/space-boys/candidate-sets", { name: "Leerer Lauf" });
+    // Der Favorit des Agenten ist die Wahl (ADR 0020): Der Treffer nennt sie.
+    expect(
+      (await bot.request("PUT", `/candidate-sets/${set.body.id}/favorite`, { number: 3 })).status,
+    ).toBe(200);
 
     const { status, body } = await rainer.request("GET", "/search?kind=any&sort=name");
     expect(status).toBe(200);
@@ -183,6 +187,7 @@ describe("GET /search", () => {
     expect(hit("Anker Agent")).toMatchObject({
       creator: { handle: "comfy-bot", kind: "agent" },
       counts: null,
+      pick: null,
     });
     expect(hit("Anker Mensch")).toMatchObject({
       creator: { handle: "rainer", kind: "human" },
@@ -193,16 +198,48 @@ describe("GET /search", () => {
     expect(hit("Anker-Lauf")).toMatchObject({
       creator: { handle: "comfy-bot", kind: "agent" },
       counts: { none: 1, favorite: 1, rejected: 1, total: 3, promoted: 0 },
+      pick: 3,
+      decision: null,
     });
     expect(hit("Leerer Lauf")).toMatchObject({
       creator: null,
       counts: { none: 0, favorite: 0, rejected: 0, total: 0, promoted: 0 },
+      pick: null,
+      decision: null,
     });
-    for (const found of body.items.filter((a: { kind: string }) => a.kind === "candidate_set")) {
+    expect(hit("Anker Agent")).toMatchObject({ decision: null });
+
+    // „Keiner passt“: Die Wahl bleibt gespeichert, ihre Version ist verworfen; der Treffer sagt es mit der Art.
+    expect(
+      (
+        await rainer.request("PUT", `/candidate-sets/${set.body.id}/decision`, {
+          kind: "none",
+          reasons: ["style"],
+        })
+      ).status,
+    ).toBe(200);
+    const after = await rainer.request("GET", "/search?kind=any&sort=name");
+    expect(after.body.items.find((a: { name: string }) => a.name === "Anker-Lauf")).toMatchObject({
+      pick: 3,
+      decision: "none",
+    });
+    for (const found of after.body.items.filter(
+      (a: { kind: string }) => a.kind === "candidate_set",
+    )) {
       const detail = await rainer.request("GET", `/candidate-sets/${found.id}`);
-      expect({ creator: found.creator, counts: found.counts }, found.name).toEqual({
+      expect(
+        {
+          creator: found.creator,
+          counts: found.counts,
+          pick: found.pick,
+          decision: found.decision,
+        },
+        found.name,
+      ).toEqual({
         creator: detail.body.creator,
         counts: detail.body.counts,
+        pick: detail.body.pick,
+        decision: detail.body.decision?.kind ?? null,
       });
     }
   });

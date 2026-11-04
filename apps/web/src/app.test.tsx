@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import i18n from "i18next";
 import { afterEach, expect, test, vi } from "vitest";
 import { RouterError } from "@/components/router-error";
+import { heldActions } from "@/components/sets/held";
 import { createAppRouter } from "./router";
 import { fakeServer, PASSWORD, renderApp, type } from "./test-utils";
 
@@ -91,6 +92,30 @@ test("der Login leert den Query-Cache: Zwischengespeicherte Daten des Vorgänger
   await screen.findByRole("heading", { name: "Inbox", level: 1 });
   expect(queryClient.getQueryData(["projects"])).not.toEqual([{ slug: "geheim" }]);
   expect(queryClient.getQueryData(["assets", "fremd"])).toBeUndefined();
+});
+
+test("der Login vergisst zurückgehaltene Aktionen an Sets, die einer anderen Person gehören, ohne sie zu senden", async () => {
+  // Annas Sitzung lief ab, während sie im Eingang entschied; im selben Tab meldet sich Rainer an.
+  const calls = fakeServer({ loggedIn: false });
+  renderApp("/login");
+  await screen.findByRole("heading", { name: "Sign in" });
+  heldActions.claim("u-anna");
+  heldActions.hold({
+    kind: "take",
+    set: { id: "set1", projectSlug: "space-boys", slug: "anker-lauf", name: "Anker-Lauf" },
+    number: 3,
+    body: { kind: "picked", number: 3 },
+    from: "/",
+  });
+
+  type("Handle", "rainer");
+  type("Password", PASSWORD);
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  await screen.findByRole("heading", { name: "Inbox", level: 1 });
+  expect(heldActions.getSnapshot()).toEqual([]);
+  expect(document.querySelector("[data-slot=held-notice]")).toBeNull();
+  await heldActions.flush();
+  expect(calls.map((c) => c.route)).not.toContain("PUT /candidate-sets/set1/decision");
 });
 
 test("die Einrichtung leert den Query-Cache ebenso", async () => {

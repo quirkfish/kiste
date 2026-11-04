@@ -4,6 +4,7 @@ import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { client, meQuery, safeRedirect } from "@/api";
 import { AuthPage, Field, FormError, field } from "@/components/form";
+import { heldActions } from "@/components/sets/held";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/login")({
@@ -25,7 +26,9 @@ function LoginPage() {
         }),
       ),
     onSuccess: (me) => {
-      // Lief die Sitzung des Vorgängers ab, liegen seine Daten noch im Cache; der neue Benutzer soll sie nicht sehen.
+      // Lief die Sitzung des Vorgängers ab, liegen seine Daten noch im Cache; der neue Benutzer soll sie nicht sehen. Ebenso
+      // seine zurückgehaltenen Aktionen an Sets: Sie gingen sonst in der neuen Sitzung raus (ADR 0020).
+      heldActions.claim(me.id);
       queryClient.clear();
       queryClient.setQueryData(meQuery.queryKey, me);
       router.history.push(safeRedirect(redirect));

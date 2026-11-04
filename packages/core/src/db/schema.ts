@@ -191,6 +191,10 @@ export const assets = sqliteTable(
     index("assets_current_version").on(t.currentVersionId),
     // Ausgänge von Läufen (ADR 0014): Feedback und Eingang finden die wenigen Sets mit Ausgang, ohne alle Assets zu lesen.
     index("assets_set_outcome").on(t.setOutcomeAt).where(sql`${t.setOutcome} IS NOT NULL`),
+    // Überholte Sets (ADR 0020): Der Eingang sucht je wartendem Set ein später angelegtes mit demselben Ziel.
+    index("assets_set_target")
+      .on(t.setTargetId, t.createdAt)
+      .where(sql`${t.setTargetId} IS NOT NULL`),
   ],
 );
 

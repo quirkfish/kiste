@@ -288,7 +288,7 @@ test("library: recently viewed shows the assets opened last, only without a sear
   await expect(recent).toBeHidden();
 });
 
-test("library: a page of sets needs no request per set; the creator shows by shape, the progress comes with the hit", async ({
+test("library: a page of sets needs no request per set; the creator shows by shape, the pick comes with the hit", async ({
   page,
   baseURL,
 }) => {
@@ -299,23 +299,12 @@ test("library: a page of sets needs no request per set; the creator shows by sha
   const comfy = await seedAsAgent(baseURL, "comfy-bot", "ComfyUI");
   const rainer = await seedAsHuman(page, baseURL);
   // Je ein Asset von Mensch, Agent und Admin-Token (ohne Benutzer); dazu ein Set des Agenten mit fünf Kandidaten, von
-  // denen der Mensch einen favorisiert und zwei verworfen hat.
+  // denen er #3 als Favoriten gesetzt hat (ADR 0020): Das ist die Wahl, und ihr Ziel ist ein Asset mehr in der Liste.
   await rainer.createNote("space-boys", "Rainer-Notiz");
   await comfy.createNote("space-boys", "Agent-Notiz");
   await admin.createNote("space-boys", "Token-Notiz");
-  const { set, candidates } = await comfy.createCandidateSet("space-boys", "Wing", 5);
-  const mark = async (ids: string[], value: "favorite" | "rejected") =>
-    unwrap(
-      await rainer.client.api.PATCH("/candidate-sets/{id}/candidates", {
-        params: { path: { id: set.id } },
-        body: { ids, mark: value },
-      }),
-    );
-  await mark([candidates[0]?.id ?? ""], "favorite");
-  await mark(
-    candidates.slice(1, 3).map((c) => c.id),
-    "rejected",
-  );
+  const { set } = await comfy.createCandidateSet("space-boys", "Wing", 5);
+  await comfy.setFavorite(set.id, 3);
 
   const setRequests: string[] = [];
   page.on("request", (request) => {
@@ -323,7 +312,7 @@ test("library: a page of sets needs no request per set; the creator shows by sha
     if (pathname.startsWith("/api/v1/candidate-sets/")) setRequests.push(pathname);
   });
   await page.goto("/bibliothek");
-  await expect(page.locator("main [data-hit-name]")).toHaveCount(4);
+  await expect(page.locator("main [data-hit-name]")).toHaveCount(5);
 
   // Tabelle: eine Spalte „Creator“; der Agent ist ein abgerundetes Quadrat, der Mensch ein Kreis, ohne Benutzer fehlt die Marke.
   await expect(page.getByRole("columnheader", { name: "Creator" })).toBeVisible();
@@ -334,9 +323,10 @@ test("library: a page of sets needs no request per set; the creator shows by sha
   await expect(hitRow(page, "Rainer-Notiz").getByText("E2E Admin")).toBeVisible();
   expect(await shapeOf(humanMark)).toBe("circle");
   await expect(hitRow(page, "Token-Notiz").getByRole("img")).toHaveCount(0);
-  // Das Set trägt den Ersteller seines ersten Kandidaten und seinen Fortschritt.
-  await expect(hitRow(page, "Wing").getByRole("img", { name: "Agent" })).toBeVisible();
-  await expect(hitRow(page, "Wing").getByText("2 open · 1 favorited · 2 rejected")).toBeVisible();
+  // Das Set trägt den Ersteller seines ersten Kandidaten und die Wahl.
+  const wing = hitRow(page, "Wing").filter({ hasText: "Candidate set" });
+  await expect(wing.getByRole("img", { name: "Agent" })).toBeVisible();
+  await expect(wing.getByText("Picked: #3")).toBeVisible();
 
   // Das Raster zeigt den Ersteller ebenso.
   await page.getByRole("button", { name: "Grid" }).click();
@@ -350,14 +340,14 @@ test("library: a page of sets needs no request per set; the creator shows by sha
 
   // Die Vorschau eines Sets kommt aus dem Treffer, und auf keiner dieser Seiten gab es eine Anfrage je Set.
   await page.getByRole("button", { name: "List" }).click();
-  await page.getByRole("button", { name: "Preview of Wing" }).click();
+  await wing.getByRole("button", { name: "Preview of Wing" }).click();
   const preview = page.getByRole("complementary", { name: "Preview" });
-  await expect(preview.getByText("2 open · 1 favorited · 2 rejected")).toBeVisible();
+  await expect(preview.getByText("Picked: #3")).toBeVisible();
   await expect(preview.getByText("ComfyUI")).toBeVisible();
   expect(setRequests).toEqual([]);
 });
 
-test("library: the preview shows an image, text, a 3D model and the progress of a set", async ({
+test("library: the preview shows an image, text, a 3D model and the number of candidates of a set", async ({
   page,
   baseURL,
 }) => {
@@ -407,10 +397,10 @@ test("library: the preview shows an image, text, a 3D model and the progress of 
   );
   expect((await box(preview.getByRole("application"))).height).toBeLessThanOrEqual(260);
 
-  // Set: Zähler und Fortschritt (aus dem Treffer), der Link führt zum Kontaktabzug.
+  // Set: die Zahl der Kandidaten (aus dem Treffer; ohne Favorit keine Wahl), der Link führt zur Seite des Sets.
   await open("Wing");
-  await expect(preview.getByText("5 open · 0 favorited · 0 rejected")).toBeVisible();
-  await expect(hitRow(page, "Wing").getByText("5 open · 0 favorited · 0 rejected")).toBeVisible();
+  await expect(preview.getByText("5 candidates", { exact: true })).toBeVisible();
+  await expect(hitRow(page, "Wing").getByText(/Picked/)).toHaveCount(0);
   await preview.getByRole("link", { name: "Open contact sheet" }).click();
   await expect(page).toHaveURL(/\/p\/space-boys\/sets\/wing$/);
 });

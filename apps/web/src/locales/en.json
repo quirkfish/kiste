@@ -45,13 +45,12 @@
     "new": "New",
     "reason": {
       "review": "New version",
-      "candidates": "{{count}} unrated",
-      "candidates_zero": "Favorites waiting",
+      "candidates": "{{count}} candidates",
       "fix_reported": "Fixes your feedback",
       "mentioned": "Mentions you",
       "open_thread": "Open thread",
       "rejected": "Rejected",
-      "outcome": "Outcome recorded"
+      "outcome": "None fits"
     },
     "empty": {
       "me": {
@@ -88,16 +87,16 @@
       "review_anon": "Version {{number}} is waiting for your review.",
       "fix_reported": "{{name}} reports your feedback as fixed in version {{number}}.",
       "fix_reported_anon": "Your feedback is reported as fixed in version {{number}}.",
-      "candidates": "{{name}} delivered a set: {{open}} of {{total}} candidates are still unrated.",
-      "candidates_anon": "A set is waiting: {{open}} of {{total}} candidates are still unrated.",
+      "candidates": "{{name}} delivered a set with {{total}} candidates.",
+      "candidates_anon": "A set with {{total}} candidates is waiting.",
       "mentioned": "You were mentioned in an open thread.",
       "open_thread": "Your open threads are waiting for {{name}}.",
       "open_thread_anon": "Your open threads are waiting for a reply.",
       "rejected": "You rejected version {{number}}. {{name}} has not delivered a new one yet.",
       "rejected_anon": "You rejected version {{number}}. No new version has arrived yet.",
       "rejectedReason": "Your reason: {{reason}}",
-      "outcome": "You recorded the outcome of this run. {{name}} has not started a new run yet.",
-      "outcome_anon": "You recorded the outcome of this run. No new run has started yet."
+      "outcome": "You decided that none fits. {{name}} has not started a new run yet.",
+      "outcome_anon": "You decided that none fits. No new run has started yet."
     },
     "compare": {
       "region": "Compare versions",
@@ -781,42 +780,14 @@
     "showAll": "Show all candidate sets",
     "kind": "Candidate set",
     "empty": "No candidate sets yet",
-    "emptyHint": "Agents drop the variants of a run here, for example ComfyUI images with different seeds. You review them and promote the best.",
+    "emptyHint": "Agents drop the variants of a run here, for example ComfyUI images with different seeds. You pick one and keep the others you like.",
     "loadMore": "Load more",
     "count_one": "{{count}} candidate",
     "count_other": "{{count}} candidates",
-    "progress": "{{open}} open · {{favorite}} favorited · {{rejected}} rejected",
-    "promotedCount_one": "{{count}} promoted",
-    "promotedCount_other": "{{count}} promoted",
     "createdBy": "Created by",
     "candidate": "Candidate {{number}}",
-    "promoted": "Promoted",
-    "promotedTo": "Promoted to",
     "grid": "Candidates",
     "noCandidates": "This set has no candidates yet",
-    "noMatch": "No candidates with this mark",
-    "mark": {
-      "favorite": "Favorite",
-      "rejected": "Rejected"
-    },
-    "action": {
-      "favorite": "Favorite",
-      "reject": "Reject"
-    },
-    "marked_none": "Candidate {{number}}: no mark",
-    "marked_favorite": "Candidate {{number}}: favorite",
-    "marked_rejected": "Candidate {{number}}: rejected",
-    "markFailed_one": "Could not save the mark of candidate {{numbers}}.",
-    "markFailed_other": "Could not save the marks of candidates {{numbers}}.",
-    "dismiss": "Dismiss",
-    "filter": {
-      "label": "Filter by mark",
-      "all": "All",
-      "none": "Open",
-      "favorite": "Favorites",
-      "rejected": "Rejected",
-      "showAll": "Show all"
-    },
     "size": {
       "label": "Tile size",
       "s": "Small tiles",
@@ -824,9 +795,6 @@
       "l": "Large tiles"
     },
     "tile": {
-      "select": "Select candidate {{number}}",
-      "favorite": "Mark candidate {{number}} as favorite",
-      "rejected": "Reject candidate {{number}}",
       "candidate": "candidate {{number}}"
     },
     "single": {
@@ -834,141 +802,96 @@
       "title": "Candidate {{number}} of {{total}}",
       "previous": "Previous candidate",
       "next": "Next candidate",
-      "select": "Select for promotion",
       "notFound": "Candidate {{number}} does not exist"
-    },
-    "promote": {
-      "title_one": "Promote {{count}} candidate",
-      "title_other": "Promote {{count}} candidates",
-      "description": "The candidates stay in the set, marked as promoted. The new versions use the same files; nothing is copied.",
-      "target": "Promote to",
-      "newAsset": "New asset",
-      "name": "Name of the new asset",
-      "newVersion": "New version of an existing asset",
-      "search": "Search assets in this project",
-      "results": "Matching assets",
-      "noAssets": "No matching assets in this project.",
-      "selected": "Selected: {{name}}",
-      "order": "Order of the new versions",
-      "orderHint": "In the order you selected them; the last one becomes the current version.",
-      "none": "None of the selected candidates can be promoted any more.",
-      "submit": "Promote",
-      "doneTitle_one": "Promoted {{count}} candidate",
-      "doneTitle_other": "Promoted {{count}} candidates"
-    },
-    "flash": {
-      "backToSet": "Back to the set"
     },
     "shortcuts": {
       "previous": "Previous candidate",
       "next": "Next candidate",
       "open": "Open the candidate large",
       "back": "Back to the overview",
-      "favorite": "Mark as favorite (again: remove the mark)",
-      "reject": "Reject (again: remove the mark)",
-      "select": "Select for promotion",
-      "promote": "Promote the selection",
-      "compare": "Compare the favorites in the finale",
-      "play": "Play or pause the candidate"
-    },
-    "errors": {
-      "conflict": "A candidate was already promoted, or an asset with this name already exists. The overview has been refreshed.",
-      "invalid": "The server rejected this. The target must be an asset of this project.",
-      "not_found": "The set or the target no longer exists.",
-      "set_archived": "This set is archived. Restore it to promote candidates.",
-      "target_archived": "The target asset is archived. Restore it or choose another one."
+      "play": "Play or pause the candidate",
+      "take": "Take the candidate",
+      "keep": "Keep the candidate as its own asset",
+      "pass": "Looks good: take the pick",
+      "none": "None fits …"
     },
     "move": {
       "title": "Move candidate set",
       "description": "The set keeps all its candidates. Its address changes, so links to the old address stop working."
     },
-    "steps": {
-      "label": "Steps of this run",
-      "review": "Review",
-      "reviewCount": "{{done}} of {{total}} marked",
-      "finale": "Finale",
-      "finaleCount_one": "{{count}} favorite",
-      "finaleCount_other": "{{count}} favorites",
-      "decide": "Decide"
-    },
     "origin": {
       "label": "Origin of this run",
       "candidate": "Candidate {{number}} of {{name}}"
     },
-    "decision": {
-      "label": "Decision",
-      "nothing": "Nothing fits?",
-      "newRun": "New run …",
-      "none": "None fits …",
-      "selected_one": "{{count}} selected",
-      "selected_other": "{{count}} selected",
-      "clear": "Clear selection",
-      "promote": "Promote",
-      "compare": "Compare favorites · {{count}}",
-      "compareHint": "Mark at least two favorites to compare them."
+    "agent": "Agent",
+    "badge": {
+      "favorite": "Agent's favorite",
+      "picked": "Picked",
+      "pickedLink": "Picked: version {{version}} of {{ref}}",
+      "rejected": "Rejected",
+      "kept": "Kept",
+      "keptLink": "Kept as {{ref}}",
+      "keeping": "Keeping …"
     },
-    "outcome": {
-      "title": "Decision on this run",
-      "admin": "Admin",
-      "kind": {
-        "refine": "New run requested",
-        "none": "None fits"
-      },
-      "by": "{{who}}, {{when}}",
-      "basis": "Basis: {{numbers}}",
-      "reasons": "Reasons: {{list}}",
-      "revoke": "Withdraw",
-      "revokeHint": "The agent no longer sees this decision.",
-      "announce": {
-        "refine": "New run requested.",
-        "none": "Reported: none fits.",
-        "revoked": "Decision withdrawn."
-      },
-      "reason": {
-        "proportions": "Proportions",
-        "style": "Style",
-        "detail": "Level of detail",
-        "prompt": "Prompt misunderstood",
-        "technical": "Technical problems"
-      },
-      "form": {
-        "reasons": "Reasons (optional)",
-        "note": "Note for {{agent}} (optional)",
-        "notePlaceholder_refine": "What should {{agent}} do differently in the next run?",
-        "notePlaceholder_none": "What went wrong?",
-        "rejectAll_one": "Reject the {{count}} open candidate",
-        "rejectAll_other": "Reject all {{count}} open candidates",
-        "rejectAllHint": "They are marked as rejected. Withdrawing the decision keeps these marks.",
-        "reads": "{{agent}} reads",
-        "readsHint": "as kiste feedback shows it"
-      },
-      "refine": {
-        "title": "New run",
-        "description": "Nothing fitting yet, but a direction: {{agent}} starts again, based on the favorites {{numbers}}.",
-        "noBasis": "No favorite is marked: {{agent}} gets no direction, only your note.",
-        "submit": "Request new run"
-      },
-      "none": {
-        "title": "None fits",
-        "description_reject_one": "The {{count}} open candidate is rejected. Tell {{agent}} what went wrong.",
-        "description_reject_other": "All {{count}} open candidates are rejected. Tell {{agent}} what went wrong.",
-        "description": "Tell {{agent}} what went wrong. The marks stay as they are.",
-        "submit": "Report: none fits",
-        "confirmTitle": "None of the candidates fits?",
-        "confirmReject_one": "The {{count}} open candidate is rejected, and {{agent}} is told that none fits.",
-        "confirmReject_other": "All {{count}} open candidates are rejected, and {{agent}} is told that none fits.",
-        "confirmKeep": "{{agent}} is told that none fits. The marks stay as they are.",
-        "confirm": "Yes, none fits"
-      },
-      "dialog": {
-        "refineDescription": "A new run with a direction: the favorites and your note go to {{agent}}.",
-        "noneDescription": "Say that none of the candidates fits, and why."
-      },
+    "action": {
+      "take": "Take",
+      "takeLabel": "Take candidate {{number}}",
+      "keep": "Keep",
+      "keepLabel": "Keep candidate {{number}}",
+      "pass": "Looks good",
+      "none": "None fits …"
+    },
+    "bar": {
+      "label": "Decision",
+      "pick": "Pick: #{{number}}",
+      "noPick": "No pick yet: take a candidate, or say that none fits."
+    },
+    "decided": {
+      "label": "Decided",
+      "picked": "Decided: #{{number}} picked",
+      "none": "Decided: none fits",
+      "reasons": "Reasons: {{list}}"
+    },
+    "none": {
+      "title": "None fits",
+      "description": "Tell {{agent}} what is wrong.",
+      "descriptionPick": "Tell {{agent}} what is wrong. The pick #{{number}} is rejected.",
+      "reasons": "Reasons (optional)",
+      "note": "Note for {{agent}} (optional)",
+      "notePlaceholder": "What went wrong?",
+      "submit": "None fits"
+    },
+    "reason": {
+      "proportions": "Proportions",
+      "style": "Style",
+      "detail": "Level of detail",
+      "prompt": "Prompt misunderstood",
+      "technical": "Technical problems"
+    },
+    "held": {
+      "pass": "Looks good: #{{number}}",
+      "take": "Taken: #{{number}}",
+      "keep": "Kept: #{{number}}",
+      "none": "None fits",
+      "undo": "Undo",
+      "sending": "sending …",
+      "failed": "Not saved",
+      "retry": "Try again",
+      "toSet": "To the set",
+      "openAsset": "Open asset",
       "errors": {
+        "set_decided": "Someone else decided this set in the meantime.",
         "set_archived": "This set is archived. Restore it first.",
-        "invalid": "The server rejected this decision."
-      },
-      "agent": "Agent"
+        "target_archived": "The target asset of this set is archived. Restore it first.",
+        "target_moved": "The target asset of this set is now in another project.",
+        "conflict": "This candidate was already kept, or the set changed in the meantime.",
+        "invalid": "The server rejected this action.",
+        "not_found": "The set no longer exists."
+      }
+    },
+    "summary": {
+      "pick": "Picked: #{{number}}",
+      "rejected": "Rejected: #{{number}}"
     }
   },
   "compare": {
@@ -1435,6 +1358,7 @@
     "logoutFailed": {
       "title": "Sign-out failed",
       "cancelled": "The uploads have already been cancelled.",
+      "held": "An action on a set was not saved; its notice is shown at the top. “Try again” signs out anyway.",
       "retry": "Try again",
       "close": "Close"
     }
@@ -1767,106 +1691,6 @@
     "unknown_job_type": "Unknown job type “{{type}}”",
     "job_failed": "Failed: {{detail}}",
     "unknown": "Unknown notice ({{code}})"
-  },
-  "finale": {
-    "title": "Finale",
-    "back": "{{name}} · contact sheet",
-    "favorites_one": "{{count}} favorite",
-    "favorites_other": "{{count}} favorites",
-    "agentLine": "{{name}} · {{count}} candidates",
-    "cards": "Compared favorites",
-    "announce": {
-      "best": "Candidate {{number}} is the best.",
-      "pointAdded": "Point {{number}} added to candidate {{candidate}}.",
-      "pointRemoved": "Point {{number}} removed."
-    },
-    "card": {
-      "best": "Best",
-      "seed": "seed {{seed}}"
-    },
-    "view": {
-      "couple": "Couple views",
-      "model": "3D view of the cards"
-    },
-    "pick": {
-      "legend": "Compare these favorites (2 to 4)"
-    },
-    "empty": {
-      "title": "Not enough favorites to compare",
-      "hint": "The finale compares two to four favorites. Mark at least two in the contact sheet.",
-      "back": "Back to the contact sheet"
-    },
-    "points": {
-      "title": "Points on #{{number}}",
-      "hint_image": "Click or tap the image to set a point. It remembers the spot.",
-      "hint_model": "Click or tap the model to set a point. It remembers spot and camera.",
-      "hint_text": "Select lines in the text to set a point.",
-      "hint_other": "This kind of file has no points yet.",
-      "place": "Set point",
-      "empty": "No points yet.",
-      "chooseBest": "Choose the best candidate first. Points are set on it.",
-      "remove": "Remove point {{number}}",
-      "editorLabel": "Text of point {{number}}",
-      "editorHint": "Point {{number}} on #{{candidate}} ({{place}}). Markdown is supported; @handle mentions someone.",
-      "add": "Add point",
-      "sent": "Sent",
-      "failed": "Could not be sent"
-    },
-    "decision": {
-      "title": "Decision",
-      "subtitle": "Step 3 · what does {{agent}} get next?",
-      "legend": "How does this run go on?",
-      "back": "Back to the contact sheet",
-      "pending": "Working …",
-      "promote": {
-        "title": "Promote",
-        "text_asset": "#{{number}} becomes the new asset “{{name}}” (v1). {{agent}} does not have to do anything.",
-        "text_version": "#{{number}} becomes version {{version}} of “{{name}}”. {{agent}} does not have to do anything.",
-        "text_none": "The best candidate becomes a new asset or a new version. {{agent}} does not have to do anything."
-      },
-      "improve": {
-        "title": "Promote & improve",
-        "text_one": "Like above, and your {{count}} point goes to {{agent}} as feedback.",
-        "text_other": "Like above, and your {{count}} points go to {{agent}} as feedback.",
-        "text_none": "Like above, and the points you set go to {{agent}} as feedback."
-      },
-      "submit": {
-        "choose": "Choose how to go on",
-        "promote": "Promote #{{number}}",
-        "improve_one": "Promote & send {{count}} point",
-        "improve_other": "Promote & send {{count}} points"
-      },
-      "open": "Decide",
-      "close": "Close"
-    },
-    "blocker": {
-      "best": "Choose the best candidate first.",
-      "promoted": "This candidate is already promoted. Choose another one.",
-      "targetAsset": "Give the new asset a name.",
-      "targetVersion": "Choose the asset that gets the new version.",
-      "points": "Set at least one point, or choose “Promote”."
-    },
-    "improve": {
-      "promoted": "Promoted as {{ref}} v{{version}}.",
-      "sending": "Sending the points …",
-      "failed_one": "{{count}} of {{total}} points could not be sent.",
-      "failed_other": "{{count}} of {{total}} points could not be sent.",
-      "open": "Open {{ref}}"
-    },
-    "shortcuts": {
-      "back": "Back to the contact sheet",
-      "point": "Set a point on the best candidate",
-      "promote": "Choose “Promote”",
-      "improve": "Choose “Promote & improve”",
-      "refine": "Choose “New run”",
-      "none": "Choose “None fits”"
-    },
-    "swipe": {
-      "label": "Candidates, swipe sideways",
-      "position": "#{{number}} · {{index}} of {{count}}",
-      "previous": "Previous candidate",
-      "next": "Next candidate"
-    }
   },
   "sprite": {
     "playAll": "Play all"

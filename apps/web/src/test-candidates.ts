@@ -1,23 +1,12 @@
 // Endpunkte der Kandidaten-Sets für den Fake-Server (siehe `test-utils.tsx`), nach dem Vorbild des echten Servers: Sets
-// eines Projekts mit Zählern, ein Set mit Kandidaten (Filter, Cursor), Markieren und Übernehmen (neues Asset oder neue
-// Versionen, 409 bei schon Übernommenem, vergebenem Namen, archiviertem Set oder Ziel), der Ausgang eines Laufs (setzen,
-// ersetzen, zurücknehmen, mit `rejectAll`) und die Herkunftskette. Übernehmen und Ausgang kennen den `Idempotency-Key`
-// (ADR 0011). Ein Set ist ein Asset der Art `candidate_set` in `assets`; seine Kandidaten sind die Versionen in `versions`
-// (`candidate()`), wie auf dem Server.
-import type {
-  Candidate,
-  CandidateMark,
-  CandidateSet,
-  Project,
-  SearchHit,
-  UserRef,
-  Version,
-} from "@kiste/api";
-import { OUTCOME_NOTE_MAX_LENGTH, OUTCOME_REASONS, SET_OUTCOMES } from "@kiste/core";
-import { countMarks } from "@/lib/candidates";
+// eines Projekts mit Zählern, ein Set mit Kandidaten (Cursor), Favorit, Wahl, Ziel und Entscheidung (ADR 0020), „Behalten“
+// (`POST …/promote` als neues Asset, 409 bei schon Behaltenem oder archiviertem Set) und die Entscheidung
+// (`PUT …/decision`: Nehmen legt die Version im Ziel an, ohne Ziel ein neues Asset; Keiner passt behält die Wahl), dazu
+// die Herkunftskette. Behalten und Entscheidung kennen den `Idempotency-Key` (ADR 0011). Ein Set ist ein Asset der Art
+// `candidate_set` in `assets`; seine Kandidaten sind die Versionen in `versions` (`candidate()`), wie auf dem Server.
+import type { Candidate, CandidateSet, Project, SearchHit, UserRef, Version } from "@kiste/api";
+import { OUTCOME_NOTE_MAX_LENGTH, OUTCOME_REASONS, suggestName } from "@kiste/core";
 import type { Origin } from "@/lib/origin";
-
-type SetOutcome = NonNullable<CandidateSet["outcome"]>;
 
 const NOW = "2026-01-01T00:00:00.000Z";
 
@@ -63,13 +52,21 @@ export function candidate(
   };
 }
 
+/** Favorit, Wahl, Ziel (die ID eines Assets in `assets`) und Entscheidung eines Sets. */
+export type FakeChoices = {
+  favorite: number | null;
+  pick: number | null;
+  targetId: string | null;
+  decision: CandidateSet["decision"];
+};
+
 type Data = {
   assets: SearchHit[];
   projects: Project[];
   versions: Record<string, Version[]>;
   me: { id: string; handle: string; name: string };
-  /** Der Ausgang je Set (ID); ohne Eintrag hat das Set keinen. */
-  outcomes: Map<string, SetOutcome>;
+  /** Favorit, Wahl, Ziel und Entscheidung je Set (ID); ohne Eintrag hat das Set nichts davon. */
+  choices: Map<string, Partial<FakeChoices>>;
   /** Die direkten Vorgänger je Set (ID). */
   derived: Map<string, Origin[]>;
   /** Gespeicherte Antworten je Route und `Idempotency-Key`. */
@@ -77,30 +74,54 @@ type Data = {
 };
 
 const slugOf = (name: string) => name.toLowerCase().replace(/\W+/g, "-");
+const webUrl = (ref: string, version?: number) =>
+  `https://kiste.example/p/${ref.replace("/", "/a/")}${version === undefined ? "" : `?v=${version}`}`;
+
+/** Zähler wie der Server (`CandidateCounts`) aus den Kandidaten. */
+function countsOf(candidates: readonly Candidate[]): CandidateSet["counts"] {
+  const counts = { none: 0, favorite: 0, rejected: 0, total: candidates.length, promoted: 0 };
+  for (const c of candidates) {
+    counts[c.mark]++;
+    if (c.promoted) counts.promoted++;
+  }
+  return counts;
+}
 
 /**
  * Das Set als `CandidateSet` der API: das Asset ohne Suchfelder, mit gemeinsamer Herkunft, Zählern, dem Ersteller des
- * ersten Kandidaten und den Thumbnails der ersten vier Kandidaten, die eins haben (wie der Server).
+ * ersten Kandidaten, den Thumbnails der ersten vier Kandidaten, die eins haben, und Favorit, Wahl, Ziel und Entscheidung
+ * (wie der Server).
  */
-function setDto(data: Data, set: SearchHit, candidates: Candidate[]) {
-  const { highlights: _, thumbnailSha256: __, ...asset } = set;
+function setDto(data: Data, set: SearchHit, candidates: Candidate[]): CandidateSet {
+  const { highlights: _, thumbnailSha256: __, counts: ___, pick: ____, ...asset } = set;
+  const choices = data.choices.get(set.id) ?? {};
+  const pick = choices.pick ?? null;
+  const target = data.assets.find((a) => a.id === choices.targetId);
+  const version = candidates.find((c) => c.number === pick)?.targetVersion?.version ?? null;
   return {
     ...asset,
     provenance: {},
-    counts: countMarks(candidates),
+    counts: countsOf(candidates),
     creator: candidates[0]?.creator ?? null,
     previewSha256s: candidates
       .flatMap((c) => (c.thumbnailSha256 ? [c.thumbnailSha256] : []))
       .slice(0, 4),
     // Der Fake kennt keine Jobs: Die Vorschau ist immer fertig.
     previewPending: false,
-    outcome: data.outcomes.get(set.id) ?? null,
+    outcome: null,
     derivedFrom: data.derived.get(set.id) ?? [],
-    // Favorit, Wahl und Entscheidung (ADR 0020) kennt der Fake noch nicht (#294).
-    favorite: null,
-    pick: null,
-    target: null,
-    decision: null,
+    favorite: choices.favorite ?? null,
+    pick,
+    target: target
+      ? {
+          id: target.id,
+          ref: target.ref,
+          name: target.name,
+          version,
+          url: webUrl(target.ref, version ?? undefined),
+        }
+      : null,
+    decision: choices.decision ?? null,
   };
 }
 
@@ -139,9 +160,8 @@ async function idempotent(
 }
 
 /**
- * `GET /projects/{project}/candidate-sets`, `GET /candidate-sets/{id}`, `PATCH …/candidates`, `POST …/promote` und
- * `PUT`/`DELETE …/outcome`. Die Markierung wirkt auf die Kandidaten in `versions`; das Übernehmen legt Asset und Versionen
- * dort an.
+ * `GET /projects/{project}/candidate-sets`, `GET /candidate-sets/{id}`, `POST …/promote` und `PUT …/decision`. Behalten
+ * und Entscheidung legen Assets und Versionen in `assets` und `versions` an.
  */
 export async function candidatesApi(
   data: Data,
@@ -173,18 +193,18 @@ export async function candidatesApi(
     });
   }
 
-  const onSet = path.match(/^\/candidate-sets\/([^/]+)(?:\/(candidates|promote|outcome))?$/);
+  const onSet = path.match(/^\/candidate-sets\/([^/]+)(?:\/(promote|decision))?$/);
   if (!onSet) return undefined;
   const set = sets().find((a) => a.id === onSet[1]);
   if (!set) return error(404, "not_found");
   const candidates = candidatesOf(set);
   const action = onSet[2];
+  const me: UserRef = { id: data.me.id, handle: data.me.handle, name: data.me.name, kind: "human" };
 
   if (!action && method === "GET") {
-    const mark = query.get("mark");
     const after = Number(query.get("cursor") ?? 0);
     const limit = Number(query.get("limit") ?? 100);
-    const matching = candidates.filter((c) => c.number > after && (!mark || c.mark === mark));
+    const matching = candidates.filter((c) => c.number > after);
     const page = matching.slice(0, limit);
     return Response.json({
       ...setDto(data, set, candidates),
@@ -192,166 +212,143 @@ export async function candidatesApi(
       nextCursor: matching.length > limit ? String(page.at(-1)?.number) : undefined,
     });
   }
-
-  if (action === "candidates" && method === "PATCH") {
-    const ids = (body?.ids ?? []) as string[];
-    const chosen = candidates.filter((c) => ids.includes(c.id));
-    if (chosen.length !== ids.length) return error(422, "invalid", "Keine Kandidaten dieses Sets");
-    const mark = body?.mark as CandidateMark;
-    const by: UserRef = {
-      id: data.me.id,
-      handle: data.me.handle,
-      name: data.me.name,
-      kind: "human",
-    };
-    for (const c of chosen) {
-      Object.assign(c, {
-        mark,
-        markedBy: mark === "none" ? null : by,
-        markedAt: mark === "none" ? null : NOW,
-      });
-    }
-    return Response.json({ items: chosen });
-  }
-
   if (action === "promote" && method === "POST") {
-    return idempotent(data, route, headers, body, () => promote());
+    return idempotent(data, route, headers, body, () => keep());
   }
-
-  if (action === "outcome" && method === "PUT") {
-    return idempotent(data, route, headers, body, () => putOutcome());
-  }
-  if (action === "outcome" && method === "DELETE") {
-    return idempotent(data, route, headers, body, () => {
-      if (set.archivedAt) return error(409, "set_archived", "Das Set ist archiviert");
-      data.outcomes.delete(set.id);
-      return Response.json(setDto(data, set, candidates));
-    });
+  if (action === "decision" && method === "PUT") {
+    return idempotent(data, route, headers, body, () => decide());
   }
   return undefined;
 
-  /** Übernehmen (`POST …/promote`). */
-  function promote() {
+  /** Ein neues Asset im Projekt des Sets; der Slug bekommt bei Bedarf ein Zahlenende wie am Server (`freeSlug`). */
+  function newAsset(name: string): SearchHit {
+    const projectOf = set as SearchHit;
+    const base = slugOf(name);
+    let slug = base;
+    for (
+      let i = 2;
+      data.assets.some((a) => a.projectId === projectOf.projectId && a.slug === slug);
+      i++
+    ) {
+      slug = `${base}-${i}`;
+    }
+    const asset: SearchHit = {
+      ...projectOf,
+      id: `a-${projectOf.projectSlug}-${slug}`,
+      ref: `${projectOf.projectSlug}/${slug}`,
+      slug,
+      name,
+      kind: "asset",
+      currentVersion: null,
+      thumbnailSha256: null,
+      counts: null,
+      pick: null,
+    };
+    data.assets.unshift(asset);
+    return asset;
+  }
+
+  /** Der Kandidat als neue Version von `asset`, wie beim Server (dieselben Dateien, Herkunft mit `candidate`). */
+  function copyInto(asset: SearchHit, c: Candidate): Version {
+    const versions = data.versions[asset.id] ?? [];
+    data.versions[asset.id] = versions;
+    const version: Version = {
+      id: `${asset.id}-v${versions.length + 1}`,
+      assetId: asset.id,
+      number: versions.length + 1,
+      note: c.note,
+      status: "draft",
+      metadata: c.metadata,
+      provenance: { ...c.provenance, candidate: { set: set?.id, number: c.number } },
+      createdBy: c.createdBy,
+      creator: c.creator,
+      createdAt: NOW,
+      files: c.files,
+    };
+    versions.push(version);
+    asset.currentVersion = version.number;
+    return version;
+  }
+
+  /** „+ Behalten“ (`POST …/promote` mit `new-asset`): ein Kandidat wird ein eigenes Asset. */
+  function keep() {
     if (!set) return error(404, "not_found");
     if (set.archivedAt) return error(409, "set_archived", "Das Set ist archiviert");
     const ids = (body?.ids ?? []) as string[];
+    const target = body?.target as { kind: string; name: string } | undefined;
     const chosen = ids.map((id) => candidates.find((c) => c.id === id));
-    if (chosen.some((c) => !c)) return error(422, "invalid", "Keine Kandidaten dieses Sets");
+    if (chosen.some((c) => !c) || target?.kind !== "new-asset") {
+      return error(422, "invalid", "Keine Kandidaten dieses Sets");
+    }
     const picked = chosen as Candidate[];
-    const done = picked.filter((c) => c.promoted);
-    if (done.length > 0) {
-      return error(
-        409,
-        "conflict",
-        `Bereits übernommen: Kandidat ${done.map((c) => c.number).join(", ")}`,
-      );
-    }
-
-    const target = body?.target as
-      | { kind: "new-asset"; name: string }
-      | { kind: "new-version"; assetId: string };
-    let asset: SearchHit | undefined;
-    if (target.kind === "new-asset") {
-      // Wie der Server: Der Slug folgt dem Namen und bekommt bei Bedarf ein Zahlenende (`freeSlug`), das ist kein Fehler.
-      const base = slugOf(target.name);
-      let slug = base;
-      for (
-        let i = 2;
-        data.assets.some((a) => a.projectId === set.projectId && a.slug === slug);
-        i++
-      ) {
-        slug = `${base}-${i}`;
-      }
-      asset = {
-        ...set,
-        id: `a-${set.projectSlug}-${slug}`,
-        ref: `${set.projectSlug}/${slug}`,
-        slug,
-        name: target.name,
-        kind: "asset",
-        currentVersion: null,
-        thumbnailSha256: null,
-      };
-      data.assets.unshift(asset);
-    } else {
-      asset = data.assets.find((a) => a.id === target.assetId);
-      if (asset?.kind !== "asset" || asset.projectId !== set.projectId) {
-        return error(422, "invalid", "Ziel-Asset muss im Projekt des Sets liegen");
-      }
-      if (asset.archivedAt) return error(409, "target_archived", "Das Ziel-Asset ist archiviert");
-    }
-
-    const versions = data.versions[asset.id] ?? [];
-    data.versions[asset.id] = versions;
-    const created = picked.map((c) => {
-      const number = versions.length + 1;
-      const version: Version = {
-        id: `${asset.id}-v${number}`,
-        assetId: asset.id,
-        number,
-        note: c.note,
-        status: "draft",
-        metadata: c.metadata,
-        provenance: { ...c.provenance, candidate: { set: set.id, number: c.number } },
-        createdBy: c.createdBy,
-        creator: c.creator,
-        createdAt: NOW,
-        files: c.files,
-      };
-      versions.push(version);
+    if (picked.some((c) => c.promoted)) return error(409, "conflict", "Bereits übernommen");
+    const asset = newAsset(target.name);
+    const versions = picked.map((c) => {
+      const version = copyInto(asset, c);
       c.promoted = {
         versionId: version.id,
         assetId: asset.id,
         ref: asset.ref,
-        version: number,
-        by: null,
-        at: version.createdAt,
+        version: version.number,
+        by: me,
+        at: NOW,
       };
       return version;
     });
-    asset.currentVersion = versions.length;
-    return Response.json({ asset, versions: created }, { status: 201 });
+    return Response.json({ asset, versions }, { status: 201 });
   }
 
-  /**
-   * Der Ausgang eines Laufs setzen (`PUT …/outcome`): Gründe in der Reihenfolge der Liste, jeder einmal; bei „Neuer Lauf“
-   * sind die Favoriten dieses Moments die Basis; `rejectAll` verwirft die offenen Kandidaten (ohne Markierung, nicht
-   * übernommen). Ein vorhandener Ausgang wird ersetzt.
-   */
-  function putOutcome() {
+  /** Die Entscheidung (`PUT …/decision`): `picked` nimmt einen Kandidaten, `none` heißt Keiner passt. */
+  function decide() {
     if (!set) return error(404, "not_found");
     if (set.archivedAt) return error(409, "set_archived", "Das Set ist archiviert");
-    const kind = body?.outcome as SetOutcome["kind"];
+    const choices = data.choices.get(set.id) ?? {};
+    data.choices.set(set.id, choices);
     const asked = (body?.reasons ?? []) as string[];
     const note = String(body?.note ?? "");
     if (
-      !SET_OUTCOMES.includes(kind) ||
       asked.some((reason) => !(OUTCOME_REASONS as readonly string[]).includes(reason)) ||
       note.length > OUTCOME_NOTE_MAX_LENGTH
     ) {
-      return error(422, "invalid", "Ungültiger Ausgang");
+      return error(422, "invalid", "Ungültige Entscheidung");
     }
-    const by: UserRef = {
-      id: data.me.id,
-      handle: data.me.handle,
-      name: data.me.name,
-      kind: "human",
-    };
-    if (body?.rejectAll) {
-      for (const c of candidates) {
-        if (c.mark === "none" && !c.promoted) {
-          Object.assign(c, { mark: "rejected", markedBy: by, markedAt: NOW });
-        }
+    if (body?.kind === "picked") {
+      const chosen = candidates.find((c) => c.number === body.number);
+      if (!chosen) return error(422, "invalid", `Das Set hat keinen Kandidaten ${body.number}`);
+      let target = data.assets.find((a) => a.id === choices.targetId);
+      if (!target) {
+        target = newAsset(suggestName(set.name));
+        choices.targetId = target.id;
       }
+      if (chosen.targetVersion) {
+        target.currentVersion = chosen.targetVersion.version;
+      } else {
+        const version = copyInto(target, chosen);
+        chosen.targetVersion = { version: version.number, url: webUrl(target.ref, version.number) };
+      }
+      choices.pick = chosen.number;
+    } else if (body?.kind !== "none") {
+      return error(422, "invalid", "Ungültige Entscheidung");
     }
-    data.outcomes.set(set.id, {
-      kind,
-      reasons: OUTCOME_REASONS.filter((reason) => asked.includes(reason)),
-      note,
-      basis: candidates.filter((c) => c.mark === "favorite").map((c) => c.number),
-      by,
+    const target = data.assets.find((a) => a.id === choices.targetId);
+    const version = candidates.find((c) => c.number === choices.pick)?.targetVersion?.version;
+    choices.decision = {
+      kind: body.kind,
+      pick:
+        target && choices.pick != null && version !== undefined
+          ? {
+              number: choices.pick,
+              ref: target.ref,
+              version,
+              url: webUrl(target.ref, version),
+            }
+          : null,
+      favorite: choices.favorite ?? null,
+      reasons: body.kind === "none" ? OUTCOME_REASONS.filter((r) => asked.includes(r)) : [],
+      note: body.kind === "none" ? note : "",
+      by: me,
       at: NOW,
-    });
+    };
     return Response.json(setDto(data, set, candidates));
   }
 }

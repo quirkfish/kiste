@@ -1,5 +1,5 @@
 // Der Eingang je Rolle (#191, F-72, ADR 0016): Freigeben und Verwerfen brauchen `write`, Kommentieren (Leiste, `c`,
-// „Nachfassen“) `comment`; ohne beides gibt es keine Leiste. „Zurücknehmen“ am Ausgang eines Laufs braucht `write`. Die
+// „Nachfassen“) `comment`; ohne beides gibt es keine Leiste. Die Aktionen an einem Set (ADR 0020) brauchen `write`. Die
 // Erwartung je Rolle steht als Tabelle von Hand hier, nicht aus `can` berechnet.
 import type { ProjectRole } from "@kiste/api";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
@@ -7,6 +7,7 @@ import { afterEach, expect, test } from "vitest";
 import { roleLoaded } from "./test-roles";
 import {
   type Call,
+  candidate,
   comment,
   type FakeState,
   fakeServer,
@@ -170,14 +171,15 @@ test.each(WHO)("„Nachfassen“ bei „Wartet auf Agenten“ als %s", async (wh
   }
 });
 
-/** Ein Set bei „Wartet auf Agenten“, weil ein Ausgang festgehalten ist. */
+/** Ein Set bei „Wartet auf Agenten“: Rainer hat entschieden, dass keiner passt (ADR 0020). */
 const SET_ENTRY = inboxEntry("space-boys", "Schiff, Lauf 2", {
   kind: "candidate_set",
   creator: COMFY,
   reasons: ["outcome"],
-  counts: { none: 0, favorite: 2, rejected: 10, total: 12, promoted: 0 },
+  counts: { none: 12, favorite: 0, rejected: 0, total: 12, promoted: 0 },
 });
-const WITHDRAW: Record<Who, boolean> = {
+/** Wer am entschiedenen Set noch handeln darf (von Hand, F-72): die Rollen mit `write`. */
+const ACTIONS: Record<Who, boolean> = {
   viewer: false,
   commenter: false,
   editor: true,
@@ -186,7 +188,7 @@ const WITHDRAW: Record<Who, boolean> = {
 };
 
 test.each(WHO)(
-  "Ausgang im SetEntry als %s: Text für alle, Zurücknehmen nach Rolle",
+  "entschiedenes Set im SetEntry als %s: das Band für alle, die Aktionen nach Rolle",
   async (who) => {
     await open(
       who,
@@ -194,26 +196,37 @@ test.each(WHO)(
         assets: [
           hit("space-boys", "Schiff, Lauf 2", { id: SET_ENTRY.assetId, kind: "candidate_set" }),
         ],
-        versions: {},
+        versions: {
+          [SET_ENTRY.assetId]: [candidate(SET_ENTRY.assetId, 1), candidate(SET_ENTRY.assetId, 2)],
+        },
         inbox: { me: [], agents: [SET_ENTRY] },
-        outcomes: {
+        choices: {
           [SET_ENTRY.assetId]: {
-            kind: "refine",
-            reasons: ["style"],
-            note: "Weniger Rost.",
-            basis: [3],
-            by: RAINER,
-            at: "2026-01-01T00:00:00.000Z",
+            decision: {
+              kind: "none",
+              pick: null,
+              favorite: null,
+              reasons: ["style"],
+              note: "Weniger Rost.",
+              by: RAINER,
+              at: "2026-01-01T00:00:00.000Z",
+            },
           },
         },
       },
       "/?side=agents",
     );
-    const band = within(await screen.findByRole("region", { name: "Decision on this run" }));
-    expect(band.getByText("New run requested")).toBeTruthy();
+    const band = within(await screen.findByRole("region", { name: "Decided" }));
+    expect(band.getByText("Decided: none fits")).toBeTruthy();
     expect(band.getByText("Weniger Rost.")).toBeTruthy();
+    // Ein Zurücknehmen gibt es nicht mehr; die Aktionen bleiben, für wen sie gelten.
+    expect(band.queryByRole("button")).toBeNull();
+    await screen.findByRole("list", { name: "Candidates" });
     await waitFor(() =>
-      expect(band.queryByRole("button", { name: "Withdraw" }) !== null).toBe(WITHDRAW[who]),
+      expect(screen.queryByRole("button", { name: "Take candidate 1" }) !== null).toBe(
+        ACTIONS[who],
+      ),
     );
+    expect(screen.queryByRole("button", { name: /^None fits/ }) !== null).toBe(ACTIONS[who]);
   },
 );
