@@ -2,6 +2,7 @@
 
 - Status: angenommen (Entscheidung Rainer, 20.10.2026)
 - Datum: 20.10.2026
+- Der Ablauf eines Laufs (Sichten → Finale → Ausgang) und der Nachtrag #289 sind ersetzt durch [ADR 0020](0020-auswahl-mit-agenten-favorit.md).
 
 ## Kontext
 
@@ -44,6 +45,8 @@ Drei Konzepte wurden entworfen und verglichen (A „Leitstand“, B „Lichttisc
 - Der Entwurf liegt als Artifact vor („Kiste – Drei Designkonzepte“, privat); die Werte oben sind die verbindliche Fassung.
 
 ## Nachtrag (31.10.2026): Sets im Eingang (#289)
+
+> Ersetzt durch [ADR 0020](0020-auswahl-mit-agenten-favorit.md): Ein Set wartet, solange es keine Entscheidung hat und nicht überholt ist. Das Finale, die Schrittleiste und die Markierungen entfallen; die Ansicht kennt Passt, Nehmen, + Behalten und Keiner passt.
 
 Auf dem NAS haben 95 % der Sets höchstens sechs Kandidaten; für sie war der Umweg über die Seite des Sets die meisten Klicks. Darum:
 

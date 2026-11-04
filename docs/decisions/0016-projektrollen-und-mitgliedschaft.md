@@ -2,6 +2,7 @@
 
 - Status: angenommen (M5, Freigabe Rainer 20.10.2026; Umsetzung #168, #170, #175 bis #178, #184, #186 bis #191, #193, #194, #197, #198)
 - Datum: 20.10.2026
+- Geändert durch [ADR 0020](0020-auswahl-mit-agenten-favorit.md): Agenten-Tokens ohne Projektbeschränkung legen Projekte an (Abschnitt „Projekte anlegen, Verschieben, Moderation“).
 
 ## Kontext
 
@@ -123,7 +124,7 @@ Fünf Handler-Stellen nehmen ihr Projekt aus Body, Ziel oder Link und prüfen da
 
 ### Projekte anlegen, Verschieben, Moderation
 
-- **Projekte legen nur globale Admins an,** auch nicht per Token. `POST /projects` wird `no-token` mit `adminOnly` (wie `/agents`): Tokens bekommen 403 `token_not_allowed`, Sessions ohne Admin-Recht 403 `admin_required`. `assertMayCreateProject` entfällt; bisher durfte jede Session und jedes unbeschränkte Token anlegen.
+- **Projekte legen nur globale Admins an,** auch nicht per Token. *(Geändert durch ADR 0020: zusätzlich Agenten-Tokens ohne Projektbeschränkung mit Scope `write`.)* `POST /projects` wird `no-token` mit `adminOnly` (wie `/agents`): Tokens bekommen 403 `token_not_allowed`, Sessions ohne Admin-Recht 403 `admin_required`. `assertMayCreateProject` entfällt; bisher durfte jede Session und jedes unbeschränkte Token anlegen.
 - **Den Slug eines Projekts ändern nur globale Admins** (Session oder Admin-Token): Ein Projekt-Admin, der mit `PATCH /projects/{project}` einen abweichenden `slug` schickt, bekommt 403 `admin_required`, nach dem 404 und der Rollenprüfung und ohne Änderung; derselbe Slug wie bisher ist ein No-op. Der Slug ist die Adresse jedes Assets in Skripten und Agenten, die Web-UI ändert ihn nie bei der Bearbeitung, und die Kollisionsantwort von `checkSlug` (409 „Slug … ist bereits vergeben“) wäre für einen Projekt-Admin ein Existenz-Orakel für Projekte, die er nicht sehen darf. **Auslegung der Planung (Rainer kann sie ändern):** Rainers Wortlaut gibt dem Projekt-Admin „Projekt ändern“ ohne diese Einschränkung; die Sperre des Slugs kommt von der Planung (#177). Alternative: Projekt-Admins dürfen den Slug ändern; die 409-Antwort von `checkSlug` verrät dann Projekte, die sie nicht sehen. Dann ändert ein Folge-PR diesen Punkt, die Tabellenzeile und die Prüfung in `PATCH /projects/{project}`.
 - **Ein Projekt gilt eindeutig:** Ein Slug darf keiner Projekt-ID gleichen (`projectSlugTaken`), und `getProject` und `owningProjectId` lösen eine ID vor einem Slug auf (heute `id OR slug` ohne Vorrang); sonst träfen `authorize` und Handler verschiedene Projekte.
 - **Asset verschieben: Projekt-Admin der Quelle und Bearbeiter im Ziel.** Daten folgen der `asset_id`: Kommentare, Verlauf, Erwähnungen und Feedback. Das Asset verschwindet für alle anderen Mitglieder der Quelle, seine Kommentare werden für die des Ziels lesbar. Die Quelle prüft `authorize` (404, 403), das Ziel der Handler (unsichtbar 404, sichtbar unter Bearbeiter 403). `moveAsset` im Core bleibt ohne Rollen; es gibt weiter keine Löschroute.

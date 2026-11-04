@@ -1,6 +1,6 @@
 # ADR 0014: Ausgang eines Laufs und Herkunftskette
 
-- Status: angenommen (Entscheidung Rainer, 20.10.2026; Umsetzung #133)
+- Status: ersetzt durch [ADR 0020](0020-auswahl-mit-agenten-favorit.md) (04.11.2026); angenommen war es am 20.10.2026 (Entscheidung Rainer, Umsetzung #133). Aus diesem ADR bleiben die Herkunftskette `derivedFrom` und „Keiner passt“ mit Gründen und Notiz; „Neuer Lauf“, die Basis, `rejectAll` und das Zurücknehmen entfallen.
 - Datum: 20.10.2026
 
 ## Kontext
