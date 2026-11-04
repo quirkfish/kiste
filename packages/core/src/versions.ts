@@ -12,11 +12,15 @@ import {
   claimUploadIntent,
   createAssetWithVersion,
   createVersion,
+  type DecisionInput,
+  decideSet,
+  type PickResult,
   type PromoteTarget,
   promoteCandidates,
   recordAudit,
   registerBlob,
   schema,
+  setFavorite,
   setUploadIntentVersion,
   type UploadIntent,
   type Version,
@@ -182,6 +186,37 @@ export function promote(
   return db.transaction((tx) => {
     const result = promoteCandidates(tx, actor, setId, input);
     for (const version of result.versions) enqueueVersionJobs(tx, version.id);
+    return result;
+  });
+}
+
+/**
+ * Der Agent setzt seinen Favoriten (`setFavorite`, ADR 0020) und, wenn der Kandidat dabei eine neue Version des Ziels
+ * wird, reiht ihre Jobs ein, in einer Transaktion wie `promote`.
+ */
+export function favorite(
+  db: Conn,
+  actor: CandidateActor,
+  setId: string,
+  number: number,
+): PickResult {
+  return db.transaction((tx) => {
+    const result = setFavorite(tx, actor, setId, number);
+    for (const id of result.createdVersionIds) enqueueVersionJobs(tx, id);
+    return result;
+  });
+}
+
+/** Ein Mensch entscheidet über das Set (`decideSet`, ADR 0020); Jobs wie bei `favorite`. */
+export function decide(
+  db: Conn,
+  actor: CandidateActor,
+  setId: string,
+  input: DecisionInput,
+): PickResult {
+  return db.transaction((tx) => {
+    const result = decideSet(tx, actor, setId, input);
+    for (const id of result.createdVersionIds) enqueueVersionJobs(tx, id);
     return result;
   });
 }

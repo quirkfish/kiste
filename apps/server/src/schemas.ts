@@ -18,10 +18,11 @@ import {
   OUTCOME_REASONS,
   PREVIEW_GLB_KIND,
   PROJECT_ROLES,
+  RUN_OUTCOMES,
   SEARCH_KINDS,
   SEARCH_MATCHES,
   SEARCH_SORTS,
-  SET_OUTCOMES,
+  SET_DECISIONS,
   SET_PREVIEW_SIZE,
   STATUS_REASON_MAX_LENGTH,
   TOKEN_NAME_MAX_LENGTH,
@@ -41,6 +42,7 @@ import type {
   InboxEntry,
   ListedUser,
   OpenFeedback,
+  SetDecision,
   SetOutcome,
   StatusChange,
   Version,
@@ -57,9 +59,13 @@ export const AssetKind = z.enum(ASSET_KINDS).openapi("AssetKind", {
 export const CandidateMark = z.enum(CANDIDATE_MARKS).openapi("CandidateMark");
 export const VersionStatus = z.enum(VERSION_STATUSES).openapi("VersionStatus");
 export const CommentState = z.enum(COMMENT_STATES).openapi("CommentState");
-export const SetOutcomeKind = z.enum(SET_OUTCOMES).openapi("SetOutcomeKind", {
+export const SetOutcomeKind = z.enum(RUN_OUTCOMES).openapi("SetOutcomeKind", {
   description:
     "`refine`: „Neuer Lauf“ (die Favoriten sind die Richtung); `none`: „Keiner passt“. „Übernommen“ ist kein Ausgang, sondern aus den Kandidaten abgeleitet (`Candidate.promoted`)",
+});
+export const SetDecisionKind = z.enum(SET_DECISIONS).openapi("SetDecisionKind", {
+  description:
+    "Entscheidung eines Menschen über ein Set (ADR 0020): `picked` („Passt“ oder „Nehmen“: ein Kandidat gilt) oder `none` („Keiner passt“). Ein alter Ausgang `refine` erscheint als `none`",
 });
 export const OutcomeReason = z.enum(OUTCOME_REASONS).openapi("OutcomeReason", {
   description:
@@ -502,6 +508,83 @@ export const toSetOutcomeDto = (o: SetOutcome): z.infer<typeof SetOutcomeSchema>
   at: o.at.toISOString(),
 });
 
+/** Absoluter Link auf die Version `version` eines Assets in der Web-UI. */
+const versionWebUrl = (
+  publicUrl: string,
+  asset: { projectSlug: string; slug: string },
+  version: number,
+) => assetWebUrl(publicUrl, { kind: "asset", ...asset }, version);
+
+const SetPickSchema = z
+  .object({
+    number: z.number().int().openapi({ description: "Nummer des Kandidaten im Set" }),
+    ref: z
+      .string()
+      .openapi({ description: "Das Ziel als `projekt/asset`", example: "space-boys/anker" }),
+    version: z.number().int().openapi({ description: "Nummer der Version der Wahl im Ziel" }),
+    url: z.string().openapi({ description: "Diese Version in der Web-UI" }),
+  })
+  .openapi("SetPick");
+
+/** Die Entscheidung eines Menschen (ADR 0020), wie Set und Feedback sie tragen. */
+export const SetDecisionSchema = z
+  .object({
+    kind: SetDecisionKind,
+    pick: orNull(
+      SetPickSchema,
+      "Die Wahl mit ihrer Version im Ziel, bei `none` die verworfene; `null` ohne Wahl (oder wenn das Ziel heute in einem anderen Projekt liegt)",
+    ),
+    favorite: z.number().int().nullable().openapi({
+      description: "Nummer des Favoriten des Agenten; `null` ohne Favorit",
+    }),
+    reasons: z.array(OutcomeReason).openapi({
+      description:
+        "Nur bei `none`: in der Reihenfolge der Liste, jeder Grund einmal; leer ist möglich",
+    }),
+    note: z.string().openapi({
+      description: `Nur bei \`none\`: Freitext, höchstens ${OUTCOME_NOTE_MAX_LENGTH} Zeichen; leer ist möglich`,
+    }),
+    by: orNull(UserRef, "Wer entschieden hat; `null` beim Admin-Token"),
+    at: z.string().openapi({
+      description:
+        "Zeitpunkt der Entscheidung; bei `none` muss ein Folge-Set (`provenance.derivedFrom`) danach angelegt sein, um sie zu beenden",
+    }),
+  })
+  .openapi("SetDecision");
+
+export const toSetDecisionDto = (
+  d: SetDecision,
+  publicUrl: string,
+): z.infer<typeof SetDecisionSchema> => ({
+  kind: d.kind,
+  pick: d.pick && {
+    number: d.pick.number,
+    ref: d.pick.ref,
+    version: d.pick.version,
+    url: versionWebUrl(publicUrl, d.pick, d.pick.version),
+  },
+  favorite: d.favorite,
+  reasons: d.reasons,
+  note: d.note,
+  by: d.by,
+  at: d.at.toISOString(),
+});
+
+const SetTargetSchema = z
+  .object({
+    id: z.string().openapi({ description: "ID des Ziel-Assets" }),
+    ref: z.string().openapi({ description: "`projekt/asset`", example: "space-boys/anker" }),
+    name: z.string(),
+    version: z.number().int().nullable().openapi({
+      description:
+        "Nummer der Version der Wahl im Ziel (nach `PUT …/favorite` die neue aktuelle); `null` ohne Wahl",
+    }),
+    url: z.string().openapi({
+      description: "Das Ziel in der Web-UI, mit `version` diese Version (`?v=`)",
+    }),
+  })
+  .openapi("SetTarget");
+
 const DerivedFromSchema = z
   .object({
     assetId: z.string().openapi({ description: "ID des Sets, aus dem dieses hervorging" }),
@@ -543,6 +626,22 @@ export const CandidateSetSchema = AssetSchema.extend({
     description:
       "Die Kandidaten, aus denen dieses Set hervorging (`provenance.derivedFrom` beim Anlegen), in der angegebenen Reihenfolge, mit heutigem Namen und Link ihres Sets; leer ohne Vorgänger. Ein Vorgänger in einem anderen Projekt (eines der beiden Sets wurde verschoben) fehlt: Das Projekt ist die Grenze der Rechte; wer beide verschiebt, behält die Kette. Die Kette weiter zurück folgt, wer dasselbe für jenes Set liest",
   }),
+  favorite: z.number().int().nullable().openapi({
+    description:
+      "Nummer des Favoriten des Agenten (ADR 0020, `PUT /candidate-sets/{id}/favorite`); `null` ohne",
+  }),
+  pick: z.number().int().nullable().openapi({
+    description:
+      "Nummer der Wahl, des Kandidaten, der gilt: zuerst der Favorit, dann der, den ein Mensch nimmt; `null` ohne. Ihre Version im Ziel nennt `target.version`",
+  }),
+  target: orNull(
+    SetTargetSchema,
+    "Das Ziel: das Asset, in dem die Wahl als Version liegt, angegeben beim Anlegen, geerbt von den Vorgängern oder mit dem ersten Favoriten entstanden; `null` ohne (oder wenn es heute in einem anderen Projekt liegt)",
+  ),
+  decision: orNull(
+    SetDecisionSchema,
+    "Die Entscheidung eines Menschen (`PUT /candidate-sets/{id}/decision`); `null` ohne. Ein entschiedenes Set nimmt weder Favorit noch Kandidaten an (409 `set_decided`)",
+  ),
 }).openapi("CandidateSet");
 
 /**
@@ -586,6 +685,19 @@ export const toCandidateSetDto = (
       d.number,
     ),
   })),
+  favorite: s.favorite,
+  pick: s.pick,
+  target: s.target && {
+    id: s.target.assetId,
+    ref: s.target.ref,
+    name: s.target.name,
+    version: s.target.version,
+    url:
+      s.target.version === null
+        ? assetWebUrl(publicUrl, { kind: "asset", ...s.target })
+        : versionWebUrl(publicUrl, s.target, s.target.version),
+  },
+  decision: s.decision && toSetDecisionDto(s.decision, publicUrl),
 });
 
 export const CandidateSchema = VersionSchema.extend({
@@ -612,6 +724,16 @@ export const CandidateSchema = VersionSchema.extend({
       description:
         "Die Version, die beim Übernehmen entstand; `null`, solange nicht übernommen oder wenn das Ziel heute in einem Projekt liegt, das der Akteur nicht sehen darf (es wurde verschoben). Ein erneutes Übernehmen scheitert dann trotzdem mit 409 `conflict`, und `counts.promoted` des Sets zählt den Kandidaten mit",
     }),
+  targetVersion: z
+    .object({
+      version: z.number().int().openapi({ description: "Nummer der Version im Ziel des Sets" }),
+      url: z.string().openapi({ description: "Diese Version in der Web-UI" }),
+    })
+    .nullable()
+    .openapi({
+      description:
+        "Die Version des Kandidaten im Ziel des Sets (ADR 0020), seit er Favorit oder Wahl war; `null`, solange nicht, oder wenn das Ziel heute in einem Projekt liegt, das der Akteur nicht sehen darf",
+    }),
   thumbnailSha256: z.string().nullable().openapi({
     description:
       "SHA-256 der Rendition `thumb-256` (Download über /blobs/{sha256}); `null`, solange es keine gibt",
@@ -626,12 +748,14 @@ const visibleIn = (allowed: readonly string[] | undefined, projectId: string) =>
   allowed === undefined || allowed.includes(projectId);
 
 /**
- * `allowed` sind die erlaubten Projekte des Akteurs (`allowedProjects`): `promoted` erscheint nur, wenn er das heutige
- * Projekt des Ziels sehen darf (ADR 0016); sonst `null`, ohne Ref, ID oder Nummer.
+ * `allowed` sind die erlaubten Projekte des Akteurs (`allowedProjects`): `promoted` und `targetVersion` erscheinen nur,
+ * wenn er das heutige Projekt des Ziels sehen darf (ADR 0016); sonst `null`, ohne Ref, ID oder Nummer. `publicUrl` für den
+ * Link von `targetVersion`.
  */
 export const toCandidateDto = (
   c: Candidate,
   allowed: readonly string[] | undefined,
+  publicUrl: string,
 ): z.infer<typeof CandidateSchema> => ({
   ...toVersionDto(c),
   mark: c.mark,
@@ -648,8 +772,22 @@ export const toCandidateDto = (
           at: c.promoted.at.toISOString(),
         }
       : null,
+  targetVersion: targetVersionDto(c.targetVersion, allowed, publicUrl),
   thumbnailSha256: c.thumbnailSha256,
 });
+
+function targetVersionDto(
+  target: Candidate["targetVersion"],
+  allowed: readonly string[] | undefined,
+  publicUrl: string,
+) {
+  if (!target || !visibleIn(allowed, target.projectId)) return null;
+  const [projectSlug = "", slug = ""] = target.ref.split("/");
+  return {
+    version: target.version,
+    url: versionWebUrl(publicUrl, { projectSlug, slug }, target.version),
+  };
+}
 
 export const ProjectRole = z.enum(PROJECT_ROLES).openapi("ProjectRole", {
   description:
@@ -853,6 +991,10 @@ export const FeedbackGroupSchema = z
       SetOutcomeSchema,
       "Nur bei Kandidaten-Sets: der Ausgang des Laufs („Neuer Lauf“ mit Richtung aus den Favoriten, oder „Keiner passt“, jeweils mit Gründen und Notiz), den jemand anderes festgehalten hat. Offen, bis ein Folge-Set mit `provenance.derivedFrom` auf dieses Set angelegt wird (nach `outcome.at`) oder der Ausgang zurückgenommen wird; `null`: kein offener Ausgang",
     ),
+    decision: orNull(
+      SetDecisionSchema,
+      "Nur bei Kandidaten-Sets: die Entscheidung eines anderen über das Set (ADR 0020). `none` („Keiner passt“, auch ein alter Ausgang) bleibt offen, bis ein Folge-Set mit `provenance.derivedFrom` auf dieses Set angelegt wird (nach `decision.at`); `picked` ist Information und erscheint nur im Fenster des Abrufs (ab `since`, ohne `since` die letzten 7 Tage). Hat der Mensch einen anderen Kandidaten als den Favoriten genommen, steht dazu ein offener Thread „Gewählt: #n statt deines Favoriten #m.“ an der Version der Wahl im Ziel (Gruppe des Ziels). Eine bei `none` verworfene Wahl ist die offene Verwerfung des Ziels. Die eigene Entscheidung erscheint nicht; `null`: keine",
+    ),
   })
   .openapi("FeedbackGroup");
 
@@ -939,6 +1081,7 @@ const toFeedbackGroupDto = (
       };
     }),
     outcome: g.outcome && toSetOutcomeDto(g.outcome),
+    decision: g.decision && toSetDecisionDto(g.decision, publicUrl),
   };
 };
 
@@ -1059,6 +1202,11 @@ export const CandidateSetCreate = z
     provenance: Json.optional().openapi({
       description:
         'Gemeinsame Herkunft aller Kandidaten, z. B. Werkzeug und Workflow; jeder Kandidat übernimmt sie, seine eigenen Werte gewinnen. `derivedFrom` (`[{ "ref": "projekt/set", "number": 17 }]`, höchstens 100) nennt die Kandidaten, aus denen dieser Lauf hervorgeht (ADR 0014): ein Set desselben Projekts und ein Kandidat, den es gibt, sonst 422 mit den gültigen Nummern. Der Server legt zu jedem Verweis die ID des Sets als `set` ab; die Antwort liefert die Kette als `derivedFrom`',
+    }),
+    target: z.string().min(1).max(300).optional().openapi({
+      description:
+        "Ziel des Sets (ADR 0020): ID oder `projekt/asset` eines Assets der Art `asset` im selben Projekt, nicht archiviert (sonst 422 `invalid`; eines, das der Akteur nicht sehen darf, gilt als unbekannt). Der Favorit des Agenten und die Wahl eines Menschen werden Versionen dieses Assets. Ohne `target` erbt ein Set mit `provenance.derivedFrom` das Ziel seiner Vorgänger, wenn sie genau eines haben (verschiedene: 422, dann `target` angeben); sonst entsteht das Ziel mit dem ersten Favoriten. Danach ändert es sich nicht mehr",
+      example: "space-boys/anker",
     }),
   })
   .strict()

@@ -24,11 +24,25 @@ export type CandidateMark = (typeof CANDIDATE_MARKS)[number];
 export const CANDIDATES_PER_REQUEST = 100;
 
 /**
- * Ausgang eines Laufs (F-25, ADR 0014): `refine` ist „Neuer Lauf“ (die Favoriten sind die Richtung), `none` „Keiner
- * passt“. „Übernommen“ ist kein Wert, sondern aus `candidates.promoted_version_id` abgeleitet.
+ * Was `assets.set_outcome` speichert: der Ausgang eines Laufs (F-25, ADR 0014) oder die Entscheidung über ein Set (ADR
+ * 0020). `refine` („Neuer Lauf“) gibt es nur noch aus dem Ausgang (`PUT /candidate-sets/{id}/outcome`, bis #295), `picked`
+ * nur aus der Entscheidung; `none` („Keiner passt“) aus beiden. Ein Set mit irgendeinem dieser Werte ist entschieden.
  */
-export const SET_OUTCOMES = ["refine", "none"] as const;
-export type SetOutcomeKind = (typeof SET_OUTCOMES)[number];
+export const SET_OUTCOMES = ["refine", "none", "picked"] as const;
+export type SetOutcomeValue = (typeof SET_OUTCOMES)[number];
+/**
+ * Ausgang eines Laufs (F-25, ADR 0014): `refine` ist „Neuer Lauf“ (die Favoriten sind die Richtung), `none` „Keiner
+ * passt“. „Übernommen“ ist kein Wert, sondern aus `candidates.promoted_version_id` abgeleitet. Eine Entscheidung `picked`
+ * (ADR 0020) ist kein Ausgang: Das Set zeigt dann keinen.
+ */
+export const RUN_OUTCOMES = ["refine", "none"] as const;
+export type SetOutcomeKind = (typeof RUN_OUTCOMES)[number];
+/**
+ * Entscheidung eines Menschen über ein Set (ADR 0020): `picked` („Passt“, „Nehmen“: ein Kandidat gilt) oder `none`
+ * („Keiner passt“). Ein alter Ausgang `refine` gilt als `none`.
+ */
+export const SET_DECISIONS = ["picked", "none"] as const;
+export type SetDecisionKind = (typeof SET_DECISIONS)[number];
 /** Die Gründe eines Ausgangs: eine feste Liste (ADR 0014), je Lauf einmal angegeben, nicht je Kandidat. */
 export const OUTCOME_REASONS = ["proportions", "style", "detail", "prompt", "technical"] as const;
 export type OutcomeReason = (typeof OUTCOME_REASONS)[number];
@@ -443,6 +457,22 @@ export function slugify(name: string): string {
     .slice(0, 64)
     .replace(/^-+|-+$/g, "");
   return slug || "item";
+}
+
+/**
+ * Laufangabe am Ende eines Namens (#117): `, Lauf 1`, ` Lauf 1`, ` Run 1`, auch nach Strich oder Doppelpunkt und in
+ * Klammern. „Lauf“ und „Run“ müssen ein eigenes Wort sein und eine Nummer haben (`Anchor Run`, `Laufwerk 3` bleiben).
+ */
+const RUN_SUFFIX = /(?:\s*[,;:–—-]\s*|\s+)?[([]?(?<![\p{L}\p{N}])(?:lauf|run)\s+\d+\s*[)\]]?\s*$/iu;
+
+/**
+ * Der Name eines Assets, das aus einem Set entsteht (Übernehmen in der Web-UI, Ziel eines Favoriten, ADR 0020): der des
+ * Sets ohne angehängte Laufangabe („Anker, Lauf 1“ wird „Anker“). Ob etwas eine Laufangabe ist, lässt sich nur
+ * heuristisch sagen; bliebe nichts übrig, gilt der Name, wie er ist.
+ */
+export function suggestName(setName: string): string {
+  const name = setName.trim();
+  return name.replace(RUN_SUFFIX, "").trim() || name;
 }
 
 /** Tag normalisieren: klein, Teile per `/` (z. B. `stil/lowpoly`), Leerzeichen → `-`. */

@@ -183,6 +183,13 @@
       "when": 1792582493386,
       "tag": "0025_share_links",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1793789209566,
+      "tag": "0026_set_favorite_pick",
+      "breakpoints": true
     }
   ]
 }

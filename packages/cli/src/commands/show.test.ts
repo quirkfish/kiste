@@ -70,6 +70,8 @@ function showServer(
     comments?: unknown[];
     /** Die Kette des Sets (`GET /candidate-sets/a1`, nur bei einem Set). */
     derivedFrom?: unknown[];
+    /** Favorit, Wahl, Ziel und Entscheidung des Sets (ADR 0020). */
+    choice?: Record<string, unknown>;
   } = {},
 ) {
   return recordingFetch({
@@ -78,6 +80,11 @@ function showServer(
         ...ASSET,
         kind: "candidate_set",
         derivedFrom: options.derivedFrom ?? [],
+        favorite: null,
+        pick: null,
+        target: null,
+        decision: null,
+        ...options.choice,
         candidates: [],
       }),
     [`GET ${API}/assets/by-ref`]: () =>
@@ -324,6 +331,68 @@ describe("show", () => {
     const fromAsset = await kiste(["show", "space/anker"], { env, fetch: asset.fetch });
     expect(fromAsset.stdout).not.toContain("Derived from");
     expect(asset.requests.map((r) => r.path)).not.toContain(`${API}/candidate-sets/a1`);
+  });
+
+  test("ein Set mit Ziel, Favorit, Wahl und Entscheidung zeigt sie; --json hat sie, wie die API sie liefert", async () => {
+    const choice = {
+      favorite: 2,
+      pick: 3,
+      target: {
+        id: "a9",
+        ref: "space/anker",
+        name: "Anker",
+        version: 4,
+        url: `${SERVER}/p/space/a/anker?v=4`,
+      },
+      decision: {
+        kind: "picked",
+        pick: { number: 3, ref: "space/anker", version: 4, url: `${SERVER}/p/space/a/anker?v=4` },
+        favorite: 2,
+        reasons: [],
+        note: "",
+        by: rainer,
+        at: "2026-10-19T15:00:00.000Z",
+      },
+    };
+    const { fetch } = showServer({
+      asset: { ...ASSET, kind: "candidate_set", status: null, currentVersion: null },
+      comments: [],
+      choice,
+    });
+    const result = await kiste(["show", "space/anker"], { env, fetch });
+    expect(result.stdout).toContain(
+      [
+        "Updated:   2026-10-19 11:30 UTC",
+        "Target:    space/anker, version 4 is the pick",
+        "Favorite:  #2 (the agent's)",
+        "Pick:      #3",
+        "Decision:  picked, by @rainer, 2026-10-19 15:00 UTC",
+        "",
+      ].join("\n"),
+    );
+    const parsed = JSON.parse(
+      (await kiste(["show", "space/anker", "--json"], { env, fetch })).stdout,
+    );
+    expect(Object.keys(parsed)).toEqual([
+      "asset",
+      "versions",
+      "comments",
+      "favorite",
+      "pick",
+      "target",
+      "decision",
+    ]);
+    expect(parsed).toMatchObject(choice);
+
+    // Nur ein Ziel, ohne Wahl: eine Zeile ohne Version.
+    const only = showServer({
+      asset: { ...ASSET, kind: "candidate_set", status: null, currentVersion: null },
+      comments: [],
+      choice: { target: { ...choice.target, version: null } },
+    });
+    const plainTarget = (await kiste(["show", "space/anker"], { env, fetch: only.fetch })).stdout;
+    expect(plainTarget).toContain("Target:    space/anker\n");
+    expect(plainTarget).not.toContain("Favorite:");
   });
 
   test("Namen und Referenzen der Kette steuern das Terminal nicht und schleusen keine Zeile ein", async () => {

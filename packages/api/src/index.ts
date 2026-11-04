@@ -24,6 +24,9 @@ export type CandidateMark = components["schemas"]["CandidateMark"];
 export type CandidateSetCreate = components["schemas"]["CandidateSetCreate"];
 export type CandidatesPromote = components["schemas"]["CandidatesPromote"];
 export type PromoteResult = components["schemas"]["PromoteResult"];
+export type SetDecision = components["schemas"]["SetDecision"];
+export type SetDecisionInput = components["schemas"]["SetDecisionInput"];
+export type SetTarget = components["schemas"]["SetTarget"];
 export type VersionCreate = components["schemas"]["VersionCreate"];
 export type Me = components["schemas"]["Me"];
 export type ProjectRole = components["schemas"]["ProjectRole"];
@@ -635,6 +638,49 @@ export function createKisteClient(options: ClientOptions) {
       return withRetries(options, () =>
         call(
           helperApi.POST("/candidate-sets/{id}/promote", {
+            params: { path: { id: setId }, header: { "idempotency-key": idempotencyKey } },
+            body,
+            signal,
+          }),
+        ),
+      );
+    },
+
+    /**
+     * Den Favoriten eines Agenten setzen (ADR 0020, nur Agenten-Tokens): Der Kandidat mit der Nummer `number` wird die
+     * aktuelle Version des Ziels; die Antwort ist das Set mit `favorite`, `pick` und `target`. Mit `Idempotency-Key` und
+     * Wiederholen wie `uploadVersion`: Ging die Antwort verloren, entsteht trotzdem kein zweites Ziel.
+     */
+    async setFavorite(
+      setId: string,
+      number: number,
+      options: CreateOptions = {},
+    ): Promise<CandidateSet> {
+      const { idempotencyKey = newIdempotencyKey(), signal } = options;
+      return withRetries(options, () =>
+        call(
+          helperApi.PUT("/candidate-sets/{id}/favorite", {
+            params: { path: { id: setId }, header: { "idempotency-key": idempotencyKey } },
+            body: { number },
+            signal,
+          }),
+        ),
+      );
+    },
+
+    /**
+     * Über ein Set entscheiden (ADR 0020, nicht für Agenten): einen Kandidaten nehmen (`picked`) oder „Keiner passt“
+     * (`none`, braucht dazu den Scope `comment`). Mit `Idempotency-Key` und Wiederholen wie `setFavorite`.
+     */
+    async decideSet(
+      setId: string,
+      body: SetDecisionInput,
+      options: CreateOptions = {},
+    ): Promise<CandidateSet> {
+      const { idempotencyKey = newIdempotencyKey(), signal } = options;
+      return withRetries(options, () =>
+        call(
+          helperApi.PUT("/candidate-sets/{id}/decision", {
             params: { path: { id: setId }, header: { "idempotency-key": idempotencyKey } },
             body,
             signal,

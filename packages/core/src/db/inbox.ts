@@ -265,14 +265,16 @@ const rejectionPoints = (db: Conn, userId: string, assetFilter: SQL) =>
 
 /**
  * `outcome`: Ausgänge, die der Benutzer an Sets mit Kandidaten eines Agenten festgehalten hat, solange kein Folge-Set
- * danach angelegt wurde (`setsWithFollowUp`). Zeit ist die Entscheidung.
+ * danach angelegt wurde (`setsWithFollowUp`). Zeit ist die Entscheidung. Eine Entscheidung `picked` (ADR 0020) wartet
+ * auf keinen Agenten; die Regeln des Eingangs zu Entscheidungen folgen mit #294.
  */
 const outcomePoints = (db: Conn, userId: string, assetFilter: SQL) => {
   const rows = db.all<{ assetId: string; at: number }>(sql`
     SELECT a.id AS assetId, a.set_outcome_at AS at
     FROM assets a
     JOIN projects p ON p.id = a.project_id
-    WHERE a.set_outcome IS NOT NULL AND a.set_outcome_at IS NOT NULL AND a.set_outcome_by = ${userId}
+    WHERE a.set_outcome IS NOT NULL AND a.set_outcome <> 'picked' AND a.set_outcome_at IS NOT NULL
+      AND a.set_outcome_by = ${userId}
       AND EXISTS (SELECT 1 FROM versions v JOIN users u ON u.id = v.created_by
                   WHERE v.asset_id = a.id AND u.kind = 'agent')
       AND ${assetFilter}`);

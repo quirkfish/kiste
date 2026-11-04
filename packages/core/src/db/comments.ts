@@ -463,6 +463,8 @@ export function deleteComment(db: Conn, actor: CommentActor, id: string) {
         replies: replies.length,
       },
     }));
+    // Ein Set, das sich den Thread „Gewählt: … statt …“ merkte (ADR 0020), vergisst ihn.
+    tx.update(assets).set({ setPickThreadId: null }).where(eq(assets.setPickThreadId, id)).run();
     tx.delete(comments).where(eq(comments.parentId, id)).run();
     tx.delete(comments).where(eq(comments.id, id)).run();
     indexAsset(tx, comment.assetId);

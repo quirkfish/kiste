@@ -31,6 +31,7 @@ const TOOLS = [
   "list_versions",
   "resolve_comment",
   "search_assets",
+  "set_favorite",
   "set_status",
   "update_asset",
   "upload_rendition",
@@ -2319,5 +2320,159 @@ describe("Hinweise zu Fehlercodes", () => {
     const error = await fails("resolve_comment", { commentId: thread.id, version: 1 });
     expect(error).toMatch(/^Error fixed_in_before_comment \(HTTP 422\): /);
     expect(error).toContain("Pass the commented version or a later one.");
+  });
+});
+
+describe("Favorit und Entscheidung (ADR 0020)", () => {
+  /** Das Asset „Anker“ mit einer Version, ein Set des Agenten mit Ziel und `n` Kandidaten über MCP und REST. */
+  async function favoriteSetup(n = 3) {
+    const t = await setup();
+    const agent = await t.agentMcp();
+    const sha = await t.upload(png, "image/png");
+    await t.api("POST", "/assets", {
+      project: "space-boys",
+      name: "Anker",
+      version: { files: [{ path: "anker.png", sha256: sha, role: "main" }] },
+    });
+    const set = await agent.ok("create_candidate_set", {
+      project: "space-boys",
+      name: "Anker, Lauf 1",
+      description: "Seeds",
+      target: "space-boys/anker",
+    });
+    if (n > 0) {
+      const added = await t
+        .token(t.bot.id)
+        .request("POST", `/candidate-sets/${set.id}/candidates`, {
+          candidates: Array.from({ length: n }, (_, i) => ({
+            files: [{ path: `${i + 1}.png`, sha256: sha, role: "main" }],
+            provenance: { seed: i + 1 },
+          })),
+        });
+      expect(added.status).toBe(201);
+    }
+    const anna = t.user("anna", { projects: { "space-boys": "editor" } });
+    return { t, ...agent, set, anna };
+  }
+
+  test("create_candidate_set mit target nennt das Ziel; set_favorite macht #2 zur aktuellen Version und nennt sie", async () => {
+    const { t, ok, set } = await favoriteSetup();
+    expect(set.target).toEqual({
+      ref: "space-boys/anker",
+      url: `${TEST_PUBLIC_URL}/p/space-boys/a/anker`,
+    });
+    const result = await ok("set_favorite", { set: "space-boys/anker-lauf-1", number: 2 });
+    expect(result).toEqual({
+      set: "space-boys/anker-lauf-1",
+      favorite: 2,
+      pick: 2,
+      target: {
+        ref: "space-boys/anker",
+        version: 2,
+        url: `${TEST_PUBLIC_URL}/p/space-boys/a/anker?v=2`,
+      },
+      url: `${TEST_PUBLIC_URL}/p/space-boys/sets/anker-lauf-1?c=2`,
+    });
+    // Mit der Ref des Ziels arbeitet der Agent weiter.
+    const asset = await ok("get_asset", { asset: "space-boys/anker" });
+    expect(asset).toMatchObject({ currentVersion: 2, status: "draft" });
+    // Wiederholt mit demselben Schlüssel: keine zweite Version.
+    await ok("set_favorite", { set: set.id, number: 3, idempotencyKey: "fav" });
+    await ok("set_favorite", { set: set.id, number: 3, idempotencyKey: "fav" });
+    const versions = await ok("list_versions", { asset: "space-boys/anker" });
+    expect(versions.items.map((v: { number: number }) => v.number)).toEqual([1, 2, 3]);
+    // Anker v1, drei Kandidaten, Favorit #2 und #3 (der wiederholte Aufruf legt nichts an).
+    expect(t.db.$client.prepare("SELECT count(*) AS n FROM versions").get()).toEqual({ n: 6 });
+  });
+
+  test("list_versions eines Sets nennt Favorit, Wahl, Ziel, Entscheidung und die Version je Kandidat", async () => {
+    const { ok, set, anna } = await favoriteSetup();
+    const before = await ok("list_versions", { asset: set.id });
+    for (const key of ["favorite", "pick", "decision"]) {
+      expect(before, key).not.toHaveProperty(key);
+    }
+    // Das Ziel steht seit dem Anlegen fest, ohne Wahl noch ohne Version.
+    expect(before.target).toEqual({
+      ref: "space-boys/anker",
+      url: `${TEST_PUBLIC_URL}/p/space-boys/a/anker`,
+    });
+    expect(before.items[0]).not.toHaveProperty("targetVersion");
+    await ok("set_favorite", { set: set.id, number: 2 });
+    expect(
+      (
+        await anna.request("PUT", `/candidate-sets/${set.id}/decision`, {
+          kind: "picked",
+          number: 3,
+        })
+      ).status,
+    ).toBe(200);
+    const after = await ok("list_versions", { asset: set.id });
+    expect(after).toMatchObject({
+      favorite: 2,
+      pick: 3,
+      target: { ref: "space-boys/anker", version: 3 },
+      decision: { kind: "picked", by: "anna" },
+    });
+    expect(after.items.map((c: { targetVersion?: number }) => c.targetVersion)).toEqual([
+      undefined,
+      2,
+      3,
+    ]);
+  });
+
+  test("list_open_feedback reicht die Entscheidung durch, den Urheber als Handle; der Thread steht am Ziel", async () => {
+    const { ok, set, anna } = await favoriteSetup();
+    await ok("set_favorite", { set: set.id, number: 2 });
+    await anna.request("PUT", `/candidate-sets/${set.id}/decision`, { kind: "picked", number: 3 });
+    await tick();
+    const { items } = await ok("list_open_feedback");
+    const group = items.find((g: { ref: string }) => g.ref === "space-boys/anker-lauf-1");
+    expect(group.decision).toMatchObject({
+      kind: "picked",
+      pick: { number: 3, ref: "space-boys/anker", version: 3 },
+      favorite: 2,
+      by: "anna",
+    });
+    const target = items.find((g: { ref: string }) => g.ref === "space-boys/anker");
+    expect(target.threads[0].comments[0]).toMatchObject({
+      author: "anna",
+      body: "Gewählt: #3 statt deines Favoriten #2.",
+    });
+  });
+
+  test("Fehler mit Hinweis: set_decided nach der Entscheidung, agent_only mit dem Token eines Menschen", async () => {
+    const { t, fails, set, anna } = await favoriteSetup();
+    await anna.request("PUT", `/candidate-sets/${set.id}/decision`, { kind: "none" });
+    const decided = await fails("set_favorite", { set: set.id, number: 1 });
+    expect(decided).toMatch(/^Error set_decided \(HTTP 409\): /);
+    expect(decided).toContain("Create a follow-up set");
+    const human = await t.mcp(t.token(anna.id).token);
+    const notAgent = await human.fails("set_favorite", { set: set.id, number: 1 });
+    expect(notAgent).toMatch(/^Error agent_only \(HTTP 403\): /);
+    const asset = await human.fails("set_favorite", { set: "space-boys/anker", number: 1 });
+    expect(asset).toContain("not_a_candidate_set");
+    for (const code of ["agent_only", "agent_decision_forbidden", "set_decided", "target_moved"]) {
+      expect(HINTS[code], code).toMatch(/^[A-Z][\x20-\x7e]+\.$/);
+    }
+  });
+
+  test("Anleitung und Beschreibungen: Favorit setzen, weiterarbeiten, nie warten, Entscheidung und Thread lesen", async () => {
+    const { client } = await favoriteSetup(0);
+    const instructions = client.getInstructions() ?? "";
+    for (const text of [
+      "set_favorite",
+      "never wait for a human",
+      "decision",
+      "Gewählt: #n statt deines Favoriten #m.",
+      "resolve_comment",
+      "set_decided",
+    ]) {
+      expect(instructions, text).toContain(text);
+    }
+    const { tools } = await client.listTools();
+    const description = (name: string) => tools.find((tool) => tool.name === name)?.description;
+    expect(description("list_open_feedback")).toContain("decision");
+    expect(description("create_candidate_set")).toContain("target");
+    expect(description("set_favorite")).toContain("Needs scopes read and write");
   });
 });

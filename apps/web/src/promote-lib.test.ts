@@ -1,47 +1,6 @@
 import type { components } from "@kiste/api";
 import { describe, expect, test } from "vitest";
-import { canPromote, initialChoice, promoteBody, promoteTarget, suggestName } from "@/lib/promote";
-
-describe("suggestName (#117)", () => {
-  test.each([
-    ["Anker, Lauf 1", "Anker"],
-    ["Anker Lauf 2", "Anker"],
-    ["Anker Run 3", "Anker"],
-    ["Anker, Run 3", "Anker"],
-    ["Anker - Lauf 12", "Anker"],
-    ["Anker – Lauf 12", "Anker"],
-    ["Anker: Lauf 4", "Anker"],
-    ["Anker (Lauf 1)", "Anker"],
-    ["Anker [Run 7]", "Anker"],
-    ["Schiff, Lauf 2", "Schiff"],
-    ["Raumschiff Mark 2, Lauf 3", "Raumschiff Mark 2"],
-    ["anker lauf 1", "anker"],
-    ["  Anker, Lauf 1  ", "Anker"],
-  ])("%j wird zu %j", (name, expected) => {
-    expect(suggestName(name)).toBe(expected);
-  });
-
-  test.each([
-    // „Run“ ohne Nummer gehört zum Namen.
-    ["Anchor Run", "Anchor Run"],
-    // Nur am Ende: In der Mitte ist es Teil des Namens.
-    ["Lauf 1 Anker", "Lauf 1 Anker"],
-    ["Anker Lauf 1 final", "Anker Lauf 1 final"],
-    // Keine Nummer, kein Lauf.
-    ["Anker Lauf 1a", "Anker Lauf 1a"],
-    ["Anker Laufwerk 3", "Anker Laufwerk 3"],
-    // Bliebe nichts übrig, bleibt der Name, wie er ist.
-    ["Lauf 2", "Lauf 2"],
-    ["Run 12", "Run 12"],
-    ["", ""],
-  ])("%j bleibt %j", (name, expected) => {
-    expect(suggestName(name)).toBe(expected);
-  });
-
-  test("der Vorschlag enthält keine Kandidatennummer: derselbe Name für einen und für viele Kandidaten", () => {
-    expect(suggestName("Anker, Lauf 1")).not.toMatch(/\d/);
-  });
-});
+import { canPromote, initialChoice, promoteBody, promoteTarget } from "@/lib/promote";
 
 describe("initialChoice", () => {
   test("beginnt mit einem neuen Asset und dem Vorschlag für den Namen", () => {

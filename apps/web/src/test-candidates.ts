@@ -57,6 +57,7 @@ export function candidate(
     markedBy: null,
     markedAt: null,
     promoted: null,
+    targetVersion: null,
     thumbnailSha256: THUMB,
     ...fields,
   };
@@ -95,6 +96,11 @@ function setDto(data: Data, set: SearchHit, candidates: Candidate[]) {
     previewPending: false,
     outcome: data.outcomes.get(set.id) ?? null,
     derivedFrom: data.derived.get(set.id) ?? [],
+    // Favorit, Wahl und Entscheidung (ADR 0020) kennt der Fake noch nicht (#294).
+    favorite: null,
+    pick: null,
+    target: null,
+    decision: null,
   };
 }
 

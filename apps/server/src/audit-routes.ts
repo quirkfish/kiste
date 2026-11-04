@@ -126,6 +126,14 @@ export const ROUTE_AUDIT: ReadonlyMap<string, RouteAudit> = new Map(
     "POST /api/v1/candidate-sets/:id/promote": ["candidates.promoted", "asset.created"],
     "PUT /api/v1/candidate-sets/:id/outcome": ["set.outcome_set"],
     "DELETE /api/v1/candidate-sets/:id/outcome": ["set.outcome_cleared"],
+    // Ein Favorit oder eine Wahl ohne Ziel legt es an (`asset.created`); die Entscheidung setzt den Status der Wahl
+    // (`version.status_changed`: bei `none` verworfen, bei `picked` von verworfen zurück auf Entwurf).
+    "PUT /api/v1/candidate-sets/:id/favorite": ["set.favorite_set", "asset.created"],
+    "PUT /api/v1/candidate-sets/:id/decision": [
+      "set.decided",
+      "asset.created",
+      "version.status_changed",
+    ],
 
     // Dateien und Uploads: Die Version protokolliert die Datei, nicht ihr Weg in den Speicher.
     "PUT /api/v1/blobs": { none: "Die Version protokolliert die Datei." },

@@ -78,14 +78,50 @@ function describeOutcome(outcome: NonNullable<FeedbackGroup["outcome"]>): string
   ].join("\n");
 }
 
+/**
+ * Was ein Mensch über ein Set entschieden hat (ADR 0020): einen Kandidaten genommen (`picked`) oder „Keiner passt“
+ * (`none`), mit der Wahl im Ziel, dem Favoriten des Agenten, Gründen und Notiz.
+ */
+function describeDecision(decision: NonNullable<FeedbackGroup["decision"]>): string {
+  const { pick, favorite } = decision;
+  const reasons = decision.reasons.map((reason) => OUTCOME_REASONS[reason] ?? plain(reason));
+  const yours =
+    favorite === null
+      ? ""
+      : pick?.number === favorite
+        ? " (your favorite)"
+        : ` (your favorite was #${favorite})`;
+  const head =
+    decision.kind === "picked"
+      ? `  Decision: picked${pick ? ` #${pick.number}${yours}` : ""}, by ${who(decision.by)}, ${when(decision.at)}`
+      : `  Decision: none fits, by ${who(decision.by)}, ${when(decision.at)}`;
+  return [
+    head,
+    ...(pick
+      ? [
+          decision.kind === "picked"
+            ? `    Current version: ${plain(pick.ref)} v${pick.version}  ${plain(pick.url)}`
+            : `    Rejected: ${plain(pick.ref)} v${pick.version} (candidate #${pick.number})  ${plain(pick.url)}`,
+        ]
+      : []),
+    ...(reasons.length > 0 ? [`    Reasons: ${reasons.join(", ")}`] : []),
+    ...(decision.note.trim() === "" ? [] : ["    Note:", indent(decision.note, "      ")]),
+  ].join("\n");
+}
+
 function describeGroup(group: FeedbackGroup): string {
   const isSet = group.kind === "candidate_set";
   const kind = isSet
     ? "candidate set"
     : `asset, v${group.currentVersion ?? "-"}, ${plain(String(group.status ?? "-"))}`;
   const lines = [`${plain(group.ref)}  ${plain(group.name)}  (${kind})`, `  ${plain(group.url)}`];
-  // Vor den Threads: Die Entscheidung über den Lauf ist das, was der Agent zuerst wissen muss.
-  if (group.outcome) lines.push(describeOutcome(group.outcome));
+  // Vor den Threads: Die Entscheidung über den Lauf ist das, was der Agent zuerst wissen muss. Ein alter Ausgang „Neuer
+  // Lauf“ sagt mit seiner Basis mehr als die Entscheidung `none`, als die er auch erscheint; sonst gilt die Entscheidung.
+  if (group.decision && group.outcome?.kind !== "refine") {
+    lines.push(describeDecision(group.decision));
+  } else if (group.outcome) {
+    lines.push(describeOutcome(group.outcome));
+  }
   for (const thread of group.threads) lines.push(describeThread(group, thread));
   if (group.rejection) {
     const { rejection } = group;
@@ -143,6 +179,7 @@ function mergeGroups(earlier: FeedbackGroup, later: FeedbackGroup): FeedbackGrou
     ),
     rejection: later.rejection ?? earlier.rejection,
     outcome: later.outcome ?? earlier.outcome,
+    decision: later.decision ?? earlier.decision,
     marks: mergeById(
       earlier.marks,
       later.marks,
@@ -201,12 +238,16 @@ export const feedback: Command = {
     "created or where you are @mentioned, rejected versions that are still current, and what others did with your",
     "candidates (favorite, rejected, promoted). Grouped by asset or candidate set, each with its link.",
     "",
-    "A candidate set can carry a run decision: someone decided what happens with the whole run. It stays here until",
-    "you create a follow-up set that names its origin (or the decision is withdrawn):",
-    "  Run decision: new run, by @rainer, 2026-10-19 15:00 UTC   a new run is wanted; Basis = the favorites to build on",
-    "  Run decision: none fits, by @rainer, 2026-10-19 15:00 UTC  no candidate fits; Reasons and Note say why",
-    "Answer with the follow-up set; --derived-from names candidates of the old set (for none fits: the closest one):",
+    "A candidate set can carry the decision a human took on it (after you marked a favorite with kiste set favorite):",
+    "  Decision: picked #3 (your favorite was #2), by @rainer, …   #3 counts and is now the current version of the",
+    "                                                              target (Current version: project/asset vN)",
+    "  Decision: none fits, by @rainer, …                         no candidate fits; the pick's version is rejected",
+    "picked shows up once (within --since, without it the last 7 days). If the human picked another candidate than",
+    'your favorite, the target has an open thread "Gewählt: #3 statt deines Favoriten #2." on that version: follow up,',
+    "then kiste comment --resolve <id>. none fits stays here, like an older run decision (Run decision: new run, with",
+    "Basis = the favorites to build on), until you create a follow-up set that names its origin:",
     '  kiste set create <project> "<name>" --derived-from <project/set>#<n>[,#<m>…]',
+    "A decided set takes no more favorites or candidates.",
     "",
     "Options:",
     optionsHelp([
@@ -231,8 +272,8 @@ export const feedback: Command = {
     "Your own comment can point to a spot too: kiste comment --help.",
     "",
     "With --json the output is {groups, nextSince}; the groups are as the API returns them (a thread's anchor and",
-    "anchorPx hold the exact values; both are null for a comment without a spot; a set's outcome is the run decision,",
-    "null without one).",
+    "anchorPx hold the exact values; both are null for a comment without a spot; a set's decision is the decision of a",
+    "human and outcome an older run decision, each null without one).",
     "Needs a token of a user; the admin token has no feedback.",
   ].join("\n"),
   options: {

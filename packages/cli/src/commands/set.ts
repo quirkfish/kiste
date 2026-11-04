@@ -2,14 +2,16 @@ import { usageError } from "../errors.ts";
 import type { Command, Subcommand } from "./command.ts";
 import { setAdd } from "./set-add.ts";
 import { setCreate } from "./set-create.ts";
+import { setFavorite } from "./set-favorite.ts";
 import { setPromote } from "./set-promote.ts";
 
-const SUBCOMMANDS: readonly Subcommand[] = [setCreate, setAdd, setPromote];
+const SUBCOMMANDS: readonly Subcommand[] = [setCreate, setAdd, setFavorite, setPromote];
 
 export const set: Command = {
   name: "set",
-  summary: "Work with candidate sets: create one, add candidates, promote the chosen ones",
-  usage: "set <create|add|promote> …",
+  summary:
+    "Work with candidate sets: create one, add candidates, mark your favorite, promote the chosen ones",
+  usage: "set <create|add|favorite|promote> …",
   details: [
     "A candidate set collects the results of a run (images, models), each with its own provenance, for review",
     "in the web UI. Commands:",

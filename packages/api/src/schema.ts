@@ -3630,7 +3630,9 @@ export interface paths {
         put?: never;
         /**
          * Neues, leeres Kandidaten-Set; Kandidaten folgen über POST /candidate-sets/{id}/candidates
-         * @description Ein Lauf, der aus einem früheren hervorgeht, nennt ihn in `provenance.derivedFrom`: `[{ "ref": "projekt/set", "number": 17 }]`, ein Set desselben Projekts und einen Kandidaten, den es gibt (sonst 422 `invalid`, die Meldung nennt die gültigen Nummern; ein Set eines anderen Projekts gilt als unbekannt). Die Antwort liefert die Kette als `derivedFrom` mit Name und Link. Ein Ausgang („Neuer Lauf“ oder „Keiner passt“, `PUT /candidate-sets/{id}/outcome`) am früheren Set bleibt für den Agenten offen (`GET /feedback/open`), bis ein Set mit diesem Verweis angelegt wird.
+         * @description Ein Lauf, der aus einem früheren hervorgeht, nennt ihn in `provenance.derivedFrom`: `[{ "ref": "projekt/set", "number": 17 }]`, ein Set desselben Projekts und einen Kandidaten, den es gibt (sonst 422 `invalid`, die Meldung nennt die gültigen Nummern; ein Set eines anderen Projekts gilt als unbekannt). Die Antwort liefert die Kette als `derivedFrom` mit Name und Link. Ein Ausgang („Neuer Lauf“ oder „Keiner passt“, `PUT /candidate-sets/{id}/outcome`) am früheren Set bleibt für den Agenten offen (`GET /feedback/open`), bis ein Set mit diesem Verweis angelegt wird. Ebenso eine Entscheidung `none` (`PUT /candidate-sets/{id}/decision`).
+         *
+         *     `target` nennt das Ziel (ADR 0020): das Asset, in das Favorit und Wahl als Versionen kommen. Ohne `target` erbt ein Set mit `derivedFrom` das eine Ziel seiner Vorgänger; nennen sie verschiedene, ergibt es 422 `invalid`, und `target` muss angegeben werden. Ein Ziel, das inzwischen in einem anderen Projekt liegt, zählt dabei nicht (der Vorgänger zeigt es auch nicht).
          */
         post: {
             parameters: {
@@ -4114,6 +4116,8 @@ export interface paths {
          *
          *     Ein vorhandener Ausgang wird ersetzt, samt Urheber und Zeit: Wer erneut entscheidet, öffnet den Punkt für den Agenten neu. „Übernommen“ ist kein Ausgang, sondern aus `Candidate.promoted` abgeleitet. Ein Set mit Ausgang steht bei niemandem mehr unter „Wartet auf dich“ (`candidates`); bei dem, der entschieden hat, steht es unter „Wartet auf Agenten“ (`outcome`), bis der Agent reagiert hat.
          *
+         *     Hat das Set eine Wahl (ADR 0020: Favorit des Agenten oder `picked`), wird ihre Version im Ziel verworfen wie bei `PUT /candidate-sets/{id}/decision` mit `none`, mit der Notiz als Begründung.
+         *
          *     Braucht die Scopes `write` und `comment`. 409 `set_archived`: archivierte Sets erst wiederherstellen, wie beim Übernehmen.
          */
         put: {
@@ -4205,7 +4209,7 @@ export interface paths {
         post?: never;
         /**
          * Ausgang des Laufs zurücknehmen
-         * @description Nimmt den Ausgang zurück: Der Punkt entfällt auch im offenen Feedback des Agenten. Markierungen, die `rejectAll` gesetzt hat, bleiben; sie lassen sich über `PATCH /candidate-sets/{id}/candidates` ändern. Ohne Ausgang ändert sich nichts (200, `outcome: null`). Braucht die Scopes `write` und `comment`. 409 `set_archived`: archivierte Sets erst wiederherstellen.
+         * @description Nimmt den Ausgang zurück: Der Punkt entfällt auch im offenen Feedback des Agenten. Markierungen, die `rejectAll` gesetzt hat, bleiben; sie lassen sich über `PATCH /candidate-sets/{id}/candidates` ändern. Ohne Ausgang ändert sich nichts (200, `outcome: null`). Braucht die Scopes `write` und `comment`. 409 `set_archived`: archivierte Sets erst wiederherstellen. 409 `set_decided`: Eine Entscheidung mit Wahl (ADR 0020, `picked` oder ein Set mit Favorit) lässt sich nicht zurücknehmen; eine neue Entscheidung (`PUT /candidate-sets/{id}/decision`) ersetzt sie.
          */
         delete: {
             parameters: {
@@ -4269,7 +4273,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Das Set ist archiviert (`set_archived`); erst wiederherstellen, oder eine Anfrage mit demselben `Idempotency-Key` läuft noch (`idempotency_in_progress`) */
+                /** @description Das Set ist archiviert (`set_archived`); erst wiederherstellen; eine Entscheidung mit Wahl (`set_decided`), oder eine Anfrage mit demselben `Idempotency-Key` läuft noch (`idempotency_in_progress`) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -4289,6 +4293,227 @@ export interface paths {
                 };
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/candidate-sets/{id}/favorite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Favorit des Agenten setzen: Der Kandidat wird sofort die aktuelle Version des Ziels
+         * @description Nur Agenten (Benutzer der Art `agent`, sonst 403 `agent_only`, auch für das Admin-Token), ADR 0020. In einer Transaktion:
+         *
+         *     - Der Kandidat wird wie beim Übernehmen eine neue, **aktuelle** Version des Ziels (`target`): dieselben Blobs, Renditions, Notiz und Metadaten, Herkunft die des Kandidaten plus `candidate: { set, number }`, Ersteller der des Kandidaten, Status `draft`; Metadaten- und Thumbnail-Jobs wie nach dem Übernehmen. Lag der Kandidat schon als Version im Ziel (ein früherer Favorit), wird diese wieder aktuell, ohne zweite.
+         *     - Ohne Ziel entsteht ein neues Asset im Projekt des Sets, benannt nach dem Set ohne Laufangabe („Anker, Lauf 1“ wird „Anker“); es wird das Ziel.
+         *     - Favorit und Wahl (`favorite`, `pick`) zeigen auf den Kandidaten; ein früherer Favorit wird ersetzt.
+         *
+         *     Die Antwort ist das Set mit `favorite`, `pick` und `target` (Ref, Version, Link): Mit `target.ref` arbeitet der Agent sofort weiter. 409 `set_decided`: Ein Mensch hat schon entschieden, dann ein Folge-Set anlegen. 409 `set_archived`, `target_archived`: erst wiederherstellen; `target_moved`: Das Ziel liegt inzwischen in einem anderen Projekt. 422 `invalid`: Das Set hat keinen Kandidaten mit dieser Nummer.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Eigener, zufälliger Schlüssel je Vorgang (z. B. eine UUID), bei Wiederholungen derselbe. Dann legt die Route nichts noch einmal an, sondern antwortet wie beim ersten Mal (24 Stunden lang, Header `Idempotent-Replayed: true`). Derselbe Schlüssel mit anderem Body: 422 `idempotency_key_reused`; läuft die erste Anfrage noch: 409 `idempotency_in_progress`. Fehlerantworten werden nicht gespeichert. */
+                    "idempotency-key"?: string;
+                };
+                path: {
+                    /** @description ID des Sets */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SetFavoriteInput"];
+                };
+            };
+            responses: {
+                /** @description Das Set mit Favorit, Wahl und Ziel */
+                200: {
+                    headers: {
+                        /** @description `true`, wenn die Antwort die gespeicherte einer früheren Anfrage mit demselben `Idempotency-Key` ist; sonst fehlt er */
+                        "Idempotent-Replayed"?: "true";
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CandidateSet"];
+                    };
+                };
+                /** @description Ungültige Anfrage, auch ein ungültiger `Idempotency-Key` (`invalid_idempotency_key`) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Das Set ist schon entschieden (`set_decided`), Set oder Ziel archiviert oder verschoben, oder eine Anfrage mit demselben `Idempotency-Key` läuft noch (`idempotency_in_progress`) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Fachlich ungültig, oder derselbe `Idempotency-Key` gehört zu einer anderen Anfrage (`idempotency_key_reused`) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/candidate-sets/{id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Entscheidung eines Menschen: einen Kandidaten nehmen oder „Keiner passt“
+         * @description Schließt das Set ab (ADR 0020); eine frühere Entscheidung (auch ein Ausgang) wird ersetzt, samt Urheber und Zeit. Nicht für Agenten (403 `agent_decision_forbidden`).
+         *
+         *     - `kind: "picked"` („Passt“, „Nehmen“): Der Kandidat `number` wird die Wahl, wie beim Favoriten: eine neue, aktuelle Version des Ziels oder seine schon vorhandene dort wieder aktuell, ohne Ziel ein neues Asset. War diese Version verworfen, wird sie wieder Entwurf. Weicht die Wahl vom Favoriten des Agenten ab, entsteht an ihrer Version ein Thread „Gewählt: #n statt deines Favoriten #m.“ (Autor: der Mensch), und ein offener solcher Thread einer früheren Wahl wird erledigt; ist sie der Favorit, wird nur ein offener solcher Thread erledigt.
+         *     - `kind: "none"` („Keiner passt“) mit Gründen und Notiz: Gibt es eine Wahl, wird ihre Version im Ziel verworfen, mit der Notiz als Begründung; spätere Versionen bleiben, wie sie sind. Die Wahl bleibt gespeichert (`decision.pick`).
+         *
+         *     Der Agent liest die Entscheidung im offenen Feedback (`FeedbackGroup.decision`). Ein entschiedenes Set nimmt weder Favorit noch Kandidaten an (409 `set_decided`). Braucht den Scope `write`, bei `none` dazu `comment` (Gründe und Notiz sind Feedback). 409 `set_archived`, `target_archived`, `target_moved` wie bei `PUT …/favorite`.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Eigener, zufälliger Schlüssel je Vorgang (z. B. eine UUID), bei Wiederholungen derselbe. Dann legt die Route nichts noch einmal an, sondern antwortet wie beim ersten Mal (24 Stunden lang, Header `Idempotent-Replayed: true`). Derselbe Schlüssel mit anderem Body: 422 `idempotency_key_reused`; läuft die erste Anfrage noch: 409 `idempotency_in_progress`. Fehlerantworten werden nicht gespeichert. */
+                    "idempotency-key"?: string;
+                };
+                path: {
+                    /** @description ID des Sets */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SetDecisionInput"];
+                };
+            };
+            responses: {
+                /** @description Das Set mit seiner Entscheidung */
+                200: {
+                    headers: {
+                        /** @description `true`, wenn die Antwort die gespeicherte einer früheren Anfrage mit demselben `Idempotency-Key` ist; sonst fehlt er */
+                        "Idempotent-Replayed"?: "true";
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CandidateSet"];
+                    };
+                };
+                /** @description Ungültige Anfrage, auch ein ungültiger `Idempotency-Key` (`invalid_idempotency_key`) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Set oder Ziel archiviert oder verschoben, oder eine Anfrage mit demselben `Idempotency-Key` läuft noch (`idempotency_in_progress`) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Fachlich ungültig, oder derselbe `Idempotency-Key` gehört zu einer anderen Anfrage (`idempotency_key_reused`) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -8153,6 +8378,14 @@ export interface components {
             outcome: components["schemas"]["SetOutcome"] | null;
             /** @description Die Kandidaten, aus denen dieses Set hervorging (`provenance.derivedFrom` beim Anlegen), in der angegebenen Reihenfolge, mit heutigem Namen und Link ihres Sets; leer ohne Vorgänger. Ein Vorgänger in einem anderen Projekt (eines der beiden Sets wurde verschoben) fehlt: Das Projekt ist die Grenze der Rechte; wer beide verschiebt, behält die Kette. Die Kette weiter zurück folgt, wer dasselbe für jenes Set liest */
             derivedFrom: components["schemas"]["DerivedFrom"][];
+            /** @description Nummer des Favoriten des Agenten (ADR 0020, `PUT /candidate-sets/{id}/favorite`); `null` ohne */
+            favorite: number | null;
+            /** @description Nummer der Wahl, des Kandidaten, der gilt: zuerst der Favorit, dann der, den ein Mensch nimmt; `null` ohne. Ihre Version im Ziel nennt `target.version` */
+            pick: number | null;
+            /** @description Das Ziel: das Asset, in dem die Wahl als Version liegt, angegeben beim Anlegen, geerbt von den Vorgängern oder mit dem ersten Favoriten entstanden; `null` ohne (oder wenn es heute in einem anderen Projekt liegt) */
+            target: components["schemas"]["SetTarget"] | null;
+            /** @description Die Entscheidung eines Menschen (`PUT /candidate-sets/{id}/decision`); `null` ohne. Ein entschiedenes Set nimmt weder Favorit noch Kandidaten an (409 `set_decided`) */
+            decision: components["schemas"]["SetDecision"] | null;
         };
         SetOutcome: {
             kind: components["schemas"]["SetOutcomeKind"];
@@ -8192,6 +8425,53 @@ export interface components {
             /** @description Der Kandidat im Kontaktabzug der Web-UI (`?c=`) */
             url: string;
         };
+        SetTarget: {
+            /** @description ID des Ziel-Assets */
+            id: string;
+            /**
+             * @description `projekt/asset`
+             * @example space-boys/anker
+             */
+            ref: string;
+            name: string;
+            /** @description Nummer der Version der Wahl im Ziel (nach `PUT …/favorite` die neue aktuelle); `null` ohne Wahl */
+            version: number | null;
+            /** @description Das Ziel in der Web-UI, mit `version` diese Version (`?v=`) */
+            url: string;
+        };
+        SetDecision: {
+            kind: components["schemas"]["SetDecisionKind"];
+            /** @description Die Wahl mit ihrer Version im Ziel, bei `none` die verworfene; `null` ohne Wahl (oder wenn das Ziel heute in einem anderen Projekt liegt) */
+            pick: components["schemas"]["SetPick"] | null;
+            /** @description Nummer des Favoriten des Agenten; `null` ohne Favorit */
+            favorite: number | null;
+            /** @description Nur bei `none`: in der Reihenfolge der Liste, jeder Grund einmal; leer ist möglich */
+            reasons: components["schemas"]["OutcomeReason"][];
+            /** @description Nur bei `none`: Freitext, höchstens 2000 Zeichen; leer ist möglich */
+            note: string;
+            /** @description Wer entschieden hat; `null` beim Admin-Token */
+            by: components["schemas"]["UserRef"] | null;
+            /** @description Zeitpunkt der Entscheidung; bei `none` muss ein Folge-Set (`provenance.derivedFrom`) danach angelegt sein, um sie zu beenden */
+            at: string;
+        };
+        /**
+         * @description Entscheidung eines Menschen über ein Set (ADR 0020): `picked` („Passt“ oder „Nehmen“: ein Kandidat gilt) oder `none` („Keiner passt“). Ein alter Ausgang `refine` erscheint als `none`
+         * @enum {string}
+         */
+        SetDecisionKind: "picked" | "none";
+        SetPick: {
+            /** @description Nummer des Kandidaten im Set */
+            number: number;
+            /**
+             * @description Das Ziel als `projekt/asset`
+             * @example space-boys/anker
+             */
+            ref: string;
+            /** @description Nummer der Version der Wahl im Ziel */
+            version: number;
+            /** @description Diese Version in der Web-UI */
+            url: string;
+        };
         CandidateSetCreate: {
             name: string;
             /** @example space-boys */
@@ -8209,6 +8489,11 @@ export interface components {
             provenance?: {
                 [key: string]: unknown;
             };
+            /**
+             * @description Ziel des Sets (ADR 0020): ID oder `projekt/asset` eines Assets der Art `asset` im selben Projekt, nicht archiviert (sonst 422 `invalid`; eines, das der Akteur nicht sehen darf, gilt als unbekannt). Der Favorit des Agenten und die Wahl eines Menschen werden Versionen dieses Assets. Ohne `target` erbt ein Set mit `provenance.derivedFrom` das Ziel seiner Vorgänger, wenn sie genau eines haben (verschiedene: 422, dann `target` angeben); sonst entsteht das Ziel mit dem ersten Favoriten. Danach ändert es sich nicht mehr
+             * @example space-boys/anker
+             */
+            target?: string;
         };
         CandidateSetList: {
             items: components["schemas"]["CandidateSet"][];
@@ -8239,6 +8524,13 @@ export interface components {
                 by: components["schemas"]["UserRef"] | null;
                 /** @description Zeitpunkt des Übernehmens */
                 at: string;
+            } | null;
+            /** @description Die Version des Kandidaten im Ziel des Sets (ADR 0020), seit er Favorit oder Wahl war; `null`, solange nicht, oder wenn das Ziel heute in einem Projekt liegt, das der Akteur nicht sehen darf */
+            targetVersion: {
+                /** @description Nummer der Version im Ziel des Sets */
+                version: number;
+                /** @description Diese Version in der Web-UI */
+                url: string;
             } | null;
             /** @description SHA-256 der Rendition `thumb-256` (Download über /blobs/{sha256}); `null`, solange es keine gibt */
             thumbnailSha256: string | null;
@@ -8307,6 +8599,39 @@ export interface components {
              */
             rejectAll: boolean;
         };
+        SetFavoriteInput: {
+            /** @description Nummer des Kandidaten im Set */
+            number: number;
+        };
+        SetDecisionInput: components["schemas"]["SetDecisionPicked"] | components["schemas"]["SetDecisionNone"];
+        /** @description „Passt“ oder „Nehmen“: dieser Kandidat gilt */
+        SetDecisionPicked: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "picked";
+            /** @description Nummer des Kandidaten, den der Mensch nimmt; bei „Passt“ die der angezeigten Wahl, auch wenn der Agent inzwischen einen anderen Favoriten gesetzt hat */
+            number: number;
+        };
+        /** @description „Keiner passt“ */
+        SetDecisionNone: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "none";
+            /**
+             * @description Gründe aus der festen Liste; doppelte zählen einmal, sie stehen danach in der Reihenfolge der Liste. Leer ist möglich
+             * @default []
+             */
+            reasons: components["schemas"]["OutcomeReason"][];
+            /**
+             * @description Freitext, höchstens 2000 Zeichen; zugleich die Begründung, mit der die Version der Wahl verworfen wird
+             * @default
+             */
+            note: string;
+        };
         OpenFeedback: {
             items: components["schemas"]["FeedbackGroup"][];
             /** @description Nächste Seite (als `cursor`); fehlt auf der letzten */
@@ -8338,6 +8663,8 @@ export interface components {
             marks: components["schemas"]["FeedbackMark"][];
             /** @description Nur bei Kandidaten-Sets: der Ausgang des Laufs („Neuer Lauf“ mit Richtung aus den Favoriten, oder „Keiner passt“, jeweils mit Gründen und Notiz), den jemand anderes festgehalten hat. Offen, bis ein Folge-Set mit `provenance.derivedFrom` auf dieses Set angelegt wird (nach `outcome.at`) oder der Ausgang zurückgenommen wird; `null`: kein offener Ausgang */
             outcome: components["schemas"]["SetOutcome"] | null;
+            /** @description Nur bei Kandidaten-Sets: die Entscheidung eines anderen über das Set (ADR 0020). `none` („Keiner passt“, auch ein alter Ausgang) bleibt offen, bis ein Folge-Set mit `provenance.derivedFrom` auf dieses Set angelegt wird (nach `decision.at`); `picked` ist Information und erscheint nur im Fenster des Abrufs (ab `since`, ohne `since` die letzten 7 Tage). Hat der Mensch einen anderen Kandidaten als den Favoriten genommen, steht dazu ein offener Thread „Gewählt: #n statt deines Favoriten #m.“ an der Version der Wahl im Ziel (Gruppe des Ziels). Eine bei `none` verworfene Wahl ist die offene Verwerfung des Ziels. Die eigene Entscheidung erscheint nicht; `null`: keine */
+            decision: components["schemas"]["SetDecision"] | null;
         };
         FeedbackThread: {
             /** @description ID des Wurzelkommentars: antworten mit `POST /assets/{id}/comments` und `parentId`, erledigen mit `POST /comments/{id}/resolve` */
@@ -8563,7 +8890,7 @@ export interface components {
             /** @description Zeitpunkt (aus der ID) */
             at: string;
             /** @enum {string} */
-            action: "project.created" | "project.updated" | "project.archived" | "project.unarchived" | "asset.created" | "asset.updated" | "asset.archived" | "asset.unarchived" | "asset.moved" | "asset.tags_changed" | "version.created" | "candidates.added" | "candidate_set.created" | "version.updated" | "version.made_current" | "version.status_changed" | "candidates.promoted" | "set.outcome_set" | "set.outcome_cleared" | "comment.deleted" | "comment.edited_by_other" | "comment.reopened" | "setup.completed" | "password.changed" | "token.created" | "token.revoked" | "agent.created" | "agent.renamed" | "user.created" | "invitation.created" | "invitation.revoked" | "invitation.redeemed" | "reset.issued" | "reset.redeemed" | "user.renamed" | "user.disabled" | "user.enabled" | "user.admin_granted" | "user.admin_revoked" | "member.added" | "member.role_changed" | "member.removed" | "share_link.created" | "share_link.revoked" | "audit.pruned" | "login.locked" | "file.downloaded" | "download_url.issued";
+            action: "project.created" | "project.updated" | "project.archived" | "project.unarchived" | "asset.created" | "asset.updated" | "asset.archived" | "asset.unarchived" | "asset.moved" | "asset.tags_changed" | "version.created" | "candidates.added" | "candidate_set.created" | "version.updated" | "version.made_current" | "version.status_changed" | "candidates.promoted" | "set.outcome_set" | "set.outcome_cleared" | "set.favorite_set" | "set.decided" | "comment.deleted" | "comment.edited_by_other" | "comment.reopened" | "setup.completed" | "password.changed" | "token.created" | "token.revoked" | "agent.created" | "agent.renamed" | "user.created" | "invitation.created" | "invitation.revoked" | "invitation.redeemed" | "reset.issued" | "reset.redeemed" | "user.renamed" | "user.disabled" | "user.enabled" | "user.admin_granted" | "user.admin_revoked" | "member.added" | "member.role_changed" | "member.removed" | "share_link.created" | "share_link.revoked" | "audit.pruned" | "login.locked" | "file.downloaded" | "download_url.issued";
             actor: {
                 /**
                  * @description Admin-Token, Session, API-Token oder Kiste selbst

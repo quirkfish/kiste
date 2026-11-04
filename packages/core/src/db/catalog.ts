@@ -742,7 +742,8 @@ function indexAfterPromptChange(db: Conn, versionId: string, before: string, aft
 /**
  * Legt eine Version an und macht sie zur aktuellen, ohne eigene Transaktion und ohne den Volltextindex
  * (`indexAsset`); beides ist Sache des Aufrufers. Bei einem Kandidaten-Set (ADR 0006) entsteht dazu der Kandidat,
- * und die gemeinsame Herkunft des Sets geht in seine ein (eigene Werte gewinnen); `candidate` sagt es dem Aufrufer.
+ * und die gemeinsame Herkunft des Sets geht in seine ein (eigene Werte gewinnen); `candidate` sagt es dem Aufrufer. Ein
+ * entschiedenes Set (ADR 0020) ergibt `conflict` mit dem Grund `set_decided`.
  * `createdAt` setzt nur das Übernehmen (ein Zeitpunkt für alle Versionen einer Anfrage), sonst gilt die Uhr.
  */
 export function insertVersion(
@@ -758,11 +759,20 @@ export function insertVersion(
       typeAuto: assets.typeAuto,
       kind: assets.kind,
       sharedProvenance: assets.sharedProvenance,
+      setOutcome: assets.setOutcome,
     })
     .from(assets)
     .where(eq(assets.id, input.assetId))
     .get();
   if (!asset) throw new DomainError("not_found", "Asset nicht gefunden");
+  // Ein entschiedenes Set bekommt keine Kandidaten mehr (ADR 0020), auf keinem Weg: Der Agent legt ein Folge-Set an.
+  if (asset.kind === "candidate_set" && asset.setOutcome !== null) {
+    throw new DomainError(
+      "conflict",
+      "Das Set ist schon entschieden; weitere Kandidaten gehören in ein Folge-Set (provenance.derivedFrom)",
+      "set_decided",
+    );
+  }
 
   const missing = missingBlobs(db, [input]);
   if (missing.length > 0) {

@@ -854,6 +854,95 @@ const SCENARIOS: Scenario[] = [
       },
     ],
   },
+  {
+    // Nur Agenten setzen einen Favoriten: Der Lauf geht immer über das Token des Agenten (auch „fail closed“).
+    route: "PUT /api/v1/candidate-sets/:id/favorite",
+    name: "Favorit ohne Ziel: das Ziel entsteht",
+    auth: ["token"],
+    setup: (f) => setWithCandidates(f, 2),
+    run: (f, _send, { set }, headers) =>
+      f.clients.token("PUT", `/candidate-sets/${set.id}/favorite`, { number: 2 }, headers),
+    expect: (f, { set }, reply) => [
+      {
+        action: "asset.created",
+        project_id: f.project.id,
+        target_ref: "space-boys/lauf-2",
+        target_id: reply.body.target.id,
+        details: { name: "Lauf" },
+      },
+      {
+        action: "set.favorite_set",
+        project_id: f.project.id,
+        target_ref: "space-boys/lauf",
+        target_id: set.id,
+        details: {
+          number: 2,
+          target: { assetId: reply.body.target.id, ref: "space-boys/lauf-2", isNew: true },
+          versionNumber: 1,
+          created: true,
+          previous: null,
+        },
+      },
+    ],
+  },
+  {
+    route: "PUT /api/v1/candidate-sets/:id/decision",
+    name: "einen Kandidaten nehmen",
+    auth: NO_TOKEN,
+    setup: async (f) => {
+      const { set } = await setWithCandidates(f, 2);
+      ok(await f.clients.token("PUT", `/candidate-sets/${set.id}/favorite`, { number: 1 }));
+      return set;
+    },
+    run: (_f, send, set) =>
+      send("PUT", `/candidate-sets/${set.id}/decision`, { kind: "picked", number: 2 }),
+    expect: (f, set, reply) => [
+      {
+        action: "set.decided",
+        project_id: f.project.id,
+        target_ref: "space-boys/lauf",
+        target_id: set.id,
+        details: {
+          kind: "picked",
+          number: 2,
+          reasons: [],
+          target: { assetId: reply.body.target.id, ref: "space-boys/lauf-2", isNew: false },
+          versionNumber: 2,
+        },
+      },
+    ],
+  },
+  {
+    route: "PUT /api/v1/candidate-sets/:id/decision",
+    name: "Keiner passt: die Wahl wird verworfen",
+    auth: NO_TOKEN,
+    setup: async (f) => {
+      const { set } = await setWithCandidates(f, 2);
+      ok(await f.clients.token("PUT", `/candidate-sets/${set.id}/favorite`, { number: 1 }));
+      return set;
+    },
+    run: (_f, send, set) =>
+      send("PUT", `/candidate-sets/${set.id}/decision`, {
+        kind: "none",
+        reasons: ["style"],
+        note: "zu dunkel",
+      }),
+    expect: (f, set) => [
+      {
+        action: "version.status_changed",
+        project_id: f.project.id,
+        target_ref: "space-boys/lauf-2@1",
+        details: { number: 1, from: "draft", to: "rejected" },
+      },
+      {
+        action: "set.decided",
+        project_id: f.project.id,
+        target_ref: "space-boys/lauf",
+        target_id: set.id,
+        details: { kind: "none", number: 1, reasons: ["style"] },
+      },
+    ],
+  },
 ];
 
 /** Führt ein Szenario mit `auth` in einer frischen App aus; liefert die neuen Zeilen und den Erwartungswert. */

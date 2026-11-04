@@ -160,7 +160,13 @@ test("jede Aktion des Katalogs zeigt ihren Text, eine unbekannte ihren Code", as
     auditEvent("board.created", { id: "e-unknown" }),
   ];
   await openAudit({ audit: events });
-  await waitFor(() => expect(rows()).toHaveLength(AUDIT_ACTIONS.length + 1));
+  // Der Katalog ist länger als eine Seite (50): weiterblättern, bis alle Zeilen da sind.
+  for (let shown = 0; shown < events.length; ) {
+    await waitFor(() => expect(rows().length).toBeGreaterThan(shown));
+    shown = rows().length;
+    if (shown < events.length) fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+  }
+  expect(rows()).toHaveLength(AUDIT_ACTIONS.length + 1);
   const texts = en.audit.action as Record<string, Record<string, string>>;
   for (const action of AUDIT_ACTIONS) {
     const [object = "", verb = ""] = action.split(".");

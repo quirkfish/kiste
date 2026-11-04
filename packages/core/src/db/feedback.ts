@@ -10,6 +10,9 @@
 // (e) Ausgang eines Laufs (ADR 0014): „Neuer Lauf“ oder „Keiner passt“ an einem Set, in dem der Akteur Kandidaten angelegt
 //     hat, festgehalten von jemand anderem. Offen, bis ein Folge-Set (`provenance.derivedFrom` auf das Set, angelegt nach
 //     der Entscheidung) existiert oder der Ausgang zurückgenommen wird; ohne `since` also alles Offene, wie alt es auch ist.
+// (f) Entscheidung über ein Set (ADR 0020), an einem Set mit Kandidaten des Akteurs, von jemand anderem: `none` (auch ein
+//     alter Ausgang) offen wie (e), `picked` als Information nur im Fenster wie (d). Ein Ausgang aus (e) steht so auch
+//     als Entscheidung da; `outcome` und `marks` bleiben bis #295.
 //
 // Abrufe im Kreis: Jeder Punkt hat eine Änderungszeit (Thread: letzter Beitrag anderer oder Wiederöffnen durch andere,
 // Verwerfung: ihr Zeitpunkt, Markierung: Markierung oder Übernahme durch andere, Ausgang: die Entscheidung). Eigene
@@ -46,9 +49,17 @@ import {
   FEEDBACK_PAGE_SIZE,
   FEEDBACK_REASONS,
   type FeedbackReason,
+  type SetOutcomeValue,
   type VersionStatus,
 } from "../index.ts";
-import { type SetOutcome, setsWithFollowUp, toSetOutcome } from "./candidates.ts";
+import {
+  type SetDecision,
+  type SetOutcome,
+  setChoicesOf,
+  setsWithFollowUp,
+  toSetDecision,
+  toSetOutcome,
+} from "./candidates.ts";
 import { getProject } from "./catalog.ts";
 import { anchorSizeOf, imageSizeOf } from "./comments.ts";
 import type { Conn } from "./index.ts";
@@ -143,6 +154,11 @@ export type FeedbackGroup = {
    * folgte; sonst `null`.
    */
   outcome: SetOutcome | null;
+  /**
+   * Nur bei Kandidaten-Sets: die Entscheidung eines anderen (ADR 0020). `none` steht da, bis ein Folge-Set folgte (wie
+   * `outcome`), `picked` nur im Fenster des Abrufs (`since`, ohne `since` sieben Tage); sonst `null`.
+   */
+  decision: SetDecision | null;
 };
 
 export type OpenFeedback = {
@@ -233,8 +249,11 @@ type MarkPoint = {
   promotedBy: string | null;
 };
 
-/** Ein Set mit offenem Ausgang, ohne Inhalt; `at` ist die Zeit der Entscheidung in Millisekunden. */
-type OutcomePoint = { assetId: string; at: number };
+/**
+ * Ein Set mit gemeldeter Entscheidung, ohne Inhalt; `at` ist ihre Zeit in Millisekunden, `kind` der Wert von
+ * `set_outcome`.
+ */
+type DecisionPoint = { assetId: string; at: number; kind: SetOutcomeValue };
 
 /** Nur aktive Assets in aktiven Projekten, ggf. nur erlaubte Projekte (Aliase `a` und `p`). */
 export const activeAssets = (projectIds: readonly string[] | undefined) => sql`
@@ -314,14 +333,14 @@ function markTime(point: MarkPoint, userId: string, from: number): number {
 }
 
 /**
- * Sets mit offenem Ausgang (e), in denen der Akteur Kandidaten angelegt hat: von jemand anderem entschieden (die eigene
- * Entscheidung ist kein Feedback an einen selbst) und ohne Folge-Set (`setsWithFollowUp`). Die Abfrage geht über den
- * Index auf den Sets mit Ausgang; das `+` vor `v.created_by` hält SQLite vom Index `versions_created_by` ab, der alle
- * Versionen des Akteurs durchliefe.
+ * Sets mit Entscheidung (e, f), in denen der Akteur Kandidaten angelegt hat, von jemand anderem entschieden (die eigene
+ * Entscheidung ist kein Feedback an einen selbst): `picked` alle (das Fenster prüft der Aufrufer), die übrigen nur ohne
+ * Folge-Set (`setsWithFollowUp`). Die Abfrage geht über den Index auf den Sets mit Ausgang; das `+` vor `v.created_by`
+ * hält SQLite vom Index `versions_created_by` ab, der alle Versionen des Akteurs durchliefe.
  */
-function outcomePoints(db: Conn, userId: string, assetFilter: SQL): OutcomePoint[] {
-  const rows = db.all<OutcomePoint>(sql`
-    SELECT a.id AS assetId, a.set_outcome_at AS at
+function decisionPoints(db: Conn, userId: string, assetFilter: SQL): DecisionPoint[] {
+  const rows = db.all<DecisionPoint>(sql`
+    SELECT a.id AS assetId, a.set_outcome_at AS at, a.set_outcome AS kind
     FROM assets a
     JOIN projects p ON p.id = a.project_id
     WHERE a.set_outcome IS NOT NULL AND a.set_outcome_at IS NOT NULL AND a.set_outcome_by IS NOT ${userId}
@@ -329,9 +348,9 @@ function outcomePoints(db: Conn, userId: string, assetFilter: SQL): OutcomePoint
       AND ${assetFilter}`);
   const followed = setsWithFollowUp(
     db,
-    rows.map((r) => ({ setId: r.assetId, at: r.at })),
+    rows.filter((r) => r.kind !== "picked").map((r) => ({ setId: r.assetId, at: r.at })),
   );
-  return rows.filter((r) => !followed.has(r.assetId));
+  return rows.filter((r) => r.kind === "picked" || !followed.has(r.assetId));
 }
 
 type Group = {
@@ -342,6 +361,8 @@ type Group = {
   marks: (MarkPoint & { at: number })[];
   /** Zeit der Entscheidung, wenn das Set einen offenen Ausgang hat. */
   outcomeAt?: number;
+  /** Zeit der Entscheidung, wenn sie gemeldet wird (ein offener Ausgang immer). */
+  decisionAt?: number;
 };
 
 // ---------------------------------------------------------------- Inhalte einer Seite
@@ -416,6 +437,7 @@ export function openFeedback(db: Conn, filter: FeedbackFilter): OpenFeedback {
     group.rejection = rejection;
     group.oldest = Math.min(group.oldest, at);
   }
+  /** Beginn des Fensters für Sichtung und Entscheidungen `picked`: `since`, sonst sieben Tage vor dem Abruf. */
   const from = sinceMs ?? asOf - FEEDBACK_MARK_WINDOW_MS;
   for (const mark of markPoints(db, userId, from, assetFilter)) {
     // Ab `asOf` geändert, auch durch den Akteur selbst: Eine eigene Markierung überschreibt die fremde, und die Zeit
@@ -426,11 +448,13 @@ export function openFeedback(db: Conn, filter: FeedbackFilter): OpenFeedback {
     group.marks.push({ ...mark, at });
     group.oldest = Math.min(group.oldest, at);
   }
-  for (const outcome of outcomePoints(db, userId, assetFilter)) {
-    if (!inWindow(outcome.at)) continue;
-    const group = groupOf(outcome.assetId);
-    group.outcomeAt = outcome.at;
-    group.oldest = Math.min(group.oldest, outcome.at);
+  for (const decision of decisionPoints(db, userId, assetFilter)) {
+    const picked = decision.kind === "picked";
+    if (picked ? decision.at < from || decision.at >= asOf : !inWindow(decision.at)) continue;
+    const group = groupOf(decision.assetId);
+    group.decisionAt = decision.at;
+    if (!picked) group.outcomeAt = decision.at;
+    group.oldest = Math.min(group.oldest, decision.at);
   }
 
   const sorted = [...groups.values()]
@@ -546,12 +570,12 @@ function withContent(db: Conn, page: Group[]): FeedbackGroup[] {
           .where(inArray(candidates.versionId, candidateIds))
           .all();
 
+  const decided = page.filter((g) => g.decisionAt !== undefined).map((g) => g.assetId);
+  const choicesOf = setChoicesOf(db, decided);
   const userOf = userRefLookup(db, [
     ...commentRows.map((c) => c.authorId),
     ...candidateRows.flatMap((c) => [c.markedBy, c.promotedBy]),
-    ...page
-      .filter((g) => g.outcomeAt !== undefined)
-      .map((g) => info.get(g.assetId)?.setOutcomeBy ?? null),
+    ...decided.map((id) => info.get(id)?.setOutcomeBy ?? null),
   ]);
   const threadComments = new Map<string, typeof commentRows>();
   for (const row of commentRows) {
@@ -647,6 +671,14 @@ function withContent(db: Conn, page: Group[]): FeedbackGroup[] {
         : null,
       marks,
       outcome: group.outcomeAt === undefined ? null : toSetOutcome(asset, userOf),
+      decision:
+        group.decisionAt === undefined
+          ? null
+          : toSetDecision(
+              asset,
+              choicesOf.get(asset.id) ?? { favorite: null, pick: null, target: null },
+              userOf,
+            ),
     };
   });
 }

@@ -145,6 +145,10 @@ function detail(): CandidateSetDetail {
     previewPending: false,
     outcome: null,
     derivedFrom: [],
+    favorite: null,
+    pick: null,
+    target: null,
+    decision: null,
     candidates: NUMBERS,
   };
 }

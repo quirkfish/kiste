@@ -17,7 +17,37 @@ import type { Command } from "./command.ts";
 
 const handle = (user: UserRef | null) => (user ? `@${plain(user.handle)}` : "-");
 
-function describeAsset(asset: Asset, derivedFrom: CandidateSet["derivedFrom"]): string {
+/** Favorit, Wahl, Ziel und Entscheidung eines Sets (ADR 0020), wie `GET /candidate-sets/{id}` sie liefert. */
+type SetChoice = Pick<CandidateSet, "derivedFrom" | "favorite" | "pick" | "target" | "decision">;
+
+const NO_CHOICE: SetChoice = {
+  derivedFrom: [],
+  favorite: null,
+  pick: null,
+  target: null,
+  decision: null,
+};
+
+/** Die Zeilen zu Ziel, Favorit, Wahl und Entscheidung eines Sets; leer, wo es nichts davon gibt. */
+function describeChoice(set: SetChoice): string[] {
+  const lines: string[] = [];
+  if (set.target) {
+    const version =
+      set.target.version === null ? "" : `, version ${set.target.version} is the pick`;
+    lines.push(`Target:    ${plain(set.target.ref)}${version}`);
+  }
+  if (set.favorite !== null) lines.push(`Favorite:  #${set.favorite} (the agent's)`);
+  if (set.pick !== null) lines.push(`Pick:      #${set.pick}`);
+  if (set.decision) {
+    const kind = set.decision.kind === "picked" ? "picked" : "none fits";
+    lines.push(
+      `Decision:  ${kind}, by ${handle(set.decision.by)}, ${formatTime(set.decision.at)} UTC`,
+    );
+  }
+  return lines;
+}
+
+function describeAsset(asset: Asset, set: SetChoice): string {
   const lines = [
     `${plain(asset.ref)}  ${plain(asset.name)}`,
     `Kind:      ${asset.kind === "candidate_set" ? "candidate set (its versions are the candidates)" : `asset, ${plain(asset.type)}`}`,
@@ -28,7 +58,10 @@ function describeAsset(asset: Asset, derivedFrom: CandidateSet["derivedFrom"]): 
   ];
   if (asset.archivedAt) lines.push(`Archived:  ${formatTime(asset.archivedAt)} UTC`);
   if (asset.description) lines.push(`About:     ${excerpt(asset.description, 200)}`);
-  if (derivedFrom.length > 0) lines.push(`Derived from: ${formatDerivedFrom(derivedFrom)}`);
+  if (set.derivedFrom.length > 0) {
+    lines.push(`Derived from: ${formatDerivedFrom(set.derivedFrom)}`);
+  }
+  lines.push(...describeChoice(set));
   return lines.join("\n");
 }
 
@@ -86,11 +119,14 @@ export const show: Command = {
     "If a version carries self-checks (metadata.checks), the column CHECKS shows passed/total per version, e.g. 9/11.",
     "Also works for a candidate set; its versions are the candidates. A set that follows from others (kiste set create",
     "--derived-from) shows them in a line Derived from: space/lauf-1#3,#11 (Lauf 1), as --derived-from takes them.",
+    "A set also shows its target (the asset its pick goes into, with the version of the pick there), the agent's",
+    "favorite, the pick (the candidate that counts) and a human's decision, each only when there is one.",
     "A thread that points to a spot of the version shows it after the time: @ x 0.61 · y 0.56 (image), @ 0:42-0:48 (audio,",
     "video), @ lines 12-14 (text), @ node Hull_Aft · x 1.24 y 0.31 z -0.4 m (3D model). Pixels and the marked text of such",
     "a thread are in kiste feedback (for your own versions) and in --json.",
     "With --json the output is {asset, versions, comments}, where comments are the open threads as the API returns",
-    "them (a thread's replies follow it with parentId set). A candidate set with predecessors also has derivedFrom.",
+    "them (a thread's replies follow it with parentId set). A candidate set with predecessors also has derivedFrom,",
+    "one with a favorite, pick, target or decision also has those keys as the API returns them.",
   ].join("\n"),
   async run(ctx, { positionals }) {
     if (positionals.length !== 1) {
@@ -119,20 +155,30 @@ export const show: Command = {
       } while (cursor);
       return items;
     }
-    /** Die Kette eines Sets: Nur `GET /candidate-sets/{id}` liefert sie (mit einem Kandidaten, die Liste brauchen wir nicht). */
-    async function chain(): Promise<CandidateSet["derivedFrom"]> {
-      if (asset.kind !== "candidate_set") return [];
+    /**
+     * Kette, Favorit, Wahl, Ziel und Entscheidung eines Sets: Nur `GET /candidate-sets/{id}` liefert sie (mit einem
+     * Kandidaten, die Liste brauchen wir nicht).
+     */
+    async function choice(): Promise<SetChoice> {
+      if (asset.kind !== "candidate_set") return NO_CHOICE;
       const set = await call(
         server,
         client.api.GET("/candidate-sets/{id}", { params: { path, query: { limit: 1 } } }),
       );
-      return set.derivedFrom;
+      return {
+        derivedFrom: set.derivedFrom,
+        favorite: set.favorite ?? null,
+        pick: set.pick ?? null,
+        target: set.target ?? null,
+        decision: set.decision ?? null,
+      };
     }
-    const [versions, comments, derivedFrom] = await Promise.all([
+    const [versions, comments, set] = await Promise.all([
       call(server, client.api.GET("/assets/{id}/versions", { params: { path } })),
       openComments(),
-      chain(),
+      choice(),
     ]);
+    const { derivedFrom } = set;
 
     const openThreads = comments.filter((c) => c.parentId === null).length;
     ctx.out.result(
@@ -141,9 +187,13 @@ export const show: Command = {
         versions: versions.items,
         comments,
         ...(derivedFrom.length > 0 ? { derivedFrom } : {}),
+        ...(set.favorite !== null ? { favorite: set.favorite } : {}),
+        ...(set.pick !== null ? { pick: set.pick } : {}),
+        ...(set.target ? { target: set.target } : {}),
+        ...(set.decision ? { decision: set.decision } : {}),
       },
       [
-        describeAsset(asset, derivedFrom),
+        describeAsset(asset, set),
         "",
         `Versions (${versions.items.length}):`,
         describeVersions(asset, versions.items),

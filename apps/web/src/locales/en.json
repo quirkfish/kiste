@@ -1260,7 +1260,9 @@
       },
       "set": {
         "outcome_set": "set the run's outcome",
-        "outcome_cleared": "cleared the run's outcome"
+        "outcome_cleared": "cleared the run's outcome",
+        "favorite_set": "set the agent's favorite",
+        "decided": "decided on the set"
       },
       "comment": {
         "deleted": "deleted a comment",

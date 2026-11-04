@@ -1,22 +1,7 @@
 // Das Ziel einer Übernahme (F-22): neues Asset mit Namen oder neue Version eines bestehenden Assets, und was daraus
 // für die Anfrage folgt. Der Dialog im Raster und die Entscheidung im Finale teilen es. Ohne React.
 import type { components } from "@kiste/api";
-import { slugify } from "@kiste/core";
-
-/**
- * Laufangabe am Ende eines Namens (#117): `, Lauf 1`, ` Lauf 1`, ` Run 1`, auch nach Strich oder Doppelpunkt und in
- * Klammern. „Lauf“ und „Run“ müssen ein eigenes Wort sein und eine Nummer haben (`Anchor Run`, `Laufwerk 3` bleiben).
- */
-const RUN_SUFFIX = /(?:\s*[,;:–—-]\s*|\s+)?[([]?(?<![\p{L}\p{N}])(?:lauf|run)\s+\d+\s*[)\]]?\s*$/iu;
-
-/**
- * Der Name, den die Übernahme eines Kandidaten vorschlägt: der des Sets ohne angehängte Laufangabe („Anker, Lauf 1“ wird
- * „Anker“). Ob etwas eine Laufangabe ist, lässt sich nur heuristisch sagen; bliebe nichts übrig, gilt der Name, wie er ist.
- */
-export function suggestName(setName: string): string {
-  const name = setName.trim();
-  return name.replace(RUN_SUFFIX, "").trim() || name;
-}
+import { slugify, suggestName } from "@kiste/core";
 
 /**
  * Das gewählte Ziel für neue Versionen; der Name bleibt zu sehen, auch wenn eine neue Suche es nicht mehr findet. `ref`

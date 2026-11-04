@@ -819,6 +819,47 @@ test("promoteCandidates: Idempotency-Key, Wiederholen solange die erste Anfrage 
   });
 });
 
+test("setFavorite und decideSet: PUT mit Idempotency-Key, nach verlorener Antwort derselbe Schlüssel", async () => {
+  const seen: { method: string; key: string | null; path: string; body: unknown }[] = [];
+  const client = createKisteClient({
+    baseUrl: "http://nas:3000",
+    fetch: async (input, init) => {
+      const request = input instanceof Request ? input : new Request(String(input), init);
+      seen.push({
+        method: request.method,
+        key: request.headers.get("idempotency-key"),
+        path: new URL(request.url).pathname,
+        body: await request.json(),
+      });
+      // Beim ersten Mal geht die Antwort unterwegs verloren.
+      if (seen.length === 1) throw new TypeError("fetch failed");
+      return Response.json({ id: "s1", favorite: 2, pick: 2 }, { status: 200 });
+    },
+  });
+  const set = await client.setFavorite("s1", 2, { retryDelayMs: 0 });
+  expect(set).toMatchObject({ favorite: 2, pick: 2 });
+  expect(seen).toHaveLength(2);
+  expect(seen[0]?.key).toMatch(/^[0-9a-f]{32}$/);
+  expect(seen[1]).toEqual({
+    method: "PUT",
+    key: seen[0]?.key,
+    path: "/api/v1/candidate-sets/s1/favorite",
+    body: { number: 2 },
+  });
+
+  await client.decideSet(
+    "s1",
+    { kind: "none", reasons: ["style"], note: "" },
+    { idempotencyKey: "k2" },
+  );
+  expect(seen[2]).toEqual({
+    method: "PUT",
+    key: "k2",
+    path: "/api/v1/candidate-sets/s1/decision",
+    body: { kind: "none", reasons: ["style"], note: "" },
+  });
+});
+
 test("createCandidateSet: Idempotency-Key, nach verlorener Antwort derselbe Schlüssel; Projekt ID oder Slug im Pfad", async () => {
   const seen: { key: string | null; path: string; body: unknown }[] = [];
   const client = createKisteClient({

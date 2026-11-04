@@ -152,9 +152,11 @@ export const assets = sqliteTable(
      */
     sharedProvenance: text("shared_provenance", { mode: "json" }).$type<Record<string, unknown>>(),
     /**
-     * Nur bei Kandidaten-Sets: Ausgang des Laufs (F-25, ADR 0014). `set_outcome` ist `refine` („Neuer Lauf“) oder `none`
-     * („Keiner passt“), `NULL` ohne Ausgang; die übrigen fünf gehören dazu und sind dann gesetzt, sonst `NULL`.
-     * „Übernommen“ ist kein Ausgang, sondern bleibt aus `candidates.promoted_version_id` abgeleitet.
+     * Nur bei Kandidaten-Sets: Ausgang des Laufs (F-25, ADR 0014) bzw. Entscheidung über das Set (ADR 0020).
+     * `set_outcome` ist `refine` („Neuer Lauf“, nur aus dem Ausgang), `none` („Keiner passt“) oder `picked` (ein Mensch
+     * hat einen Kandidaten genommen, nur aus der Entscheidung), `NULL` ohne Entscheidung; die übrigen fünf gehören dazu und
+     * sind dann gesetzt, sonst `NULL`. „Übernommen“ ist kein Ausgang, sondern bleibt aus `candidates.promoted_version_id`
+     * abgeleitet.
      */
     setOutcome: text("set_outcome", { enum: SET_OUTCOMES }),
     /** Gründe aus `OUTCOME_REASONS`, einmal je Lauf; leer ist erlaubt. */
@@ -167,6 +169,14 @@ export const assets = sqliteTable(
     setOutcomeBy: text("set_outcome_by").references(() => users.id),
     /** Zeitpunkt der Entscheidung; ein Folge-Set (`provenance.derivedFrom`) muss danach angelegt sein. */
     setOutcomeAt: integer("set_outcome_at", { mode: "timestamp_ms" }),
+    /** Nur bei Kandidaten-Sets (ADR 0020): der Favorit des Agenten, ein Kandidat des Sets; leer ohne Favorit. */
+    setFavoriteId: text("set_favorite_id").references((): AnySQLiteColumn => versions.id),
+    /** Nur bei Kandidaten-Sets: die Wahl, der Kandidat, der gilt (zuerst der Favorit, dann der eines Menschen). */
+    setPickId: text("set_pick_id").references((): AnySQLiteColumn => versions.id),
+    /** Nur bei Kandidaten-Sets: das Ziel, das normale Asset, in dem die Wahl als Version liegt; danach unveränderlich. */
+    setTargetId: text("set_target_id").references((): AnySQLiteColumn => assets.id),
+    /** Nur bei Kandidaten-Sets: der zuletzt angelegte Thread „Gewählt: … statt …“ an der Version der Wahl im Ziel. */
+    setPickThreadId: text("set_pick_thread_id").references((): AnySQLiteColumn => comments.id),
     currentVersionId: text("current_version_id").references((): AnySQLiteColumn => versions.id),
     archivedAt: integer("archived_at", { mode: "timestamp_ms" }),
     createdAt: createdAt(),
@@ -389,8 +399,9 @@ export const statusChanges = sqliteTable(
 );
 
 /**
- * Kandidaten eines Kandidaten-Sets (F-20–F-22, ADR 0006): je Version eines Sets genau eine Zeile mit der Markierung
- * und, nach dem Übernehmen, der daraus entstandenen Version eines normalen Assets. `marked_by` ist leer, solange
+ * Kandidaten eines Kandidaten-Sets (F-20–F-22, ADR 0006): je Version eines Sets genau eine Zeile mit der Markierung,
+ * nach dem Übernehmen der daraus entstandenen Version eines normalen Assets und, seit er Favorit oder Wahl war, seiner
+ * Version im Ziel des Sets (ADR 0020). `marked_by` ist leer, solange
  * niemand markiert hat oder wenn das Admin-Token markiert hat.
  */
 export const candidates = sqliteTable(
@@ -405,6 +416,11 @@ export const candidates = sqliteTable(
     promotedAt: integer("promoted_at", { mode: "timestamp_ms" }),
     /** Wer übernommen hat; leer beim Admin-Token und bei älteren Zeilen (unbekannt, #185). */
     promotedBy: text("promoted_by").references(() => users.id),
+    /**
+     * Die Version des Kandidaten im Ziel seines Sets (ADR 0020), seit er zum ersten Mal Favorit oder Wahl war; wird er
+     * es wieder, wird diese Version wieder aktuell, statt dass eine zweite entsteht.
+     */
+    targetVersionId: text("target_version_id").references(() => versions.id),
     markedBy: text("marked_by").references(() => users.id),
     markedAt: integer("marked_at", { mode: "timestamp_ms" }),
   },

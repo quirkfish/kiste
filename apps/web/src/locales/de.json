@@ -1260,7 +1260,9 @@
       },
       "set": {
         "outcome_set": "hat den Ausgang des Laufs festgelegt",
-        "outcome_cleared": "hat den Ausgang des Laufs zurückgenommen"
+        "outcome_cleared": "hat den Ausgang des Laufs zurückgenommen",
+        "favorite_set": "hat den Favoriten des Agenten gesetzt",
+        "decided": "hat über das Set entschieden"
       },
       "comment": {
         "deleted": "hat einen Kommentar gelöscht",

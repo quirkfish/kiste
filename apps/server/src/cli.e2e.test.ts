@@ -1288,6 +1288,67 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
     }
   });
 
+  test("Favorit (ADR 0020): set create --target → set favorite macht #2 zur aktuellen Version → Mensch nimmt #3 → feedback nennt Entscheidung und Thread → show zeigt Ziel, Favorit und Wahl", async () => {
+    const bot = agent("favorit-bot");
+    const human = t.user("favorit-mensch", { projects: { review: "editor" } });
+    const first = await t.upload(randomBytes(400), "image/png");
+    const anchor = (
+      await t.api("POST", "/assets", {
+        project: "review",
+        name: "Boje",
+        version: { files: [{ path: "boje.png", sha256: first, role: "main" }] },
+      })
+    ).body;
+    for (const name of ["f-1.png", "f-2.png", "f-3.png"]) write(name, randomBytes(500));
+    const created = await bot.run([
+      "set",
+      "create",
+      "review",
+      "Boje, Lauf 1",
+      "--target",
+      "review/boje",
+    ]);
+    expect(created.code, created.stderr).toBe(0);
+    expect(created.stdout).toContain("Target: review/boje\n");
+    const set = await json(bot.run, ["show", "review/boje-lauf-1"]);
+    await json(bot.run, ["set", "add", "review/boje-lauf-1", "f-1.png", "f-2.png", "f-3.png"]);
+
+    const favorite = await bot.run(["set", "favorite", "review/boje-lauf-1", "2"]);
+    expect(favorite.code, favorite.stderr).toBe(0);
+    expect(favorite.stdout).toContain("Favorite of review/boje-lauf-1: candidate #2.\n");
+    expect(favorite.stdout).toContain(
+      "It is now review/boje version 2, the current version (draft).\n",
+    );
+    expect(favorite.stdout).toContain("Keep working with: kiste pull review/boje\n");
+    const boje = (await t.api("GET", `/assets/${anchor.id}`)).body;
+    expect(boje).toMatchObject({ currentVersion: 2, status: "draft" });
+
+    const decided = await human.request("PUT", `/candidate-sets/${set.asset.id}/decision`, {
+      kind: "picked",
+      number: 3,
+    });
+    expect(decided.status, JSON.stringify(decided.body)).toBe(200);
+    const feedback = await bot.run(["feedback"]);
+    expect(feedback.code).toBe(0);
+    expect(feedback.stdout).toMatch(
+      /^ {2}Decision: picked #3 \(your favorite was #2\), by @favorit-mensch, \d{4}-\d\d-\d\d \d\d:\d\d UTC$/m,
+    );
+    expect(feedback.stdout).toContain("    Current version: review/boje v3  ");
+    expect(feedback.stdout).toContain("      Gewählt: #3 statt deines Favoriten #2.\n");
+
+    // Nach der Entscheidung: kein Favorit mehr (Exit 1 mit Hinweis), show nennt Ziel, Favorit und Wahl.
+    const late = await bot.run(["set", "favorite", "review/boje-lauf-1", "1"]);
+    expect(late.code).toBe(1);
+    expect(late.stderr).toContain("Create a follow-up set");
+    const shown = await bot.run(["show", "review/boje-lauf-1"]);
+    expect(shown.stdout).toContain(
+      "Target:    review/boje, version 3 is the pick\nFavorite:  #2 (the agent's)\nPick:      #3\n",
+    );
+    for (const output of [created, favorite, feedback, late, shown]) {
+      expect(output.stdout + output.stderr).not.toContain(bot.token);
+    }
+  });
+
   test("101 Dateien sind zwei Stapel; derselbe Befehl mit demselben Schlüssel legt nichts doppelt an", async () => {
     const bot = agent("stapel-bot");
     const set = await json(bot.run, ["set", "create", "review", "Lauf 3"]);

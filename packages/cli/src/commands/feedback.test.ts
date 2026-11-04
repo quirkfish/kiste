@@ -51,6 +51,7 @@ const group = (overrides: Partial<FeedbackGroup> = {}): FeedbackGroup => ({
   rejection: null,
   marks: [],
   outcome: null,
+  decision: null,
   ...overrides,
 });
 
@@ -374,6 +375,113 @@ describe("feedback", () => {
     const result = await kiste(["feedback", "--json"], { env, fetch });
     const { groups } = JSON.parse(result.stdout) as { groups: FeedbackGroup[] };
     expect(groups.map((g) => g.outcome)).toEqual([replaced, decided]);
+  });
+
+  describe("Entscheidung (ADR 0020)", () => {
+    type Decision = NonNullable<FeedbackGroup["decision"]>;
+    const decision = (overrides: Partial<Decision> = {}): Decision => ({
+      kind: "picked",
+      pick: {
+        number: 3,
+        ref: "space/anker",
+        version: 4,
+        url: "http://localhost:3000/p/space/a/anker?v=4",
+      },
+      favorite: 2,
+      reasons: [],
+      note: "",
+      by: rainer,
+      at: "2026-10-19T15:00:00.000Z",
+      ...overrides,
+    });
+    const show = async (group: FeedbackGroup) => {
+      const { fetch } = feedbackServer(() => ({ items: [group] }));
+      return (await kiste(["feedback"], { env, fetch })).stdout;
+    };
+
+    test("picked statt des Favoriten: Wahl, Favorit und die aktuelle Version des Ziels mit Link", async () => {
+      const stdout = await show(candidateSet({ decision: decision() }));
+      expect(stdout).toContain(
+        [
+          "space/lauf-1  Lauf 1  (candidate set)",
+          "  http://localhost:3000/sets/space/lauf-1",
+          "  Decision: picked #3 (your favorite was #2), by @rainer, 2026-10-19 15:00 UTC",
+          "    Current version: space/anker v4  http://localhost:3000/p/space/a/anker?v=4",
+          "",
+        ].join("\n"),
+      );
+      expect(stdout).not.toContain("Run decision");
+    });
+
+    test("picked des Favoriten und ohne Favorit; none mit verworfener Wahl, Gründen und Notiz", async () => {
+      expect(await show(candidateSet({ decision: decision({ favorite: 3 }) }))).toContain(
+        "  Decision: picked #3 (your favorite), by @rainer",
+      );
+      expect(await show(candidateSet({ decision: decision({ favorite: null }) }))).toContain(
+        "  Decision: picked #3, by @rainer",
+      );
+      const none = await show(
+        candidateSet({
+          decision: decision({
+            kind: "none",
+            reasons: ["style"],
+            note: "Zu viel Rost.\nWeniger.",
+            by: null,
+          }),
+          outcome: outcome({ kind: "none", reasons: ["style"], basis: [], by: null }),
+        }),
+      );
+      expect(none).toContain(
+        [
+          "  Decision: none fits, by admin, 2026-10-19 15:00 UTC",
+          "    Rejected: space/anker v4 (candidate #3)  http://localhost:3000/p/space/a/anker?v=4",
+          "    Reasons: style",
+          "    Note:",
+          "      Zu viel Rost.",
+          "      Weniger.",
+        ].join("\n"),
+      );
+      expect(none).not.toContain("Run decision");
+    });
+
+    test("ein alter Ausgang „Neuer Lauf“ bleibt die Run decision mit Basis, auch neben der Entscheidung", async () => {
+      const stdout = await show(
+        candidateSet({ outcome: outcome(), decision: decision({ kind: "none", pick: null }) }),
+      );
+      expect(stdout).toContain("  Run decision: new run, by @rainer");
+      expect(stdout).not.toContain("Decision: none");
+    });
+
+    test("--json und Blättern: die Entscheidung unverändert, die der späteren Fassung gilt", async () => {
+      const first = decision();
+      const later = decision({ kind: "none", at: "2026-10-19T16:00:00.000Z" });
+      const { fetch } = feedbackServer((request) =>
+        request.query.has("cursor")
+          ? {
+              items: [
+                candidateSet({ assetId: "s1", decision: later }),
+                candidateSet({ assetId: "s2", ref: "space/lauf-2", decision: null }),
+              ],
+            }
+          : {
+              items: [
+                candidateSet({ assetId: "s1", decision: first }),
+                candidateSet({ assetId: "s2", ref: "space/lauf-2", decision: first }),
+              ],
+              nextCursor: "next",
+            },
+      );
+      const result = await kiste(["feedback", "--json"], { env, fetch });
+      const { groups } = JSON.parse(result.stdout) as { groups: FeedbackGroup[] };
+      expect(groups.map((g) => g.decision)).toEqual([later, first]);
+    });
+
+    test("--help erklärt die Entscheidung und den Thread", async () => {
+      const result = await kiste(["feedback", "--help"]);
+      expect(result.stdout).toContain("Decision: picked #3 (your favorite was #2)");
+      expect(result.stdout).toContain("Gewählt: #3 statt deines Favoriten #2.");
+      expect(result.stdout).toContain("kiste comment --resolve <id>");
+    });
   });
 
   test("--help erklärt die Run decision und wie ein Agent sie beantwortet", async () => {

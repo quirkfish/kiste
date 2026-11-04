@@ -194,6 +194,7 @@ function candidate(number: number, path: string, size = 1, spec: Record<string, 
     markedBy: null,
     markedAt: null,
     promoted: null,
+    targetVersion: null,
     thumbnailSha256: null,
   };
 }
@@ -223,10 +224,12 @@ describe("set", () => {
     const { fetch, requests } = setServer();
     const none = await kiste(["set"], { env, fetch });
     expect(none.code).toBe(2);
-    expect(none.stderr).toContain("set needs a subcommand: create, add, promote.");
+    expect(none.stderr).toContain("set needs a subcommand: create, add, favorite, promote.");
     const unknown = await kiste(["set", "delete", "space/lauf-1"], { env, fetch });
     expect(unknown.code).toBe(2);
-    expect(unknown.stderr).toContain('set needs a subcommand: create, add, promote, not "delete".');
+    expect(unknown.stderr).toContain(
+      'set needs a subcommand: create, add, favorite, promote, not "delete".',
+    );
     const foreign = await kiste(["set", "add", "space/lauf-1", "a.png", "--new", "x"], {
       env,
       fetch,
@@ -241,17 +244,18 @@ describe("set", () => {
     expect(requests).toEqual([]);
   });
 
-  test("die Hilfe nennt alle drei Unterbefehle", async () => {
+  test("die Hilfe nennt alle vier Unterbefehle", async () => {
     const result = await kiste(["set", "--help"]);
     expect(result.code).toBe(0);
     for (const line of [
       "set create <project> <name>",
       "set add <project/set> <file…>",
+      "set favorite <project/set> <number>",
       "set promote <project/set> <number…>",
     ]) {
       expect(result.stdout).toContain(line);
     }
-    expect((await kiste(["--help"])).stdout).toContain("set <create|add|promote> …");
+    expect((await kiste(["--help"])).stdout).toContain("set <create|add|favorite|promote> …");
   });
 });
 

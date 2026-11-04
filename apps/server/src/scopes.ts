@@ -186,6 +186,9 @@ export const ROUTE_ACCESS: ReadonlyMap<string, RouteAccess> = new Map(
     // Ausgang eines Laufs (ADR 0014): Gründe und Notiz sind Feedback, `rejectAll` markiert; ein Token braucht beide Scopes.
     "PUT /api/v1/candidate-sets/:id/outcome": writeAndComment("path"),
     "DELETE /api/v1/candidate-sets/:id/outcome": writeAndComment("path"),
+    // Favorit (nur Agenten) und Entscheidung (nur Menschen), ADR 0020; `none` braucht dazu `comment`, das prüft der Handler.
+    "PUT /api/v1/candidate-sets/:id/favorite": write("path"),
+    "PUT /api/v1/candidate-sets/:id/decision": write("path"),
 
     // Offenes Feedback des Akteurs: Die Domänenlogik filtert nach den erlaubten Projekten, `?project` prüft sie.
     "GET /api/v1/feedback/open": read("handler"),

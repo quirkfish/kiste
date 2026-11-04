@@ -1,5 +1,5 @@
 import { newIdempotencyKey } from "@kiste/api";
-import { explainNotFound } from "../assets.ts";
+import { explainNotFound, parseRef } from "../assets.ts";
 import { createApiClient, describeFailure, resolveConnection } from "../connection.ts";
 import { CliError, EXIT_USAGE, usageError } from "../errors.ts";
 import { DESCRIPTION_EXCERPT, excerpt, formatDerivedFrom, plain } from "../format.ts";
@@ -32,8 +32,9 @@ function parseDerivedFrom(value: string) {
 export const setCreate: Subcommand = {
   name: "create",
   help: [
-    "set create <project> <name> [--description <text|@file>] [--tag <name>]… [--derived-from <project/set>#<n>[,#<m>…]] [--provenance <json|@file>] [--idempotency-key <key>]",
-    "  Create an empty candidate set; its reference (project/set) is the result. Add candidates with set add.",
+    "set create <project> <name> [--description <text|@file>] [--tag <name>]… [--target <project/asset>] [--derived-from <project/set>#<n>[,#<m>…]] [--provenance <json|@file>] [--idempotency-key <key>]",
+    "  Create an empty candidate set; its reference (project/set) is the result. Add candidates with set add,",
+    "  then mark your favorite with set favorite: it becomes the current version of the set's target.",
     "  Always give it a description: whoever reviews the set needs to see what it is for (kiste update changes it later).",
     optionsHelp([
       [
@@ -43,6 +44,10 @@ export const setCreate: Subcommand = {
       [
         "--tag <name>",
         'Tag for the set, repeatable: --tag sound/ui --tag arcade; lowercase, "/" makes it hierarchical',
+      ],
+      [
+        "--target <project/asset>",
+        "The asset this run is for (same project, not archived): your favorite and a human's pick become\nits versions. Without it, a set with --derived-from inherits the one target of those sets; otherwise\nthe first favorite creates an asset named after the set. It cannot change later",
       ],
       [
         "--derived-from <project/set>#<n>[,#<m>…]",
@@ -58,6 +63,7 @@ export const setCreate: Subcommand = {
       ],
     ]),
     '  Example: kiste set create space-boys "Schiff Lauf 3" --description "Seeds 1–40 for the hero ship" --derived-from space-boys/schiff-lauf-2#3,#11',
+    '  Example: kiste set create space-boys "Schiff Lauf 1" --description "Hero ship, side view" --target space-boys/schiff',
     "  With --json the output is the candidate set as the API returns it.",
   ].join("\n"),
   options: {
@@ -66,6 +72,7 @@ export const setCreate: Subcommand = {
     provenance: { type: "string" },
     "idempotency-key": { type: "string" },
     "derived-from": { type: "string", multiple: true },
+    target: { type: "string" },
   },
   async run(ctx, { values, positionals }) {
     const [project, name, ...rest] = positionals;
@@ -81,6 +88,8 @@ export const setCreate: Subcommand = {
     const tags = tagsOption(values, "tag");
     const provenance = await jsonObjectOption(values, "provenance");
     const derivedFrom = stringsOption(values, "derived-from").flatMap(parseDerivedFrom);
+    const targetRef = stringOption(values, "target");
+    const target = targetRef === undefined ? undefined : parseRef(targetRef);
     if (derivedFrom.length > 0 && provenance && "derivedFrom" in provenance) {
       throw usageError(
         '--derived-from and "derivedFrom" in --provenance both name the origin. Use one of them.',
@@ -100,6 +109,7 @@ export const setCreate: Subcommand = {
           description,
           tags: tags.length > 0 ? tags : undefined,
           provenance: derivedFrom.length > 0 ? { ...provenance, derivedFrom } : provenance,
+          target,
         },
         { signal: ctx.rt.signal, retries: UPLOAD_RETRIES, idempotencyKey: key },
       );
@@ -111,6 +121,7 @@ export const setCreate: Subcommand = {
       if (set.derivedFrom.length > 0) {
         lines.push(`Derived from: ${formatDerivedFrom(set.derivedFrom)}`);
       }
+      if (set.target) lines.push(`Target: ${plain(set.target.ref)}`);
       lines.push(`Add candidates with: kiste set add ${plain(set.ref)} <files…>`);
       ctx.out.result(set, lines.join("\n"));
     } catch (err) {
@@ -118,8 +129,9 @@ export const setCreate: Subcommand = {
         describeFailure(server, err),
         `Project ${project} not found. Check the project slug and that your token may use it.`,
       );
-      // 422 `invalid` mit `--derived-from`: Ein Verweis stimmt nicht; die Meldung des Servers nennt die gültigen Nummern.
-      if (derivedFrom.length > 0 && failure.serverCode === "invalid") {
+      // 422 `invalid` mit `--derived-from` oder `--target`: Ein Verweis oder das Ziel stimmt nicht; die Meldung des
+      // Servers sagt, was (die gültigen Nummern, verschiedene Ziele der Vorgänger, ein Ziel, das kein Asset ist).
+      if ((derivedFrom.length > 0 || target !== undefined) && failure.serverCode === "invalid") {
         throw new CliError("usage", failure.message, EXIT_USAGE, failure.serverCode);
       }
       // Ohne Antwort weiß niemand, ob das Set entstand: Wer es noch einmal versucht, nimmt denselben Schlüssel.

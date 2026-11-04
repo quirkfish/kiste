@@ -5,7 +5,9 @@
 import type {
   AssetType,
   OutcomeReason,
+  SetDecisionKind,
   SetOutcomeKind,
+  SetOutcomeValue,
   TokenScope,
   UserKind,
   VersionStatus,
@@ -72,6 +74,8 @@ export const AUDIT_CATALOG = {
   "candidates.promoted": content("asset"),
   "set.outcome_set": content("asset"),
   "set.outcome_cleared": content("asset"),
+  "set.favorite_set": content("asset"),
+  "set.decided": content("asset"),
   "comment.deleted": content("comment"),
   "comment.edited_by_other": content("comment"),
   "comment.reopened": content("comment"),
@@ -144,7 +148,9 @@ export const AUDIT_BASIS_MAX = 100;
 type FromTo<T> = { from: T; to: T };
 type Empty = Record<string, never>;
 type ProjectRef = { projectId: string; projectSlug: string };
-type OutcomeRef = { outcome: SetOutcomeKind; byId: string | null };
+type OutcomeRef = { outcome: SetOutcomeValue; byId: string | null };
+/** Das Ziel eines Sets, in das ein Favorit oder eine Wahl kam (ADR 0020). */
+type PickTarget = { assetId: string; ref: string; isNew: boolean };
 /** Was ausgeliefert bzw. verlinkt wurde: eine Datei der Version oder eine Rendition. */
 type FileRef = { number: number; path: string } | { number: number; rendition: string };
 
@@ -191,7 +197,12 @@ export type AuditDetailsMap = {
   };
   "candidates.added": { count: number; firstNumber: number; lastNumber: number };
   /** `derivedFrom`: Zahl der Verweise, nur wenn größer 0. */
-  "candidate_set.created": { name: string; derivedFrom?: number };
+  "candidate_set.created": {
+    name: string;
+    derivedFrom?: number;
+    /** Das Ziel des Sets (ADR 0020), angegeben oder geerbt; nur mit Ziel. */
+    target?: { assetId: string; ref: string };
+  };
   "version.updated": { number: number; fields: ("note" | "metadata")[] };
   "version.made_current": { number: number; previousNumber: number | null };
   "version.status_changed": {
@@ -217,6 +228,30 @@ export type AuditDetailsMap = {
     replaced?: OutcomeRef;
   };
   "set.outcome_cleared": { previous: OutcomeRef };
+  /**
+   * Favorit eines Agenten (ADR 0020): `number` ist der Kandidat, `target` das Ziel (`isNew`: dafür entstand es, dann mit
+   * einer Zeile `asset.created`), `versionNumber` seine Version dort (`created`: neu angelegt, sonst wieder aktuell),
+   * `previous` der Favorit davor.
+   */
+  "set.favorite_set": {
+    number: number;
+    target: PickTarget;
+    versionNumber: number;
+    created: boolean;
+    previous: number | null;
+  };
+  /**
+   * Entscheidung eines Menschen (ADR 0020): `number` die Wahl (bei `none` die gespeicherte, sonst `null`), `target` und
+   * `versionNumber` wie bei `set.favorite_set`, nur mit Wahl; `replaced` die Entscheidung davor, auch ein alter Ausgang.
+   */
+  "set.decided": {
+    kind: SetDecisionKind;
+    number: number | null;
+    reasons: OutcomeReason[];
+    target?: PickTarget;
+    versionNumber?: number;
+    replaced?: { kind: SetOutcomeValue; byId: string | null };
+  };
   "comment.deleted": {
     assetId: string;
     version: number;

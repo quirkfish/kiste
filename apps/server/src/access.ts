@@ -220,6 +220,25 @@ export function mayModerate(actor: Actor, projectId: string | undefined): boolea
   return uncappedRoleOf(actor, projectId ?? null) === "project_admin";
 }
 
+/**
+ * Ein Scope, den eine Route nur in einem Fall braucht (etwa `comment` bei `PUT …/decision` mit `none`): 403
+ * `insufficient_scope` wie bei `authorize`, mit `WWW-Authenticate`; `all` sind alle Scopes dieses Falls für den Header.
+ * Sessions und das Admin-Token haben alle Scopes.
+ */
+export function requireScope(
+  c: Context,
+  actor: Actor,
+  scope: TokenScope,
+  all: readonly TokenScope[] = [scope],
+) {
+  if (actor.scopes.includes(scope)) return;
+  c.header(
+    "WWW-Authenticate",
+    `Bearer realm="kiste", error="insufficient_scope", scope="${all.join(" ")}"`,
+  );
+  throw new ApiError(403, "insufficient_scope", `Dem Token fehlt der Scope „${scope}“`);
+}
+
 /** Erlaubte Projekt-IDs für die Filter der Core-Funktionen; `undefined` heißt: alle. */
 export const allowedProjects = (actor: Actor) => actor.projectIds ?? undefined;
 

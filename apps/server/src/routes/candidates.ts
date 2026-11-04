@@ -6,6 +6,7 @@ import {
   clearCandidateSetOutcome,
   createCandidateSet,
   type Db,
+  findAsset,
   getCandidateSet,
   listCandidateSets,
   listCandidates,
@@ -13,8 +14,8 @@ import {
   owningProjectId,
   setCandidateSetOutcome,
 } from "@kiste/core/db";
-import { createVersions, promote } from "@kiste/core/versions";
-import { allowedProjects, mayAccessProject } from "../access.ts";
+import { createVersions, decide, favorite, promote } from "@kiste/core/versions";
+import { allowedProjects, mayAccessProject, requireScope } from "../access.ts";
 import { auditContext } from "../audit.ts";
 import { actingUser } from "../auth.ts";
 import { IdempotencyHeaders, idempotencyErrors, idempotent, replayable } from "../idempotency.ts";
@@ -41,6 +42,7 @@ import {
   toCandidateSetDto,
   toVersionDto,
   VersionCreate,
+  VersionNumber,
   VersionSchema,
 } from "../schemas.ts";
 
@@ -133,6 +135,47 @@ const SetOutcomeInput = z
 
 const OUTCOME_ARCHIVED = "Das Set ist archiviert (`set_archived`); erst wiederherstellen";
 
+const FavoriteInput = z
+  .object({
+    number: VersionNumber.openapi({ description: "Nummer des Kandidaten im Set" }),
+  })
+  .strict()
+  .openapi("SetFavoriteInput");
+
+const DecisionInput = z
+  .discriminatedUnion("kind", [
+    z
+      .object({
+        kind: z.literal("picked"),
+        number: VersionNumber.openapi({
+          description:
+            "Nummer des Kandidaten, den der Mensch nimmt; bei „Passt“ die der angezeigten Wahl, auch wenn der Agent inzwischen einen anderen Favoriten gesetzt hat",
+        }),
+      })
+      .strict()
+      .openapi("SetDecisionPicked", { description: "„Passt“ oder „Nehmen“: dieser Kandidat gilt" }),
+    z
+      .object({
+        kind: z.literal("none"),
+        reasons: z.array(OutcomeReason).default([]).openapi({
+          description:
+            "Gründe aus der festen Liste; doppelte zählen einmal, sie stehen danach in der Reihenfolge der Liste. Leer ist möglich",
+        }),
+        note: z
+          .string()
+          .max(OUTCOME_NOTE_MAX_LENGTH)
+          .default("")
+          .openapi({
+            description: `Freitext, höchstens ${OUTCOME_NOTE_MAX_LENGTH} Zeichen; zugleich die Begründung, mit der die Version der Wahl verworfen wird`,
+          }),
+      })
+      .strict()
+      .openapi("SetDecisionNone", { description: "„Keiner passt“" }),
+  ])
+  .openapi("SetDecisionInput");
+
+const DECIDED = "Das Set ist schon entschieden (`set_decided`)";
+
 export function candidateRoutes(db: Db, publicUrl: string) {
   const router = createRouter();
 
@@ -144,7 +187,7 @@ export function candidateRoutes(db: Db, publicUrl: string) {
       summary:
         "Neues, leeres Kandidaten-Set; Kandidaten folgen über POST /candidate-sets/{id}/candidates",
       description:
-        'Ein Lauf, der aus einem früheren hervorgeht, nennt ihn in `provenance.derivedFrom`: `[{ "ref": "projekt/set", "number": 17 }]`, ein Set desselben Projekts und einen Kandidaten, den es gibt (sonst 422 `invalid`, die Meldung nennt die gültigen Nummern; ein Set eines anderen Projekts gilt als unbekannt). Die Antwort liefert die Kette als `derivedFrom` mit Name und Link. Ein Ausgang („Neuer Lauf“ oder „Keiner passt“, `PUT /candidate-sets/{id}/outcome`) am früheren Set bleibt für den Agenten offen (`GET /feedback/open`), bis ein Set mit diesem Verweis angelegt wird.',
+        'Ein Lauf, der aus einem früheren hervorgeht, nennt ihn in `provenance.derivedFrom`: `[{ "ref": "projekt/set", "number": 17 }]`, ein Set desselben Projekts und einen Kandidaten, den es gibt (sonst 422 `invalid`, die Meldung nennt die gültigen Nummern; ein Set eines anderen Projekts gilt als unbekannt). Die Antwort liefert die Kette als `derivedFrom` mit Name und Link. Ein Ausgang („Neuer Lauf“ oder „Keiner passt“, `PUT /candidate-sets/{id}/outcome`) am früheren Set bleibt für den Agenten offen (`GET /feedback/open`), bis ein Set mit diesem Verweis angelegt wird. Ebenso eine Entscheidung `none` (`PUT /candidate-sets/{id}/decision`).\n\n`target` nennt das Ziel (ADR 0020): das Asset, in das Favorit und Wahl als Versionen kommen. Ohne `target` erbt ein Set mit `derivedFrom` das eine Ziel seiner Vorgänger; nennen sie verschiedene, ergibt es 422 `invalid`, und `target` muss angegeben werden. Ein Ziel, das inzwischen in einem anderen Projekt liegt, zählt dabei nicht (der Vorgänger zeigt es auch nicht).',
       middleware: [idempotent(db)] as const,
       request: {
         params: ProjectParam,
@@ -158,9 +201,17 @@ export function candidateRoutes(db: Db, publicUrl: string) {
       },
     }),
     (c) => {
+      const body = c.req.valid("json");
+      // Ein Ziel aus einem Projekt, das der Akteur nicht sieht, ist wie ein unbekanntes (wie beim Übernehmen).
+      if (body.target !== undefined) {
+        const target = findAsset(db, body.target);
+        if (target && !mayAccessProject(c.get("actor"), target.projectId)) {
+          throw new DomainError("invalid", "target: Ziel-Asset nicht gefunden");
+        }
+      }
       const set = createCandidateSet(
         db,
-        { ...c.req.valid("json"), project: c.req.valid("param").project },
+        { ...body, project: c.req.valid("param").project },
         auditContext(c),
       );
       return c.json(toCandidateSetDto(set, publicUrl), 201);
@@ -242,7 +293,7 @@ export function candidateRoutes(db: Db, publicUrl: string) {
         {
           ...toCandidateSetDto(getCandidateSet(db, id), publicUrl),
           candidates: page.items.map((cand) =>
-            toCandidateDto(cand, allowedProjects(c.get("actor"))),
+            toCandidateDto(cand, allowedProjects(c.get("actor")), publicUrl),
           ),
           nextCursor: page.nextCursor,
         },
@@ -277,7 +328,10 @@ export function candidateRoutes(db: Db, publicUrl: string) {
         auditContext(c),
       );
       const allowed = allowedProjects(c.get("actor"));
-      return c.json({ items: candidates.map((cand) => toCandidateDto(cand, allowed)) }, 201);
+      return c.json(
+        { items: candidates.map((cand) => toCandidateDto(cand, allowed, publicUrl)) },
+        201,
+      );
     },
   );
 
@@ -301,7 +355,7 @@ export function candidateRoutes(db: Db, publicUrl: string) {
         c.req.valid("json"),
       );
       const allowed = allowedProjects(c.get("actor"));
-      return c.json({ items: marked.map((cand) => toCandidateDto(cand, allowed)) }, 200);
+      return c.json({ items: marked.map((cand) => toCandidateDto(cand, allowed, publicUrl)) }, 200);
     },
   );
 
@@ -363,6 +417,8 @@ export function candidateRoutes(db: Db, publicUrl: string) {
 
 Ein vorhandener Ausgang wird ersetzt, samt Urheber und Zeit: Wer erneut entscheidet, öffnet den Punkt für den Agenten neu. „Übernommen“ ist kein Ausgang, sondern aus \`Candidate.promoted\` abgeleitet. Ein Set mit Ausgang steht bei niemandem mehr unter „Wartet auf dich“ (\`candidates\`); bei dem, der entschieden hat, steht es unter „Wartet auf Agenten“ (\`outcome\`), bis der Agent reagiert hat.
 
+Hat das Set eine Wahl (ADR 0020: Favorit des Agenten oder \`picked\`), wird ihre Version im Ziel verworfen wie bei \`PUT /candidate-sets/{id}/decision\` mit \`none\`, mit der Notiz als Begründung.
+
 Braucht die Scopes \`write\` und \`comment\`. 409 \`set_archived\`: archivierte Sets erst wiederherstellen, wie beim Übernehmen.`,
       middleware: [idempotent(db)] as const,
       request: { params: SetParam, ...jsonBody(SetOutcomeInput), headers: IdempotencyHeaders },
@@ -390,13 +446,13 @@ Braucht die Scopes \`write\` und \`comment\`. 409 \`set_archived\`: archivierte 
       tags,
       summary: "Ausgang des Laufs zurücknehmen",
       description:
-        "Nimmt den Ausgang zurück: Der Punkt entfällt auch im offenen Feedback des Agenten. Markierungen, die `rejectAll` gesetzt hat, bleiben; sie lassen sich über `PATCH /candidate-sets/{id}/candidates` ändern. Ohne Ausgang ändert sich nichts (200, `outcome: null`). Braucht die Scopes `write` und `comment`. 409 `set_archived`: archivierte Sets erst wiederherstellen.",
+        "Nimmt den Ausgang zurück: Der Punkt entfällt auch im offenen Feedback des Agenten. Markierungen, die `rejectAll` gesetzt hat, bleiben; sie lassen sich über `PATCH /candidate-sets/{id}/candidates` ändern. Ohne Ausgang ändert sich nichts (200, `outcome: null`). Braucht die Scopes `write` und `comment`. 409 `set_archived`: archivierte Sets erst wiederherstellen. 409 `set_decided`: Eine Entscheidung mit Wahl (ADR 0020, `picked` oder ein Set mit Favorit) lässt sich nicht zurücknehmen; eine neue Entscheidung (`PUT /candidate-sets/{id}/decision`) ersetzt sie.",
       middleware: [idempotent(db)] as const,
       request: { params: SetParam, headers: IdempotencyHeaders },
       responses: {
         200: replayable(json(CandidateSetSchema, "Das Set ohne Ausgang")),
         ...errorResponses(404),
-        ...idempotencyErrors(OUTCOME_ARCHIVED),
+        ...idempotencyErrors(`${OUTCOME_ARCHIVED}; eine Entscheidung mit Wahl (\`set_decided\`)`),
       },
     }),
     (c) =>
@@ -407,6 +463,69 @@ Braucht die Scopes \`write\` und \`comment\`. 409 \`set_archived\`: archivierte 
         ),
         200,
       ),
+  );
+
+  router.openapi(
+    createRoute({
+      method: "put",
+      path: "/candidate-sets/{id}/favorite",
+      tags,
+      summary:
+        "Favorit des Agenten setzen: Der Kandidat wird sofort die aktuelle Version des Ziels",
+      description: `Nur Agenten (Benutzer der Art \`agent\`, sonst 403 \`agent_only\`, auch für das Admin-Token), ADR 0020. In einer Transaktion:
+
+- Der Kandidat wird wie beim Übernehmen eine neue, **aktuelle** Version des Ziels (\`target\`): dieselben Blobs, Renditions, Notiz und Metadaten, Herkunft die des Kandidaten plus \`candidate: { set, number }\`, Ersteller der des Kandidaten, Status \`draft\`; Metadaten- und Thumbnail-Jobs wie nach dem Übernehmen. Lag der Kandidat schon als Version im Ziel (ein früherer Favorit), wird diese wieder aktuell, ohne zweite.
+- Ohne Ziel entsteht ein neues Asset im Projekt des Sets, benannt nach dem Set ohne Laufangabe („Anker, Lauf 1“ wird „Anker“); es wird das Ziel.
+- Favorit und Wahl (\`favorite\`, \`pick\`) zeigen auf den Kandidaten; ein früherer Favorit wird ersetzt.
+
+Die Antwort ist das Set mit \`favorite\`, \`pick\` und \`target\` (Ref, Version, Link): Mit \`target.ref\` arbeitet der Agent sofort weiter. 409 \`set_decided\`: Ein Mensch hat schon entschieden, dann ein Folge-Set anlegen. 409 \`set_archived\`, \`target_archived\`: erst wiederherstellen; \`target_moved\`: Das Ziel liegt inzwischen in einem anderen Projekt. 422 \`invalid\`: Das Set hat keinen Kandidaten mit dieser Nummer.`,
+      middleware: [idempotent(db)] as const,
+      request: { params: SetParam, ...jsonBody(FavoriteInput), headers: IdempotencyHeaders },
+      responses: {
+        200: replayable(json(CandidateSetSchema, "Das Set mit Favorit, Wahl und Ziel")),
+        ...errorResponses(404),
+        ...idempotencyErrors(`${DECIDED}, Set oder Ziel archiviert oder verschoben`),
+      },
+    }),
+    (c) => {
+      const actor = { ...actingUser(c.get("actor")), audit: auditContext(c) };
+      const { set } = favorite(db, actor, c.req.valid("param").id, c.req.valid("json").number);
+      return c.json(toCandidateSetDto(set, publicUrl), 200);
+    },
+  );
+
+  router.openapi(
+    createRoute({
+      method: "put",
+      path: "/candidate-sets/{id}/decision",
+      tags,
+      summary: "Entscheidung eines Menschen: einen Kandidaten nehmen oder „Keiner passt“",
+      description: `Schließt das Set ab (ADR 0020); eine frühere Entscheidung (auch ein Ausgang) wird ersetzt, samt Urheber und Zeit. Nicht für Agenten (403 \`agent_decision_forbidden\`).
+
+- \`kind: "picked"\` („Passt“, „Nehmen“): Der Kandidat \`number\` wird die Wahl, wie beim Favoriten: eine neue, aktuelle Version des Ziels oder seine schon vorhandene dort wieder aktuell, ohne Ziel ein neues Asset. War diese Version verworfen, wird sie wieder Entwurf. Weicht die Wahl vom Favoriten des Agenten ab, entsteht an ihrer Version ein Thread „Gewählt: #n statt deines Favoriten #m.“ (Autor: der Mensch), und ein offener solcher Thread einer früheren Wahl wird erledigt; ist sie der Favorit, wird nur ein offener solcher Thread erledigt.
+- \`kind: "none"\` („Keiner passt“) mit Gründen und Notiz: Gibt es eine Wahl, wird ihre Version im Ziel verworfen, mit der Notiz als Begründung; spätere Versionen bleiben, wie sie sind. Die Wahl bleibt gespeichert (\`decision.pick\`).
+
+Der Agent liest die Entscheidung im offenen Feedback (\`FeedbackGroup.decision\`). Ein entschiedenes Set nimmt weder Favorit noch Kandidaten an (409 \`set_decided\`). Braucht den Scope \`write\`, bei \`none\` dazu \`comment\` (Gründe und Notiz sind Feedback). 409 \`set_archived\`, \`target_archived\`, \`target_moved\` wie bei \`PUT …/favorite\`.`,
+      middleware: [idempotent(db)] as const,
+      request: { params: SetParam, ...jsonBody(DecisionInput), headers: IdempotencyHeaders },
+      responses: {
+        200: replayable(json(CandidateSetSchema, "Das Set mit seiner Entscheidung")),
+        ...errorResponses(404),
+        ...idempotencyErrors("Set oder Ziel archiviert oder verschoben"),
+      },
+    }),
+    (c) => {
+      const input = c.req.valid("json");
+      const acting = c.get("actor");
+      // Agenten scheitern in `decide` an `agent_decision_forbidden`; ein fehlender Scope `comment` soll das nicht
+      // verdecken und kein breiteres Token nahelegen.
+      if (input.kind === "none" && acting.user?.kind !== "agent") {
+        requireScope(c, acting, "comment", ["write", "comment"]);
+      }
+      const actor = { ...actingUser(c.get("actor")), audit: auditContext(c) };
+      const { set } = decide(db, actor, c.req.valid("param").id, input);
+      return c.json(toCandidateSetDto(set, publicUrl), 200);
+    },
   );
 
   return router;

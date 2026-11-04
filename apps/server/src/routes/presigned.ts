@@ -428,7 +428,7 @@ export function presignedRoutes({
         const [candidate] = created.candidates;
         if (!candidate) throw new Error("Upload-Absicht ohne Kandidat eingelöst");
         // Ein frischer Kandidat ist nie übernommen; ohne Akteur ist kein Projekt sichtbar.
-        return c.json(toCandidateDto(candidate, []), 201);
+        return c.json(toCandidateDto(candidate, [], publicUrl), 201);
       } finally {
         uploading.delete(id);
         // Nach `commit` liegt nichts mehr da; sonst ist es die nie abgelegte Datei eines gescheiterten Versuchs.
