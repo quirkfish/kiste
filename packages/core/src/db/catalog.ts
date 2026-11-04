@@ -93,14 +93,37 @@ const findProject = (db: Conn, idOrSlug: string) =>
   db.select().from(projects).where(eq(projects.id, idOrSlug)).get() ??
   db.select().from(projects).where(eq(projects.slug, idOrSlug)).get();
 
-/** `audit`: Kontext des Handelnden; dann steht `project.created` im Audit-Log, in derselben Transaktion. */
+/**
+ * Was gilt, wenn der Slug eines neuen Projekts schon vergeben ist: `suffix` (Web-UI) nimmt für einen Slug aus dem Namen
+ * den ersten freien mit angehängter Zahl (`space-boys-2`), ein angegebener ergibt 409 `conflict`. `fail` (Agenten,
+ * ADR 0020) ergibt für beide 409 `slug_taken` mit dem vorhandenen Projekt in `details.project` (`id`, `slug`, `name`):
+ * So erkennt ein Agent in einer neuen Sitzung, dass es das Projekt schon gibt.
+ */
+export type TakenSlug = "suffix" | "fail";
+
+/**
+ * `audit`: Kontext des Handelnden; dann steht `project.created` im Audit-Log, in derselben Transaktion. `takenSlug`:
+ * siehe `TakenSlug`, Standard `suffix`.
+ */
 export function createProject(
   db: Conn,
   input: { name: string; slug?: string; description?: string },
   audit?: AuditContext,
+  options: { takenSlug?: TakenSlug } = {},
 ) {
   return db.transaction((tx) => {
-    const slug = input.slug ?? freeSlug(slugify(input.name), (s) => projectSlugTaken(tx, s));
+    const wanted = input.slug ?? slugify(input.name);
+    // Das Projekt, das der Slug als Referenz träfe (eine ID zuerst, wie `getProject`): damit arbeitet der Agent weiter.
+    const existing = options.takenSlug === "fail" ? findProject(tx, wanted) : undefined;
+    if (existing) {
+      throw new DomainError(
+        "conflict",
+        `Slug „${wanted}“ ist bereits vergeben: Projekt „${existing.name}“ (${existing.slug})`,
+        "slug_taken",
+        { project: { id: existing.id, slug: existing.slug, name: existing.name } },
+      );
+    }
+    const slug = input.slug ?? freeSlug(wanted, (s) => projectSlugTaken(tx, s));
     if (input.slug) checkSlug(slug, projectSlugTaken(tx, slug));
     const project = tx
       .insert(projects)

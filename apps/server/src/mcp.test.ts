@@ -23,6 +23,7 @@ const TOOLS = [
   "add_comment",
   "create_asset",
   "create_candidate_set",
+  "create_project",
   "get_asset",
   "get_download_url",
   "list_comments",
@@ -526,6 +527,14 @@ describe("Rollen erklären (F-72, #188)", () => {
     expect(tools.length).toBe(TOOLS.length);
     for (const tool of tools) {
       const matches = [...(tool.description ?? "").matchAll(NEEDS)];
+      if (tool.name === "create_project") {
+        // Das Projekt gibt es noch nicht, also keine Rolle darin: Es zählt, ob das Token in alle Projekte reicht.
+        expect(matches, tool.name).toHaveLength(0);
+        expect(tool.description).toContain(
+          "Needs scope write and an agent token without a project list.",
+        );
+        continue;
+      }
       // Genau ein Satz: Ein neues Werkzeug ohne ihn fällt hier durch, ein doppelter wäre widersprüchlich.
       expect(matches, tool.name).toHaveLength(1);
       const [, list = "", role] = matches[0] ?? [];
@@ -573,6 +582,7 @@ describe("Rollen erklären (F-72, #188)", () => {
       "already_rejected",
       "last_project_admin",
       "not_found",
+      "slug_taken",
     ]) {
       const hint = HINTS[code] ?? "";
       // Englisch wie alle Texte für Agenten (nur ASCII, keine Umlaute), ganzer Satz mit Großbuchstabe und Punkt.
@@ -658,6 +668,85 @@ describe("Werkzeuge", () => {
     expect(
       (await ok("add_candidates", candidates)).uploads.map((u: { url: string }) => u.url),
     ).toEqual(urls);
+  });
+
+  describe("create_project (ADR 0020)", () => {
+    test("ein Agenten-Token für alle Projekte legt an und arbeitet sofort darin; die Beschreibung nennt Scope, Token und 409", async () => {
+      const t = await setup();
+      const { client, ok } = await t.agentMcp();
+      const description =
+        (await client.listTools()).tools.find((tool) => tool.name === "create_project")
+          ?.description ?? "";
+      for (const text of [
+        "scope write",
+        "agent token without a project list",
+        "slug_taken",
+        "409",
+      ]) {
+        expect(description, text).toContain(text);
+      }
+      const project = await ok("create_project", {
+        name: "Moon Base",
+        description: "Alles für den Mond",
+      });
+      expect(project).toEqual({
+        id: expect.any(String),
+        slug: "moon-base",
+        name: "Moon Base",
+        description: "Alles für den Mond",
+        role: "editor",
+        url: `${TEST_PUBLIC_URL}/p/moon-base`,
+      });
+      const set = await ok("create_candidate_set", { project: "moon-base", name: "Lauf 1" });
+      expect(set.ref).toBe("moon-base/lauf-1");
+      const asset = await ok("create_asset", { project: project.slug, name: "Krater" });
+      expect(asset.ref).toBe("moon-base/krater");
+      // Der Agent steht als Akteur im Audit-Log.
+      const audit = (await t.api("GET", "/audit?action=project.created")).body.items;
+      expect(audit[0]).toMatchObject({
+        actor: { auth: "token", handle: "comfy-bot", kind: "agent" },
+        project: { id: project.id, slug: "moon-base" },
+      });
+    });
+
+    test("idempotencyKey: dieselbe Antwort, kein zweites Projekt; ohne Schlüssel slug_taken mit dem vorhandenen Projekt", async () => {
+      const t = await setup();
+      const { ok, fails } = await t.agentMcp();
+      const args = { name: "Moon Base", slug: "moon", idempotencyKey: "projekt-1" };
+      const first = await ok("create_project", args);
+      expect(await ok("create_project", args)).toEqual(first);
+      const projects = async () =>
+        (await t.api("GET", "/projects")).body.items.map((p: { slug: string }) => p.slug);
+      expect(await projects()).toEqual(["moon", "space-boys"]);
+
+      for (const again of [{ name: "Moon Base", slug: "moon" }, { name: "Space Boys" }]) {
+        const error = await fails("create_project", again);
+        expect(error, JSON.stringify(again)).toMatch(/^Error slug_taken \(HTTP 409\): /);
+        expect(error).toContain(HINTS.slug_taken);
+      }
+      const taken = await fails("create_project", { name: "Space Boys" });
+      expect(taken).toContain(
+        `Details: ${JSON.stringify({ project: { id: t.project.id, slug: "space-boys", name: "Space Boys" } })}`,
+      );
+      expect(await projects()).toEqual(["moon", "space-boys"]);
+    });
+
+    test("ein beschränktes Agenten-Token und ein persönliches Token: token_not_allowed mit Hinweis, nichts angelegt", async () => {
+      const t = await setup();
+      const restricted = await t.agentMcp({ projects: [t.project.id] });
+      const rainer = t.user("rainer", { isAdmin: true });
+      const personal = await t.mcp(t.token(rainer.id).token);
+      for (const { fails } of [restricted, personal]) {
+        const error = await fails("create_project", { name: "Neu" });
+        expect(error).toMatch(/^Error token_not_allowed \(HTTP 403\): /);
+        expect(error).toContain(HINTS.token_not_allowed);
+      }
+      const reader = await t.agentMcp({ scopes: ["read"] });
+      expect(await reader.fails("create_project", { name: "Neu" })).toContain(
+        "Error insufficient_scope (HTTP 403)",
+      );
+      expect((await t.api("GET", "/projects")).body.items).toHaveLength(1);
+    });
   });
 
   test("Schlüssel je Werkzeug: upload_version und add_candidates teilen sich keine", async () => {

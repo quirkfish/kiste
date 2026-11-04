@@ -17,6 +17,7 @@ import { encodeCommentCursor } from "@kiste/core/db";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { IdempotencyKey } from "./idempotency.ts";
+import { ProjectCreate, type ProjectSchema } from "./routes/projects.ts";
 import {
   AssetCreate,
   type AssetSchema,
@@ -39,9 +40,11 @@ import {
   type UploadIntentSchema,
   VersionNumber,
   type VersionSchema,
+  webUrl,
 } from "./schemas.ts";
 
 type AssetDto = z.infer<typeof AssetSchema>;
+type ProjectDto = z.infer<typeof ProjectSchema>;
 type VersionDto = z.infer<typeof VersionSchema>;
 type CommentDto = z.infer<typeof CommentSchema>;
 type CandidateSetDto = z.infer<typeof CandidateSetSchema>;
@@ -163,17 +166,19 @@ export const HINTS: Record<string, string> = {
     "The fixing version is older than the commented one. Pass the commented version or a later one.",
   anchor_invalid:
     "The anchor was rejected; the message says why. Its kind must fit the file type of the commented version (point: image, video; rect: image; time: audio, video; lines: text, Markdown, JSON; surface: glTF 3D model), its values must be in range, and a reply (parentId) carries none.",
+  token_not_allowed:
+    "This API token may not do this. Managing tokens, agents, project members, invitations, accounts, share links and the audit log never works with an API token; ask a human. Creating a project (create_project, POST /projects) needs an agent token without a project list (one for all projects) with scope write; with any other token, ask a human to create the project or to issue such a token.",
+  slug_taken:
+    "A project with this slug already exists; error.details.project names it (id, slug, name). Nothing was created. If it is the project you meant, work in it (use its slug as project); otherwise pick another slug or name.",
   // Die folgenden liefert heute kein Werkzeug (`url_used` und `issuer_not_authorized` meldet curl beim Einlösen, die
-  // Archiv-Codes kommen vom Übernehmen, `token_not_allowed` von Routen, die kein Werkzeug ruft). Sie stehen trotzdem
-  // hier, damit jeder Code, dem ein Agent bei Kiste begegnen kann, einen Hinweis hat, sobald ein Werkzeug ihn weitergibt.
+  // Archiv-Codes kommen vom Übernehmen, die übrigen von Routen, die kein Werkzeug ruft). Sie stehen trotzdem hier, damit
+  // jeder Code, dem ein Agent bei Kiste begegnen kann, einen Hinweis hat, sobald ein Werkzeug ihn weitergibt.
   url_used:
     "The upload URL was already used: the first upload arrived, and error.details name the version or candidate it created. Nothing to repeat.",
   issuer_not_authorized:
     "The token that issued the URL may no longer do this (revoked, expired, user disabled, scope or project removed), or the target is gone. Get a new URL with a valid token.",
   set_archived: "The candidate set is archived; a human has to restore it in the web UI first.",
   target_archived: "The target asset is archived; a human has to restore it in the web UI first.",
-  token_not_allowed:
-    "API tokens may not do this (managing tokens, agents or project members, creating projects with POST /projects). Ask a human.",
   last_project_admin:
     "The project needs at least one active project admin; make someone else project admin first. Only a human can manage members.",
   route_not_registered:
@@ -377,6 +382,7 @@ const toolKey = (tool: string, key: string | undefined, entry?: number) =>
 const SERVER_INSTRUCTIONS = `Kiste stores the assets of creative projects (images, 3D models, audio, text) with versions, a review status, comment threads and candidate sets. Humans review in the web UI; every result links there.
 
 - Refer to assets and candidate sets as "project/asset" (e.g. "space-boys/anchor") or by ID; comments by ID.
+- Work in the project you were given. If none fits, create_project makes one (only with an agent token for all projects); Error slug_taken names the project that already exists.
 - Make assets findable: give create_asset and create_candidate_set a description and tags (update_asset changes them later, for sets too), and look for something that fits with search_assets (match=any) before making something new.
 - Start with list_open_feedback: it lists what to work on next (comments on your uploads, @mentions, rejections, marks on your candidates, the decision on a whole run). Pass its nextSince as since in the next call.
 - A comment can point to a spot of its version: list_open_feedback shows it as anchor (and anchorPx for images), add_comment sets it.
@@ -692,6 +698,42 @@ For a candidate set: one page of its candidates by number (default ${CANDIDATE_P
             provenance: shorten(v.provenance),
             url: assetWebUrl(publicUrl, a, v.number),
           })),
+        };
+      }),
+  );
+
+  server.registerTool(
+    "create_project",
+    {
+      title: "Create a project",
+      description: `Create a project (e.g. a game or a topic) when none fits yet; then create assets and candidate sets in it with its slug as project. Only an agent token without a project list (one for all projects) may do this; any other token gets Error token_not_allowed (HTTP 403), and a human creates the project instead. The project starts without members: global admins see it, your token reaches it at once as editor, and an admin adds humans later. If the slug (given, or derived from the name) is taken, the call fails with Error slug_taken (HTTP 409) and error.details.project names the existing project ({ id, slug, name }): that is how you find a project you created in an earlier session; work in it instead of creating another. Returns the project with its slug and web link. Needs scope write and an agent token without a project list.`,
+      inputSchema: z.object({
+        name: ProjectCreate.shape.name.describe('Display name, e.g. "Space Boys"'),
+        slug: ProjectCreate.shape.slug.describe(
+          'Optional: the project part of every reference (lowercase letters, digits, single hyphens, at most 64 characters, e.g. "space-boys"); derived from the name if omitted. It cannot be changed later except by a global admin.',
+        ),
+        description: ProjectCreate.shape.description.describe(
+          "Optional description (Markdown): what the project is for",
+        ),
+        idempotencyKey: Key.optional(),
+      }),
+      annotations: WRITES,
+    },
+    ({ idempotencyKey, ...body }) =>
+      respond(async () => {
+        const p = await api<ProjectDto>({
+          method: "POST",
+          path: "/projects",
+          body,
+          idempotencyKey: toolKey("create_project", idempotencyKey),
+        });
+        return {
+          id: p.id,
+          slug: p.slug,
+          name: p.name,
+          description: p.description,
+          role: p.role,
+          url: webUrl(publicUrl, `/p/${encodeURIComponent(p.slug)}`),
         };
       }),
   );

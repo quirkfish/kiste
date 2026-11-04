@@ -9,10 +9,11 @@ import {
   setProjectArchived,
   updateProject,
 } from "@kiste/core/db";
-import { adminOnly, allowedProjects, roleOf } from "../access.ts";
+import { allowedProjects, projectCreatorOnly, roleOf } from "../access.ts";
 import { auditContext } from "../audit.ts";
 import type { Actor } from "../auth.ts";
 import { ApiError } from "../errors.ts";
+import { IdempotencyHeaders, idempotencyErrors, idempotent, replayable } from "../idempotency.ts";
 import {
   Archive,
   createRouter,
@@ -64,7 +65,8 @@ export const toProjectDto = (p: Project, actor: Actor): z.infer<typeof ProjectSc
   role: visibleRole(actor, p.id),
 });
 
-const ProjectCreate = z
+/** Body von `POST /projects`, auch die Eingaben des MCP-Werkzeugs `create_project`. */
+export const ProjectCreate = z
   .object({ name: Name, slug: Slug.optional(), description: Description.optional() })
   .openapi("ProjectCreate");
 const ProjectUpdate = ProjectCreate.partial().openapi("ProjectUpdate");
@@ -107,16 +109,25 @@ export function projectRoutes(db: Db) {
       path: "/projects",
       tags,
       description:
-        "Nur globale Admins (Admin-Anmeldung oder Admin-Token): jede andere Anmeldung 403 `admin_required`, jedes API-Token 403 `token_not_allowed`, auch das eines Admins. 409: Slug vergeben oder gleich der ID eines Projekts.",
-      middleware: [adminOnly] as const,
-      request: jsonBody(ProjectCreate),
-      responses: { 201: json(ProjectSchema, "Angelegt"), ...errorResponses(409, 422) },
+        "Globale Admins (Admin-Anmeldung oder Admin-Token) und Agenten-Tokens ohne Projektbeschränkung (gespeicherte Projektliste leer) mit Scope `write` (ADR 0020). Jede andere Anmeldung bekommt 403 `admin_required`, jedes andere API-Token 403 `token_not_allowed`: ein auf Projekte beschränktes Agenten-Token und jedes persönliche Token, auch das eines Admins. Das neue Projekt hat keine Mitglieder; globale Admins sehen es wie jedes Projekt, ein Agenten-Token ohne Projektbeschränkung erreicht es sofort als Bearbeiter. Slug vergeben (angegeben oder aus dem Namen; auch gleich der ID eines Projekts): Ein Agent bekommt 409 `slug_taken`, `error.details.project` nennt das vorhandene Projekt (`id`, `slug`, `name`). Eine Anmeldung und das Admin-Token bekommen bei einem Slug aus dem Namen den ersten freien mit angehängter Zahl (`space-boys-2`), bei einem angegebenen 409 `conflict`.",
+      middleware: [projectCreatorOnly, idempotent(db)] as const,
+      request: { ...jsonBody(ProjectCreate), headers: IdempotencyHeaders },
+      responses: {
+        201: replayable(json(ProjectSchema, "Angelegt")),
+        ...errorResponses(),
+        ...idempotencyErrors(
+          "Slug vergeben oder gleich der ID eines Projekts (`conflict`, bei Agenten `slug_taken` mit dem vorhandenen Projekt in `error.details.project`)",
+        ),
+      },
     }),
-    (c) =>
-      c.json(
-        toProjectDto(createProject(db, c.req.valid("json"), auditContext(c)), c.get("actor")),
-        201,
-      ),
+    (c) => {
+      const actor = c.get("actor");
+      const project = createProject(db, c.req.valid("json"), auditContext(c), {
+        // Ein Agent erkennt am 409, dass es sein Projekt schon gibt (ADR 0020); die Web-UI hängt eine Zahl an.
+        takenSlug: actor.user?.kind === "agent" ? "fail" : "suffix",
+      });
+      return c.json(toProjectDto(project, actor), 201);
+    },
   );
 
   router.openapi(

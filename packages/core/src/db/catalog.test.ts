@@ -178,6 +178,57 @@ describe("Slugs", () => {
       expect.objectContaining({ code: "conflict" }),
     );
   });
+
+  describe("takenSlug: fail (Agenten, ADR 0020)", () => {
+    const failing = (input: { name: string; slug?: string }) => {
+      try {
+        createProject(db, input, undefined, { takenSlug: "fail" });
+      } catch (err) {
+        return err;
+      }
+      throw new Error("createProject hätte scheitern müssen");
+    };
+
+    test("Slug aus dem Namen oder angegeben, schon vergeben → slug_taken mit dem vorhandenen Projekt, nichts angelegt", () => {
+      const existing = createProject(db, { name: "Space Boys" });
+      for (const input of [{ name: "Space Boys" }, { name: "Anders", slug: "space-boys" }]) {
+        const err = failing(input);
+        expect(err).toBeInstanceOf(DomainError);
+        expect(err).toMatchObject({
+          code: "conflict",
+          reason: "slug_taken",
+          details: { project: { id: existing.id, slug: "space-boys", name: "Space Boys" } },
+        });
+        expect((err as Error).message).toContain("space-boys");
+      }
+      expect(db.select().from(schema.projects).all()).toHaveLength(1);
+    });
+
+    test("ein Slug gleich der ID eines Projekts nennt dieses Projekt, wie es die Referenz träfe", () => {
+      const existing = createProject(db, { name: "A", slug: "a" });
+      expect(failing({ name: "B", slug: existing.id })).toMatchObject({
+        reason: "slug_taken",
+        details: { project: { id: existing.id, slug: "a", name: "A" } },
+      });
+    });
+
+    test("ein freier Slug legt an, wie ohne Option; ein ungültiger angegebener bleibt invalid", () => {
+      createProject(db, { name: "Space Boys" });
+      const fresh = createProject(db, { name: "Moon Base" }, undefined, { takenSlug: "fail" });
+      expect(fresh.slug).toBe("moon-base");
+      const given = createProject(db, { name: "X", slug: "x-1" }, undefined, { takenSlug: "fail" });
+      expect(given.slug).toBe("x-1");
+      expect(failing({ name: "Y", slug: "Nicht Gültig" })).toMatchObject({ code: "invalid" });
+    });
+
+    test("ohne Option (suffix) bleibt es beim angehängten Zähler", () => {
+      createProject(db, { name: "Space Boys" });
+      const suffixed = createProject(db, { name: "Space Boys" }, undefined, {
+        takenSlug: "suffix",
+      });
+      expect(suffixed.slug).toBe("space-boys-2");
+    });
+  });
 });
 
 describe("ungültige Versionen", () => {

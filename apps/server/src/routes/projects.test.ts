@@ -1,6 +1,6 @@
 import { PROJECT_ROLES } from "@kiste/core";
 import { describe, expect, test } from "vitest";
-import { testApp } from "../testing.ts";
+import { TEST_PUBLIC_URL, TEST_TOKEN, testApp } from "../testing.ts";
 
 describe("/projects", () => {
   test("anlegen, lesen per ID und Slug, ändern, archivieren", async () => {
@@ -124,6 +124,189 @@ describe("/projects", () => {
       ]);
       expect((await member.request("GET", "/projects/b")).status).toBe(404);
       expect((await t.token(member.id).request("GET", "/projects/b")).status).toBe(404);
+    });
+  });
+
+  describe("anlegen mit einem Agenten-Token ohne Projektbeschränkung (ADR 0020)", () => {
+    /** `POST /projects` mit `auth` (Bearer oder Cookie) und optional einem `Idempotency-Key`. */
+    async function create(
+      t: ReturnType<typeof testApp>,
+      auth: { token: string } | { cookie: string },
+      body: unknown,
+      key?: string,
+    ) {
+      const res = await t.app.request("/api/v1/projects", {
+        method: "POST",
+        headers: {
+          ...("token" in auth
+            ? { Authorization: `Bearer ${auth.token}` }
+            : { Cookie: auth.cookie, Origin: TEST_PUBLIC_URL }),
+          "Content-Type": "application/json",
+          ...(key ? { "Idempotency-Key": key } : {}),
+        },
+        body: JSON.stringify(body),
+      });
+      // biome-ignore lint/suspicious/noExplicitAny: Tests lesen beliebige JSON-Antworten.
+      return { status: res.status, body: (await res.json()) as any, res };
+    }
+    const projectCount = (t: ReturnType<typeof testApp>) =>
+      (t.db.$client.prepare("SELECT count(*) AS n FROM projects").get() as { n: number }).n;
+
+    test("legt an, wirkt darin als Bearbeiter und legt gleich ein Kandidaten-Set an; ohne Mitglieder, Admins sehen es", async () => {
+      const t = testApp();
+      const bot = t.agent("comfy-bot");
+      const client = t.token(bot.id);
+      const created = await create(t, client, {
+        name: "Moon Base",
+        description: "Alles für den Mond",
+      });
+      expect(created.status, JSON.stringify(created.body)).toBe(201);
+      expect(created.body).toMatchObject({
+        slug: "moon-base",
+        name: "Moon Base",
+        description: "Alles für den Mond",
+        archivedAt: null,
+        role: "editor",
+      });
+      const set = await client.request("POST", "/projects/moon-base/candidate-sets", {
+        name: "Lauf 1",
+      });
+      expect([set.status, set.body.ref]).toEqual([201, "moon-base/lauf-1"]);
+      expect((await client.request("GET", "/projects/moon-base")).body.role).toBe("editor");
+
+      // Keine Mitglieder; ein globaler Admin sieht es wie jedes Projekt, ein Mensch ohne Mitgliedschaft nicht.
+      expect((await t.api("GET", "/projects/moon-base/members")).body.items).toEqual([]);
+      const rainer = t.user("rainer", { isAdmin: true });
+      expect((await rainer.request("GET", "/projects")).body.items).toEqual([
+        expect.objectContaining({ slug: "moon-base", role: "project_admin" }),
+      ]);
+      expect((await t.user("nora").request("GET", "/projects/moon-base")).status).toBe(404);
+
+      // Im Audit-Log mit dem Agenten als Akteur.
+      const row = t.db.$client
+        .prepare("SELECT * FROM audit_events WHERE action = 'project.created'")
+        .get() as Record<string, unknown>;
+      expect(row).toMatchObject({
+        auth: "token",
+        actor_id: bot.id,
+        actor_handle: "comfy-bot",
+        token_id: client.id,
+        project_id: created.body.id,
+        target_ref: "moon-base",
+      });
+    });
+
+    test("andere Tokens 403 token_not_allowed, Sessions ohne Admin-Recht 403 admin_required, ohne write insufficient_scope", async () => {
+      const t = testApp();
+      const a = (await t.api("POST", "/projects", { name: "A" })).body;
+      const bot = t.agent("comfy-bot");
+      const ed = t.user("ed", { projects: { [a.id]: "editor" } });
+      const rainer = t.user("rainer", { isAdmin: true });
+      const before = projectCount(t);
+      for (const [label, client] of [
+        ["beschränktes Agenten-Token", t.token(bot.id, { projects: [a.id] })],
+        [
+          "beschränktes Agenten-Token nur mit read",
+          t.token(bot.id, { projects: [a.id], scopes: ["read"] }),
+        ],
+        ["persönliches Token eines Bearbeiters", t.token(ed.id)],
+        ["persönliches Token eines globalen Admins", t.token(rainer.id)],
+      ] as const) {
+        const res = await create(t, client, { name: "Neu" });
+        expect([res.status, res.body.error.code], label).toEqual([403, "token_not_allowed"]);
+        expect(res.body.error.message, label).toContain("Agenten-Token ohne Projektbeschränkung");
+      }
+      for (const scopes of [["read"], ["comment"], ["read", "comment"]] as const) {
+        const res = await create(t, t.token(bot.id, { scopes: [...scopes] }), { name: "Neu" });
+        expect([res.status, res.body.error.code], scopes.join("+")).toEqual([
+          403,
+          "insufficient_scope",
+        ]);
+      }
+      for (const session of [ed, t.user("pia", { projects: { [a.id]: "project_admin" } })]) {
+        const res = await create(t, session, { name: "Neu" });
+        expect([res.status, res.body.error.code]).toEqual([403, "admin_required"]);
+      }
+      // Agenten haben kein Passwort; eine Session eines Agenten (nur in Tests) hat keine Admin-Rechte.
+      const agentSession = t.user("bot-session", { kind: "agent" });
+      expect((await create(t, agentSession, { name: "Neu" })).body.error.code).toBe(
+        "admin_required",
+      );
+      expect(projectCount(t)).toBe(before);
+
+      // Globaler Admin per Session, Admin-Token und das unbeschränkte Agenten-Token mit write.
+      expect((await create(t, rainer, { name: "Neu" })).status).toBe(201);
+      expect((await create(t, { token: TEST_TOKEN }, { name: "Neu" })).status).toBe(201);
+      expect(
+        (await create(t, t.token(bot.id, { scopes: ["write"] }), { name: "Neu 3" })).status,
+      ).toBe(201);
+      expect(projectCount(t)).toBe(before + 3);
+    });
+
+    test("derselbe Idempotency-Key zweimal: dasselbe Projekt, kein zweites, eine Zeile im Audit-Log", async () => {
+      const t = testApp();
+      const client = t.token(t.agent("comfy-bot").id);
+      const body = { name: "Moon Base", slug: "moon" };
+      const first = await create(t, client, body, "projekt-1");
+      expect(first.status).toBe(201);
+      expect(first.res.headers.get("idempotent-replayed")).toBeNull();
+      const again = await create(t, client, body, "projekt-1");
+      expect([again.status, again.res.headers.get("idempotent-replayed")]).toEqual([201, "true"]);
+      expect(again.body).toEqual(first.body);
+      expect(projectCount(t)).toBe(1);
+      const audit = t.db.$client
+        .prepare("SELECT count(*) AS n FROM audit_events WHERE action = 'project.created'")
+        .get() as { n: number };
+      expect(audit.n).toBe(1);
+      // Derselbe Schlüssel mit anderem Body: 422, nichts angelegt.
+      const reused = await create(t, client, { name: "Anders" }, "projekt-1");
+      expect([reused.status, reused.body.error.code]).toEqual([422, "idempotency_key_reused"]);
+      // Ohne Schlüssel entsteht nichts doppelt, der Slug ist vergeben.
+      expect((await create(t, client, body)).body.error.code).toBe("slug_taken");
+      expect(projectCount(t)).toBe(1);
+
+      // Auch für Sessions: Ein Admin wiederholt mit demselben Schlüssel und bekommt kein `moon-base-2`.
+      const rainer = t.user("rainer", { isAdmin: true });
+      const session = await create(t, rainer, { name: "Mars" }, "projekt-1");
+      const replay = await create(t, rainer, { name: "Mars" }, "projekt-1");
+      expect([
+        session.status,
+        replay.status,
+        replay.res.headers.get("idempotent-replayed"),
+      ]).toEqual([201, 201, "true"]);
+      expect(replay.body.id).toBe(session.body.id);
+      expect(projectCount(t)).toBe(2);
+    });
+
+    test("Slug vergeben: der Agent bekommt 409 slug_taken mit dem vorhandenen Projekt, eine Admin-Session einen freien Slug", async () => {
+      const t = testApp();
+      const existing = (await t.api("POST", "/projects", { name: "Space Boys" })).body;
+      const client = t.token(t.agent("comfy-bot").id);
+      for (const body of [
+        { name: "Space Boys" },
+        { name: "Space Boys", description: "noch mal" },
+        { name: "Ganz anders", slug: "space-boys" },
+        { name: "Per ID", slug: existing.id },
+      ]) {
+        const res = await create(t, client, body);
+        expect([res.status, res.body.error.code], JSON.stringify(body)).toEqual([
+          409,
+          "slug_taken",
+        ]);
+        expect(res.body.error.details).toEqual({
+          project: { id: existing.id, slug: "space-boys", name: "Space Boys" },
+        });
+      }
+      expect(projectCount(t)).toBe(1);
+
+      const rainer = t.user("rainer", { isAdmin: true });
+      const free = await create(t, rainer, { name: "Space Boys" });
+      expect([free.status, free.body.slug]).toEqual([201, "space-boys-2"]);
+      expect((await t.api("POST", "/projects", { name: "Space Boys" })).body.slug).toBe(
+        "space-boys-3",
+      );
+      const given = await create(t, rainer, { name: "X", slug: "space-boys" });
+      expect([given.status, given.body.error.code]).toEqual([409, "conflict"]);
     });
   });
 });

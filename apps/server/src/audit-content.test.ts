@@ -235,9 +235,10 @@ async function comment(send: Send, asset: { id: string }, extra: Record<string, 
 
 const SCENARIOS: Scenario[] = [
   {
+    // Mit `token`: das Token des Agenten reicht in alle Projekte (ADR 0020), der Agent ist der Akteur.
     route: "POST /api/v1/projects",
     name: "Projekt anlegen",
-    auth: NO_TOKEN,
+    auth: ALL,
     run: (_f, send) => send("POST", "/projects", { name: "Neu" }),
     expect: (_f, _ctx, reply) => [
       {
@@ -992,6 +993,12 @@ describe("Idempotenz", () => {
     rows: number;
   }[] = [
     {
+      route: "POST /projects",
+      fail: () => ["POST", "/projects", { name: "X", slug: "space-boys" }, 409],
+      ok: () => ["POST", "/projects", { name: "X", slug: "x" }],
+      rows: 1,
+    },
+    {
       route: "POST /assets",
       setup: (f) => f.asset("Anker"),
       fail: (f) => ["POST", "/assets", { project: f.project.id, name: "X", slug: "anker" }, 409],
@@ -1185,6 +1192,8 @@ describe("Fehlerfälle schreiben nichts", () => {
       ["Rolle", () => viewer.request("PATCH", `/assets/${asset.id}`, { name: "X" }), 403],
       ["Rolle", () => viewer.request("POST", `/projects/${f.project.id}/archive`), 403],
       ["Rolle", () => viewer.request("POST", "/projects", { name: "X" }), 403],
+      ["Slug vergeben (Agent)", () => f.clients.token("POST", "/projects", { name: "Ziel" }), 409],
+      ["Scope", () => reader.request("POST", "/projects", { name: "X" }), 403],
       ["Scope", () => reader.request("POST", `/assets/${asset.id}/versions`, f.version()), 403],
       ["Scope", () => reader.request("PUT", `/assets/${asset.id}/tags`, { tags: ["a"] }), 403],
       ["Schema", () => f.api("PATCH", `/projects/${f.project.id}`, { slug: "Kein Slug" }), 400],

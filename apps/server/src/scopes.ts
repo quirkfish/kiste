@@ -24,8 +24,8 @@ export type RouteAccess =
   /** Jeder angemeldete Akteur, auch ein Token ohne passenden Scope (`GET /auth/me` für `kiste whoami`). */
   | "any"
   /**
-   * Nie mit einem API-Token: eigenes Konto, Tokens, Agenten, Projekte anlegen, Ersteinrichtung. Ob Session oder
-   * Admin-Token genügt, prüft die Route.
+   * Nie mit einem API-Token: eigenes Konto, Tokens, Agenten, Ersteinrichtung. Ob Session oder Admin-Token genügt,
+   * prüft die Route.
    */
   | "no-token"
   /**
@@ -35,6 +35,9 @@ export type RouteAccess =
    *   `idempotent` und der Handler laufen (Routen, deren Projekt erst der Body nennt oder die keines haben).
    * - `noToken`: nie mit einem API-Token (403 `token_not_allowed` noch vor dem Scope); Sessions durchlaufen Pfadregel
    *   und Mindestrolle wie sonst, das Admin-Token geht durch.
+   * - `tokens: "unrestricted-agent"`: von den API-Tokens nur die von Agenten ohne Projektbeschränkung (gespeicherte
+   *   Projektliste leer, ADR 0020); jedes andere 403 `token_not_allowed` noch vor dem Scope. Sessions und Admin-Token
+   *   wie sonst; wer von ihnen darf, prüft die Route.
    */
   | {
       scopes: readonly TokenScope[];
@@ -42,6 +45,7 @@ export type RouteAccess =
       role?: ProjectRole;
       floor?: true;
       noToken?: true;
+      tokens?: "unrestricted-agent";
     };
 
 const read = (project: ProjectRule) => ({ scopes: ["read"], project }) as const;
@@ -113,10 +117,11 @@ export const ROUTE_ACCESS: ReadonlyMap<string, RouteAccess> = new Map(
     "POST /api/v1/account-links/lookup": "public",
     "POST /api/v1/account-links/redeem": "public",
 
-    // Projekte: Die Liste filtert. Anlegen nur globale Admins (`adminOnly`), nie per Token; ändern und archivieren
-    // Projekt-Admins, den Slug nur globale Admins (prüft die Route).
+    // Projekte: Die Liste filtert. Anlegen globale Admins und Agenten-Tokens ohne Projektbeschränkung (ADR 0020; die
+    // Route prüft, wer von Sessions und Admin-Token), kein anderes Token; ändern und archivieren Projekt-Admins, den
+    // Slug nur globale Admins (prüft die Route).
     "GET /api/v1/projects": read("handler"),
-    "POST /api/v1/projects": "no-token",
+    "POST /api/v1/projects": { scopes: ["write"], project: "none", tokens: "unrestricted-agent" },
     "GET /api/v1/projects/:project": read("path"),
     "PATCH /api/v1/projects/:project": projectAdmin("path"),
     "POST /api/v1/projects/:project/archive": projectAdmin("path"),

@@ -74,8 +74,15 @@ const NO_TOKEN_PATH = [
   "POST /api/v1/share-links",
   "POST /api/v1/share-links/:id/revoke",
 ];
-/** Token-Akteure der Matrix, die nicht das Admin-Token sind. */
+/** Token-Akteure der Matrix, die nicht das Admin-Token sind; keines ist ein Agenten-Token ohne Projektbeschränkung. */
 const TOKENS: readonly string[] = ["editorToken", "projectAdminToken", "agentToken"];
+
+/**
+ * Routen, die von den API-Tokens nur die von Agenten ohne Projektbeschränkung nehmen (`tokens: "unrestricted-agent"`,
+ * ADR 0020), unabhängig von der Tabelle gepflegt. Sie haben kein Projekt und keine Boden-Regel: Von Sessions und
+ * Admin-Token lässt die Route nur globale Admins durch (jede andere Session 403 `admin_required`).
+ */
+const UNRESTRICTED_AGENT_ONLY = ["POST /api/v1/projects"];
 
 /**
  * Routen ohne Projekt im Pfad, die keine Boden-Regel tragen, mit Grund. `ANY_ACTOR`: dauerhaft; was ein Akteur sieht,
@@ -109,7 +116,6 @@ const NO_TOKEN_WHO: Record<string, { who: "admin" | "session" | "admin-token"; b
   "GET /api/v1/agents/:id/tokens": { who: "admin" },
   "POST /api/v1/agents/:id/tokens": { who: "admin" },
   "POST /api/v1/agents/:id/tokens/:tokenId/revoke": { who: "admin" },
-  "POST /api/v1/projects": { who: "admin" },
   "GET /api/v1/audit": { who: "admin" },
   "GET /api/v1/accounts": { who: "admin" },
   "PATCH /api/v1/accounts/:id": { who: "admin" },
@@ -158,12 +164,21 @@ describe("Tabelle und Orakel", () => {
   test("Routen ohne Projekt: jede steht in ANY_ACTOR oder trägt `floor`, und umgekehrt", () => {
     const none = entries.filter(({ access }) => access.project === "none");
     const unlisted = none
-      .filter(({ key, access }) => !access.floor && !ANY_ACTOR.includes(key))
+      .filter(
+        ({ key, access }) =>
+          !access.floor && !ANY_ACTOR.includes(key) && !UNRESTRICTED_AGENT_ONLY.includes(key),
+      )
       .map(({ key }) => key);
     expect(
       unlisted,
       "Neue Route mit Projektregel `none`: `floor: true` setzen oder mit Grund in ANY_ACTOR (access-roles.test.ts) eintragen",
     ).toEqual([]);
+    for (const key of UNRESTRICTED_AGENT_ONLY) {
+      const access = ROUTE_ACCESS.get(key);
+      expect(typeof access === "object" && access.project === "none" && !access.floor, key).toBe(
+        true,
+      );
+    }
     for (const key of ANY_ACTOR) {
       const access = ROUTE_ACCESS.get(key);
       expect(typeof access === "object" && access.project === "none" && !access.floor, key).toBe(
@@ -189,6 +204,16 @@ describe("Tabelle und Orakel", () => {
         "ALL /api/v1/uploads/*",
       ].sort(),
     );
+  });
+
+  test("`tokens: unrestricted-agent` steht genau an den Routen in UNRESTRICTED_AGENT_ONLY", () => {
+    expect(
+      entries
+        .filter(({ access }) => access.tokens === "unrestricted-agent")
+        .map(({ key }) => key)
+        .sort(),
+      "Neue Route mit `tokens`: in UNRESTRICTED_AGENT_ONLY (access-roles.test.ts) eintragen",
+    ).toEqual([...UNRESTRICTED_AGENT_ONLY].sort());
   });
 
   test("`noToken` steht genau an den Routen in NO_TOKEN_PATH", () => {
@@ -422,6 +447,14 @@ describe("Matrix: Route mal Akteur", () => {
         if (NO_TOKEN_PATH.includes(key) && TOKENS.includes(name)) {
           // Nie mit einem Token: 403 vor Scope und Boden-Regel (Gast-Links, ADR 0019).
           expect([res.status, code], label).toEqual([403, "token_not_allowed"]);
+        } else if (UNRESTRICTED_AGENT_ONLY.includes(key)) {
+          // Kein Token der Matrix reicht in alle Projekte: 403 vor dem Scope. Von den Sessions nur globale Admins.
+          const want = TOKENS.includes(name)
+            ? "token_not_allowed"
+            : name === "globalAdmin" || name === "adminToken"
+              ? "durch"
+              : "admin_required";
+          expect(res.status === 403 ? code : "durch", label).toBe(want);
         } else if (access.floor && below) {
           expect([res.status, code], label).toEqual([403, "insufficient_role"]);
           expect(res.body.error.details, label).toEqual({
@@ -626,19 +659,30 @@ describe("Projekte ändern, archivieren, anlegen", () => {
     expect((await s.api("GET", `/projects/${s.a.id}`)).body.name).toBe("A");
   });
 
-  test("POST /projects: nur globale Admins, kein Token", async () => {
+  test("POST /projects: globale Admins und Agenten-Tokens ohne Projektbeschränkung, kein anderes Token (ADR 0020)", async () => {
     const s = await seed();
-    const viewer = await s.actors.viewer.request("POST", "/projects", { name: "Neu" });
-    expect([viewer.status, viewer.body.error.code]).toEqual([403, "admin_required"]);
-    const bot = s.agent("unbeschraenkt");
-    for (const token of [s.actors.editorToken, s.token(bot.id), s.token(s.humans.globalAdmin.id)]) {
+    for (const name of ["viewer", "projectAdmin", "adminB"] as const) {
+      const res = await s.actors[name].request("POST", "/projects", { name: "Neu" });
+      expect([res.status, res.body.error.code], name).toEqual([403, "admin_required"]);
+    }
+    for (const token of [
+      s.actors.editorToken,
+      s.actors.projectAdminToken,
+      s.actors.agentToken,
+      s.token(s.humans.globalAdmin.id),
+    ]) {
       const res = await token.request("POST", "/projects", { name: "Neu" });
       expect([res.status, res.body.error.code]).toEqual([403, "token_not_allowed"]);
     }
+    expect(count(s, "projects")).toBe(2);
+    const bot = s.agent("unbeschraenkt");
+    const byAgent = await s.token(bot.id).request("POST", "/projects", { name: "Vom Agenten" });
+    expect([byAgent.status, byAgent.body.role]).toEqual([201, "editor"]);
     expect((await s.actors.globalAdmin.request("POST", "/projects", { name: "Neu" })).status).toBe(
       201,
     );
     expect((await s.api("POST", "/projects", { name: "Neu" })).status).toBe(201);
+    expect(count(s, "projects")).toBe(5);
   });
 });
 
@@ -1021,7 +1065,9 @@ describe("Fehlertexte", () => {
     expect(doc).toContain("insufficient_role");
     expect(doc).toContain("in einem Projekt, das der Akteur nicht sehen darf");
     expect(HINTS.insufficient_role).toContain("required");
-    expect(HINTS.token_not_allowed).toContain("POST /projects");
-    expect(HINTS.token_not_allowed).not.toContain("restricted");
+    // Projekte anlegen geht mit einem Agenten-Token für alle Projekte (ADR 0020); der Hinweis sagt, mit welchem.
+    expect(HINTS.token_not_allowed).toContain("create_project");
+    expect(HINTS.token_not_allowed).toContain("agent token without a project list");
+    expect(HINTS.slug_taken).toContain("error.details.project");
   });
 });

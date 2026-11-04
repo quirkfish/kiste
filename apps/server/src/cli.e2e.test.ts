@@ -628,6 +628,62 @@ describe("kiste.mjs: Asset-Befehle", { timeout: 120_000 }, () => {
     expect(JSON.parse((await run(plain)).stdout).ref).toBe("doppelt/einmal-2");
   });
 
+  test("project create mit einem Agenten-Token für alle Projekte → set create und push darin; derselbe Schlüssel gibt dasselbe Projekt, ohne Schlüssel slug_taken; ein beschränktes Token darf nicht", async () => {
+    const bot = t.agent("projekt-bot");
+    const { token } = t.token(bot.id, { scopes: ["read", "write"] });
+    const agent = { KISTE_SERVER: baseUrl, KISTE_TOKEN: token };
+    const args = ["project", "create", "Mondbasis", "--idempotency-key", "projekt-0815", "--json"];
+    const first = await run(args, agent);
+    expect(first.code, first.stderr).toBe(0);
+    const project = JSON.parse(first.stdout);
+    expect(project).toMatchObject({ slug: "mondbasis", name: "Mondbasis", role: "editor" });
+    const again = await run(args, agent);
+    expect(again.code).toBe(0);
+    expect(JSON.parse(again.stdout).id).toBe(project.id);
+
+    const set = await run(["set", "create", "mondbasis", "Krater Lauf 1", "--json"], agent);
+    expect(set.code, set.stderr).toBe(0);
+    expect(JSON.parse(set.stdout).ref).toBe("mondbasis/krater-lauf-1");
+    write("krater.bin", randomBytes(100));
+    expect((await run(["push", "krater.bin", "--new", "mondbasis"], agent)).code).toBe(0);
+
+    const taken = await run(["project", "create", "Mondbasis"], agent);
+    expect(taken.code).toBe(1);
+    expect(taken.stderr).toBe(
+      "kiste: Project mondbasis (Mondbasis) already exists: the slug is taken, nothing was created. Work in it (e.g. kiste set create mondbasis <name>), or choose another name or --slug.\n",
+    );
+    // Mit --json steht das vorhandene Projekt als Daten im Fehlerobjekt, wie bei REST und MCP.
+    const takenJson = await run(["project", "create", "Mondbasis", "--json"], agent);
+    expect(takenJson.code).toBe(1);
+    expect(JSON.parse(takenJson.stdout).error).toMatchObject({
+      code: "slug_taken",
+      serverCode: "slug_taken",
+      details: { project: { id: project.id, slug: "mondbasis", name: "Mondbasis" } },
+    });
+    const projects = await t.api("GET", "/projects");
+    expect(
+      projects.body.items.filter((p: { name: string }) => p.name === "Mondbasis"),
+    ).toHaveLength(1);
+    // Das Admin-Token bekommt, wie die Hilfe sagt, einen freien Slug mit Zahl statt slug_taken.
+    const admin = await run(["project", "create", "Mondbasis", "--json"]);
+    expect([admin.code, JSON.parse(admin.stdout).slug]).toEqual([0, "mondbasis-2"]);
+
+    const restricted = t.token(bot.id, { projects: [project.id] });
+    const denied = await run(["project", "create", "Andere", "--json"], {
+      KISTE_SERVER: baseUrl,
+      KISTE_TOKEN: restricted.token,
+    });
+    expect(denied.code).toBe(1);
+    expect(JSON.parse(denied.stdout).error).toMatchObject({
+      code: "forbidden",
+      serverCode: "token_not_allowed",
+    });
+    for (const output of [first, again, set, taken, takenJson, denied]) {
+      expect(output.stdout + output.stderr).not.toContain(token);
+      expect(output.stdout + output.stderr).not.toContain(restricted.token);
+    }
+  });
+
   test("pull: ein beschädigter Blob im Speicher wird erkannt, es bleibt weder Datei noch Temp-Datei", async () => {
     await t.api("POST", "/projects", { name: "Schaden" });
     const original = randomBytes(5000);

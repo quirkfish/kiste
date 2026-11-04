@@ -57,6 +57,13 @@ export function endpointKey(c: Context): string | undefined {
   return route && routeKey(route);
 }
 
+/**
+ * Ein Agenten-Token ohne Projektbeschränkung (ADR 0020): gespeicherte Projektliste leer, also `projectIds === null`
+ * (`tokenReach`); es erreicht jedes Projekt, auch ein neues. Darf Projekte anlegen.
+ */
+export const isUnrestrictedAgentToken = (actor: Actor) =>
+  actor.kind === "token" && actor.user.kind === "agent" && actor.projectIds === null;
+
 /** Ob der Akteur das Projekt sehen darf: bei `projectIds === null` jedes, sonst nur die Liste (`[]`: keines). */
 export const mayAccessProject = (actor: Actor, projectId: string) =>
   actor.projectIds === null || actor.projectIds.includes(projectId);
@@ -265,6 +272,25 @@ export const adminOnly = createMiddleware<{ Variables: AuthVariables }>(async (c
 });
 
 /**
+ * Projekte anlegen (ADR 0020): Admin-Anmeldung, Admin-Token und Agenten-Tokens ohne Projektbeschränkung; jede andere
+ * Session 403 `admin_required`. Andere Tokens weist schon `authorize` ab (`tokens: "unrestricted-agent"`), hier fail
+ * closed noch einmal. Als `middleware` der Route, vor `idempotent` und der Validierung des Bodys.
+ */
+export const projectCreatorOnly = createMiddleware<{ Variables: AuthVariables }>(
+  async (c, next) => {
+    const actor = c.get("actor");
+    if (!actor.isAdmin && !isUnrestrictedAgentToken(actor)) {
+      throw new ApiError(
+        403,
+        "admin_required",
+        "Projekte legen nur Admins (Admin-Anmeldung oder Admin-Token) und Agenten-Tokens ohne Projektbeschränkung an",
+      );
+    }
+    await next();
+  },
+);
+
+/**
  * Objekte, die ein Pfad direkt nennt, an zweiter Stelle nach `/api/v1`, mit der Meldung, die ihre Route für ein
  * unbekanntes Objekt gibt: Ein fremdes sieht für ein beschränktes Token genauso aus wie eines, das es nicht gibt.
  */
@@ -304,9 +330,10 @@ const decode = (segment: string) => {
 /**
  * Prüft nach der Anmeldung jeden Akteur gleich (ADR 0016), in dieser Reihenfolge: Eine Route ohne Eintrag in `table`
  * ist gesperrt (fail closed; Token `token_not_allowed`, Session `route_not_registered`), `no-token` und `noToken`
- * sperren Tokens, dann der Scope (nur Tokens, Sessions haben alle), die Boden-Regel (`floor`), bei der Regel `path` 404
- * für ein unbekanntes oder unsichtbares Objekt und danach 403 `insufficient_role` unter der Mindestrolle (`role`, sonst
- * `minRole(scopes)`). Nur das Admin-Token geht nach der Routensuche sofort durch. `table` nur für Tests anders.
+ * sperren Tokens, `tokens` alle außer den genannten, dann der Scope (nur Tokens, Sessions haben alle), die Boden-Regel
+ * (`floor`), bei der Regel `path` 404 für ein unbekanntes oder unsichtbares Objekt und danach 403 `insufficient_role`
+ * unter der Mindestrolle (`role`, sonst `minRole(scopes)`). Nur das Admin-Token geht nach der Routensuche sofort durch.
+ * `table` nur für Tests anders.
  */
 export function authorize(db: Db, table: ReadonlyMap<string, RouteAccess> = ROUTE_ACCESS) {
   return apiMiddleware(
@@ -328,20 +355,24 @@ export function authorize(db: Db, table: ReadonlyMap<string, RouteAccess> = ROUT
           "Diese Route steht nicht in der Zugriffstabelle und ist deshalb gesperrt",
         );
       }
-      const tokenNotAllowed = () =>
-        c.json(
-          errorBody(
-            "token_not_allowed",
-            "Mit einem API-Token nicht erlaubt, nur mit Anmeldung oder Admin-Token",
-          ),
-          403,
-        );
+      const tokenNotAllowed = (
+        message = "Mit einem API-Token nicht erlaubt, nur mit Anmeldung oder Admin-Token",
+      ) => c.json(errorBody("token_not_allowed", message), 403);
       if (access === undefined || access === "no-token") {
         // Sessions prüft bei `no-token` die Route selbst.
         if (actor.kind === "session") return next();
         return tokenNotAllowed();
       }
       if (access.noToken && actor.kind === "token") return tokenNotAllowed();
+      if (
+        access.tokens === "unrestricted-agent" &&
+        actor.kind === "token" &&
+        !isUnrestrictedAgentToken(actor)
+      ) {
+        return tokenNotAllowed(
+          "Mit diesem API-Token nicht erlaubt, nur mit Anmeldung, Admin-Token oder einem Agenten-Token ohne Projektbeschränkung",
+        );
+      }
       const missing = access.scopes.filter((scope) => !actor.scopes.includes(scope));
       if (missing.length > 0) {
         // Der Header nennt alle nötigen Scopes (RFC 6750), die Meldung nur, was fehlt.

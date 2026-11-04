@@ -4,6 +4,7 @@ import type { components, paths } from "./schema.ts";
 
 export type { components, paths };
 export type Project = components["schemas"]["Project"];
+export type ProjectCreate = components["schemas"]["ProjectCreate"];
 export type Asset = components["schemas"]["Asset"];
 export type AssetCreate = components["schemas"]["AssetCreate"];
 export type SearchHit = components["schemas"]["SearchHit"];
@@ -500,6 +501,25 @@ export function createKisteClient(options: ClientOptions) {
       } catch (err) {
         if (!isGone(err)) throw err;
       }
+    },
+
+    /**
+     * Ein neues Projekt (`POST /projects`): globale Admins und Agenten-Tokens ohne Projektbeschränkung (ADR 0020). Mit
+     * `Idempotency-Key` und Wiederholen wie `uploadVersion`: Ging die Antwort verloren, entsteht trotzdem nur ein
+     * Projekt. Ist der Slug vergeben, bekommt ein Agent 409 `slug_taken` (`KisteApiError`, `details.project` nennt das
+     * vorhandene Projekt), eine Anmeldung einen freien Slug mit angehängter Zahl.
+     */
+    async createProject(body: ProjectCreate, options: CreateOptions = {}): Promise<Project> {
+      const { idempotencyKey = newIdempotencyKey(), signal } = options;
+      return withRetries(options, () =>
+        call(
+          helperApi.POST("/projects", {
+            params: { header: { "idempotency-key": idempotencyKey } },
+            body,
+            signal,
+          }),
+        ),
+      );
     },
 
     /**

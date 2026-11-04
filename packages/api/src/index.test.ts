@@ -685,6 +685,65 @@ test("uploadAsset: ein Aufruf mit Idempotency-Key legt Asset und erste Version a
   expect(requests[1]?.body).toEqual(requests[0]?.body);
 });
 
+test("createProject: Idempotency-Key, nach verlorener Antwort derselbe Schlüssel; slug_taken als KisteApiError mit details", async () => {
+  const seen: { key: string | null; path: string; body: unknown }[] = [];
+  let reply: () => Response;
+  const client = createKisteClient({
+    baseUrl: "http://nas:3000",
+    token: "kiste_x",
+    fetch: async (input, init) => {
+      const request = input instanceof Request ? input : new Request(String(input), init);
+      seen.push({
+        key: request.headers.get("idempotency-key"),
+        path: new URL(request.url).pathname,
+        body: await request.json(),
+      });
+      return reply();
+    },
+  });
+  // Der Server legt beim ersten Mal an, die Antwort geht unterwegs verloren; die Wiederholung bekommt sie.
+  reply = () => {
+    reply = () => Response.json({ id: "p1", slug: "moon" }, { status: 201 });
+    throw new TypeError("fetch failed");
+  };
+  const project = await client.createProject(
+    { name: "Moon", description: "Mond" },
+    { retryDelayMs: 0 },
+  );
+  expect(project).toMatchObject({ id: "p1", slug: "moon" });
+  expect(seen).toHaveLength(2);
+  expect(seen[0]?.key).toMatch(/^[0-9a-f]{32}$/);
+  expect(seen[1]).toEqual({
+    key: seen[0]?.key,
+    path: "/api/v1/projects",
+    body: { name: "Moon", description: "Mond" },
+  });
+
+  // 409 `slug_taken` wird nicht wiederholt; `details` nennt das vorhandene Projekt.
+  reply = () =>
+    Response.json(
+      {
+        error: {
+          code: "slug_taken",
+          message: "Slug vergeben",
+          details: { project: { id: "p1", slug: "moon", name: "Moon" } },
+        },
+      },
+      { status: 409 },
+    );
+  const err = await client
+    .createProject({ name: "Moon" }, { idempotencyKey: "mein-vorgang", retryDelayMs: 0 })
+    .catch((e: unknown) => e);
+  expect(err).toBeInstanceOf(KisteApiError);
+  expect(err).toMatchObject({
+    status: 409,
+    code: "slug_taken",
+    details: { project: { id: "p1", slug: "moon", name: "Moon" } },
+  });
+  expect(seen).toHaveLength(3);
+  expect(seen[2]?.key).toBe("mein-vorgang");
+});
+
 test("uploadCandidates: je Eintrag eine Datei mit eigener Herkunft, ein Aufruf mit Idempotency-Key; nach verlorener Antwort derselbe Schlüssel", async () => {
   let posts = 0;
   const { client, requests } = memoryTusWithCreate(() => {

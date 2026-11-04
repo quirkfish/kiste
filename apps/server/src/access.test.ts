@@ -85,7 +85,8 @@ describe("Scope-Tabelle", () => {
   test("jede Route: ohne alle ihre Scopes 403 vor allem anderen, mit ihnen weiter zum Handler", async () => {
     const t = testApp();
     const bot = t.agent("comfy-bot");
-    // Jedes Token einzeln und eines mit zwei Scopes: Eine Route mit zwei Scopes braucht beide.
+    // Jedes Token einzeln und eines mit zwei Scopes: Eine Route mit zwei Scopes braucht beide. Die Tokens reichen in
+    // alle Projekte; `tokens: "unrestricted-agent"` lässt sie also durch.
     const tokens = ([["read"], ["write"], ["comment"], ["write", "comment"]] as const).map(
       (scopes) => ({ scopes, client: t.token(bot.id, { scopes: [...scopes] }) }),
     );
@@ -351,9 +352,15 @@ describe("Projektbeschränkung", () => {
 
   test("beschränkte Tokens legen keine Projekte an und nichts in fremden Projekten an", async () => {
     const { client, api, own, foreign, anker, tresor, ownSet, candidate, sha } = await seed();
-    const created = await client.request("POST", "/projects", { name: "Neu" });
-    expect(created.status).toBe(403);
-    expect(created.body.error.code).toBe("token_not_allowed");
+    // Projekte legen nur Agenten-Tokens ohne Projektbeschränkung an (ADR 0020), auch nicht mit dem Slug eines fremden.
+    for (const body of [{ name: "Neu" }, { name: "Geheim" }, { name: "X", slug: foreign.slug }]) {
+      const created = await client.request("POST", "/projects", body);
+      expect([created.status, created.body.error.code], JSON.stringify(body)).toEqual([
+        403,
+        "token_not_allowed",
+      ]);
+      expect(created.body.error).not.toHaveProperty("details");
+    }
     const files = [{ path: "b.txt", sha256: sha, role: "main" }];
 
     const notFound = { error: { code: "not_found", message: "Projekt nicht gefunden" } };
@@ -813,6 +820,8 @@ describe.each(["token", "session"] as const)(
         "ALL /api/v1/uploads/*",
         "GET /api/v1/blobs/:sha256",
         "GET /api/v1/users",
+        // Projekte anlegen (ADR 0020): Das neue Projekt gibt es noch nicht; wer darf, prüfen Tabelle und Route.
+        "POST /api/v1/projects",
         "PUT /api/v1/blobs",
       ]);
     });

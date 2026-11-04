@@ -45,6 +45,26 @@ test("--json: stdout ist ein JSON-Dokument, auch bei Fehlern; stderr bleibt leer
   const human = setup();
   human.out.error(fromServer);
   expect(human.stderr()).toBe("kiste: Nein\n");
+
+  // Daten zum Fehler (`details`, z. B. das vorhandene Projekt bei `slug_taken`) nur mit --json.
+  const withDetails = new CliError("slug_taken", "Gibt es schon", 1, "slug_taken", {
+    project: { id: "p1", slug: "space-boys", name: "Space Boys" },
+  });
+  const detailed = setup({ json: true });
+  detailed.out.error(withDetails);
+  expect(JSON.parse(detailed.stdout())).toEqual({
+    error: {
+      code: "slug_taken",
+      message: "Gibt es schon",
+      serverCode: "slug_taken",
+      details: { project: { id: "p1", slug: "space-boys", name: "Space Boys" } },
+    },
+  });
+  const humanDetails = setup();
+  humanDetails.out.error(withDetails);
+  expect(humanDetails.stderr()).toBe("kiste: Gibt es schon\n");
+  // `with` ändert Code und Meldung, die Daten bleiben.
+  expect(withDetails.with("conflict", "Anders").details).toEqual(withDetails.details);
 });
 
 test("--quiet unterdrückt Ergebnis und Hinweise, aber keine Fehler und nicht --json", () => {

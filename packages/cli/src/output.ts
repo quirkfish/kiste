@@ -1,6 +1,6 @@
 // Alle Ausgaben der CLI laufen hier durch. Drei Regeln:
 // - Mit `--json` ist stdout genau ein JSON-Dokument, auch bei Fehlern (`{"error": {"code", "message"}}`, wie die API,
-//   dazu `serverCode`, wenn der Server einen Fehlercode schickte);
+//   dazu `serverCode`, wenn der Server einen Fehlercode schickte, und `details`, wenn der Fehler Daten trägt);
 //   stderr bleibt leer, damit stdout und stderr zusammengelesen (`2>&1`) parsebar bleiben.
 // - Das Token steht nie in einer Ausgabe: Jeder Text läuft vor dem Schreiben durch `redact`, auch wenn eine Meldung
 //   (Netzwerkfehler, Serverantwort) es doch enthielte.
@@ -58,9 +58,16 @@ export function createOutput(options: {
     },
     error(err) {
       if (json) {
-        // `serverCode` nur, wenn der Server einen Code schickte (JSON.stringify lässt `undefined` weg).
+        // `serverCode` und `details` nur, wenn es sie gibt (JSON.stringify lässt `undefined` weg).
         const document = JSON.stringify(
-          { error: { code: err.code, message: err.message, serverCode: err.serverCode } },
+          {
+            error: {
+              code: err.code,
+              message: err.message,
+              serverCode: err.serverCode,
+              details: err.details,
+            },
+          },
           null,
           2,
         );
