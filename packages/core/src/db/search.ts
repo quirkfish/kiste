@@ -291,24 +291,20 @@ export type SearchHit = Asset & {
    * bzw. Kandidaten oder wenn sie ohne Benutzer entstand (Admin-Token).
    */
   creator: UserRef | null;
-  /** Nur bei Kandidaten-Sets: Anzahl der Kandidaten je Markierung (wie `CandidateSet.counts`), sonst `null`. */
+  /** Nur bei Kandidaten-Sets: Anzahl der Kandidaten und der behaltenen (wie `CandidateSet.counts`), sonst `null`. */
   counts: CandidateCounts | null;
   /** Nur bei Kandidaten-Sets: Nummer der Wahl (ADR 0020, wie `CandidateSet.pick`); `null` ohne Wahl und bei Assets. */
   pick: number | null;
   /**
-   * Nur bei Kandidaten-Sets: die Art der Entscheidung (wie `CandidateSet.decision.kind`, ein alter Ausgang `refine` gilt als
-   * `none`); `null` ohne Entscheidung und bei Assets. Bei `none` ist die Version der Wahl verworfen.
+   * Nur bei Kandidaten-Sets: die Art der Entscheidung (wie `CandidateSet.decision.kind`); `null` ohne Entscheidung und bei
+   * Assets. Bei `none` ist die Version der Wahl verworfen.
    */
   decision: SetDecisionKind | null;
 };
 
 /** Die Art der Entscheidung eines Sets (wie `toSetDecision`), sonst `null`. */
 const decisionKind = (asset: Asset): SetDecisionKind | null =>
-  asset.kind !== "candidate_set" || asset.setOutcome === null || asset.setOutcomeAt === null
-    ? null
-    : asset.setOutcome === "picked"
-      ? "picked"
-      : "none";
+  asset.kind !== "candidate_set" || asset.setOutcomeAt === null ? null : asset.setOutcome;
 
 /** Wörter einer Anfrage: Buchstaben, Ziffern und `_`. Operatoren von außen gibt es nicht, auch `OR` ist ein Wort. */
 const termsOf = (q: string) => q.normalize("NFKC").match(/[\p{L}\p{N}_]+/gu) ?? [];

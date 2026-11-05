@@ -157,7 +157,7 @@ export function withHint(failure: CliError, hint: string): CliError {
 /**
  * Weiß niemand, ob der Server den Vorgang schon ausgeführt hat? Nach einem Fehler ohne Antwort (`isTransient`), nach Strg+C
  * und nach einer Zeitüberschreitung: Die Anfrage kann angekommen sein. Dann nennt die Meldung den Schlüssel, mit dem
- * ein neuer Lauf gefahrlos ist; ohne ihn legte er etwas ein zweites Mal an oder bekäme „schon übernommen“.
+ * ein neuer Lauf gefahrlos ist; ohne ihn legte er etwas ein zweites Mal an oder bekäme „schon behalten“.
  */
 export function outcomeUnknown(err: unknown, failure: CliError): boolean {
   return isTransient(err) || failure.code === "cancelled" || failure.code === "timeout";

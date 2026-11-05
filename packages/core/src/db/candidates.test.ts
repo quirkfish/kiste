@@ -26,7 +26,6 @@ import {
   listCandidates,
   listRenditions,
   makeVersionCurrent,
-  markCandidates,
   moveAsset,
   openDb,
   openRejections,
@@ -103,7 +102,7 @@ describe("Kandidaten-Set anlegen", () => {
       description: "Seeds 1001–1041",
       sharedProvenance: { tool: "comfyui", workflow: "anker.json", seed: 0 },
       currentVersion: null,
-      counts: { none: 0, favorite: 0, rejected: 0, total: 0, promoted: 0 },
+      counts: { total: 0, kept: 0 },
     });
     // Detail und Referenz funktionieren für beide Arten.
     expect(getAsset(db, set.id).kind).toBe("candidate_set");
@@ -123,18 +122,19 @@ describe("Kandidaten-Set anlegen", () => {
   });
 
   test("Liste je Projekt mit Zählern, neueste zuerst; normale Assets fehlen", () => {
-    const { project, set } = seed(3);
+    const { project, set, candidates } = seed(3);
     const other = createCandidateSet(db, { project: project.id, name: "Kabinen-Lauf" });
     createAsset(db, { project: project.id, name: "Anker" });
-    markCandidates(db, { userId: null }, set.id, {
-      ids: listCandidates(db, set.id).items.map((c) => c.id),
-      mark: "favorite",
+    // Behalten zählt `kept`; der Favorit (ADR 0020) zählt dort nicht mit, er liegt im Ziel.
+    promoteCandidates(db, { userId: null }, set.id, {
+      ids: [at(candidates, 1).id],
+      target: { kind: "new-asset", name: "Anker 2" },
     });
 
     const { items } = listCandidateSets(db, { project: "space-boys" });
     expect(items.map((s) => s.name)).toEqual(["Kabinen-Lauf", "Anker-Lauf"]);
-    expect(items[1]?.counts).toEqual({ none: 0, favorite: 3, rejected: 0, total: 3, promoted: 0 });
-    expect(items[0]?.counts.total).toBe(0);
+    expect(items[1]?.counts).toEqual({ total: 3, kept: 1 });
+    expect(items[0]?.counts).toEqual({ total: 0, kept: 0 });
 
     const first = listCandidateSets(db, { project: "space-boys", limit: 1 });
     expect(first.items.map((s) => s.id)).toEqual([other.id]);
@@ -151,12 +151,11 @@ describe("Kandidaten anlegen", () => {
     const { set, bot, candidates } = seed(41);
     expect(candidates.map((c) => c.number)).toEqual(Array.from({ length: 41 }, (_, i) => i + 1));
     const c7 = byNumber(candidates, 7);
+    expect(c7).not.toHaveProperty("mark");
     expect(c7).toMatchObject({
       assetId: set.id,
-      mark: "none",
-      markedBy: null,
-      markedAt: null,
       promoted: null,
+      targetVersion: null,
       createdBy: bot,
       provenance: {
         tool: "comfyui",
@@ -172,7 +171,7 @@ describe("Kandidaten anlegen", () => {
     expect(getCandidateSet(db, set.id)).toMatchObject({
       type: "image",
       currentVersion: 41,
-      counts: { none: 41, total: 41 },
+      counts: { total: 41, kept: 0 },
     });
   });
 
@@ -225,11 +224,7 @@ describe("Kandidaten anlegen", () => {
     const { set } = seed(2);
     const version = createVersion(db, { ...at(inputs(1, 3), 0), assetId: set.id });
     expect(version.provenance).toMatchObject({ workflow: "anker.json", seed: 1003 });
-    expect(listCandidates(db, set.id).items.map((c) => [c.number, c.mark])).toEqual([
-      [1, "none"],
-      [2, "none"],
-      [3, "none"],
-    ]);
+    expect(listCandidates(db, set.id).items.map((c) => c.number)).toEqual([1, 2, 3]);
   });
 
   test("„als aktuell markieren“ ist bei Sets ungültig", () => {
@@ -241,78 +236,9 @@ describe("Kandidaten anlegen", () => {
   });
 });
 
-describe("Markieren und Lesen", () => {
-  test("einzeln und mehrere; gleiche Markierung ändert nichts; Zähler und Filter", () => {
-    const { set, candidates } = seed(41);
-    const anna = addHuman(db, "anna").id;
-    const favorites = [3, 17, 29].map((n) => byNumber(candidates, n).id);
-
-    const marked = markCandidates(db, { userId: anna }, set.id, {
-      ids: favorites,
-      mark: "favorite",
-    });
-    expect(marked.map((c) => [c.number, c.mark, c.markedBy?.handle])).toEqual([
-      [3, "favorite", "anna"],
-      [17, "favorite", "anna"],
-      [29, "favorite", "anna"],
-    ]);
-    const markedAt = marked[0]?.markedAt;
-    expect(markedAt).toBeInstanceOf(Date);
-
-    const [rejected] = markCandidates(db, { userId: null }, set.id, {
-      ids: [byNumber(candidates, 5).id],
-      mark: "rejected",
-    });
-    expect(rejected).toMatchObject({ number: 5, mark: "rejected", markedBy: null });
-
-    // Schon Favorit: bleibt mit Urheber und Zeit wie zuvor.
-    const [again] = markCandidates(db, { userId: null }, set.id, {
-      ids: [at(favorites, 0)],
-      mark: "favorite",
-    });
-    expect(again?.markedBy?.handle).toBe("anna");
-    expect(again?.markedAt).toEqual(markedAt);
-
-    expect(getCandidateSet(db, set.id).counts).toEqual({
-      none: 37,
-      favorite: 3,
-      rejected: 1,
-      total: 41,
-      promoted: 0,
-    });
-    expect(listCandidates(db, set.id, { mark: "favorite" }).items.map((c) => c.number)).toEqual([
-      3, 17, 29,
-    ]);
-
-    // Zurück auf `none`.
-    markCandidates(db, { userId: anna }, set.id, { ids: [at(favorites, 2)], mark: "none" });
-    expect(getCandidateSet(db, set.id).counts).toMatchObject({ none: 38, favorite: 2 });
-  });
-
-  test("fremde oder unbekannte Kandidaten: ungültig, nichts ändert sich", () => {
-    const { project, set, candidates } = seed(3);
-    const other = createCandidateSet(db, { project: project.id, name: "Anderer Lauf" });
-    const foreign = at(addCandidates(db, other.id, inputs(1, 50)), 0);
-    expect(() =>
-      markCandidates(db, { userId: null }, set.id, {
-        ids: [at(candidates, 0).id, foreign.id],
-        mark: "favorite",
-      }),
-    ).toThrow(
-      expect.objectContaining({ code: "invalid", message: expect.stringContaining(foreign.id) }),
-    );
-    expect(() =>
-      markCandidates(db, { userId: null }, set.id, { ids: ["gibt-es-nicht"], mark: "rejected" }),
-    ).toThrow(expect.objectContaining({ code: "invalid" }));
-    expect(getCandidateSet(db, set.id).counts.favorite).toBe(0);
-  });
-
-  test("Cursor blättert nach Nummer, auch mit Filter", () => {
-    const { set, candidates } = seed(41);
-    markCandidates(db, { userId: null }, set.id, {
-      ids: candidates.filter((c) => c.number % 2 === 0).map((c) => c.id),
-      mark: "rejected",
-    });
+describe("Lesen", () => {
+  test("Cursor blättert nach Nummer", () => {
+    const { set } = seed(41);
     const seen: number[] = [];
     let cursor: string | undefined;
     do {
@@ -322,12 +248,9 @@ describe("Markieren und Lesen", () => {
     } while (cursor);
     expect(seen).toEqual(Array.from({ length: 41 }, (_, i) => i + 1));
 
-    const rejected = listCandidates(db, set.id, { mark: "rejected", limit: 15 });
-    expect(rejected.items).toHaveLength(15);
-    expect(rejected.nextCursor).toBe("30");
-    const rest = listCandidates(db, set.id, { mark: "rejected", cursor: rejected.nextCursor });
-    expect(rest.items.map((c) => c.number)).toEqual([32, 34, 36, 38, 40]);
-    expect(rest.nextCursor).toBeUndefined();
+    const page = listCandidates(db, set.id, { cursor: "30", limit: 15 });
+    expect(page.items.map((c) => c.number)).toEqual([31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41]);
+    expect(page.nextCursor).toBeUndefined();
 
     expect(() => listCandidates(db, set.id, { cursor: "abc" })).toThrow(
       expect.objectContaining({ code: "invalid" }),
@@ -487,8 +410,8 @@ describe("Kandidatenlisten ohne auto.raw", () => {
   };
   const autoOf = (c: Candidate) => c.metadata.auto as Record<string, unknown>;
 
-  test("Liste, Anlegen und Markieren liefern kein raw, aber die übrigen Auslesewerte", () => {
-    const { set, candidates } = withRaw();
+  test("Liste und Anlegen liefern kein raw, aber die übrigen Auslesewerte", () => {
+    const { set } = withRaw();
     const listed = listCandidates(db, set.id, { limit: 100 }).items;
 
     expect(listed).toHaveLength(41);
@@ -501,11 +424,6 @@ describe("Kandidatenlisten ohne auto.raw", () => {
     // 41 × 50 KB blieben sonst in der Antwort.
     expect(JSON.stringify(listed).length).toBeLessThan(100_000);
 
-    const marked = markCandidates(db, { userId: null }, set.id, {
-      ids: candidates.slice(0, 3).map((c) => c.id),
-      mark: "favorite",
-    });
-    expect(marked.map((c) => "raw" in autoOf(c))).toEqual([false, false, false]);
     const added = addCandidates(db, set.id, inputs(1, 100));
     expect(JSON.stringify(added).length).toBeLessThan(5_000);
   });
@@ -529,7 +447,7 @@ describe("Kandidatenlisten ohne auto.raw", () => {
   });
 });
 
-describe("Übernehmen", () => {
+describe("Behalten", () => {
   /** Kandidat 7 mit Thumbnails (eins erzeugt, eins mitgeliefert), Auto-Metadaten, Notiz und Nutzer-Metadaten. */
   function seedWithRenditions() {
     const s = seed(41);
@@ -604,37 +522,9 @@ describe("Übernehmen", () => {
       by: null,
       at: v1.createdAt,
     });
-    expect(getCandidateSet(db, set.id).counts.promoted).toBe(1);
-    // Der Prompt der übernommenen Version zählt für die Suche des neuen Assets.
+    expect(getCandidateSet(db, set.id).counts).toEqual({ total: 41, kept: 1 });
+    // Der Prompt der behaltenen Version zählt für die Suche des neuen Assets.
     expect(searchAssets(db, { q: "zinnober" }).items.map((a) => a.id)).toEqual([asset.id]);
-  });
-
-  test("als neue Versionen eines Assets, in Auswahlreihenfolge", () => {
-    const { project, set, candidates } = seed(10);
-    registerBlob(db, { sha256: sha(700), size: 1, mime: "image/png" });
-    const anker = createAsset(db, { project: project.id, name: "Anker" });
-    createVersion(db, {
-      assetId: anker.id,
-      files: [{ path: "alt.png", sha256: sha(700), role: "main" }],
-    });
-
-    const { asset, versions } = promoteCandidates(db, { userId: null }, set.id, {
-      ids: [byNumber(candidates, 5).id, byNumber(candidates, 2).id],
-      target: { kind: "new-version", assetId: anker.id },
-    });
-    expect(versions.map((v) => [v.number, v.provenance.seed, v.provenance.candidate])).toEqual([
-      [2, 1005, { set: set.id, number: 5 }],
-      [3, 1002, { set: set.id, number: 2 }],
-    ]);
-    expect(asset).toMatchObject({ id: anker.id, currentVersion: 3 });
-    expect(
-      listCandidates(db, set.id)
-        .items.filter((c) => c.promoted)
-        .map((c) => [c.number, c.promoted?.version]),
-    ).toEqual([
-      [2, 3],
-      [5, 2],
-    ]);
   });
 
   test("`promoted_by` und `promoted_at` stammen vom Übernehmenden, für alle Kandidaten einer Anfrage gleich (#185)", () => {
@@ -681,8 +571,7 @@ describe("Übernehmen", () => {
     const { project, set, candidates } = seed(5);
     const c1 = byNumber(candidates, 1).id;
     const c2 = byNumber(candidates, 2).id;
-    const elsewhere = createProject(db, { name: "Woanders" });
-    const foreignAsset = createAsset(db, { project: elsewhere.id, name: "Fremd" });
+    const anker = createAsset(db, { project: project.id, name: "Anker" });
     const otherSet = createCandidateSet(db, { project: project.id, name: "Zweiter Lauf" });
     const foreignCandidate = at(addCandidates(db, otherSet.id, inputs(1, 60)), 0);
     const expectError = (code: string, input: Parameters<typeof promoteCandidates>[3]) =>
@@ -690,15 +579,14 @@ describe("Übernehmen", () => {
         expect.objectContaining({ code }),
       );
 
+    // In ein bestehendes Asset kommt ein Kandidat nur als Favorit oder Wahl (ADR 0020), nicht über das Behalten.
     expectError("invalid", {
       ids: [c1],
-      target: { kind: "new-version", assetId: foreignAsset.id },
+      target: { kind: "new-version", assetId: anker.id } as unknown as Parameters<
+        typeof promoteCandidates
+      >[3]["target"],
     });
-    expectError("invalid", { ids: [c1], target: { kind: "new-version", assetId: otherSet.id } });
-    expectError("invalid", {
-      ids: [c1],
-      target: { kind: "new-version", assetId: "gibt-es-nicht" },
-    });
+    expect(getAsset(db, anker.id).currentVersion).toBeNull();
     expectError("invalid", { ids: [], target: { kind: "new-asset", name: "X" } });
     expectError("invalid", { ids: [c1, c1], target: { kind: "new-asset", name: "X" } });
     expectError("invalid", {
@@ -712,7 +600,7 @@ describe("Übernehmen", () => {
     });
     const assetsBefore = listAssets(db, { project: project.id }).items.length;
     expectError("conflict", { ids: [c1, c2], target: { kind: "new-asset", name: "Kabine" } });
-    // Kandidat 1 wurde nicht übernommen, das Asset „Kabine“ nicht angelegt.
+    // Kandidat 1 wurde nicht behalten, das Asset „Kabine“ nicht angelegt.
     expect(listAssets(db, { project: project.id }).items).toHaveLength(assetsBefore);
     expect(byNumber(listCandidates(db, set.id).items, 1).promoted).toBeNull();
     expect(() =>
@@ -724,8 +612,8 @@ describe("Übernehmen", () => {
   });
 });
 
-describe("Übernommen, und das Ziel zieht um (ADR 0016, #178)", () => {
-  test("`promoted` nennt das heutige Projekt; ein erneutes Übernehmen bleibt conflict, `counts.promoted` zählt mit", () => {
+describe("Behalten, und das Asset zieht um (ADR 0016, #178)", () => {
+  test("`promoted` nennt das heutige Projekt; ein erneutes Behalten bleibt conflict, `counts.kept` zählt mit", () => {
     const { project, set, candidates } = seed(2);
     const c1 = byNumber(candidates, 1).id;
     const { asset } = promoteCandidates(db, { userId: null }, set.id, {
@@ -747,43 +635,32 @@ describe("Übernommen, und das Ziel zieht um (ADR 0016, #178)", () => {
         target: { kind: "new-asset", name: "Noch einmal" },
       }),
     ).toThrow(expect.objectContaining({ code: "conflict" }));
-    expect(getCandidateSet(db, set.id).counts.promoted).toBe(1);
+    expect(getCandidateSet(db, set.id).counts.kept).toBe(1);
     expect(listAssets(db, { project: project.id }).items.map((a) => a.name)).not.toContain(
       "Noch einmal",
     );
   });
 });
 
-describe("Übernehmen aus archivierten Sets und in archivierte Assets", () => {
+describe("Behalten aus archivierten Sets", () => {
   test("ergibt conflict mit eigenem Grund und legt nichts an; nach dem Wiederherstellen geht es", () => {
     const { project, set, candidates } = seed(2);
     const c1 = byNumber(candidates, 1).id;
-    const anker = createAsset(db, { project: project.id, name: "Anker" });
-    const intoAnker: Parameters<typeof promoteCandidates>[3] = {
+    const keep: Parameters<typeof promoteCandidates>[3] = {
       ids: [c1],
-      target: { kind: "new-version", assetId: anker.id },
+      target: { kind: "new-asset", name: "Neu" },
     };
 
     setAssetArchived(db, set.id, true);
-    expect(() =>
-      promoteCandidates(db, { userId: null }, set.id, {
-        ids: [c1],
-        target: { kind: "new-asset", name: "Neu" },
-      }),
-    ).toThrow(expect.objectContaining({ code: "conflict", reason: "set_archived" }));
-    expect(listAssets(db, { project: project.id }).items.map((a) => a.name)).toEqual(["Anker"]);
-    setAssetArchived(db, set.id, false);
-
-    setAssetArchived(db, anker.id, true);
-    expect(() => promoteCandidates(db, { userId: null }, set.id, intoAnker)).toThrow(
-      expect.objectContaining({ code: "conflict", reason: "target_archived" }),
+    expect(() => promoteCandidates(db, { userId: null }, set.id, keep)).toThrow(
+      expect.objectContaining({ code: "conflict", reason: "set_archived" }),
     );
-    expect(getAsset(db, anker.id).currentVersion).toBeNull();
+    expect(listAssets(db, { project: project.id }).items).toEqual([]);
     expect(byNumber(listCandidates(db, set.id).items, 1).promoted).toBeNull();
 
-    setAssetArchived(db, anker.id, false);
+    setAssetArchived(db, set.id, false);
     expect(
-      promoteCandidates(db, { userId: null }, set.id, intoAnker).versions.map((v) => v.number),
+      promoteCandidates(db, { userId: null }, set.id, keep).versions.map((v) => v.number),
     ).toEqual([1]);
   });
 });

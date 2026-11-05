@@ -744,7 +744,7 @@ function indexAfterPromptChange(db: Conn, versionId: string, before: string, aft
  * (`indexAsset`); beides ist Sache des Aufrufers. Bei einem Kandidaten-Set (ADR 0006) entsteht dazu der Kandidat,
  * und die gemeinsame Herkunft des Sets geht in seine ein (eigene Werte gewinnen); `candidate` sagt es dem Aufrufer. Ein
  * entschiedenes Set (ADR 0020) ergibt `conflict` mit dem Grund `set_decided`.
- * `createdAt` setzt nur das Übernehmen (ein Zeitpunkt für alle Versionen einer Anfrage), sonst gilt die Uhr.
+ * `createdAt` setzt nur das Behalten (ein Zeitpunkt für alle Versionen einer Anfrage), sonst gilt die Uhr.
  */
 export function insertVersion(
   db: Conn,
@@ -1002,7 +1002,7 @@ export function makeVersionCurrent(
     if (asset.kind === "candidate_set") {
       throw new DomainError(
         "invalid",
-        "Ein Kandidaten-Set hat keine aktuelle Version; Kandidaten werden übernommen, nicht als aktuell markiert",
+        "Ein Kandidaten-Set hat keine aktuelle Version; ein Kandidat kommt als Favorit oder Wahl ins Ziel oder wird als eigenes Asset behalten",
       );
     }
     const version = getVersion(tx, assetId, number);

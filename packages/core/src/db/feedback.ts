@@ -6,27 +6,21 @@
 //     erst, wenn jemand anderes geantwortet hat (eine eigene Notiz ist kein Feedback);
 // (b) offene Threads, in denen jemand anderes den Akteur @erwähnt (Wurzel oder Antwort);
 // (c) offene Verwerfungen eigener Versionen (`openRejections`);
-// (d) Sichtung: Markierungen und Übernahmen eigener Kandidaten seit `since`, ohne `since` der letzten 7 Tage;
-// (e) Ausgang eines Laufs (ADR 0014): „Neuer Lauf“ oder „Keiner passt“ an einem Set, in dem der Akteur Kandidaten angelegt
-//     hat, festgehalten von jemand anderem. Offen, bis ein Folge-Set (`provenance.derivedFrom` auf das Set, angelegt nach
-//     der Entscheidung) existiert oder der Ausgang zurückgenommen wird; ohne `since` also alles Offene, wie alt es auch ist.
-// (f) Entscheidung über ein Set (ADR 0020), an einem Set mit Kandidaten des Akteurs, von jemand anderem: `none` (auch ein
-//     alter Ausgang) offen wie (e), `picked` als Information nur im Fenster wie (d). Ein Ausgang aus (e) steht so auch
-//     als Entscheidung da; `outcome` und `marks` bleiben bis #295.
+// (d) Entscheidung über ein Set (ADR 0020), an einem Set mit Kandidaten des Akteurs, von jemand anderem: `none` offen,
+//     bis ein Folge-Set (`provenance.derivedFrom` auf das Set, angelegt nach der Entscheidung) existiert, ohne `since`
+//     also wie alt es auch ist; `picked` als Information nur im Fenster seit `since`, ohne `since` der letzten 7 Tage.
 //
 // Abrufe im Kreis: Jeder Punkt hat eine Änderungszeit (Thread: letzter Beitrag anderer oder Wiederöffnen durch andere,
-// Verwerfung: ihr Zeitpunkt, Markierung: Markierung oder Übernahme durch andere, Ausgang: die Entscheidung). Eigene
-// Kommentare, Bearbeitungen, Markierungen, Wiederöffnen und Übernehmen des Akteurs zählen nicht, ebenso wenig sein
-// eigener Ausgang; ältere Zeilen ohne Urheber (`reopened_by`, `promoted_by` leer, #185) zählen. Ein Abruf zur Zeit `asOf` meldet nur Punkte, die sich
-// davor geändert haben, mit `since` nur die ab `since` (einschließlich): Jede Änderung fällt so in genau ein Fenster
-// [since, asOf), und `nextSince` = `asOf` schließt lückenlos an. Was in derselben Millisekunde wie der Abruf entsteht,
-// kommt mit dem nächsten.
+// Verwerfung: ihr Zeitpunkt, Entscheidung: ihr Zeitpunkt). Eigene Kommentare, Bearbeitungen und Wiederöffnen des
+// Akteurs zählen nicht, ebenso wenig seine eigene Entscheidung; ältere Zeilen ohne Urheber (`reopened_by` leer, #185)
+// zählen. Ein Abruf zur Zeit `asOf` meldet nur Punkte, die sich davor geändert haben, mit `since` nur die ab `since`
+// (einschließlich): Jede Änderung fällt so in genau ein Fenster [since, asOf), und `nextSince` = `asOf` schließt
+// lückenlos an. Was in derselben Millisekunde wie der Abruf entsteht, kommt mit dem nächsten.
 //
 // Blättern: Alle Seiten rechnen mit `asOf`, `since` und Projekt der ersten Seite (im Cursor). Punkte, die sich ab
-// `asOf` ändern, zählen auf keiner Seite; bei Kandidaten zählt dafür jede Markierung, auch eine eigene. Zwischen zwei
-// Seiten kann der Schlüssel einer Gruppe (ihr ältester Punkt) so nur wachsen, außer durch die ersten beiden
-// Ausnahmen unten: Eine Gruppe kommt schlimmstenfalls zweimal, fehlt aber nie, und was sich ab `asOf` ändert, kommt
-// mit dem nächsten Abruf. Ausnahmen, in denen etwas nur noch ein Abruf ohne `since` zeigt:
+// `asOf` ändern, zählen auf keiner Seite. Zwischen zwei Seiten kann der Schlüssel einer Gruppe (ihr ältester Punkt) so
+// nur wachsen, außer durch die Ausnahmen unten: Eine Gruppe kommt schlimmstenfalls zweimal, fehlt aber nie, und was sich
+// ab `asOf` ändert, kommt mit dem nächsten Abruf. Ausnahmen, in denen etwas nur noch ein Abruf ohne `since` zeigt:
 // - Vorgänge ohne eigenen Zeitstempel (eine ältere verworfene Version wieder aktuell machen, aus dem Archiv holen,
 //   verschieben): Ihre Punkte tragen alte Zeiten; `since` erfasst sie nicht, und beim Blättern können sie den
 //   Schlüssel ihrer Gruppe senken.
@@ -34,36 +28,24 @@
 //   späteren Seiten. Liegt seine Änderungszeit ohne die Antwort vor `asOf` (= `nextSince`), meldet ihn auch der
 //   nächste Abruf mit `since` nicht, sonst schon. Taucht er noch während des Blätterns wieder auf, kann er den
 //   Schlüssel seiner Gruppe senken.
-// - Eine eigene Markierung an einem übernommenen Kandidaten während des Blätterns: Der Kandidat fehlt auf den
-//   späteren Seiten, und der nächste Abruf meldet ihn nicht, weil die eigene Markierung nicht zählt und die
-//   Übernahme vor `nextSince` liegt. Ob ihn vorher jemand anderes markiert hatte, weiß das Schema nicht mehr.
 import { asc, eq, inArray, or, type SQL, sql } from "drizzle-orm";
-import { alias } from "drizzle-orm/sqlite-core";
 import { type Anchor, type AnchorPx, anchorPixels } from "../anchors.ts";
 import {
   type AssetKind,
-  type CandidateMark,
   DomainError,
-  FEEDBACK_MARK_WINDOW_MS,
   FEEDBACK_MAX_PAGE_SIZE,
   FEEDBACK_PAGE_SIZE,
+  FEEDBACK_PICKED_WINDOW_MS,
   FEEDBACK_REASONS,
   type FeedbackReason,
-  type SetOutcomeValue,
+  type SetDecisionKind,
   type VersionStatus,
 } from "../index.ts";
-import {
-  type SetDecision,
-  type SetOutcome,
-  setChoicesOf,
-  setsWithFollowUp,
-  toSetDecision,
-  toSetOutcome,
-} from "./candidates.ts";
+import { type SetDecision, setChoicesOf, setsWithFollowUp, toSetDecision } from "./candidates.ts";
 import { getProject } from "./catalog.ts";
 import { anchorSizeOf, imageSizeOf } from "./comments.ts";
 import type { Conn } from "./index.ts";
-import { assets, candidates, comments, projects, versions } from "./schema.ts";
+import { assets, comments, projects, versions } from "./schema.ts";
 import { type OpenRejection, openRejections } from "./status.ts";
 import { type UserRef, userRefLookup } from "./users.ts";
 
@@ -102,35 +84,6 @@ export type FeedbackRejection = Pick<
   "version" | "versionId" | "reason" | "rejectedBy" | "rejectedAt"
 >;
 
-export type FeedbackMark = {
-  candidateId: string;
-  /** Nummer des Kandidaten im Set. */
-  number: number;
-  /** Aktuelle Markierung; `none`, wenn sie zurückgenommen wurde. */
-  mark: CandidateMark;
-  markedBy: UserRef | null;
-  markedAt: Date | null;
-  /** Aus der Herkunft, sonst aus den ausgelesenen Metadaten. Seeds als Text, damit große Zahlen genau bleiben. */
-  seed: string | null;
-  prompt: string | null;
-  /**
-   * Ziel der Übernahme; `ref` ist `projekt/asset`. `projectId` ist das heutige Projekt des Ziels (es kann seitdem
-   * umgezogen sein): Wer es nicht sehen darf, bekommt in der Antwort `null`.
-   */
-  promoted: {
-    assetId: string;
-    projectId: string;
-    ref: string;
-    version: number;
-    versionId: string;
-    /** Wer übernommen hat; `null` beim Admin-Token und bei älteren Übernahmen ohne Urheber. */
-    by: UserRef | null;
-    at: Date;
-  } | null;
-  /** Jüngste gemeldete Änderung (Markierung oder Übernahme). */
-  at: Date;
-};
-
 export type FeedbackGroup = {
   kind: AssetKind;
   assetId: string;
@@ -142,21 +95,14 @@ export type FeedbackGroup = {
   /** Aktuelle Version und ihr Status; bei Kandidaten-Sets `null` (dort ohne fachliche Bedeutung, ADR 0006). */
   currentVersion: number | null;
   status: VersionStatus | null;
-  /** Ältester Punkt der Gruppe: Threads nach `createdAt`, Verwerfung nach `rejectedAt`, Markierungen nach `at`. */
+  /** Ältester Punkt der Gruppe: Threads nach `createdAt`, Verwerfung nach `rejectedAt`, Entscheidung nach `at`. */
   oldestAt: Date;
   threads: FeedbackThread[];
   /** Nur bei Assets; ein Set hat keine fachlich aktuelle Version. */
   rejection: FeedbackRejection | null;
-  /** Nur bei Kandidaten-Sets. */
-  marks: FeedbackMark[];
   /**
-   * Nur bei Kandidaten-Sets: der Ausgang des Laufs, den jemand anderes festgehalten hat und auf den noch kein Folge-Set
-   * folgte; sonst `null`.
-   */
-  outcome: SetOutcome | null;
-  /**
-   * Nur bei Kandidaten-Sets: die Entscheidung eines anderen (ADR 0020). `none` steht da, bis ein Folge-Set folgte (wie
-   * `outcome`), `picked` nur im Fenster des Abrufs (`since`, ohne `since` sieben Tage); sonst `null`.
+   * Nur bei Kandidaten-Sets: die Entscheidung eines anderen (ADR 0020). `none` steht da, bis ein Folge-Set folgte,
+   * `picked` nur im Fenster des Abrufs (`since`, ohne `since` sieben Tage); sonst `null`.
    */
   decision: SetDecision | null;
 };
@@ -239,21 +185,11 @@ type ThreadPoint = {
   reasons: string;
 };
 
-/** Ein Kandidat mit gemeldeter Markierung oder Übernahme, ohne Inhalt. */
-type MarkPoint = {
-  id: string;
-  assetId: string;
-  markedAt: number | null;
-  markedBy: string | null;
-  promotedAt: number | null;
-  promotedBy: string | null;
-};
-
 /**
  * Ein Set mit gemeldeter Entscheidung, ohne Inhalt; `at` ist ihre Zeit in Millisekunden, `kind` der Wert von
  * `set_outcome`.
  */
-type DecisionPoint = { assetId: string; at: number; kind: SetOutcomeValue };
+type DecisionPoint = { assetId: string; at: number; kind: SetDecisionKind };
 
 /** Nur aktive Assets in aktiven Projekten, ggf. nur erlaubte Projekte (Aliase `a` und `p`). */
 export const activeAssets = (projectIds: readonly string[] | undefined) => sql`
@@ -303,39 +239,9 @@ function threadPoints(db: Conn, userId: string, assetFilter: SQL): ThreadPoint[]
 }
 
 /**
- * Kandidaten des Akteurs, die seit `from` jemand anderes markiert oder übernommen hat (eine Übernahme ohne Urheber
- * zählt). Über die Indizes auf `marked_at` und `promoted_at`: Das `+` vor `v.created_by` hält
- * SQLite davon ab, stattdessen alle Versionen des Akteurs zu durchlaufen (bei einem fleißigen Agenten fast alle).
- */
-function markPoints(db: Conn, userId: string, from: number, assetFilter: SQL): MarkPoint[] {
-  return db.all<MarkPoint>(sql`
-    SELECT c.version_id AS id, v.asset_id AS assetId, c.marked_at AS markedAt, c.marked_by AS markedBy,
-      c.promoted_at AS promotedAt, c.promoted_by AS promotedBy
-    FROM candidates c
-    JOIN versions v ON v.id = c.version_id
-    JOIN assets a ON a.id = v.asset_id
-    JOIN projects p ON p.id = a.project_id
-    WHERE ((c.marked_at >= ${from} AND c.marked_by IS NOT ${userId}) OR (c.promoted_at >= ${from} AND c.promoted_by IS NOT ${userId}))
-      AND +v.created_by = ${userId} AND a.kind = 'candidate_set' AND ${assetFilter}`);
-}
-
-/** Zeitpunkt der jüngsten gemeldeten Änderung eines Kandidaten (Markierung oder Übernahme durch andere). */
-function markTime(point: MarkPoint, userId: string, from: number): number {
-  const marked =
-    point.markedAt !== null && point.markedAt >= from && point.markedBy !== userId
-      ? point.markedAt
-      : 0;
-  const promoted =
-    point.promotedAt !== null && point.promotedAt >= from && point.promotedBy !== userId
-      ? point.promotedAt
-      : 0;
-  return Math.max(marked, promoted);
-}
-
-/**
- * Sets mit Entscheidung (e, f), in denen der Akteur Kandidaten angelegt hat, von jemand anderem entschieden (die eigene
- * Entscheidung ist kein Feedback an einen selbst): `picked` alle (das Fenster prüft der Aufrufer), die übrigen nur ohne
- * Folge-Set (`setsWithFollowUp`). Die Abfrage geht über den Index auf den Sets mit Ausgang; das `+` vor `v.created_by`
+ * Sets mit Entscheidung (d), in denen der Akteur Kandidaten angelegt hat, von jemand anderem entschieden (die eigene
+ * Entscheidung ist kein Feedback an einen selbst): `picked` alle (das Fenster prüft der Aufrufer), `none` nur ohne
+ * Folge-Set (`setsWithFollowUp`). Die Abfrage geht über den Index auf den entschiedenen Sets; das `+` vor `v.created_by`
  * hält SQLite vom Index `versions_created_by` ab, der alle Versionen des Akteurs durchliefe.
  */
 function decisionPoints(db: Conn, userId: string, assetFilter: SQL): DecisionPoint[] {
@@ -348,7 +254,7 @@ function decisionPoints(db: Conn, userId: string, assetFilter: SQL): DecisionPoi
       AND ${assetFilter}`);
   const followed = setsWithFollowUp(
     db,
-    rows.filter((r) => r.kind !== "picked").map((r) => ({ setId: r.assetId, at: r.at })),
+    rows.filter((r) => r.kind === "none").map((r) => ({ setId: r.assetId, at: r.at })),
   );
   return rows.filter((r) => r.kind === "picked" || !followed.has(r.assetId));
 }
@@ -358,33 +264,11 @@ type Group = {
   oldest: number;
   threads: ThreadPoint[];
   rejection?: OpenRejection;
-  marks: (MarkPoint & { at: number })[];
-  /** Zeit der Entscheidung, wenn das Set einen offenen Ausgang hat. */
-  outcomeAt?: number;
-  /** Zeit der Entscheidung, wenn sie gemeldet wird (ein offener Ausgang immer). */
+  /** Zeit der Entscheidung, wenn sie gemeldet wird. */
   decisionAt?: number;
 };
 
 // ---------------------------------------------------------------- Inhalte einer Seite
-
-const promotedVersion = alias(versions, "promoted_version");
-const promotedAsset = alias(assets, "promoted_asset");
-const promotedProject = alias(projects, "promoted_project");
-
-/** Seed als Text: eine Zahl genau wie gespeichert (JSON-Text aus `->`), sonst ein nicht leerer Text. */
-function seedText(json: string | null): string | null {
-  if (json === null) return null;
-  if (/^-?\d/.test(json)) return json;
-  try {
-    const value: unknown = JSON.parse(json);
-    return typeof value === "string" && value.trim() ? value : null;
-  } catch {
-    return null;
-  }
-}
-
-const promptText = (value: unknown) =>
-  typeof value === "string" && value.trim() ? value : undefined;
 
 /**
  * Offenes Feedback des Benutzers `userId`, gruppiert nach Asset bzw. Set, älteste Punkte zuerst (Gruppen nach ihrem
@@ -392,7 +276,7 @@ const promptText = (value: unknown) =>
  * Quellen stammt; nur aktive Assets in aktiven Projekten. Geblättert wird über Gruppen.
  *
  * Erst werden alle Punkte ohne Inhalt gesucht (eine Abfrage je Quelle, unabhängig von ihrer Zahl), dann nur für die
- * Gruppen der Seite Assets, Kommentare, Kandidaten und Benutzer nachgeladen, je eine Abfrage.
+ * Gruppen der Seite Assets, Kommentare, Entscheidungen und Benutzer nachgeladen, je eine Abfrage.
  */
 export function openFeedback(db: Conn, filter: FeedbackFilter): OpenFeedback {
   const { userId } = filter;
@@ -417,7 +301,7 @@ export function openFeedback(db: Conn, filter: FeedbackFilter): OpenFeedback {
   const groupOf = (assetId: string) => {
     let group = groups.get(assetId);
     if (!group) {
-      group = { assetId, oldest: Number.POSITIVE_INFINITY, threads: [], marks: [] };
+      group = { assetId, oldest: Number.POSITIVE_INFINITY, threads: [] };
       groups.set(assetId, group);
     }
     return group;
@@ -437,23 +321,13 @@ export function openFeedback(db: Conn, filter: FeedbackFilter): OpenFeedback {
     group.rejection = rejection;
     group.oldest = Math.min(group.oldest, at);
   }
-  /** Beginn des Fensters für Sichtung und Entscheidungen `picked`: `since`, sonst sieben Tage vor dem Abruf. */
-  const from = sinceMs ?? asOf - FEEDBACK_MARK_WINDOW_MS;
-  for (const mark of markPoints(db, userId, from, assetFilter)) {
-    // Ab `asOf` geändert, auch durch den Akteur selbst: Eine eigene Markierung überschreibt die fremde, und die Zeit
-    // des Kandidaten fiele auf eine alte Übernahme zurück; das Set rückte vor den Cursor.
-    if (Math.max(mark.markedAt ?? 0, mark.promotedAt ?? 0) >= asOf) continue;
-    const at = markTime(mark, userId, from);
-    const group = groupOf(mark.assetId);
-    group.marks.push({ ...mark, at });
-    group.oldest = Math.min(group.oldest, at);
-  }
+  /** Beginn des Fensters für Entscheidungen `picked`: `since`, sonst sieben Tage vor dem Abruf. */
+  const from = sinceMs ?? asOf - FEEDBACK_PICKED_WINDOW_MS;
   for (const decision of decisionPoints(db, userId, assetFilter)) {
     const picked = decision.kind === "picked";
     if (picked ? decision.at < from || decision.at >= asOf : !inWindow(decision.at)) continue;
     const group = groupOf(decision.assetId);
     group.decisionAt = decision.at;
-    if (!picked) group.outcomeAt = decision.at;
     group.oldest = Math.min(group.oldest, decision.at);
   }
 
@@ -480,7 +354,7 @@ export function openFeedback(db: Conn, filter: FeedbackFilter): OpenFeedback {
   return { items: withContent(db, page), nextCursor, nextSince };
 }
 
-/** Assets, Threads und Kandidaten einer Seite: je eine Abfrage, dazu eine für alle Benutzer. */
+/** Assets, Threads und Entscheidungen einer Seite: je eine Abfrage, dazu eine für alle Benutzer. */
 function withContent(db: Conn, page: Group[]): FeedbackGroup[] {
   if (page.length === 0) return [];
   const info = new Map(
@@ -496,7 +370,6 @@ function withContent(db: Conn, page: Group[]): FeedbackGroup[] {
         setOutcome: assets.setOutcome,
         setOutcomeReasons: assets.setOutcomeReasons,
         setOutcomeNote: assets.setOutcomeNote,
-        setOutcomeBasis: assets.setOutcomeBasis,
         setOutcomeBy: assets.setOutcomeBy,
         setOutcomeAt: assets.setOutcomeAt,
       })
@@ -536,45 +409,10 @@ function withContent(db: Conn, page: Group[]): FeedbackGroup[] {
           .orderBy(asc(comments.createdAt), asc(comments.id))
           .all();
 
-  const candidateIds = page.flatMap((g) => g.marks.map((m) => m.id));
-  const candidateRows =
-    candidateIds.length === 0
-      ? []
-      : db
-          .select({
-            id: versions.id,
-            number: versions.number,
-            mark: candidates.mark,
-            markedBy: candidates.markedBy,
-            markedAt: candidates.markedAt,
-            // `->` liefert JSON-Text: Zahlen genau wie gespeichert, ohne Umweg über eine JS-Zahl.
-            provenanceSeed: sql<string | null>`${versions.provenance} -> '$.seed'`,
-            generatorSeed: sql<string | null>`${versions.metadata} -> '$.auto.generator.seed'`,
-            provenancePrompt: sql<unknown>`${versions.provenance} ->> '$.prompt'`,
-            generatorPrompt: sql<unknown>`${versions.metadata} ->> '$.auto.generator.prompt'`,
-            promotedVersionId: candidates.promotedVersionId,
-            promotedAt: candidates.promotedAt,
-            promotedBy: candidates.promotedBy,
-            promotedAssetId: promotedAsset.id,
-            promotedProjectId: promotedAsset.projectId,
-            promotedRef: sql<
-              string | null
-            >`${promotedProject.slug} || '/' || ${promotedAsset.slug}`,
-            promotedNumber: promotedVersion.number,
-          })
-          .from(candidates)
-          .innerJoin(versions, eq(versions.id, candidates.versionId))
-          .leftJoin(promotedVersion, eq(promotedVersion.id, candidates.promotedVersionId))
-          .leftJoin(promotedAsset, eq(promotedAsset.id, promotedVersion.assetId))
-          .leftJoin(promotedProject, eq(promotedProject.id, promotedAsset.projectId))
-          .where(inArray(candidates.versionId, candidateIds))
-          .all();
-
   const decided = page.filter((g) => g.decisionAt !== undefined).map((g) => g.assetId);
   const choicesOf = setChoicesOf(db, decided);
   const userOf = userRefLookup(db, [
     ...commentRows.map((c) => c.authorId),
-    ...candidateRows.flatMap((c) => [c.markedBy, c.promotedBy]),
     ...decided.map((id) => info.get(id)?.setOutcomeBy ?? null),
   ]);
   const threadComments = new Map<string, typeof commentRows>();
@@ -582,7 +420,6 @@ function withContent(db: Conn, page: Group[]): FeedbackGroup[] {
     const rootId = row.parentId ?? row.id;
     threadComments.set(rootId, [...(threadComments.get(rootId) ?? []), row]);
   }
-  const candidateOf = new Map(candidateRows.map((c) => [c.id, c]));
 
   return page.map((group): FeedbackGroup => {
     const asset = info.get(group.assetId);
@@ -613,41 +450,6 @@ function withContent(db: Conn, page: Group[]): FeedbackGroup[] {
         };
       })
       .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : 1));
-    const marks = group.marks
-      .flatMap((point): FeedbackMark[] => {
-        const c = candidateOf.get(point.id);
-        if (!c) return [];
-        return [
-          {
-            candidateId: c.id,
-            number: c.number,
-            mark: c.mark,
-            markedBy: userOf(c.markedBy),
-            markedAt: c.markedAt,
-            seed: seedText(c.provenanceSeed) ?? seedText(c.generatorSeed),
-            prompt: promptText(c.generatorPrompt) ?? promptText(c.provenancePrompt) ?? null,
-            promoted:
-              c.promotedVersionId &&
-              c.promotedAt &&
-              c.promotedAssetId &&
-              c.promotedProjectId &&
-              c.promotedRef &&
-              c.promotedNumber !== null
-                ? {
-                    assetId: c.promotedAssetId,
-                    projectId: c.promotedProjectId,
-                    ref: c.promotedRef,
-                    version: c.promotedNumber,
-                    versionId: c.promotedVersionId,
-                    by: userOf(c.promotedBy),
-                    at: c.promotedAt,
-                  }
-                : null,
-            at: new Date(point.at),
-          },
-        ];
-      })
-      .sort((a, b) => a.at.getTime() - b.at.getTime() || a.number - b.number);
     const { rejection } = group;
     return {
       kind: asset.kind,
@@ -669,8 +471,6 @@ function withContent(db: Conn, page: Group[]): FeedbackGroup[] {
             rejectedAt: rejection.rejectedAt,
           }
         : null,
-      marks,
-      outcome: group.outcomeAt === undefined ? null : toSetOutcome(asset, userOf),
       decision:
         group.decisionAt === undefined
           ? null

@@ -10,7 +10,7 @@ const SUBCOMMANDS: readonly Subcommand[] = [setCreate, setAdd, setFavorite, setP
 export const set: Command = {
   name: "set",
   summary:
-    "Work with candidate sets: create one, add candidates, mark your favorite, promote the chosen ones",
+    "Work with candidate sets: create one, add candidates, mark your favorite, keep others as assets",
   usage: "set <create|add|favorite|promote> …",
   details: [
     "A candidate set collects the results of a run (images, models), each with its own provenance, for review",

@@ -427,7 +427,7 @@ export function presignedRoutes({
         if (created.kind !== "candidates") return c.json(toVersionDto(created.version), 201);
         const [candidate] = created.candidates;
         if (!candidate) throw new Error("Upload-Absicht ohne Kandidat eingelöst");
-        // Ein frischer Kandidat ist nie übernommen; ohne Akteur ist kein Projekt sichtbar.
+        // Ein frischer Kandidat ist nie behalten; ohne Akteur ist kein Projekt sichtbar.
         return c.json(toCandidateDto(candidate, [], publicUrl), 201);
       } finally {
         uploading.delete(id);

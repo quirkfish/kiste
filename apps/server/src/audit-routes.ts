@@ -33,6 +33,10 @@ export const AUDITED_READS: ReadonlySet<string> = new Set([
 export const AUDIT_WITHOUT_ROUTE: readonly AuditAction[] = [
   // Das Aufräumen läuft im Hintergrund (#209).
   "audit.pruned",
+  // Der Ausgang eines Laufs (ADR 0014) mit seinen Routen `PUT`/`DELETE /candidate-sets/:id/outcome` entfiel mit #295;
+  // alte Zeilen bleiben im Katalog, damit sie lesbar und filterbar bleiben.
+  "set.outcome_set",
+  "set.outcome_cleared",
 ];
 
 export const ROUTE_AUDIT: ReadonlyMap<string, RouteAudit> = new Map(
@@ -119,13 +123,8 @@ export const ROUTE_AUDIT: ReadonlyMap<string, RouteAudit> = new Map(
     // Kandidaten-Sets
     "POST /api/v1/projects/:project/candidate-sets": ["candidate_set.created"],
     "POST /api/v1/candidate-sets/:id/candidates": ["candidates.added"],
-    "PATCH /api/v1/candidate-sets/:id/candidates": {
-      none: "Markieren ist hochfrequent; der Zustand steht in `candidates.marked_by`.",
-    },
-    // Übernehmen auf ein neues Asset schreibt dazu `asset.created` (ADR 0018).
+    // Behalten legt ein neues Asset an und schreibt dazu `asset.created` (ADR 0018, 0020).
     "POST /api/v1/candidate-sets/:id/promote": ["candidates.promoted", "asset.created"],
-    "PUT /api/v1/candidate-sets/:id/outcome": ["set.outcome_set"],
-    "DELETE /api/v1/candidate-sets/:id/outcome": ["set.outcome_cleared"],
     // Ein Favorit oder eine Wahl ohne Ziel legt es an (`asset.created`); die Entscheidung setzt den Status der Wahl
     // (`version.status_changed`: bei `none` verworfen, bei `picked` von verworfen zurück auf Entwurf).
     "PUT /api/v1/candidate-sets/:id/favorite": ["set.favorite_set", "asset.created"],

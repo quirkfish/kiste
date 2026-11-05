@@ -578,10 +578,8 @@ describe("Rollen erklären (F-72, #188)", () => {
   test("Hinweise der M5-Codes: je ein nicht leerer englischer Satz", () => {
     for (const code of [
       "insufficient_role",
-      "route_not_registered",
       "token_not_allowed",
       "already_rejected",
-      "last_project_admin",
       "not_found",
       "slug_taken",
     ]) {
@@ -889,20 +887,18 @@ describe("Werkzeuge", () => {
       asset: set.ref,
       kind: "candidate_set",
       currentVersion: 2,
-      counts: { total: 2, none: 2 },
+      counts: { total: 2, kept: 0 },
       url: `${TEST_PUBLIC_URL}/p/space-boys/sets/lauf-7`,
     });
     expect(versions.items).toEqual([
       {
         number: 1,
-        mark: "none",
         seed: 1,
         thumbnail: false,
         url: `${TEST_PUBLIC_URL}/p/space-boys/sets/lauf-7?c=1`,
       },
       {
         number: 2,
-        mark: "none",
         seed: 2,
         thumbnail: false,
         url: `${TEST_PUBLIC_URL}/p/space-boys/sets/lauf-7?c=2`,
@@ -1129,7 +1125,7 @@ describe("Werkzeuge", () => {
     expect((await ok("list_open_feedback")).items).toEqual([]);
   });
 
-  test("list_open_feedback zeigt den Ausgang eines Laufs mit Gründen und Notiz, bis ein Folge-Set mit derivedFrom da ist", async () => {
+  test("list_open_feedback zeigt „Keiner passt“ mit Gründen und Notiz, bis ein Folge-Set mit derivedFrom da ist", async () => {
     const t = await setup();
     const { ok } = await t.agentMcp();
     const set = await ok("create_candidate_set", { project: "space-boys", name: "Anker-Lauf" });
@@ -1139,62 +1135,33 @@ describe("Werkzeuge", () => {
     });
     expect(added.status).toBe(201);
     const anna = t.user("anna", { projects: { "space-boys": "editor" } });
-    const decided = await anna.request("PUT", `/candidate-sets/${set.id}/outcome`, {
-      outcome: "none",
-      reasons: ["style", "prompt"],
+    const decided = await anna.request("PUT", `/candidate-sets/${set.id}/decision`, {
+      kind: "none",
+      reasons: ["prompt", "style"],
       note: "Alles zu bunt",
-      rejectAll: true,
     });
     expect(decided.status).toBe(200);
 
     await tick();
     const [group] = (await ok("list_open_feedback")).items;
+    // Kompakt: der Urheber als Handle; Markierungen und den Ausgang eines Laufs gibt es nicht mehr (#295).
     expect(group).toMatchObject({
       kind: "candidate_set",
       ref: "space-boys/anker-lauf",
-      outcome: { kind: "none", reasons: ["style", "prompt"], note: "Alles zu bunt", basis: [] },
+      decision: {
+        kind: "none",
+        pick: null,
+        favorite: null,
+        reasons: ["style", "prompt"],
+        note: "Alles zu bunt",
+        by: "anna",
+        at: decided.body.decision.at,
+      },
     });
+    expect(group).not.toHaveProperty("marks");
+    expect(group).not.toHaveProperty("outcome");
 
-    // Ein Folge-Set, das den Lauf als Ursprung nennt, beendet den Punkt; die Sichtung bleibt.
-    await ok("create_candidate_set", {
-      project: "space-boys",
-      name: "Anker-Lauf 2",
-      provenance: { derivedFrom: [{ ref: "space-boys/anker-lauf", number: 1 }] },
-    });
-    await tick();
-    const after = (await ok("list_open_feedback")).items;
-    expect(after.map((g: { outcome: unknown }) => g.outcome)).toEqual([null]);
-    expect(after[0].marks).toHaveLength(1);
-  });
-
-  test("list_open_feedback nennt den Ausgang kompakt: Urheber als Handle, mit Art, Gründen, Notiz und Basis", async () => {
-    const t = await setup();
-    const { ok } = await t.agentMcp();
-    const { set, ids } = await setWithCandidates(t, ok, 3);
-    const anna = t.user("anna", { projects: { "space-boys": "editor" } });
-    // Die Favoriten dieses Moments (1 und 3) sind die Basis eines neuen Laufs.
-    await anna.request("PATCH", `/candidate-sets/${set.id}/candidates`, {
-      ids: [ids[0], ids[2]],
-      mark: "favorite",
-    });
-    const decided = await anna.request("PUT", `/candidate-sets/${set.id}/outcome`, {
-      outcome: "refine",
-      reasons: ["detail", "proportions"],
-      note: "Mehr wie 1, weniger Rost",
-    });
-    expect(decided.status).toBe(200);
-
-    await tick();
-    const [group] = (await ok("list_open_feedback")).items;
-    expect(group.outcome).toEqual({
-      kind: "refine",
-      reasons: ["proportions", "detail"],
-      note: "Mehr wie 1, weniger Rost",
-      basis: [1, 3],
-      by: "anna",
-      at: decided.body.outcome.at,
-    });
-    // Ein Asset hat keinen Ausgang.
+    // Ein Asset hat keine Entscheidung.
     await ok("create_asset", { project: "space-boys", name: "Anker" });
     const { url } = await ok("upload_version", {
       asset: "space-boys/anker",
@@ -1204,25 +1171,36 @@ describe("Werkzeuge", () => {
     const version = (await (await t.put(url, png)).json()) as { assetId: string };
     await anna.request("POST", `/assets/${version.assetId}/comments`, { body: "Zu dunkel" });
     await tick();
-    const items = (await ok("list_open_feedback")).items as { kind: string; outcome: unknown }[];
-    expect(items.map((g) => [g.kind, g.outcome === null])).toEqual([
+    const items = (await ok("list_open_feedback")).items as { kind: string; decision: unknown }[];
+    expect(items.map((g) => [g.kind, g.decision === null])).toEqual([
       ["candidate_set", false],
       ["asset", true],
     ]);
+
+    // Ein Folge-Set, das den Lauf als Ursprung nennt, beendet den Punkt.
+    await ok("create_candidate_set", {
+      project: "space-boys",
+      name: "Anker-Lauf 2",
+      provenance: { derivedFrom: [{ ref: "space-boys/anker-lauf", number: 1 }] },
+    });
+    await tick();
+    expect((await ok("list_open_feedback")).items.map((g: { kind: string }) => g.kind)).toEqual([
+      "asset",
+    ]);
   });
 
-  test("create_candidate_set mit derivedFrom: die Antwort nennt die Kette, der Server legt sie ab, und der offene Ausgang entfällt", async () => {
+  test("create_candidate_set mit derivedFrom: die Antwort nennt die Kette, der Server legt sie ab, und die offene Entscheidung entfällt", async () => {
     const t = await setup();
     const { ok } = await t.agentMcp();
     const { set } = await setWithCandidates(t, ok, 2);
     const anna = t.user("anna", { projects: { "space-boys": "editor" } });
-    await anna.request("PUT", `/candidate-sets/${set.id}/outcome`, {
-      outcome: "none",
+    await anna.request("PUT", `/candidate-sets/${set.id}/decision`, {
+      kind: "none",
       reasons: ["style"],
       note: "Alles zu bunt",
     });
     await tick();
-    expect((await ok("list_open_feedback")).items[0].outcome).toMatchObject({ kind: "none" });
+    expect((await ok("list_open_feedback")).items[0].decision).toMatchObject({ kind: "none" });
 
     const follow = await ok("create_candidate_set", {
       project: "space-boys",
@@ -1250,7 +1228,7 @@ describe("Werkzeuge", () => {
     expect(stored.provenance).toMatchObject({ tool: "comfyui" });
     expect(stored.derivedFrom.map((d: { number: number }) => d.number)).toEqual([2, 1]);
 
-    // Niemand hat markiert, und der Ausgang ist beantwortet: Für den Agenten ist nichts mehr offen.
+    // Die Entscheidung ist beantwortet: Für den Agenten ist nichts mehr offen.
     await tick();
     expect((await ok("list_open_feedback")).items).toEqual([]);
     // Ohne derivedFrom bleibt die Antwort, wie sie war: kein Feld `derivedFrom`.
@@ -1316,13 +1294,22 @@ describe("Werkzeuge", () => {
     expect((await t.api("GET", "/projects/space-boys/candidate-sets")).body.items).toHaveLength(1);
   });
 
-  test("Beschreibungen und Anleitung nennen den Ausgang und derivedFrom", async () => {
+  test("Beschreibungen und Anleitung nennen die Entscheidung und derivedFrom, nicht mehr Ausgang und Markierungen", async () => {
     const t = await setup();
     const { client } = await t.agentMcp();
     const { tools } = await client.listTools();
     const description = (name: string) => tools.find((tool) => tool.name === name)?.description;
-    expect(description("list_open_feedback")).toContain("outcome");
+    expect(description("list_open_feedback")).toContain("decision");
     expect(description("list_open_feedback")).toContain("derivedFrom");
+    // ADR 0020: kein Ausgang „refine“, keine Basis, keine Markierungen und Übernahmen mehr.
+    for (const tool of tools) {
+      for (const gone of ["outcome", "refine", "basis", "marks and promotions", "mark (none"]) {
+        expect(tool.description, `${tool.name}: ${gone}`).not.toContain(gone);
+      }
+    }
+    for (const gone of ["outcome", "marks on your candidates", "refine"]) {
+      expect(client.getInstructions(), gone).not.toContain(gone);
+    }
     expect(description("create_candidate_set")).toContain("derivedFrom");
     const create = tools.find((tool) => tool.name === "create_candidate_set");
     expect(create?.inputSchema.properties?.derivedFrom).toMatchObject({
@@ -2194,7 +2181,7 @@ describe("list_versions bei Kandidaten-Sets", () => {
     );
   });
 
-  test("kompakte Einträge: Markierung, Seed aus Herkunft oder Datei, Thumbnail, Übernahme; abweichende Prompts gekürzt", async () => {
+  test("kompakte Einträge: Seed aus Herkunft oder Datei, Thumbnail, Behalten; abweichende Prompts gekürzt", async () => {
     const t = await setup();
     const set = await setWith(t, 2);
     // Ein dritter Kandidat ohne Seed und Prompt in der Herkunft (`null` überschreibt den Prompt des Sets), aber mit
@@ -2221,14 +2208,6 @@ describe("list_versions bei Kandidaten-Sets", () => {
 
     const page = (await t.api("GET", `/candidate-sets/${set.id}`)).body;
     const ids = page.candidates.map((c: { id: string }) => c.id);
-    await t.api("PATCH", `/candidate-sets/${set.id}/candidates`, {
-      ids: [ids[0]],
-      mark: "favorite",
-    });
-    await t.api("PATCH", `/candidate-sets/${set.id}/candidates`, {
-      ids: [ids[1]],
-      mark: "rejected",
-    });
     await t.api("POST", `/candidate-sets/${set.id}/promote`, {
       ids: [ids[0]],
       target: { kind: "new-asset", name: "Anker" },
@@ -2237,18 +2216,11 @@ describe("list_versions bei Kandidaten-Sets", () => {
     const result = await ok("list_versions", { asset: set.id });
     // Kein gemeinsamer Prompt mehr: Jeder Kandidat hat seinen eigenen, ein langer gekürzt.
     expect(result.prompt).toBeUndefined();
-    expect(result.counts).toMatchObject({
-      favorite: 1,
-      rejected: 1,
-      none: 2,
-      total: 4,
-      promoted: 1,
-    });
+    expect(result.counts).toEqual({ total: 4, kept: 1 });
     const url = (n: number) => `${TEST_PUBLIC_URL}/p/space-boys/sets/lauf?c=${n}`;
     expect(result.items).toEqual([
       {
         number: 1,
-        mark: "favorite",
         seed: 1,
         prompt: `${PROMPT.slice(0, 300)}… [${PROMPT.length} characters, see the web link]`,
         thumbnail: true,
@@ -2257,7 +2229,6 @@ describe("list_versions bei Kandidaten-Sets", () => {
       },
       {
         number: 2,
-        mark: "rejected",
         seed: 2,
         prompt: `${PROMPT.slice(0, 300)}… [${PROMPT.length} characters, see the web link]`,
         thumbnail: true,
@@ -2266,7 +2237,6 @@ describe("list_versions bei Kandidaten-Sets", () => {
       // Die Herkunft nennt keinen Prompt und keinen Seed: Beides kommt aus der Datei.
       {
         number: 3,
-        mark: "none",
         seed: fromFile.seed,
         prompt: fromFile.prompt,
         thumbnail: true,
@@ -2274,7 +2244,6 @@ describe("list_versions bei Kandidaten-Sets", () => {
       },
       {
         number: 4,
-        mark: "none",
         seed: "18446744073709551615",
         prompt: `${"y".repeat(300)}… [500 characters, see the web link]`,
         thumbnail: true,
@@ -2451,8 +2420,19 @@ describe("Favorit und Entscheidung (ADR 0020)", () => {
     expect(notAgent).toMatch(/^Error agent_only \(HTTP 403\): /);
     const asset = await human.fails("set_favorite", { set: "space-boys/anker", number: 1 });
     expect(asset).toContain("not_a_candidate_set");
-    for (const code of ["agent_only", "agent_decision_forbidden", "set_decided", "target_moved"]) {
+    for (const code of ["agent_only", "set_decided", "target_moved", "target_archived"]) {
       expect(HINTS[code], code).toMatch(/^[A-Z][\x20-\x7e]+\.$/);
+    }
+    // Nur Codes, die ein Werkzeug liefern kann (#295): Entscheiden ruft kein Werkzeug, Mitglieder verwaltet keins, eine
+    // Route ohne Eintrag sperrt ein Token mit `token_not_allowed`, und was eine vorsignierte URL meldet, sieht curl.
+    for (const code of [
+      "agent_decision_forbidden",
+      "last_project_admin",
+      "route_not_registered",
+      "url_used",
+      "issuer_not_authorized",
+    ]) {
+      expect(HINTS, code).not.toHaveProperty(code);
     }
   });
 

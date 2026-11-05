@@ -42,9 +42,9 @@ export const loadAssetId = (i: number) => `a${String(i).padStart(6, "0")}`;
  * Menschen (außer es steht in Prüfung). Bei jedem zwölften Asset steht die aktuelle Version des Agenten in Prüfung, bei
  * jedem zehnten (`i % 10 === 3`) hat der Mensch sie verworfen, bei jedem fünften (`i % 5 === 1`) freigegeben. Jedes
  * fünfte Asset hat einen Thread aus Kommentar und Antwort; offen ist er bei jedem fünfundzwanzigsten, erledigt sonst.
- * Die Wurzel schreibt der Mensch, bei jedem fünfunddreißigsten Asset der Agent, der darin den Menschen erwähnt. In den
- * Sets hat der Mensch jeden vierten Kandidaten markiert, die übrigen sind unmarkiert; je Set zwei Threads des Menschen
- * an Kandidaten, einer offen.
+ * Die Wurzel schreibt der Mensch, bei jedem fünfunddreißigsten Asset der Agent, der darin den Menschen erwähnt. Über
+ * jedes vierte Set (`k % 4 === 3`) hat der Mensch „Keiner passt“ entschieden (ADR 0020), ohne Folge-Set; die übrigen
+ * warten auf ihn. Je Set zwei Threads des Menschen an Kandidaten, einer offen.
  *
  * Die Mengen prüft der Seed selbst und wirft, wenn sie nicht stimmen.
  */
@@ -163,8 +163,10 @@ export function seedLoad(db: Db, options: { projects: number }): LoadSeed {
     const insSet = raw.prepare(
       "INSERT INTO assets (id, project_id, slug, name, description, type, type_auto, kind, shared_provenance, created_at, updated_at) VALUES (?, ?, ?, ?, '', 'image', 1, 'candidate_set', '{}', ?, ?)",
     );
-    const insCandidate = raw.prepare(
-      "INSERT INTO candidates (version_id, mark, marked_by, marked_at) VALUES (?, ?, ?, ?)",
+    const insCandidate = raw.prepare("INSERT INTO candidates (version_id) VALUES (?)");
+    const decide = raw.prepare(
+      `UPDATE assets SET set_outcome = 'none', set_outcome_reasons = '["style"]', set_outcome_note = '',
+         set_outcome_by = ?, set_outcome_at = ? WHERE id = ?`,
     );
     for (let k = 0; k < LOAD_SETS; k++) {
       const id = `s${String(k).padStart(6, "0")}`;
@@ -173,14 +175,9 @@ export function seedLoad(db: Db, options: { projects: number }): LoadSeed {
       for (let n = 1; n <= CANDIDATES_PER_SET; n++) {
         const { json, prompt } = metadataOf(`${WORDS[(k + n) % 10]} luftschiff`);
         insVersion.run(`${id}v${n}`, id, n, "draft", json, prompt, agent.id, at);
-        const mark = n % 4 === 0 ? (n % 8 === 0 ? "rejected" : "favorite") : "none";
-        insCandidate.run(
-          `${id}v${n}`,
-          mark,
-          mark === "none" ? null : human.id,
-          mark === "none" ? null : at + n,
-        );
+        insCandidate.run(`${id}v${n}`);
       }
+      if (k % 4 === 3) decide.run(human.id, at + 1, id);
       setCurrent.run(`${id}v${CANDIDATES_PER_SET}`, id);
       for (const n of [5, 25])
         thread(`${id}c${n}`, id, `${id}v${n}`, human.id, agent.id, n === 5, at);

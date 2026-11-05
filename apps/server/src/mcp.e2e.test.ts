@@ -218,7 +218,7 @@ test("Agent über MCP: Werkzeuge → Asset → Upload-URL und PUT → Feedback �
   }
 });
 
-test("Agent über MCP: Ausgang „Keiner passt“ lesen, Folgelauf mit derivedFrom anlegen, ungültigen Verweis (#99) mit den gültigen Nummern melden", {
+test("Agent über MCP: Entscheidung „Keiner passt“ lesen, Folgelauf mit derivedFrom anlegen, ungültigen Verweis (#99) mit den gültigen Nummern melden", {
   timeout: TIMEOUT_MS,
 }, async () => {
   await t.api("POST", "/projects", { name: "Schiff" });
@@ -258,7 +258,7 @@ test("Agent über MCP: Ausgang „Keiner passt“ lesen, Folgelauf mit derivedFr
       expect(put.status).toBe(201);
     }
 
-    // Ein Mensch sichtet in der Web-UI (Session): Kandidat 1 ist ein Favorit, dann „Keiner passt“ mit Gründen und Notiz.
+    // Ein Mensch entscheidet in der Web-UI (Session): „Keiner passt“ mit Gründen und Notiz.
     const berta = t.user("berta", { projects: { schiff: "editor" } });
     const asBerta = (method: string, path: string, body: unknown) =>
       fetch(`${baseUrl}/api/v1${path}`, {
@@ -266,20 +266,8 @@ test("Agent über MCP: Ausgang „Keiner passt“ lesen, Folgelauf mit derivedFr
         headers: { Cookie: berta.cookie, Origin: baseUrl, "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-    const detail = (await (
-      await fetch(`${baseUrl}/api/v1/candidate-sets/${set.id}`, {
-        headers: { Cookie: berta.cookie },
-      })
-    ).json()) as {
-      candidates: { id: string }[];
-    };
-    const marked = await asBerta("PATCH", `/candidate-sets/${set.id}/candidates`, {
-      ids: [detail.candidates[0]?.id],
-      mark: "favorite",
-    });
-    expect(marked.status).toBe(200);
-    const decided = await asBerta("PUT", `/candidate-sets/${set.id}/outcome`, {
-      outcome: "none",
+    const decided = await asBerta("PUT", `/candidate-sets/${set.id}/decision`, {
+      kind: "none",
       reasons: ["style", "prompt"],
       note: "Alle zu glatt",
     });
@@ -291,11 +279,11 @@ test("Agent über MCP: Ausgang „Keiner passt“ lesen, Folgelauf mit derivedFr
     expect(feedback.items[0]).toMatchObject({
       kind: "candidate_set",
       ref: "schiff/lauf-1",
-      outcome: {
+      decision: {
         kind: "none",
+        pick: null,
         reasons: ["style", "prompt"],
         note: "Alle zu glatt",
-        basis: [1],
         by: "berta",
       },
     });
@@ -310,7 +298,7 @@ test("Agent über MCP: Ausgang „Keiner passt“ lesen, Folgelauf mit derivedFr
     expect(wrong.text).toContain("Error invalid (HTTP 422)");
     expect(wrong.text).toContain("hat keinen Kandidaten 99; vorhanden sind 1 bis 2");
     await sleep(2);
-    expect((await ok("list_open_feedback", {})).items[0].outcome).not.toBeNull();
+    expect((await ok("list_open_feedback", {})).items[0].decision).not.toBeNull();
 
     // Der Folgelauf nennt Kandidat 1 als Ursprung: Die Antwort nennt die Kette, und der Punkt ist weg.
     const follow = await ok("create_candidate_set", {
@@ -323,11 +311,7 @@ test("Agent über MCP: Ausgang „Keiner passt“ lesen, Folgelauf mit derivedFr
       derivedFrom: [{ ref: "schiff/lauf-1", number: 1, name: "Lauf 1" }],
     });
     await sleep(2);
-    // Die Sichtung (Favorit 1) bleibt, der Ausgang nicht.
-    const after = (await ok("list_open_feedback", {})).items;
-    expect(after).toHaveLength(1);
-    expect(after[0].outcome).toBeNull();
-    expect(after[0].marks).toHaveLength(1);
+    expect((await ok("list_open_feedback", {})).items).toEqual([]);
   } finally {
     await client.close();
   }

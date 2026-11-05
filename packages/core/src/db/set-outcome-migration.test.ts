@@ -12,11 +12,11 @@ import { migrationsBefore } from "../../test/migrations.ts";
 import { getCandidateSet, listCandidateSets, openDb, schema } from "./index.ts";
 
 const MIGRATION = "0020_set_outcome";
+/** Die Spalten der Migration, die heute noch da sind; `set_outcome_basis` entfiel mit Migration 0028 (#295). */
 const COLUMNS = [
   "set_outcome",
   "set_outcome_reasons",
   "set_outcome_note",
-  "set_outcome_basis",
   "set_outcome_by",
   "set_outcome_at",
 ];
@@ -34,7 +34,7 @@ test("bestehende Sets und Assets haben danach keinen Ausgang und behalten alles 
   const before = (sqlite.prepare("PRAGMA table_info(assets)").all() as { name: string }[]).map(
     (c) => c.name,
   );
-  for (const column of COLUMNS) expect(before).not.toContain(column);
+  for (const column of [...COLUMNS, "set_outcome_basis"]) expect(before).not.toContain(column);
 
   // Der Stand vor der Migration, per SQL (die Funktionen von heute setzen das Schema von heute voraus): ein Set mit
   // drei Kandidaten (einer Favorit, einer verworfen) und ein normales Asset.
@@ -94,15 +94,16 @@ test("bestehende Sets und Assets haben danach keinen Ausgang und behalten alles 
         .all(),
     ).toHaveLength(1);
 
-    // Das Set verhält sich wie vorher: gleiche Zähler, gleiche Herkunft, kein Ausgang und keine Kette.
+    // Das Set verhält sich wie vorher: gleiche Zahl an Kandidaten, gleiche Herkunft, keine Entscheidung und keine Kette
+    // (die Markierungen entfielen mit Migration 0028).
     const set = getCandidateSet(db, "s1");
     expect(set).toMatchObject({
       sharedProvenance: { tool: "comfyui" },
-      counts: { none: 1, favorite: 1, rejected: 1, total: 3, promoted: 0 },
-      outcome: null,
+      counts: { total: 3, kept: 0 },
+      decision: null,
       derivedFrom: [],
     });
-    expect(listCandidateSets(db, { project: "p" }).items.map((s) => [s.id, s.outcome])).toEqual([
+    expect(listCandidateSets(db, { project: "p" }).items.map((s) => [s.id, s.decision])).toEqual([
       ["s1", null],
     ]);
   } finally {

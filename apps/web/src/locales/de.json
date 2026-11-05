@@ -1295,7 +1295,7 @@
       "version": "Versionen",
       "candidates": "Kandidaten",
       "candidate_set": "Kandidaten-Sets",
-      "set": "Ausgang der Läufe",
+      "set": "Favoriten und Entscheidungen",
       "comment": "Kommentare",
       "setup": "Einrichtung",
       "password": "Passwörter",
@@ -1407,7 +1407,7 @@
     },
     "scopeDescription": {
       "read": "Projekte, Assets, Dateien, Kommentare und Verlauf ansehen",
-      "write": "Assets anlegen und ändern, Dateien hochladen, Status setzen, Kandidaten markieren und übernehmen",
+      "write": "Assets anlegen und ändern, Dateien hochladen, Status setzen, über Kandidaten entscheiden und sie behalten",
       "comment": "Kommentare schreiben, ändern und erledigen"
     },
     "expiry": {

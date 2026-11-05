@@ -57,7 +57,7 @@ const ANCHOR = hit("space-boys", "Anchor Run", {
   currentVersion: 5,
   description: "calm anchor variants",
   creator: COMFY,
-  counts: { none: 3, favorite: 1, rejected: 1, total: 5, promoted: 0 },
+  counts: { total: 5, kept: 0 },
   pick: 4,
 });
 const ALL = [DRONE, OLD, HANGAR, ANCHOR];

@@ -535,12 +535,16 @@ const count = (t: App, table: string) =>
   (t.db.$client.prepare(`SELECT count(*) AS n FROM "${table}"`).get() as { n: number }).n;
 
 describe("Entscheidungen ab Bearbeiter (E1)", () => {
-  test("Status, Kandidaten markieren und übernehmen, Ausgang: Bearbeiter und höher ja, Kommentator 403, Agent nur draft und review", async () => {
+  test("Status, Entscheidung über ein Set und Behalten: Bearbeiter und höher ja, Kommentator 403, Agent nur draft und review", async () => {
     const s = await seed();
     const decide = async (client: Client) => {
       const own = await s.objects();
-      const candidate = (await s.api("GET", `/candidate-sets/${own.candidate_set}`)).body
-        .candidates[0];
+      // Behalten geht an jedem Kandidaten außer der Wahl (ADR 0020): Nummer 1 wird die Wahl, Nummer 2 wird behalten.
+      const candidate = (
+        await s.api("POST", `/candidate-sets/${own.candidate_set}/candidates`, {
+          candidates: [{ files: s.files }],
+        })
+      ).body.items[0];
       const results = [];
       for (const status of ["draft", "review", "approved", "rejected"]) {
         results.push(
@@ -548,24 +552,17 @@ describe("Entscheidungen ab Bearbeiter (E1)", () => {
         );
       }
       const set = `/candidate-sets/${own.candidate_set}`;
-      results.push(
-        await client.request("PATCH", `${set}/candidates`, {
-          ids: [candidate.id],
-          mark: "favorite",
-        }),
-      );
-      results.push(await client.request("PUT", `${set}/outcome`, { outcome: "none" }));
-      results.push(await client.request("DELETE", `${set}/outcome`));
+      results.push(await client.request("PUT", `${set}/decision`, { kind: "picked", number: 1 }));
+      results.push(await client.request("PUT", `${set}/decision`, { kind: "none" }));
       results.push(
         await client.request("POST", `${set}/promote`, {
           ids: [candidate.id],
-          target: { kind: "new-asset", name: `Übernommen ${Math.random()}` },
+          target: { kind: "new-asset", name: `Behalten ${Math.random()}` },
         }),
       );
       return results.map((r) => [r.status, r.body?.error?.code ?? null]);
     };
     const allowed = [
-      [200, null],
       [200, null],
       [200, null],
       [200, null],
@@ -579,11 +576,14 @@ describe("Entscheidungen ab Bearbeiter (E1)", () => {
     }
     expect(await decide(s.actors.commenter)).toEqual(allowed.map(() => [403, "insufficient_role"]));
     const agent = await decide(s.actors.agentToken);
-    expect(agent.slice(0, 4)).toEqual([
+    expect(agent.slice(0, 6)).toEqual([
       [200, null],
       [200, null],
       [403, "agent_status_forbidden"],
       [403, "agent_status_forbidden"],
+      // Agenten entscheiden nie über ein Set (ADR 0020); sie setzen ihren Favoriten.
+      [403, "agent_decision_forbidden"],
+      [403, "agent_decision_forbidden"],
     ]);
   });
 });

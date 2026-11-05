@@ -10,11 +10,9 @@ import {
 } from "react";
 import { type PerspectiveCamera, setConsoleFunction } from "three";
 import { Lighting } from "@/components/asset-detail/model-lighting";
-import { type CameraLink, type CameraSeat, newSeat } from "@/lib/camera-link";
 import { type LoadedModel, setHiddenShown, setWireframe } from "@/lib/load-model";
 import {
   castAnchor,
-  coupleCamera,
   isOccluded,
   projectPoint,
   type Run,
@@ -45,9 +43,6 @@ setConsoleFunction((type, message, ...params) => {
 /** Umdrehungsgeschwindigkeit der OrbitControls im Turntable: eine Runde in 20 s (bei 60 Bildern/s). */
 const TURNTABLE_SPEED = 3;
 
-/** Die Kamera, die diese Szene mit anderen teilt (Finale): die Kopplung und der Name, unter dem diese Szene darin steht. */
-export type ModelCoupling = { link: CameraLink; token: string };
-
 export type ModelSceneProps = {
   model: LoadedModel;
   wireframe: boolean;
@@ -59,8 +54,6 @@ export type ModelSceneProps = {
   controls: RefObject<KeyControls | null>;
   /** Bekommt die Bühne: Strahl, Projektion, Verdeckung und Kamerafahrt für das Werkzeug „Punkt setzen“ und die Marker. */
   stage: RefObject<ModelStage | null>;
-  /** Teilt die Kamera mit anderen Szenen: Wer sie bewegt, bewegt sie für alle, und nur die aktive Szene dreht den Turntable. */
-  coupling?: ModelCoupling;
   /** Meldet vor jedem gezeichneten Bild, dass die Kamera so steht, wie es sie zeigt: Die Marker über der Szene folgen ihr. */
   onFrame: () => void;
   /** Meldet, dass das erste Bild mit dem Modell gezeichnet ist. */
@@ -91,7 +84,6 @@ function View({
   turntable,
   controls,
   stage,
-  coupling,
   onFrame,
   onDrawn,
   onContext,
@@ -128,41 +120,7 @@ function View({
     if (state === "flying") invalidate();
     else flight.current = null;
   }, -0.5);
-  // Die gemeinsame Kamera (Finale): Die Szene meldet sich an, solange sie steht. Das erste Bild zeigt schon die Ansicht der
-  // anderen, sonst sähe man die eigene Startansicht aufblitzen.
-  const { link, token } = coupling ?? {};
-  const seat = useRef<CameraSeat>(newSeat());
-  useLayoutEffect(() => {
-    if (!link || !token) return;
-    seat.current = newSeat();
-    const leave = link.join(token, invalidate, () => orbit.current?.reset());
-    invalidate();
-    return leave;
-  }, [link, token, invalidate]);
-  // Vor der Steuerung (die dreht mit): Den Turntable dreht nur die aktive Szene, und nur solange niemand eine Szene hält.
-  useFrame(() => {
-    const current = orbit.current;
-    if (link && token && current) {
-      current.autoRotate = turntable && link.isActive(token) && !link.held;
-    }
-  }, -2);
-  // Nach Steuerung und Fahrt, vor dem Zeichnen: Die Szene gleicht ihre Kamera mit den anderen ab.
-  useFrame(() => {
-    const current = orbit.current;
-    if (link && token && current) {
-      coupleCamera(link, token, seat.current, get().camera as PerspectiveCamera, current);
-    }
-  }, -0.4);
-  // Wer die Szene anfasst (Ziehen, Rad), macht sie aktiv und hält die Kamera: Der Turntable ruht, bis er loslässt.
-  const touched = useCallback(() => {
-    if (!link || !token) return;
-    link.activate(token);
-    link.hold(token, true);
-  }, [link, token]);
-  const released = useCallback(() => {
-    if (link && token) link.hold(token, false);
-  }, [link, token]);
-  // Nach Steuerung, Fahrt und Abgleich, vor dem Zeichnen: Die Marker stehen so, wie das Bild die Kamera zeigt.
+  // Nach Steuerung und Fahrt, vor dem Zeichnen: Die Marker stehen so, wie das Bild die Kamera zeigt.
   useFrame(() => onFrame());
 
   // Was der Rest des Viewers von der Szene braucht. Das Modell steht im Ursprung, die Rechnung liegt in `model-anchor`.
@@ -197,8 +155,6 @@ function View({
         const current = orbit.current;
         if (!current) return;
         const camera = get().camera as PerspectiveCamera;
-        // Die Fahrt zu einem Punkt bewegt die Kamera aller: Diese Szene führt sie.
-        if (link && token) link.activate(token);
         stopInertia(current);
         // Ein Sprung ist eine Fahrt ohne Dauer: Das nächste Bild stellt die Kamera.
         flight.current = startFlight(
@@ -214,7 +170,7 @@ function View({
     return () => {
       stage.current = null;
     };
-  }, [get, invalidate, model, stage, tolerance, link, token]);
+  }, [get, invalidate, model, stage, tolerance]);
 
   // Startansicht; „Kamera zurücksetzen“ kehrt zu ihr zurück (`saveState`). Eine Größenänderung des Rahmens behält
   // die Ansicht des Nutzers bei.
@@ -272,10 +228,8 @@ function View({
   useEffect(() => {
     if (turntable) invalidate();
   }, [turntable, invalidate]);
-  // Gekoppelt hält nur die aktive Szene den Turntable am Laufen; die anderen weckt ihre Veröffentlichung.
   useFrame(() => {
-    const spinning = !link || !token || (link.isActive(token) && !link.held);
-    if (turntable && spinning) invalidate();
+    if (turntable) invalidate();
   });
 
   return (
@@ -295,11 +249,8 @@ function View({
       <OrbitControls
         ref={attach}
         makeDefault
-        // Gekoppelt entscheidet der Frame-Callback oben, welche Szene dreht (die aktive).
-        autoRotate={turntable && !link}
+        autoRotate={turntable}
         autoRotateSpeed={TURNTABLE_SPEED}
-        onStart={link && touched}
-        onEnd={link && released}
       />
     </>
   );

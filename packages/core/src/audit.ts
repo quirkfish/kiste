@@ -6,8 +6,6 @@ import type {
   AssetType,
   OutcomeReason,
   SetDecisionKind,
-  SetOutcomeKind,
-  SetOutcomeValue,
   TokenScope,
   UserKind,
   VersionStatus,
@@ -72,6 +70,7 @@ export const AUDIT_CATALOG = {
   "version.made_current": content("version"),
   "version.status_changed": content("version"),
   "candidates.promoted": content("asset"),
+  // Ausgang eines Laufs (ADR 0014): schreibt seit #295 niemand mehr; alte Zeilen bleiben lesbar und filterbar.
   "set.outcome_set": content("asset"),
   "set.outcome_cleared": content("asset"),
   "set.favorite_set": content("asset"),
@@ -142,13 +141,13 @@ export const AUDIT_TAG_MAX_LENGTH = 60;
 export const AUDIT_MEMBERSHIPS_MAX = 20;
 /** Höchstzahl der Projekt-IDs in `token.created`. */
 export const AUDIT_TOKEN_PROJECTS_MAX = 20;
-/** Höchstzahl der Favoriten-Nummern in `set.outcome_set`. */
-export const AUDIT_BASIS_MAX = 100;
 
 type FromTo<T> = { from: T; to: T };
 type Empty = Record<string, never>;
 type ProjectRef = { projectId: string; projectSlug: string };
-type OutcomeRef = { outcome: SetOutcomeValue; byId: string | null };
+/** Was `assets.set_outcome` vor Migration 0028 auch enthalten konnte: den alten Ausgang `refine` (ADR 0014). */
+type StoredOutcome = SetDecisionKind | "refine";
+type OutcomeRef = { outcome: StoredOutcome; byId: string | null };
 /** Das Ziel eines Sets, in das ein Favorit oder eine Wahl kam (ADR 0020). */
 type PickTarget = { assetId: string; ref: string; isNew: boolean };
 /** Was ausgeliefert bzw. verlinkt wurde: eine Datei der Version oder eine Rendition. */
@@ -217,9 +216,12 @@ export type AuditDetailsMap = {
     target: { assetId: string; ref: string; isNew: boolean };
     versionNumbers: number[];
   };
-  /** `basis` höchstens `AUDIT_BASIS_MAX` Nummern, `basisCount` alle; `rejected` die Zahl der dabei verworfenen. */
+  /**
+   * Nur noch in alten Zeilen (der Ausgang eines Laufs, ADR 0014, bis #295): `basis` höchstens 100 Nummern der Favoriten,
+   * `basisCount` alle; `rejected` die Zahl der dabei verworfenen Kandidaten.
+   */
   "set.outcome_set": {
-    outcome: SetOutcomeKind;
+    outcome: "refine" | "none";
     reasons: OutcomeReason[];
     basis: number[];
     basisCount: number;
@@ -227,6 +229,7 @@ export type AuditDetailsMap = {
     rejected: number;
     replaced?: OutcomeRef;
   };
+  /** Nur noch in alten Zeilen: Zurücknehmen des Ausgangs (bis #295). */
   "set.outcome_cleared": { previous: OutcomeRef };
   /**
    * Favorit eines Agenten (ADR 0020): `number` ist der Kandidat, `target` das Ziel (`isNew`: dafür entstand es, dann mit
@@ -242,7 +245,8 @@ export type AuditDetailsMap = {
   };
   /**
    * Entscheidung eines Menschen (ADR 0020): `number` die Wahl (bei `none` die gespeicherte, sonst `null`), `target` und
-   * `versionNumber` wie bei `set.favorite_set`, nur mit Wahl; `replaced` die Entscheidung davor, auch ein alter Ausgang.
+   * `versionNumber` wie bei `set.favorite_set`, nur mit Wahl; `replaced` die Entscheidung davor (in alten Zeilen auch ein
+   * Ausgang `refine`).
    */
   "set.decided": {
     kind: SetDecisionKind;
@@ -250,7 +254,7 @@ export type AuditDetailsMap = {
     reasons: OutcomeReason[];
     target?: PickTarget;
     versionNumber?: number;
-    replaced?: { kind: SetOutcomeValue; byId: string | null };
+    replaced?: { kind: StoredOutcome; byId: string | null };
   };
   "comment.deleted": {
     assetId: string;

@@ -1,4 +1,4 @@
-// Woher die Viewer Dateien und Renditions holen (`AssetSource`). Wie `usePins` und `useModelShare` ein Kontext: Die Viewer
+// Woher die Viewer Dateien und Renditions holen (`AssetSource`). Wie `usePins` ein Kontext: Die Viewer
 // lesen ihn, ohne dass `Viewer` und die lazy geladenen Chunks die Quelle durchreichen. Ohne Provider gilt die Session-API.
 import { createContext, use } from "react";
 import { type AssetSource, sessionSource } from "@/lib/asset-source";

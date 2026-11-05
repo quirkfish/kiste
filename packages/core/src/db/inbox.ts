@@ -8,8 +8,8 @@
 //   Versionen, erledigte, fremde und bloße Antworten ändern daran nichts.
 // - `candidates`: Ein Set hat noch keine Entscheidung (ADR 0020, `set_outcome` leer), mindestens einen Kandidaten und ist
 //   nicht überholt: Kein später angelegtes Set desselben Projekts mit demselben Ziel (`set_target_id`) ist entschieden
-//   oder wartet selbst (siehe `candidatePoints`). Markierungen und
-//   Übernahmen zählen nicht mehr; ein überholtes Set bleibt über seine Seite und die Suche erreichbar.
+//   oder wartet selbst (siehe `candidatePoints`). Behaltene Kandidaten zählen nicht; ein überholtes Set bleibt über seine
+//   Seite und die Suche erreichbar.
 // - `fix_reported`: Ein Wurzelthread des Benutzers ist von einem Agenten in der aktuellen Version des Assets erledigt,
 //   und diese ist noch `draft` oder `review`. Der Status `approved` oder `rejected` beendet das Warten, Wiederöffnen auch.
 // - `mentioned`: Ein offener Thread, in dem jemand anderes den Benutzer @erwähnt (Wurzel oder Antwort).
@@ -19,8 +19,8 @@
 // Gründe `agents` (nur Punkte des Benutzers):
 // - `open_thread`: Ein offener Wurzelthread des Benutzers an einer Version oder einem Kandidaten, den ein Agent angelegt hat.
 // - `rejected`: Die aktuelle Version eines Agenten, die der Benutzer zuletzt verworfen hat (wie `openRejections`).
-// - `outcome`: Ein Set mit Kandidaten eines Agenten, an dem der Benutzer „Keiner passt“ entschieden hat (`none`, auch ein
-//   alter Ausgang, ADR 0014/0020), solange kein Folge-Set (`provenance.derivedFrom`) danach angelegt wurde: dasselbe, was
+// - `outcome`: Ein Set mit Kandidaten eines Agenten, an dem der Benutzer „Keiner passt“ entschieden hat (`none`,
+//   ADR 0020), solange kein Folge-Set (`provenance.derivedFrom`) danach angelegt wurde: dasselbe, was
 //   `list_open_feedback` dem Agenten zeigt. Eine Entscheidung `picked` wartet auf niemanden.
 //
 // Zeiten: Jeder Grund hat `since` (ab wann er gilt) und `changedAt` (seine jüngste Änderung durch andere; bei den meisten
@@ -238,7 +238,7 @@ const mentionPoints = (db: Conn, userId: string, assetFilter: SQL) =>
   );
 
 /**
- * `open_thread`: Wurzelthreads des Benutzers an Versionen und Kandidaten von Agenten, auch an übernommenen. Seit dem
+ * `open_thread`: Wurzelthreads des Benutzers an Versionen und Kandidaten von Agenten, auch an behaltenen. Seit dem
  * Anlegen bzw. Wiederöffnen; geändert durch Antworten anderer (der Agent antwortet), nicht durch eigene.
  */
 const threadPoints = (db: Conn, userId: string, assetFilter: SQL) =>
@@ -275,16 +275,16 @@ const rejectionPoints = (db: Conn, userId: string, assetFilter: SQL) =>
   );
 
 /**
- * `outcome`: Entscheidungen „Keiner passt“ (`none`, auch ein alter Ausgang `refine`) des Benutzers an Sets mit Kandidaten
- * eines Agenten, solange kein Folge-Set danach angelegt wurde (`setsWithFollowUp`). Zeit ist die Entscheidung. Eine
- * Entscheidung `picked` (ADR 0020) wartet auf keinen Agenten; eine dabei verworfene Wahl erscheint als `rejected` am Ziel.
+ * `outcome`: Entscheidungen „Keiner passt“ (`none`) des Benutzers an Sets mit Kandidaten eines Agenten, solange kein
+ * Folge-Set danach angelegt wurde (`setsWithFollowUp`). Zeit ist die Entscheidung. Eine Entscheidung `picked` (ADR 0020)
+ * wartet auf keinen Agenten; eine bei `none` verworfene Wahl erscheint als `rejected` am Ziel.
  */
 const outcomePoints = (db: Conn, userId: string, assetFilter: SQL) => {
   const rows = db.all<{ assetId: string; at: number }>(sql`
     SELECT a.id AS assetId, a.set_outcome_at AS at
     FROM assets a
     JOIN projects p ON p.id = a.project_id
-    WHERE a.set_outcome IS NOT NULL AND a.set_outcome <> 'picked' AND a.set_outcome_at IS NOT NULL
+    WHERE a.set_outcome = 'none' AND a.set_outcome_at IS NOT NULL
       AND a.set_outcome_by = ${userId}
       AND EXISTS (SELECT 1 FROM versions v JOIN users u ON u.id = v.created_by
                   WHERE v.asset_id = a.id AND u.kind = 'agent')

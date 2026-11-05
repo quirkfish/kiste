@@ -114,39 +114,22 @@ describe("Scope-Tabelle", () => {
     }
   });
 
-  test("der Ausgang eines Laufs braucht write und comment; die Meldung nennt, was fehlt", async () => {
+  test("die Routen des alten Ausgangs gibt es nicht mehr: 404 für jedes Token, ohne Prüfung des Scopes (#295)", async () => {
     const t = testApp();
     const bot = t.agent("comfy-bot");
-    const client = (...scopes: ("read" | "write" | "comment")[]) => t.token(bot.id, { scopes });
     for (const [method, path] of [
       ["PUT", "/candidate-sets/x/outcome"],
       ["DELETE", "/candidate-sets/x/outcome"],
+      ["PATCH", "/candidate-sets/x/candidates"],
     ] as const) {
-      const body = method === "PUT" ? { outcome: "none" } : undefined;
-      for (const [token, missing] of [
-        [client("read"), "write und comment"],
-        [client("write"), "comment"],
-        [client("comment"), "write"],
-        [client("read", "comment"), "write"],
-      ] as const) {
-        const res = await token.request(method, path, body);
-        expect([res.status, res.body.error.code], `${method} ${missing}`).toEqual([
-          403,
-          "insufficient_scope",
+      expect(ROUTE_ACCESS.has(`${method} /api/v1${path.replace("/x/", "/:id/")}`)).toBe(false);
+      for (const scopes of [["read"], ["write", "comment"]] as const) {
+        const res = await t.token(bot.id, { scopes: [...scopes] }).request(method, path, {});
+        expect([res.status, res.body.error.code], `${method} ${path} ${scopes}`).toEqual([
+          404,
+          "not_found",
         ]);
-        expect(res.res.headers.get("www-authenticate")).toBe(
-          'Bearer realm="kiste", error="insufficient_scope", scope="write comment"',
-        );
-        expect(res.body.error.message).toContain(
-          missing
-            .split(" und ")
-            .map((s) => `„${s}“`)
-            .join(" und "),
-        );
       }
-      // Mit beiden Scopes geht es zum Handler: Das Set gibt es nicht.
-      const through = await client("write", "comment").request(method, path, body);
-      expect([through.status, through.body.error.code]).toEqual([404, "not_found"]);
     }
   });
 
@@ -384,16 +367,22 @@ describe("Projektbeschränkung", () => {
     expect((await api("GET", `/assets/${anker.id}`)).body.projectId).toBe(own.id);
     expect((await api("GET", `/assets/${tresor.id}`)).body.projectId).toBe(foreign.id);
 
-    // Übernehmen in ein fremdes Asset: wie ein unbekanntes Ziel.
-    const promote = (assetId: string) =>
-      client.request("POST", `/candidate-sets/${ownSet.id}/promote`, {
-        ids: [candidate.id],
-        target: { kind: "new-version", assetId },
-      });
-    const foreignTarget = await promote(tresor.id);
-    const unknownTarget = await promote("gibts-nicht");
-    expect([foreignTarget.status, foreignTarget.body]).toEqual([422, unknownTarget.body]);
-    expect((await promote(anker.id)).status).toBe(201);
+    // Behalten legt das neue Asset im Projekt des Sets an (ADR 0020); ein Ziel im Body, etwa ein fremdes Asset, gibt
+    // es nicht mehr.
+    const kept = await client.request("POST", `/candidate-sets/${ownSet.id}/promote`, {
+      ids: [candidate.id],
+      target: { kind: "new-asset", name: "Behalten" },
+    });
+    expect([kept.status, kept.body.asset.projectId]).toEqual([201, own.id]);
+    const versionsOf = async (id: string) =>
+      (await api("GET", `/assets/${id}/versions`)).body.items.length;
+    const tresorVersions = await versionsOf(tresor.id);
+    const intoForeign = await client.request("POST", `/candidate-sets/${ownSet.id}/promote`, {
+      ids: [candidate.id],
+      target: { kind: "new-version", assetId: tresor.id },
+    });
+    expect([intoForeign.status, intoForeign.body.error.code]).toEqual([400, "validation_failed"]);
+    expect(await versionsOf(tresor.id)).toBe(tresorVersions);
   });
 
   test("erlaubte Projekte und Dateien ohne Projekt gehen", async () => {
@@ -743,17 +732,6 @@ describe.each(["token", "session"] as const)(
         const own = await linkOf(s.client, s.anker.id);
         await sameAsUnknown(s, revoke, { own, foreign, unknown: "gibts-nicht" });
       },
-      // Set aus dem Pfad, ein bestehendes Ziel-Asset im Body.
-      "POST /api/v1/candidate-sets/:id/promote": (s) =>
-        sameAsUnknown(
-          s,
-          (assetId) => [
-            "POST",
-            `/candidate-sets/${s.ownSet.id}/promote`,
-            { ids: [s.ownSet.candidate.id], target: { kind: "new-version", assetId } },
-          ],
-          asset(s),
-        ),
     };
 
     const withProject = [...ROUTE_ACCESS].filter(

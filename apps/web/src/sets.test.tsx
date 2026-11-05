@@ -25,15 +25,14 @@ const ANCHOR = hit("space-boys", "Anchor Run", {
   currentVersion: 5,
   thumbnailSha256: THUMB,
   creator: COMFY,
-  counts: { none: 2, favorite: 2, rejected: 1, total: 5, promoted: 1 },
+  counts: { total: 5, kept: 1 },
   pick: 2,
 });
 const ANCHOR_CANDIDATES = [
-  candidate("set1", 1, { mark: "favorite", creator: COMFY, thumbnailSha256: "1".repeat(64) }),
+  candidate("set1", 1, { creator: COMFY, thumbnailSha256: "1".repeat(64) }),
   candidate("set1", 2, { thumbnailSha256: "2".repeat(64) }),
-  candidate("set1", 3, { mark: "rejected" }),
+  candidate("set1", 3),
   candidate("set1", 4, {
-    mark: "favorite",
     promoted: {
       versionId: "x",
       assetId: "a-x",

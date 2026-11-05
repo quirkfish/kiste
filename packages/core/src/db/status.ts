@@ -246,7 +246,7 @@ export function openRejections(db: Conn, filter: RejectionFilter = {}): OpenReje
     .where(
       and(
         eq(versions.status, "rejected"),
-        // Kandidaten-Sets haben keine fachlich aktuelle Version (ADR 0006); verworfene Kandidaten sind Markierungen.
+        // Kandidaten-Sets haben keine fachlich aktuelle Version (ADR 0006); ihre Kandidaten sind keine Verwerfungen.
         eq(assets.kind, "asset"),
         isNull(assets.archivedAt),
         isNull(projects.archivedAt),

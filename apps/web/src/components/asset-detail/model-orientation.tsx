@@ -1,6 +1,6 @@
 // Ausrichtung und Einheit eines OBJ/STL (`metadata.model`, #286) im 3D-Viewer: Hinweis, wenn sie fehlen, und Nachtragen.
 // Wie `SpriteEditProvider` ein Kontext: Die Detailseite und die Einzelansicht eines Kandidaten stellen ihn, der lazy
-// geladene 3D-Viewer liest ihn. Ohne Provider (Gastseite, Vergleich, Finale, Vorschau) gibt es kein Nachtragen; die
+// geladene 3D-Viewer liest ihn. Ohne Provider (Gastseite, Vergleich, Vorschau) gibt es kein Nachtragen; die
 // gespeicherte Angabe gilt trotzdem.
 import type { Asset, Version } from "@kiste/api";
 import { unwrap } from "@kiste/api";

@@ -35,7 +35,7 @@ export function inboxEntry(
     since: NOW,
     changedAt: NOW,
     creator: null,
-    counts: set ? { none: 1, favorite: 0, rejected: 0, total: 1, promoted: 0 } : null,
+    counts: set ? { total: 1, kept: 0 } : null,
     ...fields,
   };
 }

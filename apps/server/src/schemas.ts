@@ -4,7 +4,6 @@ import {
   ASSET_KINDS,
   ASSET_TYPES,
   type AssetKind as AssetKindValue,
-  CANDIDATE_MARKS,
   COMMENT_MAX_LENGTH,
   COMMENT_STATES,
   FEEDBACK_MAX_PAGE_SIZE,
@@ -18,7 +17,6 @@ import {
   OUTCOME_REASONS,
   PREVIEW_GLB_KIND,
   PROJECT_ROLES,
-  RUN_OUTCOMES,
   SEARCH_KINDS,
   SEARCH_MATCHES,
   SEARCH_SORTS,
@@ -43,7 +41,6 @@ import type {
   ListedUser,
   OpenFeedback,
   SetDecision,
-  SetOutcome,
   StatusChange,
   Version,
 } from "@kiste/core/db";
@@ -56,20 +53,15 @@ export const AssetKind = z.enum(ASSET_KINDS).openapi("AssetKind", {
   description:
     "`asset`: normales Asset; `candidate_set`: Kandidaten-Set, dessen Versionen die Kandidaten sind",
 });
-export const CandidateMark = z.enum(CANDIDATE_MARKS).openapi("CandidateMark");
 export const VersionStatus = z.enum(VERSION_STATUSES).openapi("VersionStatus");
 export const CommentState = z.enum(COMMENT_STATES).openapi("CommentState");
-export const SetOutcomeKind = z.enum(RUN_OUTCOMES).openapi("SetOutcomeKind", {
-  description:
-    "`refine`: „Neuer Lauf“ (die Favoriten sind die Richtung); `none`: „Keiner passt“. „Übernommen“ ist kein Ausgang, sondern aus den Kandidaten abgeleitet (`Candidate.promoted`)",
-});
 export const SetDecisionKind = z.enum(SET_DECISIONS).openapi("SetDecisionKind", {
   description:
-    "Entscheidung eines Menschen über ein Set (ADR 0020): `picked` („Passt“ oder „Nehmen“: ein Kandidat gilt) oder `none` („Keiner passt“). Ein alter Ausgang `refine` erscheint als `none`",
+    "Entscheidung eines Menschen über ein Set (ADR 0020): `picked` („Passt“ oder „Nehmen“: ein Kandidat gilt) oder `none` („Keiner passt“)",
 });
 export const OutcomeReason = z.enum(OUTCOME_REASONS).openapi("OutcomeReason", {
   description:
-    "Grund eines Ausgangs, eine feste Liste: `proportions` (Proportionen), `style` (Stil), `detail` (Detailgrad), `prompt` (Prompt missverstanden), `technical` (Technik)",
+    "Grund einer Entscheidung „Keiner passt“, eine feste Liste: `proportions` (Proportionen), `style` (Stil), `detail` (Detailgrad), `prompt` (Prompt missverstanden), `technical` (Technik)",
 });
 
 /**
@@ -470,42 +462,11 @@ export const toCommentDto = (c: Comment): z.infer<typeof CommentSchema> => ({
 });
 
 export const CandidateCountsSchema = z.object({
-  none: z.number().int(),
-  favorite: z.number().int(),
-  rejected: z.number().int(),
-  total: z.number().int(),
-  promoted: z.number().int().openapi({ description: "Davon übernommen" }),
-});
-
-/** Der Ausgang eines Laufs (ADR 0014), wie ihn Set und Feedback tragen. */
-export const SetOutcomeSchema = z
-  .object({
-    kind: SetOutcomeKind,
-    reasons: z.array(OutcomeReason).openapi({
-      description: "In der Reihenfolge der Liste, jeder Grund einmal; leer ist möglich",
-    }),
-    note: z.string().openapi({
-      description: `Freitext, höchstens ${OUTCOME_NOTE_MAX_LENGTH} Zeichen; leer ist möglich`,
-    }),
-    basis: z.array(z.number().int()).openapi({
-      description:
-        "Nummern der Favoriten zum Zeitpunkt der Entscheidung, aufsteigend: die Richtung eines neuen Laufs, auch wenn danach anders markiert wird",
-    }),
-    by: orNull(UserRef, "Wer entschieden hat; `null` beim Admin-Token"),
-    at: z.string().openapi({
-      description:
-        "Zeitpunkt der Entscheidung; ein Folge-Set (`provenance.derivedFrom`) muss danach angelegt sein, um ihn zu beenden",
-    }),
-  })
-  .openapi("SetOutcome");
-
-export const toSetOutcomeDto = (o: SetOutcome): z.infer<typeof SetOutcomeSchema> => ({
-  kind: o.kind,
-  reasons: o.reasons,
-  note: o.note,
-  basis: o.basis,
-  by: o.by,
-  at: o.at.toISOString(),
+  total: z.number().int().openapi({ description: "Anzahl der Kandidaten" }),
+  kept: z.number().int().openapi({
+    description:
+      "Davon als eigenes Asset behalten (`POST /candidate-sets/{id}/promote`, `Candidate.promoted`). Die Wahl liegt im Ziel und lässt sich nicht behalten; sie zählt nur mit, wenn sie schon vorher behalten war",
+  }),
 });
 
 /** Absoluter Link auf die Version `version` eines Assets in der Web-UI. */
@@ -603,7 +564,9 @@ export const CandidateSetSchema = AssetSchema.extend({
     description:
       "Gemeinsame Herkunft aller Kandidaten (z. B. Werkzeug, Workflow); geht beim Anlegen in jeden Kandidaten ein. `provenance.derivedFrom` enthält nur die Verweise, deren Set in `derivedFrom` steht (ein Vorgänger in einem anderen Projekt fehlt auch hier); alle anderen Schlüssel kommen unverändert",
   }),
-  counts: CandidateCountsSchema.openapi({ description: "Anzahl der Kandidaten je Markierung" }),
+  counts: CandidateCountsSchema.openapi({
+    description: "Anzahl der Kandidaten und der behaltenen; die Wahl steht in `pick`",
+  }),
   creator: orNull(
     UserRef,
     "Wer das Set angelegt hat. Ein Set hat keinen eigenen Ersteller, es ist der des ersten Kandidaten (danach filtert auch `creator` der Suche); `null` ohne Kandidaten oder wenn dieser ohne Benutzer entstand (Admin-Token)",
@@ -618,10 +581,6 @@ export const CandidateSetSchema = AssetSchema.extend({
     description:
       "Die Vorschau kann sich noch ändern: Ein Thumbnail-Job eines Kandidaten wartet oder läuft, der in sie gehört (vor ihrem letzten Bild oder, solange sie nicht voll ist, irgendeiner). Kandidaten ohne Thumbnail (3D-Modelle, Audio) halten sie nicht offen; wer die Liste nachlädt, bis die Vorschau fertig ist, fragt solange nach.",
   }),
-  outcome: orNull(
-    SetOutcomeSchema,
-    "Der Ausgang des Laufs („Neuer Lauf“ oder „Keiner passt“, ADR 0014); `null`, solange keiner festgehalten ist. Setzen und zurücknehmen mit `PUT` und `DELETE /candidate-sets/{id}/outcome`",
-  ),
   derivedFrom: z.array(DerivedFromSchema).openapi({
     description:
       "Die Kandidaten, aus denen dieses Set hervorging (`provenance.derivedFrom` beim Anlegen), in der angegebenen Reihenfolge, mit heutigem Namen und Link ihres Sets; leer ohne Vorgänger. Ein Vorgänger in einem anderen Projekt (eines der beiden Sets wurde verschoben) fehlt: Das Projekt ist die Grenze der Rechte; wer beide verschiebt, behält die Kette. Die Kette weiter zurück folgt, wer dasselbe für jenes Set liest",
@@ -673,7 +632,6 @@ export const toCandidateSetDto = (
   creator: s.creator,
   previewSha256s: s.previewSha256s,
   previewPending: s.previewPending,
-  outcome: s.outcome && toSetOutcomeDto(s.outcome),
   derivedFrom: s.derivedFrom.map((d) => ({
     assetId: d.assetId,
     ref: d.ref,
@@ -701,12 +659,6 @@ export const toCandidateSetDto = (
 });
 
 export const CandidateSchema = VersionSchema.extend({
-  mark: CandidateMark,
-  markedBy: orNull(
-    UserRef,
-    "Wer zuletzt markiert hat; `null` ohne Markierung oder beim Admin-Token",
-  ),
-  markedAt: z.string().nullable(),
   promoted: z
     .object({
       versionId: z.string(),
@@ -715,14 +667,14 @@ export const CandidateSchema = VersionSchema.extend({
       version: z.number().int().openapi({ description: "Nummer der entstandenen Version" }),
       by: orNull(
         UserRef,
-        "Wer übernommen hat; `null` beim Admin-Token und bei älteren Übernahmen ohne Urheber",
+        "Wer behalten hat; `null` beim Admin-Token und bei älteren Übernahmen ohne Urheber",
       ),
-      at: z.string().openapi({ description: "Zeitpunkt des Übernehmens" }),
+      at: z.string().openapi({ description: "Zeitpunkt des Behaltens" }),
     })
     .nullable()
     .openapi({
       description:
-        "Die Version, die beim Übernehmen entstand; `null`, solange nicht übernommen oder wenn das Ziel heute in einem Projekt liegt, das der Akteur nicht sehen darf (es wurde verschoben). Ein erneutes Übernehmen scheitert dann trotzdem mit 409 `conflict`, und `counts.promoted` des Sets zählt den Kandidaten mit",
+        "„Behalten als“ (ADR 0020): die erste Version des eigenen Assets, das beim Behalten entstand (`POST /candidate-sets/{id}/promote`); `null`, solange nicht behalten oder wenn das Asset heute in einem Projekt liegt, das der Akteur nicht sehen darf (es wurde verschoben). Ein erneutes Behalten scheitert dann trotzdem mit 409 `conflict`, und `counts.kept` des Sets zählt den Kandidaten mit",
     }),
   targetVersion: z
     .object({
@@ -758,9 +710,6 @@ export const toCandidateDto = (
   publicUrl: string,
 ): z.infer<typeof CandidateSchema> => ({
   ...toVersionDto(c),
-  mark: c.mark,
-  markedBy: c.markedBy,
-  markedAt: c.markedAt?.toISOString() ?? null,
   promoted:
     c.promoted && visibleIn(allowed, c.promoted.projectId)
       ? {
@@ -796,7 +745,7 @@ export const ProjectRole = z.enum(PROJECT_ROLES).openapi("ProjectRole", {
 
 export const TokenScope = z.enum(TOKEN_SCOPES).openapi("TokenScope", {
   description:
-    "`read`: lesen; `write`: anlegen, hochladen, ändern, Status setzen, markieren, übernehmen; `comment`: kommentieren",
+    "`read`: lesen; `write`: anlegen, hochladen, ändern, Status setzen, Favorit setzen, entscheiden, behalten; `comment`: kommentieren",
 });
 
 export const ApiTokenSchema = z
@@ -922,48 +871,6 @@ const FeedbackRejection = z
       "Offen, solange die verworfene Version die aktuelle ist; erledigt durch eine neue Version (oder eine andere als aktuell)",
   });
 
-const FeedbackMark = z
-  .object({
-    candidateId: z.string(),
-    number: z.number().int().openapi({ description: "Nummer des Kandidaten im Set" }),
-    mark: CandidateMark.openapi({
-      description: "Aktuelle Markierung; `none`, wenn sie zurückgenommen wurde",
-    }),
-    markedBy: orNull(
-      UserRef,
-      "Wer zuletzt markiert hat; `null` ohne Markierung oder beim Admin-Token",
-    ),
-    markedAt: z.string().nullable(),
-    seed: z.string().nullable().openapi({
-      description:
-        "Aus der Herkunft, sonst aus der Datei; als Text, damit große Seeds genau bleiben",
-    }),
-    prompt: z.string().nullable(),
-    promoted: z
-      .object({
-        assetId: z.string(),
-        ref: z.string().openapi({ description: "`projekt/asset`", example: "space-boys/anker" }),
-        version: z.number().int().openapi({ description: "Nummer der entstandenen Version" }),
-        versionId: z.string(),
-        by: orNull(
-          UserRef,
-          "Wer übernommen hat; `null` beim Admin-Token und bei älteren Übernahmen ohne Urheber",
-        ),
-        at: z.string(),
-        url: z.string(),
-      })
-      .nullable()
-      .openapi({
-        description:
-          "Ziel der Übernahme; `null`, solange nicht übernommen oder wenn das Ziel heute in einem Projekt liegt, das der Akteur nicht sehen darf (es wurde verschoben)",
-      }),
-    at: z
-      .string()
-      .openapi({ description: "Jüngste gemeldete Änderung (Markierung oder Übernahme)" }),
-    url: z.string().openapi({ description: "Der Kandidat im Kontaktabzug der Web-UI" }),
-  })
-  .openapi("FeedbackMark");
-
 export const FeedbackGroupSchema = z
   .object({
     kind: AssetKind,
@@ -984,16 +891,9 @@ export const FeedbackGroupSchema = z
     oldestAt: z.string().openapi({ description: "Ältester Punkt der Gruppe; danach sortiert" }),
     threads: z.array(FeedbackThread).openapi({ description: "Offene Threads, älteste zuerst" }),
     rejection: orNull(FeedbackRejection, "Offene Verwerfung; nur bei Assets"),
-    marks: z.array(FeedbackMark).openapi({
-      description: "Sichtung: Markierungen und Übernahmen, älteste zuerst; nur bei Kandidaten-Sets",
-    }),
-    outcome: orNull(
-      SetOutcomeSchema,
-      "Nur bei Kandidaten-Sets: der Ausgang des Laufs („Neuer Lauf“ mit Richtung aus den Favoriten, oder „Keiner passt“, jeweils mit Gründen und Notiz), den jemand anderes festgehalten hat. Offen, bis ein Folge-Set mit `provenance.derivedFrom` auf dieses Set angelegt wird (nach `outcome.at`) oder der Ausgang zurückgenommen wird; `null`: kein offener Ausgang",
-    ),
     decision: orNull(
       SetDecisionSchema,
-      "Nur bei Kandidaten-Sets: die Entscheidung eines anderen über das Set (ADR 0020). `none` („Keiner passt“, auch ein alter Ausgang) bleibt offen, bis ein Folge-Set mit `provenance.derivedFrom` auf dieses Set angelegt wird (nach `decision.at`); `picked` ist Information und erscheint nur im Fenster des Abrufs (ab `since`, ohne `since` die letzten 7 Tage). Hat der Mensch einen anderen Kandidaten als den Favoriten genommen, steht dazu ein offener Thread „Gewählt: #n statt deines Favoriten #m.“ an der Version der Wahl im Ziel (Gruppe des Ziels). Eine bei `none` verworfene Wahl ist die offene Verwerfung des Ziels. Die eigene Entscheidung erscheint nicht; `null`: keine",
+      "Nur bei Kandidaten-Sets: die Entscheidung eines anderen über das Set (ADR 0020). `none` („Keiner passt“) bleibt offen, bis ein Folge-Set mit `provenance.derivedFrom` auf dieses Set angelegt wird (nach `decision.at`); `picked` ist Information und erscheint nur im Fenster des Abrufs (ab `since`, ohne `since` die letzten 7 Tage). Hat der Mensch einen anderen Kandidaten als den Favoriten genommen, steht dazu ein offener Thread „Gewählt: #n statt deines Favoriten #m.“ an der Version der Wahl im Ziel (Gruppe des Ziels). Eine bei `none` verworfene Wahl ist die offene Verwerfung des Ziels. Die eigene Entscheidung erscheint nicht; `null`: keine",
     ),
   })
   .openapi("FeedbackGroup");
@@ -1015,7 +915,6 @@ export const OpenFeedbackSchema = z
 const toFeedbackGroupDto = (
   g: FeedbackGroup,
   publicUrl: string,
-  allowed: readonly string[] | undefined,
 ): z.infer<typeof FeedbackGroupSchema> => {
   // Ein Kandidat öffnet sich im Kontaktabzug mit `?c=`, eine Version auf der Asset-Seite mit `?v=`.
   const versionUrl = (n: number) => assetWebUrl(publicUrl, g, n);
@@ -1055,46 +954,16 @@ const toFeedbackGroupDto = (
       rejectedAt: iso(g.rejection.rejectedAt),
       url: versionUrl(g.rejection.version),
     },
-    marks: g.marks.map((m) => {
-      // Ein Ziel, das heute in einem unsichtbaren Projekt liegt, erscheint nicht (wie bei `toCandidateDto`).
-      const promoted = m.promoted && visibleIn(allowed, m.promoted.projectId) ? m.promoted : null;
-      const [targetProject = "", targetSlug = ""] = promoted?.ref.split("/") ?? [];
-      return {
-        candidateId: m.candidateId,
-        number: m.number,
-        mark: m.mark,
-        markedBy: m.markedBy,
-        markedAt: iso(m.markedAt),
-        seed: m.seed,
-        prompt: m.prompt,
-        promoted: promoted && {
-          assetId: promoted.assetId,
-          ref: promoted.ref,
-          version: promoted.version,
-          versionId: promoted.versionId,
-          by: promoted.by,
-          at: promoted.at.toISOString(),
-          url: webUrl(publicUrl, `${assetPath(targetProject, targetSlug)}?v=${promoted.version}`),
-        },
-        at: m.at.toISOString(),
-        url: versionUrl(m.number),
-      };
-    }),
-    outcome: g.outcome && toSetOutcomeDto(g.outcome),
     decision: g.decision && toSetDecisionDto(g.decision, publicUrl),
   };
 };
 
-/**
- * Offenes Feedback mit absoluten Links in die Web-UI (`publicUrl` = `KISTE_PUBLIC_URL`); `allowed` wie bei
- * `toCandidateDto`.
- */
+/** Offenes Feedback mit absoluten Links in die Web-UI (`publicUrl` = `KISTE_PUBLIC_URL`). */
 export const toOpenFeedbackDto = (
   f: OpenFeedback,
   publicUrl: string,
-  allowed: readonly string[] | undefined,
 ): z.infer<typeof OpenFeedbackSchema> => ({
-  items: f.items.map((g) => toFeedbackGroupDto(g, publicUrl, allowed)),
+  items: f.items.map((g) => toFeedbackGroupDto(g, publicUrl)),
   nextCursor: f.nextCursor,
   nextSince: f.nextSince.toISOString(),
 });
@@ -1331,7 +1200,7 @@ export const InboxReason = z.enum(INBOX_REASONS).openapi("InboxReason", {
 Sicht \`agents\`:
 - \`open_thread\`: offener Thread des Benutzers an einer Version oder einem Kandidaten, den ein Agent angelegt hat,
 - \`rejected\`: der Benutzer hat die aktuelle Version eines Agenten verworfen,
-- \`outcome\`: der Benutzer hat über ein Set „Keiner passt“ entschieden (\`PUT /candidate-sets/{id}/decision\` mit \`none\`, auch ein alter Ausgang), und es folgte noch kein Folge-Set.`,
+- \`outcome\`: der Benutzer hat über ein Set „Keiner passt“ entschieden (\`PUT /candidate-sets/{id}/decision\` mit \`none\`), und es folgte noch kein Folge-Set.`,
 });
 
 export const InboxEntrySchema = z
@@ -1370,7 +1239,7 @@ export const InboxEntrySchema = z
     ),
     counts: orNull(
       CandidateCountsSchema,
-      "Nur bei Kandidaten-Sets: Anzahl der Kandidaten je Markierung, dieselben Zähler wie `GET /candidate-sets/{id}`",
+      "Nur bei Kandidaten-Sets: Anzahl der Kandidaten und der behaltenen, dieselben Zähler wie `GET /candidate-sets/{id}`",
     ),
   })
   .openapi("InboxEntry");

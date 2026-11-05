@@ -1,9 +1,9 @@
-import type { FeedbackGroup, FeedbackMark, FeedbackThread, UserRef } from "@kiste/api";
+import type { FeedbackGroup, FeedbackThread, UserRef } from "@kiste/api";
 import { FEEDBACK_MAX_PAGE_SIZE } from "@kiste/core";
 import { call, createApiClient, resolveConnection } from "../connection.ts";
 import type { Context } from "../context.ts";
 import { CliError, usageError } from "../errors.ts";
-import { describeAnchor, excerpt, formatTime, plain, renderTable } from "../format.ts";
+import { describeAnchor, excerpt, formatTime, plain } from "../format.ts";
 import { optionsHelp } from "../help.ts";
 import { stringOption, timeOption } from "../options.ts";
 import type { Command } from "./command.ts";
@@ -38,26 +38,7 @@ function describeThread(group: FeedbackGroup, thread: FeedbackThread): string {
   ].join("\n");
 }
 
-/** Die Sichtung eines Sets: eine Zeile je Kandidat. */
-function describeMarks(marks: FeedbackMark[]): string {
-  const rows = marks.map((m) => [
-    `#${m.number}`,
-    m.mark === "none" ? "unmarked" : m.mark,
-    // Ohne `markedAt` hat niemand markiert (etwa ein übernommener Kandidat); `markedBy: null` hieße sonst „admin“.
-    m.markedAt ? who(m.markedBy) : "-",
-    m.markedAt ? formatTime(m.markedAt) : "-",
-    m.seed ?? "-",
-    m.promoted ? `${m.promoted.ref} v${m.promoted.version}` : "-",
-    m.prompt ? excerpt(m.prompt, 60) : "-",
-  ]);
-  const table = renderTable(
-    ["CANDIDATE", "MARK", "BY", "MARKED (UTC)", "SEED", "PROMOTED TO", "PROMPT"],
-    rows,
-  );
-  return indent(table, "  ");
-}
-
-const OUTCOME_KINDS: Record<string, string> = { refine: "new run", none: "none fits" };
+/** Die Gründe einer Entscheidung „Keiner passt“, wie ein Agent sie lesen soll. */
 const OUTCOME_REASONS: Record<string, string> = {
   proportions: "proportions",
   style: "style",
@@ -65,18 +46,6 @@ const OUTCOME_REASONS: Record<string, string> = {
   prompt: "prompt misunderstood",
   technical: "technical problems",
 };
-
-/** Was jemand über den ganzen Lauf eines Sets entschieden hat (ADR 0014): „Neuer Lauf“ mit den Favoriten als Basis oder „Keiner passt“. */
-function describeOutcome(outcome: NonNullable<FeedbackGroup["outcome"]>): string {
-  const basis = outcome.basis.map((number) => `#${number}`).join(" ");
-  const reasons = outcome.reasons.map((reason) => OUTCOME_REASONS[reason] ?? plain(reason));
-  return [
-    `  Run decision: ${OUTCOME_KINDS[outcome.kind] ?? plain(outcome.kind)}, by ${who(outcome.by)}, ${when(outcome.at)}`,
-    ...(basis ? [`    Basis: ${basis}`] : []),
-    ...(reasons.length > 0 ? [`    Reasons: ${reasons.join(", ")}`] : []),
-    ...(outcome.note.trim() === "" ? [] : ["    Note:", indent(outcome.note, "      ")]),
-  ].join("\n");
-}
 
 /**
  * Was ein Mensch über ein Set entschieden hat (ADR 0020): einen Kandidaten genommen (`picked`) oder „Keiner passt“
@@ -115,13 +84,8 @@ function describeGroup(group: FeedbackGroup): string {
     ? "candidate set"
     : `asset, v${group.currentVersion ?? "-"}, ${plain(String(group.status ?? "-"))}`;
   const lines = [`${plain(group.ref)}  ${plain(group.name)}  (${kind})`, `  ${plain(group.url)}`];
-  // Vor den Threads: Die Entscheidung über den Lauf ist das, was der Agent zuerst wissen muss. Ein alter Ausgang „Neuer
-  // Lauf“ sagt mit seiner Basis mehr als die Entscheidung `none`, als die er auch erscheint; sonst gilt die Entscheidung.
-  if (group.decision && group.outcome?.kind !== "refine") {
-    lines.push(describeDecision(group.decision));
-  } else if (group.outcome) {
-    lines.push(describeOutcome(group.outcome));
-  }
+  // Vor den Threads: Die Entscheidung über das Set ist das, was der Agent zuerst wissen muss.
+  if (group.decision) lines.push(describeDecision(group.decision));
   for (const thread of group.threads) lines.push(describeThread(group, thread));
   if (group.rejection) {
     const { rejection } = group;
@@ -130,7 +94,6 @@ function describeGroup(group: FeedbackGroup): string {
       `    ${plain(rejection.url)}`,
     );
   }
-  if (group.marks.length > 0) lines.push(describeMarks(group.marks));
   return lines.join("\n");
 }
 
@@ -163,9 +126,9 @@ function mergeById<T>(
  * Zwei Fassungen derselben Gruppe, die beim Blättern auf zwei Seiten kamen. Die spätere ist die neuere Sicht, aber die
  * Zusage des Servers (#51) ist, dass nichts verloren geht, und eine nur in der früheren Fassung offene Sache (ein Thread,
  * der erst nach der ersten Seite erledigt oder erneut geändert wurde) darf nicht aus diesem und dem nächsten Abruf fallen.
- * Darum die Vereinigung: Threads nach ID, Kandidaten der Sichtung nach `candidateId`, jeweils mit dem Stand der späteren
- * Fassung, wo beide den Eintrag haben; Verwerfung und Ausgang des Laufs der späteren, sonst die der früheren. Ein gerade
- * erledigter Thread steht so höchstens einmal noch als offen da.
+ * Darum die Vereinigung: Threads nach ID, mit dem Stand der späteren Fassung, wo beide den Thread haben; Verwerfung und
+ * Entscheidung der späteren, sonst die der früheren. Ein gerade erledigter Thread steht so höchstens einmal noch als
+ * offen da.
  */
 function mergeGroups(earlier: FeedbackGroup, later: FeedbackGroup): FeedbackGroup {
   return {
@@ -178,14 +141,7 @@ function mergeGroups(earlier: FeedbackGroup, later: FeedbackGroup): FeedbackGrou
       (t) => t.createdAt,
     ),
     rejection: later.rejection ?? earlier.rejection,
-    outcome: later.outcome ?? earlier.outcome,
     decision: later.decision ?? earlier.decision,
-    marks: mergeById(
-      earlier.marks,
-      later.marks,
-      (m) => m.candidateId,
-      (m) => m.at,
-    ),
   };
 }
 
@@ -231,12 +187,12 @@ async function fetchFeedback(ctx: Context, filter: { project?: string; since?: s
 
 export const feedback: Command = {
   name: "feedback",
-  summary: "Show your open feedback: comments, rejections, the review of your candidates",
+  summary: "Show your open feedback: comments, rejections, decisions on your candidate sets",
   usage: "feedback",
   details: [
     "What you should work on next, as the user of your token: open comment threads on versions and candidates you",
-    "created or where you are @mentioned, rejected versions that are still current, and what others did with your",
-    "candidates (favorite, rejected, promoted). Grouped by asset or candidate set, each with its link.",
+    "created or where you are @mentioned, rejected versions that are still current, and what a human decided on",
+    "candidate sets with your candidates. Grouped by asset or candidate set, each with its link.",
     "",
     "A candidate set can carry the decision a human took on it (after you marked a favorite with kiste set favorite):",
     "  Decision: picked #3 (your favorite was #2), by @rainer, …   #3 counts and is now the current version of the",
@@ -244,8 +200,7 @@ export const feedback: Command = {
     "  Decision: none fits, by @rainer, …                         no candidate fits; the pick's version is rejected",
     "picked shows up once (within --since, without it the last 7 days). If the human picked another candidate than",
     'your favorite, the target has an open thread "Gewählt: #3 statt deines Favoriten #2." on that version: follow up,',
-    "then kiste comment --resolve <id>. none fits stays here, like an older run decision (Run decision: new run, with",
-    "Basis = the favorites to build on), until you create a follow-up set that names its origin:",
+    "then kiste comment --resolve <id>. none fits stays here until you create a follow-up set that names its origin:",
     '  kiste set create <project> "<name>" --derived-from <project/set>#<n>[,#<m>…]',
     "A decided set takes no more favorites or candidates.",
     "",
@@ -259,8 +214,8 @@ export const feedback: Command = {
     ]),
     "",
     "The server keeps no position for you. To poll in a loop, pass the nextSince of one call as --since of the next",
-    "(a change then shows up in exactly one call). Without --since you get everything open and the review of the",
-    "last 7 days. Every page is fetched; the groups and one nextSince come at once.",
+    "(a change then shows up in exactly one call). Without --since you get everything open and the decisions picked",
+    "of the last 7 days. Every page is fetched; the groups and one nextSince come at once.",
     "A thread's id works with: kiste comment --reply <id> <text> and kiste comment --resolve <id>.",
     "",
     "A thread that points to a spot of the version has a Location line. The comment is about exactly that spot:",
@@ -273,7 +228,7 @@ export const feedback: Command = {
     "",
     "With --json the output is {groups, nextSince}; the groups are as the API returns them (a thread's anchor and",
     "anchorPx hold the exact values; both are null for a comment without a spot; a set's decision is the decision of a",
-    "human and outcome an older run decision, each null without one).",
+    "human, null without one).",
     "Needs a token of a user; the admin token has no feedback.",
   ].join("\n"),
   options: {

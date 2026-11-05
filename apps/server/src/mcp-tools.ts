@@ -170,27 +170,16 @@ export const HINTS: Record<string, string> = {
     "This API token may not do this. Managing tokens, agents, project members, invitations, accounts, share links and the audit log never works with an API token; ask a human. Creating a project (create_project, POST /projects) needs an agent token without a project list (one for all projects) with scope write; with any other token, ask a human to create the project or to issue such a token.",
   slug_taken:
     "A project with this slug already exists; error.details.project names it (id, slug, name). Nothing was created. If it is the project you meant, work in it (use its slug as project); otherwise pick another slug or name.",
-  // Die folgenden liefert heute kein Werkzeug (`url_used` und `issuer_not_authorized` meldet curl beim Einlösen, die
-  // übrigen kommen von Routen, die kein Werkzeug ruft) oder nur `set_favorite` (die Archiv-Codes und die der Wahl,
-  // ADR 0020). Sie stehen trotzdem hier, damit jeder Code, dem ein Agent bei Kiste begegnen kann, einen Hinweis hat.
-  url_used:
-    "The upload URL was already used: the first upload arrived, and error.details name the version or candidate it created. Nothing to repeat.",
-  issuer_not_authorized:
-    "The token that issued the URL may no longer do this (revoked, expired, user disabled, scope or project removed), or the target is gone. Get a new URL with a valid token.",
+  // Nur aus `set_favorite` (ADR 0020). Hier stehen nur Codes, die ein Werkzeug liefern kann; was curl beim Einlösen
+  // einer URL meldet (etwa `url_used`), steht in der Beschreibung des Werkzeugs, das die URL ausgibt.
   set_archived: "The candidate set is archived; a human has to restore it in the web UI first.",
   target_archived: "The target asset is archived; a human has to restore it in the web UI first.",
   agent_only:
     "Only agent tokens mark a favorite in a candidate set; humans decide in the web UI. Use the token of an agent account.",
-  agent_decision_forbidden:
-    "Agents never decide on a candidate set; mark your favorite with set_favorite instead.",
   set_decided:
     "A human already decided on this candidate set; it takes no more favorites or candidates. Create a follow-up set with create_candidate_set and derivedFrom naming candidates of this set.",
   target_moved:
     "The target asset of the candidate set now lives in another project, so nothing goes into it. Ask a human to move it back, or create a new set with another target.",
-  last_project_admin:
-    "The project needs at least one active project admin; make someone else project admin first. Only a human can manage members.",
-  route_not_registered:
-    "This route is not in Kiste's access table and is therefore blocked for everyone. This is a server bug; report it to a human.",
 };
 
 const text = (value: string): CallToolResult => ({ content: [{ type: "text", text: value }] });
@@ -392,11 +381,11 @@ const SERVER_INSTRUCTIONS = `Kiste stores the assets of creative projects (image
 - Refer to assets and candidate sets as "project/asset" (e.g. "space-boys/anchor") or by ID; comments by ID.
 - Work in the project you were given. If none fits, create_project makes one (only with an agent token for all projects); Error slug_taken names the project that already exists.
 - Make assets findable: give create_asset and create_candidate_set a description and tags (update_asset changes them later, for sets too), and look for something that fits with search_assets (match=any) before making something new.
-- Start with list_open_feedback: it lists what to work on next (comments on your uploads, @mentions, rejections, marks on your candidates, the decision on a candidate set). Pass its nextSince as since in the next call.
+- Start with list_open_feedback: it lists what to work on next (comments on your uploads, @mentions, rejections, a human's decision on your candidate sets). Pass its nextSince as since in the next call.
 - A comment can point to a spot of its version: list_open_feedback shows it as anchor (and anchorPx for images), add_comment sets it.
 - To check what was posted (e.g. after add_comment got no answer) or to read a whole thread, use list_comments.
-- Candidate sets: give create_candidate_set a target (the asset the run is for; a follow-up set with derivedFrom inherits it). Mark the candidate you recommend with set_favorite: it becomes the current draft version of the target right away. Keep working with that asset (project/asset); never wait for a human to look at the set.
-- A human's decision on a set shows up in list_open_feedback as decision: picked (with pick; if it is not your favorite, that candidate is now the current version of the target, and an open thread "Gewählt: #n statt deines Favoriten #m." on it asks you to follow up; resolve it with resolve_comment when you did) or none (no candidate fits; the pick's version is rejected). A decision none (or an older outcome) stays open until you answer with create_candidate_set and derivedFrom naming candidates of that set. A decided set takes no more favorites or candidates (set_decided).
+- Candidate sets: create one with create_candidate_set and a target (the asset the run is for; a follow-up set with derivedFrom inherits it), add the variants with add_candidates, then mark the candidate you recommend with set_favorite: it becomes the current draft version of the target right away. Keep working with that asset (project/asset); never wait for a human to look at the set.
+- A human's decision on a set shows up in list_open_feedback as decision: picked (with pick; if it is not your favorite, that candidate is now the current version of the target, and an open thread "Gewählt: #n statt deines Favoriten #m." on it asks you to follow up; resolve it with resolve_comment when you did) or none (no candidate fits, with reasons and a note; the pick's version is rejected). A decision none stays open until you answer with create_candidate_set and derivedFrom naming candidates of that set. A decided set takes no more favorites or candidates (set_decided).
 - Files never go through MCP. upload_version and add_candidates return presigned URLs: upload with curl -sS --fail-with-body -T <file> "<url>" (no token; not -f, which hides the error JSON of a failed upload). get_download_url returns a URL for curl -fsSo <file> "<url>".
 - Renditions (e.g. preview-glb, the 3D preview of a .blend) go first: upload_rendition gives a URL per file, its upload answers with the sha256, and that goes into renditions of upload_version or add_candidates.
 - Status of a version: draft, review, approved, rejected. Agents set only draft or review; approving and rejecting is up to humans.
@@ -656,7 +645,6 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
         const prompt = prompts[i];
         return {
           number: c.number,
-          mark: c.mark,
           seed: seedOf(c),
           prompt:
             shared === undefined && prompt !== undefined
@@ -678,7 +666,7 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
       title: "List versions",
       description: `List the versions of an asset, oldest first: number, status, note, creator, files (path, size, MIME type), metadata (auto: read from the file, e.g. image size, prompt, seed; without raw PNG chunks), self-checks (metadata.checks) as checks: passed, total and the failed ones, provenance and web link. Values over 2000 characters (e.g. a whole workflow) are replaced by a note; the web UI shows them.
 
-For a candidate set: one page of its candidates by number (default ${CANDIDATE_PAGE.default}, at most ${CANDIDATE_PAGE.max}), compact: number, mark (none, favorite, rejected), seed, thumbnail (true if there is one: get_download_url with version = number and rendition "thumb-256"), promoted (the asset version it became), targetVersion (its version in the set's target, once it was favorite or pick) and web link, plus counts per mark for the whole set, your favorite, the pick (the candidate that counts), the target (ref and the version of the pick there) and a human's decision (kind, by, at), each absent without one. A prompt all candidates of the page share comes once as prompt; otherwise each candidate has its own, cut to ${CANDIDATE_PROMPT_LENGTH} characters. If nextCursor is present, call again with cursor = nextCursor. ${needs("read")}`,
+For a candidate set: one page of its candidates by number (default ${CANDIDATE_PAGE.default}, at most ${CANDIDATE_PAGE.max}), compact: number, seed, thumbnail (true if there is one: get_download_url with version = number and rendition "thumb-256"), promoted (the version of its own asset, if a human kept it), targetVersion (its version in the set's target, once it was favorite or pick) and web link, plus counts for the whole set (total, kept), your favorite, the pick (the candidate that counts), the target (ref and the version of the pick there) and a human's decision (kind, by, at), each absent without one. A prompt all candidates of the page share comes once as prompt; otherwise each candidate has its own, cut to ${CANDIDATE_PROMPT_LENGTH} characters. If nextCursor is present, call again with cursor = nextCursor. ${needs("read")}`,
       inputSchema: z.object({
         asset: AssetRef,
         limit: z
@@ -990,7 +978,7 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
     "create_candidate_set",
     {
       title: "Create a candidate set",
-      description: `Create an empty candidate set in a project: a contact sheet for many variants of one generation run (e.g. seeds of a ComfyUI workflow). Add files with add_candidates, then mark the one you recommend with set_favorite: it becomes the current version of the set's target asset, and you keep working with that. target names that asset (the one the run is for); without it, a set with derivedFrom inherits the one target of its earlier sets (different targets: error, pass target), otherwise the first favorite creates an asset named after the set. A run that follows from an earlier one names the candidates it builds on in derivedFrom; the result then lists that chain, and a decision a human took on the earlier run (decision none or outcome in list_open_feedback) is answered. ${needs("write")}`,
+      description: `Create an empty candidate set in a project: a contact sheet for many variants of one generation run (e.g. seeds of a ComfyUI workflow). Add files with add_candidates, then mark the one you recommend with set_favorite: it becomes the current version of the set's target asset, and you keep working with that. target names that asset (the one the run is for); without it, a set with derivedFrom inherits the one target of its earlier sets (different targets: error, pass target), otherwise the first favorite creates an asset named after the set. A run that follows from an earlier one names the candidates it builds on in derivedFrom; the result then lists that chain, and a human's decision none on the earlier run (in list_open_feedback) is answered. ${needs("write")}`,
       inputSchema: z.object({
         project: AssetCreate.shape.project.describe("Project slug or ID"),
         name: CandidateSetCreate.shape.name.describe("Display name, e.g. the run"),
@@ -1010,7 +998,7 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
           'Optional: the asset this run is for, "project/asset" or ID, in the same project and not archived (e.g. "space-boys/anchor"). Your favorite and a human\'s pick become versions of it. It cannot change later',
         ),
         derivedFrom: DerivedFrom.optional().describe(
-          'Optional: the candidates this run follows from, e.g. [{"ref": "space-boys/anchor-run-1", "number": 17}]. Each names a candidate set of the same project and a candidate number that exists, else the error lists the valid numbers. This ends the open decision on those sets (outcome in list_open_feedback). Use it instead of provenance.derivedFrom.',
+          'Optional: the candidates this run follows from, e.g. [{"ref": "space-boys/anchor-run-1", "number": 17}]. Each names a candidate set of the same project and a candidate number that exists, else the error lists the valid numbers. This ends the open decision none on those sets (decision in list_open_feedback). Use it instead of provenance.derivedFrom.',
         ),
         idempotencyKey: Key.optional(),
       }),
@@ -1223,7 +1211,7 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
     "list_open_feedback",
     {
       title: "List open feedback",
-      description: `Your open feedback, the main entry point for agents: open comment threads on versions and candidates you created or that @mention you, open rejections of your versions (open while the rejected version is the current one), and marks and promotions of your candidates by others. Grouped by asset or set, oldest first, with web links; comments are Markdown. A thread whose first comment points to a spot of its version has anchor: kind point or rect (image or video: x, y, w, h normalized 0 to 1 from the top left; t seconds for video), time (from, to in seconds), lines (from, to 1-based, quote = the marked text) or surface (3D: position in meters, node = glTF node name, camera); for a point or rectangle in an image of known size also anchorPx, the pixel in the main file (download it with get_download_url and look there). Without a spot both are absent. A set can carry outcome, the decision a human took on the whole run: kind refine (a new run is wanted; basis = numbers of the favorites it builds on) or none (no candidate fits), with reasons (proportions, style, detail, prompt, technical), a note, by and at. It stays until you create a follow-up set with create_candidate_set and derivedFrom naming candidates of that set (or the human withdraws it). A set can also carry decision, what a human decided on it: kind picked (a candidate counts: pick has its number, the target ref and its version there; favorite is yours) or none (no candidate fits, with reasons and note; the pick's version in the target is rejected and shows up as the rejection of the target). picked is information and comes once (within since, without since the last 7 days); none stays until your follow-up set with derivedFrom. If the human picked another candidate than your favorite, the target has an open thread "Gewählt: #n statt deines Favoriten #m." on that version: follow up, then resolve it with resolve_comment. Poll in a loop: first call without since; afterwards pass since = nextSince of the previous call to get only what changed. If nextCursor is present, call again with cursor = nextCursor until it is absent; only then move since forward. Reply with add_comment (parentId = thread id), mark a thread done with resolve_comment, upload a fix with upload_version and set it to review with set_status. ${needs("read")}`,
+      description: `Your open feedback, the main entry point for agents: open comment threads on versions and candidates you created or that @mention you, open rejections of your versions (open while the rejected version is the current one), and decisions of humans on candidate sets with your candidates. Grouped by asset or set, oldest first, with web links; comments are Markdown. A thread whose first comment points to a spot of its version has anchor: kind point or rect (image or video: x, y, w, h normalized 0 to 1 from the top left; t seconds for video), time (from, to in seconds), lines (from, to 1-based, quote = the marked text) or surface (3D: position in meters, node = glTF node name, camera); for a point or rectangle in an image of known size also anchorPx, the pixel in the main file (download it with get_download_url and look there). Without a spot both are absent. A set can carry decision, what a human decided on it, with by and at: kind picked (a candidate counts: pick has its number, the target ref and its version there; favorite is yours) or none (no candidate fits, with reasons from proportions, style, detail, prompt, technical and a note; the pick's version in the target is rejected and shows up as the rejection of the target). picked is information and comes once (within since, without since the last 7 days); none stays until your follow-up set with derivedFrom. If the human picked another candidate than your favorite, the target has an open thread "Gewählt: #n statt deines Favoriten #m." on that version: follow up, then resolve it with resolve_comment. Poll in a loop: first call without since; afterwards pass since = nextSince of the previous call to get only what changed. If nextCursor is present, call again with cursor = nextCursor until it is absent; only then move since forward. Reply with add_comment (parentId = thread id), mark a thread done with resolve_comment, upload a fix with upload_version and set it to review with set_status. ${needs("read")}`,
       inputSchema: z.object({
         project: feedback.project.describe("Only this project (slug or ID)"),
         since: feedback.since.describe(
@@ -1253,8 +1241,6 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
               ...g.rejection,
               rejectedBy: handle(g.rejection.rejectedBy),
             },
-            marks: g.marks.map((m) => ({ ...m, markedBy: handle(m.markedBy) })),
-            outcome: g.outcome && { ...g.outcome, by: handle(g.outcome.by) },
             decision: g.decision && { ...g.decision, by: handle(g.decision.by) },
           })),
           nextCursor: f.nextCursor,

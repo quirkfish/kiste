@@ -97,13 +97,13 @@ test("ein Update legt die drei Spalten leer an (kein Backfill) und lässt alle a
     expect(sql.prepare("SELECT * FROM comments ORDER BY id").all()).toEqual(
       commentsBefore.map((c) => ({ ...(c as object), edited_by: null, reopened_by: null })),
     );
-    // `target_version_id` kam mit einer späteren Migration (0026, ADR 0020), ebenfalls leer.
+    // `target_version_id` kam mit einer späteren Migration (0026, ADR 0020), ebenfalls leer; die Markierungen entfielen
+    // mit Migration 0028 (#295).
     expect(sql.prepare("SELECT * FROM candidates ORDER BY version_id").all()).toEqual(
-      candidatesBefore.map((c) => ({
-        ...(c as object),
-        promoted_by: null,
-        target_version_id: null,
-      })),
+      candidatesBefore.map((c) => {
+        const { mark: _, marked_by: __, marked_at: ___, ...rest } = c as Record<string, unknown>;
+        return { ...rest, promoted_by: null, target_version_id: null };
+      }),
     );
 
     // Die Domäne liest alte Zeilen ohne Urheber.

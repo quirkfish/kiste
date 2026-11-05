@@ -20,7 +20,6 @@ export type StatusChange = components["schemas"]["StatusChange"];
 export type CandidateSet = components["schemas"]["CandidateSet"];
 export type CandidateSetDetail = components["schemas"]["CandidateSetDetail"];
 export type Candidate = components["schemas"]["Candidate"];
-export type CandidateMark = components["schemas"]["CandidateMark"];
 export type CandidateSetCreate = components["schemas"]["CandidateSetCreate"];
 export type CandidatesPromote = components["schemas"]["CandidatesPromote"];
 export type PromoteResult = components["schemas"]["PromoteResult"];
@@ -38,7 +37,6 @@ export type Account = components["schemas"]["Account"];
 export type OpenFeedback = components["schemas"]["OpenFeedback"];
 export type FeedbackGroup = components["schemas"]["FeedbackGroup"];
 export type FeedbackThread = components["schemas"]["FeedbackThread"];
-export type FeedbackMark = components["schemas"]["FeedbackMark"];
 export type UploadIntentCreate = components["schemas"]["UploadIntentCreate"];
 export type UploadIntent = components["schemas"]["UploadIntent"];
 export type DownloadUrlCreate = components["schemas"]["DownloadUrlCreate"];
@@ -625,9 +623,9 @@ export function createKisteClient(options: ClientOptions) {
     },
 
     /**
-     * Kandidaten (IDs, nicht Nummern) als neues Asset oder als neue Versionen eines Assets übernehmen. Mit
-     * `Idempotency-Key` und Wiederholen wie `uploadVersion`: Ging die Antwort verloren, kommt beim Wiederholen mit
-     * demselben Schlüssel die erste Antwort statt „schon übernommen“ (409).
+     * Kandidaten (IDs, nicht Nummern) als neues Asset behalten (ADR 0020). Mit `Idempotency-Key` und Wiederholen wie
+     * `uploadVersion`: Ging die Antwort verloren, kommt beim Wiederholen mit demselben Schlüssel die erste Antwort statt
+     * „schon behalten“ (409).
      */
     async promoteCandidates(
       setId: string,

@@ -57,7 +57,7 @@ const SearchHit = AssetSchema.extend({
   ),
   counts: orNull(
     CandidateCountsSchema,
-    "Nur bei Kandidaten-Sets: Anzahl der Kandidaten je Markierung, dieselben Zähler wie `GET /candidate-sets/{id}`; sonst `null`",
+    "Nur bei Kandidaten-Sets: Anzahl der Kandidaten und der behaltenen, dieselben Zähler wie `GET /candidate-sets/{id}`; sonst `null`",
   ),
   pick: z.number().int().nullable().openapi({
     description:

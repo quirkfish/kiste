@@ -16,13 +16,12 @@ import {
   ASSET_TYPES,
   AUDIT_AUTH,
   AUDIT_VIA,
-  CANDIDATE_MARKS,
   COMMENT_STATES,
   ISSUER_KINDS,
   type OutcomeReason,
   PROJECT_ROLES,
   type ProjectRole,
-  SET_OUTCOMES,
+  SET_DECISIONS,
   type TokenScope,
   USER_KINDS,
   VERSION_STATUSES,
@@ -152,19 +151,15 @@ export const assets = sqliteTable(
      */
     sharedProvenance: text("shared_provenance", { mode: "json" }).$type<Record<string, unknown>>(),
     /**
-     * Nur bei Kandidaten-Sets: Ausgang des Laufs (F-25, ADR 0014) bzw. Entscheidung über das Set (ADR 0020).
-     * `set_outcome` ist `refine` („Neuer Lauf“, nur aus dem Ausgang), `none` („Keiner passt“) oder `picked` (ein Mensch
-     * hat einen Kandidaten genommen, nur aus der Entscheidung), `NULL` ohne Entscheidung; die übrigen fünf gehören dazu und
-     * sind dann gesetzt, sonst `NULL`. „Übernommen“ ist kein Ausgang, sondern bleibt aus `candidates.promoted_version_id`
-     * abgeleitet.
+     * Nur bei Kandidaten-Sets: die Entscheidung eines Menschen über das Set (ADR 0020), `picked` (ein Kandidat gilt) oder
+     * `none` („Keiner passt“), `NULL` ohne Entscheidung; die übrigen vier gehören dazu und sind dann gesetzt, sonst
+     * `NULL`. Der Name stammt vom Ausgang eines Laufs (ADR 0014), dessen `refine` Migration 0028 zu `none` machte.
      */
-    setOutcome: text("set_outcome", { enum: SET_OUTCOMES }),
-    /** Gründe aus `OUTCOME_REASONS`, einmal je Lauf; leer ist erlaubt. */
+    setOutcome: text("set_outcome", { enum: SET_DECISIONS }),
+    /** Gründe aus `OUTCOME_REASONS`, einmal je Set; leer ist erlaubt (bei `picked` immer). */
     setOutcomeReasons: text("set_outcome_reasons", { mode: "json" }).$type<OutcomeReason[]>(),
     /** Freitext, höchstens `OUTCOME_NOTE_MAX_LENGTH` Zeichen; leer ist erlaubt. */
     setOutcomeNote: text("set_outcome_note"),
-    /** Nummern der Favoriten zum Zeitpunkt der Entscheidung: Die Richtung bleibt, auch wenn später anders markiert wird. */
-    setOutcomeBasis: text("set_outcome_basis", { mode: "json" }).$type<number[]>(),
     /** Wer entschieden hat; leer, wenn das Admin-Token handelte. */
     setOutcomeBy: text("set_outcome_by").references(() => users.id),
     /** Zeitpunkt der Entscheidung; ein Folge-Set (`provenance.derivedFrom`) muss danach angelegt sein. */
@@ -189,7 +184,7 @@ export const assets = sqliteTable(
     index("assets_type").on(t.type),
     // Offene Verwerfungen: Ist die verworfene Version noch die aktuelle ihres Assets? (#51)
     index("assets_current_version").on(t.currentVersionId),
-    // Ausgänge von Läufen (ADR 0014): Feedback und Eingang finden die wenigen Sets mit Ausgang, ohne alle Assets zu lesen.
+    // Entschiedene Sets: Feedback und Eingang finden die wenigen Sets mit Entscheidung, ohne alle Assets zu lesen.
     index("assets_set_outcome").on(t.setOutcomeAt).where(sql`${t.setOutcome} IS NOT NULL`),
     // Überholte Sets (ADR 0020): Der Eingang sucht je wartendem Set ein später angelegtes mit demselben Ziel.
     index("assets_set_target")
@@ -403,34 +398,29 @@ export const statusChanges = sqliteTable(
 );
 
 /**
- * Kandidaten eines Kandidaten-Sets (F-20–F-22, ADR 0006): je Version eines Sets genau eine Zeile mit der Markierung,
- * nach dem Übernehmen der daraus entstandenen Version eines normalen Assets und, seit er Favorit oder Wahl war, seiner
- * Version im Ziel des Sets (ADR 0020). `marked_by` ist leer, solange
- * niemand markiert hat oder wenn das Admin-Token markiert hat.
+ * Kandidaten eines Kandidaten-Sets (F-20–F-22, ADR 0006): je Version eines Sets genau eine Zeile, nach dem Behalten mit
+ * der daraus entstandenen Version eines eigenen Assets und, seit er Favorit oder Wahl war, mit seiner Version im Ziel des
+ * Sets (ADR 0020).
  */
-export const candidates = sqliteTable(
-  "candidates",
-  {
-    versionId: text("version_id")
-      .primaryKey()
-      .references(() => versions.id),
-    mark: text("mark", { enum: CANDIDATE_MARKS }).notNull().default("none"),
-    promotedVersionId: text("promoted_version_id").references(() => versions.id),
-    /** Zeitpunkt des Übernehmens, zugleich `created_at` der entstandenen Version. */
-    promotedAt: integer("promoted_at", { mode: "timestamp_ms" }),
-    /** Wer übernommen hat; leer beim Admin-Token und bei älteren Zeilen (unbekannt, #185). */
-    promotedBy: text("promoted_by").references(() => users.id),
-    /**
-     * Die Version des Kandidaten im Ziel seines Sets (ADR 0020), seit er zum ersten Mal Favorit oder Wahl war; wird er
-     * es wieder, wird diese Version wieder aktuell, statt dass eine zweite entsteht.
-     */
-    targetVersionId: text("target_version_id").references(() => versions.id),
-    markedBy: text("marked_by").references(() => users.id),
-    markedAt: integer("marked_at", { mode: "timestamp_ms" }),
-  },
-  // Sichtung im offenen Feedback (#51): Markierungen und Übernahmen seit einem Zeitpunkt.
-  (t) => [index("candidates_marked").on(t.markedAt), index("candidates_promoted").on(t.promotedAt)],
-);
+export const candidates = sqliteTable("candidates", {
+  versionId: text("version_id")
+    .primaryKey()
+    .references(() => versions.id),
+  /**
+   * „Behalten als“ (ADR 0020): die erste Version des eigenen Assets, das beim Behalten (`POST …/promote`, `new-asset`)
+   * entstand. Ältere Übernahmen in ein anderes Asset als das Ziel stehen ebenfalls hier.
+   */
+  promotedVersionId: text("promoted_version_id").references(() => versions.id),
+  /** Zeitpunkt des Behaltens, zugleich `created_at` der entstandenen Version. */
+  promotedAt: integer("promoted_at", { mode: "timestamp_ms" }),
+  /** Wer behalten hat; leer beim Admin-Token und bei älteren Zeilen (unbekannt, #185). */
+  promotedBy: text("promoted_by").references(() => users.id),
+  /**
+   * Die Version des Kandidaten im Ziel seines Sets (ADR 0020), seit er zum ersten Mal Favorit oder Wahl war; wird er
+   * es wieder, wird diese Version wieder aktuell, statt dass eine zweite entsteht.
+   */
+  targetVersionId: text("target_version_id").references(() => versions.id),
+});
 
 /** Aufgelöste @Erwähnungen eines Kommentars; unbekannte Handles bleiben nur Text. */
 export const commentMentions = sqliteTable(

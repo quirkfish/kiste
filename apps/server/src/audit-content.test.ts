@@ -713,31 +713,7 @@ const SCENARIOS: Scenario[] = [
   },
   {
     route: "POST /api/v1/candidate-sets/:id/promote",
-    name: "als neue Versionen übernehmen",
-    auth: ALL,
-    setup: async (f) => ({ ...(await setWithCandidates(f, 2)), asset: await assetWithVersions(f) }),
-    run: (_f, send, { set, candidates, asset }) =>
-      send("POST", `/candidate-sets/${set.id}/promote`, {
-        ids: [candidates[1].id, candidates[0].id],
-        target: { kind: "new-version", assetId: asset.id },
-      }),
-    expect: (f, { set, asset }) => [
-      {
-        action: "candidates.promoted",
-        project_id: f.project.id,
-        target_ref: "space-boys/lauf",
-        target_id: set.id,
-        details: {
-          numbers: [2, 1],
-          target: { assetId: asset.id, ref: "space-boys/anker", isNew: false },
-          versionNumbers: [2, 3],
-        },
-      },
-    ],
-  },
-  {
-    route: "POST /api/v1/candidate-sets/:id/promote",
-    name: "als neues Asset übernehmen",
+    name: "als neues Asset behalten",
     auth: ALL,
     setup: (f) => setWithCandidates(f, 1),
     run: (_f, send, { set, candidates }) =>
@@ -763,94 +739,6 @@ const SCENARIOS: Scenario[] = [
           target: { assetId: reply.body.asset.id, ref: "space-boys/boje", isNew: true },
           versionNumbers: [1],
         },
-      },
-    ],
-  },
-  {
-    route: "PUT /api/v1/candidate-sets/:id/outcome",
-    name: "Ausgang setzen und den Rest verwerfen",
-    auth: ALL,
-    setup: async (f) => {
-      const { set, candidates } = await setWithCandidates(f, 3);
-      ok(
-        await f.clients.admin("PATCH", `/candidate-sets/${set.id}/candidates`, {
-          ids: [candidates[1]?.id],
-          mark: "favorite",
-        }),
-      );
-      return set;
-    },
-    run: (_f, send, set) =>
-      send("PUT", `/candidate-sets/${set.id}/outcome`, {
-        outcome: "refine",
-        reasons: ["style"],
-        note: "heller",
-        rejectAll: true,
-      }),
-    expect: (f, set) => [
-      {
-        action: "set.outcome_set",
-        project_id: f.project.id,
-        target_ref: "space-boys/lauf",
-        target_id: set.id,
-        details: {
-          outcome: "refine",
-          reasons: ["style"],
-          basis: [2],
-          basisCount: 1,
-          rejectAll: true,
-          rejected: 2,
-        },
-      },
-    ],
-  },
-  {
-    route: "PUT /api/v1/candidate-sets/:id/outcome",
-    name: "denselben Ausgang erneut setzen",
-    auth: ALL,
-    setup: async (f) => {
-      const { set } = await setWithCandidates(f, 1);
-      ok(await f.clients.session("PUT", `/candidate-sets/${set.id}/outcome`, { outcome: "none" }));
-      return set;
-    },
-    run: (_f, send, set) => send("PUT", `/candidate-sets/${set.id}/outcome`, { outcome: "none" }),
-    expect: (f, set) => [
-      {
-        action: "set.outcome_set",
-        project_id: f.project.id,
-        target_ref: "space-boys/lauf",
-        target_id: set.id,
-        details: {
-          outcome: "none",
-          reasons: [],
-          basis: [],
-          basisCount: 0,
-          rejectAll: false,
-          rejected: 0,
-          replaced: { outcome: "none", byId: f.rainer.id },
-        },
-      },
-    ],
-  },
-  {
-    route: "DELETE /api/v1/candidate-sets/:id/outcome",
-    name: "Ausgang zurücknehmen",
-    auth: ALL,
-    setup: async (f) => {
-      const { set } = await setWithCandidates(f, 1);
-      ok(
-        await f.clients.session("PUT", `/candidate-sets/${set.id}/outcome`, { outcome: "refine" }),
-      );
-      return set;
-    },
-    run: (_f, send, set) => send("DELETE", `/candidate-sets/${set.id}/outcome`),
-    expect: (f, set) => [
-      {
-        action: "set.outcome_cleared",
-        project_id: f.project.id,
-        target_ref: "space-boys/lauf",
-        target_id: set.id,
-        details: { previous: { outcome: "refine", byId: f.rainer.id } },
       },
     ],
   },
@@ -1152,47 +1040,22 @@ describe("Idempotenz", () => {
       rows: 1,
     },
     {
+      // Behalten legt ein Asset an: `asset.created` und `candidates.promoted`. Der Fehlschlag nennt einen unbekannten
+      // Kandidaten (422), mit demselben Schlüssel.
       route: "POST /candidate-sets/{id}/promote",
-      setup: async (f) => ({
-        ...(await setWithCandidates(f, 1)),
-        asset: await assetWithVersions(f),
-      }),
-      fail: (_f, { set, candidates }) => [
+      setup: (f) => setWithCandidates(f, 1),
+      fail: (_f, { set }) => [
         "POST",
         `/candidate-sets/${set.id}/promote`,
-        { ids: [candidates[0].id], target: { kind: "new-version", assetId: "gibt-es-nicht" } },
+        { ids: ["gibt-es-nicht"], target: { kind: "new-asset", name: "Boje" } },
         422,
       ],
-      ok: (_f, { set, candidates, asset }) => [
+      ok: (_f, { set, candidates }) => [
         "POST",
         `/candidate-sets/${set.id}/promote`,
-        { ids: [candidates[0].id], target: { kind: "new-version", assetId: asset.id } },
+        { ids: [candidates[0].id], target: { kind: "new-asset", name: "Boje" } },
       ],
-      rows: 1,
-    },
-    {
-      // Der erste Aufruf trifft ein Asset statt eines Sets (404), mit demselben Schlüssel.
-      route: "PUT /candidate-sets/{id}/outcome",
-      setup: async (f) => ({ set: await f.set(), asset: await f.asset() }),
-      fail: (_f, { asset }) => [
-        "PUT",
-        `/candidate-sets/${asset.id}/outcome`,
-        { outcome: "none" },
-        404,
-      ],
-      ok: (_f, { set }) => ["PUT", `/candidate-sets/${set.id}/outcome`, { outcome: "none" }],
-      rows: 1,
-    },
-    {
-      route: "DELETE /candidate-sets/{id}/outcome",
-      setup: async (f) => {
-        const set = await f.set();
-        ok(await f.clients.admin("PUT", `/candidate-sets/${set.id}/outcome`, { outcome: "none" }));
-        return { set, asset: await f.asset() };
-      },
-      fail: (_f, { asset }) => ["DELETE", `/candidate-sets/${asset.id}/outcome`, undefined, 404],
-      ok: (_f, { set }) => ["DELETE", `/candidate-sets/${set.id}/outcome`, undefined],
-      rows: 1,
+      rows: 2,
     },
   ];
 
@@ -1445,12 +1308,11 @@ describe("Request-ID", () => {
 // ---------------------------------------------------------------- Versionen, Status, Sets und Kommentare (#205)
 
 describe("No-ops schreiben nichts (Versionen, Status, Sets, Kommentare)", () => {
-  test("unveränderte Version, aktuelle Version, gleicher Status, kein Ausgang, gleicher Text, offener Kommentar", async () => {
+  test("unveränderte Version, aktuelle Version, gleicher Status, gleicher Text, offener Kommentar", async () => {
     const f = await fixture();
     const asset = await f.asset("Anker", {
       version: { ...f.version(), note: "n", metadata: { farbe: "rot" } },
     });
-    const { set } = await setWithCandidates(f, 1);
     const own = await comment(f.clients.session, asset);
     const foreign = await comment(f.clients.token, asset);
     const before = f.count();
@@ -1468,7 +1330,6 @@ describe("No-ops schreiben nichts (Versionen, Status, Sets, Kommentare)", () => 
       await f.clients.session("POST", `/assets/${asset.id}/versions/1/status`, {
         status: "draft",
       }),
-      await f.clients.session("DELETE", `/candidate-sets/${set.id}/outcome`),
       await f.clients.session("PATCH", `/comments/${foreign.id}`, { body: foreign.body }),
       await f.clients.admin("PATCH", `/comments/${foreign.id}`, { body: foreign.body }),
       await f.clients.session("POST", `/comments/${own.id}/reopen`),
@@ -1479,63 +1340,9 @@ describe("No-ops schreiben nichts (Versionen, Status, Sets, Kommentare)", () => 
     for (const reply of replies) expect(reply.status, JSON.stringify(reply.body)).toBe(200);
     expect(f.rows().slice(before)).toEqual([]);
   });
-
-  test("ein erneutes PUT …/outcome mit demselben Ausgang schreibt dagegen eine Zeile mit `replaced`", async () => {
-    const f = await fixture();
-    const set = await f.set();
-    const before = f.count();
-    for (let i = 0; i < 2; i++) {
-      ok(await f.clients.token("PUT", `/candidate-sets/${set.id}/outcome`, { outcome: "none" }));
-    }
-    expect(
-      f
-        .rows()
-        .slice(before)
-        .map((r) => [r.action, r.details.replaced]),
-    ).toEqual([
-      ["set.outcome_set", undefined],
-      ["set.outcome_set", { outcome: "none", byId: f.bot.id }],
-    ]);
-  });
 });
 
 describe("genau eine Zeile je Vorgang (Sets)", () => {
-  test("`rejectAll` über 50 offene Kandidaten ergibt eine Zeile mit der Zahl der verworfenen", async () => {
-    const f = await fixture();
-    const { set, candidates } = await setWithCandidates(f, 50);
-    ok(
-      await f.api("PATCH", `/candidate-sets/${set.id}/candidates`, {
-        ids: [candidates[0]?.id],
-        mark: "favorite",
-      }),
-    );
-    const before = f.count();
-    ok(
-      await f.clients.session("PUT", `/candidate-sets/${set.id}/outcome`, {
-        outcome: "refine",
-        rejectAll: true,
-      }),
-    );
-    expect(
-      f
-        .rows()
-        .slice(before)
-        .map((r) => [r.action, r.details]),
-    ).toEqual([
-      [
-        "set.outcome_set",
-        {
-          outcome: "refine",
-          reasons: [],
-          basis: [1],
-          basisCount: 1,
-          rejectAll: true,
-          rejected: 49,
-        },
-      ],
-    ]);
-  });
-
   test("ein Set anlegen ergibt nur `candidate_set.created`, kein `asset.created`", async () => {
     const f = await fixture();
     const before = f.count();
@@ -1605,7 +1412,7 @@ describe("Fehlerfälle schreiben nichts (Versionen, Status, Sets, Kommentare)", 
     ok(
       await f.api("POST", `/candidate-sets/${set.id}/promote`, {
         ids: [candidates[0]?.id],
-        target: { kind: "new-version", assetId: asset.id },
+        target: { kind: "new-asset", name: "Behalten" },
       }),
     );
     const foreign = await comment(f.clients.token, asset);
@@ -1626,16 +1433,22 @@ describe("Fehlerfälle schreiben nichts (Versionen, Status, Sets, Kommentare)", 
       ["unbekannter Kommentar", () => f.api("POST", "/comments/nein/reopen"), 404],
       [
         "unbekanntes Set",
-        () => f.api("PUT", "/candidate-sets/nein/outcome", { outcome: "none" }),
+        () => f.api("PUT", "/candidate-sets/nein/decision", { kind: "none" }),
         404,
       ],
-      ["unbekanntes Set", () => f.api("DELETE", "/candidate-sets/nein/outcome"), 404],
+      // Die Routen des alten Ausgangs gibt es nicht mehr (#295).
+      [
+        "entfallene Route",
+        () => f.api("PUT", `/candidate-sets/${set.id}/outcome`, { outcome: "none" }),
+        404,
+      ],
+      ["entfallene Route", () => f.api("DELETE", `/candidate-sets/${set.id}/outcome`), 404],
       ["fremd", () => stranger.request("PATCH", v1, { note: "x" }), 404],
       ["fremd", () => stranger.request("POST", `${v1}/status`, { status: "review" }), 404],
       ["fremd", () => stranger.request("DELETE", `/comments/${foreign.id}`), 404],
       [
         "fremd",
-        () => stranger.request("PUT", `/candidate-sets/${set.id}/outcome`, { outcome: "none" }),
+        () => stranger.request("PUT", `/candidate-sets/${set.id}/decision`, { kind: "none" }),
         404,
       ],
       ["Rolle", () => viewer.request("PATCH", v1, { note: "x" }), 403],
@@ -1647,7 +1460,11 @@ describe("Fehlerfälle schreiben nichts (Versionen, Status, Sets, Kommentare)", 
       ],
       ["Rolle", () => viewer.request("DELETE", `/comments/${foreign.id}`), 403],
       ["Scope", () => reader.request("POST", `${v1}/status`, { status: "review" }), 403],
-      ["Scope", () => reader.request("DELETE", `/candidate-sets/${set.id}/outcome`), 403],
+      [
+        "Scope",
+        () => reader.request("PUT", `/candidate-sets/${set.id}/decision`, { kind: "none" }),
+        403,
+      ],
       [
         "kein Moderator",
         () => editor.request("PATCH", `/comments/${foreign.id}`, { body: "x" }),
@@ -1672,7 +1489,16 @@ describe("Fehlerfälle schreiben nichts (Versionen, Status, Sets, Kommentare)", 
         400,
       ],
       [
-        "schon übernommen",
+        "Schema (kein Behalten in ein bestehendes Asset, #295)",
+        () =>
+          f.api("POST", `/candidate-sets/${set.id}/promote`, {
+            ids: [candidates[0]?.id],
+            target: { kind: "new-version", assetId: asset.id },
+          }),
+        400,
+      ],
+      [
+        "schon behalten",
         () =>
           f.api("POST", `/candidate-sets/${set.id}/promote`, {
             ids: [candidates[0]?.id],
@@ -1698,7 +1524,7 @@ describe("Fehlerfälle schreiben nichts (Versionen, Status, Sets, Kommentare)", 
 });
 
 describe("keine Texte im Protokoll (Versionen, Status, Sets, Kommentare)", () => {
-  test("Kommentar, Notiz, Metadaten, Status-Begründung und Ausgangs-Notiz kommen in keiner Spalte vor", async () => {
+  test("Kommentar, Notiz, Metadaten, Status-Begründung und Notiz einer Entscheidung kommen in keiner Spalte vor", async () => {
     const f = await fixture();
     const asset = await assetWithVersions(f);
     const { set } = await setWithCandidates(f, 1);
@@ -1707,7 +1533,7 @@ describe("keine Texte im Protokoll (Versionen, Status, Sets, Kommentare)", () =>
       "MARKE-NOTIZ",
       "MARKE-META",
       "MARKE-GRUND",
-      "MARKE-AUSGANG",
+      "MARKE-ENTSCHEIDUNG",
     ];
     const before = f.count();
     const c = await comment(f.clients.token, asset, { body: markers[0] });
@@ -1727,8 +1553,8 @@ describe("keine Texte im Protokoll (Versionen, Status, Sets, Kommentare)", () =>
       }),
     );
     ok(
-      await f.clients.session("PUT", `/candidate-sets/${set.id}/outcome`, {
-        outcome: "none",
+      await f.clients.session("PUT", `/candidate-sets/${set.id}/decision`, {
+        kind: "none",
         note: markers[4],
       }),
     );
@@ -1743,7 +1569,7 @@ describe("keine Texte im Protokoll (Versionen, Status, Sets, Kommentare)", () =>
       "comment.reopened",
       "version.updated",
       "version.status_changed",
-      "set.outcome_set",
+      "set.decided",
       "comment.deleted",
     ]);
     const all = JSON.stringify(f.db.$client.prepare("SELECT * FROM audit_events").all());

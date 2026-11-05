@@ -176,7 +176,7 @@ const SET_ENTRY = inboxEntry("space-boys", "Schiff, Lauf 2", {
   kind: "candidate_set",
   creator: COMFY,
   reasons: ["outcome"],
-  counts: { none: 12, favorite: 0, rejected: 0, total: 12, promoted: 0 },
+  counts: { total: 12, kept: 0 },
 });
 /** Wer am entschiedenen Set noch handeln darf (von Hand, F-72): die Rollen mit `write`. */
 const ACTIONS: Record<Who, boolean> = {

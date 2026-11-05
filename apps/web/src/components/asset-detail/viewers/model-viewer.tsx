@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense } from "react";
 import { useAssetSource } from "@/components/asset-detail/asset-source-context";
-import { useModelShare } from "@/components/asset-detail/model-share";
 import type { ViewerProps } from "@/components/asset-detail/viewer";
 import { MODEL_STAGE_SIZE } from "@/components/asset-detail/viewer-ui";
 import FileInfoViewer from "@/components/asset-detail/viewers/file-info-viewer";
@@ -26,9 +25,8 @@ export default function ModelViewer({
   version,
   compact,
 }: ViewerProps & { compact?: boolean }) {
-  const share = useModelShare();
-  // Die Form der Bühne, damit beim Laden nichts springt: neben anderen die der Karte, sonst die der Seite oder der Vorschau.
-  const stage = share?.stageClassName ?? (compact ? "h-64" : MODEL_STAGE_SIZE);
+  // Die Form der Bühne, damit beim Laden nichts springt: die der Seite oder der Vorschau.
+  const stage = compact ? "h-64" : MODEL_STAGE_SIZE;
   const direct = directFormat(version) !== undefined;
   const assetSource = useAssetSource(asset, version);
   const renditions = useQuery({ ...assetSource.renditions(), enabled: !direct });
@@ -38,7 +36,7 @@ export default function ModelViewer({
   }
 
   const source = modelSource(assetSource, version, renditions.data);
-  if (!source) return share?.fallback ?? <FileInfoViewer asset={asset} version={version} />;
+  if (!source) return <FileInfoViewer asset={asset} version={version} />;
   return (
     <Suspense fallback={placeholder(stage)}>
       <ModelDisplay asset={asset} version={version} source={source} compact={compact} />

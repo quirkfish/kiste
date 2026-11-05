@@ -8,16 +8,17 @@ import { stringOption } from "../options.ts";
 import { checkIdempotencyKey, outcomeUnknown, UPLOAD_RETRIES, withHint } from "../uploads.ts";
 import type { Subcommand } from "./command.ts";
 
-/** Was ein Agent zu den Fehlern des Favoriten wissen muss (ADR 0020); die Meldung des Servers ist Deutsch. */
+/**
+ * Was ein Agent zu den Fehlern des Favoriten wissen muss (ADR 0020); die Meldung des Servers ist Deutsch. Die Archiv-Codes
+ * erklärt schon `describeFailure` (`EXPLAINED` in `connection.ts`).
+ */
 const HINTS: Record<string, string> = {
   agent_only:
     "Only agent tokens mark a favorite; a human decides in the web UI. Use the token of an agent account.",
   set_decided:
     'A human already decided on this set; it takes no more favorites. Create a follow-up set with "kiste set create … --derived-from <project/set>#<n>".',
-  target_archived: "The target asset of the set is archived; a human has to restore it first.",
   target_moved:
     "The target asset of the set now lives in another project; a human has to move it back.",
-  set_archived: "The candidate set is archived; a human has to restore it first.",
 };
 
 export const setFavorite: Subcommand = {

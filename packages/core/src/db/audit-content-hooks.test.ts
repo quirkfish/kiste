@@ -10,22 +10,20 @@ import { addHuman, addMember } from "../../test/humans.ts";
 import type { AuditContext } from "../index.ts";
 import { createVersions, promote } from "../versions.ts";
 import {
-  clearCandidateSetOutcome,
   createCandidateSet,
   createComment,
   createProject,
   type Db,
+  decideSet,
   deleteComment,
   getCandidateSet,
   getVersion,
   makeVersionCurrent,
-  markCandidates,
   openDb,
   registerBlob,
   reopenComment,
   resolveComment,
   schema,
-  setCandidateSetOutcome,
   setVersionStatus,
   updateComment,
   updateVersion,
@@ -88,8 +86,7 @@ describe("ohne Kontext", () => {
     resolveComment(db, user.actor, c.id);
     reopenComment(db, user.actor, c.id);
     deleteComment(db, user.actor, c.id);
-    setCandidateSetOutcome(db, { userId: null }, set.id, { kind: "none", rejectAll: true });
-    clearCandidateSetOutcome(db, set.id);
+    decideSet(db, { userId: null }, set.id, { kind: "none" });
     promote(db, { userId: null }, set.id, {
       ids: [candidates[0]?.id ?? ""],
       target: { kind: "new-asset", name: "Boje" },
@@ -126,16 +123,6 @@ describe("No-ops schreiben nichts", () => {
     updateComment(db, admin, c.id, "x");
     updateComment(db, { ...author.actor, audit }, c.id, "selbst geändert");
     reopenComment(db, admin, c.id);
-    expect(rows()).toEqual([]);
-  });
-
-  test("Set: Ausgang zurücknehmen ohne Ausgang, Kandidaten markieren", () => {
-    const { set, candidates } = fixture();
-    clearCandidateSetOutcome(db, set.id, audit);
-    markCandidates(db, { userId: null, audit }, set.id, {
-      ids: [candidates[0]?.id ?? ""],
-      mark: "favorite",
-    });
     expect(rows()).toEqual([]);
   });
 });
@@ -211,18 +198,14 @@ describe("Änderungen", () => {
     );
   });
 
-  test("Sets: anlegen, Ausgang setzen, ersetzen und zurücknehmen", () => {
-    const { project, set, candidates } = fixture();
+  test("Sets: anlegen mit Herkunftskette; die Entscheidung nennt Gründe, nie die Notiz", () => {
+    const { project, set } = fixture();
     const user = addHuman(db, "rainer");
-    markCandidates(db, user.actor, set.id, { ids: [candidates[2]?.id ?? ""], mark: "favorite" });
-    setCandidateSetOutcome(db, { ...user.actor, audit }, set.id, {
-      kind: "refine",
-      reasons: ["style", "detail"],
+    decideSet(db, { ...user.actor, audit }, set.id, {
+      kind: "none",
+      reasons: ["detail", "style"],
       note: "GEHEIM",
-      rejectAll: true,
     });
-    setCandidateSetOutcome(db, { userId: null, audit }, set.id, { kind: "none" });
-    clearCandidateSetOutcome(db, set.id, audit);
     createCandidateSet(
       db,
       {
@@ -233,66 +216,30 @@ describe("Änderungen", () => {
       audit,
     );
     expect(rows().map((r) => [r.action, r.details])).toEqual([
-      [
-        "set.outcome_set",
-        {
-          outcome: "refine",
-          // In der Reihenfolge von `OUTCOME_REASONS`.
-          reasons: ["style", "detail"],
-          basis: [3],
-          basisCount: 1,
-          rejectAll: true,
-          rejected: 2,
-        },
-      ],
-      [
-        "set.outcome_set",
-        {
-          outcome: "none",
-          reasons: [],
-          basis: [3],
-          basisCount: 1,
-          rejectAll: false,
-          rejected: 0,
-          replaced: { outcome: "refine", byId: user.id },
-        },
-      ],
-      ["set.outcome_cleared", { previous: { outcome: "none", byId: null } }],
+      // In der Reihenfolge von `OUTCOME_REASONS`.
+      ["set.decided", { kind: "none", number: null, reasons: ["style", "detail"] }],
       ["candidate_set.created", { name: "Lauf 2", derivedFrom: 1 }],
     ]);
     expect(JSON.stringify(rows())).not.toContain("GEHEIM");
   });
 
-  test("Übernehmen: auf ein bestehendes Asset eine Zeile, auf ein neues Asset dazu `asset.created`", () => {
-    const { asset, set, candidates } = fixture();
-    const [first, second, third] = candidates.map((c) => c.id);
+  test("Behalten: das neue Asset (`asset.created`) und eine Zeile am Set", () => {
+    const { set, candidates } = fixture();
+    const [first, , third] = candidates.map((c) => c.id);
     promote(db, { userId: null, audit }, set.id, {
-      ids: [second ?? "", first ?? ""],
-      target: { kind: "new-version", assetId: asset.id },
-    });
-    promote(db, { userId: null, audit }, set.id, {
-      ids: [third ?? ""],
+      ids: [third ?? "", first ?? ""],
       target: { kind: "new-asset", name: "Boje" },
     });
-    const boje = rows()[1]?.targetId;
+    const boje = rows()[0]?.targetId;
     expect(rows().map((r) => [r.action, r.targetRef, r.details])).toEqual([
-      [
-        "candidates.promoted",
-        "space-boys/lauf",
-        {
-          numbers: [2, 1],
-          target: { assetId: asset.id, ref: "space-boys/anker", isNew: false },
-          versionNumbers: [2, 3],
-        },
-      ],
       ["asset.created", "space-boys/boje", { name: "Boje", type: "other" }],
       [
         "candidates.promoted",
         "space-boys/lauf",
         {
-          numbers: [3],
+          numbers: [3, 1],
           target: { assetId: boje, ref: "space-boys/boje", isNew: true },
-          versionNumbers: [1],
+          versionNumbers: [1, 2],
         },
       ],
     ]);
@@ -303,14 +250,12 @@ describe("Änderungen", () => {
     db.$client.exec("ALTER TABLE audit_events RENAME TO audit_events_weg");
     expect(() => setVersionStatus(db, admin, asset.id, 1, { status: "review" })).toThrow();
     expect(() => updateVersion(db, asset.id, 1, { note: "neu" }, audit)).toThrow();
-    expect(() =>
-      setCandidateSetOutcome(db, { userId: null, audit }, set.id, { kind: "none" }),
-    ).toThrow();
+    expect(() => decideSet(db, { userId: null, audit }, set.id, { kind: "none" })).toThrow();
     expect([getVersion(db, asset.id, 1).status, getVersion(db, asset.id, 1).note]).toEqual([
       "draft",
       "n",
     ]);
-    expect(getCandidateSet(db, set.id).outcome).toBeNull();
+    expect(getCandidateSet(db, set.id).decision).toBeNull();
     expect(db.select().from(schema.statusChanges).all()).toEqual([]);
   });
 });

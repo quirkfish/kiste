@@ -149,19 +149,18 @@ describe("GET /inbox", () => {
       status: null,
       reasons: ["candidates"],
       creator: { handle: "comfy-bot" },
-      counts: { none: 41, favorite: 0, rejected: 0, total: 41, promoted: 0 },
+      counts: { total: 41, kept: 0 },
     });
-    // Alte Markierungen (bis #295) und „Behalten“ sind keine Entscheidung; der Favorit des Agenten auch nicht.
-    const marked = await rainer.request("PATCH", `/candidate-sets/${set.body.id}/candidates`, {
-      ids,
-      mark: "rejected",
-    });
-    expect(marked.status).toBe(200);
+    // „Behalten“ ist keine Entscheidung; der Favorit des Agenten auch nicht.
     const kept = await rainer.request("POST", `/candidate-sets/${set.body.id}/promote`, {
       ids: ids.slice(40),
       target: { kind: "new-asset", name: "Anker extra" },
     });
     expect(kept.status).toBe(201);
+    expect(await entry()).toMatchObject({
+      reasons: ["candidates"],
+      counts: { total: 41, kept: 1 },
+    });
     const favorite = await bot.request("PUT", `/candidate-sets/${set.body.id}/favorite`, {
       number: 2,
     });

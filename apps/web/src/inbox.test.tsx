@@ -105,7 +105,7 @@ const KABINE = delivered("moon-base", "Kabine", 1, {
 const SCHIFF = inboxEntry("space-boys", "Schiff, Lauf 2", {
   kind: "candidate_set",
   creator: COMFY,
-  counts: { none: 24, favorite: 2, rejected: 10, total: 36, promoted: 0 },
+  counts: { total: 36, kept: 0 },
   changedAt: at(18, 9, 0),
 });
 /** Was bei Agenten liegt: ein offener Thread an einer Version von Blender. */
@@ -856,7 +856,7 @@ test("Wartet auf Agenten: Bei „Keiner passt“ stehen die Einzelheiten im Band
     kind: "candidate_set",
     creator: COMFY,
     reasons: ["outcome"],
-    counts: { none: 12, favorite: 0, rejected: 0, total: 12, promoted: 0 },
+    counts: { total: 12, kept: 0 },
   });
   const calls = fakeServer({
     ...state({ me: [], agents: [entry] }),

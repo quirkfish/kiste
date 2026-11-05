@@ -195,7 +195,7 @@ Priorität: **MVP** = erste nutzbare Version · **P2** = Phase 2 · **Später** 
 - Keine Bearbeitung von Assets im Browser (kein Bild- oder 3D-Editor).
 - Keine Echtzeit-Zusammenarbeit (Live-Cursor o. Ä.).
 - Keine DCC-Plugins (Blender-Addon, Godot-Plugin) im MVP – Kandidaten für später.
-- Keine Aufgabenverwaltung; dafür bleiben GitHub-Issues/Notion zuständig. Der Eingang („Wartet auf dich“, „Wartet auf Agenten“, F-115) ist eine abgeleitete Sicht auf Status, Markierungen und Kommentare: Er weist nichts zu und kennt keine Fälligkeit.
+- Keine Aufgabenverwaltung; dafür bleiben GitHub-Issues/Notion zuständig. Der Eingang („Wartet auf dich“, „Wartet auf Agenten“, F-115) ist eine abgeleitete Sicht auf Status, Entscheidungen über Kandidaten-Sets und Kommentare: Er weist nichts zu und kennt keine Fälligkeit.
 
 ## 8. Vorschlag Meilensteine
 

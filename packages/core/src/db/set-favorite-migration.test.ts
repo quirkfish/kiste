@@ -89,12 +89,11 @@ test("bestehende Sets haben danach weder Favorit noch Wahl noch Ziel und behalte
     ]);
 
     // Die Sets verhalten sich wie vorher; ein alter Ausgang ist eine Entscheidung `none` ohne Wahl (aus `refine` macht
-    // Migration 0027 `none`).
+    // Migration 0027 `none`, die Basis fällt mit Migration 0028 weg).
     expect(getCandidateSet(db, "s1")).toMatchObject({
       favorite: null,
       pick: null,
       target: null,
-      outcome: { kind: "none", note: "mehr", basis: [1] },
       decision: { kind: "none", pick: null, favorite: null, note: "mehr" },
     });
     expect(getCandidateSet(db, "s2")).toMatchObject({
@@ -102,7 +101,6 @@ test("bestehende Sets haben danach weder Favorit noch Wahl noch Ziel und behalte
       pick: null,
       target: null,
       decision: null,
-      outcome: null,
     });
     expect(listCandidates(db, "s1").items.map((c) => [c.number, c.targetVersion])).toEqual([
       [1, null],

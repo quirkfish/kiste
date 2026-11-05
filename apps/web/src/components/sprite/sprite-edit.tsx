@@ -1,6 +1,6 @@
 // Nachtragen eines Rasters (`metadata.spritesheet`) aus dem Viewer. Wie `PinsProvider` ein Kontext: Die Detailseite und
 // die Einzelansicht eines Kandidaten stellen ihn, der lazy geladene Bild-Viewer liest ihn. Ohne Provider (Gastseite,
-// Vergleich, Finale, Vorschau) gibt es kein Nachtragen.
+// Vergleich, Vorschau) gibt es kein Nachtragen.
 import type { Asset, Candidate, Version } from "@kiste/api";
 import { unwrap } from "@kiste/api";
 import { useQueryClient } from "@tanstack/react-query";

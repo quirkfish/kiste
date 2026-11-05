@@ -407,7 +407,7 @@ describe("details", () => {
     const big = 999_999;
     const path = "p".repeat(1_024); // Höchstlänge eines Dateipfads in der API
     const tags = Array.from({ length: 10 }, () => "t".repeat(60)); // AUDIT_TAGS_MAX, AUDIT_TAG_MAX_LENGTH
-    const hundred = Array.from({ length: 100 }, () => big); // CANDIDATES_PER_REQUEST, AUDIT_BASIS_MAX
+    const hundred = Array.from({ length: 100 }, () => big); // CANDIDATES_PER_REQUEST, die alte Basis (höchstens 100)
     const project = { projectId: id, projectSlug: slug };
     const outcome = { outcome: "refine" as const, byId: id };
     const worst: { [A in AuditAction]: AuditDetailsMap[A] } = {

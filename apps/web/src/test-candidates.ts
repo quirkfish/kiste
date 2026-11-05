@@ -42,9 +42,6 @@ export function candidate(
         mime: "image/png",
       },
     ],
-    mark: "none",
-    markedBy: null,
-    markedAt: null,
     promoted: null,
     targetVersion: null,
     thumbnailSha256: THUMB,
@@ -78,14 +75,10 @@ const webUrl = (ref: string, version?: number) =>
   `https://kiste.example/p/${ref.replace("/", "/a/")}${version === undefined ? "" : `?v=${version}`}`;
 
 /** Zähler wie der Server (`CandidateCounts`) aus den Kandidaten. */
-function countsOf(candidates: readonly Candidate[]): CandidateSet["counts"] {
-  const counts = { none: 0, favorite: 0, rejected: 0, total: candidates.length, promoted: 0 };
-  for (const c of candidates) {
-    counts[c.mark]++;
-    if (c.promoted) counts.promoted++;
-  }
-  return counts;
-}
+const countsOf = (candidates: readonly Candidate[]): CandidateSet["counts"] => ({
+  total: candidates.length,
+  kept: candidates.filter((c) => c.promoted).length,
+});
 
 /**
  * Das Set als `CandidateSet` der API: das Asset ohne Suchfelder, mit gemeinsamer Herkunft, Zählern, dem Ersteller des
@@ -108,7 +101,6 @@ function setDto(data: Data, set: SearchHit, candidates: Candidate[]): CandidateS
       .slice(0, 4),
     // Der Fake kennt keine Jobs: Die Vorschau ist immer fertig.
     previewPending: false,
-    outcome: null,
     derivedFrom: data.derived.get(set.id) ?? [],
     favorite: choices.favorite ?? null,
     pick,
@@ -281,7 +273,7 @@ export async function candidatesApi(
       return error(422, "invalid", "Keine Kandidaten dieses Sets");
     }
     const picked = chosen as Candidate[];
-    if (picked.some((c) => c.promoted)) return error(409, "conflict", "Bereits übernommen");
+    if (picked.some((c) => c.promoted)) return error(409, "conflict", "Bereits behalten");
     const asset = newAsset(target.name);
     const versions = picked.map((c) => {
       const version = copyInto(asset, c);

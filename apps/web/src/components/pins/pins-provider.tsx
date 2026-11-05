@@ -42,12 +42,6 @@ export type PinsApi = {
   hover: (id: string | null) => void;
 };
 
-/**
- * Das Werkzeug „Punkt setzen“ einer Bühne, soweit andere es auslösen (ein Knopf neben der Bühne); Bild (`usePointTool`)
- * und 3D-Modell (`useModelPointTool`) bieten es gleich an.
- */
-export type PointHandle = { toggle: (byKeyboard: boolean) => void };
-
 /** Der Kontext hinter `usePins`; `PinsProvider` füllt ihn. */
 export const Pins = createContext<PinsApi | null>(null);
 

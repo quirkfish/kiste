@@ -1,6 +1,6 @@
-import { type Asset, type KisteClient, newIdempotencyKey } from "@kiste/api";
+import { type KisteClient, newIdempotencyKey } from "@kiste/api";
 import { CANDIDATES_PER_REQUEST } from "@kiste/core";
-import { explainNotFound, parseRef, resolveAsset, resolveCandidateSet } from "../assets.ts";
+import { explainNotFound, parseRef, resolveCandidateSet } from "../assets.ts";
 import { call, createApiClient, describeFailure, resolveConnection } from "../connection.ts";
 import { CliError, usageError } from "../errors.ts";
 import { plain } from "../format.ts";
@@ -20,7 +20,7 @@ function parseNumbers(args: string[]): number[] {
   const repeated = numbers.find((n, i) => numbers.indexOf(n) !== i);
   if (repeated !== undefined) throw usageError(`Candidate ${repeated} is given twice.`);
   if (numbers.length > CANDIDATES_PER_REQUEST) {
-    throw usageError(`At most ${CANDIDATES_PER_REQUEST} candidates can be promoted at once.`);
+    throw usageError(`At most ${CANDIDATES_PER_REQUEST} candidates can be kept at once.`);
   }
   return numbers;
 }
@@ -29,9 +29,9 @@ function parseNumbers(args: string[]): number[] {
 const CANDIDATES_PAGE_SIZE = 200;
 
 /**
- * Die IDs der Kandidaten zu ihren Nummern: Die Übernahme braucht IDs, die Kommandozeile kennt Nummern. Blättert durch
+ * Die IDs der Kandidaten zu ihren Nummern: Das Behalten braucht IDs, die Kommandozeile kennt Nummern. Blättert durch
  * das Set (nach Nummer sortiert, 200 je Seite), bis alle gefunden sind. Eine unbekannte Nummer ist ein Aufruffehler,
- * und es ist noch nichts übernommen.
+ * und es ist noch nichts behalten.
  */
 async function candidateIds(
   server: string,
@@ -64,65 +64,43 @@ async function candidateIds(
   const unknown = numbers.filter((n) => !found.has(n));
   if (unknown.length > 0) {
     throw usageError(
-      `${set.ref} has no candidate ${unknown.join(", ")}. Nothing was promoted. The numbers are in the output of "kiste show ${set.ref}".`,
+      `${set.ref} has no candidate ${unknown.join(", ")}. Nothing was kept. The numbers are in the output of "kiste show ${set.ref}".`,
     );
   }
   // In der Reihenfolge der Kommandozeile: So werden die Kandidaten zu Versionen.
   return numbers.map((n) => found.get(n) ?? "");
 }
 
-/**
- * Das Asset, an das Kandidaten als neue Versionen gehen: ein Asset (kein Set) im Projekt des Sets. Der Server prüft es
- * ebenfalls, aber hier ist die Meldung verständlich, und es ist noch nichts übernommen.
- */
-async function existingTarget(
-  server: string,
-  client: KisteClient,
-  set: Asset,
-  ref: string,
-): Promise<{ kind: "new-version"; assetId: string }> {
-  const asset = await resolveAsset(server, client, ref);
-  if (asset.kind !== "asset") {
-    throw new CliError(
-      "candidate_set",
-      `${asset.ref} is a candidate set, not an asset: candidates are promoted to assets. Nothing was promoted.`,
-    );
-  }
-  if (asset.projectId !== set.projectId) {
-    throw new CliError(
-      "wrong_project",
-      `${asset.ref} is in another project than ${set.ref}: candidates can only be promoted within their project. Nothing was promoted.`,
-    );
-  }
-  return { kind: "new-version", assetId: asset.id };
-}
-
 export const setPromote: Subcommand = {
   name: "promote",
   help: [
-    "set promote <project/set> <number…> (--new <name> | --asset <project/asset>) [--idempotency-key <key>]",
-    "  Promote candidates, given by their numbers in the set, to a new asset or as new versions of an existing one.",
+    "set promote <project/set> <number…> --new <name> [--idempotency-key <key>]",
+    "  Keep candidates, given by their numbers in the set, as a new asset of their own (it is no decision on the set).",
     optionsHelp([
       ["--new <name>", "Create a new asset with this name in the project of the set"],
       [
-        "--asset <project/asset>",
-        "Add them as new versions of this asset (same project as the set)",
-      ],
-      [
         "--idempotency-key <key>",
-        "Make the call safe to repeat: after a failure without an answer, run the same command with the\nsame key and nothing is promoted twice (default: a random key per run, named in the error message\nwhen it matters)",
+        "Make the call safe to repeat: after a failure without an answer, run the same command with the\nsame key and nothing is kept twice (default: a random key per run, named in the error message\nwhen it matters)",
       ],
     ]),
-    "  Several candidates become versions in the order given; each can be promoted once. The candidate numbers are",
-    '  the version numbers of "kiste show <set>" and the # of "kiste feedback". With --json the output is',
-    "  {asset, versions}.",
+    "  Several candidates become versions of the new asset in the order given; each can be kept once, the set's pick",
+    "  not at all (it is already in the target). A candidate goes into an existing asset only as your favorite",
+    '  (set favorite) or a human\'s pick. The candidate numbers are the version numbers of "kiste show <set>". With',
+    "  --json the output is {asset, versions}.",
   ].join("\n"),
   options: {
     new: { type: "string" },
+    // Nur noch für die Meldung: `--asset` (neue Versionen eines bestehenden Assets) entfiel mit ADR 0020.
     asset: { type: "string" },
     "idempotency-key": { type: "string" },
   },
   async run(ctx, { values, positionals }) {
+    // Vor allem anderen: Wer das frühere `--asset` nimmt, soll erfahren, was stattdessen gilt.
+    if (values.asset !== undefined) {
+      throw usageError(
+        "set promote has no --asset any more: a candidate goes into an existing asset only as the agent's favorite (kiste set favorite <project/set> <number>, into the set's target) or as a human's pick. To keep candidates as an asset of their own, use --new <name>. Nothing was kept.",
+      );
+    }
     const [refArg, ...numberArgs] = positionals;
     if (refArg === undefined || numberArgs.length === 0) {
       throw usageError(
@@ -132,17 +110,10 @@ export const setPromote: Subcommand = {
     const ref = parseRef(refArg);
     const numbers = parseNumbers(numberArgs);
     const name = stringOption(values, "new");
-    const targetRef = stringOption(values, "asset");
-    if ((name === undefined) === (targetRef === undefined)) {
-      throw usageError(
-        "Say where the candidates go: --new <name> for a new asset, or --asset <project/asset> for new versions of one.",
-      );
+    if (name === undefined) {
+      throw usageError("Say how to name the new asset: --new <name>.");
     }
-    if (name !== undefined && name.trim() === "") throw usageError("--new needs a name.");
-    const destination =
-      name !== undefined
-        ? { kind: "new" as const, name }
-        : { kind: "existing" as const, ref: parseRef(targetRef) };
+    if (name.trim() === "") throw usageError("--new needs a name.");
     const givenKey = stringOption(values, "idempotency-key");
     const key = checkIdempotencyKey(givenKey ?? newIdempotencyKey());
 
@@ -150,12 +121,9 @@ export const setPromote: Subcommand = {
     const { server } = connection;
     const client = createApiClient(ctx, connection);
     const set = await resolveCandidateSet(server, client, ref);
-    // Alles prüfen, bevor etwas übernommen wird: Nummern und Ziel.
+    // Alle Nummern prüfen, bevor etwas behalten wird.
     const ids = await candidateIds(server, client, set, numbers);
-    const target =
-      destination.kind === "new"
-        ? { kind: "new-asset" as const, name: destination.name }
-        : await existingTarget(server, client, set, destination.ref);
+    const target = { kind: "new-asset" as const, name };
 
     try {
       const result = await client.promoteCandidates(
@@ -166,19 +134,19 @@ export const setPromote: Subcommand = {
       const versions = result.versions.map((v) => v.number);
       ctx.out.result(
         result,
-        `Promoted ${numbers.length === 1 ? "candidate" : "candidates"} ${numbers.join(", ")} of ${plain(set.ref)} to ${plain(result.asset.ref)} as ${versions.length === 1 ? "version" : "versions"} ${versions.join(", ")}.`,
+        `Kept ${numbers.length === 1 ? "candidate" : "candidates"} ${numbers.join(", ")} of ${plain(set.ref)} as ${plain(result.asset.ref)}, ${versions.length === 1 ? "version" : "versions"} ${versions.join(", ")}.`,
       );
     } catch (err) {
       const failure = explainNotFound(
         describeFailure(server, err),
-        `Candidate set ${set.ref} or the target asset not found.`,
+        `Candidate set ${set.ref} not found.`,
       );
-      // Ohne Antwort weiß niemand, ob der Server übernommen hat: Wer es noch einmal versucht, nimmt denselben Schlüssel
-      // (sonst käme „schon übernommen“, obwohl es gelang).
+      // Ohne Antwort weiß niemand, ob der Server behalten hat: Wer es noch einmal versucht, nimmt denselben Schlüssel
+      // (sonst käme „schon behalten“, obwohl es gelang).
       if (givenKey === undefined && outcomeUnknown(err, failure)) {
         throw withHint(
           failure,
-          `Run the same command again with --idempotency-key ${key} to be sure nothing is promoted twice.`,
+          `Run the same command again with --idempotency-key ${key} to be sure nothing is kept twice.`,
         );
       }
       throw failure;

@@ -17,8 +17,8 @@ import {
   getCandidateSet,
   listAssets,
   makeVersionCurrent,
-  markCandidates,
   openDb,
+  promoteCandidates,
   rebuildSearchIndex,
   registerBlob,
   schema,
@@ -460,7 +460,7 @@ describe("searchAssets", () => {
     ).toBe(true);
     expect(
       cases.setsOhneSuche.result.items.every(
-        (s) => s.creator?.handle === "comfy-bot" && s.counts?.total === 40 && s.counts.none === 40,
+        (s) => s.creator?.handle === "comfy-bot" && s.counts?.total === 40 && s.counts.kept === 0,
       ),
     ).toBe(true);
     expect(
@@ -968,13 +968,10 @@ describe("Ersteller und Zähler am Treffer (F-47)", () => {
     // Der erste Kandidat stammt vom Agenten, die späteren von Rainer: Ersteller des Sets ist der erste.
     addCandidates(db, lauf.id, [{ files }, { files }], bot.id);
     const later = addCandidates(db, lauf.id, [{ files }, { files }], rainer.id);
-    markCandidates(db, { userId: rainer.id }, lauf.id, {
+    // Rainer behält einen Kandidaten als eigenes Asset: `kept` zählt ihn.
+    promoteCandidates(db, { userId: rainer.id }, lauf.id, {
       ids: [later[0]?.id ?? ""],
-      mark: "favorite",
-    });
-    markCandidates(db, { userId: rainer.id }, lauf.id, {
-      ids: [later[1]?.id ?? ""],
-      mark: "rejected",
+      target: { kind: "new-asset", name: "Behalten" },
     });
     createCandidateSet(db, { project: p.id, name: "Leer" });
     // Der erste Kandidat ohne Benutzer (Admin-Token), spätere mit: Das Set hat keinen Ersteller.
@@ -994,14 +991,14 @@ describe("Ersteller und Zähler am Treffer (F-47)", () => {
     const sets = byName({ kind: "candidate_set" });
     expect(sets.Lauf).toMatchObject({
       creator: refOf(bot, "agent"),
-      counts: { none: 2, favorite: 1, rejected: 1, total: 4, promoted: 0 },
+      counts: { total: 4, kept: 1 },
     });
-    // Ein Set ohne Kandidaten hat Zähler (alle null), aber keinen Ersteller.
+    // Ein Set ohne Kandidaten hat Zähler (beide null), aber keinen Ersteller.
     expect(sets.Leer).toMatchObject({
       creator: null,
-      counts: { none: 0, favorite: 0, rejected: 0, total: 0, promoted: 0 },
+      counts: { total: 0, kept: 0 },
     });
-    expect(sets["Vom Token"]).toMatchObject({ creator: null, counts: { none: 2, total: 2 } });
+    expect(sets["Vom Token"]).toMatchObject({ creator: null, counts: { total: 2, kept: 0 } });
   });
 
   test("mit Ersteller und Zählern kostet eine Seite gleich viele Abfragen, ob vier oder dreißig Treffer", async () => {

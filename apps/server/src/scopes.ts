@@ -51,9 +51,6 @@ export type RouteAccess =
 const read = (project: ProjectRule) => ({ scopes: ["read"], project }) as const;
 const write = (project: ProjectRule) => ({ scopes: ["write"], project }) as const;
 const comment = (project: ProjectRule) => ({ scopes: ["comment"], project }) as const;
-/** Der Ausgang eines Laufs gibt Feedback (`comment`: Gründe, Notiz) und markiert auf Wunsch (`write`): beides (ADR 0014). */
-const writeAndComment = (project: ProjectRule) =>
-  ({ scopes: ["write", "comment"], project }) as const;
 /** Projektverwaltung und Verschieben (ADR 0016): `write`, aber erst ab Projekt-Admin; ein Token kommt nie so weit. */
 const projectAdmin = (project: ProjectRule) =>
   ({ scopes: ["write"], project, role: "project_admin" }) as const;
@@ -175,17 +172,13 @@ export const ROUTE_ACCESS: ReadonlyMap<string, RouteAccess> = new Map(
     "POST /api/v1/comments/:id/resolve": comment("path"),
     "POST /api/v1/comments/:id/reopen": comment("path"),
 
-    // Kandidaten-Sets: Markieren und Übernehmen sind Schreiben.
+    // Kandidaten-Sets: Behalten, Favorit und Entscheidung sind Schreiben.
     "POST /api/v1/projects/:project/candidate-sets": write("path"),
     "GET /api/v1/projects/:project/candidate-sets": read("path"),
     "GET /api/v1/candidate-sets/:id": read("path"),
     "POST /api/v1/candidate-sets/:id/candidates": write("path"),
-    "PATCH /api/v1/candidate-sets/:id/candidates": write("path"),
-    // Set aus dem Pfad; ein bestehendes Ziel-Asset prüft der Handler.
+    // Behalten (ADR 0020): Set aus dem Pfad, das neue Asset entsteht in dessen Projekt.
     "POST /api/v1/candidate-sets/:id/promote": write("path"),
-    // Ausgang eines Laufs (ADR 0014): Gründe und Notiz sind Feedback, `rejectAll` markiert; ein Token braucht beide Scopes.
-    "PUT /api/v1/candidate-sets/:id/outcome": writeAndComment("path"),
-    "DELETE /api/v1/candidate-sets/:id/outcome": writeAndComment("path"),
     // Favorit (nur Agenten) und Entscheidung (nur Menschen), ADR 0020; `none` braucht dazu `comment`, das prüft der Handler.
     "PUT /api/v1/candidate-sets/:id/favorite": write("path"),
     "PUT /api/v1/candidate-sets/:id/decision": write("path"),

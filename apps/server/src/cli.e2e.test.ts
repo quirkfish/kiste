@@ -912,7 +912,7 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
     return JSON.parse(result.stdout);
   }
 
-  test("Set mit 5 Bildern anlegen → Mensch favorisiert → promote → Mensch kommentiert → feedback zeigt es → antworten → push neue Version → comment --resolve → feedback leer", async () => {
+  test("Set mit 5 Bildern anlegen → Mensch: Keiner passt → feedback zeigt es → promote --new → Mensch kommentiert → antworten → push neue Version → comment --resolve → feedback leer", async () => {
     const bot = agent("review-bot");
     const rainer = t.user("rainer", { projects: { review: "editor" } });
     const outputs: string[] = [];
@@ -969,40 +969,36 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
     expect(stored.body.candidates[4].provenance).toMatchObject({ tool: "comfyui" });
     expect(stored.body.candidates[4].provenance.seed).toBeUndefined();
 
-    // 2. Der Mensch favorisiert zwei Kandidaten.
-    const marked = await rainer.request("PATCH", `/candidate-sets/${set.id}/candidates`, {
-      ids: [items[1].id, items[3].id],
-      mark: "favorite",
+    // 2. Der Mensch entscheidet „Keiner passt“, mit Gründen und Notiz.
+    const decided = await rainer.request("PUT", `/candidate-sets/${set.id}/decision`, {
+      kind: "none",
+      reasons: ["style"],
+      note: "Zu glatt",
     });
-    expect(marked.status).toBe(200);
+    expect(decided.status).toBe(200);
 
-    // 3. Der Agent sieht die Sichtung (menschenlesbar und als JSON) …
+    // 3. Der Agent sieht die Entscheidung (menschenlesbar und als JSON), ohne Markierungen (#295) …
     const review = await json(bot.run, ["feedback"]);
     expect(review.groups).toHaveLength(1);
     expect(review.groups[0]).toMatchObject({
       ref: "review/lauf-1",
       kind: "candidate_set",
       threads: [],
+      decision: { kind: "none", reasons: ["style"], note: "Zu glatt", by: { handle: "rainer" } },
     });
-    expect(
-      review.groups[0].marks.map(
-        (m: { number: number; mark: string; markedBy: { handle: string } }) => [
-          m.number,
-          m.mark,
-          m.markedBy.handle,
-        ],
-      ),
-    ).toEqual([
-      [2, "favorite", "rainer"],
-      [4, "favorite", "rainer"],
-    ]);
-    expect(review.groups[0].marks[0]).toMatchObject({ seed: "102", prompt: "Anker 2" });
+    expect(review.groups[0]).not.toHaveProperty("marks");
     const human = await seen(["feedback"]);
     expect(human.stdout).toContain("review/lauf-1  Lauf 1  (candidate set)");
-    expect(human.stdout).toMatch(/#2\s+favorite\s+@rainer/);
+    expect(human.stdout).toMatch(/^ {2}Decision: none fits, by @rainer, /m);
+    expect(human.stdout).toContain("    Reasons: style\n    Note:\n      Zu glatt\n");
+    expect(human.stdout).not.toMatch(/MARK|favorite|Run decision/);
     expect(human.stdout).toMatch(/\nNext call: kiste feedback --since \d{4}-\d\d-\d\dT[\d:.]+Z\n$/);
 
-    // 4. … und übernimmt die Favoriten: Nummern werden auf IDs abgebildet, Reihenfolge der Kommandozeile gilt.
+    // 4. … und behält zwei Kandidaten als eigenes Asset: Nummern werden auf IDs abgebildet, Reihenfolge der
+    // Kommandozeile gilt. In ein bestehendes Asset geht es nicht mehr (`--asset`, ADR 0020).
+    const into = await seen(["set", "promote", "review/lauf-1", "4", "--asset", "review/lauf-1"]);
+    expect([into.code, into.stdout]).toEqual([2, ""]);
+    expect(into.stderr).toContain("set promote has no --asset any more");
     const promoted = JSON.parse(
       (await seen(["set", "promote", "review/lauf-1", "4", "2", "--new", "Anker", "--json"]))
         .stdout,
@@ -1023,16 +1019,16 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
       "--json",
     ]);
     expect(again.code).toBe(1);
-    expect(JSON.parse(again.stdout).error.message).toContain("Bereits übernommen");
+    expect(JSON.parse(again.stdout).error.message).toContain("Bereits behalten");
 
-    // 5. Der Mensch kommentiert die übernommene Version 2.
+    // 5. Der Mensch kommentiert die behaltene Version 2.
     const root = await rainer.request("POST", `/assets/${promoted.asset.id}/comments`, {
       body: "Der Rost ist **zu orange**",
       version: 2,
     });
     expect(root.status).toBe(201);
 
-    // 6. `feedback --since` zeigt den Kommentar einmal; die Übernahme hat der Agent selbst gemacht, sie zählt nicht.
+    // 6. `feedback --since` zeigt den Kommentar einmal; Behalten ist kein Feedback, die Entscheidung lag davor.
     const pending = await json(bot.run, ["feedback", "--since", review.nextSince]);
     const anker = pending.groups.find((g: { ref: string }) => g.ref === "review/anker");
     expect(anker.threads).toHaveLength(1);
@@ -1159,51 +1155,44 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
     expect(sheet.stderr).toContain(`but ${set.ref} candidate #1 is an image (rost.png)`);
   });
 
-  test("feedback --since <nextSince> zeigt die Sichtung nur einmal; was danach geschieht, genau einmal", async () => {
+  test("feedback --since <nextSince> zeigt eine Entscheidung nur einmal; eine neue danach genau einmal", async () => {
     const bot = agent("sichter-bot");
     const rainer = t.user("sichter", { projects: { review: "editor" } });
     for (const name of ["s-1.png", "s-2.png", "s-3.png"]) write(name, randomBytes(500));
     const set = await json(bot.run, ["set", "create", "review", "Lauf 2"]);
-    const { items } = await json(bot.run, ["set", "add", set.ref, "s-1.png", "s-2.png", "s-3.png"]);
-    const mark = (index: number, mark: "favorite" | "rejected") =>
-      rainer.request("PATCH", `/candidate-sets/${set.id}/candidates`, {
-        ids: [items[index].id],
-        mark,
-      });
-    const marks = (feedback: { groups: { marks: { number: number; mark: string }[] }[] }) =>
-      feedback.groups.flatMap((g) => g.marks.map((m) => `${m.number}:${m.mark}`));
+    await json(bot.run, ["set", "add", set.ref, "s-1.png", "s-2.png", "s-3.png"]);
+    const decide = (body: Record<string, unknown>) =>
+      rainer.request("PUT", `/candidate-sets/${set.id}/decision`, body);
+    const kinds = (feedback: { groups: { decision: { kind: string } | null }[] }) =>
+      feedback.groups.flatMap((g) => (g.decision ? [g.decision.kind] : []));
 
-    await mark(0, "favorite");
+    expect((await decide({ kind: "none" })).status).toBe(200);
     const first = await json(bot.run, ["feedback"]);
-    expect(marks(first)).toEqual(["1:favorite"]);
+    expect(kinds(first)).toEqual(["none"]);
 
-    // Derselbe Zeitpunkt noch einmal: Die Sichtung kam schon, es kommt nichts.
+    // Derselbe Zeitpunkt noch einmal: Die Entscheidung kam schon, es kommt nichts.
     const second = await json(bot.run, ["feedback", "--since", first.nextSince]);
     expect(second.groups).toEqual([]);
 
-    await mark(1, "rejected");
+    // Der Mensch nimmt doch #2: Die neue Entscheidung ersetzt die alte und kommt einmal.
+    expect((await decide({ kind: "picked", number: 2 })).status).toBe(200);
     const third = await json(bot.run, ["feedback", "--since", second.nextSince]);
-    expect(marks(third)).toEqual(["2:rejected"]);
+    expect(kinds(third)).toEqual(["picked"]);
     const fourth = await json(bot.run, ["feedback", "--since", third.nextSince]);
     expect(fourth.groups).toEqual([]);
   });
 
-  test("Lauf-Entscheidung: feedback zeigt „Neuer Lauf“ mit Basis, Gründen und Notiz; set create --derived-from beendet sie, ein ungültiger Verweis (#99) endet mit Exit 2 und nennt die gültigen Nummern", async () => {
+  test("Entscheidung: feedback zeigt „Keiner passt“ mit Gründen und Notiz; set create --derived-from beendet sie, ein ungültiger Verweis (#99) endet mit Exit 2 und nennt die gültigen Nummern", async () => {
     const bot = agent("lauf-bot");
     const human = t.user("lauf-mensch", { projects: { review: "editor" } });
     for (const name of ["l-1.png", "l-2.png", "l-3.png"]) write(name, randomBytes(500));
     const set = await json(bot.run, ["set", "create", "review", "Lauf 7"]);
-    const { items } = await json(bot.run, ["set", "add", set.ref, "l-1.png", "l-2.png", "l-3.png"]);
+    await json(bot.run, ["set", "add", set.ref, "l-1.png", "l-2.png", "l-3.png"]);
 
-    // Der Mensch favorisiert 1 und 3 und entscheidet über den Lauf: ein neuer, mit Gründen und Notiz.
-    const marked = await human.request("PATCH", `/candidate-sets/${set.id}/candidates`, {
-      ids: [items[0].id, items[2].id],
-      mark: "favorite",
-    });
-    expect(marked.status).toBe(200);
-    const decided = await human.request("PUT", `/candidate-sets/${set.id}/outcome`, {
-      outcome: "refine",
-      reasons: ["style", "detail"],
+    // Der Mensch entscheidet über den Lauf: Keiner passt, mit Gründen und Notiz.
+    const decided = await human.request("PUT", `/candidate-sets/${set.id}/decision`, {
+      kind: "none",
+      reasons: ["detail", "style"],
       note: "Mehr wie 1,\nweniger glatt",
     });
     expect(decided.status).toBe(200);
@@ -1212,22 +1201,25 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
     expect(feedback.code).toBe(0);
     expect(feedback.stderr).toBe("");
     expect(feedback.stdout).toMatch(
-      /^ {2}Run decision: new run, by @lauf-mensch, \d{4}-\d\d-\d\d \d\d:\d\d UTC$/m,
+      /^ {2}Decision: none fits, by @lauf-mensch, \d{4}-\d\d-\d\d \d\d:\d\d UTC$/m,
     );
     expect(feedback.stdout).toContain(
-      "    Basis: #1 #3\n    Reasons: style, level of detail\n    Note:\n      Mehr wie 1,\n      weniger glatt\n",
+      "    Reasons: style, level of detail\n    Note:\n      Mehr wie 1,\n      weniger glatt\n",
     );
-    // --json: der Ausgang, wie der Server ihn liefert.
+    expect(feedback.stdout).not.toContain("Run decision");
+    // --json: die Entscheidung, wie der Server sie liefert.
     const machine = await json(bot.run, ["feedback"]);
     const group = machine.groups.find((g: { ref: string }) => g.ref === set.ref);
-    expect(group.outcome).toEqual({
-      kind: "refine",
+    expect(group.decision).toEqual({
+      kind: "none",
+      pick: null,
+      favorite: null,
       reasons: ["style", "detail"],
       note: "Mehr wie 1,\nweniger glatt",
-      basis: [1, 3],
       by: expect.objectContaining({ handle: "lauf-mensch" }),
-      at: decided.body.outcome.at,
+      at: decided.body.decision.at,
     });
+    expect(group).not.toHaveProperty("outcome");
 
     // Ein Verweis auf einen Kandidaten, den es nicht gibt: Exit 2, die Meldung nennt die gültigen Nummern, nichts entsteht.
     const sets = async () =>
@@ -1255,9 +1247,9 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
     ]);
     expect(badValue.code).toBe(2);
     expect(await sets()).toHaveLength(before);
-    expect((await json(bot.run, ["feedback"])).groups[0].outcome).not.toBeNull();
+    expect((await json(bot.run, ["feedback"])).groups[0].decision).not.toBeNull();
 
-    // Der Folgelauf nennt seine Ursprünge: Die Ausgabe nennt die Kette, und der Punkt ist weg; die Sichtung bleibt.
+    // Der Folgelauf nennt seine Ursprünge: Die Ausgabe nennt die Kette, und der Punkt ist weg.
     const follow = await bot.run([
       "set",
       "create",
@@ -1270,13 +1262,11 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
     expect(follow.stderr).toBe("");
     expect(follow.stdout).toContain(`Derived from: ${set.ref}#1,#3 (Lauf 7)\n`);
     const after = await bot.run(["feedback"]);
-    expect(after.stdout).toContain(`${set.ref}  Lauf 7  (candidate set)`);
-    expect(after.stdout).not.toContain("Run decision");
-    const marksLeft = (await json(bot.run, ["feedback"])).groups.find(
-      (g: { ref: string }) => g.ref === set.ref,
-    );
-    expect(marksLeft).toMatchObject({ outcome: null });
-    expect(marksLeft.marks).toHaveLength(2);
+    expect(after.stdout).not.toContain(`${set.ref}  Lauf 7  (candidate set)`);
+    expect(after.stdout).not.toContain("Decision:");
+    expect(
+      (await json(bot.run, ["feedback"])).groups.find((g: { ref: string }) => g.ref === set.ref),
+    ).toBeUndefined();
 
     // show nennt die Kette des neuen Sets, auch mit --json.
     const shown = await bot.run(["show", "review/lauf-8"]);
@@ -1506,7 +1496,7 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
     expect((await admin(["set", "add", set.ref, "e-1.png"])).code).toBe(0);
     const unknown = await admin(["set", "promote", set.ref, "1", "7", "--new", "Nichts"]);
     expect(unknown.code).toBe(2);
-    expect(unknown.stderr).toContain(`${set.ref} has no candidate 7. Nothing was promoted.`);
+    expect(unknown.stderr).toContain(`${set.ref} has no candidate 7. Nothing was kept.`);
     // Ein 64-Bit-Seed als Zahl würde von JSON gerundet: Die CLI lehnt ihn ab, bevor etwas hochgeladen wird.
     write("u-1.png", randomBytes(50));
     write("u-1.jsonl", '{"file": "u-1.png", "seed": 18446744073709551615}');
@@ -1522,7 +1512,7 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
     expect(rounded.stderr).toContain(
       'Write such numbers, e.g. a seed, as strings: "seed": "18446744073709551615".',
     );
-    // Nichts ist übernommen: Kandidat 1 lässt sich noch übernehmen.
+    // Nichts ist behalten: Kandidat 1 lässt sich noch behalten.
     expect((await admin(["set", "promote", set.ref, "1", "--new", "Eins"])).code).toBe(0);
     for (const output of [feedback, unknown]) {
       expect(output.stdout + output.stderr).not.toContain(TEST_TOKEN);

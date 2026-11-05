@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
-import { moveAsset } from "@kiste/core/db";
 import { describe, expect, test } from "vitest";
 import { testApp } from "../testing.ts";
 
@@ -72,7 +71,7 @@ describe("GET /feedback/open", () => {
       currentVersion: 1,
       status: "rejected",
       url: "http://localhost:3000/p/space-boys/a/anker",
-      marks: [],
+      decision: null,
       rejection: {
         version: 1,
         reason: "Zu dunkel",
@@ -181,7 +180,7 @@ describe("GET /feedback/open", () => {
     expect(forAnna.body.items.map((g: { ref: string }) => g.ref)).toEqual(["space-boys/boje"]);
   });
 
-  test("Sichtung: mit `since` vor der Sichtung Favorit und Verwerfung, mit `nextSince` danach nicht mehr", async () => {
+  test("Sets: Behalten ist kein Feedback; „Keiner passt“ kommt mit `since` einmal, ohne Markierungen", async () => {
     const { bot, anna, files } = await setup();
     const set = await bot.request("POST", "/projects/space-boys/candidate-sets", {
       name: "Anker-Lauf",
@@ -193,18 +192,25 @@ describe("GET /feedback/open", () => {
       })),
     });
     expect(added.status).toBe(201);
-    const [one, two] = added.body.items as { id: string }[];
+    const [one] = added.body.items as { id: string }[];
     const before = new Date().toISOString();
 
-    await anna.request("PATCH", `/candidate-sets/${set.body.id}/candidates`, {
+    // Ein Mensch behält einen Kandidaten: Für den Agenten ist das nichts Neues (die Sichtung entfiel mit #295).
+    const kept = await anna.request("POST", `/candidate-sets/${set.body.id}/promote`, {
       ids: [one?.id],
-      mark: "favorite",
+      target: { kind: "new-asset", name: "Anker final" },
     });
-    await anna.request("PATCH", `/candidate-sets/${set.body.id}/candidates`, {
-      ids: [two?.id],
-      mark: "rejected",
-    });
+    expect(kept.status).toBe(201);
+    expect(
+      (await poll(bot, `/feedback/open?since=${encodeURIComponent(before)}`)).body.items,
+    ).toEqual([]);
 
+    const decided = await anna.request("PUT", `/candidate-sets/${set.body.id}/decision`, {
+      kind: "none",
+      reasons: ["style"],
+      note: "Zu glatt",
+    });
+    expect(decided.status).toBe(200);
     const first = await poll(bot, `/feedback/open?since=${encodeURIComponent(before)}`);
     expect(first.status).toBe(200);
     expect(first.body.items).toHaveLength(1);
@@ -216,90 +222,35 @@ describe("GET /feedback/open", () => {
       url: "http://localhost:3000/p/space-boys/sets/anker-lauf",
       threads: [],
       rejection: null,
-      marks: [
-        {
-          candidateId: one?.id,
-          number: 1,
-          mark: "favorite",
-          markedBy: { handle: "anna" },
-          seed: "1",
-          prompt: "rostiger anker",
-          promoted: null,
-          url: "http://localhost:3000/p/space-boys/sets/anker-lauf?c=1",
-        },
-        { candidateId: two?.id, number: 2, mark: "rejected", seed: "2" },
-      ],
+      decision: {
+        kind: "none",
+        pick: null,
+        reasons: ["style"],
+        note: "Zu glatt",
+        by: { handle: "anna" },
+      },
     });
+    expect(Object.keys(first.body.items[0]).sort()).toEqual(
+      [
+        "assetId",
+        "currentVersion",
+        "decision",
+        "kind",
+        "name",
+        "oldestAt",
+        "ref",
+        "rejection",
+        "status",
+        "threads",
+        "url",
+      ].sort(),
+    );
 
     const next = await poll(
       bot,
       `/feedback/open?since=${encodeURIComponent(first.body.nextSince)}`,
     );
     expect(next.body.items).toEqual([]);
-
-    // Eine Übernahme danach kommt mit dem Ziel.
-    const promoted = await anna.request("POST", `/candidate-sets/${set.body.id}/promote`, {
-      ids: [one?.id],
-      target: { kind: "new-asset", name: "Anker final" },
-    });
-    expect(promoted.status).toBe(201);
-    const after = await poll(
-      bot,
-      `/feedback/open?since=${encodeURIComponent(first.body.nextSince)}`,
-    );
-    expect(after.body.items[0]?.marks).toMatchObject([
-      {
-        number: 1,
-        mark: "favorite",
-        promoted: {
-          ref: "space-boys/anker-final",
-          version: 1,
-          url: "http://localhost:3000/p/space-boys/a/anker-final?v=1",
-        },
-      },
-    ]);
-  });
-
-  test("`promoted` einer Sichtung: null, wenn das Ziel in ein Projekt zog, das der Akteur nicht sieht (ADR 0016)", async () => {
-    const { api, anna, files, db, join, user } = await setup();
-    const woanders = (await api("POST", "/projects", { name: "Woanders" })).body;
-    // Carl legt den Lauf an und ist nur in Space Boys; Anna markiert und übernimmt.
-    const carl = user("carl", { projects: { "space-boys": "editor" } });
-    const set = await carl.request("POST", "/projects/space-boys/candidate-sets", { name: "Lauf" });
-    const added = await carl.request("POST", `/candidate-sets/${set.body.id}/candidates`, {
-      candidates: [{ files }],
-    });
-    const [one] = added.body.items as { id: string }[];
-    const before = new Date().toISOString();
-    await anna.request("PATCH", `/candidate-sets/${set.body.id}/candidates`, {
-      ids: [one?.id],
-      mark: "favorite",
-    });
-    const promoted = await anna.request("POST", `/candidate-sets/${set.body.id}/promote`, {
-      ids: [one?.id],
-      target: { kind: "new-asset", name: "Anker final" },
-    });
-    expect(promoted.status).toBe(201);
-    const marks = async () =>
-      (await poll(carl, `/feedback/open?since=${encodeURIComponent(before)}`)).body.items[0]?.marks;
-
-    // Im selben Projekt: sichtbar.
-    expect((await marks())[0].promoted).toMatchObject({ ref: "space-boys/anker-final" });
-
-    moveAsset(db, promoted.body.asset.id, woanders.id);
-    const hidden = await marks();
-    expect(hidden).toMatchObject([{ number: 1, mark: "favorite", promoted: null }]);
-    expect(JSON.stringify(hidden)).not.toContain(promoted.body.asset.id);
-    expect(JSON.stringify(hidden)).not.toContain("woanders");
-
-    // Als Mitglied auch des Zielprojekts sieht Carl das Ziel mit Ref und Link von heute.
-    join(carl, woanders.id, "viewer");
-    expect((await marks())[0].promoted).toMatchObject({
-      assetId: promoted.body.asset.id,
-      ref: "woanders/anker-final",
-      version: 1,
-      url: "http://localhost:3000/p/woanders/a/anker-final?v=1",
-    });
   });
 
   test("archivierte Assets und Projekte erscheinen nicht", async () => {

@@ -24,8 +24,8 @@ const blobHashes = (t: ReturnType<typeof testApp>) =>
 
 /**
  * Inhalte in einem Projekt: ein Asset mit Bild (Datei `a.txt` wie der Platzhalter von `requestFor`, als PNG), Status,
- * Tag und Kommentar, ein zweites Asset, ein Set mit zwei Kandidaten und einem übernommenen, ein Folge-Set mit
- * `derivedFrom`. `shade` färbt die Bilder je Projekt anders.
+ * Tag und Kommentar, ein zweites Asset, ein Set mit zwei Kandidaten (die Wahl im Ziel, der andere als eigenes Asset
+ * behalten), ein Folge-Set mit `derivedFrom`. `shade` färbt die Bilder je Projekt anders.
  */
 async function fill(t: ReturnType<typeof testApp>, slug: string, shade: number) {
   const image = async (i: number) => t.upload(await png(shade, i * 40, 255 - shade), "image/png");
@@ -58,14 +58,18 @@ async function fill(t: ReturnType<typeof testApp>, slug: string, shade: number) 
       ],
     })
   ).body;
-  await t.api("PATCH", `/candidate-sets/${set.id}/candidates`, {
+  // #2 als eigenes Asset behalten, #1 nehmen: Die Wahl wird eine Version des Ziels (ein neues Asset, ADR 0020).
+  const kept = await t.api("POST", `/candidate-sets/${set.id}/promote`, {
     ids: [added.items[1].id],
-    mark: "favorite",
+    target: { kind: "new-asset", name: "Behalten" },
   });
-  await t.api("POST", `/candidate-sets/${set.id}/promote`, {
-    ids: [added.items[1].id],
-    target: { kind: "new-asset", name: "Übernommen" },
+  const decided = await t.api("PUT", `/candidate-sets/${set.id}/decision`, {
+    kind: "picked",
+    number: 1,
   });
+  if (kept.status !== 201 || decided.status !== 200 || !decided.body.target) {
+    throw new Error(`Testdaten: Behalten ${kept.status}, Entscheidung ${decided.status}`);
+  }
   await t.api("POST", `/projects/${slug}/candidate-sets`, {
     name: "Folge",
     provenance: { derivedFrom: [{ ref: `${slug}/${set.slug}`, number: 1 }] },

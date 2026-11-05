@@ -119,9 +119,9 @@ describe("createVersions", () => {
       },
       bot.id,
     );
-    expect(created.candidates.map((c) => [c.number, c.mark, c.createdBy])).toEqual([
-      [1, "none", bot.id],
-      [2, "none", bot.id],
+    expect(created.candidates.map((c) => [c.number, c.createdBy])).toEqual([
+      [1, bot.id],
+      [2, bot.id],
     ]);
     expect(jobs().map(([type]) => type)).toEqual([
       JOB_TYPES.metadata,

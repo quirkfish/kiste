@@ -150,7 +150,7 @@ describe("Wiederholung nach verlorener Antwort", () => {
     const ids = created.body.items.map((c: { id: string }) => c.id);
     const promote = { ids, target: { kind: "new-asset", name: "Favorit" } };
     const promoted = await send("POST", `/candidate-sets/${set.id}/promote`, promote, "p-1");
-    // Ohne Schlüssel wäre die Wiederholung 409 („Bereits übernommen“); mit Schlüssel die erste Antwort.
+    // Ohne Schlüssel wäre die Wiederholung 409 („Bereits behalten“); mit Schlüssel die erste Antwort.
     const promotedAgain = await send("POST", `/candidate-sets/${set.id}/promote`, promote, "p-1");
     expect([promoted.status, promotedAgain.status]).toEqual([201, 201]);
     expect(promotedAgain.body).toEqual(promoted.body);

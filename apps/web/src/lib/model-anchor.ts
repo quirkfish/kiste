@@ -14,7 +14,6 @@ import {
   Vector2,
   Vector3,
 } from "three";
-import { type CameraLink, type CameraSeat, settle, syncCamera } from "@/lib/camera-link";
 import { HIDDEN_BY_ENGINE } from "@/lib/load-model";
 import {
   FLIGHT_MS,
@@ -175,30 +174,10 @@ export function stopInertia(orbit: Inertial) {
 }
 
 /** Stellt die Kamera auf die Ansicht: Position und Ziel, die Steuerung richtet sie danach aus und hält ihre Grenzen ein. */
-export function applyLook(camera: PerspectiveCamera, orbit: Orbit, { position, target }: Look) {
+function applyLook(camera: PerspectiveCamera, orbit: Orbit, { position, target }: Look) {
   camera.position.set(...position);
   orbit.target.set(...target);
   orbit.update();
-}
-
-/**
- * Der Abgleich einer Szene mit der gemeinsamen Kamera (Finale), einmal je Bild nach der Steuerung: Hat die Steuerung die Kamera
- * bewegt, geht die Ansicht an alle anderen; hat jemand anderes eine veröffentlicht, stellt diese Szene ihre Kamera darauf
- * (ein Nachlauf der eigenen Steuerung endet vorher) und merkt sich, was ihre Steuerung daraus gemacht hat.
- */
-export function coupleCamera(
-  link: CameraLink,
-  token: string,
-  seat: CameraSeat,
-  camera: PerspectiveCamera,
-  orbit: Inertial,
-) {
-  const shown = (): Look => ({ position: vec3(camera.position), target: vec3(orbit.target) });
-  const next = syncCamera(link, token, seat, shown());
-  if (!next) return;
-  stopInertia(orbit);
-  applyLook(camera, orbit, next);
-  settle(seat, shown());
 }
 
 /** Eine laufende Fahrt der Kamera: der Plan und die Stelle, an die sie die Kamera zuletzt gestellt hat. */

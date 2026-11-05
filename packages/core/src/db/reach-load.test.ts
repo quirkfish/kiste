@@ -131,6 +131,8 @@ describe("Projektfilter unter Last (N-3, #174)", () => {
       PROJECTS,
     );
     expect(n("SELECT count(*) AS n FROM assets WHERE kind = 'candidate_set'")).toBe(50);
+    // Über jedes vierte Set hat der Mensch „Keiner passt“ entschieden (ADR 0020); die übrigen warten auf ihn.
+    expect(n("SELECT count(*) AS n FROM assets WHERE set_outcome = 'none'")).toBe(12);
 
     for (const [name, reach] of Object.entries(reaches())) {
       const c = calls(reach);

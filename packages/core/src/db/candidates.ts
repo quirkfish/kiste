@@ -1,25 +1,20 @@
 // Kandidaten-Sets (F-20–F-22, ADR 0006): Ein Set ist ein Asset der Art `candidate_set`, jeder Kandidat eine Version
 // davon. Metadaten, Thumbnails, Renditions, Kommentare und Volltext laufen dadurch wie bei jeder Version.
-import { and, asc, count, eq, gt, inArray, isNull, like, max, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, like, max, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { z } from "zod";
 import {
-  AUDIT_BASIS_MAX,
   type AuditContext,
-  CANDIDATE_MARKS,
   CANDIDATES_PER_REQUEST,
-  type CandidateMark,
   DERIVED_FROM_MAX,
   DomainError,
   LIST_THUMBNAIL_KIND,
   OUTCOME_NOTE_MAX_LENGTH,
   OUTCOME_REASONS,
   type OutcomeReason,
-  RUN_OUTCOMES,
   SET_DECISIONS,
   SET_PREVIEW_SIZE,
   type SetDecisionKind,
-  type SetOutcomeKind,
   suggestName,
 } from "../index.ts";
 import { assetTarget, recordAudit } from "./audit.ts";
@@ -59,26 +54,13 @@ import { setVersionStatus } from "./status.ts";
 import { type UserRef, userRefLookup } from "./users.ts";
 
 /**
- * Wer markiert, übernimmt oder den Ausgang setzt: ein Benutzer oder das Admin-Token (`userId: null`). `audit`: Kontext
- * für das Audit-Log (Übernehmen, Ausgang; Markieren wird bewusst nicht protokolliert, ADR 0018).
+ * Wer behält, einen Favoriten setzt oder entscheidet: ein Benutzer oder das Admin-Token (`userId: null`). `audit`: Kontext
+ * für das Audit-Log (ADR 0018).
  */
 export type CandidateActor = { userId: string | null; audit?: AuditContext };
 
-/** Anzahl der Kandidaten je Markierung, insgesamt und übernommen. */
-export type CandidateCounts = Record<CandidateMark, number> & { total: number; promoted: number };
-
-/**
- * Der Ausgang eines Laufs (F-25, ADR 0014): „Neuer Lauf“ (`refine`) oder „Keiner passt“ (`none`). `basis` sind die Nummern
- * der Favoriten zum Zeitpunkt der Entscheidung, `by` ist `null`, wenn das Admin-Token entschied.
- */
-export type SetOutcome = {
-  kind: SetOutcomeKind;
-  reasons: OutcomeReason[];
-  note: string;
-  basis: number[];
-  by: UserRef | null;
-  at: Date;
-};
+/** Anzahl der Kandidaten eines Sets, insgesamt und davon als eigenes Asset behalten (ADR 0020). */
+export type CandidateCounts = { total: number; kept: number };
 
 /**
  * Eine Stufe der Herkunftskette (ADR 0014): der Kandidat `number` des Sets `assetId`, aus dem ein Set hervorging. Ref,
@@ -111,8 +93,7 @@ export type SetTarget = {
 };
 
 /**
- * Die Entscheidung eines Menschen über ein Set (ADR 0020): `picked` oder `none`; ein alter Ausgang `refine` (ADR 0014)
- * gilt als `none`. `pick` ist die gespeicherte Wahl mit ihrer Version im Ziel (bei `none` die verworfene), `null` ohne
+ * Die Entscheidung eines Menschen über ein Set (ADR 0020): `picked` oder `none`. `pick` ist die gespeicherte Wahl mit ihrer Version im Ziel (bei `none` die verworfene), `null` ohne
  * Wahl oder mit verborgenem Ziel; `favorite` die Nummer des Favoriten des Agenten. `by` ist `null` beim Admin-Token.
  */
 export type SetDecision = {
@@ -135,8 +116,6 @@ export type SetDecision = {
  * - `previewPending`: Die Vorschau kann sich noch ändern, weil ein Thumbnail-Job eines Kandidaten wartet oder läuft, der
  *   in sie gehört (vor dem letzten Vorschaubild oder, solange sie nicht voll ist, irgendeiner). Kandidaten ohne
  *   Thumbnail-Job (3D-Modelle, Audio) halten sie nicht offen.
- * - `outcome`: der Ausgang des Laufs (`refine` oder `none`); `null`, solange keiner festgehalten ist, und bei einer
- *   Entscheidung `picked`.
  * - `derivedFrom`: die Kandidaten, aus denen dieses Set hervorging (`provenance.derivedFrom`), leer ohne Vorgänger.
  * - `favorite`, `pick`: Nummern des Favoriten des Agenten und der Wahl (ADR 0020), `null` ohne.
  * - `target`: das Ziel, `null` ohne (oder verborgen, siehe `SetTarget`).
@@ -147,7 +126,6 @@ export type CandidateSet = Asset & {
   creator: UserRef | null;
   previewSha256s: string[];
   previewPending: boolean;
-  outcome: SetOutcome | null;
   derivedFrom: DerivedFrom[];
   favorite: number | null;
   pick: number | null;
@@ -157,12 +135,8 @@ export type CandidateSet = Asset & {
 
 /** Ein Kandidat ist eine Version; seine `metadata` hat kein `auto.raw` (siehe `listVersionColumns`). */
 export type Candidate = Version & {
-  mark: CandidateMark;
-  /** `null`, solange niemand markiert hat oder wenn das Admin-Token markiert hat. */
-  markedBy: UserRef | null;
-  markedAt: Date | null;
   /**
-   * Die Version, die beim Übernehmen entstand; `ref` ist `projekt/asset`. `projectId` ist das heutige Projekt des Ziels
+   * Die Version, die beim Behalten (ADR 0020) als eigenes Asset entstand; `ref` ist `projekt/asset`. `projectId` ist das heutige Projekt des Ziels
    * (es kann seitdem umgezogen sein): Wer es nicht sehen darf, bekommt in der Antwort `null` (siehe `toCandidateDto`).
    */
   promoted: {
@@ -171,7 +145,7 @@ export type Candidate = Version & {
     projectId: string;
     ref: string;
     version: number;
-    /** Wer übernommen hat; `null` beim Admin-Token und bei älteren Übernahmen ohne Urheber. */
+    /** Wer behalten hat; `null` beim Admin-Token und bei älteren Übernahmen ohne Urheber. */
     by: UserRef | null;
     at: Date;
   } | null;
@@ -199,13 +173,7 @@ function setOf(db: Conn, id: string): Asset {
   return asset;
 }
 
-const noCandidates = (): CandidateCounts => ({
-  none: 0,
-  favorite: 0,
-  rejected: 0,
-  total: 0,
-  promoted: 0,
-});
+const noCandidates = (): CandidateCounts => ({ total: 0, kept: 0 });
 
 /** Zähler für eine ganze Seite von Sets, eine Abfrage. */
 export function candidateCountsOf(db: Conn, setIds: string[]): Map<string, CandidateCounts> {
@@ -214,22 +182,15 @@ export function candidateCountsOf(db: Conn, setIds: string[]): Map<string, Candi
   const rows = db
     .select({
       setId: versions.assetId,
-      mark: candidates.mark,
-      n: count(),
-      promoted: count(candidates.promotedVersionId),
+      total: count(),
+      kept: count(candidates.promotedVersionId),
     })
     .from(candidates)
     .innerJoin(versions, eq(versions.id, candidates.versionId))
     .where(inArray(versions.assetId, setIds))
-    .groupBy(versions.assetId, candidates.mark)
+    .groupBy(versions.assetId)
     .all();
-  for (const r of rows) {
-    const counts = result.get(r.setId);
-    if (!counts) continue;
-    counts[r.mark] = r.n;
-    counts.total += r.n;
-    counts.promoted += r.promoted;
-  }
+  for (const { setId, total, kept } of rows) result.set(setId, { total, kept });
   return result;
 }
 
@@ -308,37 +269,11 @@ function previewsOf(
   return result;
 }
 
-/** Die Spalten eines Assets, aus denen Ausgang und Entscheidung entstehen. */
+/** Die Spalten eines Assets, aus denen die Entscheidung entsteht. */
 type DecisionColumns = Pick<
   Asset,
-  | "setOutcome"
-  | "setOutcomeReasons"
-  | "setOutcomeNote"
-  | "setOutcomeBasis"
-  | "setOutcomeBy"
-  | "setOutcomeAt"
+  "setOutcome" | "setOutcomeReasons" | "setOutcomeNote" | "setOutcomeBy" | "setOutcomeAt"
 >;
-
-/**
- * Der Ausgang aus den Spalten eines Assets; `null` ohne Ausgang und bei einer Entscheidung `picked` (die ist kein
- * Ausgang, ADR 0020). `userOf` kommt von `userRefLookup` über `setOutcomeBy`.
- */
-export function toSetOutcome(
-  row: DecisionColumns,
-  userOf: (id: string | null) => UserRef | null,
-): SetOutcome | null {
-  if (row.setOutcome === null || row.setOutcome === "picked" || row.setOutcomeAt === null) {
-    return null;
-  }
-  return {
-    kind: row.setOutcome,
-    reasons: row.setOutcomeReasons ?? [],
-    note: row.setOutcomeNote ?? "",
-    basis: row.setOutcomeBasis ?? [],
-    by: userOf(row.setOutcomeBy),
-    at: row.setOutcomeAt,
-  };
-}
 
 /** Favorit, Wahl und Ziel eines Sets (ADR 0020), wie sie `setChoicesOf` liest. */
 export type SetChoices = { favorite: number | null; pick: number | null; target: SetTarget | null };
@@ -406,8 +341,8 @@ export function setChoicesOf(db: Conn, setIds: string[]): Map<string, SetChoices
 }
 
 /**
- * Die Entscheidung aus den Spalten eines Sets und seinen `choices`; `null` ohne. Ein alter Ausgang `refine` gilt als
- * `none` (ADR 0020). `userOf` wie bei `toSetOutcome`.
+ * Die Entscheidung aus den Spalten eines Sets und seinen `choices`; `null` ohne. `userOf` kommt von `userRefLookup` über
+ * `setOutcomeBy`.
  */
 export function toSetDecision(
   row: DecisionColumns,
@@ -417,7 +352,7 @@ export function toSetDecision(
   if (row.setOutcome === null || row.setOutcomeAt === null) return null;
   const { target } = choices;
   return {
-    kind: row.setOutcome === "picked" ? "picked" : "none",
+    kind: row.setOutcome,
     pick:
       choices.pick !== null && target?.version != null
         ? {
@@ -437,7 +372,7 @@ export function toSetDecision(
 }
 
 /**
- * Zähler, Ersteller, Vorschau, Ausgang, Kette und Wahl für ganze Seiten von Sets: je eine Abfrage, unabhängig von der Zahl
+ * Zähler, Ersteller, Vorschau, Kette, Wahl und Entscheidung für ganze Seiten von Sets: je eine Abfrage, unabhängig von der Zahl
  * der Sets.
  */
 const withSetDetails = (db: Conn, sets: Asset[]): CandidateSet[] => {
@@ -460,7 +395,6 @@ const withSetDetails = (db: Conn, sets: Asset[]): CandidateSet[] => {
       creator: creators.get(s.id) ?? null,
       previewSha256s: previews.get(s.id)?.sha256s ?? [],
       previewPending: previews.get(s.id)?.pending ?? false,
-      outcome: toSetOutcome(s, decidedBy),
       derivedFrom: chain.get(s.id) ?? [],
       ...choices,
       decision: toSetDecision(s, choices, decidedBy),
@@ -651,7 +585,7 @@ function derivedSetOf(db: Conn, project: { id: string; slug: string }, ref: stri
 /**
  * Prüft `provenance.derivedFrom` eines neuen Sets im Projekt `project` und liefert, was in `shared_provenance` steht:
  * je Verweis die Ref, die Nummer und die ID des Sets (die Ref ändert sich beim Umbenennen oder Verschieben, die ID nicht).
- * Ein Verweis nennt ein Kandidaten-Set **desselben Projekts** (wie beim Übernehmen: So verrät die Antwort nie Name oder
+ * Ein Verweis nennt ein Kandidaten-Set **desselben Projekts** (wie das Ziel: So verrät die Antwort nie Name oder
  * Link eines Sets, das ein auf Projekte beschränktes Token nicht sehen darf) und einen Kandidaten, den es gibt.
  * Ein unbekanntes Set, eines aus einem fremden Projekt und ein Asset, das kein Set ist, ergeben dieselbe Meldung; bei
  * einem Kandidaten, den das Set nicht hat, nennt sie die gültigen Nummern. Doppelte Verweise zählen einmal, die
@@ -770,15 +704,12 @@ const targetProject = alias(projects, "target_project");
 
 /**
  * Versionen samt Kandidaten-Zeile; `where` grenzt ein, sortiert wird nach Nummer. Die `metadata` kommt ohne `auto.raw`
- * (siehe `listVersionColumns`); wer die vollständigen Metadaten braucht (Übernehmen), liest sie gesondert.
+ * (siehe `listVersionColumns`); wer die vollständigen Metadaten braucht (Behalten, Favorit, Wahl), liest sie gesondert.
  */
 const candidateSelect = (db: Conn) =>
   db
     .select({
       version: listVersionColumns(),
-      mark: candidates.mark,
-      markedBy: candidates.markedBy,
-      markedAt: candidates.markedAt,
       promotedVersionId: candidates.promotedVersionId,
       promotedAt: candidates.promotedAt,
       promotedBy: candidates.promotedBy,
@@ -803,7 +734,7 @@ const candidateSelect = (db: Conn) =>
 
 type CandidateRow = ReturnType<ReturnType<typeof candidateSelect>["all"]>[number];
 
-/** Dateien, Ersteller, Markierende und Thumbnails für alle Zeilen auf einmal. */
+/** Dateien, Ersteller, Behaltende und Thumbnails für alle Zeilen auf einmal. */
 function toCandidates(db: Conn, rows: CandidateRow[]): Candidate[] {
   if (rows.length === 0) return [];
   const details = withVersionDetails(
@@ -812,7 +743,7 @@ function toCandidates(db: Conn, rows: CandidateRow[]): Candidate[] {
   );
   const userOf = userRefLookup(
     db,
-    rows.flatMap((r) => [r.markedBy, r.promotedBy]),
+    rows.map((r) => r.promotedBy),
   );
   const thumbs = new Map(
     db
@@ -834,9 +765,6 @@ function toCandidates(db: Conn, rows: CandidateRow[]): Candidate[] {
     const version = details[i] as Version;
     return {
       ...version,
-      mark: r.mark,
-      markedBy: userOf(r.markedBy),
-      markedAt: r.markedAt,
       promoted:
         r.promotedVersionId &&
         r.promotedAt &&
@@ -888,14 +816,11 @@ function candidatesOf(db: Conn, setId: string, ids: string[]): Candidate[] {
   return unique.map((id) => byId.get(id) as Candidate);
 }
 
-/**
- * Kandidaten eines Sets nach Nummer (älteste zuerst), optional nur mit einer Markierung. `cursor` ist die Nummer des
- * letzten Kandidaten der vorigen Seite.
- */
+/** Kandidaten eines Sets nach Nummer (älteste zuerst). `cursor` ist die Nummer des letzten Kandidaten der vorigen Seite. */
 export function listCandidates(
   db: Conn,
   setId: string,
-  filter: { mark?: CandidateMark; cursor?: string; limit?: number } = {},
+  filter: { cursor?: string; limit?: number } = {},
 ) {
   setOf(db, setId);
   const limit = filter.limit ?? 100;
@@ -906,7 +831,6 @@ export function listCandidates(
     .where(
       and(
         eq(versions.assetId, setId),
-        filter.mark ? eq(candidates.mark, filter.mark) : undefined,
         filter.cursor === undefined ? undefined : gt(versions.number, Number(filter.cursor)),
       ),
     )
@@ -918,7 +842,7 @@ export function listCandidates(
   return { items, nextCursor: rows.length > limit && last ? String(last.number) : undefined };
 }
 
-// ---------------------------------------------------------------- Kandidaten anlegen und markieren
+// ---------------------------------------------------------------- Kandidaten anlegen
 
 /**
  * Legt bis zu `CANDIDATES_PER_REQUEST` Kandidaten in einem Zug an (alle oder keiner); die Blobs müssen hochgeladen
@@ -958,45 +882,13 @@ export function addCandidates(
   });
 }
 
-/**
- * Markiert einen oder mehrere Kandidaten (Favorit, verworfen oder wieder `none`). Kandidaten, die schon so markiert
- * sind, bleiben unverändert; eine Änderung zählt als Aktivität des Sets.
- */
-export function markCandidates(
-  db: Conn,
-  actor: CandidateActor,
-  setId: string,
-  input: { ids: string[]; mark: CandidateMark },
-): Candidate[] {
-  if (!CANDIDATE_MARKS.includes(input.mark)) {
-    throw new DomainError("invalid", `Ungültige Markierung „${input.mark}“`);
-  }
-  return db.transaction((tx) => {
-    setOf(tx, setId);
-    const changed = candidatesOf(tx, setId, input.ids).filter((c) => c.mark !== input.mark);
-    if (changed.length > 0) {
-      tx.update(candidates)
-        .set({ mark: input.mark, markedBy: actor.userId, markedAt: new Date() })
-        .where(
-          inArray(
-            candidates.versionId,
-            changed.map((c) => c.id),
-          ),
-        )
-        .run();
-      touchAsset(tx, setId);
-    }
-    return candidatesOf(tx, setId, input.ids);
-  });
-}
-
-// ---------------------------------------------------------------- Ausgang eines Laufs
+// ---------------------------------------------------------------- Entschiedene Sets
 
 /**
- * Das Set, wenn es nicht archiviert ist; ein archiviertes Set ändert weder Ausgang noch Favorit noch Entscheidung (wie
- * beim Übernehmen). `purpose` ergänzt die Meldung.
+ * Das Set, wenn es nicht archiviert ist; ein archiviertes Set ändert weder Favorit noch Entscheidung (wie beim
+ * Behalten). `purpose` ergänzt die Meldung.
  */
-function activeSetOf(db: Conn, id: string, purpose = "für den Ausgang"): Asset {
+function activeSetOf(db: Conn, id: string, purpose: string): Asset {
   const set = setOf(db, id);
   if (set.archivedAt) {
     throw new DomainError(
@@ -1008,7 +900,7 @@ function activeSetOf(db: Conn, id: string, purpose = "für den Ausgang"): Asset 
   return set;
 }
 
-/** Gründe und Notiz eines Ausgangs oder einer Entscheidung `none`: nur bekannte Gründe, jeder einmal, in Listenreihenfolge. */
+/** Gründe und Notiz einer Entscheidung `none`: nur bekannte Gründe, jeder einmal, in Listenreihenfolge. */
 function checkReasons(input: { reasons?: readonly OutcomeReason[]; note?: string }) {
   const unknown = (input.reasons ?? []).filter((r) => !OUTCOME_REASONS.includes(r));
   if (unknown.length > 0) {
@@ -1019,137 +911,6 @@ function checkReasons(input: { reasons?: readonly OutcomeReason[]; note?: string
     throw new DomainError("invalid", `Die Notiz hat höchstens ${OUTCOME_NOTE_MAX_LENGTH} Zeichen`);
   }
   return { reasons: OUTCOME_REASONS.filter((r) => input.reasons?.includes(r)), note };
-}
-
-/**
- * Hält den Ausgang des Laufs am Set fest (F-25, ADR 0014): „Neuer Lauf“ (`refine`) oder „Keiner passt“ (`none`), mit
- * Gründen (einmal je Lauf, in der Reihenfolge von `OUTCOME_REASONS`) und Notiz. Ein vorhandener Ausgang wird ersetzt, samt
- * Urheber und Zeit: Wer erneut entscheidet, öffnet den Punkt für den Agenten neu. Die Favoriten zum Zeitpunkt der
- * Entscheidung werden die `basis`; sie bleibt, auch wenn später anders markiert wird. Mit `rejectAll` werden in derselben
- * Transaktion alle noch offenen Kandidaten verworfen (ohne Markierung und nicht übernommen; Favoriten und schon
- * Verworfene bleiben): Scheitert etwas, ändert sich nichts. Hat das Set eine Wahl (ADR 0020, Favorit des Agenten oder
- * `picked`), wird ihre Version im Ziel verworfen wie bei `decideSet` mit `none`. Ein archiviertes Set ergibt `conflict`
- * (`set_archived`), ein Asset oder eine unbekannte ID `not_found`. `actor.audit`: eine Zeile `set.outcome_set` bei jedem Aufruf (auch mit
- * demselben Ausgang, dann mit `replaced`), mit der Zahl der verworfenen Kandidaten, nie mit der Notiz.
- */
-export function setCandidateSetOutcome(
-  db: Conn,
-  actor: CandidateActor,
-  setId: string,
-  input: {
-    kind: SetOutcomeKind;
-    reasons?: readonly OutcomeReason[];
-    note?: string;
-    rejectAll?: boolean;
-  },
-): CandidateSet {
-  if (!RUN_OUTCOMES.includes(input.kind)) {
-    throw new DomainError("invalid", `Ungültiger Ausgang „${input.kind}“`);
-  }
-  const { reasons, note } = checkReasons(input);
-  return db.transaction((tx) => {
-    const set = activeSetOf(tx, setId);
-    const basis = tx
-      .select({ number: versions.number })
-      .from(candidates)
-      .innerJoin(versions, eq(versions.id, candidates.versionId))
-      .where(and(eq(versions.assetId, setId), eq(candidates.mark, "favorite")))
-      .orderBy(asc(versions.number))
-      .all()
-      .map((r) => r.number);
-    // Ein Set mit Wahl (ADR 0020) verwirft sie wie `decideSet` mit `none`; ein alter `refine` gilt dort als `none`.
-    rejectPick(tx, actor, set, note);
-    const now = new Date();
-    let rejected = 0;
-    if (input.rejectAll) {
-      ({ changes: rejected } = tx
-        .update(candidates)
-        .set({ mark: "rejected", markedBy: actor.userId, markedAt: now })
-        .where(
-          and(
-            eq(candidates.mark, "none"),
-            isNull(candidates.promotedVersionId),
-            inArray(
-              candidates.versionId,
-              tx.select({ id: versions.id }).from(versions).where(eq(versions.assetId, setId)),
-            ),
-          ),
-        )
-        .run());
-    }
-    // `updated_at` rückt von selbst vor: Der Ausgang zählt als Aktivität des Sets.
-    tx.update(assets)
-      .set({
-        setOutcome: input.kind,
-        setOutcomeReasons: reasons,
-        setOutcomeNote: note,
-        setOutcomeBasis: basis,
-        setOutcomeBy: actor.userId,
-        setOutcomeAt: now,
-      })
-      .where(eq(assets.id, setId))
-      .run();
-    recordAudit(tx, actor.audit, () => ({
-      action: "set.outcome_set",
-      ...assetTarget(tx, setId),
-      details: {
-        outcome: input.kind,
-        reasons,
-        basis: basis.slice(0, AUDIT_BASIS_MAX),
-        basisCount: basis.length,
-        rejectAll: input.rejectAll === true,
-        rejected,
-        ...(set.setOutcome === null
-          ? {}
-          : { replaced: { outcome: set.setOutcome, byId: set.setOutcomeBy } }),
-      },
-    }));
-    return getCandidateSet(tx, setId);
-  });
-}
-
-/**
- * Nimmt den Ausgang zurück: Der Punkt entfällt auch für den Agenten. Markierungen, die dazu gesetzt wurden, bleiben. Ohne
- * Ausgang ändert sich nichts; sonst wie `setCandidateSetOutcome` (archiviert: `conflict`, kein Set: `not_found`). Eine
- * Entscheidung mit Wahl (ADR 0020: `picked` oder `none` an einem Set mit Favorit oder Wahl) bleibt: `conflict`
- * (`set_decided`); sonst überschriebe der nächste Favorit des Agenten die Wahl eines Menschen.
- * `audit`: `set.outcome_cleared` mit dem bisherigen Ausgang, nur wenn einer bestand.
- */
-export function clearCandidateSetOutcome(
-  db: Conn,
-  setId: string,
-  audit?: AuditContext,
-): CandidateSet {
-  return db.transaction((tx) => {
-    const set = activeSetOf(tx, setId);
-    if (set.setOutcome !== null && (set.setOutcome === "picked" || set.setPickId !== null)) {
-      throw new DomainError(
-        "conflict",
-        "Eine Entscheidung mit Wahl lässt sich nicht zurücknehmen; eine neue Entscheidung ersetzt sie (PUT /candidate-sets/{id}/decision)",
-        "set_decided",
-      );
-    }
-    if (set.setOutcome !== null) {
-      tx.update(assets)
-        .set({
-          setOutcome: null,
-          setOutcomeReasons: null,
-          setOutcomeNote: null,
-          setOutcomeBasis: null,
-          setOutcomeBy: null,
-          setOutcomeAt: null,
-        })
-        .where(eq(assets.id, setId))
-        .run();
-      const previous = { outcome: set.setOutcome, byId: set.setOutcomeBy };
-      recordAudit(tx, audit, () => ({
-        action: "set.outcome_cleared",
-        ...assetTarget(tx, setId),
-        details: { previous },
-      }));
-    }
-    return getCandidateSet(tx, setId);
-  });
 }
 
 /**
@@ -1182,10 +943,10 @@ export function setsWithFollowUp(db: Conn, decided: { setId: string; at: number 
   return followed;
 }
 
-// ---------------------------------------------------------------- Übernehmen
+// ---------------------------------------------------------------- Behalten
 
 /**
- * Legt den Kandidaten als neue, aktuelle Version von `targetId` an, wie beim Übernehmen: dieselben Blobs, Notiz,
+ * Legt den Kandidaten als neue, aktuelle Version von `targetId` an (Behalten, Favorit, Wahl): dieselben Blobs, Notiz,
  * `metadata` (vollständig, samt `auto`) und Renditions des Kandidaten, Herkunft die des Kandidaten plus
  * `candidate: { set, number }`, Ersteller der des Kandidaten, Status Entwurf. Ohne Index und Jobs (Sache des Aufrufers).
  */
@@ -1224,20 +985,27 @@ function copyCandidate(
   return version.id;
 }
 
-/** Ziel beim Übernehmen: ein neues Asset im Projekt des Sets oder neue Versionen eines bestehenden Assets. */
-export type PromoteTarget =
-  | { kind: "new-asset"; name: string; slug?: string; description?: string }
-  | { kind: "new-version"; assetId: string };
+/**
+ * Ziel beim Behalten (ADR 0020): ein neues Asset im Projekt des Sets. In ein bestehendes Asset kommt ein Kandidat nur als
+ * Favorit oder Wahl (`setFavorite`, `decideSet`).
+ */
+export type PromoteTarget = {
+  kind: "new-asset";
+  name: string;
+  slug?: string;
+  description?: string;
+};
 
 /**
- * Übernimmt Kandidaten (F-22) in der angegebenen Reihenfolge als neue Versionen des Ziels. Jede neue Version verweist
- * auf dieselben Blobs und bekommt Notiz, Metadaten (samt `auto`) und Renditions des Kandidaten, braucht also nichts
- * neu zu berechnen. Ihre Herkunft ist die des Kandidaten plus `candidate: { set, number }`, Ersteller bleibt, wer
- * den Kandidaten angelegt hat; wer übernimmt, steht in `promoted_by` (beim Admin-Token leer), mit einem gemeinsamen
- * Zeitpunkt für alle Kandidaten der Anfrage. Jeder Kandidat lässt sich nur einmal übernehmen. Ein archiviertes Set und ein
- * archiviertes Ziel-Asset ergeben `conflict` (`set_archived`, `target_archived`): erst wiederherstellen. Die gelieferten
- * Versionen haben wie Listen kein `auto.raw` (siehe `listVersionColumns`). `actor.audit`: eine Zeile
- * `candidates.promoted` am Set; bei Ziel neues Asset davor `asset.created` (`createAsset` mit dem Kontext, ADR 0018).
+ * Behält Kandidaten (F-22, ADR 0020) als neues Asset, in der angegebenen Reihenfolge als dessen Versionen. Jede neue
+ * Version verweist auf dieselben Blobs und bekommt Notiz, Metadaten (samt `auto`) und Renditions des Kandidaten, braucht
+ * also nichts neu zu berechnen. Ihre Herkunft ist die des Kandidaten plus `candidate: { set, number }`, Ersteller bleibt,
+ * wer den Kandidaten angelegt hat; wer behält, steht in `promoted_by` (beim Admin-Token leer), mit einem gemeinsamen
+ * Zeitpunkt für alle Kandidaten der Anfrage. Jeder Kandidat lässt sich nur einmal behalten, die Wahl des Sets gar nicht
+ * (`conflict`, sie liegt schon im Ziel; ein Kandidat, der erst danach die Wahl wird, bleibt behalten). Ein archiviertes
+ * Set ergibt `conflict` (`set_archived`): erst wiederherstellen. Die gelieferten Versionen haben wie Listen kein
+ * `auto.raw` (siehe `listVersionColumns`). `actor.audit`: `asset.created` (`createAsset` mit dem Kontext, ADR 0018),
+ * danach eine Zeile `candidates.promoted` am Set.
  */
 export function promoteCandidates(
   db: Conn,
@@ -1249,12 +1017,15 @@ export function promoteCandidates(
   if (new Set(input.ids).size !== input.ids.length) {
     throw new DomainError("invalid", "Jeden Kandidaten nur einmal angeben");
   }
+  if (input.target.kind !== "new-asset") {
+    throw new DomainError("invalid", "Kandidaten lassen sich nur als neues Asset behalten");
+  }
   return db.transaction((tx) => {
     const set = setOf(tx, setId);
     if (set.archivedAt) {
       throw new DomainError(
         "conflict",
-        "Das Set ist archiviert; zum Übernehmen erst wiederherstellen",
+        "Das Set ist archiviert; zum Behalten erst wiederherstellen",
         "set_archived",
       );
     }
@@ -1277,42 +1048,20 @@ export function promoteCandidates(
     if (done.length > 0) {
       throw new DomainError(
         "conflict",
-        `Bereits übernommen: Kandidat ${done.map((c) => c.number).join(", ")}`,
+        `Bereits behalten: Kandidat ${done.map((c) => c.number).join(", ")}`,
+      );
+    }
+    // Die Wahl liegt schon im Ziel (auch die bei „Keiner passt“ verworfene); ein verdrängter Favorit lässt sich behalten.
+    const pick = chosen.find((c) => c.id === set.setPickId);
+    if (pick) {
+      throw new DomainError(
+        "conflict",
+        `Kandidat ${pick.number} ist die Wahl des Sets und liegt schon im Ziel; behalten lassen sich die anderen`,
       );
     }
 
-    let targetId: string;
-    const { target } = input;
-    if (target.kind === "new-asset") {
-      const { kind: _, ...asset } = target;
-      targetId = createAsset(tx, { ...asset, project: set.projectId }, actor.audit).id;
-    } else {
-      const asset = tx
-        .select({
-          id: assets.id,
-          kind: assets.kind,
-          projectId: assets.projectId,
-          archivedAt: assets.archivedAt,
-        })
-        .from(assets)
-        .where(eq(assets.id, target.assetId))
-        .get();
-      if (!asset) throw new DomainError("invalid", "Ziel-Asset nicht gefunden");
-      if (asset.kind !== "asset") {
-        throw new DomainError("invalid", "Ziel muss ein Asset sein, kein Kandidaten-Set");
-      }
-      if (asset.projectId !== set.projectId) {
-        throw new DomainError("invalid", "Ziel-Asset muss im Projekt des Sets liegen");
-      }
-      if (asset.archivedAt) {
-        throw new DomainError(
-          "conflict",
-          "Das Ziel-Asset ist archiviert; zum Übernehmen erst wiederherstellen",
-          "target_archived",
-        );
-      }
-      targetId = asset.id;
-    }
+    const { kind: _, ...asset } = input.target;
+    const targetId = createAsset(tx, { ...asset, project: set.projectId }, actor.audit).id;
 
     // Ein Zeitpunkt für die ganze Anfrage: `promoted_at` und zugleich `created_at` der neuen Versionen.
     const promotedAt = new Date();
@@ -1344,11 +1093,7 @@ export function promoteCandidates(
         ...assetTarget(tx, setId),
         details: {
           numbers: chosen.map((c) => c.number),
-          target: {
-            assetId: targetId,
-            ref: assetTarget(tx, targetId).target.ref,
-            isNew: target.kind === "new-asset",
-          },
+          target: { assetId: targetId, ref: assetTarget(tx, targetId).target.ref, isNew: true },
           versionNumbers: created.map((id) => numbers.get(id) as number),
         },
       };
@@ -1453,7 +1198,7 @@ function checkPickTarget(db: Conn, set: Asset, targetId: string) {
 
 /**
  * Macht den Kandidaten `number` zur Wahl des Sets (ADR 0020): Liegt er schon als Version im Ziel (`target_version_id`),
- * wird diese wieder aktuell; sonst wird er wie beim Übernehmen eine neue, aktuelle Version des Ziels (`copyCandidate`).
+ * wird diese wieder aktuell; sonst wird er eine neue, aktuelle Version des Ziels (`copyCandidate`).
  * Hat das Set noch kein Ziel, entsteht vorher eines im Projekt des Sets, benannt nach dem Set ohne Laufangabe
  * (`suggestName`; `audit`: `asset.created`), und wird das Ziel des Sets. Ohne eigene Transaktion, ohne Jobs.
  */
@@ -1514,7 +1259,7 @@ const pickTargetOf = (tx: Conn, picked: Picked) => ({
  * Der Agent setzt seinen Favoriten im Set (ADR 0020): Kandidat `number` wird die Wahl (`makePick`: eine neue, aktuelle
  * Version des Ziels oder seine schon vorhandene dort wieder aktuell, ohne Ziel ein neues Asset) und der Favorit; ein
  * früherer Favorit wird so ersetzt. Nur Benutzer der Art `agent` (sonst `forbidden`, `agent_only`, auch beim
- * Admin-Token); ein entschiedenes Set (irgendein `set_outcome`, auch ein alter Ausgang) ergibt `conflict`
+ * Admin-Token); ein entschiedenes Set (irgendein `set_outcome`) ergibt `conflict`
  * (`set_decided`), ein archiviertes `set_archived`, ein unbekannter Kandidat `invalid`. Alles in einer Transaktion.
  * `actor.audit`: `set.favorite_set`, dazu `asset.created` für ein neues Ziel. Die Jobs einer neuen Version reiht
  * `favorite` ein (`versions.ts`).
@@ -1566,7 +1311,7 @@ export const pickThreadBody = (pick: number, favorite: number) =>
   `Gewählt: #${pick} statt deines Favoriten #${favorite}.`;
 
 /**
- * Ein Mensch entscheidet über das Set (ADR 0020); eine frühere Entscheidung (auch ein alter Ausgang) wird ersetzt, samt
+ * Ein Mensch entscheidet über das Set (ADR 0020); eine frühere Entscheidung wird ersetzt, samt
  * Art, Gründen, Notiz, Urheber und Zeit. Nicht für Benutzer der Art `agent` (`forbidden`, `agent_decision_forbidden`);
  * ein archiviertes Set ergibt `conflict` (`set_archived`).
  *
@@ -1623,7 +1368,6 @@ export function decideSet(
         setOutcome: input.kind,
         setOutcomeReasons: reasons,
         setOutcomeNote: note,
-        setOutcomeBasis: [],
         setOutcomeBy: actor.userId,
         setOutcomeAt: new Date(),
       })

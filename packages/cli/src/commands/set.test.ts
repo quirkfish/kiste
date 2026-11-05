@@ -34,10 +34,9 @@ const SET = {
   currentVersion: null,
   status: null,
   provenance: {},
-  counts: { none: 0, favorite: 0, rejected: 0, total: 0, promoted: 0 },
+  counts: { total: 0, kept: 0 },
   creator: null,
   previewSha256s: [],
-  outcome: null,
   derivedFrom: [],
 } as unknown as Asset;
 
@@ -64,7 +63,7 @@ type ServerOptions = {
 /**
  * Ein Server mit dem Set `space/lauf-1` und dem Asset `space/anker`. Er verhält sich beim Anlegen der Kandidaten und beim
  * Übernehmen wie der echte (ADR 0011): Derselbe `Idempotency-Key` mit derselben Anfrage ergibt die erste Antwort, mit
- * einer anderen 422 (Fehler werden nicht gespeichert); ein schon übernommener Kandidat ergibt 409. So zeigt `candidates`
+ * einer anderen 422 (Fehler werden nicht gespeichert); ein schon behaltener Kandidat ergibt 409. So zeigt `candidates`
  * am Ende, ob etwas doppelt entstand.
  */
 function setServer(options: ServerOptions = {}) {
@@ -163,7 +162,7 @@ function setServer(options: ServerOptions = {}) {
           if (body.ids.some((id: string) => promoted.has(id))) {
             return {
               status: 409,
-              body: { error: { code: "conflict", message: "Bereits übernommen" } },
+              body: { error: { code: "conflict", message: "Bereits behalten" } },
             };
           }
           for (const id of body.ids) promoted.add(id);
@@ -190,9 +189,6 @@ function candidate(number: number, path: string, size = 1, spec: Record<string, 
     assetId: "s1",
     number,
     files: [{ path, sha256: sha256Of(path), role: "main", size, mime: "image/png" }],
-    mark: "none",
-    markedBy: null,
-    markedAt: null,
     promoted: null,
     targetVersion: null,
     thumbnailSha256: null,
@@ -1554,7 +1550,7 @@ describe("set promote", () => {
     );
     expect(result.code).toBe(0);
     expect(result.stdout).toBe(
-      "Promoted candidates 450, 3, 250 of space/lauf-1 to space/neu as versions 1, 2, 3.\n",
+      "Kept candidates 450, 3, 250 of space/lauf-1 as space/neu, versions 1, 2, 3.\n",
     );
     // Drei Seiten zu 200, der Cursor ist die Nummer des letzten Kandidaten der Seite davor.
     const pages = only(server.requests, "GET", `${API}/candidate-sets/s1`).map((r) =>
@@ -1581,10 +1577,10 @@ describe("set promote", () => {
     });
     expect(result.code).toBe(0);
     expect(only(server.requests, "GET", `${API}/candidate-sets/s1`)).toHaveLength(1);
-    expect(result.stdout).toBe("Promoted candidate 7 of space/lauf-1 to space/neu as version 1.\n");
+    expect(result.stdout).toBe("Kept candidate 7 of space/lauf-1 as space/neu, version 1.\n");
   });
 
-  test("eine unbekannte Nummer: Exit 2, nichts übernommen, alle bekannten und unbekannten Nummern geprüft", async () => {
+  test("eine unbekannte Nummer: Exit 2, nichts behalten, alle bekannten und unbekannten Nummern geprüft", async () => {
     const server = setServer({ existing: 450 });
     const result = await kiste(
       ["set", "promote", "space/lauf-1", "3", "451", "999", "--new", "Anker"],
@@ -1595,7 +1591,7 @@ describe("set promote", () => {
     );
     expect(result.code).toBe(2);
     expect(result.stderr).toBe(
-      'kiste: space/lauf-1 has no candidate 451, 999. Nothing was promoted. The numbers are in the output of "kiste show space/lauf-1".\n',
+      'kiste: space/lauf-1 has no candidate 451, 999. Nothing was kept. The numbers are in the output of "kiste show space/lauf-1".\n',
     );
     expect(only(server.requests, "POST", `${API}/candidate-sets/s1/promote`)).toHaveLength(0);
     const machine = await kiste(["set", "promote", "space/lauf-1", "451", "--new", "x", "--json"], {
@@ -1606,55 +1602,46 @@ describe("set promote", () => {
     expect(machine.stderr).toBe("");
   });
 
-  test("--asset: neue Versionen eines Assets im selben Projekt; --json gibt {asset, versions} aus", async () => {
+  test("--json gibt {asset, versions} aus; das Ziel ist immer ein neues Asset", async () => {
     const server = setServer({ existing: 5 });
     const result = await kiste(
-      ["set", "promote", "space/lauf-1", "2", "4", "--asset", "space/anker", "--json"],
-      {
-        env,
-        fetch: server.fetch,
-      },
+      ["set", "promote", "space/lauf-1", "2", "4", "--new", "Anker", "--json"],
+      { env, fetch: server.fetch },
     );
     expect(result.code).toBe(0);
     expect(result.stderr).toBe("");
     const parsed = JSON.parse(result.stdout);
     expect(Object.keys(parsed)).toEqual(["asset", "versions"]);
-    expect(parsed.asset.ref).toBe("space/anker");
     const post = only(server.requests, "POST", `${API}/candidate-sets/s1/promote`)[0];
-    expect(jsonBody(post).target).toEqual({ kind: "new-version", assetId: "a1" });
+    expect(jsonBody(post).target).toEqual({ kind: "new-asset", name: "Anker" });
     expect(post?.headers.get("idempotency-key")).toMatch(/^[0-9a-f]{32}$/);
-    // Kandidat 2 ist übernommen (die Attrappe lehnt ihn wie der Server ein zweites Mal ab): ein anderer.
-    const human = await kiste(["set", "promote", "space/lauf-1", "3", "--asset", "space/anker"], {
-      env,
-      fetch: server.fetch,
-    });
-    expect(human.stdout).toBe(
-      "Promoted candidate 3 of space/lauf-1 to space/anker as version 1.\n",
-    );
   });
 
-  test("Ziel: ein Set, ein Asset aus einem anderen Projekt oder ein unbekanntes ist ein Fehler vor der Übernahme", async () => {
+  test("--asset gibt es nicht mehr (ADR 0020): Exit 2 mit einer Meldung, was stattdessen gilt, vor jedem Request", async () => {
     const server = setServer({ existing: 5 });
-    const promoted = () => only(server.requests, "POST", `${API}/candidate-sets/s1/promote`);
-    const toSet = await kiste(["set", "promote", "space/lauf-1", "2", "--asset", "space/lauf-1"], {
-      env,
-      fetch: server.fetch,
-    });
-    expect(toSet.code).toBe(1);
-    expect(toSet.stderr).toContain("space/lauf-1 is a candidate set, not an asset");
-    const other = await kiste(["set", "promote", "space/lauf-1", "2", "--asset", "other/anker"], {
-      env,
-      fetch: server.fetch,
-    });
-    expect(other.code).toBe(1);
-    expect(other.stderr).toContain("other/anker is in another project than space/lauf-1");
-    const missing = await kiste(
-      ["set", "promote", "space/lauf-1", "2", "--asset", "space/gibtsnicht"],
+    for (const argv of [
+      ["set", "promote", "space/lauf-1", "2", "--asset", "space/anker"],
+      // Auch zusammen mit --new und ohne Nummern: zuerst die Meldung zu --asset.
+      ["set", "promote", "space/lauf-1", "2", "--new", "x", "--asset", "space/anker"],
+      ["set", "promote", "--asset", "space/anker"],
+    ]) {
+      const result = await kiste(argv, { env, fetch: server.fetch });
+      expect(result.code, argv.join(" ")).toBe(2);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toBe(
+        "kiste: set promote has no --asset any more: a candidate goes into an existing asset only as the agent's favorite (kiste set favorite <project/set> <number>, into the set's target) or as a human's pick. To keep candidates as an asset of their own, use --new <name>. Nothing was kept.\n",
+      );
+    }
+    const machine = await kiste(
+      ["set", "promote", "space/lauf-1", "2", "--asset", "space/anker", "--json"],
       { env, fetch: server.fetch },
     );
-    expect(missing.code).toBe(1);
-    expect(missing.stderr).toContain("Asset space/gibtsnicht not found");
-    expect(promoted()).toHaveLength(0);
+    expect(JSON.parse(machine.stdout).error.code).toBe("usage");
+    expect(server.requests).toEqual([]);
+    // Die Hilfe nennt es nicht mehr.
+    const help = await kiste(["set", "--help"]);
+    expect(help.stdout).toContain("set promote <project/set> <number…> --new <name>");
+    expect(help.stdout).not.toContain("--asset");
   });
 
   test("ein normales Asset statt eines Sets: Exit 1 mit Hinweis auf `kiste push`", async () => {
@@ -1677,11 +1664,7 @@ describe("set promote", () => {
     for (const [argv, message] of [
       [["set", "promote"], "takes the candidate set"],
       [["set", "promote", "space/lauf-1", "--new", "x"], "at least one candidate number"],
-      [["set", "promote", "space/lauf-1", "1"], "Say where the candidates go"],
-      [
-        ["set", "promote", "space/lauf-1", "1", "--new", "x", "--asset", "space/anker"],
-        "Say where the candidates go",
-      ],
+      [["set", "promote", "space/lauf-1", "1"], "Say how to name the new asset: --new <name>."],
       [
         ["set", "promote", "space/lauf-1", "eins", "--new", "x"],
         'whole numbers from 1, not "eins"',
@@ -1692,10 +1675,7 @@ describe("set promote", () => {
       [["set", "promote", "space/lauf-1", "2", "2", "--new", "x"], "Candidate 2 is given twice"],
       [["set", "promote", "space/lauf-1", ...many, "--new", "x"], "At most 100 candidates"],
       [["set", "promote", "space/lauf-1", "1", "--new", " "], "--new needs a name"],
-      [
-        ["set", "promote", "space/lauf-1", "1", "--asset", "anker"],
-        'Expected an asset reference like "project/asset"',
-      ],
+      [["set", "promote", "space/lauf-1", "1", "--asset", "anker"], "has no --asset any more"],
       [
         ["set", "promote", "space/lauf-1", "1", "--new", "x", "--idempotency-key", "a b"],
         "--idempotency-key must be",
@@ -1749,7 +1729,7 @@ describe("set promote", () => {
       "idempotency-key",
     );
     expect(JSON.parse(result.stdout).error.message).toBe(
-      `Cannot connect to ${SERVER} (ECONNRESET). Run the same command again with --idempotency-key ${key} to be sure nothing is promoted twice.`,
+      `Cannot connect to ${SERVER} (ECONNRESET). Run the same command again with --idempotency-key ${key} to be sure nothing is kept twice.`,
     );
     const given = await withFakeTime(() =>
       kiste(
@@ -1760,7 +1740,7 @@ describe("set promote", () => {
     expect(given.stderr).toBe(`kiste: Cannot connect to ${SERVER} (ECONNRESET)\n`);
   });
 
-  test("nach Strg+C oder einer Zeitüberschreitung steht der Hinweis auch: Ein neuer Lauf ohne den Schlüssel bekäme „schon übernommen“", async () => {
+  test("nach Strg+C oder einer Zeitüberschreitung steht der Hinweis auch: Ein neuer Lauf ohne den Schlüssel bekäme „schon behalten“", async () => {
     const controller = new AbortController();
     const hanging = setServer({
       existing: 3,
@@ -1776,7 +1756,7 @@ describe("set promote", () => {
     });
     expect(cancelled.code).toBe(1);
     expect(cancelled.stderr).toMatch(
-      /^kiste: Cancelled\. Run the same command again with --idempotency-key [0-9a-f]{32} to be sure nothing is promoted twice\.\n$/,
+      /^kiste: Cancelled\. Run the same command again with --idempotency-key [0-9a-f]{32} to be sure nothing is kept twice\.\n$/,
     );
 
     // Die Frist eines Aufrufs (30 s) lässt sich im Test nicht abwarten; der Fehler, den `fetch` bei ihr wirft, genügt.
@@ -1824,11 +1804,11 @@ describe("set promote", () => {
     expect(only(requests, "POST", `${API}/candidate-sets/s1/promote`)).toHaveLength(0);
   });
 
-  test("ein schon übernommener Kandidat: die Meldung des Servers, Exit 1, kein Hinweis auf einen neuen Lauf", async () => {
+  test("ein schon behaltener Kandidat: die Meldung des Servers, Exit 1, kein Hinweis auf einen neuen Lauf", async () => {
     const server = setServer({
       existing: 3,
       onPromote: () =>
-        json({ error: { code: "conflict", message: "Bereits übernommen: Kandidat 1" } }, 409),
+        json({ error: { code: "conflict", message: "Bereits behalten: Kandidat 1" } }, 409),
     });
     const result = await kiste(["set", "promote", "space/lauf-1", "1", "--new", "Anker"], {
       env,
@@ -1836,7 +1816,7 @@ describe("set promote", () => {
     });
     expect(result.code).toBe(1);
     expect(result.stderr).toBe(
-      `kiste: ${SERVER} answered HTTP 409: Bereits übernommen: Kandidat 1\n`,
+      `kiste: ${SERVER} answered HTTP 409: Bereits behalten: Kandidat 1\n`,
     );
   });
 
@@ -1844,12 +1824,7 @@ describe("set promote", () => {
     [
       ["--new", "Anker"],
       "set_archived",
-      "The candidate set is archived. Restore it in the web UI before promoting candidates.",
-    ],
-    [
-      ["--asset", "space/anker"],
-      "target_archived",
-      "The target asset is archived. Restore it in the web UI before promoting candidates into it.",
+      "The candidate set is archived. Restore it in the web UI first.",
     ],
   ])(
     "archiviert (%j): verständliche Meldung statt des Satzes vom Server, der Code bleibt für --json",

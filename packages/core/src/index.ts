@@ -17,36 +17,20 @@ export type AssetType = (typeof ASSET_TYPES)[number];
 export const ASSET_KINDS = ["asset", "candidate_set"] as const;
 export type AssetKind = (typeof ASSET_KINDS)[number];
 
-/** Markierung eines Kandidaten beim Sichten (F-21). */
-export const CANDIDATE_MARKS = ["none", "favorite", "rejected"] as const;
-export type CandidateMark = (typeof CANDIDATE_MARKS)[number];
 /** Höchstzahl der Kandidaten, die ein Request anlegt. */
 export const CANDIDATES_PER_REQUEST = 100;
 
 /**
- * Was `assets.set_outcome` speichert: der Ausgang eines Laufs (F-25, ADR 0014) oder die Entscheidung über ein Set (ADR
- * 0020). `refine` („Neuer Lauf“) gibt es nur noch aus dem Ausgang (`PUT /candidate-sets/{id}/outcome`, bis #295), `picked`
- * nur aus der Entscheidung; `none` („Keiner passt“) aus beiden. Ein Set mit irgendeinem dieser Werte ist entschieden.
- */
-export const SET_OUTCOMES = ["refine", "none", "picked"] as const;
-export type SetOutcomeValue = (typeof SET_OUTCOMES)[number];
-/**
- * Ausgang eines Laufs (F-25, ADR 0014): `refine` ist „Neuer Lauf“ (die Favoriten sind die Richtung), `none` „Keiner
- * passt“. „Übernommen“ ist kein Wert, sondern aus `candidates.promoted_version_id` abgeleitet. Eine Entscheidung `picked`
- * (ADR 0020) ist kein Ausgang: Das Set zeigt dann keinen.
- */
-export const RUN_OUTCOMES = ["refine", "none"] as const;
-export type SetOutcomeKind = (typeof RUN_OUTCOMES)[number];
-/**
- * Entscheidung eines Menschen über ein Set (ADR 0020): `picked` („Passt“, „Nehmen“: ein Kandidat gilt) oder `none`
- * („Keiner passt“). Ein alter Ausgang `refine` gilt als `none`.
+ * Entscheidung eines Menschen über ein Set (ADR 0020), gespeichert in `assets.set_outcome`: `picked` („Passt“, „Nehmen“:
+ * ein Kandidat gilt) oder `none` („Keiner passt“). Ein Set mit Entscheidung ist entschieden; der alte Ausgang `refine`
+ * (ADR 0014) wurde mit Migration 0028 zu `none`.
  */
 export const SET_DECISIONS = ["picked", "none"] as const;
 export type SetDecisionKind = (typeof SET_DECISIONS)[number];
-/** Die Gründe eines Ausgangs: eine feste Liste (ADR 0014), je Lauf einmal angegeben, nicht je Kandidat. */
+/** Die Gründe einer Entscheidung „Keiner passt“: eine feste Liste (ADR 0014), je Set einmal angegeben, nicht je Kandidat. */
 export const OUTCOME_REASONS = ["proportions", "style", "detail", "prompt", "technical"] as const;
 export type OutcomeReason = (typeof OUTCOME_REASONS)[number];
-/** Höchstlänge der Notiz zu einem Ausgang in Zeichen. */
+/** Höchstlänge der Notiz zu einer Entscheidung „Keiner passt“ in Zeichen. */
 export const OUTCOME_NOTE_MAX_LENGTH = 2_000;
 /** Höchstzahl der Verweise in `provenance.derivedFrom` eines Sets. */
 export const DERIVED_FROM_MAX = 100;
@@ -193,8 +177,8 @@ export const USER_KINDS = ["human", "agent"] as const;
 export type UserKind = (typeof USER_KINDS)[number];
 
 /**
- * Rechte eines API-Tokens (F-73, ADR 0008): `read` liest, `write` legt an, lädt hoch, ändert, setzt Status, markiert
- * und übernimmt, `comment` kommentiert.
+ * Rechte eines API-Tokens (F-73, ADR 0008): `read` liest, `write` legt an, lädt hoch, ändert, setzt Status, Favorit und
+ * Entscheidung und behält Kandidaten, `comment` kommentiert.
  */
 export const TOKEN_SCOPES = ["read", "write", "comment"] as const;
 export type TokenScope = (typeof TOKEN_SCOPES)[number];
@@ -271,19 +255,19 @@ export type FeedbackReason = (typeof FEEDBACK_REASONS)[number];
 /** Gruppen (Assets bzw. Sets) je Seite des offenen Feedbacks: Standard und Höchstwert. */
 export const FEEDBACK_PAGE_SIZE = 20;
 export const FEEDBACK_MAX_PAGE_SIZE = 100;
-/** Ohne `since` meldet das offene Feedback Markierungen und Übernahmen dieses Zeitraums (7 Tage). */
-export const FEEDBACK_MARK_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+/** Ohne `since` meldet das offene Feedback Entscheidungen `picked` dieses Zeitraums (7 Tage, ADR 0020). */
+export const FEEDBACK_PICKED_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** Die zwei Sichten des Eingangs (F-115, ADR 0012): was auf den Benutzer wartet und was bei Agenten liegt. */
 export const INBOX_SIDES = ["me", "agents"] as const;
 export type InboxSide = (typeof INBOX_SIDES)[number];
 /**
  * Warum ein Eintrag im Eingang steht. Sicht `me`: `review` (aktuelle Version in Prüfung, an der der Benutzer keinen
- * offenen Thread hat), `candidates` (Set ohne Ausgang mit unmarkierten Kandidaten), `fix_reported` (ein Agent hat einen
- * Thread des Benutzers erledigt), `mentioned` (@Erwähnung in einem offenen Thread). Sicht `agents`: `open_thread`
- * (offener Thread des Benutzers an einer Version oder einem Kandidaten eines Agenten), `rejected` (Verwerfung durch den
- * Benutzer an der aktuellen Version eines Agenten), `outcome` (Ausgang eines Laufs, den der Benutzer festgehalten hat,
- * noch ohne Folge-Set; ADR 0014).
+ * offenen Thread hat), `candidates` (Set ohne Entscheidung mit Kandidaten, nicht überholt; ADR 0020), `fix_reported`
+ * (ein Agent hat einen Thread des Benutzers erledigt), `mentioned` (@Erwähnung in einem offenen Thread). Sicht `agents`:
+ * `open_thread` (offener Thread des Benutzers an einer Version oder einem Kandidaten eines Agenten), `rejected`
+ * (Verwerfung durch den Benutzer an der aktuellen Version eines Agenten), `outcome` (Entscheidung „Keiner passt“ des
+ * Benutzers über ein Set, noch ohne Folge-Set).
  */
 export const INBOX_REASONS = [
   "review",
@@ -466,7 +450,7 @@ export function slugify(name: string): string {
 const RUN_SUFFIX = /(?:\s*[,;:–—-]\s*|\s+)?[([]?(?<![\p{L}\p{N}])(?:lauf|run)\s+\d+\s*[)\]]?\s*$/iu;
 
 /**
- * Der Name eines Assets, das aus einem Set entsteht (Übernehmen in der Web-UI, Ziel eines Favoriten, ADR 0020): der des
+ * Der Name eines Assets, das aus einem Set entsteht (Ziel eines Favoriten oder einer Wahl, ADR 0020): der des
  * Sets ohne angehängte Laufangabe („Anker, Lauf 1“ wird „Anker“). Ob etwas eine Laufangabe ist, lässt sich nur
  * heuristisch sagen; bliebe nichts übrig, gilt der Name, wie er ist.
  */

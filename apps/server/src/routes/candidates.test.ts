@@ -77,14 +77,14 @@ const numbered = (items: Item[], ...numbers: number[]) =>
   });
 
 describe("Kandidaten-Sets", () => {
-  test("41 Kandidaten, 3 Favoriten, 1 als neues Asset und 1 als neue Version übernommen", async () => {
+  test("41 Kandidaten, 2 als neue Assets behalten", async () => {
     const { api, bot, set, candidates, drain, blobCount, user, upload } = await setup();
     expect(set).toMatchObject({
       kind: "candidate_set",
       ref: "space-boys/anker-lauf",
       url: "http://localhost:3000/p/space-boys/sets/anker-lauf",
       provenance: { tool: "comfyui", workflow: "anker.json" },
-      counts: { none: 0, favorite: 0, rejected: 0, total: 0, promoted: 0 },
+      counts: { total: 0, kept: 0 },
     });
 
     const added = await bot.request("POST", `/candidate-sets/${set.id}/candidates`, {
@@ -93,9 +93,9 @@ describe("Kandidaten-Sets", () => {
     expect(added.status).toBe(201);
     const all: Item[] = added.body.items;
     expect(all.map((c) => c.number)).toEqual(Array.from({ length: 41 }, (_, i) => i + 1));
+    expect(added.body.items[6]).not.toHaveProperty("mark");
     expect(added.body.items[6]).toMatchObject({
       assetId: set.id,
-      mark: "none",
       promoted: null,
       creator: { handle: "comfy-bot", kind: "agent" },
       provenance: { tool: "comfyui", workflow: "anker.json", seed: 1007 },
@@ -103,38 +103,14 @@ describe("Kandidaten-Sets", () => {
     await drain(); // Metadaten und Thumbnails der Kandidaten
 
     const anna = user("anna", { projects: { "space-boys": "editor" } });
-    const favorites = numbered(all, 7, 12, 30);
-    const marked = await anna.request("PATCH", `/candidate-sets/${set.id}/candidates`, {
-      ids: favorites,
-      mark: "favorite",
-    });
-    expect(marked.status).toBe(200);
-    expect(
-      marked.body.items.map((c: { mark: string; markedBy: { handle: string } }) => [
-        c.mark,
-        c.markedBy.handle,
-      ]),
-    ).toEqual([
-      ["favorite", "anna"],
-      ["favorite", "anna"],
-      ["favorite", "anna"],
-    ]);
-
-    const detail = await api("GET", `/candidate-sets/${set.id}?mark=favorite`);
+    const detail = await api("GET", `/candidate-sets/${set.id}`);
     expect(detail.status).toBe(200);
-    expect(detail.body.counts).toEqual({
-      none: 38,
-      favorite: 3,
-      rejected: 0,
-      total: 41,
-      promoted: 0,
-    });
-    expect(detail.body.candidates.map((c: Item) => c.number)).toEqual([7, 12, 30]);
-    expect(detail.body.candidates[0].thumbnailSha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(detail.body.counts).toEqual({ total: 41, kept: 0 });
+    expect(detail.body.candidates[6].thumbnailSha256).toMatch(/^[0-9a-f]{64}$/);
 
-    // Bestehendes Asset für die Übernahme als neue Version.
+    // Ein Asset, das es schon gibt: Behalten legt daneben ein neues an.
     const old = await upload(await png(99), "image/png");
-    const { body: anker } = await api("POST", "/assets", {
+    await api("POST", "/assets", {
       project: "space-boys",
       name: "Anker",
       version: { files: [{ path: "alt.png", sha256: old, role: "main" }] },
@@ -142,7 +118,7 @@ describe("Kandidaten-Sets", () => {
     await drain();
     const blobsBefore = blobCount();
 
-    const [first, second] = favorites;
+    const [first, second] = numbered(all, 7, 12);
     const asNew = await anna.request("POST", `/candidate-sets/${set.id}/promote`, {
       ids: [first],
       target: { kind: "new-asset", name: "Anker Rumpf" },
@@ -154,17 +130,17 @@ describe("Kandidaten-Sets", () => {
       type: "image",
       currentVersion: 1,
     });
-    const asVersion = await anna.request("POST", `/candidate-sets/${set.id}/promote`, {
+    const asOther = await anna.request("POST", `/candidate-sets/${set.id}/promote`, {
       ids: [second],
-      target: { kind: "new-version", assetId: anker.id },
+      target: { kind: "new-asset", name: "Anker Kette" },
     });
-    expect(asVersion.status).toBe(201);
-    expect(asVersion.body.asset).toMatchObject({ id: anker.id, currentVersion: 2 });
+    expect(asOther.status).toBe(201);
+    expect(asOther.body.asset).toMatchObject({ ref: "space-boys/anker-kette", currentVersion: 1 });
 
     // Seed und Prompt des Kandidaten, Verweis auf Set und Nummer; sofort Thumbnails, ohne neue Blobs.
     for (const [assetId, n, candidate] of [
       [asNew.body.asset.id, 1, 7],
-      [anker.id, 2, 12],
+      [asOther.body.asset.id, 1, 12],
     ] as const) {
       const version = (await api("GET", `/assets/${assetId}/versions/${n}`)).body;
       expect(version.provenance).toEqual({
@@ -189,8 +165,10 @@ describe("Kandidaten-Sets", () => {
     expect(blobCount()).toBe(blobsBefore);
 
     const after = (await api("GET", `/candidate-sets/${set.id}`)).body;
-    expect(after.counts).toMatchObject({ favorite: 3, total: 41, promoted: 2 });
-    // Wer übernommen hat und wann (#185): Anna, zur Zeit der neuen Version.
+    expect(after.counts).toEqual({ total: 41, kept: 2 });
+    // Behalten ist keine Entscheidung: Das Set bleibt offen.
+    expect(after.decision).toBeNull();
+    // Wer behalten hat und wann (#185): Anna, zur Zeit der neuen Version.
     expect(after.candidates[6].promoted).toEqual({
       versionId: asNew.body.versions[0].id,
       assetId: asNew.body.asset.id,
@@ -202,9 +180,17 @@ describe("Kandidaten-Sets", () => {
 
     // Sets erscheinen nicht in der Asset-Liste; die Suche nach Sets findet eins über den Prompt eines Kandidaten.
     const list = (await api("GET", "/assets?project=space-boys")).body.items;
-    expect(list.map((a: { name: string }) => a.name).sort()).toEqual(["Anker", "Anker Rumpf"]);
+    expect(list.map((a: { name: string }) => a.name).sort()).toEqual([
+      "Anker",
+      "Anker Kette",
+      "Anker Rumpf",
+    ]);
     const search = (await api("GET", "/search?project=space-boys")).body.items;
-    expect(search.map((a: { name: string }) => a.name).sort()).toEqual(["Anker", "Anker Rumpf"]);
+    expect(search.map((a: { name: string }) => a.name).sort()).toEqual([
+      "Anker",
+      "Anker Kette",
+      "Anker Rumpf",
+    ]);
     expect((await api("GET", "/search?q=seepocken")).body.items).toEqual([]);
     const found = (await api("GET", "/search?kind=candidate_set&q=seepocken")).body.items;
     expect(found.map((a: { id: string; kind: string }) => [a.id, a.kind])).toEqual([
@@ -264,9 +250,12 @@ describe("Kandidaten-Sets", () => {
     const detail = (await api("GET", `/candidate-sets/${set.id}`)).body;
     expect(detail.candidates.map((c: Item) => c.number)).toEqual([1, 2, 3, 4]);
 
-    // „Als aktuell markieren“ ist bei Sets nicht sinnvoll.
+    // „Als aktuell markieren“ ist bei Sets nicht sinnvoll; die Meldung nennt die Wege von heute (ADR 0020).
     const current = await api("POST", `/assets/${set.id}/versions/1/make-current`);
     expect(current.status).toBe(422);
+    expect(current.body.error.message).toMatch(
+      /als Favorit oder Wahl ins Ziel .* eigenes Asset behalten/,
+    );
   });
 
   test("Tags an Sets: beim Anlegen normalisiert, später über PUT /assets/{id}/tags; Name und Beschreibung über PATCH", async () => {
@@ -372,7 +361,9 @@ describe("Kandidaten-Sets", () => {
       .body;
     expect(next.candidates.map((c: Item) => c.number)).toEqual([3, 4]);
     expect((await api("GET", `/candidate-sets/${set.id}?cursor=abc`)).status).toBe(422);
-    expect((await api("GET", `/candidate-sets/${set.id}?mark=gut`)).status).toBe(400);
+    // Den Filter `mark` gibt es nicht mehr (#295): Er filtert nicht, auch mit einem früher ungültigen Wert.
+    const unfiltered = (await api("GET", `/candidate-sets/${set.id}?mark=gut`)).body;
+    expect(unfiltered.candidates.map((c: Item) => c.number)).toEqual([1, 2, 3, 4, 5]);
   });
 
   test("Anlegen: höchstens 100 je Request, unbekannte Blobs 422, kein normales Asset", async () => {
@@ -417,39 +408,21 @@ describe("Kandidaten-Sets", () => {
     expect((await api("GET", `/candidate-sets/${anker.id}`)).status).toBe(404);
   });
 
-  test("Markieren: unbekannte Kandidaten 422, ungültige Markierung 400, Admin-Token ohne Urheber", async () => {
-    const { api, set, candidates } = await setup();
-    const { body } = await api("POST", `/candidate-sets/${set.id}/candidates`, {
-      candidates: await candidates(2),
-    });
-    const [c1] = ids(body.items);
-    const path = `/candidate-sets/${set.id}/candidates`;
-    expect(
-      (await api("PATCH", path, { ids: [c1, "gibt-es-nicht"], mark: "rejected" })).status,
-    ).toBe(422);
-    expect((await api("PATCH", path, { ids: [c1], mark: "gut" })).status).toBe(400);
-    expect((await api("PATCH", path, { ids: [], mark: "rejected" })).status).toBe(400);
-    const rejected = await api("PATCH", path, { ids: [c1], mark: "rejected" });
-    expect(rejected.body.items[0]).toMatchObject({ mark: "rejected", markedBy: null });
-    expect(rejected.body.items[0].markedAt).toMatch(/^\d{4}-\d\d-\d\dT/);
-  });
-
-  test("Übernehmen: Ziel im selben Projekt, nur Assets, jeder Kandidat nur einmal", async () => {
+  test("Behalten: nur als neues Asset, jeder Kandidat nur einmal", async () => {
     const { api, set, candidates } = await setup();
     const { body } = await api("POST", `/candidate-sets/${set.id}/candidates`, {
       candidates: await candidates(3),
     });
     const [c1, c2] = ids(body.items);
-    await api("POST", "/projects", { name: "Woanders" });
-    const { body: foreign } = await api("POST", "/assets", { project: "woanders", name: "Fremd" });
+    const { body: anker } = await api("POST", "/assets", { project: "space-boys", name: "Fremd" });
     const promote = (payload: unknown) => api("POST", `/candidate-sets/${set.id}/promote`, payload);
 
-    expect(
-      (await promote({ ids: [c1], target: { kind: "new-version", assetId: foreign.id } })).status,
-    ).toBe(422);
-    expect(
-      (await promote({ ids: [c1], target: { kind: "new-version", assetId: set.id } })).status,
-    ).toBe(422);
+    // In ein bestehendes Asset kommt ein Kandidat nur als Favorit oder Wahl (ADR 0020).
+    const intoAsset = await promote({
+      ids: [c1],
+      target: { kind: "new-version", assetId: anker.id },
+    });
+    expect([intoAsset.status, intoAsset.body.error.code]).toEqual([400, "validation_failed"]);
     expect((await promote({ ids: [c1], target: { kind: "elsewhere" } })).status).toBe(400);
     expect((await promote({ ids: [c1], target: { kind: "new-asset" } })).status).toBe(400);
     expect(
@@ -466,28 +439,29 @@ describe("Kandidaten-Sets", () => {
     ]);
     const again = await promote({ ids: [c1], target: { kind: "new-asset", name: "Nochmal" } });
     expect(again.status).toBe(409);
-    expect((await api("GET", "/assets?project=space-boys")).body.items).toHaveLength(1);
+    expect(
+      (await api("GET", "/assets?project=space-boys")).body.items.map(
+        (a: { name: string }) => a.name,
+      ),
+    ).toEqual(["Anker", "Fremd"]);
+    expect((await api("GET", `/assets/${anker.id}`)).body.currentVersion).toBeNull();
   });
 
-  test("Übernehmen aus einem archivierten Set oder in ein archiviertes Asset → 409 mit eigenem Code", async () => {
+  test("Behalten aus einem archivierten Set → 409 mit eigenem Code", async () => {
     const { api, set, candidates } = await setup();
     const { body } = await api("POST", `/candidate-sets/${set.id}/candidates`, {
       candidates: await candidates(1),
     });
     const [c1] = ids(body.items);
-    const { body: anker } = await api("POST", "/assets", { project: "space-boys", name: "Anker" });
     const promote = (target: unknown) =>
       api("POST", `/candidate-sets/${set.id}/promote`, { ids: [c1], target });
 
     await api("POST", `/assets/${set.id}/archive`);
     const fromArchived = await promote({ kind: "new-asset", name: "Neu" });
     expect([fromArchived.status, fromArchived.body.error.code]).toEqual([409, "set_archived"]);
+    expect((await api("GET", `/candidate-sets/${set.id}`)).body.counts.kept).toBe(0);
     await api("POST", `/assets/${set.id}/unarchive`);
-
-    await api("POST", `/assets/${anker.id}/archive`);
-    const intoArchived = await promote({ kind: "new-version", assetId: anker.id });
-    expect([intoArchived.status, intoArchived.body.error.code]).toEqual([409, "target_archived"]);
-    expect((await api("GET", `/candidate-sets/${set.id}`)).body.counts.promoted).toBe(0);
+    expect((await promote({ kind: "new-asset", name: "Neu" })).status).toBe(201);
   });
 });
 
@@ -526,17 +500,10 @@ describe("Verweise in andere Projekte (F-72, ADR 0016)", () => {
     type Reader = { request: (m: string, p: string, b?: unknown) => Promise<{ body: any }> };
     const detail = async (who: Reader) =>
       (await who.request("GET", `/candidate-sets/${s.set.id}`)).body.candidates[0].promoted;
-    const marked = async (who: Reader) =>
-      (
-        await who.request("PATCH", `/candidate-sets/${s.set.id}/candidates`, {
-          ids: [s.c1],
-          mark: "favorite",
-        })
-      ).body.items[0].promoted;
     const adminToken = { request: s.api };
 
     // Im selben Projekt wie das Set: für jeden sichtbar, der das Set sieht.
-    // Das Admin-Token hat übernommen: kein Urheber.
+    // Das Admin-Token hat behalten: kein Urheber.
     const inA = {
       versionId: expect.any(String),
       assetId: s.target.id,
@@ -548,7 +515,6 @@ describe("Verweise in andere Projekte (F-72, ADR 0016)", () => {
     for (const who of [s.ed, s.bo, restricted, s.admin, adminToken]) {
       expect(await detail(who)).toEqual(inA);
     }
-    expect(await marked(s.ed)).toEqual(inA);
 
     moveAsset(s.db, s.target.id, s.b.id);
 
@@ -559,20 +525,17 @@ describe("Verweise in andere Projekte (F-72, ADR 0016)", () => {
       expect(JSON.stringify(res.body)).not.toContain(s.target.id);
       expect(JSON.stringify(res.body)).not.toContain("b/anker");
     }
-    expect(await marked(s.ed)).toBeNull();
-    expect(await marked(restricted)).toBeNull();
     // Mitglieder beider Projekte, der globale Admin und das Admin-Token sehen das Ziel in B.
     const inB = { ...inA, ref: "b/anker" };
     for (const who of [s.bo, s.ada, s.admin, adminToken]) expect(await detail(who)).toEqual(inB);
-    expect(await marked(s.ada)).toEqual(inB);
 
-    // Für Ed sieht der Kandidat unübernommen aus; ein erneutes Übernehmen scheitert trotzdem, die Zähler zählen ihn.
+    // Für Ed sieht der Kandidat unbehalten aus; ein erneutes Behalten scheitert trotzdem, die Zähler zählen ihn.
     const again = await s.ed.request("POST", `/candidate-sets/${s.set.id}/promote`, {
       ids: [s.c1],
       target: { kind: "new-asset", name: "Nochmal" },
     });
     expect([again.status, again.body.error.code]).toEqual([409, "conflict"]);
-    expect((await s.ed.request("GET", `/candidate-sets/${s.set.id}`)).body.counts.promoted).toBe(1);
+    expect((await s.ed.request("GET", `/candidate-sets/${s.set.id}`)).body.counts.kept).toBe(1);
   });
 
   test("die rohe `provenance.derivedFrom` eines Sets folgt der sichtbaren Kette; andere Schlüssel bleiben", async () => {
@@ -641,17 +604,12 @@ describe("Listen ohne auto.raw", () => {
       JSON.stringify({ nodes: "x".repeat(50_000), i: 7 }).length,
     );
 
-    // Set mit Kandidaten, Versionsliste und Markieren: nichts davon trägt `raw`, die übrigen Auslesewerte schon.
+    // Set mit Kandidaten und Versionsliste: nichts davon trägt `raw`, die übrigen Auslesewerte schon.
     const detail = await api("GET", `/candidate-sets/${set.id}`);
     const versions = await api("GET", `/assets/${set.id}/versions`);
-    const marked = await api("PATCH", `/candidate-sets/${set.id}/candidates`, {
-      ids: detail.body.candidates.slice(0, 40).map((c: Item) => c.id),
-      mark: "favorite",
-    });
     for (const [name, list] of [
       ["Set", detail.body.candidates],
       ["Versionen", versions.body.items],
-      ["Markieren", marked.body.items],
     ] as const) {
       expect(list.length, name).toBeGreaterThan(0);
       for (const item of list) {
@@ -664,7 +622,7 @@ describe("Listen ohne auto.raw", () => {
     expect(detail.body.candidates).toHaveLength(41);
     expect(versions.body.items).toHaveLength(41);
 
-    // Übernehmen liefert seine Versionen wie eine Liste ohne `raw`; die neue Version selbst hat es.
+    // Behalten liefert seine Versionen wie eine Liste ohne `raw`; die neue Version selbst hat es.
     const promoted = await api("POST", `/candidate-sets/${set.id}/promote`, {
       ids: detail.body.candidates.slice(0, 40).map((c: Item) => c.id),
       target: { kind: "new-asset", name: "Anker" },

@@ -170,6 +170,31 @@ describe("PUT /candidate-sets/{id}/favorite", () => {
     expect((await s.versions(s.anchor.id)).map((v) => v.number)).toEqual([1, 2, 3]);
   });
 
+  test("die Wahl lässt sich nicht behalten (409), ein verdrängter Favorit schon; `counts.kept` zählt nur ihn", async () => {
+    const s = await setup();
+    const ids = (
+      await s.botToken.request("GET", `/candidate-sets/${s.set.id}`)
+    ).body.candidates.map((c: { id: string }) => c.id);
+    const keep = (n: number, name: string) =>
+      s.botToken.request("POST", `/candidate-sets/${s.set.id}/promote`, {
+        ids: [ids[n - 1]],
+        target: { kind: "new-asset", name },
+      });
+    await s.favorite(s.set.id, 2);
+    const pick = await keep(2, "Kopie");
+    expect(pick.status, JSON.stringify(pick.body)).toBe(409);
+    expect(pick.body.error.code).toBe("conflict");
+
+    await s.favorite(s.set.id, 3);
+    expect((await keep(2, "Zweiter")).status).toBe(201);
+    const detail = (await s.botToken.request("GET", `/candidate-sets/${s.set.id}`)).body;
+    expect(detail).toMatchObject({ pick: 3, counts: { total: 3, kept: 1 } });
+    const slugs = (await s.t.api("GET", "/assets?project=space-boys")).body.items.map(
+      (a: { slug: string }) => a.slug,
+    );
+    expect(slugs.sort()).toEqual(["anker", "zweiter"]);
+  });
+
   test("mit Idempotency-Key: die Wiederholung liefert die erste Antwort und legt nichts an", async () => {
     const s = await setup({ target: false });
     const path = `/candidate-sets/${s.set.id}/favorite`;
@@ -217,7 +242,6 @@ describe("PUT /candidate-sets/{id}/decision", () => {
     expect(res.body).toMatchObject({
       favorite: 2,
       pick: 3,
-      outcome: null,
       decision: {
         kind: "picked",
         pick: {
@@ -365,37 +389,6 @@ describe("entschiedene Sets", () => {
     }
     const detail = (await s.t.api("GET", `/candidate-sets/${s.set.id}`)).body;
     expect(detail.candidates).toHaveLength(3);
-  });
-});
-
-describe("alte Routen des Ausgangs (bis #295)", () => {
-  test("DELETE …/outcome nimmt eine Entscheidung mit Wahl nicht zurück: 409 set_decided", async () => {
-    const s = await setup();
-    await s.favorite(s.set.id, 2);
-    expect((await s.decide(s.set.id, { kind: "picked", number: 3 })).status).toBe(200);
-    const cleared = await s.anna.request("DELETE", `/candidate-sets/${s.set.id}/outcome`);
-    expect(cleared.status).toBe(409);
-    expect(cleared.body.error.code).toBe("set_decided");
-    expect((await s.favorite(s.set.id, 1)).body.error.code).toBe("set_decided");
-    expect((await s.t.api("GET", `/candidate-sets/${s.set.id}`)).body).toMatchObject({
-      pick: 3,
-      decision: { kind: "picked", pick: { number: 3 } },
-    });
-  });
-
-  test("PUT …/outcome none an einem Set mit Favorit verwirft dessen Version", async () => {
-    const s = await setup();
-    await s.favorite(s.set.id, 2);
-    const res = await s.anna.request("PUT", `/candidate-sets/${s.set.id}/outcome`, {
-      outcome: "none",
-      note: "Zu viel Rost",
-    });
-    expect(res.status, JSON.stringify(res.body)).toBe(200);
-    expect(res.body.decision).toMatchObject({ kind: "none", pick: { number: 2, version: 2 } });
-    expect((await s.t.api("GET", `/assets/${s.anchor.id}`)).body).toMatchObject({
-      currentVersion: 2,
-      status: "rejected",
-    });
   });
 });
 

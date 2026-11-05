@@ -3,12 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, test } from "vitest";
 import { addHuman, addMember } from "../../test/humans.ts";
-import { FEEDBACK_MARK_WINDOW_MS } from "../index.ts";
+import { FEEDBACK_PICKED_WINDOW_MS } from "../index.ts";
 import {
   addCandidates,
   type CandidateSet,
   type CommentActor,
-  clearCandidateSetOutcome,
   createAgent,
   createAsset,
   createCandidateSet,
@@ -16,9 +15,9 @@ import {
   createProject,
   createVersion,
   type Db,
+  decideSet,
   type FeedbackFilter,
   makeVersionCurrent,
-  markCandidates,
   type OpenFeedback,
   openDb,
   openFeedback,
@@ -27,7 +26,6 @@ import {
   reopenComment,
   resolveComment,
   setAssetArchived,
-  setCandidateSetOutcome,
   setProjectArchived,
   setVersionStatus,
   updateComment,
@@ -70,13 +68,13 @@ function asset(project: string, name: string, createdBy?: string) {
 const feedback = (userId: string, filter: Omit<FeedbackFilter, "userId"> = {}) =>
   openFeedback(db, { userId, now: new Date(Date.now() + 1), ...filter });
 
-/** Kurzform: je Gruppe Referenz und ihre Punkte (`t:` Thread mit erstem Kommentar, `r:` Verwerfung, `m:` Markierung). */
+/** Kurzform: je Gruppe Referenz und ihre Punkte (`t:` Thread mit erstem Kommentar, `r:` Verwerfung, `d:` Entscheidung). */
 const summary = (result: OpenFeedback) =>
   result.items.map((g) => [
     g.ref,
     ...g.threads.map((t) => `t:${t.comments[0]?.body}`),
     ...(g.rejection ? [`r:${g.rejection.reason}`] : []),
-    ...g.marks.map((m) => `m:${m.number}=${m.mark}`),
+    ...(g.decision ? [`d:${g.decision.kind}`] : []),
   ]);
 
 /** Setzt Zeitstempel einer Tabelle per SQL, um Reihenfolgen und `since` genau zu prüfen. */
@@ -100,7 +98,7 @@ describe("Quellen", () => {
       currentVersion: 1,
       status: "draft",
       rejection: null,
-      marks: [],
+      decision: null,
     });
     const [thread] = items[0]?.threads ?? [];
     expect(thread).toMatchObject({ id: root.id, version: 1, reasons: ["own_version"] });
@@ -234,7 +232,7 @@ describe("Quellen", () => {
     expect(summary(feedback(bot.id))).toEqual([["space-boys/anker", "r:Zu dunkel"]]);
   });
 
-  test("Kommentare an Kandidaten und an übernommenen Versionen (Ersteller bleibt der Agent)", () => {
+  test("Kommentare an Kandidaten und an behaltenen Versionen (Ersteller bleibt der Agent)", () => {
     const { project, bot, anna } = seed();
     registerBlob(db, { sha256: "b".repeat(64), size: 1, mime: "image/png" });
     const set = createCandidateSet(db, { project: project.id, name: "Anker-Lauf" });
@@ -262,148 +260,6 @@ describe("Quellen", () => {
     expect(items.find((g) => g.assetId === promoted.id)?.threads[0]?.reasons).toEqual([
       "own_version",
     ]);
-  });
-});
-
-describe("Sichtung", () => {
-  function seedSet() {
-    const base = seed();
-    const sha = (i: number) => i.toString(16).padStart(64, "0");
-    const set = createCandidateSet(db, {
-      project: base.project.id,
-      name: "Anker-Lauf",
-      provenance: { tool: "comfyui" },
-    });
-    const created = addCandidates(
-      db,
-      set.id,
-      [1, 2, 3, 4].map((i) => {
-        registerBlob(db, { sha256: sha(i), size: 1, mime: "image/png" });
-        return {
-          files: [{ path: `anker_${i}.png`, sha256: sha(i), role: "main" as const }],
-          // Kandidat 3 hat Seed und Prompt nur aus der Datei.
-          provenance: i === 3 ? {} : { seed: 1000 + i, prompt: "rostiger anker" },
-          metadata:
-            i === 3
-              ? { auto: { generator: { seed: 77, prompt: "aus dem PNG" }, raw: { prompt: "{}" } } }
-              : undefined,
-        };
-      }),
-      base.bot.id,
-    );
-    const id = (n: number) => created[n - 1]?.id ?? "";
-    // Ein Seed über 2^53 bleibt genau (als JS-Zahl wäre er gerundet).
-    db.$client
-      .prepare(`UPDATE versions SET provenance = '{"seed": 9007199254740993}' WHERE id = ?`)
-      .run(id(4));
-    return { ...base, set, id };
-  }
-
-  test("Mensch favorisiert und verwirft: mit `since` vor der Sichtung beide, mit `nextSince` danach keine", () => {
-    const { bot, anna, set, id } = seedSet();
-    const before = new Date(Date.now() - 1000);
-    markCandidates(db, anna.actor, set.id, { ids: [id(2)], mark: "favorite" });
-    markCandidates(db, anna.actor, set.id, { ids: [id(3)], mark: "rejected" });
-
-    const first = feedback(bot.id, { since: before, now: new Date(Date.now() + 5) });
-    expect(summary(first)).toEqual([["space-boys/anker-lauf", "m:2=favorite", "m:3=rejected"]]);
-    const [favorite, rejected] = first.items[0]?.marks ?? [];
-    expect(favorite).toMatchObject({
-      number: 2,
-      candidateId: id(2),
-      markedBy: { handle: "anna" },
-      seed: "1002",
-      prompt: "rostiger anker",
-      promoted: null,
-    });
-    expect(rejected).toMatchObject({ seed: "77", prompt: "aus dem PNG" });
-    expect(JSON.stringify(first)).not.toContain("raw");
-
-    expect(feedback(bot.id, { since: first.nextSince }).items).toEqual([]);
-
-    // Eine spätere Markierung und eine Übernahme kommen beim nächsten Abruf.
-    markCandidates(db, anna.actor, set.id, { ids: [id(2)], mark: "none" });
-    const { asset: target, versions } = promoteCandidates(db, { userId: null }, set.id, {
-      ids: [id(4)],
-      target: { kind: "new-asset", name: "Anker final" },
-    });
-    setTime("candidates", "marked_at", id(2), first.nextSince.getTime() + 1, "version_id");
-    setTime("candidates", "promoted_at", id(4), first.nextSince.getTime() + 2, "version_id");
-    const second = feedback(bot.id, {
-      since: first.nextSince,
-      now: new Date(first.nextSince.getTime() + 10),
-    });
-    expect(summary(second)).toEqual([["space-boys/anker-lauf", "m:2=none", "m:4=none"]]);
-    expect(second.items[0]?.marks[1]).toMatchObject({
-      seed: "9007199254740993",
-      promoted: {
-        assetId: target.id,
-        ref: "space-boys/anker-final",
-        version: 1,
-        versionId: versions[0]?.id,
-      },
-    });
-  });
-
-  test("ohne `since` die letzten 7 Tage; eigene Markierungen des Akteurs zählen nicht", () => {
-    const { bot, anna, set, id } = seedSet();
-    const now = new Date();
-    markCandidates(db, anna.actor, set.id, { ids: [id(1), id(2)], mark: "favorite" });
-    markCandidates(db, { userId: bot.id }, set.id, { ids: [id(3)], mark: "rejected" });
-    setTime(
-      "candidates",
-      "marked_at",
-      id(1),
-      now.getTime() - FEEDBACK_MARK_WINDOW_MS - 1,
-      "version_id",
-    );
-    setTime(
-      "candidates",
-      "marked_at",
-      id(2),
-      now.getTime() - FEEDBACK_MARK_WINDOW_MS,
-      "version_id",
-    );
-
-    expect(summary(feedback(bot.id, { now }))).toEqual([["space-boys/anker-lauf", "m:2=favorite"]]);
-    // Für Anna, die keine Kandidaten angelegt hat, gibt es keine Sichtung.
-    expect(feedback(anna.id, { now }).items).toEqual([]);
-  });
-
-  test("archivierte Sets erscheinen nicht", () => {
-    const { bot, anna, set, id } = seedSet();
-    markCandidates(db, anna.actor, set.id, { ids: [id(1)], mark: "favorite" });
-    setAssetArchived(db, set.id, true);
-    expect(feedback(bot.id).items).toEqual([]);
-  });
-
-  test("Übernahme (#185): die eigene zählt nicht, die eines anderen und eine ohne Urheber schon; im Fenster und mit `since`", () => {
-    const { bot, anna, set, id } = seedSet();
-    const before = new Date(Date.now() - 1000);
-    const promote = (actor: { userId: string | null }, n: number) =>
-      promoteCandidates(db, actor, set.id, {
-        ids: [id(n)],
-        target: { kind: "new-asset", name: `Anker ${n}` },
-      });
-    promote({ userId: bot.id }, 1);
-    // Nur die eigene Übernahme: keine Sichtung, weder im Fenster der letzten 7 Tage noch mit `since`.
-    expect(feedback(bot.id).items).toEqual([]);
-    expect(feedback(bot.id, { since: before }).items).toEqual([]);
-
-    promote(anna.actor, 2);
-    promote({ userId: null }, 3);
-    for (const result of [feedback(bot.id), feedback(bot.id, { since: before })]) {
-      expect(summary(result)).toEqual([["space-boys/anker-lauf", "m:2=none", "m:3=none"]]);
-      const [byAnna, byToken] = result.items[0]?.marks ?? [];
-      expect(byAnna?.promoted).toMatchObject({
-        ref: "space-boys/anker-2",
-        by: { id: anna.id, handle: "anna" },
-      });
-      expect(byAnna?.promoted?.at).toBeInstanceOf(Date);
-      expect(byToken?.promoted).toMatchObject({ ref: "space-boys/anker-3", by: null });
-    }
-    // Für Anna, die übernommen hat, ist es ohnehin kein Feedback (sie hat keine Kandidaten angelegt).
-    expect(feedback(anna.id).items).toEqual([]);
   });
 });
 
@@ -437,7 +293,7 @@ describe("Eigenes Wiederöffnen (#185)", () => {
   });
 });
 
-describe("Ausgang eines Laufs (ADR 0014)", () => {
+describe("Entscheidung „Keiner passt“ (ADR 0020)", () => {
   /** Das Set „Anker-Lauf“ mit drei Kandidaten des Agenten. */
   function seedSet() {
     const base = seed();
@@ -454,16 +310,20 @@ describe("Ausgang eines Laufs (ADR 0014)", () => {
       provenance: { derivedFrom: [{ ref: `${from.projectSlug}/${from.slug}`, number }] },
     });
 
+  /** „Keiner passt“ durch `userId` (ohne: Admin-Token), mit Notiz. */
+  const none = (userId: string | null, set: CandidateSet, note = "") =>
+    decideSet(db, { userId }, set.id, { kind: "none", note });
+
   /** Zeit der Entscheidung und Anlage eines Sets, um Reihenfolgen genau zu prüfen. */
   const decidedAt = (set: CandidateSet, at: number) =>
     setTime("assets", "set_outcome_at", set.id, at);
   const createdAt = (set: CandidateSet, at: number) => setTime("assets", "created_at", set.id, at);
 
-  test("„Keiner passt“: der Agent sieht Gründe, Notiz, Urheber und Zeit in der Gruppe des Sets", () => {
+  test("der Agent sieht Gründe, Notiz, Urheber und Zeit in der Gruppe des Sets, ohne Markierungen oder Ausgang", () => {
     const { bot, anna, set } = seedSet();
     expect(feedback(bot.id).items).toEqual([]);
 
-    setCandidateSetOutcome(db, anna.actor, set.id, {
+    decideSet(db, anna.actor, set.id, {
       kind: "none",
       reasons: ["style", "prompt"],
       note: "Alles zu bunt; der Prompt war missverständlich",
@@ -480,61 +340,51 @@ describe("Ausgang eines Laufs (ADR 0014)", () => {
       status: null,
       threads: [],
       rejection: null,
-      marks: [],
-      outcome: {
+      decision: {
         kind: "none",
+        pick: null,
+        favorite: null,
         reasons: ["style", "prompt"],
         note: "Alles zu bunt; der Prompt war missverständlich",
-        basis: [],
         by: { handle: "anna", kind: "human" },
         at: expect.any(Date),
       },
     });
-    // Die Gruppe ist so alt wie ihr ältester Punkt: der Ausgang.
-    expect(group?.oldestAt).toEqual(group?.outcome?.at);
+    // Markierungen und den Ausgang eines Laufs gibt es nicht mehr (#295).
+    expect(group).not.toHaveProperty("marks");
+    expect(group).not.toHaveProperty("outcome");
+    // Die Gruppe ist so alt wie ihr ältester Punkt: die Entscheidung.
+    expect(group?.oldestAt).toEqual(group?.decision?.at);
   });
 
-  test("„Neuer Lauf“ trägt die Favoriten als Basis, auch wenn sie danach anders markiert werden", () => {
-    const { bot, anna, set, id } = seedSet();
-    markCandidates(db, anna.actor, set.id, { ids: [id(1), id(3)], mark: "favorite" });
-    setCandidateSetOutcome(db, anna.actor, set.id, {
-      kind: "refine",
-      reasons: ["detail"],
-      note: "Mehr wie #3",
-    });
-    markCandidates(db, anna.actor, set.id, { ids: [id(3)], mark: "rejected" });
-
-    const [group] = feedback(bot.id).items;
-    expect(group?.outcome).toMatchObject({ kind: "refine", basis: [1, 3], note: "Mehr wie #3" });
-    // Die Sichtung kommt wie bisher dazu, mit den heutigen Markierungen.
-    expect(summary(feedback(bot.id))).toEqual([
-      ["space-boys/anker-lauf", "m:1=favorite", "m:3=rejected"],
-    ]);
-  });
-
-  test("mit rejectAll stehen die Markierungen wie bisher als Sichtung in derselben Gruppe", () => {
-    const { bot, anna, set } = seedSet();
-    setCandidateSetOutcome(db, anna.actor, set.id, { kind: "none", rejectAll: true });
-    const result = feedback(bot.id);
-    expect(summary(result)).toEqual([
-      ["space-boys/anker-lauf", "m:1=rejected", "m:2=rejected", "m:3=rejected"],
-    ]);
-    expect(result.items[0]?.outcome?.kind).toBe("none");
-  });
-
-  test("Sets und Assets ohne Ausgang tragen `outcome: null`, auch wenn sie wegen einer Markierung oder eines Threads dabei sind", () => {
-    const { bot, anna, set, id, anker } = seedSet();
-    markCandidates(db, anna.actor, set.id, { ids: [id(2)], mark: "favorite" });
+  test("Sets und Assets ohne Entscheidung tragen `decision: null`, auch wenn sie wegen eines Threads dabei sind", () => {
+    const { bot, anna, set, anker } = seedSet();
+    createComment(db, anna.actor, { assetId: set.id, version: 2, body: "Seed passt" });
     createComment(db, anna.actor, { assetId: anker.id, body: "Rost heller" });
-    expect(Object.fromEntries(feedback(bot.id).items.map((g) => [g.ref, g.outcome]))).toEqual({
+    expect(Object.fromEntries(feedback(bot.id).items.map((g) => [g.ref, g.decision]))).toEqual({
       "space-boys/anker-lauf": null,
       "space-boys/anker": null,
     });
   });
 
+  test("Behalten ist kein Feedback: weder für den Agenten noch für den, der behält", () => {
+    const { bot, anna, set, id } = seedSet();
+    promoteCandidates(db, { userId: anna.id }, set.id, {
+      ids: [id(2)],
+      target: { kind: "new-asset", name: "Anker 2" },
+    });
+    promoteCandidates(db, { userId: null }, set.id, {
+      ids: [id(3)],
+      target: { kind: "new-asset", name: "Anker 3" },
+    });
+    expect(feedback(bot.id).items).toEqual([]);
+    expect(feedback(bot.id, { since: new Date(0) }).items).toEqual([]);
+    expect(feedback(anna.id).items).toEqual([]);
+  });
+
   test("ein Folge-Set mit derivedFrom, das nach der Entscheidung angelegt wurde, beendet den Punkt", () => {
     const { bot, anna, set } = seedSet();
-    setCandidateSetOutcome(db, anna.actor, set.id, { kind: "refine", note: "mehr wie #2" });
+    none(anna.id, set, "mehr wie #2");
     decidedAt(set, 5_000);
     expect(feedback(bot.id).items).toHaveLength(1);
 
@@ -549,47 +399,63 @@ describe("Ausgang eines Laufs (ADR 0014)", () => {
     createdAt(followUp(set, "Davor"), 4_000);
     createdAt(createCandidateSet(db, { project: project.id, name: "Ohne Verweis" }), 6_000);
     createdAt(followUp(other, "Von anderem"), 6_000);
-    setCandidateSetOutcome(db, anna.actor, set.id, { kind: "none" });
+    none(anna.id, set);
     decidedAt(set, 5_000);
 
     expect(feedback(bot.id).items.map((g) => g.ref)).toEqual(["space-boys/anker-lauf"]);
   });
 
-  test("zurücknehmen beendet den Punkt; ein neuer Ausgang öffnet ihn wieder", () => {
+  test("eine neue Entscheidung ersetzt die alte: `picked` bleibt nicht offen, nur im Fenster", () => {
     const { bot, anna, set } = seedSet();
-    setCandidateSetOutcome(db, anna.actor, set.id, { kind: "none", note: "eins" });
-    clearCandidateSetOutcome(db, set.id);
-    expect(feedback(bot.id).items).toEqual([]);
+    none(anna.id, set, "eins");
+    decidedAt(set, 5_000);
+    const late = new Date(5_000 + FEEDBACK_PICKED_WINDOW_MS + 1);
+    expect(feedback(bot.id, { now: late }).items[0]?.decision).toMatchObject({ kind: "none" });
 
-    setCandidateSetOutcome(db, anna.actor, set.id, { kind: "refine", note: "zwei" });
-    expect(feedback(bot.id).items[0]?.outcome).toMatchObject({ kind: "refine", note: "zwei" });
+    decideSet(db, anna.actor, set.id, { kind: "picked", number: 2 });
+    decidedAt(set, 5_000);
+    expect(feedback(bot.id, { now: new Date(6_000) }).items[0]?.decision).toMatchObject({
+      kind: "picked",
+      pick: { number: 2, ref: "space-boys/anker-lauf-2", version: 1 },
+    });
+    // Am Rand des Fensters (sieben Tage ohne `since`) zählt es noch, danach nicht mehr.
+    const edge = new Date(5_000 + FEEDBACK_PICKED_WINDOW_MS);
+    expect(feedback(bot.id, { now: edge }).items.map((g) => g.ref)).toEqual([
+      "space-boys/anker-lauf",
+    ]);
+    expect(feedback(bot.id, { now: late }).items.map((g) => g.ref)).not.toContain(
+      "space-boys/anker-lauf",
+    );
   });
 
-  test("wer nach dem Folge-Set neu entscheidet, öffnet den Punkt wieder, mit dem neuen Ausgang", () => {
+  test("wer nach dem Folge-Set neu entscheidet, öffnet den Punkt wieder, mit der neuen Entscheidung", () => {
     const { bot, anna, set } = seedSet();
-    setCandidateSetOutcome(db, anna.actor, set.id, { kind: "refine", note: "erst" });
+    none(anna.id, set, "erst");
     decidedAt(set, 5_000);
     createdAt(followUp(set, "Anker-Lauf 2"), 6_000);
     expect(feedback(bot.id).items).toEqual([]);
 
-    setCandidateSetOutcome(db, anna.actor, set.id, { kind: "none", note: "doch nicht" });
+    none(anna.id, set, "doch nicht");
     decidedAt(set, 7_000);
-    expect(feedback(bot.id).items[0]?.outcome).toMatchObject({ kind: "none", note: "doch nicht" });
+    expect(feedback(bot.id).items[0]?.decision).toMatchObject({ kind: "none", note: "doch nicht" });
   });
 
-  test("seine eigene Entscheidung ist kein Feedback; die des Admin-Tokens schon", () => {
-    const { bot, botActor, set } = seedSet();
-    setCandidateSetOutcome(db, botActor, set.id, { kind: "none" });
-    expect(feedback(bot.id).items).toEqual([]);
-    setCandidateSetOutcome(db, { userId: null }, set.id, { kind: "none", note: "vom Skript" });
-    expect(feedback(bot.id).items[0]?.outcome).toMatchObject({ by: null, note: "vom Skript" });
+  test("die eigene Entscheidung ist kein Feedback; die des Admin-Tokens schon", () => {
+    const { bot, ben, set } = seedSet();
+    // Ben hat selbst einen Kandidaten im Set: Seine eigene Entscheidung meldet ihm nichts, dem Agenten schon.
+    addCandidates(db, set.id, [{ files }], ben.id);
+    none(ben.id, set);
+    expect(feedback(ben.id).items).toEqual([]);
+    expect(feedback(bot.id).items).toHaveLength(1);
+    none(null, set, "vom Skript");
+    expect(feedback(ben.id).items[0]?.decision).toMatchObject({ by: null, note: "vom Skript" });
   });
 
-  test("nur wer Kandidaten im Set angelegt hat, bekommt den Ausgang", () => {
+  test("nur wer Kandidaten im Set angelegt hat, bekommt die Entscheidung", () => {
     const { bot, anna, ben, set } = seedSet();
     const helper = createAgent(db, { handle: "helper", name: "Helper" });
     addCandidates(db, set.id, [{ files }], helper.id);
-    setCandidateSetOutcome(db, anna.actor, set.id, { kind: "none" });
+    none(anna.id, set);
 
     expect(feedback(bot.id).items).toHaveLength(1);
     expect(feedback(helper.id).items).toHaveLength(1);
@@ -599,7 +465,7 @@ describe("Ausgang eines Laufs (ADR 0014)", () => {
 
   test("archivierte Sets und Projekte erscheinen nicht; die Projektbeschränkung gilt", () => {
     const { project, bot, anna, set } = seedSet();
-    setCandidateSetOutcome(db, anna.actor, set.id, { kind: "none" });
+    none(anna.id, set);
     expect(feedback(bot.id, { projectIds: [project.id] }).items).toHaveLength(1);
     expect(feedback(bot.id, { projectIds: [] }).items).toEqual([]);
     expect(feedback(bot.id, { projectIds: ["anderes"] }).items).toEqual([]);
@@ -613,7 +479,7 @@ describe("Ausgang eines Laufs (ADR 0014)", () => {
 
   test("since und nextSince: die Entscheidung kommt in genau einem Abruf; ab der Abrufzeit erst im nächsten", () => {
     const { bot, anna, set } = seedSet();
-    setCandidateSetOutcome(db, anna.actor, set.id, { kind: "none" });
+    none(anna.id, set);
     decidedAt(set, 5_000);
 
     // Ohne `since` steht alles Offene da, wie alt es auch ist.
@@ -623,23 +489,23 @@ describe("Ausgang eines Laufs (ADR 0014)", () => {
     expect(feedback(bot.id, { since: new Date(5_001) }).items).toEqual([]);
     expect(feedback(bot.id, { now: new Date(5_000) }).items).toEqual([]);
     expect(feedback(bot.id, { now: new Date(5_001) }).items).toHaveLength(1);
-    // Der Ausgang ist eine Änderung des Sets: Wer ihn schon kennt, ruft mit `since` danach nichts Neues ab.
+    // Die Entscheidung ist eine Änderung des Sets: Wer sie schon kennt, ruft mit `since` danach nichts Neues ab.
     const first = feedback(bot.id);
     expect(feedback(bot.id, { since: first.nextSince }).items).toEqual([]);
   });
 
-  test("Kette über zwei Stufen: Jeder Ausgang bleibt offen, bis sein Folge-Set da ist", () => {
+  test("Kette über zwei Stufen: Jede Entscheidung bleibt offen, bis ihr Folge-Set da ist", () => {
     const { bot, anna, set: first } = seedSet();
-    setCandidateSetOutcome(db, anna.actor, first.id, { kind: "refine", note: "Lauf 1" });
+    none(anna.id, first, "Lauf 1");
     decidedAt(first, 5_000);
     const second = followUp(first, "Lauf 2");
     addCandidates(db, second.id, [{ files }], bot.id);
     createdAt(second, 6_000);
     expect(feedback(bot.id).items).toEqual([]);
 
-    setCandidateSetOutcome(db, anna.actor, second.id, { kind: "none", note: "Lauf 2" });
+    none(anna.id, second, "Lauf 2");
     decidedAt(second, 7_000);
-    expect(feedback(bot.id).items.map((g) => [g.ref, g.outcome?.note])).toEqual([
+    expect(feedback(bot.id).items.map((g) => [g.ref, g.decision?.note])).toEqual([
       ["space-boys/lauf-2", "Lauf 2"],
     ]);
 
@@ -649,9 +515,9 @@ describe("Ausgang eines Laufs (ADR 0014)", () => {
     expect(feedback(bot.id, { since: new Date(0) }).items).toEqual([]);
   });
 
-  test("Gruppen sortieren nach ihrem ältesten Punkt: ein alter Ausgang steht vor einem neuen Thread", () => {
+  test("Gruppen sortieren nach ihrem ältesten Punkt: eine alte Entscheidung steht vor einem neuen Thread", () => {
     const { bot, anna, set, anker } = seedSet();
-    setCandidateSetOutcome(db, anna.actor, set.id, { kind: "none" });
+    none(anna.id, set);
     decidedAt(set, 1_000);
     const root = createComment(db, anna.actor, { assetId: anker.id, body: "Rost heller" });
     setTime("comments", "created_at", root.id, 2_000);
@@ -922,43 +788,6 @@ describe("Änderungen zwischen zwei Seiten und zwei Abrufen", () => {
     );
   });
 
-  test("eine eigene Markierung an einem übernommenen Kandidaten schiebt das Set nicht vor den Cursor", () => {
-    const { project, bot, anna } = seed();
-    const t0 = 1_000_000;
-    const a1 = asset(project.id, "A1", bot.id);
-    setTime(
-      "comments",
-      "created_at",
-      createComment(db, anna.actor, { assetId: a1.id, body: "A1" }).id,
-      t0 + 3000,
-    );
-    const set = createCandidateSet(db, { project: project.id, name: "Lauf" });
-    const [c1, c2] = addCandidates(db, set.id, [{ files }, { files }], bot.id).map((c) => c.id);
-    promoteCandidates(db, { userId: null }, set.id, {
-      ids: [c1 ?? ""],
-      target: { kind: "new-asset", name: "Final" },
-    });
-    markCandidates(db, anna.actor, set.id, { ids: [c1 ?? ""], mark: "favorite" });
-    markCandidates(db, anna.actor, set.id, { ids: [c2 ?? ""], mark: "rejected" });
-    setTime("candidates", "promoted_at", c1 ?? "", t0 + 1000, "version_id");
-    setTime("candidates", "marked_at", c1 ?? "", t0 + 5000, "version_id");
-    setTime("candidates", "marked_at", c2 ?? "", t0 + 6000, "version_id");
-
-    let step = 0;
-    const first = walk(bot.id, { limit: 1, now: new Date(t0 + 10_000) }, () => {
-      // Nach der ersten Seite nimmt der Agent seine Markierung an Kandidat 1 zurück: Als eigene zählt sie nicht,
-      // die Zeit des Kandidaten fiele ohne sie auf die alte Übernahme zurück.
-      if (step++ === 0) {
-        markCandidates(db, { userId: bot.id }, set.id, { ids: [c1 ?? ""], mark: "none" });
-      }
-    });
-    expect(first.map((p) => summary(p))).toEqual([
-      [["space-boys/a1", "t:A1"]],
-      [["space-boys/lauf", "m:2=rejected"]],
-    ]);
-    expect(walk(bot.id, { since: first[0]?.nextSince }).flatMap((p) => p.items)).toEqual([]);
-  });
-
   test("jede Änderung kommt in genau einem Abruf: vor der Abrufzeit in diesem, ab ihr im nächsten", () => {
     const { project, bot, anna, anker } = seed();
     const t0 = 1_000_000;
@@ -966,14 +795,14 @@ describe("Änderungen zwischen zwei Seiten und zwei Abrufen", () => {
     const exactly = createComment(db, anna.actor, { assetId: anker.id, body: "genau dann" });
     setTime("comments", "created_at", before.id, t0 - 1);
     setTime("comments", "created_at", exactly.id, t0);
-    // Verwerfung und Markierung genau zur Abrufzeit gehören ebenfalls zum nächsten Abruf.
+    // Verwerfung und Entscheidung genau zur Abrufzeit gehören ebenfalls zum nächsten Abruf.
     const kabine = asset(project.id, "Kabine", bot.id);
     setVersionStatus(db, anna.actor, kabine.id, 1, { status: "rejected", reason: "Eckig" });
     db.$client.prepare("UPDATE status_changes SET created_at = ?").run(t0);
     const set = createCandidateSet(db, { project: project.id, name: "Lauf" });
-    const [candidate] = addCandidates(db, set.id, [{ files }], bot.id);
-    markCandidates(db, anna.actor, set.id, { ids: [candidate?.id ?? ""], mark: "favorite" });
-    setTime("candidates", "marked_at", candidate?.id ?? "", t0, "version_id");
+    addCandidates(db, set.id, [{ files }], bot.id);
+    decideSet(db, anna.actor, set.id, { kind: "none" });
+    setTime("assets", "set_outcome_at", set.id, t0);
 
     const first = feedback(bot.id, { now: new Date(t0) });
     expect(summary(first)).toEqual([["space-boys/anker", "t:davor"]]);
@@ -981,7 +810,7 @@ describe("Änderungen zwischen zwei Seiten und zwei Abrufen", () => {
     expect(summary(second)).toEqual([
       ["space-boys/anker", "t:genau dann"],
       ["space-boys/kabine", "r:Eckig"],
-      ["space-boys/lauf", "m:1=favorite"],
+      ["space-boys/lauf", "d:none"],
     ]);
     // Mit `since` stehen nur die geänderten Punkte in einer Gruppe: Die Kabine ist verworfen, ihre Verwerfung
     // aber nicht neu.
@@ -1047,16 +876,16 @@ describe("Last (N-3)", () => {
         }
       }
       const insCandidate = raw.prepare(
-        "INSERT INTO candidates (version_id, mark, marked_by, marked_at, promoted_version_id, promoted_at) VALUES (?, ?, ?, ?, ?, ?)",
+        "INSERT INTO candidates (version_id, promoted_version_id, promoted_at, promoted_by) VALUES (?, ?, ?, ?)",
       );
       const decide = raw.prepare(
-        "UPDATE assets SET set_outcome = 'none', set_outcome_reasons = '[\"style\"]', set_outcome_note = 'zu bunt', set_outcome_basis = '[]', set_outcome_by = ?, set_outcome_at = ? WHERE id = ?",
+        "UPDATE assets SET set_outcome = 'none', set_outcome_reasons = '[\"style\"]', set_outcome_note = 'zu bunt', set_outcome_by = ?, set_outcome_at = ? WHERE id = ?",
       );
       const insFollowUp = raw.prepare(
         "INSERT INTO assets (id, project_id, slug, name, description, type, type_auto, kind, shared_provenance, created_at, updated_at) VALUES (?, ?, ?, ?, '', 'image', 1, 'candidate_set', ?, ?, ?)",
       );
-      // 50 Sets mit je 40 Kandidaten des Agenten; Anna hat jeden vierten markiert, in zehn Sets einen übernommen. In 20
-      // Sets hat sie einen Ausgang festgehalten (ADR 0014), in zehn davon hat der Agent schon ein Folge-Set angelegt.
+      // 50 Sets mit je 40 Kandidaten des Agenten; Anna hat in zehn Sets einen behalten. Über 20 Sets hat sie „Keiner
+      // passt“ entschieden (ADR 0020), in zehn davon hat der Agent schon ein Folge-Set angelegt.
       for (let i = 0; i < 50; i++) {
         const id = `s${String(i).padStart(6, "0")}`;
         insAsset.run(id, project.id, id, `Lauf ${i}`, "candidate_set", now - i * 1000, now);
@@ -1072,15 +901,12 @@ describe("Last (N-3)", () => {
             bot.id,
             now - i * 1000,
           );
-          const mark = n % 4 === 0 ? (n % 8 === 0 ? "rejected" : "favorite") : "none";
-          const promoted = i < 10 && n === 1;
+          const kept = i < 10 && n === 1;
           insCandidate.run(
             `${id}v${n}`,
-            mark,
-            mark === "none" ? null : anna.id,
-            mark === "none" ? null : now - (i * 40 + n) * 1000,
-            promoted ? `a${String(i + 1).padStart(6, "0")}v1` : null,
-            promoted ? now - i * 1000 : null,
+            kept ? `a${String(i + 1).padStart(6, "0")}v1` : null,
+            kept ? now - i * 1000 : null,
+            kept ? anna.id : null,
           );
         }
         setCurrent.run(`${id}v40`, id);
@@ -1118,7 +944,7 @@ describe("Last (N-3)", () => {
       agentProjekt: timed({ userId: bot.id, project: "last" }),
       mensch: timed({ userId: anna.id }),
     };
-    // Agent: offene Threads an eigenen Versionen und mit Erwähnung, Verwerfungen, Sichtung in allen 50 Sets.
+    // Agent: offene Threads an eigenen Versionen und mit Erwähnung, Verwerfungen, Entscheidungen; Threads in allen 50 Sets.
     const all = (filter: FeedbackFilter) => {
       const groups: OpenFeedback["items"] = [];
       let cursor: string | undefined;
@@ -1131,8 +957,8 @@ describe("Last (N-3)", () => {
     };
     const groups = all({ userId: bot.id });
     expect(groups.filter((g) => g.kind === "candidate_set")).toHaveLength(50);
-    // Zehn Ausgänge warten noch auf den Agenten, die zehn mit Folge-Set nicht mehr.
-    expect(groups.filter((g) => g.outcome)).toHaveLength(10);
+    // Zehn Entscheidungen warten noch auf den Agenten, die zehn mit Folge-Set nicht mehr.
+    expect(groups.filter((g) => g.decision)).toHaveLength(10);
     expect(groups.filter((g) => g.rejection)).toHaveLength(2100);
     expect(
       groups.flatMap((g) => g.threads).filter((t) => t.reasons.includes("mentioned")),

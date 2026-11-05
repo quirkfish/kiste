@@ -183,11 +183,10 @@ function detail(): CandidateSetDetail {
     updatedAt: "2026-01-01T00:00:00.000Z",
     url: "http://localhost:3000/p/p/sets/set",
     provenance: {},
-    counts: { none: 5, favorite: 0, rejected: 0, total: 5, promoted: 0 },
+    counts: { total: 5, kept: 0 },
     creator: null,
     previewSha256s: [],
     previewPending: false,
-    outcome: null,
     derivedFrom: [],
     favorite: null,
     pick: null,
@@ -200,7 +199,7 @@ function detail(): CandidateSetDetail {
 test("die Liste der Sets fragt nach, solange der Server die Vorschau als unfertig meldet, höchstens 40-mal", () => {
   const set = (total: number, previews: number, previewPending: boolean) => ({
     ...detail(),
-    counts: { none: total, favorite: 0, rejected: 0, total, promoted: 0 },
+    counts: { total, kept: 0 },
     previewSha256s: Array.from({ length: previews }, (_, i) => String(i).repeat(64)),
     previewPending,
   });

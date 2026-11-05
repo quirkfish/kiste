@@ -164,17 +164,13 @@ describe("GET /search", () => {
       candidates: [1, 2, 3].map((seed) => ({ files, provenance: { seed } })),
     });
     expect(added.status).toBe(201);
-    const [first, second] = added.body.items as { id: string }[];
-    for (const [candidate, mark] of [
-      [first, "favorite"],
-      [second, "rejected"],
-    ] as const) {
-      const marked = await rainer.request("PATCH", `/candidate-sets/${set.body.id}/candidates`, {
-        ids: [candidate?.id],
-        mark,
-      });
-      expect(marked.status).toBe(200);
-    }
+    const [first] = added.body.items as { id: string }[];
+    // Rainer behält #1 als eigenes Asset: `counts.kept` zählt es.
+    const kept = await rainer.request("POST", `/candidate-sets/${set.body.id}/promote`, {
+      ids: [first?.id],
+      target: { kind: "new-asset", name: "Behalten" },
+    });
+    expect(kept.status).toBe(201);
     await t.api("POST", "/projects/space-boys/candidate-sets", { name: "Leerer Lauf" });
     // Der Favorit des Agenten ist die Wahl (ADR 0020): Der Treffer nennt sie.
     expect(
@@ -197,13 +193,13 @@ describe("GET /search", () => {
     // Ein Set trägt Ersteller und Zähler wie sein Detail; ohne Kandidaten gibt es Zähler, aber keinen Ersteller.
     expect(hit("Anker-Lauf")).toMatchObject({
       creator: { handle: "comfy-bot", kind: "agent" },
-      counts: { none: 1, favorite: 1, rejected: 1, total: 3, promoted: 0 },
+      counts: { total: 3, kept: 1 },
       pick: 3,
       decision: null,
     });
     expect(hit("Leerer Lauf")).toMatchObject({
       creator: null,
-      counts: { none: 0, favorite: 0, rejected: 0, total: 0, promoted: 0 },
+      counts: { total: 0, kept: 0 },
       pick: null,
       decision: null,
     });

@@ -5,8 +5,7 @@ import { useTranslation } from "react-i18next";
 /**
  * Die Wahl eines Sets in Listen (Bibliothek, Suche, Vorschau, Sets eines Projekts; ADR 0020): „Gewählt: #3“, ohne Wahl
  * nichts. Nach „Keiner passt“ (`decision` `none`) bleibt die Wahl gespeichert, aber ihre Version ist verworfen: dann
- * „Verworfen: #3“, wie die Kachel des Sets. Die Zahl der Kandidaten steht dort schon als Marke oder Text; Markierungen
- * zählen nicht mehr.
+ * „Verworfen: #3“, wie die Kachel des Sets. Die Zahl der Kandidaten steht dort schon als Marke oder Text.
  */
 export function SetPick({
   pick,

@@ -172,13 +172,10 @@ const EXPLAINED = new Map([
     "fixed_in_before_comment",
     "The version given with --fixed-in is older than the commented version. Name the commented version or a later one.",
   ],
-  [
-    "set_archived",
-    "The candidate set is archived. Restore it in the web UI before promoting candidates.",
-  ],
+  ["set_archived", "The candidate set is archived. Restore it in the web UI first."],
   [
     "target_archived",
-    "The target asset is archived. Restore it in the web UI before promoting candidates into it.",
+    "The target asset of the candidate set is archived. Restore it in the web UI first.",
   ],
   [
     "idempotency_in_progress",

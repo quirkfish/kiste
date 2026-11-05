@@ -28,7 +28,7 @@ Agenten und ihre Tokens verwaltet nur ein globaler Admin.
 | Scope | Erlaubt |
 |---|---|
 | `read` | Projekte, Assets, Dateien, Kommentare und Verlauf lesen; offenes Feedback |
-| `write` | Assets, Versionen und Kandidaten-Sets anlegen, hochladen, Status setzen (`draft`, `review`), Kandidaten markieren und übernehmen; mit einem Agenten-Token für alle Projekte auch Projekte anlegen |
+| `write` | Assets, Versionen und Kandidaten-Sets anlegen, hochladen, Status setzen (`draft`, `review`), den Favoriten setzen, Kandidaten behalten; mit einem Agenten-Token für alle Projekte auch Projekte anlegen |
 | `comment` | Kommentare schreiben, ändern und erledigen |
 
 Üblich sind alle drei, deshalb sind sie vorbelegt. Ein Agent, der nur prüft, braucht `read` und `comment`. Die meisten Befehle brauchen `read` mit: Eine Referenz wie `space-boys/anker` löst Kiste über eine Leseabfrage auf (Tabellen in 2.1 und 4.1).
@@ -39,7 +39,7 @@ Agenten und ihre Tokens verwaltet nur ein globaler Admin.
 |---|---|---|---|---|---|---|
 | Projekt, Assets, Versionen, Dateien, Kommentare, Sets, Suche und offenes Feedback lesen; Download-URL ausstellen | ja | ja | ja | ja | ja | ja (`read`) |
 | Kommentieren, antworten, Threads erledigen und wiedereröffnen, eigene Kommentare ändern und löschen | – | ja | ja | ja | ja | ja (`comment`) |
-| Hochladen, Asset und Version ändern, Tags, als aktuell markieren, archivieren; Kandidaten-Sets anlegen, markieren, übernehmen, Ausgang eines Laufs festhalten | – | – | ja | ja | ja | ja (`write`; Ausgang mit `comment`) |
+| Hochladen, Asset und Version ändern, Tags, als aktuell markieren, archivieren; Kandidaten-Sets anlegen, Favorit setzen (nur Agenten), über ein Set entscheiden (nur Menschen), Kandidaten behalten | – | – | ja | ja | ja | ja (`write`; „Keiner passt“ mit `comment`) |
 | Status setzen, auch freigeben und verwerfen | – | – | ja | ja | ja | ja (`write`; Agenten nur `draft` und `review`) |
 | Fremde Kommentare ändern oder löschen (Moderation) | – | – | – | ja | ja | nein |
 | Asset oder Set in ein anderes Projekt verschieben | – | – | – | im Quellprojekt (im Ziel genügt Bearbeiter) | ja | nein |
@@ -212,7 +212,7 @@ Globale Optionen gehen vor oder nach dem Befehl, die eigenen Optionen eines Befe
 | `set create <projekt> <name> [--description text\|@datei] [--tag t]… [--target projekt/asset] [--derived-from projekt/set#n[,#m…]] [--provenance json\|@datei]` | leeres Kandidaten-Set, immer mit Beschreibung: wofür es ist (Abschnitt 8); gibt `projekt/set` aus; `--target` nennt das Asset, für das der Lauf ist, `--derived-from`, woraus er folgt (Abschnitt 11) | `write` |
 | `set add <projekt/set> <dateien…> [--provenance-from datei.jsonl]` | je Datei ein Kandidat, in Stapeln zu 100; Herkunft und Renditions je Datei aus der JSONL-Datei (Abschnitt 7) | `read`, `write` |
 | `set favorite <projekt/set> <nr>` | den eigenen Favoriten setzen, nur mit einem Agenten-Token: Er wird sofort die aktuelle Version des Ziels; die Ausgabe nennt `projekt/asset` und Version zum Weiterarbeiten (Abschnitt 11.2) | `read`, `write` |
-| `set promote <projekt/set> <nr…> (--new name \| --asset projekt/asset)` | Kandidaten übernehmen (Nummern aus `kiste show` bzw. `#` in `kiste feedback`); ein archiviertes Set oder Ziel-Asset ergibt 409 (`set_archived`, `target_archived`), erst in der Web-UI wiederherstellen | `read`, `write` |
+| `set promote <projekt/set> <nr…> --new name` | Kandidaten als eigenes, neues Asset behalten (Nummern aus `kiste show`); keine Entscheidung über das Set. In ein bestehendes Asset kommt ein Kandidat nur als Favorit oder Wahl (Abschnitt 11), `--asset` gibt es nicht mehr (Exit 2). Die Wahl des Sets liegt schon im Ziel und ergibt 409 `conflict`, ein verdrängter Favorit lässt sich behalten. Ein archiviertes Set ergibt 409 `set_archived`, erst in der Web-UI wiederherstellen | `read`, `write` |
 
 **Rolle als Obergrenze:** Die Scopes gelten nur, soweit die Rolle im Projekt reicht (`read` ab Betrachter, `comment` ab Kommentator, `write` ab Bearbeiter; ein Agenten-Token wirkt als Bearbeiter). Mit dem persönlichen Token eines Betrachters endet `push` deshalb mit `insufficient_role` (HTTP 403, Exit 1), auch wenn das Token `write` trägt.
 
@@ -298,12 +298,12 @@ Jedes Werkzeug ist eine Folge von API-Aufrufen mit dem Token des Agenten: Es dar
 - **Renditions** (Abschnitt 7): `upload_rendition` liefert je Datei eine URL; der Upload antwortet mit dem SHA-256, der dann als `renditions: [{kind, sha256}]` in `upload_version` oder einem Eintrag von `add_candidates` steht. Ein unbekannter SHA-256 wird abgelehnt, bevor die Hauptdatei hochgeht.
 - **`search_assets`:** `match`, `sort` und `kind` wirken wie `--any`, `--sort` und `--kind` der CLI (Abschnitt 8). Treffer tragen die Tags und die Beschreibung, einzeilig auf 200 Zeichen gekürzt (`get_asset` liefert sie ganz). Die REST-Route `GET /search` hat dieselben Parameter und nennt je Treffer zusätzlich `matchedTerms`, `creator` und bei Sets `counts` (Abschnitt 8).
 - **Stellen:** `add_comment` nimmt `anchor` (Abschnitt 10); `list_open_feedback` liefert je Thread `anchor` und `anchorPx`; `get_asset` nennt in `openAnchored`, wie viele der offenen Threads an einer Stelle hängen.
-- **Favorit und Entscheidung** (Abschnitt 11): `create_candidate_set` nimmt `target` und `derivedFrom` und nennt das Ziel; `set_favorite` setzt den Favoriten und liefert `{set, favorite, pick, target: {ref, version, url}, url}`: Mit `target.ref` arbeitet der Agent weiter. `list_open_feedback` liefert je Set `decision` (`by` als Handle) und, solange es ihn gibt, den älteren `outcome`.
-- **`list_versions` bei einem Kandidaten-Set** liefert eine Seite Kandidaten nach Nummer, kompakt (ein Set hat leicht Hunderte): `limit` 1 bis 100 (Standard 50), `cursor` = `nextCursor` der vorigen Seite, bis er fehlt. Das Ergebnis hat `asset`, `kind`, `currentVersion`, `url`, `counts` für das ganze Set (`none`, `favorite`, `rejected`, `total`, `promoted`), `favorite` und `pick` (Nummern), `target` (`{ref, version, url}`, `version` ist die der Wahl), `decision` (`{kind, by, at}`), jeweils nur, wenn es sie gibt, und `items`: je Kandidat `number`, `mark` (`none`, `favorite`, `rejected`), `seed`, `thumbnail` (`true`, wenn es eins gibt: `get_download_url` mit `version` = Nummer und `rendition` `thumb-256`), `promoted` (`{ref, version}`, wenn übernommen), `targetVersion` (seine Version im Ziel, seit er Favorit oder Wahl war) und `url`. Einen Prompt, den alle Kandidaten der Seite teilen, nennt das Ergebnis einmal als `prompt`; sonst hat jeder Kandidat seinen eigenen, auf 300 Zeichen gekürzt. Herkunft, Metadaten und Dateien der Kandidaten stehen nicht darin (die Web-UI zeigt sie). Normale Assets listet `list_versions` wie bisher vollständig.
+- **Favorit und Entscheidung** (Abschnitt 11): `create_candidate_set` nimmt `target` und `derivedFrom` und nennt das Ziel; `set_favorite` setzt den Favoriten und liefert `{set, favorite, pick, target: {ref, version, url}, url}`: Mit `target.ref` arbeitet der Agent weiter. `list_open_feedback` liefert je Set `decision` (`by` als Handle).
+- **`list_versions` bei einem Kandidaten-Set** liefert eine Seite Kandidaten nach Nummer, kompakt (ein Set hat leicht Hunderte): `limit` 1 bis 100 (Standard 50), `cursor` = `nextCursor` der vorigen Seite, bis er fehlt. Das Ergebnis hat `asset`, `kind`, `currentVersion`, `url`, `counts` für das ganze Set (`total`, `kept`: Anzahl der Kandidaten und der als eigenes Asset behaltenen), `favorite` und `pick` (Nummern), `target` (`{ref, version, url}`, `version` ist die der Wahl), `decision` (`{kind, by, at}`), jeweils nur, wenn es sie gibt, und `items`: je Kandidat `number`, `seed`, `thumbnail` (`true`, wenn es eins gibt: `get_download_url` mit `version` = Nummer und `rendition` `thumb-256`), `promoted` (`{ref, version}`, wenn ein Mensch ihn als eigenes Asset behalten hat), `targetVersion` (seine Version im Ziel, seit er Favorit oder Wahl war) und `url`. Einen Prompt, den alle Kandidaten der Seite teilen, nennt das Ergebnis einmal als `prompt`; sonst hat jeder Kandidat seinen eigenen, auf 300 Zeichen gekürzt. Herkunft, Metadaten und Dateien der Kandidaten stehen nicht darin (die Web-UI zeigt sie). Normale Assets listet `list_versions` wie bisher vollständig.
 - `version` heißt bei einem Kandidaten-Set die Kandidatennummer. Ohne Angabe gilt die aktuelle Version; bei einem Set ist das der jüngste Kandidat, deshalb besser immer die Nummer nennen.
 - `add_candidates` mit mehreren Einträgen: Lehnt die API einen Eintrag ab, kommen die URLs der Einträge davor als zweiter Inhalt der Fehlerantwort mit; sie gelten weiter.
 - **`create_project`** legt ein Projekt an, nur mit einem Agenten-Token für alle Projekte (sonst `token_not_allowed`). Das Ergebnis hat `id`, `slug`, `name`, `description`, `role` (`editor`) und `url`; mit dem Slug als `project` gehen `create_asset` und `create_candidate_set` sofort. Ist der Slug (angegeben oder aus dem Namen) vergeben, entsteht nichts: `Error slug_taken (HTTP 409)`, und `Details` nennt das vorhandene Projekt (`{"project": {"id", "slug", "name"}}`). So findet ein Agent in einer neuen Sitzung sein Projekt wieder.
-- **Nicht über MCP:** Kandidaten übernehmen (`set promote` der CLI; der Weg eines Agenten ist der Favorit, Abschnitt 11) und Projekte auflisten. Entscheiden über ein Set tut nur ein Mensch. **Nie über MCP und nie mit einem API-Token**, auch nicht dem eines Admins: Projekte verwalten (ändern, archivieren), Mitglieder, Einladungen, Konten, Agenten und Tokens, Gast-Links, das Audit-Log.
+- **Nicht über MCP:** Kandidaten behalten (`set promote --new` der CLI; der Weg eines Agenten ist der Favorit, Abschnitt 11) und Projekte auflisten. Entscheiden über ein Set tut nur ein Mensch. **Nie über MCP und nie mit einem API-Token**, auch nicht dem eines Admins: Projekte verwalten (ändern, archivieren), Mitglieder, Einladungen, Konten, Agenten und Tokens, Gast-Links, das Audit-Log.
 - `resolve_comment` mit einer `version`, die älter ist als die kommentierte, ergibt 422 `fixed_in_before_comment`.
 
 ### 4.2 Anleitung des Servers
@@ -375,7 +375,7 @@ Weitere freie Felder (`model`, `negativePrompt`, `steps`, `blender` …) sind er
 - **`derivedFrom` ist mehr als Information.** Anders als `sources` (frei, nicht geprüft) nennt es Kandidaten eines Sets und verkettet Läufe. Der Server prüft die Verweise beim Anlegen des Sets (gleiches Projekt, Kandidat vorhanden) und legt je Verweis zusätzlich die ID des Sets ab (`{ref, number, set}`): Die Referenz ändert sich beim Umbenennen oder Verschieben, die ID nicht.
 - **Prompt und Seed aus der Datei:** Bei ComfyUI- und A1111-PNGs liest der Server beides selbst. Die Herkunft ergänzt, was nicht in der Datei steht; stehen beide Quellen da, gilt beim Seed die Herkunft, beim Prompt die Datei.
 
-**Kandidaten-Sets.** Die Herkunft des Sets (`set create --provenance`, `create_candidate_set`) gilt für jeden Kandidaten; dessen eigene Werte gewinnen. Typisch: `tool` und `workflow` am Set, `seed` und `prompt` je Kandidat. Beim Übernehmen bleibt die Herkunft des Kandidaten erhalten, dazu kommt `candidate: { set, number }`.
+**Kandidaten-Sets.** Die Herkunft des Sets (`set create --provenance`, `create_candidate_set`) gilt für jeden Kandidaten; dessen eigene Werte gewinnen. Typisch: `tool` und `workflow` am Set, `seed` und `prompt` je Kandidat. Wird ein Kandidat Favorit, Wahl oder behalten, bleibt seine Herkunft in der neuen Version erhalten, dazu kommt `candidate: { set, number }`.
 
 **Sprite-Sheets.** Ein Sprite-Sheet ist eine Animation als Raster in einem Bild (etwa die Frames eines Videos aus ComfyUI). Kiste errät das Raster nicht; der Agent gibt es in den freien Metadaten mit: `metadata.spritesheet = {"columns": 8, "rows": 8, "frames": 60, "fps": 24}`. `columns` und `rows` sind je 1–64, `frames` höchstens `columns`·`rows` (ohne Angabe alle Zellen), `fps` 1–120 (ohne Angabe 24); die Frames laufen zeilenweise von links oben, andere Felder sind nicht erlaubt. Ein ungültiges Raster lehnt der Server beim Anlegen mit 422 `invalid` ab (die Meldung nennt das Feld). Die Web-UI spielt solche Bilder als Flipbook ab: im Viewer mit Bildrate, Einzelbild und „Ganzes Sheet“, im Kontaktabzug und in der Bibliothek direkt in der Kachel (beim Darüberfahren und mit „Alle abspielen“ im selben Takt). Fehlt das Raster, kann ein Bearbeiter es im Viewer nachtragen, im Set auch für alle Kandidaten.
 
@@ -514,7 +514,7 @@ space-boys/weite  audio  draft     v1       0         audio/musik,stimmung/ruhig
 - **`--any`** (MCP `match: "any"`): Ein Wort genügt, und Treffer mit mehr getroffenen Wörtern stehen vorn (bei `relevance`, dem Standard mit Suchwort, und `approved`; bei gleicher Zahl entscheidet die Relevanz). Ohne `--any` müssen alle Wörter vorkommen, jedes auch als Wortanfang: Die Suche oben fände dann nur Weite. Ohne `--sort approved` stünde Weite auch mit `--any` vorn (zwei Wörter getroffen statt eines).
 - **`--sort approved`** („Freigegebene zuerst“): freigegeben, dann `review`, `draft`, `rejected`; Verworfene stehen zuletzt, bleiben aber in der Liste. In einer Gruppe gilt die Relevanz, ohne Suchwort die Neuesten. Die weiteren Sortierungen: `relevance`, `created`, `updated`, `name`.
 - **`--kind any`** nimmt Kandidaten-Sets in die Liste (Spalte TYPE: `set`), `--kind candidate_set` listet nur Sets. Ein Set zählt beim Rang wie ein Entwurf, und ein Statusfilter trifft nur Assets.
-- Die Tabelle zeigt die Tags und darunter die gekürzte Beschreibung (`kiste show` alles). `--json` und REST (`GET /search`) liefern beides ganz und dazu je Treffer `matchedTerms` (welche Suchwörter in welchem Feld getroffen haben: `name`, `description`, `tags`, `prompt`, `comments`), `creator` (wer es angelegt hat: bei einem Asset der Ersteller der aktuellen Version, bei einem Set der des ersten Kandidaten; `null` ohne Version bzw. Kandidaten und bei Anlage ohne Benutzer) und bei Sets `counts` (`none`, `favorite`, `rejected`, `total`, `promoted`: wie weit die Sichtung ist; bei Assets `null`). Bei MCP stehen Tags und die auf 200 Zeichen gekürzte Beschreibung im Treffer, die übrigen Felder nicht.
+- Die Tabelle zeigt die Tags und darunter die gekürzte Beschreibung (`kiste show` alles). `--json` und REST (`GET /search`) liefern beides ganz und dazu je Treffer `matchedTerms` (welche Suchwörter in welchem Feld getroffen haben: `name`, `description`, `tags`, `prompt`, `comments`), `creator` (wer es angelegt hat: bei einem Asset der Ersteller der aktuellen Version, bei einem Set der des ersten Kandidaten; `null` ohne Version bzw. Kandidaten und bei Anlage ohne Benutzer) und bei Sets `counts` (`total`, `kept`: Kandidaten und davon als eigenes Asset behaltene; bei Assets `null`), `pick` (Nummer der Wahl) und `decision` (`picked`, `none` oder `null`). Bei MCP stehen Tags und die auf 200 Zeichen gekürzte Beschreibung im Treffer, die übrigen Felder nicht.
 - Passt ein freigegebener Treffer, lädt der Agent ihn (`kiste pull`), statt etwas Neues zu erzeugen.
 
 ## 9. Feedback lesen: `since`, `nextSince` und Blättern
@@ -523,10 +523,9 @@ space-boys/weite  audio  draft     v1       0         audio/musik,stimmung/ruhig
 
 Was darin steht:
 
-- **Threads:** offene Kommentar-Threads an Versionen und Kandidaten, die der Agent angelegt hat (auch an übernommenen Versionen), und offene Threads, in denen jemand ihn @erwähnt. Ein eigener Wurzelkommentar zählt erst, wenn jemand anderes geantwortet hat. `reasons` sagt, warum der Thread dabei ist (`own_version`, `mentioned`); `id` ist die Thread-ID für `comment --reply` und `--resolve`. Hängt der Thread an einer Stelle der Version, trägt er `anchor` und bei Bildern `anchorPx` (Abschnitt 10).
+- **Threads:** offene Kommentar-Threads an Versionen und Kandidaten, die der Agent angelegt hat (auch an Versionen aus Favorit, Wahl oder Behalten), und offene Threads, in denen jemand ihn @erwähnt. Ein eigener Wurzelkommentar zählt erst, wenn jemand anderes geantwortet hat. `reasons` sagt, warum der Thread dabei ist (`own_version`, `mentioned`); `id` ist die Thread-ID für `comment --reply` und `--resolve`. Hängt der Thread an einer Stelle der Version, trägt er `anchor` und bei Bildern `anchorPx` (Abschnitt 10).
 - **Verwerfungen:** eine Verwerfung einer eigenen Version, **solange sie die aktuelle Version ist**. Mit der nächsten Version ist sie erledigt. Sie nennt die Begründung des Menschen (`rejection.reason`).
-- **Sichtung** (bei Kandidaten-Sets): was Menschen mit den eigenen Kandidaten gemacht haben (Favorit, verworfen, zurückgenommen) und wohin übernommen wurde (`promoted` mit `by` und `at`; `null`, wenn das übernommene Asset heute in einem Projekt liegt, das das Token nicht sieht), mit Seed und Prompt. Das ist Information, kein Auftrag: Welche Seeds gefielen, zeigt die nächste Richtung.
-- **Entscheidung** (bei Kandidaten-Sets, `decision`): was ein Mensch über das Set entschieden hat (Abschnitt 11.3). `picked` ist Information und kommt einmal (im Fenster wie die Sichtung): Dieser Kandidat gilt und ist die aktuelle Version des Ziels. Weicht er vom Favoriten ab, steht an seiner Version im Ziel ein offener Thread „Gewählt: #n statt deines Favoriten #m.“. `none` („Keiner passt“, mit Gründen und Notiz) ist ein Auftrag und bleibt offen, bis ein Folge-Set folgt (Abschnitt 11.4); die verworfene Wahl steht als Verwerfung beim Ziel. Ältere Sets tragen dazu den **Ausgang** (`outcome`, Abschnitt 11.6).
+- **Entscheidung** (bei Kandidaten-Sets, `decision`): was ein Mensch über das Set entschieden hat (Abschnitt 11.3). `picked` ist Information und kommt einmal (seit `since`, ohne `since` der letzten 7 Tage): Dieser Kandidat gilt und ist die aktuelle Version des Ziels. Weicht er vom Favoriten ab, steht an seiner Version im Ziel ein offener Thread „Gewählt: #n statt deines Favoriten #m.“. `none` („Keiner passt“, mit Gründen und Notiz) ist ein Auftrag und bleibt offen, bis ein Folge-Set folgt (Abschnitt 11.4); die verworfene Wahl steht als Verwerfung beim Ziel. Behält ein Mensch einen Kandidaten als eigenes Asset, steht das nicht im Feedback.
 
 Kommentare kommen als Markdown. Es erscheinen nur aktive Assets in aktiven Projekten (ein archiviertes Asset oder Set fehlt); ein beschränktes Token sieht nur seine Projekte, ein persönliches Token nur die, in denen sein Mensch Mitglied ist.
 
@@ -534,25 +533,24 @@ Kommentare kommen als Markdown. Es erscheinen nur aktive Assets in aktiven Proje
 
 **Abrufen im Kreis:**
 
-1. Der erste Abruf ohne `since` liefert alles Offene und die Sichtung der letzten 7 Tage. Die Antwort trägt `nextSince`.
+1. Der erste Abruf ohne `since` liefert alles Offene und die Entscheidungen `picked` der letzten 7 Tage. Die Antwort trägt `nextSince`.
 2. Jeder weitere Abruf nimmt das `nextSince` des vorigen als `since` (CLI: `--since`) und liefert nur, was sich seitdem geändert hat. Jede Änderung fällt so in genau einen Abruf. Der Server merkt sich nichts; die Schleife hält der Agent.
 3. `nextSince` ist die Serverzeit zu Beginn des Abrufs. `since` ist ein ISO-Zeitpunkt mit Zeitzone (`2026-10-19T08:00:00.000Z`); die CLI nimmt auch ein reines Datum (0 Uhr UTC).
 4. **Blättern:** Eine Seite hat höchstens `limit` Gruppen (Standard 20, höchstens 100). Gibt es `nextCursor`, folgt der nächste Abruf mit `cursor = nextCursor` (der Cursor trägt `since` und `project`) und so weiter, bis er fehlt. **Erst danach** rückt `since` auf `nextSince` vor; alle Seiten haben dasselbe `nextSince`. Die CLI blättert selbst und gibt ein `nextSince` aus (`--json`: `{groups, nextSince}`); bei MCP blättert der Agent.
-5. Ändert sich währenddessen etwas, kann eine Gruppe auf zwei Seiten vorkommen; es fehlt keine Gruppe, mit zwei seltenen Ausnahmen, die nur noch ein Abruf ohne `since` zeigt: eine Antwort, die während des Blätterns geschrieben und wieder gelöscht wird, und eine eigene Markierung an einem übernommenen Kandidaten (Einzelheiten in der OpenAPI-Beschreibung von `GET /feedback/open`). Wer selbst blättert (MCP), führt beide Fassungen einer Gruppe zusammen, wie es die CLI tut: Threads nach `id`, die Sichtung nach `candidateId`, bei doppelten Einträgen gilt die spätere Fassung. Ein gerade erledigter Thread steht so höchstens einmal noch als offen da. Ihn noch einmal zu erledigen ist kein Fehler und wird nicht gemeldet: Kiste überschreibt Wer, Wann und Version und antwortet 200.
+5. Ändert sich währenddessen etwas, kann eine Gruppe auf zwei Seiten vorkommen; es fehlt keine Gruppe, mit einer seltenen Ausnahme, die nur noch ein Abruf ohne `since` zeigt: eine Antwort, die während des Blätterns geschrieben und wieder gelöscht wird (Einzelheiten in der OpenAPI-Beschreibung von `GET /feedback/open`). Wer selbst blättert (MCP), führt beide Fassungen einer Gruppe zusammen, wie es die CLI tut: Threads nach `id`, bei doppelten Einträgen gilt die spätere Fassung, ebenso für Verwerfung und Entscheidung. Ein gerade erledigter Thread steht so höchstens einmal noch als offen da. Ihn noch einmal zu erledigen ist kein Fehler und wird nicht gemeldet: Kiste überschreibt Wer, Wann und Version und antwortet 200.
 
-Was als Änderung zählt: ein neuer Thread, eine Antwort oder Bearbeitung durch andere, ein wieder geöffneter Thread, eine Verwerfung, eine Markierung durch andere, eine Übernahme, eine Entscheidung (auch eine neue am selben Set). Eigene Kommentare, Bearbeitungen, Markierungen, eigenes Wiederöffnen und eigenes Übernehmen zählen nicht (Kiste speichert seit M5, wer wiedereröffnet und übernommen hat; ältere Vorgänge ohne Urheber zählen weiter als Änderung). Mit `since` enthält eine Gruppe nur die geänderten Punkte: `status` kann `rejected` sein und `rejection` trotzdem `null`, weil die Verwerfung älter ist. Nicht erkannt werden Vorgänge ohne eigenen Zeitstempel (eine ältere Version wieder als aktuell markieren, Archiv, Verschieben); sie erscheinen nur in einem Abruf ohne `since`.
+Was als Änderung zählt: ein neuer Thread, eine Antwort oder Bearbeitung durch andere, ein wieder geöffneter Thread, eine Verwerfung, eine Entscheidung (auch eine neue am selben Set). Eigene Kommentare, Bearbeitungen, eigenes Wiederöffnen und eigene Entscheidungen zählen nicht (Kiste speichert seit M5, wer wiedereröffnet hat; ältere Vorgänge ohne Urheber zählen weiter als Änderung). Mit `since` enthält eine Gruppe nur die geänderten Punkte: `status` kann `rejected` sein und `rejection` trotzdem `null`, weil die Verwerfung älter ist. Nicht erkannt werden Vorgänge ohne eigenen Zeitstempel (eine ältere Version wieder als aktuell markieren, Archiv, Verschieben); sie erscheinen nur in einem Abruf ohne `since`.
 
 Danach arbeitet der Agent die Punkte ab:
 
 - **Kommentar:** `kiste comment --reply <id> "…"` (MCP: `add_comment` mit `parentId`), nachbessern, neue Version mit `kiste push --asset …`, dann `kiste comment --resolve <id> --fixed-in <n>` (MCP: `resolve_comment` mit `version`). Die behebende Version gehört zum selben Asset und ist mindestens die kommentierte; eine ältere ergibt 422 `fixed_in_before_comment`.
 - **Verwerfung:** nachbessern und eine neue Version hochladen; die Verwerfung ist damit erledigt. Danach auf `review` setzen.
-- **Sichtung:** auswerten (welche Seeds, welche Prompts), nichts zu erledigen.
 - **Entscheidung `picked`:** mit der Wahl weiterarbeiten (sie ist die aktuelle Version des Ziels); den Thread „Gewählt: … statt …“ nach dem Nachziehen erledigen.
-- **Entscheidung `none`** (und ein älterer Ausgang): ein Folge-Set mit `--derived-from` anlegen (Abschnitt 11.4).
+- **Entscheidung `none`:** ein Folge-Set mit `--derived-from` anlegen (Abschnitt 11.4).
 
 ## 10. Verortete Kommentare
 
-Ein Kommentar kann an einer Stelle seiner Version hängen, an einem **Anker** (F-53, ADR 0013): ein Punkt im Bild, Zeilen eines Textes, eine Zeitspanne, eine Stelle am 3D-Modell. Menschen setzen ihn in der Web-UI (Punkt im Bild, Zeilen im Text, Punkt am 3D-Modell), der Agent liest ihn im Feedback und kann selbst verorten, etwa ein prüfender Agent. Im Finale eines Kandidaten-Sets setzt der Mensch Punkte am besten Kandidaten; **Übernehmen & verbessern** übernimmt ihn und legt die Punkte als Kommentare an die neue Version, der Agent findet sie dort als offene Threads mit Stelle.
+Ein Kommentar kann an einer Stelle seiner Version hängen, an einem **Anker** (F-53, ADR 0013): ein Punkt im Bild, Zeilen eines Textes, eine Zeitspanne, eine Stelle am 3D-Modell. Menschen setzen ihn in der Web-UI (Punkt im Bild, Zeilen im Text, Punkt am 3D-Modell), der Agent liest ihn im Feedback und kann selbst verorten, etwa ein prüfender Agent. Auch an einem Kandidaten eines Sets setzt der Mensch Punkte (in der Einzelansicht des Kandidaten); der Agent findet sie als offene Threads mit Stelle in der Gruppe des Sets.
 
 - Nur der erste Kommentar eines Threads trägt einen Anker. Eine Antwort mit Anker ergibt 422 `anchor_invalid`, und ein Anker lässt sich nicht nachträglich ändern.
 - Der Anker gehört zur Version. Versionen sind unveränderlich, die Stelle bleibt dort gültig; eine neue Version erbt sie nicht, ob die Stelle noch dieselbe ist, entscheidet der Mensch.
@@ -668,7 +666,7 @@ kiste set favorite space-boys/anker-lauf-1 2
 
 MCP: `set_favorite {"set": "space-boys/anker-lauf-1", "number": 2}` → `{"set": …, "favorite": 2, "pick": 2, "target": {"ref": "space-boys/anker", "version": 4, "url": "…?v=4"}, "url": …}`. REST: `PUT /candidate-sets/{id}/favorite` mit `{"number": 2}`, Scope `write`, mit `Idempotency-Key`.
 
-- Der Kandidat wird wie beim Übernehmen eine **neue, aktuelle Version des Ziels**: dieselben Blobs, Renditions, Notiz und Metadaten, Herkunft die des Kandidaten plus `candidate: {set, number}`, Ersteller bleibt der Agent, Status `draft`. Nennt das Set ein bestehendes Ziel, wird der Favorit dessen aktuelle Version, auch über einer freigegebenen; wer die freigegebene braucht, spricht sie mit ihrer Nummer an (`kiste pull … --version 3`).
+- Der Kandidat wird eine **neue, aktuelle Version des Ziels**: dieselben Blobs, Renditions, Notiz und Metadaten, Herkunft die des Kandidaten plus `candidate: {set, number}`, Ersteller bleibt der Agent, Status `draft`. Nennt das Set ein bestehendes Ziel, wird der Favorit dessen aktuelle Version, auch über einer freigegebenen; wer die freigegebene braucht, spricht sie mit ihrer Nummer an (`kiste pull … --version 3`).
 - Ein neuer Favorit vor der Entscheidung ersetzt den alten und wird aktuell. Wird ein früherer Favorit wieder Favorit, wird seine Version im Ziel wieder aktuell, ohne eine zweite anzulegen. Jeder Kandidat nennt seine Version im Ziel (`targetVersion`, bei MCP `list_versions`).
 - Danach arbeitet der Agent mit `projekt/asset` des Ziels weiter (`kiste pull`, `kiste push --asset`, MCP `get_download_url`, `upload_version`), als hätte er das Asset selbst angelegt. Ohne Favorit entsteht nichts; das Set wartet auf einen Menschen, und der Agent hat noch nichts zum Weiterarbeiten.
 
@@ -690,7 +688,7 @@ space-boys/anker  Anker  (asset, v5, draft)
       Gewählt: #4 statt deines Favoriten #2.
 ```
 
-- **`picked`** ist Information: Der Kandidat gilt und ist die aktuelle Version des Ziels (`Current version:`). Nahm der Mensch den Favoriten, steht `(your favorite)` dahinter, ohne Favorit nichts. `picked` erscheint wie die Sichtung nur einmal: im Fenster des Abrufs (ab `--since`, ohne `--since` die letzten 7 Tage), und nie für die eigene Entscheidung.
+- **`picked`** ist Information: Der Kandidat gilt und ist die aktuelle Version des Ziels (`Current version:`). Nahm der Mensch den Favoriten, steht `(your favorite)` dahinter, ohne Favorit nichts. `picked` erscheint nur einmal: im Fenster des Abrufs (ab `--since`, ohne `--since` die letzten 7 Tage), und nie für die eigene Entscheidung.
 - **Hat der Mensch einen anderen als den Favoriten genommen**, legt Kiste an der Version der Wahl im Ziel einen Thread an, Autor ist der Mensch, Text `Gewählt: #4 statt deines Favoriten #2.`. Er steht wie jeder Thread an einer eigenen Version im Feedback (Gruppe des Ziels). Der Agent zieht nach (etwa die Arbeit, die er auf seinem Favoriten aufgebaut hat, auf die Wahl übertragen) und erledigt ihn mit `kiste comment --resolve <id>` (MCP: `resolve_comment`). Entscheidet der Mensch noch einmal anders, erledigt Kiste den offenen Thread und legt für die neue Wahl einen neuen an; nimmt er zuletzt den Favoriten, wird nur erledigt.
 - **`--json`:** `groups[].decision` ist `{kind, pick, favorite, reasons, note, by, at}`: `kind` `picked` oder `none`, `pick` `{number, ref, version, url}` (die Wahl mit ihrer Version im Ziel, `null` ohne), `favorite` die Nummer des Favoriten (`null` ohne), `by` als Benutzerobjekt (bei MCP als Handle). Ein Set ohne Entscheidung hat `null`.
 - Auch das Set selbst trägt sie (`GET /candidate-sets/{id}`: `favorite`, `pick`, `target`, `decision`; `kiste show <projekt/set>`: Zeilen `Target:`, `Favorite:`, `Pick:`, `Decision:`).
@@ -748,31 +746,17 @@ Entscheidet der Mensch neu (eine Entscheidung ersetzt die vorige, etwa erst „K
 
 ### 11.5 Ein entschiedenes Set
 
-Ein Set mit Entscheidung (auch einer älteren, Abschnitt 11.6) nimmt **weder Favorit noch Kandidaten** an: `kiste set favorite`, `kiste set add`, MCP `set_favorite`, `add_candidates` und `POST /assets/{id}/versions` am Set ergeben 409 `set_decided` (bei einer Upload-URL von `add_candidates` erst beim Einlösen mit `curl`). Für weitere Varianten legt der Agent ein Folge-Set mit `derivedFrom` an.
-
-### 11.6 Ältere Lauf-Entscheidungen (Ausgang)
-
-Vor ADR 0020 hielt ein Mensch den **Ausgang** eines Laufs fest (ADR 0014): „Neuer Lauf“ (`refine`, mit den Favoriten als **Basis**) oder „Keiner passt“ (`none`), dazu Gründe und Notiz. Solche Sets tragen weiter `outcome` (`{kind, reasons, note, basis, by, at}`), und `kiste feedback` zeigt „Neuer Lauf“ als `Run decision`:
-
-```text
-  Run decision: new run, by @rainer, 2026-10-20 16:02 UTC
-    Basis: #2 #4
-    Reasons: proportions, level of detail
-    Note:
-      Mehr wie #4, Ringe schmaler, weniger Rauschen.
-```
-
-Ein Ausgang gilt als Entscheidung `none` (in `decision`) und wird genauso beantwortet: mit einem Folge-Set, dessen `--derived-from` bei „Neuer Lauf“ die Basis nennt. `outcome`, die Markierungen der Kandidaten und die Sichtung entfallen mit dem Umbau des Kontaktabzugs (ADR 0020); wer neu anbindet, liest `decision`.
+Ein Set mit Entscheidung (auch einer aus der Zeit vor ADR 0020: Ein „Neuer Lauf“ gilt seit Migration 0028 als `none`) nimmt **weder Favorit noch Kandidaten** an: `kiste set favorite`, `kiste set add`, MCP `set_favorite`, `add_candidates` und `POST /assets/{id}/versions` am Set ergeben 409 `set_decided` (bei einer Upload-URL von `add_candidates` erst beim Einlösen mit `curl`). Für weitere Varianten legt der Agent ein Folge-Set mit `derivedFrom` an.
 
 ## 12. Idempotenz und Wiederholen
 
 Agenten laden oft über wacklige Verbindungen hoch. Geht die Antwort verloren, nachdem der Server angelegt hat, würde eine Wiederholung ein zweites Asset oder eine zweite Version anlegen. Dagegen gibt es den Header `Idempotency-Key` (ADR [0011](decisions/0011-idempotenz-und-robustheit.md)):
 
-- Er gilt für `POST /projects`, `POST /assets`, `POST /assets/{id}/versions`, das Anlegen von Kandidaten-Sets, `POST /candidate-sets/{id}/candidates`, `POST /candidate-sets/{id}/promote` und `POST /upload-intents`. Wert: 1 bis 255 sichtbare ASCII-Zeichen ohne Leerzeichen; üblich ist eine zufällige Kennung je Vorgang (z. B. eine UUID).
+- Er gilt für `POST /projects`, `POST /assets`, `POST /assets/{id}/versions`, das Anlegen von Kandidaten-Sets, `POST /candidate-sets/{id}/candidates`, `POST /candidate-sets/{id}/promote`, `PUT /candidate-sets/{id}/favorite`, `PUT /candidate-sets/{id}/decision` und `POST /upload-intents`. Wert: 1 bis 255 sichtbare ASCII-Zeichen ohne Leerzeichen; üblich ist eine zufällige Kennung je Vorgang (z. B. eine UUID).
 - Derselbe Schlüssel, dasselbe Token, dieselbe Route und dieselbe Anfrage ergeben **die gespeicherte Antwort der ersten** statt einer neuen Anlage (24 Stunden lang, Header `Idempotent-Replayed: true`). Ein anderes Token desselben Agenten ist ein anderer Akteur.
 - Derselbe Schlüssel mit anderer Anfrage: 422 `idempotency_key_reused` (nichts wird angelegt). Läuft die erste Anfrage noch: 409 `idempotency_in_progress` (später mit demselben Schlüssel wiederholen). Gespeichert werden nur Erfolge; nach einem Fehler ist der Schlüssel wieder frei. Eine Wiederholung prüft Scope und Rolle neu: Hat das Token die Rolle inzwischen verloren, kommt 403 statt der gespeicherten Antwort. Im Audit-Log zählt eine Wiederholung nicht doppelt.
 
-**CLI:** `project create`, `push`, `set create`, `set add` und `set promote` schicken je Aufruf einen zufälligen Schlüssel und wiederholen nach vorübergehenden Fehlern mit demselben. Scheitert ein Lauf ohne Antwort (Netz, 502/503/504, Strg+C, Zeitüberschreitung), nennt die Meldung den Schlüssel:
+**CLI:** `project create`, `push`, `set create`, `set add`, `set favorite` und `set promote` schicken je Aufruf einen zufälligen Schlüssel und wiederholen nach vorübergehenden Fehlern mit demselben. Scheitert ein Lauf ohne Antwort (Netz, 502/503/504, Strg+C, Zeitüberschreitung), nennt die Meldung den Schlüssel:
 
 ```bash
 kiste push anker.png --new space-boys --idempotency-key 0f8c4c4e-2f0b-4b52-9a59-5f6d2d1b7e10
@@ -780,7 +764,7 @@ kiste push anker.png --new space-boys --idempotency-key 0f8c4c4e-2f0b-4b52-9a59-
 
 Derselbe Befehl mit demselben Schlüssel (Dateien und Reihenfolge unverändert) legt nichts doppelt an: Er bekommt die gespeicherte Antwort bzw. legt nur an, was noch fehlt (`set add` leitet je Stapel von 100 einen eigenen Schlüssel `<schlüssel>-<n>` ab). Bei `set add` darf der Schlüssel höchstens 249 Zeichen lang sein.
 
-**MCP:** `create_project`, `create_asset`, `create_candidate_set`, `upload_version` und `add_candidates` nehmen `idempotencyKey` (höchstens 200 Zeichen). Kiste führt ihn je Werkzeug (`<werkzeug>:<schlüssel>`): Derselbe Schlüssel in zwei Werkzeugen sind zwei Vorgänge. Bei `add_candidates` bekommt der Agent mit demselben Schlüssel und derselben Liste dieselben URLs zurück (bis eine abgelaufen ist: dann 410 `intent_expired`, und ein neuer Schlüssel legt eine neue an).
+**MCP:** `create_project`, `create_asset`, `create_candidate_set`, `set_favorite`, `upload_version` und `add_candidates` nehmen `idempotencyKey` (höchstens 200 Zeichen). Kiste führt ihn je Werkzeug (`<werkzeug>:<schlüssel>`): Derselbe Schlüssel in zwei Werkzeugen sind zwei Vorgänge. Bei `add_candidates` bekommt der Agent mit demselben Schlüssel und derselben Liste dieselben URLs zurück (bis eine abgelaufen ist: dann 410 `intent_expired`, und ein neuer Schlüssel legt eine neue an).
 
 **Ohne Schlüssel** sind Kommentare, Erledigen, Status und das Ändern von Beschreibung und Tags (`add_comment`, `resolve_comment`, `set_status`, `update_asset`, in der CLI `comment`, `status` und `update`). Nach einem Fehler ohne Antwort:
 
@@ -809,7 +793,7 @@ Die Meldungen des Servers sind Deutsch; der Code ist maßgeblich.
 | 409 | `idempotency_in_progress` | Dieselbe Anfrage läuft noch; später wiederholen. |
 | 409 | `slug_taken` | Ein Agent legt ein Projekt an, dessen Slug (angegeben oder aus dem Namen) schon vergeben ist; nichts wurde angelegt. `details.project` nennt das vorhandene Projekt (`id`, `slug`, `name`): darin weiterarbeiten oder einen anderen Slug wählen. Menschen bekommen in der Web-UI stattdessen einen freien Slug mit angehängter Zahl. |
 | 409 | `already_rejected` | Die Version ist schon mit einer anderen Begründung verworfen; nichts geändert. `details` nennt `reason`, `by` und `at` (Abschnitt 5). |
-| 409 | `set_archived`, `target_archived` | Übernehmen oder Favorit aus einem archivierten Set oder in ein archiviertes Asset; nichts wurde angelegt. Ein Mensch stellt es in der Web-UI wieder her. |
+| 409 | `set_archived`, `target_archived` | Behalten oder Favorit aus einem archivierten Set oder Favorit in ein archiviertes Ziel; nichts wurde angelegt. Ein Mensch stellt es in der Web-UI wieder her. |
 | 409 | `set_decided` | Das Set ist entschieden: kein Favorit und keine Kandidaten mehr. Ein Folge-Set mit `--derived-from` anlegen (Abschnitt 11.5). |
 | 409 | `target_moved` | Das Ziel des Sets liegt inzwischen in einem anderen Projekt; nichts wurde angelegt. Ein Mensch verschiebt es zurück, oder der Agent legt ein neues Set mit `--target` an. |
 | 413 | `too_large` | Datei über `KISTE_MAX_UPLOAD_BYTES`. |
@@ -837,7 +821,7 @@ Nur mit einer Anmeldung in der Web-UI oder dem Admin-Token, also nie für einen 
 | `not_found` | 404 |
 | `server`, `network`, `timeout`, `cancelled` | übrige HTTP-Fehler, keine Verbindung, Zeitüberschreitung (30 s je Anfrage, Uploads ohne Frist), Strg+C |
 | `config` | Konfigurationsdatei nicht lesbar, nicht schreibbar oder kaputt |
-| `candidate_set`, `not_a_candidate_set`, `wrong_project`, `no_version` | `push` oder `update` an ein Set oder Übernahme in ein Set; `set add` und `set promote` an einem Asset; Ziel der Übernahme in einem anderen Projekt; keine aktuelle Version (`--version` angeben) |
+| `candidate_set`, `not_a_candidate_set`, `no_version` | `push` an ein Set; `set add`, `set favorite` und `set promote` an einem Asset; keine aktuelle Version (`--version` angeben) |
 | `no_image_size` | `comment --at` in Pixeln, aber die Bildgröße der Version steht noch nicht in den Metadaten (der Job läuft nach dem Upload); später noch einmal |
 | `exists`, `file`, `hash_mismatch`, `invalid_name` | `pull`: Zieldatei da (`--force`), Datei nicht schreibbar, SHA-256 weicht ab, unbrauchbarer Dateiname |
 | `internal` | unerwarteter Fehler |
@@ -943,14 +927,14 @@ Favorit, Wahl, Ziel und die Kandidaten mit Seed und ihrer Version im Ziel listet
 ```text
 list_versions {"asset": "space-boys/anker-lauf-1", "limit": 3}
 → {"asset": "space-boys/anker-lauf-1", "kind": "candidate_set", "currentVersion": 41,
-   "counts": {"none": 41, "favorite": 0, "rejected": 0, "total": 41, "promoted": 0},
+   "counts": {"total": 41, "kept": 0},
    "url": "https://kiste.example.org/p/space-boys/sets/anker-lauf-1", "favorite": 2, "pick": 4,
    "target": {"ref": "space-boys/anker", "version": 5, "url": "https://kiste.example.org/p/space-boys/a/anker?v=5"},
    "decision": {"kind": "picked", "by": "rainer", "at": "2026-11-04T10:12:07.311Z"},
    "prompt": "ein rostiger Anker",
-   "items": [{"number": 1, "mark": "none", "seed": 101, "thumbnail": true, "url": "…?c=1"},
-             {"number": 2, "mark": "none", "seed": 102, "thumbnail": true, "targetVersion": 4, "url": "…?c=2"},
-             {"number": 3, "mark": "none", "seed": 103, "thumbnail": true, "url": "…?c=3"}],
+   "items": [{"number": 1, "seed": 101, "thumbnail": true, "url": "…?c=1"},
+             {"number": 2, "seed": 102, "thumbnail": true, "targetVersion": 4, "url": "…?c=2"},
+             {"number": 3, "seed": 103, "thumbnail": true, "url": "…?c=3"}],
    "nextCursor": "3"}
 list_versions {"asset": "space-boys/anker-lauf-1", "limit": 3, "cursor": "3"}    # nächste Seite, bis nextCursor fehlt
 ```
@@ -1138,7 +1122,7 @@ kiste status space-boys/schiff review --reason "bitte prüfen"
 
 ## 15. Grenzen und strikte Eingaben
 
-- **Unbekannte Felder ergeben 400 `validation_failed`,** und nichts wird angelegt: Ein Tippfehler wie `provenace` geht nicht still verloren. Das gilt für alles, womit Agenten anlegen und ändern: Assets (auch `POST /assets` mit `version`, `PATCH /assets/{id}`), Versionen, Kommentare, Kandidaten-Sets und Kandidaten, Upload-Absichten, dazu Status, Markieren, Übernehmen, Download-URLs und Tokens. Noch nicht strikt (unbekannte Felder werden ignoriert) sind unter anderem `POST /comments/{id}/resolve`, `PATCH /comments/{id}`, `PUT /assets/{id}/tags`, Projekte und `POST /assets/{id}/move`. Agenten und Skripte schicken nur dokumentierte Felder; CLI und MCP-Werkzeuge tun das.
+- **Unbekannte Felder ergeben 400 `validation_failed`,** und nichts wird angelegt: Ein Tippfehler wie `provenace` geht nicht still verloren. Das gilt für alles, womit Agenten anlegen und ändern: Assets (auch `POST /assets` mit `version`, `PATCH /assets/{id}`), Versionen, Kommentare, Kandidaten-Sets und Kandidaten, Upload-Absichten, dazu Status, Favorit, Entscheidung, Behalten, Download-URLs und Tokens. Noch nicht strikt (unbekannte Felder werden ignoriert) sind unter anderem `POST /comments/{id}/resolve`, `PATCH /comments/{id}`, `PUT /assets/{id}/tags`, Projekte und `POST /assets/{id}/move`. Agenten und Skripte schicken nur dokumentierte Felder; CLI und MCP-Werkzeuge tun das.
 - **Die Kommentarliste ist seitenweise:** `GET /assets/{id}/comments` liefert höchstens `limit` Kommentare (Standard 100, höchstens 200) und `nextCursor`, bis er fehlt. Eine Seite kann einen Thread teilen: Antworten verweisen per `parentId` auf ihren Wurzelkommentar, vielleicht auf der nächsten Seite. `kiste show` blättert selbst; bei MCP blättert der Agent mit `list_comments` (Abschnitt 4.1).
 - **Die Web-UI wertet in der Herkunft `prompt`, `seed` und `derivedFrom` aus** (die Kette im Kontaktabzug). `workflow` und `sources` liest noch nichts (Abschnitt 6).
 - **`projekt/asset@3`** versteht keine Referenz in CLI, MCP oder API (`by-ref`); Versionen gibt man mit `--version` bzw. `version` an.

@@ -207,7 +207,6 @@ test("alte Sets bekommen ihre Entscheidung: Übernahmen werden `picked`, lauter 
       favorite: null,
       pick: 3,
       target: { assetId: "anker", ref: "p/anker", version: 2 },
-      outcome: null,
       decision: {
         kind: "picked",
         pick: { number: 3, ref: "p/anker", version: 2 },

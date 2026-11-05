@@ -237,7 +237,7 @@ describe("Upload-Absichten", () => {
     expect(candidate).toMatchObject({
       assetId: set.id,
       number: 1,
-      mark: "none",
+      promoted: null,
       provenance: { seed: 7 },
       files: [{ path: "1.png", mime: "image/png" }],
     });

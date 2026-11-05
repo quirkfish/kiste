@@ -1295,7 +1295,7 @@
       "version": "Versions",
       "candidates": "Candidates",
       "candidate_set": "Candidate sets",
-      "set": "Run outcomes",
+      "set": "Favorites and decisions",
       "comment": "Comments",
       "setup": "Setup",
       "password": "Passwords",
@@ -1407,7 +1407,7 @@
     },
     "scopeDescription": {
       "read": "View projects, assets, files, comments and history",
-      "write": "Create and change assets, upload files, set the status, mark candidates and promote them",
+      "write": "Create and change assets, upload files, set the status, decide on candidates and keep them",
       "comment": "Write, edit and resolve comments"
     },
     "expiry": {

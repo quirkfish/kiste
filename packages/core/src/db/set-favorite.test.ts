@@ -10,7 +10,6 @@ import { JOB_TYPES } from "../jobs.ts";
 import { createVersions, decide, favorite, fulfilUploadIntent } from "../versions.ts";
 import {
   addCandidates,
-  clearCandidateSetOutcome,
   createAgent,
   createAsset,
   createCandidateSet,
@@ -23,6 +22,7 @@ import {
   getAsset,
   getCandidateSet,
   getComment,
+  listAssets,
   listCandidates,
   listComments,
   listStatusChanges,
@@ -31,10 +31,10 @@ import {
   openDb,
   openFeedback,
   pickThreadBody,
+  promoteCandidates,
   registerBlob,
   schema,
   setAssetArchived,
-  setCandidateSetOutcome,
   setFavorite,
 } from "./index.ts";
 
@@ -262,7 +262,7 @@ describe("Favorit", () => {
     const { anchor, agent, bot, set } = seed();
     const result = setFavorite(db, agent, set.id, 2);
 
-    expect(result.set).toMatchObject({ favorite: 2, pick: 2, decision: null, outcome: null });
+    expect(result.set).toMatchObject({ favorite: 2, pick: 2, decision: null });
     expect(result.set.target).toMatchObject({ ref: "space-boys/anker", version: 2 });
     const target = getAsset(db, anchor.id);
     expect(target).toMatchObject({ currentVersion: 2, status: "draft" });
@@ -291,10 +291,10 @@ describe("Favorit", () => {
       .where(eq(schema.renditions.versionId, v2?.id ?? ""))
       .all();
     expect(renditions).toEqual([{ kind: "thumb-256", sha256: sha(1002) }]);
-    // Der Kandidat kennt seine Version im Ziel; die Markierungen bleiben.
+    // Der Kandidat kennt seine Version im Ziel; behalten ist keiner.
     const candidates = listCandidates(db, set.id).items;
     expect(candidates.map((c) => c.targetVersion?.version ?? null)).toEqual([null, 2, null]);
-    expect(candidates.map((c) => c.mark)).toEqual(["none", "none", "none"]);
+    expect(candidates.map((c) => c.promoted)).toEqual([null, null, null]);
     expect(candidates[1]?.targetVersion).toMatchObject({
       ref: "space-boys/anker",
       assetId: anchor.id,
@@ -339,7 +339,7 @@ describe("Favorit", () => {
     expect(getCandidateSet(db, set.id).favorite).toBeNull();
   });
 
-  test("nach einer Entscheidung, auch einem alten Ausgang: set_decided, und nichts ändert sich", () => {
+  test("nach einer Entscheidung, auch einem alten Ausgang (Migration 0028): set_decided, und nichts ändert sich", () => {
     const { agent, rainer, set } = seed();
     setFavorite(db, agent, set.id, 1);
     decideSet(db, human(rainer), set.id, { kind: "picked", number: 1 });
@@ -350,7 +350,8 @@ describe("Favorit", () => {
 
     const other = createCandidateSet(db, { project: set.projectId, name: "Alt" });
     addCandidates(db, other.id, inputs(1, 70), agent.userId);
-    setCandidateSetOutcome(db, human(rainer), other.id, { kind: "refine" });
+    // Ein alter Ausgang „Neuer Lauf“ wurde mit Migration 0028 zu `none`; wie ein frisch entschiedenes Set.
+    decideSet(db, human(rainer), other.id, { kind: "none" });
     expect(() => setFavorite(db, agent, other.id, 1)).toThrow(
       expect.objectContaining({ reason: "set_decided" }),
     );
@@ -413,7 +414,7 @@ describe("Entscheidung picked", () => {
     setFavorite(db, agent, set.id, 2);
     const { set: after } = decideSet(db, human(rainer), set.id, { kind: "picked", number: 3 });
 
-    expect(after).toMatchObject({ favorite: 2, pick: 3, outcome: null });
+    expect(after).toMatchObject({ favorite: 2, pick: 3 });
     expect(after.decision).toMatchObject({
       kind: "picked",
       pick: { number: 3, ref: "space-boys/anker", version: 3 },
@@ -536,8 +537,6 @@ describe("Entscheidung none", () => {
       reasons: ["style", "detail"],
       note: "Zu viel Rost",
     });
-    // Für alte Clients bleibt es ein Ausgang „Keiner passt“.
-    expect(after.outcome).toMatchObject({ kind: "none", note: "Zu viel Rost" });
     expect(getAsset(db, anchor.id)).toMatchObject({ currentVersion: 2, status: "rejected" });
     expect(listStatusChanges(db, anchor.id, { version: 2 })).toMatchObject([
       { from: "draft", to: "rejected", reason: "Zu viel Rost", actor: { handle: "rainer" } },
@@ -591,69 +590,6 @@ describe("Entscheidung none", () => {
     const { set: after } = decideSet(db, human(rainer), set.id, { kind: "none", note: "nein" });
     expect(after.decision).toMatchObject({ kind: "none", note: "nein", pick: null });
     expect(getAsset(db, anchor.id).status).toBe("draft");
-  });
-
-  test("der alte Ausgang (bis #295) an einem Set mit Wahl verwirft sie wie none", () => {
-    const { anchor, agent, rainer, set } = seed();
-    setFavorite(db, agent, set.id, 2);
-    const after = setCandidateSetOutcome(db, human(rainer), set.id, {
-      kind: "none",
-      note: "Zu viel Rost",
-    });
-    expect(after.decision).toMatchObject({
-      kind: "none",
-      pick: { number: 2, version: 2 },
-      note: "Zu viel Rost",
-    });
-    expect(getAsset(db, anchor.id)).toMatchObject({ currentVersion: 2, status: "rejected" });
-    expect(listStatusChanges(db, anchor.id, { version: 2 })).toMatchObject([
-      { from: "draft", to: "rejected", reason: "Zu viel Rost", actor: { handle: "rainer" } },
-    ]);
-
-    // Auch „Neuer Lauf“ ersetzt ein picked so, und ohne Wahl bleibt der Ausgang, wie er war.
-    decideSet(db, human(rainer), set.id, { kind: "picked", number: 3 });
-    setCandidateSetOutcome(db, human(rainer), set.id, { kind: "refine", note: "heller" });
-    expect(getCandidateSet(db, set.id).decision).toMatchObject({
-      kind: "none",
-      pick: { number: 3 },
-    });
-    expect(getAsset(db, anchor.id)).toMatchObject({ currentVersion: 3, status: "rejected" });
-    const plain = createCandidateSet(db, {
-      project: set.projectId,
-      name: "Lauf 2",
-      target: anchor.id,
-    });
-    addCandidates(db, plain.id, inputs(1, 80), agent.userId);
-    const outcome = setCandidateSetOutcome(db, human(rainer), plain.id, { kind: "none" });
-    expect(outcome.decision).toMatchObject({ kind: "none", pick: null });
-    expect(clearCandidateSetOutcome(db, plain.id).decision).toBeNull();
-  });
-
-  test("Zurücknehmen (DELETE …/outcome) einer Entscheidung mit Wahl: set_decided, nichts ändert sich", () => {
-    const { agent, rainer, set } = seed();
-    setFavorite(db, agent, set.id, 2);
-    for (const input of [
-      { kind: "picked" as const, number: 3 },
-      { kind: "none" as const, note: "nein" },
-    ]) {
-      decideSet(db, human(rainer), set.id, input);
-      expect(() => clearCandidateSetOutcome(db, set.id)).toThrow(
-        expect.objectContaining({ code: "conflict", reason: "set_decided" }),
-      );
-      expect(getCandidateSet(db, set.id).decision).toMatchObject({
-        kind: input.kind,
-        pick: { number: 3 },
-      });
-    }
-    // Der Agent überschreibt die Wahl des Menschen also nicht.
-    expect(() => setFavorite(db, agent, set.id, 1)).toThrow(
-      expect.objectContaining({ code: "conflict", reason: "set_decided" }),
-    );
-    // Ohne Entscheidung ändert DELETE nichts, auch mit Favorit.
-    const other = createCandidateSet(db, { project: set.projectId, name: "Lauf 2" });
-    addCandidates(db, other.id, inputs(1, 80), agent.userId);
-    setFavorite(db, agent, other.id, 1);
-    expect(clearCandidateSetOutcome(db, other.id)).toMatchObject({ favorite: 1, decision: null });
   });
 
   test("Gründe und Notiz wie beim Ausgang: unbekannter Grund und zu lange Notiz sind invalid", () => {
@@ -716,8 +652,6 @@ describe("offenes Feedback", () => {
       favorite: 2,
       by: { handle: "rainer" },
     });
-    // Picked ist kein Ausgang: `outcome` bleibt leer.
-    expect(group(openFeedback(db, { userId: bot.id }))?.outcome).toBeNull();
     expect(group(openFeedback(db, { userId: bot.id, since: new Date(at + 1) }))).toBeUndefined();
     // Ohne `since` sieben Tage.
     expect(
@@ -816,10 +750,39 @@ describe("Audit-Log", () => {
   });
 });
 
-test("CandidateSet.outcome ist bei picked leer, der Agent ändert die Markierungen nicht", () => {
+test("Favorit und Wahl zählen nicht als behalten: `counts.kept` bleibt 0", () => {
   const { agent, rainer, set } = seed();
   setFavorite(db, agent, set.id, 1);
-  const { set: after } = decideSet(db, human(rainer), set.id, { kind: "picked", number: 1 });
-  expect(after.outcome).toBeNull();
-  expect(after.counts).toMatchObject({ none: 3, favorite: 0, rejected: 0, promoted: 0 });
+  const { set: after } = decideSet(db, human(rainer), set.id, { kind: "picked", number: 2 });
+  expect(after).not.toHaveProperty("outcome");
+  expect(after.counts).toEqual({ total: 3, kept: 0 });
+});
+
+test("die Wahl lässt sich nicht behalten, auch nach „Keiner passt“; ein verdrängter Favorit schon", () => {
+  const { agent, project, rainer, set } = seed();
+  const [, c2, c3] = listCandidates(db, set.id).items.map((c) => c.id);
+  const keep = (id: string | undefined, name: string) =>
+    promoteCandidates(db, human(rainer), set.id, {
+      ids: [id as string],
+      target: { kind: "new-asset", name },
+    });
+  const assetNames = () => listAssets(db, { project: project.id }).items.map((a) => a.name);
+
+  setFavorite(db, agent, set.id, 2);
+  expect(() => keep(c2, "Kopie")).toThrow(
+    expect.objectContaining({ code: "conflict", message: expect.stringContaining("Kandidat 2") }),
+  );
+  expect(assetNames()).not.toContain("Kopie");
+  expect(getCandidateSet(db, set.id).counts).toEqual({ total: 3, kept: 0 });
+
+  // #3 verdrängt #2: Jetzt lässt sich #2 behalten, die neue Wahl #3 nicht.
+  setFavorite(db, agent, set.id, 3);
+  expect(keep(c2, "Zweiter").asset.name).toBe("Zweiter");
+  expect(() => keep(c3, "Dritter")).toThrow(expect.objectContaining({ code: "conflict" }));
+
+  // Bei „Keiner passt“ bleibt die Wahl gespeichert und ihre Version im Ziel verworfen: weiter kein Behalten.
+  decideSet(db, human(rainer), set.id, { kind: "none" });
+  expect(() => keep(c3, "Dritter")).toThrow(expect.objectContaining({ code: "conflict" }));
+  expect(getCandidateSet(db, set.id).counts).toEqual({ total: 3, kept: 1 });
+  expect(assetNames()).not.toContain("Dritter");
 });
