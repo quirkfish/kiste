@@ -89,7 +89,8 @@ describe("auditContext", () => {
     expect(text).not.toContain(t.token);
     expect(text).not.toContain(createHash("sha256").update(t.token).digest("hex"));
     expect(text).not.toContain(createHash("sha256").update(t.token).digest("base64"));
-    expect(text).not.toContain("ada");
+    // Werte vergleichen, nicht den Text: Zufällige UUIDs enthalten manchmal "ada".
+    expect(Object.values(body)).not.toContain("ada");
     expect(Object.keys(body).sort()).toEqual(["actorId", "auth", "requestId", "tokenId", "via"]);
   });
 

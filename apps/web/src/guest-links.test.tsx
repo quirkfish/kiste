@@ -23,6 +23,12 @@ import {
   version,
 } from "./test-utils";
 
+// Ship ist ein Modell. Der echte Viewer lädt three.js nach; das Laden endet oft erst im nächsten Test und blockiert
+// ihn sekundenlang (unter Last über das Timeout). Hier geht es um Gast-Links, nicht um den Viewer.
+vi.mock("@/components/asset-detail/viewers/model-viewer", () => ({
+  default: () => <p>model viewer</p>,
+}));
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
