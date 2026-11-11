@@ -1,5 +1,7 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import i18n from "i18next";
 import { afterEach, expect, test } from "vitest";
+import { SetPick } from "./components/sets/set-pick";
 import {
   type Call,
   candidate,
@@ -141,7 +143,9 @@ test("Liste der Sets: Anzahl, Wahl, Ersteller, Vorschau der ersten Kandidaten un
     "/p/space-boys/sets/anchor-run",
   );
   expect(card.getByText("5 candidates")).toBeTruthy();
-  expect(card.getByText("Picked: #2")).toBeTruthy();
+  // Ohne Entscheidung ist die Wahl der Favorit des Agenten; „Picked“ heißt sie erst danach (ADR 0021).
+  expect(card.getByText("Agent's favorite: #2")).toBeTruthy();
+  expect(card.queryByText(/Picked/)).toBeNull();
   expect(card.queryByText(/favorited/)).toBeNull();
   // Der Ersteller ist der des ersten Kandidaten (das Set trägt keinen).
   await card.findByText("ComfyUI Bot");
@@ -272,6 +276,64 @@ test("Liste der Sets: leer, mit Fehler und mit „Mehr laden“", async () => {
   expect(lists.map((c) => c.query.get("cursor"))).toEqual([null, "24"]);
 }, 30_000);
 
+test("nach einer Entscheidung `picked` sagen Karte, Zeile und Vorschau „Picked“, auf Deutsch „Gewählt“", async () => {
+  const decision = {
+    kind: "picked" as const,
+    pick: { number: 3, ref: "space-boys/anchor", version: 2, url: "x" },
+    favorite: 2,
+    reasons: [],
+    note: "",
+    by: null,
+    at: "2026-11-04T09:00:00.000Z",
+  };
+  server({
+    assets: [{ ...ANCHOR, pick: 3, decision: "picked" }, HULL, BACKDROP],
+    choices: { set1: { favorite: 2, pick: 3, decision } },
+  });
+  renderApp("/p/space-boys/sets");
+  const page = await main();
+  const heading = await page.findByRole("heading", { name: "Anchor Run", level: 2 });
+  const card = within(heading.closest("li") as HTMLElement);
+  expect(card.getByText("Picked: #3")).toBeTruthy();
+  expect(card.queryByText(/favorite/)).toBeNull();
+  cleanup();
+
+  renderApp("/bibliothek");
+  await main();
+  await waitFor(() => expect(hitNames()).toContain("Anchor Run"));
+  expect(hitRow("Anchor Run").getByText("Picked: #3")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Preview of Anchor Run" }));
+  const preview = within(await screen.findByRole("complementary", { name: "Preview" }));
+  expect(preview.getByText("Picked: #3")).toBeTruthy();
+  await i18n.changeLanguage("de");
+  try {
+    expect(await preview.findByText("Gewählt: #3")).toBeTruthy();
+  } finally {
+    await i18n.changeLanguage("en");
+  }
+});
+
+test("SetPick: ohne Entscheidung der Favorit, danach „Picked“ oder „Rejected“; ein anderer Favorit steht dabei, wenn er mitkommt", () => {
+  const text = (props: Parameters<typeof SetPick>[0]) => {
+    const { container, unmount } = render(<SetPick {...props} />);
+    const shown = container.textContent;
+    unmount();
+    return shown;
+  };
+  expect(text({ pick: 3, decision: null })).toBe("Agent's favorite: #3");
+  // Ohne Entscheidung ist die Wahl der Favorit: Er steht nicht zweimal da.
+  expect(text({ pick: 3, decision: null, favorite: 3 })).toBe("Agent's favorite: #3");
+  expect(text({ pick: 3, decision: "picked" })).toBe("Picked: #3");
+  expect(text({ pick: 3, decision: "picked", favorite: 3 })).toBe("Picked: #3");
+  expect(text({ pick: 3, decision: "picked", favorite: 1 })).toBe(
+    "Picked: #3 · Agent's favorite: #1",
+  );
+  expect(text({ pick: 3, decision: "none", favorite: 1 })).toBe(
+    "Rejected: #3 · Agent's favorite: #1",
+  );
+  expect(text({ pick: null, decision: null, favorite: null })).toBe("");
+});
+
 test("nach „Keiner passt“ ist die gespeicherte Wahl verworfen: Karte, Zeile und Vorschau sagen „Rejected“, nicht „Picked“", async () => {
   const decision = {
     kind: "none" as const,
@@ -330,8 +392,8 @@ test("Bibliothek: Assets und Sets stehen in einer Liste, die Zeile des Sets füh
   // Die Zeile des Assets daneben hat Status und Version, aber keine Marke eines Sets.
   expect(hitRow("Hull").getByText("Draft")).toBeTruthy();
   expect(hitRow("Hull").queryByText("Candidate set")).toBeNull();
-  // Die Wahl und der Ersteller des Sets kommen mit dem Treffer: keine Anfrage je Set-Zeile.
-  expect(row.getByText("Picked: #2")).toBeTruthy();
+  // Die Wahl (ohne Entscheidung der Favorit) und der Ersteller des Sets kommen mit dem Treffer: keine Anfrage je Set-Zeile.
+  expect(row.getByText("Agent's favorite: #2")).toBeTruthy();
   expect(row.getByText("ComfyUI Bot")).toBeTruthy();
   expect(calls.filter((c) => c.route.startsWith("GET /candidate-sets/"))).toEqual([]);
 

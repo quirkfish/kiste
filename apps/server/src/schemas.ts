@@ -32,6 +32,7 @@ import { AnchorSchema as AnchorShape } from "@kiste/core/anchors";
 import type {
   ApiToken,
   Asset,
+  AssetRun,
   Candidate,
   CandidateSet,
   Comment,
@@ -684,6 +685,57 @@ export const toCandidateSetDto = (
   },
   decision: s.decision && toSetDecisionDto(s.decision, publicUrl),
   raw: s.raw,
+});
+
+/** Ein Lauf eines Assets (ADR 0021): ein Set, dessen Ziel es ist, für die Seite des Assets. */
+export const AssetRunSchema = z
+  .object({
+    id: z.string().openapi({ description: "ID des Sets" }),
+    ref: z
+      .string()
+      .openapi({ description: "Referenz `projekt/set`", example: "space-boys/anker-lauf-2" }),
+    projectSlug: Slug,
+    slug: Slug.openapi({ description: "Slug des Sets", example: "anker-lauf-2" }),
+    name: z.string().openapi({ description: "Name des Sets" }),
+    createdAt: z.string(),
+    candidates: z.number().int().openapi({ description: "Anzahl der Kandidaten, mindestens 1" }),
+    favorite: z.number().int().nullable().openapi({
+      description: "Nummer des Favoriten des Agenten; `null` ohne",
+    }),
+    pick: z.number().int().nullable().openapi({
+      description:
+        "Nummer der Wahl, des Kandidaten, der gilt: zuerst der Favorit, dann der, den ein Mensch nimmt; `null` ohne. Ob ein Mensch entschieden hat, sagt `decision`",
+    }),
+    decision: orNull(
+      SetDecisionKind,
+      "Art der Entscheidung eines Menschen; `null` ohne (dann ist die Wahl der Favorit)",
+    ),
+    raw: z.boolean().openapi({ description: "Rohmaterial-Set (ADR 0021)" }),
+    current: z.boolean().openapi({
+      description:
+        "Die Version der Wahl im Asset ist seine aktuelle Version. Das gilt für höchstens einen Lauf, und der steht in der Liste zuerst",
+    }),
+    url: z.string().openapi({
+      description: "Das Set in der Web-UI",
+      example: "https://kiste.example.org/p/space-boys/sets/anker-lauf-2",
+    }),
+  })
+  .openapi("AssetRun");
+
+export const toAssetRunDto = (r: AssetRun, publicUrl: string): z.infer<typeof AssetRunSchema> => ({
+  id: r.id,
+  ref: r.ref,
+  projectSlug: r.projectSlug,
+  slug: r.slug,
+  name: r.name,
+  createdAt: r.createdAt.toISOString(),
+  candidates: r.candidates,
+  favorite: r.favorite,
+  pick: r.pick,
+  decision: r.decision,
+  raw: r.raw,
+  current: r.current,
+  url: assetWebUrl(publicUrl, { kind: "candidate_set", projectSlug: r.projectSlug, slug: r.slug }),
 });
 
 export const CandidateSchema = VersionSchema.extend({

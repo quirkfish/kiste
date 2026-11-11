@@ -9,6 +9,7 @@ import { ChecksPanel } from "@/components/asset-detail/checks-panel";
 import { FilesPanel } from "@/components/asset-detail/files-panel";
 import { MetadataPanel } from "@/components/asset-detail/metadata-panel";
 import { OrientationEditProvider } from "@/components/asset-detail/model-orientation";
+import { RunsPanel } from "@/components/asset-detail/runs-panel";
 import { VersionList } from "@/components/asset-detail/version-list";
 import { Viewer } from "@/components/asset-detail/viewer";
 import { CommentsPanel } from "@/components/comments/comments-panel";
@@ -24,8 +25,8 @@ import { hardError } from "@/lib/errors";
 import { previousVersion } from "@/lib/version-checks";
 
 /**
- * Detailseite eines Assets: Kopf, darunter der Viewer und die Panels (Versionen, Kommentare, Selbstprüfung, Metadaten,
- * Dateien und ab Bearbeiter die Gast-Links).
+ * Detailseite eines Assets: Kopf, darunter der Viewer und die Panels (Versionen, Läufe, Kommentare, Selbstprüfung,
+ * Metadaten, Dateien und ab Bearbeiter die Gast-Links).
  * Auf dem Handy steht der Viewer oben und die Panels folgen darunter (die Kommentare zuerst), ab `lg` liegen sie
  * daneben.
  * `requested` ist die Version aus der Adresse; ohne sie gilt die aktuelle. Eine Datei, die auf die Seite
@@ -109,6 +110,8 @@ export function AssetDetail({ asset, requested }: { asset: Asset; requested?: nu
           {versions.data && versions.data.length > 0 && (
             <div className="grid min-w-0 gap-4">
               <VersionList asset={asset} versions={versions.data} shown={shown?.number ?? null} />
+              {/* Die Sets, deren Ziel das Asset ist (ADR 0021); ohne Läufe nichts. */}
+              {asset.kind === "asset" && <RunsPanel asset={asset} />}
               {/* Auf dem Handy gleich unter dem Viewer, daneben nach den Versionen. */}
               {shown && (
                 <CommentsPanel

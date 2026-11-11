@@ -125,6 +125,13 @@ test.each(WHO)(
     // Marken und Band sehen alle.
     expect(within(tile(3)).getByText("Agent's favorite")).toBeTruthy();
     expect(within(tile(3)).getByText("Rejected")).toBeTruthy();
+    // Nach „Keiner passt“ sitzt der Link auf die Version der Wahl an „Rejected“, nicht mehr am Favoriten.
+    expect(within(tile(3)).queryByRole("link", { name: /^Agent's favorite:/ })).toBeNull();
+    expect(
+      within(tile(3))
+        .getByRole("link", { name: "Picked: version 1 of space-boys/anchor" })
+        .getAttribute("href"),
+    ).toBe("/p/space-boys/a/anchor?v=1");
     expect(within(tile(5)).getByText("Kept")).toBeTruthy();
     expect(band().getByText("Decided: none fits")).toBeTruthy();
     expect(band().getByText("Alles zu bunt")).toBeTruthy();

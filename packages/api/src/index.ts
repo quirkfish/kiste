@@ -7,6 +7,7 @@ export type Project = components["schemas"]["Project"];
 export type ProjectCreate = components["schemas"]["ProjectCreate"];
 export type Asset = components["schemas"]["Asset"];
 export type AssetCreate = components["schemas"]["AssetCreate"];
+export type AssetRun = components["schemas"]["AssetRun"];
 export type SearchHit = components["schemas"]["SearchHit"];
 export type Version = components["schemas"]["Version"];
 export type VersionFile = components["schemas"]["VersionFile"];

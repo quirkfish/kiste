@@ -1,7 +1,7 @@
 import type { Asset, Candidate, CandidatesPromote, SetDecisionInput } from "@kiste/api";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
-import { BanIcon, CheckIcon, ChevronLeftIcon, HammerIcon, LayoutGridIcon } from "lucide-react";
+import { BanIcon, CheckIcon, ChevronLeftIcon, LayoutGridIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { candidateSetQuery } from "@/api";
@@ -15,8 +15,8 @@ import { DecidedBand } from "@/components/sets/decided-band";
 import { holdAction, useHeldActions } from "@/components/sets/held";
 import { NoneDialog, type NoneInput } from "@/components/sets/none-dialog";
 import { OriginTrail } from "@/components/sets/origin-trail";
+import { RawBadge } from "@/components/sets/raw-badge";
 import { Segmented } from "@/components/sets/segmented";
-import { useGoToNextSet } from "@/components/sets/use-next-set";
 import { useShortcuts } from "@/components/shortcuts";
 import { PlayAllProvider } from "@/components/sprite/sprite-canvas";
 import { PlayAllToggle } from "@/components/sprite/sprite-thumb";
@@ -45,17 +45,6 @@ import {
 import { hardError } from "@/lib/errors";
 import { type HeldKind, keepingNumbers } from "@/lib/held-actions";
 import { versionSheet } from "@/lib/sprite-sheet";
-
-/** Die Marke „Rohmaterial“ eines Rohmaterial-Sets (ADR 0021). */
-function RawBadge() {
-  const { t } = useTranslation();
-  return (
-    <Badge className="gap-1 bg-sky-100 text-sky-900 dark:bg-sky-500/20 dark:text-sky-200">
-      <HammerIcon className="size-3" aria-hidden />
-      {t("sets.raw.label")}
-    </Badge>
-  );
-}
 
 /**
  * Kopf der Seite eines Sets wie bei einem Asset: Name und Beschreibung lassen sich an Ort und Stelle ändern (`AssetTitle`),
@@ -155,9 +144,9 @@ function SetBar({
  * Zustand `search` gehört der Adresse (im Eingang nur `size`).
  *
  * Jede Aktion wird 5 s zurückgehalten (`held`), mit einem Hinweis „… · Rückgängig“; `returnTo` ist die Adresse, zu der
- * „Rückgängig“ zurückführt. Nach Passt, Nehmen und Keiner passt geht es zum nächsten wartenden Set: im Eingang rückt der
- * nächste Eintrag nach (er blendet Sets mit zurückgehaltener Entscheidung aus), auf der Seite `nextOpenSet`. Nach
- * + Behalten bleibt man im Set.
+ * „Rückgängig“ zurückführt. Nach Passt, Nehmen und Keiner passt rückt im Eingang der nächste Eintrag nach (er blendet
+ * Sets mit zurückgehaltener Entscheidung aus); auf der Seite des Sets bleibt man, und sobald die Aktion angekommen ist,
+ * zeigt das Band die Entscheidung (ADR 0021). Nach + Behalten bleibt man überall im Set.
  *
  * Tastatur (`useShortcuts`): ←/→ vorheriger und nächster Kandidat, Enter öffnet die Einzelansicht, Esc führt zurück, `n`
  * nimmt den hervorgehobenen (bzw. gezeigten) Kandidaten, `b` behält ihn, `p` heißt Passt, `x` öffnet Keiner passt, auf der
@@ -179,7 +168,6 @@ export function SetView({
   returnTo: () => string;
 }) {
   const { t } = useTranslation();
-  const goToNextSet = useGoToNextSet(set);
   const mayWrite = useCan(set.projectSlug, "write");
   const detail = useQuery(candidateSetQuery(set.id));
   const keeping = keepingNumbers(useHeldActions(), set.id);
@@ -254,18 +242,17 @@ export function SetView({
   }
 
   /**
-   * Hält eine Aktion zurück (5 s, mit „Rückgängig“); eine Entscheidung führt danach zum nächsten wartenden Set. Eine
-   * zweite Entscheidung, solange die erste wartet (Doppelklick, umentschieden), ersetzt sie (`holdAction`).
+   * Hält eine Aktion zurück (5 s, mit „Rückgängig“). Eine zweite Entscheidung, solange die erste wartet (Doppelklick,
+   * umentschieden), ersetzt sie (`holdAction`).
    */
   function hold(kind: HeldKind, body: SetDecisionInput | CandidatesPromote, number?: number) {
-    const action = holdAction({
+    holdAction({
       kind,
       set: { id: set.id, projectSlug: set.projectSlug, slug: set.slug, name: set.name },
       number,
       body,
       from: returnTo(),
     });
-    if (kind !== "keep" && !inbox) void goToNextSet(action.id);
   }
   // Nehmen macht die Version des Kandidaten zur aktuellen des Ziels; Passt bestätigt die Wahl nur (ADR 0021).
   const take = (candidate: Candidate) =>

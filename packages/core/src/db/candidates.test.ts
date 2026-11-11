@@ -8,12 +8,14 @@ import {
   addCandidates,
   addGeneratedRendition,
   type Candidate,
+  createAgent,
   createAsset,
   createCandidateSet,
   createComment,
   createProject,
   createVersion,
   type Db,
+  decideSet,
   enqueueJob,
   finishJob,
   getAsset,
@@ -21,6 +23,7 @@ import {
   getCandidateSet,
   getVersion,
   JOB_TYPES,
+  listAssetRuns,
   listAssets,
   listCandidateSets,
   listCandidates,
@@ -37,6 +40,7 @@ import {
   setAssetArchived,
   setAssetTags,
   setAutoMetadata,
+  setFavorite,
   setVersionStatus,
   suggestTags,
   updateVersion,
@@ -823,6 +827,153 @@ describe("Sets in Listen, Zählern und Suche", () => {
     expect(getCandidateSet(db, set.id).openComments).toBe(1);
     expect(searchAssets(db, { kind: "candidate_set", q: "orange" }).items.map((a) => a.id)).toEqual(
       [set.id],
+    );
+  });
+});
+
+describe("Läufe eines Assets (ADR 0021)", () => {
+  /**
+   * Projekt Space Boys, der Agent `comfy-bot`, der Mensch Rainer und ein Asset „Anker“ mit einer Version. `run` legt ein
+   * Set mit Ziel Anker und `n` Kandidaten an (Bilder ab `from`) und setzt den Favoriten `favorite`, falls angegeben.
+   */
+  function runsSeed() {
+    const project = createProject(db, { name: "Space Boys" });
+    const bot = createAgent(db, { handle: "comfy-bot", name: "Comfy" });
+    const rainer = addHuman(db, "rainer");
+    const anchor = createAsset(db, { project: project.id, name: "Anker" });
+    registerBlob(db, { sha256: sha(999), size: 1, mime: "image/png" });
+    createVersion(db, {
+      assetId: anchor.id,
+      files: [{ path: "anker.png", sha256: sha(999), role: "main" }],
+      createdBy: bot.id,
+    });
+    let from = 1;
+    function run(
+      name: string,
+      options: { n?: number; favorite?: number; raw?: boolean; target?: string } = {},
+    ) {
+      const n = options.n ?? 2;
+      const set = createCandidateSet(db, {
+        project: project.id,
+        name,
+        target: options.target ?? anchor.id,
+        ...(options.raw ? { raw: true } : {}),
+      });
+      if (n > 0) addCandidates(db, set.id, inputs(n, from), bot.id);
+      from += n;
+      if (options.favorite !== undefined) {
+        setFavorite(db, { userId: bot.id }, set.id, options.favorite);
+      }
+      return set;
+    }
+    return { project, bot, rainer, anchor, run };
+  }
+
+  const summary = (assetId: string) =>
+    listAssetRuns(db, assetId).map((r) => [r.name, r.current, r.pick]);
+
+  test("der Lauf der aktuellen Version zuerst, die übrigen neueste zuerst", () => {
+    const { anchor, rainer, run } = runsSeed();
+    const first = run("Anker, Lauf 1", { n: 3, favorite: 1 });
+    const second = run("Anker, Lauf 2", { favorite: 2 });
+    run("Anker, Lauf 3");
+    expect(getAsset(db, anchor.id).currentVersion).toBe(3);
+
+    const runs = listAssetRuns(db, anchor.id);
+    expect(runs[0]).toEqual({
+      id: second.id,
+      projectSlug: "space-boys",
+      slug: "anker-lauf-2",
+      ref: "space-boys/anker-lauf-2",
+      name: "Anker, Lauf 2",
+      createdAt: second.createdAt,
+      candidates: 2,
+      favorite: 2,
+      pick: 2,
+      decision: null,
+      raw: false,
+      current: true,
+    });
+    expect(summary(anchor.id)).toEqual([
+      ["Anker, Lauf 2", true, 2],
+      ["Anker, Lauf 3", false, null],
+      ["Anker, Lauf 1", false, 1],
+    ]);
+
+    // Umentscheiden im ersten Lauf: Er steht danach vorn, mit Favorit, Wahl und Entscheidung.
+    decideSet(db, { userId: rainer.id }, first.id, {
+      kind: "picked",
+      number: 3,
+      makeCurrent: true,
+    });
+    expect(listAssetRuns(db, anchor.id)[0]).toMatchObject({
+      id: first.id,
+      candidates: 3,
+      favorite: 1,
+      pick: 3,
+      decision: "picked",
+      current: true,
+    });
+    expect(summary(anchor.id)).toEqual([
+      ["Anker, Lauf 1", true, 3],
+      ["Anker, Lauf 3", false, null],
+      ["Anker, Lauf 2", false, 2],
+    ]);
+  });
+
+  test("archivierte, leere und verschobene Sets fehlen, ebenso Sets ohne dieses Ziel", () => {
+    const { project, anchor, run } = runsSeed();
+    run("Aktiv");
+    setAssetArchived(db, run("Archiviert").id, true);
+    run("Leer", { n: 0 });
+    moveAsset(db, run("Verschoben").id, createProject(db, { name: "Andere" }).id);
+    const other = createAsset(db, { project: project.id, name: "Kette" });
+    run("Andere Kette", { target: other.id });
+    createCandidateSet(db, { project: project.id, name: "Ohne Ziel" });
+
+    expect(listAssetRuns(db, anchor.id).map((r) => r.name)).toEqual(["Aktiv"]);
+    expect(listAssetRuns(db, other.id).map((r) => r.name)).toEqual(["Andere Kette"]);
+  });
+
+  test("ein Lauf, dessen Wahl nicht (mehr) die aktuelle Version ist", () => {
+    const { anchor, bot, run } = runsSeed();
+    run("Anker, Lauf 1", { favorite: 1 });
+    const raw = run("Anker, roh", { raw: true });
+    expect(summary(anchor.id)).toEqual([
+      ["Anker, Lauf 1", true, 1],
+      ["Anker, roh", false, null],
+    ]);
+    expect(listAssetRuns(db, anchor.id)[1]).toMatchObject({
+      id: raw.id,
+      raw: true,
+      favorite: null,
+    });
+
+    // Ein späterer Upload verdrängt die Wahl: Kein Lauf ist der aktuelle, der neueste steht vorn.
+    registerBlob(db, { sha256: sha(998), size: 1, mime: "image/png" });
+    createVersion(db, {
+      assetId: anchor.id,
+      files: [{ path: "anker_neu.png", sha256: sha(998), role: "main" }],
+      createdBy: bot.id,
+    });
+    expect(summary(anchor.id)).toEqual([
+      ["Anker, roh", false, null],
+      ["Anker, Lauf 1", false, 1],
+    ]);
+    // Wird die Version der Wahl wieder aktuell, ist es auch der Lauf.
+    makeVersionCurrent(db, anchor.id, 2);
+    expect(summary(anchor.id)[0]).toEqual(["Anker, Lauf 1", true, 1]);
+  });
+
+  test("ein Asset ohne Läufe, ein Set und ein unbekanntes Asset", () => {
+    const { project, run } = runsSeed();
+    const set = run("Anker, Lauf 1", { favorite: 1 });
+    expect(listAssetRuns(db, createAsset(db, { project: project.id, name: "Kette" }).id)).toEqual(
+      [],
+    );
+    expect(listAssetRuns(db, set.id)).toEqual([]);
+    expect(() => listAssetRuns(db, "0199cc1c-797b-7fff-bfff-ffffffffffff")).toThrow(
+      expect.objectContaining({ code: "not_found" }),
     );
   });
 });

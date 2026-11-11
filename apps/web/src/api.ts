@@ -120,6 +120,23 @@ export const versionsQuery = (assetId: string) =>
   });
 
 /**
+ * Die Läufe eines Assets (ADR 0021, `GET /assets/{id}/runs`): die aktiven Sets mit Kandidaten, deren Ziel es ist, der Lauf
+ * der aktuellen Version zuerst, sonst neueste zuerst. Liegt unter `ASSETS_KEY`: Eine Entscheidung, die ankommt
+ * (`HeldNotices`), ein Upload oder „Als aktuell markieren“ frischen sie mit auf.
+ */
+export const assetRunsQuery = (assetId: string) =>
+  queryOptions({
+    queryKey: [...ASSETS_KEY, "runs", assetId],
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await client.api.GET("/assets/{id}/runs", {
+          params: { path: { id: assetId } },
+          signal,
+        }),
+      ).items,
+  });
+
+/**
  * Eine einzelne Version eines Assets (für den Vergleich, der nur zwei braucht). Der Schlüssel erweitert den der
  * Liste: Wer die Versionen eines Assets auffrischt (Änderungen, Hintergrund-Jobs), macht auch diese ungültig;
  * eine unbekannte Nummer wirft einen `KisteApiError` mit Status 404.

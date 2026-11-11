@@ -310,10 +310,11 @@ test("library: a page of sets needs no request per set; the creator shows by sha
   await expect(hitRow(page, "Rainer-Notiz").getByText("E2E Admin")).toBeVisible();
   expect(await shapeOf(humanMark)).toBe("circle");
   await expect(hitRow(page, "Token-Notiz").getByRole("img")).toHaveCount(0);
-  // Das Set trägt den Ersteller seines ersten Kandidaten und die Wahl.
+  // Das Set trägt den Ersteller seines ersten Kandidaten und die Wahl; ohne Entscheidung ist sie der Favorit des Agenten.
   const wing = hitRow(page, "Wing").filter({ hasText: "Candidate set" });
   await expect(wing.getByRole("img", { name: "Agent" })).toBeVisible();
-  await expect(wing.getByText("Picked: #3")).toBeVisible();
+  await expect(wing.getByText("Agent's favorite: #3")).toBeVisible();
+  await expect(wing.getByText(/Picked/)).toHaveCount(0);
 
   // Das Raster zeigt den Ersteller ebenso.
   await page.getByRole("button", { name: "Grid" }).click();
@@ -329,7 +330,7 @@ test("library: a page of sets needs no request per set; the creator shows by sha
   await page.getByRole("button", { name: "List" }).click();
   await wing.getByRole("button", { name: "Preview of Wing" }).click();
   const preview = page.getByRole("complementary", { name: "Preview" });
-  await expect(preview.getByText("Picked: #3")).toBeVisible();
+  await expect(preview.getByText("Agent's favorite: #3")).toBeVisible();
   await expect(preview.getByText("ComfyUI")).toBeVisible();
   expect(setRequests).toEqual([]);
 });

@@ -101,24 +101,6 @@ export function neighbourRef(refs: readonly string[], ref: string): string | und
   return index < 0 ? undefined : (refs[index + 1] ?? refs[index - 1]);
 }
 
-/**
- * Das Set, das nach einer Entscheidung dran ist: das nächste, das auf ein Urteil wartet, zuerst im selben Projekt. `skip`
- * sind Sets, über die gerade eine Entscheidung unterwegs ist (zurückgehalten, der Server kennt sie noch nicht).
- */
-export const nextOpenSet = (
-  entries: readonly InboxEntry[],
-  current: { id: string; projectSlug: string },
-  skip: ReadonlySet<string> = new Set(),
-) => {
-  const open = entries.filter(
-    (entry) =>
-      entry.assetId !== current.id &&
-      !skip.has(entry.assetId) &&
-      entry.reasons.includes("candidates"),
-  );
-  return open.find((entry) => entry.projectSlug === current.projectSlug) ?? open[0];
-};
-
 /** Der Eintrag `step` weiter oder zurück (`J`/`K`); an den Enden bleibt es stehen. */
 export function moveSelection(refs: readonly string[], current: string, step: 1 | -1) {
   return refs[Math.min(Math.max(refs.indexOf(current) + step, 0), refs.length - 1)];

@@ -638,3 +638,66 @@ describe("Listen ohne auto.raw", () => {
     expect(target.metadata.auto.raw.workflow).toBe(single.metadata.auto.raw.workflow);
   });
 });
+
+describe("Läufe eines Assets (ADR 0021)", () => {
+  /** Projekt Space Boys mit dem Asset „Anker“; ein Agent legt „Anker, Lauf 1“ mit Ziel Anker an und setzt Favorit #2. */
+  async function runsSetup() {
+    const t = testApp();
+    await t.api("POST", "/projects", { name: "Space Boys" });
+    const sha = await t.upload("bild", "image/png");
+    const files = [{ path: "anker.png", sha256: sha, role: "main" }];
+    const anchor = (
+      await t.api("POST", "/assets", { project: "space-boys", name: "Anker", version: { files } })
+    ).body;
+    const bot = t.token(t.agent("comfy-bot").id);
+    const set = (
+      await bot.request("POST", "/projects/space-boys/candidate-sets", {
+        name: "Anker, Lauf 1",
+        target: "space-boys/anker",
+      })
+    ).body;
+    await bot.request("POST", `/candidate-sets/${set.id}/candidates`, {
+      candidates: [{ files }, { files }],
+    });
+    const favorite = await bot.request("PUT", `/candidate-sets/${set.id}/favorite`, { number: 2 });
+    expect(favorite.status).toBe(200);
+    return { ...t, anchor, set };
+  }
+
+  test("ein Betrachter liest die Läufe mit Link aufs Set; ein Set hat keine", async () => {
+    const t = await runsSetup();
+    const viewer = t.user("vera", { projects: { "space-boys": "viewer" } });
+    const res = await viewer.request("GET", `/assets/${t.anchor.id}/runs`);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      items: [
+        {
+          id: t.set.id,
+          ref: "space-boys/anker-lauf-1",
+          projectSlug: "space-boys",
+          slug: "anker-lauf-1",
+          name: "Anker, Lauf 1",
+          createdAt: t.set.createdAt,
+          candidates: 2,
+          favorite: 2,
+          pick: 2,
+          decision: null,
+          raw: false,
+          current: true,
+          url: "http://localhost:3000/p/space-boys/sets/anker-lauf-1",
+        },
+      ],
+    });
+    expect((await viewer.request("GET", `/assets/${t.set.id}/runs`)).body).toEqual({ items: [] });
+    expect((await t.api("GET", "/assets/gibt-es-nicht/runs")).status).toBe(404);
+  });
+
+  test("ein Token, das auf ein anderes Projekt beschränkt ist, bekommt 404", async () => {
+    const t = await runsSetup();
+    const other = (await t.api("POST", "/projects", { name: "Andere" })).body;
+    const restricted = t.token(t.agent("andere-bot").id, { projects: [other.id] });
+    const res = await restricted.request("GET", `/assets/${t.anchor.id}/runs`);
+    expect([res.status, res.body.error.code]).toEqual([404, "not_found"]);
+    expect(JSON.stringify(res.body)).not.toContain(t.set.id);
+  });
+});

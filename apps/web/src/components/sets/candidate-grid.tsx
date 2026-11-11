@@ -34,7 +34,7 @@ type TileProps = {
   set: Asset;
   candidate: Candidate;
   state: CandidateState;
-  /** Das Ziel des Sets als `projekt/asset`, für den Link von „Gewählt“. */
+  /** Das Ziel des Sets als `projekt/asset`, für den Link der Wahl („Gewählt“, vor einer Entscheidung der Favorit). */
   target: string | null;
   /** Adresse der Ansicht ohne die Einzelansicht; der Link der Kachel setzt `c`. */
   search: CandidateSearch;
@@ -92,7 +92,7 @@ function Tile({
       className={cn(
         "relative flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card text-card-foreground",
         highlighted && "ring-2 ring-primary ring-offset-2 ring-offset-background",
-        state.picked && !state.rejected && "border-signal",
+        state.picked && "border-signal",
       )}
     >
       <div className="relative">

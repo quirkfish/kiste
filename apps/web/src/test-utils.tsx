@@ -4,6 +4,7 @@ import { createHash, type Hash } from "node:crypto";
 import type {
   Agent,
   ApiToken,
+  AssetRun,
   AuditEvent,
   Comment,
   Invitation,
@@ -77,6 +78,11 @@ export type FakeState = {
   versions?: Record<string, Version[]>;
   /** Renditions je `<Asset-ID>/<Versionsnummer>`; ohne Eintrag antwortet der Fake mit `none` und keiner Rendition. */
   renditions?: Record<string, RenditionList>;
+  /**
+   * Läufe je Asset-ID (`GET /assets/{id}/runs`, ADR 0021), in der Reihenfolge des Servers; ohne Eintrag keine. Der Fake
+   * liest sie bei jeder Anfrage neu, ohne Kopie: Ändert ein Test sie, ist das ab der nächsten Anfrage der Stand.
+   */
+  runs?: Record<string, AssetRun[]>;
   /** Kommentare aller Assets, älteste zuerst (`GET /assets/{id}/comments` und die Änderungen daran, wie der Server). */
   comments?: Comment[];
   /** Statuswechsel aller Assets, älteste zuerst (`GET /assets/{id}/status-history`; der Fake führt sie bei Änderungen fort). */
@@ -315,7 +321,7 @@ function projectsApi(
  * (alle und einzeln) und „als aktuell markieren“ (mit dem Thumbnail der Version in der Liste).
  */
 function assetsApi(
-  state: Pick<FakeState, "versions" | "renditions">,
+  state: Pick<FakeState, "versions" | "renditions" | "runs">,
   assets: SearchHit[],
   projects: Project[],
   route: string,
@@ -365,6 +371,7 @@ function assetsApi(
     return Response.json(asset);
   }
   if (call === "GET versions") return Response.json({ items: versions });
+  if (call === "GET runs") return Response.json({ items: state.runs?.[asset.id] ?? [] });
 
   const number = rest.match(/^versions\/(\d+)(?:\/(make-current|renditions))?$/);
   const found = versions.find((v) => v.number === Number(number?.[1]));
@@ -856,7 +863,14 @@ export function fakeServer(state: FakeState) {
               body,
             ) ??
             projectsApi(projects, me, route, body) ??
-            assetsApi(detail, assets, projects, route, body, url.searchParams) ??
+            assetsApi(
+              { ...detail, runs: state.runs },
+              assets,
+              projects,
+              route,
+              body,
+              url.searchParams,
+            ) ??
             searchApi(assets, route, url.searchParams) ??
             error(404, "not_found");
           // Die Anfrage ist ausgeführt, aber die Antwort kommt nie an.

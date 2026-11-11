@@ -49,6 +49,16 @@ const target = (version: number | null, currentVersion: number | null) => ({
   currentVersion,
   url: "https://kiste.example/p/p/a/a",
 });
+/** Eine Entscheidung eines Menschen über die Wahl `number`. */
+const decided = (kind: "picked" | "none", number: number, favorite: number | null = null) => ({
+  kind,
+  pick: { number, ref: "p/a", version: null, url: null },
+  favorite,
+  reasons: [],
+  note: "",
+  by: null,
+  at: "2026-01-01T00:00:00.000Z",
+});
 
 test("Adresse: Kandidat und Kachelgröße; Ungültiges und das alte `?mark=` fallen weg, jeder Schlüssel steht im Ergebnis", () => {
   expect(parseCandidateSearch({ mark: "favorite", c: 12, size: "l" })).toEqual({
@@ -99,7 +109,7 @@ test("Nachbarn nach Nummer, auch von einem Kandidaten, der nicht in der Liste st
   expect(adjacent([], 1, 1)).toBeUndefined();
 });
 
-test("Favorit, Wahl, Verworfen, Behalten: was die Kachel trägt und was Nehmen und Behalten dürfen (ADR 0020)", () => {
+test("Favorit, Wahl, Gewählt, Verworfen, Behalten: was die Kachel trägt und was Nehmen und Behalten dürfen (ADR 0020, ADR 0021)", () => {
   const [one, two, three] = NUMBERS as [
     (typeof NUMBERS)[number],
     (typeof NUMBERS)[number],
@@ -116,6 +126,7 @@ test("Favorit, Wahl, Verworfen, Behalten: was die Kachel trägt und was Nehmen u
   // Ohne Favorit und Wahl trägt keine Kachel etwas, und alles geht.
   expect(candidateState(NONE, one)).toEqual({
     favorite: false,
+    isPick: false,
     picked: false,
     rejected: false,
     current: false,
@@ -129,12 +140,22 @@ test("Favorit, Wahl, Verworfen, Behalten: was die Kachel trägt und was Nehmen u
   ]);
   // Der verdrängte Favorit (#1): Nehmen und Behalten gehen beide.
   const displaced = candidateState(set, one);
-  expect(displaced).toMatchObject({ favorite: true, picked: false });
+  expect(displaced).toMatchObject({ favorite: true, isPick: false, picked: false });
   expect([canTake(displaced), canKeep(displaced)]).toEqual([true, true]);
-  // Die Wahl (#2), ihre Version ist die aktuelle des Ziels: weder Nehmen noch Behalten.
-  const picked = candidateState(set, two);
-  expect(picked).toMatchObject({ picked: true, rejected: false, current: true });
+  // Die Wahl (#2), ihre Version ist die aktuelle des Ziels: weder Nehmen noch Behalten. „Gewählt“ heißt sie erst nach
+  // einer Entscheidung eines Menschen.
+  const pick = candidateState(set, two);
+  expect(pick).toMatchObject({ isPick: true, picked: false, rejected: false, current: true });
+  expect([canTake(pick), canKeep(pick)]).toEqual([false, false]);
+  const picked = candidateState({ ...set, decision: decided("picked", 2, 1) }, two);
+  expect(picked).toMatchObject({ isPick: true, picked: true, rejected: false, current: true });
   expect([canTake(picked), canKeep(picked)]).toEqual([false, false]);
+  // Nach der Entscheidung ist der verdrängte Favorit weder Wahl noch gewählt.
+  expect(candidateState({ ...set, decision: decided("picked", 2, 1) }, one)).toMatchObject({
+    favorite: true,
+    isPick: false,
+    picked: false,
+  });
   // Behalten (#3): Nehmen geht, Behalten nicht mehr; ebenso, solange „+ Behalten“ wartet.
   expect([canTake(candidateState(set, kept)), canKeep(candidateState(set, kept))]).toEqual([
     true,
@@ -145,17 +166,12 @@ test("Favorit, Wahl, Verworfen, Behalten: was die Kachel trägt und was Nehmen u
   expect(canKeep(keeping)).toBe(false);
   // Sobald der Server es behalten hat, ist es nicht mehr „wird behalten“.
   expect(candidateState(set, kept, new Set([3]))).toMatchObject({ kept: true, keeping: false });
-  // Nach „Keiner passt“ ist die Wahl verworfen.
-  const decision = {
-    kind: "none" as const,
-    pick: null,
-    favorite: 1,
-    reasons: [],
-    note: "",
-    by: null,
-    at: "2026-01-01T00:00:00.000Z",
-  };
-  expect(candidateState({ ...set, decision }, two)).toMatchObject({ picked: true, rejected: true });
+  // Nach „Keiner passt“ ist die Wahl verworfen, nicht gewählt.
+  expect(candidateState({ ...set, decision: decided("none", 2, 1) }, two)).toMatchObject({
+    isPick: true,
+    picked: false,
+    rejected: true,
+  });
 });
 
 test("Nehmen an der Wahl, wenn ihre Version nicht mehr die aktuelle des Ziels ist (ADR 0021)", () => {
@@ -172,7 +188,7 @@ test("Nehmen an der Wahl, wenn ihre Version nicht mehr die aktuelle des Ziels is
   // Die Version der Wahl ist die aktuelle: kein Nehmen.
   expect(take(set(3, 3))).toBe(false);
   // Ein späterer Upload des Agenten (v4) oder ein anderer Lauf hat sie verdrängt: Nehmen holt sie zurück.
-  expect(candidateState(set(3, 4), two)).toMatchObject({ picked: true, current: false });
+  expect(candidateState(set(3, 4), two)).toMatchObject({ isPick: true, current: false });
   expect(take(set(3, 4))).toBe(true);
   // Die Wahl liegt noch nicht als Version im Ziel: Nehmen macht sie dazu.
   expect(take(set(null, 4))).toBe(true);
@@ -191,7 +207,7 @@ test("Nehmen an der Wahl, wenn ihre Version nicht mehr die aktuelle des Ziels is
   expect(take({ ...set(3, 3), decision: none })).toBe(false);
   expect(take({ ...set(3, 4), decision: none })).toBe(true);
   // An jedem anderen Kandidaten geht Nehmen wie bisher; `current` gilt nur für die Wahl.
-  expect(candidateState(set(3, 3), one)).toMatchObject({ picked: false, current: false });
+  expect(candidateState(set(3, 3), one)).toMatchObject({ isPick: false, current: false });
   expect(canTake(candidateState(set(3, 3), one))).toBe(true);
   // Behalten bleibt an der Wahl gesperrt, auch wenn sie verdrängt ist.
   expect(canKeep(candidateState(set(3, 4), two))).toBe(false);
@@ -216,16 +232,16 @@ test("Rohmaterial-Set: Nehmen an jedem Kandidaten, aber nicht an einer nicht geb
   });
   // Der gebaute Favorit ist die Wahl, seine Version die aktuelle: kein Nehmen, wie in jedem Set.
   const favorite = candidateState(raw(1, 1), one);
-  expect(favorite).toMatchObject({ picked: true, current: true, unbuilt: false });
+  expect(favorite).toMatchObject({ isPick: true, current: true, unbuilt: false });
   expect(canTake(favorite)).toBe(false);
   // Ein nicht gebauter Kandidat lässt sich nehmen (der Agent baut ihn dann) und behalten.
   const open = candidateState(raw(1, 1), two);
-  expect(open).toMatchObject({ picked: false, unbuilt: true });
+  expect(open).toMatchObject({ isPick: false, unbuilt: true });
   expect([canTake(open), canKeep(open)]).toEqual([true, true]);
   // Ein Mensch hat #2 genommen, gebaut ist er noch nicht: An der Wahl gibt es kein Nehmen, obwohl ihre Version nicht die
   // aktuelle ist; sie hat keine.
   const taken = candidateState(raw(2, null), two);
-  expect(taken).toMatchObject({ picked: true, current: false, unbuilt: true });
+  expect(taken).toMatchObject({ isPick: true, current: false, unbuilt: true });
   expect(canTake(taken)).toBe(false);
   // Ebenso ohne Ziel (der Agent hat noch nichts gebaut).
   expect(canTake(candidateState({ ...raw(2, null), target: null }, two))).toBe(false);
@@ -234,7 +250,7 @@ test("Rohmaterial-Set: Nehmen an jedem Kandidaten, aber nicht an einer nicht geb
   expect(canTake(candidateState(raw(2, null), three))).toBe(true);
   // Eine gebaute Wahl, deren Version nicht mehr die aktuelle ist: Nehmen holt sie zurück.
   const pushedAside = candidateState(raw(3, 2), built(3, 2));
-  expect(pushedAside).toMatchObject({ picked: true, current: false, unbuilt: false });
+  expect(pushedAside).toMatchObject({ isPick: true, current: false, unbuilt: false });
   expect(canTake(pushedAside)).toBe(true);
   // In einem normalen Set heißt eine fehlende Version im Ziel nicht „nicht gebaut“.
   expect(candidateState({ ...raw(2, null), raw: false }, two)).toMatchObject({ unbuilt: false });
@@ -361,9 +377,19 @@ test("die Liste der Sets fragt nach, solange der Server die Vorschau als unferti
   expect(candidateSetsQuery("p").refetchInterval).toBe(pollForPreviews);
 });
 
-test("der Name einer Kachel nennt Nummer und Marken", async () => {
+test("der Name einer Kachel nennt Nummer und Marken; „Gewählt“ erst nach einer Entscheidung (ADR 0021)", async () => {
   const t = i18n.getFixedT("en");
-  const set: SetChoices = { favorite: 12, pick: 7, decision: null, target: null, raw: false };
+  const seven = candidate(SET, 7);
+  // Ohne Entscheidung ist die Wahl der Favorit des Agenten, und mehr sagt die Kachel nicht.
+  const undecided: SetChoices = { favorite: 7, pick: 7, decision: null, target: null, raw: false };
+  expect(candidateLabel(t, seven, candidateState(undecided, seven))).toBe(
+    "Candidate 7, Agent's favorite",
+  );
+  expect(candidateLabel(i18n.getFixedT("de"), seven, candidateState(undecided, seven))).toBe(
+    "Kandidat 7, Favorit des Agenten",
+  );
+  // Ein Mensch hat #7 statt des Favoriten #12 gewählt.
+  const set: SetChoices = { ...undecided, favorite: 12, decision: decided("picked", 7, 12) };
   expect(candidateLabel(t, candidate(SET, 3), candidateState(set, candidate(SET, 3)))).toBe(
     "Candidate 3",
   );
@@ -371,11 +397,13 @@ test("der Name einer Kachel nennt Nummer und Marken", async () => {
   expect(candidateLabel(t, twelve, candidateState(set, twelve))).toBe(
     "Candidate 12, Agent's favorite, Kept",
   );
-  const seven = candidate(SET, 7);
   expect(candidateLabel(t, seven, candidateState(set, seven))).toBe("Candidate 7, Picked");
   expect(
     candidateLabel(i18n.getFixedT("de"), seven, candidateState({ ...set, favorite: 7 }, seven)),
   ).toBe("Kandidat 7, Favorit des Agenten, Gewählt");
+  expect(
+    candidateLabel(t, seven, candidateState({ ...set, decision: decided("none", 7, 12) }, seven)),
+  ).toBe("Candidate 7, Rejected");
   const four = candidate(SET, 4);
   expect(candidateLabel(t, four, candidateState(set, four, new Set([4])))).toBe(
     "Candidate 4, Keeping …",

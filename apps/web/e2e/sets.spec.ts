@@ -1,6 +1,7 @@
 // Die eine Ansicht eines Kandidaten-Sets (ADR 0020, #294, ADR 0021) gegen den echten Server: Nehmen, + Behalten, Passt
 // und Keiner passt, jede Aktion 5 s zurückgehalten; Rückgängig, Neuladen und ein später Fehler; Passt und Nehmen an einer
-// verdrängten Wahl; Nehmen in einem Rohmaterial-Set; überholte Sets; die Seite des Sets.
+// verdrängten Wahl; Nehmen in einem Rohmaterial-Set; überholte Sets; die Läufe auf der Seite eines Assets; die Seite des
+// Sets.
 import type { Page } from "@playwright/test";
 import { seed, seedAsAgent, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
@@ -61,10 +62,9 @@ test("set page: keep #2 and take #3 with the keyboard; both wait 5 s with Undo, 
   const kept = (await data.candidateSet(set.id)).candidates[1]?.promoted;
   expect(kept?.ref).toBe("moon-base/anchor-run-2");
 
-  // Nehmen mit `n` auf #3: Es geht gleich weiter (hier in den Eingang, kein anderes Set wartet); der Server sieht 5 s nichts.
+  // Nehmen mit `n` auf #3: Man bleibt auf der Seite des Sets (ADR 0021); der Server sieht 5 s nichts.
   await keys(page, "ArrowRight");
   await keys(page, "n");
-  await expect(page).toHaveURL(/\/(\?.*)?$/);
   const taken = heldNotice(page).filter({ hasText: "Taken: #3" });
   await expect(taken).toHaveAttribute("data-state", "held");
   expect((await data.candidateSet(set.id)).decision).toBeNull();
@@ -81,11 +81,12 @@ test("set page: keep #2 and take #3 with the keyboard; both wait 5 s with Undo, 
   const [version] = await data.versions(target?.id ?? "");
   expect(version).toMatchObject({ status: "draft", provenance: { candidate: { number: 3 } } });
 
-  // Zurück auf der Seite: das schlanke Band, „Picked“ führt zur Version im Ziel; die Aktionen bleiben.
-  await page.goto("/p/moon-base/sets/anchor-run");
+  // Noch auf der Seite: das schlanke Band, „Picked“ führt zur Version im Ziel; die Aktionen bleiben.
+  await expect(page).toHaveURL(/\/sets\/anchor-run$/);
   await expect(page.getByRole("region", { name: "Decided" })).toContainText(
     "Decided: #3 picked · E2E Admin",
   );
+  await expect(label(page, 3)).toHaveAttribute("aria-label", "Candidate 3, Picked");
   await expect(tile(page, 3).getByRole("link", { name: /^Picked: version 1 of/ })).toHaveAttribute(
     "href",
     `/p/${target?.ref.replace("/", "/a/")}?v=1`,
@@ -93,7 +94,10 @@ test("set page: keep #2 and take #3 with the keyboard; both wait 5 s with Undo, 
   await expect(tile(page, 1).getByRole("button", { name: "Take candidate 1" })).toBeVisible();
   await expect(bar(page).getByRole("button", { name: /^Looks good/ })).toBeVisible();
 
-  // `?` zeigt die Kürzel der Ansicht.
+  // `?` zeigt die Kürzel der Ansicht; sie gelten der hervorgehobenen Kachel. Nach Nehmen steht sie noch auf der Wahl #3,
+  // an der es weder Nehmen noch Behalten gibt: zurück auf #1.
+  await keys(page, "ArrowLeft", 2);
+  await expect(highlighted(page)).toHaveAttribute("data-number", "1");
   await page.keyboard.press("Shift+?");
   const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
   await expect(help.getByText("Take the candidate")).toBeVisible();
@@ -162,12 +166,9 @@ test("set page: after a newer upload to the target, Looks good keeps it current;
     currentVersion: 2,
   });
 
-  // Die verdrängte Wahl trägt „Picked“ und Nehmen, Passt bestätigt sie nur.
+  // Die verdrängte Wahl trägt Nehmen, vor einer Entscheidung aber nicht „Picked“ (ADR 0021); Passt bestätigt sie nur.
   await page.goto("/p/moon-base/sets/wing");
-  await expect(label(page, 2)).toHaveAttribute(
-    "aria-label",
-    "Candidate 2, Agent's favorite, Picked",
-  );
+  await expect(label(page, 2)).toHaveAttribute("aria-label", "Candidate 2, Agent's favorite");
   await expect(tile(page, 2).getByRole("button", { name: "Take candidate 2" })).toBeVisible();
   await expect(tile(page, 2).getByRole("button", { name: "Keep candidate 2" })).toHaveCount(0);
   await bar(page)
@@ -185,9 +186,14 @@ test("set page: after a newer upload to the target, Looks good keeps it current;
     target: { version: 1, currentVersion: 2 },
   });
 
-  // Zurück auf der Seite: Nehmen an der Wahl holt v1 zurück, ohne eine Kopie anzulegen.
-  await page.goto("/p/moon-base/sets/wing");
+  // Man bleibt auf der Seite, das Band zeigt die Entscheidung. Nehmen an der Wahl holt v1 zurück, ohne eine Kopie
+  // anzulegen.
+  await expect(page).toHaveURL(/\/p\/moon-base\/sets\/wing$/);
   await expect(page.getByRole("region", { name: "Decided" })).toContainText("Decided: #2 picked");
+  await expect(label(page, 2)).toHaveAttribute(
+    "aria-label",
+    "Candidate 2, Agent's favorite, Picked",
+  );
   await tile(page, 2).getByRole("button", { name: "Take candidate 2" }).click();
   await expect(heldNotice(page).filter({ hasText: "Taken: #2" })).toHaveAttribute(
     "data-state",
@@ -255,7 +261,7 @@ test("set page: a late failure (409 set_decided) stays with To the set and Try a
   expect((await data.candidateSet(set.id)).decision).toMatchObject({ kind: "picked" });
 });
 
-test("set page: few candidates share the window with file names; Looks good on the agent's favorite goes to the next waiting set", async ({
+test("set page: few candidates share the window with file names; Looks good on the agent's favorite stays on the set page", async ({
   page,
   baseURL,
 }) => {
@@ -263,7 +269,8 @@ test("set page: few candidates share the window with file names; Looks good on t
   await setupAdmin(page);
   const data = seed(baseURL);
   await data.createProject("Moon Base");
-  // Von einem Agenten: Nur dann warten die Sets im Eingang, und der Sprung hat ein Ziel.
+  // Von einem Agenten: Nur dann wartet ein Set ohne Favorit im Eingang. Auf der Seite eines Sets führt eine Entscheidung
+  // trotzdem nicht dorthin (ADR 0021).
   const comfy = await seedAsAgent(baseURL, "comfy-bot", "ComfyUI");
   const { set } = await comfy.createWideCandidateSet("moon-base", "Wing", 3);
   await comfy.setFavorite(set.id, 2);
@@ -296,21 +303,26 @@ test("set page: few candidates share the window with file names; Looks good on t
     }),
   ).toEqual({ fit: "contain", inside: true });
 
-  // Der Favorit des Agenten ist die Wahl; Passt ist ein Klick und führt zum nächsten wartenden Set.
-  await expect(label(page, 2)).toHaveAttribute(
-    "aria-label",
-    "Candidate 2, Agent's favorite, Picked",
-  );
+  // Der Favorit des Agenten ist die Wahl, „Picked“ heißt er erst nach einer Entscheidung; sein Abzeichen führt zu seiner
+  // Version im Ziel. Passt ist ein Klick, und man bleibt auf der Seite.
+  await expect(label(page, 2)).toHaveAttribute("aria-label", "Candidate 2, Agent's favorite");
+  await expect(
+    tile(page, 2).getByRole("link", { name: /^Agent's favorite: version 1 of/ }),
+  ).toBeVisible();
   await expect(tile(page, 2).getByText("wing_2.png")).toBeVisible();
   await expect(tile(page, 2).getByRole("button")).toHaveCount(0);
   await expect(bar(page).getByText("Pick: #2")).toBeVisible();
   await bar(page)
     .getByRole("button", { name: /^Looks good/ })
     .click();
-  await expect(page).toHaveURL(/\/p\/moon-base\/sets\/hull$/);
-  await expect(grid(page).getByRole("listitem")).toHaveCount(7);
-  await expect(page.getByRole("group", { name: "Tile size" })).toBeVisible();
   await expect(heldNotice(page)).toHaveAttribute("data-state", "done", SENT);
+  await expect(page).toHaveURL(/\/p\/moon-base\/sets\/wing$/);
+  await expect(page.getByRole("region", { name: "Decided" })).toContainText("Decided: #2 picked");
+  await expect(label(page, 2)).toHaveAttribute(
+    "aria-label",
+    "Candidate 2, Agent's favorite, Picked",
+  );
+  await expect(tile(page, 2).getByRole("link", { name: /^Picked: version 1 of/ })).toBeVisible();
   expect((await data.candidateSet(set.id)).decision).toMatchObject({
     kind: "picked",
     pick: { number: 2 },
@@ -379,9 +391,9 @@ test("raw-material set: the header says so; Take on an unbuilt candidate leaves 
     ["Gewählt: #2 statt deines Favoriten #1. Bau daraus eine neue Version.", "open", 2],
   ]);
 
-  // Zurück auf der Seite: Das Band sagt dasselbe. An der nicht gebauten Wahl gibt es kein Nehmen, am gebauten Favoriten
+  // Noch auf der Seite: Das Band sagt dasselbe. An der nicht gebauten Wahl gibt es kein Nehmen, am gebauten Favoriten
   // wieder (seine Version würde wieder die aktuelle).
-  await page.goto("/p/moon-base/sets/thirst-recordings");
+  await expect(page).toHaveURL(/\/p\/moon-base\/sets\/thirst-recordings$/);
   const band = page.getByRole("region", { name: "Decided" });
   await expect(band).toContainText("Decided: #2 picked");
   await expect(band).toContainText(
@@ -425,9 +437,10 @@ test("superseded: a newer run with the same target replaces the older one in the
   const decided = await data.candidateSet(first.id);
   expect(decided).toMatchObject({ pick: 2, target: { ref: "moon-base/wing", version: 2 } });
 
-  // Ein anderer Kandidat lässt sich trotzdem behalten, als eigenes Asset neben dem Ziel. (Nehmen führte schon zum
-  // nächsten wartenden Set, Lauf 2.)
-  await page.goto("/p/moon-base/sets/wing-run-1");
+  // Man bleibt auf der Seite von Lauf 1, obwohl Lauf 2 im Eingang wartet (ADR 0021). Ein anderer Kandidat lässt sich
+  // trotzdem behalten, als eigenes Asset neben dem Ziel.
+  await expect(page).toHaveURL(/\/p\/moon-base\/sets\/wing-run-1$/);
+  await expect(page.getByRole("region", { name: "Decided" })).toContainText("Decided: #2 picked");
   await tile(page, 1).getByRole("button", { name: "Keep candidate 1" }).click();
   await expect(heldNotice(page).filter({ hasText: "Kept: #1" })).toHaveAttribute(
     "data-state",
@@ -438,6 +451,69 @@ test("superseded: a newer run with the same target replaces the older one in the
   expect(kept?.targetVersion).toBeNull();
   expect(kept?.promoted?.ref).toMatch(/^moon-base\//);
   expect(kept?.promoted?.ref).not.toBe("moon-base/wing");
+});
+
+test("asset page: lists its runs, the run of its current version first; re-deciding an older run takes two clicks and stays on that run", async ({
+  page,
+  baseURL,
+}) => {
+  test.setTimeout(60_000);
+  await setupAdmin(page);
+  const data = seed(baseURL);
+  await data.createProject("Moon Base");
+  const comfy = await seedAsAgent(baseURL, "comfy-bot", "ComfyUI");
+  // Zwei Läufe mit demselben Ziel, beide mit Favorit: Der Favorit von Lauf 2 kam zuletzt und ist die aktuelle Version.
+  const target = await comfy.createImage("moon-base", "Wing");
+  const { set: first } = await comfy.createCandidateSet("moon-base", "Wing, run 1", 2, {
+    target: target.id,
+  });
+  await comfy.setFavorite(first.id, 1);
+  const { set: second } = await comfy.createCandidateSet("moon-base", "Wing, run 2", 2, {
+    target: target.id,
+  });
+  await comfy.setFavorite(second.id, 2);
+  expect((await data.candidateSet(second.id)).target).toMatchObject({
+    version: 3,
+    currentVersion: 3,
+  });
+
+  // Die Seite des Assets: Lauf 2 steht als „From set“ vorn, Lauf 1 darunter; vor einer Entscheidung nirgends „Picked“.
+  await page.goto("/p/moon-base/a/wing");
+  const runs = page.getByRole("region", { name: "Runs" });
+  const rows = runs.getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText("From set Wing, run 2 · 1 more candidate");
+  await expect(rows.nth(0)).toContainText("Agent's favorite: #2");
+  await expect(rows.nth(1)).toContainText("Wing, run 1");
+  await expect(rows.nth(1)).toContainText("2 candidates");
+  await expect(rows.nth(1)).toContainText("Agent's favorite: #1");
+  await expect(rows.nth(1)).not.toContainText("From set");
+  await expect(runs.getByText(/Picked/)).toHaveCount(0);
+
+  // Umentscheiden in zwei Klicks: der Link auf Lauf 1, dann Nehmen an #2. Man bleibt auf Lauf 1 (ADR 0021).
+  await runs.getByRole("link", { name: "Wing, run 1" }).click();
+  await expect(page).toHaveURL(/\/p\/moon-base\/sets\/wing-run-1$/);
+  await tile(page, 2).getByRole("button", { name: "Take candidate 2" }).click();
+  await expect(heldNotice(page).filter({ hasText: "Taken: #2" })).toHaveAttribute(
+    "data-state",
+    "done",
+    SENT,
+  );
+  await expect(page).toHaveURL(/\/p\/moon-base\/sets\/wing-run-1$/);
+  await expect(page.getByRole("region", { name: "Decided" })).toContainText("Decided: #2 picked");
+  expect(await data.candidateSet(first.id)).toMatchObject({
+    pick: 2,
+    target: { ref: "moon-base/wing", version: 4, currentVersion: 4 },
+  });
+
+  // Zurück auf der Seite des Assets: Lauf 1 steht vorn, seine Wahl #2 ist die aktuelle Version.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/p\/moon-base\/a\/wing$/);
+  await expect(page.getByText("Showing version 4 (current)")).toBeVisible();
+  await expect(rows.nth(0)).toContainText("From set Wing, run 1 · 1 more candidate");
+  await expect(rows.nth(0)).toContainText("Picked: #2 · Agent's favorite: #1");
+  await expect(rows.nth(1)).toContainText("Wing, run 2");
+  await expect(rows.nth(1)).toContainText("Agent's favorite: #2");
 });
 
 test("set page: Keep makes a new asset in the asset list, the set is not; the library shows both, the old Finale URL leads to the set", async ({

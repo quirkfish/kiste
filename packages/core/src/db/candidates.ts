@@ -1,6 +1,6 @@
 // Kandidaten-Sets (F-20–F-22, ADR 0006): Ein Set ist ein Asset der Art `candidate_set`, jeder Kandidat eine Version
 // davon. Metadaten, Thumbnails, Renditions, Kommentare und Volltext laufen dadurch wie bei jeder Version.
-import { and, asc, count, eq, gt, inArray, like, max, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, inArray, isNull, like, max, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { z } from "zod";
 import {
@@ -627,6 +627,96 @@ export function listCandidateSets(
 ) {
   const page = listAssets(db, { ...filter, kind: "candidate_set" });
   return { items: withSetDetails(db, page.items), nextCursor: page.nextCursor };
+}
+
+/**
+ * Ein Lauf eines Assets (ADR 0021, „Das Asset zeigt seine Läufe“): ein Set, dessen Ziel das Asset ist, mit Ref, Slugs und
+ * Name von heute.
+ *
+ * - `candidates`: Anzahl seiner Kandidaten, mindestens 1.
+ * - `favorite`, `pick`: Nummern des Favoriten des Agenten und der Wahl wie am Set (`setChoicesOf`), `null` ohne.
+ * - `decision`: die Art der Entscheidung eines Menschen, `null` ohne.
+ * - `raw`: ein Rohmaterial-Set (`assets.set_raw`).
+ * - `current`: Die Version der Wahl im Ziel (`candidates.target_version_id`) ist die aktuelle Version des Assets. Weil
+ *   eine Version höchstens einem Kandidaten gehört, gilt das für höchstens einen Lauf.
+ */
+export type AssetRun = {
+  id: string;
+  projectSlug: string;
+  slug: string;
+  /** `projekt/set`. */
+  ref: string;
+  name: string;
+  createdAt: Date;
+  candidates: number;
+  favorite: number | null;
+  pick: number | null;
+  decision: SetDecisionKind | null;
+  raw: boolean;
+  current: boolean;
+};
+
+/**
+ * Die Läufe des Assets `assetId` (ADR 0021): die Sets mit diesem Ziel (`set_target_id`) im Projekt des Assets, nicht
+ * archiviert, mit mindestens einem Kandidaten; ein Set in einem anderen Projekt fehlt wie bei `setChoicesOf`. Der Lauf der
+ * aktuellen Version (`current`) steht zuerst, die übrigen neueste zuerst. Ohne Blättern: Ein Asset hat wenige Läufe, und
+ * die Abfragen sind je eine für alle (Index `assets_set_target`). Ein unbekanntes Asset ergibt `not_found`; ein Set ist
+ * nie Ziel und hat eine leere Liste.
+ */
+export function listAssetRuns(db: Conn, assetId: string): AssetRun[] {
+  const asset = db
+    .select({
+      kind: assets.kind,
+      projectId: assets.projectId,
+      currentVersionId: assets.currentVersionId,
+    })
+    .from(assets)
+    .where(eq(assets.id, assetId))
+    .get();
+  if (!asset) throw new DomainError("not_found", "Asset nicht gefunden");
+  if (asset.kind !== "asset") return [];
+  const rows = db
+    .select({
+      id: assets.id,
+      projectSlug: projects.slug,
+      slug: assets.slug,
+      name: assets.name,
+      createdAt: assets.createdAt,
+      decision: assets.setOutcome,
+      raw: assets.setRaw,
+      pickTargetVersionId: pickCandidate.targetVersionId,
+    })
+    .from(assets)
+    .innerJoin(projects, eq(projects.id, assets.projectId))
+    .leftJoin(pickCandidate, eq(pickCandidate.versionId, assets.setPickId))
+    .where(
+      and(
+        eq(assets.setTargetId, assetId),
+        eq(assets.projectId, asset.projectId),
+        eq(assets.kind, "candidate_set"),
+        isNull(assets.archivedAt),
+      ),
+    )
+    .orderBy(desc(assets.createdAt), desc(assets.id))
+    .all();
+  const ids = rows.map((r) => r.id);
+  const counts = candidateCountsOf(db, ids);
+  const choicesOf = setChoicesOf(db, ids);
+  const runs: AssetRun[] = [];
+  for (const { pickTargetVersionId, ...r } of rows) {
+    const candidates = counts.get(r.id)?.total ?? 0;
+    if (candidates === 0) continue;
+    const { favorite, pick } = choicesOf.get(r.id) ?? NO_CHOICES;
+    runs.push({
+      ...r,
+      ref: `${r.projectSlug}/${r.slug}`,
+      candidates,
+      favorite,
+      pick,
+      current: pickTargetVersionId !== null && pickTargetVersionId === asset.currentVersionId,
+    });
+  }
+  return [...runs.filter((r) => r.current), ...runs.filter((r) => !r.current)];
 }
 
 // ---------------------------------------------------------------- Herkunftskette

@@ -1,4 +1,4 @@
-import type { Asset, RenditionList, Version } from "@kiste/api";
+import type { Asset, AssetRun, RenditionList, Version } from "@kiste/api";
 import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import {
   act,
@@ -961,6 +961,131 @@ test("unbekanntes Asset oder Projekt: 404-Seite", async () => {
   router.history.push("/p/nirgends/a/hull");
   await waitFor(() => expect(router.state.location.pathname).toBe("/p/nirgends/a/hull"));
   expect(await screen.findByRole("heading", { name: "Page not found" })).toBeTruthy();
+});
+
+/** Ein Lauf von Hull (ADR 0021): ein Set mit dem Ziel Hull, ohne Angabe mit zwei Kandidaten und ohne Wahl. */
+function run(name: string, fields: Partial<AssetRun> = {}): AssetRun {
+  const slug = name.toLowerCase().replace(/\W+/g, "-");
+  return {
+    id: `set-${slug}`,
+    ref: `space-boys/${slug}`,
+    projectSlug: "space-boys",
+    slug,
+    name,
+    createdAt: "2026-01-03T10:00:00.000Z",
+    candidates: 2,
+    favorite: null,
+    pick: null,
+    decision: null,
+    raw: false,
+    current: false,
+    url: `http://localhost:3000/p/space-boys/sets/${slug}`,
+    ...fields,
+  };
+}
+/** Je Lauf die erste Zeile und die Angaben darunter (Anzahl, Wahl, Rohmaterial), in der Reihenfolge der Liste. */
+const runLines = (page: ReturnType<typeof within>) =>
+  panel(page, "Runs")
+    .getAllByRole("listitem")
+    .map((item) => {
+      const [head, details] = item.children;
+      return [head?.textContent, ...[...(details?.children ?? [])].map((el) => el.textContent)];
+    });
+
+test("Läufe (ADR 0021): der Lauf der aktuellen Version zuerst, „From set …“; je Lauf Anzahl, Wahl, Rohmaterial und der Weg zum Set", async () => {
+  const calls = server([V1, V2], {
+    runs: {
+      [HULL.id]: [
+        run("Hull, run 3", {
+          candidates: 4,
+          favorite: 1,
+          pick: 3,
+          decision: "picked",
+          current: true,
+        }),
+        run("Hull, run 2", { favorite: 2, pick: 2, raw: true }),
+        run("Hull, run 1", { candidates: 1 }),
+        run("Hull, run 0", { candidates: 3, decision: "none" }),
+      ],
+    },
+  });
+  const { page } = await detail();
+
+  // Neben dem Viewer gleich nach den Versionen.
+  const runs = await page.findByRole("region", { name: "Runs" });
+  const headings = page.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+  expect(headings.indexOf("Runs")).toBe(headings.indexOf("Versions") + 1);
+  expect(calledWith(calls, `GET /assets/${HULL.id}/runs`)).toBeTruthy();
+
+  // „Picked“ erst nach einer Entscheidung, dann mit einem abweichenden Favoriten; ohne Entscheidung der Favorit.
+  expect(runLines(page)).toEqual([
+    ["From set Hull, run 3 · 3 more candidates", "Picked: #3 · Agent's favorite: #1"],
+    ["Hull, run 2", "2 candidates", "Agent's favorite: #2", "Raw material"],
+    ["Hull, run 1", "1 candidate", "No pick yet"],
+    ["Hull, run 0", "3 candidates", "Decided: none fits"],
+  ]);
+  // Der Name führt zur Seite des Sets; dort ist „Nehmen“ der zweite Klick.
+  expect(
+    within(runs)
+      .getAllByRole("link")
+      .map((link) => [link.textContent, link.getAttribute("href")]),
+  ).toEqual([
+    ["Hull, run 3", "/p/space-boys/sets/hull-run-3"],
+    ["Hull, run 2", "/p/space-boys/sets/hull-run-2"],
+    ["Hull, run 1", "/p/space-boys/sets/hull-run-1"],
+    ["Hull, run 0", "/p/space-boys/sets/hull-run-0"],
+  ]);
+});
+
+test("Läufe: ohne Läufe und wenn sie nicht laden, entfällt der Bereich ohne Meldung", async () => {
+  const calls = server();
+  const { page } = await detail();
+  await waitFor(() => expect(calledWith(calls, `GET /assets/${HULL.id}/runs`)).toBeTruthy());
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(page.queryByRole("region", { name: "Runs" })).toBeNull();
+  cleanup();
+
+  // Ein Fehler (nach einem Wiederholen) zeigt nichts an; der Rest der Seite bleibt.
+  const runs = { [HULL.id]: [run("Hull, run 1", { current: true })] };
+  const failing = server([V1, V2], { runs, failing: [`GET /assets/${HULL.id}/runs`] });
+  const again = await detail();
+  await waitFor(
+    () => expect(failing.filter((c) => c.route === `GET /assets/${HULL.id}/runs`)).toHaveLength(2),
+    { timeout: 4000 },
+  );
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(again.page.queryByRole("region", { name: "Runs" })).toBeNull();
+  expect(again.page.queryByRole("alert")).toBeNull();
+  expect(panel(again.page, "Versions").getAllByRole("listitem")).toHaveLength(2);
+});
+
+test("Läufe liegen unter ASSETS_KEY: Nach einer Entscheidung steht der neu gewählte Lauf vorn; ohne weitere Kandidaten keine Zahl", async () => {
+  const runs = {
+    [HULL.id]: [
+      run("Hull, run 2", { candidates: 1, favorite: 1, pick: 1, current: true }),
+      run("Hull, run 1", { favorite: 1, pick: 1 }),
+    ],
+  };
+  server([V1, V2], { runs });
+  const { router, page } = await detail();
+  await page.findByRole("region", { name: "Runs" });
+  expect(runLines(page)).toEqual([
+    ["From set Hull, run 2", "Agent's favorite: #1"],
+    ["Hull, run 1", "2 candidates", "Agent's favorite: #1"],
+  ]);
+
+  // Jemand nimmt #2 in Lauf 1 (die Seite des Sets frischt danach `ASSETS_KEY` auf): Lauf 1 ist jetzt der aktuelle.
+  runs[HULL.id] = [
+    run("Hull, run 1", { favorite: 1, pick: 2, decision: "picked", current: true }),
+    run("Hull, run 2", { candidates: 1, favorite: 1, pick: 1 }),
+  ];
+  await act(() => router.options.context.queryClient.invalidateQueries({ queryKey: ASSETS_KEY }));
+  await waitFor(() =>
+    expect(runLines(page)).toEqual([
+      ["From set Hull, run 1 · 1 more candidate", "Picked: #2 · Agent's favorite: #1"],
+      ["Hull, run 2", "1 candidate", "Agent's favorite: #1"],
+    ]),
+  );
 });
 
 test("Fehler beim Laden der Versionen: Meldung mit „Try again“", async () => {

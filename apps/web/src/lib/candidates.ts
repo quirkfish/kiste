@@ -78,13 +78,15 @@ export const adjacent = (list: readonly Candidate[], number: number, direction: 
 export type SetChoices = Pick<CandidateSet, "favorite" | "pick" | "decision" | "target" | "raw">;
 
 /**
- * Was eine Kachel trägt: `favorite` (der Favorit des Agenten), `picked` (die Wahl; bei „Keiner passt“ ist ihre Version
- * verworfen, `rejected`), `current` (die Version der Wahl ist die aktuelle des Ziels), `unbuilt` (in einem
- * Rohmaterial-Set hat der Agent aus dem Kandidaten noch keine Version des Ziels gebaut), `kept` (als eigenes Asset
- * behalten, mit Ref) und `keeping` („+ Behalten“ wartet noch).
+ * Was eine Kachel trägt: `favorite` (der Favorit des Agenten), `isPick` (die Wahl des Sets; vor einer Entscheidung ist
+ * das der Favorit), `picked` (die Wahl nach einer Entscheidung `picked` eines Menschen: erst dann heißt sie „Gewählt“,
+ * ADR 0021), `rejected` (die Wahl nach „Keiner passt“, ihre Version ist verworfen), `current` (die Version der Wahl ist
+ * die aktuelle des Ziels), `unbuilt` (in einem Rohmaterial-Set hat der Agent aus dem Kandidaten noch keine Version des
+ * Ziels gebaut), `kept` (als eigenes Asset behalten, mit Ref) und `keeping` („+ Behalten“ wartet noch).
  */
 export type CandidateState = {
   favorite: boolean;
+  isPick: boolean;
   picked: boolean;
   rejected: boolean;
   current: boolean;
@@ -98,17 +100,18 @@ export function candidateState(
   candidate: Candidate,
   keeping: ReadonlySet<number> = new Set(),
 ): CandidateState {
-  const picked = set.pick === candidate.number;
+  const isPick = set.pick === candidate.number;
   // Ohne sichtbares Ziel fehlt auch `targetVersion`; das Set weiß es dann selbst nicht besser.
   const unbuilt = set.raw && candidate.targetVersion === null;
   return {
     favorite: set.favorite === candidate.number,
-    picked,
-    rejected: picked && set.decision?.kind === "none",
+    isPick,
+    picked: isPick && set.decision?.kind === "picked",
+    rejected: isPick && set.decision?.kind === "none",
     // Ohne sichtbares Ziel (es liegt heute in einem anderen Projekt) weiß die Ansicht es nicht; „Nehmen“ ginge dort ohnehin
     // nicht (`target_moved`), also gilt die Wahl als aktuell. Eine nicht gebaute Wahl hat keine Version im Ziel.
     current:
-      picked &&
+      isPick &&
       !unbuilt &&
       (set.target === null || set.target.version === set.target.currentVersion),
     unbuilt,
@@ -124,7 +127,7 @@ export function candidateState(
  * zur Wahl (der Agent baut ihn dann); an einer nicht gebauten Wahl gibt es deshalb nichts zu nehmen.
  */
 export const canTake = (state: CandidateState) =>
-  !state.picked || (!state.current && !state.unbuilt);
+  !state.isPick || (!state.current && !state.unbuilt);
 
 /**
  * Ist die Wahl einer Entscheidung `picked` in einem Rohmaterial-Set noch nicht gebaut (ADR 0021)? Dann bleibt das Ziel,
@@ -135,16 +138,16 @@ export const awaitsBuild = (set: Pick<CandidateSet, "raw" | "decision">) =>
   set.raw && set.decision?.kind === "picked" && set.decision.pick?.version === null;
 
 /**
- * Für Nehmen und Passt, die zum nächsten Set führen: Der zweite Klick eines Doppelklicks (`detail` 2) träfe dort schon das
- * nächste an derselben Stelle (im Eingang rückt der nächste Eintrag sofort nach) und entschiede es ungesehen. Die Tastatur
- * klickt mit `detail` 0.
+ * Für Nehmen und Passt: Im Eingang rückt danach sofort der nächste Eintrag nach, und der zweite Klick eines Doppelklicks
+ * (`detail` 2) träfe ihn an derselben Stelle und entschiede ihn ungesehen. Auf der Seite des Sets bleibt man (ADR 0021);
+ * dort ersetzte der zweite Klick die eben zurückgehaltene Aktion nur. Die Tastatur klickt mit `detail` 0.
  */
 export const firstClickOnly = (handler: () => void) => (event: { detail: number }) => {
   if (event.detail <= 1) handler();
 };
 
 /** „+ Behalten“ geht an jedem Kandidaten außer der Wahl und schon behaltenen, auch an einem verdrängten Favoriten. */
-export const canKeep = (state: CandidateState) => !state.picked && !state.kept && !state.keeping;
+export const canKeep = (state: CandidateState) => !state.isPick && !state.kept && !state.keeping;
 
 /** Der Name, unter dem „+ Behalten“ das neue Asset anlegt: der Dateiname der Hauptdatei ohne Endung. */
 export function keepName(candidate: Candidate) {
@@ -176,13 +179,14 @@ export const awaitsPreviews = (sets: readonly CandidateSet[]) =>
 
 /**
  * Name eines Kandidaten für Screenreader: Nummer und was die Kachel trägt, z. B. „Kandidat 12, Favorit des Agenten,
- * Gewählt“.
+ * Gewählt“. „Gewählt“ und „Verworfen“ erst nach einer Entscheidung (ADR 0021); vorher nur „Favorit des Agenten“.
  */
 export const candidateLabel = (t: TFunction, candidate: Candidate, state: CandidateState) =>
   [
     t("sets.candidate", { number: candidate.number }),
     state.favorite && t("sets.badge.favorite"),
-    state.picked && t(state.rejected ? "sets.badge.rejected" : "sets.badge.picked"),
+    state.picked && t("sets.badge.picked"),
+    state.rejected && t("sets.badge.rejected"),
     state.kept && t("sets.badge.kept"),
     state.keeping && t("sets.badge.keeping"),
   ]

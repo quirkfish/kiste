@@ -564,6 +564,13 @@
       "shortcutNext": "Show the next version",
       "superseded": "superseded by v{{number}}"
     },
+    "runs": {
+      "title": "Runs",
+      "from": "From set",
+      "others_one": "{{count}} more candidate",
+      "others_other": "{{count}} more candidates",
+      "noPick": "No pick yet"
+    },
     "checks": {
       "title": "Self-check",
       "summary": "{{passed}} of {{total}} passed",
@@ -823,6 +830,7 @@
     "agent": "Agent",
     "badge": {
       "favorite": "Agent's favorite",
+      "favoriteLink": "Agent's favorite: version {{version}} of {{ref}}",
       "picked": "Picked",
       "pickedLink": "Picked: version {{version}} of {{ref}}",
       "rejected": "Rejected",
@@ -888,6 +896,7 @@
       }
     },
     "summary": {
+      "favorite": "Agent's favorite: #{{number}}",
       "pick": "Picked: #{{number}}",
       "rejected": "Rejected: #{{number}}"
     },

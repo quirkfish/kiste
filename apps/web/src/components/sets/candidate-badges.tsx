@@ -62,9 +62,11 @@ function Mark({
 }
 
 /**
- * Die Marken eines Kandidaten (ADR 0020): **Favorit des Agenten**, **Gewählt** mit Link auf seine Version im Ziel (nach
- * „Keiner passt“ **Verworfen**), **Behalten** mit Link auf das eigene Asset und, solange „+ Behalten“ wartet, **Wird
- * behalten …**. `target` ist das Ziel des Sets (`projekt/asset`), `null`, wenn es keins gibt oder es verborgen ist.
+ * Die Marken eines Kandidaten (ADR 0020, ADR 0021): **Favorit des Agenten**, nach einer Entscheidung eines Menschen
+ * **Gewählt** (nach „Keiner passt“ **Verworfen**), **Behalten** mit Link auf das eigene Asset und, solange „+ Behalten“
+ * wartet, **Wird behalten …**. Der Link auf die Version der Wahl im Ziel sitzt an „Gewählt“ bzw. „Verworfen“; vor einer
+ * Entscheidung ist die Wahl der Favorit, dann sitzt er an dessen Marke. `target` ist das Ziel des Sets
+ * (`projekt/asset`), `null`, wenn es keins gibt oder es verborgen ist.
  */
 export function CandidateBadges({
   candidate,
@@ -79,28 +81,44 @@ export function CandidateBadges({
 }) {
   const { t } = useTranslation();
   const version = candidate.targetVersion?.version;
-  const pickLink =
+  const pickLink = (key: "sets.badge.pickedLink" | "sets.badge.favoriteLink") =>
     target && version !== undefined
-      ? { ref: target, version, label: t("sets.badge.pickedLink", { ref: target, version }) }
+      ? { ref: target, version, label: t(key, { ref: target, version }) }
       : undefined;
-  if (!state.favorite && !state.picked && !state.kept && !state.keeping) return null;
+  // Ohne Entscheidung (eine Entscheidung ist `picked` oder `none`) ist die Wahl der Favorit des Agenten.
+  const undecidedPick = state.isPick && !state.picked && !state.rejected;
+  if (!state.favorite && !state.picked && !state.rejected && !state.kept && !state.keeping) {
+    return null;
+  }
   return (
     <div className={cn("flex flex-wrap items-center gap-1", className)}>
       {state.favorite && (
-        <Mark tone="favorite" icon={<StarIcon className="size-3 fill-current" aria-hidden />}>
+        <Mark
+          tone="favorite"
+          icon={<StarIcon className="size-3 fill-current" aria-hidden />}
+          link={undecidedPick ? pickLink("sets.badge.favoriteLink") : undefined}
+        >
           {t("sets.badge.favorite")}
         </Mark>
       )}
-      {state.picked &&
-        (state.rejected ? (
-          <Mark tone="rejected" icon={<XIcon className="size-3" aria-hidden />} link={pickLink}>
-            {t("sets.badge.rejected")}
-          </Mark>
-        ) : (
-          <Mark tone="picked" icon={<CheckIcon className="size-3" aria-hidden />} link={pickLink}>
-            {t("sets.badge.picked")}
-          </Mark>
-        ))}
+      {state.picked && (
+        <Mark
+          tone="picked"
+          icon={<CheckIcon className="size-3" aria-hidden />}
+          link={pickLink("sets.badge.pickedLink")}
+        >
+          {t("sets.badge.picked")}
+        </Mark>
+      )}
+      {state.rejected && (
+        <Mark
+          tone="rejected"
+          icon={<XIcon className="size-3" aria-hidden />}
+          link={pickLink("sets.badge.pickedLink")}
+        >
+          {t("sets.badge.rejected")}
+        </Mark>
+      )}
       {candidate.promoted && (
         <Mark
           tone="kept"

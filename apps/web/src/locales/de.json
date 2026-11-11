@@ -564,6 +564,13 @@
       "shortcutNext": "Nächste Version anzeigen",
       "superseded": "überholt durch v{{number}}"
     },
+    "runs": {
+      "title": "Läufe",
+      "from": "Aus Set",
+      "others_one": "{{count}} weiterer Kandidat",
+      "others_other": "{{count}} weitere Kandidaten",
+      "noPick": "Noch keine Wahl"
+    },
     "checks": {
       "title": "Selbstprüfung",
       "summary": "{{passed}} von {{total}} bestanden",
@@ -823,6 +830,7 @@
     "agent": "Agent",
     "badge": {
       "favorite": "Favorit des Agenten",
+      "favoriteLink": "Favorit des Agenten: Version {{version}} von {{ref}}",
       "picked": "Gewählt",
       "pickedLink": "Gewählt: Version {{version}} von {{ref}}",
       "rejected": "Verworfen",
@@ -888,6 +896,7 @@
       }
     },
     "summary": {
+      "favorite": "Favorit des Agenten: #{{number}}",
       "pick": "Gewählt: #{{number}}",
       "rejected": "Verworfen: #{{number}}"
     },

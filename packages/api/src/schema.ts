@@ -3728,6 +3728,84 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/assets/{id}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Läufe eines Assets: die Sets, deren Ziel es ist, der Lauf der aktuellen Version zuerst
+         * @description Die aktiven Sets im Projekt des Assets mit mindestens einem Kandidaten, deren Ziel (`CandidateSet.target`) das Asset ist (ADR 0021). Der Lauf, dessen Wahl die aktuelle Version des Assets ist (`current`), steht zuerst, die übrigen neueste zuerst; ohne Blättern. Archivierte und leere Sets fehlen, ebenso Sets, die heute in einem anderen Projekt liegen. Für ein Set (`kind: candidate_set`) ist die Liste leer.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID des Assets */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Läufe des Assets */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AssetRunList"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/candidate-sets/{id}": {
         parameters: {
             query?: never;
@@ -8328,6 +8406,45 @@ export interface components {
         CandidateSetList: {
             items: components["schemas"]["CandidateSet"][];
             nextCursor?: string;
+        };
+        AssetRunList: {
+            items: components["schemas"]["AssetRun"][];
+        };
+        AssetRun: {
+            /** @description ID des Sets */
+            id: string;
+            /**
+             * @description Referenz `projekt/set`
+             * @example space-boys/anker-lauf-2
+             */
+            ref: string;
+            /** @example space-boys */
+            projectSlug: string;
+            /**
+             * @description Slug des Sets
+             * @example anker-lauf-2
+             */
+            slug: string;
+            /** @description Name des Sets */
+            name: string;
+            createdAt: string;
+            /** @description Anzahl der Kandidaten, mindestens 1 */
+            candidates: number;
+            /** @description Nummer des Favoriten des Agenten; `null` ohne */
+            favorite: number | null;
+            /** @description Nummer der Wahl, des Kandidaten, der gilt: zuerst der Favorit, dann der, den ein Mensch nimmt; `null` ohne. Ob ein Mensch entschieden hat, sagt `decision` */
+            pick: number | null;
+            /** @description Art der Entscheidung eines Menschen; `null` ohne (dann ist die Wahl der Favorit) */
+            decision: (components["schemas"]["SetDecisionKind"] & unknown) | null;
+            /** @description Rohmaterial-Set (ADR 0021) */
+            raw: boolean;
+            /** @description Die Version der Wahl im Asset ist seine aktuelle Version. Das gilt für höchstens einen Lauf, und der steht in der Liste zuerst */
+            current: boolean;
+            /**
+             * @description Das Set in der Web-UI
+             * @example https://kiste.example.org/p/space-boys/sets/anker-lauf-2
+             */
+            url: string;
         };
         CandidateSetDetail: components["schemas"]["CandidateSet"] & {
             candidates: components["schemas"]["Candidate"][];

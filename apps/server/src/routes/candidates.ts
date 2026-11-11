@@ -7,6 +7,7 @@ import {
   type Db,
   findAsset,
   getCandidateSet,
+  listAssetRuns,
   listCandidateSets,
   listCandidates,
   setBuilt,
@@ -27,6 +28,7 @@ import {
   Slug,
 } from "../openapi.ts";
 import {
+  AssetRunSchema,
   AssetSchema,
   CandidateSchema,
   CandidateSetCreate,
@@ -35,6 +37,7 @@ import {
   SetBuiltInput,
   SetBuiltSchema,
   toAssetDto,
+  toAssetRunDto,
   toCandidateDto,
   toCandidateSetDto,
   toSetBuiltDto,
@@ -51,6 +54,9 @@ const ProjectParam = z.object({
 });
 const SetParam = z.object({
   id: z.string().openapi({ param: { name: "id", in: "path" }, description: "ID des Sets" }),
+});
+const AssetParam = z.object({
+  id: z.string().openapi({ param: { name: "id", in: "path" }, description: "ID des Assets" }),
 });
 const tags = ["Kandidaten-Sets"];
 
@@ -232,6 +238,30 @@ export function candidateRoutes(db: Db, publicUrl: string) {
         },
         200,
       );
+    },
+  );
+
+  router.openapi(
+    createRoute({
+      method: "get",
+      path: "/assets/{id}/runs",
+      tags,
+      summary:
+        "Läufe eines Assets: die Sets, deren Ziel es ist, der Lauf der aktuellen Version zuerst",
+      description:
+        "Die aktiven Sets im Projekt des Assets mit mindestens einem Kandidaten, deren Ziel (`CandidateSet.target`) das Asset ist (ADR 0021). Der Lauf, dessen Wahl die aktuelle Version des Assets ist (`current`), steht zuerst, die übrigen neueste zuerst; ohne Blättern. Archivierte und leere Sets fehlen, ebenso Sets, die heute in einem anderen Projekt liegen. Für ein Set (`kind: candidate_set`) ist die Liste leer.",
+      request: { params: AssetParam },
+      responses: {
+        200: json(
+          z.object({ items: z.array(AssetRunSchema) }).openapi("AssetRunList"),
+          "Läufe des Assets",
+        ),
+        ...errorResponses(404),
+      },
+    }),
+    (c) => {
+      const runs = listAssetRuns(db, c.req.valid("param").id);
+      return c.json({ items: runs.map((r) => toAssetRunDto(r, publicUrl)) }, 200);
     },
   );
 

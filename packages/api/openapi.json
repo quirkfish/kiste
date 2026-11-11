@@ -2274,6 +2274,118 @@
           "items"
         ]
       },
+      "AssetRunList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssetRun"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "AssetRun": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "ID des Sets"
+          },
+          "ref": {
+            "type": "string",
+            "description": "Referenz `projekt/set`",
+            "example": "space-boys/anker-lauf-2"
+          },
+          "projectSlug": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "example": "space-boys"
+          },
+          "slug": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "example": "anker-lauf-2",
+            "description": "Slug des Sets"
+          },
+          "name": {
+            "type": "string",
+            "description": "Name des Sets"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "candidates": {
+            "type": "integer",
+            "description": "Anzahl der Kandidaten, mindestens 1"
+          },
+          "favorite": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Nummer des Favoriten des Agenten; `null` ohne"
+          },
+          "pick": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Nummer der Wahl, des Kandidaten, der gilt: zuerst der Favorit, dann der, den ein Mensch nimmt; `null` ohne. Ob ein Mensch entschieden hat, sagt `decision`"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SetDecisionKind"
+                  },
+                  {
+                    "description": "Entscheidung eines Menschen über ein Set (ADR 0020): `picked` („Passt“ oder „Nehmen“: ein Kandidat gilt) oder `none` („Keiner passt“)"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Art der Entscheidung eines Menschen; `null` ohne (dann ist die Wahl der Favorit)"
+          },
+          "raw": {
+            "type": "boolean",
+            "description": "Rohmaterial-Set (ADR 0021)"
+          },
+          "current": {
+            "type": "boolean",
+            "description": "Die Version der Wahl im Asset ist seine aktuelle Version. Das gilt für höchstens einen Lauf, und der steht in der Liste zuerst"
+          },
+          "url": {
+            "type": "string",
+            "description": "Das Set in der Web-UI",
+            "example": "https://kiste.example.org/p/space-boys/sets/anker-lauf-2"
+          }
+        },
+        "required": [
+          "id",
+          "ref",
+          "projectSlug",
+          "slug",
+          "name",
+          "createdAt",
+          "candidates",
+          "favorite",
+          "pick",
+          "decision",
+          "raw",
+          "current",
+          "url"
+        ]
+      },
       "CandidateSetDetail": {
         "allOf": [
           {
@@ -8888,6 +9000,79 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CandidateSetList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/assets/{id}/runs": {
+      "get": {
+        "tags": [
+          "Kandidaten-Sets"
+        ],
+        "summary": "Läufe eines Assets: die Sets, deren Ziel es ist, der Lauf der aktuellen Version zuerst",
+        "description": "Die aktiven Sets im Projekt des Assets mit mindestens einem Kandidaten, deren Ziel (`CandidateSet.target`) das Asset ist (ADR 0021). Der Lauf, dessen Wahl die aktuelle Version des Assets ist (`current`), steht zuerst, die übrigen neueste zuerst; ohne Blättern. Archivierte und leere Sets fehlen, ebenso Sets, die heute in einem anderen Projekt liegen. Für ein Set (`kind: candidate_set`) ist die Liste leer.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "ID des Assets"
+            },
+            "required": true,
+            "description": "ID des Assets",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Läufe des Assets",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetRunList"
                 }
               }
             }

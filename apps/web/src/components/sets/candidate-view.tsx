@@ -85,7 +85,7 @@ export function CandidateView({
   /** Alle Kandidaten des Sets (für die Versionen im Kommentarbereich und die Gesamtzahl). */
   candidates: readonly Candidate[];
   state: CandidateState;
-  /** Das Ziel des Sets als `projekt/asset`, für den Link von „Gewählt“. */
+  /** Das Ziel des Sets als `projekt/asset`, für den Link der Wahl („Gewählt“, vor einer Entscheidung der Favorit). */
   target: string | null;
   previous?: Candidate;
   next?: Candidate;

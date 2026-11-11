@@ -164,9 +164,19 @@ test("Kandidaten-Set in der Liste: Marke „Candidate set“, Zahl der Kandidate
 
 test("Ersteller und Wahl kommen aus dem Treffer: Form nach der Art des Benutzers, keine Anfrage je Set", async () => {
   const unknown = hit("space-boys", "Token Pad", { type: "audio" }); // ohne Ersteller (Admin-Token)
-  const calls = server([HANGAR, DRONE, ANCHOR, unknown]);
+  // Ein Set, über das ein Mensch entschieden hat.
+  const decided = hit("space-boys", "Wing Run", {
+    id: "set2",
+    kind: "candidate_set",
+    status: null,
+    currentVersion: 3,
+    counts: { total: 3, kept: 0 },
+    pick: 2,
+    decision: "picked",
+  });
+  const calls = server([HANGAR, DRONE, ANCHOR, unknown, decided]);
   renderApp("/bibliothek");
-  await waitFor(() => expect(hitNames()).toHaveLength(4));
+  await waitFor(() => expect(hitNames()).toHaveLength(5));
 
   // Agent: abgerundetes Quadrat mit Roboter-Symbol und Name; die Art steht auch für Screenreader da.
   const agent = hitRow("Hangar Ambience").getByRole("img", { name: "Agent" });
@@ -179,10 +189,14 @@ test("Ersteller und Wahl kommen aus dem Treffer: Form nach der Art des Benutzers
   expect(hitRow("Space Drone").getByText("Rainer")).toBeTruthy();
   expect(human.className).toContain("rounded-full");
   expect(human.textContent).toBe("R");
-  // Ein Set hat den Ersteller seines ersten Kandidaten und die Wahl (ADR 0020); Markierungen zählen nicht mehr.
+  // Ein Set hat den Ersteller seines ersten Kandidaten und die Wahl (ADR 0020); Markierungen zählen nicht mehr. Ohne
+  // Entscheidung ist die Wahl der Favorit des Agenten, „Picked“ heißt sie erst danach (ADR 0021).
   expect(hitRow("Anchor Run").getByRole("img", { name: "Agent" })).toBeTruthy();
-  expect(hitRow("Anchor Run").getByText("Picked: #4")).toBeTruthy();
+  expect(hitRow("Anchor Run").getByText("Agent's favorite: #4")).toBeTruthy();
+  expect(hitRow("Anchor Run").queryByText(/Picked/)).toBeNull();
   expect(hitRow("Anchor Run").queryByText(/favorited/)).toBeNull();
+  expect(hitRow("Wing Run").getByText("Picked: #2")).toBeTruthy();
+  expect(hitRow("Wing Run").queryByText(/favorite/)).toBeNull();
   // Ohne Ersteller steht keine Marke da.
   expect(hitRow("Token Pad").queryByRole("img")).toBeNull();
   // Nichts davon braucht eine Anfrage je Zeile.
@@ -511,7 +525,7 @@ test("Vorschau von Audio spielt die Datei ab, die eines Sets zeigt Zahl und Wahl
 
   fireEvent.click(page.getByRole("button", { name: "Preview of Anchor Run" }));
   const set = within(page.getByRole("complementary", { name: "Preview" }));
-  expect(set.getByText("Picked: #4")).toBeTruthy();
+  expect(set.getByText("Agent's favorite: #4")).toBeTruthy();
   expect(set.getByText("ComfyUI Bot")).toBeTruthy();
   expect(set.getByText("Candidate set")).toBeTruthy();
   expect(set.getByText("5 candidates")).toBeTruthy();
@@ -682,6 +696,7 @@ test("Raster als zweite Darstellung: Karten mit Auswahl und Cursor, steht in der
   const hangar = hitRow("Hangar Ambience");
   expect(hangar.getByText("Approved")).toBeTruthy();
   expect(hitRow("Anchor Run").getByText("Candidate set")).toBeTruthy();
+  expect(hitRow("Anchor Run").getByText("Agent's favorite: #4")).toBeTruthy();
   // Der Ersteller steht auch auf den Karten, in der Form nach der Art: Agent ein Quadrat, Mensch ein Kreis.
   expect(hangar.getByText("ComfyUI Bot")).toBeTruthy();
   expect(hangar.getByRole("img", { name: "Agent" }).className).toContain("rounded-[7px]");

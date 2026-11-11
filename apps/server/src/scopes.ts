@@ -176,6 +176,8 @@ export const ROUTE_ACCESS: ReadonlyMap<string, RouteAccess> = new Map(
     "POST /api/v1/projects/:project/candidate-sets": write("path"),
     "GET /api/v1/projects/:project/candidate-sets": read("path"),
     "GET /api/v1/candidate-sets/:id": read("path"),
+    // Läufe eines Assets (ADR 0021): die Sets mit diesem Ziel, Asset aus dem Pfad.
+    "GET /api/v1/assets/:id/runs": read("path"),
     "POST /api/v1/candidate-sets/:id/candidates": write("path"),
     // Behalten (ADR 0020): Set aus dem Pfad, das neue Asset entsteht in dessen Projekt.
     "POST /api/v1/candidate-sets/:id/promote": write("path"),
