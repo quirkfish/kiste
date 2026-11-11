@@ -804,7 +804,9 @@ test("Set: Nehmen ist ein Klick; der Eintrag geht sofort, der nächste rückt na
   press("n");
   await detailHeading("Bergeschlepper Rumpf");
   await act(() => heldActions.flush());
-  expect(decisions(calls).map((c) => c.body)).toEqual([{ kind: "picked", number: 1 }]);
+  expect(decisions(calls).map((c) => c.body)).toEqual([
+    { kind: "picked", number: 1, makeCurrent: true },
+  ]);
   await waitFor(() =>
     expect(calls.filter((c) => c.route === "GET /inbox").length).toBeGreaterThan(1),
   );
@@ -832,7 +834,9 @@ test("Set: Nehmen an einer Kachel geht zum nächsten Eintrag, + Behalten bleibt 
       .filter((c) => c.route.startsWith(`POST /candidate-sets/${SCHIFF.assetId}/`))
       .map((c) => c.body),
   ).toEqual([{ ids: [`${SCHIFF.assetId}-v3`], target: { kind: "new-asset", name: "3" } }]);
-  expect(decisions(calls).map((c) => c.body)).toEqual([{ kind: "picked", number: 1 }]);
+  expect(decisions(calls).map((c) => c.body)).toEqual([
+    { kind: "picked", number: 1, makeCurrent: true },
+  ]);
 });
 
 test("Set: n und b gelten der hervorgehobenen Kachel, Enter öffnet sie auf der Seite des Sets, J und K wechseln den Eintrag", async () => {

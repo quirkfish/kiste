@@ -1,6 +1,6 @@
-// Die eine Ansicht eines Kandidaten-Sets (ADR 0020, #294) auf der Seite des Sets: Raster mit Marken, Nehmen, + Behalten,
-// Passt und Keiner passt, jede Aktion 5 s zurückgehalten, dazu Einzelansicht, Tastatur und Fokus. Der Eingang hat eigene
-// Tests (`inbox.test.tsx`).
+// Die eine Ansicht eines Kandidaten-Sets (ADR 0020, #294, ADR 0021) auf der Seite des Sets: Raster mit Marken, Nehmen,
+// + Behalten, Passt und Keiner passt, jede Aktion 5 s zurückgehalten, dazu Einzelansicht, Tastatur und Fokus. Der Eingang
+// hat eigene Tests (`inbox.test.tsx`).
 import type { Candidate } from "@kiste/api";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import i18n from "i18next";
@@ -71,6 +71,16 @@ const FAVORITE: { versions: FakeState["versions"]; choices: Record<string, Parti
     },
     choices: { set1: { favorite: 2, pick: 2, targetId: TARGET.id } },
   };
+
+/**
+ * Wie `FAVORITE`, aber der Agent hat danach eine neuere Version (v2) ins Ziel geladen: Sie ist die aktuelle, die Wahl #2
+ * (v1) ist verdrängt (ADR 0021).
+ */
+const PUSHED_ASIDE = {
+  assets: [SET, { ...TARGET, currentVersion: 2 }],
+  versions: { ...FAVORITE.versions, [TARGET.id]: [version(TARGET.id, 1), version(TARGET.id, 2)] },
+  choices: FAVORITE.choices,
+} satisfies Partial<FakeState>;
 
 afterEach(() => {
   cleanup();
@@ -184,7 +194,7 @@ test("Raster: alle Kandidaten nach Nummer mit Dateiname, lazy Thumbnails und den
   expect(
     within(tile(4)).getByRole("link", { name: "Kept as space-boys/anchor-x" }).getAttribute("href"),
   ).toBe("/p/space-boys/a/anchor-x");
-  // Nehmen nicht an der Wahl, Behalten auch nicht an einem schon behaltenen.
+  // Nehmen nicht an der Wahl (ihre Version ist die aktuelle des Ziels), Behalten auch nicht an einem schon behaltenen.
   expect(within(tile(1)).getByRole("button", { name: "Take candidate 1" })).toBeTruthy();
   expect(within(tile(1)).getByRole("button", { name: "Keep candidate 1" })).toBeTruthy();
   expect(within(tile(2)).queryByRole("button")).toBeNull();
@@ -270,7 +280,7 @@ test("Nehmen: 5 s Rückhalt mit „Rückgängig“, dann `picked` mit Idempotenc
     expect(actions(calls)).toEqual([
       {
         route: "PUT /candidate-sets/set1/decision",
-        body: { kind: "picked", number: 5 },
+        body: { kind: "picked", number: 5, makeCurrent: true },
         key: expect.stringMatching(/^[0-9a-f]{32}$/),
       },
     ]),
@@ -341,7 +351,9 @@ test("Doppelklick auf Passt und noch ein `p`, solange der Weg zum nächsten Set 
   await screen.findByRole("heading", { name: "Wing Run", level: 1 });
   await elapse();
   await waitFor(() =>
-    expect(actions(calls).map((a) => a.body)).toEqual([{ kind: "picked", number: 2 }]),
+    expect(actions(calls).map((a) => a.body)).toEqual([
+      { kind: "picked", number: 2, makeCurrent: false },
+    ]),
   );
 });
 
@@ -377,8 +389,65 @@ test("Passt schickt die Nummer der angezeigten Wahl, auch wenn der Agent inzwisc
   Object.assign(choices.set1, { favorite: 7, pick: 7 });
   await elapse();
   await waitFor(() =>
-    expect(actions(calls).map((a) => a.body)).toEqual([{ kind: "picked", number: 2 }]),
+    expect(actions(calls).map((a) => a.body)).toEqual([
+      { kind: "picked", number: 2, makeCurrent: false },
+    ]),
   );
+});
+
+/** Zurück auf die Seite des Sets, nachdem eine Entscheidung zum Eingang geführt hat. */
+const backToSet = (router: Awaited<ReturnType<typeof open>>["router"]) =>
+  act(() =>
+    router.navigate({
+      to: "/p/$project/sets/$set",
+      params: { project: "space-boys", set: "anchor-run" },
+    }),
+  );
+
+test("Passt an einer verdrängten Wahl bestätigt sie nur (`makeCurrent: false`): Die neuere Version bleibt die aktuelle", async () => {
+  fakeTimers();
+  const { calls, router } = await open(PATH, PUSHED_ASIDE);
+  expect(bar().getByText("Pick: #2")).toBeTruthy();
+  fireEvent.click(bar().getByRole("button", { name: /^Looks good/ }));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+  await elapse();
+  await waitFor(() =>
+    expect(actions(calls).map((a) => a.body)).toEqual([
+      { kind: "picked", number: 2, makeCurrent: false },
+    ]),
+  );
+  await waitFor(() => expect(notices()[0]?.state).toBe("done"));
+  // Zurück im Set: entschieden, und die Wahl trägt weiter Nehmen, denn v2 ist noch die aktuelle Version des Ziels.
+  await backToSet(router);
+  await screen.findByRole("region", { name: "Decided" });
+  await screen.findByRole("list", { name: "Candidates" });
+  expect(within(tile(2)).getByRole("button", { name: "Take candidate 2" })).toBeTruthy();
+});
+
+test("Nehmen an einer verdrängten Wahl (`n`, `makeCurrent: true`) macht ihre Version wieder zur aktuellen; danach fehlt es dort", async () => {
+  fakeTimers();
+  const { calls, router } = await open(PATH, PUSHED_ASIDE);
+  // Die Wahl trägt Nehmen, aber nicht Behalten; ihre Marken bleiben.
+  expect(tileLink(2).getAttribute("aria-label")).toBe("Candidate 2, Agent's favorite, Picked");
+  expect(within(tile(2)).getByRole("button", { name: "Take candidate 2" })).toBeTruthy();
+  expect(within(tile(2)).queryByRole("button", { name: "Keep candidate 2" })).toBeNull();
+  key("ArrowRight"); // 2: die Wahl
+  key("n");
+  await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+  expect(notices().map((n) => n.text)).toEqual(["Taken: #2 · Anchor RunUndo"]);
+  await elapse();
+  await waitFor(() =>
+    expect(actions(calls).map((a) => a.body)).toEqual([
+      { kind: "picked", number: 2, makeCurrent: true },
+    ]),
+  );
+  await waitFor(() => expect(notices()[0]?.state).toBe("done"));
+  // Zurück im Set: v1 ist wieder die aktuelle Version, an der Wahl gibt es kein Nehmen mehr.
+  await backToSet(router);
+  await screen.findByRole("region", { name: "Decided" });
+  await screen.findByRole("list", { name: "Candidates" });
+  await waitFor(() => expect(within(tile(2)).queryByRole("button")).toBeNull());
+  expect(within(tile(3)).getByRole("button", { name: "Take candidate 3" })).toBeTruthy();
 });
 
 test("auch eine Aktion, die nach den 5 s von selbst rausgeht, hat `keepalive`: Sie überlebt ein Neuladen gleich danach", async () => {
@@ -391,7 +460,7 @@ test("auch eine Aktion, die nach den 5 s von selbst rausgeht, hat `keepalive`: S
       calls
         .filter((c) => c.route === "PUT /candidate-sets/set1/decision")
         .map((c) => [c.body, c.keepalive]),
-    ).toEqual([[{ kind: "picked", number: 5 }, true]]),
+    ).toEqual([[{ kind: "picked", number: 5, makeCurrent: true }, true]]),
   );
 });
 
@@ -408,7 +477,7 @@ test("Verlassen der Seite (Neuladen) innerhalb der 5 s schickt die Aktion sofort
       calls
         .filter((c) => c.route === "PUT /candidate-sets/set1/decision")
         .map((c) => [c.body, c.keepalive]),
-    ).toEqual([[{ kind: "picked", number: 2 }, true]]),
+    ).toEqual([[{ kind: "picked", number: 2, makeCurrent: false }, true]]),
   );
   // Die 5 s danach schicken nichts noch einmal.
   await elapse(HOLD_MS);
@@ -436,7 +505,7 @@ test("schon wenn die Seite verdeckt wird (Handy: App gewechselt, gesperrt), geht
         calls
           .filter((c) => c.route === "PUT /candidate-sets/set1/decision")
           .map((c) => [c.body, c.keepalive]),
-      ).toEqual([[{ kind: "picked", number: 2 }, true]]),
+      ).toEqual([[{ kind: "picked", number: 2, makeCurrent: false }, true]]),
     );
   } finally {
     visibility.mockRestore();
@@ -487,7 +556,7 @@ test("Rückgängig ist an jeder wartenden Aktion erreichbar, ein Fehler bleibt s
         kind: "pass",
         set: { id: `other${n}`, projectSlug: "space-boys", slug: `run-${n}`, name: `Run ${n}` },
         number: 1,
-        body: { kind: "picked", number: 1 },
+        body: { kind: "picked", number: 1, makeCurrent: false },
         from: PATH,
       });
     }
@@ -593,7 +662,7 @@ test("ein später Fehler (409 `set_decided`) bleibt stehen, mit „Zum Set“ un
   await waitFor(() => expect(notices()[0]?.state).toBe("done"));
   const [first, second] = calls.filter((c) => c.route === "PUT /candidate-sets/set1/decision");
   expect(second?.headers.get("idempotency-key")).toBe(first?.headers.get("idempotency-key"));
-  expect(second?.body).toEqual({ kind: "picked", number: 5 });
+  expect(second?.body).toEqual({ kind: "picked", number: 5, makeCurrent: true });
   fireEvent.click(notice().getByRole("button", { name: "Close" }));
   expect(notices()).toEqual([]);
 });
@@ -812,7 +881,7 @@ test("? nennt die Kürzel der Ansicht: im Raster mit Enter, n, b, p und x, in de
     ["Enter", "Open the candidate large"],
     ["n", "Take the candidate"],
     ["b", "Keep the candidate as its own asset"],
-    ["p", "Looks good: take the pick"],
+    ["p", "Looks good: confirm the pick"],
     ["x", "None fits …"],
     ["?", "Show this overview"],
   ]);

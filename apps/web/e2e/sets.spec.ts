@@ -1,5 +1,6 @@
-// Die eine Ansicht eines Kandidaten-Sets (ADR 0020, #294) gegen den echten Server: Nehmen, + Behalten, Passt und Keiner
-// passt, jede Aktion 5 s zurückgehalten; Rückgängig, Neuladen und ein später Fehler; überholte Sets; die Seite des Sets.
+// Die eine Ansicht eines Kandidaten-Sets (ADR 0020, #294, ADR 0021) gegen den echten Server: Nehmen, + Behalten, Passt
+// und Keiner passt, jede Aktion 5 s zurückgehalten; Rückgängig, Neuladen und ein später Fehler; Passt und Nehmen an einer
+// verdrängten Wahl; überholte Sets; die Seite des Sets.
 import type { Page } from "@playwright/test";
 import { seed, seedAsAgent, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
@@ -133,11 +134,82 @@ test("set page: Undo within 5 s leaves nothing on the server; a reload within 5 
     .toBe("picked");
   const after = await data.candidateSet(set.id);
   expect(after.pick).toBe(3);
-  // Abweichend vom Favoriten: Der Agent findet einen offenen Thread an der neuen Version.
-  const threads = await data.commentsOf(after.target?.id ?? "");
-  expect(threads.map((c) => [c.body, c.state])).toEqual([
-    ["Gewählt: #3 statt deines Favoriten #2.", "open"],
+  // Abweichend vom Favoriten: Der Agent findet einen offenen Thread an Kandidat 3 des Sets (ADR 0021), nicht am Ziel.
+  const threads = await data.commentsOf(set.id);
+  expect(threads.map((c) => [c.body, c.state, c.version])).toEqual([
+    ["Gewählt: #3 statt deines Favoriten #2.", "open", 3],
   ]);
+  expect(await data.commentsOf(after.target?.id ?? "")).toEqual([]);
+});
+
+test("set page: after a newer upload to the target, Looks good keeps it current; Take on the pushed-aside pick makes the pick current again", async ({
+  page,
+  baseURL,
+}) => {
+  test.setTimeout(90_000);
+  await setupAdmin(page);
+  const data = seed(baseURL);
+  await data.createProject("Moon Base");
+  const comfy = await seedAsAgent(baseURL, "comfy-bot", "ComfyUI");
+  const { set } = await comfy.createCandidateSet("moon-base", "Wing", 3);
+  await comfy.setFavorite(set.id, 2);
+  // Der Favorit #2 ist v1 des Ziels; danach lädt der Agent v2 hoch, die damit die aktuelle ist.
+  const target = (await data.candidateSet(set.id)).target;
+  expect(target).toMatchObject({ version: 1, currentVersion: 1 });
+  await comfy.addImageVersion(target?.id ?? "", "wing-cut.png", "Zugeschnitten");
+  expect((await data.candidateSet(set.id)).target).toMatchObject({
+    version: 1,
+    currentVersion: 2,
+  });
+
+  // Die verdrängte Wahl trägt „Picked“ und Nehmen, Passt bestätigt sie nur.
+  await page.goto("/p/moon-base/sets/wing");
+  await expect(label(page, 2)).toHaveAttribute(
+    "aria-label",
+    "Candidate 2, Agent's favorite, Picked",
+  );
+  await expect(tile(page, 2).getByRole("button", { name: "Take candidate 2" })).toBeVisible();
+  await expect(tile(page, 2).getByRole("button", { name: "Keep candidate 2" })).toHaveCount(0);
+  await bar(page)
+    .getByRole("button", { name: /^Looks good/ })
+    .click();
+  await expect(heldNotice(page).filter({ hasText: "Looks good: #2" })).toHaveAttribute(
+    "data-state",
+    "done",
+    SENT,
+  );
+  const passed = await data.candidateSet(set.id);
+  expect(passed).toMatchObject({
+    pick: 2,
+    decision: { kind: "picked", pick: { number: 2, version: 1 } },
+    target: { version: 1, currentVersion: 2 },
+  });
+
+  // Zurück auf der Seite: Nehmen an der Wahl holt v1 zurück, ohne eine Kopie anzulegen.
+  await page.goto("/p/moon-base/sets/wing");
+  await expect(page.getByRole("region", { name: "Decided" })).toContainText("Decided: #2 picked");
+  await tile(page, 2).getByRole("button", { name: "Take candidate 2" }).click();
+  await expect(heldNotice(page).filter({ hasText: "Taken: #2" })).toHaveAttribute(
+    "data-state",
+    "done",
+    SENT,
+  );
+  expect((await data.candidateSet(set.id)).target).toMatchObject({
+    version: 1,
+    currentVersion: 1,
+  });
+  expect((await data.versions(target?.id ?? "")).map((v) => v.number)).toEqual([1, 2]);
+  // Der Favorit ist die Wahl: kein Thread für den Agenten.
+  expect(await data.commentsOf(set.id)).toEqual([]);
+
+  // Jetzt ist die Wahl wieder aktuell: An ihr gibt es kein Nehmen mehr.
+  await page.goto("/p/moon-base/sets/wing");
+  await expect(label(page, 2)).toHaveAttribute(
+    "aria-label",
+    "Candidate 2, Agent's favorite, Picked",
+  );
+  await expect(tile(page, 1).getByRole("button", { name: "Take candidate 1" })).toBeVisible();
+  await expect(tile(page, 2).getByRole("button")).toHaveCount(0);
 });
 
 test("set page: a late failure (409 set_decided) stays with To the set and Try again with the same key", async ({

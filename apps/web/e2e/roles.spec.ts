@@ -203,17 +203,17 @@ const PROBES: Record<Exclude<Control, "bar">, (ids: Ids) => Probe> = {
   }),
   resolve: ({ thread }) => ({ method: "POST", path: `/comments/${thread.id}/resolve`, body: {} }),
   // Eine Nummer, die es nicht gibt, und ein Grund, den es nicht gibt: Die Rolle prüft der Server vorher, mit Rolle
-  // antwortet er 422, und das Set bleibt unentschieden.
+  // antwortet er 422, und das Set bleibt unentschieden. Nehmen und Passt schicken, was die Ansicht schickt (ADR 0021).
   take: ({ set }) => ({
     method: "PUT",
     path: `/candidate-sets/${set.id}/decision`,
-    body: { kind: "picked", number: 99 },
+    body: { kind: "picked", number: 99, makeCurrent: true },
   }),
   keep: ({ set }) => ({ method: "POST", path: `/candidate-sets/${set.id}/promote`, body: {} }),
   pass: ({ set }) => ({
     method: "PUT",
     path: `/candidate-sets/${set.id}/decision`,
-    body: { kind: "picked", number: 99 },
+    body: { kind: "picked", number: 99, makeCurrent: false },
   }),
   none: ({ set }) => ({
     method: "PUT",

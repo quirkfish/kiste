@@ -13,6 +13,7 @@ import {
   createAgent,
   createAsset,
   createCandidateSet,
+  createComment,
   createProject,
   createUploadIntent,
   createVersion,
@@ -22,6 +23,7 @@ import {
   getAsset,
   getCandidateSet,
   getComment,
+  inbox,
   listAssets,
   listCandidates,
   listComments,
@@ -100,6 +102,7 @@ describe("Ziel beim Anlegen", () => {
       ref: "space-boys/anker",
       name: "Anker",
       version: null,
+      currentVersion: 1,
     });
     expect(set).toMatchObject({ favorite: null, pick: null, decision: null });
     const byId = createCandidateSet(db, { project: project.id, name: "Lauf 2", target: anchor.id });
@@ -263,7 +266,11 @@ describe("Favorit", () => {
     const result = setFavorite(db, agent, set.id, 2);
 
     expect(result.set).toMatchObject({ favorite: 2, pick: 2, decision: null });
-    expect(result.set.target).toMatchObject({ ref: "space-boys/anker", version: 2 });
+    expect(result.set.target).toMatchObject({
+      ref: "space-boys/anker",
+      version: 2,
+      currentVersion: 2,
+    });
     const target = getAsset(db, anchor.id);
     expect(target).toMatchObject({ currentVersion: 2, status: "draft" });
     const [, v2] = listVersions(db, anchor.id);
@@ -402,19 +409,42 @@ describe("Favorit", () => {
   });
 });
 
-/** Die offenen Threads am Ziel, mit Version und Text. */
+/** Die offenen Wurzelthreads an einem Asset oder Set, mit Version (beim Set: Nummer des Kandidaten), Text und Autor. */
 const openThreads = (assetId: string) =>
   listComments(db, assetId, { state: "open" })
     .items.filter((c) => c.parentId === null)
     .map((c) => ({ version: c.version, body: c.body, author: c.author?.handle ?? null }));
 
+/** `set_pick_thread_id` des Sets. */
+const pickThreadOf = (setId: string) =>
+  db.select().from(schema.assets).where(eq(schema.assets.id, setId)).get()?.setPickThreadId ?? null;
+
+/** „Nehmen“: Die Version des Kandidaten wird die aktuelle des Ziels (ADR 0021). */
+const take = (number: number) => ({ kind: "picked" as const, number, makeCurrent: true });
+/** „Passt“: Der Kandidat wird die Wahl, die aktuelle Version des Ziels bleibt (ADR 0021). */
+const pass = (number: number) => ({ kind: "picked" as const, number });
+
+/** Eine neue Version des Agenten im Ziel, wie ein Upload nach dem Favoriten; sie wird aktuell. */
+function uploadToTarget(assetId: string, bot: { id: string }, i: number) {
+  registerBlob(db, { sha256: sha(500 + i), size: 1, mime: "image/png" });
+  createVersion(db, {
+    assetId,
+    files: [{ path: `anker_neu_${i}.png`, sha256: sha(500 + i), role: "main" }],
+    createdBy: bot.id,
+  });
+}
+
 describe("Entscheidung picked", () => {
-  test("#3 statt Favorit #2: #3 ist aktuell, der Thread steht an seiner Version, der Agent sieht ihn offen", () => {
+  test("Nehmen #3 statt Favorit #2: #3 ist aktuell, der Thread steht an Kandidat 3, der Agent sieht ihn in der Gruppe des Sets", () => {
     const { anchor, agent, bot, rainer, set } = seed();
     setFavorite(db, agent, set.id, 2);
-    const { set: after } = decideSet(db, human(rainer), set.id, { kind: "picked", number: 3 });
+    const { set: after } = decideSet(db, human(rainer), set.id, take(3));
 
-    expect(after).toMatchObject({ favorite: 2, pick: 3 });
+    expect(after).toMatchObject({
+      favorite: 2,
+      pick: 3,
+      target: { version: 3, currentVersion: 3 },
+    });
     expect(after.decision).toMatchObject({
       kind: "picked",
       pick: { number: 3, ref: "space-boys/anker", version: 3 },
@@ -424,87 +454,276 @@ describe("Entscheidung picked", () => {
       by: { handle: "rainer" },
     });
     expect(getAsset(db, anchor.id)).toMatchObject({ currentVersion: 3, status: "draft" });
-    expect(openThreads(anchor.id)).toEqual([
+    expect(openThreads(set.id)).toEqual([
       { version: 3, body: "Gewählt: #3 statt deines Favoriten #2.", author: "rainer" },
     ]);
+    expect(openThreads(anchor.id)).toEqual([]);
     const feedback = openFeedback(db, { userId: bot.id });
-    const group = feedback.items.find((g) => g.assetId === anchor.id);
-    expect(group?.threads.map((t) => [t.version, t.comments[0]?.body])).toEqual([
-      [3, pickThreadBody(3, 2)],
+    const group = feedback.items.find((g) => g.assetId === set.id);
+    expect(group?.threads.map((t) => [t.version, t.comments[0]?.body, t.reasons])).toEqual([
+      [3, pickThreadBody(3, 2), ["own_version"]],
     ]);
+    expect(group?.decision).toMatchObject({ kind: "picked", pick: { number: 3 } });
+    expect(feedback.items.find((g) => g.assetId === anchor.id)).toBeUndefined();
+    // Für den Menschen steht der Thread in „Wartet auf Agenten“, am Set.
+    expect(
+      inbox(db, { userId: rainer.id, side: "agents" }).items.map((e) => [e.ref, ...e.reasons]),
+    ).toEqual([["space-boys/anker-lauf-1", "open_thread"]]);
   });
 
-  test("picked #4 erledigt den Thread und legt einen neuen an; picked #2 erledigt ihn ohne neuen", () => {
+  test("Nehmen #4 erledigt den Thread und legt einen neuen an; Nehmen #2 (der Favorit) erledigt ihn ohne neuen", () => {
     const { anchor, agent, rainer, set } = seed({ n: 4 });
     setFavorite(db, agent, set.id, 2);
-    decideSet(db, human(rainer), set.id, { kind: "picked", number: 3 });
-    const first = db.select().from(schema.assets).where(eq(schema.assets.id, set.id)).get()
-      ?.setPickThreadId as string;
+    decideSet(db, human(rainer), set.id, take(3));
+    const first = pickThreadOf(set.id) as string;
 
-    decideSet(db, human(rainer), set.id, { kind: "picked", number: 4 });
+    decideSet(db, human(rainer), set.id, take(4));
     expect(getComment(db, first)).toMatchObject({
       state: "resolved",
       resolvedBy: { handle: "rainer" },
     });
-    expect(openThreads(anchor.id)).toEqual([
+    expect(openThreads(set.id)).toEqual([
       { version: 4, body: pickThreadBody(4, 2), author: "rainer" },
     ]);
 
-    decideSet(db, human(rainer), set.id, { kind: "picked", number: 2 });
-    expect(openThreads(anchor.id)).toEqual([]);
+    decideSet(db, human(rainer), set.id, take(2));
+    expect(openThreads(set.id)).toEqual([]);
     expect(getAsset(db, anchor.id).currentVersion).toBe(2);
     expect(listVersions(db, anchor.id).map((v) => v.number)).toEqual([1, 2, 3, 4]);
   });
 
-  test("dieselbe Wahl noch einmal (neuer Key, zweiter Mensch): Der offene Thread bleibt, ohne zweiten", () => {
-    const { anchor, agent, anna, rainer, set } = seed();
+  test("dieselbe Wahl noch einmal (Passt, zweiter Mensch): Der offene Thread bleibt, ohne zweiten", () => {
+    const { agent, anna, rainer, set } = seed();
     setFavorite(db, agent, set.id, 2);
-    decideSet(db, human(rainer), set.id, { kind: "picked", number: 3 });
-    const first = db.select().from(schema.assets).where(eq(schema.assets.id, set.id)).get()
-      ?.setPickThreadId as string;
+    decideSet(db, human(rainer), set.id, take(3));
+    const first = pickThreadOf(set.id) as string;
 
-    decideSet(db, human(anna), set.id, { kind: "picked", number: 3 });
+    decideSet(db, human(anna), set.id, pass(3));
     expect(getComment(db, first)).toMatchObject({ state: "open", resolvedBy: null });
     expect(
-      listComments(db, anchor.id)
+      listComments(db, set.id)
         .items.filter((c) => c.parentId === null)
         .map((c) => [c.state, c.version, c.body]),
     ).toEqual([["open", 3, pickThreadBody(3, 2)]]);
-    expect(
-      db.select().from(schema.assets).where(eq(schema.assets.id, set.id)).get()?.setPickThreadId,
-    ).toBe(first);
+    expect(pickThreadOf(set.id)).toBe(first);
   });
 
-  test("ohne Favorit: die Wahl wird eine neue Version, ein Thread entsteht nicht; das Admin-Token darf entscheiden", () => {
+  test("ohne Favorit: Nehmen macht die Wahl zu einer neuen Version, ein Thread entsteht nicht; das Admin-Token darf entscheiden", () => {
     const { anchor, set } = seed();
-    const { set: after } = decideSet(db, { userId: null }, set.id, { kind: "picked", number: 1 });
+    const { set: after } = decideSet(db, { userId: null }, set.id, take(1));
     expect(after).toMatchObject({
       favorite: null,
       pick: 1,
       decision: { kind: "picked", by: null },
     });
     expect(getAsset(db, anchor.id).currentVersion).toBe(2);
+    expect(openThreads(set.id)).toEqual([]);
     expect(openThreads(anchor.id)).toEqual([]);
   });
 
   test("ein gelöschter Thread: Das Set vergisst ihn, die nächste Wahl legt einen neuen an", () => {
+    const { agent, rainer, set } = seed();
+    setFavorite(db, agent, set.id, 2);
+    decideSet(db, human(rainer), set.id, take(3));
+    const threadId = listComments(db, set.id).items[0]?.id as string;
+    deleteComment(db, { userId: rainer.id, mayModerate: false }, threadId);
+    expect(pickThreadOf(set.id)).toBeNull();
+    decideSet(db, human(rainer), set.id, take(1));
+    expect(openThreads(set.id)).toEqual([
+      { version: 1, body: pickThreadBody(1, 2), author: "rainer" },
+    ]);
+  });
+
+  test("Passt nach neueren Versionen des Agenten: Die aktuelle Version bleibt, eine verworfene Wahl wird wieder Entwurf", () => {
+    const { anchor, agent, bot, rainer, set } = seed();
+    setFavorite(db, agent, set.id, 2);
+    uploadToTarget(anchor.id, bot, 1);
+    uploadToTarget(anchor.id, bot, 2);
+    expect(getCandidateSet(db, set.id).target).toMatchObject({ version: 2, currentVersion: 4 });
+    // Erst „Keiner passt“ (verwirft v2), dann doch „Passt“.
+    decideSet(db, human(rainer), set.id, { kind: "none", note: "erst nicht" });
+    expect(listVersions(db, anchor.id).map((v) => v.status)).toEqual([
+      "draft",
+      "rejected",
+      "draft",
+      "draft",
+    ]);
+
+    const result = decideSet(db, human(rainer), set.id, pass(2));
+    expect(result.createdVersionIds).toEqual([]);
+    expect(result.set).toMatchObject({
+      pick: 2,
+      favorite: 2,
+      decision: { kind: "picked", pick: { number: 2, version: 2 } },
+      target: { version: 2, currentVersion: 4 },
+    });
+    expect(getAsset(db, anchor.id).currentVersion).toBe(4);
+    expect(listVersions(db, anchor.id).map((v) => [v.number, v.status])).toEqual([
+      [1, "draft"],
+      [2, "draft"],
+      [3, "draft"],
+      [4, "draft"],
+    ]);
+    expect(openThreads(set.id)).toEqual([]);
+  });
+
+  test("Passt auf die angezeigte Wahl, nachdem der Agent den Favoriten verlegt hat: Thread an dieser Wahl, die aktuelle Version bleibt", () => {
     const { anchor, agent, rainer, set } = seed();
     setFavorite(db, agent, set.id, 2);
-    decideSet(db, human(rainer), set.id, { kind: "picked", number: 3 });
-    const threadId = listComments(db, anchor.id).items[0]?.id as string;
-    deleteComment(db, { userId: rainer.id, mayModerate: false }, threadId);
-    expect(
-      db.select().from(schema.assets).where(eq(schema.assets.id, set.id)).get()?.setPickThreadId,
-    ).toBeNull();
-    decideSet(db, human(rainer), set.id, { kind: "picked", number: 1 });
-    expect(openThreads(anchor.id)).toEqual([
-      { version: 4, body: pickThreadBody(1, 2), author: "rainer" },
+    // Der Mensch sieht #2; der Agent setzt inzwischen #3, das wird aktuell.
+    setFavorite(db, agent, set.id, 3);
+    const { set: after } = decideSet(db, human(rainer), set.id, pass(2));
+    expect(after).toMatchObject({
+      favorite: 3,
+      pick: 2,
+      decision: { kind: "picked", pick: { number: 2, version: 2 }, favorite: 3 },
+      target: { version: 2, currentVersion: 3 },
+    });
+    expect(getAsset(db, anchor.id).currentVersion).toBe(3);
+    expect(listVersions(db, anchor.id).map((v) => v.number)).toEqual([1, 2, 3]);
+    expect(openThreads(set.id)).toEqual([
+      { version: 2, body: pickThreadBody(2, 3), author: "rainer" },
     ]);
+  });
+
+  test("Passt auf einen Kandidaten ohne Version im Ziel: conflict not_in_target, und nichts ändert sich", () => {
+    const { anchor, agent, rainer, set } = seed();
+    // Ohne Favorit hat kein Kandidat eine Version im Ziel.
+    expect(() => decideSet(db, human(rainer), set.id, pass(1))).toThrow(
+      expect.objectContaining({ code: "conflict", reason: "not_in_target" }),
+    );
+    setFavorite(db, agent, set.id, 2);
+    expect(() => decideSet(db, human(rainer), set.id, pass(3))).toThrow(
+      expect.objectContaining({ code: "conflict", reason: "not_in_target" }),
+    );
+    expect(getCandidateSet(db, set.id)).toMatchObject({ favorite: 2, pick: 2, decision: null });
+    expect(listVersions(db, anchor.id).map((v) => v.number)).toEqual([1, 2]);
+    expect(openThreads(set.id)).toEqual([]);
+  });
+
+  test("Passt auf ein archiviertes oder verschobenes Ziel: conflict target_archived bzw. target_moved, und nichts ändert sich", () => {
+    const { anchor, agent, rainer, set } = seed();
+    // #2 liegt als Version im Ziel, ist aber nicht mehr der Favorit: Ohne Prüfung gäbe es Wahl, Entscheidung und Thread.
+    setFavorite(db, agent, set.id, 2);
+    setFavorite(db, agent, set.id, 3);
+    setAssetArchived(db, anchor.id, true);
+    expect(() => decideSet(db, human(rainer), set.id, pass(2))).toThrow(
+      expect.objectContaining({ code: "conflict", reason: "target_archived" }),
+    );
+    expect(getCandidateSet(db, set.id)).toMatchObject({ favorite: 3, pick: 3, decision: null });
+
+    setAssetArchived(db, anchor.id, false);
+    moveAsset(db, anchor.id, createProject(db, { name: "Andere" }).id);
+    expect(() => decideSet(db, human(rainer), set.id, pass(2))).toThrow(
+      expect.objectContaining({ code: "conflict", reason: "target_moved" }),
+    );
+    expect(getCandidateSet(db, set.id)).toMatchObject({ favorite: 3, pick: 3, decision: null });
+    expect(getAsset(db, anchor.id).currentVersion).toBe(3);
+    expect(openThreads(set.id)).toEqual([]);
+    expect(pickThreadOf(set.id)).toBeNull();
+  });
+
+  test("Nehmen auf eine verdrängte Wahl macht ihre Version wieder aktuell, ohne Kopie", () => {
+    const { anchor, agent, bot, rainer, set } = seed();
+    setFavorite(db, agent, set.id, 2);
+    uploadToTarget(anchor.id, bot, 1);
+    const result = decideSet(db, human(rainer), set.id, take(2));
+    expect(result.createdVersionIds).toEqual([]);
+    expect(result.set).toMatchObject({ pick: 2, target: { version: 2, currentVersion: 2 } });
+    expect(getAsset(db, anchor.id).currentVersion).toBe(2);
+    expect(listVersions(db, anchor.id).map((v) => v.number)).toEqual([1, 2, 3]);
+  });
+
+  test("none erledigt den offenen Thread; ein späteres picked derselben Wahl öffnet einen neuen", () => {
+    const { agent, rainer, set } = seed();
+    setFavorite(db, agent, set.id, 2);
+    decideSet(db, human(rainer), set.id, take(3));
+    const first = pickThreadOf(set.id) as string;
+
+    decideSet(db, human(rainer), set.id, { kind: "none", note: "doch nicht" });
+    expect(getComment(db, first)).toMatchObject({
+      state: "resolved",
+      resolvedBy: { handle: "rainer" },
+    });
+    expect(openThreads(set.id)).toEqual([]);
+
+    decideSet(db, human(rainer), set.id, pass(3));
+    const second = pickThreadOf(set.id);
+    expect(second).not.toBe(first);
+    expect(getComment(db, second as string)).toMatchObject({ state: "open", version: 3 });
+    expect(openThreads(set.id)).toEqual([
+      { version: 3, body: pickThreadBody(3, 2), author: "rainer" },
+    ]);
+  });
+
+  test("ein älterer offener Thread an der Version der Wahl im Ziel bleibt und wird nicht verdoppelt", () => {
+    const { anchor, agent, anna, rainer, set } = seed();
+    setFavorite(db, agent, set.id, 2);
+    decideSet(db, human(rainer), set.id, take(3));
+    // Der Stand vor ADR 0021: Der Thread stand an der Version der Wahl im Ziel (v3).
+    deleteComment(db, { userId: rainer.id, mayModerate: false }, pickThreadOf(set.id) as string);
+    const old = createComment(
+      db,
+      { userId: rainer.id, mayModerate: false },
+      { assetId: anchor.id, version: 3, body: pickThreadBody(3, 2) },
+    );
+    db.update(schema.assets)
+      .set({ setPickThreadId: old.id })
+      .where(eq(schema.assets.id, set.id))
+      .run();
+
+    decideSet(db, human(anna), set.id, pass(3));
+    expect(pickThreadOf(set.id)).toBe(old.id);
+    expect(getComment(db, old.id)).toMatchObject({ state: "open" });
+    expect(openThreads(set.id)).toEqual([]);
+    expect(openThreads(anchor.id)).toEqual([
+      { version: 3, body: pickThreadBody(3, 2), author: "rainer" },
+    ]);
+
+    // Die Wahl des Favoriten erledigt ihn wie jeden anderen.
+    decideSet(db, human(anna), set.id, pass(2));
+    expect(getComment(db, old.id)).toMatchObject({
+      state: "resolved",
+      resolvedBy: { handle: "anna" },
+    });
+    expect(openThreads(anchor.id)).toEqual([]);
+    expect(openThreads(set.id)).toEqual([]);
+  });
+
+  test("ein älterer offener Thread an der Version einer früheren Wahl im Ziel wird erledigt und am Kandidaten der neuen Wahl ersetzt", () => {
+    const { anchor, agent, anna, rainer, set } = seed({ n: 4 });
+    setFavorite(db, agent, set.id, 2);
+    decideSet(db, human(rainer), set.id, take(3));
+    // Der Stand vor ADR 0021: Der Thread stand an der Version der Wahl im Ziel (v3).
+    deleteComment(db, { userId: rainer.id, mayModerate: false }, pickThreadOf(set.id) as string);
+    const old = createComment(
+      db,
+      { userId: rainer.id, mayModerate: false },
+      { assetId: anchor.id, version: 3, body: pickThreadBody(3, 2) },
+    );
+    db.update(schema.assets)
+      .set({ setPickThreadId: old.id })
+      .where(eq(schema.assets.id, set.id))
+      .run();
+
+    // Eine andere Wahl, die auch nicht der Favorit ist: Der alte Thread gehört nicht zu ihr.
+    decideSet(db, human(anna), set.id, take(4));
+    expect(getComment(db, old.id)).toMatchObject({
+      state: "resolved",
+      resolvedBy: { handle: "anna" },
+    });
+    expect(openThreads(anchor.id)).toEqual([]);
+    expect(openThreads(set.id)).toEqual([
+      { version: 4, body: pickThreadBody(4, 2), author: "anna" },
+    ]);
+    const current = pickThreadOf(set.id);
+    expect(current).not.toBe(old.id);
+    expect(getComment(db, current as string)).toMatchObject({ state: "open", version: 4 });
   });
 
   test("Agenten entscheiden nie: agent_decision_forbidden", () => {
     const { agent, set } = seed();
-    for (const input of [{ kind: "picked" as const, number: 1 }, { kind: "none" as const }]) {
+    for (const input of [take(1), pass(1), { kind: "none" as const }]) {
       expect(() => decideSet(db, agent, set.id, input)).toThrow(
         expect.objectContaining({ code: "forbidden", reason: "agent_decision_forbidden" }),
       );
@@ -515,7 +734,7 @@ describe("Entscheidung picked", () => {
   test("decide reiht die Jobs einer neuen Version ein", () => {
     const { rainer, set } = seed();
     const before = db.select().from(schema.jobs).all().length;
-    const result = decide(db, human(rainer), set.id, { kind: "picked", number: 1 });
+    const result = decide(db, human(rainer), set.id, take(1));
     const added = db.select({ ref: schema.jobs.ref }).from(schema.jobs).all().slice(before);
     expect(added.map((j) => j.ref)).toContain(result.createdVersionIds[0]);
   });
@@ -555,7 +774,7 @@ describe("Entscheidung none", () => {
     });
 
     // Ein späteres picked derselben Nummer setzt sie zurück auf Entwurf.
-    decideSet(db, human(rainer), set.id, { kind: "picked", number: 2 });
+    decideSet(db, human(rainer), set.id, pass(2));
     expect(getAsset(db, anchor.id)).toMatchObject({ currentVersion: 2, status: "draft" });
     expect(listStatusChanges(db, anchor.id, { version: 2 }).at(-1)).toMatchObject({
       from: "rejected",
@@ -699,12 +918,13 @@ describe("Audit-Log", () => {
       .orderBy(asc(schema.auditEvents.id))
       .all();
 
-  test("Favorit ohne Ziel: asset.created und set.favorite_set; Entscheidung: set.decided mit der ersetzten", () => {
+  test("Favorit ohne Ziel: asset.created und set.favorite_set; Entscheidung: set.decided mit makeCurrent und der ersetzten", () => {
     const { agent, rainer, set } = seed({ target: false });
     setFavorite(db, { ...agent, audit }, set.id, 1);
     setFavorite(db, { ...agent, audit }, set.id, 2);
     decideSet(db, { ...human(rainer), audit }, set.id, { kind: "none", note: "geheim" });
-    decideSet(db, { ...human(rainer), audit }, set.id, { kind: "picked", number: 1 });
+    decideSet(db, { ...human(rainer), audit }, set.id, pass(1));
+    decideSet(db, { ...human(rainer), audit }, set.id, take(2));
     const target = { assetId: expect.any(String), ref: "space-boys/anker-2" };
     expect(rows()).toEqual([
       { action: "asset.created", details: { name: "Anker", type: "other" } },
@@ -739,9 +959,27 @@ describe("Audit-Log", () => {
           kind: "picked",
           number: 1,
           reasons: [],
+          makeCurrent: false,
           target: { ...target, isNew: false },
           versionNumber: 1,
           replaced: { kind: "none", byId: rainer.id },
+        },
+      },
+      // „Nehmen“ der verworfenen #2: wieder aktuell und Entwurf.
+      {
+        action: "version.status_changed",
+        details: expect.objectContaining({ number: 2, from: "rejected", to: "draft" }),
+      },
+      {
+        action: "set.decided",
+        details: {
+          kind: "picked",
+          number: 2,
+          reasons: [],
+          makeCurrent: true,
+          target: { ...target, isNew: false },
+          versionNumber: 2,
+          replaced: { kind: "picked", byId: rainer.id },
         },
       },
     ]);
@@ -753,7 +991,7 @@ describe("Audit-Log", () => {
 test("Favorit und Wahl zählen nicht als behalten: `counts.kept` bleibt 0", () => {
   const { agent, rainer, set } = seed();
   setFavorite(db, agent, set.id, 1);
-  const { set: after } = decideSet(db, human(rainer), set.id, { kind: "picked", number: 2 });
+  const { set: after } = decideSet(db, human(rainer), set.id, take(2));
   expect(after).not.toHaveProperty("outcome");
   expect(after.counts).toEqual({ total: 3, kept: 0 });
 });

@@ -78,8 +78,10 @@ export type DerivedFrom = {
 
 /**
  * Das Ziel eines Sets (ADR 0020): das normale Asset, in dem die Wahl als Version liegt, mit Ref, Slugs und Name von heute.
- * `version` ist die Nummer der Version der Wahl dort, `null` ohne Wahl. Ein Ziel in einem anderen Projekt als das Set
- * (es wurde verschoben) bleibt verborgen, wie ein Vorgänger in `derivedFrom`: Das Projekt ist die Grenze der Rechte.
+ * `version` ist die Nummer der Version der Wahl dort, `null` ohne Wahl; `currentVersion` die aktuelle Version des Ziels,
+ * `null` ohne Version (ADR 0021: Weicht sie von `version` ab, hat etwas die Wahl verdrängt, und „Nehmen“ holt sie zurück).
+ * Ein Ziel in einem anderen Projekt als das Set (es wurde verschoben) bleibt verborgen, wie ein Vorgänger in
+ * `derivedFrom`: Das Projekt ist die Grenze der Rechte.
  */
 export type SetTarget = {
   assetId: string;
@@ -90,6 +92,7 @@ export type SetTarget = {
   ref: string;
   name: string;
   version: number | null;
+  currentVersion: number | null;
 };
 
 /**
@@ -286,10 +289,12 @@ const pickCandidate = alias(candidates, "pick_candidate");
 const pickTargetVersion = alias(versions, "pick_target_version");
 const setTarget = alias(assets, "set_target");
 const setTargetProject = alias(projects, "set_target_project");
+const setTargetCurrent = alias(versions, "set_target_current");
 
 /**
  * Favorit, Wahl und Ziel je Set, eine Abfrage für alle Sets. Ein Ziel in einem anderen Projekt als das Set bleibt
- * verborgen (`target: null`, siehe `SetTarget`); `target.version` nennt die Version der Wahl nur, wenn sie im Ziel liegt.
+ * verborgen (`target: null`, siehe `SetTarget`); `target.version` nennt die Version der Wahl nur, wenn sie im Ziel liegt,
+ * `target.currentVersion` die aktuelle des Ziels.
  */
 export function setChoicesOf(db: Conn, setIds: string[]): Map<string, SetChoices> {
   if (setIds.length === 0) return new Map();
@@ -304,6 +309,7 @@ export function setChoicesOf(db: Conn, setIds: string[]): Map<string, SetChoices
       targetSlug: setTarget.slug,
       targetName: setTarget.name,
       targetProjectSlug: setTargetProject.slug,
+      targetCurrent: setTargetCurrent.number,
       pickAssetId: pickTargetVersion.assetId,
       pickNumber: pickTargetVersion.number,
     })
@@ -314,6 +320,7 @@ export function setChoicesOf(db: Conn, setIds: string[]): Map<string, SetChoices
     .leftJoin(pickTargetVersion, eq(pickTargetVersion.id, pickCandidate.targetVersionId))
     .leftJoin(setTarget, eq(setTarget.id, assets.setTargetId))
     .leftJoin(setTargetProject, eq(setTargetProject.id, setTarget.projectId))
+    .leftJoin(setTargetCurrent, eq(setTargetCurrent.id, setTarget.currentVersionId))
     .where(inArray(assets.id, setIds))
     .all();
   return new Map(
@@ -333,6 +340,7 @@ export function setChoicesOf(db: Conn, setIds: string[]): Map<string, SetChoices
             ref: `${r.targetProjectSlug}/${r.targetSlug}`,
             name: r.targetName as string,
             version: r.pickAssetId === r.targetId ? r.pickNumber : null,
+            currentVersion: r.targetCurrent,
           }
         : null;
       return [r.setId, { favorite: r.favorite, pick: r.pick, target }];
@@ -1117,7 +1125,7 @@ export function promoteCandidates(
 /** Was ein Favorit oder eine Entscheidung ergab: das Set und die neu angelegten Versionen im Ziel (für ihre Jobs). */
 export type PickResult = { set: CandidateSet; createdVersionIds: string[] };
 
-/** Was `makePick` tat: das Ziel und die Version des Kandidaten dort. */
+/** Was `makePick` oder `confirmPick` ergab: das Ziel und die Version des Kandidaten dort. */
 type Picked = {
   candidate: Candidate;
   targetId: string;
@@ -1125,7 +1133,10 @@ type Picked = {
   targetIsNew: boolean;
   versionId: string;
   versionNumber: number;
-  /** Die Version wurde angelegt; sonst lag sie schon im Ziel und wurde wieder aktuell. */
+  /**
+   * Die Version wurde angelegt; sonst lag sie schon im Ziel (bei `makePick` wurde sie wieder aktuell, bei `confirmPick`
+   * bleibt die aktuelle Version des Ziels).
+   */
   created: boolean;
 };
 
@@ -1301,30 +1312,67 @@ export function setFavorite(
   });
 }
 
-/** Eine Entscheidung (ADR 0020): einen Kandidaten nehmen (`picked`) oder „Keiner passt“ (`none`) mit Gründen und Notiz. */
+/**
+ * Eine Entscheidung (ADR 0020, ADR 0021): einen Kandidaten nehmen (`picked`) oder „Keiner passt“ (`none`) mit Gründen
+ * und Notiz. `makeCurrent` bei `picked`: „Nehmen“ (`true`) macht die Version des Kandidaten zur aktuellen des Ziels,
+ * „Passt“ (`false`, ohne Angabe) bestätigt ihn nur als Wahl.
+ */
 export type DecisionInput =
-  | { kind: "picked"; number: number }
+  | { kind: "picked"; number: number; makeCurrent?: boolean }
   | { kind: "none"; reasons?: readonly OutcomeReason[]; note?: string };
 
-/** Der Text des Threads, wenn ein Mensch einen anderen Kandidaten als den Favoriten des Agenten nimmt. */
+/**
+ * Der Text des Threads, wenn ein Mensch einen anderen Kandidaten als den Favoriten des Agenten wählt („Passt“ oder
+ * „Nehmen“).
+ */
 export const pickThreadBody = (pick: number, favorite: number) =>
   `Gewählt: #${pick} statt deines Favoriten #${favorite}.`;
 
 /**
- * Ein Mensch entscheidet über das Set (ADR 0020); eine frühere Entscheidung wird ersetzt, samt
+ * „Passt“ (ADR 0021): Kandidat `number` wird die Wahl des Sets, und am Ziel ändert sich nichts, auch nicht die aktuelle
+ * Version. Er muss schon als Version im Ziel liegen (sonst `conflict`, `not_in_target`: Nur „Nehmen“ kopiert); das Ziel
+ * prüft `checkPickTarget` wie bei `makePick`. Ohne eigene Transaktion.
+ */
+function confirmPick(tx: Conn, set: Asset, number: number): Picked {
+  const candidate = candidateByNumber(tx, set.id, number);
+  if (!candidate.targetVersion) {
+    throw new DomainError(
+      "conflict",
+      `Kandidat ${number} liegt noch nicht als Version im Ziel; „Nehmen“ (makeCurrent: true) macht ihn dazu`,
+      "not_in_target",
+    );
+  }
+  const { assetId, versionId, version } = candidate.targetVersion;
+  checkPickTarget(tx, set, assetId);
+  tx.update(assets).set({ setPickId: candidate.id }).where(eq(assets.id, set.id)).run();
+  return {
+    candidate,
+    targetId: assetId,
+    targetIsNew: false,
+    versionId,
+    versionNumber: version,
+    created: false,
+  };
+}
+
+/**
+ * Ein Mensch entscheidet über das Set (ADR 0020, ADR 0021); eine frühere Entscheidung wird ersetzt, samt
  * Art, Gründen, Notiz, Urheber und Zeit. Nicht für Benutzer der Art `agent` (`forbidden`, `agent_decision_forbidden`);
  * ein archiviertes Set ergibt `conflict` (`set_archived`).
  *
- * - `picked`: Kandidat `number` wird die Wahl (`makePick`). War seine Version im Ziel verworfen, setzt der Mensch sie auf
- *   Entwurf zurück. Gibt es einen Favoriten, wird ein offener Thread „Gewählt: … statt …“ einer früheren Wahl erledigt;
- *   weicht die Wahl vom Favoriten ab, entsteht an ihrer Version ein neuer, Autor ist der Mensch.
+ * - `picked` mit `makeCurrent` („Nehmen“): Kandidat `number` wird die Wahl (`makePick`), seine Version im Ziel die
+ *   aktuelle, auch bei der bisherigen Wahl.
+ * - `picked` ohne `makeCurrent` („Passt“): Kandidat `number` wird die Wahl (`confirmPick`), die aktuelle Version des
+ *   Ziels bleibt; ohne Version im Ziel `conflict` (`not_in_target`).
+ * - Beide: War die Version der Wahl im Ziel verworfen, setzt der Mensch sie auf Entwurf zurück.
  * - `none`: Gibt es eine Wahl, wird ihre Version im Ziel verworfen, mit der Notiz als Begründung (eine schon verworfene
  *   bleibt, wie sie ist; spätere Versionen auch; ein Ziel in einem anderen Projekt bleibt unberührt). Die Wahl bleibt
  *   gespeichert.
  *
- * Alles in einer Transaktion. `actor.audit`: `set.decided` mit Art, Nummer und der ersetzten Entscheidung, dazu
- * `asset.created` für ein neues Ziel und `version.status_changed` für einen Statuswechsel. Die Jobs einer neuen Version
- * reiht `decide` ein (`versions.ts`).
+ * Danach folgt der Thread „Gewählt: …“ aus der Entscheidung (`syncPickThread`). Alles in einer Transaktion.
+ * `actor.audit`: `set.decided` mit Art, Nummer, `makeCurrent` und der ersetzten Entscheidung, dazu `asset.created` für ein
+ * neues Ziel und `version.status_changed` für einen Statuswechsel. Die Jobs einer neuen Version reiht `decide` ein
+ * (`versions.ts`).
  */
 export function decideSet(
   db: Conn,
@@ -1350,15 +1398,15 @@ export function decideSet(
     let picked: Picked | undefined;
     let number = numberOf(tx, set.setPickId);
     if (input.kind === "picked") {
-      picked = makePick(tx, set, input.number, actor.audit);
+      picked = input.makeCurrent
+        ? makePick(tx, set, input.number, actor.audit)
+        : confirmPick(tx, set, input.number);
       number = input.number;
       if (statusOf(tx, picked.versionId) === "rejected") {
         setVersionStatus(tx, statusActor, picked.targetId, picked.versionNumber, {
           status: "draft",
         });
       }
-      const favorite = numberOf(tx, set.setFavoriteId);
-      if (favorite !== null) answerFavorite(tx, actor.userId, set, picked, favorite);
     } else {
       rejectPick(tx, statusActor, set, note);
     }
@@ -1373,6 +1421,7 @@ export function decideSet(
       })
       .where(eq(assets.id, setId))
       .run();
+    syncPickThread(tx, actor.userId, setId);
     recordAudit(tx, actor.audit, () => ({
       action: "set.decided",
       ...assetTarget(tx, setId),
@@ -1380,6 +1429,7 @@ export function decideSet(
         kind: input.kind,
         number,
         reasons,
+        ...(input.kind === "picked" ? { makeCurrent: input.makeCurrent === true } : {}),
         ...(picked ? pickTargetOf(tx, picked) : {}),
         ...(set.setOutcome === null
           ? {}
@@ -1394,36 +1444,69 @@ export function decideSet(
 }
 
 /**
- * Der Thread zur Wahl eines Menschen, wenn der Agent einen Favoriten hat: Ein offener Thread „Gewählt: … statt …“ einer
- * früheren Wahl wird erledigt; weicht die Wahl vom Favoriten ab, entsteht an ihrer Version im Ziel ein neuer, Autor ist
- * der Mensch (`userId`, beim Admin-Token leer), und das Set merkt ihn sich. Steht der offene Thread schon an der Version
- * dieser Wahl (dieselbe Wahl noch einmal, der Favorit ändert sich nach einer Entscheidung nicht), bleibt er, wie er ist.
+ * Der Text des Threads, den der Stand eines Sets verlangt (ADR 0021), `null` ohne: Ist die Entscheidung `picked` und
+ * weicht die Wahl vom Favoriten des Agenten ab, fragt ein Thread den Agenten nach. Die eine Stelle für diese Bedingung.
  */
-function answerFavorite(
-  tx: Conn,
-  userId: string | null,
-  set: Asset,
-  picked: Picked,
-  favorite: number,
-) {
+function pickThreadText(state: {
+  decision: SetDecisionKind | null;
+  pick: number | null;
+  favorite: number | null;
+}): string | null {
+  const { decision, pick, favorite } = state;
+  if (decision !== "picked" || pick === null || favorite === null || pick === favorite) return null;
+  return pickThreadBody(pick, favorite);
+}
+
+/**
+ * Der Thread zur Wahl folgt aus der Entscheidung (ADR 0021), am Ende jeder `decideSet`. Verlangt sie einen
+ * (`pickThreadText`), gibt es danach genau einen offenen zur Wahl: Der offene in `set_pick_thread_id` bleibt, wenn er
+ * zur Wahl gehört (an ihrem Kandidaten oder, bei älteren Threads, an ihrer Version im Ziel); sonst wird er erledigt, und
+ * am Kandidaten der Wahl entsteht ein neuer, den sich das Set merkt. Der Kandidat ist vom Agenten des Sets, so steht der
+ * Thread in dessen offenem Feedback (Gruppe des Sets). Verlangt sie keinen, wird ein offener erledigt. Autor und wer
+ * erledigt, ist der Mensch (`userId`, beim Admin-Token leer).
+ */
+function syncPickThread(tx: Conn, userId: string | null, setId: string) {
+  const set = tx
+    .select({
+      decision: assets.setOutcome,
+      pickId: assets.setPickId,
+      favoriteId: assets.setFavoriteId,
+      threadId: assets.setPickThreadId,
+    })
+    .from(assets)
+    .where(eq(assets.id, setId))
+    .get();
+  if (!set) throw new Error(`Set ${setId} fehlt`);
+  const pick =
+    set.pickId === null
+      ? undefined
+      : tx
+          .select({ number: versions.number, targetVersionId: candidates.targetVersionId })
+          .from(versions)
+          .innerJoin(candidates, eq(candidates.versionId, versions.id))
+          .where(eq(versions.id, set.pickId))
+          .get();
+  const text = pickThreadText({
+    decision: set.decision,
+    pick: pick?.number ?? null,
+    favorite: numberOf(tx, set.favoriteId),
+  });
   const actor = { userId, mayModerate: false };
-  const threadId = set.setPickThreadId;
-  if (threadId !== null) {
-    const thread = tx
-      .select({ state: comments.state, versionId: comments.versionId })
+  if (set.threadId !== null) {
+    const open = tx
+      .select({ versionId: comments.versionId })
       .from(comments)
-      .where(eq(comments.id, threadId))
+      .where(and(eq(comments.id, set.threadId), eq(comments.state, "open")))
       .get();
-    if (thread?.state === "open") {
-      if (thread.versionId === picked.versionId) return;
-      resolveComment(tx, actor, threadId);
+    if (open) {
+      const ofPick =
+        open.versionId === set.pickId ||
+        (pick?.targetVersionId != null && open.versionId === pick.targetVersionId);
+      if (text !== null && ofPick) return;
+      resolveComment(tx, actor, set.threadId);
     }
   }
-  if (favorite === picked.candidate.number) return;
-  const comment = createComment(tx, actor, {
-    assetId: picked.targetId,
-    version: picked.versionNumber,
-    body: pickThreadBody(picked.candidate.number, favorite),
-  });
-  tx.update(assets).set({ setPickThreadId: comment.id }).where(eq(assets.id, set.id)).run();
+  if (text === null || !pick) return;
+  const comment = createComment(tx, actor, { assetId: setId, version: pick.number, body: text });
+  tx.update(assets).set({ setPickThreadId: comment.id }).where(eq(assets.id, setId)).run();
 }

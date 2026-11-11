@@ -480,6 +480,7 @@ describe("details", () => {
         reasons: ["proportions", "style", "detail", "prompt", "technical"],
         target: { assetId: id, ref: `${slug}/${slug}`, isNew: true },
         versionNumber: big,
+        makeCurrent: false,
         replaced: { kind: "refine", byId: id },
       },
       "comment.deleted": {

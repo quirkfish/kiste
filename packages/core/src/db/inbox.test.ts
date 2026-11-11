@@ -204,7 +204,7 @@ describe("Wartet auf dich: candidates (ADR 0020)", () => {
     const third = createCandidateSet(db, { project: project.id, name: "Dritter Lauf" });
     addCandidates(db, third.id, [{ files }, { files }], bot.id);
     expect(summary(me(rainer.id))).toEqual([["space-boys/dritter-lauf", "candidates"]]);
-    decideSet(db, anna.actor, third.id, { kind: "picked", number: 2 });
+    decideSet(db, anna.actor, third.id, { kind: "picked", number: 2, makeCurrent: true });
     expect(me(rainer.id).items).toEqual([]);
     expect(inboxCounts(db, { userId: rainer.id }).me).toBe(0);
     decideSet(db, rainer.actor, third.id, { kind: "none", reasons: ["style"] });
@@ -244,6 +244,7 @@ describe("Wartet auf dich: candidates (ADR 0020)", () => {
     decideSet(db, rainer.actor, newer === "anker-lauf" ? set.id : second.id, {
       kind: "picked",
       number: 1,
+      makeCurrent: true,
     });
     expect(waitingFor(rainer.id)).toEqual(["boje-lauf", "ohne-ziel"]);
   });
@@ -286,7 +287,7 @@ describe("Wartet auf dich: candidates (ADR 0020)", () => {
     expect(waiting()).toEqual(["anker-lauf"]);
     // Ein archivierter, aber entschiedener Lauf überholt weiter: Für das Ziel ist gewählt.
     setAssetArchived(db, empty.id, false);
-    decideSet(db, rainer.actor, empty.id, { kind: "picked", number: 1 });
+    decideSet(db, rainer.actor, empty.id, { kind: "picked", number: 1, makeCurrent: true });
     setAssetArchived(db, empty.id, true);
     expect(waiting()).toEqual([]);
   });
@@ -834,7 +835,7 @@ describe("Lauf-Ausgang (ADR 0014)", () => {
     decideSet(db, anna.actor, set.id, { kind: "none" });
     expect(agents(rainer.id).items).toEqual([]);
     expect(summary(agents(anna.id))).toEqual([["space-boys/anker-lauf", "outcome"]]);
-    decideSet(db, anna.actor, set.id, { kind: "picked", number: 1 });
+    decideSet(db, anna.actor, set.id, { kind: "picked", number: 1, makeCurrent: true });
     expect(agents(anna.id).items).toEqual([]);
   });
 

@@ -48,8 +48,9 @@ const OUTCOME_REASONS: Record<string, string> = {
 };
 
 /**
- * Was ein Mensch über ein Set entschieden hat (ADR 0020): einen Kandidaten genommen (`picked`) oder „Keiner passt“
- * (`none`), mit der Wahl im Ziel, dem Favoriten des Agenten, Gründen und Notiz.
+ * Was ein Mensch über ein Set entschieden hat (ADR 0020): einen Kandidaten gewählt (`picked`) oder „Keiner passt“
+ * (`none`), mit der Wahl im Ziel, dem Favoriten des Agenten, Gründen und Notiz. Die Zeile heißt `Pick:`, nicht
+ * „aktuelle Version“: Nach „Passt“ kann eine spätere Version des Ziels aktuell sein (ADR 0021).
  */
 function describeDecision(decision: NonNullable<FeedbackGroup["decision"]>): string {
   const { pick, favorite } = decision;
@@ -69,7 +70,7 @@ function describeDecision(decision: NonNullable<FeedbackGroup["decision"]>): str
     ...(pick
       ? [
           decision.kind === "picked"
-            ? `    Current version: ${plain(pick.ref)} v${pick.version}  ${plain(pick.url)}`
+            ? `    Pick: ${plain(pick.ref)} v${pick.version}  ${plain(pick.url)}`
             : `    Rejected: ${plain(pick.ref)} v${pick.version} (candidate #${pick.number})  ${plain(pick.url)}`,
         ]
       : []),
@@ -195,12 +196,15 @@ export const feedback: Command = {
     "candidate sets with your candidates. Grouped by asset or candidate set, each with its link.",
     "",
     "A candidate set can carry the decision a human took on it (after you marked a favorite with kiste set favorite):",
-    "  Decision: picked #3 (your favorite was #2), by @rainer, …   #3 counts and is now the current version of the",
-    "                                                              target (Current version: project/asset vN)",
+    "  Decision: picked #3 (your favorite was #2), by @rainer, …   #3 counts; its version in the target is on the",
+    "                                                              next line (Pick: project/asset vN)",
     "  Decision: none fits, by @rainer, …                         no candidate fits; the pick's version is rejected",
+    'A candidate the human took ("Take") is now the current version of the target. "Looks good" only confirms the',
+    "pick and leaves the current version as it is, e.g. a version you uploaded after your favorite.",
     "picked shows up once (within --since, without it the last 7 days). If the human picked another candidate than",
-    'your favorite, the target has an open thread "Gewählt: #3 statt deines Favoriten #2." on that version: follow up,',
-    "then kiste comment --resolve <id>. none fits stays here until you create a follow-up set that names its origin:",
+    'your favorite, the set has an open thread "Gewählt: #3 statt deines Favoriten #2." on that candidate (in the',
+    "set's group: Thread <id>  candidate #3): follow up, then kiste comment --resolve <id>. A new pick or none fits",
+    "resolves it. none fits stays here until you create a follow-up set that names its origin:",
     '  kiste set create <project> "<name>" --derived-from <project/set>#<n>[,#<m>…]',
     "A decided set takes no more favorites or candidates.",
     "",

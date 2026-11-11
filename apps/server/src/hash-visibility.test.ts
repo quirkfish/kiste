@@ -66,6 +66,7 @@ async function fill(t: ReturnType<typeof testApp>, slug: string, shade: number) 
   const decided = await t.api("PUT", `/candidate-sets/${set.id}/decision`, {
     kind: "picked",
     number: 1,
+    makeCurrent: true,
   });
   if (kept.status !== 201 || decided.status !== 200 || !decided.body.target) {
     throw new Error(`Testdaten: Behalten ${kept.status}, Entscheidung ${decided.status}`);

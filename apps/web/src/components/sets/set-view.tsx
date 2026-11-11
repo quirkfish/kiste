@@ -75,11 +75,12 @@ function SetHeader({ set }: { set: Asset }) {
 }
 
 /**
- * Die Leiste unten (ADR 0020): links die Wahl („Wahl: #3 · Favorit des Agenten“, ohne Wahl ein Satz dazu), rechts
- * **Keiner passt …** (`x`, ein kleiner Dialog) und, wenn es eine Wahl gibt, **Passt** (`p`): Es schickt die Nummer der
- * angezeigten Wahl, auch wenn der Agent inzwischen einen anderen Favoriten gesetzt hat; der zweite Klick eines Doppelklicks
- * zählt nicht (`firstClickOnly`). Sie klebt am unteren Rand der Fläche, am Handy über die ganze Breite mit zwei großen
- * Knöpfen.
+ * Die Leiste unten (ADR 0020, ADR 0021): links die Wahl („Wahl: #3 · Favorit des Agenten“, ohne Wahl ein Satz dazu),
+ * rechts **Keiner passt …** (`x`, ein kleiner Dialog) und, wenn es eine Wahl gibt, **Passt** (`p`): Es bestätigt nur die
+ * angezeigte Wahl (`makeCurrent: false`), die aktuelle Version des Ziels bleibt, wie sie ist, auch wenn der Agent
+ * inzwischen neuere hochgeladen hat. Es schickt die Nummer der angezeigten Wahl, auch wenn der Agent inzwischen einen
+ * anderen Favoriten gesetzt hat; der zweite Klick eines Doppelklicks zählt nicht (`firstClickOnly`). Sie klebt am unteren
+ * Rand der Fläche, am Handy über die ganze Breite mit zwei großen Knöpfen.
  */
 function SetBar({
   pick,
@@ -129,11 +130,13 @@ function SetBar({
 }
 
 /**
- * Die eine Ansicht eines Kandidaten-Sets (ADR 0020), im Eingang (`inbox`) und auf der Seite des Sets: die Kandidaten
- * nebeneinander (bis sechs füllen die Breite, darüber wählbare Kachelgrößen) mit Dateiname und Marken (Favorit des Agenten,
- * Gewählt, Behalten), je Kachel **Nehmen** und **+ Behalten**, unten **Passt** und **Keiner passt …**. Ein entschiedenes Set
- * zeigt oben ein schlankes Band; alle Aktionen bleiben. Die Einzelansicht eines Kandidaten (`search.c`) hat dieselben
- * Aktionen, dazu Kommentare und Punkte. Der Zustand `search` gehört der Adresse (im Eingang nur `size`).
+ * Die eine Ansicht eines Kandidaten-Sets (ADR 0020, ADR 0021), im Eingang (`inbox`) und auf der Seite des Sets: die
+ * Kandidaten nebeneinander (bis sechs füllen die Breite, darüber wählbare Kachelgrößen) mit Dateiname und Marken (Favorit
+ * des Agenten, Gewählt, Behalten), je Kachel **Nehmen** (macht die Version des Kandidaten zur aktuellen des Ziels,
+ * `makeCurrent: true`; an der Wahl nur, wenn ihre Version nicht mehr die aktuelle ist) und **+ Behalten**, unten **Passt**
+ * (bestätigt die Wahl, ohne die aktuelle Version zu ändern) und **Keiner passt …**. Ein entschiedenes Set zeigt oben ein
+ * schlankes Band; alle Aktionen bleiben. Die Einzelansicht eines Kandidaten (`search.c`) hat dieselben Aktionen, dazu
+ * Kommentare und Punkte. Der Zustand `search` gehört der Adresse (im Eingang nur `size`).
  *
  * Jede Aktion wird 5 s zurückgehalten (`held`), mit einem Hinweis „… · Rückgängig“; `returnTo` ist die Adresse, zu der
  * „Rückgängig“ zurückführt. Nach Passt, Nehmen und Keiner passt geht es zum nächsten wartenden Set: im Eingang rückt der
@@ -195,7 +198,12 @@ export function SetView({
   const pick = data?.pick ?? null;
   const favorite = data?.favorite ?? null;
   const target = data?.target?.ref ?? null;
-  const choices = { pick, favorite, decision: data?.decision ?? null };
+  const choices = {
+    pick,
+    favorite,
+    decision: data?.decision ?? null,
+    target: data?.target ?? null,
+  };
   const stateOf = (candidate: Candidate) => candidateState(choices, candidate, keeping);
   const agent = data?.creator?.name ?? t("sets.agent");
   const byNumber = new Map(all.map((candidate) => [candidate.number, candidate]));
@@ -241,15 +249,17 @@ export function SetView({
     });
     if (kind !== "keep" && !inbox) void goToNextSet(action.id);
   }
+  // Nehmen macht die Version des Kandidaten zur aktuellen des Ziels; Passt bestätigt die Wahl nur (ADR 0021).
   const take = (candidate: Candidate) =>
-    hold("take", { kind: "picked", number: candidate.number }, candidate.number);
+    hold("take", { kind: "picked", number: candidate.number, makeCurrent: true }, candidate.number);
   const keep = (candidate: Candidate) =>
     hold(
       "keep",
       { ids: [candidate.id], target: { kind: "new-asset", name: keepName(candidate) } },
       candidate.number,
     );
-  const pass = () => pick !== null && hold("pass", { kind: "picked", number: pick }, pick);
+  const pass = () =>
+    pick !== null && hold("pass", { kind: "picked", number: pick, makeCurrent: false }, pick);
   function none(input: NoneInput) {
     setNoneOpen(false);
     hold("none", { kind: "none", ...input });

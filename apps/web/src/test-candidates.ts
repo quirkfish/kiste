@@ -1,9 +1,11 @@
 // Endpunkte der Kandidaten-Sets für den Fake-Server (siehe `test-utils.tsx`), nach dem Vorbild des echten Servers: Sets
 // eines Projekts mit Zählern, ein Set mit Kandidaten (Cursor), Favorit, Wahl, Ziel und Entscheidung (ADR 0020), „Behalten“
 // (`POST …/promote` als neues Asset, 409 bei schon Behaltenem oder archiviertem Set) und die Entscheidung
-// (`PUT …/decision`: Nehmen legt die Version im Ziel an, ohne Ziel ein neues Asset; Keiner passt behält die Wahl), dazu
-// die Herkunftskette. Behalten und Entscheidung kennen den `Idempotency-Key` (ADR 0011). Ein Set ist ein Asset der Art
-// `candidate_set` in `assets`; seine Kandidaten sind die Versionen in `versions` (`candidate()`), wie auf dem Server.
+// (`PUT …/decision`: Nehmen, `makeCurrent: true`, macht die Version im Ziel aktuell oder legt sie an, ohne Ziel ein neues
+// Asset; Passt bestätigt nur eine Wahl, die schon im Ziel liegt, sonst 409 `not_in_target` (ADR 0021); Keiner passt
+// behält die Wahl), dazu die Herkunftskette. Behalten und Entscheidung kennen den `Idempotency-Key` (ADR 0011). Ein Set
+// ist ein Asset der Art `candidate_set` in `assets`; seine Kandidaten sind die Versionen in `versions` (`candidate()`),
+// wie auf dem Server.
 import type { Candidate, CandidateSet, Project, SearchHit, UserRef, Version } from "@kiste/api";
 import { OUTCOME_NOTE_MAX_LENGTH, OUTCOME_REASONS, suggestName } from "@kiste/core";
 import type { Origin } from "@/lib/origin";
@@ -110,6 +112,7 @@ function setDto(data: Data, set: SearchHit, candidates: Candidate[]): CandidateS
           ref: target.ref,
           name: target.name,
           version,
+          currentVersion: target.currentVersion,
           url: webUrl(target.ref, version ?? undefined),
         }
       : null,
@@ -290,7 +293,10 @@ export async function candidatesApi(
     return Response.json({ asset, versions }, { status: 201 });
   }
 
-  /** Die Entscheidung (`PUT …/decision`): `picked` nimmt einen Kandidaten, `none` heißt Keiner passt. */
+  /**
+   * Die Entscheidung (`PUT …/decision`): `picked` mit `makeCurrent` nimmt einen Kandidaten (Nehmen), ohne bestätigt es ihn
+   * nur (Passt, die aktuelle Version des Ziels bleibt); `none` heißt Keiner passt.
+   */
   function decide() {
     if (!set) return error(404, "not_found");
     if (set.archivedAt) return error(409, "set_archived", "Das Set ist archiviert");
@@ -307,16 +313,29 @@ export async function candidatesApi(
     if (body?.kind === "picked") {
       const chosen = candidates.find((c) => c.number === body.number);
       if (!chosen) return error(422, "invalid", `Das Set hat keinen Kandidaten ${body.number}`);
-      let target = data.assets.find((a) => a.id === choices.targetId);
-      if (!target) {
-        target = newAsset(suggestName(set.name));
-        choices.targetId = target.id;
+      if (body.makeCurrent !== undefined && typeof body.makeCurrent !== "boolean") {
+        return error(422, "invalid", "makeCurrent ist kein Boolean");
       }
-      if (chosen.targetVersion) {
-        target.currentVersion = chosen.targetVersion.version;
+      let target = data.assets.find((a) => a.id === choices.targetId);
+      if (body.makeCurrent !== true) {
+        // Passt: Nur ein Kandidat, der schon als Version im Ziel liegt; am Ziel ändert sich nichts.
+        if (!target || !chosen.targetVersion) {
+          return error(409, "not_in_target", `Kandidat ${chosen.number} liegt nicht im Ziel`);
+        }
       } else {
-        const version = copyInto(target, chosen);
-        chosen.targetVersion = { version: version.number, url: webUrl(target.ref, version.number) };
+        if (!target) {
+          target = newAsset(suggestName(set.name));
+          choices.targetId = target.id;
+        }
+        if (chosen.targetVersion) {
+          target.currentVersion = chosen.targetVersion.version;
+        } else {
+          const version = copyInto(target, chosen);
+          chosen.targetVersion = {
+            version: version.number,
+            url: webUrl(target.ref, version.number),
+          };
+        }
       }
       choices.pick = chosen.number;
     } else if (body?.kind !== "none") {

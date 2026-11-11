@@ -1175,7 +1175,7 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
     expect(second.groups).toEqual([]);
 
     // Der Mensch nimmt doch #2: Die neue Entscheidung ersetzt die alte und kommt einmal.
-    expect((await decide({ kind: "picked", number: 2 })).status).toBe(200);
+    expect((await decide({ kind: "picked", number: 2, makeCurrent: true })).status).toBe(200);
     const third = await json(bot.run, ["feedback", "--since", second.nextSince]);
     expect(kinds(third)).toEqual(["picked"]);
     const fourth = await json(bot.run, ["feedback", "--since", third.nextSince]);
@@ -1316,6 +1316,7 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
     const decided = await human.request("PUT", `/candidate-sets/${set.asset.id}/decision`, {
       kind: "picked",
       number: 3,
+      makeCurrent: true,
     });
     expect(decided.status, JSON.stringify(decided.body)).toBe(200);
     const feedback = await bot.run(["feedback"]);
@@ -1323,8 +1324,11 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
     expect(feedback.stdout).toMatch(
       /^ {2}Decision: picked #3 \(your favorite was #2\), by @favorit-mensch, \d{4}-\d\d-\d\d \d\d:\d\d UTC$/m,
     );
-    expect(feedback.stdout).toContain("    Current version: review/boje v3  ");
+    expect(feedback.stdout).toContain("    Pick: review/boje v3  ");
+    // Der Thread steht am Kandidaten #3, in der Gruppe des Sets (ADR 0021), nicht am Ziel.
+    expect(feedback.stdout).toMatch(/^ {2}Thread \S+ {2}candidate #3 {2}\(yours\) {2}open since /m);
     expect(feedback.stdout).toContain("      Gewählt: #3 statt deines Favoriten #2.\n");
+    expect(feedback.stdout).not.toContain("review/boje  Boje  (asset");
 
     // Nach der Entscheidung: kein Favorit mehr (Exit 1 mit Hinweis), show nennt Ziel, Favorit und Wahl.
     const late = await bot.run(["set", "favorite", "review/boje-lauf-1", "1"]);

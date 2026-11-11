@@ -783,7 +783,11 @@ const SCENARIOS: Scenario[] = [
       return set;
     },
     run: (_f, send, set) =>
-      send("PUT", `/candidate-sets/${set.id}/decision`, { kind: "picked", number: 2 }),
+      send("PUT", `/candidate-sets/${set.id}/decision`, {
+        kind: "picked",
+        number: 2,
+        makeCurrent: true,
+      }),
     expect: (f, set, reply) => [
       {
         action: "set.decided",
@@ -794,6 +798,7 @@ const SCENARIOS: Scenario[] = [
           kind: "picked",
           number: 2,
           reasons: [],
+          makeCurrent: true,
           target: { assetId: reply.body.target.id, ref: "space-boys/lauf-2", isNew: false },
           versionNumber: 2,
         },

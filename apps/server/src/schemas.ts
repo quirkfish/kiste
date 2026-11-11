@@ -540,6 +540,10 @@ const SetTargetSchema = z
       description:
         "Nummer der Version der Wahl im Ziel (nach `PUT …/favorite` die neue aktuelle); `null` ohne Wahl",
     }),
+    currentVersion: z.number().int().nullable().openapi({
+      description:
+        "Nummer der aktuellen Version des Ziels; `null`, wenn es keine Version hat. Weicht sie von `version` ab, hat eine neuere Version die Wahl verdrängt (ein späterer Upload oder ein anderer Lauf); „Nehmen“ (`PUT …/decision` mit `makeCurrent: true`) macht die Wahl wieder aktuell",
+    }),
     url: z.string().openapi({
       description: "Das Ziel in der Web-UI, mit `version` diese Version (`?v=`)",
     }),
@@ -650,6 +654,7 @@ export const toCandidateSetDto = (
     ref: s.target.ref,
     name: s.target.name,
     version: s.target.version,
+    currentVersion: s.target.currentVersion,
     url:
       s.target.version === null
         ? assetWebUrl(publicUrl, { kind: "asset", ...s.target })
@@ -893,7 +898,7 @@ export const FeedbackGroupSchema = z
     rejection: orNull(FeedbackRejection, "Offene Verwerfung; nur bei Assets"),
     decision: orNull(
       SetDecisionSchema,
-      "Nur bei Kandidaten-Sets: die Entscheidung eines anderen über das Set (ADR 0020). `none` („Keiner passt“) bleibt offen, bis ein Folge-Set mit `provenance.derivedFrom` auf dieses Set angelegt wird (nach `decision.at`); `picked` ist Information und erscheint nur im Fenster des Abrufs (ab `since`, ohne `since` die letzten 7 Tage). Hat der Mensch einen anderen Kandidaten als den Favoriten genommen, steht dazu ein offener Thread „Gewählt: #n statt deines Favoriten #m.“ an der Version der Wahl im Ziel (Gruppe des Ziels). Eine bei `none` verworfene Wahl ist die offene Verwerfung des Ziels. Die eigene Entscheidung erscheint nicht; `null`: keine",
+      "Nur bei Kandidaten-Sets: die Entscheidung eines anderen über das Set (ADR 0020). `none` („Keiner passt“) bleibt offen, bis ein Folge-Set mit `provenance.derivedFrom` auf dieses Set angelegt wird (nach `decision.at`); `picked` ist Information und erscheint nur im Fenster des Abrufs (ab `since`, ohne `since` die letzten 7 Tage). Hat der Mensch einen anderen Kandidaten als den Favoriten gewählt, steht dazu ein offener Thread „Gewählt: #n statt deines Favoriten #m.“ an diesem Kandidaten (in `threads` dieser Gruppe, `version` = Nummer des Kandidaten); eine neue Wahl oder `none` erledigt ihn. Ob die Wahl die aktuelle Version des Ziels ist, sagt `CandidateSet.target`: „Passt“ ändert sie nicht, „Nehmen“ macht die Wahl dazu. Eine bei `none` verworfene Wahl ist die offene Verwerfung des Ziels. Die eigene Entscheidung erscheint nicht; `null`: keine",
     ),
   })
   .openapi("FeedbackGroup");

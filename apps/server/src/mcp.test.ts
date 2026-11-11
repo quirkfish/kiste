@@ -2372,6 +2372,7 @@ describe("Favorit und Entscheidung (ADR 0020)", () => {
         await anna.request("PUT", `/candidate-sets/${set.id}/decision`, {
           kind: "picked",
           number: 3,
+          makeCurrent: true,
         })
       ).status,
     ).toBe(200);
@@ -2389,10 +2390,14 @@ describe("Favorit und Entscheidung (ADR 0020)", () => {
     ]);
   });
 
-  test("list_open_feedback reicht die Entscheidung durch, den Urheber als Handle; der Thread steht am Ziel", async () => {
+  test("list_open_feedback reicht die Entscheidung durch, den Urheber als Handle; der Thread steht am Kandidaten in der Gruppe des Sets", async () => {
     const { ok, set, anna } = await favoriteSetup();
     await ok("set_favorite", { set: set.id, number: 2 });
-    await anna.request("PUT", `/candidate-sets/${set.id}/decision`, { kind: "picked", number: 3 });
+    await anna.request("PUT", `/candidate-sets/${set.id}/decision`, {
+      kind: "picked",
+      number: 3,
+      makeCurrent: true,
+    });
     await tick();
     const { items } = await ok("list_open_feedback");
     const group = items.find((g: { ref: string }) => g.ref === "space-boys/anker-lauf-1");
@@ -2402,11 +2407,13 @@ describe("Favorit und Entscheidung (ADR 0020)", () => {
       favorite: 2,
       by: "anna",
     });
-    const target = items.find((g: { ref: string }) => g.ref === "space-boys/anker");
-    expect(target.threads[0].comments[0]).toMatchObject({
+    expect(group.threads).toHaveLength(1);
+    expect(group.threads[0]).toMatchObject({ version: 3, reasons: ["own_version"] });
+    expect(group.threads[0].comments[0]).toMatchObject({
       author: "anna",
       body: "Gewählt: #3 statt deines Favoriten #2.",
     });
+    expect(items.find((g: { ref: string }) => g.ref === "space-boys/anker")).toBeUndefined();
   });
 
   test("Fehler mit Hinweis: set_decided nach der Entscheidung, agent_only mit dem Token eines Menschen", async () => {
@@ -2454,6 +2461,41 @@ describe("Favorit und Entscheidung (ADR 0020)", () => {
     expect(description("list_open_feedback")).toContain("decision");
     expect(description("create_candidate_set")).toContain("target");
     expect(description("set_favorite")).toContain("Needs scopes read and write");
+  });
+
+  test("Anleitung und Beschreibungen (ADR 0021): Nehmen macht aktuell, Passt lässt sie, der Thread hängt am Kandidaten", async () => {
+    const { client } = await favoriteSetup(0);
+    const instructions = client.getInstructions() ?? "";
+    for (const text of [
+      'A candidate the human took ("Take") becomes the current version of the target',
+      '"Looks good" confirms the pick and leaves the current version as it is',
+      "sits on that candidate (in the set's group of list_open_feedback, version = candidate number)",
+      "A new pick or none resolves it.",
+    ]) {
+      expect(instructions, text).toContain(text);
+    }
+    expect(instructions).not.toContain("that candidate is now the current version of the target");
+    const { tools } = await client.listTools();
+    const description = (name: string) =>
+      tools.find((tool) => tool.name === name)?.description ?? "";
+    for (const text of [
+      "if they take it, it becomes the current version of the same target",
+      '"Looks good" leaves the current version as it is',
+      "an open thread on that candidate (in the set's group, version = candidate number)",
+    ]) {
+      expect(description("set_favorite"), text).toContain(text);
+    }
+    for (const text of [
+      "a candidate the human took is the current version of the target",
+      '"Looks good" leaves the current version as it is',
+      "sits on that candidate, in threads of the set's group (version = candidate number)",
+      "a new pick or none resolves it",
+    ]) {
+      expect(description("list_open_feedback"), text).toContain(text);
+    }
+    for (const name of ["set_favorite", "list_open_feedback"]) {
+      expect(description(name), name).not.toContain("on that version");
+    }
   });
 
   test("Anleitung und create_candidate_set (ADR 0021): ein Set ohne Favorit ist eine Frage, review stellt nichts in einen Eingang", async () => {

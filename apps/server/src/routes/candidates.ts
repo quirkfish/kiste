@@ -107,11 +107,18 @@ const DecisionInput = z
         kind: z.literal("picked"),
         number: VersionNumber.openapi({
           description:
-            "Nummer des Kandidaten, den der Mensch nimmt; bei „Passt“ die der angezeigten Wahl, auch wenn der Agent inzwischen einen anderen Favoriten gesetzt hat",
+            "Nummer des Kandidaten, der gilt; bei „Passt“ die der angezeigten Wahl, auch wenn der Agent inzwischen einen anderen Favoriten gesetzt hat",
+        }),
+        makeCurrent: z.boolean().default(false).openapi({
+          description:
+            "`true` („Nehmen“): Die Version des Kandidaten im Ziel wird die aktuelle (ohne eine wird er eine neue). `false` („Passt“): Die aktuelle Version des Ziels bleibt; der Kandidat muss schon als Version im Ziel liegen (sonst 409 `not_in_target`)",
         }),
       })
       .strict()
-      .openapi("SetDecisionPicked", { description: "„Passt“ oder „Nehmen“: dieser Kandidat gilt" }),
+      .openapi("SetDecisionPicked", {
+        description:
+          "„Passt“ (`makeCurrent: false`) bestätigt diesen Kandidaten als Wahl, „Nehmen“ (`makeCurrent: true`) macht ihn auch zur aktuellen Version des Ziels",
+      }),
     z
       .object({
         kind: z.literal("none"),
@@ -364,18 +371,24 @@ Die Antwort ist das Set mit \`favorite\`, \`pick\` und \`target\` (Ref, Version,
       path: "/candidate-sets/{id}/decision",
       tags,
       summary: "Entscheidung eines Menschen: einen Kandidaten nehmen oder „Keiner passt“",
-      description: `Schließt das Set ab (ADR 0020); eine frühere Entscheidung wird ersetzt, samt Urheber und Zeit; zurücknehmen lässt sie sich nicht. Nicht für Agenten (403 \`agent_decision_forbidden\`).
+      description: `Schließt das Set ab (ADR 0020, ADR 0021); eine frühere Entscheidung wird ersetzt, samt Urheber und Zeit; zurücknehmen lässt sie sich nicht. Nicht für Agenten (403 \`agent_decision_forbidden\`).
 
-- \`kind: "picked"\` („Passt“, „Nehmen“): Der Kandidat \`number\` wird die Wahl, wie beim Favoriten: eine neue, aktuelle Version des Ziels oder seine schon vorhandene dort wieder aktuell, ohne Ziel ein neues Asset. War diese Version verworfen, wird sie wieder Entwurf. Weicht die Wahl vom Favoriten des Agenten ab, entsteht an ihrer Version ein Thread „Gewählt: #n statt deines Favoriten #m.“ (Autor: der Mensch), und ein offener solcher Thread einer früheren Wahl wird erledigt; ist sie der Favorit, wird nur ein offener solcher Thread erledigt.
+- \`kind: "picked"\`, \`makeCurrent: false\` („Passt“, ohne Angabe): Der Kandidat \`number\` wird die Wahl. Nichts wird kopiert, und die aktuelle Version des Ziels bleibt, auch wenn der Agent seit seinem Favoriten neuere hochgeladen hat. Der Kandidat muss schon als Version im Ziel liegen (409 \`not_in_target\`: dann „Nehmen“).
+- \`kind: "picked"\`, \`makeCurrent: true\` („Nehmen“): Der Kandidat \`number\` wird die Wahl, wie beim Favoriten: eine neue, aktuelle Version des Ziels oder seine schon vorhandene dort wieder aktuell, ohne Ziel ein neues Asset. Das gilt auch für die bisherige Wahl, deren Version nicht mehr die aktuelle ist (\`target.version\` ≠ \`target.currentVersion\`).
+- Bei beiden wird eine verworfene Version der Wahl im Ziel wieder Entwurf.
 - \`kind: "none"\` („Keiner passt“) mit Gründen und Notiz: Gibt es eine Wahl, wird ihre Version im Ziel verworfen, mit der Notiz als Begründung; spätere Versionen bleiben, wie sie sind. Die Wahl bleibt gespeichert (\`decision.pick\`).
 
-Der Agent liest die Entscheidung im offenen Feedback (\`FeedbackGroup.decision\`). Ein entschiedenes Set nimmt weder Favorit noch Kandidaten an (409 \`set_decided\`). Braucht den Scope \`write\`, bei \`none\` dazu \`comment\` (Gründe und Notiz sind Feedback). 409 \`set_archived\`, \`target_archived\`, \`target_moved\` wie bei \`PUT …/favorite\`.`,
+Der Thread „Gewählt: #n statt deines Favoriten #m.“ folgt aus der Entscheidung: Ist sie \`picked\` und weicht die Wahl vom Favoriten des Agenten ab, gibt es danach genau einen offenen an diesem Kandidaten (Version = Nummer des Kandidaten, Autor: der Mensch); fehlt er, entsteht er, und der einer früheren Wahl wird erledigt. In allen anderen Fällen (Wahl = Favorit, kein Favorit, \`none\`) wird ein offener solcher Thread erledigt.
+
+Der Agent liest die Entscheidung im offenen Feedback (\`FeedbackGroup.decision\`), den Thread in der Gruppe des Sets. Ein entschiedenes Set nimmt weder Favorit noch Kandidaten an (409 \`set_decided\`). Braucht den Scope \`write\`, bei \`none\` dazu \`comment\` (Gründe und Notiz sind Feedback). 409 \`set_archived\`, \`target_archived\`, \`target_moved\` wie bei \`PUT …/favorite\`.`,
       middleware: [idempotent(db)] as const,
       request: { params: SetParam, ...jsonBody(DecisionInput), headers: IdempotencyHeaders },
       responses: {
         200: replayable(json(CandidateSetSchema, "Das Set mit seiner Entscheidung")),
         ...errorResponses(404),
-        ...idempotencyErrors("Set oder Ziel archiviert oder verschoben"),
+        ...idempotencyErrors(
+          "Set oder Ziel archiviert oder verschoben; bei „Passt“ ein Kandidat ohne Version im Ziel (`not_in_target`)",
+        ),
       },
     }),
     (c) => {

@@ -809,7 +809,7 @@
       "play": "Play or pause the candidate",
       "take": "Take the candidate",
       "keep": "Keep the candidate as its own asset",
-      "pass": "Looks good: take the pick",
+      "pass": "Looks good: confirm the pick",
       "none": "None fits …"
     },
     "move": {
@@ -881,6 +881,7 @@
         "set_archived": "This set is archived. Restore it first.",
         "target_archived": "The target asset of this set is archived. Restore it first.",
         "target_moved": "The target asset of this set is now in another project.",
+        "not_in_target": "The pick is not a version of the target asset yet. Take it instead.",
         "conflict": "This candidate was already kept, or the set changed in the meantime.",
         "invalid": "The server rejected this action.",
         "not_found": "The set no longer exists."

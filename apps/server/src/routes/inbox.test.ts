@@ -222,6 +222,7 @@ describe("GET /inbox", () => {
     const decided = await rainer.request("PUT", `/candidate-sets/${third.id}/decision`, {
       kind: "picked",
       number: 1,
+      makeCurrent: true,
     });
     expect(decided.status).toBe(200);
     expect(await entry(third.id)).toBeUndefined();

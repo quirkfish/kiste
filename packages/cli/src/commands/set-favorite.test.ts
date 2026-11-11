@@ -106,6 +106,12 @@ describe("set favorite", () => {
     const result = await kiste(["set", "--help"]);
     expect(result.stdout).toContain("set favorite <project/set> <number>");
     expect(result.stdout).toContain("current draft version of the set's target");
+    // ADR 0021: Nehmen macht die Wahl aktuell, der Thread hängt am Kandidaten in der Gruppe des Sets.
+    expect(result.stdout).toContain(
+      "if they take it, its version becomes the current one of the target",
+    );
+    expect(result.stdout).toContain("a thread on that candidate, in the set's group");
+    expect(result.stdout).not.toContain("a thread on the version that is current now");
   });
 });
 

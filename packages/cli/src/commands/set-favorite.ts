@@ -29,7 +29,8 @@ export const setFavorite: Subcommand = {
     "  current draft version of the set's target asset at once; keep working with that asset (kiste pull, kiste push)",
     '  instead of waiting for a human. Without a target, a new asset named after the set (without "Lauf N") becomes',
     "  the target. Marking an earlier favorite again makes its version current again. A human may pick another",
-    "  candidate later; kiste feedback then shows the decision and a thread on the version that is current now.",
+    "  candidate later; if they take it, its version becomes the current one of the target. kiste feedback then shows",
+    "  the decision and a thread on that candidate, in the set's group.",
     "  After a decision the set takes no favorite (exit 1, set_decided): create a follow-up set with --derived-from.",
     optionsHelp([
       [

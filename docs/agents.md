@@ -308,7 +308,7 @@ Jedes Werkzeug ist eine Folge von API-Aufrufen mit dem Token des Agenten: Es dar
 
 ### 4.2 Anleitung des Servers
 
-Der Server schickt MCP-Clients eine kurze Anleitung mit (Referenzen, ein Projekt mit `create_project`, wenn keins passt, Beschreibung und Tags beim Anlegen und vor dem Erzeugen suchen, `list_open_feedback` als Einstieg, Stellen, `list_comments` zum Nachsehen, beim Set das Ziel angeben (ein Folge-Lauf für dasselbe Asset nennt dasselbe Ziel oder `derivedFrom`), einen Favoriten setzen, wann immer der Agent wählen kann (ein Set ohne Favorit ist eine Frage im Eingang des Menschen, eines mit Favorit nie), und ohne Warten weiterarbeiten, eine Serie verschiedener Motive als einzelne Assets statt als Set, Entscheidung und Thread „Gewählt: … statt …“ lesen, Dateien über `curl`, Renditions zuerst über `upload_rendition`, Statusregel (`review` heißt „fertig“ und stellt nichts in einen Eingang), `idempotencyKey`, Rollen). Zu den Rollen sagt sie: Ein Token wirkt mit der Rolle seines Menschen im Projekt, höchstens als Bearbeiter (Agenten-Tokens als Bearbeiter in ihren Projekten); ein 404 für ein Projekt oder Asset, das der Agent sehen sollte, heißt, dass die Projektliste des Tokens oder die Mitgliedschaft des Menschen es nicht abdeckt, und `insufficient_role` (403), dass die Rolle zu klein ist; beides ändert kein Wiederholen, ein Projekt-Admin hilft. Wer einen Agenten ausführlicher briefen will, gibt ihm diese Seite.
+Der Server schickt MCP-Clients eine kurze Anleitung mit (Referenzen, ein Projekt mit `create_project`, wenn keins passt, Beschreibung und Tags beim Anlegen und vor dem Erzeugen suchen, `list_open_feedback` als Einstieg, Stellen, `list_comments` zum Nachsehen, beim Set das Ziel angeben (ein Folge-Lauf für dasselbe Asset nennt dasselbe Ziel oder `derivedFrom`), einen Favoriten setzen, wann immer der Agent wählen kann (ein Set ohne Favorit ist eine Frage im Eingang des Menschen, eines mit Favorit nie), und ohne Warten weiterarbeiten, eine Serie verschiedener Motive als einzelne Assets statt als Set, Entscheidung lesen („Nehmen“ macht den Kandidaten zur aktuellen Version, „Passt“ lässt sie, wie sie ist) und den Thread „Gewählt: … statt …“ am Kandidaten, Dateien über `curl`, Renditions zuerst über `upload_rendition`, Statusregel (`review` heißt „fertig“ und stellt nichts in einen Eingang), `idempotencyKey`, Rollen). Zu den Rollen sagt sie: Ein Token wirkt mit der Rolle seines Menschen im Projekt, höchstens als Bearbeiter (Agenten-Tokens als Bearbeiter in ihren Projekten); ein 404 für ein Projekt oder Asset, das der Agent sehen sollte, heißt, dass die Projektliste des Tokens oder die Mitgliedschaft des Menschen es nicht abdeckt, und `insufficient_role` (403), dass die Rolle zu klein ist; beides ändert kein Wiederholen, ein Projekt-Admin hilft. Wer einen Agenten ausführlicher briefen will, gibt ihm diese Seite.
 
 ## 5. Statusregel für Agenten
 
@@ -527,7 +527,7 @@ Was darin steht:
 
 - **Threads:** offene Kommentar-Threads an Versionen und Kandidaten, die der Agent angelegt hat (auch an Versionen aus Favorit, Wahl oder Behalten), und offene Threads, in denen jemand ihn @erwähnt. Ein eigener Wurzelkommentar zählt erst, wenn jemand anderes geantwortet hat. `reasons` sagt, warum der Thread dabei ist (`own_version`, `mentioned`); `id` ist die Thread-ID für `comment --reply` und `--resolve`. Hängt der Thread an einer Stelle der Version, trägt er `anchor` und bei Bildern `anchorPx` (Abschnitt 10).
 - **Verwerfungen:** eine Verwerfung einer eigenen Version, **solange sie die aktuelle Version ist**. Mit der nächsten Version ist sie erledigt. Sie nennt die Begründung des Menschen (`rejection.reason`).
-- **Entscheidung** (bei Kandidaten-Sets, `decision`): was ein Mensch über das Set entschieden hat (Abschnitt 11.3). `picked` ist Information und kommt einmal (seit `since`, ohne `since` der letzten 7 Tage): Dieser Kandidat gilt und ist die aktuelle Version des Ziels. Weicht er vom Favoriten ab, steht an seiner Version im Ziel ein offener Thread „Gewählt: #n statt deines Favoriten #m.“. `none` („Keiner passt“, mit Gründen und Notiz) ist ein Auftrag und bleibt offen, bis ein Folge-Set folgt (Abschnitt 11.4); die verworfene Wahl steht als Verwerfung beim Ziel. Behält ein Mensch einen Kandidaten als eigenes Asset, steht das nicht im Feedback.
+- **Entscheidung** (bei Kandidaten-Sets, `decision`): was ein Mensch über das Set entschieden hat (Abschnitt 11.3). `picked` ist Information und kommt einmal (seit `since`, ohne `since` der letzten 7 Tage): Dieser Kandidat gilt. Hat der Mensch ihn genommen, ist er die aktuelle Version des Ziels; „Passt“ lässt die aktuelle Version, wie sie ist. Weicht er vom Favoriten ab, steht an ihm ein offener Thread „Gewählt: #n statt deines Favoriten #m.“, in der Gruppe des Sets. `none` („Keiner passt“, mit Gründen und Notiz) ist ein Auftrag und bleibt offen, bis ein Folge-Set folgt (Abschnitt 11.4); die verworfene Wahl steht als Verwerfung beim Ziel. Behält ein Mensch einen Kandidaten als eigenes Asset, steht das nicht im Feedback.
 
 Kommentare kommen als Markdown. Es erscheinen nur aktive Assets in aktiven Projekten (ein archiviertes Asset oder Set fehlt); ein beschränktes Token sieht nur seine Projekte, ein persönliches Token nur die, in denen sein Mensch Mitglied ist.
 
@@ -547,7 +547,7 @@ Danach arbeitet der Agent die Punkte ab:
 
 - **Kommentar:** `kiste comment --reply <id> "…"` (MCP: `add_comment` mit `parentId`), nachbessern, neue Version mit `kiste push --asset …`, dann `kiste comment --resolve <id> --fixed-in <n>` (MCP: `resolve_comment` mit `version`). Die behebende Version gehört zum selben Asset und ist mindestens die kommentierte; eine ältere ergibt 422 `fixed_in_before_comment`.
 - **Verwerfung:** nachbessern und eine neue Version hochladen; die Verwerfung ist damit erledigt. Danach auf `review` setzen.
-- **Entscheidung `picked`:** mit der Wahl weiterarbeiten (sie ist die aktuelle Version des Ziels); den Thread „Gewählt: … statt …“ nach dem Nachziehen erledigen.
+- **Entscheidung `picked`:** mit dem Ziel weiterarbeiten (nach „Nehmen“ ist die Wahl seine aktuelle Version, nach „Passt“ bleibt die aktuelle Version, wie sie war); den Thread „Gewählt: … statt …“ am Kandidaten nach dem Nachziehen erledigen.
 - **Entscheidung `none`:** ein Folge-Set mit `--derived-from` anlegen (Abschnitt 11.4).
 
 ## 10. Verortete Kommentare
@@ -628,12 +628,12 @@ Das Ergebnis nennt `anchor` (bei Bildern auch `anchorPx`). Eine falsche Form (`x
 
 ## 11. Favorit, Ziel und Entscheidung über einen Lauf
 
-Ein Agent wartet nie auf einen Menschen ([ADR 0020](decisions/0020-auswahl-mit-agenten-favorit.md), [ADR 0021](decisions/0021-eingang-nur-fuer-fragen.md)). Er legt einen Lauf als Kandidaten-Set ab, markiert den Kandidaten, den er empfiehlt, als **Favoriten** und arbeitet sofort mit ihm weiter: Der Favorit wird die aktuelle Version eines normalen Assets, des **Ziels** des Sets, und gilt, bis ein Mensch anders entscheidet. Ein Set mit Favorit wartet in keinem Eingang; ein Mensch findet es im Projekt (Reiter „Kandidaten-Sets“) und sieht es sich vielleicht später an, oft erst Tage danach. Nimmt er einen anderen Kandidaten, wird der die aktuelle Version desselben Ziels; die Ref `projekt/asset`, mit der der Agent arbeitet, bleibt gültig und zeigt dann auf die Wahl des Menschen.
+Ein Agent wartet nie auf einen Menschen ([ADR 0020](decisions/0020-auswahl-mit-agenten-favorit.md), [ADR 0021](decisions/0021-eingang-nur-fuer-fragen.md)). Er legt einen Lauf als Kandidaten-Set ab, markiert den Kandidaten, den er empfiehlt, als **Favoriten** und arbeitet sofort mit ihm weiter: Der Favorit wird die aktuelle Version eines normalen Assets, des **Ziels** des Sets, und gilt, bis ein Mensch anders entscheidet. Ein Set mit Favorit wartet in keinem Eingang; ein Mensch findet es im Projekt (Reiter „Kandidaten-Sets“) und sieht es sich vielleicht später an, oft erst Tage danach. Nimmt er einen anderen Kandidaten („Nehmen“), wird der die aktuelle Version desselben Ziels; die Ref `projekt/asset`, mit der der Agent arbeitet, bleibt gültig und zeigt dann auf die Wahl des Menschen. „Passt“ bestätigt die angezeigte Wahl nur und lässt die aktuelle Version des Ziels, wie sie ist.
 
 - **Ziel:** das Asset (Art `asset`), in dem die Wahl als Version liegt.
 - **Favorit** (`favorite`): der Kandidat, den der Agent empfiehlt; höchstens einer je Set, ein neuer ersetzt den alten.
 - **Wahl** (`pick`): der Kandidat, der gilt; zuerst der Favorit, dann der, den ein Mensch nimmt.
-- **Entscheidung** (`decision`): Ein Mensch schließt das Set ab, mit `picked` (ein Kandidat gilt) oder `none` („Keiner passt“). Agenten entscheiden nie (403 `agent_decision_forbidden`).
+- **Entscheidung** (`decision`): Ein Mensch schließt das Set ab, mit `picked` (ein Kandidat gilt: „Passt“ bestätigt die Wahl, „Nehmen“ macht einen Kandidaten auch zur aktuellen Version des Ziels) oder `none` („Keiner passt“). Agenten entscheiden nie (403 `agent_decision_forbidden`).
 
 **Faustregeln:**
 
@@ -689,18 +689,15 @@ Die Entscheidung steht im offenen Feedback der Gruppe des Sets (`kiste feedback`
 space-boys/anker-lauf-1  Anker, Lauf 1  (candidate set)
   https://kiste.example.org/p/space-boys/sets/anker-lauf-1
   Decision: picked #4 (your favorite was #2), by @rainer, 2026-11-04 10:12 UTC
-    Current version: space-boys/anker v5  https://kiste.example.org/p/space-boys/a/anker?v=5
-
-space-boys/anker  Anker  (asset, v5, draft)
-  https://kiste.example.org/p/space-boys/a/anker
-  Thread 01a1d6e2-4c0b-7000-8a51-0f6a2b7c9d11  v5  (yours)  open since 2026-11-04 10:12 UTC
-    https://kiste.example.org/p/space-boys/a/anker?v=5
+    Pick: space-boys/anker v5  https://kiste.example.org/p/space-boys/a/anker?v=5
+  Thread 01a1d6e2-4c0b-7000-8a51-0f6a2b7c9d11  candidate #4  (yours)  open since 2026-11-04 10:12 UTC
+    https://kiste.example.org/p/space-boys/sets/anker-lauf-1?c=4
     @rainer, 2026-11-04 10:12 UTC:
       Gewählt: #4 statt deines Favoriten #2.
 ```
 
-- **`picked`** ist Information: Der Kandidat gilt und ist die aktuelle Version des Ziels (`Current version:`). Nahm der Mensch den Favoriten, steht `(your favorite)` dahinter, ohne Favorit nichts. `picked` erscheint nur einmal: im Fenster des Abrufs (ab `--since`, ohne `--since` die letzten 7 Tage), und nie für die eigene Entscheidung.
-- **Hat der Mensch einen anderen als den Favoriten genommen**, legt Kiste an der Version der Wahl im Ziel einen Thread an, Autor ist der Mensch, Text `Gewählt: #4 statt deines Favoriten #2.`. Er steht wie jeder Thread an einer eigenen Version im Feedback (Gruppe des Ziels). Der Agent zieht nach (etwa die Arbeit, die er auf seinem Favoriten aufgebaut hat, auf die Wahl übertragen) und erledigt ihn mit `kiste comment --resolve <id>` (MCP: `resolve_comment`). Entscheidet der Mensch noch einmal anders, erledigt Kiste den offenen Thread und legt für die neue Wahl einen neuen an; nimmt er zuletzt den Favoriten, wird nur erledigt.
+- **`picked`** ist Information: Der Kandidat gilt; `Pick:` nennt seine Version im Ziel. Nahm der Mensch den Favoriten, steht `(your favorite)` dahinter, ohne Favorit nichts. Hat er den Kandidaten genommen („Nehmen“), ist diese Version die aktuelle des Ziels. „Passt“ bestätigt die angezeigte Wahl nur und ändert die aktuelle Version nie: Hat der Agent nach seinem Favoriten weitere Versionen hochgeladen, bleibt die neueste aktuell (ADR 0021). Ob die Wahl die aktuelle Version ist, zeigt `target` am Set (`version` und `currentVersion`, `GET /candidate-sets/{id}`). `picked` erscheint nur einmal: im Fenster des Abrufs (ab `--since`, ohne `--since` die letzten 7 Tage), und nie für die eigene Entscheidung.
+- **Weicht die Wahl vom Favoriten ab**, gibt es am gewählten Kandidaten genau einen offenen Thread, Autor ist der Mensch, Text `Gewählt: #4 statt deines Favoriten #2.`. Der Kandidat gehört dem Agenten des Sets, deshalb steht der Thread in dessen Feedback in der Gruppe des Sets (`candidate #4`, `version` ist die Nummer des Kandidaten), auch wenn jemand anderes die aktuelle Version des Ziels hochgeladen hat; der Mensch sieht ihn unter „Wartet auf Agenten“. Der Agent zieht nach (etwa die Arbeit, die er auf seinem Favoriten aufgebaut hat, auf die Wahl übertragen) und erledigt ihn mit `kiste comment --resolve <id>` (MCP: `resolve_comment`), ohne `--fixed-in`: Die neue Version gehört zum Ziel, nicht zum Set. Der Thread folgt aus der Entscheidung: Wählt der Mensch noch einmal anders, erledigt Kiste den offenen Thread und legt für die neue Wahl einen neuen an; wählt er zuletzt den Favoriten oder entscheidet `none`, wird nur erledigt. Ein offener Thread aus der Zeit vor ADR 0021 hängt noch an der Version der Wahl im Ziel (Gruppe des Ziels); er bleibt dort und wird genauso erledigt.
 - **`--json`:** `groups[].decision` ist `{kind, pick, favorite, reasons, note, by, at}`: `kind` `picked` oder `none`, `pick` `{number, ref, version, url}` (die Wahl mit ihrer Version im Ziel, `null` ohne), `favorite` die Nummer des Favoriten (`null` ohne), `by` als Benutzerobjekt (bei MCP als Handle). Ein Set ohne Entscheidung hat `null`.
 - Auch das Set selbst trägt sie (`GET /candidate-sets/{id}`: `favorite`, `pick`, `target`, `decision`; `kiste show <projekt/set>`: Zeilen `Target:`, `Favorite:`, `Pick:`, `Decision:`).
 
@@ -753,7 +750,7 @@ Bei MCP trägt `create_candidate_set` die Kette als `derivedFrom`: `[{"ref": "sp
 - `--derived-from` zusammen mit `derivedFrom` in `--provenance` ist ein Fehler (Exit 2), ebenso bei MCP `derivedFrom` zusammen mit `provenance.derivedFrom`: Eines von beiden nennt den Ursprung.
 - Die Kette steht in der Herkunft des Folge-Sets (Abschnitt 6). `kiste show <projekt/set>` zeigt sie als `Derived from:` (nur die direkten Vorgänger, `--json`: `derivedFrom`). Die Nachfolger eines Sets zeigt Kiste nicht.
 
-Entscheidet der Mensch neu (eine Entscheidung ersetzt die vorige, etwa erst „Keiner passt“, dann doch `picked`), zählt die neue: Ein `picked` auf eine verworfene Wahl setzt ihre Version wieder auf Entwurf.
+Entscheidet der Mensch neu (eine Entscheidung ersetzt die vorige, etwa erst „Keiner passt“, dann doch `picked`), zählt die neue: Ein `picked` auf eine verworfene Wahl setzt ihre Version wieder auf Entwurf, auch mit „Passt“; die aktuelle Version des Ziels wird sie dabei nur mit „Nehmen“.
 
 ### 11.5 Ein entschiedenes Set
 
@@ -901,7 +898,7 @@ kiste pull space-boys/anker                    # weiter mit dem Favoriten, etwa 
 
 Mit MCP: `set_favorite {"set": "space-boys/anker-lauf-1", "number": 2}` und danach `get_download_url {"asset": "space-boys/anker"}`. Auf einen Menschen wartet der Agent nicht.
 
-**3. Ein Mensch sieht sich das Set an** (Web-UI, der Link steht in den Ausgaben: `https://kiste.example.org/p/space-boys/sets/anker-lauf-1`), oft erst später. Ihm gefällt #4 besser; er nimmt #4 (`PUT /candidate-sets/{id}/decision` mit `{"kind": "picked", "number": 4}`). #4 wird Version 5 des Ankers und die aktuelle, und an ihr entsteht der Thread „Gewählt: #4 statt deines Favoriten #2.“ Dazu kommentiert er Version 5: „Rost zu orange, bitte mehr Blau. @comfy-bot“.
+**3. Ein Mensch sieht sich das Set an** (Web-UI, der Link steht in den Ausgaben: `https://kiste.example.org/p/space-boys/sets/anker-lauf-1`), oft erst später. Ihm gefällt #4 besser; er nimmt #4 („Nehmen“, `PUT /candidate-sets/{id}/decision` mit `{"kind": "picked", "number": 4, "makeCurrent": true}`). #4 wird Version 5 des Ankers und die aktuelle, und am Kandidaten #4 entsteht der Thread „Gewählt: #4 statt deines Favoriten #2.“ Dazu kommentiert er Version 5: „Rost zu orange, bitte mehr Blau. @comfy-bot“. (Hätte er den Favoriten mit „Passt“ bestätigt, `makeCurrent: false`, bliebe Version 4 aktuell, und es gäbe keinen Thread.)
 
 **4. Der Agent liest das Feedback.**
 
@@ -915,14 +912,14 @@ Open feedback: 2 groups.
 space-boys/anker-lauf-1  Anker, Lauf 1  (candidate set)
   https://kiste.example.org/p/space-boys/sets/anker-lauf-1
   Decision: picked #4 (your favorite was #2), by @rainer, 2026-11-04 10:12 UTC
-    Current version: space-boys/anker v5  https://kiste.example.org/p/space-boys/a/anker?v=5
+    Pick: space-boys/anker v5  https://kiste.example.org/p/space-boys/a/anker?v=5
+  Thread 01a1d6e2-4c0b-7000-8a51-0f6a2b7c9d11  candidate #4  (yours)  open since 2026-11-04 10:12 UTC
+    https://kiste.example.org/p/space-boys/sets/anker-lauf-1?c=4
+    @rainer, 2026-11-04 10:12 UTC:
+      Gewählt: #4 statt deines Favoriten #2.
 
 space-boys/anker  Anker  (asset, v5, draft)
   https://kiste.example.org/p/space-boys/a/anker
-  Thread 01a1d6e2-4c0b-7000-8a51-0f6a2b7c9d11  v5  (yours)  open since 2026-11-04 10:12 UTC
-    https://kiste.example.org/p/space-boys/a/anker?v=5
-    @rainer, 2026-11-04 10:12 UTC:
-      Gewählt: #4 statt deines Favoriten #2.
   Thread 01a1d6e9-1f3a-7000-9b2c-3d4e5f6a7b8c  v5  (yours, you are mentioned)  open since 2026-11-04 10:13 UTC
     https://kiste.example.org/p/space-boys/a/anker?v=5
     @rainer, 2026-11-04 10:13 UTC:
@@ -957,13 +954,13 @@ kiste push anker-v6.png --asset space-boys/anker --note "aus #4: mehr Blau, Rost
   --provenance '{"tool": "comfyui", "seed": 7, "prompt": "ein rostiger Anker, mehr Blau", "sources": ["space-boys/anker@5"]}'
 # Pushed anker-v6.png to space-boys/anker as version 6 (237 B)
 # Web UI: https://kiste.example.org/p/space-boys/a/anker
-kiste comment --resolve 01a1d6e2-4c0b-7000-8a51-0f6a2b7c9d11 --fixed-in 6
+kiste comment --resolve 01a1d6e2-4c0b-7000-8a51-0f6a2b7c9d11              # Thread zur Wahl, am Kandidaten
 kiste comment --reply 01a1d6e9-1f3a-7000-9b2c-3d4e5f6a7b8c "Mache ich: v6 hat mehr Blau"
 kiste comment --resolve 01a1d6e9-1f3a-7000-9b2c-3d4e5f6a7b8c --fixed-in 6
 kiste status space-boys/anker review --reason "bitte prüfen"
 ```
 
-Mit MCP: `upload_version` (`asset`, `path`, `mime`, `note`, `provenance`) und `curl -sS --fail-with-body -T anker-v6.png "<url>"`, dann `resolve_comment` (`commentId`, `version`: 6) für den Thread zur Wahl, `add_comment` (`asset`, `body`, `parentId` = die Thread-ID) und `resolve_comment` für den Kommentar und `set_status` (`asset`, `status`: `review`).
+Mit MCP: `upload_version` (`asset`, `path`, `mime`, `note`, `provenance`) und `curl -sS --fail-with-body -T anker-v6.png "<url>"`, dann `resolve_comment` (`commentId`, ohne `version`: der Thread hängt am Kandidaten, Version 6 gehört zum Ziel) für den Thread zur Wahl, `add_comment` (`asset`, `body`, `parentId` = die Thread-ID) und `resolve_comment` für den Kommentar und `set_status` (`asset`, `status`: `review`).
 
 **6. Der nächste Abruf** mit `--since` des letzten zeigt nur Neues; die Entscheidung `picked` kam einmal und kommt nicht wieder:
 

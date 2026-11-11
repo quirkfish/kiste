@@ -1,5 +1,5 @@
-// Kandidaten-Sets (F-20–F-23, ADR 0020): der Zustand der Ansicht in der Adresse (Einzelansicht, Kachelgröße) und die
-// Regeln dahinter (Nachbarn, Favorit, Wahl, Behalten, was „Nehmen“ und „+ Behalten“ dürfen), ohne React.
+// Kandidaten-Sets (F-20–F-23, ADR 0020, ADR 0021): der Zustand der Ansicht in der Adresse (Einzelansicht, Kachelgröße)
+// und die Regeln dahinter (Nachbarn, Favorit, Wahl, Behalten, was „Nehmen“ und „+ Behalten“ dürfen), ohne React.
 import type { Candidate, CandidateSet } from "@kiste/api";
 import type { TFunction } from "i18next";
 import { mainFile, viewableImage } from "@/lib/version-info";
@@ -69,17 +69,22 @@ export const adjacent = (list: readonly Candidate[], number: number, direction: 
     ? list.find((candidate) => candidate.number > number)
     : list.findLast((candidate) => candidate.number < number);
 
-/** Was ein Set über seine Kandidaten weiß (ADR 0020): Favorit des Agenten, Wahl und Entscheidung. */
-export type SetChoices = Pick<CandidateSet, "favorite" | "pick" | "decision">;
+/**
+ * Was ein Set über seine Kandidaten weiß (ADR 0020, ADR 0021): Favorit des Agenten, Wahl, Entscheidung und das Ziel mit
+ * der Version der Wahl dort (`target.version`) und seiner aktuellen (`target.currentVersion`).
+ */
+export type SetChoices = Pick<CandidateSet, "favorite" | "pick" | "decision" | "target">;
 
 /**
  * Was eine Kachel trägt: `favorite` (der Favorit des Agenten), `picked` (die Wahl; bei „Keiner passt“ ist ihre Version
- * verworfen, `rejected`), `kept` (als eigenes Asset behalten, mit Ref) und `keeping` („+ Behalten“ wartet noch).
+ * verworfen, `rejected`), `current` (die Version der Wahl ist die aktuelle des Ziels), `kept` (als eigenes Asset
+ * behalten, mit Ref) und `keeping` („+ Behalten“ wartet noch).
  */
 export type CandidateState = {
   favorite: boolean;
   picked: boolean;
   rejected: boolean;
+  current: boolean;
   kept: boolean;
   keeping: boolean;
 };
@@ -94,13 +99,20 @@ export function candidateState(
     favorite: set.favorite === candidate.number,
     picked,
     rejected: picked && set.decision?.kind === "none",
+    // Ohne sichtbares Ziel (es liegt heute in einem anderen Projekt) weiß die Ansicht es nicht; „Nehmen“ ginge dort ohnehin
+    // nicht (`target_moved`), also gilt die Wahl als aktuell.
+    current: picked && (set.target === null || set.target.version === set.target.currentVersion),
     kept: candidate.promoted !== null,
     keeping: keeping.has(candidate.number) && candidate.promoted === null,
   };
 }
 
-/** „Nehmen“ geht an jedem Kandidaten außer der Wahl. */
-export const canTake = (state: CandidateState) => !state.picked;
+/**
+ * „Nehmen“ macht die Version eines Kandidaten zur aktuellen des Ziels (ADR 0021). Es geht an jedem Kandidaten außer der
+ * Wahl, und an der Wahl, wenn ihre Version nicht (mehr) die aktuelle ist: Ein späterer Upload oder ein anderer Lauf hat
+ * sie verdrängt, „Nehmen“ holt sie zurück.
+ */
+export const canTake = (state: CandidateState) => !state.picked || !state.current;
 
 /**
  * Für Nehmen und Passt, die zum nächsten Set führen: Der zweite Klick eines Doppelklicks (`detail` 2) träfe dort schon das

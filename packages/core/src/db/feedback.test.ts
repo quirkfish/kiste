@@ -412,7 +412,7 @@ describe("Entscheidung „Keiner passt“ (ADR 0020)", () => {
     const late = new Date(5_000 + FEEDBACK_PICKED_WINDOW_MS + 1);
     expect(feedback(bot.id, { now: late }).items[0]?.decision).toMatchObject({ kind: "none" });
 
-    decideSet(db, anna.actor, set.id, { kind: "picked", number: 2 });
+    decideSet(db, anna.actor, set.id, { kind: "picked", number: 2, makeCurrent: true });
     decidedAt(set, 5_000);
     expect(feedback(bot.id, { now: new Date(6_000) }).items[0]?.decision).toMatchObject({
       kind: "picked",

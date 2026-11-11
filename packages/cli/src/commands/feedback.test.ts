@@ -247,18 +247,54 @@ describe("feedback", () => {
       return (await kiste(["feedback"], { env, fetch })).stdout;
     };
 
-    test("picked statt des Favoriten: Wahl, Favorit und die aktuelle Version des Ziels mit Link", async () => {
+    test("picked statt des Favoriten: Wahl, Favorit und die Version der Wahl im Ziel mit Link", async () => {
       const stdout = await show(candidateSet({ decision: decision() }));
       expect(stdout).toContain(
         [
           "space/lauf-1  Lauf 1  (candidate set)",
           "  http://localhost:3000/sets/space/lauf-1",
           "  Decision: picked #3 (your favorite was #2), by @rainer, 2026-10-19 15:00 UTC",
-          "    Current version: space/anker v4  http://localhost:3000/p/space/a/anker?v=4",
+          "    Pick: space/anker v4  http://localhost:3000/p/space/a/anker?v=4",
           "",
         ].join("\n"),
       );
+      // Nach „Passt“ muss die Wahl nicht die aktuelle Version sein (ADR 0021).
+      expect(stdout).not.toContain("Current version:");
       expect(stdout).not.toContain("Run decision");
+    });
+
+    test("der Thread „Gewählt …“ steht am Kandidaten unter der Entscheidung, in der Gruppe des Sets", async () => {
+      const stdout = await show(
+        candidateSet({
+          decision: decision(),
+          threads: [
+            thread({
+              id: "c7",
+              version: 3,
+              createdAt: "2026-10-19T15:00:00.000Z",
+              url: "http://localhost:3000/sets/space/lauf-1?c=3",
+              comments: [
+                {
+                  id: "c7",
+                  author: rainer,
+                  body: "Gewählt: #3 statt deines Favoriten #2.",
+                  createdAt: "2026-10-19T15:00:00.000Z",
+                  editedAt: null,
+                },
+              ],
+            }),
+          ],
+        }),
+      );
+      expect(stdout).toContain(
+        [
+          "    Pick: space/anker v4  http://localhost:3000/p/space/a/anker?v=4",
+          "  Thread c7  candidate #3  (yours)  open since 2026-10-19 15:00 UTC",
+          "    http://localhost:3000/sets/space/lauf-1?c=3",
+          "    @rainer, 2026-10-19 15:00 UTC:",
+          "      Gewählt: #3 statt deines Favoriten #2.",
+        ].join("\n"),
+      );
     });
 
     test("picked des Favoriten und ohne Favorit; none mit verworfener Wahl, Gründen und Notiz", async () => {
@@ -320,6 +356,23 @@ describe("feedback", () => {
       expect(result.stdout).toContain("Decision: picked #3 (your favorite was #2)");
       expect(result.stdout).toContain("Gewählt: #3 statt deines Favoriten #2.");
       expect(result.stdout).toContain("kiste comment --resolve <id>");
+    });
+
+    test("--help (ADR 0021): Pick statt aktueller Version, Take und Looks good, der Thread am Kandidaten", async () => {
+      const { stdout } = await kiste(["feedback", "--help"]);
+      expect(stdout).toContain("(Pick: project/asset vN)");
+      expect(stdout).not.toContain("Current version:");
+      expect(stdout).toContain(
+        'A candidate the human took ("Take") is now the current version of the target.',
+      );
+      expect(stdout).toContain(
+        '"Looks good" only confirms the\npick and leaves the current version as it is',
+      );
+      expect(stdout).toContain("the set has an open thread");
+      expect(stdout).toContain(
+        "on that candidate (in the\nset's group: Thread <id>  candidate #3)",
+      );
+      expect(stdout).not.toContain("on that version");
     });
   });
 

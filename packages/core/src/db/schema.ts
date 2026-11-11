@@ -170,7 +170,10 @@ export const assets = sqliteTable(
     setPickId: text("set_pick_id").references((): AnySQLiteColumn => versions.id),
     /** Nur bei Kandidaten-Sets: das Ziel, das normale Asset, in dem die Wahl als Version liegt; danach unveränderlich. */
     setTargetId: text("set_target_id").references((): AnySQLiteColumn => assets.id),
-    /** Nur bei Kandidaten-Sets: der zuletzt angelegte Thread „Gewählt: … statt …“ an der Version der Wahl im Ziel. */
+    /**
+     * Nur bei Kandidaten-Sets: der zuletzt angelegte Thread „Gewählt: … statt …“, seit ADR 0021 am Kandidaten der Wahl
+     * (ältere stehen an der Version der Wahl im Ziel).
+     */
     setPickThreadId: text("set_pick_thread_id").references((): AnySQLiteColumn => comments.id),
     currentVersionId: text("current_version_id").references((): AnySQLiteColumn => versions.id),
     archivedAt: integer("archived_at", { mode: "timestamp_ms" }),

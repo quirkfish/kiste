@@ -130,6 +130,7 @@ describe("PUT /candidate-sets/{id}/favorite", () => {
         ref: "space-boys/anker",
         name: "Anker",
         version: 2,
+        currentVersion: 2,
         url: `${TEST_PUBLIC_URL}/p/space-boys/a/anker?v=2`,
       },
     });
@@ -216,7 +217,9 @@ describe("PUT /candidate-sets/{id}/favorite", () => {
       expect(res.status).toBe(403);
       expect(res.body.error.code).toBe("agent_only");
     }
-    expect((await s.decide(s.set.id, { kind: "picked", number: 1 })).status).toBe(200);
+    expect(
+      (await s.decide(s.set.id, { kind: "picked", number: 1, makeCurrent: true })).status,
+    ).toBe(200);
     const late = await s.favorite(s.set.id, 2);
     expect(late.status).toBe(409);
     expect(late.body.error.code).toBe("set_decided");
@@ -234,14 +237,15 @@ describe("PUT /candidate-sets/{id}/favorite", () => {
 });
 
 describe("PUT /candidate-sets/{id}/decision", () => {
-  test("picked #3 statt Favorit #2: #3 aktuell, der Thread an seiner Version, der Agent sieht ihn offen", async () => {
+  test("Nehmen #3 statt Favorit #2: #3 aktuell, der Thread an Kandidat 3, der Agent sieht ihn in der Gruppe des Sets", async () => {
     const s = await setup({ n: 4 });
     await s.favorite(s.set.id, 2);
-    const res = await s.decide(s.set.id, { kind: "picked", number: 3 });
+    const res = await s.decide(s.set.id, { kind: "picked", number: 3, makeCurrent: true });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect(res.body).toMatchObject({
       favorite: 2,
       pick: 3,
+      target: { version: 3, currentVersion: 3 },
       decision: {
         kind: "picked",
         pick: {
@@ -255,30 +259,114 @@ describe("PUT /candidate-sets/{id}/decision", () => {
       },
     });
     expect((await s.t.api("GET", `/assets/${s.anchor.id}`)).body.currentVersion).toBe(3);
-    expect(await s.openThreads(s.anchor.id)).toEqual([
-      [3, "Gewählt: #3 statt deines Favoriten #2."],
-    ]);
+    expect(await s.openThreads(s.set.id)).toEqual([[3, "Gewählt: #3 statt deines Favoriten #2."]]);
+    expect(await s.openThreads(s.anchor.id)).toEqual([]);
     const groups = (await s.feedback()).items;
+    const group = groups.find((g: { assetId: string }) => g.assetId === s.set.id);
     expect(
-      groups
-        .find((g: { assetId: string }) => g.assetId === s.anchor.id)
-        ?.threads.map((t: { version: number; comments: { body: string }[] }) => [
+      group?.threads.map(
+        (t: { version: number; reasons: string[]; comments: { body: string }[] }) => [
           t.version,
+          t.reasons,
           t.comments[0]?.body,
-        ]),
-    ).toEqual([[3, "Gewählt: #3 statt deines Favoriten #2."]]);
-    expect(groups.find((g: { assetId: string }) => g.assetId === s.set.id)?.decision).toMatchObject(
-      { kind: "picked", pick: { number: 3, version: 3 }, favorite: 2 },
-    );
+        ],
+      ),
+    ).toEqual([[3, ["own_version"], "Gewählt: #3 statt deines Favoriten #2."]]);
+    expect(group?.decision).toMatchObject({
+      kind: "picked",
+      pick: { number: 3, version: 3 },
+      favorite: 2,
+    });
+    expect(groups.find((g: { assetId: string }) => g.assetId === s.anchor.id)).toBeUndefined();
 
     // #4 erledigt den Thread und öffnet einen neuen; #2 (der Favorit) erledigt ihn ohne neuen.
-    await s.decide(s.set.id, { kind: "picked", number: 4 });
-    expect(await s.openThreads(s.anchor.id)).toEqual([
-      [4, "Gewählt: #4 statt deines Favoriten #2."],
-    ]);
-    await s.decide(s.set.id, { kind: "picked", number: 2 });
-    expect(await s.openThreads(s.anchor.id)).toEqual([]);
+    await s.decide(s.set.id, { kind: "picked", number: 4, makeCurrent: true });
+    expect(await s.openThreads(s.set.id)).toEqual([[4, "Gewählt: #4 statt deines Favoriten #2."]]);
+    await s.decide(s.set.id, { kind: "picked", number: 2, makeCurrent: true });
+    expect(await s.openThreads(s.set.id)).toEqual([]);
     expect((await s.t.api("GET", `/assets/${s.anchor.id}`)).body.currentVersion).toBe(2);
+  });
+
+  test("Passt nach einem neueren Upload des Agenten: die aktuelle Version bleibt; Nehmen holt die Wahl ohne Kopie zurück", async () => {
+    const s = await setup();
+    await s.favorite(s.set.id, 2);
+    const sha = await s.t.upload("neuer", "image/png");
+    const upload = await s.botToken.request("POST", `/assets/${s.anchor.id}/versions`, {
+      files: [{ path: "anker.png", sha256: sha, role: "main" }],
+    });
+    expect(upload.status, JSON.stringify(upload.body)).toBe(201);
+    const before = (await s.t.api("GET", `/candidate-sets/${s.set.id}`)).body;
+    expect(before.target).toMatchObject({ version: 2, currentVersion: 3 });
+
+    // „Passt“ ohne makeCurrent: Die Entscheidung gilt, die aktuelle Version bleibt v3.
+    const pass = await s.decide(s.set.id, { kind: "picked", number: 2 });
+    expect(pass.status, JSON.stringify(pass.body)).toBe(200);
+    expect(pass.body).toMatchObject({
+      pick: 2,
+      decision: { kind: "picked", pick: { number: 2, version: 2 }, favorite: 2 },
+      target: {
+        version: 2,
+        currentVersion: 3,
+        url: `${TEST_PUBLIC_URL}/p/space-boys/a/anker?v=2`,
+      },
+    });
+    expect((await s.t.api("GET", `/assets/${s.anchor.id}`)).body.currentVersion).toBe(3);
+    expect(await s.openThreads(s.set.id)).toEqual([]);
+
+    // „Nehmen“ auf die verdrängte Wahl: v2 wird wieder aktuell, ohne vierte Version.
+    const take = await s.decide(s.set.id, { kind: "picked", number: 2, makeCurrent: true });
+    expect(take.status, JSON.stringify(take.body)).toBe(200);
+    expect(take.body.target).toMatchObject({ version: 2, currentVersion: 2 });
+    expect((await s.t.api("GET", `/assets/${s.anchor.id}`)).body.currentVersion).toBe(2);
+    expect((await s.versions(s.anchor.id)).map((v) => v.number)).toEqual([1, 2, 3]);
+  });
+
+  test("Passt auf einen Kandidaten ohne Version im Ziel: 409 not_in_target; makeCurrent kein Boolean: 400", async () => {
+    const s = await setup();
+    await s.favorite(s.set.id, 2);
+    const res = await s.decide(s.set.id, { kind: "picked", number: 3 });
+    expect(res.status, JSON.stringify(res.body)).toBe(409);
+    expect(res.body.error.code).toBe("not_in_target");
+    const explicit = await s.decide(s.set.id, { kind: "picked", number: 3, makeCurrent: false });
+    expect(explicit.status).toBe(409);
+    const wrong = await s.decide(s.set.id, { kind: "picked", number: 3, makeCurrent: "ja" });
+    expect(wrong.status).toBe(400);
+    const set = (await s.t.api("GET", `/candidate-sets/${s.set.id}`)).body;
+    expect(set).toMatchObject({ pick: 2, decision: null });
+    expect((await s.versions(s.anchor.id)).map((v) => v.number)).toEqual([1, 2]);
+  });
+
+  test("Passt auf ein archiviertes oder verschobenes Ziel: 409 target_archived bzw. target_moved, ohne Entscheidung", async () => {
+    const s = await setup();
+    await s.favorite(s.set.id, 2);
+    await s.favorite(s.set.id, 3);
+    expect((await s.t.api("POST", `/assets/${s.anchor.id}/archive`)).status).toBe(200);
+    const archived = await s.decide(s.set.id, { kind: "picked", number: 2 });
+    expect(archived.status, JSON.stringify(archived.body)).toBe(409);
+    expect(archived.body.error.code).toBe("target_archived");
+
+    expect((await s.t.api("POST", `/assets/${s.anchor.id}/unarchive`)).status).toBe(200);
+    await s.t.api("POST", "/projects", { name: "Andere" });
+    const moved = await s.t.api("POST", `/assets/${s.anchor.id}/move`, { project: "andere" });
+    expect(moved.status, JSON.stringify(moved.body)).toBe(200);
+    const res = await s.decide(s.set.id, { kind: "picked", number: 2 });
+    expect(res.status, JSON.stringify(res.body)).toBe(409);
+    expect(res.body.error.code).toBe("target_moved");
+
+    const set = (await s.t.api("GET", `/candidate-sets/${s.set.id}`)).body;
+    expect(set).toMatchObject({ favorite: 3, pick: 3, decision: null });
+    expect(await s.openThreads(s.set.id)).toEqual([]);
+  });
+
+  test("none erledigt den offenen Thread; Passt derselben Wahl danach öffnet einen neuen", async () => {
+    const s = await setup();
+    await s.favorite(s.set.id, 2);
+    await s.decide(s.set.id, { kind: "picked", number: 3, makeCurrent: true });
+    expect(await s.openThreads(s.set.id)).toEqual([[3, "Gewählt: #3 statt deines Favoriten #2."]]);
+    expect((await s.decide(s.set.id, { kind: "none" })).status).toBe(200);
+    expect(await s.openThreads(s.set.id)).toEqual([]);
+    expect((await s.decide(s.set.id, { kind: "picked", number: 3 })).status).toBe(200);
+    expect(await s.openThreads(s.set.id)).toEqual([[3, "Gewählt: #3 statt deines Favoriten #2."]]);
   });
 
   test("none mit Wahl: verworfen mit der Notiz, der Agent sieht beides; picked derselben Nummer: wieder Entwurf", async () => {
@@ -344,6 +432,7 @@ describe("PUT /candidate-sets/{id}/decision", () => {
     const picked = await writer.request("PUT", `/candidate-sets/${s.set.id}/decision`, {
       kind: "picked",
       number: 1,
+      makeCurrent: true,
     });
     expect(picked.status).toBe(200);
   });
@@ -399,7 +488,11 @@ describe("POST /projects/{project}/candidate-sets mit target", () => {
       { name: "Anker, Lauf 2", provenance: { derivedFrom: [{ ref: s.set.ref, number: 1 }] } },
       0,
     );
-    expect(next.target).toMatchObject({ ref: "space-boys/anker", version: null });
+    expect(next.target).toMatchObject({
+      ref: "space-boys/anker",
+      version: null,
+      currentVersion: 1,
+    });
 
     await s.t.api("POST", "/assets", { project: "space-boys", name: "Kompass" });
     const other = await s.run({ name: "Kompass, Lauf 1", target: "space-boys/kompass" }, 1);

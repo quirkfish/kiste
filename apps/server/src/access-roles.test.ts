@@ -552,7 +552,13 @@ describe("Entscheidungen ab Bearbeiter (E1)", () => {
         );
       }
       const set = `/candidate-sets/${own.candidate_set}`;
-      results.push(await client.request("PUT", `${set}/decision`, { kind: "picked", number: 1 }));
+      results.push(
+        await client.request("PUT", `${set}/decision`, {
+          kind: "picked",
+          number: 1,
+          makeCurrent: true,
+        }),
+      );
       results.push(await client.request("PUT", `${set}/decision`, { kind: "none" }));
       results.push(
         await client.request("POST", `${set}/promote`, {

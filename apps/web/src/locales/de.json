@@ -809,7 +809,7 @@
       "play": "Kandidaten abspielen oder anhalten",
       "take": "Kandidaten nehmen",
       "keep": "Kandidaten als eigenes Asset behalten",
-      "pass": "Passt: die Wahl nehmen",
+      "pass": "Passt: die Wahl bestätigen",
       "none": "Keiner passt …"
     },
     "move": {
@@ -881,6 +881,7 @@
         "set_archived": "Dieses Set ist archiviert. Erst wiederherstellen.",
         "target_archived": "Das Ziel-Asset dieses Sets ist archiviert. Erst wiederherstellen.",
         "target_moved": "Das Ziel-Asset dieses Sets liegt inzwischen in einem anderen Projekt.",
+        "not_in_target": "Die Wahl liegt noch nicht als Version im Ziel-Asset. Nimm sie stattdessen.",
         "conflict": "Dieser Kandidat ist schon behalten, oder das Set hat sich inzwischen geändert.",
         "invalid": "Der Server hat diese Aktion abgelehnt.",
         "not_found": "Das Set gibt es nicht mehr."

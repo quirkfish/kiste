@@ -244,9 +244,12 @@ export type AuditDetailsMap = {
     previous: number | null;
   };
   /**
-   * Entscheidung eines Menschen (ADR 0020): `number` die Wahl (bei `none` die gespeicherte, sonst `null`), `target` und
-   * `versionNumber` wie bei `set.favorite_set`, nur mit Wahl; `replaced` die Entscheidung davor (in alten Zeilen auch ein
-   * Ausgang `refine`).
+   * Entscheidung eines Menschen (ADR 0020, ADR 0021): `number` die Wahl (bei `none` die gespeicherte, sonst `null`);
+   * `target` und `versionNumber` nur mit Wahl, das Ziel und die Version des Kandidaten dort. `makeCurrent` nur bei
+   * `picked` (in alten Zeilen fehlt es): `true` bei „Nehmen“, dann wie bei `set.favorite_set` (neu angelegt oder wieder
+   * aktuell); `false` bei „Passt“, dann nennen `target`/`versionNumber` die schon vorhandene Version der Wahl
+   * (`isNew: false`), und die aktuelle Version des Ziels bleibt. `replaced` die Entscheidung davor (in alten Zeilen auch
+   * ein Ausgang `refine`).
    */
   "set.decided": {
     kind: SetDecisionKind;
@@ -254,6 +257,7 @@ export type AuditDetailsMap = {
     reasons: OutcomeReason[];
     target?: PickTarget;
     versionNumber?: number;
+    makeCurrent?: boolean;
     replaced?: { kind: StoredOutcome; byId: string | null };
   };
   "comment.deleted": {
