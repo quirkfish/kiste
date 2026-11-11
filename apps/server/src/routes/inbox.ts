@@ -11,18 +11,19 @@ import { InboxCountsSchema, InboxQuery, InboxSchema, toInboxDto } from "../schem
 
 const DESCRIPTION = `Was auf den Benutzer wartet (\`side=me\`, „Wartet auf dich“) und was von seinen Punkten bei Agenten liegt (\`side=agents\`, „Wartet auf Agenten“), mit Session oder Token. Die Listen sind abgeleitet aus Status, Entscheidungen über Sets, Threads und Erwähnungen; es wird nichts zugewiesen und nichts hat eine Fälligkeit. Ein Eintrag je Asset bzw. Set, \`reasons\` nennt alle Gründe.
 
-**\`me\`:**
-- \`review\`: die aktuelle Version eines aktiven Assets ist in Prüfung und stammt nicht vom Benutzer, und er hat an ihr keinen offenen Wurzelthread. Kommentiert er sie, liegt der Ball beim Agenten (\`open_thread\`), bis dieser den Thread erledigt oder eine neue Version liefert; offene Threads an älteren Versionen, erledigte und fremde Threads und bloße Antworten ändern daran nichts,
-- \`candidates\`: ein aktives Set hat noch keine Entscheidung (ADR 0020, \`PUT /candidate-sets/{id}/decision\`), mindestens einen Kandidaten und ist nicht überholt: Kein später angelegtes Set desselben Projekts mit demselben Ziel (\`target\`) ist entschieden oder wartet selbst (ein leeres oder archiviertes ohne Entscheidung zählt nicht). Ein Favorit des Agenten hält das Set im Eingang; behaltene Kandidaten ändern nichts. Ein überholtes Set bleibt über \`GET /candidate-sets/{id}\` und die Suche erreichbar und lässt sich weiter entscheiden,
-- \`fix_reported\`: ein Agent hat einen Wurzelthread des Benutzers in der aktuellen Version des Assets erledigt (\`POST /comments/{id}/resolve\` mit \`version\`), und diese ist noch Entwurf oder in Prüfung; Freigeben, Verwerfen oder Wiederöffnen beendet den Punkt,
+**\`me\`:** nur, was ohne einen Menschen nicht weitergeht (ADR 0021).
+- \`candidates\`: ein aktives Set hat noch keine Entscheidung (ADR 0020, \`PUT /candidate-sets/{id}/decision\`), mindestens einen Kandidaten, keinen Favoriten und ist nicht überholt: Kein später angelegtes Set desselben Projekts mit demselben Ziel (\`target\`) ist entschieden oder aktiv mit mindestens einem Kandidaten, ob mit Favorit oder ohne (ein leeres oder archiviertes ohne Entscheidung zählt nicht). Ohne Favorit überlässt der Agent die Wahl dem Menschen; ein Set mit Favorit wartet nie, der Favorit gilt, bis ein Mensch anders entscheidet. Behaltene Kandidaten ändern nichts. Ein überholtes Set bleibt über \`GET /candidate-sets/{id}\` und die Suche erreichbar und lässt sich weiter entscheiden,
+- \`fix_reported\`: ein Agent hat einen Wurzelthread des Benutzers in der aktuellen Version des Assets erledigt (\`POST /comments/{id}/resolve\` mit \`version\`), und diese ist noch Entwurf oder in Prüfung; Freigeben, Verwerfen oder Wiederöffnen beendet den Punkt, ebenso ein neuer offener Wurzelthread des Benutzers an der aktuellen Version: Dann liegt der Ball beim Agenten (\`open_thread\`). Threads an älteren Versionen, fremde Threads und bloße Antworten ändern daran nichts,
 - \`mentioned\`: ein anderer erwähnt den Benutzer in einem offenen Thread.
+
+Der Status „In Prüfung“ allein bringt nichts in den Eingang; solche Versionen findet man über \`GET /search\` mit \`status=review\` (in der Web-UI im Projekt mit dem Filter „Status: In Prüfung“).
 
 **\`agents\`** (nur Punkte des Benutzers):
 - \`open_thread\`: ein offener Wurzelthread des Benutzers an einer Version oder einem Kandidaten, den ein Agent angelegt hat,
 - \`rejected\`: die aktuelle Version eines Agenten, die der Benutzer zuletzt verworfen hat; eine neue Version erledigt das. Auch die Wahl eines Sets, die bei „Keiner passt“ verworfen wurde (am Ziel),
 - \`outcome\`: der Benutzer hat über ein Set eines Agenten „Keiner passt“ entschieden (\`none\`), und es folgte noch kein Folge-Set mit \`provenance.derivedFrom\` darauf.
 
-Nur aktive Assets in aktiven Projekten, die der Akteur sieht; ein auf Projekte beschränktes Token sieht nur seine. \`review\` und \`candidates\` warten auf eine Handlung und erscheinen nur in Projekten, in denen der Benutzer mindestens Bearbeiter ist (nach Rolle, nicht nach den Scopes des Tokens: ein \`read\`-Token eines Bearbeiters sieht sie); \`fix_reported\`, \`mentioned\` und die Gründe von \`agents\` in allen sichtbaren Projekten. Sortiert nach \`changedAt\`, die jüngste Änderung zuerst; \`since\` ist der älteste Grund. Weitere Seiten mit \`cursor\` = \`nextCursor\` und denselben \`side\` und \`project\`. Bei Kandidaten-Sets stehen die Zähler im Eintrag, dieselben wie in \`GET /candidate-sets/{id}\`.`;
+Nur aktive Assets in aktiven Projekten, die der Akteur sieht; ein auf Projekte beschränktes Token sieht nur seine. \`candidates\` wartet auf eine Handlung und erscheint nur in Projekten, in denen der Benutzer mindestens Bearbeiter ist (nach Rolle, nicht nach den Scopes des Tokens: ein \`read\`-Token eines Bearbeiters sieht es); \`fix_reported\`, \`mentioned\` und die Gründe von \`agents\` in allen sichtbaren Projekten. Sortiert nach \`changedAt\`, die jüngste Änderung zuerst; \`since\` ist der älteste Grund. Weitere Seiten mit \`cursor\` = \`nextCursor\` und denselben \`side\` und \`project\`. Bei Kandidaten-Sets stehen die Zähler im Eintrag, dieselben wie in \`GET /candidate-sets/{id}\`.`;
 
 /** Der Benutzer, dessen Eingang es ist; das Admin-Token hat keinen. */
 function inboxUser(actor: Actor) {
@@ -74,7 +75,7 @@ export function inboxRoutes(db: Db) {
       tags: ["Eingang"],
       summary: "Zähler des Eingangs für die Seitenleiste",
       description:
-        "So viele Einträge haben die beiden Listen von `GET /inbox`, mit derselben Projektbeschränkung und derselben Regel für `review` und `candidates` (nur ab Bearbeiter).",
+        "So viele Einträge haben die beiden Listen von `GET /inbox`, mit derselben Projektbeschränkung und derselben Regel für `candidates` (nur ab Bearbeiter).",
       responses: {
         200: json(InboxCountsSchema, "Zähler"),
         ...errorResponses(),

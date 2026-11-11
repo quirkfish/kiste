@@ -44,7 +44,6 @@
     },
     "new": "New",
     "reason": {
-      "review": "New version",
       "candidates": "{{count}} candidates",
       "fix_reported": "Fixes your feedback",
       "mentioned": "Mentions you",
@@ -55,7 +54,7 @@
     "empty": {
       "me": {
         "title": "All done",
-        "hint": "Nothing is waiting for you. New versions and sets from agents appear here."
+        "hint": "Nothing is waiting for you. Sets without the agent's favorite, mentions and reported fixes appear here. Versions in review are in the project, with the filter “Status: In review”."
       },
       "agents": {
         "title": "Nothing is waiting for agents",
@@ -66,7 +65,7 @@
       },
       "noProjects": {
         "title": "You are not a member of any project yet",
-        "hint": "Ask an admin to add you to a project. New versions and sets from agents then appear here."
+        "hint": "Ask an admin to add you to a project. Sets without the agent's favorite, mentions and reported fixes then appear here; versions in review are in the project, with the filter “Status: In review”."
       }
     },
     "header": {
@@ -83,12 +82,10 @@
       "since": "since {{when}}"
     },
     "band": {
-      "review": "{{name}} delivered version {{number}} for review.",
-      "review_anon": "Version {{number}} is waiting for your review.",
       "fix_reported": "{{name}} reports your feedback as fixed in version {{number}}.",
       "fix_reported_anon": "Your feedback is reported as fixed in version {{number}}.",
-      "candidates": "{{name}} delivered a set with {{total}} candidates.",
-      "candidates_anon": "A set with {{total}} candidates is waiting.",
+      "candidates": "{{name}} leaves the choice among {{total}} candidates to you.",
+      "candidates_anon": "The agent leaves the choice among {{total}} candidates to you.",
       "mentioned": "You were mentioned in an open thread.",
       "open_thread": "Your open threads are waiting for {{name}}.",
       "open_thread_anon": "Your open threads are waiting for a reply.",

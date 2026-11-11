@@ -393,10 +393,10 @@ test("schon verworfen mit gleicher Begründung: kein Fehler, der Dialog schließ
 });
 
 test("schon verworfen in der Leiste des Eingangs: Satz und bestehende Begründung im Dialog", async () => {
-  // Die Erwähnung hält den Eintrag in der Liste, auch wenn `review` mit der Verwerfung entfällt.
+  // Die Erwähnung hält den Eintrag in der Liste, auch wenn `fix_reported` mit der Verwerfung entfällt.
   const entry = inboxEntry("space-boys", "Hull", {
     currentVersion: 2,
-    reasons: ["review", "mentioned"],
+    reasons: ["fix_reported", "mentioned"],
   });
   const all = server({ ...elsewhere(), inbox: { me: [entry], agents: [] } });
   renderApp("/");

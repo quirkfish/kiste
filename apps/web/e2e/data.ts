@@ -203,7 +203,10 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
     return asset;
   }
 
-  /** Legt ein Set an und füllt es mit `n` Kandidaten, deren Hauptdatei `file(i, slug)` liefert (`i` zählt von 1). */
+  /**
+   * Legt ein Set an und füllt es mit `n` Kandidaten, deren Hauptdatei `file(i, slug)` liefert (`i` zählt von 1). `target`
+   * ist das Ziel des Sets (Ref oder ID eines Assets), ohne Angabe hat es keins.
+   */
   async function fillCandidateSet(
     project: string,
     name: string,
@@ -212,12 +215,13 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
       i: number,
       slug: string,
     ) => Promise<{ path: string; data: Blob; metadata?: Record<string, unknown> }>,
+    { target }: { target?: string } = {},
   ) {
     const slug = slugify(name);
     const set = unwrap(
       await client.api.POST("/projects/{project}/candidate-sets", {
         params: { path: { project } },
-        body: { name, provenance: { tool: "comfyui", workflow: `${slug}.json` } },
+        body: { name, target, provenance: { tool: "comfyui", workflow: `${slug}.json` } },
       }),
     );
     const inputs = await Promise.all(
@@ -357,23 +361,30 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
     /**
      * Kandidaten-Set wie aus einem ComfyUI-Lauf mit `n` Bildern (64 × 48): je Kandidat ein eigenes PNG mit eigener
      * Farbe, Seed `1000 + i` und Prompt `<name> variante <i>` in der Herkunft, der Workflow als gemeinsame Herkunft.
-     * Thumbnails entstehen per Job. Mehr als `CANDIDATES_PER_REQUEST` Kandidaten gehen in mehreren Requests.
+     * Thumbnails entstehen per Job. Mehr als `CANDIDATES_PER_REQUEST` Kandidaten gehen in mehreren Requests. `target`
+     * gibt dem Set ein Ziel (Ref oder ID), ohne dass ein Favorit nötig ist.
      */
-    createCandidateSet: (project: string, name: string, n: number) =>
-      fillCandidateSet(project, name, n, async (i, slug) => ({
-        path: `${slug}_${i}.png`,
-        // Eigene Farbe je Kandidat; das erste Pixel trägt die Nummer, damit jeder Kandidat ein eigener Blob ist.
-        data: new Blob(
-          [
-            png(64, 48, (x, y) =>
-              x === 0 && y === 0
-                ? [i % 256, Math.floor(i / 256) % 256, 0, 255]
-                : [(i * 47) % 256, (i * 101) % 256, 160, 255],
-            ),
-          ],
-          { type: "image/png" },
-        ),
-      })),
+    createCandidateSet: (project: string, name: string, n: number, options?: { target?: string }) =>
+      fillCandidateSet(
+        project,
+        name,
+        n,
+        async (i, slug) => ({
+          path: `${slug}_${i}.png`,
+          // Eigene Farbe je Kandidat; das erste Pixel trägt die Nummer, damit jeder Kandidat ein eigener Blob ist.
+          data: new Blob(
+            [
+              png(64, 48, (x, y) =>
+                x === 0 && y === 0
+                  ? [i % 256, Math.floor(i / 256) % 256, 0, 255]
+                  : [(i * 47) % 256, (i * 101) % 256, 160, 255],
+              ),
+            ],
+            { type: "image/png" },
+          ),
+        }),
+        options,
+      ),
     /** Wie `createCandidateSet`, aber die Bilder sind 4:1, also viel breiter als die Kachel (4:3). */
     createWideCandidateSet: (project: string, name: string, n: number) =>
       fillCandidateSet(project, name, n, async (i, slug) => ({
@@ -490,6 +501,37 @@ export async function seedAsAgent(baseUrl: string, handle: string, name: string)
     }),
   );
   return { agent, ...seed(baseUrl, token) };
+}
+
+/**
+ * Die Werkzeuge des Seeds im Namen des angemeldeten Menschen (ein Token des Benutzers der Sitzung des Browsers): Was sie
+ * anlegen, kommentieren oder markieren, hat ihn als Urheber, anders als mit dem Admin-Token. So entsteht etwa der Thread,
+ * den ein Agent später als erledigt meldet (Eingang, `fix_reported`).
+ */
+export async function seedAsHuman(page: Page, baseUrl: string) {
+  const res = await page.request.post("/api/v1/tokens", {
+    headers: { Origin: new URL(baseUrl).origin },
+    data: { name: "e2e", scopes: ["read", "write", "comment"] },
+  });
+  expect(res.status()).toBe(201);
+  return seed(baseUrl, ((await res.json()) as { token: string }).token);
+}
+
+/**
+ * Ein Eintrag „Behebt dein Feedback“ (`fix_reported`): Der angemeldete Mensch (`human`, siehe `seedAsHuman`) kommentiert
+ * Version `on` (ohne Angabe `fixed`), und der Agent meldet den Thread in Version `fixed` als erledigt. Eine Version, die
+ * nur in Prüfung ist, steht in keinem Eingang (ADR 0021).
+ */
+export async function reportFix(
+  human: ReturnType<typeof seed>,
+  agent: ReturnType<typeof seed>,
+  assetId: string,
+  fixed: number,
+  { on = fixed, body = "Please fix the colors." }: { on?: number; body?: string } = {},
+) {
+  const thread = await human.createComment(assetId, body, { version: on });
+  await agent.resolveComment(thread.id, fixed);
+  return thread;
 }
 
 /**

@@ -2455,4 +2455,35 @@ describe("Favorit und Entscheidung (ADR 0020)", () => {
     expect(description("create_candidate_set")).toContain("target");
     expect(description("set_favorite")).toContain("Needs scopes read and write");
   });
+
+  test("Anleitung und create_candidate_set (ADR 0021): ein Set ohne Favorit ist eine Frage, review stellt nichts in einen Eingang", async () => {
+    const { client } = await favoriteSetup(0);
+    const instructions = client.getInstructions() ?? "";
+    for (const text of [
+      "Set a favorite whenever you can choose",
+      "A set without a favorite is a question to the human",
+      "A set with a favorite never waits in an inbox",
+      "pass it when that asset exists",
+      "names the same target or derivedFrom",
+      "A series of different motifs (nothing to choose) does not go into a set",
+      'review means "I consider it done" and puts nothing into an inbox',
+    ]) {
+      expect(instructions, text).toContain(text);
+    }
+    const { tools } = await client.listTools();
+    const create = tools.find((tool) => tool.name === "create_candidate_set");
+    for (const text of [
+      "set_favorite whenever you can choose",
+      "A set without a favorite is a question to the human and waits in their inbox",
+      "a set with a favorite never waits in an inbox",
+      "pass it when the asset exists",
+      "name the same target (or derivedFrom) in a follow-up run",
+      "A series of different motifs (nothing to choose) does not go into a set",
+    ]) {
+      expect(create?.description, text).toContain(text);
+    }
+    expect(create?.inputSchema.properties?.target).toMatchObject({
+      description: expect.stringContaining("pass it when the asset exists"),
+    });
+  });
 });

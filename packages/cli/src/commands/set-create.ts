@@ -33,8 +33,12 @@ export const setCreate: Subcommand = {
   name: "create",
   help: [
     "set create <project> <name> [--description <text|@file>] [--tag <name>]… [--target <project/asset>] [--derived-from <project/set>#<n>[,#<m>…]] [--provenance <json|@file>] [--idempotency-key <key>]",
-    "  Create an empty candidate set; its reference (project/set) is the result. Add candidates with set add,",
-    "  then mark your favorite with set favorite: it becomes the current version of the set's target.",
+    "  Create an empty candidate set for the variants of one run, to choose one; its reference (project/set) is the result.",
+    "  Add candidates with set add, then mark your favorite with set favorite whenever you can choose: it becomes",
+    "  the current version of the set's target. A set without a favorite is a question to a human: it waits in their",
+    "  inbox until they decide or a newer set with the same target supersedes it. A set with a favorite never does.",
+    "  Pass --target when the asset exists; a follow-up run for the same asset names the same --target or --derived-from.",
+    "  A series of different motifs (nothing to choose) is no set: push each one as its own asset (kiste push).",
     "  Always give it a description: whoever reviews the set needs to see what it is for (kiste update changes it later).",
     optionsHelp([
       [

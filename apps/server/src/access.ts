@@ -243,7 +243,7 @@ export function requireScope(
 export const allowedProjects = (actor: Actor) => actor.projectIds ?? undefined;
 
 /**
- * Projekte, in denen der Akteur handeln darf, für `review` und `candidates` im Eingang (ADR 0016): wirksam mindestens
+ * Projekte, in denen der Akteur handeln darf, für `candidates` im Eingang (ADR 0016): wirksam mindestens
  * Bearbeiter, nach Rolle, nicht nach den Scopes des Tokens. `undefined` heißt alle erlaubten (feste Rolle ab Bearbeiter
  * bei `projectIds === null`), `[]` keines.
  */

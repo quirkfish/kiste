@@ -16,7 +16,6 @@ import {
   SEEN_MAX,
   saveSeen,
   selectEntry,
-  visibleReasons,
 } from "@/lib/inbox";
 import { comment } from "./test-comments";
 
@@ -80,13 +79,6 @@ test("entryTime: heute relativ, gestern die Uhrzeit, früher der Tag", () => {
   expect(entryTime(local(19, 17, 12), "en", NOW)).toMatch(/^5:12/);
   expect(entryTime(local(14, 9), "en", NOW)).toBe("Oct 14");
   expect(entryTime(local(14, 9), "de", NOW)).toBe("14. Okt.");
-});
-
-test("visibleReasons: „Neue Version“ entfällt, wo der Eintrag zugleich behobenes Feedback meldet", () => {
-  expect(visibleReasons(["review", "fix_reported"])).toEqual(["fix_reported"]);
-  expect(visibleReasons(["review", "mentioned"])).toEqual(["review", "mentioned"]);
-  expect(visibleReasons(["fix_reported"])).toEqual(["fix_reported"]);
-  expect(visibleReasons(["open_thread", "rejected"])).toEqual(["open_thread", "rejected"]);
 });
 
 test("selectEntry: der gewünschte Eintrag, sonst der bisherige, sonst der erste", () => {
@@ -230,7 +222,7 @@ test("nextOpenSet: das nächste Set, das auf ein Urteil wartet, zuerst im selben
   const entry = (assetId: string, projectSlug: string, reason: InboxEntry["reasons"][number]) =>
     ({ assetId, projectSlug, reasons: [reason] }) as InboxEntry;
   const entries = [
-    entry("review", "b", "review"),
+    entry("fix", "b", "fix_reported"),
     entry("other", "b", "candidates"),
     entry("self", "a", "candidates"),
     entry("mention", "a", "mentioned"),

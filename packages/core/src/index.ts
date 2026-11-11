@@ -262,15 +262,14 @@ export const FEEDBACK_PICKED_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 export const INBOX_SIDES = ["me", "agents"] as const;
 export type InboxSide = (typeof INBOX_SIDES)[number];
 /**
- * Warum ein Eintrag im Eingang steht. Sicht `me`: `review` (aktuelle Version in Prüfung, an der der Benutzer keinen
- * offenen Thread hat), `candidates` (Set ohne Entscheidung mit Kandidaten, nicht überholt; ADR 0020), `fix_reported`
- * (ein Agent hat einen Thread des Benutzers erledigt), `mentioned` (@Erwähnung in einem offenen Thread). Sicht `agents`:
+ * Warum ein Eintrag im Eingang steht. Sicht `me`, nur Fragen an den Menschen (ADR 0021): `candidates` (Set ohne
+ * Entscheidung und ohne Favorit mit Kandidaten, nicht überholt; ADR 0020), `fix_reported` (ein Agent hat einen Thread des
+ * Benutzers in der aktuellen Version erledigt), `mentioned` (@Erwähnung in einem offenen Thread). Sicht `agents`:
  * `open_thread` (offener Thread des Benutzers an einer Version oder einem Kandidaten eines Agenten), `rejected`
  * (Verwerfung durch den Benutzer an der aktuellen Version eines Agenten), `outcome` (Entscheidung „Keiner passt“ des
  * Benutzers über ein Set, noch ohne Folge-Set).
  */
 export const INBOX_REASONS = [
-  "review",
   "candidates",
   "fix_reported",
   "mentioned",

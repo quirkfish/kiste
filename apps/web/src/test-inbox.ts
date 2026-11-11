@@ -2,7 +2,7 @@
 // seitenweise wie der Server (der Cursor ist hier die Zahl der gelieferten Einträge). Die Einträge sind in der Reihenfolge
 // der Antwort anzugeben (neueste Änderung zuerst). Ein Asset, dessen Status sich seit dem Eintrag geändert hat (Freigeben,
 // Verwerfen), wartet nicht mehr auf den Benutzer, es sei denn, ihn hält noch ein anderer Grund; ebenso ein Set, über das
-// seither entschieden wurde (ADR 0020).
+// seither entschieden wurde (ADR 0020). Versionen in Prüfung stehen in keinem Eingang (ADR 0021).
 import type { Comment, SearchHit } from "@kiste/api";
 import type { InboxEntry } from "@/lib/inbox";
 
@@ -10,7 +10,10 @@ export type InboxState = { me?: InboxEntry[]; agents?: InboxEntry[] };
 
 const NOW = "2026-01-01T00:00:00.000Z";
 
-/** Eintrag mit Standardwerten: ein Bild, dessen erste Version in Prüfung ist (`review`); `assetId` und `ref` folgen aus Projekt und Name. */
+/**
+ * Eintrag mit Standardwerten: ein Bild, dessen erste Version (in Prüfung) dein Feedback als erledigt meldet
+ * (`fix_reported`); `assetId` und `ref` folgen aus Projekt und Name.
+ */
 export function inboxEntry(
   projectSlug: string,
   name: string,
@@ -31,7 +34,7 @@ export function inboxEntry(
     // Bei Sets gibt es keinen Status.
     status: set ? null : "review",
     thumbnailSha256: null,
-    reasons: [set ? "candidates" : "review"],
+    reasons: [set ? "candidates" : "fix_reported"],
     since: NOW,
     changedAt: NOW,
     creator: null,
@@ -42,8 +45,9 @@ export function inboxEntry(
 
 /**
  * `GET /inbox?side=&project=&limit=&cursor=` und `GET /inbox/counts`. Zwei Regeln des Servers kennt der Fake: Hat der
- * Benutzer an der Version in Prüfung einen offenen Wurzelthread (sein Kommentar), gilt `review` nicht mehr, und der
- * Eintrag steht bei „Wartet auf Agenten“ (`open_thread`). So wandert ein Eintrag nach einem Kommentar zwischen den Listen.
+ * Benutzer an der Version, die sein Feedback als erledigt meldet, einen offenen Wurzelthread (sein Kommentar), gilt
+ * `fix_reported` nicht mehr, und der Eintrag steht bei „Wartet auf Agenten“ (`open_thread`). So wandert ein Eintrag nach
+ * einem Kommentar zwischen den Listen.
  */
 export function inboxApi(
   data: {
@@ -80,10 +84,10 @@ export function inboxApi(
       .map((entry) => {
         const asset = data.assets.find((a) => a.id === entry.assetId);
         const decided = asset && entry.kind === "asset" && asset.status !== entry.status;
-        // Freigeben und Verwerfen beenden `review` und `fix_reported`; ein anderer Grund (eine Erwähnung) hält den Eintrag.
+        // Freigeben, Verwerfen und ein eigener Kommentar beenden `fix_reported`; ein anderer Grund (eine Erwähnung) hält
+        // den Eintrag.
         const gone = (reason: string) =>
-          (decided && (reason === "review" || reason === "fix_reported")) ||
-          (commented(entry) && reason === "review") ||
+          ((decided || commented(entry)) && reason === "fix_reported") ||
           (reason === "candidates" && data.decided(entry.assetId));
         return { ...entry, reasons: entry.reasons.filter((reason) => !gone(reason)) };
       })

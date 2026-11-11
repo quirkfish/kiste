@@ -2,18 +2,19 @@
 // „Wartet auf Agenten“). Eine Abfrage über vorhandene Daten; es wird nichts gespeichert, also keine Zuweisung und keine
 // Fälligkeit (Anforderungen, Abschnitt 7). Ein Eintrag je Asset bzw. Set, mit allen Gründen.
 //
-// Gründe `me`:
-// - `review`: Die aktuelle Version eines Assets hat den Status `review` und stammt nicht vom Benutzer. Hat er an ihr einen
-//   offenen Wurzelthread angelegt, liegt der Ball beim Agenten (`open_thread`) und `review` entfällt; Threads an älteren
-//   Versionen, erledigte, fremde und bloße Antworten ändern daran nichts.
-// - `candidates`: Ein Set hat noch keine Entscheidung (ADR 0020, `set_outcome` leer), mindestens einen Kandidaten und ist
-//   nicht überholt: Kein später angelegtes Set desselben Projekts mit demselben Ziel (`set_target_id`) ist entschieden
-//   oder wartet selbst (siehe `candidatePoints`). Behaltene Kandidaten zählen nicht; ein überholtes Set bleibt über seine
-//   Seite und die Suche erreichbar.
+// Gründe `me`: nur, was ohne einen Menschen nicht weitergeht (ADR 0021). Versionen in Prüfung gehören nicht dazu; man
+// findet sie in der Projektansicht mit dem Filter „Status: In Prüfung“.
+// - `candidates`: Ein Set hat noch keine Entscheidung (ADR 0020, `set_outcome` leer), mindestens einen Kandidaten, keinen
+//   Favoriten (ohne Favorit überlässt der Agent die Wahl dem Menschen) und ist nicht überholt: Kein später angelegtes Set
+//   desselben Projekts mit demselben Ziel (`set_target_id`) ist entschieden oder aktiv mit Kandidaten, mit oder ohne
+//   Favorit (siehe `candidatePoints`). Behaltene Kandidaten zählen nicht; ein überholtes Set bleibt über seine Seite und
+//   die Suche erreichbar.
 // - `fix_reported`: Ein Wurzelthread des Benutzers ist von einem Agenten in der aktuellen Version des Assets erledigt,
-//   und diese ist noch `draft` oder `review`. Der Status `approved` oder `rejected` beendet das Warten, Wiederöffnen auch.
+//   und diese ist noch `draft` oder `review`. Der Status `approved` oder `rejected` beendet das Warten, Wiederöffnen auch,
+//   ebenso ein neuer offener Wurzelthread des Benutzers an der aktuellen Version: Dann liegt der Ball beim Agenten
+//   (`open_thread`). Threads an älteren Versionen, fremde und bloße Antworten ändern daran nichts.
 // - `mentioned`: Ein offener Thread, in dem jemand anderes den Benutzer @erwähnt (Wurzel oder Antwort).
-// `review` und `candidates` warten auf eine Handlung und erscheinen nur in Projekten, in denen der Benutzer handeln darf
+// `candidates` wartet auf eine Handlung und erscheint nur in Projekten, in denen der Benutzer handeln darf
 // (`actionableProjectIds`, ADR 0016: mindestens Bearbeiter); die übrigen Gründe in allen erlaubten Projekten.
 //
 // Gründe `agents` (nur Punkte des Benutzers):
@@ -95,9 +96,9 @@ export type InboxFilter = {
   /** Erlaubte Projekte eines Tokens (ADR 0008); nicht Teil der API. */
   projectIds?: readonly string[];
   /**
-   * Projekte, in denen der Benutzer handeln darf (ADR 0016: mindestens Bearbeiter, nach Rolle): Nur dort erscheinen
-   * `review` und `candidates`, die übrigen Gründe in allen erlaubten Projekten. Undefiniert heißt alle erlaubten, `[]`
-   * keines; nicht Teil der API.
+   * Projekte, in denen der Benutzer handeln darf (ADR 0016: mindestens Bearbeiter, nach Rolle): Nur dort erscheint
+   * `candidates`, die übrigen Gründe in allen erlaubten Projekten. Undefiniert heißt alle erlaubten, `[]` keines; nicht
+   * Teil der API.
    */
   actionableProjectIds?: readonly string[];
   /** Aus `nextCursor` der vorigen Seite; die übrigen Angaben wiederholen die erste Seite. */
@@ -134,7 +135,7 @@ function decodeCursor(cursor: string): Cursor {
 
 // ---------------------------------------------------------------- Gründe finden
 
-// ponytail: `review` und `rejected` durchlaufen alle Assets (gemessen rund 20 ms je 25.000 Assets; Liste und Zähler
+// ponytail: `rejected` durchläuft alle Assets (gemessen rund 20 ms je 25.000 Assets; Liste und Zähler
 // bleiben bei 100.000 Versionen unter 100 ms). Ab einigen 100.000 Assets von `versions_created_by` aus führen
 // (`users` → `versions` → `assets_current_version`) oder `versions(status, asset_id)` anlegen.
 
@@ -151,33 +152,13 @@ const spanPoints = (
 ): Point[] => rows.map((r) => ({ ...r, reason }));
 
 /**
- * `review`: Zeit ist der letzte Wechsel zu `review`, ohne Verlauf (Altbestand) die Anlage der Version. Ohne offenen
- * Wurzelthread des Benutzers an dieser Version; `r.asset_id = a.id` führt SQLite über `comments_open`, auf `version_id`
- * allein gibt es keinen Index.
- */
-const reviewPoints = (db: Conn, userId: string, assetFilter: SQL) =>
-  atPoints(
-    "review",
-    db.all<{ assetId: string; at: number }>(sql`
-      SELECT a.id AS assetId,
-        coalesce((SELECT max(s.created_at) FROM status_changes s
-                  WHERE s.version_id = v.id AND s.to_status = 'review'), v.created_at) AS at
-      FROM versions v
-      JOIN assets a ON a.current_version_id = v.id
-      JOIN projects p ON p.id = a.project_id
-      WHERE v.status = 'review' AND v.created_by IS NOT ${userId} AND a.kind = 'asset' AND ${assetFilter}
-        AND NOT EXISTS (SELECT 1 FROM comments r
-                        WHERE r.state = 'open' AND r.asset_id = a.id AND r.version_id = v.id
-                          AND r.parent_id IS NULL AND r.author_id = ${userId})`),
-  );
-
-/**
  * `candidates`: Zeit sind die Anlagezeiten der Kandidaten, der älteste und der jüngste. Ein Set wartet, bis ein Mensch
- * entschieden hat (ADR 0020), wenn es Kandidaten hat und nicht überholt ist: Ein später angelegtes Set desselben Projekts
- * mit demselben Ziel nimmt seinen Platz ein (bei gleicher Zeit das mit der größeren ID), wenn es entschieden ist oder
- * selbst wartet (aktiv, mit Kandidaten). Ein leerer Lauf (der Agent brach vor den Kandidaten ab) oder ein verworfener
- * (archiviert, ohne Entscheidung) nimmt niemandem den Platz: Sonst wartete für dieses Ziel gar nichts mehr. Ohne Ziel ist
- * ein Set nie überholt. `assets_set_target` hält die Suche nach dem Nachfolger klein.
+ * entschieden hat (ADR 0020), wenn es Kandidaten und keinen Favoriten hat (ADR 0021: Ein Favorit gilt, bis ein Mensch
+ * anders entscheidet) und nicht überholt ist: Ein später angelegtes Set desselben Projekts mit demselben Ziel nimmt
+ * seinen Platz ein (bei gleicher Zeit das mit der größeren ID), wenn es entschieden ist oder aktiv mit Kandidaten, ob mit
+ * Favorit oder ohne. Ein leerer Lauf (der Agent brach vor den Kandidaten ab) oder ein verworfener (archiviert, ohne
+ * Entscheidung) nimmt niemandem den Platz: Sonst wartete für dieses Ziel gar nichts mehr. Ohne Ziel ist ein Set nie
+ * überholt. `assets_set_target` hält die Suche nach dem Nachfolger klein.
  */
 const candidatePoints = (db: Conn, assetFilter: SQL) =>
   spanPoints(
@@ -188,7 +169,7 @@ const candidatePoints = (db: Conn, assetFilter: SQL) =>
       JOIN projects p ON p.id = a.project_id
       JOIN versions v ON v.asset_id = a.id
       JOIN candidates c ON c.version_id = v.id
-      WHERE a.kind = 'candidate_set' AND a.set_outcome IS NULL AND ${assetFilter}
+      WHERE a.kind = 'candidate_set' AND a.set_outcome IS NULL AND a.set_favorite_id IS NULL AND ${assetFilter}
         AND NOT EXISTS (SELECT 1 FROM assets n
                         WHERE n.set_target_id = a.set_target_id AND n.project_id = a.project_id
                           AND n.kind = 'candidate_set'
@@ -202,7 +183,9 @@ const candidatePoints = (db: Conn, assetFilter: SQL) =>
 
 /**
  * `fix_reported`: Zeit ist das Erledigen. Der Fix muss in der aktuellen Version stehen; ein Agent, der ohne Versionsangabe
- * erledigt, meldet keinen Fix, über den sich urteilen ließe.
+ * erledigt, meldet keinen Fix, über den sich urteilen ließe. Ohne offenen Wurzelthread des Benutzers an dieser Version:
+ * Mit einem Kommentar dort liegt der Ball beim Agenten (`open_thread`). `o.asset_id = a.id` führt SQLite über
+ * `comments_open`, auf `version_id` allein gibt es keinen Index.
  */
 const fixPoints = (db: Conn, userId: string, assetFilter: SQL) =>
   atPoints(
@@ -215,7 +198,10 @@ const fixPoints = (db: Conn, userId: string, assetFilter: SQL) =>
       JOIN versions v ON v.id = a.current_version_id
       JOIN users u ON u.id = r.resolved_by
       WHERE r.state = 'resolved' AND r.author_id = ${userId} AND r.resolved_in_version_id = a.current_version_id
-        AND a.kind = 'asset' AND v.status IN ('draft', 'review') AND u.kind = 'agent' AND ${assetFilter}`),
+        AND a.kind = 'asset' AND v.status IN ('draft', 'review') AND u.kind = 'agent' AND ${assetFilter}
+        AND NOT EXISTS (SELECT 1 FROM comments o
+                        WHERE o.state = 'open' AND o.asset_id = a.id AND o.version_id = v.id
+                          AND o.parent_id IS NULL AND o.author_id = ${userId})`),
   );
 
 /**
@@ -307,7 +293,7 @@ const intersect = (a: readonly string[] | undefined, b: readonly string[] | unde
 
 /**
  * Alle Einträge einer Sicht ohne Inhalt, ungeordnet: je Asset die Gründe, das älteste `since`, das jüngste `changedAt`.
- * `review` und `candidates` nur in `projectIds` geschnitten mit `actionableProjectIds`.
+ * `candidates` nur in `projectIds` geschnitten mit `actionableProjectIds`.
  */
 function findEntries(
   db: Conn,
@@ -323,12 +309,7 @@ function findEntries(
   const points =
     side === "me"
       ? [
-          ...(actionable?.length === 0
-            ? []
-            : [
-                ...reviewPoints(db, userId, actionableFilter),
-                ...candidatePoints(db, actionableFilter),
-              ]),
+          ...(actionable?.length === 0 ? [] : candidatePoints(db, actionableFilter)),
           ...fixPoints(db, userId, assetFilter),
           ...mentionPoints(db, userId, assetFilter),
         ]

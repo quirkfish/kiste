@@ -165,6 +165,14 @@ describe("set create --description/--tag", () => {
       "set create <project> <name> [--description <text|@file>] [--tag <name>]…",
     );
     expect(help).toContain("Always give it a description");
+    // ADR 0021: Ein Set ohne Favorit ist eine Frage an den Menschen; Ziel angeben, eine Serie ist kein Set.
+    expect(help).toContain("mark your favorite with set favorite whenever you can choose");
+    expect(help).toContain("A set without a favorite is a question to a human");
+    expect(help).toContain("A set with a favorite never does.");
+    expect(help).toContain(
+      "Pass --target when the asset exists; a follow-up run for the same asset names the same --target or --derived-from.",
+    );
+    expect(help).toContain("A series of different motifs (nothing to choose) is no set");
   });
 });
 

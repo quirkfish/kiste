@@ -1,7 +1,7 @@
 // Eingang (ADR 0012, F-115): Zustand der Ansicht in der Adresse, Gruppen nach Tag, Auswahl, der Punkt „neu“ pro Browser
 // und die Threads der Karte „Dein Feedback“. Die Darstellung steht unter `components/inbox/`.
 import type { components } from "@kiste/api";
-import { ASSET_TYPES, type AssetType, type InboxReason, type InboxSide } from "@kiste/core";
+import { ASSET_TYPES, type AssetType, type InboxSide } from "@kiste/core";
 import type { Thread } from "@/lib/comments";
 import { formatRelative } from "@/lib/format";
 
@@ -79,13 +79,6 @@ export function entryTime(iso: string, locale?: string, now = new Date()): strin
     group === "yesterday" ? { timeStyle: "short" } : { day: "numeric", month: "short" };
   return new Intl.DateTimeFormat(locale, options).format(new Date(iso));
 }
-
-/**
- * Die Gründe, die ein Eintrag zeigt: „Neue Version“ sagt weniger als „Behebt dein Feedback“ und entfällt, wo beide
- * gelten (die Version, die das Feedback behebt, ist die neue).
- */
-export const visibleReasons = (reasons: readonly InboxReason[]) =>
-  reasons.filter((reason) => !(reason === "review" && reasons.includes("fix_reported")));
 
 /**
  * Welcher Eintrag gewählt ist: der aus der Adresse (`requested`), wenn die Liste ihn hat; sonst der bisher gewählte

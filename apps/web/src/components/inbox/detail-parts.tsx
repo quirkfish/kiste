@@ -9,7 +9,7 @@ import { projectsQuery } from "@/api";
 import { Actor } from "@/components/actor";
 import { Button } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/format";
-import { type InboxEntry, visibleReasons } from "@/lib/inbox";
+import type { InboxEntry } from "@/lib/inbox";
 
 /** Was jede Ansicht eines Eintrags bekommt; `InboxPage` verteilt es. */
 export type DetailProps = {
@@ -128,7 +128,7 @@ export function TurnBand({
           : t("inbox.turn.agent", { name: creator?.name, context })}
       </span>
       <ul className="grid min-w-48 flex-1 gap-1">
-        {visibleReasons(entry.reasons).map((reason) => (
+        {entry.reasons.map((reason) => (
           <li key={reason} className="flex items-start gap-1.5">
             {creator && reason !== "mentioned" && <Actor user={creator} className="mt-0.5" />}
             <span className="min-w-0">

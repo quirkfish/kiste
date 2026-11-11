@@ -14,7 +14,8 @@ import type { Thread } from "@/lib/comments";
  * Die Karte „Dein Feedback“: die Threads, die zum Eintrag gehören (`threads`, siehe `feedbackThreads`), mit denselben
  * Antworten, „Erledigen“ und „Wieder öffnen“ wie im Kommentar-Panel des Assets, und der Editor für einen neuen Kommentar zur
  * angezeigten Version (`composing`; geöffnet von der Entscheidungsleiste, der Taste `c` oder dem Knopf „Nachfassen“). Ein
- * Kommentar an einer Version in Prüfung legt den Ball zum Agenten: Der Eintrag verlässt dann „Wartet auf dich“.
+ * Kommentar an der Version, die dein Feedback als erledigt meldet, legt den Ball zum Agenten: Der Eintrag verlässt dann
+ * „Wartet auf dich“ (ADR 0021).
  */
 export function FeedbackCard({
   asset,

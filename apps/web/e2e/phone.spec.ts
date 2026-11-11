@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { seed, seedAsAgent, setupAdmin } from "./data.ts";
+import { reportFix, seed, seedAsAgent, seedAsHuman, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
 import {
   box,
@@ -35,17 +35,23 @@ const SAND: Rgba = [220, 200, 150, 255];
 /** Ein Wischen, das Rasten der Reihe und das Scrollen der Seite dauern auf dem langsamen Runner Sekunden. */
 const SCROLLED = { timeout: 20_000 };
 
-/** Ein Agent legt zwei Assets in Prüfung und ein Kandidaten-Set an: Das ist der Eingang eines Morgens. */
-async function seedMorning(page: Page, baseURL: string) {
+/**
+ * Der Eingang eines Morgens: Ein Agent meldet zwei Threads des angemeldeten Menschen (`human`) als erledigt, beim Tor in
+ * dessen erster Version, beim Anker in einer neuen, und legt ein Kandidaten-Set ohne Favoriten an. Das sind drei Einträge,
+ * jüngste Änderung zuerst: das Set, der Anker, das Tor. Eine Version nur in Prüfung stünde in keinem Eingang (ADR 0021).
+ * Mit `fixes: false` gibt es die Threads nicht, die Assets haben dann keine Kommentare.
+ */
+async function seedMorning(page: Page, baseURL: string, { fixes = true } = {}) {
   await setupAdmin(page);
   const data = seed(baseURL);
   await data.createProject("Space Boys");
+  const human = await seedAsHuman(page, baseURL);
   const comfy = await seedAsAgent(baseURL, "comfy-bot", "ComfyUI");
   const gate = await comfy.createFile("space-boys", "Hangar Gate", {
     path: "gate.png",
     data: picture(SAND, NAVY),
   });
-  await comfy.setStatus(gate.id, 1, "review");
+  if (fixes) await reportFix(human, comfy, gate.id, 1);
   const anchor = await comfy.createFile("space-boys", "Anchor", {
     path: "anchor.png",
     data: picture(RUST, SAND),
@@ -55,9 +61,9 @@ async function seedMorning(page: Page, baseURL: string) {
     [{ path: "anchor-v2.png", data: picture(TEAL, NAVY) }],
     { note: "more blue", provenance: { prompt: "a rusty anchor, teal patina" } },
   );
-  await comfy.setStatus(anchor.id, 2, "review");
+  if (fixes) await reportFix(human, comfy, anchor.id, 2, { on: 1 });
   const { set } = await comfy.createCandidateSet("space-boys", "Wing, run 1", 5);
-  return { data, comfy, gate, anchor, set };
+  return { data, human, comfy, gate, anchor, set };
 }
 
 const entries = (page: Page) => page.getByRole("region", { name: "Entries" });
@@ -221,6 +227,7 @@ test.describe("phone, 390 × 844", () => {
     test.slow();
     await setupAdmin(page);
     await seed(baseURL).createProject("Ships");
+    const human = await seedAsHuman(page, baseURL);
     const comfy = await seedAsAgent(baseURL, "comfy-bot", "ComfyUI");
     const long = "a-very-long-unbreakable-token-that-has-no-spaces-and-keeps-going-".repeat(4);
     const files = [
@@ -243,7 +250,8 @@ test.describe("phone, 390 × 844", () => {
         path,
         data: new Blob([content], { type }),
       });
-      await comfy.setStatus(asset.id, 1, "review");
+      // Im Eingang steht jede Datei als „Behebt dein Feedback“.
+      await reportFix(human, comfy, asset.id, 1);
     }
 
     await page.goto("/");
@@ -263,15 +271,10 @@ test.describe("phone, 390 × 844", () => {
     baseURL,
   }) => {
     test.slow();
-    const { anchor } = await seedMorning(page, baseURL);
-    // Dein Kommentar an der Version in Prüfung legt den Ball zum Agenten: Der Eintrag steht unter „Waiting for agents“.
-    const token = await page.request.post("/api/v1/tokens", {
-      headers: { Origin: new URL(baseURL).origin },
-      data: { name: "e2e", scopes: ["read", "write", "comment"] },
-    });
-    expect(token.status()).toBe(201);
-    const me = seed(baseURL, ((await token.json()) as { token: string }).token);
-    await me.createComment(anchor.id, "Rost zu orange, bitte mehr Blau.", { version: 2 });
+    const { human, anchor } = await seedMorning(page, baseURL);
+    // Dein neuer Kommentar an der aktuellen Version legt den Ball zum Agenten: Der Eintrag steht unter „Waiting for
+    // agents“, die Karte zeigt nur den offenen Thread.
+    await human.createComment(anchor.id, "Rost zu orange, bitte mehr Blau.", { version: 2 });
 
     await page.goto("/?side=agents");
     await expect(row(page, /^Anchor/)).toBeVisible();
@@ -299,7 +302,7 @@ test.describe("phone, 390 × 844", () => {
     baseURL,
   }) => {
     test.slow();
-    const { data, anchor } = await seedMorning(page, baseURL);
+    const { data, anchor } = await seedMorning(page, baseURL, { fixes: false });
     await page.goto("/p/space-boys/a/anchor");
     const image = page.getByRole("img", { name: "Anchor", exact: true });
     await expect(image).toHaveJSProperty("naturalWidth", 640, { timeout: 15_000 });
@@ -367,7 +370,7 @@ test.describe("phone, 390 × 844", () => {
     baseURL,
   }) => {
     test.slow();
-    const { data, anchor } = await seedMorning(page, baseURL);
+    const { data, anchor } = await seedMorning(page, baseURL, { fixes: false });
     // Ein offener Punkt an Version 1, nah am rechten Rand: Auf Version 2 steht er als Geist, die Karte würde überstehen.
     await data.createComment(anchor.id, "Rost zu orange", {
       version: 1,

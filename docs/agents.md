@@ -177,7 +177,7 @@ kiste feedback --since <nextSince des letzten Abrufs>          # was ist neu?
 kiste push anker-v2.png --asset space-boys/anker --note "mehr Blau"   # die nächste Version
 kiste comment --reply <thread-id> "Erledigt in v2"             # optional: antworten
 kiste comment --resolve <thread-id> --fixed-in 2               # Thread erledigen
-kiste status space-boys/anker review --reason "bitte prüfen"   # zur Prüfung freigeben
+kiste status space-boys/anker review --reason "bitte prüfen"   # als fertig melden
 ```
 
 Damit ist der Agent angebunden. Der Rest dieser Seite ist Nachschlagewerk.
@@ -308,7 +308,7 @@ Jedes Werkzeug ist eine Folge von API-Aufrufen mit dem Token des Agenten: Es dar
 
 ### 4.2 Anleitung des Servers
 
-Der Server schickt MCP-Clients eine kurze Anleitung mit (Referenzen, ein Projekt mit `create_project`, wenn keins passt, Beschreibung und Tags beim Anlegen und vor dem Erzeugen suchen, `list_open_feedback` als Einstieg, Stellen, `list_comments` zum Nachsehen, Ziel und Favorit setzen und ohne Warten weiterarbeiten, Entscheidung und Thread „Gewählt: … statt …“ lesen, Dateien über `curl`, Renditions zuerst über `upload_rendition`, Statusregel, `idempotencyKey`, Rollen). Zu den Rollen sagt sie: Ein Token wirkt mit der Rolle seines Menschen im Projekt, höchstens als Bearbeiter (Agenten-Tokens als Bearbeiter in ihren Projekten); ein 404 für ein Projekt oder Asset, das der Agent sehen sollte, heißt, dass die Projektliste des Tokens oder die Mitgliedschaft des Menschen es nicht abdeckt, und `insufficient_role` (403), dass die Rolle zu klein ist; beides ändert kein Wiederholen, ein Projekt-Admin hilft. Wer einen Agenten ausführlicher briefen will, gibt ihm diese Seite.
+Der Server schickt MCP-Clients eine kurze Anleitung mit (Referenzen, ein Projekt mit `create_project`, wenn keins passt, Beschreibung und Tags beim Anlegen und vor dem Erzeugen suchen, `list_open_feedback` als Einstieg, Stellen, `list_comments` zum Nachsehen, beim Set das Ziel angeben (ein Folge-Lauf für dasselbe Asset nennt dasselbe Ziel oder `derivedFrom`), einen Favoriten setzen, wann immer der Agent wählen kann (ein Set ohne Favorit ist eine Frage im Eingang des Menschen, eines mit Favorit nie), und ohne Warten weiterarbeiten, eine Serie verschiedener Motive als einzelne Assets statt als Set, Entscheidung und Thread „Gewählt: … statt …“ lesen, Dateien über `curl`, Renditions zuerst über `upload_rendition`, Statusregel (`review` heißt „fertig“ und stellt nichts in einen Eingang), `idempotencyKey`, Rollen). Zu den Rollen sagt sie: Ein Token wirkt mit der Rolle seines Menschen im Projekt, höchstens als Bearbeiter (Agenten-Tokens als Bearbeiter in ihren Projekten); ein 404 für ein Projekt oder Asset, das der Agent sehen sollte, heißt, dass die Projektliste des Tokens oder die Mitgliedschaft des Menschen es nicht abdeckt, und `insufficient_role` (403), dass die Rolle zu klein ist; beides ändert kein Wiederholen, ein Projekt-Admin hilft. Wer einen Agenten ausführlicher briefen will, gibt ihm diese Seite.
 
 ## 5. Statusregel für Agenten
 
@@ -322,7 +322,9 @@ Verwirft jemand eine schon verworfene Version mit einer **anderen** Begründung,
 kiste status space-boys/anker review --reason "bitte prüfen"      # MCP: set_status {"asset": "space-boys/anker", "status": "review", "reason": "bitte prüfen"}
 ```
 
-Üblich: neue Version hochladen, auf `review` setzen, Rückmeldung abwarten. Verwirft ein Mensch eine Version (mit Begründung), steht die Verwerfung als offenes Feedback da, bis das Asset eine neuere aktuelle Version hat (Abschnitt 9).
+Üblich: neue Version hochladen, auf `review` setzen, sobald der Agent sie für fertig hält, und weiterarbeiten. `review` heißt „ich halte sie für fertig“ und stellt nichts in einen Eingang ([ADR 0021](decisions/0021-eingang-nur-fuer-fragen.md)): Menschen finden solche Versionen in der Projektansicht mit dem Filter „Status: In Prüfung“ und sehen sie an, wann sie wollen; Freigeben ist ihr Haken und kann ausbleiben. Was sie dazu sagen, kommt als offenes Feedback (Abschnitt 9). Verwirft ein Mensch eine Version (mit Begründung), steht die Verwerfung als offenes Feedback da, bis das Asset eine neuere aktuelle Version hat.
+
+In den Eingang „Wartet auf dich“ eines Menschen kommen nur Fragen, also was ohne ihn nicht weitergeht: ein Set ohne Favorit (Abschnitt 11), eine @Erwähnung in einem offenen Thread und eine gemeldete Korrektur (ein Thread des Menschen, den ein Agent mit der aktuellen Version erledigt hat, `--fixed-in`, solange sie `draft` oder `review` ist). Braucht der Agent eine Antwort, fragt er also mit einer @Erwähnung oder legt ein Set ohne Favorit an; ein Status ruft niemanden.
 
 ### 5.1 Selbst iterieren
 
@@ -332,7 +334,7 @@ Prüft ein Agent seine Arbeit selbst und bessert nach, bevor ein Mensch sie sieh
 2. **Mängel als verortete Kommentare an der eigenen Version** (Abschnitt 10), nicht nur in der Notiz. Behebt eine spätere Version den Mangel, erledigt der Agent den Thread mit dieser Version: `kiste comment --resolve <id> --fixed-in <n>` (MCP: `resolve_comment` mit `version`).
 3. **Was geprüft wurde, als Checks mitgeben** (unten), damit Menschen es je Version sehen und mit der Vorversion vergleichen können.
 
-Zwischenstände (`draft`, `review`), die eine neuere aktuelle Version abgelöst hat, zeigt die Web-UI in der Versionsliste und im Kopf als „überholt durch v<n>“; das ist reine Anzeige, Status und Daten bleiben. Freigegebene und verworfene alte Versionen bleiben, wie sie sind. In den Eingang zählt ohnehin nur die aktuelle Version.
+Zwischenstände (`draft`, `review`), die eine neuere aktuelle Version abgelöst hat, zeigt die Web-UI in der Versionsliste und im Kopf als „überholt durch v<n>“; das ist reine Anzeige, Status und Daten bleiben. Freigegebene und verworfene alte Versionen bleiben, wie sie sind. In einen Eingang bringt der Status eine Version ohnehin nicht (Abschnitt 5).
 
 **Checks (`metadata.checks`).** Eine Liste in den freien Metadaten, höchstens 100 Einträge, je Eintrag:
 
@@ -626,12 +628,18 @@ Das Ergebnis nennt `anchor` (bei Bildern auch `anchorPx`). Eine falsche Form (`x
 
 ## 11. Favorit, Ziel und Entscheidung über einen Lauf
 
-Ein Agent wartet nie auf einen Menschen ([ADR 0020](decisions/0020-auswahl-mit-agenten-favorit.md)). Er legt einen Lauf als Kandidaten-Set ab, markiert den Kandidaten, den er empfiehlt, als **Favoriten** und arbeitet sofort mit ihm weiter: Der Favorit wird die aktuelle Version eines normalen Assets, des **Ziels** des Sets. Ein Mensch sieht sich das Set später an, oft erst Tage danach. Nimmt er einen anderen Kandidaten, wird der die aktuelle Version desselben Ziels; die Ref `projekt/asset`, mit der der Agent arbeitet, bleibt gültig und zeigt dann auf die Wahl des Menschen.
+Ein Agent wartet nie auf einen Menschen ([ADR 0020](decisions/0020-auswahl-mit-agenten-favorit.md), [ADR 0021](decisions/0021-eingang-nur-fuer-fragen.md)). Er legt einen Lauf als Kandidaten-Set ab, markiert den Kandidaten, den er empfiehlt, als **Favoriten** und arbeitet sofort mit ihm weiter: Der Favorit wird die aktuelle Version eines normalen Assets, des **Ziels** des Sets, und gilt, bis ein Mensch anders entscheidet. Ein Set mit Favorit wartet in keinem Eingang; ein Mensch findet es im Projekt (Reiter „Kandidaten-Sets“) und sieht es sich vielleicht später an, oft erst Tage danach. Nimmt er einen anderen Kandidaten, wird der die aktuelle Version desselben Ziels; die Ref `projekt/asset`, mit der der Agent arbeitet, bleibt gültig und zeigt dann auf die Wahl des Menschen.
 
 - **Ziel:** das Asset (Art `asset`), in dem die Wahl als Version liegt.
 - **Favorit** (`favorite`): der Kandidat, den der Agent empfiehlt; höchstens einer je Set, ein neuer ersetzt den alten.
 - **Wahl** (`pick`): der Kandidat, der gilt; zuerst der Favorit, dann der, den ein Mensch nimmt.
 - **Entscheidung** (`decision`): Ein Mensch schließt das Set ab, mit `picked` (ein Kandidat gilt) oder `none` („Keiner passt“). Agenten entscheiden nie (403 `agent_decision_forbidden`).
+
+**Faustregeln:**
+
+- **Setze einen Favoriten, wann immer du wählen kannst.** Ein Set ohne Favorit ist eine Frage an den Menschen: Es steht in seinem Eingang „Wartet auf dich“, bis er entscheidet oder ein neueres Set mit demselben Ziel es überholt (11.1). Ein Set mit Favorit wartet nie im Eingang eines Menschen.
+- **Gib das Ziel an, wenn das Asset schon existiert** (`--target`, MCP `target`); ein Folge-Lauf für dasselbe Asset nennt dasselbe Ziel oder seine Vorgänger mit `--derived-from` (MCP `derivedFrom`).
+- **Eine Serie verschiedener Motive** (etwa ein Icon je Werkzeug) hat nichts zu wählen. Sie gehört nicht in ein Set, sondern als einzelne Assets ins Projekt (`kiste push`, MCP `create_asset`).
 
 Favorit und Entscheidung brauchen ein **Agenten-Token** (ein Token eines Agenten-Kontos, Abschnitt 1.1). Mit dem persönlichen Token eines Menschen und mit dem Admin-Token ergibt der Favorit 403 `agent_only`: Ersteller der Kandidaten und wählender Mensch wären sonst dieselbe Person, und der Agent erführe von einer Umentscheidung nichts.
 
@@ -654,6 +662,8 @@ kiste set create space-boys "Anker, Lauf 1" --target space-boys/anker \
 - **Ganz ohne Ziel** entsteht es mit dem ersten Favoriten: ein neues Asset im Projekt des Sets, benannt nach dem Set ohne Laufangabe („Anker, Lauf 1“ wird „Anker“; ist der Slug vergeben, hängt Kiste eine Zahl an, `anker-2`).
 - Das Ziel ändert sich danach nicht mehr. `kiste show <projekt/set>` nennt es (`Target:`), ebenso `target` in der Antwort und bei MCP `list_versions` des Sets.
 
+**Überholt:** Ein später angelegtes Set desselben Projekts mit demselben Ziel überholt ein älteres ohne Entscheidung, sobald es Kandidaten hat oder entschieden ist, mit oder ohne Favorit. Das ältere verlässt damit den Eingang des Menschen und bleibt über seine Seite und die Suche erreichbar. Ein Set ohne Ziel (weder angegeben noch geerbt, noch durch einen Favoriten entstanden) wird nie überholt und wartet, bis ein Mensch entscheidet; ein Folge-Lauf ohne `--target` und ohne `--derived-from` legt mit seinem Favoriten außerdem ein zweites Asset an (`anker-2`). Deshalb: `--target` angeben, wenn das Asset schon existiert, und den nächsten Lauf für dasselbe Asset mit demselben `--target` oder mit `--derived-from` anlegen.
+
 ### 11.2 Favorit setzen und weiterarbeiten
 
 ```bash
@@ -668,7 +678,8 @@ MCP: `set_favorite {"set": "space-boys/anker-lauf-1", "number": 2}` → `{"set":
 
 - Der Kandidat wird eine **neue, aktuelle Version des Ziels**: dieselben Blobs, Renditions, Notiz und Metadaten, Herkunft die des Kandidaten plus `candidate: {set, number}`, Ersteller bleibt der Agent, Status `draft`. Nennt das Set ein bestehendes Ziel, wird der Favorit dessen aktuelle Version, auch über einer freigegebenen; wer die freigegebene braucht, spricht sie mit ihrer Nummer an (`kiste pull … --version 3`).
 - Ein neuer Favorit vor der Entscheidung ersetzt den alten und wird aktuell. Wird ein früherer Favorit wieder Favorit, wird seine Version im Ziel wieder aktuell, ohne eine zweite anzulegen. Jeder Kandidat nennt seine Version im Ziel (`targetVersion`, bei MCP `list_versions`).
-- Danach arbeitet der Agent mit `projekt/asset` des Ziels weiter (`kiste pull`, `kiste push --asset`, MCP `get_download_url`, `upload_version`), als hätte er das Asset selbst angelegt. Ohne Favorit entsteht nichts; das Set wartet auf einen Menschen, und der Agent hat noch nichts zum Weiterarbeiten.
+- Danach arbeitet der Agent mit `projekt/asset` des Ziels weiter (`kiste pull`, `kiste push --asset`, MCP `get_download_url`, `upload_version`), als hätte er das Asset selbst angelegt.
+- Ohne Favorit entsteht nichts, und der Agent hat noch nichts zum Weiterarbeiten: Das Set ist eine Frage an den Menschen und steht in seinem Eingang „Wartet auf dich“, bis er entscheidet oder ein neueres Set mit demselben Ziel es überholt (11.1). Das ist richtig, wenn der Agent wirklich nicht wählen kann; sonst setzt er den Favoriten. Setzt er ihn später noch, verlässt das Set den Eingang.
 
 ### 11.3 Die Entscheidung lesen
 

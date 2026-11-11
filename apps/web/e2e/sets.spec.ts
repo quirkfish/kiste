@@ -255,60 +255,43 @@ test("superseded: a newer run with the same target replaces the older one in the
   const data = seed(baseURL);
   await data.createProject("Moon Base");
   const comfy = await seedAsAgent(baseURL, "comfy-bot", "ComfyUI");
-  const { set: first } = await comfy.createCandidateSet("moon-base", "Wing, run 1", 2);
-  const { target } = await comfy.setFavorite(first.id, 1);
-  const created = await comfy.client.api.POST("/projects/{project}/candidate-sets", {
-    params: { path: { project: "moon-base" } },
-    body: { name: "Wing, run 2", target: target?.ref },
+  // Lauf 1 nennt ein Ziel, hat aber keinen Favoriten: So wartet er im Eingang. Mit Favorit stünde er dort gar nicht
+  // (ADR 0021), und der Test zeigte nicht, dass Lauf 2 ihn überholt.
+  const target = await data.createImage("moon-base", "Wing");
+  const { set: first } = await comfy.createCandidateSet("moon-base", "Wing, run 1", 2, {
+    target: target.id,
   });
-  expect(created.response.status).toBe(201);
-  await comfy.client.api.POST("/candidate-sets/{id}/candidates", {
-    params: { path: { id: created.data?.id ?? "" } },
-    body: {
-      candidates: [
-        {
-          files: [
-            {
-              path: "wing.png",
-              sha256: (await data.candidateSet(first.id)).candidates[0]?.files[0]?.sha256 ?? "",
-              role: "main",
-            },
-          ],
-        },
-      ],
-    },
-  });
-
-  await page.goto("/");
   const entries = page.getByRole("region", { name: "Entries" });
+  await page.goto("/");
+  await expect(entries.getByRole("link", { name: /^Wing, run 1/ })).toBeVisible();
+
+  // Lauf 2 mit demselben Ziel, auch ohne Favorit: Er steht im Eingang, Lauf 1 nicht mehr.
+  await comfy.createCandidateSet("moon-base", "Wing, run 2", 1, { target: target.id });
+  await page.reload();
   await expect(entries.getByRole("link", { name: /^Wing, run 2/ })).toBeVisible();
   await expect(entries.getByRole("link", { name: /^Wing, run 1/ })).toHaveCount(0);
 
   // Über seine Seite bleibt der ältere Lauf erreichbar; eine Entscheidung dort macht seine Wahl zur aktuellen Version.
   await page.goto("/p/moon-base/sets/wing-run-1");
-  await expect(label(page, 1)).toHaveAttribute(
-    "aria-label",
-    "Candidate 1, Agent's favorite, Picked",
-  );
+  await expect(label(page, 1)).toHaveAttribute("aria-label", "Candidate 1");
   await tile(page, 2).getByRole("button", { name: "Take candidate 2" }).click();
   await expect(heldNotice(page)).toHaveAttribute("data-state", "done", SENT);
   const decided = await data.candidateSet(first.id);
-  expect(decided).toMatchObject({ pick: 2, target: { ref: target?.ref, version: 2 } });
+  expect(decided).toMatchObject({ pick: 2, target: { ref: "moon-base/wing", version: 2 } });
 
-  // Der verdrängte Favorit #1 liegt schon als Version 1 im Ziel; behalten lässt er sich trotzdem, als eigenes Asset.
-  // (Nehmen führte schon zum nächsten wartenden Set, Lauf 2.)
+  // Ein anderer Kandidat lässt sich trotzdem behalten, als eigenes Asset neben dem Ziel. (Nehmen führte schon zum
+  // nächsten wartenden Set, Lauf 2.)
   await page.goto("/p/moon-base/sets/wing-run-1");
-  await expect(label(page, 1)).toHaveAttribute("aria-label", "Candidate 1, Agent's favorite");
   await tile(page, 1).getByRole("button", { name: "Keep candidate 1" }).click();
   await expect(heldNotice(page).filter({ hasText: "Kept: #1" })).toHaveAttribute(
     "data-state",
     "done",
     SENT,
   );
-  const [displaced] = (await data.candidateSet(first.id)).candidates;
-  expect(displaced?.targetVersion?.version).toBe(1);
-  expect(displaced?.promoted?.ref).toMatch(/^moon-base\//);
-  expect(displaced?.promoted?.ref).not.toBe(target?.ref);
+  const [kept] = (await data.candidateSet(first.id)).candidates;
+  expect(kept?.targetVersion).toBeNull();
+  expect(kept?.promoted?.ref).toMatch(/^moon-base\//);
+  expect(kept?.promoted?.ref).not.toBe("moon-base/wing");
 });
 
 test("set page: Keep makes a new asset in the asset list, the set is not; the library shows both, the old Finale URL leads to the set", async ({

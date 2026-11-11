@@ -19,7 +19,6 @@ import {
   type InboxSearch,
   isNew,
   type Seen,
-  visibleReasons,
 } from "@/lib/inbox";
 
 const REASON_ICONS: Partial<Record<InboxReason, typeof CheckIcon>> = {
@@ -129,7 +128,7 @@ function Row({
             </span>
           </span>
           <span className="flex flex-wrap gap-1">
-            {visibleReasons(entry.reasons).map((reason) => (
+            {entry.reasons.map((reason) => (
               <ReasonChip key={reason} reason={reason} entry={entry} />
             ))}
           </span>

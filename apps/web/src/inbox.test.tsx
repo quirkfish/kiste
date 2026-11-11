@@ -59,7 +59,7 @@ const ANKER = delivered(
   "space-boys",
   "Anker",
   2,
-  { reasons: ["review", "fix_reported"], changedAt: at(20, 11, 48) },
+  { reasons: ["fix_reported"], changedAt: at(20, 11, 48) },
   {
     1: {
       provenance: { prompt: "ein rostiger Anker" },
@@ -99,7 +99,7 @@ const RUMPF = delivered("space-boys", "Bergeschlepper Rumpf", 3, {
 });
 const KABINE = delivered("moon-base", "Kabine", 1, {
   type: "model",
-  reasons: ["review", "mentioned"],
+  reasons: ["fix_reported", "mentioned"],
   changedAt: at(19, 17, 12),
 });
 const SCHIFF = inboxEntry("space-boys", "Schiff, Lauf 2", {
@@ -191,18 +191,16 @@ test("Zeilen: Grund, Urheber (Agent als Quadrat, Mensch als Kreis) und Zeit; bei
   fakeServer(state());
   renderApp("/");
 
-  // „Behebt dein Feedback“ ersetzt „Neue Version“ (visibleReasons).
   const anker = await waitFor(() => row(/^Anker/));
   expect(anker.textContent).toContain("v2");
   expect(anker.textContent).toContain("Fixes your feedback");
-  expect(anker.textContent).not.toContain("New version");
   expect(within(anker).getByRole("img", { name: "Agent" })).toBeTruthy();
   expect(anker.textContent).toContain("12 minutes ago");
 
-  expect(row(/^Bergeschlepper Rumpf/).textContent).toContain("New version");
+  expect(row(/^Bergeschlepper Rumpf/).textContent).toContain("Fixes your feedback");
   // Zwei Gründe, zwei Marken; gestern steht die Uhrzeit, nicht „vor 18 Stunden“.
   const kabine = row(/^Kabine/);
-  expect(kabine.textContent).toContain("New version");
+  expect(kabine.textContent).toContain("Fixes your feedback");
   expect(kabine.textContent).toContain("Mentions you");
   expect(kabine.textContent).toMatch(/5:12/);
 
@@ -343,7 +341,12 @@ test("leerer Eingang: sachlich „All done“; mit Filtern der Hinweis, sie zur�
   renderApp("/");
 
   expect(await screen.findByRole("heading", { name: "All done", level: 2 })).toBeTruthy();
-  expect(screen.getByText(/Nothing is waiting for you/)).toBeTruthy();
+  // Der Hinweis sagt, was hier erscheint, und wo Versionen in Prüfung stehen (ADR 0021).
+  const hint = screen.getByText(/Nothing is waiting for you/).textContent;
+  expect(hint).toContain(
+    "Sets without the agent's favorite, mentions and reported fixes appear here.",
+  );
+  expect(hint).toContain("“Status: In review”");
   expect(screen.queryByRole("region", { name: "Entries" })).toBeNull();
   // Der Reiter zeigt weiter, was bei Agenten liegt.
   expect(screen.getByRole("tab", { name: "Waiting for agents 1" })).toBeTruthy();
@@ -725,7 +728,10 @@ test("ohne Feedback zum Eintrag gibt es die Karte nicht, bis man kommentiert", a
   expect(screen.getByText(/^Comment on version 3\./)).toBeTruthy();
 });
 
-/** Das Set steht im Eingang, mit Asset und Kandidaten am Server; #2 ist der Favorit des Agenten und die Wahl. */
+/**
+ * Das Set steht im Eingang, mit Asset, Ziel und Kandidaten am Server. Es hat keinen Favoriten des Agenten und damit keine
+ * Wahl: Nur so wartet es auf dich (ADR 0021).
+ */
 function withSet() {
   const asset = hit("space-boys", "Schiff, Lauf 2", {
     id: SCHIFF.assetId,
@@ -739,14 +745,10 @@ function withSet() {
     assets: [...base.assets, asset, target],
     versions: {
       ...base.versions,
-      [SCHIFF.assetId]: [1, 2, 3].map((n) =>
-        candidate(SCHIFF.assetId, n, {
-          targetVersion: n === 2 ? { version: 1, url: "x" } : null,
-        }),
-      ),
+      [SCHIFF.assetId]: [1, 2, 3].map((n) => candidate(SCHIFF.assetId, n)),
       [target.id]: [version(target.id, 1)],
     },
-    choices: { [SCHIFF.assetId]: { favorite: 2, pick: 2, targetId: target.id } },
+    choices: { [SCHIFF.assetId]: { favorite: null, pick: null, targetId: target.id } },
   };
 }
 const notices = () =>
@@ -762,29 +764,31 @@ test("Set: Die Kandidaten stehen im Detail, mit Beschreibung, Marken, der Leiste
   const grid = await screen.findByRole("list", { name: "Candidates" });
   expect(within(grid).getAllByRole("listitem")).toHaveLength(3);
   expect(screen.getByText("Fürs Hangar-Level")).toBeTruthy();
-  expect(within(grid).getByText("Agent's favorite")).toBeTruthy();
+  // Ohne Favorit gibt es keine Wahl und kein Passt: Nehmen oder Keiner passt.
+  expect(within(grid).queryByText("Agent's favorite")).toBeNull();
   const bar = within(screen.getByRole("region", { name: "Decision" }));
-  expect(bar.getByText("Pick: #2")).toBeTruthy();
-  expect(bar.getByRole("button", { name: /^Looks good/ })).toBeTruthy();
+  expect(bar.getByText("No pick yet: take a candidate, or say that none fits.")).toBeTruthy();
+  expect(bar.queryByRole("button", { name: /^Looks good/ })).toBeNull();
+  expect(within(grid).getByRole("button", { name: "Take candidate 2" })).toBeTruthy();
   expect(screen.getByRole("link", { name: "Open contact sheet" }).getAttribute("href")).toMatch(
     /^\/p\/space-boys\/sets\/schiff-lauf-2/,
   );
-  expect(screen.getByText("ComfyUI delivered a set with 36 candidates.")).toBeTruthy();
+  expect(screen.getByText("ComfyUI leaves the choice among 36 candidates to you.")).toBeTruthy();
   // Es gibt ein Set, aber keine Version, die man vergleicht oder freigibt.
   expect(screen.queryByRole("region", { name: "Compare versions" })).toBeNull();
 });
 
-test("Set: Passt ist ein Klick; der Eintrag geht sofort, der nächste rückt nach; Rückgängig holt ihn zurück", async () => {
+test("Set: Nehmen ist ein Klick; der Eintrag geht sofort, der nächste rückt nach; Rückgängig holt ihn zurück", async () => {
   const calls = fakeServer(withSet());
   const router = renderApp("/");
   await detailHeading("Schiff, Lauf 2");
-  await screen.findByRole("list", { name: "Candidates" });
+  const grid = within(await screen.findByRole("list", { name: "Candidates" }));
 
-  fireEvent.click(screen.getByRole("button", { name: /^Looks good/ }));
+  fireEvent.click(grid.getByRole("button", { name: "Take candidate 2" }));
   await detailHeading("Bergeschlepper Rumpf");
   expect(screen.queryByRole("link", { name: /^Schiff, Lauf 2/ })).toBeNull();
   expect(screen.getByText("1 of 1")).toBeTruthy();
-  expect(notices()).toEqual(["Looks good: #2 · Schiff, Lauf 2Undo"]);
+  expect(notices()).toEqual(["Taken: #2 · Schiff, Lauf 2Undo"]);
   expect(decisions(calls)).toEqual([]);
 
   // Rückgängig: Der Eintrag ist wieder da und gewählt; der Server erfuhr nichts.
@@ -794,12 +798,13 @@ test("Set: Passt ist ein Klick; der Eintrag geht sofort, der nächste rückt nac
   expect(row(/^Schiff, Lauf 2/)).toBeTruthy();
   expect(decisions(calls)).toEqual([]);
 
-  // Noch einmal, diesmal geht es raus (hier ohne die 5 s abzuwarten): Danach wartet das Set auch am Server nicht mehr.
+  // Noch einmal mit der Taste `n` auf der hervorgehobenen Kachel (#1), diesmal geht es raus (hier ohne die 5 s
+  // abzuwarten): Danach wartet das Set auch am Server nicht mehr.
   await screen.findByRole("list", { name: "Candidates" });
-  press("p");
+  press("n");
   await detailHeading("Bergeschlepper Rumpf");
   await act(() => heldActions.flush());
-  expect(decisions(calls).map((c) => c.body)).toEqual([{ kind: "picked", number: 2 }]);
+  expect(decisions(calls).map((c) => c.body)).toEqual([{ kind: "picked", number: 1 }]);
   await waitFor(() =>
     expect(calls.filter((c) => c.route === "GET /inbox").length).toBeGreaterThan(1),
   );
@@ -897,13 +902,13 @@ test("„Du bist dran“ nennt jeden Grund des Eintrags", async () => {
   await detailHeading("Kabine");
 
   expect(screen.getByText("Your turn")).toBeTruthy();
-  expect(screen.getByText("ComfyUI delivered version 1 for review.")).toBeTruthy();
+  expect(screen.getByText("ComfyUI reports your feedback as fixed in version 1.")).toBeTruthy();
   expect(screen.getByText("You were mentioned in an open thread.")).toBeTruthy();
   expect(screen.getByText(/^since /)).toBeTruthy();
 
   press("k");
   await detailHeading("Bergeschlepper Rumpf");
-  expect(screen.getByText("Blender delivered version 3 for review.")).toBeTruthy();
+  expect(screen.getByText("Blender reports your feedback as fixed in version 3.")).toBeTruthy();
 });
 
 test("Wartet auf Agenten: kein Freigeben und Verwerfen, dafür worauf der Agent wartet und „Follow up“", async () => {
@@ -1197,7 +1202,7 @@ test("ein Filter ohne Treffer sagt „No entries match“ an, nicht „All done�
 });
 
 test("bleibt der entschiedene Eintrag, weil ihn ein anderer Grund hält, springt die Ansicht trotzdem zum nächsten", async () => {
-  // Kabine ist in Prüfung und erwähnt dich: Nach dem Freigeben bleibt die Erwähnung.
+  // Kabine meldet dein Feedback als erledigt und erwähnt dich: Nach dem Freigeben bleibt die Erwähnung.
   fakeServer(state());
   const router = renderApp("/?entry=moon-base%2Fkabine");
   await detailHeading("Kabine");
@@ -1209,7 +1214,7 @@ test("bleibt der entschiedene Eintrag, weil ihn ein anderer Grund hält, springt
   expect(router.state.location.search).toEqual({ entry: "space-boys/schiff-lauf-2" });
   // Kabine bleibt in der Liste, mit dem Grund, der übrig ist.
   expect(row(/^Kabine/).textContent).toContain("Mentions you");
-  expect(row(/^Kabine/).textContent).not.toContain("New version");
+  expect(row(/^Kabine/).textContent).not.toContain("Fixes your feedback");
 });
 
 test("bleibt der entschiedene Eintrag und gibt es keinen nächsten, verliert die Leiste den Fokus nicht an die Seite", async () => {

@@ -608,28 +608,36 @@ describe.each(["token", "session"] as const)(
           expect(await counts(client)).toEqual(await lengths(client));
         }
         expect((await counts(s.client)).me).toBeLessThan((await counts(s.everywhere)).me);
-        // Rollenachse (#184): `review` und `candidates` nur ab Bearbeiter, die Zähler folgen den Listen auch dann. Dafür
-        // ein eigenes Asset in Prüfung (andere Proben ändern Anker und das Set).
+        // Rollenachse (#184): `candidates` nur ab Bearbeiter, die Zähler folgen den Listen auch dann. Dafür ein eigenes
+        // Set ohne Favorit (andere Proben ändern Anker und das Set).
         const sha256 = await s.upload("prüfen", "text/plain");
-        const pruefling = await s.api("POST", "/assets", {
-          project: s.own.slug,
-          name: `Prüfling ${via}`,
-          version: { files: [{ path: "p.txt", sha256, role: "main" }] },
+        const lauf = await s.api("POST", `/projects/${s.own.slug}/candidate-sets`, {
+          name: `Prüflauf ${via}`,
         });
-        const review = await s.api("POST", `/assets/${pruefling.body.id}/versions/1/status`, {
-          status: "review",
+        expect(lauf.status).toBe(201);
+        const added = await s.api("POST", `/candidate-sets/${lauf.body.id}/candidates`, {
+          candidates: [{ files: [{ path: "p.txt", sha256, role: "main" }] }],
         });
-        expect(review.status).toBe(200);
-        const reasonsOf = async (client: Client) =>
-          (await client.request("GET", "/inbox?side=me&limit=200")).body.items.flatMap(
-            (e: { reasons: string[] }) => e.reasons,
-          );
+        expect(added.status).toBe(201);
+        const entriesOf = async (client: Client) =>
+          (await client.request("GET", "/inbox?side=me&limit=200")).body.items as {
+            assetId: string;
+            reasons: string[];
+          }[];
         for (const role of ["viewer", "commenter", "editor"] as const) {
           const client = s.user(`${role}-${via}`, { projects: { [s.own.id]: role } }) as Client;
           expect(await counts(client), role).toEqual(await lengths(client));
-          const reasons = await reasonsOf(client);
-          if (role === "editor") expect(reasons, role).toContain("review");
-          else expect(reasons, role).toEqual([]);
+          const entries = await entriesOf(client);
+          if (role === "editor") {
+            expect(entries, role).toContainEqual(
+              expect.objectContaining({ assetId: lauf.body.id, reasons: ["candidates"] }),
+            );
+          } else {
+            expect(
+              entries.flatMap((e) => e.reasons),
+              role,
+            ).toEqual([]);
+          }
         }
       },
       "POST /api/v1/upload-intents": async (s) => {

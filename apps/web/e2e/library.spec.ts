@@ -2,8 +2,8 @@ import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { unwrap } from "@kiste/api";
-import type { Locator, Page } from "@playwright/test";
-import { seed, seedAsAgent, setupAdmin } from "./data.ts";
+import type { Locator } from "@playwright/test";
+import { seed, seedAsAgent, seedAsHuman, setupAdmin } from "./data.ts";
 import { ADMIN_TOKEN, expect, test } from "./fixtures.ts";
 import { box, hitRow } from "./helpers.ts";
 
@@ -18,19 +18,6 @@ const wav = (name: string) => ({
 });
 
 type Status = "approved" | "review" | "rejected";
-
-/**
- * Die Werkzeuge des Seeds im Namen des angemeldeten Menschen (ein Token des Benutzers der Sitzung des Browsers): Was sie
- * anlegen oder markieren, hat ihn als Urheber, anders als mit dem Admin-Token.
- */
-async function seedAsHuman(page: Page, baseURL: string) {
-  const res = await page.request.post("/api/v1/tokens", {
-    headers: { Origin: new URL(baseURL).origin },
-    data: { name: "e2e", scopes: ["read", "write", "comment"] },
-  });
-  expect(res.status()).toBe(201);
-  return seed(baseURL, ((await res.json()) as { token: string }).token);
-}
 
 /** Die Form einer Marke, wie der Browser sie zeichnet: Kreis, abgerundetes Quadrat oder Quadrat. */
 const shapeOf = (mark: Locator) =>

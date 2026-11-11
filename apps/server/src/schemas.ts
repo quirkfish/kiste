@@ -1191,11 +1191,12 @@ export const InboxSide = z.enum(INBOX_SIDES).openapi("InboxSide", {
 });
 
 export const InboxReason = z.enum(INBOX_REASONS).openapi("InboxReason", {
-  description: `Warum ein Eintrag dabei ist. Sicht \`me\`:
-- \`review\`: die aktuelle Version des Assets ist in Prüfung und stammt nicht vom Benutzer, und er hat an ihr keinen offenen Thread (sonst liegt der Ball beim Agenten: \`open_thread\`),
-- \`candidates\`: das Set hat noch keine Entscheidung (ADR 0020), mindestens einen Kandidaten und ist nicht überholt (kein später angelegtes Set desselben Projekts mit demselben Ziel, das entschieden ist oder selbst wartet),
-- \`fix_reported\`: ein Agent hat einen Thread des Benutzers in der aktuellen Version erledigt, und sie ist noch Entwurf oder in Prüfung,
+  description: `Warum ein Eintrag dabei ist. Sicht \`me\`, nur was ohne einen Menschen nicht weitergeht (ADR 0021):
+- \`candidates\`: das Set hat noch keine Entscheidung (ADR 0020), mindestens einen Kandidaten, keinen Favoriten (der Agent überlässt die Wahl dem Menschen) und ist nicht überholt (kein später angelegtes Set desselben Projekts mit demselben Ziel, das entschieden ist oder aktiv mit Kandidaten, mit oder ohne Favorit),
+- \`fix_reported\`: ein Agent hat einen Thread des Benutzers in der aktuellen Version erledigt, sie ist noch Entwurf oder in Prüfung, und der Benutzer hat an ihr keinen offenen Wurzelthread (sonst liegt der Ball beim Agenten: \`open_thread\`),
 - \`mentioned\`: ein anderer erwähnt den Benutzer in einem offenen Thread.
+
+Der Status „In Prüfung“ allein bringt nichts in den Eingang; solche Versionen findet man im Projekt mit dem Filter „Status: In Prüfung“ (\`GET /search\` mit \`status=review\`).
 
 Sicht \`agents\`:
 - \`open_thread\`: offener Thread des Benutzers an einer Version oder einem Kandidaten, den ein Agent angelegt hat,

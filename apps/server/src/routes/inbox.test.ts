@@ -46,19 +46,57 @@ async function setup() {
     return { me, agents, counts: counts.body as { me: number; agents: number } };
   }
   const summary = (entries: Entry[]) => entries.map((e) => [e.ref, ...e.reasons]);
-  return { ...t, agent, bot, rainer, anna, files, asset, inbox, summary };
+  /** Ein Thread Rainers an der aktuellen Version, den der Agent in `version` erledigt: `fix_reported` bei Rainer. */
+  async function reportFix(assetId: string, version = 1) {
+    const comment = await rainer.request("POST", `/assets/${assetId}/comments`, {
+      body: "Rost heller",
+    });
+    expect(comment.status).toBe(201);
+    const resolved = await bot.request("POST", `/comments/${comment.body.id}/resolve`, { version });
+    expect(resolved.status).toBe(200);
+  }
+  return { ...t, agent, bot, rainer, anna, files, asset, inbox, summary, reportFix };
 }
 
 describe("GET /inbox", () => {
-  test("Agent liefert review → Mensch kommentiert → Agent erledigt in v2 → Mensch gibt frei", async () => {
+  test("Agent liefert review → Mensch kommentiert → Agent erledigt in v2 → Mensch kommentiert v2 → Agent erledigt in v3 → Mensch gibt frei", async () => {
     const { bot, rainer, files, asset, inbox, summary } = await setup();
     const anker = await asset(bot, "Anker");
     expect((await inbox(rainer)).counts).toEqual({ me: 0, agents: 0 });
 
+    // Eine Version in Prüfung allein wartet auf niemanden (ADR 0021); sie steht im Projekt unter „Status: In Prüfung“.
     const review = await bot.request("POST", `/assets/${anker.id}/versions/1/status`, {
       status: "review",
     });
     expect(review.status).toBe(200);
+    expect(await inbox(rainer)).toEqual({ me: [], agents: [], counts: { me: 0, agents: 0 } });
+    const listed = await rainer.request(
+      "GET",
+      "/search?project=space-boys&status=review&sort=updated",
+    );
+    expect(listed.body.items.map((a: { id: string }) => a.id)).toEqual([anker.id]);
+
+    // Rainer kommentiert statt freizugeben: Der Ball liegt beim Agenten.
+    const comment = await rainer.request("POST", `/assets/${anker.id}/comments`, {
+      body: "Der Rost ist zu **orange**",
+    });
+    expect(comment.status).toBe(201);
+    const afterComment = await inbox(rainer);
+    expect(afterComment.me).toEqual([]);
+    expect(summary(afterComment.agents)).toEqual([["space-boys/anker", "open_thread"]]);
+    expect(afterComment.counts).toEqual({ me: 0, agents: 1 });
+
+    // Der Agent liefert v2 in Prüfung und erledigt den Thread dort: als gemeldete Korrektur bei Rainer, beim Agenten weg.
+    const v2 = await bot.request("POST", `/assets/${anker.id}/versions`, { files });
+    expect(v2.status).toBe(201);
+    const review2 = await bot.request("POST", `/assets/${anker.id}/versions/2/status`, {
+      status: "review",
+    });
+    expect(review2.status).toBe(200);
+    const resolved = await bot.request("POST", `/comments/${comment.body.id}/resolve`, {
+      version: 2,
+    });
+    expect(resolved.status).toBe(200);
     const first = await rainer.request("GET", "/inbox?side=me");
     expect(first.status).toBe(200);
     expect(first.body.nextCursor).toBeUndefined();
@@ -72,9 +110,9 @@ describe("GET /inbox", () => {
       slug: "anker",
       name: "Anker",
       type: "image",
-      currentVersion: 1,
+      currentVersion: 2,
       status: "review",
-      reasons: ["review"],
+      reasons: ["fix_reported"],
       thumbnailSha256: null,
       counts: null,
       creator: { handle: "comfy-bot", kind: "agent" },
@@ -84,56 +122,58 @@ describe("GET /inbox", () => {
     }
     // Ohne `side` gilt `me`.
     expect((await rainer.request("GET", "/inbox")).body).toEqual(first.body);
-
-    // Rainer kommentiert statt freizugeben: Der Ball liegt beim Agenten, die Version wechselt die Seite.
-    const comment = await rainer.request("POST", `/assets/${anker.id}/comments`, {
-      body: "Der Rost ist zu **orange**",
-    });
-    expect(comment.status).toBe(201);
-    const afterComment = await inbox(rainer);
-    expect(afterComment.me).toEqual([]);
-    expect(summary(afterComment.agents)).toEqual([["space-boys/anker", "open_thread"]]);
-    expect(afterComment.counts).toEqual({ me: 0, agents: 1 });
-
-    // Der Agent liefert v2 in Prüfung und erledigt den Thread dort: wieder bei Rainer, mit `review` und
-    // `fix_reported`, beim Agenten weg.
-    const v2 = await bot.request("POST", `/assets/${anker.id}/versions`, { files });
-    expect(v2.status).toBe(201);
-    const review2 = await bot.request("POST", `/assets/${anker.id}/versions/2/status`, {
-      status: "review",
-    });
-    expect(review2.status).toBe(200);
-    const resolved = await bot.request("POST", `/comments/${comment.body.id}/resolve`, {
-      version: 2,
-    });
-    expect(resolved.status).toBe(200);
     const afterFix = await inbox(rainer);
-    expect(summary(afterFix.me)).toEqual([["space-boys/anker", "review", "fix_reported"]]);
-    expect(afterFix.me[0]).toMatchObject({ currentVersion: 2, status: "review" });
     expect(afterFix.agents).toEqual([]);
     expect(afterFix.counts).toEqual({ me: 1, agents: 0 });
 
-    const approved = await rainer.request("POST", `/assets/${anker.id}/versions/2/status`, {
+    // Rainer kommentiert v2 (Leiste: Kommentieren): Der Eintrag verlässt „Wartet auf dich“ und liegt beim Agenten.
+    const again = await rainer.request("POST", `/assets/${anker.id}/comments`, {
+      body: "Jetzt zu hell",
+    });
+    expect(again.status).toBe(201);
+    const afterAgain = await inbox(rainer);
+    expect(afterAgain.me).toEqual([]);
+    expect(summary(afterAgain.agents)).toEqual([["space-boys/anker", "open_thread"]]);
+    expect(afterAgain.counts).toEqual({ me: 0, agents: 1 });
+
+    // Der Agent liefert v3 und erledigt dort; Rainer gibt frei, und nichts wartet mehr.
+    expect((await bot.request("POST", `/assets/${anker.id}/versions`, { files })).status).toBe(201);
+    const resolved3 = await bot.request("POST", `/comments/${again.body.id}/resolve`, {
+      version: 3,
+    });
+    expect(resolved3.status).toBe(200);
+    expect(summary((await inbox(rainer)).me)).toEqual([["space-boys/anker", "fix_reported"]]);
+    const approved = await rainer.request("POST", `/assets/${anker.id}/versions/3/status`, {
       status: "approved",
     });
     expect(approved.status).toBe(200);
     expect((await inbox(rainer)).counts).toEqual({ me: 0, agents: 0 });
   });
 
-  test("Set mit 41 Kandidaten steht im Eingang, bis ein Mensch entscheidet; ein neuerer Lauf mit demselben Ziel überholt es", async () => {
-    const { bot, rainer, files, inbox } = await setup();
-    const set = await bot.request("POST", "/projects/space-boys/candidate-sets", {
-      name: "Anker-Lauf",
-    });
-    const added = await bot.request("POST", `/candidate-sets/${set.body.id}/candidates`, {
-      candidates: Array.from({ length: 41 }, (_, seed) => ({ files, provenance: { seed } })),
-    });
-    expect(added.status).toBe(201);
-    const ids = (added.body.items as { id: string }[]).map((c) => c.id);
-    expect(ids).toHaveLength(41);
+  test("Set ohne Favorit steht im Eingang, bis ein Mensch entscheidet; ein neuerer Lauf mit demselben Ziel überholt es, ein Favorit nimmt es heraus", async () => {
+    const { bot, rainer, files, asset, inbox } = await setup();
+    const anker = await asset(bot, "Anker");
+    /** Ein Lauf für Anker mit `n` Kandidaten des Agenten. */
+    async function run(name: string, n: number) {
+      const created = await bot.request("POST", "/projects/space-boys/candidate-sets", {
+        name,
+        target: anker.id,
+      });
+      expect(created.status).toBe(201);
+      const added = await bot.request("POST", `/candidate-sets/${created.body.id}/candidates`, {
+        candidates: Array.from({ length: n }, (_, seed) => ({ files, provenance: { seed } })),
+      });
+      expect(added.status).toBe(201);
+      return {
+        id: created.body.id as string,
+        ids: (added.body.items as { id: string }[]).map((c) => c.id),
+      };
+    }
+    const set = await run("Anker-Lauf", 41);
+    expect(set.ids).toHaveLength(41);
 
     /** Der Eintrag des Sets, mit den Zählern von `GET /candidate-sets/{id}` verglichen. */
-    async function entry(id: string = set.body.id) {
+    async function entry(id: string = set.id) {
       const { me, agents } = await inbox(rainer);
       expect(agents).toEqual([]);
       const found = me.find((e) => e.assetId === id);
@@ -151,9 +191,9 @@ describe("GET /inbox", () => {
       creator: { handle: "comfy-bot" },
       counts: { total: 41, kept: 0 },
     });
-    // „Behalten“ ist keine Entscheidung; der Favorit des Agenten auch nicht.
-    const kept = await rainer.request("POST", `/candidate-sets/${set.body.id}/promote`, {
-      ids: ids.slice(40),
+    // „Behalten“ ist keine Entscheidung.
+    const kept = await rainer.request("POST", `/candidate-sets/${set.id}/promote`, {
+      ids: set.ids.slice(40),
       target: { kind: "new-asset", name: "Anker extra" },
     });
     expect(kept.status).toBe(201);
@@ -161,31 +201,31 @@ describe("GET /inbox", () => {
       reasons: ["candidates"],
       counts: { total: 41, kept: 1 },
     });
-    const favorite = await bot.request("PUT", `/candidate-sets/${set.body.id}/favorite`, {
-      number: 2,
-    });
-    expect(favorite.status).toBe(200);
-    expect(await entry()).toMatchObject({ reasons: ["candidates"] });
 
     // Ein neuerer Lauf mit demselben Ziel: Nur er wartet, der alte ist überholt und weiter lesbar.
-    const next = await bot.request("POST", "/projects/space-boys/candidate-sets", {
-      name: "Anker-Lauf 2",
-      target: favorite.body.target.ref,
-    });
-    await bot.request("POST", `/candidate-sets/${next.body.id}/candidates`, {
-      candidates: [{ files, provenance: { seed: 99 } }],
-    });
+    const next = await run("Anker-Lauf 2", 2);
     expect(await entry()).toBeUndefined();
-    expect(await entry(next.body.id)).toMatchObject({ reasons: ["candidates"] });
-    expect((await rainer.request("GET", `/candidate-sets/${set.body.id}`)).status).toBe(200);
+    expect(await entry(next.id)).toMatchObject({ reasons: ["candidates"] });
+    expect((await rainer.request("GET", `/candidate-sets/${set.id}`)).status).toBe(200);
 
-    // Die Entscheidung eines Menschen beendet das Warten.
-    const decided = await rainer.request("PUT", `/candidate-sets/${next.body.id}/decision`, {
+    // Setzt der Agent im neueren Lauf einen Favoriten, wartet keiner mehr (ADR 0021): Der Favorit gilt, bis ein Mensch
+    // anders entscheidet, und der ältere Lauf bleibt überholt.
+    const favorite = await bot.request("PUT", `/candidate-sets/${next.id}/favorite`, { number: 2 });
+    expect(favorite.status).toBe(200);
+    expect(await entry(next.id)).toBeUndefined();
+    expect(await entry()).toBeUndefined();
+    expect((await inbox(rainer)).counts).toEqual({ me: 0, agents: 0 });
+
+    // Ein dritter Lauf ohne Favorit fragt wieder; die Entscheidung eines Menschen beendet das Warten.
+    const third = await run("Anker-Lauf 3", 1);
+    expect(await entry(third.id)).toMatchObject({ reasons: ["candidates"] });
+    const decided = await rainer.request("PUT", `/candidate-sets/${third.id}/decision`, {
       kind: "picked",
       number: 1,
     });
     expect(decided.status).toBe(200);
-    expect(await entry(next.body.id)).toBeUndefined();
+    expect(await entry(third.id)).toBeUndefined();
+    expect((await inbox(rainer)).counts).toEqual({ me: 0, agents: 0 });
   });
 
   test("beide Sichten gehören dem Benutzer: Annas Thread steht bei ihr, nicht bei Rainer", async () => {
@@ -201,14 +241,12 @@ describe("GET /inbox", () => {
   });
 
   test("braucht den Scope `read`; ein beschränktes Token sieht nur seine Projekte, ein fremdes ist unbekannt", async () => {
-    const { api, join, rainer, asset, token, bot, inbox } = await setup();
+    const { api, join, rainer, asset, token, bot, inbox, reportFix } = await setup();
     await api("POST", "/projects", { name: "Anderes" });
     join(rainer, "anderes", "editor");
     const anker = await asset(bot, "Anker");
     const boje = await asset(bot, "Boje", "anderes");
-    for (const a of [anker, boje]) {
-      await bot.request("POST", `/assets/${a.id}/versions/1/status`, { status: "review" });
-    }
+    for (const a of [anker, boje]) await reportFix(a.id);
     // Ein Token mit Benutzer: Rainers Token sieht seinen Eingang.
     const rainerToken = token(rainer.id, { scopes: ["read"] });
     expect((await inbox(rainerToken)).me).toHaveLength(2);
@@ -238,14 +276,12 @@ describe("GET /inbox", () => {
   });
 
   test("archivierte Assets und Projekte erscheinen nicht", async () => {
-    const { api, join, rainer, bot, asset, inbox } = await setup();
+    const { api, join, rainer, bot, asset, inbox, reportFix } = await setup();
     await api("POST", "/projects", { name: "Anderes" });
     join(rainer, "anderes", "project_admin");
     const anker = await asset(bot, "Anker");
     const boje = await asset(bot, "Boje", "anderes");
-    for (const a of [anker, boje]) {
-      await bot.request("POST", `/assets/${a.id}/versions/1/status`, { status: "review" });
-    }
+    for (const a of [anker, boje]) await reportFix(a.id);
     const refs = async () => (await inbox(rainer)).me.map((e) => e.ref).sort();
     expect(await refs()).toEqual(["anderes/boje", "space-boys/anker"]);
     expect((await rainer.request("POST", `/assets/${anker.id}/archive`)).status).toBe(200);
@@ -255,11 +291,8 @@ describe("GET /inbox", () => {
   });
 
   test("Seiten per Cursor; Eingaben werden geprüft", async () => {
-    const { bot, rainer, asset } = await setup();
-    for (const name of ["Anker", "Boje", "Kabine"]) {
-      const a = await asset(bot, name);
-      await bot.request("POST", `/assets/${a.id}/versions/1/status`, { status: "review" });
-    }
+    const { bot, rainer, asset, reportFix } = await setup();
+    for (const name of ["Anker", "Boje", "Kabine"]) await reportFix((await asset(bot, name)).id);
     const first = await rainer.request("GET", "/inbox?side=me&limit=2");
     expect(first.body.items).toHaveLength(2);
     expect(typeof first.body.nextCursor).toBe("string");
@@ -296,8 +329,9 @@ describe("GET /inbox", () => {
 
 describe("GET /inbox nach Rolle (ADR 0016, #184)", () => {
   /**
-   * Im Projekt Space Boys: Anker des Agenten in Prüfung (`review`), ein Set mit einem unmarkierten Kandidaten
-   * (`candidates`) und eine Erwähnung von Betrachterin, Kommentator und Bearbeiterin durch Anna (`mentioned`).
+   * Im Projekt Space Boys: Anker des Agenten in Prüfung (bringt ihn in keiner Rolle in den Eingang, ADR 0021), ein Set
+   * mit einem Kandidaten ohne Favorit (`candidates`) und eine Erwähnung von Betrachterin, Kommentator und Bearbeiterin
+   * durch Anna an Anker (`mentioned`).
    */
   async function roles() {
     const s = await setup();
@@ -320,8 +354,8 @@ describe("GET /inbox nach Rolle (ADR 0016, #184)", () => {
     return { ...s, anker, vera, kurt, eddi, reasons };
   }
 
-  test("Betrachter und Kommentator ohne `review` und `candidates`, ein Bearbeiter mit beiden; `mentioned` für alle", async () => {
-    const { vera, kurt, eddi, inbox, reasons } = await roles();
+  test("Betrachter und Kommentator ohne `candidates`, ein Bearbeiter mit; `mentioned` für alle; die Version in Prüfung bei niemandem", async () => {
+    const { vera, kurt, eddi, inbox, reasons, summary } = await roles();
     for (const client of [vera, kurt]) {
       const { me, agents, counts } = await inbox(client);
       expect(reasons(me)).toEqual(["mentioned"]);
@@ -329,7 +363,9 @@ describe("GET /inbox nach Rolle (ADR 0016, #184)", () => {
       expect(counts).toEqual({ me: 1, agents: 0 });
     }
     const { me, counts } = await inbox(eddi);
-    expect(reasons(me)).toEqual(["candidates", "mentioned", "review"]);
+    expect(reasons(me)).toEqual(["candidates", "mentioned"]);
+    // Anker steht nur wegen der Erwähnung da, nicht weil er in Prüfung ist.
+    expect(summary(me)).toContainEqual(["space-boys/anker", "mentioned"]);
     expect(counts).toEqual({ me: 2, agents: 0 });
   });
 
@@ -338,17 +374,17 @@ describe("GET /inbox nach Rolle (ADR 0016, #184)", () => {
     for (const [client, expected] of [
       [vera, ["mentioned"]],
       [kurt, ["mentioned"]],
-      [eddi, ["candidates", "mentioned", "review"]],
+      [eddi, ["candidates", "mentioned"]],
     ] as const) {
       const { me } = await inbox(client, "&project=space-boys");
       expect(reasons(me)).toEqual(expected);
     }
   });
 
-  test("die Rolle zählt, nicht der Scope: ein `read`-Token eines Bearbeiters sieht `review` und `candidates`", async () => {
+  test("die Rolle zählt, nicht der Scope: ein `read`-Token eines Bearbeiters sieht `candidates`", async () => {
     const { eddi, vera, inbox, reasons, token } = await roles();
     const { me, counts } = await inbox(token(eddi.id, { scopes: ["read"] }));
-    expect(reasons(me)).toEqual(["candidates", "mentioned", "review"]);
+    expect(reasons(me)).toEqual(["candidates", "mentioned"]);
     expect(counts.me).toBe(2);
     // Ein Token mit allen Scopes macht aus einer Betrachterin keine Bearbeiterin.
     expect(reasons((await inbox(token(vera.id))).me)).toEqual(["mentioned"]);
