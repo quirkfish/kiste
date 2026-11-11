@@ -35,6 +35,8 @@ import {
   type OpenFeedbackSchema,
   RenditionInput,
   SearchQuery,
+  SetBuiltInput,
+  type SetBuiltSchema,
   StatusUpdate,
   UploadIntentCreate,
   type UploadIntentSchema,
@@ -50,6 +52,8 @@ type CommentDto = z.infer<typeof CommentSchema>;
 type CandidateSetDto = z.infer<typeof CandidateSetSchema>;
 type CandidateDto = z.infer<typeof CandidateSchema>;
 type OpenFeedbackDto = z.infer<typeof OpenFeedbackSchema>;
+type SetBuiltDto = z.infer<typeof SetBuiltSchema>;
+type SetDecisionDto = NonNullable<CandidateSetDto["decision"]>;
 type UploadIntentDto = z.infer<typeof UploadIntentSchema>;
 type DownloadUrlDto = z.infer<typeof DownloadUrlSchema>;
 
@@ -170,16 +174,26 @@ export const HINTS: Record<string, string> = {
     "This API token may not do this. Managing tokens, agents, project members, invitations, accounts, share links and the audit log never works with an API token; ask a human. Creating a project (create_project, POST /projects) needs an agent token without a project list (one for all projects) with scope write; with any other token, ask a human to create the project or to issue such a token.",
   slug_taken:
     "A project with this slug already exists; error.details.project names it (id, slug, name). Nothing was created. If it is the project you meant, work in it (use its slug as project); otherwise pick another slug or name.",
-  // Nur aus `set_favorite` (ADR 0020). Hier stehen nur Codes, die ein Werkzeug liefern kann; was curl beim Einlösen
-  // einer URL meldet (etwa `url_used`), steht in der Beschreibung des Werkzeugs, das die URL ausgibt.
+  // Nur aus `set_favorite` (ADR 0020) und `set_built` (ADR 0021). Hier stehen nur Codes, die ein Werkzeug liefern kann;
+  // was curl beim Einlösen einer URL meldet (etwa `url_used`), steht in der Beschreibung des Werkzeugs, das die URL
+  // ausgibt.
   set_archived: "The candidate set is archived; a human has to restore it in the web UI first.",
   target_archived: "The target asset is archived; a human has to restore it in the web UI first.",
   agent_only:
-    "Only agent tokens mark a favorite in a candidate set; humans decide in the web UI. Use the token of an agent account.",
+    "Only agent tokens mark a favorite or report a built version in a candidate set; humans decide in the web UI. Use the token of an agent account.",
   set_decided:
     "A human already decided on this candidate set; it takes no more favorites or candidates. Create a follow-up set with create_candidate_set and derivedFrom naming candidates of this set.",
   target_moved:
     "The target asset of the candidate set now lives in another project, so nothing goes into it. Ask a human to move it back, or create a new set with another target.",
+  // Rohmaterial-Sets (ADR 0021): `set_favorite` und `set_built`.
+  not_built:
+    'In a raw-material set only a built candidate can be your favorite. Upload the version you built from it to the target (provenance sources: ["<project>/<set>#<n>"]), report it with set_built, then call set_favorite again.',
+  set_not_raw:
+    "Only raw-material sets (created with raw: true) take set_built. In this set Kiste copies your favorite into the target itself: use set_favorite. raw cannot change later; for a run you build from, create a new set with raw: true.",
+  target_mismatch:
+    "The asset you named is not the target of the set, and a target never changes. Omit asset (the target counts) or name the target; for another asset create a new set.",
+  version_taken:
+    "This version of the target already belongs to a candidate of another set; a version belongs to at most one candidate. Upload what you built from this candidate as a new version of the target and report that one (without version: the current one).",
 };
 
 const text = (value: string): CallToolResult => ({ content: [{ type: "text", text: value }] });
@@ -291,6 +305,13 @@ const clip = (value: string, max: number) =>
     ? `${value.slice(0, max)}… [${value.length} characters, see the web link]`
     : value;
 
+/** Ein Link auf ein Asset in der Web-UI (mit oder ohne `?v=`) auf die Version `version`. */
+function atVersion(url: string, version: number) {
+  const link = new URL(url);
+  link.searchParams.set("v", String(version));
+  return link.toString();
+}
+
 /** So lang ist die Beschreibung in Trefferlisten höchstens; `get_asset` liefert den ganzen Text. */
 const DESCRIPTION_EXCERPT = 200;
 
@@ -386,7 +407,8 @@ const SERVER_INSTRUCTIONS = `Kiste stores the assets of creative projects (image
 - To check what was posted (e.g. after add_comment got no answer) or to read a whole thread, use list_comments.
 - Candidate sets: create one with create_candidate_set and a target (the asset the run is for; pass it when that asset exists, and a follow-up run for the same asset names the same target or derivedFrom, a set with derivedFrom inherits it), add the variants with add_candidates, then mark the candidate you recommend with set_favorite: it becomes the current draft version of the target right away. Keep working with that asset (project/asset); never wait for a human to look at the set.
 - Set a favorite whenever you can choose. A set without a favorite is a question to the human: it waits in their inbox until they decide or a newer set with the same target supersedes it. A set with a favorite never waits in an inbox; the favorite counts until a human decides otherwise. A series of different motifs (nothing to choose) does not go into a set: create each one as its own asset.
-- A human's decision on a set shows up in list_open_feedback as decision: picked (with pick) or none (no candidate fits, with reasons and a note; the pick's version is rejected). A candidate the human took ("Take") becomes the current version of the target; "Looks good" confirms the pick and leaves the current version as it is (a version you uploaded after your favorite stays current). If the pick is not your favorite, an open thread "Gewählt: #n statt deines Favoriten #m." sits on that candidate (in the set's group of list_open_feedback, version = candidate number) and asks you to follow up; resolve it with resolve_comment when you did. A new pick or none resolves it. A decision none stays open until you answer with create_candidate_set and derivedFrom naming candidates of that set. A decided set takes no more favorites or candidates (set_decided).
+- Raw material: if you build the asset from a candidate yourself (cutting, tiling, converting), create the set with raw: true. Kiste then never copies a candidate into the target, not even when a human takes one. Upload what you built as a version of the target (upload_version with provenance sources: ["<project>/<set>#<n>"]), report it with set_built, then mark that candidate with set_favorite. A thread "Gewählt: … Bau daraus eine neue Version." on a candidate asks for the same steps for the candidate the human took: first check that the thread is still open (list_comments with version = candidate number and state open; if not, the human has chosen again), build, upload, report it with set_built (no set_favorite: the set is decided), then resolve the thread with resolve_comment.
+- A human's decision on a set shows up in list_open_feedback as decision: picked (with pick) or none (no candidate fits, with reasons and a note; the pick's version is rejected). A candidate the human took ("Take") becomes the current version of the target; "Looks good" confirms the pick and leaves the current version as it is (a version you uploaded after your favorite stays current). If the pick is not your favorite, an open thread "Gewählt: #n statt deines Favoriten #m." sits on that candidate (in the set's group of list_open_feedback, version = candidate number) and asks you to follow up; resolve it with resolve_comment when you did. A new pick or none resolves it. In a raw-material set the pick can be unbuilt (pick has built: false and no version): the target stays as it is until you build it, the open thread on that candidate ends in "Bau daraus eine neue Version." (without a favorite: "Gewählt: #n. Bau daraus eine neue Version."), and a decision none rejects your favorite's version instead. A decision none stays open until you answer with create_candidate_set and derivedFrom naming candidates of that set. A decided set takes no more favorites or candidates (set_decided).
 - Files never go through MCP. upload_version and add_candidates return presigned URLs: upload with curl -sS --fail-with-body -T <file> "<url>" (no token; not -f, which hides the error JSON of a failed upload). get_download_url returns a URL for curl -fsSo <file> "<url>".
 - Renditions (e.g. preview-glb, the 3D preview of a .blend) go first: upload_rendition gives a URL per file, its upload answers with the sha256, and that goes into renditions of upload_version or add_candidates.
 - Status of a version: draft, review, approved, rejected. Agents set only draft or review; approving and rejecting is up to humans. review means "I consider it done" and puts nothing into an inbox: humans find versions in review in the project and look at them when they like. To ask a human something, @mention them in a comment.
@@ -611,6 +633,33 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
   });
 
   /**
+   * Die Wahl einer Entscheidung kompakt (ADR 0021): eine gebaute wie in der API (`{number, ref, version, url}`), eine
+   * noch nicht gebaute (Rohmaterial-Set, `version: null`) als `{number, ref, built: false}` ohne die leeren Felder; `ref`
+   * fehlt, solange das Set kein Ziel hat.
+   */
+  const compactPick = (pick: SetDecisionDto["pick"]) =>
+    pick === null || pick.version !== null
+      ? pick
+      : { number: pick.number, ref: pick.ref ?? undefined, built: false as const };
+
+  /**
+   * Ob die Wahl eines Sets noch nicht gebaut ist (Rohmaterial-Set, ADR 0021). Nach einer Entscheidung sagt es deren Wahl
+   * (`version: null`; ein verborgenes Ziel verbirgt auch sie). Davor ist die Wahl der Favorit, und der war gebaut; nicht
+   * gebaut ist er nur, wenn `set_built` seine Version inzwischen einem anderen Kandidaten des Sets gab.
+   */
+  const unbuiltPick = (s: CandidateSetDto) => {
+    if (s.pick === null) return false;
+    if (s.decision) return s.decision.pick?.version === null;
+    return s.raw && s.target?.version === null;
+  };
+
+  /** Die Wahl eines Sets kompakt: ihre Nummer, noch nicht gebaut `{number, built: false}`; ohne Wahl fehlt sie. */
+  const setPick = (s: CandidateSetDto) => {
+    if (s.pick === null) return undefined;
+    return unbuiltPick(s) ? { number: s.pick, built: false as const } : s.pick;
+  };
+
+  /**
    * Eine Seite Kandidaten eines Sets, kompakt: Ein Set hat leicht Hunderte, und jeder trägt sonst seine ganze Herkunft
    * (bei ComfyUI oft Workflow und langen Prompt); 200 davon waren rund 240 000 Zeichen in einem Ergebnis. Den Prompt,
    * den alle Kandidaten der Seite teilen, gibt es nur einmal; ein abweichender steht gekürzt am Kandidaten.
@@ -634,9 +683,11 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
       currentVersion: page.currentVersion,
       counts: page.counts,
       url: assetWebUrl(publicUrl, page),
+      // Nur bei einem Rohmaterial-Set (ADR 0021), sonst fehlt es (kompakt).
+      raw: page.raw ? true : undefined,
       // Favorit, Wahl, Ziel und Entscheidung (ADR 0020); ohne fehlen sie (kompakt).
       favorite: page.favorite ?? undefined,
-      pick: page.pick ?? undefined,
+      pick: setPick(page),
       target: page.target ? compactTarget(page.target) : undefined,
       decision: page.decision
         ? { kind: page.decision.kind, by: handle(page.decision.by), at: page.decision.at }
@@ -667,7 +718,7 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
       title: "List versions",
       description: `List the versions of an asset, oldest first: number, status, note, creator, files (path, size, MIME type), metadata (auto: read from the file, e.g. image size, prompt, seed; without raw PNG chunks), self-checks (metadata.checks) as checks: passed, total and the failed ones, provenance and web link. Values over 2000 characters (e.g. a whole workflow) are replaced by a note; the web UI shows them.
 
-For a candidate set: one page of its candidates by number (default ${CANDIDATE_PAGE.default}, at most ${CANDIDATE_PAGE.max}), compact: number, seed, thumbnail (true if there is one: get_download_url with version = number and rendition "thumb-256"), promoted (the version of its own asset, if a human kept it), targetVersion (its version in the set's target, once it was favorite or pick) and web link, plus counts for the whole set (total, kept), your favorite, the pick (the candidate that counts), the target (ref and the version of the pick there) and a human's decision (kind, by, at), each absent without one. A prompt all candidates of the page share comes once as prompt; otherwise each candidate has its own, cut to ${CANDIDATE_PROMPT_LENGTH} characters. If nextCursor is present, call again with cursor = nextCursor. ${needs("read")}`,
+For a candidate set: one page of its candidates by number (default ${CANDIDATE_PAGE.default}, at most ${CANDIDATE_PAGE.max}), compact: number, seed, thumbnail (true if there is one: get_download_url with version = number and rendition "thumb-256"), promoted (the version of its own asset, if a human kept it), targetVersion (its version in the set's target, once it was favorite or pick, or reported with set_built) and web link, plus counts for the whole set (total, kept), raw: true for a raw-material set, your favorite, the pick (the candidate that counts; in a raw-material set {number, built: false} while it is not built yet), the target (ref and the version of the pick there) and a human's decision (kind, by, at), each absent without one. A prompt all candidates of the page share comes once as prompt; otherwise each candidate has its own, cut to ${CANDIDATE_PROMPT_LENGTH} characters. If nextCursor is present, call again with cursor = nextCursor. ${needs("read")}`,
       inputSchema: z.object({
         asset: AssetRef,
         limit: z
@@ -979,7 +1030,7 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
     "create_candidate_set",
     {
       title: "Create a candidate set",
-      description: `Create an empty candidate set in a project: a contact sheet for many variants of one generation run (e.g. seeds of a ComfyUI workflow), to choose one of them. A series of different motifs (nothing to choose) does not go into a set; create each one with create_asset. Add files with add_candidates, then mark the one you recommend with set_favorite whenever you can choose: it becomes the current version of the set's target asset, and you keep working with that. A set without a favorite is a question to the human and waits in their inbox until they decide or a newer set with the same target supersedes it; a set with a favorite never waits in an inbox. target names that asset (the one the run is for): pass it when the asset exists, and name the same target (or derivedFrom) in a follow-up run for the same asset. Without it, a set with derivedFrom inherits the one target of its earlier sets (different targets: error, pass target), otherwise the first favorite creates an asset named after the set. A run that follows from an earlier one names the candidates it builds on in derivedFrom; the result then lists that chain, and a human's decision none on the earlier run (in list_open_feedback) is answered. ${needs("write")}`,
+      description: `Create an empty candidate set in a project: a contact sheet for many variants of one generation run (e.g. seeds of a ComfyUI workflow), to choose one of them. A series of different motifs (nothing to choose) does not go into a set; create each one with create_asset. Add files with add_candidates, then mark the one you recommend with set_favorite whenever you can choose: it becomes the current version of the set's target asset, and you keep working with that. A set without a favorite is a question to the human and waits in their inbox until they decide or a newer set with the same target supersedes it; a set with a favorite never waits in an inbox. target names that asset (the one the run is for): pass it when the asset exists, and name the same target (or derivedFrom) in a follow-up run for the same asset. Without it, a set with derivedFrom inherits the one target of its earlier sets (different targets: error, pass target), otherwise the first favorite creates an asset named after the set. If you build the asset from a candidate yourself (cutting, tiling, converting), pass raw: true: Kiste then never copies a candidate into the target. Upload what you built as a version of the target (provenance sources: ["<project>/<set>#<n>"]), report it with set_built (without a target, the asset you name there becomes it), then mark it with set_favorite. A run that follows from an earlier one names the candidates it builds on in derivedFrom; the result then lists that chain, and a human's decision none on the earlier run (in list_open_feedback) is answered. The result has raw: true for a raw-material set. ${needs("write")}`,
       inputSchema: z.object({
         project: AssetCreate.shape.project.describe("Project slug or ID"),
         name: CandidateSetCreate.shape.name.describe("Display name, e.g. the run"),
@@ -996,10 +1047,13 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
           "Optional provenance shared by all candidates (tool, workflow, model); a candidate's own values win",
         ),
         target: CandidateSetCreate.shape.target.describe(
-          'Optional: the asset this run is for, "project/asset" or ID, in the same project and not archived (e.g. "space-boys/anchor"); pass it when the asset exists. Your favorite and a human\'s pick become versions of it. A newer set with the same target supersedes an older one without a favorite in the human\'s inbox. It cannot change later',
+          'Optional: the asset this run is for, "project/asset" or ID, in the same project and not archived (e.g. "space-boys/anchor"); pass it when the asset exists. Your favorite and a human\'s pick become versions of it. In a raw-material set (raw) Kiste copies no candidate into it: only what you build and report with set_built becomes a version (an unbuilt pick gets none), and without a target the asset you name in set_built becomes it. A newer set with the same target supersedes an older one without a favorite in the human\'s inbox. It cannot change later',
         ),
         derivedFrom: DerivedFrom.optional().describe(
           'Optional: the candidates this run follows from, e.g. [{"ref": "space-boys/anchor-run-1", "number": 17}]. Each names a candidate set of the same project and a candidate number that exists, else the error lists the valid numbers. This ends the open decision none on those sets (decision in list_open_feedback). Use it instead of provenance.derivedFrom.',
+        ),
+        raw: CandidateSetCreate.shape.raw.describe(
+          "Optional: true if the candidates are raw material you build the asset from (cutting, tiling, converting). Kiste then never copies a candidate into the target: you report each built version with set_built, and only a built candidate can be your favorite. Without it, a set with derivedFrom inherits it from its earlier sets when they agree (otherwise an error asks you to pass raw), else it is false. It cannot change later",
         ),
         idempotencyKey: Key.optional(),
       }),
@@ -1024,6 +1078,8 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
           id: set.id,
           name: set.name,
           url: assetWebUrl(publicUrl, set),
+          // Nur bei einem Rohmaterial-Set (ADR 0021), sonst fehlt es (kompakt).
+          raw: set.raw ? true : undefined,
           // Ohne Ziel fehlt das Feld (kompakt).
           target: set.target ? compactTarget(set.target) : undefined,
           // Ohne Vorgänger fehlt das Feld (kompakt).
@@ -1045,7 +1101,7 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
     "set_favorite",
     {
       title: "Mark your favorite candidate",
-      description: `Mark the candidate you recommend in a candidate set as your favorite (one per set; a new one replaces it). It becomes the current draft version of the set's target asset at once, so keep working with that asset (get_download_url, upload_version, set_status) without waiting for a human: the result names target (project/asset), its version and web link. Without a target, a new asset named after the set (without "Run N") becomes the target. Marking an earlier favorite again makes its version current again, without a copy. A human may later pick another candidate: if they take it, it becomes the current version of the same target ("Looks good" leaves the current version as it is), and list_open_feedback shows the decision and an open thread on that candidate (in the set's group, version = candidate number). Once a human decided, the set takes no favorite (set_decided): create a follow-up set with derivedFrom. Only agent tokens (agent_only otherwise). ${needs("read", "write")}`,
+      description: `Mark the candidate you recommend in a candidate set as your favorite (one per set; a new one replaces it). It becomes the current draft version of the set's target asset at once, so keep working with that asset (get_download_url, upload_version, set_status) without waiting for a human: the result names target (project/asset), its version and web link. Without a target, a new asset named after the set (without "Run N") becomes the target. Marking an earlier favorite again makes its version current again, without a copy. In a raw-material set (created with raw: true) Kiste never copies: only a candidate you reported with set_built can be your favorite (not_built otherwise), and its built version becomes current. A human may later pick another candidate: if they take it, it becomes the current version of the same target ("Looks good" leaves the current version as it is), and list_open_feedback shows the decision and an open thread on that candidate (in the set's group, version = candidate number). In a raw-material set a candidate they take that is not built yet only becomes the pick, and the thread asks you to build it (see set_built). Once a human decided, the set takes no favorite (set_decided): create a follow-up set with derivedFrom. Only agent tokens (agent_only otherwise). ${needs("read", "write")}`,
       inputSchema: z.object({
         set: SetRef,
         number: VersionNumber.describe("Number of the candidate in the set"),
@@ -1074,6 +1130,59 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
           pick: result.pick,
           target: result.target ? compactTarget(result.target) : undefined,
           url: assetWebUrl(publicUrl, result, number),
+        };
+      }),
+  );
+
+  server.registerTool(
+    "set_built",
+    {
+      title: "Report a version built from a candidate",
+      description: `In a raw-material set (created with raw: true), report that you built a version of the set's target from one of its candidates (cut, tiled, converted): that version becomes the candidate's version in the target. Kiste never copies a candidate in such a set. First upload what you built to the target with upload_version (provenance sources: ["<project>/<set>#<n>"]), then call set_built with the candidate number; version defaults to the current version of the target, the one your upload just made. If the set has a target, omit asset or name that target (target_mismatch otherwise); if it has none, asset names one (project/asset or ID, kind asset, in the set's project, not archived), and it becomes the target. A version belongs to at most one candidate: if another candidate of this set had it, it moves to this one; if a candidate of another set has it, version_taken. Nothing else changes: favorite, pick, decision, the current version of the target and an open thread stay as they are. Before a human decided, mark the candidate with set_favorite next. set_built also works after a decision: isPick says whether the candidate is the set's pick, and false while the set has a pick means a human took another candidate in the meantime (see list_open_feedback). Once you built the candidate a human took (thread "Gewählt: … Bau daraus eine neue Version."), resolve that thread with resolve_comment. Returns set, number, target (ref, this version and its web link), isPick and the web link of the candidate. Only agent tokens (agent_only otherwise); a set without raw gives set_not_raw. ${needs("read", "write")}`,
+      inputSchema: z.object({
+        set: SetRef,
+        number: SetBuiltInput.shape.number.describe(
+          "Number of the candidate you built the version from",
+        ),
+        asset: SetBuiltInput.shape.asset.describe(
+          'Optional if the set has a target (then only that one): the target as "project/asset" or ID. Required if the set has none: the asset you uploaded to (kind asset, same project, not archived); it becomes the target',
+        ),
+        version: SetBuiltInput.shape.version.describe(
+          "Optional: the number of the version you built in the target; default: its current version",
+        ),
+        idempotencyKey: Key.optional(),
+      }),
+      annotations: { ...WRITES, idempotentHint: true },
+    },
+    ({ set, idempotencyKey, ...body }) =>
+      respond(async () => {
+        const s = await resolveAsset(set);
+        if (s.kind !== "candidate_set") {
+          throw new ToolError(
+            "not_a_candidate_set",
+            `${s.ref} is an asset, not a candidate set; set_built reports a candidate of a set.`,
+          );
+        }
+        const result = await api<SetBuiltDto>({
+          method: "PUT",
+          path: `/candidate-sets/${segment(s.id)}/built`,
+          body,
+          idempotencyKey: toolKey("set_built", idempotencyKey),
+        });
+        const { target } = result.set;
+        return {
+          set: result.set.ref,
+          number: result.number,
+          // Nach `set_built` hat das Set immer ein Ziel; ein verborgenes ergibt vorher `target_moved`.
+          target: target
+            ? {
+                ref: target.ref,
+                version: result.version,
+                url: atVersion(target.url, result.version),
+              }
+            : undefined,
+          isPick: result.isPick,
+          url: assetWebUrl(publicUrl, result.set, result.number),
         };
       }),
   );
@@ -1212,7 +1321,7 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
     "list_open_feedback",
     {
       title: "List open feedback",
-      description: `Your open feedback, the main entry point for agents: open comment threads on versions and candidates you created or that @mention you, open rejections of your versions (open while the rejected version is the current one), and decisions of humans on candidate sets with your candidates. Grouped by asset or set, oldest first, with web links; comments are Markdown. A thread whose first comment points to a spot of its version has anchor: kind point or rect (image or video: x, y, w, h normalized 0 to 1 from the top left; t seconds for video), time (from, to in seconds), lines (from, to 1-based, quote = the marked text) or surface (3D: position in meters, node = glTF node name, camera); for a point or rectangle in an image of known size also anchorPx, the pixel in the main file (download it with get_download_url and look there). Without a spot both are absent. A set can carry decision, what a human decided on it, with by and at: kind picked (a candidate counts: pick has its number, the target ref and its version there; favorite is yours; a candidate the human took is the current version of the target, while "Looks good" leaves the current version as it is) or none (no candidate fits, with reasons from proportions, style, detail, prompt, technical and a note; the pick's version in the target is rejected and shows up as the rejection of the target). picked is information and comes once (within since, without since the last 7 days); none stays until your follow-up set with derivedFrom. If the human picked another candidate than your favorite, an open thread "Gewählt: #n statt deines Favoriten #m." sits on that candidate, in threads of the set's group (version = candidate number): follow up, then resolve it with resolve_comment; a new pick or none resolves it. Poll in a loop: first call without since; afterwards pass since = nextSince of the previous call to get only what changed. If nextCursor is present, call again with cursor = nextCursor until it is absent; only then move since forward. Reply with add_comment (parentId = thread id), mark a thread done with resolve_comment, upload a fix with upload_version and set it to review with set_status. ${needs("read")}`,
+      description: `Your open feedback, the main entry point for agents: open comment threads on versions and candidates you created or that @mention you, open rejections of your versions (open while the rejected version is the current one), and decisions of humans on candidate sets with your candidates. Grouped by asset or set, oldest first, with web links; comments are Markdown. A thread whose first comment points to a spot of its version has anchor: kind point or rect (image or video: x, y, w, h normalized 0 to 1 from the top left; t seconds for video), time (from, to in seconds), lines (from, to 1-based, quote = the marked text) or surface (3D: position in meters, node = glTF node name, camera); for a point or rectangle in an image of known size also anchorPx, the pixel in the main file (download it with get_download_url and look there). Without a spot both are absent. A raw-material set has raw: true (you build the target's versions from its candidates and report them with set_built). A set can carry decision, what a human decided on it, with by and at: kind picked (a candidate counts: pick has its number, the target ref and its version there; favorite is yours; a candidate the human took is the current version of the target, while "Looks good" leaves the current version as it is; in a raw-material set a pick not built yet is {number, ref, built: false}, without ref while the set has no target, and the target stays as it is) or none (no candidate fits, with reasons from proportions, style, detail, prompt, technical and a note; the pick's version in the target is rejected, for a pick not built yet your favorite's, and shows up as the rejection of the target). picked is information and comes once (within since, without since the last 7 days); none stays until your follow-up set with derivedFrom. If the human picked another candidate than your favorite, an open thread "Gewählt: #n statt deines Favoriten #m." sits on that candidate, in threads of the set's group (version = candidate number): follow up, then resolve it with resolve_comment; a new pick or none resolves it. For a pick not built yet the thread ends in "Bau daraus eine neue Version." (without a favorite: "Gewählt: #n. Bau daraus eine neue Version."): build that candidate, upload it to the target, report it with set_built, then resolve the thread. Poll in a loop: first call without since; afterwards pass since = nextSince of the previous call to get only what changed. If nextCursor is present, call again with cursor = nextCursor until it is absent; only then move since forward. Reply with add_comment (parentId = thread id), mark a thread done with resolve_comment, upload a fix with upload_version and set it to review with set_status. ${needs("read")}`,
       inputSchema: z.object({
         project: feedback.project.describe("Only this project (slug or ID)"),
         since: feedback.since.describe(
@@ -1231,6 +1340,8 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
         return {
           items: f.items.map((g) => ({
             ...g,
+            // Kompakt: nur ein Rohmaterial-Set trägt `raw` (ADR 0021).
+            raw: g.raw ? true : undefined,
             threads: g.threads.map((t) => ({
               ...t,
               // Ohne Ort fehlen die Felder (kompakt); `anchorPx` gibt es nur bei einem Bild bekannter Größe.
@@ -1242,7 +1353,12 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
               ...g.rejection,
               rejectedBy: handle(g.rejection.rejectedBy),
             },
-            decision: g.decision && { ...g.decision, by: handle(g.decision.by) },
+            decision: g.decision && {
+              ...g.decision,
+              // Eine noch nicht gebaute Wahl (ADR 0021) ohne die leeren Felder, dafür `built: false`.
+              pick: compactPick(g.decision.pick),
+              by: handle(g.decision.by),
+            },
           })),
           nextCursor: f.nextCursor,
           nextSince: f.nextSince,

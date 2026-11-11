@@ -175,6 +175,12 @@ export const assets = sqliteTable(
      * (ältere stehen an der Version der Wahl im Ziel).
      */
     setPickThreadId: text("set_pick_thread_id").references((): AnySQLiteColumn => comments.id),
+    /**
+     * Nur bei Kandidaten-Sets: Rohmaterial (ADR 0021). Der Agent baut aus einem Kandidaten erst das Asset; Kiste kopiert
+     * nie einen Kandidaten ins Ziel, der Agent meldet jede gebaute Version mit `set_built`. Beim Anlegen festgelegt
+     * (oder von den Vorgängern geerbt), danach unveränderlich; bei Assets immer false.
+     */
+    setRaw: integer("set_raw", { mode: "boolean" }).notNull().default(false),
     currentVersionId: text("current_version_id").references((): AnySQLiteColumn => versions.id),
     archivedAt: integer("archived_at", { mode: "timestamp_ms" }),
     createdAt: createdAt(),
@@ -403,27 +409,38 @@ export const statusChanges = sqliteTable(
 /**
  * Kandidaten eines Kandidaten-Sets (F-20–F-22, ADR 0006): je Version eines Sets genau eine Zeile, nach dem Behalten mit
  * der daraus entstandenen Version eines eigenen Assets und, seit er Favorit oder Wahl war, mit seiner Version im Ziel des
- * Sets (ADR 0020).
+ * Sets (ADR 0020); in einem Rohmaterial-Set (ADR 0021) erst, seit der Agent sie mit `set_built` meldete.
  */
-export const candidates = sqliteTable("candidates", {
-  versionId: text("version_id")
-    .primaryKey()
-    .references(() => versions.id),
-  /**
-   * „Behalten als“ (ADR 0020): die erste Version des eigenen Assets, das beim Behalten (`POST …/promote`, `new-asset`)
-   * entstand. Ältere Übernahmen in ein anderes Asset als das Ziel stehen ebenfalls hier.
-   */
-  promotedVersionId: text("promoted_version_id").references(() => versions.id),
-  /** Zeitpunkt des Behaltens, zugleich `created_at` der entstandenen Version. */
-  promotedAt: integer("promoted_at", { mode: "timestamp_ms" }),
-  /** Wer behalten hat; leer beim Admin-Token und bei älteren Zeilen (unbekannt, #185). */
-  promotedBy: text("promoted_by").references(() => users.id),
-  /**
-   * Die Version des Kandidaten im Ziel seines Sets (ADR 0020), seit er zum ersten Mal Favorit oder Wahl war; wird er
-   * es wieder, wird diese Version wieder aktuell, statt dass eine zweite entsteht.
-   */
-  targetVersionId: text("target_version_id").references(() => versions.id),
-});
+export const candidates = sqliteTable(
+  "candidates",
+  {
+    versionId: text("version_id")
+      .primaryKey()
+      .references(() => versions.id),
+    /**
+     * „Behalten als“ (ADR 0020): die erste Version des eigenen Assets, das beim Behalten (`POST …/promote`, `new-asset`)
+     * entstand. Ältere Übernahmen in ein anderes Asset als das Ziel stehen ebenfalls hier.
+     */
+    promotedVersionId: text("promoted_version_id").references(() => versions.id),
+    /** Zeitpunkt des Behaltens, zugleich `created_at` der entstandenen Version. */
+    promotedAt: integer("promoted_at", { mode: "timestamp_ms" }),
+    /** Wer behalten hat; leer beim Admin-Token und bei älteren Zeilen (unbekannt, #185). */
+    promotedBy: text("promoted_by").references(() => users.id),
+    /**
+     * Die Version des Kandidaten im Ziel seines Sets (ADR 0020): seit er zum ersten Mal Favorit oder Wahl war; wird er es
+     * wieder, wird diese Version wieder aktuell, statt dass eine zweite entsteht. In Rohmaterial-Sets (ADR 0021) setzt sie
+     * nur der Agent mit `set_built`; meldet er dieselbe Version für einen anderen Kandidaten desselben Sets, wechselt sie
+     * dorthin.
+     */
+    targetVersionId: text("target_version_id").references(() => versions.id),
+  },
+  (t) => [
+    // Eine Version gehört höchstens einem Kandidaten (ADR 0021); `set_built` prüft das vorher (`version_taken`).
+    uniqueIndex("candidates_target_version")
+      .on(t.targetVersionId)
+      .where(sql`${t.targetVersionId} IS NOT NULL`),
+  ],
+);
 
 /** Aufgelöste @Erwähnungen eines Kommentars; unbekannte Handles bleiben nur Text. */
 export const commentMentions = sqliteTable(

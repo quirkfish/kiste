@@ -92,6 +92,8 @@ export type FeedbackGroup = {
   /** `projekt/asset` bzw. `projekt/set`. */
   ref: string;
   name: string;
+  /** Nur bei Kandidaten-Sets: ein Rohmaterial-Set (ADR 0021); bei Assets `false`. */
+  raw: boolean;
   /** Aktuelle Version und ihr Status; bei Kandidaten-Sets `null` (dort ohne fachliche Bedeutung, ADR 0006). */
   currentVersion: number | null;
   status: VersionStatus | null;
@@ -372,6 +374,8 @@ function withContent(db: Conn, page: Group[]): FeedbackGroup[] {
         setOutcomeNote: assets.setOutcomeNote,
         setOutcomeBy: assets.setOutcomeBy,
         setOutcomeAt: assets.setOutcomeAt,
+        setTargetId: assets.setTargetId,
+        setRaw: assets.setRaw,
       })
       .from(assets)
       .innerJoin(projects, eq(projects.id, assets.projectId))
@@ -458,6 +462,7 @@ function withContent(db: Conn, page: Group[]): FeedbackGroup[] {
       slug: asset.slug,
       ref: `${asset.projectSlug}/${asset.slug}`,
       name: asset.name,
+      raw: isSet && asset.setRaw,
       currentVersion: isSet ? null : asset.currentVersion,
       status: isSet ? null : asset.status,
       oldestAt: new Date(group.oldest),

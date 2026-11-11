@@ -19,6 +19,8 @@ const HINTS: Record<string, string> = {
     'A human already decided on this set; it takes no more favorites. Create a follow-up set with "kiste set create … --derived-from <project/set>#<n>".',
   target_moved:
     "The target asset of the set now lives in another project; a human has to move it back.",
+  not_built:
+    "In a raw-material set only a built candidate can be the favorite: push the version you built from it to the target, report it with kiste set built <project/set> <number>, then mark it again.",
 };
 
 export const setFavorite: Subcommand = {
@@ -32,6 +34,8 @@ export const setFavorite: Subcommand = {
     "  candidate later; if they take it, its version becomes the current one of the target. kiste feedback then shows",
     "  the decision and a thread on that candidate, in the set's group.",
     "  After a decision the set takes no favorite (exit 1, set_decided): create a follow-up set with --derived-from.",
+    "  In a raw-material set (set create --raw) Kiste copies nothing: only a candidate you reported with set built can",
+    "  be the favorite (else exit 1, not_built), and the version you built from it becomes the current one.",
     optionsHelp([
       [
         "--idempotency-key <key>",

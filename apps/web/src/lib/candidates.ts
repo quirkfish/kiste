@@ -1,5 +1,6 @@
 // Kandidaten-Sets (F-20–F-23, ADR 0020, ADR 0021): der Zustand der Ansicht in der Adresse (Einzelansicht, Kachelgröße)
-// und die Regeln dahinter (Nachbarn, Favorit, Wahl, Behalten, was „Nehmen“ und „+ Behalten“ dürfen), ohne React.
+// und die Regeln dahinter (Nachbarn, Favorit, Wahl, Behalten, Rohmaterial, was „Nehmen“ und „+ Behalten“ dürfen), ohne
+// React.
 import type { Candidate, CandidateSet } from "@kiste/api";
 import type { TFunction } from "i18next";
 import { mainFile, viewableImage } from "@/lib/version-info";
@@ -70,14 +71,16 @@ export const adjacent = (list: readonly Candidate[], number: number, direction: 
     : list.findLast((candidate) => candidate.number < number);
 
 /**
- * Was ein Set über seine Kandidaten weiß (ADR 0020, ADR 0021): Favorit des Agenten, Wahl, Entscheidung und das Ziel mit
- * der Version der Wahl dort (`target.version`) und seiner aktuellen (`target.currentVersion`).
+ * Was ein Set über seine Kandidaten weiß (ADR 0020, ADR 0021): Favorit des Agenten, Wahl, Entscheidung, das Ziel mit
+ * der Version der Wahl dort (`target.version`) und seiner aktuellen (`target.currentVersion`) und ob es ein
+ * Rohmaterial-Set ist (`raw`).
  */
-export type SetChoices = Pick<CandidateSet, "favorite" | "pick" | "decision" | "target">;
+export type SetChoices = Pick<CandidateSet, "favorite" | "pick" | "decision" | "target" | "raw">;
 
 /**
  * Was eine Kachel trägt: `favorite` (der Favorit des Agenten), `picked` (die Wahl; bei „Keiner passt“ ist ihre Version
- * verworfen, `rejected`), `current` (die Version der Wahl ist die aktuelle des Ziels), `kept` (als eigenes Asset
+ * verworfen, `rejected`), `current` (die Version der Wahl ist die aktuelle des Ziels), `unbuilt` (in einem
+ * Rohmaterial-Set hat der Agent aus dem Kandidaten noch keine Version des Ziels gebaut), `kept` (als eigenes Asset
  * behalten, mit Ref) und `keeping` („+ Behalten“ wartet noch).
  */
 export type CandidateState = {
@@ -85,6 +88,7 @@ export type CandidateState = {
   picked: boolean;
   rejected: boolean;
   current: boolean;
+  unbuilt: boolean;
   kept: boolean;
   keeping: boolean;
 };
@@ -95,13 +99,19 @@ export function candidateState(
   keeping: ReadonlySet<number> = new Set(),
 ): CandidateState {
   const picked = set.pick === candidate.number;
+  // Ohne sichtbares Ziel fehlt auch `targetVersion`; das Set weiß es dann selbst nicht besser.
+  const unbuilt = set.raw && candidate.targetVersion === null;
   return {
     favorite: set.favorite === candidate.number,
     picked,
     rejected: picked && set.decision?.kind === "none",
     // Ohne sichtbares Ziel (es liegt heute in einem anderen Projekt) weiß die Ansicht es nicht; „Nehmen“ ginge dort ohnehin
-    // nicht (`target_moved`), also gilt die Wahl als aktuell.
-    current: picked && (set.target === null || set.target.version === set.target.currentVersion),
+    // nicht (`target_moved`), also gilt die Wahl als aktuell. Eine nicht gebaute Wahl hat keine Version im Ziel.
+    current:
+      picked &&
+      !unbuilt &&
+      (set.target === null || set.target.version === set.target.currentVersion),
+    unbuilt,
     kept: candidate.promoted !== null,
     keeping: keeping.has(candidate.number) && candidate.promoted === null,
   };
@@ -110,9 +120,19 @@ export function candidateState(
 /**
  * „Nehmen“ macht die Version eines Kandidaten zur aktuellen des Ziels (ADR 0021). Es geht an jedem Kandidaten außer der
  * Wahl, und an der Wahl, wenn ihre Version nicht (mehr) die aktuelle ist: Ein späterer Upload oder ein anderer Lauf hat
- * sie verdrängt, „Nehmen“ holt sie zurück.
+ * sie verdrängt, „Nehmen“ holt sie zurück. In einem Rohmaterial-Set macht „Nehmen“ einen nicht gebauten Kandidaten nur
+ * zur Wahl (der Agent baut ihn dann); an einer nicht gebauten Wahl gibt es deshalb nichts zu nehmen.
  */
-export const canTake = (state: CandidateState) => !state.picked || !state.current;
+export const canTake = (state: CandidateState) =>
+  !state.picked || (!state.current && !state.unbuilt);
+
+/**
+ * Ist die Wahl einer Entscheidung `picked` in einem Rohmaterial-Set noch nicht gebaut (ADR 0021)? Dann bleibt das Ziel,
+ * wie es ist, bis der Agent daraus eine neue Version gebaut hat. `decision.pick` fehlt, wenn das Ziel verborgen ist; dann
+ * weiß es die Ansicht nicht.
+ */
+export const awaitsBuild = (set: Pick<CandidateSet, "raw" | "decision">) =>
+  set.raw && set.decision?.kind === "picked" && set.decision.pick?.version === null;
 
 /**
  * Für Nehmen und Passt, die zum nächsten Set führen: Der zweite Klick eines Doppelklicks (`detail` 2) träfe dort schon das

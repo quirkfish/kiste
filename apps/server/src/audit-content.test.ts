@@ -774,6 +774,43 @@ const SCENARIOS: Scenario[] = [
     ],
   },
   {
+    // Nur Agenten melden gebaute Versionen (ADR 0021): wie beim Favoriten immer über das Token des Agenten.
+    route: "PUT /api/v1/candidate-sets/:id/built",
+    name: "gebaute Version eines Rohmaterial-Sets melden",
+    auth: ["token"],
+    setup: async (f) => {
+      const anchor = await assetWithVersions(f);
+      const set = ok(
+        await f.clients.admin("POST", `/projects/${f.project.id}/candidate-sets`, {
+          name: "Lauf",
+          raw: true,
+          target: anchor.id,
+        }),
+      );
+      ok(
+        await f.clients.admin("POST", `/candidate-sets/${set.id}/candidates`, {
+          candidates: [f.version("k0.png")],
+        }),
+      );
+      return { set, anchor };
+    },
+    run: (f, _send, { set }, headers) =>
+      f.clients.token("PUT", `/candidate-sets/${set.id}/built`, { number: 1 }, headers),
+    expect: (f, { set, anchor }) => [
+      {
+        action: "set.built",
+        project_id: f.project.id,
+        target_ref: "space-boys/lauf",
+        target_id: set.id,
+        details: {
+          number: 1,
+          target: { assetId: anchor.id, ref: "space-boys/anker" },
+          versionNumber: 1,
+        },
+      },
+    ],
+  },
+  {
     route: "PUT /api/v1/candidate-sets/:id/decision",
     name: "einen Kandidaten nehmen",
     auth: NO_TOKEN,

@@ -684,6 +684,66 @@ describe("kiste.mjs: Asset-Befehle", { timeout: 120_000 }, () => {
     }
   });
 
+  test("Rohmaterial-Set (ADR 0021): set create --raw → set add → push → set built → set favorite; kein Kandidat wird kopiert", async () => {
+    const bot = t.agent("roh-bot");
+    const { token } = t.token(bot.id, { scopes: ["read", "write"] });
+    const agent = { KISTE_SERVER: baseUrl, KISTE_TOKEN: token };
+    await t.api("POST", "/projects", { name: "Zwerge" });
+
+    const created = await run(
+      ["set", "create", "zwerge", "Durst Lauf 1", "--raw", "--json"],
+      agent,
+    );
+    expect(created.code, created.stderr).toBe(0);
+    expect(JSON.parse(created.stdout)).toMatchObject({ ref: "zwerge/durst-lauf-1", raw: true });
+    write("roh-1.bin", randomBytes(200));
+    write("roh-2.bin", randomBytes(200));
+    const added = await run(["set", "add", "zwerge/durst-lauf-1", "roh-1.bin", "roh-2.bin"], agent);
+    expect(added.code, added.stderr).toBe(0);
+
+    // Der Agent baut aus #1 das Asset und lädt es hoch; erst gemeldet kann #1 Favorit werden.
+    write("durst.bin", randomBytes(100));
+    const sources = '{"sources": ["zwerge/durst-lauf-1#1"]}';
+    const pushed = await run(
+      ["push", "durst.bin", "--new", "zwerge", "--provenance", sources, "--json"],
+      agent,
+    );
+    expect(pushed.code, pushed.stderr).toBe(0);
+    const asset = JSON.parse(pushed.stdout);
+    expect(asset).toMatchObject({ ref: "zwerge/durst", currentVersion: 1 });
+    const early = await run(["set", "favorite", "zwerge/durst-lauf-1", "1"], agent);
+    expect(early.code).toBe(1);
+    expect(early.stderr).toContain("kiste set built <project/set> <number>");
+
+    const built = await run(
+      ["set", "built", "zwerge/durst-lauf-1", "1", "--asset", "zwerge/durst"],
+      agent,
+    );
+    expect(built.code, built.stderr).toBe(0);
+    expect(built.stdout).toContain(
+      "Built: candidate #1 of zwerge/durst-lauf-1 is zwerge/durst version 1.\nNext, mark it as your favorite",
+    );
+    const favorite = await run(["set", "favorite", "zwerge/durst-lauf-1", "1", "--json"], agent);
+    expect(favorite.code, favorite.stderr).toBe(0);
+    expect(JSON.parse(favorite.stdout)).toMatchObject({
+      raw: true,
+      favorite: 1,
+      pick: 1,
+      target: { ref: "zwerge/durst", version: 1 },
+    });
+    // Keine Kopie: Das Ziel hat weiter nur die hochgeladene Version.
+    const versions = await t.api("GET", `/assets/${asset.id}/versions`);
+    expect(versions.body.items).toHaveLength(1);
+
+    const shown = await run(["show", "zwerge/durst-lauf-1"], agent);
+    expect(shown.stdout).toContain(
+      "Raw:       yes, the agent builds the target's versions from the candidates (kiste set built)\nTarget:    zwerge/durst, version 1 is the pick\n",
+    );
+    for (const output of [created, built, favorite, shown]) {
+      expect(output.stdout + output.stderr).not.toContain(token);
+    }
+  });
+
   test("pull: ein beschädigter Blob im Speicher wird erkannt, es bleibt weder Datei noch Temp-Datei", async () => {
     await t.api("POST", "/projects", { name: "Schaden" });
     const original = randomBytes(5000);

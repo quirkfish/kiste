@@ -483,6 +483,11 @@ describe("details", () => {
         makeCurrent: false,
         replaced: { kind: "refine", byId: id },
       },
+      "set.built": {
+        number: big,
+        target: { assetId: id, ref: `${slug}/${slug}` },
+        versionNumber: big,
+      },
       "comment.deleted": {
         assetId: id,
         version: big,

@@ -890,6 +890,11 @@
     "summary": {
       "pick": "Gewählt: #{{number}}",
       "rejected": "Verworfen: #{{number}}"
+    },
+    "raw": {
+      "label": "Rohmaterial",
+      "hint": "Aus dem gewählten Kandidaten baut der Agent das Asset. Kiste kopiert keinen Kandidaten ins Asset.",
+      "unbuilt": "Das Asset bleibt, wie es ist, bis der Agent daraus eine neue Version gebaut hat."
     }
   },
   "compare": {
@@ -1183,7 +1188,8 @@
         "outcome_set": "hat den Ausgang des Laufs festgelegt",
         "outcome_cleared": "hat den Ausgang des Laufs zurückgenommen",
         "favorite_set": "hat den Favoriten des Agenten gesetzt",
-        "decided": "hat über das Set entschieden"
+        "decided": "hat über das Set entschieden",
+        "built": "hat eine gebaute Version gemeldet"
       },
       "comment": {
         "deleted": "hat einen Kommentar gelöscht",

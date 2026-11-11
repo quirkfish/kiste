@@ -18,8 +18,14 @@ export type HeldKind = "pass" | "take" | "keep" | "none";
 /** Das Set, an dem gehandelt wurde, so weit Hinweis und Links es brauchen. */
 export type HeldSet = { id: string; projectSlug: string; slug: string; name: string };
 
-/** Wohin der Hinweis nach dem Erfolg führt: das Ziel (mit der Version) oder das behaltene Asset. */
-export type HeldResult = { projectSlug: string; slug: string; version?: number };
+/**
+ * Wohin der Hinweis nach dem Erfolg führt: das Ziel (mit der Version) oder das behaltene Asset. `unbuilt`: Die Wahl eines
+ * Rohmaterial-Sets ist noch nicht gebaut (ADR 0021); das Ziel bleibt, wie es ist, bis der Agent eine neue Version baut,
+ * und der Hinweis sagt das statt eines Links.
+ */
+export type HeldResult =
+  | { projectSlug: string; slug: string; version?: number }
+  | { unbuilt: true };
 
 export type HeldAction = {
   id: number;

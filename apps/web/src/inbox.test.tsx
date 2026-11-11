@@ -778,6 +778,37 @@ test("Set: Die Kandidaten stehen im Detail, mit Beschreibung, Marken, der Leiste
   expect(screen.queryByRole("region", { name: "Compare versions" })).toBeNull();
 });
 
+test("Set: Ein Rohmaterial-Set trägt Marke und Hinweis; nach Nehmen sagt der Hinweis, dass das Asset bleibt, bis der Agent baut", async () => {
+  const base = withSet();
+  const calls = fakeServer({
+    ...base,
+    choices: { [SCHIFF.assetId]: { ...base.choices[SCHIFF.assetId], raw: true } },
+  });
+  renderApp("/");
+  await detailHeading("Schiff, Lauf 2");
+  const grid = within(await screen.findByRole("list", { name: "Candidates" }));
+  expect(await screen.findByText("Raw material")).toBeTruthy();
+  expect(
+    screen.getByText(
+      "The agent builds the asset from the picked candidate. Kiste never copies a candidate into the asset.",
+    ),
+  ).toBeTruthy();
+
+  fireEvent.click(grid.getByRole("button", { name: "Take candidate 2" }));
+  await detailHeading("Bergeschlepper Rumpf");
+  await act(() => heldActions.flush());
+  expect(decisions(calls).map((c) => c.body)).toEqual([
+    { kind: "picked", number: 2, makeCurrent: true },
+  ]);
+  const notice = await screen.findByText(
+    "The asset stays as it is until the agent has built a new version from it.",
+  );
+  const held = notice.closest<HTMLElement>("[data-slot=held-notice]") as HTMLElement;
+  expect(held.dataset.state).toBe("done");
+  expect(within(held).queryByRole("link", { name: "Open asset" })).toBeNull();
+  act(() => heldActions.clear());
+});
+
 test("Set: Nehmen ist ein Klick; der Eintrag geht sofort, der nächste rückt nach; Rückgängig holt ihn zurück", async () => {
   const calls = fakeServer(withSet());
   const router = renderApp("/");

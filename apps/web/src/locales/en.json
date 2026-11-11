@@ -890,6 +890,11 @@
     "summary": {
       "pick": "Picked: #{{number}}",
       "rejected": "Rejected: #{{number}}"
+    },
+    "raw": {
+      "label": "Raw material",
+      "hint": "The agent builds the asset from the picked candidate. Kiste never copies a candidate into the asset.",
+      "unbuilt": "The asset stays as it is until the agent has built a new version from it."
     }
   },
   "compare": {
@@ -1183,7 +1188,8 @@
         "outcome_set": "set the run's outcome",
         "outcome_cleared": "cleared the run's outcome",
         "favorite_set": "set the agent's favorite",
-        "decided": "decided on the set"
+        "decided": "decided on the set",
+        "built": "reported a built version"
       },
       "comment": {
         "deleted": "deleted a comment",

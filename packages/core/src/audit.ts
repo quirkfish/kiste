@@ -75,6 +75,7 @@ export const AUDIT_CATALOG = {
   "set.outcome_cleared": content("asset"),
   "set.favorite_set": content("asset"),
   "set.decided": content("asset"),
+  "set.built": content("asset"),
   "comment.deleted": content("comment"),
   "comment.edited_by_other": content("comment"),
   "comment.reopened": content("comment"),
@@ -248,8 +249,9 @@ export type AuditDetailsMap = {
    * `target` und `versionNumber` nur mit Wahl, das Ziel und die Version des Kandidaten dort. `makeCurrent` nur bei
    * `picked` (in alten Zeilen fehlt es): `true` bei „Nehmen“, dann wie bei `set.favorite_set` (neu angelegt oder wieder
    * aktuell); `false` bei „Passt“, dann nennen `target`/`versionNumber` die schon vorhandene Version der Wahl
-   * (`isNew: false`), und die aktuelle Version des Ziels bleibt. `replaced` die Entscheidung davor (in alten Zeilen auch
-   * ein Ausgang `refine`).
+   * (`isNew: false`), und die aktuelle Version des Ziels bleibt. Bei einer nicht gebauten Wahl in einem Rohmaterial-Set
+   * (ADR 0021) fehlt `versionNumber`, und `target` (`isNew: false`) steht nur da, wenn das Set ein Ziel hat. `replaced`
+   * die Entscheidung davor (in alten Zeilen auch ein Ausgang `refine`).
    */
   "set.decided": {
     kind: SetDecisionKind;
@@ -259,6 +261,15 @@ export type AuditDetailsMap = {
     versionNumber?: number;
     makeCurrent?: boolean;
     replaced?: { kind: StoredOutcome; byId: string | null };
+  };
+  /**
+   * Der Agent meldet eine gebaute Version (ADR 0021, `set_built`): `number` ist der Kandidat, `target` das Ziel des Sets
+   * (hatte es keins, wurde es dieses), `versionNumber` die Version dort, die nun dem Kandidaten gehört.
+   */
+  "set.built": {
+    number: number;
+    target: { assetId: string; ref: string };
+    versionNumber: number;
   };
   "comment.deleted": {
     assetId: string;

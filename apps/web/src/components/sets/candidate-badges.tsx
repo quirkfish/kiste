@@ -139,10 +139,10 @@ export function Kbd({ children, inverse }: { children: ReactNode; inverse?: bool
 
 /**
  * **Nehmen** und **+ Behalten** an einem Kandidaten (ADR 0020, ADR 0021): Nehmen macht seine Version zur aktuellen des
- * Ziels; an der Wahl steht es nur, wenn ihre Version nicht mehr die aktuelle ist (`canTake`). Behalten nicht an der Wahl
- * und nicht an einem schon behaltenen. `keys`: Die Knöpfe nennen ihre Tasten (`n`, `b`), wie in der Einzelansicht, wo sie
- * dem gezeigten Kandidaten gelten; im Raster gelten die Tasten der hervorgehobenen Kachel, die Knöpfe nennen sie dort
- * nicht.
+ * Ziels; an der Wahl steht es nur, wenn ihre Version nicht mehr die aktuelle ist, an einer nicht gebauten Wahl eines
+ * Rohmaterial-Sets nie (`canTake`). Behalten nicht an der Wahl und nicht an einem schon behaltenen. `keys`: Die Knöpfe
+ * nennen ihre Tasten (`n`, `b`), wie in der Einzelansicht, wo sie dem gezeigten Kandidaten gelten; im Raster gelten die
+ * Tasten der hervorgehobenen Kachel, die Knöpfe nennen sie dort nicht.
  */
 export function CandidateActions({
   candidate,

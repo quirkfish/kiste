@@ -5,6 +5,7 @@
 import { type CandidatesPromote, type SetDecisionInput, unwrap } from "@kiste/api";
 import { useSyncExternalStore } from "react";
 import { client } from "@/api";
+import { awaitsBuild } from "@/lib/candidates";
 import {
   createHeldStore,
   type HeldAction,
@@ -38,6 +39,8 @@ async function send(action: HeldAction): Promise<HeldResult | undefined> {
       keepalive,
     }),
   );
+  // Rohmaterial-Set (ADR 0021): Eine nicht gebaute Wahl ändert am Ziel nichts, der Agent baut sie erst.
+  if (awaitsBuild(set)) return { unbuilt: true };
   return set.target
     ? { ...slugsOf(set.target.ref), version: set.target.version ?? undefined }
     : undefined;

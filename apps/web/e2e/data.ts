@@ -205,7 +205,8 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
 
   /**
    * Legt ein Set an und füllt es mit `n` Kandidaten, deren Hauptdatei `file(i, slug)` liefert (`i` zählt von 1). `target`
-   * ist das Ziel des Sets (Ref oder ID eines Assets), ohne Angabe hat es keins.
+   * ist das Ziel des Sets (Ref oder ID eines Assets), ohne Angabe hat es keins; `raw` macht es zum Rohmaterial-Set
+   * (ADR 0021).
    */
   async function fillCandidateSet(
     project: string,
@@ -215,13 +216,13 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
       i: number,
       slug: string,
     ) => Promise<{ path: string; data: Blob; metadata?: Record<string, unknown> }>,
-    { target }: { target?: string } = {},
+    { target, raw }: { target?: string; raw?: boolean } = {},
   ) {
     const slug = slugify(name);
     const set = unwrap(
       await client.api.POST("/projects/{project}/candidate-sets", {
         params: { path: { project } },
-        body: { name, target, provenance: { tool: "comfyui", workflow: `${slug}.json` } },
+        body: { name, target, raw, provenance: { tool: "comfyui", workflow: `${slug}.json` } },
       }),
     );
     const inputs = await Promise.all(
@@ -248,6 +249,58 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
     }
     return { set, candidates };
   }
+
+  /** `createCandidateSet` des Ergebnisses; auch `createRawCandidateSet` nutzt es. */
+  const createCandidateSet = (
+    project: string,
+    name: string,
+    n: number,
+    options?: { target?: string; raw?: boolean },
+  ) =>
+    fillCandidateSet(
+      project,
+      name,
+      n,
+      async (i, slug) => ({
+        path: `${slug}_${i}.png`,
+        // Eigene Farbe je Kandidat; das erste Pixel trägt die Nummer, damit jeder Kandidat ein eigener Blob ist.
+        data: new Blob(
+          [
+            png(64, 48, (x, y) =>
+              x === 0 && y === 0
+                ? [i % 256, Math.floor(i / 256) % 256, 0, 255]
+                : [(i * 47) % 256, (i * 101) % 256, 160, 255],
+            ),
+          ],
+          { type: "image/png" },
+        ),
+      }),
+      options,
+    );
+
+  /**
+   * Setzt den Favoriten des Agenten (ADR 0020, `PUT /candidate-sets/{id}/favorite`): Er wird die Wahl und die aktuelle
+   * Version des Ziels. Nur mit dem Token eines Agenten (`seedAsAgent`); sonst 403 `agent_only`.
+   */
+  async function setFavorite(setId: string, number: number) {
+    return unwrap(
+      await client.api.PUT("/candidate-sets/{id}/favorite", {
+        params: { path: { id: setId } },
+        body: { number },
+      }),
+    );
+  }
+
+  /**
+   * Meldet eine gebaute Version (ADR 0021, `PUT /candidate-sets/{id}/built`): Aus Kandidat `number` eines Rohmaterial-Sets
+   * ist Version `version` des Ziels entstanden (ohne Angabe die aktuelle); ohne Ziel nennt `asset` eines. Nur mit dem
+   * Token eines Agenten (`seedAsAgent`).
+   */
+  const setBuilt = (
+    setId: string,
+    number: number,
+    options: { asset?: string; version?: number } = {},
+  ) => client.setBuilt(setId, { number, ...options });
 
   return {
     client,
@@ -362,29 +415,20 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
      * Kandidaten-Set wie aus einem ComfyUI-Lauf mit `n` Bildern (64 × 48): je Kandidat ein eigenes PNG mit eigener
      * Farbe, Seed `1000 + i` und Prompt `<name> variante <i>` in der Herkunft, der Workflow als gemeinsame Herkunft.
      * Thumbnails entstehen per Job. Mehr als `CANDIDATES_PER_REQUEST` Kandidaten gehen in mehreren Requests. `target`
-     * gibt dem Set ein Ziel (Ref oder ID), ohne dass ein Favorit nötig ist.
+     * gibt dem Set ein Ziel (Ref oder ID), ohne dass ein Favorit nötig ist; `raw` macht es zum Rohmaterial-Set.
      */
-    createCandidateSet: (project: string, name: string, n: number, options?: { target?: string }) =>
-      fillCandidateSet(
-        project,
-        name,
-        n,
-        async (i, slug) => ({
-          path: `${slug}_${i}.png`,
-          // Eigene Farbe je Kandidat; das erste Pixel trägt die Nummer, damit jeder Kandidat ein eigener Blob ist.
-          data: new Blob(
-            [
-              png(64, 48, (x, y) =>
-                x === 0 && y === 0
-                  ? [i % 256, Math.floor(i / 256) % 256, 0, 255]
-                  : [(i * 47) % 256, (i * 101) % 256, 160, 255],
-              ),
-            ],
-            { type: "image/png" },
-          ),
-        }),
-        options,
-      ),
+    createCandidateSet,
+    /**
+     * Rohmaterial-Set eines Agenten (ADR 0021) wie `createCandidateSet` mit `raw` und dem Ziel `target` (Ref oder ID):
+     * Aus Kandidat 1 hat der Agent die aktuelle Version des Ziels gebaut, meldet sie mit `set_built` und macht #1 dann zum
+     * Favoriten (ohne Kopie). Die anderen Kandidaten sind nicht gebaut. Nur mit dem Token eines Agenten (`seedAsAgent`).
+     */
+    async createRawCandidateSet(project: string, name: string, n: number, target: string) {
+      const created = await createCandidateSet(project, name, n, { target, raw: true });
+      await setBuilt(created.set.id, 1);
+      await setFavorite(created.set.id, 1);
+      return created;
+    },
     /** Wie `createCandidateSet`, aber die Bilder sind 4:1, also viel breiter als die Kachel (4:3). */
     createWideCandidateSet: (project: string, name: string, n: number) =>
       fillCandidateSet(project, name, n, async (i, slug) => ({
@@ -430,18 +474,8 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
         data: new Blob([SPRITE_WIDE_PNG], { type: "image/png" }),
         metadata: { spritesheet: { columns: 2, rows: 2, fps: 2 } },
       })),
-    /**
-     * Setzt den Favoriten des Agenten (ADR 0020, `PUT /candidate-sets/{id}/favorite`): Er wird die Wahl und die aktuelle
-     * Version des Ziels. Nur mit dem Token eines Agenten (`seedAsAgent`); sonst 403 `agent_only`.
-     */
-    async setFavorite(setId: string, number: number) {
-      return unwrap(
-        await client.api.PUT("/candidate-sets/{id}/favorite", {
-          params: { path: { id: setId } },
-          body: { number },
-        }),
-      );
-    },
+    setFavorite,
+    setBuilt,
     /** Ein Kandidaten-Set mit seinen Kandidaten (Favorit, Wahl, Ziel, Entscheidung, Behalten, Thumbnails). */
     async candidateSet(id: string) {
       return unwrap(

@@ -1,6 +1,6 @@
 // Die eine Ansicht eines Kandidaten-Sets (ADR 0020, #294, ADR 0021) gegen den echten Server: Nehmen, + Behalten, Passt
 // und Keiner passt, jede Aktion 5 s zurückgehalten; Rückgängig, Neuladen und ein später Fehler; Passt und Nehmen an einer
-// verdrängten Wahl; überholte Sets; die Seite des Sets.
+// verdrängten Wahl; Nehmen in einem Rohmaterial-Set; überholte Sets; die Seite des Sets.
 import type { Page } from "@playwright/test";
 import { seed, seedAsAgent, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
@@ -316,6 +316,80 @@ test("set page: few candidates share the window with file names; Looks good on t
     pick: { number: 2 },
     favorite: 2,
   });
+});
+
+test("raw-material set: the header says so; Take on an unbuilt candidate leaves the target as it is, says so, and asks the agent to build it", async ({
+  page,
+  baseURL,
+}) => {
+  test.setTimeout(60_000);
+  await setupAdmin(page);
+  const data = seed(baseURL);
+  await data.createProject("Moon Base");
+  const comfy = await seedAsAgent(baseURL, "comfy-bot", "ComfyUI");
+  // Der Agent hat aus Aufnahme #1 das Asset „Thirst“ gebaut (v1), meldet es mit set_built und macht #1 zum Favoriten.
+  const target = await comfy.createImage("moon-base", "Thirst");
+  const { set } = await comfy.createRawCandidateSet(
+    "moon-base",
+    "Thirst, recordings",
+    3,
+    target.id,
+  );
+  expect(await data.candidateSet(set.id)).toMatchObject({
+    raw: true,
+    favorite: 1,
+    pick: 1,
+    target: { ref: "moon-base/thirst", version: 1, currentVersion: 1 },
+  });
+
+  await page.goto("/p/moon-base/sets/thirst-recordings");
+  const header = page
+    .locator("header")
+    .filter({ has: page.getByRole("heading", { name: "Thirst, recordings", level: 1 }) });
+  await expect(header.getByText("Raw material", { exact: true })).toBeVisible();
+  await expect(
+    header.getByText(
+      "The agent builds the asset from the picked candidate. Kiste never copies a candidate into the asset.",
+    ),
+  ).toBeVisible();
+  // Der gebaute Favorit ist die aktuelle Version: An ihm gibt es kein Nehmen, an #2 schon.
+  await expect(tile(page, 1).getByRole("button", { name: "Take candidate 1" })).toHaveCount(0);
+  await tile(page, 2).getByRole("button", { name: "Take candidate 2" }).click();
+  const taken = heldNotice(page).filter({ hasText: "Taken: #2" });
+  await expect(taken).toHaveAttribute("data-state", "done", SENT);
+  await expect(taken).toContainText(
+    "The asset stays as it is until the agent has built a new version from it.",
+  );
+  await expect(taken.getByRole("link", { name: "Open asset" })).toHaveCount(0);
+
+  // Am Server: #2 ist die Wahl, aber nicht gebaut; das Ziel hat weiter nur v1, und die ist die aktuelle.
+  const decided = await data.candidateSet(set.id);
+  expect(decided).toMatchObject({
+    pick: 2,
+    target: { version: null, currentVersion: 1 },
+    decision: {
+      kind: "picked",
+      pick: { number: 2, ref: "moon-base/thirst", version: null, url: null },
+    },
+  });
+  expect((await data.versions(target.id)).map((v) => v.number)).toEqual([1]);
+  // Der Agent findet an #2 einen offenen Thread, der ihn bittet, daraus zu bauen.
+  const threads = await data.commentsOf(set.id);
+  expect(threads.map((c) => [c.body, c.state, c.version])).toEqual([
+    ["Gewählt: #2 statt deines Favoriten #1. Bau daraus eine neue Version.", "open", 2],
+  ]);
+
+  // Zurück auf der Seite: Das Band sagt dasselbe. An der nicht gebauten Wahl gibt es kein Nehmen, am gebauten Favoriten
+  // wieder (seine Version würde wieder die aktuelle).
+  await page.goto("/p/moon-base/sets/thirst-recordings");
+  const band = page.getByRole("region", { name: "Decided" });
+  await expect(band).toContainText("Decided: #2 picked");
+  await expect(band).toContainText(
+    "The asset stays as it is until the agent has built a new version from it.",
+  );
+  await expect(label(page, 2)).toHaveAttribute("aria-label", "Candidate 2, Picked");
+  await expect(tile(page, 2).getByRole("button", { name: "Take candidate 2" })).toHaveCount(0);
+  await expect(tile(page, 1).getByRole("button", { name: "Take candidate 1" })).toBeVisible();
 });
 
 test("superseded: a newer run with the same target replaces the older one in the inbox; the older stays reachable and decidable", async ({

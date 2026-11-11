@@ -439,3 +439,130 @@ describe("set create --derived-from", () => {
     );
   });
 });
+
+describe("set create --raw (ADR 0021)", () => {
+  /** Ein Server, der das Set mit dem `raw` der Anfrage anlegt; ohne Angabe ist es kein Rohmaterial-Set. */
+  function rawServer(reject?: Response) {
+    return recordingFetch({
+      [`POST ${CREATE}`]: (request) => {
+        if (reject) return reject.clone();
+        const body = jsonBody(request) as { name: string; raw?: boolean };
+        return json(
+          {
+            id: "s2",
+            ref: "space/lauf-2",
+            kind: "candidate_set",
+            name: body.name,
+            description: "",
+            tags: [],
+            url: `${SERVER}/p/space/sets/lauf-2`,
+            provenance: {},
+            derivedFrom: [],
+            raw: body.raw === true,
+          },
+          201,
+        );
+      },
+    });
+  }
+
+  test("--raw geht mit dem Anlegen mit; die Ausgabe sagt, wie es weitergeht", async () => {
+    const { fetch, requests } = rawServer();
+    const result = await kiste(["set", "create", "space", "Lauf 2", "--raw"], { env, fetch });
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toBe(
+      [
+        "Created candidate set space/lauf-2",
+        `Web UI: ${SERVER}/p/space/sets/lauf-2`,
+        "Add candidates with: kiste set add space/lauf-2 <files…>",
+        "Raw material: push what you build from candidate n to the target, then kiste set built space/lauf-2 <n> and kiste set favorite space/lauf-2 <n>",
+        "",
+      ].join("\n"),
+    );
+    expect(sent(requests)).toEqual([{ name: "Lauf 2", raw: true }]);
+
+    const machine = await kiste(["set", "create", "space", "Lauf 2", "--raw", "--json"], {
+      env,
+      fetch,
+    });
+    expect(JSON.parse(machine.stdout)).toMatchObject({ ref: "space/lauf-2", raw: true });
+  });
+
+  test("--no-raw sendet raw: false; ohne beide fehlt raw, und das Set erbt es von --derived-from", async () => {
+    const { fetch, requests } = rawServer();
+    const off = await kiste(
+      ["set", "create", "space", "Lauf 2", "--derived-from", "space/lauf-1#2", "--no-raw"],
+      { env, fetch },
+    );
+    expect(off.code).toBe(0);
+    expect(off.stdout).not.toContain("Raw material");
+    const inherited = await kiste(
+      ["set", "create", "space", "Lauf 2", "--derived-from", "space/lauf-1#2"],
+      { env, fetch },
+    );
+    expect(inherited.code).toBe(0);
+    const derivedFrom = [{ ref: "space/lauf-1", number: 2 }];
+    expect(sent(requests)).toEqual([
+      { name: "Lauf 2", provenance: { derivedFrom }, raw: false },
+      { name: "Lauf 2", provenance: { derivedFrom } },
+    ]);
+  });
+
+  test("--raw und --no-raw zusammen: Aufruffehler (Exit 2), nichts gesendet; beide gehören nur zu set create", async () => {
+    const { fetch, requests } = rawServer();
+    const both = await kiste(["set", "create", "space", "Lauf 2", "--raw", "--no-raw"], {
+      env,
+      fetch,
+    });
+    expect(both.code).toBe(2);
+    expect(both.stderr).toBe("kiste: --raw and --no-raw contradict each other. Use one of them.\n");
+    const foreign = await kiste(["set", "add", "space/lauf-1", "a.png", "--raw"], { env, fetch });
+    expect(foreign.stderr).toBe('kiste: --raw does not go with "set add".\n');
+    expect(requests).toEqual([]);
+  });
+
+  test("Vorgänger teils Rohmaterial, teils nicht (422): Exit 2 mit der Meldung und dem Hinweis auf --raw/--no-raw", async () => {
+    const message =
+      "Die Vorgänger in provenance.derivedFrom sind teils Rohmaterial-Sets, teils nicht; raw sagt, ob dieses Set eines ist";
+    const { fetch } = rawServer(
+      json({ error: { code: "invalid", message, details: { field: "raw" } } }, 422),
+    );
+    const result = await kiste(
+      ["set", "create", "space", "Lauf 2", "--derived-from", "space/lauf-1#2,#3"],
+      { env, fetch },
+    );
+    expect(result.code).toBe(2);
+    expect(result.stderr).toBe(
+      `kiste: ${SERVER} answered HTTP 422: ${message}. Say whether this set is raw material: pass --raw or --no-raw.\n`,
+    );
+    // Mit --raw kann der Server diesen Fehler nicht melden; eine andere Meldung bleibt ohne Hinweis.
+    const other = rawServer(json({ error: { code: "invalid", message: "Kein Kandidat 9" } }, 422));
+    const withRaw = await kiste(
+      ["set", "create", "space", "Lauf 2", "--derived-from", "space/lauf-1#9", "--raw"],
+      { env, fetch: other.fetch },
+    );
+    expect(withRaw.code).toBe(2);
+    expect(withRaw.stderr).toBe(`kiste: ${SERVER} answered HTTP 422: Kein Kandidat 9\n`);
+    // Auch ohne --raw/--no-raw nicht, wenn die Meldung nur einen Ref mit „raw“ zitiert (ohne `details.field`).
+    const quoted =
+      "provenance.derivedFrom: „space/raw-run“ hat keinen Kandidaten 9; vorhanden sind 1 bis 3";
+    const slug = rawServer(json({ error: { code: "invalid", message: quoted } }, 422));
+    const rawSlug = await kiste(
+      ["set", "create", "space", "Lauf 2", "--derived-from", "space/raw-run#9"],
+      { env, fetch: slug.fetch },
+    );
+    expect(rawSlug.code).toBe(2);
+    expect(rawSlug.stderr).toBe(`kiste: ${SERVER} answered HTTP 422: ${quoted}\n`);
+  });
+
+  test("die Hilfe erklärt --raw und den Weg über set built", async () => {
+    const help = (await kiste(["set", "--help"])).stdout;
+    expect(help).toContain("[--raw|--no-raw]");
+    expect(help).toContain(
+      "If you build the asset from a candidate (cut, tile, convert), create the set with --raw",
+    );
+    expect(help).toContain("report it with set built, then mark");
+    expect(help).toContain("--no-raw");
+  });
+});

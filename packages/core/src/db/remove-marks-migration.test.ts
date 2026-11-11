@@ -117,10 +117,11 @@ test("Markierungen und Basis entfallen, `refine` wird `none`; alles andere bleib
       "target_version_id",
     ]);
     expect(columnsOf(sql, "assets")).not.toContain("set_outcome_basis");
-    // Nur noch der Index des Primärschlüssels; die der Sichtung (Markierungen, Übernahmen) sind weg.
+    // Die Indizes der Sichtung (Markierungen, Übernahmen) sind weg; außer dem des Primärschlüssels bleibt nur der eine
+    // Version je Kandidat, den erst Migration 0029 (ADR 0021) anlegt.
     expect(
       indexesOf(sql, "candidates").filter((name) => !name.startsWith("sqlite_autoindex_")),
-    ).toEqual([]);
+    ).toEqual(["candidates_target_version"]);
     // Die neu gebaute Tabelle hält dieselben Zeilen und Fremdschlüssel.
     expect(
       sql

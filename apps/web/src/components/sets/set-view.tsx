@@ -1,7 +1,7 @@
 import type { Asset, Candidate, CandidatesPromote, SetDecisionInput } from "@kiste/api";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
-import { BanIcon, CheckIcon, ChevronLeftIcon, LayoutGridIcon } from "lucide-react";
+import { BanIcon, CheckIcon, ChevronLeftIcon, HammerIcon, LayoutGridIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { candidateSetQuery } from "@/api";
@@ -46,12 +46,24 @@ import { hardError } from "@/lib/errors";
 import { type HeldKind, keepingNumbers } from "@/lib/held-actions";
 import { versionSheet } from "@/lib/sprite-sheet";
 
+/** Die Marke „Rohmaterial“ eines Rohmaterial-Sets (ADR 0021). */
+function RawBadge() {
+  const { t } = useTranslation();
+  return (
+    <Badge className="gap-1 bg-sky-100 text-sky-900 dark:bg-sky-500/20 dark:text-sky-200">
+      <HammerIcon className="size-3" aria-hidden />
+      {t("sets.raw.label")}
+    </Badge>
+  );
+}
+
 /**
  * Kopf der Seite eines Sets wie bei einem Asset: Name und Beschreibung lassen sich an Ort und Stelle ändern (`AssetTitle`),
  * das Set lässt sich verschieben und archivieren (das sperren die Bausteine selbst nach Rolle); darunter die Marken, ein
- * archiviertes Set trägt „Archiviert“, und für Betrachter und Kommentatoren der Rollenhinweis.
+ * archiviertes Set trägt „Archiviert“, ein Rohmaterial-Set (`raw`, ADR 0021) „Rohmaterial“ mit einem kurzen Hinweis, und
+ * für Betrachter und Kommentatoren der Rollenhinweis.
  */
-function SetHeader({ set }: { set: Asset }) {
+function SetHeader({ set, raw }: { set: Asset; raw: boolean }) {
   const { t } = useTranslation();
   return (
     <>
@@ -67,8 +79,10 @@ function SetHeader({ set }: { set: Asset }) {
           <LayoutGridIcon className="size-3" aria-hidden />
           {t("sets.kind")}
         </Badge>
+        {raw && <RawBadge />}
         {set.archivedAt && <Badge>{t("assets.archived")}</Badge>}
       </div>
+      {raw && <p className="text-muted-foreground text-sm">{t("sets.raw.hint")}</p>}
       <RoleNotice project={set.projectSlug} />
     </>
   );
@@ -135,8 +149,10 @@ function SetBar({
  * des Agenten, Gewählt, Behalten), je Kachel **Nehmen** (macht die Version des Kandidaten zur aktuellen des Ziels,
  * `makeCurrent: true`; an der Wahl nur, wenn ihre Version nicht mehr die aktuelle ist) und **+ Behalten**, unten **Passt**
  * (bestätigt die Wahl, ohne die aktuelle Version zu ändern) und **Keiner passt …**. Ein entschiedenes Set zeigt oben ein
- * schlankes Band; alle Aktionen bleiben. Die Einzelansicht eines Kandidaten (`search.c`) hat dieselben Aktionen, dazu
- * Kommentare und Punkte. Der Zustand `search` gehört der Adresse (im Eingang nur `size`).
+ * schlankes Band; alle Aktionen bleiben. In einem Rohmaterial-Set (`raw`, ADR 0021) macht Nehmen einen nicht gebauten
+ * Kandidaten nur zur Wahl, ohne das Ziel zu ändern: Kopf, Band und Hinweis sagen das, und an einer nicht gebauten Wahl gibt
+ * es kein Nehmen. Die Einzelansicht eines Kandidaten (`search.c`) hat dieselben Aktionen, dazu Kommentare und Punkte. Der
+ * Zustand `search` gehört der Adresse (im Eingang nur `size`).
  *
  * Jede Aktion wird 5 s zurückgehalten (`held`), mit einem Hinweis „… · Rückgängig“; `returnTo` ist die Adresse, zu der
  * „Rückgängig“ zurückführt. Nach Passt, Nehmen und Keiner passt geht es zum nächsten wartenden Set: im Eingang rückt der
@@ -198,11 +214,13 @@ export function SetView({
   const pick = data?.pick ?? null;
   const favorite = data?.favorite ?? null;
   const target = data?.target?.ref ?? null;
+  const raw = data?.raw ?? false;
   const choices = {
     pick,
     favorite,
     decision: data?.decision ?? null,
     target: data?.target ?? null,
+    raw,
   };
   const stateOf = (candidate: Candidate) => candidateState(choices, candidate, keeping);
   const agent = data?.creator?.name ?? t("sets.agent");
@@ -339,7 +357,16 @@ export function SetView({
     <div className="flex min-h-full flex-1 flex-col gap-4">
       <header className="grid min-w-0 gap-2">
         {inbox ? (
-          set.description && <p className="text-muted-foreground text-sm">{set.description}</p>
+          <>
+            {set.description && <p className="text-muted-foreground text-sm">{set.description}</p>}
+            {/* Im Eingang ohne Kopf: Marke und Hinweis in einer Zeile (ADR 0021). */}
+            {raw && (
+              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground text-sm">
+                <RawBadge />
+                {t("sets.raw.hint")}
+              </p>
+            )}
+          </>
         ) : (
           <>
             <Link
@@ -350,13 +377,13 @@ export function SetView({
               <ChevronLeftIcon className="size-4" aria-hidden />
               {t("sets.title")}
             </Link>
-            <SetHeader set={set} />
+            <SetHeader set={set} raw={raw} />
           </>
         )}
         {data && (
           <>
             <OriginTrail set={set} direct={data.derivedFrom} />
-            {data.decision && <DecidedBand decision={data.decision} pick={pick} />}
+            {data.decision && <DecidedBand decision={data.decision} pick={pick} raw={raw} />}
           </>
         )}
       </header>

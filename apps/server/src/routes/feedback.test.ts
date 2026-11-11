@@ -238,6 +238,7 @@ describe("GET /feedback/open", () => {
         "kind",
         "name",
         "oldestAt",
+        "raw",
         "ref",
         "rejection",
         "status",

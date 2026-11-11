@@ -17,8 +17,14 @@ import type { Command } from "./command.ts";
 
 const handle = (user: UserRef | null) => (user ? `@${plain(user.handle)}` : "-");
 
-/** Favorit, Wahl, Ziel und Entscheidung eines Sets (ADR 0020), wie `GET /candidate-sets/{id}` sie liefert. */
-type SetChoice = Pick<CandidateSet, "derivedFrom" | "favorite" | "pick" | "target" | "decision">;
+/**
+ * Favorit, Wahl, Ziel, Entscheidung und Rohmaterial-Kennzeichen eines Sets (ADR 0020, ADR 0021), wie
+ * `GET /candidate-sets/{id}` sie liefert.
+ */
+type SetChoice = Pick<
+  CandidateSet,
+  "derivedFrom" | "favorite" | "pick" | "target" | "decision" | "raw"
+>;
 
 const NO_CHOICE: SetChoice = {
   derivedFrom: [],
@@ -26,18 +32,35 @@ const NO_CHOICE: SetChoice = {
   pick: null,
   target: null,
   decision: null,
+  raw: false,
 };
 
-/** Die Zeilen zu Ziel, Favorit, Wahl und Entscheidung eines Sets; leer, wo es nichts davon gibt. */
+/**
+ * Die Zeilen zu Rohmaterial, Ziel, Favorit, Wahl und Entscheidung eines Sets; leer, wo es nichts davon gibt. In einem
+ * Rohmaterial-Set ist die Wahl ohne Version im Ziel noch nicht gebaut (ADR 0021): nach einer Entscheidung
+ * `decision.pick.version`, davor `target.version`. Ein Ziel in einem anderen Projekt verbirgt beides (`target` und
+ * `decision.pick` sind `null`), dann bleibt die Wahl ohne Zusatz, wie bei MCP; ohne Entscheidung ist sie dort gebaut,
+ * denn Favorit wird in einem Rohmaterial-Set nur ein gebauter Kandidat.
+ */
 function describeChoice(set: SetChoice): string[] {
   const lines: string[] = [];
+  if (set.raw) {
+    lines.push(
+      "Raw:       yes, the agent builds the target's versions from the candidates (kiste set built)",
+    );
+  }
   if (set.target) {
     const version =
       set.target.version === null ? "" : `, version ${set.target.version} is the pick`;
     lines.push(`Target:    ${plain(set.target.ref)}${version}`);
   }
   if (set.favorite !== null) lines.push(`Favorite:  #${set.favorite} (the agent's)`);
-  if (set.pick !== null) lines.push(`Pick:      #${set.pick}`);
+  if (set.pick !== null) {
+    const unbuilt =
+      set.raw &&
+      (set.decision ? set.decision.pick?.version === null : set.target?.version === null);
+    lines.push(`Pick:      #${set.pick}${unbuilt ? " (not built yet)" : ""}`);
+  }
   if (set.decision) {
     const kind = set.decision.kind === "picked" ? "picked" : "none fits";
     lines.push(
@@ -121,12 +144,15 @@ export const show: Command = {
     "--derived-from) shows them in a line Derived from: space/lauf-1#3,#11 (Lauf 1), as --derived-from takes them.",
     "A set also shows its target (the asset its pick goes into, with the version of the pick there), the agent's",
     "favorite, the pick (the candidate that counts) and a human's decision, each only when there is one.",
+    "A raw-material set (kiste set create --raw) has a line Raw: yes; there the agent builds the target's versions from",
+    "the candidates, and a pick shows (not built yet) until the agent reports a version built from it (kiste set built).",
     "A thread that points to a spot of the version shows it after the time: @ x 0.61 · y 0.56 (image), @ 0:42-0:48 (audio,",
     "video), @ lines 12-14 (text), @ node Hull_Aft · x 1.24 y 0.31 z -0.4 m (3D model). Pixels and the marked text of such",
     "a thread are in kiste feedback (for your own versions) and in --json.",
     "With --json the output is {asset, versions, comments}, where comments are the open threads as the API returns",
     "them (a thread's replies follow it with parentId set). A candidate set with predecessors also has derivedFrom,",
-    "one with a favorite, pick, target or decision also has those keys as the API returns them.",
+    "one with a favorite, pick, target or decision also has those keys as the API returns them, a raw-material set",
+    "also raw: true.",
   ].join("\n"),
   async run(ctx, { positionals }) {
     if (positionals.length !== 1) {
@@ -171,6 +197,8 @@ export const show: Command = {
         pick: set.pick ?? null,
         target: set.target ?? null,
         decision: set.decision ?? null,
+        // Ein Server vor ADR 0021 kennt `raw` nicht: Dann ist kein Set Rohmaterial.
+        raw: set.raw === true,
       };
     }
     const [versions, comments, set] = await Promise.all([
@@ -191,6 +219,7 @@ export const show: Command = {
         ...(set.pick !== null ? { pick: set.pick } : {}),
         ...(set.target ? { target: set.target } : {}),
         ...(set.decision ? { decision: set.decision } : {}),
+        ...(set.raw ? { raw: true } : {}),
       },
       [
         describeAsset(asset, set),

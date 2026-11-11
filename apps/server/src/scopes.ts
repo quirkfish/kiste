@@ -181,6 +181,8 @@ export const ROUTE_ACCESS: ReadonlyMap<string, RouteAccess> = new Map(
     "POST /api/v1/candidate-sets/:id/promote": write("path"),
     // Favorit (nur Agenten) und Entscheidung (nur Menschen), ADR 0020; `none` braucht dazu `comment`, das prüft der Handler.
     "PUT /api/v1/candidate-sets/:id/favorite": write("path"),
+    // Gebaute Version eines Rohmaterial-Sets melden (nur Agenten, ADR 0021).
+    "PUT /api/v1/candidate-sets/:id/built": write("path"),
     "PUT /api/v1/candidate-sets/:id/decision": write("path"),
 
     // Offenes Feedback des Akteurs: Die Domänenlogik filtert nach den erlaubten Projekten, `?project` prüft sie.

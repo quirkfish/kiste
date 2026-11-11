@@ -220,11 +220,11 @@ describe("set", () => {
     const { fetch, requests } = setServer();
     const none = await kiste(["set"], { env, fetch });
     expect(none.code).toBe(2);
-    expect(none.stderr).toContain("set needs a subcommand: create, add, favorite, promote.");
+    expect(none.stderr).toContain("set needs a subcommand: create, add, built, favorite, promote.");
     const unknown = await kiste(["set", "delete", "space/lauf-1"], { env, fetch });
     expect(unknown.code).toBe(2);
     expect(unknown.stderr).toContain(
-      'set needs a subcommand: create, add, favorite, promote, not "delete".',
+      'set needs a subcommand: create, add, built, favorite, promote, not "delete".',
     );
     const foreign = await kiste(["set", "add", "space/lauf-1", "a.png", "--new", "x"], {
       env,
@@ -240,18 +240,19 @@ describe("set", () => {
     expect(requests).toEqual([]);
   });
 
-  test("die Hilfe nennt alle vier Unterbefehle", async () => {
+  test("die Hilfe nennt alle fünf Unterbefehle", async () => {
     const result = await kiste(["set", "--help"]);
     expect(result.code).toBe(0);
     for (const line of [
       "set create <project> <name>",
       "set add <project/set> <file…>",
+      "set built <project/set> <number>",
       "set favorite <project/set> <number>",
       "set promote <project/set> <number…>",
     ]) {
       expect(result.stdout).toContain(line);
     }
-    expect((await kiste(["--help"])).stdout).toContain("set <create|add|favorite|promote> …");
+    expect((await kiste(["--help"])).stdout).toContain("set <create|add|built|favorite|promote> …");
   });
 });
 
@@ -1638,10 +1639,11 @@ describe("set promote", () => {
     );
     expect(JSON.parse(machine.stdout).error.code).toBe("usage");
     expect(server.requests).toEqual([]);
-    // Die Hilfe nennt es nicht mehr.
+    // Die Hilfe von set promote nennt es nicht mehr (set built hat ein eigenes --asset, ADR 0021).
     const help = await kiste(["set", "--help"]);
-    expect(help.stdout).toContain("set promote <project/set> <number…> --new <name>");
-    expect(help.stdout).not.toContain("--asset");
+    const promoteHelp = help.stdout.slice(help.stdout.indexOf("\nset promote "));
+    expect(promoteHelp).toContain("set promote <project/set> <number…> --new <name>");
+    expect(promoteHelp).not.toContain("--asset");
   });
 
   test("ein normales Asset statt eines Sets: Exit 1 mit Hinweis auf `kiste push`", async () => {

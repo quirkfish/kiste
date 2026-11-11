@@ -43,6 +43,7 @@ const group = (overrides: Partial<FeedbackGroup> = {}): FeedbackGroup => ({
   assetId: "a1",
   ref: "space/anker",
   name: "Anker",
+  raw: false,
   currentVersion: 2,
   status: "draft",
   url: "http://localhost:3000/assets/space/anker",
@@ -373,6 +374,121 @@ describe("feedback", () => {
         "on that candidate (in the\nset's group: Thread <id>  candidate #3)",
       );
       expect(stdout).not.toContain("on that version");
+    });
+  });
+
+  describe("nicht gebaute Wahl in einem Rohmaterial-Set (ADR 0021)", () => {
+    const show = async (group: FeedbackGroup) => {
+      const { fetch } = feedbackServer(() => ({ items: [{ ...group, raw: true }] }));
+      return (await kiste(["feedback"], { env, fetch })).stdout;
+    };
+    const unbuilt = { number: 3, ref: "space/anker", version: null, url: null };
+    const rawLine =
+      "    Raw: yes, you build the target's versions from the candidates (kiste set built)";
+
+    test("picked: Pick: #3 (not built yet) und die Zeile Raw: sagen, was zu tun ist; der Thread folgt", async () => {
+      const stdout = await show(
+        candidateSet({
+          decision: decision({ pick: unbuilt, favorite: 1 }),
+          threads: [
+            thread({
+              id: "c7",
+              version: 3,
+              createdAt: "2026-10-19T15:00:00.000Z",
+              url: "http://localhost:3000/sets/space/lauf-1?c=3",
+              comments: [
+                {
+                  id: "c7",
+                  author: rainer,
+                  body: "Gewählt: #3 statt deines Favoriten #1. Bau daraus eine neue Version.",
+                  createdAt: "2026-10-19T15:00:00.000Z",
+                  editedAt: null,
+                },
+              ],
+            }),
+          ],
+        }),
+      );
+      expect(stdout).toContain(
+        [
+          "  Decision: picked #3 (your favorite was #1), by @rainer, 2026-10-19 15:00 UTC",
+          "    Pick: #3 (not built yet)",
+          "    Raw: build a new version of space/anker from #3, push it, report it with kiste set built space/lauf-1 3, then resolve the thread",
+          "  Thread c7  candidate #3  (yours)  open since 2026-10-19 15:00 UTC",
+        ].join("\n"),
+      );
+      expect(stdout).toContain(
+        "      Gewählt: #3 statt deines Favoriten #1. Bau daraus eine neue Version.",
+      );
+      expect(stdout).not.toContain("null");
+      // Die Zeile Raw: mit dem, was zu tun ist, ersetzt die allgemeine.
+      expect(stdout).not.toContain(rawLine);
+    });
+
+    test("gebaute Wahl und Entscheidung ohne Wahl: die allgemeine Zeile Raw:; ein normales Set hat keine", async () => {
+      expect(await show(candidateSet({ decision: decision({ favorite: 3 }) }))).toContain(
+        [
+          "  Decision: picked #3 (your favorite), by @rainer, 2026-10-19 15:00 UTC",
+          "    Pick: space/anker v4  http://localhost:3000/p/space/a/anker?v=4",
+          rawLine,
+        ].join("\n"),
+      );
+      expect(await show(candidateSet({ decision: none() }))).toContain(
+        ["  Decision: none fits, by @rainer, 2026-10-19 15:00 UTC", rawLine].join("\n"),
+      );
+      const { fetch } = feedbackServer(() => ({
+        items: [candidateSet({ decision: decision({ favorite: 3 }) })],
+      }));
+      expect((await kiste(["feedback"], { env, fetch })).stdout).not.toContain("Raw:");
+    });
+
+    test("ohne Ziel und ohne Favorit: Raw: verlangt --asset", async () => {
+      const stdout = await show(
+        candidateSet({ decision: decision({ pick: { ...unbuilt, ref: null }, favorite: null }) }),
+      );
+      expect(stdout).toContain(
+        [
+          "  Decision: picked #3, by @rainer, 2026-10-19 15:00 UTC",
+          "    Pick: #3 (not built yet)",
+          "    Raw: build the asset from #3, push it, report it with kiste set built space/lauf-1 3 --asset <project/asset>, then resolve the thread",
+        ].join("\n"),
+      );
+    });
+
+    test("none fits mit nicht gebauter Wahl: keine verworfene Version der Wahl, nur die allgemeine Zeile Raw:", async () => {
+      const stdout = await show(
+        candidateSet({ decision: none({ pick: unbuilt, favorite: 1, reasons: ["style"] }) }),
+      );
+      expect(stdout).toContain(
+        [
+          "  Decision: none fits, by @rainer, 2026-10-19 15:00 UTC",
+          "    Pick: #3 (not built yet; the version of your favorite in the target is rejected instead, if there is one)",
+          rawLine,
+          "    Reasons: style",
+        ].join("\n"),
+      );
+      expect(stdout).not.toContain("Rejected:");
+      expect(stdout).not.toContain("kiste set built space/lauf-1");
+    });
+
+    test("--json: die Wahl unverändert, mit version und url null", async () => {
+      const { fetch } = feedbackServer(() => ({
+        items: [candidateSet({ decision: decision({ pick: unbuilt }) })],
+      }));
+      const result = await kiste(["feedback", "--json"], { env, fetch });
+      const { groups } = JSON.parse(result.stdout) as { groups: FeedbackGroup[] };
+      expect(groups[0]?.decision?.pick).toEqual(unbuilt);
+    });
+
+    test("--help erklärt die nicht gebaute Wahl und den Weg über kiste set built", async () => {
+      const { stdout } = await kiste(["feedback", "--help"]);
+      expect(stdout).toContain("In a raw-material set (kiste set create --raw)");
+      expect(stdout).toContain("Pick: #3 (not built yet)");
+      expect(stdout).toContain(
+        "Gewählt: #3 statt deines Favoriten #1. Bau daraus eine neue Version.",
+      );
+      expect(stdout).toContain("report it with kiste set built <project/set> 3");
+      expect(stdout).toContain("its pick has version and url null while it is not built");
     });
   });
 

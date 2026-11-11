@@ -128,6 +128,8 @@ export const ROUTE_AUDIT: ReadonlyMap<string, RouteAudit> = new Map(
     // Ein Favorit oder eine Wahl ohne Ziel legt es an (`asset.created`); die Entscheidung setzt den Status der Wahl
     // (`version.status_changed`: bei `none` verworfen, bei `picked` von verworfen zurück auf Entwurf).
     "PUT /api/v1/candidate-sets/:id/favorite": ["set.favorite_set", "asset.created"],
+    // Eine gebaute Version melden ist reine Buchführung (ADR 0021); ein neues Ziel entsteht dabei nie.
+    "PUT /api/v1/candidate-sets/:id/built": ["set.built"],
     "PUT /api/v1/candidate-sets/:id/decision": [
       "set.decided",
       "asset.created",

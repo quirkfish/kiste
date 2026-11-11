@@ -25,6 +25,8 @@ export type CandidatesPromote = components["schemas"]["CandidatesPromote"];
 export type PromoteResult = components["schemas"]["PromoteResult"];
 export type SetDecision = components["schemas"]["SetDecision"];
 export type SetDecisionInput = components["schemas"]["SetDecisionInput"];
+export type SetBuilt = components["schemas"]["SetBuilt"];
+export type SetBuiltInput = components["schemas"]["SetBuiltInput"];
 export type SetTarget = components["schemas"]["SetTarget"];
 export type VersionCreate = components["schemas"]["VersionCreate"];
 export type Me = components["schemas"]["Me"];
@@ -660,6 +662,29 @@ export function createKisteClient(options: ClientOptions) {
           helperApi.PUT("/candidate-sets/{id}/favorite", {
             params: { path: { id: setId }, header: { "idempotency-key": idempotencyKey } },
             body: { number },
+            signal,
+          }),
+        ),
+      );
+    },
+
+    /**
+     * Eine gebaute Version melden (ADR 0021, nur Agenten-Tokens, nur Rohmaterial-Sets): Aus dem Kandidaten mit der
+     * Nummer `body.number` ist die Version `body.version` des Ziels entstanden (ohne Angabe die aktuelle); hat das Set
+     * noch kein Ziel, nennt `body.asset` eines. Die Antwort nennt das Set, die Version und ob der Kandidat die Wahl ist
+     * (`isPick`). Mit `Idempotency-Key` und Wiederholen wie `setFavorite`.
+     */
+    async setBuilt(
+      setId: string,
+      body: SetBuiltInput,
+      options: CreateOptions = {},
+    ): Promise<SetBuilt> {
+      const { idempotencyKey = newIdempotencyKey(), signal } = options;
+      return withRetries(options, () =>
+        call(
+          helperApi.PUT("/candidate-sets/{id}/built", {
+            params: { path: { id: setId }, header: { "idempotency-key": idempotencyKey } },
+            body,
             signal,
           }),
         ),

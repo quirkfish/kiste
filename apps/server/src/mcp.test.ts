@@ -31,6 +31,7 @@ const TOOLS = [
   "list_versions",
   "resolve_comment",
   "search_assets",
+  "set_built",
   "set_favorite",
   "set_status",
   "update_asset",
@@ -446,6 +447,7 @@ describe("Rechte wie bei der API", () => {
       ["update_asset", { asset: foreign.id, addTags: ["x"] }],
       ["create_asset", { project: other.slug, name: "X" }],
       ["create_candidate_set", { project: other.slug, name: "X" }],
+      ["set_built", { set: "andere/lauf", number: 1 }],
       ["list_open_feedback", { project: other.slug }],
       ["list_comments", { asset: "andere/fremd" }],
       ["list_comments", { asset: foreign.id }],
@@ -2401,6 +2403,8 @@ describe("Favorit und Entscheidung (ADR 0020)", () => {
     await tick();
     const { items } = await ok("list_open_feedback");
     const group = items.find((g: { ref: string }) => g.ref === "space-boys/anker-lauf-1");
+    // Kompakt: Nur ein Rohmaterial-Set trägt `raw`.
+    expect(group).not.toHaveProperty("raw");
     expect(group.decision).toMatchObject({
       kind: "picked",
       pick: { number: 3, ref: "space-boys/anker", version: 3 },
@@ -2527,5 +2531,355 @@ describe("Favorit und Entscheidung (ADR 0020)", () => {
     expect(create?.inputSchema.properties?.target).toMatchObject({
       description: expect.stringContaining("pass it when the asset exists"),
     });
+  });
+});
+
+describe("Rohmaterial-Sets (ADR 0021)", () => {
+  /**
+   * Das Asset „Durst“ (eine Version, der geschnittene Ton) und über MCP ein Rohmaterial-Set des Agenten „Durst,
+   * Aufnahmen“ mit drei Kandidaten, mit Ziel `space-boys/durst` oder ohne; Anna ist Bearbeiterin.
+   */
+  async function rawSetup(options: { target?: boolean } = {}) {
+    const t = await setup();
+    const agent = await t.agentMcp();
+    const bot = t.token(t.bot.id);
+    const sha = await t.upload("geschnitten", "audio/wav");
+    const durst = (
+      await t.api("POST", "/assets", {
+        project: "space-boys",
+        name: "Durst",
+        version: { files: [{ path: "durst.wav", sha256: sha, role: "main" }] },
+      })
+    ).body;
+    const set = await agent.ok("create_candidate_set", {
+      project: "space-boys",
+      name: "Durst, Aufnahmen",
+      description: "Ungeschnittene Aufnahmen",
+      raw: true,
+      ...(options.target === false ? {} : { target: "space-boys/durst" }),
+    });
+    const raw = await t.upload("roh", "audio/wav");
+    const added = await bot.request("POST", `/candidate-sets/${set.id}/candidates`, {
+      candidates: [1, 2, 3].map((n) => ({
+        files: [{ path: `aufnahme_${n}.wav`, sha256: raw, role: "main" }],
+      })),
+    });
+    expect(added.status, JSON.stringify(added.body)).toBe(201);
+    /** Der Agent lädt eine aus Kandidat `n` gebaute Version in Durst hoch (sie wird aktuell); liefert ihre Nummer. */
+    const upload = async (n: number) => {
+      const built = await t.upload(`gebaut-${n}-${Math.random()}`, "audio/wav");
+      const res = await bot.request("POST", `/assets/${durst.id}/versions`, {
+        files: [{ path: "durst.wav", sha256: built, role: "main" }],
+        provenance: { sources: [`space-boys/durst-aufnahmen#${n}`] },
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      return res.body.number as number;
+    };
+    const anna = t.user("anna", { projects: { "space-boys": "editor" } });
+    const decide = (body: Record<string, unknown>) =>
+      anna.request("PUT", `/candidate-sets/${set.id}/decision`, body);
+    return { t, ...agent, bot, durst, set, upload, anna, decide };
+  }
+
+  const durstUrl = (version?: number) =>
+    `${TEST_PUBLIC_URL}/p/space-boys/a/durst${version === undefined ? "" : `?v=${version}`}`;
+
+  test("create_candidate_set mit raw; ein Folge-Set erbt es, uneinige Vorgänger scheitern mit Hinweis auf raw", async () => {
+    const { t, ok, fails, bot, set } = await rawSetup();
+    expect(set).toMatchObject({
+      ref: "space-boys/durst-aufnahmen",
+      raw: true,
+      target: { ref: "space-boys/durst", url: durstUrl() },
+    });
+    expect((await ok("list_versions", { asset: set.id })).raw).toBe(true);
+    // Ein normales Set: Das Feld fehlt (kompakt), in der Antwort wie im Kontaktabzug.
+    const plain = await ok("create_candidate_set", { project: "space-boys", name: "Normal" });
+    expect(plain).not.toHaveProperty("raw");
+    expect(await ok("list_versions", { asset: plain.id })).not.toHaveProperty("raw");
+
+    const next = await ok("create_candidate_set", {
+      project: "space-boys",
+      name: "Durst, Aufnahmen 2",
+      derivedFrom: [{ ref: set.ref, number: 1 }],
+    });
+    expect(next).toMatchObject({ raw: true, target: { ref: "space-boys/durst" } });
+
+    // Ein normaler und ein Rohmaterial-Vorgänger: Ohne raw entsteht nichts, und die Meldung nennt raw.
+    const sha = await t.upload(png, "image/png");
+    const added = await bot.request("POST", `/candidate-sets/${plain.id}/candidates`, {
+      candidates: [{ files: [{ path: "1.png", sha256: sha, role: "main" }] }],
+    });
+    expect(added.status).toBe(201);
+    const derivedFrom = [
+      { ref: set.ref, number: 1 },
+      { ref: plain.ref, number: 1 },
+    ];
+    const mixed = await fails("create_candidate_set", {
+      project: "space-boys",
+      name: "Gemischt",
+      derivedFrom,
+    });
+    expect(mixed).toMatch(/^Error invalid \(HTTP 422\): .*raw/);
+    const explicit = await ok("create_candidate_set", {
+      project: "space-boys",
+      name: "Gemischt",
+      derivedFrom,
+      raw: false,
+    });
+    expect(explicit).not.toHaveProperty("raw");
+  });
+
+  test("Favorit erst nach set_built: hochladen, melden, Favorit; die gebaute Version wird aktuell, ohne Kopie", async () => {
+    const { t, ok, fails, set } = await rawSetup();
+    const notBuilt = await fails("set_favorite", { set: set.id, number: 1 });
+    expect(notBuilt).toMatch(/^Error not_built \(HTTP 422\): /);
+    expect(notBuilt).toContain(HINTS.not_built);
+
+    // Der Weg der Anleitung: gebaut hochladen (über MCP und curl), melden, dann der Favorit.
+    const { url } = await ok("upload_version", {
+      asset: "space-boys/durst",
+      path: "durst.wav",
+      mime: "audio/wav",
+      provenance: { sources: ["space-boys/durst-aufnahmen#1"] },
+    });
+    expect((await t.put(url, "gebaut")).status).toBe(201);
+    const built = await ok("set_built", { set: "space-boys/durst-aufnahmen", number: 1 });
+    expect(built).toEqual({
+      set: "space-boys/durst-aufnahmen",
+      number: 1,
+      target: { ref: "space-boys/durst", version: 2, url: durstUrl(2) },
+      isPick: false,
+      url: `${TEST_PUBLIC_URL}/p/space-boys/sets/durst-aufnahmen?c=1`,
+    });
+    // Eine spätere Version verdrängt die gebaute; der Favorit macht sie wieder aktuell, ohne eine weitere anzulegen.
+    const later = await ok("upload_version", {
+      asset: "space-boys/durst",
+      path: "durst.wav",
+      mime: "audio/wav",
+    });
+    expect((await t.put(later.url, "später")).status).toBe(201);
+    expect(await ok("set_favorite", { set: set.id, number: 1 })).toEqual({
+      set: "space-boys/durst-aufnahmen",
+      favorite: 1,
+      pick: 1,
+      target: { ref: "space-boys/durst", version: 2, url: durstUrl(2) },
+      url: `${TEST_PUBLIC_URL}/p/space-boys/sets/durst-aufnahmen?c=1`,
+    });
+    expect(await ok("get_asset", { asset: "space-boys/durst" })).toMatchObject({
+      currentVersion: 2,
+    });
+    const versions = await ok("list_versions", { asset: "space-boys/durst" });
+    expect(versions.items.map((v: { number: number }) => v.number)).toEqual([1, 2, 3]);
+    const page = await ok("list_versions", { asset: set.id });
+    expect(page).toMatchObject({ raw: true, favorite: 1, pick: 1, target: { version: 2 } });
+    expect(page.items.map((c: { targetVersion?: number }) => c.targetVersion)).toEqual([
+      2,
+      undefined,
+      undefined,
+    ]);
+
+    // Meldet der Agent dieselbe Version für #2, wandert sie dorthin: Der Favorit #1 ist dann nicht mehr gebaut.
+    expect(await ok("set_built", { set: set.id, number: 2, version: 2 })).toMatchObject({
+      number: 2,
+      isPick: false,
+      target: { version: 2 },
+    });
+    const moved = await ok("list_versions", { asset: set.id });
+    expect(moved).toMatchObject({ favorite: 1, pick: { number: 1, built: false } });
+    expect(moved.target).not.toHaveProperty("version");
+    expect(moved.items.map((c: { targetVersion?: number }) => c.targetVersion)).toEqual([
+      undefined,
+      2,
+      undefined,
+    ]);
+  });
+
+  test("set_built: Fehler mit Hinweis (set_not_raw, version_taken, target_mismatch, agent_only); nichts ändert sich", async () => {
+    const { t, ok, fails, bot, set, anna } = await rawSetup();
+    // Ein normales Set mit demselben Ziel: Sein Favorit #1 wird Durst v2.
+    const plain = await ok("create_candidate_set", {
+      project: "space-boys",
+      name: "Durst, normal",
+      target: "space-boys/durst",
+    });
+    const sha = await t.upload("normal", "audio/wav");
+    await bot.request("POST", `/candidate-sets/${plain.id}/candidates`, {
+      candidates: [{ files: [{ path: "1.wav", sha256: sha, role: "main" }] }],
+    });
+    await ok("set_favorite", { set: plain.id, number: 1 });
+
+    const errors = [
+      [await fails("set_built", { set: plain.id, number: 1 }), "set_not_raw", 409],
+      [await fails("set_built", { set: set.id, number: 1, version: 2 }), "version_taken", 409],
+    ] as const;
+    await t.api("POST", "/assets", { project: "space-boys", name: "Kompass" });
+    const mismatch = await fails("set_built", {
+      set: set.id,
+      number: 1,
+      asset: "space-boys/kompass",
+    });
+    const human = await t.mcp(t.token(anna.id).token);
+    const notAgent = await human.fails("set_built", { set: set.id, number: 1 });
+    for (const [error, code, status] of [
+      ...errors,
+      [mismatch, "target_mismatch", 422],
+      [notAgent, "agent_only", 403],
+    ] as const) {
+      expect(error, code).toMatch(new RegExp(`^Error ${code} \\(HTTP ${status}\\): `));
+      expect(error, code).toContain(HINTS[code]);
+    }
+    expect(await fails("set_built", { set: "space-boys/durst", number: 1 })).toContain(
+      "not_a_candidate_set",
+    );
+    // Englisch (nur ASCII), ganze Sätze; agent_only nennt auch das Melden.
+    for (const code of ["not_built", "set_not_raw", "target_mismatch", "version_taken"]) {
+      expect(HINTS[code], code).toMatch(/^[A-Z][\x20-\x7e]+\.$/);
+    }
+    expect(HINTS.agent_only).toContain("report a built version");
+    const page = await ok("list_versions", { asset: set.id });
+    expect(page.items.map((c: { targetVersion?: number }) => c.targetVersion)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
+  test("ohne Ziel: asset wird das Ziel; mit idempotencyKey dieselbe Antwort und nur eine Audit-Zeile", async () => {
+    const { t, ok, fails, set, upload } = await rawSetup({ target: false });
+    expect(set).not.toHaveProperty("target");
+    expect(await fails("set_built", { set: set.id, number: 2 })).toMatch(
+      /^Error invalid \(HTTP 422\): /,
+    );
+    const v2 = await upload(2);
+    const args = { set: set.id, number: 2, asset: "space-boys/durst", idempotencyKey: "built-2" };
+    const first = await ok("set_built", args);
+    expect(first).toEqual({
+      set: "space-boys/durst-aufnahmen",
+      number: 2,
+      target: { ref: "space-boys/durst", version: v2, url: durstUrl(v2) },
+      isPick: false,
+      url: `${TEST_PUBLIC_URL}/p/space-boys/sets/durst-aufnahmen?c=2`,
+    });
+    expect(await ok("set_built", args)).toEqual(first);
+    const audit = (await t.api("GET", "/audit?action=set.built")).body.items;
+    expect(audit).toHaveLength(1);
+    // Das Ziel steht jetzt fest, ohne Wahl noch ohne Version.
+    expect((await ok("list_versions", { asset: set.id })).target).toEqual({
+      ref: "space-boys/durst",
+      url: durstUrl(),
+    });
+  });
+
+  test("Nehmen eines nicht gebauten Kandidaten: list_open_feedback und list_versions zeigen ihn als nicht gebaut", async () => {
+    const { ok, set, upload, decide } = await rawSetup();
+    const v2 = await upload(1);
+    await ok("set_built", { set: set.id, number: 1 });
+    await ok("set_favorite", { set: set.id, number: 1 });
+    expect((await decide({ kind: "picked", number: 3, makeCurrent: true })).status).toBe(200);
+    await tick();
+    const { items } = await ok("list_open_feedback");
+    const group = items.find((g: { ref: string }) => g.ref === "space-boys/durst-aufnahmen");
+    expect(group.raw).toBe(true);
+    expect(group.decision).toEqual({
+      kind: "picked",
+      pick: { number: 3, ref: "space-boys/durst", built: false },
+      favorite: 1,
+      reasons: [],
+      note: "",
+      by: "anna",
+      at: expect.any(String),
+    });
+    expect(
+      group.threads.map((thread: { version: number; comments: { body: string }[] }) => [
+        thread.version,
+        thread.comments[0]?.body,
+      ]),
+    ).toEqual([[3, "Gewählt: #3 statt deines Favoriten #1. Bau daraus eine neue Version."]]);
+    const page = await ok("list_versions", { asset: set.id });
+    expect(page).toMatchObject({
+      raw: true,
+      favorite: 1,
+      pick: { number: 3, built: false },
+      target: { ref: "space-boys/durst", url: durstUrl() },
+      decision: { kind: "picked", by: "anna" },
+    });
+    expect(page.target).not.toHaveProperty("version");
+    expect((await ok("get_asset", { asset: "space-boys/durst" })).currentVersion).toBe(v2);
+
+    // Der Agent baut #3, meldet es (die Wahl) und erledigt den Thread; danach ist die Wahl gebaut.
+    const v3 = await upload(3);
+    expect(await ok("set_built", { set: set.id, number: 3 })).toMatchObject({
+      number: 3,
+      isPick: true,
+      target: { version: v3 },
+    });
+    expect(await ok("list_versions", { asset: set.id })).toMatchObject({
+      pick: 3,
+      target: { ref: "space-boys/durst", version: v3, url: durstUrl(v3) },
+    });
+    expect((await ok("resolve_comment", { commentId: group.threads[0].id })).state).toBe(
+      "resolved",
+    );
+  });
+
+  test("ohne Favorit und Ziel: die Wahl hat weder Ref noch Version, nur built: false", async () => {
+    const { ok, set, decide } = await rawSetup({ target: false });
+    expect((await decide({ kind: "picked", number: 2, makeCurrent: true })).status).toBe(200);
+    await tick();
+    const { items } = await ok("list_open_feedback");
+    const group = items.find((g: { ref: string }) => g.ref === "space-boys/durst-aufnahmen");
+    expect(group.decision.pick).toEqual({ number: 2, built: false });
+    expect(group.decision.favorite).toBeNull();
+    expect(group.threads[0].comments[0].body).toBe("Gewählt: #2. Bau daraus eine neue Version.");
+    const page = await ok("list_versions", { asset: set.id });
+    expect(page.pick).toEqual({ number: 2, built: false });
+    expect(page).not.toHaveProperty("target");
+    expect(page).not.toHaveProperty("favorite");
+  });
+
+  test("Anleitung und Beschreibungen: raw anlegen, bauen, set_built, dann Favorit; der Thread bittet ums Bauen", async () => {
+    const t = await setup();
+    const { client } = await t.agentMcp();
+    const instructions = client.getInstructions() ?? "";
+    for (const text of [
+      "create the set with raw: true",
+      "Kiste then never copies a candidate into the target, not even when a human takes one",
+      'upload_version with provenance sources: ["<project>/<set>#<n>"]',
+      "report it with set_built, then mark that candidate with set_favorite",
+      'A thread "Gewählt: … Bau daraus eine neue Version."',
+      "first check that the thread is still open",
+      "then resolve the thread with resolve_comment",
+      "In a raw-material set the pick can be unbuilt (pick has built: false and no version)",
+      '"Gewählt: #n. Bau daraus eine neue Version."',
+    ]) {
+      expect(instructions, text).toContain(text);
+    }
+    const { tools } = await client.listTools();
+    const tool = (name: string) => tools.find((entry) => entry.name === name);
+    const description = (name: string) => tool(name)?.description ?? "";
+    const built = tool("set_built");
+    expect(built?.inputSchema.required).toEqual(["set", "number"]);
+    for (const text of [
+      "raw: true",
+      'provenance sources: ["<project>/<set>#<n>"]',
+      "target_mismatch",
+      "version_taken",
+      "isPick",
+      "resolve_comment",
+      "agent_only",
+      "set_not_raw",
+      "Needs scopes read and write and at least the role editor in the project.",
+    ]) {
+      expect(description("set_built"), text).toContain(text);
+    }
+    expect(description("set_favorite")).toContain("not_built");
+    expect(description("create_candidate_set")).toContain("pass raw: true");
+    expect(tool("create_candidate_set")?.inputSchema.properties?.raw).toMatchObject({
+      description: expect.stringContaining("set_built"),
+    });
+    expect(description("list_open_feedback")).toContain("{number, ref, built: false}");
+    expect(description("list_open_feedback")).toContain("A raw-material set has raw: true");
+    expect(description("list_versions")).toContain("{number, built: false}");
+    expect(description("list_versions")).toContain("raw: true");
   });
 });

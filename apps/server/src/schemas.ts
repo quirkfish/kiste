@@ -40,7 +40,9 @@ import type {
   InboxEntry,
   ListedUser,
   OpenFeedback,
+  SetBuiltResult,
   SetDecision,
+  SetDecisionPick,
   StatusChange,
   Version,
 } from "@kiste/core/db";
@@ -478,14 +480,30 @@ const versionWebUrl = (
 
 const SetPickSchema = z
   .object({
-    number: z.number().int().openapi({ description: "Nummer des Kandidaten im Set" }),
-    ref: z
-      .string()
-      .openapi({ description: "Das Ziel als `projekt/asset`", example: "space-boys/anker" }),
-    version: z.number().int().openapi({ description: "Nummer der Version der Wahl im Ziel" }),
-    url: z.string().openapi({ description: "Diese Version in der Web-UI" }),
+    number: z
+      .number()
+      .int()
+      .openapi({ description: "Nummer des Kandidaten im Set; immer gesetzt" }),
+    ref: z.string().nullable().openapi({
+      description:
+        "Das Ziel als `projekt/asset`; `null`: Das Set hat noch kein Ziel (eine nicht gebaute Wahl in einem Rohmaterial-Set, ADR 0021)",
+      example: "space-boys/anker",
+    }),
+    version: z.number().int().nullable().openapi({
+      description:
+        "Nummer der Version der Wahl im Ziel; `null`: noch nicht gebaut (Rohmaterial-Set, ADR 0021). Der Agent baut sie und meldet sie mit `PUT /candidate-sets/{id}/built`",
+    }),
+    url: z.string().nullable().openapi({
+      description: "Diese Version in der Web-UI; `null` wie `version`",
+    }),
   })
   .openapi("SetPick");
+
+/** Link auf die Version der Wahl im Ziel; `null`, solange sie nicht gebaut ist oder das Set kein Ziel hat. */
+const pickUrl = (publicUrl: string, pick: SetDecisionPick) =>
+  pick.version === null || pick.projectSlug === null || pick.slug === null
+    ? null
+    : versionWebUrl(publicUrl, { projectSlug: pick.projectSlug, slug: pick.slug }, pick.version);
 
 /** Die Entscheidung eines Menschen (ADR 0020), wie Set und Feedback sie tragen. */
 export const SetDecisionSchema = z
@@ -493,7 +511,7 @@ export const SetDecisionSchema = z
     kind: SetDecisionKind,
     pick: orNull(
       SetPickSchema,
-      "Die Wahl mit ihrer Version im Ziel, bei `none` die verworfene; `null` ohne Wahl (oder wenn das Ziel heute in einem anderen Projekt liegt)",
+      "Die Wahl mit ihrer Version im Ziel, bei `none` die verworfene; in einem Rohmaterial-Set auch ohne Version (`version: null`, noch nicht gebaut) oder ohne Ziel (`ref: null`). `null` ohne Wahl (oder wenn das Ziel heute in einem anderen Projekt liegt)",
     ),
     favorite: z.number().int().nullable().openapi({
       description: "Nummer des Favoriten des Agenten; `null` ohne Favorit",
@@ -522,7 +540,7 @@ export const toSetDecisionDto = (
     number: d.pick.number,
     ref: d.pick.ref,
     version: d.pick.version,
-    url: versionWebUrl(publicUrl, d.pick, d.pick.version),
+    url: pickUrl(publicUrl, d.pick),
   },
   favorite: d.favorite,
   reasons: d.reasons,
@@ -538,7 +556,7 @@ const SetTargetSchema = z
     name: z.string(),
     version: z.number().int().nullable().openapi({
       description:
-        "Nummer der Version der Wahl im Ziel (nach `PUT …/favorite` die neue aktuelle); `null` ohne Wahl",
+        "Nummer der Version der Wahl im Ziel (nach `PUT …/favorite` die neue aktuelle); `null` ohne Wahl oder solange die Wahl eines Rohmaterial-Sets nicht gebaut ist (ADR 0021)",
     }),
     currentVersion: z.number().int().nullable().openapi({
       description:
@@ -599,12 +617,16 @@ export const CandidateSetSchema = AssetSchema.extend({
   }),
   target: orNull(
     SetTargetSchema,
-    "Das Ziel: das Asset, in dem die Wahl als Version liegt, angegeben beim Anlegen, geerbt von den Vorgängern oder mit dem ersten Favoriten entstanden; `null` ohne (oder wenn es heute in einem anderen Projekt liegt)",
+    "Das Ziel: das Asset, in dem die Wahl als Version liegt, angegeben beim Anlegen, geerbt von den Vorgängern, mit dem ersten Favoriten entstanden oder in einem Rohmaterial-Set mit der ersten gebauten Version gemeldet (`PUT …/built`); `null` ohne (oder wenn es heute in einem anderen Projekt liegt)",
   ),
   decision: orNull(
     SetDecisionSchema,
     "Die Entscheidung eines Menschen (`PUT /candidate-sets/{id}/decision`); `null` ohne. Ein entschiedenes Set nimmt weder Favorit noch Kandidaten an (409 `set_decided`)",
   ),
+  raw: z.boolean().openapi({
+    description:
+      "Rohmaterial-Set (ADR 0021): Die Kandidaten sind Rohmaterial, aus dem der Agent das Asset erst baut; Kiste kopiert nie einen Kandidaten ins Ziel. Der Agent meldet jede gebaute Version mit `PUT /candidate-sets/{id}/built`. Festgelegt beim Anlegen, danach unveränderlich",
+  }),
 }).openapi("CandidateSet");
 
 /**
@@ -661,6 +683,7 @@ export const toCandidateSetDto = (
         : versionWebUrl(publicUrl, s.target, s.target.version),
   },
   decision: s.decision && toSetDecisionDto(s.decision, publicUrl),
+  raw: s.raw,
 });
 
 export const CandidateSchema = VersionSchema.extend({
@@ -689,7 +712,7 @@ export const CandidateSchema = VersionSchema.extend({
     .nullable()
     .openapi({
       description:
-        "Die Version des Kandidaten im Ziel des Sets (ADR 0020), seit er Favorit oder Wahl war; `null`, solange nicht, oder wenn das Ziel heute in einem Projekt liegt, das der Akteur nicht sehen darf",
+        "Die Version des Kandidaten im Ziel des Sets (ADR 0020), seit er Favorit oder Wahl war; in einem Rohmaterial-Set (ADR 0021) erst, seit der Agent sie mit `PUT /candidate-sets/{id}/built` meldete, und eine solche Meldung für einen anderen Kandidaten desselben Sets kann sie ihm wieder nehmen (eine nicht gebaute Wahl hat keine). `null`, solange nicht, oder wenn das Ziel heute in einem Projekt liegt, das der Akteur nicht sehen darf",
     }),
   thumbnailSha256: z.string().nullable().openapi({
     description:
@@ -884,6 +907,10 @@ export const FeedbackGroupSchema = z
       .string()
       .openapi({ description: "`projekt/asset` bzw. `projekt/set`", example: "space-boys/anker" }),
     name: z.string(),
+    raw: z.boolean().openapi({
+      description:
+        "Nur bei Kandidaten-Sets: ein Rohmaterial-Set (ADR 0021), in dem der Agent die Versionen des Ziels selbst baut und mit `PUT …/built` meldet; bei Assets `false`",
+    }),
     currentVersion: z
       .number()
       .int()
@@ -929,6 +956,7 @@ const toFeedbackGroupDto = (
     assetId: g.assetId,
     ref: g.ref,
     name: g.name,
+    raw: g.raw,
     currentVersion: g.currentVersion,
     status: g.status,
     url: assetWebUrl(publicUrl, g),
@@ -1079,14 +1107,64 @@ export const CandidateSetCreate = z
     }),
     target: z.string().min(1).max(300).optional().openapi({
       description:
-        "Ziel des Sets (ADR 0020): ID oder `projekt/asset` eines Assets der Art `asset` im selben Projekt, nicht archiviert (sonst 422 `invalid`; eines, das der Akteur nicht sehen darf, gilt als unbekannt). Der Favorit des Agenten und die Wahl eines Menschen werden Versionen dieses Assets. Ohne `target` erbt ein Set mit `provenance.derivedFrom` das Ziel seiner Vorgänger, wenn sie genau eines haben (verschiedene: 422, dann `target` angeben); sonst entsteht das Ziel mit dem ersten Favoriten. Danach ändert es sich nicht mehr",
+        "Ziel des Sets (ADR 0020): ID oder `projekt/asset` eines Assets der Art `asset` im selben Projekt, nicht archiviert (sonst 422 `invalid`; eines, das der Akteur nicht sehen darf, gilt als unbekannt). Der Favorit des Agenten und die Wahl eines Menschen werden Versionen dieses Assets. In einem Rohmaterial-Set (`raw`, ADR 0021) kopiert Kiste keinen Kandidaten hinein: Versionen sind dort nur, was der Agent baut und mit `PUT /candidate-sets/{id}/built` meldet, eine nicht gebaute Wahl bekommt keine. Ohne `target` erbt ein Set mit `provenance.derivedFrom` das Ziel seiner Vorgänger, wenn sie genau eines haben (verschiedene: 422, dann `target` angeben); sonst entsteht das Ziel mit dem ersten Favoriten, in einem Rohmaterial-Set dagegen wird es das Asset, das der Agent mit der ersten gebauten Version meldet (`asset` von `PUT …/built`). Danach ändert es sich nicht mehr",
       example: "space-boys/anker",
+    }),
+    raw: z.boolean().optional().openapi({
+      description:
+        'Rohmaterial-Set (ADR 0021): Die Kandidaten sind Rohmaterial, aus dem der Agent das Asset erst baut (Schneiden, Kacheln, Konvertieren). Kiste kopiert dann nie einen Kandidaten ins Ziel: Der Agent lädt die gebaute Version ins Ziel hoch, meldet sie mit `PUT /candidate-sets/{id}/built` und setzt erst dann den Favoriten. Ohne Angabe erbt ein Set mit `provenance.derivedFrom` das Kennzeichen seiner Vorgänger, wenn sie übereinstimmen (sonst 422 `invalid` mit `details: { "field": "raw" }`, dann `raw` angeben); sonst `false`. Danach ändert es sich nicht mehr',
     }),
   })
   .strict()
   .openapi("CandidateSetCreate");
 
 export const VersionNumber = z.number().int().min(1);
+
+/** Body von `PUT /candidate-sets/{id}/built` (ADR 0021), auch Eingabe von `set_built` (MCP). */
+export const SetBuiltInput = z
+  .object({
+    number: VersionNumber.openapi({
+      description: "Nummer des Kandidaten im Set, aus dem die Version gebaut ist",
+    }),
+    asset: z.string().min(1).max(300).optional().openapi({
+      description:
+        "Das Ziel als ID oder `projekt/asset`. Hat das Set ein Ziel, fehlt es oder nennt dieses (sonst 422 `target_mismatch`). Hat das Set keins, ist es nötig (sonst 422 `invalid`): ein Asset der Art `asset` im Projekt des Sets, nicht archiviert (sonst 422 `invalid`; eines, das der Akteur nicht sehen darf, gilt als unbekannt); es wird das Ziel des Sets",
+      example: "space-boys/anker",
+    }),
+    version: VersionNumber.optional().openapi({
+      description:
+        "Nummer der gebauten Version im Ziel; ohne Angabe die aktuelle (der Upload hat sie schon aktuell gemacht). Eine unbekannte Nummer ergibt 422 `invalid`",
+    }),
+  })
+  .strict()
+  .openapi("SetBuiltInput");
+
+export const SetBuiltSchema = z
+  .object({
+    set: CandidateSetSchema,
+    number: z.number().int().openapi({ description: "Nummer des Kandidaten" }),
+    version: z.number().int().openapi({
+      description: "Nummer seiner Version im Ziel (`set.target`)",
+    }),
+    isPick: z.boolean().openapi({
+      description:
+        "Ob der Kandidat die Wahl des Sets ist (`set.pick`). `false` mit einer Wahl heißt: Ein Mensch hat inzwischen einen anderen Kandidaten genommen. Ohne Wahl (`set.pick` ist `null`) setzt der Agent als Nächstes den Favoriten",
+    }),
+  })
+  .openapi("SetBuilt", {
+    description:
+      "Das Set danach (`set.target` nennt das Ziel), der Kandidat und seine Version im Ziel",
+  });
+
+export const toSetBuiltDto = (
+  r: SetBuiltResult,
+  publicUrl: string,
+): z.infer<typeof SetBuiltSchema> => ({
+  set: toCandidateSetDto(r.set, publicUrl),
+  number: r.number,
+  version: r.version,
+  isPick: r.isPick,
+});
 
 export const CommentBody = z
   .string()

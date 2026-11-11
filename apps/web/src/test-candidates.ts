@@ -3,9 +3,10 @@
 // (`POST …/promote` als neues Asset, 409 bei schon Behaltenem oder archiviertem Set) und die Entscheidung
 // (`PUT …/decision`: Nehmen, `makeCurrent: true`, macht die Version im Ziel aktuell oder legt sie an, ohne Ziel ein neues
 // Asset; Passt bestätigt nur eine Wahl, die schon im Ziel liegt, sonst 409 `not_in_target` (ADR 0021); Keiner passt
-// behält die Wahl), dazu die Herkunftskette. Behalten und Entscheidung kennen den `Idempotency-Key` (ADR 0011). Ein Set
-// ist ein Asset der Art `candidate_set` in `assets`; seine Kandidaten sind die Versionen in `versions` (`candidate()`),
-// wie auf dem Server.
+// behält die Wahl), dazu die Herkunftskette. In einem Rohmaterial-Set (`raw`, ADR 0021) machen Nehmen und Passt einen
+// nicht gebauten Kandidaten (ohne `targetVersion`) nur zur Wahl: kein Ziel, keine Kopie, kein `not_in_target`.
+// Behalten und Entscheidung kennen den `Idempotency-Key` (ADR 0011). Ein Set ist ein Asset der Art `candidate_set` in
+// `assets`; seine Kandidaten sind die Versionen in `versions` (`candidate()`), wie auf dem Server.
 import type { Candidate, CandidateSet, Project, SearchHit, UserRef, Version } from "@kiste/api";
 import { OUTCOME_NOTE_MAX_LENGTH, OUTCOME_REASONS, suggestName } from "@kiste/core";
 import type { Origin } from "@/lib/origin";
@@ -51,12 +52,13 @@ export function candidate(
   };
 }
 
-/** Favorit, Wahl, Ziel (die ID eines Assets in `assets`) und Entscheidung eines Sets. */
+/** Favorit, Wahl, Ziel (die ID eines Assets in `assets`), Entscheidung und Rohmaterial (`raw`) eines Sets. */
 export type FakeChoices = {
   favorite: number | null;
   pick: number | null;
   targetId: string | null;
   decision: CandidateSet["decision"];
+  raw: boolean;
 };
 
 type Data = {
@@ -64,7 +66,7 @@ type Data = {
   projects: Project[];
   versions: Record<string, Version[]>;
   me: { id: string; handle: string; name: string };
-  /** Favorit, Wahl, Ziel und Entscheidung je Set (ID); ohne Eintrag hat das Set nichts davon. */
+  /** Favorit, Wahl, Ziel, Entscheidung und Rohmaterial je Set (ID); ohne Eintrag hat das Set nichts davon. */
   choices: Map<string, Partial<FakeChoices>>;
   /** Die direkten Vorgänger je Set (ID). */
   derived: Map<string, Origin[]>;
@@ -117,6 +119,7 @@ function setDto(data: Data, set: SearchHit, candidates: Candidate[]): CandidateS
         }
       : null,
     decision: choices.decision ?? null,
+    raw: choices.raw ?? false,
   };
 }
 
@@ -317,12 +320,14 @@ export async function candidatesApi(
         return error(422, "invalid", "makeCurrent ist kein Boolean");
       }
       let target = data.assets.find((a) => a.id === choices.targetId);
-      if (body.makeCurrent !== true) {
+      // Rohmaterial-Set, nicht gebaut: Nehmen und Passt machen ihn nur zur Wahl; das Ziel bleibt, wie es ist.
+      const onlyPick = choices.raw === true && !chosen.targetVersion;
+      if (!onlyPick && body.makeCurrent !== true) {
         // Passt: Nur ein Kandidat, der schon als Version im Ziel liegt; am Ziel ändert sich nichts.
         if (!target || !chosen.targetVersion) {
           return error(409, "not_in_target", `Kandidat ${chosen.number} liegt nicht im Ziel`);
         }
-      } else {
+      } else if (!onlyPick) {
         if (!target) {
           target = newAsset(suggestName(set.name));
           choices.targetId = target.id;
@@ -345,13 +350,15 @@ export async function candidatesApi(
     const version = candidates.find((c) => c.number === choices.pick)?.targetVersion?.version;
     choices.decision = {
       kind: body.kind,
+      // Wie der Server: Die Wahl steht da, sobald es eine gibt; ohne Version im Ziel (nicht gebaut) mit `version` und
+      // `url` `null`, ohne Ziel auch `ref`.
       pick:
-        target && choices.pick != null && version !== undefined
+        choices.pick != null
           ? {
               number: choices.pick,
-              ref: target.ref,
-              version,
-              url: webUrl(target.ref, version),
+              ref: target?.ref ?? null,
+              version: target && version !== undefined ? version : null,
+              url: target && version !== undefined ? webUrl(target.ref, version) : null,
             }
           : null,
       favorite: choices.favorite ?? null,

@@ -395,6 +395,127 @@ describe("show", () => {
     expect(plainTarget).not.toContain("Favorite:");
   });
 
+  test("ein Rohmaterial-Set (ADR 0021): Zeile Raw:, eine nicht gebaute Wahl ist (not built yet); --json hat raw", async () => {
+    const setAsset = { ...ASSET, kind: "candidate_set", status: null, currentVersion: null };
+    const target = {
+      id: "a9",
+      ref: "space/anker",
+      name: "Anker",
+      version: null,
+      currentVersion: 2,
+      url: `${SERVER}/p/space/a/anker`,
+    };
+    const unbuilt = showServer({
+      asset: setAsset,
+      comments: [],
+      choice: {
+        raw: true,
+        favorite: 1,
+        pick: 3,
+        target,
+        decision: {
+          kind: "picked",
+          pick: { number: 3, ref: "space/anker", version: null, url: null },
+          favorite: 1,
+          reasons: [],
+          note: "",
+          by: rainer,
+          at: "2026-10-19T15:00:00.000Z",
+        },
+      },
+    });
+    const result = await kiste(["show", "space/anker"], { env, fetch: unbuilt.fetch });
+    expect(result.stdout).toContain(
+      [
+        "Updated:   2026-10-19 11:30 UTC",
+        "Raw:       yes, the agent builds the target's versions from the candidates (kiste set built)",
+        "Target:    space/anker",
+        "Favorite:  #1 (the agent's)",
+        "Pick:      #3 (not built yet)",
+        "Decision:  picked, by @rainer, 2026-10-19 15:00 UTC",
+        "",
+      ].join("\n"),
+    );
+    const parsed = JSON.parse(
+      (await kiste(["show", "space/anker", "--json"], { env, fetch: unbuilt.fetch })).stdout,
+    );
+    expect(parsed.raw).toBe(true);
+    expect(parsed.decision.pick).toEqual({
+      number: 3,
+      ref: "space/anker",
+      version: null,
+      url: null,
+    });
+
+    // Gebaut: die Version der Wahl im Ziel, ohne Zusatz.
+    const built = showServer({
+      asset: setAsset,
+      comments: [],
+      choice: { raw: true, favorite: 3, pick: 3, target: { ...target, version: 2 } },
+    });
+    const builtOut = (await kiste(["show", "space/anker"], { env, fetch: built.fetch })).stdout;
+    expect(builtOut).toContain("Target:    space/anker, version 2 is the pick\n");
+    expect(builtOut).toContain("Pick:      #3\n");
+    // Ohne Entscheidung, die Version der Wahl ging per set built an einen anderen Kandidaten: nicht gebaut.
+    const moved = showServer({
+      asset: setAsset,
+      comments: [],
+      choice: { raw: true, favorite: 3, pick: 3, target },
+    });
+    expect((await kiste(["show", "space/anker"], { env, fetch: moved.fetch })).stdout).toContain(
+      "Pick:      #3 (not built yet)\n",
+    );
+    // Genommen ohne Ziel (Nehmen legt keins an): Die Entscheidung sagt, dass die Wahl nicht gebaut ist.
+    const decided = (pick: unknown) => ({
+      kind: "picked",
+      pick,
+      favorite: null,
+      reasons: [],
+      note: "",
+      by: rainer,
+      at: "2026-10-19T15:00:00.000Z",
+    });
+    const noTarget = showServer({
+      asset: setAsset,
+      comments: [],
+      choice: {
+        raw: true,
+        pick: 2,
+        decision: decided({ number: 2, ref: null, version: null, url: null }),
+      },
+    });
+    expect((await kiste(["show", "space/anker"], { env, fetch: noTarget.fetch })).stdout).toContain(
+      "Pick:      #2 (not built yet)\n",
+    );
+    // Ziel in einem anderen Projekt: Die API verbirgt `target` und `decision.pick`; die Wahl bleibt ohne Zusatz, wie
+    // bei MCP. Ohne Entscheidung ist sie gebaut, denn Favorit wird in einem Rohmaterial-Set nur ein gebauter Kandidat.
+    for (const choice of [
+      { raw: true, favorite: 2, pick: 2 },
+      { raw: true, favorite: 2, pick: 2, decision: decided(null) },
+    ]) {
+      const hidden = showServer({ asset: setAsset, comments: [], choice });
+      const hiddenOut = (await kiste(["show", "space/anker"], { env, fetch: hidden.fetch })).stdout;
+      expect(hiddenOut).toContain("Pick:      #2\n");
+      expect(hiddenOut).not.toContain("not built yet");
+    }
+
+    // Ein normales Set ohne Version der Wahl (Ziel verborgen) bleibt ohne Zusatz, ohne Raw: und ohne raw in --json.
+    const normal = showServer({ asset: setAsset, comments: [], choice: { raw: false, pick: 2 } });
+    const normalOut = (await kiste(["show", "space/anker"], { env, fetch: normal.fetch })).stdout;
+    expect(normalOut).toContain("Pick:      #2\n");
+    expect(normalOut).not.toContain("Raw:");
+    const normalJson = JSON.parse(
+      (await kiste(["show", "space/anker", "--json"], { env, fetch: normal.fetch })).stdout,
+    );
+    expect(normalJson).not.toHaveProperty("raw");
+  });
+
+  test("--help erklärt die Zeile Raw: und eine nicht gebaute Wahl", async () => {
+    const { stdout } = await kiste(["show", "--help"]);
+    expect(stdout).toContain("A raw-material set (kiste set create --raw) has a line Raw: yes");
+    expect(stdout).toContain("a pick shows (not built yet) until the agent reports a version");
+  });
+
   test("Namen und Referenzen der Kette steuern das Terminal nicht und schleusen keine Zeile ein", async () => {
     const { fetch } = showServer({
       asset: { ...ASSET, kind: "candidate_set", status: null, currentVersion: null },

@@ -3633,6 +3633,8 @@ export interface paths {
          * @description Ein Lauf, der aus einem früheren hervorgeht, nennt ihn in `provenance.derivedFrom`: `[{ "ref": "projekt/set", "number": 17 }]`, ein Set desselben Projekts und einen Kandidaten, den es gibt (sonst 422 `invalid`, die Meldung nennt die gültigen Nummern; ein Set eines anderen Projekts gilt als unbekannt). Die Antwort liefert die Kette als `derivedFrom` mit Name und Link. Eine Entscheidung „Keiner passt“ (`none`, `PUT /candidate-sets/{id}/decision`) am früheren Set bleibt für den Agenten offen (`GET /feedback/open`), bis ein Set mit diesem Verweis angelegt wird.
          *
          *     `target` nennt das Ziel (ADR 0020): das Asset, in das Favorit und Wahl als Versionen kommen. Ohne `target` erbt ein Set mit `derivedFrom` das eine Ziel seiner Vorgänger; nennen sie verschiedene, ergibt es 422 `invalid`, und `target` muss angegeben werden. Ein Ziel, das inzwischen in einem anderen Projekt liegt, zählt dabei nicht (der Vorgänger zeigt es auch nicht).
+         *
+         *     `raw: true` legt ein Rohmaterial-Set an (ADR 0021): Baut der Agent aus dem Kandidaten erst das Asset (Schneiden, Kacheln, Konvertieren), kopiert Kiste nie einen Kandidaten ins Ziel. Der Agent lädt die gebaute Version ins Ziel hoch (Herkunft `sources: ["projekt/set#n"]`), meldet sie mit `PUT /candidate-sets/{id}/built` (hat das Set noch kein Ziel, wird das dort genannte `asset` das Ziel; der erste Favorit legt hier keins an) und setzt dann den Favoriten. Ohne `raw` erbt ein Set mit `derivedFrom` das Kennzeichen seiner Vorgänger, wenn sie übereinstimmen (sonst 422 `invalid` mit `details: { "field": "raw" }`, dann `raw` angeben); sonst ist es `false`. Danach ändert es sich nicht mehr.
          */
         post: {
             parameters: {
@@ -4039,8 +4041,9 @@ export interface paths {
          *     - Der Kandidat wird eine neue, **aktuelle** Version des Ziels (`target`): dieselben Blobs, Renditions, Notiz und Metadaten, Herkunft die des Kandidaten plus `candidate: { set, number }`, Ersteller der des Kandidaten, Status `draft`; Metadaten- und Thumbnail-Jobs wie nach dem Behalten. Lag der Kandidat schon als Version im Ziel (ein früherer Favorit), wird diese wieder aktuell, ohne zweite.
          *     - Ohne Ziel entsteht ein neues Asset im Projekt des Sets, benannt nach dem Set ohne Laufangabe („Anker, Lauf 1“ wird „Anker“); es wird das Ziel.
          *     - Favorit und Wahl (`favorite`, `pick`) zeigen auf den Kandidaten; ein früherer Favorit wird ersetzt.
+         *     - In einem Rohmaterial-Set (`raw`, ADR 0021) kopiert Kiste nie: Favorit wird nur ein gebauter Kandidat (sonst 422 `not_built`; erst die gebaute Version ins Ziel hochladen und mit `PUT …/built` melden), und seine gebaute Version wird die aktuelle.
          *
-         *     Die Antwort ist das Set mit `favorite`, `pick` und `target` (Ref, Version, Link): Mit `target.ref` arbeitet der Agent sofort weiter. 409 `set_decided`: Ein Mensch hat schon entschieden, dann ein Folge-Set anlegen. 409 `set_archived`, `target_archived`: erst wiederherstellen; `target_moved`: Das Ziel liegt inzwischen in einem anderen Projekt. 422 `invalid`: Das Set hat keinen Kandidaten mit dieser Nummer.
+         *     Die Antwort ist das Set mit `favorite`, `pick` und `target` (Ref, Version, Link): Mit `target.ref` arbeitet der Agent sofort weiter. 409 `set_decided`: Ein Mensch hat schon entschieden, dann ein Folge-Set anlegen. 409 `set_archived`, `target_archived`: erst wiederherstellen; `target_moved`: Das Ziel liegt inzwischen in einem anderen Projekt. 422 `invalid`: Das Set hat keinen Kandidaten mit dieser Nummer; `not_built`: siehe oben.
          */
         put: {
             parameters: {
@@ -4117,7 +4120,118 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Fachlich ungültig, oder derselbe `Idempotency-Key` gehört zu einer anderen Anfrage (`idempotency_key_reused`) */
+                /** @description Unbekannter Kandidat (`invalid`) oder ein nicht gebauter in einem Rohmaterial-Set (`not_built`), oder derselbe `Idempotency-Key` gehört zu einer anderen Anfrage (`idempotency_key_reused`) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/candidate-sets/{id}/built": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Gebaute Version melden: Aus einem Kandidaten eines Rohmaterial-Sets ist diese Version des Ziels entstanden
+         * @description Nur Agenten (Benutzer der Art `agent`, sonst 403 `agent_only`, auch für das Admin-Token) und nur in Rohmaterial-Sets (`raw`, ADR 0021; sonst 409 `set_not_raw`). Der Agent hat aus Kandidat `number` eine Version des Ziels gebaut (geschnitten, gekachelt, konvertiert) und schon hochgeladen; diese Meldung verbindet beide, sonst nichts:
+         *
+         *     - `version` (ohne Angabe die aktuelle Version des Ziels) wird die Version des Kandidaten im Ziel (`Candidate.targetVersion`). Eine Version gehört höchstens einem Kandidaten: Hatte sie ein anderer Kandidat desselben Sets, verliert er sie; gehört sie einem Kandidaten eines anderen Sets, 409 `version_taken`.
+         *     - Hat das Set ein Ziel, fehlt `asset` oder nennt es (sonst 422 `target_mismatch`). Hat es keins, nennt `asset` eines (Art `asset`, im Projekt des Sets, nicht archiviert; sonst 422 `invalid`, ein Asset, das der Akteur nicht sehen darf, gilt als unbekannt), und es wird das Ziel des Sets.
+         *     - Favorit, Wahl, Entscheidung, die aktuelle Version des Ziels und ein offener Thread „Gewählt: … Bau daraus eine neue Version.“ bleiben, wie sie sind; den Thread erledigt der Agent selbst (`POST /comments/{id}/resolve`).
+         *
+         *     Auch nach einer Entscheidung erlaubt. `isPick` sagt, ob der Kandidat die Wahl des Sets ist: `false` mit einer Wahl heißt, ein Mensch hat inzwischen einen anderen genommen. Der übliche Ablauf: Set mit `raw: true` anlegen, Kandidaten hinzufügen, aus einem die Version bauen und ins Ziel hochladen (Herkunft `sources: ["projekt/set#n"]`), `PUT …/built`, dann `PUT …/favorite`. 409 `set_archived`, `target_archived`, `target_moved` wie bei `PUT …/favorite`. 422 `invalid` auch für einen unbekannten Kandidaten, eine unbekannte Version oder ein Ziel ohne Version.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Eigener, zufälliger Schlüssel je Vorgang (z. B. eine UUID), bei Wiederholungen derselbe. Dann legt die Route nichts noch einmal an, sondern antwortet wie beim ersten Mal (24 Stunden lang, Header `Idempotent-Replayed: true`). Derselbe Schlüssel mit anderem Body: 422 `idempotency_key_reused`; läuft die erste Anfrage noch: 409 `idempotency_in_progress`. Fehlerantworten werden nicht gespeichert. */
+                    "idempotency-key"?: string;
+                };
+                path: {
+                    /** @description ID des Sets */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SetBuiltInput"];
+                };
+            };
+            responses: {
+                /** @description Das Set, der Kandidat und seine Version im Ziel */
+                200: {
+                    headers: {
+                        /** @description `true`, wenn die Antwort die gespeicherte einer früheren Anfrage mit demselben `Idempotency-Key` ist; sonst fehlt er */
+                        "Idempotent-Replayed"?: "true";
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SetBuilt"];
+                    };
+                };
+                /** @description Ungültige Anfrage, auch ein ungültiger `Idempotency-Key` (`invalid_idempotency_key`) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Set oder Ziel archiviert oder verschoben, kein Rohmaterial-Set (`set_not_raw`) oder die Version gehört einem Kandidaten eines anderen Sets (`version_taken`), oder eine Anfrage mit demselben `Idempotency-Key` läuft noch (`idempotency_in_progress`) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Unbekannter Kandidat, unbekannte Version oder unbekanntes Asset (`invalid`), ein anderes Asset als das Ziel des Sets (`target_mismatch`), oder derselbe `Idempotency-Key` gehört zu einer anderen Anfrage (`idempotency_key_reused`) */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -4151,8 +4265,9 @@ export interface paths {
          *     - `kind: "picked"`, `makeCurrent: true` („Nehmen“): Der Kandidat `number` wird die Wahl, wie beim Favoriten: eine neue, aktuelle Version des Ziels oder seine schon vorhandene dort wieder aktuell, ohne Ziel ein neues Asset. Das gilt auch für die bisherige Wahl, deren Version nicht mehr die aktuelle ist (`target.version` ≠ `target.currentVersion`).
          *     - Bei beiden wird eine verworfene Version der Wahl im Ziel wieder Entwurf.
          *     - `kind: "none"` („Keiner passt“) mit Gründen und Notiz: Gibt es eine Wahl, wird ihre Version im Ziel verworfen, mit der Notiz als Begründung; spätere Versionen bleiben, wie sie sind. Die Wahl bleibt gespeichert (`decision.pick`).
+         *     - In einem Rohmaterial-Set (`raw`, ADR 0021) kopiert Kiste nie einen Kandidaten ins Ziel. Ein gebauter Kandidat (mit Version im Ziel, `PUT …/built`) wirkt wie oben. Ein nicht gebauter wird bei „Nehmen“ und „Passt“ nur die Wahl: Kein Ziel entsteht, die aktuelle Version des Ziels bleibt, nichts wird Entwurf, und `decision.pick` hat `version: null` und `url: null` (ohne Ziel auch `ref: null`); `not_in_target` gibt es dort nicht. Bauen wird ihn der Agent. „Keiner passt“ mit einer nicht gebauten Wahl verwirft die Version des Favoriten im Ziel, wenn es eine gibt.
          *
-         *     Der Thread „Gewählt: #n statt deines Favoriten #m.“ folgt aus der Entscheidung: Ist sie `picked` und weicht die Wahl vom Favoriten des Agenten ab, gibt es danach genau einen offenen an diesem Kandidaten (Version = Nummer des Kandidaten, Autor: der Mensch); fehlt er, entsteht er, und der einer früheren Wahl wird erledigt. In allen anderen Fällen (Wahl = Favorit, kein Favorit, `none`) wird ein offener solcher Thread erledigt.
+         *     Der Thread „Gewählt: #n statt deines Favoriten #m.“ folgt aus der Entscheidung: Ist sie `picked` und weicht die Wahl vom Favoriten des Agenten ab oder ist sie in einem Rohmaterial-Set nicht gebaut, gibt es danach genau einen offenen an diesem Kandidaten (Version = Nummer des Kandidaten, Autor: der Mensch); fehlt er, entsteht er, und der einer früheren Wahl wird erledigt. Bei einer nicht gebauten Wahl endet er mit „Bau daraus eine neue Version.“ (ohne Favorit: „Gewählt: #n. Bau daraus eine neue Version.“). In allen anderen Fällen (Wahl = Favorit, kein Favorit, `none`) wird ein offener solcher Thread erledigt.
          *
          *     Der Agent liest die Entscheidung im offenen Feedback (`FeedbackGroup.decision`), den Thread in der Gruppe des Sets. Ein entschiedenes Set nimmt weder Favorit noch Kandidaten an (409 `set_decided`). Braucht den Scope `write`, bei `none` dazu `comment` (Gründe und Notiz sind Feedback). 409 `set_archived`, `target_archived`, `target_moved` wie bei `PUT …/favorite`.
          */
@@ -4222,7 +4337,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Set oder Ziel archiviert oder verschoben; bei „Passt“ ein Kandidat ohne Version im Ziel (`not_in_target`), oder eine Anfrage mit demselben `Idempotency-Key` läuft noch (`idempotency_in_progress`) */
+                /** @description Set oder Ziel archiviert oder verschoben; bei „Passt“ ein Kandidat ohne Version im Ziel (`not_in_target`, nicht in Rohmaterial-Sets), oder eine Anfrage mit demselben `Idempotency-Key` läuft noch (`idempotency_in_progress`) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -8114,10 +8229,12 @@ export interface components {
             favorite: number | null;
             /** @description Nummer der Wahl, des Kandidaten, der gilt: zuerst der Favorit, dann der, den ein Mensch nimmt; `null` ohne. Ihre Version im Ziel nennt `target.version` */
             pick: number | null;
-            /** @description Das Ziel: das Asset, in dem die Wahl als Version liegt, angegeben beim Anlegen, geerbt von den Vorgängern oder mit dem ersten Favoriten entstanden; `null` ohne (oder wenn es heute in einem anderen Projekt liegt) */
+            /** @description Das Ziel: das Asset, in dem die Wahl als Version liegt, angegeben beim Anlegen, geerbt von den Vorgängern, mit dem ersten Favoriten entstanden oder in einem Rohmaterial-Set mit der ersten gebauten Version gemeldet (`PUT …/built`); `null` ohne (oder wenn es heute in einem anderen Projekt liegt) */
             target: components["schemas"]["SetTarget"] | null;
             /** @description Die Entscheidung eines Menschen (`PUT /candidate-sets/{id}/decision`); `null` ohne. Ein entschiedenes Set nimmt weder Favorit noch Kandidaten an (409 `set_decided`) */
             decision: components["schemas"]["SetDecision"] | null;
+            /** @description Rohmaterial-Set (ADR 0021): Die Kandidaten sind Rohmaterial, aus dem der Agent das Asset erst baut; Kiste kopiert nie einen Kandidaten ins Ziel. Der Agent meldet jede gebaute Version mit `PUT /candidate-sets/{id}/built`. Festgelegt beim Anlegen, danach unveränderlich */
+            raw: boolean;
         };
         DerivedFrom: {
             /** @description ID des Sets, aus dem dieses hervorging */
@@ -8143,7 +8260,7 @@ export interface components {
              */
             ref: string;
             name: string;
-            /** @description Nummer der Version der Wahl im Ziel (nach `PUT …/favorite` die neue aktuelle); `null` ohne Wahl */
+            /** @description Nummer der Version der Wahl im Ziel (nach `PUT …/favorite` die neue aktuelle); `null` ohne Wahl oder solange die Wahl eines Rohmaterial-Sets nicht gebaut ist (ADR 0021) */
             version: number | null;
             /** @description Nummer der aktuellen Version des Ziels; `null`, wenn es keine Version hat. Weicht sie von `version` ab, hat eine neuere Version die Wahl verdrängt (ein späterer Upload oder ein anderer Lauf); „Nehmen“ (`PUT …/decision` mit `makeCurrent: true`) macht die Wahl wieder aktuell */
             currentVersion: number | null;
@@ -8152,7 +8269,7 @@ export interface components {
         };
         SetDecision: {
             kind: components["schemas"]["SetDecisionKind"] & unknown;
-            /** @description Die Wahl mit ihrer Version im Ziel, bei `none` die verworfene; `null` ohne Wahl (oder wenn das Ziel heute in einem anderen Projekt liegt) */
+            /** @description Die Wahl mit ihrer Version im Ziel, bei `none` die verworfene; in einem Rohmaterial-Set auch ohne Version (`version: null`, noch nicht gebaut) oder ohne Ziel (`ref: null`). `null` ohne Wahl (oder wenn das Ziel heute in einem anderen Projekt liegt) */
             pick: components["schemas"]["SetPick"] | null;
             /** @description Nummer des Favoriten des Agenten; `null` ohne Favorit */
             favorite: number | null;
@@ -8166,17 +8283,17 @@ export interface components {
             at: string;
         };
         SetPick: {
-            /** @description Nummer des Kandidaten im Set */
+            /** @description Nummer des Kandidaten im Set; immer gesetzt */
             number: number;
             /**
-             * @description Das Ziel als `projekt/asset`
+             * @description Das Ziel als `projekt/asset`; `null`: Das Set hat noch kein Ziel (eine nicht gebaute Wahl in einem Rohmaterial-Set, ADR 0021)
              * @example space-boys/anker
              */
-            ref: string;
-            /** @description Nummer der Version der Wahl im Ziel */
-            version: number;
-            /** @description Diese Version in der Web-UI */
-            url: string;
+            ref: string | null;
+            /** @description Nummer der Version der Wahl im Ziel; `null`: noch nicht gebaut (Rohmaterial-Set, ADR 0021). Der Agent baut sie und meldet sie mit `PUT /candidate-sets/{id}/built` */
+            version: number | null;
+            /** @description Diese Version in der Web-UI; `null` wie `version` */
+            url: string | null;
         };
         /**
          * @description Grund einer Entscheidung „Keiner passt“, eine feste Liste: `proportions` (Proportionen), `style` (Stil), `detail` (Detailgrad), `prompt` (Prompt missverstanden), `technical` (Technik)
@@ -8201,10 +8318,12 @@ export interface components {
                 [key: string]: unknown;
             };
             /**
-             * @description Ziel des Sets (ADR 0020): ID oder `projekt/asset` eines Assets der Art `asset` im selben Projekt, nicht archiviert (sonst 422 `invalid`; eines, das der Akteur nicht sehen darf, gilt als unbekannt). Der Favorit des Agenten und die Wahl eines Menschen werden Versionen dieses Assets. Ohne `target` erbt ein Set mit `provenance.derivedFrom` das Ziel seiner Vorgänger, wenn sie genau eines haben (verschiedene: 422, dann `target` angeben); sonst entsteht das Ziel mit dem ersten Favoriten. Danach ändert es sich nicht mehr
+             * @description Ziel des Sets (ADR 0020): ID oder `projekt/asset` eines Assets der Art `asset` im selben Projekt, nicht archiviert (sonst 422 `invalid`; eines, das der Akteur nicht sehen darf, gilt als unbekannt). Der Favorit des Agenten und die Wahl eines Menschen werden Versionen dieses Assets. In einem Rohmaterial-Set (`raw`, ADR 0021) kopiert Kiste keinen Kandidaten hinein: Versionen sind dort nur, was der Agent baut und mit `PUT /candidate-sets/{id}/built` meldet, eine nicht gebaute Wahl bekommt keine. Ohne `target` erbt ein Set mit `provenance.derivedFrom` das Ziel seiner Vorgänger, wenn sie genau eines haben (verschiedene: 422, dann `target` angeben); sonst entsteht das Ziel mit dem ersten Favoriten, in einem Rohmaterial-Set dagegen wird es das Asset, das der Agent mit der ersten gebauten Version meldet (`asset` von `PUT …/built`). Danach ändert es sich nicht mehr
              * @example space-boys/anker
              */
             target?: string;
+            /** @description Rohmaterial-Set (ADR 0021): Die Kandidaten sind Rohmaterial, aus dem der Agent das Asset erst baut (Schneiden, Kacheln, Konvertieren). Kiste kopiert dann nie einen Kandidaten ins Ziel: Der Agent lädt die gebaute Version ins Ziel hoch, meldet sie mit `PUT /candidate-sets/{id}/built` und setzt erst dann den Favoriten. Ohne Angabe erbt ein Set mit `provenance.derivedFrom` das Kennzeichen seiner Vorgänger, wenn sie übereinstimmen (sonst 422 `invalid` mit `details: { "field": "raw" }`, dann `raw` angeben); sonst `false`. Danach ändert es sich nicht mehr */
+            raw?: boolean;
         };
         CandidateSetList: {
             items: components["schemas"]["CandidateSet"][];
@@ -8232,7 +8351,7 @@ export interface components {
                 /** @description Zeitpunkt des Behaltens */
                 at: string;
             } | null;
-            /** @description Die Version des Kandidaten im Ziel des Sets (ADR 0020), seit er Favorit oder Wahl war; `null`, solange nicht, oder wenn das Ziel heute in einem Projekt liegt, das der Akteur nicht sehen darf */
+            /** @description Die Version des Kandidaten im Ziel des Sets (ADR 0020), seit er Favorit oder Wahl war; in einem Rohmaterial-Set (ADR 0021) erst, seit der Agent sie mit `PUT /candidate-sets/{id}/built` meldete, und eine solche Meldung für einen anderen Kandidaten desselben Sets kann sie ihm wieder nehmen (eine nicht gebaute Wahl hat keine). `null`, solange nicht, oder wenn das Ziel heute in einem Projekt liegt, das der Akteur nicht sehen darf */
             targetVersion: {
                 /** @description Nummer der Version im Ziel des Sets */
                 version: number;
@@ -8271,6 +8390,27 @@ export interface components {
             /** @description Nummer des Kandidaten im Set */
             number: number;
         };
+        /** @description Das Set danach (`set.target` nennt das Ziel), der Kandidat und seine Version im Ziel */
+        SetBuilt: {
+            set: components["schemas"]["CandidateSet"];
+            /** @description Nummer des Kandidaten */
+            number: number;
+            /** @description Nummer seiner Version im Ziel (`set.target`) */
+            version: number;
+            /** @description Ob der Kandidat die Wahl des Sets ist (`set.pick`). `false` mit einer Wahl heißt: Ein Mensch hat inzwischen einen anderen Kandidaten genommen. Ohne Wahl (`set.pick` ist `null`) setzt der Agent als Nächstes den Favoriten */
+            isPick: boolean;
+        };
+        SetBuiltInput: {
+            /** @description Nummer des Kandidaten im Set, aus dem die Version gebaut ist */
+            number: number;
+            /**
+             * @description Das Ziel als ID oder `projekt/asset`. Hat das Set ein Ziel, fehlt es oder nennt dieses (sonst 422 `target_mismatch`). Hat das Set keins, ist es nötig (sonst 422 `invalid`): ein Asset der Art `asset` im Projekt des Sets, nicht archiviert (sonst 422 `invalid`; eines, das der Akteur nicht sehen darf, gilt als unbekannt); es wird das Ziel des Sets
+             * @example space-boys/anker
+             */
+            asset?: string;
+            /** @description Nummer der gebauten Version im Ziel; ohne Angabe die aktuelle (der Upload hat sie schon aktuell gemacht). Eine unbekannte Nummer ergibt 422 `invalid` */
+            version?: number;
+        };
         SetDecisionInput: components["schemas"]["SetDecisionPicked"] | components["schemas"]["SetDecisionNone"];
         /** @description „Passt“ (`makeCurrent: false`) bestätigt diesen Kandidaten als Wahl, „Nehmen“ (`makeCurrent: true`) macht ihn auch zur aktuellen Version des Ziels */
         SetDecisionPicked: {
@@ -8282,7 +8422,7 @@ export interface components {
             /** @description Nummer des Kandidaten, der gilt; bei „Passt“ die der angezeigten Wahl, auch wenn der Agent inzwischen einen anderen Favoriten gesetzt hat */
             number: number;
             /**
-             * @description `true` („Nehmen“): Die Version des Kandidaten im Ziel wird die aktuelle (ohne eine wird er eine neue). `false` („Passt“): Die aktuelle Version des Ziels bleibt; der Kandidat muss schon als Version im Ziel liegen (sonst 409 `not_in_target`)
+             * @description `true` („Nehmen“): Die Version des Kandidaten im Ziel wird die aktuelle (ohne eine wird er eine neue; in einem Rohmaterial-Set wird ein nicht gebauter nur die Wahl). `false` („Passt“): Die aktuelle Version des Ziels bleibt; der Kandidat muss schon als Version im Ziel liegen (sonst 409 `not_in_target`), außer in einem Rohmaterial-Set
              * @default false
              */
             makeCurrent: boolean;
@@ -8321,6 +8461,8 @@ export interface components {
              */
             ref: string;
             name: string;
+            /** @description Nur bei Kandidaten-Sets: ein Rohmaterial-Set (ADR 0021), in dem der Agent die Versionen des Ziels selbst baut und mit `PUT …/built` meldet; bei Assets `false` */
+            raw: boolean;
             /** @description Bei Kandidaten-Sets `null` */
             currentVersion: number | null;
             status: components["schemas"]["VersionStatus"] & unknown;
@@ -8526,7 +8668,7 @@ export interface components {
             /** @description Zeitpunkt (aus der ID) */
             at: string;
             /** @enum {string} */
-            action: "project.created" | "project.updated" | "project.archived" | "project.unarchived" | "asset.created" | "asset.updated" | "asset.archived" | "asset.unarchived" | "asset.moved" | "asset.tags_changed" | "version.created" | "candidates.added" | "candidate_set.created" | "version.updated" | "version.made_current" | "version.status_changed" | "candidates.promoted" | "set.outcome_set" | "set.outcome_cleared" | "set.favorite_set" | "set.decided" | "comment.deleted" | "comment.edited_by_other" | "comment.reopened" | "setup.completed" | "password.changed" | "token.created" | "token.revoked" | "agent.created" | "agent.renamed" | "user.created" | "invitation.created" | "invitation.revoked" | "invitation.redeemed" | "reset.issued" | "reset.redeemed" | "user.renamed" | "user.disabled" | "user.enabled" | "user.admin_granted" | "user.admin_revoked" | "member.added" | "member.role_changed" | "member.removed" | "share_link.created" | "share_link.revoked" | "audit.pruned" | "login.locked" | "file.downloaded" | "download_url.issued";
+            action: "project.created" | "project.updated" | "project.archived" | "project.unarchived" | "asset.created" | "asset.updated" | "asset.archived" | "asset.unarchived" | "asset.moved" | "asset.tags_changed" | "version.created" | "candidates.added" | "candidate_set.created" | "version.updated" | "version.made_current" | "version.status_changed" | "candidates.promoted" | "set.outcome_set" | "set.outcome_cleared" | "set.favorite_set" | "set.decided" | "set.built" | "comment.deleted" | "comment.edited_by_other" | "comment.reopened" | "setup.completed" | "password.changed" | "token.created" | "token.revoked" | "agent.created" | "agent.renamed" | "user.created" | "invitation.created" | "invitation.revoked" | "invitation.redeemed" | "reset.issued" | "reset.redeemed" | "user.renamed" | "user.disabled" | "user.enabled" | "user.admin_granted" | "user.admin_revoked" | "member.added" | "member.role_changed" | "member.removed" | "share_link.created" | "share_link.revoked" | "audit.pruned" | "login.locked" | "file.downloaded" | "download_url.issued";
             actor: {
                 /**
                  * @description Admin-Token, Session, API-Token oder Kiste selbst

@@ -9,6 +9,7 @@ import {
   getCandidateSet,
   listCandidateSets,
   listCandidates,
+  setBuilt,
 } from "@kiste/core/db";
 import { createVersions, decide, favorite, promote } from "@kiste/core/versions";
 import { allowedProjects, mayAccessProject, requireScope } from "../access.ts";
@@ -31,9 +32,12 @@ import {
   CandidateSetCreate,
   CandidateSetSchema,
   OutcomeReason,
+  SetBuiltInput,
+  SetBuiltSchema,
   toAssetDto,
   toCandidateDto,
   toCandidateSetDto,
+  toSetBuiltDto,
   toVersionDto,
   VersionCreate,
   VersionNumber,
@@ -111,7 +115,7 @@ const DecisionInput = z
         }),
         makeCurrent: z.boolean().default(false).openapi({
           description:
-            "`true` („Nehmen“): Die Version des Kandidaten im Ziel wird die aktuelle (ohne eine wird er eine neue). `false` („Passt“): Die aktuelle Version des Ziels bleibt; der Kandidat muss schon als Version im Ziel liegen (sonst 409 `not_in_target`)",
+            "`true` („Nehmen“): Die Version des Kandidaten im Ziel wird die aktuelle (ohne eine wird er eine neue; in einem Rohmaterial-Set wird ein nicht gebauter nur die Wahl). `false` („Passt“): Die aktuelle Version des Ziels bleibt; der Kandidat muss schon als Version im Ziel liegen (sonst 409 `not_in_target`), außer in einem Rohmaterial-Set",
         }),
       })
       .strict()
@@ -141,6 +145,14 @@ const DecisionInput = z
 
 const DECIDED = "Das Set ist schon entschieden (`set_decided`)";
 
+/**
+ * Verweis, den `findAsset` nie findet (höchstens ein `/`). Ein Asset in einem Projekt, das der Akteur nicht sieht, ist
+ * wie ein unbekanntes; `setBuilt` bekommt dafür diesen Verweis statt eines eigenen Fehlers der Route. So bleiben
+ * Reihenfolge und Meldungen dieselben wie bei einem unbekannten Asset (zuerst `agent_only`, `set_not_raw`, dann
+ * `target_mismatch` oder „nicht gefunden“), und die Antwort verrät nicht, dass es das Asset gibt.
+ */
+const UNKNOWN_ASSET = "-/-/-";
+
 export function candidateRoutes(db: Db, publicUrl: string) {
   const router = createRouter();
 
@@ -152,7 +164,7 @@ export function candidateRoutes(db: Db, publicUrl: string) {
       summary:
         "Neues, leeres Kandidaten-Set; Kandidaten folgen über POST /candidate-sets/{id}/candidates",
       description:
-        'Ein Lauf, der aus einem früheren hervorgeht, nennt ihn in `provenance.derivedFrom`: `[{ "ref": "projekt/set", "number": 17 }]`, ein Set desselben Projekts und einen Kandidaten, den es gibt (sonst 422 `invalid`, die Meldung nennt die gültigen Nummern; ein Set eines anderen Projekts gilt als unbekannt). Die Antwort liefert die Kette als `derivedFrom` mit Name und Link. Eine Entscheidung „Keiner passt“ (`none`, `PUT /candidate-sets/{id}/decision`) am früheren Set bleibt für den Agenten offen (`GET /feedback/open`), bis ein Set mit diesem Verweis angelegt wird.\n\n`target` nennt das Ziel (ADR 0020): das Asset, in das Favorit und Wahl als Versionen kommen. Ohne `target` erbt ein Set mit `derivedFrom` das eine Ziel seiner Vorgänger; nennen sie verschiedene, ergibt es 422 `invalid`, und `target` muss angegeben werden. Ein Ziel, das inzwischen in einem anderen Projekt liegt, zählt dabei nicht (der Vorgänger zeigt es auch nicht).',
+        'Ein Lauf, der aus einem früheren hervorgeht, nennt ihn in `provenance.derivedFrom`: `[{ "ref": "projekt/set", "number": 17 }]`, ein Set desselben Projekts und einen Kandidaten, den es gibt (sonst 422 `invalid`, die Meldung nennt die gültigen Nummern; ein Set eines anderen Projekts gilt als unbekannt). Die Antwort liefert die Kette als `derivedFrom` mit Name und Link. Eine Entscheidung „Keiner passt“ (`none`, `PUT /candidate-sets/{id}/decision`) am früheren Set bleibt für den Agenten offen (`GET /feedback/open`), bis ein Set mit diesem Verweis angelegt wird.\n\n`target` nennt das Ziel (ADR 0020): das Asset, in das Favorit und Wahl als Versionen kommen. Ohne `target` erbt ein Set mit `derivedFrom` das eine Ziel seiner Vorgänger; nennen sie verschiedene, ergibt es 422 `invalid`, und `target` muss angegeben werden. Ein Ziel, das inzwischen in einem anderen Projekt liegt, zählt dabei nicht (der Vorgänger zeigt es auch nicht).\n\n`raw: true` legt ein Rohmaterial-Set an (ADR 0021): Baut der Agent aus dem Kandidaten erst das Asset (Schneiden, Kacheln, Konvertieren), kopiert Kiste nie einen Kandidaten ins Ziel. Der Agent lädt die gebaute Version ins Ziel hoch (Herkunft `sources: ["projekt/set#n"]`), meldet sie mit `PUT /candidate-sets/{id}/built` (hat das Set noch kein Ziel, wird das dort genannte `asset` das Ziel; der erste Favorit legt hier keins an) und setzt dann den Favoriten. Ohne `raw` erbt ein Set mit `derivedFrom` das Kennzeichen seiner Vorgänger, wenn sie übereinstimmen (sonst 422 `invalid` mit `details: { "field": "raw" }`, dann `raw` angeben); sonst ist es `false`. Danach ändert es sich nicht mehr.',
       middleware: [idempotent(db)] as const,
       request: {
         params: ProjectParam,
@@ -348,20 +360,63 @@ export function candidateRoutes(db: Db, publicUrl: string) {
 - Der Kandidat wird eine neue, **aktuelle** Version des Ziels (\`target\`): dieselben Blobs, Renditions, Notiz und Metadaten, Herkunft die des Kandidaten plus \`candidate: { set, number }\`, Ersteller der des Kandidaten, Status \`draft\`; Metadaten- und Thumbnail-Jobs wie nach dem Behalten. Lag der Kandidat schon als Version im Ziel (ein früherer Favorit), wird diese wieder aktuell, ohne zweite.
 - Ohne Ziel entsteht ein neues Asset im Projekt des Sets, benannt nach dem Set ohne Laufangabe („Anker, Lauf 1“ wird „Anker“); es wird das Ziel.
 - Favorit und Wahl (\`favorite\`, \`pick\`) zeigen auf den Kandidaten; ein früherer Favorit wird ersetzt.
+- In einem Rohmaterial-Set (\`raw\`, ADR 0021) kopiert Kiste nie: Favorit wird nur ein gebauter Kandidat (sonst 422 \`not_built\`; erst die gebaute Version ins Ziel hochladen und mit \`PUT …/built\` melden), und seine gebaute Version wird die aktuelle.
 
-Die Antwort ist das Set mit \`favorite\`, \`pick\` und \`target\` (Ref, Version, Link): Mit \`target.ref\` arbeitet der Agent sofort weiter. 409 \`set_decided\`: Ein Mensch hat schon entschieden, dann ein Folge-Set anlegen. 409 \`set_archived\`, \`target_archived\`: erst wiederherstellen; \`target_moved\`: Das Ziel liegt inzwischen in einem anderen Projekt. 422 \`invalid\`: Das Set hat keinen Kandidaten mit dieser Nummer.`,
+Die Antwort ist das Set mit \`favorite\`, \`pick\` und \`target\` (Ref, Version, Link): Mit \`target.ref\` arbeitet der Agent sofort weiter. 409 \`set_decided\`: Ein Mensch hat schon entschieden, dann ein Folge-Set anlegen. 409 \`set_archived\`, \`target_archived\`: erst wiederherstellen; \`target_moved\`: Das Ziel liegt inzwischen in einem anderen Projekt. 422 \`invalid\`: Das Set hat keinen Kandidaten mit dieser Nummer; \`not_built\`: siehe oben.`,
       middleware: [idempotent(db)] as const,
       request: { params: SetParam, ...jsonBody(FavoriteInput), headers: IdempotencyHeaders },
       responses: {
         200: replayable(json(CandidateSetSchema, "Das Set mit Favorit, Wahl und Ziel")),
         ...errorResponses(404),
-        ...idempotencyErrors(`${DECIDED}, Set oder Ziel archiviert oder verschoben`),
+        ...idempotencyErrors(
+          `${DECIDED}, Set oder Ziel archiviert oder verschoben`,
+          "Unbekannter Kandidat (`invalid`) oder ein nicht gebauter in einem Rohmaterial-Set (`not_built`)",
+        ),
       },
     }),
     (c) => {
       const actor = { ...actingUser(c.get("actor")), audit: auditContext(c) };
       const { set } = favorite(db, actor, c.req.valid("param").id, c.req.valid("json").number);
       return c.json(toCandidateSetDto(set, publicUrl), 200);
+    },
+  );
+
+  router.openapi(
+    createRoute({
+      method: "put",
+      path: "/candidate-sets/{id}/built",
+      tags,
+      summary:
+        "Gebaute Version melden: Aus einem Kandidaten eines Rohmaterial-Sets ist diese Version des Ziels entstanden",
+      description: `Nur Agenten (Benutzer der Art \`agent\`, sonst 403 \`agent_only\`, auch für das Admin-Token) und nur in Rohmaterial-Sets (\`raw\`, ADR 0021; sonst 409 \`set_not_raw\`). Der Agent hat aus Kandidat \`number\` eine Version des Ziels gebaut (geschnitten, gekachelt, konvertiert) und schon hochgeladen; diese Meldung verbindet beide, sonst nichts:
+
+- \`version\` (ohne Angabe die aktuelle Version des Ziels) wird die Version des Kandidaten im Ziel (\`Candidate.targetVersion\`). Eine Version gehört höchstens einem Kandidaten: Hatte sie ein anderer Kandidat desselben Sets, verliert er sie; gehört sie einem Kandidaten eines anderen Sets, 409 \`version_taken\`.
+- Hat das Set ein Ziel, fehlt \`asset\` oder nennt es (sonst 422 \`target_mismatch\`). Hat es keins, nennt \`asset\` eines (Art \`asset\`, im Projekt des Sets, nicht archiviert; sonst 422 \`invalid\`, ein Asset, das der Akteur nicht sehen darf, gilt als unbekannt), und es wird das Ziel des Sets.
+- Favorit, Wahl, Entscheidung, die aktuelle Version des Ziels und ein offener Thread „Gewählt: … Bau daraus eine neue Version.“ bleiben, wie sie sind; den Thread erledigt der Agent selbst (\`POST /comments/{id}/resolve\`).
+
+Auch nach einer Entscheidung erlaubt. \`isPick\` sagt, ob der Kandidat die Wahl des Sets ist: \`false\` mit einer Wahl heißt, ein Mensch hat inzwischen einen anderen genommen. Der übliche Ablauf: Set mit \`raw: true\` anlegen, Kandidaten hinzufügen, aus einem die Version bauen und ins Ziel hochladen (Herkunft \`sources: ["projekt/set#n"]\`), \`PUT …/built\`, dann \`PUT …/favorite\`. 409 \`set_archived\`, \`target_archived\`, \`target_moved\` wie bei \`PUT …/favorite\`. 422 \`invalid\` auch für einen unbekannten Kandidaten, eine unbekannte Version oder ein Ziel ohne Version.`,
+      middleware: [idempotent(db)] as const,
+      request: { params: SetParam, ...jsonBody(SetBuiltInput), headers: IdempotencyHeaders },
+      responses: {
+        200: replayable(json(SetBuiltSchema, "Das Set, der Kandidat und seine Version im Ziel")),
+        ...errorResponses(404),
+        ...idempotencyErrors(
+          "Set oder Ziel archiviert oder verschoben, kein Rohmaterial-Set (`set_not_raw`) oder die Version gehört einem Kandidaten eines anderen Sets (`version_taken`)",
+          "Unbekannter Kandidat, unbekannte Version oder unbekanntes Asset (`invalid`), ein anderes Asset als das Ziel des Sets (`target_mismatch`)",
+        ),
+      },
+    }),
+    (c) => {
+      const input = c.req.valid("json");
+      const acting = c.get("actor");
+      const asset = input.asset === undefined ? undefined : findAsset(db, input.asset);
+      const hidden = asset !== undefined && !mayAccessProject(acting, asset.projectId);
+      const actor = { ...actingUser(acting), audit: auditContext(c) };
+      const result = setBuilt(db, actor, c.req.valid("param").id, {
+        ...input,
+        ...(hidden ? { asset: UNKNOWN_ASSET } : {}),
+      });
+      return c.json(toSetBuiltDto(result, publicUrl), 200);
     },
   );
 
@@ -377,8 +432,9 @@ Die Antwort ist das Set mit \`favorite\`, \`pick\` und \`target\` (Ref, Version,
 - \`kind: "picked"\`, \`makeCurrent: true\` („Nehmen“): Der Kandidat \`number\` wird die Wahl, wie beim Favoriten: eine neue, aktuelle Version des Ziels oder seine schon vorhandene dort wieder aktuell, ohne Ziel ein neues Asset. Das gilt auch für die bisherige Wahl, deren Version nicht mehr die aktuelle ist (\`target.version\` ≠ \`target.currentVersion\`).
 - Bei beiden wird eine verworfene Version der Wahl im Ziel wieder Entwurf.
 - \`kind: "none"\` („Keiner passt“) mit Gründen und Notiz: Gibt es eine Wahl, wird ihre Version im Ziel verworfen, mit der Notiz als Begründung; spätere Versionen bleiben, wie sie sind. Die Wahl bleibt gespeichert (\`decision.pick\`).
+- In einem Rohmaterial-Set (\`raw\`, ADR 0021) kopiert Kiste nie einen Kandidaten ins Ziel. Ein gebauter Kandidat (mit Version im Ziel, \`PUT …/built\`) wirkt wie oben. Ein nicht gebauter wird bei „Nehmen“ und „Passt“ nur die Wahl: Kein Ziel entsteht, die aktuelle Version des Ziels bleibt, nichts wird Entwurf, und \`decision.pick\` hat \`version: null\` und \`url: null\` (ohne Ziel auch \`ref: null\`); \`not_in_target\` gibt es dort nicht. Bauen wird ihn der Agent. „Keiner passt“ mit einer nicht gebauten Wahl verwirft die Version des Favoriten im Ziel, wenn es eine gibt.
 
-Der Thread „Gewählt: #n statt deines Favoriten #m.“ folgt aus der Entscheidung: Ist sie \`picked\` und weicht die Wahl vom Favoriten des Agenten ab, gibt es danach genau einen offenen an diesem Kandidaten (Version = Nummer des Kandidaten, Autor: der Mensch); fehlt er, entsteht er, und der einer früheren Wahl wird erledigt. In allen anderen Fällen (Wahl = Favorit, kein Favorit, \`none\`) wird ein offener solcher Thread erledigt.
+Der Thread „Gewählt: #n statt deines Favoriten #m.“ folgt aus der Entscheidung: Ist sie \`picked\` und weicht die Wahl vom Favoriten des Agenten ab oder ist sie in einem Rohmaterial-Set nicht gebaut, gibt es danach genau einen offenen an diesem Kandidaten (Version = Nummer des Kandidaten, Autor: der Mensch); fehlt er, entsteht er, und der einer früheren Wahl wird erledigt. Bei einer nicht gebauten Wahl endet er mit „Bau daraus eine neue Version.“ (ohne Favorit: „Gewählt: #n. Bau daraus eine neue Version.“). In allen anderen Fällen (Wahl = Favorit, kein Favorit, \`none\`) wird ein offener solcher Thread erledigt.
 
 Der Agent liest die Entscheidung im offenen Feedback (\`FeedbackGroup.decision\`), den Thread in der Gruppe des Sets. Ein entschiedenes Set nimmt weder Favorit noch Kandidaten an (409 \`set_decided\`). Braucht den Scope \`write\`, bei \`none\` dazu \`comment\` (Gründe und Notiz sind Feedback). 409 \`set_archived\`, \`target_archived\`, \`target_moved\` wie bei \`PUT …/favorite\`.`,
       middleware: [idempotent(db)] as const,
@@ -387,7 +443,7 @@ Der Agent liest die Entscheidung im offenen Feedback (\`FeedbackGroup.decision\`
         200: replayable(json(CandidateSetSchema, "Das Set mit seiner Entscheidung")),
         ...errorResponses(404),
         ...idempotencyErrors(
-          "Set oder Ziel archiviert oder verschoben; bei „Passt“ ein Kandidat ohne Version im Ziel (`not_in_target`)",
+          "Set oder Ziel archiviert oder verschoben; bei „Passt“ ein Kandidat ohne Version im Ziel (`not_in_target`, nicht in Rohmaterial-Sets)",
         ),
       },
     }),

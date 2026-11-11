@@ -965,7 +965,8 @@ describe("Last (N-3)", () => {
     ).toHaveLength(350);
     expect(cases.agent.result.items).toHaveLength(20);
     expect(cases.agentHundert.result.items).toHaveLength(100);
-    expect(JSON.stringify(cases.agentHundert.result)).not.toContain('"raw"');
+    // Keine Metadaten der Versionen (`auto`, darin `auto.raw`); `raw` einer Gruppe ist das Kennzeichen des Sets.
+    expect(JSON.stringify(cases.agentHundert.result)).not.toContain('"auto"');
     expect(cases.mensch.result.items.length).toBeGreaterThan(0);
     for (const [name, { ms }] of Object.entries(cases)) {
       expect(ms, `${name}: ${ms.toFixed(1)} ms`).toBeLessThan(300);

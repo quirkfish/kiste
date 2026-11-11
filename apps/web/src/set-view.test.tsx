@@ -450,6 +450,133 @@ test("Nehmen an einer verdrängten Wahl (`n`, `makeCurrent: true`) macht ihre Ve
   expect(within(tile(3)).getByRole("button", { name: "Take candidate 3" })).toBeTruthy();
 });
 
+/**
+ * Rohmaterial-Set (ADR 0021): wie `FAVORITE`, aber der Agent hat aus #2 Version 1 des Ziels gebaut (`set_built`) und ihn
+ * dann zum Favoriten gemacht; alle anderen Kandidaten sind nicht gebaut.
+ */
+const RAW = {
+  ...FAVORITE,
+  choices: { set1: { ...FAVORITE.choices.set1, raw: true } },
+} satisfies Partial<FakeState>;
+const RAW_HINT =
+  "The agent builds the asset from the picked candidate. Kiste never copies a candidate into the asset.";
+const UNBUILT = "The asset stays as it is until the agent has built a new version from it.";
+
+test("Rohmaterial-Set: der Kopf sagt es; Nehmen eines nicht gebauten Kandidaten meldet statt „Open asset“, dass das Asset bleibt, und an ihm gibt es danach kein Nehmen", async () => {
+  fakeTimers();
+  const { calls, router } = await open(PATH, RAW);
+  const header = within(
+    screen.getByRole("heading", { name: "Anchor Run", level: 1 }).closest("header") as HTMLElement,
+  );
+  expect(await header.findByText("Raw material")).toBeTruthy();
+  expect(header.getByText(RAW_HINT)).toBeTruthy();
+  // Nehmen steht an jedem Kandidaten außer der gebauten, aktuellen Wahl, wie in jedem Set.
+  expect(within(tile(2)).queryByRole("button", { name: "Take candidate 2" })).toBeNull();
+  fireEvent.click(within(tile(5)).getByRole("button", { name: "Take candidate 5" }));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+  await elapse();
+  await waitFor(() =>
+    expect(actions(calls).map((a) => a.body)).toEqual([
+      { kind: "picked", number: 5, makeCurrent: true },
+    ]),
+  );
+  await waitFor(() => expect(notices()[0]?.state).toBe("done"));
+  expect(notice().getByText(UNBUILT)).toBeTruthy();
+  expect(notice().queryByRole("link", { name: "Open asset" })).toBeNull();
+
+  // Zurück im Set: Das Band sagt dasselbe, solange #5 nicht gebaut ist. An der Wahl gibt es kein Nehmen, am gebauten
+  // Favoriten schon (seine Version würde wieder die aktuelle).
+  await backToSet(router);
+  const band = within(await screen.findByRole("region", { name: "Decided" }));
+  expect(band.getByText("Decided: #5 picked")).toBeTruthy();
+  expect(band.getByText(UNBUILT)).toBeTruthy();
+  await screen.findByRole("list", { name: "Candidates" });
+  expect(tileLink(5).getAttribute("aria-label")).toBe("Candidate 5, Picked");
+  expect(within(tile(5)).queryByRole("button", { name: "Take candidate 5" })).toBeNull();
+  expect(within(tile(2)).getByRole("button", { name: "Take candidate 2" })).toBeTruthy();
+  // Auch `n` nimmt die nicht gebaute Wahl nicht.
+  for (let i = 1; i < 5; i++) key("ArrowRight");
+  expect(highlighted()).toBe("5");
+  key("n");
+  await settled();
+  expect(heldActions.getSnapshot().filter((a) => a.state === "held")).toEqual([]);
+});
+
+test("Rohmaterial-Set: Passt auf eine nicht gebaute, verworfene Wahl bestätigt sie nur; der Hinweis sagt, dass das Asset bleibt", async () => {
+  fakeTimers();
+  const { calls, router } = await open(PATH, {
+    ...RAW,
+    choices: {
+      set1: {
+        ...RAW.choices.set1,
+        pick: 5,
+        decision: {
+          kind: "none",
+          pick: { number: 5, ref: "space-boys/anchor", version: null, url: null },
+          favorite: 2,
+          reasons: [],
+          note: "",
+          by: null,
+          at: "2026-11-04T09:00:00.000Z",
+        },
+      },
+    },
+  });
+  // „Keiner passt“ wartet auf keinen Bau: Das Band sagt nichts dazu.
+  const band = within(screen.getByRole("region", { name: "Decided" }));
+  expect(band.getByText("Decided: none fits")).toBeTruthy();
+  expect(band.queryByText(UNBUILT)).toBeNull();
+  fireEvent.click(bar().getByRole("button", { name: /^Looks good/ }));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+  await elapse();
+  await waitFor(() =>
+    expect(actions(calls).map((a) => a.body)).toEqual([
+      { kind: "picked", number: 5, makeCurrent: false },
+    ]),
+  );
+  await waitFor(() => expect(notices()[0]?.state).toBe("done"));
+  expect(notice().getByText(UNBUILT)).toBeTruthy();
+});
+
+test("Rohmaterial-Set auf Deutsch: Marke, Hinweis und das Band", async () => {
+  await open(PATH, {
+    ...RAW,
+    choices: {
+      set1: {
+        ...RAW.choices.set1,
+        pick: 5,
+        decision: {
+          kind: "picked",
+          pick: { number: 5, ref: "space-boys/anchor", version: null, url: null },
+          favorite: 2,
+          reasons: [],
+          note: "",
+          by: null,
+          at: "2026-11-04T09:00:00.000Z",
+        },
+      },
+    },
+  });
+  await i18n.changeLanguage("de");
+  try {
+    expect(await screen.findByText("Rohmaterial")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Aus dem gewählten Kandidaten baut der Agent das Asset. Kiste kopiert keinen Kandidaten ins Asset.",
+      ),
+    ).toBeTruthy();
+    const band = within(screen.getByRole("region", { name: "Entschieden" }));
+    expect(band.getByText("Entschieden: #5 gewählt")).toBeTruthy();
+    expect(
+      band.getByText(
+        "Das Asset bleibt, wie es ist, bis der Agent daraus eine neue Version gebaut hat.",
+      ),
+    ).toBeTruthy();
+  } finally {
+    await i18n.changeLanguage("en");
+  }
+});
+
 test("auch eine Aktion, die nach den 5 s von selbst rausgeht, hat `keepalive`: Sie überlebt ein Neuladen gleich danach", async () => {
   fakeTimers();
   const { calls } = await open(PATH, FAVORITE);

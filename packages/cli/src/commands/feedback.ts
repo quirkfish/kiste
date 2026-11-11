@@ -47,12 +47,51 @@ const OUTCOME_REASONS: Record<string, string> = {
   technical: "technical problems",
 };
 
+type Decision = NonNullable<FeedbackGroup["decision"]>;
+
+/** Die Zeile `Raw:` eines Rohmaterial-Sets, wenn nichts Bestimmtes zu tun ist. */
+const RAW_LINE =
+  "    Raw: yes, you build the target's versions from the candidates (kiste set built)";
+
+/**
+ * Die Zeilen zur Wahl einer Entscheidung. Eine gebaute Wahl nennt ihre Version im Ziel mit Link. Ein Rohmaterial-Set
+ * (ADR 0021) hat eine Zeile `Raw:`. Dort kann die Wahl noch nicht gebaut sein (`version` und `url` `null`, ohne Ziel auch
+ * `ref`): Dann sagt `Raw:`, was der Agent tun soll. Bei „Keiner passt“ verwirft Kiste dann die Version des Favoriten,
+ * falls es eine gibt. Ein Server vor ADR 0021 schickt kein `raw`: Dann ist kein Set Rohmaterial.
+ */
+function describePick(group: FeedbackGroup, decision: Decision): string[] {
+  const { pick } = decision;
+  const raw = group.raw === true ? [RAW_LINE] : [];
+  if (!pick) return raw;
+  const { number, ref, version, url } = pick;
+  if (ref !== null && version !== null && url !== null) {
+    return [
+      decision.kind === "picked"
+        ? `    Pick: ${plain(ref)} v${version}  ${plain(url)}`
+        : `    Rejected: ${plain(ref)} v${version} (candidate #${number})  ${plain(url)}`,
+      ...raw,
+    ];
+  }
+  if (decision.kind !== "picked") {
+    return [
+      `    Pick: #${number} (not built yet; the version of your favorite in the target is rejected instead, if there is one)`,
+      ...raw,
+    ];
+  }
+  const build = ref === null ? "the asset" : `a new version of ${plain(ref)}`;
+  const asset = ref === null ? " --asset <project/asset>" : "";
+  return [
+    `    Pick: #${number} (not built yet)`,
+    `    Raw: build ${build} from #${number}, push it, report it with kiste set built ${plain(group.ref)} ${number}${asset}, then resolve the thread`,
+  ];
+}
+
 /**
  * Was ein Mensch über ein Set entschieden hat (ADR 0020): einen Kandidaten gewählt (`picked`) oder „Keiner passt“
  * (`none`), mit der Wahl im Ziel, dem Favoriten des Agenten, Gründen und Notiz. Die Zeile heißt `Pick:`, nicht
  * „aktuelle Version“: Nach „Passt“ kann eine spätere Version des Ziels aktuell sein (ADR 0021).
  */
-function describeDecision(decision: NonNullable<FeedbackGroup["decision"]>): string {
+function describeDecision(group: FeedbackGroup, decision: Decision): string {
   const { pick, favorite } = decision;
   const reasons = decision.reasons.map((reason) => OUTCOME_REASONS[reason] ?? plain(reason));
   const yours =
@@ -67,13 +106,7 @@ function describeDecision(decision: NonNullable<FeedbackGroup["decision"]>): str
       : `  Decision: none fits, by ${who(decision.by)}, ${when(decision.at)}`;
   return [
     head,
-    ...(pick
-      ? [
-          decision.kind === "picked"
-            ? `    Pick: ${plain(pick.ref)} v${pick.version}  ${plain(pick.url)}`
-            : `    Rejected: ${plain(pick.ref)} v${pick.version} (candidate #${pick.number})  ${plain(pick.url)}`,
-        ]
-      : []),
+    ...describePick(group, decision),
     ...(reasons.length > 0 ? [`    Reasons: ${reasons.join(", ")}`] : []),
     ...(decision.note.trim() === "" ? [] : ["    Note:", indent(decision.note, "      ")]),
   ].join("\n");
@@ -86,7 +119,7 @@ function describeGroup(group: FeedbackGroup): string {
     : `asset, v${group.currentVersion ?? "-"}, ${plain(String(group.status ?? "-"))}`;
   const lines = [`${plain(group.ref)}  ${plain(group.name)}  (${kind})`, `  ${plain(group.url)}`];
   // Vor den Threads: Die Entscheidung über das Set ist das, was der Agent zuerst wissen muss.
-  if (group.decision) lines.push(describeDecision(group.decision));
+  if (group.decision) lines.push(describeDecision(group, group.decision));
   for (const thread of group.threads) lines.push(describeThread(group, thread));
   if (group.rejection) {
     const { rejection } = group;
@@ -207,6 +240,12 @@ export const feedback: Command = {
     "resolves it. none fits stays here until you create a follow-up set that names its origin:",
     '  kiste set create <project> "<name>" --derived-from <project/set>#<n>[,#<m>…]',
     "A decided set takes no more favorites or candidates.",
+    "In a raw-material set (kiste set create --raw) the decision has a line Raw: and Kiste never copies a candidate: a",
+    "human can take one you have not built yet. The decision then has the lines Pick: #3 (not built yet) and Raw: (what",
+    'to do), and the thread on #3 reads "Gewählt: #3 statt deines Favoriten #1. Bau daraus eine neue Version." Check',
+    "that it is still open (else the human picked again), build the asset from #3, push it to the target with --provenance",
+    `'{"sources": ["<project/set>#3"]}', report it with kiste set built <project/set> 3, then kiste comment --resolve`,
+    "<id>. Until then the target stays as it is.",
     "",
     "Options:",
     optionsHelp([
@@ -232,7 +271,8 @@ export const feedback: Command = {
     "",
     "With --json the output is {groups, nextSince}; the groups are as the API returns them (a thread's anchor and",
     "anchorPx hold the exact values; both are null for a comment without a spot; a set's decision is the decision of a",
-    "human, null without one).",
+    "human, null without one; its pick has version and url null while it is not built, ref null while the set has no",
+    "target).",
     "Needs a token of a user; the admin token has no feedback.",
   ].join("\n"),
   options: {

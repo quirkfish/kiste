@@ -72,10 +72,16 @@ describe("set favorite", () => {
     expect(requests.find((r) => r.method === "PUT")?.headers.get("idempotency-key")).toBe("fav-1");
   });
 
-  test("ein entschiedenes Set und ein Token eines Menschen: Exit 1 mit Hinweis", async () => {
+  test("ein entschiedenes Set, ein Token eines Menschen, ein nicht gebauter Kandidat: Exit 1 mit Hinweis", async () => {
     for (const [code, status, hint] of [
       ["set_decided", 409, "Create a follow-up set"],
       ["agent_only", 403, "Only agent tokens mark a favorite"],
+      // ADR 0021: In einem Rohmaterial-Set erst bauen und melden.
+      [
+        "not_built",
+        422,
+        "report it with kiste set built <project/set> <number>, then mark it again",
+      ],
     ] as const) {
       const { fetch } = favoriteServer(() => json({ error: { code, message: "Nein" } }, status));
       const result = await kiste(["set", "favorite", "space/anker-lauf-1", "1"], { env, fetch });
@@ -112,6 +118,10 @@ describe("set favorite", () => {
     );
     expect(result.stdout).toContain("a thread on that candidate, in the set's group");
     expect(result.stdout).not.toContain("a thread on the version that is current now");
+    // ADR 0021: Im Rohmaterial-Set nur ein gebauter Kandidat.
+    expect(result.stdout).toContain(
+      "only a candidate you reported with set built can\n  be the favorite (else exit 1, not_built)",
+    );
   });
 });
 

@@ -860,6 +860,51 @@ test("setFavorite und decideSet: PUT mit Idempotency-Key, nach verlorener Antwor
   });
 });
 
+test("setBuilt: PUT mit Idempotency-Key, nach verlorener Antwort derselbe Schlüssel", async () => {
+  const seen: { method: string; key: string | null; path: string; body: unknown }[] = [];
+  const client = createKisteClient({
+    baseUrl: "http://nas:3000",
+    fetch: async (input, init) => {
+      const request = input instanceof Request ? input : new Request(String(input), init);
+      seen.push({
+        method: request.method,
+        key: request.headers.get("idempotency-key"),
+        path: new URL(request.url).pathname,
+        body: await request.json(),
+      });
+      // Beim ersten Mal geht die Antwort unterwegs verloren.
+      if (seen.length === 1) throw new TypeError("fetch failed");
+      return Response.json(
+        { set: { id: "s1", raw: true }, number: 2, version: 4, isPick: false },
+        { status: 200 },
+      );
+    },
+  });
+  const built = await client.setBuilt(
+    "s1",
+    { number: 2, asset: "zwerge/durst", version: 4 },
+    { retryDelayMs: 0 },
+  );
+  expect(built).toMatchObject({ set: { id: "s1" }, number: 2, version: 4, isPick: false });
+  expect(seen).toHaveLength(2);
+  expect(seen[0]?.key).toMatch(/^[0-9a-f]{32}$/);
+  expect(seen[1]).toEqual({
+    method: "PUT",
+    key: seen[0]?.key,
+    path: "/api/v1/candidate-sets/s1/built",
+    body: { number: 2, asset: "zwerge/durst", version: 4 },
+  });
+
+  // Ohne asset und version nur die Nummer; ein eigener Schlüssel geht unverändert mit.
+  await client.setBuilt("s1", { number: 3 }, { idempotencyKey: "k3" });
+  expect(seen[2]).toEqual({
+    method: "PUT",
+    key: "k3",
+    path: "/api/v1/candidate-sets/s1/built",
+    body: { number: 3 },
+  });
+});
+
 test("createCandidateSet: Idempotency-Key, nach verlorener Antwort derselbe Schlüssel; Projekt ID oder Slug im Pfad", async () => {
   const seen: { key: string | null; path: string; body: unknown }[] = [];
   const client = createKisteClient({

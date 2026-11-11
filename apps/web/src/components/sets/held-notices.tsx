@@ -70,7 +70,12 @@ function Notice({ action }: { action: HeldAction }) {
             </Button>
           </>
         )}
-        {state === "done" && result && (
+        {state === "done" && result && "unbuilt" in result && (
+          <p data-slot="unbuilt" className="basis-full text-muted-foreground text-xs">
+            {t("sets.raw.unbuilt")}
+          </p>
+        )}
+        {state === "done" && result && !("unbuilt" in result) && (
           <Button asChild variant="outline" size="sm">
             <Link
               to="/p/$project/a/$asset"
@@ -100,8 +105,10 @@ function Notice({ action }: { action: HeldAction }) {
 
 /**
  * Die Hinweise zu den Aktionen an Kandidaten-Sets am oberen Rand (ADR 0020): „Genommen: #3 · Set · Rückgängig“, solange die
- * Aktion wartet; danach kurz „Asset öffnen“; gescheitert bleibt der Hinweis mit „Zum Set“ und „Erneut versuchen“, bis man
- * ihn schließt. Liegt einmal über der ganzen App; die Aktionen gehören der angemeldeten Person (`claim`).
+ * Aktion wartet; danach kurz „Asset öffnen“, bei einer nicht gebauten Wahl eines Rohmaterial-Sets statt dessen, dass das
+ * Asset bleibt, bis der Agent eine neue Version gebaut hat (ADR 0021); gescheitert bleibt der Hinweis mit „Zum Set“ und
+ * „Erneut versuchen“, bis man ihn schließt. Liegt einmal über der ganzen App; die Aktionen gehören der angemeldeten Person
+ * (`claim`).
  *
  * Verlässt jemand die Seite, gehen die wartenden Aktionen sofort raus: bei `pagehide` (Neuladen, Tab schließen) und schon,
  * wenn die Seite verdeckt wird (`visibilitychange`). Am Handy ist das oft das letzte Ereignis: Wer die App wechselt oder

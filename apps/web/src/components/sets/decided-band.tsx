@@ -1,5 +1,6 @@
 import type { CandidateSet } from "@kiste/api";
 import { useTranslation } from "react-i18next";
+import { awaitsBuild } from "@/lib/candidates";
 import { formatDateTime } from "@/lib/format";
 
 /**
@@ -8,14 +9,18 @@ import { formatDateTime } from "@/lib/format";
  * Entscheidung ersetzt die alte, die Knöpfe der Ansicht bleiben dafür stehen. `pick` ist die Wahl des Sets, falls die
  * Entscheidung ihre Nummer nicht nennt (das Ziel ist verborgen). Ohne Urheber (`by` leer) steht keiner da: Das war das
  * Admin-Token oder, bei alten Sets, deren Entscheidung die Migration aus Übernahmen vor #185 ableitet, unbekannt; „Admin“
- * hieße dort jemand, der es nicht war.
+ * hieße dort jemand, der es nicht war. Ist die Wahl eines Rohmaterial-Sets (`raw`) noch nicht gebaut
+ * (`decision.pick.version` ist `null`), sagt das Band, dass das Asset bleibt, bis der Agent eine neue Version gebaut hat
+ * (ADR 0021).
  */
 export function DecidedBand({
   decision,
   pick,
+  raw,
 }: {
   decision: NonNullable<CandidateSet["decision"]>;
   pick: number | null;
+  raw: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const number = decision.pick?.number ?? pick;
@@ -39,6 +44,11 @@ export function DecidedBand({
         </span>
         <span className="text-muted-foreground"> · {parts.join(" · ")}</span>
       </p>
+      {awaitsBuild({ raw, decision }) && (
+        <p data-slot="unbuilt" className="break-words text-muted-foreground">
+          {t("sets.raw.unbuilt")}
+        </p>
+      )}
       {decision.note.trim() !== "" && (
         <p className="whitespace-pre-wrap break-words text-muted-foreground">{decision.note}</p>
       )}

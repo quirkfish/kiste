@@ -96,12 +96,26 @@ export type SetTarget = {
 };
 
 /**
- * Die Entscheidung eines Menschen über ein Set (ADR 0020): `picked` oder `none`. `pick` ist die gespeicherte Wahl mit ihrer Version im Ziel (bei `none` die verworfene), `null` ohne
- * Wahl oder mit verborgenem Ziel; `favorite` die Nummer des Favoriten des Agenten. `by` ist `null` beim Admin-Token.
+ * Die Wahl in einer Entscheidung (ADR 0020, ADR 0021): `number` ist immer gesetzt. Ref und Slugs nennen das Ziel, `null`
+ * heißt: noch kein Ziel. `version` ist die Version der Wahl dort (bei `none` die verworfene), `null` heißt: noch nicht
+ * gebaut (in einem Rohmaterial-Set).
+ */
+export type SetDecisionPick = {
+  number: number;
+  ref: string | null;
+  projectSlug: string | null;
+  slug: string | null;
+  version: number | null;
+};
+
+/**
+ * Die Entscheidung eines Menschen über ein Set (ADR 0020): `picked` oder `none`. `pick` ist die gespeicherte Wahl
+ * (`SetDecisionPick`), `null` ohne Wahl oder mit verborgenem Ziel (siehe `SetTarget`); `favorite` die Nummer des
+ * Favoriten des Agenten. `by` ist `null` beim Admin-Token.
  */
 export type SetDecision = {
   kind: SetDecisionKind;
-  pick: { number: number; ref: string; projectSlug: string; slug: string; version: number } | null;
+  pick: SetDecisionPick | null;
   favorite: number | null;
   reasons: OutcomeReason[];
   note: string;
@@ -123,6 +137,7 @@ export type SetDecision = {
  * - `favorite`, `pick`: Nummern des Favoriten des Agenten und der Wahl (ADR 0020), `null` ohne.
  * - `target`: das Ziel, `null` ohne (oder verborgen, siehe `SetTarget`).
  * - `decision`: die Entscheidung eines Menschen, `null` ohne.
+ * - `raw`: ein Rohmaterial-Set (ADR 0021, `assets.set_raw`); Kiste kopiert dort nie einen Kandidaten ins Ziel.
  */
 export type CandidateSet = Asset & {
   counts: CandidateCounts;
@@ -134,6 +149,7 @@ export type CandidateSet = Asset & {
   pick: number | null;
   target: SetTarget | null;
   decision: SetDecision | null;
+  raw: boolean;
 };
 
 /** Ein Kandidat ist eine Version; seine `metadata` hat kein `auto.raw` (siehe `listVersionColumns`). */
@@ -153,8 +169,10 @@ export type Candidate = Version & {
     at: Date;
   } | null;
   /**
-   * Die Version des Kandidaten im Ziel seines Sets (ADR 0020), seit er Favorit oder Wahl war; `ref` ist `projekt/asset`,
-   * `projectId` das heutige Projekt des Ziels (wer es nicht sehen darf, bekommt in der Antwort `null`).
+   * Die Version des Kandidaten im Ziel seines Sets (ADR 0020), seit er Favorit oder Wahl war; in einem Rohmaterial-Set
+   * (ADR 0021) nur, seit der Agent sie mit `setBuilt` meldete, und eine solche Meldung für einen anderen Kandidaten
+   * desselben Sets nimmt sie ihm wieder (eine nicht gebaute Wahl hat keine). `ref` ist `projekt/asset`, `projectId` das
+   * heutige Projekt des Ziels (wer es nicht sehen darf, bekommt in der Antwort `null`).
    */
   targetVersion: {
     versionId: string;
@@ -275,7 +293,12 @@ function previewsOf(
 /** Die Spalten eines Assets, aus denen die Entscheidung entsteht. */
 type DecisionColumns = Pick<
   Asset,
-  "setOutcome" | "setOutcomeReasons" | "setOutcomeNote" | "setOutcomeBy" | "setOutcomeAt"
+  | "setOutcome"
+  | "setOutcomeReasons"
+  | "setOutcomeNote"
+  | "setOutcomeBy"
+  | "setOutcomeAt"
+  | "setTargetId"
 >;
 
 /** Favorit, Wahl und Ziel eines Sets (ADR 0020), wie sie `setChoicesOf` liest. */
@@ -350,7 +373,8 @@ export function setChoicesOf(db: Conn, setIds: string[]): Map<string, SetChoices
 
 /**
  * Die Entscheidung aus den Spalten eines Sets und seinen `choices`; `null` ohne. `userOf` kommt von `userRefLookup` über
- * `setOutcomeBy`.
+ * `setOutcomeBy`. Die Wahl steht darin, sobald das Set eine hat (ADR 0021), auch ohne Version oder Ziel; nur ein Ziel in
+ * einem anderen Projekt verbirgt sie wie das Ziel selbst.
  */
 export function toSetDecision(
   row: DecisionColumns,
@@ -359,18 +383,19 @@ export function toSetDecision(
 ): SetDecision | null {
   if (row.setOutcome === null || row.setOutcomeAt === null) return null;
   const { target } = choices;
+  const hidden = row.setTargetId !== null && target === null;
   return {
     kind: row.setOutcome,
     pick:
-      choices.pick !== null && target?.version != null
-        ? {
+      choices.pick === null || hidden
+        ? null
+        : {
             number: choices.pick,
-            ref: target.ref,
-            projectSlug: target.projectSlug,
-            slug: target.slug,
-            version: target.version,
-          }
-        : null,
+            ref: target?.ref ?? null,
+            projectSlug: target?.projectSlug ?? null,
+            slug: target?.slug ?? null,
+            version: target?.version ?? null,
+          },
     favorite: choices.favorite,
     reasons: row.setOutcomeReasons ?? [],
     note: row.setOutcomeNote ?? "",
@@ -406,6 +431,7 @@ const withSetDetails = (db: Conn, sets: Asset[]): CandidateSet[] => {
       derivedFrom: chain.get(s.id) ?? [],
       ...choices,
       decision: toSetDecision(s, choices, decidedBy),
+      raw: s.setRaw,
     };
   });
 };
@@ -499,45 +525,85 @@ function inheritedTarget(
 }
 
 /**
+ * Ob ein Set ohne Angabe `raw` Rohmaterial ist (ADR 0021): Es erbt das Kennzeichen seiner Vorgänger, wenn sie
+ * übereinstimmen, wie das Ziel (`inheritedTarget`); ohne Vorgänger ist es `false`. Sind sie teils Rohmaterial, teils
+ * nicht, ergibt es `invalid` mit `details: { field: "raw" }`: Dann sagt der Aufrufer `raw`. Die Angabe unterscheidet
+ * diesen Fehler von den anderen `invalid` beim Anlegen, deren Meldungen Refs zitieren (die CLI gibt nur hier den Hinweis
+ * auf `--raw`/`--no-raw`).
+ */
+function inheritedRaw(db: Conn, chain: StoredDerivedFrom[]): boolean {
+  const setIds = [...new Set(chain.map((e) => e.set))];
+  if (setIds.length === 0) return false;
+  const values = new Set(
+    db
+      .select({ raw: assets.setRaw })
+      .from(assets)
+      .where(inArray(assets.id, setIds))
+      .all()
+      .map((r) => r.raw),
+  );
+  if (values.size > 1) {
+    throw new DomainError(
+      "invalid",
+      "Die Vorgänger in provenance.derivedFrom sind teils Rohmaterial-Sets, teils nicht; raw sagt, ob dieses Set eines ist",
+      undefined,
+      { field: "raw" },
+    );
+  }
+  return values.has(true);
+}
+
+/**
  * Neues, leeres Set in einem Projekt. `provenance` ist die gemeinsame Herkunft (z. B. Werkzeug, Workflow); sie geht
  * in jeden Kandidaten ein, der später dazukommt. `provenance.derivedFrom` (`[{ ref: "projekt/set", number: 17 }]`) nennt
  * die Kandidaten, aus denen dieses Set entsteht (ADR 0014): Der Aufruf prüft sie (`resolveDerivedFrom`) und scheitert mit
  * `invalid`, ohne dass etwas entsteht. `target` (ID oder `projekt/asset`) ist das Ziel des Sets (ADR 0020): ein Asset
  * der Art `asset` im selben Projekt, nicht archiviert (sonst `invalid`); ohne `target` erbt ein Set mit `derivedFrom` das
  * eine Ziel seiner Vorgänger in diesem Projekt (verschiedene: `invalid`, die Meldung nennt sie). Das Ziel ändert sich
- * danach nicht mehr. `tags` entstehen wie bei `createAsset` mit dem Set; ein ungültiger Tag lässt das Anlegen scheitern.
- * `audit`: genau eine Zeile `candidate_set.created` (`createAsset` läuft ohne Kontext).
+ * danach nicht mehr. `raw` macht das Set zum Rohmaterial-Set (ADR 0021); ohne Angabe erbt es das Kennzeichen seiner
+ * Vorgänger (`inheritedRaw`, verschiedene: `invalid`), sonst `false`, und es ändert sich danach nie. `tags` entstehen
+ * wie bei `createAsset` mit dem Set; ein ungültiger Tag lässt das Anlegen scheitern. `audit`: genau eine Zeile
+ * `candidate_set.created` (`createAsset` läuft ohne Kontext).
  */
 export function createCandidateSet(
   db: Conn,
-  input: Omit<AssetInput, "type"> & { provenance?: Record<string, unknown>; target?: string },
+  input: Omit<AssetInput, "type"> & {
+    provenance?: Record<string, unknown>;
+    target?: string;
+    raw?: boolean;
+  },
   audit?: AuditContext,
 ): CandidateSet {
-  const { provenance, target, ...asset } = input;
+  const { provenance, target, raw: rawInput, ...asset } = input;
   return db.transaction((tx) => {
     const project = getProject(tx, asset.project);
     const shared =
       provenance && "derivedFrom" in provenance
         ? { ...provenance, derivedFrom: resolveDerivedFrom(tx, project, provenance.derivedFrom) }
         : (provenance ?? {});
+    const chain = storedDerivedFrom(shared);
     let targetId: string | undefined;
     if (target !== undefined) {
       targetId = checkTarget(tx, project.id, target, "target");
     } else {
-      const inherited = inheritedTarget(tx, project.id, storedDerivedFrom(shared));
+      const inherited = inheritedTarget(tx, project.id, chain);
       if (inherited) targetId = checkTarget(tx, project.id, inherited, "Ziel der Vorgänger");
     }
+    const raw = rawInput ?? inheritedRaw(tx, chain);
     const created = createAsset(tx, {
       ...asset,
       project: project.id,
       kind: "candidate_set",
       sharedProvenance: shared,
     });
-    if (targetId) {
-      tx.update(assets).set({ setTargetId: targetId }).where(eq(assets.id, created.id)).run();
+    if (targetId || raw) {
+      tx.update(assets)
+        .set({ setTargetId: targetId ?? null, setRaw: raw })
+        .where(eq(assets.id, created.id))
+        .run();
     }
     recordAudit(tx, audit, () => {
-      const derivedFrom = storedDerivedFrom(shared).length;
+      const derivedFrom = chain.length;
       return {
         action: "candidate_set.created",
         ...assetTarget(tx, created.id),
@@ -1125,9 +1191,8 @@ export function promoteCandidates(
 /** Was ein Favorit oder eine Entscheidung ergab: das Set und die neu angelegten Versionen im Ziel (für ihre Jobs). */
 export type PickResult = { set: CandidateSet; createdVersionIds: string[] };
 
-/** Was `makePick` oder `confirmPick` ergab: das Ziel und die Version des Kandidaten dort. */
-type Picked = {
-  candidate: Candidate;
+/** Wo eine Wahl im Ziel liegt: das Ziel und die Version des Kandidaten dort. */
+type PickPlace = {
   targetId: string;
   /** Das Ziel entstand eben (Name aus dem Set, `suggestName`). */
   targetIsNew: boolean;
@@ -1139,6 +1204,12 @@ type Picked = {
    */
   created: boolean;
 };
+
+/**
+ * Was `makePick` oder `confirmPick` ergab: der Kandidat und seine Version im Ziel. `place` ist `null` bei einem nicht
+ * gebauten Kandidaten eines Rohmaterial-Sets (ADR 0021, `pickUnbuilt`): Er wurde nur die Wahl.
+ */
+type Picked = { candidate: Candidate; place: PickPlace | null };
 
 /** Der Kandidat `number` des Sets; `invalid`, wenn es ihn nicht gibt. */
 function candidateByNumber(db: Conn, setId: string, number: number): Candidate {
@@ -1168,15 +1239,27 @@ const statusOf = (db: Conn, id: string) =>
 
 /**
  * „Keiner passt“ an einem Set mit Wahl (ADR 0020): Die Version der Wahl im Ziel wird verworfen, mit `note` als
- * Begründung. Eine schon verworfene bleibt, wie sie ist; ein Ziel, das inzwischen in einem anderen Projekt liegt, ändert
+ * Begründung; ist die Wahl in einem Rohmaterial-Set nicht gebaut, die Version des Favoriten im Ziel, wenn es eine gibt
+ * (ADR 0021). Eine schon verworfene bleibt, wie sie ist; ein Ziel, das inzwischen in einem anderen Projekt liegt, ändert
  * das Set nicht (wie `checkPickTarget`), die Entscheidung gilt trotzdem. Ohne Wahl geschieht nichts.
  */
 function rejectPick(tx: Conn, actor: CandidateActor, set: Asset, note: string) {
   const number = numberOf(tx, set.setPickId);
   if (number === null) return;
-  const pick = candidateByNumber(tx, set.id, number).targetVersion;
-  if (pick && pick.projectId === set.projectId && statusOf(tx, pick.versionId) !== "rejected") {
-    setVersionStatus(tx, actor, pick.assetId, pick.version, { status: "rejected", reason: note });
+  let version = candidateByNumber(tx, set.id, number).targetVersion;
+  if (!version && set.setRaw) {
+    const favorite = numberOf(tx, set.setFavoriteId);
+    version = favorite === null ? null : candidateByNumber(tx, set.id, favorite).targetVersion;
+  }
+  if (
+    version &&
+    version.projectId === set.projectId &&
+    statusOf(tx, version.versionId) !== "rejected"
+  ) {
+    setVersionStatus(tx, actor, version.assetId, version.version, {
+      status: "rejected",
+      reason: note,
+    });
   }
 }
 
@@ -1208,13 +1291,24 @@ function checkPickTarget(db: Conn, set: Asset, targetId: string) {
 }
 
 /**
- * Macht den Kandidaten `number` zur Wahl des Sets (ADR 0020): Liegt er schon als Version im Ziel (`target_version_id`),
- * wird diese wieder aktuell; sonst wird er eine neue, aktuelle Version des Ziels (`copyCandidate`).
- * Hat das Set noch kein Ziel, entsteht vorher eines im Projekt des Sets, benannt nach dem Set ohne Laufangabe
- * (`suggestName`; `audit`: `asset.created`), und wird das Ziel des Sets. Ohne eigene Transaktion, ohne Jobs.
+ * Ein nicht gebauter Kandidat eines Rohmaterial-Sets wird die Wahl (ADR 0021), und nur das: Kiste kopiert nichts, legt
+ * kein Ziel an und lässt die aktuelle Version des Ziels, wie sie ist. Bauen wird ihn der Agent; darum bittet ihn der
+ * Thread aus `syncPickThread`.
  */
-function makePick(tx: Conn, set: Asset, number: number, audit?: AuditContext): Picked {
-  const candidate = candidateByNumber(tx, set.id, number);
+function pickUnbuilt(tx: Conn, set: Asset, candidate: Candidate): Picked {
+  tx.update(assets).set({ setPickId: candidate.id }).where(eq(assets.id, set.id)).run();
+  return { candidate, place: null };
+}
+
+/**
+ * Macht den Kandidaten zur Wahl des Sets (ADR 0020): Liegt er schon als Version im Ziel (`target_version_id`), wird
+ * diese wieder aktuell; sonst wird er eine neue, aktuelle Version des Ziels (`copyCandidate`). Hat das Set noch kein
+ * Ziel, entsteht vorher eines im Projekt des Sets, benannt nach dem Set ohne Laufangabe (`suggestName`; `audit`:
+ * `asset.created`), und wird das Ziel des Sets. In einem Rohmaterial-Set wird ein nicht gebauter Kandidat nur die Wahl
+ * (`pickUnbuilt`, ADR 0021). Ohne eigene Transaktion, ohne Jobs.
+ */
+function makePick(tx: Conn, set: Asset, candidate: Candidate, audit?: AuditContext): Picked {
+  if (!candidate.targetVersion && set.setRaw) return pickUnbuilt(tx, set, candidate);
   let targetIsNew = false;
   let place: { targetId: string; versionId: string; versionNumber: number; created: boolean };
   if (candidate.targetVersion) {
@@ -1247,7 +1341,7 @@ function makePick(tx: Conn, set: Asset, number: number, audit?: AuditContext): P
     place = { targetId, versionId, versionNumber: numberOf(tx, versionId) ?? 0, created: true };
   }
   tx.update(assets).set({ setPickId: candidate.id }).where(eq(assets.id, set.id)).run();
-  return { ...place, candidate, targetIsNew };
+  return { candidate, place: { ...place, targetIsNew } };
 }
 
 /** Die Art des Benutzers `userId`; `undefined` beim Admin-Token (`null`). */
@@ -1257,20 +1351,32 @@ const kindOf = (db: Conn, userId: string | null) =>
     : db.select({ kind: users.kind }).from(users).where(eq(users.id, userId)).get()?.kind;
 
 /** Ziel und Version einer Wahl für das Audit-Log. */
-const pickTargetOf = (tx: Conn, picked: Picked) => ({
+const pickTargetOf = (tx: Conn, place: PickPlace) => ({
   target: {
-    assetId: picked.targetId,
-    ref: assetTarget(tx, picked.targetId).target.ref,
-    isNew: picked.targetIsNew,
+    assetId: place.targetId,
+    ref: assetTarget(tx, place.targetId).target.ref,
+    isNew: place.targetIsNew,
   },
-  versionNumber: picked.versionNumber,
+  versionNumber: place.versionNumber,
 });
+
+/** Nur Benutzer der Art `agent` (sonst `forbidden`, `agent_only`, auch beim Admin-Token); `what` setzt die Meldung fort. */
+function checkAgent(db: Conn, actor: CandidateActor, what: string) {
+  if (kindOf(db, actor.userId) !== "agent") {
+    throw new DomainError(
+      "forbidden",
+      `Nur Agenten ${what}; Menschen entscheiden mit PUT /candidate-sets/{id}/decision`,
+      "agent_only",
+    );
+  }
+}
 
 /**
  * Der Agent setzt seinen Favoriten im Set (ADR 0020): Kandidat `number` wird die Wahl (`makePick`: eine neue, aktuelle
  * Version des Ziels oder seine schon vorhandene dort wieder aktuell, ohne Ziel ein neues Asset) und der Favorit; ein
- * früherer Favorit wird so ersetzt. Nur Benutzer der Art `agent` (sonst `forbidden`, `agent_only`, auch beim
- * Admin-Token); ein entschiedenes Set (irgendein `set_outcome`) ergibt `conflict`
+ * früherer Favorit wird so ersetzt. In einem Rohmaterial-Set (ADR 0021) nur ein gebauter Kandidat (sonst `invalid`,
+ * `not_built`); seine gebaute Version wird die aktuelle, kopiert wird nie. Nur Benutzer der Art `agent` (sonst
+ * `forbidden`, `agent_only`, auch beim Admin-Token); ein entschiedenes Set (irgendein `set_outcome`) ergibt `conflict`
  * (`set_decided`), ein archiviertes `set_archived`, ein unbekannter Kandidat `invalid`. Alles in einer Transaktion.
  * `actor.audit`: `set.favorite_set`, dazu `asset.created` für ein neues Ziel. Die Jobs einer neuen Version reiht
  * `favorite` ein (`versions.ts`).
@@ -1282,13 +1388,7 @@ export function setFavorite(
   number: number,
 ): PickResult {
   return db.transaction((tx) => {
-    if (kindOf(tx, actor.userId) !== "agent") {
-      throw new DomainError(
-        "forbidden",
-        "Nur Agenten setzen einen Favoriten; Menschen entscheiden mit PUT /candidate-sets/{id}/decision",
-        "agent_only",
-      );
-    }
+    checkAgent(tx, actor, "setzen einen Favoriten");
     const set = activeSetOf(tx, setId, "für einen Favoriten");
     if (set.setOutcome !== null) {
       throw new DomainError(
@@ -1297,17 +1397,163 @@ export function setFavorite(
         "set_decided",
       );
     }
+    const candidate = candidateByNumber(tx, setId, number);
+    if (set.setRaw && !candidate.targetVersion) {
+      throw new DomainError(
+        "invalid",
+        `Kandidat ${number} ist noch nicht gebaut; erst die gebaute Version ins Ziel hochladen und mit PUT /candidate-sets/{id}/built melden`,
+        "not_built",
+      );
+    }
     const previous = numberOf(tx, set.setFavoriteId);
-    const picked = makePick(tx, set, number, actor.audit);
-    tx.update(assets).set({ setFavoriteId: picked.candidate.id }).where(eq(assets.id, setId)).run();
+    const { place } = makePick(tx, set, candidate, actor.audit);
+    // Außerhalb von Rohmaterial-Sets legt `makePick` die Version an, darin ist der Kandidat gebaut (oben geprüft).
+    if (!place) throw new Error(`Favorit ${number} des Sets ${setId} ohne Version im Ziel`);
+    tx.update(assets).set({ setFavoriteId: candidate.id }).where(eq(assets.id, setId)).run();
     recordAudit(tx, actor.audit, () => ({
       action: "set.favorite_set",
       ...assetTarget(tx, setId),
-      details: { number, ...pickTargetOf(tx, picked), created: picked.created, previous },
+      details: { number, ...pickTargetOf(tx, place), created: place.created, previous },
     }));
     return {
       set: getCandidateSet(tx, setId),
-      createdVersionIds: picked.created ? [picked.versionId] : [],
+      createdVersionIds: place.created ? [place.versionId] : [],
+    };
+  });
+}
+
+/** Was der Agent mit `setBuilt` meldet (ADR 0021): den Kandidaten, das Ziel (ID oder `projekt/asset`) und die Version. */
+export type SetBuiltInput = { number: number; asset?: string; version?: number };
+
+/**
+ * Was `setBuilt` ergab: das Set, der Kandidat `number`, die Nummer seiner Version im Ziel und ob er die Wahl des Sets ist
+ * (sonst hat ein Mensch inzwischen anders gewählt).
+ */
+export type SetBuiltResult = {
+  set: CandidateSet;
+  number: number;
+  version: number;
+  isPick: boolean;
+};
+
+/**
+ * Das Ziel einer gebauten Version (`setBuilt`): Hat das Set eins, nennt `asset` es oder fehlt (sonst `invalid`,
+ * `target_mismatch`), und es muss die Version aufnehmen können (`checkPickTarget`). Ohne Ziel nennt `asset` eines (sonst
+ * `invalid`), geprüft wie `target` beim Anlegen (`checkTarget`); es wird das Ziel des Sets.
+ */
+function builtTarget(tx: Conn, set: Asset, asset: string | undefined): string {
+  if (set.setTargetId !== null) {
+    if (asset !== undefined && findAsset(tx, asset)?.id !== set.setTargetId) {
+      throw new DomainError(
+        "invalid",
+        "asset ist nicht das Ziel des Sets; ohne asset gilt das Ziel",
+        "target_mismatch",
+      );
+    }
+    checkPickTarget(tx, set, set.setTargetId);
+    return set.setTargetId;
+  }
+  if (asset === undefined) {
+    throw new DomainError(
+      "invalid",
+      "Das Set hat noch kein Ziel; asset nennt das Asset, in das die Version gebaut wurde",
+    );
+  }
+  const targetId = checkTarget(tx, set.projectId, asset, "asset");
+  tx.update(assets).set({ setTargetId: targetId }).where(eq(assets.id, set.id)).run();
+  return targetId;
+}
+
+/**
+ * Der Agent meldet, dass er aus Kandidat `number` eines Rohmaterial-Sets eine Version des Ziels gebaut hat (ADR 0021):
+ * `version` (ohne Angabe die aktuelle des Ziels) wird die Version des Kandidaten im Ziel (`target_version_id`). Hat das
+ * Set noch kein Ziel, wird `asset` es (`builtTarget`). Eine Version gehört höchstens einem Kandidaten: Hatte sie ein
+ * anderer Kandidat desselben Sets, verliert er sie; gehört sie einem Kandidaten eines anderen Sets, ergibt es `conflict`
+ * (`version_taken`). Favorit, Wahl, Entscheidung, die aktuelle Version des Ziels und der Thread „Gewählt …“ bleiben, wie
+ * sie sind; erlaubt ist es auch nach einer Entscheidung.
+ *
+ * Nur Benutzer der Art `agent` (sonst `forbidden`, `agent_only`, auch beim Admin-Token); ein archiviertes Set ergibt
+ * `conflict` (`set_archived`), ein Set, das kein Rohmaterial ist, `conflict` (`set_not_raw`), ein unbekannter Kandidat
+ * oder eine unbekannte Version `invalid`. Alles in einer Transaktion. `actor.audit`: `set.built`.
+ */
+export function setBuilt(
+  db: Conn,
+  actor: CandidateActor,
+  setId: string,
+  input: SetBuiltInput,
+): SetBuiltResult {
+  return db.transaction((tx) => {
+    checkAgent(tx, actor, "melden gebaute Versionen");
+    const set = activeSetOf(tx, setId, "für eine gebaute Version");
+    if (!set.setRaw) {
+      throw new DomainError(
+        "conflict",
+        "Das Set ist kein Rohmaterial-Set; dort wird der Favorit selbst die Version im Ziel (PUT /candidate-sets/{id}/favorite)",
+        "set_not_raw",
+      );
+    }
+    const candidate = candidateByNumber(tx, setId, input.number);
+    const targetId = builtTarget(tx, set, input.asset);
+    const columns = { id: versions.id, number: versions.number };
+    const version =
+      input.version === undefined
+        ? tx
+            .select(columns)
+            .from(assets)
+            .innerJoin(versions, eq(versions.id, assets.currentVersionId))
+            .where(eq(assets.id, targetId))
+            .get()
+        : tx
+            .select(columns)
+            .from(versions)
+            .where(and(eq(versions.assetId, targetId), eq(versions.number, input.version)))
+            .get();
+    if (!version) {
+      throw new DomainError(
+        "invalid",
+        input.version === undefined
+          ? "Das Ziel hat noch keine Version; erst die gebaute Version hochladen"
+          : `Das Ziel hat keine Version ${input.version}`,
+      );
+    }
+    const holder = tx
+      .select({ versionId: candidates.versionId, setId: versions.assetId })
+      .from(candidates)
+      .innerJoin(versions, eq(versions.id, candidates.versionId))
+      .where(eq(candidates.targetVersionId, version.id))
+      .get();
+    if (holder && holder.setId !== setId) {
+      throw new DomainError(
+        "conflict",
+        `Version ${version.number} des Ziels gehört schon einem Kandidaten eines anderen Sets`,
+        "version_taken",
+      );
+    }
+    if (holder && holder.versionId !== candidate.id) {
+      tx.update(candidates)
+        .set({ targetVersionId: null })
+        .where(eq(candidates.versionId, holder.versionId))
+        .run();
+    }
+    tx.update(candidates)
+      .set({ targetVersionId: version.id })
+      .where(eq(candidates.versionId, candidate.id))
+      .run();
+    touchAsset(tx, setId);
+    recordAudit(tx, actor.audit, () => ({
+      action: "set.built",
+      ...assetTarget(tx, setId),
+      details: {
+        number: input.number,
+        target: { assetId: targetId, ref: assetTarget(tx, targetId).target.ref },
+        versionNumber: version.number,
+      },
+    }));
+    return {
+      set: getCandidateSet(tx, setId),
+      number: input.number,
+      version: version.number,
+      isPick: set.setPickId === candidate.id,
     };
   });
 }
@@ -1322,23 +1568,30 @@ export type DecisionInput =
   | { kind: "none"; reasons?: readonly OutcomeReason[]; note?: string };
 
 /**
- * Der Text des Threads, wenn ein Mensch einen anderen Kandidaten als den Favoriten des Agenten wählt („Passt“ oder
- * „Nehmen“).
+ * Der Text des Threads „Gewählt …“ (ADR 0021): wenn ein Mensch einen anderen Kandidaten als den Favoriten des Agenten
+ * wählt („Passt“ oder „Nehmen“) oder in einem Rohmaterial-Set einen nicht gebauten (`build`; dann soll der Agent daraus
+ * eine neue Version bauen). Ohne Favoriten, oder wenn er die Wahl ist, fehlt „statt …“.
  */
-export const pickThreadBody = (pick: number, favorite: number) =>
-  `Gewählt: #${pick} statt deines Favoriten #${favorite}.`;
+export const pickThreadBody = (pick: number, favorite: number | null, build = false) => {
+  const choice =
+    favorite === null || favorite === pick
+      ? `Gewählt: #${pick}.`
+      : `Gewählt: #${pick} statt deines Favoriten #${favorite}.`;
+  return build ? `${choice} Bau daraus eine neue Version.` : choice;
+};
 
 /**
- * „Passt“ (ADR 0021): Kandidat `number` wird die Wahl des Sets, und am Ziel ändert sich nichts, auch nicht die aktuelle
+ * „Passt“ (ADR 0021): Der Kandidat wird die Wahl des Sets, und am Ziel ändert sich nichts, auch nicht die aktuelle
  * Version. Er muss schon als Version im Ziel liegen (sonst `conflict`, `not_in_target`: Nur „Nehmen“ kopiert); das Ziel
- * prüft `checkPickTarget` wie bei `makePick`. Ohne eigene Transaktion.
+ * prüft `checkPickTarget` wie bei `makePick`. In einem Rohmaterial-Set wird ein nicht gebauter Kandidat einfach die Wahl
+ * (`pickUnbuilt`). Ohne eigene Transaktion.
  */
-function confirmPick(tx: Conn, set: Asset, number: number): Picked {
-  const candidate = candidateByNumber(tx, set.id, number);
+function confirmPick(tx: Conn, set: Asset, candidate: Candidate): Picked {
   if (!candidate.targetVersion) {
+    if (set.setRaw) return pickUnbuilt(tx, set, candidate);
     throw new DomainError(
       "conflict",
-      `Kandidat ${number} liegt noch nicht als Version im Ziel; „Nehmen“ (makeCurrent: true) macht ihn dazu`,
+      `Kandidat ${candidate.number} liegt noch nicht als Version im Ziel; „Nehmen“ (makeCurrent: true) macht ihn dazu`,
       "not_in_target",
     );
   }
@@ -1347,12 +1600,25 @@ function confirmPick(tx: Conn, set: Asset, number: number): Picked {
   tx.update(assets).set({ setPickId: candidate.id }).where(eq(assets.id, set.id)).run();
   return {
     candidate,
-    targetId: assetId,
-    targetIsNew: false,
-    versionId,
-    versionNumber: version,
-    created: false,
+    place: {
+      targetId: assetId,
+      targetIsNew: false,
+      versionId,
+      versionNumber: version,
+      created: false,
+    },
   };
+}
+
+/**
+ * Ziel und Version einer Entscheidung `picked` für das Audit-Log: wie beim Favoriten; bei einer nicht gebauten Wahl
+ * (ADR 0021) ohne Version und mit Ziel nur, wenn das Set eins hat.
+ */
+function decidedTargetOf(tx: Conn, set: Asset, picked: Picked) {
+  if (picked.place) return pickTargetOf(tx, picked.place);
+  if (set.setTargetId === null) return {};
+  const ref = assetTarget(tx, set.setTargetId).target.ref;
+  return { target: { assetId: set.setTargetId, ref, isNew: false } };
 }
 
 /**
@@ -1365,9 +1631,12 @@ function confirmPick(tx: Conn, set: Asset, number: number): Picked {
  * - `picked` ohne `makeCurrent` („Passt“): Kandidat `number` wird die Wahl (`confirmPick`), die aktuelle Version des
  *   Ziels bleibt; ohne Version im Ziel `conflict` (`not_in_target`).
  * - Beide: War die Version der Wahl im Ziel verworfen, setzt der Mensch sie auf Entwurf zurück.
- * - `none`: Gibt es eine Wahl, wird ihre Version im Ziel verworfen, mit der Notiz als Begründung (eine schon verworfene
- *   bleibt, wie sie ist; spätere Versionen auch; ein Ziel in einem anderen Projekt bleibt unberührt). Die Wahl bleibt
- *   gespeichert.
+ * - Beide in einem Rohmaterial-Set mit einem nicht gebauten Kandidaten: Er wird nur die Wahl (`pickUnbuilt`), ohne
+ *   Kopie, ohne Ziel, ohne Änderung an der aktuellen Version und ohne Zurücksetzen auf Entwurf; der Thread bittet den
+ *   Agenten, ihn zu bauen.
+ * - `none`: Gibt es eine Wahl, wird ihre Version im Ziel verworfen (bei einer nicht gebauten Wahl die des Favoriten,
+ *   `rejectPick`), mit der Notiz als Begründung (eine schon verworfene bleibt, wie sie ist; spätere Versionen auch; ein
+ *   Ziel in einem anderen Projekt bleibt unberührt). Die Wahl bleibt gespeichert.
  *
  * Danach folgt der Thread „Gewählt: …“ aus der Entscheidung (`syncPickThread`). Alles in einer Transaktion.
  * `actor.audit`: `set.decided` mit Art, Nummer, `makeCurrent` und der ersetzten Entscheidung, dazu `asset.created` für ein
@@ -1398,12 +1667,14 @@ export function decideSet(
     let picked: Picked | undefined;
     let number = numberOf(tx, set.setPickId);
     if (input.kind === "picked") {
+      const candidate = candidateByNumber(tx, setId, input.number);
       picked = input.makeCurrent
-        ? makePick(tx, set, input.number, actor.audit)
-        : confirmPick(tx, set, input.number);
+        ? makePick(tx, set, candidate, actor.audit)
+        : confirmPick(tx, set, candidate);
       number = input.number;
-      if (statusOf(tx, picked.versionId) === "rejected") {
-        setVersionStatus(tx, statusActor, picked.targetId, picked.versionNumber, {
+      const { place } = picked;
+      if (place && statusOf(tx, place.versionId) === "rejected") {
+        setVersionStatus(tx, statusActor, place.targetId, place.versionNumber, {
           status: "draft",
         });
       }
@@ -1430,30 +1701,32 @@ export function decideSet(
         number,
         reasons,
         ...(input.kind === "picked" ? { makeCurrent: input.makeCurrent === true } : {}),
-        ...(picked ? pickTargetOf(tx, picked) : {}),
+        ...(picked ? decidedTargetOf(tx, set, picked) : {}),
         ...(set.setOutcome === null
           ? {}
           : { replaced: { kind: set.setOutcome, byId: set.setOutcomeBy } }),
       },
     }));
-    return {
-      set: getCandidateSet(tx, setId),
-      createdVersionIds: picked?.created ? [picked.versionId] : [],
-    };
+    const created = picked?.place?.created ? [picked.place.versionId] : [];
+    return { set: getCandidateSet(tx, setId), createdVersionIds: created };
   });
 }
 
 /**
  * Der Text des Threads, den der Stand eines Sets verlangt (ADR 0021), `null` ohne: Ist die Entscheidung `picked` und
- * weicht die Wahl vom Favoriten des Agenten ab, fragt ein Thread den Agenten nach. Die eine Stelle für diese Bedingung.
+ * weicht die Wahl vom Favoriten des Agenten ab oder ist sie in einem Rohmaterial-Set nicht gebaut (`unbuilt`), fragt ein
+ * Thread den Agenten nach. Die eine Stelle für diese Bedingung.
  */
 function pickThreadText(state: {
   decision: SetDecisionKind | null;
   pick: number | null;
   favorite: number | null;
+  unbuilt: boolean;
 }): string | null {
-  const { decision, pick, favorite } = state;
-  if (decision !== "picked" || pick === null || favorite === null || pick === favorite) return null;
+  const { decision, pick, favorite, unbuilt } = state;
+  if (decision !== "picked" || pick === null) return null;
+  if (unbuilt) return pickThreadBody(pick, favorite, true);
+  if (favorite === null || pick === favorite) return null;
   return pickThreadBody(pick, favorite);
 }
 
@@ -1472,6 +1745,7 @@ function syncPickThread(tx: Conn, userId: string | null, setId: string) {
       pickId: assets.setPickId,
       favoriteId: assets.setFavoriteId,
       threadId: assets.setPickThreadId,
+      raw: assets.setRaw,
     })
     .from(assets)
     .where(eq(assets.id, setId))
@@ -1490,6 +1764,7 @@ function syncPickThread(tx: Conn, userId: string | null, setId: string) {
     decision: set.decision,
     pick: pick?.number ?? null,
     favorite: numberOf(tx, set.favoriteId),
+    unbuilt: set.raw && pick !== undefined && pick.targetVersionId === null,
   });
   const actor = { userId, mayModerate: false };
   if (set.threadId !== null) {
