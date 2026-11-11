@@ -3,6 +3,7 @@
 - Status: angenommen (Entscheidung Rainer, 20.10.2026)
 - Datum: 20.10.2026
 - Der Ablauf eines Laufs (Sichten → Finale → Ausgang) und der Nachtrag #289 sind ersetzt durch [ADR 0020](0020-auswahl-mit-agenten-favorit.md).
+- Was in „Wartet auf dich“ steht, ändert [ADR 0021](0021-eingang-nur-fuer-fragen.md): nur noch Sets ohne Favorit, Erwähnungen und gemeldete Korrekturen, keine Prüfbitten.
 
 ## Kontext
 
