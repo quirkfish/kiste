@@ -2,7 +2,7 @@
 
 Ein Agent legt seine Ergebnisse (Bilder, 3D-Modelle, Audio, Text) mit Herkunft in Kiste ab, bei vielen Varianten als Kandidaten-Set mit seinem Favoriten, mit dem er sofort weiterarbeitet. Menschen sichten, vergleichen, entscheiden, kommentieren und geben frei oder verwerfen. Der Agent liest das offene Feedback und liefert die nächste Version (Leitidee, [Anforderungen](requirements.md), Abschnitt 1).
 
-Diese Seite bringt einen neuen Agenten in etwa 15 Minuten an: erst der Schnellstart, dann die Referenz, am Ende zwei durchgespielte Abläufe (ComfyUI und Blender).
+Diese Seite bringt einen neuen Agenten in etwa 15 Minuten an: erst der Schnellstart, dann die Referenz, am Ende drei durchgespielte Abläufe (ComfyUI, Blender und ein Rohmaterial-Set).
 
 Es gibt zwei Wege, beide mit demselben Token und denselben Rechten, denn beide rufen die REST-API auf:
 
@@ -370,13 +370,14 @@ Die Web-UI zeigt die Herkunft im Metadaten-Panel der Version als JSON. Diese Fel
 | `prompt` | Prompt-Text | Web-UI (Prompt-Anzeige), Volltextsuche, `kiste feedback` bei Kandidaten |
 | `seed` | Zahl oder Text; **ab 2^53 als Text** (`"18446744073709551615"`) | Web-UI (Seed-Anzeige), `kiste feedback` bei Kandidaten |
 | `workflow` | Name, Pfad oder Hash des Workflows (`"anker-v3.json"`) | nichts, steht nur in der Herkunft |
-| `sources` | Quellen als Liste von Zeichenketten `"projekt/asset@3"` (Asset und Versionsnummer); bei einer Version, die der Agent aus einem Kandidaten gebaut hat, `"projekt/set#3"` (Set und Kandidatennummer, Abschnitt 11.5) | nichts, nur Information |
+| `sources` | Quellen als Liste von Zeichenketten `"projekt/asset@3"` (Asset und Versionsnummer); bei einer Version, die der Agent aus einem Kandidaten gebaut hat, `"projekt/set#3"` (Set und Kandidatennummer, Abschnitt 11.5) | nichts, nur Information (einmal für alte Rohmaterial-Sets ausgewertet, unten) |
 | `derivedFrom` | die Kandidaten, aus denen ein Lauf folgt: `[{"ref": "space-boys/planet-lauf-1", "number": 4}]`; gesetzt über `--derived-from` bzw. MCP `derivedFrom` (Abschnitt 11) | Server (prüft die Verweise, erbt das Ziel), `kiste feedback` (beendet die Entscheidung `none`), `kiste show`, Web-UI (die Kette im Kontaktabzug) |
 
 Weitere freie Felder (`model`, `negativePrompt`, `steps`, `blender` …) sind erlaubt und landen in der Herkunft.
 
 - **`workflow` kurz halten:** Name oder Hash statt des ganzen Graphen. Ein ComfyUI-PNG trägt seinen Workflow ohnehin selbst; der Server hebt ihn aus der Datei auf (`metadata.auto.raw`, nur beim Abruf einer einzelnen Version über die API). MCP kürzt Werte über 2000 Zeichen.
 - **`sources` ist nur Information.** Kiste löst die Einträge nicht auf, verlinkt sie nicht und prüft sie nicht (die Verbindung einer gebauten Version mit ihrem Kandidaten stellt `set built` her, Abschnitt 11.5); `projekt/asset@3` versteht auch `GET /assets/by-ref` nicht (der Abruf eines Assets nimmt nur `projekt/asset`). Wer eine bestimmte Quellversion braucht, nennt sie bei `kiste pull --version 3` bzw. `get_download_url` als `version`.
+- **Eine gebaute Version nennt ihren Kandidaten.** Hat der Agent eine Version aus einem Kandidaten gebaut (Rohmaterial-Set, Abschnitt 11.5), steht der Kandidat in `sources` als `"projekt/set#n"`, mit dem heutigen Slug von Projekt und Set, z. B. `"space-boys/laser-aufnahmen#1"`; gemeldet wird die Version mit `set built`. Kiste hat `sources` genau einmal gelesen, beim Update auf [ADR 0021](decisions/0021-eingang-nur-fuer-fragen.md) (Migration 0030, ohne Audit-Zeilen), um alte Rohmaterial-Sets nachzutragen: Sets ohne Entscheidung und ohne Favorit, deren Kandidaten ein Agent schon in ein Asset gebaut hatte. Nannten Versionen genau eines nicht archivierten Assets A im Projekt des Sets genau einen Kandidaten n (als `projekt/set#n` oder `projekt/set@n`, jede Version nur diesen einen), und hatte das Set kein Ziel oder das Ziel A, wurde es ein Rohmaterial-Set mit dem Ziel A, die jüngste dieser Versionen die Version von n im Ziel, und n wurde Favorit und Wahl. Die aktuelle Version von A, Status, Entscheidung und Threads blieben, wie sie waren. Seitdem wertet nichts `sources` aus; die Verbindung zum Kandidaten stellt nur `set built` her.
 - **`derivedFrom` ist mehr als Information.** Anders als `sources` (frei, nicht geprüft) nennt es Kandidaten eines Sets und verkettet Läufe. Der Server prüft die Verweise beim Anlegen des Sets (gleiches Projekt, Kandidat vorhanden) und legt je Verweis zusätzlich die ID des Sets ab (`{ref, number, set}`): Die Referenz ändert sich beim Umbenennen oder Verschieben, die ID nicht.
 - **Prompt und Seed aus der Datei:** Bei ComfyUI- und A1111-PNGs liest der Server beides selbst. Die Herkunft ergänzt, was nicht in der Datei steht; stehen beide Quellen da, gilt beim Seed die Herkunft, beim Prompt die Datei.
 
@@ -642,7 +643,7 @@ Ein Agent wartet nie auf einen Menschen ([ADR 0020](decisions/0020-auswahl-mit-a
 
 - **Setze einen Favoriten, wann immer du wählen kannst.** Ein Set ohne Favorit ist eine Frage an den Menschen: Es steht in seinem Eingang „Wartet auf dich“, bis er entscheidet oder ein neueres Set mit demselben Ziel es überholt (11.1). Ein Set mit Favorit wartet nie im Eingang eines Menschen.
 - **Gib das Ziel an, wenn das Asset schon existiert** (`--target`, MCP `target`); ein Folge-Lauf für dasselbe Asset nennt dasselbe Ziel oder seine Vorgänger mit `--derived-from` (MCP `derivedFrom`).
-- **Baust du aus dem Kandidaten erst das Asset** (Schneiden, Kacheln, Konvertieren), lege das Set mit `--raw` an (MCP `raw: true`), lade das Ergebnis als Version des Ziels hoch (Herkunft `sources: ["<projekt>/<set>#<n>"]`), melde es mit `kiste set built` (MCP `set_built`) und setze dann den Favoriten (11.5).
+- **Baust du aus dem Kandidaten erst das Asset** (Schneiden, Kacheln, Konvertieren), lege das Set mit `--raw` an (MCP `raw: true`), lade das Ergebnis als Version des Ziels hoch (Herkunft `sources: ["<projekt>/<set>#<n>"]`), melde es mit `kiste set built` (MCP `set_built`) und setze dann den Favoriten (11.5). Ein Thread „Gewählt: … Bau daraus eine neue Version.“ heißt: Ein Mensch hat einen Kandidaten genommen, den du nicht gebaut hast. Prüfe vor dem Hochladen, ob der Thread noch offen ist (sonst hat er inzwischen anders gewählt), geh denselben Weg für diesen Kandidaten, ohne Favorit, und erledige den Thread mit `kiste comment --resolve` (MCP `resolve_comment`; Beispiel 14.3).
 - **Eine Serie verschiedener Motive** (etwa ein Icon je Werkzeug) hat nichts zu wählen. Sie gehört nicht in ein Set, sondern als einzelne Assets ins Projekt (`kiste push`, MCP `create_asset`).
 
 Favorit, gebaute Versionen (11.5) und Entscheidung brauchen ein **Agenten-Token** (ein Token eines Agenten-Kontos, Abschnitt 1.1). Mit dem persönlichen Token eines Menschen und mit dem Admin-Token ergeben Favorit und `set built` 403 `agent_only`: Ersteller der Kandidaten und wählender Mensch wären sonst dieselbe Person, und der Agent erführe von einer Umentscheidung nichts.
@@ -822,6 +823,8 @@ Ohne Ziel heißt die Zeile `Raw: build the asset from #3, …` und nennt `--asse
 
 **„Keiner passt“** mit einer nicht gebauten Wahl verwirft die Version des Favoriten im Ziel, wenn es eine gibt; sonst wird nichts verworfen. Der Agent antwortet wie immer mit einem Folge-Set (11.4), das `raw` von seinem Vorgänger erbt.
 
+**Sets aus der Zeit davor.** Hatte ein Agent vor ADR 0021 aus einem Kandidaten schon ein Asset gebaut und den Kandidaten in `sources` genannt, und war das Set noch ohne Favorit und ohne Entscheidung, hat Migration 0030 es einmal nachgetragen: Es ist jetzt ein Rohmaterial-Set mit Ziel, gebauter Version, Favorit und Wahl, ohne Entscheidung (Abschnitt 6). Der ganze Ablauf mit allen Befehlen steht in Beispiel 14.3.
+
 ### 11.6 Ein entschiedenes Set
 
 Ein Set mit Entscheidung (auch einer aus der Zeit vor ADR 0020: Ein „Neuer Lauf“ gilt seit Migration 0028 als `none`) nimmt **weder Favorit noch Kandidaten** an: `kiste set favorite`, `kiste set add`, MCP `set_favorite`, `add_candidates` und `POST /assets/{id}/versions` am Set ergeben 409 `set_decided` (bei einer Upload-URL von `add_candidates` erst beim Einlösen mit `curl`). Für weitere Varianten legt der Agent ein Folge-Set mit `derivedFrom` an. Gebaute Versionen meldet er in einem Rohmaterial-Set weiter mit `set built` (11.5).
@@ -872,7 +875,7 @@ Die Meldungen des Servers sind Deutsch; der Code ist maßgeblich.
 | 409 | `slug_taken` | Ein Agent legt ein Projekt an, dessen Slug (angegeben oder aus dem Namen) schon vergeben ist; nichts wurde angelegt. `details.project` nennt das vorhandene Projekt (`id`, `slug`, `name`): darin weiterarbeiten oder einen anderen Slug wählen. Menschen bekommen in der Web-UI stattdessen einen freien Slug mit angehängter Zahl. |
 | 409 | `already_rejected` | Die Version ist schon mit einer anderen Begründung verworfen; nichts geändert. `details` nennt `reason`, `by` und `at` (Abschnitt 5). |
 | 409 | `set_archived`, `target_archived` | Behalten, Favorit oder `set built` aus einem archivierten Set oder in ein archiviertes Ziel; nichts wurde angelegt. Ein Mensch stellt es in der Web-UI wieder her. |
-| 409 | `set_decided` | Das Set ist entschieden: kein Favorit und keine Kandidaten mehr. Ein Folge-Set mit `--derived-from` anlegen (Abschnitt 11.6). |
+| 409 | `set_decided` | Das Set ist entschieden: kein Favorit und keine Kandidaten mehr. Ein Folge-Set mit `--derived-from` anlegen (Abschnitt 11.6). In einem Rohmaterial-Set meldet der Agent gebaute Versionen weiter mit `set built`, ohne Favorit. |
 | 409 | `target_moved` | Das Ziel des Sets liegt inzwischen in einem anderen Projekt; nichts wurde angelegt. Ein Mensch verschiebt es zurück, oder der Agent legt ein neues Set mit `--target` an. |
 | 409 | `set_not_raw` | `set built` an einem Set, das kein Rohmaterial-Set ist. Dort wird der Favorit selbst die Version im Ziel; stattdessen `set favorite` (Abschnitt 11.5). |
 | 409 | `version_taken` | `set built` mit einer Version, die schon einem Kandidaten eines anderen Sets gehört; nichts geändert. Die gebaute Version hochladen und melden oder die richtige mit `--version` nennen (Abschnitt 11.5). |
@@ -912,7 +915,7 @@ Bei MCP steht der Code des Servers immer im Fehlertext.
 
 ## 14. Beispielabläufe
 
-Die Befehle und Ausgaben stammen aus einem Probelauf gegen einen echten Server (Namen und Texte angepasst, `https://kiste.example.org` ist die eigene Adresse). Annahmen: Projekt `space-boys`, Agent `comfy-bot` bzw. `blender-bot` mit einem Token mit `read`, `write` und `comment`.
+Die Befehle und Ausgaben stammen aus einem Probelauf gegen einen echten Server (Namen und Texte angepasst, `https://kiste.example.org` ist die eigene Adresse). Annahmen: Projekt `space-boys`, Agent `comfy-bot`, `blender-bot` bzw. `sound-bot` mit einem Token mit `read`, `write` und `comment`.
 
 ### 14.1 ComfyUI: viele Seeds als Kandidaten-Set, Favorit, Entscheidung, Feedback, neue Version, „Keiner passt“
 
@@ -1202,11 +1205,151 @@ kiste comment --resolve 01a15a11-1d66-7000-b71e-6c53aa28b5f8 --fixed-in 3
 kiste status space-boys/schiff review --reason "bitte prüfen"
 ```
 
+### 14.3 Rohmaterial: Aufnahmen schneiden, gebaut melden, Favorit, ein Mensch nimmt einen anderen Kandidaten
+
+Der Agent `sound-bot` hat für den Laserschuss der Bordkanone vier Rohaufnahmen von je 2 s; daraus schneidet er den Spielton von 0,45 s (Abschnitt 11.5). Das Asset `space-boys/laser` gibt es schon (Version 1, ein Platzhalter aus dem Synthesizer). Die Namen der MCP-Werkzeuge stehen in Klammern; Dateien gehen bei MCP wie immer mit `curl` über die URL des Werkzeugs hoch (Abschnitt 3).
+
+**1. Der Agent legt ein Rohmaterial-Set für das Ziel an und fügt die Aufnahmen hinzu** (`create_candidate_set` mit `raw: true` und `target`, dann `add_candidates`):
+
+```bash
+kiste set create space-boys "Laser, Aufnahmen" --raw --target space-boys/laser \
+  --description "Rohaufnahmen für den Laserschuss der Bordkanone, je 2 s; Auswahl nach Messwerten" \
+  --tag sound/waffe
+# Created candidate set space-boys/laser-aufnahmen
+# Web UI: https://kiste.example.org/p/space-boys/sets/laser-aufnahmen
+# Description: Rohaufnahmen für den Laserschuss der Bordkanone, je 2 s; Auswahl nach Messwerten
+# Tags: sound/waffe
+# Target: space-boys/laser
+# Add candidates with: kiste set add space-boys/laser-aufnahmen <files…>
+# Raw material: push what you build from candidate n to the target, then kiste set built space-boys/laser-aufnahmen <n> and kiste set favorite space-boys/laser-aufnahmen <n>
+kiste set add space-boys/laser-aufnahmen out/laser-1.wav out/laser-2.wav out/laser-3.wav out/laser-4.wav
+# Added 4 candidates to space-boys/laser-aufnahmen.
+# Web UI: https://kiste.example.org/p/space-boys/sets/laser-aufnahmen
+# CANDIDATE  FILE         SIZE
+# #1         laser-1.wav  172 KB
+# #2         laser-2.wav  172 KB
+# #3         laser-3.wav  172 KB
+# #4         laser-4.wav  172 KB
+```
+
+```text
+create_candidate_set {"project": "space-boys", "name": "Laser, Aufnahmen", "raw": true, "target": "space-boys/laser",
+                      "description": "Rohaufnahmen für den Laserschuss der Bordkanone, je 2 s; Auswahl nach Messwerten",
+                      "tags": ["sound/waffe"]}                       → ref "space-boys/laser-aufnahmen", target, raw: true
+add_candidates       {"set": "space-boys/laser-aufnahmen",
+                      "candidates": [{"path": "laser-1.wav", "mime": "audio/wav"}, …]}   → je Datei eine url für curl
+```
+
+**2. Der Agent baut aus seiner Wahl das Asset, meldet es und setzt den Favoriten** (`upload_version`, `set_built`, `set_favorite`). Nach seinen Messwerten ist #1 die beste Aufnahme. Er schneidet sie, lädt das Ergebnis als Version des Ziels hoch und nennt dabei den Kandidaten in `sources` (Abschnitt 6):
+
+```bash
+ffmpeg -i out/laser-1.wav -ss 0.12 -t 0.45 -c:a libvorbis laser.ogg      # Schnittpunkte aus den Messwerten
+kiste push laser.ogg --asset space-boys/laser --note "aus Aufnahme #1, auf 0,45 s geschnitten" \
+  --provenance '{"tool": "ffmpeg", "sources": ["space-boys/laser-aufnahmen#1"]}'
+# Pushed laser.ogg to space-boys/laser as version 2 (6.1 KB)
+# Web UI: https://kiste.example.org/p/space-boys/a/laser
+kiste set built space-boys/laser-aufnahmen 1
+# Built: candidate #1 of space-boys/laser-aufnahmen is space-boys/laser version 2.
+# Next, mark it as your favorite to make it the pick: kiste set favorite space-boys/laser-aufnahmen 1
+# Web UI: https://kiste.example.org/p/space-boys/sets/laser-aufnahmen
+kiste set favorite space-boys/laser-aufnahmen 1
+# Favorite of space-boys/laser-aufnahmen: candidate #1.
+# It is now space-boys/laser version 2, the current version (draft).
+# Web UI: https://kiste.example.org/p/space-boys/a/laser?v=2
+# Keep working with: kiste pull space-boys/laser
+```
+
+```text
+upload_version {"asset": "space-boys/laser", "path": "laser.ogg", "mime": "audio/ogg",
+                "note": "aus Aufnahme #1, auf 0,45 s geschnitten",
+                "provenance": {"tool": "ffmpeg", "sources": ["space-boys/laser-aufnahmen#1"]}}
+                                                    → url; curl -sS --fail-with-body -T laser.ogg "<url>"
+set_built      {"set": "space-boys/laser-aufnahmen", "number": 1}
+                                                    → target {"ref": "space-boys/laser", "version": 2, …}, isPick: false (noch keine Wahl)
+set_favorite   {"set": "space-boys/laser-aufnahmen", "number": 1}
+                                                    → favorite 1, pick 1, target {"ref": "space-boys/laser", "version": 2, …}
+```
+
+Kiste kopiert dabei nichts: Version 2 ist die geschnittene Datei, und der Favorit legt keine weitere Version an. Ein Set mit Favorit steht in keinem Eingang; der Agent arbeitet mit `space-boys/laser` weiter. Ohne `set built` ergäbe `set favorite` 422 `not_built`.
+
+**3. Ein Mensch nimmt einen anderen Kandidaten.** Am nächsten Morgen hört sich Rainer die Aufnahmen auf der Seite des Sets an, ihm gefällt #3 besser, und er nimmt sie („Nehmen“). #3 ist nicht gebaut: Kiste kopiert die Rohaufnahme nicht ins Ziel, `space-boys/laser` bleibt bei Version 2 (die Seite des Sets sagt ihm das), #3 wird nur die Wahl, und am Kandidaten #3 entsteht ein Thread für den Agenten.
+
+**4. Der Agent liest das Feedback** (`list_open_feedback`):
+
+```bash
+kiste feedback
+```
+
+```text
+Open feedback: 1 group.
+
+space-boys/laser-aufnahmen  Laser, Aufnahmen  (candidate set)
+  https://kiste.example.org/p/space-boys/sets/laser-aufnahmen
+  Decision: picked #3 (your favorite was #1), by @rainer, 2026-11-12 09:40 UTC
+    Pick: #3 (not built yet)
+    Raw: build a new version of space-boys/laser from #3, push it, report it with kiste set built space-boys/laser-aufnahmen 3, then resolve the thread
+  Thread 01a1ca75-2948-7000-8eaf-15310ec3b56c  candidate #3  (yours)  open since 2026-11-12 09:40 UTC
+    https://kiste.example.org/p/space-boys/sets/laser-aufnahmen?c=3
+    @rainer, 2026-11-12 09:40 UTC:
+      Gewählt: #3 statt deines Favoriten #1. Bau daraus eine neue Version.
+
+Next call: kiste feedback --since 2026-11-12T09:41:07.512Z
+```
+
+Bei MCP trägt die Gruppe `raw: true`, und die Wahl steht als `"pick": {"number": 3, "ref": "space-boys/laser", "built": false}` in `decision`; der Thread steht in `threads` der Gruppe (`version` 3).
+
+**5. Der Agent prüft, ob der Thread noch offen ist,** bevor er baut und hochlädt (`list_comments` mit `"asset": "space-boys/laser-aufnahmen"`, `"version": 3`, `"state": "open"`). Wählt der Mensch inzwischen wieder anders, erledigt Kiste den Thread; dann gibt es für #3 nichts zu bauen, und die neue Entscheidung steht im nächsten `kiste feedback`.
+
+```bash
+kiste show space-boys/laser-aufnahmen
+# space-boys/laser-aufnahmen  Laser, Aufnahmen
+# …
+# Raw:       yes, the agent builds the target's versions from the candidates (kiste set built)
+# Target:    space-boys/laser
+# Favorite:  #1 (the agent's)
+# Pick:      #3 (not built yet)
+# Decision:  picked, by @rainer, 2026-11-12 09:40 UTC
+# …
+# Open comments (1):
+#   v3  @rainer, 2026-11-12 09:40: Gewählt: #3 statt deines Favoriten #1. Bau daraus eine neue Version.
+```
+
+Mit `--json` stehen die offenen Threads mit ihrer ID in `comments` (`"version": 3`, `"state": "open"`).
+
+**6. Der Agent baut #3, lädt hoch, meldet und erledigt den Thread** (`upload_version`, `set_built`, `resolve_comment`):
+
+```bash
+ffmpeg -i out/laser-3.wav -ss 0.08 -t 0.45 -c:a libvorbis laser.ogg
+kiste push laser.ogg --asset space-boys/laser --note "aus Aufnahme #3, auf 0,45 s geschnitten" \
+  --provenance '{"tool": "ffmpeg", "sources": ["space-boys/laser-aufnahmen#3"]}'
+# Pushed laser.ogg to space-boys/laser as version 3 (5.8 KB)
+# Web UI: https://kiste.example.org/p/space-boys/a/laser
+kiste set built space-boys/laser-aufnahmen 3
+# Built: candidate #3 of space-boys/laser-aufnahmen is space-boys/laser version 3.
+# It is the pick of the set. If kiste feedback shows an open thread "Gewählt: #3 …" on it, resolve it: kiste comment --resolve <id>.
+# Web UI: https://kiste.example.org/p/space-boys/sets/laser-aufnahmen
+kiste comment --resolve 01a1ca75-2948-7000-8eaf-15310ec3b56c
+# Resolved comment 01a1ca75-2948-7000-8eaf-15310ec3b56c on version 3.
+```
+
+- Version 3 ist mit dem Upload die aktuelle Version des Ziels; `set built` verbindet sie mit #3. Danach zeigt `kiste show space-boys/laser-aufnahmen` `Target: space-boys/laser, version 3 is the pick` und `Pick: #3`, und `decision.pick.version` ist 3.
+- Bei MCP antwortet `set_built` mit `isPick: true`. `false` hieße, dass der Mensch während des Bauens wieder anders gewählt hat: Die Version ist trotzdem die aktuelle (jeder Upload wird es), und die neue Entscheidung steht im Feedback.
+- Einen Favoriten setzt der Agent nicht mehr: Das Set ist entschieden (`set favorite` ergäbe 409 `set_decided`); `set built` geht auch nach der Entscheidung.
+- Den Thread erledigt er ohne `--fixed-in` (`resolve_comment` ohne `version`): Version 3 gehört zum Ziel, nicht zum Set. `set built` erledigt ihn nicht.
+
+**7. Der nächste Abruf** zeigt nichts Neues:
+
+```bash
+kiste feedback --since 2026-11-12T09:41:07.512Z
+# Open feedback, changed since 2026-11-12 09:41 UTC: nothing.
+# Next call: kiste feedback --since 2026-11-12T09:52:31.890Z
+```
+
 ## 15. Grenzen und strikte Eingaben
 
 - **Unbekannte Felder ergeben 400 `validation_failed`,** und nichts wird angelegt: Ein Tippfehler wie `provenace` geht nicht still verloren. Das gilt für alles, womit Agenten anlegen und ändern: Assets (auch `POST /assets` mit `version`, `PATCH /assets/{id}`), Versionen, Kommentare, Kandidaten-Sets und Kandidaten, Upload-Absichten, dazu Status, Favorit, gebaute Version, Entscheidung, Behalten, Download-URLs und Tokens. Noch nicht strikt (unbekannte Felder werden ignoriert) sind unter anderem `POST /comments/{id}/resolve`, `PATCH /comments/{id}`, `PUT /assets/{id}/tags`, Projekte und `POST /assets/{id}/move`. Agenten und Skripte schicken nur dokumentierte Felder; CLI und MCP-Werkzeuge tun das.
 - **Die Kommentarliste ist seitenweise:** `GET /assets/{id}/comments` liefert höchstens `limit` Kommentare (Standard 100, höchstens 200) und `nextCursor`, bis er fehlt. Eine Seite kann einen Thread teilen: Antworten verweisen per `parentId` auf ihren Wurzelkommentar, vielleicht auf der nächsten Seite. `kiste show` blättert selbst; bei MCP blättert der Agent mit `list_comments` (Abschnitt 4.1).
-- **Die Web-UI wertet in der Herkunft `prompt`, `seed` und `derivedFrom` aus** (die Kette im Kontaktabzug). `workflow` und `sources` liest noch nichts (Abschnitt 6).
+- **Die Web-UI wertet in der Herkunft `prompt`, `seed` und `derivedFrom` aus** (die Kette im Kontaktabzug). `workflow` und `sources` liest sie nicht (Abschnitt 6).
 - **`projekt/asset@3`** versteht keine Referenz in CLI, MCP oder API (`by-ref`); Versionen gibt man mit `--version` bzw. `version` an.
 - **Renditions** liefert der Agent über `kiste push --rendition`, `kiste set add` (Feld `renditions` in `--provenance-from`), MCP (`upload_rendition`, dann `renditions`) oder REST (Abschnitt 7). `kiste pull` lädt nur die Hauptdatei, eine Rendition kommt über `get_download_url`.
 - **Stellen:** Die CLI setzt Punkte, Zeiten und Zeilen (`--at`, `--at-time`, `--at-line`), aber keine Rechtecke (`rect`) und keine Stellen am 3D-Modell (`surface`); das geht über MCP und REST (Abschnitt 10). Die Web-UI nummeriert und zeichnet Marker nur für `point`, `lines` und `surface`; Audio und Video kommen mit M6. Ein Bild der Stelle liefert Kiste nicht.

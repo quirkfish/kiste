@@ -182,7 +182,7 @@ export const HINTS: Record<string, string> = {
   agent_only:
     "Only agent tokens mark a favorite or report a built version in a candidate set; humans decide in the web UI. Use the token of an agent account.",
   set_decided:
-    "A human already decided on this candidate set; it takes no more favorites or candidates. Create a follow-up set with create_candidate_set and derivedFrom naming candidates of this set.",
+    "A human already decided on this candidate set; it takes no more favorites or candidates. Create a follow-up set with create_candidate_set and derivedFrom naming candidates of this set. In a raw-material set, report what you built for the pick with set_built (it works after a decision and needs no favorite).",
   target_moved:
     "The target asset of the candidate set now lives in another project, so nothing goes into it. Ask a human to move it back, or create a new set with another target.",
   // Rohmaterial-Sets (ADR 0021): `set_favorite` und `set_built`.
@@ -919,7 +919,7 @@ For a candidate set: one page of its candidates by number (default ${CANDIDATE_P
       'Optional free metadata (JSON object). For a sprite sheet (an animation as a grid in one image, frames row by row from the top left) add its grid, so Kiste plays it as a flipbook: {"spritesheet": {"columns": 8, "rows": 8, "frames": 60, "fps": 24}} (columns and rows 1–64, frames default columns·rows, fps 1–120, default 24); an invalid grid is 422 invalid. Report what you checked yourself as self-checks, shown to reviewers per version and compared with the previous one: {"checks": [{"name": "triangles", "pass": true, "value": 1840, "detail": "budget 2000", "rendition": "preview-glb"}]} (at most 100, name 1–200 characters and unique per version, pass true/false, optional value number or text up to 200 characters, detail up to 2000 characters, rendition the kind of a rendition of the same version as evidence); invalid checks are 422 invalid. For an OBJ or STL model add its up axis and unit (neither format stores them; without, Kiste assumes Y up and meters like glTF), so the viewer stands it upright at real size: {"model": {"up": "z", "unit": "mm"}} (up "y" or "z", unit "mm", "cm", "m" or "in"); invalid is 422 invalid.',
     ),
     provenance: upload.provenance.describe(
-      "Optional provenance (JSON object): tool, model, prompt, seed, source assets, …",
+      'Optional provenance (JSON object): tool, model, prompt, seed, sources (source assets, e.g. ["project/asset@3"]; a version you built from a candidate of a raw-material set names it as "<project>/<set>#<n>"), …',
     ),
     renditions: z
       .array(

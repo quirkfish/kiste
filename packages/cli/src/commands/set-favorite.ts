@@ -16,7 +16,7 @@ const HINTS: Record<string, string> = {
   agent_only:
     "Only agent tokens mark a favorite; a human decides in the web UI. Use the token of an agent account.",
   set_decided:
-    'A human already decided on this set; it takes no more favorites. Create a follow-up set with "kiste set create … --derived-from <project/set>#<n>".',
+    'A human already decided on this set; it takes no more favorites. Create a follow-up set with "kiste set create … --derived-from <project/set>#<n>". In a raw-material set, report what you built for the pick with kiste set built; after a decision it needs no favorite.',
   target_moved:
     "The target asset of the set now lives in another project; a human has to move it back.",
   not_built:

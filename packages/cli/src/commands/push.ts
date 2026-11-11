@@ -115,7 +115,7 @@ export const push: Command = {
       ["--meta <json|@file>", "Free metadata of the version, a JSON object"],
       [
         "--provenance <json|@file>",
-        "Where the file comes from (tool, prompt, seed, …), a JSON object",
+        'Where the file comes from (tool, prompt, seed, sources, …), a JSON object. A version you built\nfrom candidate n of a raw-material set names it: {"sources": ["<project/set>#<n>"]}; then report\nit with kiste set built',
       ],
       [
         "--rendition <kind>=<file>",

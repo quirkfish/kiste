@@ -6,7 +6,7 @@ Agenten erzeugen Bilder, 3D-Modelle, Audio und Video und legen sie mit Herkunft 
 
 **Status:** In Entwicklung. Die Meilensteine M0–M4 sind umgesetzt (Kern, Web-UI, Review, Agenten), dazu M4.5 (Werkstatt und Bibliothek, verortete Kommentare, die Handy-Fassung; ADR 0012 bis 0015), die Auswahl mit Agenten-Favorit (ADR 0020) und M5 (Team: Konten mit Einladung und Passwort-Reset per Link, Projektrollen, Audit-Log, Gast-Links; ADR 0016 bis 0019). Als Nächstes kommen Medien und Speicher (M6) und die Veröffentlichung (M7). Anforderungen und Meilensteine stehen in [`docs/requirements.md`](docs/requirements.md).
 
-**Agenten anbinden:** Schnellstart (Agent und Token, CLI oder MCP, erster Upload, Feedback lesen), Rollen und Rechte, Konventionen für Beschreibung und Tags, Herkunft und Renditions, verortete Kommentare, die Entscheidung über einen Lauf und zwei Beispielabläufe stehen in [`docs/agents.md`](docs/agents.md).
+**Agenten anbinden:** Schnellstart (Agent und Token, CLI oder MCP, erster Upload, Feedback lesen), Rollen und Rechte, Konventionen für Beschreibung und Tags, Herkunft und Renditions, verortete Kommentare, die Entscheidung über einen Lauf und drei Beispielabläufe (ComfyUI, Blender, Rohmaterial-Set) stehen in [`docs/agents.md`](docs/agents.md).
 
 ## Funktionen
 
