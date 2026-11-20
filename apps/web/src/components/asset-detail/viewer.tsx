@@ -19,6 +19,7 @@ import { isChunkError } from "@/lib/errors";
 import { isModel } from "@/lib/model-source";
 import { isText } from "@/lib/text-source";
 import { viewableImage } from "@/lib/version-info";
+import { isVideo } from "@/lib/video";
 
 /**
  * Das Asset, so weit die Viewer es lesen. `id` braucht nur die Session-Quelle (ohne `AssetSourceProvider`); die Gastseite
@@ -49,11 +50,8 @@ type ViewerEntry = {
 
 /**
  * Die Viewer in der Reihenfolge der Prüfung; der erste Treffer zeigt die Version. Ein neuer Viewer braucht eine
- * Komponente unter `viewers/` (als Default-Export) und hier einen Eintrag, z. B.
- *
- *   { matches: ({ version }) => isVideo(version), load: () => import("./viewers/video-viewer") }
- *
- * Wer nichts trifft, bekommt die Dateiinfo mit Download (F-33).
+ * Komponente unter `viewers/` (als Default-Export) und hier einen Eintrag. Wer nichts trifft, bekommt die Dateiinfo mit
+ * Download (F-33).
  */
 const VIEWERS: ViewerEntry[] = [
   {
@@ -70,6 +68,11 @@ const VIEWERS: ViewerEntry[] = [
     // Textdateien jeder Art; was sich beim Laden als Binärdatei zeigt, fällt im Viewer auf die Dateiinfo zurück.
     matches: ({ asset, version }) => isText(asset, version),
     load: () => import("./viewers/text-viewer"),
+  },
+  {
+    // Video nach MIME-Typ; was der Browser nicht abspielen kann, fällt im Viewer auf die Dateiinfo zurück.
+    matches: ({ asset, version }) => isVideo(asset, version),
+    load: () => import("./viewers/video-viewer"),
   },
   {
     // Audio nach MIME-Typ bzw. Endung; was der Browser nicht abspielen kann, fällt im Viewer auf die Dateiinfo zurück.

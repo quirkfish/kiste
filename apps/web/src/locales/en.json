@@ -1056,6 +1056,13 @@
       "failed": "{{name}} cannot be played",
       "unsupported": "Your browser cannot play this audio format. The file is available for download."
     },
+    "video": {
+      "label": "Video player",
+      "player": "Video player for {{name}}",
+      "frameBack": "One frame back",
+      "frameForward": "One frame forward",
+      "unsupported": "Your browser cannot play this video format. The file is available for download."
+    },
     "sprite": {
       "stage": "Flipbook: {{name}}",
       "frame": "Frame {{number}} of {{total}}",

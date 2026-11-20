@@ -1056,6 +1056,13 @@
       "failed": "{{name}} lässt sich nicht abspielen",
       "unsupported": "Dieses Audioformat kann dein Browser nicht abspielen. Die Datei steht zum Download bereit."
     },
+    "video": {
+      "label": "Videoplayer",
+      "player": "Videoplayer für {{name}}",
+      "frameBack": "Ein Bild zurück",
+      "frameForward": "Ein Bild vor",
+      "unsupported": "Dieses Videoformat kann dein Browser nicht abspielen. Die Datei steht zum Download bereit."
+    },
     "sprite": {
       "stage": "Flipbook: {{name}}",
       "frame": "Frame {{number}} von {{total}}",

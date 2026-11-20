@@ -40,6 +40,10 @@ export const TONE_WAV = readFileSync(
 export const TONE_FLAC = readFileSync(
   fileURLToPath(new URL("../../../packages/core/test/fixtures/tone.flac", import.meta.url)),
 );
+/** Eine Sekunde Video (WebM, 64 × 64, 30 fps, Farbverlauf Rot → Blau), mit Blender gerendert, rund 3 KB. */
+export const CLIP_WEBM = readFileSync(
+  fileURLToPath(new URL("../../../packages/core/test/fixtures/clip.webm", import.meta.url)),
+);
 /**
  * Sprite-Sheet aus den Core-Tests (#277): 64 × 64 Pixel, 4 × 4 Frames zu 16 × 16, Frame i in der Farbe
  * Rot (i mod 4)·80 + 15, Grün ⌊i / 4⌋·80 + 15, Blau 128 (`spriteColor`), mit 2 Pixeln durchsichtigem Rand je Frame.
