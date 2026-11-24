@@ -212,16 +212,16 @@ test("Suche nach Bedarf: ein Wort genügt, Freigegebene zuerst; die Standardwert
 
   type("Search text", "calm space ambience");
   await waitFor(() => expect(router.state.location.search).toEqual({ q: "calm space ambience" }));
-  // Hangar Ambience trifft drei Wörter, Space Drone eines: Freigegebene zuerst, dann In Prüfung, dann das Set (wie ein Entwurf).
+  // Hangar Ambience trifft drei Wörter, Space Drone eines: die Relevanz entscheidet, nicht der Status.
   await waitFor(() => expect(hitNames()).toEqual(["Hangar Ambience", "Space Drone", "Anchor Run"]));
   expect(lastSearch(calls)).toEqual({
     q: "calm space ambience",
     match: "any",
-    sort: "approved",
+    sort: "relevance",
     kind: "any",
     limit: "48",
   });
-  expect((page.getByLabelText("Sort by") as HTMLSelectElement).value).toBe("approved");
+  expect((page.getByLabelText("Sort by") as HTMLSelectElement).value).toBe("relevance");
 
   // Stichwörter statt Sätze: Der Hinweis hängt am Suchfeld.
   const field = page.getByRole("searchbox", { name: "Search text" });
@@ -545,8 +545,7 @@ test("Agent-Sicht: der Befehl folgt der Suche, ist kopierbar und nennt, was die 
   const page = await main();
   const agent = within(await page.findByRole("region", { name: "Agent view" }));
 
-  const command =
-    'kiste search "calm space" --type audio --status approved --any --sort approved --kind any';
+  const command = 'kiste search "calm space" --type audio --status approved --any --kind any';
   expect(agent.getByText(command)).toBeTruthy();
   expect(agent.getByText("The CLI does not know these filters: Creator.")).toBeTruthy();
   fireEvent.click(agent.getByRole("button", { name: "Copy command" }));
@@ -570,9 +569,7 @@ test("Agent-Sicht: auf der Projektseite steht das Projekt im Befehl, ohne Art", 
   renderApp("/p/space-boys?q=hull");
   const page = await main();
   const agent = within(await page.findByRole("region", { name: "Agent view" }));
-  expect(
-    agent.getByText('kiste search "hull" --project space-boys --any --sort approved'),
-  ).toBeTruthy();
+  expect(agent.getByText('kiste search "hull" --project space-boys --any')).toBeTruthy();
 });
 
 test("Brief „Nichts Passendes dabei?“: Text aus Suchtext, Typ und Referenzen, vor dem Kopieren bearbeitbar, startet nichts", async () => {

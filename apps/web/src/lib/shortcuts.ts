@@ -63,6 +63,12 @@ const SPACE_ACTIVATES =
 
 /** Tasten, die der Player des Browsers (`<audio controls>`) selbst bedient: Abspielen, Spulen, Lautstärke. */
 const MEDIA_KEYS = [" ", "Enter", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
+
+/**
+ * Tasten, die eine gehaltene Wiederholung vertragen: Sie bewegen nur den Cursor. Durch 158 Sets zu blättern war sonst
+ * Anschlag für Anschlag, weil `ignoresShortcuts` jedes `event.repeat` verworfen hat.
+ */
+const REPEATABLE = ["j", "J", "k", "K", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
 const MEDIA_CONTROLS = "audio[controls], video[controls]";
 
 function isTextInput(element: Element) {
@@ -80,7 +86,9 @@ function isTextInput(element: Element) {
  * Leertaste, Enter und Pfeile auf dem Player des Browsers (`MEDIA_KEYS`).
  */
 export function ignoresShortcuts(event: KeyboardEvent): boolean {
-  if (event.defaultPrevented || event.isComposing || event.repeat) return true;
+  if (event.defaultPrevented || event.isComposing) return true;
+  // Gehalten werden darf nur, was bewegt. Eine gehaltene Entscheidungstaste (`f`, `x`) gäbe reihenweise Urteile ab.
+  if (event.repeat && !REPEATABLE.includes(event.key)) return true;
   if (event.ctrlKey || event.metaKey || event.altKey) return true;
   const { target } = event;
   if (!(target instanceof Element)) return false;

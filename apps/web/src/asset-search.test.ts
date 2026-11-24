@@ -152,8 +152,9 @@ test("Relevanz gibt es nur mit Suchbegriff", () => {
   expect(parseAssetSearch({ sort: "relevance" }).sort).toBeUndefined();
   expect(parseAssetSearch({ sort: "relevance", q: "hull" }).sort).toBe("relevance");
   expect(sortOf({})).toBe("created");
-  // Mit Suchbegriff ist „Freigegebene zuerst“ der Standard (Suche nach Bedarf), Relevanz bleibt wählbar.
-  expect(sortOf({ q: "hull" })).toBe("approved");
+  // Mit Suchbegriff gewinnt die Relevanz: Der Statusrang schlug sie vorher hart, der genannte Treffer stand nicht oben.
+  expect(sortOf({ q: "hull" })).toBe("relevance");
+  expect(sortOf({ q: "hull", sort: "approved" })).toBe("approved");
   expect(sortOf({ q: "hull", sort: "relevance" })).toBe("relevance");
   expect(sortOf({ q: "hull", sort: "name" })).toBe("name");
   expect(sortOf({ sort: "relevance" })).toBe("created");
@@ -190,12 +191,12 @@ test("Abfrage an den Server: Projekt, Standardsortierung, archivierte einblenden
     project: "space-boys",
     sort: "created",
   });
-  // Mit Suchbegriff: Suche nach Bedarf (ein Wort genügt, mehr Treffer zuerst) und „Freigegebene zuerst“.
+  // Mit Suchbegriff: Suche nach Bedarf (ein Wort genügt, mehr Treffer zuerst) und Relevanz.
   expect(defined(searchParams({ q: "hull" }, "space-boys"))).toEqual({
     q: "hull",
     match: "any",
     project: "space-boys",
-    sort: "approved",
+    sort: "relevance",
   });
   expect(defined(searchParams({ archived: true, tag: "stil", sort: "name" }))).toEqual({
     kind: "any",
@@ -351,11 +352,11 @@ test("Agent-Sicht: der Befehl fragt dasselbe wie die Oberfläche (Vergleich übe
 
 test("Agent-Sicht: so sieht der Befehl aus", () => {
   expect(agentCommand({ q: "ruhig weltraum", type: "audio", status: "approved" }).command).toBe(
-    'kiste search "ruhig weltraum" --type audio --status approved --any --sort approved --kind any',
+    'kiste search "ruhig weltraum" --type audio --status approved --any --kind any',
   );
   expect(agentCommand({}).command).toBe("kiste search --kind any");
   expect(agentCommand({ q: "hull" }, "space-boys").command).toBe(
-    'kiste search "hull" --project space-boys --any --sort approved',
+    'kiste search "hull" --project space-boys --any',
   );
   expect(agentCommand({ q: "hull", match: "all", sort: "relevance", tag: "stil" }).command).toBe(
     'kiste search "hull" --tag stil --kind any',
@@ -373,7 +374,7 @@ test("Agent-Sicht: Zeichen der Shell im Suchwort können nichts ausführen", () 
   // Aus einem fremden Link (`?q=$(…)`): Der Befehl wird kopiert und in eine Shell eingefügt.
   const q = "a \"b\" $(rm -rf ~) `c` \\d 'e' !f";
   expect(agentCommand({ q }).command).toBe(
-    `kiste search 'a "b" $(rm -rf ~) \`c\` \\d '\\''e'\\'' !f' --any --sort approved --kind any`,
+    `kiste search 'a "b" $(rm -rf ~) \`c\` \\d '\\''e'\\'' !f' --any --kind any`,
   );
   // Einfache Wörter mit Umlauten bleiben in Anführungszeichen, wie man sie tippen würde.
   expect(agentCommand({ q: "Übergang hart_1" }).command).toContain('"Übergang hart_1"');
@@ -391,7 +392,7 @@ test("Agent-Sicht: Filter, die die CLI nicht kennt, stehen nicht im Befehl, sond
     archived: true,
     type: "image",
   });
-  expect(command).toBe('kiste search "hull" --type image --any --sort approved --kind any');
+  expect(command).toBe('kiste search "hull" --type image --any --kind any');
   expect(unsupported).toEqual(["creator", "from", "to", "openComments", "archived"]);
   expect(agentCommand({ q: "hull" }).unsupported).toEqual([]);
 });

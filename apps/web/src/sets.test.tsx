@@ -433,10 +433,10 @@ test("Bibliothek mit Suchbegriff: Sets und Assets stehen in einer Liste, Freigeg
   const anchorAsset = hit("space-boys", "Anchor Hull", { status: "approved" });
   const draft = hit("space-boys", "Anchor Draft", { status: "draft" });
   const calls = server({ assets: [ANCHOR, draft, HULL, BACKDROP, anchorAsset] });
-  renderApp("/bibliothek?q=anchor");
+  renderApp("/bibliothek?q=anchor&sort=approved");
   await main();
 
-  // Eine Anfrage (nicht je Art eine); das freigegebene Asset steht vor dem Entwurf und dem Set.
+  // Eine Anfrage (nicht je Art eine); mit „Freigegebene zuerst“ steht das freigegebene Asset vor Entwurf und Set.
   await waitFor(() => expect(hitNames()).toEqual(["Anchor Hull", "Anchor Run", "Anchor Draft"]));
   expect(searches(calls)).toHaveLength(1);
   expect(Object.fromEntries(searches(calls)[0]?.query ?? [])).toEqual({

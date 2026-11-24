@@ -151,7 +151,7 @@ export function changeAssetSearch(current: AssetSearch, patch: SearchPatch): Ass
 
 /** Angezeigte Sortierung: Standard ist „Freigegebene zuerst“ mit Suchbegriff (Suche nach Bedarf), sonst „Neueste“. */
 export function sortOf(search: AssetSearch): SearchSort {
-  return normalize(search).sort ?? (search.q ? "approved" : "created");
+  return normalize(search).sort ?? (search.q ? "relevance" : "created");
 }
 
 /** Wie die Suchwörter wirken: mit Suchbegriff genügt eines (Standard), `all` verlangt alle; ohne Suchbegriff gibt es nichts zu verknüpfen. */

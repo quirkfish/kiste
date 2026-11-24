@@ -1,5 +1,5 @@
 import { crc32 } from "node:zlib";
-import { CANDIDATES_PER_REQUEST } from "@kiste/core";
+import { CANDIDATES_PER_REQUEST, SET_PREVIEW_SIZE } from "@kiste/core";
 import { moveAsset } from "@kiste/core/db";
 import sharp from "sharp";
 import { describe, expect, test } from "vitest";
@@ -301,7 +301,7 @@ describe("Kandidaten-Sets", () => {
     expect((await api("GET", "/assets/by-ref?ref=space-boys/kaputt")).status).toBe(404);
   });
 
-  test("Liste und Detail tragen Ersteller und die Thumbnails der ersten vier Kandidaten", async () => {
+  test("Liste und Detail tragen Ersteller und die Thumbnails der ersten sechs Kandidaten", async () => {
     const { api, bot, set, candidates, drain } = await setup();
     const { body: empty } = await api("POST", "/projects/space-boys/candidate-sets", {
       name: "Kabinen-Lauf",
@@ -321,13 +321,13 @@ describe("Kandidaten-Sets", () => {
     const thumbs = detail.candidates.map((c: { thumbnailSha256: string }) => c.thumbnailSha256);
     expect(thumbs).toHaveLength(7);
     expect(detail.creator).toMatchObject({ handle: "comfy-bot", kind: "agent" });
-    expect(detail.previewSha256s).toEqual(thumbs.slice(0, 4));
+    expect(detail.previewSha256s).toEqual(thumbs.slice(0, SET_PREVIEW_SIZE));
 
     const list = (await api("GET", "/projects/space-boys/candidate-sets")).body.items;
     expect(list.map((s: { name: string }) => s.name)).toEqual(["Kabinen-Lauf", "Anker-Lauf"]);
     expect(list[0]).toMatchObject({ creator: null, previewSha256s: [], previewPending: false });
     expect(list[1].creator).toMatchObject({ handle: "comfy-bot" });
-    expect(list[1].previewSha256s).toEqual(thumbs.slice(0, 4));
+    expect(list[1].previewSha256s).toEqual(thumbs.slice(0, SET_PREVIEW_SIZE));
     expect(list[1].previewPending).toBe(false);
     // Der Suchfilter `creator` meint denselben Ersteller wie die Karte.
     const byCreator = async (creator: string) =>

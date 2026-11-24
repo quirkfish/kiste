@@ -317,10 +317,10 @@ test("Enter im Suchfeld übernimmt den Text sofort, ohne die Ruhezeit abzuwarten
     timeout: 200,
   });
   await waitFor(() => expect(cards(page)).toEqual(["Hull"]));
-  // Mit Suchbegriff gilt die Suche nach Bedarf: ein Wort genügt, Freigegebene zuerst.
-  expect(lastSearch(calls)?.get("sort")).toBe("approved");
+  // Mit Suchbegriff gilt die Suche nach Bedarf: ein Wort genügt, und die Relevanz entscheidet die Reihenfolge.
+  expect(lastSearch(calls)?.get("sort")).toBe("relevance");
   expect(lastSearch(calls)?.get("match")).toBe("any");
-  expect((page.getByLabelText("Sort by") as HTMLSelectElement).value).toBe("approved");
+  expect((page.getByLabelText("Sort by") as HTMLSelectElement).value).toBe("relevance");
 });
 
 test("Suche in der Bibliothek zeigt Treffer über alle Projekte mit Hervorhebung und Projektname", async () => {
@@ -379,18 +379,24 @@ test("Relevanz ist nur mit Suchbegriff wählbar", async () => {
     true,
   );
 
-  // Mit Suchbegriff wird „Freigegebene zuerst“ Standard; fällt der Begriff weg, auch die Wahl „Relevanz“.
+  // Mit Suchbegriff ist „Relevanz“ der Standard und damit wählbar; weil sie der Standard ist, steht sie nicht in der
+  // Adresse. Eine andere Wahl steht dort schon.
   type("Search text", "hull");
   await waitFor(() => expect(router.state.location.search).toEqual({ q: "hull" }));
-  await waitFor(() => expect(sort.value).toBe("approved"));
-  fireEvent.change(sort, { target: { value: "relevance" } });
-  await waitFor(() =>
-    expect(router.state.location.search).toEqual({ q: "hull", sort: "relevance" }),
+  await waitFor(() => expect(sort.value).toBe("relevance"));
+  expect((page.getByRole("option", { name: "Relevance" }) as HTMLOptionElement).disabled).toBe(
+    false,
   );
+  fireEvent.change(sort, { target: { value: "name" } });
+  await waitFor(() => expect(router.state.location.search).toEqual({ q: "hull", sort: "name" }));
+
+  // Fällt der Begriff weg, ist Relevanz wieder gesperrt; „Name“ gilt auch ohne ihn und bleibt stehen.
   type("Search text", "");
-  await waitFor(() => expect(router.state.location.search).toEqual({}));
-  await waitFor(() => expect(sort.value).toBe("created"));
-  expect(lastSearch(calls)?.get("sort")).toBe("relevance"); // die Liste ohne Suchbegriff kam aus dem Cache
+  await waitFor(() => expect(router.state.location.search).toEqual({ sort: "name" }));
+  expect((page.getByRole("option", { name: "Relevance" }) as HTMLOptionElement).disabled).toBe(
+    true,
+  );
+  expect(lastSearch(calls)?.get("sort")).toBe("name");
 });
 
 // 21 Seiten mit zusammen 1.000 Karten im Dokument: lokal rund 1 s, auf dem NAS-Runner über 5 s (CI-Fehlschlag in #72).

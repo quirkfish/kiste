@@ -312,13 +312,13 @@ describe("Ersteller und Vorschau eines Sets", () => {
 
     const sets = listCandidateSets(db, { project: "space-boys" }).items;
     const preview = (name: string) => sets.find((s) => s.name === name)?.previewSha256s;
-    expect(preview("Anker-Lauf")).toEqual([2, 3, 5, 6].map((n) => sha(1000 + n)));
+    expect(preview("Anker-Lauf")).toEqual([2, 3, 5, 6, 7, 8].map((n) => sha(1000 + n)));
     expect(preview("Kabinen-Lauf")).toEqual([sha(1050)]);
     expect(getCandidateSet(db, set.id).previewSha256s).toEqual(preview("Anker-Lauf"));
     // Ein Kandidat, der später sein Thumbnail bekommt, rückt an seine Stelle.
     thumb(byNumber(candidates, 1), 1);
     expect(getCandidateSet(db, set.id).previewSha256s).toEqual(
-      [1, 2, 3, 5].map((n) => sha(1000 + n)),
+      [1, 2, 3, 5, 6, 7].map((n) => sha(1000 + n)),
     );
     // Ohne Thumbnails: leer.
     expect(
@@ -346,7 +346,8 @@ describe("Ersteller und Vorschau eines Sets", () => {
   });
 
   test("Vorschau fertig oder nicht: nur wartende Thumbnail-Jobs, die in die Vorschau gehören, halten sie offen", () => {
-    const { set, candidates } = seed(6);
+    // Mehr Kandidaten als die Vorschau zeigt (SET_PREVIEW_SIZE), damit es ein „außerhalb“ gibt.
+    const { set, candidates } = seed(8);
     const pending = () => getCandidateSet(db, set.id).previewPending;
     const job = (n: number) =>
       enqueueJob(db, {
@@ -364,9 +365,9 @@ describe("Ersteller und Vorschau eines Sets", () => {
     finishJob(db, first.id);
     expect(pending()).toBe(false);
 
-    // Volle Vorschau aus den Kandidaten 2–5: ein Job von Kandidat 6 ändert sie nicht mehr, einer von 1 schon.
-    for (const n of [2, 3, 4, 5]) thumb(byNumber(candidates, n), n);
-    job(6);
+    // Volle Vorschau aus den Kandidaten 2–7: ein Job von Kandidat 8 ändert sie nicht mehr, einer von 1 schon.
+    for (const n of [2, 3, 4, 5, 6, 7]) thumb(byNumber(candidates, n), n);
+    job(8);
     expect(pending()).toBe(false);
     job(1);
     expect(listCandidateSets(db, { project: "space-boys" }).items[0]?.previewPending).toBe(true);

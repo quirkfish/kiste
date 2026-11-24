@@ -308,8 +308,11 @@ export type SearchMatch = (typeof SEARCH_MATCHES)[number];
 /** Rendition für Karten und Listen (F-81); `thumbnails.ts` erzeugt sie. */
 export const LIST_THUMBNAIL_KIND = "thumb-256";
 
-/** So viele Thumbnails der ersten Kandidaten trägt ein Set in Listen als Vorschau (`previewSha256s`). */
-export const SET_PREVIEW_SIZE = 4;
+/**
+ * So viele Thumbnails der ersten Kandidaten trägt ein Set in Listen als Vorschau (`previewSha256s`). Sechs, weil bis
+ * sechs Kandidaten eine Reihe füllen (90 % der echten Sets) und eine Vorschau mit vier dort zwei Kacheln verschweigt.
+ */
+export const SET_PREVIEW_SIZE = 6;
 
 /**
  * Rendition mit der 3D-Vorschau einer Version als `.glb` (F-82), z. B. zu einer `.blend`-Hauptdatei. Der Uploader
