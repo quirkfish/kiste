@@ -346,7 +346,11 @@ describe("Eingang", () => {
     await none(first.set.id, { note: "mehr wie #2" });
     expect(await inbox("me")).toEqual([]);
     expect(await inbox("agents")).toEqual([["space-boys/anker-lauf", "outcome"]]);
-    expect((await annaToken.request("GET", "/inbox/counts")).body).toEqual({ me: 0, agents: 1 });
+    expect((await annaToken.request("GET", "/inbox/counts")).body).toEqual({
+      me: 0,
+      pile: 0,
+      agents: 1,
+    });
 
     await sleep(2);
     await run("Anker-Lauf 2", 2, { derivedFrom: [{ ref: "space-boys/anker-lauf", number: 2 }] });

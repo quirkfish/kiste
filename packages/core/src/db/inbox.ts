@@ -2,8 +2,8 @@
 // „Wartet auf Agenten“). Eine Abfrage über vorhandene Daten; es wird nichts gespeichert, also keine Zuweisung und keine
 // Fälligkeit (Anforderungen, Abschnitt 7). Ein Eintrag je Asset bzw. Set, mit allen Gründen.
 //
-// Gründe `me`: nur, was ohne einen Menschen nicht weitergeht (ADR 0021). Versionen in Prüfung gehören nicht dazu; man
-// findet sie in der Projektansicht mit dem Filter „Status: In Prüfung“.
+// Gründe `me`: nur, was ohne einen Menschen nicht weitergeht (ADR 0021) — eine kurze Pflichtliste. Was der Agent selbst
+// entschieden hat, steht in `pile` (die Durchsicht, ADR 0022) und wartet dort auf niemanden.
 // - `candidates`: Ein Set hat noch keine Entscheidung (ADR 0020, `set_outcome` leer), mindestens einen Kandidaten, keinen
 //   Favoriten (ohne Favorit überlässt der Agent die Wahl dem Menschen) und ist nicht überholt: Kein später angelegtes Set
 //   desselben Projekts mit demselben Ziel (`set_target_id`) ist entschieden oder aktiv mit Kandidaten, mit oder ohne
@@ -16,6 +16,13 @@
 // - `mentioned`: Ein offener Thread, in dem jemand anderes den Benutzer @erwähnt (Wurzel oder Antwort).
 // `candidates` wartet auf eine Handlung und erscheint nur in Projekten, in denen der Benutzer handeln darf
 // (`actionableProjectIds`, ADR 0016: mindestens Bearbeiter); die übrigen Gründe in allen erlaubten Projekten.
+//
+// Gründe `pile` (ADR 0022): was ein Agent vorgelegt hat und noch niemand angesehen hat. Nichts davon hält etwas auf, die
+// Liste ist freiwillig; sie steht getrennt von `me`, damit die wenigen echten Fragen nicht im Rückstand untergehen.
+// - `set_open`: Ein Set mit Favorit, ohne Entscheidung eines Menschen, mit Kandidaten, nicht überholt — dieselbe Abfrage
+//   wie `candidates`, nur mit Favorit (siehe `candidatePoints`). Der Favorit gilt; bestätigen darf man ihn trotzdem.
+// - `review`: Die aktuelle Version steht auf „In Prüfung“ und stammt nicht vom Benutzer (siehe `reviewPoints`).
+// Beide gelten wie `candidates` nur in Projekten, in denen der Benutzer handeln darf.
 //
 // Gründe `agents` (nur Punkte des Benutzers):
 // - `open_thread`: Ein offener Wurzelthread des Benutzers an einer Version oder einem Kandidaten, den ein Agent angelegt hat.
@@ -152,24 +159,28 @@ const spanPoints = (
 ): Point[] => rows.map((r) => ({ ...r, reason }));
 
 /**
- * `candidates`: Zeit sind die Anlagezeiten der Kandidaten, der älteste und der jüngste. Ein Set wartet, bis ein Mensch
- * entschieden hat (ADR 0020), wenn es Kandidaten und keinen Favoriten hat (ADR 0021: Ein Favorit gilt, bis ein Mensch
- * anders entscheidet) und nicht überholt ist: Ein später angelegtes Set desselben Projekts mit demselben Ziel nimmt
- * seinen Platz ein (bei gleicher Zeit das mit der größeren ID), wenn es entschieden ist oder aktiv mit Kandidaten, ob mit
- * Favorit oder ohne. Ein leerer Lauf (der Agent brach vor den Kandidaten ab) oder ein verworfener (archiviert, ohne
- * Entscheidung) nimmt niemandem den Platz: Sonst wartete für dieses Ziel gar nichts mehr. Ohne Ziel ist ein Set nie
- * überholt. `assets_set_target` hält die Suche nach dem Nachfolger klein.
+ * Unentschiedene Sets mit Kandidaten, die nicht überholt sind: Ein später angelegtes Set desselben Projekts mit demselben
+ * Ziel nimmt seinen Platz ein (bei gleicher Zeit das mit der größeren ID), wenn es entschieden ist oder aktiv mit
+ * Kandidaten, ob mit Favorit oder ohne. Ein leerer Lauf (der Agent brach vor den Kandidaten ab) oder ein verworfener
+ * (archiviert, ohne Entscheidung) nimmt niemandem den Platz: Sonst wartete für dieses Ziel gar nichts mehr. Ohne Ziel ist
+ * ein Set nie überholt. `assets_set_target` hält die Suche nach dem Nachfolger klein.
+ *
+ * Der Favorit trennt die beiden Gründe (ADR 0021, ADR 0022), die Abfrage ist sonst dieselbe: Ohne Favorit überlässt der
+ * Agent die Wahl dem Menschen, das ist eine Frage (`candidates`, Sicht `me`). Mit Favorit hat er selbst gewählt, und die
+ * Wahl gilt — angesehen hat sie aber noch niemand (`set_open`, Sicht `pile`).
+ * Zeit sind in beiden Fällen die Anlagezeiten der Kandidaten, der älteste und der jüngste.
  */
-const candidatePoints = (db: Conn, assetFilter: SQL) =>
+const candidatePoints = (db: Conn, assetFilter: SQL, reason: "candidates" | "set_open") =>
   spanPoints(
-    "candidates",
+    reason,
     db.all<{ assetId: string; since: number; changedAt: number }>(sql`
       SELECT a.id AS assetId, min(v.created_at) AS since, max(v.created_at) AS changedAt
       FROM assets a
       JOIN projects p ON p.id = a.project_id
       JOIN versions v ON v.asset_id = a.id
       JOIN candidates c ON c.version_id = v.id
-      WHERE a.kind = 'candidate_set' AND a.set_outcome IS NULL AND a.set_favorite_id IS NULL AND ${assetFilter}
+      WHERE a.kind = 'candidate_set' AND a.set_outcome IS NULL AND ${assetFilter}
+        AND a.set_favorite_id IS ${reason === "candidates" ? sql`NULL` : sql`NOT NULL`}
         AND NOT EXISTS (SELECT 1 FROM assets n
                         WHERE n.set_target_id = a.set_target_id AND n.project_id = a.project_id
                           AND n.kind = 'candidate_set'
@@ -179,6 +190,30 @@ const candidatePoints = (db: Conn, assetFilter: SQL) =>
                                    AND EXISTS (SELECT 1 FROM versions nv JOIN candidates nc ON nc.version_id = nv.id
                                                WHERE nv.asset_id = n.id))))
       GROUP BY a.id`),
+  );
+
+/**
+ * `review` (ADR 0022, wörtlich zurückgeholt aus der Fassung vor ADR 0021): Die aktuelle Version eines Assets steht auf
+ * „In Prüfung“ und stammt nicht vom Benutzer selbst — der Agent hält sie für fertig. Zeit ist der letzte Wechsel zu
+ * `review`, ohne Verlauf (Altbestand) die Anlage der Version. Hat der Benutzer an dieser Version einen offenen
+ * Wurzelthread, liegt der Ball beim Agenten (`open_thread`) und `review` entfällt; Threads an älteren Versionen,
+ * erledigte, fremde und bloße Antworten ändern daran nichts. `r.asset_id = a.id` führt SQLite über `comments_open`, auf
+ * `version_id` allein gibt es keinen Index.
+ */
+const reviewPoints = (db: Conn, userId: string, assetFilter: SQL) =>
+  atPoints(
+    "review",
+    db.all<{ assetId: string; at: number }>(sql`
+      SELECT a.id AS assetId,
+        coalesce((SELECT max(s.created_at) FROM status_changes s
+                  WHERE s.version_id = v.id AND s.to_status = 'review'), v.created_at) AS at
+      FROM versions v
+      JOIN assets a ON a.current_version_id = v.id
+      JOIN projects p ON p.id = a.project_id
+      WHERE v.status = 'review' AND v.created_by IS NOT ${userId} AND a.kind = 'asset' AND ${assetFilter}
+        AND NOT EXISTS (SELECT 1 FROM comments r
+                        WHERE r.state = 'open' AND r.asset_id = a.id AND r.version_id = v.id
+                          AND r.parent_id IS NULL AND r.author_id = ${userId})`),
   );
 
 /**
@@ -292,8 +327,61 @@ const intersect = (a: readonly string[] | undefined, b: readonly string[] | unde
   a === undefined ? b : b === undefined ? a : a.filter((id) => b.includes(id));
 
 /**
+ * Die Gründe einer Sicht als Punkte, ungeordnet. `duty` sind die Punkte von `me`: Die Durchsicht zeigt nur, was nicht
+ * schon Pflicht ist (steht ein Asset in „Wartet auf dich“, etwa weil ein Agent eine Korrektur gemeldet hat, gehört es
+ * dorthin und nicht zweimal in den Eingang). Wer beide Sichten braucht, rechnet `me` einmal und gibt es hier herein;
+ * ohne `duty` holt die Durchsicht es selbst.
+ */
+function pointsOf(
+  db: Conn,
+  side: InboxSide,
+  userId: string,
+  assetFilter: SQL,
+  actionableFilter: SQL,
+  inactionable: boolean,
+  duty?: Point[],
+): Point[] {
+  // `candidates`, `set_open` und `review` warten auf eine Handlung und gelten nur, wo der Benutzer handeln darf.
+  if (side === "me")
+    return [
+      ...(inactionable ? [] : candidatePoints(db, actionableFilter, "candidates")),
+      ...fixPoints(db, userId, assetFilter),
+      ...mentionPoints(db, userId, assetFilter),
+    ];
+  if (side === "agents")
+    return [
+      ...threadPoints(db, userId, assetFilter),
+      ...rejectionPoints(db, userId, assetFilter),
+      ...outcomePoints(db, userId, assetFilter),
+    ];
+  if (inactionable) return [];
+  const pflicht = new Set(
+    (duty ?? pointsOf(db, "me", userId, assetFilter, actionableFilter, inactionable)).map(
+      (p) => p.assetId,
+    ),
+  );
+  return [
+    ...candidatePoints(db, actionableFilter, "set_open"),
+    ...reviewPoints(db, userId, actionableFilter),
+  ].filter((p) => !pflicht.has(p.assetId));
+}
+
+/** Die beiden Filter und ob der Benutzer irgendwo handeln darf; aus Reichweite und Handlungsrecht. */
+function scopeOf(
+  projectIds: readonly string[] | undefined,
+  actionableProjectIds: readonly string[] | undefined,
+) {
+  const actionable = intersect(projectIds, actionableProjectIds);
+  return {
+    assetFilter: activeAssets(projectIds),
+    actionableFilter: activeAssets(actionable),
+    inactionable: actionable?.length === 0,
+  };
+}
+
+/**
  * Alle Einträge einer Sicht ohne Inhalt, ungeordnet: je Asset die Gründe, das älteste `since`, das jüngste `changedAt`.
- * `candidates` nur in `projectIds` geschnitten mit `actionableProjectIds`.
+ * `candidates`, `set_open` und `review` nur in `projectIds` geschnitten mit `actionableProjectIds`.
  */
 function findEntries(
   db: Conn,
@@ -303,21 +391,12 @@ function findEntries(
   actionableProjectIds: readonly string[] | undefined,
 ): Group[] {
   if (projectIds?.length === 0) return [];
-  const assetFilter = activeAssets(projectIds);
-  const actionable = intersect(projectIds, actionableProjectIds);
-  const actionableFilter = activeAssets(actionable);
-  const points =
-    side === "me"
-      ? [
-          ...(actionable?.length === 0 ? [] : candidatePoints(db, actionableFilter)),
-          ...fixPoints(db, userId, assetFilter),
-          ...mentionPoints(db, userId, assetFilter),
-        ]
-      : [
-          ...threadPoints(db, userId, assetFilter),
-          ...rejectionPoints(db, userId, assetFilter),
-          ...outcomePoints(db, userId, assetFilter),
-        ];
+  const { assetFilter, actionableFilter, inactionable } = scopeOf(projectIds, actionableProjectIds);
+  return groupPoints(pointsOf(db, side, userId, assetFilter, actionableFilter, inactionable));
+}
+
+/** Die Punkte zu Einträgen bündeln: je Asset die Gründe, das älteste `since`, das jüngste `changedAt`. */
+function groupPoints(points: Point[]): Group[] {
   const groups = new Map<string, Group>();
   for (const point of points) {
     const group = groups.get(point.assetId);
@@ -466,14 +545,25 @@ export function inbox(db: Conn, filter: InboxFilter): Inbox {
 }
 
 /**
- * Wie viele Einträge beide Sichten haben; dieselben wie die Listen von `inbox` (gleiche Abfragen, gleiche
+ * Wie viele Einträge jede Sicht hat; dieselben wie die Listen von `inbox` (gleiche Abfragen, gleiche
  * Projektbeschränkung), für die Zähler der Seitenleiste.
  */
 export function inboxCounts(
   db: Conn,
   filter: Pick<InboxFilter, "userId" | "projectIds" | "actionableProjectIds">,
 ): InboxCounts {
-  const count = (side: InboxSide) =>
-    findEntries(db, side, filter.userId, filter.projectIds, filter.actionableProjectIds).length;
-  return { me: count("me"), agents: count("agents") };
+  if (filter.projectIds?.length === 0) return { me: 0, pile: 0, agents: 0 };
+  const { assetFilter, actionableFilter, inactionable } = scopeOf(
+    filter.projectIds,
+    filter.actionableProjectIds,
+  );
+  const points = (side: InboxSide, duty?: Point[]) =>
+    pointsOf(db, side, filter.userId, assetFilter, actionableFilter, inactionable, duty);
+  // `me` wird einmal gerechnet; die Durchsicht grenzt sich dagegen ab und braucht es nicht noch einmal.
+  const duty = points("me");
+  return {
+    me: groupPoints(duty).length,
+    pile: groupPoints(points("pile", duty)).length,
+    agents: groupPoints(points("agents")).length,
+  };
 }

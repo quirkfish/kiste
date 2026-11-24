@@ -74,7 +74,7 @@ export function InboxPage({
   // zurückgehaltener Entscheidung schon jetzt (`hidden` zählt sie für „n von m“); bei Agenten erscheinen sie erst danach.
   const held = useHeldActions();
   const { entries, hidden } = useMemo(() => {
-    const deciding = side === "me" ? decidingSetIds(held) : new Set<string>();
+    const deciding = side === "agents" ? new Set<string>() : decidingSetIds(held);
     const loaded = list.data?.pages.flatMap((page) => page.items) ?? [];
     const shown = loaded.filter((entry) => !deciding.has(entry.assetId));
     return {

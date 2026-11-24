@@ -13,7 +13,8 @@
     "manageProjects": "Manage",
     "agents": "Agents",
     "agentActive": "active {{when}}",
-    "agentNeverActive": "never active"
+    "agentNeverActive": "never active",
+    "pile": "To review"
   },
   "inbox": {
     "title": "Inbox",
@@ -21,7 +22,8 @@
     "lists": "Inbox lists",
     "tab": {
       "me": "Waiting for you",
-      "agents": "Waiting for agents"
+      "agents": "Waiting for agents",
+      "pile": "To review"
     },
     "entries": "Entries",
     "filters": {
@@ -49,12 +51,14 @@
       "mentioned": "Mentions you",
       "open_thread": "Open thread",
       "rejected": "Rejected",
-      "outcome": "None fits"
+      "outcome": "None fits",
+      "set_open": "Suggestion: {{count}} candidates",
+      "review": "Submitted"
     },
     "empty": {
       "me": {
         "title": "All done",
-        "hint": "Nothing is waiting for you. Sets without the agent's favorite, mentions and reported fixes appear here. Versions in review are in the project, with the filter “Status: In review”."
+        "hint": "Nothing is waiting for you. Only real questions appear here: sets without the agent's favorite, mentions and reported fixes. What agents decided themselves is in the “To review” tab."
       },
       "agents": {
         "title": "Nothing is waiting for agents",
@@ -66,6 +70,10 @@
       "noProjects": {
         "title": "You are not a member of any project yet",
         "hint": "Ask an admin to add you to a project. Sets without the agent's favorite, mentions and reported fixes then appear here; versions in review are in the project, with the filter “Status: In review”."
+      },
+      "pile": {
+        "title": "Everything seen",
+        "hint": "This is what agents decided themselves: runs with a favourite and versions they consider done. None of it waits for you — you may confirm it, but you don't have to."
       }
     },
     "header": {
@@ -79,7 +87,8 @@
       "me": "Your turn",
       "agent": "{{name}}'s turn",
       "agent_anon": "The agent's turn",
-      "since": "since {{when}}"
+      "since": "since {{when}}",
+      "suggestion": "Suggestion"
     },
     "band": {
       "fix_reported": "{{name}} reports your feedback as fixed in version {{number}}.",
@@ -93,7 +102,11 @@
       "rejected_anon": "You rejected version {{number}}. No new version has arrived yet.",
       "rejectedReason": "Your reason: {{reason}}",
       "outcome": "You decided that none fits. {{name}} has not started a new run yet.",
-      "outcome_anon": "You decided that none fits. No new run has started yet."
+      "outcome_anon": "You decided that none fits. No new run has started yet.",
+      "set_open": "{{name}} picked one of {{total}} candidates.",
+      "set_open_anon": "The agent picked one of {{total}} candidates.",
+      "review": "{{name}} considers version {{number}} done.",
+      "review_anon": "Version {{number}} is reported as done."
     },
     "compare": {
       "region": "Compare versions",

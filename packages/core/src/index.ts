@@ -258,19 +258,27 @@ export const FEEDBACK_MAX_PAGE_SIZE = 100;
 /** Ohne `since` meldet das offene Feedback Entscheidungen `picked` dieses Zeitraums (7 Tage, ADR 0020). */
 export const FEEDBACK_PICKED_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
-/** Die zwei Sichten des Eingangs (F-115, ADR 0012): was auf den Benutzer wartet und was bei Agenten liegt. */
-export const INBOX_SIDES = ["me", "agents"] as const;
+/**
+ * Die drei Sichten des Eingangs (F-115, ADR 0012, ADR 0022): was auf den Benutzer wartet (`me`, kurze Pflichtliste), was
+ * der Agent vorgelegt hat und noch niemand angesehen hat (`pile`, die Durchsicht), und was bei Agenten liegt (`agents`).
+ * `me` und `pile` sind getrennt, damit die wenigen echten Fragen nicht im Rückstand untergehen.
+ */
+export const INBOX_SIDES = ["me", "pile", "agents"] as const;
 export type InboxSide = (typeof INBOX_SIDES)[number];
 /**
  * Warum ein Eintrag im Eingang steht. Sicht `me`, nur Fragen an den Menschen (ADR 0021): `candidates` (Set ohne
  * Entscheidung und ohne Favorit mit Kandidaten, nicht überholt; ADR 0020), `fix_reported` (ein Agent hat einen Thread des
- * Benutzers in der aktuellen Version erledigt), `mentioned` (@Erwähnung in einem offenen Thread). Sicht `agents`:
+ * Benutzers in der aktuellen Version erledigt), `mentioned` (@Erwähnung in einem offenen Thread). Sicht `pile`, was der
+ * Agent entschieden hat und noch niemand bestätigt hat (ADR 0022): `set_open` (Set mit Favorit, ohne Entscheidung eines
+ * Menschen), `review` (aktuelle Version im Status „In Prüfung“, nicht vom Benutzer selbst). Sicht `agents`:
  * `open_thread` (offener Thread des Benutzers an einer Version oder einem Kandidaten eines Agenten), `rejected`
  * (Verwerfung durch den Benutzer an der aktuellen Version eines Agenten), `outcome` (Entscheidung „Keiner passt“ des
  * Benutzers über ein Set, noch ohne Folge-Set).
  */
 export const INBOX_REASONS = [
   "candidates",
+  "set_open",
+  "review",
   "fix_reported",
   "mentioned",
   "open_thread",

@@ -13,7 +13,8 @@
     "manageProjects": "Verwalten",
     "agents": "Agenten",
     "agentActive": "aktiv {{when}}",
-    "agentNeverActive": "noch nie aktiv"
+    "agentNeverActive": "noch nie aktiv",
+    "pile": "Durchsicht"
   },
   "inbox": {
     "title": "Eingang",
@@ -21,7 +22,8 @@
     "lists": "Listen des Eingangs",
     "tab": {
       "me": "Wartet auf dich",
-      "agents": "Wartet auf Agenten"
+      "agents": "Wartet auf Agenten",
+      "pile": "Durchsicht"
     },
     "entries": "Einträge",
     "filters": {
@@ -49,12 +51,14 @@
       "mentioned": "Erwähnt dich",
       "open_thread": "Offener Thread",
       "rejected": "Verworfen",
-      "outcome": "Keiner passt"
+      "outcome": "Keiner passt",
+      "set_open": "Vorschlag: {{count}} Kandidaten",
+      "review": "Vorgelegt"
     },
     "empty": {
       "me": {
         "title": "Alles erledigt",
-        "hint": "Nichts wartet auf dich. Hier erscheinen Sets ohne Favorit des Agenten, Erwähnungen und gemeldete Korrekturen. Versionen in Prüfung findest du im Projekt mit dem Filter „Status: In Prüfung“."
+        "hint": "Nichts wartet auf dich. Hier erscheinen nur echte Fragen: Läufe ohne Favorit des Agenten, Erwähnungen und gemeldete Korrekturen. Was Agenten selbst entschieden haben, steht im Reiter „Durchsicht“."
       },
       "agents": {
         "title": "Nichts wartet auf Agenten",
@@ -66,6 +70,10 @@
       "noProjects": {
         "title": "Du bist keinem Projekt zugeordnet",
         "hint": "Bitte einen Admin, dich zu einem Projekt hinzuzufügen. Dann erscheinen hier Sets ohne Favorit des Agenten, Erwähnungen und gemeldete Korrekturen; Versionen in Prüfung findest du im Projekt mit dem Filter „Status: In Prüfung“."
+      },
+      "pile": {
+        "title": "Alles angesehen",
+        "hint": "Hier steht, was Agenten selbst entschieden haben: Läufe mit Favorit und Versionen, die sie für fertig halten. Nichts davon wartet auf dich — du kannst es bestätigen, musst aber nicht."
       }
     },
     "header": {
@@ -79,7 +87,8 @@
       "me": "Du bist dran",
       "agent": "{{name}} ist dran",
       "agent_anon": "Der Agent ist dran",
-      "since": "seit {{when}}"
+      "since": "seit {{when}}",
+      "suggestion": "Vorschlag"
     },
     "band": {
       "fix_reported": "{{name}} meldet dein Feedback in Version {{number}} als erledigt.",
@@ -93,7 +102,11 @@
       "rejected_anon": "Du hast Version {{number}} verworfen. Eine neue ist noch nicht da.",
       "rejectedReason": "Dein Grund: {{reason}}",
       "outcome": "Du hast entschieden, dass keiner passt. {{name}} hat noch keinen neuen Lauf angelegt.",
-      "outcome_anon": "Du hast entschieden, dass keiner passt. Ein neuer Lauf wurde noch nicht angelegt."
+      "outcome_anon": "Du hast entschieden, dass keiner passt. Ein neuer Lauf wurde noch nicht angelegt.",
+      "set_open": "{{name}} hat unter {{total}} Kandidaten selbst gewählt.",
+      "set_open_anon": "Der Agent hat unter {{total}} Kandidaten selbst gewählt.",
+      "review": "{{name}} hält Version {{number}} für fertig.",
+      "review_anon": "Version {{number}} ist als fertig gemeldet."
     },
     "compare": {
       "region": "Versionen vergleichen",

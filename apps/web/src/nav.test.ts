@@ -19,15 +19,16 @@ test("ein Eintrag mit enabled: false erscheint nicht, eine Gruppe ohne sichtbare
   ]);
 });
 
-test("die Seitenleiste zeigt die Werkstatt (Eingang, Wartet auf Agenten) und die Bibliothek", () => {
+test("die Seitenleiste zeigt die Werkstatt (Eingang, Durchsicht, Wartet auf Agenten) und die Bibliothek", () => {
   expect(visibleNav().map((g) => [g.id, g.items.map((i) => i.id)])).toEqual([
-    ["workshop", ["inbox", "waiting"]],
+    ["workshop", ["inbox", "pile", "waiting"]],
     ["library", ["assets", "search"]],
   ]);
 });
 
-test("workshopScope: `/` ist der Eingang, `?side=agents` „Wartet auf Agenten“, anderswo ist nichts markiert", () => {
+test("workshopScope: `/` ist der Eingang, `?side=pile` die Durchsicht, `?side=agents` „Wartet auf Agenten“, anderswo ist nichts markiert", () => {
   expect(workshopScope("/", {})).toBe("inbox");
+  expect(workshopScope("/", { side: "pile" })).toBe("pile");
   // Projekt, Typ und gewählter Eintrag ändern nichts daran, welche Liste gemeint ist.
   expect(workshopScope("/", { project: "moon-base", type: "image", entry: "moon-base/hull" })).toBe(
     "inbox",

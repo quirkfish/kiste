@@ -2,11 +2,14 @@
 // seitenweise wie der Server (der Cursor ist hier die Zahl der gelieferten Einträge). Die Einträge sind in der Reihenfolge
 // der Antwort anzugeben (neueste Änderung zuerst). Ein Asset, dessen Status sich seit dem Eintrag geändert hat (Freigeben,
 // Verwerfen), wartet nicht mehr auf den Benutzer, es sei denn, ihn hält noch ein anderer Grund; ebenso ein Set, über das
-// seither entschieden wurde (ADR 0020). Versionen in Prüfung stehen in keinem Eingang (ADR 0021).
+// seither entschieden wurde (ADR 0020). Versionen in Prüfung und Läufe mit Favorit stehen in der Durchsicht (`pile`,
+// ADR 0022) und verlassen sie durch eine Entscheidung oder einen eigenen Kommentar.
+
 import type { Comment, SearchHit } from "@kiste/api";
+import type { InboxSide } from "@kiste/core";
 import type { InboxEntry } from "@/lib/inbox";
 
-export type InboxState = { me?: InboxEntry[]; agents?: InboxEntry[] };
+export type InboxState = { me?: InboxEntry[]; pile?: InboxEntry[]; agents?: InboxEntry[] };
 
 const NOW = "2026-01-01T00:00:00.000Z";
 
@@ -71,7 +74,7 @@ export function inboxApi(
         c.author?.id === data.me.id &&
         c.version === entry.currentVersion,
     );
-  const waiting = (side: "me" | "agents"): InboxEntry[] => {
+  const waiting = (side: InboxSide): InboxEntry[] => {
     const own = data.inbox[side] ?? [];
     if (side === "agents") {
       const known = new Set(own.map((entry) => entry.assetId));
@@ -87,18 +90,23 @@ export function inboxApi(
         // Freigeben, Verwerfen und ein eigener Kommentar beenden `fix_reported`; ein anderer Grund (eine Erwähnung) hält
         // den Eintrag.
         const gone = (reason: string) =>
-          ((decided || commented(entry)) && reason === "fix_reported") ||
-          (reason === "candidates" && data.decided(entry.assetId));
+          ((decided || commented(entry)) && (reason === "fix_reported" || reason === "review")) ||
+          ((reason === "candidates" || reason === "set_open") && data.decided(entry.assetId));
         return { ...entry, reasons: entry.reasons.filter((reason) => !gone(reason)) };
       })
       .filter((entry) => entry.reasons.length > 0);
   };
 
   if (route === "GET /inbox/counts") {
-    return Response.json({ me: waiting("me").length, agents: waiting("agents").length });
+    return Response.json({
+      me: waiting("me").length,
+      pile: waiting("pile").length,
+      agents: waiting("agents").length,
+    });
   }
   const project = query.get("project");
-  const entries = waiting(query.get("side") === "agents" ? "agents" : "me").filter(
+  const asked = query.get("side");
+  const entries = waiting(asked === "agents" ? "agents" : asked === "pile" ? "pile" : "me").filter(
     (entry) => !project || entry.projectSlug === project || entry.projectId === project,
   );
   const start = Number(query.get("cursor") ?? 0);

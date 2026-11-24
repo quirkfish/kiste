@@ -6,7 +6,7 @@ import { expectPhoneFit } from "./helpers.ts";
 // Video abspielen (F-34): der Player des Browsers auf der Detailseite, Einzelbild-Schritte. Die Fixture ist eine Sekunde
 // WebM mit 30 Bildern.
 
-async function openClip(page: Page, baseURL: string | undefined) {
+async function openClip(page: Page, baseURL: string) {
   await setupAdmin(page);
   const data = seed(baseURL);
   await data.createProject("Space Boys");

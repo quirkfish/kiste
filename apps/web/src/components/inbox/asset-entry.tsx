@@ -200,8 +200,9 @@ export function AssetEntry({
       onClose={() => setComposing(false)}
       onSent={() => {
         setComposing(false);
-        // Bei „Wartet auf dich“ legt der Kommentar den Ball zum Agenten: Der Eintrag geht, die Ansicht springt weiter.
-        onDone(entry.ref, t("inbox.announce.commented", { name: entry.name }), side === "me");
+        // In „Wartet auf dich“ und „Durchsicht“ legt der Kommentar den Ball zum Agenten: Der Eintrag geht, die Ansicht
+        // springt weiter (ein offener Wurzelthread beendet `fix_reported` wie `review`).
+        onDone(entry.ref, t("inbox.announce.commented", { name: entry.name }), side !== "agents");
       }}
     />
   );
@@ -270,7 +271,7 @@ export function AssetEntry({
                 mode={mode}
                 onModeChange={onModeChange}
               />
-              {side === "me" && (
+              {side !== "agents" && (
                 <div className="grid grid-cols-[repeat(auto-fit,minmax(min(320px,100%),1fr))] gap-3">
                   {/* Am Handy steht das Feedback vor der Karte der Änderungen (die zugeklappt ist). */}
                   {previous && (
@@ -288,7 +289,7 @@ export function AssetEntry({
           )}
         </div>
       </div>
-      {side === "me" && loaded && mayComment && (
+      {side !== "agents" && loaded && mayComment && (
         <DecisionBar
           asset={asset.data}
           version={shown}

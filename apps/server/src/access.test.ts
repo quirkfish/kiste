@@ -602,6 +602,7 @@ describe.each(["token", "session"] as const)(
           (await client.request("GET", "/inbox/counts")).body;
         const lengths = async (client: Client) => ({
           me: (await client.request("GET", "/inbox?side=me&limit=200")).body.items.length,
+          pile: (await client.request("GET", "/inbox?side=pile&limit=200")).body.items.length,
           agents: (await client.request("GET", "/inbox?side=agents&limit=200")).body.items.length,
         });
         for (const client of [s.everywhere, s.client]) {

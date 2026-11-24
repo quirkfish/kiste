@@ -4564,21 +4564,25 @@ export interface paths {
         };
         /**
          * Eingang: was auf den Benutzer wartet und was bei Agenten liegt
-         * @description Was auf den Benutzer wartet (`side=me`, „Wartet auf dich“) und was von seinen Punkten bei Agenten liegt (`side=agents`, „Wartet auf Agenten“), mit Session oder Token. Die Listen sind abgeleitet aus Status, Entscheidungen über Sets, Threads und Erwähnungen; es wird nichts zugewiesen und nichts hat eine Fälligkeit. Ein Eintrag je Asset bzw. Set, `reasons` nennt alle Gründe.
+         * @description Was auf den Benutzer wartet (`side=me`, „Wartet auf dich“), was ein Agent vorgelegt hat und noch niemand angesehen hat (`side=pile`, „Durchsicht“) und was von seinen Punkten bei Agenten liegt (`side=agents`, „Wartet auf Agenten“), mit Session oder Token. Die Listen sind abgeleitet aus Status, Entscheidungen über Sets, Threads und Erwähnungen; es wird nichts zugewiesen und nichts hat eine Fälligkeit. Ein Eintrag je Asset bzw. Set, `reasons` nennt alle Gründe.
          *
          *     **`me`:** nur, was ohne einen Menschen nicht weitergeht (ADR 0021).
          *     - `candidates`: ein aktives Set hat noch keine Entscheidung (ADR 0020, `PUT /candidate-sets/{id}/decision`), mindestens einen Kandidaten, keinen Favoriten und ist nicht überholt: Kein später angelegtes Set desselben Projekts mit demselben Ziel (`target`) ist entschieden oder aktiv mit mindestens einem Kandidaten, ob mit Favorit oder ohne (ein leeres oder archiviertes ohne Entscheidung zählt nicht). Ohne Favorit überlässt der Agent die Wahl dem Menschen; ein Set mit Favorit wartet nie, der Favorit gilt, bis ein Mensch anders entscheidet. Behaltene Kandidaten ändern nichts. Ein überholtes Set bleibt über `GET /candidate-sets/{id}` und die Suche erreichbar und lässt sich weiter entscheiden,
          *     - `fix_reported`: ein Agent hat einen Wurzelthread des Benutzers in der aktuellen Version des Assets erledigt (`POST /comments/{id}/resolve` mit `version`), und diese ist noch Entwurf oder in Prüfung; Freigeben, Verwerfen oder Wiederöffnen beendet den Punkt, ebenso ein neuer offener Wurzelthread des Benutzers an der aktuellen Version: Dann liegt der Ball beim Agenten (`open_thread`). Threads an älteren Versionen, fremde Threads und bloße Antworten ändern daran nichts,
          *     - `mentioned`: ein anderer erwähnt den Benutzer in einem offenen Thread.
          *
-         *     Der Status „In Prüfung“ allein bringt nichts in den Eingang; solche Versionen findet man über `GET /search` mit `status=review` (in der Web-UI im Projekt mit dem Filter „Status: In Prüfung“).
+         *     **`pile`:** was ein Agent entschieden hat und noch niemand bestätigt hat (ADR 0022). Nichts darin wartet auf jemanden; der Favorit gilt, bis ein Mensch anders entscheidet.
+         *     - `set_open`: wie `candidates`, nur **mit** Favorit — der Agent hat selbst gewählt,
+         *     - `review`: die aktuelle Version eines Assets steht auf „In Prüfung“ und stammt nicht vom Aufrufer. Ein offener Wurzelthread des Aufrufers an dieser Version beendet den Punkt (dann liegt der Ball beim Agenten, `open_thread`).
+         *
+         *     Ein Asset steht nie gleichzeitig in `me` und `pile`: Was Pflicht ist, zählt als Pflicht. Dieselben Versionen findet man auch über `GET /search` mit `status=review`.
          *
          *     **`agents`** (nur Punkte des Benutzers):
          *     - `open_thread`: ein offener Wurzelthread des Benutzers an einer Version oder einem Kandidaten, den ein Agent angelegt hat,
          *     - `rejected`: die aktuelle Version eines Agenten, die der Benutzer zuletzt verworfen hat; eine neue Version erledigt das. Auch die Wahl eines Sets, die bei „Keiner passt“ verworfen wurde (am Ziel),
          *     - `outcome`: der Benutzer hat über ein Set eines Agenten „Keiner passt“ entschieden (`none`), und es folgte noch kein Folge-Set mit `provenance.derivedFrom` darauf.
          *
-         *     Nur aktive Assets in aktiven Projekten, die der Akteur sieht; ein auf Projekte beschränktes Token sieht nur seine. `candidates` wartet auf eine Handlung und erscheint nur in Projekten, in denen der Benutzer mindestens Bearbeiter ist (nach Rolle, nicht nach den Scopes des Tokens: ein `read`-Token eines Bearbeiters sieht es); `fix_reported`, `mentioned` und die Gründe von `agents` in allen sichtbaren Projekten. Sortiert nach `changedAt`, die jüngste Änderung zuerst; `since` ist der älteste Grund. Weitere Seiten mit `cursor` = `nextCursor` und denselben `side` und `project`. Bei Kandidaten-Sets stehen die Zähler im Eintrag, dieselben wie in `GET /candidate-sets/{id}`.
+         *     Nur aktive Assets in aktiven Projekten, die der Akteur sieht; ein auf Projekte beschränktes Token sieht nur seine. `candidates`, `set_open` und `review` erscheinen nur in Projekten, in denen der Benutzer mindestens Bearbeiter ist (nach Rolle, nicht nach den Scopes des Tokens: ein `read`-Token eines Bearbeiters sieht es); `fix_reported`, `mentioned` und die Gründe von `agents` in allen sichtbaren Projekten. Sortiert nach `changedAt`, die jüngste Änderung zuerst; `since` ist der älteste Grund. Weitere Seiten mit `cursor` = `nextCursor` und denselben `side` und `project`. Bei Kandidaten-Sets stehen die Zähler im Eintrag, dieselben wie in `GET /candidate-sets/{id}`.
          */
         get: {
             parameters: {
@@ -8697,17 +8701,19 @@ export interface components {
          *     - `outcome`: der Benutzer hat über ein Set „Keiner passt“ entschieden (`PUT /candidate-sets/{id}/decision` mit `none`), und es folgte noch kein Folge-Set.
          * @enum {string}
          */
-        InboxReason: "candidates" | "fix_reported" | "mentioned" | "open_thread" | "rejected" | "outcome";
+        InboxReason: "candidates" | "set_open" | "review" | "fix_reported" | "mentioned" | "open_thread" | "rejected" | "outcome";
         /**
          * @description Standard `me`
          * @default me
          * @enum {string}
          */
-        InboxSide: "me" | "agents";
-        /** @description So viele Einträge haben die beiden Listen von `GET /inbox` */
+        InboxSide: "me" | "pile" | "agents";
+        /** @description So viele Einträge haben die drei Listen von `GET /inbox` */
         InboxCounts: {
             /** @description Einträge in „Wartet auf dich“ */
             me: number;
+            /** @description Einträge in „Durchsicht“ */
+            pile: number;
             /** @description Einträge in „Wartet auf Agenten“ */
             agents: number;
         };

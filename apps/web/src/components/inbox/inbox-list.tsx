@@ -246,7 +246,7 @@ function KeyHints({ side, kind }: { side: InboxSide; kind: InboxEntry["kind"] | 
       <span>
         <Kbd>J</Kbd> <Kbd>K</Kbd> {t("inbox.hint.move")}
       </span>
-      {kind === "asset" && side === "me" && (
+      {kind === "asset" && side !== "agents" && (
         <>
           <span>
             <Kbd>F</Kbd> {t("inbox.hint.approve")}
@@ -353,7 +353,10 @@ export function InboxList({
     <section className={cn("flex min-h-0 flex-col", className)}>
       <Tabs.Root
         value={side}
-        onValueChange={(value) => change({ side: value === "agents" ? "agents" : undefined })}
+        onValueChange={(value) =>
+          // „Wartet auf dich“ ist die Standardsicht und steht nicht in der Adresse.
+          change({ side: value === "agents" ? "agents" : value === "pile" ? "pile" : undefined })
+        }
         className="flex min-h-0 flex-1 flex-col"
       >
         <div className="grid gap-3 px-4 pt-4 pb-2.5">

@@ -125,7 +125,9 @@ export function TurnBand({
       >
         {side === "me"
           ? t("inbox.turn.me")
-          : t("inbox.turn.agent", { name: creator?.name, context })}
+          : side === "pile"
+            ? t("inbox.turn.suggestion")
+            : t("inbox.turn.agent", { name: creator?.name, context })}
       </span>
       <ul className="grid min-w-48 flex-1 gap-1">
         {entry.reasons.map((reason) => (
