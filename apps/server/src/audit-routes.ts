@@ -105,6 +105,9 @@ export const ROUTE_AUDIT: ReadonlyMap<string, RouteAudit> = new Map(
     "PATCH /api/v1/assets/:id/versions/:n": ["version.updated"],
     "POST /api/v1/assets/:id/versions/:n/make-current": ["version.made_current"],
     "POST /api/v1/assets/:id/versions/:n/status": ["version.status_changed"],
+    "POST /api/v1/assets/:id/versions/:n/renditions": {
+      none: "Renditions sind abgeleitet und ändern die Version nicht; `source` nennt die mitgelieferten. Auch die, die beim Anlegen einer Version mitkommen, haben kein eigenes Ereignis.",
+    },
     "POST /api/v1/assets/:id/versions/:n/renditions/regenerate": {
       none: "Renditions sind abgeleitet und ändern die Version nicht.",
     },

@@ -149,6 +149,7 @@ export const ROUTE_ACCESS: ReadonlyMap<string, RouteAccess> = new Map(
     "PATCH /api/v1/assets/:id/versions/:n": write("path"),
     "POST /api/v1/assets/:id/versions/:n/make-current": write("path"),
     "GET /api/v1/assets/:id/versions/:n/renditions": read("path"),
+    "POST /api/v1/assets/:id/versions/:n/renditions": write("path"),
     "POST /api/v1/assets/:id/versions/:n/renditions/regenerate": write("path"),
     "GET /api/v1/assets/:id/versions/:n{[0-9]+}/files/:path{.+}": read("path"),
 

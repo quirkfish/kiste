@@ -2320,7 +2320,86 @@ export interface paths {
             };
         };
         put?: never;
-        post?: never;
+        /**
+         * Mitgelieferte Rendition an eine vorhandene Version hängen
+         * @description Für Renditions, die es beim Anlegen der Version noch nicht gab (ADR 0022): Der Blob wird wie immer zuerst hochgeladen (`POST /uploads` bzw. MCP `upload_rendition`), diese Route verbindet ihn mit der Version. Vor allem für `thumb-256` an Audio- und Video-Versionen, denn der Server erzeugt Thumbnails nur aus Bildern — ohne eins bleibt die Kachel in jeder Liste ein Typ-Symbol.
+         *
+         *     Eine vorhandene Art bleibt unangetastet: Dann antwortet die Route `200` statt `201`, und nichts wurde überschrieben. Ein wiederholter Lauf ist damit harmlos, und `renditions/regenerate` fasst mitgelieferte weiter nicht an.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    /** @description Versionsnummer */
+                    n: number;
+                };
+                cookie?: never;
+            };
+            /** @description Art und Blob der Rendition */
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["RenditionInput"];
+                };
+            };
+            responses: {
+                /** @description Die Art gab es schon; unverändert */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RenditionList"];
+                    };
+                };
+                /** @description Angehängt */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RenditionList"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -8301,7 +8380,7 @@ export interface components {
             };
             /** @description Wer das Set angelegt hat. Ein Set hat keinen eigenen Ersteller, es ist der des ersten Kandidaten (danach filtert auch `creator` der Suche); `null` ohne Kandidaten oder wenn dieser ohne Benutzer entstand (Admin-Token) */
             creator: components["schemas"]["UserRef"] | null;
-            /** @description SHA-256 der Rendition `thumb-256` (Download über /blobs/{sha256}) der ersten Kandidaten, die eins haben, höchstens 4, nach Nummer: die Vorschau einer Karte in der Liste, ohne dass sie die Kandidaten laden muss */
+            /** @description SHA-256 der Rendition `thumb-256` (Download über /blobs/{sha256}) der ersten Kandidaten, die eins haben, höchstens 6, nach Nummer: die Vorschau einer Karte in der Liste, ohne dass sie die Kandidaten laden muss */
             previewSha256s: string[];
             /** @description Die Vorschau kann sich noch ändern: Ein Thumbnail-Job eines Kandidaten wartet oder läuft, der in sie gehört (vor ihrem letzten Bild oder, solange sie nicht voll ist, irgendeiner). Kandidaten ohne Thumbnail (3D-Modelle, Audio) halten sie nicht offen; wer die Liste nachlädt, bis die Vorschau fertig ist, fragt solange nach. */
             previewPending: boolean;

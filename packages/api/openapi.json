@@ -1941,8 +1941,8 @@
                 "items": {
                   "type": "string"
                 },
-                "maxItems": 4,
-                "description": "SHA-256 der Rendition `thumb-256` (Download über /blobs/{sha256}) der ersten Kandidaten, die eins haben, höchstens 4, nach Nummer: die Vorschau einer Karte in der Liste, ohne dass sie die Kandidaten laden muss"
+                "maxItems": 6,
+                "description": "SHA-256 der Rendition `thumb-256` (Download über /blobs/{sha256}) der ersten Kandidaten, die eins haben, höchstens 6, nach Nummer: die Vorschau einer Karte in der Liste, ohne dass sie die Kandidaten laden muss"
               },
               "previewPending": {
                 "type": "boolean",
@@ -7271,6 +7271,106 @@
         "responses": {
           "200": {
             "description": "Renditions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenditionList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Versionen"
+        ],
+        "summary": "Mitgelieferte Rendition an eine vorhandene Version hängen",
+        "description": "Für Renditions, die es beim Anlegen der Version noch nicht gab (ADR 0022): Der Blob wird wie immer zuerst hochgeladen (`POST /uploads` bzw. MCP `upload_rendition`), diese Route verbindet ihn mit der Version. Vor allem für `thumb-256` an Audio- und Video-Versionen, denn der Server erzeugt Thumbnails nur aus Bildern — ohne eins bleibt die Kachel in jeder Liste ein Typ-Symbol.\n\nEine vorhandene Art bleibt unangetastet: Dann antwortet die Route `200` statt `201`, und nichts wurde überschrieben. Ein wiederholter Lauf ist damit harmlos, und `renditions/regenerate` fasst mitgelieferte weiter nicht an.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Versionsnummer"
+            },
+            "required": true,
+            "description": "Versionsnummer",
+            "name": "n",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "description": "Art und Blob der Rendition",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenditionInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Die Art gab es schon; unverändert",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenditionList"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Angehängt",
             "content": {
               "application/json": {
                 "schema": {

@@ -127,4 +127,62 @@ describe("Renditions", () => {
     expect(version.metadata.auto).toEqual({ warnings: [{ code: "blob_missing" }] });
     expect(JSON.stringify([renditions, version.metadata])).not.toMatch(/nicht gefunden|fehlt/);
   });
+
+  test("nachträglich angehängt: Audio bekommt ein `thumb-256`, ein zweiter Lauf ändert nichts (ADR 0022)", async () => {
+    const { api, upload, drain } = testApp();
+    await api("POST", "/projects", { name: "P" });
+    const wav = await upload(new Uint8Array([0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4]), "audio/wav");
+    const { body: asset } = await api("POST", "/assets", {
+      project: "p",
+      name: "Ton",
+      version: { files: [{ path: "ton.wav", sha256: wav, role: "main" }] },
+    });
+    await drain();
+    const list = () => api("GET", `/assets/${asset.id}/versions/1/renditions`);
+    // Der Server erzeugt aus Audio nichts: ohne diese Route bleibt die Kachel für immer ein Typ-Symbol.
+    expect((await list()).body).toMatchObject({ status: "none", items: [] });
+
+    const welle = await upload(await png(256, 64), "image/png");
+    const added = await api("POST", `/assets/${asset.id}/versions/1/renditions`, {
+      kind: "thumb-256",
+      sha256: welle,
+    });
+    expect(added.status).toBe(201);
+    expect(added.body.items).toEqual([
+      {
+        kind: "thumb-256",
+        sha256: welle,
+        source: "uploaded",
+        size: expect.any(Number),
+        mime: "image/png",
+      },
+    ]);
+
+    // Zweiter Lauf: Die Art gibt es schon, also 200 und unverändert — ein Nachtrag darf wiederholbar sein.
+    const zweiter = await upload(await png(256, 32), "image/png");
+    const again = await api("POST", `/assets/${asset.id}/versions/1/renditions`, {
+      kind: "thumb-256",
+      sha256: zweiter,
+    });
+    expect(again.status).toBe(200);
+    expect(again.body.items.map((r: { sha256: string }) => r.sha256)).toEqual([welle]);
+
+    // Unbekannter Blob und unbekannte Version werden abgewiesen.
+    expect(
+      (
+        await api("POST", `/assets/${asset.id}/versions/1/renditions`, {
+          kind: "peaks",
+          sha256: "f".repeat(64),
+        })
+      ).status,
+    ).toBe(422);
+    expect(
+      (
+        await api("POST", `/assets/${asset.id}/versions/9/renditions`, {
+          kind: "thumb-1024",
+          sha256: welle,
+        })
+      ).status,
+    ).toBe(404);
+  });
 });

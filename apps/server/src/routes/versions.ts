@@ -1,6 +1,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { DomainError } from "@kiste/core";
 import {
+  addUploadedRendition,
   type Db,
   getVersion,
   listVersions,
@@ -39,6 +40,7 @@ import {
   ModelOrientationSchema,
   NoticeSchema,
   orNull,
+  RenditionInput,
   RenditionSchema,
   SpriteSheetSchema,
   toAssetDto,
@@ -232,6 +234,36 @@ export function versionRoutes(db: Db, blobs: BlobStore, publicUrl: string, acces
     (c) => {
       const { id, n } = c.req.valid("param");
       return c.json(renditionStatus(db, getVersion(db, id, n).id), 200);
+    },
+  );
+
+  router.openapi(
+    createRoute({
+      method: "post",
+      path: "/assets/{id}/versions/{n}/renditions",
+      tags,
+      summary: "Mitgelieferte Rendition an eine vorhandene Version hängen",
+      description:
+        "Für Renditions, die es beim Anlegen der Version noch nicht gab (ADR 0022): Der Blob wird wie immer zuerst hochgeladen (`POST /uploads` bzw. MCP `upload_rendition`), diese Route verbindet ihn mit der Version. Vor allem für `thumb-256` an Audio- und Video-Versionen, denn der Server erzeugt Thumbnails nur aus Bildern — ohne eins bleibt die Kachel in jeder Liste ein Typ-Symbol.\n\nEine vorhandene Art bleibt unangetastet: Dann antwortet die Route `200` statt `201`, und nichts wurde überschrieben. Ein wiederholter Lauf ist damit harmlos, und `renditions/regenerate` fasst mitgelieferte weiter nicht an.",
+      request: {
+        params: VersionParams,
+        body: {
+          content: { "application/json": { schema: RenditionInput } },
+          description: "Art und Blob der Rendition",
+        },
+      },
+      responses: {
+        200: json(RenditionList, "Die Art gab es schon; unverändert"),
+        201: json(RenditionList, "Angehängt"),
+        ...errorResponses(404),
+      },
+    }),
+    (c) => {
+      const { id, n } = c.req.valid("param");
+      const { id: versionId } = getVersion(db, id, n);
+      const { kind, sha256 } = c.req.valid("json");
+      const added = addUploadedRendition(db, versionId, kind, sha256);
+      return c.json(renditionStatus(db, versionId), added ? 201 : 200);
     },
   );
 

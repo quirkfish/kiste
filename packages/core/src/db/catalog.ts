@@ -937,6 +937,35 @@ export function addGeneratedRendition(db: Conn, versionId: string, kind: string,
     .run();
 }
 
+/**
+ * Mitgelieferte Rendition an eine Version hängen, die es schon gibt. Beim Anlegen einer Version gehen Renditions mit
+ * (`renditions` an `createVersion`); für alles, was vorher hochgeladen wurde, gab es keinen Weg — und damit für die
+ * Audio- und Video-Versionen keine Wellenform, denn `createThumbnails` erzeugt nur aus Bildern (ADR 0022).
+ *
+ * Eine vorhandene Art bleibt, wie sie ist: `false` heißt „gab es schon“, nichts wurde überschrieben. So ist ein
+ * wiederholter Lauf harmlos, und `renditions/regenerate` (nur erzeugte) kommt dieser nicht in die Quere.
+ */
+export function addUploadedRendition(
+  db: Conn,
+  versionId: string,
+  kind: string,
+  sha256: string,
+): boolean {
+  const known = db
+    .select({ sha256: blobs.sha256 })
+    .from(blobs)
+    .where(eq(blobs.sha256, sha256))
+    .get();
+  if (!known) throw new DomainError("invalid", `Unbekannte Blobs: ${sha256}`);
+  return (
+    db
+      .insert(renditions)
+      .values({ versionId, kind, blobSha256: sha256, source: "uploaded" })
+      .onConflictDoNothing()
+      .run().changes > 0
+  );
+}
+
 /** Vor dem Neu-Erzeugen: nur erzeugte Renditions entfernen, mitgelieferte behalten. */
 export function deleteGeneratedRenditions(db: Conn, versionId: string) {
   db.delete(renditions)
