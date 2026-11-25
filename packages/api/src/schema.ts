@@ -4643,7 +4643,7 @@ export interface paths {
         };
         /**
          * Eingang: was auf den Benutzer wartet und was bei Agenten liegt
-         * @description Was auf den Benutzer wartet (`side=me`, „Wartet auf dich“), was ein Agent vorgelegt hat und noch niemand angesehen hat (`side=pile`, „Durchsicht“) und was von seinen Punkten bei Agenten liegt (`side=agents`, „Wartet auf Agenten“), mit Session oder Token. Die Listen sind abgeleitet aus Status, Entscheidungen über Sets, Threads und Erwähnungen; es wird nichts zugewiesen und nichts hat eine Fälligkeit. Ein Eintrag je Asset bzw. Set, `reasons` nennt alle Gründe.
+         * @description Was auf den Benutzer wartet (`side=me`, „Wartet auf dich“), was ein Agent vorgelegt hat und noch niemand angesehen hat (`side=pile`, „Vorgelegt“) und was von seinen Punkten bei Agenten liegt (`side=agents`, „Wartet auf Agenten“), mit Session oder Token. Die Listen sind abgeleitet aus Status, Entscheidungen über Sets, Threads und Erwähnungen; es wird nichts zugewiesen und nichts hat eine Fälligkeit. Ein Eintrag je Asset bzw. Set, `reasons` nennt alle Gründe.
          *
          *     **`me`:** nur, was ohne einen Menschen nicht weitergeht (ADR 0021).
          *     - `candidates`: ein aktives Set hat noch keine Entscheidung (ADR 0020, `PUT /candidate-sets/{id}/decision`), mindestens einen Kandidaten, keinen Favoriten und ist nicht überholt: Kein später angelegtes Set desselben Projekts mit demselben Ziel (`target`) ist entschieden oder aktiv mit mindestens einem Kandidaten, ob mit Favorit oder ohne (ein leeres oder archiviertes ohne Entscheidung zählt nicht). Ohne Favorit überlässt der Agent die Wahl dem Menschen; ein Set mit Favorit wartet nie, der Favorit gilt, bis ein Mensch anders entscheidet. Behaltene Kandidaten ändern nichts. Ein überholtes Set bleibt über `GET /candidate-sets/{id}` und die Suche erreichbar und lässt sich weiter entscheiden,
@@ -8791,7 +8791,7 @@ export interface components {
         InboxCounts: {
             /** @description Einträge in „Wartet auf dich“ */
             me: number;
-            /** @description Einträge in „Durchsicht“ */
+            /** @description Einträge in „Vorgelegt“ */
             pile: number;
             /** @description Einträge in „Wartet auf Agenten“ */
             agents: number;

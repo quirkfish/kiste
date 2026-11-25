@@ -260,7 +260,7 @@ export const FEEDBACK_PICKED_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
  * Die drei Sichten des Eingangs (F-115, ADR 0012, ADR 0022): was auf den Benutzer wartet (`me`, kurze Pflichtliste), was
- * der Agent vorgelegt hat und noch niemand angesehen hat (`pile`, die Durchsicht), und was bei Agenten liegt (`agents`).
+ * der Agent vorgelegt hat und noch niemand angesehen hat (`pile`, „Vorgelegt“), und was bei Agenten liegt (`agents`).
  * `me` und `pile` sind getrennt, damit die wenigen echten Fragen nicht im Rückstand untergehen.
  */
 export const INBOX_SIDES = ["me", "pile", "agents"] as const;

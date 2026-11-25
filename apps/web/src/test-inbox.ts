@@ -2,7 +2,7 @@
 // seitenweise wie der Server (der Cursor ist hier die Zahl der gelieferten Einträge). Die Einträge sind in der Reihenfolge
 // der Antwort anzugeben (neueste Änderung zuerst). Ein Asset, dessen Status sich seit dem Eintrag geändert hat (Freigeben,
 // Verwerfen), wartet nicht mehr auf den Benutzer, es sei denn, ihn hält noch ein anderer Grund; ebenso ein Set, über das
-// seither entschieden wurde (ADR 0020). Versionen in Prüfung und Läufe mit Favorit stehen in der Durchsicht (`pile`,
+// seither entschieden wurde (ADR 0020). Versionen in Prüfung und Läufe mit Favorit stehen unter „Vorgelegt“ (`pile`,
 // ADR 0022) und verlassen sie durch eine Entscheidung oder einen eigenen Kommentar.
 
 import type { Comment, SearchHit } from "@kiste/api";

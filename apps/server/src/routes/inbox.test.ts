@@ -222,7 +222,7 @@ describe("GET /inbox", () => {
 
     // Setzt der Agent im neueren Lauf einen Favoriten, wartet keiner mehr (ADR 0021): Der Favorit gilt, bis ein Mensch
     // anders entscheidet, und der ältere Lauf bleibt überholt. Angesehen hat ihn aber noch niemand, also steht er
-    // als `set_open` in der Durchsicht (ADR 0022) — dort wartet er auf niemanden.
+    // als `set_open` unter „Vorgelegt“ (ADR 0022) — dort wartet er auf niemanden.
     const favorite = await bot.request("PUT", `/candidate-sets/${next.id}/favorite`, { number: 2 });
     expect(favorite.status).toBe(200);
     expect(await entry(next.id)).toBeUndefined();

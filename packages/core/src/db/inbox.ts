@@ -3,7 +3,7 @@
 // Fälligkeit (Anforderungen, Abschnitt 7). Ein Eintrag je Asset bzw. Set, mit allen Gründen.
 //
 // Gründe `me`: nur, was ohne einen Menschen nicht weitergeht (ADR 0021) — eine kurze Pflichtliste. Was der Agent selbst
-// entschieden hat, steht in `pile` (die Durchsicht, ADR 0022) und wartet dort auf niemanden.
+// entschieden hat, steht in `pile` („Vorgelegt“, ADR 0022) und wartet dort auf niemanden.
 // - `candidates`: Ein Set hat noch keine Entscheidung (ADR 0020, `set_outcome` leer), mindestens einen Kandidaten, keinen
 //   Favoriten (ohne Favorit überlässt der Agent die Wahl dem Menschen) und ist nicht überholt: Kein später angelegtes Set
 //   desselben Projekts mit demselben Ziel (`set_target_id`) ist entschieden oder aktiv mit Kandidaten, mit oder ohne
@@ -327,10 +327,10 @@ const intersect = (a: readonly string[] | undefined, b: readonly string[] | unde
   a === undefined ? b : b === undefined ? a : a.filter((id) => b.includes(id));
 
 /**
- * Die Gründe einer Sicht als Punkte, ungeordnet. `duty` sind die Punkte von `me`: Die Durchsicht zeigt nur, was nicht
+ * Die Gründe einer Sicht als Punkte, ungeordnet. `duty` sind die Punkte von `me`: „Vorgelegt“ zeigt nur, was nicht
  * schon Pflicht ist (steht ein Asset in „Wartet auf dich“, etwa weil ein Agent eine Korrektur gemeldet hat, gehört es
  * dorthin und nicht zweimal in den Eingang). Wer beide Sichten braucht, rechnet `me` einmal und gibt es hier herein;
- * ohne `duty` holt die Durchsicht es selbst.
+ * ohne `duty` holt „Vorgelegt“ es selbst.
  */
 function pointsOf(
   db: Conn,
@@ -559,7 +559,7 @@ export function inboxCounts(
   );
   const points = (side: InboxSide, duty?: Point[]) =>
     pointsOf(db, side, filter.userId, assetFilter, actionableFilter, inactionable, duty);
-  // `me` wird einmal gerechnet; die Durchsicht grenzt sich dagegen ab und braucht es nicht noch einmal.
+  // `me` wird einmal gerechnet; „Vorgelegt“ grenzt sich dagegen ab und braucht es nicht noch einmal.
   const duty = points("me");
   return {
     me: groupPoints(duty).length,

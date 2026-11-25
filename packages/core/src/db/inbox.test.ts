@@ -95,7 +95,7 @@ const summary = (result: Inbox) => result.items.map((e) => [e.ref, ...e.reasons]
 const setTime = (table: string, column: string, id: string, at: number, key = "id") =>
   db.$client.prepare(`UPDATE ${table} SET ${column} = ? WHERE ${key} = ?`).run(at, id);
 
-describe("Durchsicht: Versionen in Prüfung (ADR 0021, ADR 0022)", () => {
+describe("Vorgelegt: Versionen in Prüfung (ADR 0021, ADR 0022)", () => {
   test("die aktuelle Version eines Agenten in Prüfung wartet in niemandes `me`, steht aber in der `pile` jedes Bearbeiters", () => {
     const { project, bot, botActor, rainer, anna, anker } = seed();
     setVersionStatus(db, botActor, anker.id, 1, { status: "review" });
@@ -122,7 +122,7 @@ describe("Durchsicht: Versionen in Prüfung (ADR 0021, ADR 0022)", () => {
     expect(summary(pile(bot.id))).toEqual([["space-boys/fremd", "review"]]);
   });
 
-  test("ein Kommentar daran nimmt sie aus der Durchsicht und stellt sie als `open_thread` zu „Wartet auf Agenten“", () => {
+  test("ein Kommentar daran nimmt sie aus „Vorgelegt“ und stellt sie als `open_thread` zu „Wartet auf Agenten“", () => {
     const { botActor, rainer, anker } = seed();
     setVersionStatus(db, botActor, anker.id, 1, { status: "review" });
     expect(summary(pile(rainer.id))).toEqual([["space-boys/anker", "review"]]);
@@ -208,7 +208,7 @@ describe("Wartet auf dich: candidates (ADR 0020)", () => {
     expect(waitingFor(rainer.id)).toEqual(["anker-lauf", "boje-lauf"]);
 
     // Mit Favorit wartet keins, weder das mit Ziel noch das ohne (dort legt der Favorit das Ziel an): Es verlässt `me`
-    // und steht als `set_open` in der Durchsicht (ADR 0022), angesehen hat es ja noch niemand. Bei Agenten steht es nicht.
+    // und steht als `set_open` unter „Vorgelegt“ (ADR 0022), angesehen hat es ja noch niemand. Bei Agenten steht es nicht.
     setFavorite(db, { userId: bot.id }, set.id, 2);
     setFavorite(db, { userId: bot.id }, withTarget.id, 1);
     for (const user of [rainer, anna]) {
@@ -778,7 +778,7 @@ describe("Wartet auf Agenten", () => {
 
   test("Ablauf: Agent liefert review → Mensch kommentiert → Agent erledigt in v2 → Mensch kommentiert v2 → Agent erledigt in v3 → Mensch gibt frei", () => {
     const { bot, botActor, rainer, anker } = seed();
-    // Eine Version in Prüfung allein wartet auf niemanden (ADR 0021), steht aber in der Durchsicht (ADR 0022).
+    // Eine Version in Prüfung allein wartet auf niemanden (ADR 0021), steht aber unter „Vorgelegt“ (ADR 0022).
     setVersionStatus(db, botActor, anker.id, 1, { status: "review" });
     expect(me(rainer.id).items).toEqual([]);
     expect(agents(rainer.id).items).toEqual([]);
