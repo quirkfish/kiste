@@ -19,9 +19,9 @@ export const status: Command = {
     ]),
     "",
     "Agents may only set draft and review; approving and rejecting is up to a human.",
-    "review means you consider the version done; it puts nothing into an inbox: humans find versions in review in",
-    "the project and look at them when they like. To ask a human something, @mention them in a comment",
-    "(kiste comment), or leave a candidate set without a favorite.",
+    "review means you consider the version done: it appears in the humans' list \"Submitted\", which waits for no one;",
+    "draft is only for steps in between. A finished result goes to review, also each motif of a series. To ask a",
+    "human something, @mention them in a comment (kiste comment), or leave a candidate set without a favorite.",
     "With --json the output is the version as the API returns it.",
   ].join("\n"),
   options: {
