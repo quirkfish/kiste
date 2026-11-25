@@ -218,7 +218,7 @@ test("Fehlerseite: „Try again“ setzt die Fehlergrenze zurück und lädt die 
   expect(invalidate).toHaveBeenCalledTimes(1);
 });
 
-test("Fehlerseite: Ließ sich ein Teil der App nicht laden, rät sie zum Neuladen der Seite", () => {
+test("Fehlerseite: Ließ sich ein Teil der App nicht laden, lädt sie einmal selbst neu und rät sonst dazu", () => {
   const reload = vi.fn();
   vi.stubGlobal("location", { ...window.location, reload });
   // So meldet Chrome ein fehlendes Chunk: als `TypeError` mit einer Meldung, die wie ein Netzfehler beginnt.
@@ -231,9 +231,16 @@ test("Fehlerseite: Ließ sich ein Teil der App nicht laden, rät sie zum Neulade
     "Part of the page could not be loaded, maybe there is a newer version of Kiste. Please reload the page.",
   );
 
-  fireEvent.click(screen.getByRole("button", { name: "Reload page" }));
+  // Einmal von selbst (ein Tab von vor dem Deploy), ein zweites Mal so bald nicht: kein Kreislauf.
   expect(reload).toHaveBeenCalledTimes(1);
+  cleanup();
+  renderRouterError(new TypeError("Failed to fetch dynamically imported module: x.js"));
+  expect(reload).toHaveBeenCalledTimes(1);
+
+  fireEvent.click(screen.getByRole("button", { name: "Reload page" }));
+  expect(reload).toHaveBeenCalledTimes(2);
   expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  sessionStorage.clear();
 });
 
 test("Fehlerseite: Ist der Server nicht erreichbar, steht das da statt „Unknown error“", () => {

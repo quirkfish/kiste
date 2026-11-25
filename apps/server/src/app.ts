@@ -252,7 +252,8 @@ export function createApp(options: AppOptions) {
       await next();
       if (isApi(c.req.path)) return;
       // Dateien unter /assets/ tragen einen Hash im Namen; alles andere ist index.html.
-      const immutable = c.req.path.startsWith("/assets/");
+      // Nur eine gefundene Datei: Ein 404 darf der Browser nicht ein Jahr lang behalten.
+      const immutable = c.req.path.startsWith("/assets/") && c.res.status === 200;
       c.res.headers.set(
         "Cache-Control",
         immutable ? "public, max-age=31536000, immutable" : "no-cache",
@@ -263,7 +264,11 @@ export function createApp(options: AppOptions) {
       if (isGuestPage(c.req.path)) c.res.headers.set("X-Robots-Tag", "noindex, nofollow");
     });
     app.use("*", (c, next) => (isApi(c.req.path) ? next() : files(c, next)));
-    app.get("*", (c, next) => (isApi(c.req.path) ? next() : spaFallback(c, next)));
+    // Ein fehlender Teil des Bundles (alter Tab nach einem Deploy) ist 404, nicht die App-Shell: Sonst bekäme der Browser
+    // HTML statt JavaScript.
+    app.get("*", (c, next) =>
+      isApi(c.req.path) || c.req.path.startsWith("/assets/") ? next() : spaFallback(c, next),
+    );
   }
 
   app.notFound((c) => c.json(errorBody("not_found", "Nicht gefunden"), 404));

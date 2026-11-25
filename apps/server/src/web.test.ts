@@ -28,6 +28,13 @@ test("Assets werden lange gecacht", async () => {
   expect(res.headers.get("cache-control")).toContain("immutable");
 });
 
+test("Ein fehlender Teil des Bundles ist 404, nicht die App-Shell, und wird nicht gecacht", async () => {
+  const res = await app.request("/assets/viewer-alt999.js");
+  expect(res.status).toBe(404);
+  expect(res.headers.get("content-type")).not.toContain("text/html");
+  expect(res.headers.get("cache-control")).toBe("no-cache");
+});
+
 test("Strikte CSP: nur eigene Quellen, keine Inline-Skripte oder -Stile", () => {
   const directives = new Map(
     APP_SHELL_CSP.split("; ").map((d) => {

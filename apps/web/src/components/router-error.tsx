@@ -1,8 +1,11 @@
 import { type ErrorComponentProps, useRouter } from "@tanstack/react-router";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { isChunkError } from "@/lib/errors";
+
+const RELOAD_KEY = "kiste:chunk-reload";
 
 /**
  * Fehlerseite des Routers (`defaultErrorComponent`): Was beim Laden einer Route oder beim Rendern schiefgeht,
@@ -18,6 +21,15 @@ export function RouterError({ error: thrown, reset }: ErrorComponentProps) {
   const chunk = isChunkError(error);
   // Eigene Fehler tragen ihren Code als Meldung (siehe `errorText`), so kommt er zu seinem Text.
   const shown = chunk ? new Error("chunk_load") : error;
+  // Meist ein Tab von vor einem Deploy: einmal selbst neu laden. Der Zeitstempel verhindert eine Schleife, wenn das
+  // Neuladen nicht hilft (Netz weg); dann bleibt die Meldung stehen.
+  useEffect(() => {
+    if (!chunk) return;
+    const last = Number(sessionStorage.getItem(RELOAD_KEY) ?? 0);
+    if (Date.now() - last < 30_000) return;
+    sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
+    window.location.reload();
+  }, [chunk]);
 
   return (
     <div className="mx-auto grid w-full max-w-md gap-3 p-4">
