@@ -2502,7 +2502,7 @@ describe("Favorit und Entscheidung (ADR 0020)", () => {
     }
   });
 
-  test("Anleitung und create_candidate_set (ADR 0021): ein Set ohne Favorit ist eine Frage, review stellt nichts in einen Eingang", async () => {
+  test("Anleitung und create_candidate_set (ADR 0021): ein Set ohne Favorit ist eine Frage, review steht unter „Submitted“ und wartet auf niemanden (ADR 0022)", async () => {
     const { client } = await favoriteSetup(0);
     const instructions = client.getInstructions() ?? "";
     for (const text of [
@@ -2512,7 +2512,8 @@ describe("Favorit und Entscheidung (ADR 0020)", () => {
       "pass it when that asset exists",
       "names the same target or derivedFrom",
       "A series of different motifs (nothing to choose) does not go into a set",
-      'review means "I consider it done" and puts nothing into an inbox',
+      'list "Submitted", which waits for no one',
+      "A finished result goes to review, also each motif of a series",
     ]) {
       expect(instructions, text).toContain(text);
     }

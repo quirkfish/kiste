@@ -28,7 +28,7 @@ export type NavItem = {
   focusSearch?: true;
   /** Zeigt, wie viele Einträge diese Liste des Eingangs hat (`GET /inbox/counts`). */
   count?: InboxSide;
-  /** „Durchsicht“ und „Wartet auf Agenten“ sind der Eingang (`/`) mit `?side=pile` bzw. `?side=agents`. */
+  /** „Vorgelegt“ und „Wartet auf Agenten“ sind der Eingang (`/`) mit `?side=pile` bzw. `?side=agents`. */
   side?: "pile" | "agents";
 };
 
@@ -76,7 +76,7 @@ export function navScope(
 }
 
 /**
- * Welcher Eintrag der Werkstatt die aktuelle Ansicht ist: der Eingang (`/`, „Wartet auf dich“), „Durchsicht“
+ * Welcher Eintrag der Werkstatt die aktuelle Ansicht ist: der Eingang (`/`, „Wartet auf dich“), „Vorgelegt“
  * (`/?side=pile`) oder „Wartet auf Agenten“ (`/?side=agents`). Projekt, Typ und gewählter Eintrag ändern daran nichts.
  * Anderswo ist keiner markiert.
  */

@@ -14,7 +14,7 @@
     "agents": "Agents",
     "agentActive": "active {{when}}",
     "agentNeverActive": "never active",
-    "pile": "To review"
+    "pile": "Submitted"
   },
   "inbox": {
     "title": "Inbox",
@@ -23,7 +23,7 @@
     "tab": {
       "me": "Waiting for you",
       "agents": "Waiting for agents",
-      "pile": "To review"
+      "pile": "Submitted"
     },
     "entries": "Entries",
     "filters": {
@@ -52,13 +52,13 @@
       "open_thread": "Open thread",
       "rejected": "Rejected",
       "outcome": "None fits",
-      "set_open": "Suggestion: {{count}} candidates",
-      "review": "Submitted"
+      "set_open": "Favorite among {{count}} candidates",
+      "review": "In review"
     },
     "empty": {
       "me": {
         "title": "All done",
-        "hint": "Nothing is waiting for you. Only real questions appear here: sets without the agent's favorite, mentions and reported fixes. What agents decided themselves is in the “To review” tab."
+        "hint": "Nothing is waiting for you. Only real questions appear here: sets without the agent's favorite, mentions and reported fixes. What agents decided themselves is under “Submitted”."
       },
       "agents": {
         "title": "Nothing is waiting for agents",
@@ -69,7 +69,7 @@
       },
       "noProjects": {
         "title": "You are not a member of any project yet",
-        "hint": "Ask an admin to add you to a project. Sets without the agent's favorite, mentions and reported fixes then appear here; versions in review are in the project, with the filter “Status: In review”."
+        "hint": "Ask an admin to add you to a project. Sets without the agent's favorite, mentions and reported fixes then appear here; what agents submitted is under “Submitted”."
       },
       "pile": {
         "title": "Everything seen",
@@ -87,8 +87,7 @@
       "me": "Your turn",
       "agent": "{{name}}'s turn",
       "agent_anon": "The agent's turn",
-      "since": "since {{when}}",
-      "suggestion": "Suggestion"
+      "since": "since {{when}}"
     },
     "band": {
       "fix_reported": "{{name}} reports your feedback as fixed in version {{number}}.",

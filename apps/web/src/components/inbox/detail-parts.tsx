@@ -115,20 +115,21 @@ export function TurnBand({
 
   return (
     <div className="flex flex-wrap items-start gap-x-3 gap-y-1.5 rounded-[10px] bg-muted px-3 py-2.5 text-[13.5px]">
-      <span
-        className={cn(
-          "inline-flex h-[22px] items-center whitespace-nowrap rounded-full px-2.5 font-semibold text-xs",
-          side === "me"
-            ? "bg-signal text-signal-foreground"
-            : "bg-secondary text-secondary-foreground",
-        )}
-      >
-        {side === "me"
-          ? t("inbox.turn.me")
-          : side === "pile"
-            ? t("inbox.turn.suggestion")
+      {/* Unter „Vorgelegt“ ist niemand dran: keine Marke, die Zeile daneben sagt, was vorliegt. */}
+      {side !== "pile" && (
+        <span
+          className={cn(
+            "inline-flex h-[22px] items-center whitespace-nowrap rounded-full px-2.5 font-semibold text-xs",
+            side === "me"
+              ? "bg-signal text-signal-foreground"
+              : "bg-secondary text-secondary-foreground",
+          )}
+        >
+          {side === "me"
+            ? t("inbox.turn.me")
             : t("inbox.turn.agent", { name: creator?.name, context })}
-      </span>
+        </span>
+      )}
       <ul className="grid min-w-48 flex-1 gap-1">
         {entry.reasons.map((reason) => (
           <li key={reason} className="flex items-start gap-1.5">

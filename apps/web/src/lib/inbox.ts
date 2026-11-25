@@ -9,7 +9,7 @@ export type InboxEntry = components["schemas"]["InboxEntry"];
 export type InboxCounts = components["schemas"]["InboxCounts"];
 
 export type InboxSearch = {
-  /** „Durchsicht“ oder „Wartet auf Agenten“; ohne Angabe gilt „Wartet auf dich“. */
+  /** „Vorgelegt“ oder „Wartet auf Agenten“; ohne Angabe gilt „Wartet auf dich“. */
   side?: "pile" | "agents";
   /** Nur dieses Projekt (Slug). */
   project?: string;

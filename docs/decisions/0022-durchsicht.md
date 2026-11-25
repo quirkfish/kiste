@@ -79,4 +79,11 @@ Der Hinweis unter „Alles erledigt“ nennt nur noch echte Fragen und verweist 
 - `review` lässt sich nicht pro Projekt abschalten; wer die Durchsicht leer haben will, entscheidet oder kommentiert.
 - Audio bleibt in Listen und Vorschauen blind, bis die Wellenform-Renditions da sind (eigenes Issue): 0 von 1992 Audio-Versionen haben ein Thumbnail, und 322 von 578 Sets sind Audio. Die Durchsicht zeigt dort graue Kacheln.
 - Anzupassen: Anforderungen (F-115), die Beschreibung von `GET /inbox`, die Hinweise in ADR 0021 und 0012.
-- Offen für Rainers Durchsicht am Morgen: das Wort „Durchsicht“ für den Reiter (Alternativen: „Vorgelegt“, „Angekommen“), das Wort „Vorschlag“ für die Marke, und ob die Durchsicht auch Entwürfe (379 Assets auf „Entwurf“) zeigen soll — heute zeigt sie nur „In Prüfung“.
+- (Entschieden, siehe Nachtrag) Offen für Rainers Durchsicht am Morgen: das Wort „Durchsicht“ für den Reiter (Alternativen: „Vorgelegt“, „Angekommen“), das Wort „Vorschlag“ für die Marke, und ob die Durchsicht auch Entwürfe (379 Assets auf „Entwurf“) zeigen soll — heute zeigt sie nur „In Prüfung“.
+
+## Nachtrag 25.11.2026 (Entscheidung Rainer)
+
+- **Der Reiter heißt „Vorgelegt“** (englisch „Submitted“), nicht „Durchsicht“: „Durchsicht“ klingt nach einer Aufgabe, die Liste ist aber freiwillig. Die beiden anderen Reiter sagen, wer dran ist; dieser sagt, was daliegt. Im Code bleibt die Sicht `pile`.
+- **Keine Marke „Vorschlag“.** Sie stand an jedem Posten der Liste und unterschied nichts; der Favorit ist zudem schon die aktuelle Version, also kein bloßer Vorschlag. Die Zeile sagt stattdessen, was vorliegt („Favorit unter 6 Kandidaten“, „In Prüfung“).
+- **Entwürfe bleiben draußen.** Gemessen am 25.11.: Alle 379 Entwürfe stammen von Agenten, 243 davon stehen in keinem offenen Lauf, also nirgends im Eingang, etwa Serien einzelner Motive. Ursache war die Anleitung der Agenten (Skill `kiste` und die MCP-Anweisungen sagten noch, `review` lande in keinem Eingang). Sie sagt jetzt: Fertiges geht auf `review`, auch jedes Motiv einer Serie; `draft` nur für Zwischenstände. Ein Entwurf ist per Definition nicht vorgelegt, und mit ihnen wüchse die Liste um rund 380 Posten Arbeit im Gange.
+- Audio ist seit #323 nicht mehr blind: Die Wellenform zeichnet der Browser, auch in der Eingangszeile.

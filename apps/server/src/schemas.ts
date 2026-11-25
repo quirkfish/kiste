@@ -1393,7 +1393,7 @@ export const InboxSchema = z
 export const InboxCountsSchema = z
   .object({
     me: z.number().int().openapi({ description: "Einträge in „Wartet auf dich“" }),
-    pile: z.number().int().openapi({ description: "Einträge in „Durchsicht“" }),
+    pile: z.number().int().openapi({ description: "Einträge in „Vorgelegt“" }),
     agents: z.number().int().openapi({ description: "Einträge in „Wartet auf Agenten“" }),
   })
   .openapi("InboxCounts", {

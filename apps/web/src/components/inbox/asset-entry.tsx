@@ -200,7 +200,7 @@ export function AssetEntry({
       onClose={() => setComposing(false)}
       onSent={() => {
         setComposing(false);
-        // In „Wartet auf dich“ und „Durchsicht“ legt der Kommentar den Ball zum Agenten: Der Eintrag geht, die Ansicht
+        // In „Wartet auf dich“ und „Vorgelegt“ legt der Kommentar den Ball zum Agenten: Der Eintrag geht, die Ansicht
         // springt weiter (ein offener Wurzelthread beendet `fix_reported` wie `review`).
         onDone(entry.ref, t("inbox.announce.commented", { name: entry.name }), side !== "agents");
       }}

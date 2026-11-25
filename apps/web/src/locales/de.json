@@ -14,7 +14,7 @@
     "agents": "Agenten",
     "agentActive": "aktiv {{when}}",
     "agentNeverActive": "noch nie aktiv",
-    "pile": "Durchsicht"
+    "pile": "Vorgelegt"
   },
   "inbox": {
     "title": "Eingang",
@@ -23,7 +23,7 @@
     "tab": {
       "me": "Wartet auf dich",
       "agents": "Wartet auf Agenten",
-      "pile": "Durchsicht"
+      "pile": "Vorgelegt"
     },
     "entries": "Einträge",
     "filters": {
@@ -52,13 +52,13 @@
       "open_thread": "Offener Thread",
       "rejected": "Verworfen",
       "outcome": "Keiner passt",
-      "set_open": "Vorschlag: {{count}} Kandidaten",
-      "review": "Vorgelegt"
+      "set_open": "Favorit unter {{count}} Kandidaten",
+      "review": "In Prüfung"
     },
     "empty": {
       "me": {
         "title": "Alles erledigt",
-        "hint": "Nichts wartet auf dich. Hier erscheinen nur echte Fragen: Läufe ohne Favorit des Agenten, Erwähnungen und gemeldete Korrekturen. Was Agenten selbst entschieden haben, steht im Reiter „Durchsicht“."
+        "hint": "Nichts wartet auf dich. Hier erscheinen nur echte Fragen: Läufe ohne Favorit des Agenten, Erwähnungen und gemeldete Korrekturen. Was Agenten selbst entschieden haben, steht unter „Vorgelegt“."
       },
       "agents": {
         "title": "Nichts wartet auf Agenten",
@@ -69,7 +69,7 @@
       },
       "noProjects": {
         "title": "Du bist keinem Projekt zugeordnet",
-        "hint": "Bitte einen Admin, dich zu einem Projekt hinzuzufügen. Dann erscheinen hier Sets ohne Favorit des Agenten, Erwähnungen und gemeldete Korrekturen; Versionen in Prüfung findest du im Projekt mit dem Filter „Status: In Prüfung“."
+        "hint": "Bitte einen Admin, dich zu einem Projekt hinzuzufügen. Dann erscheinen hier Sets ohne Favorit des Agenten, Erwähnungen und gemeldete Korrekturen; was Agenten vorgelegt haben, steht unter „Vorgelegt“."
       },
       "pile": {
         "title": "Alles angesehen",
@@ -87,8 +87,7 @@
       "me": "Du bist dran",
       "agent": "{{name}} ist dran",
       "agent_anon": "Der Agent ist dran",
-      "since": "seit {{when}}",
-      "suggestion": "Vorschlag"
+      "since": "seit {{when}}"
     },
     "band": {
       "fix_reported": "{{name}} meldet dein Feedback in Version {{number}} als erledigt.",
