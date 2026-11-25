@@ -71,6 +71,7 @@ Priorität: **MVP** = erste nutzbare Version · **P2** = Phase 2 · **Später** 
 - F-12 (MVP) Ältere Version als aktuelle markieren (ohne Löschen).
 - F-13 (MVP) Vergleich zweier Versionen nebeneinander; bei Bildern zusätzlich Schieberegler-Überblendung.
 - F-14 (P2) Vergleich auch bei 3D (zwei Viewer, gekoppelte Kamera).
+- F-15 (MVP) „Im Spiel“: welche Version ein Verbraucher (z. B. das Spiel) benutzt, aus `kiste.json` im Repo des Verbrauchers, gepflegt von `kiste pull`, gemeldet von `kiste sync`; Filter „im Spiel“, „nicht mehr im Spiel“, „nie im Spiel“ (ADR 0023).
 - Nicht vorgesehen: Branching und Merging.
 
 ### 4.3 Kandidaten-Sets
