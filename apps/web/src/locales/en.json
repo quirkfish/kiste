@@ -81,7 +81,10 @@
       "previous": "Previous entry",
       "next": "Next entry",
       "back": "Back to the inbox",
-      "openAsset": "Open asset"
+      "openAsset": "Open asset",
+      "archive": "Archive",
+      "archived": "“{{name}}” is archived.",
+      "undo": "Undo"
     },
     "turn": {
       "me": "Your turn",

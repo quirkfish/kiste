@@ -81,7 +81,10 @@
       "previous": "Voriger Eintrag",
       "next": "Nächster Eintrag",
       "back": "Zurück zum Eingang",
-      "openAsset": "Asset öffnen"
+      "openAsset": "Asset öffnen",
+      "archive": "Archivieren",
+      "archived": "„{{name}}“ ist archiviert.",
+      "undo": "Rückgängig"
     },
     "turn": {
       "me": "Du bist dran",

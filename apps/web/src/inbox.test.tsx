@@ -389,6 +389,27 @@ test("F gibt die Version frei: der Eintrag verschwindet, der nächste ist gewäh
   expect(screen.getByText("Waiting for you: 3. Waiting for agents: 1.")).toBeTruthy();
 });
 
+test("Archivieren nimmt den Eintrag aus dem Eingang, der nächste rückt nach; Rückgängig holt ihn zurück", async () => {
+  const calls = fakeServer(state());
+  const router = renderApp("/?entry=space-boys%2Fanker");
+  await detailHeading("Anker");
+
+  fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+
+  await detailHeading("Bergeschlepper Rumpf");
+  expect(posted(calls, "POST /assets/a-space-boys-anker/archive")).toHaveLength(1);
+  await waitFor(() => expect(rows()).toHaveLength(3));
+  expect(screen.getByText("“Anker” is archived.")).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+
+  await detailHeading("Anker");
+  expect(posted(calls, "POST /assets/a-space-boys-anker/unarchive")).toHaveLength(1);
+  await waitFor(() => expect(rows()).toHaveLength(4));
+  expect(router.state.location.search).toEqual({ entry: "space-boys/anker" });
+  expect(screen.queryByText("“Anker” is archived.")).toBeNull();
+});
+
 test("nach der Entscheidung bleibt der Fokus nicht verloren: Er geht zur Überschrift des nächsten Eintrags", async () => {
   fakeServer(state());
   renderApp("/");

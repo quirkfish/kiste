@@ -2,7 +2,12 @@ import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AssetLoader } from "@/components/asset-detail/asset-loader";
-import { DetailHeader, type DetailProps, TurnBand } from "@/components/inbox/detail-parts";
+import {
+  ArchiveEntryButton,
+  DetailHeader,
+  type DetailProps,
+  TurnBand,
+} from "@/components/inbox/detail-parts";
 import { SetView } from "@/components/sets/set-view";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,7 +19,7 @@ import type { CandidateSearch } from "@/lib/candidates";
  * auf der Seite des Sets. Nach Passt, Nehmen und Keiner passt blendet der Eingang das Set aus, solange die Entscheidung
  * zurückgehalten wird, und der nächste Eintrag rückt nach; „Rückgängig“ führt zu diesem Eintrag zurück.
  */
-export function SetEntry({ entry, side, position, onMove, onBack }: DetailProps) {
+export function SetEntry({ entry, side, position, onMove, onBack, onArchived }: DetailProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const router = useRouter();
@@ -36,15 +41,18 @@ export function SetEntry({ entry, side, position, onMove, onBack }: DetailProps)
         onBack={onBack}
         chips={<Badge>{t("inbox.setLabel")}</Badge>}
         actions={
-          <Button asChild variant="outline" size="sm">
-            <Link
-              to="/p/$project/sets/$set"
-              params={params}
-              search={{ c: undefined, size: undefined }}
-            >
-              {t("inbox.set.open")}
-            </Link>
-          </Button>
+          <>
+            <ArchiveEntryButton entry={entry} onArchived={onArchived} />
+            <Button asChild variant="outline" size="sm">
+              <Link
+                to="/p/$project/sets/$set"
+                params={params}
+                search={{ c: undefined, size: undefined }}
+              >
+                {t("inbox.set.open")}
+              </Link>
+            </Button>
+          </>
         }
       />
       <TurnBand entry={entry} side={side} />

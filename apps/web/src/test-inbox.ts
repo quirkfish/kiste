@@ -74,7 +74,11 @@ export function inboxApi(
         c.author?.id === data.me.id &&
         c.version === entry.currentVersion,
     );
-  const waiting = (side: InboxSide): InboxEntry[] => {
+  // Archivierte Assets fallen aus jeder Liste, wie beim Server (`activeAssets`).
+  const active = (entry: InboxEntry) =>
+    !data.assets.find((a) => a.id === entry.assetId)?.archivedAt;
+  const waiting = (side: InboxSide): InboxEntry[] => waitingAll(side).filter(active);
+  const waitingAll = (side: InboxSide): InboxEntry[] => {
     const own = data.inbox[side] ?? [];
     if (side === "agents") {
       const known = new Set(own.map((entry) => entry.assetId));

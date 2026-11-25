@@ -10,7 +10,12 @@ import { Actor } from "@/components/actor";
 import { StatusBadge } from "@/components/asset-badges";
 import { MetadataDiffTable } from "@/components/asset-detail/metadata-diff";
 import { DecisionBar } from "@/components/inbox/decision-bar";
-import { DetailHeader, type DetailProps, TurnBand } from "@/components/inbox/detail-parts";
+import {
+  ArchiveEntryButton,
+  DetailHeader,
+  type DetailProps,
+  TurnBand,
+} from "@/components/inbox/detail-parts";
 import { FeedbackCard } from "@/components/inbox/feedback-card";
 import { type CompareMode, InboxCompare } from "@/components/inbox/inbox-compare";
 import { useShortcuts } from "@/components/shortcuts";
@@ -99,6 +104,7 @@ export function AssetEntry({
   position,
   onMove,
   onBack,
+  onArchived,
   mode,
   onModeChange,
   onDone,
@@ -234,17 +240,20 @@ export function AssetEntry({
               </>
             }
             actions={
-              <Button asChild variant="outline" size="sm">
-                <Link
-                  to="/p/$project/a/$asset"
-                  params={{ project: entry.projectSlug, asset: entry.slug }}
-                  search={{ v: entry.currentVersion ?? undefined }}
-                >
-                  <ExternalLinkIcon />
-                  {/* Am Handy nur das Symbol: Der Platz neben Titel und Marken ist knapp, der Name bleibt. */}
-                  <span className="max-lg:sr-only">{t("inbox.header.openAsset")}</span>
-                </Link>
-              </Button>
+              <>
+                <ArchiveEntryButton entry={entry} onArchived={onArchived} />
+                <Button asChild variant="outline" size="sm">
+                  <Link
+                    to="/p/$project/a/$asset"
+                    params={{ project: entry.projectSlug, asset: entry.slug }}
+                    search={{ v: entry.currentVersion ?? undefined }}
+                  >
+                    <ExternalLinkIcon />
+                    {/* Am Handy nur das Symbol: Der Platz neben Titel und Marken ist knapp, der Name bleibt. */}
+                    <span className="max-lg:sr-only">{t("inbox.header.openAsset")}</span>
+                  </Link>
+                </Button>
+              </>
             }
           />
           <TurnBand entry={entry} side={side} rejection={rejection} />

@@ -228,5 +228,6 @@ test.each(WHO)(
       ),
     );
     expect(screen.queryByRole("button", { name: /^None fits/ }) !== null).toBe(ACTIONS[who]);
+    expect(screen.queryByRole("button", { name: "Archive" }) !== null).toBe(ACTIONS[who]);
   },
 );

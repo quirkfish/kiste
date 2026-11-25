@@ -1,13 +1,23 @@
+import { unwrap } from "@kiste/api";
 import type { InboxSide } from "@kiste/core";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
-import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon } from "lucide-react";
+import {
+  ArchiveIcon,
+  ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ChevronUpIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { projectsQuery } from "@/api";
+import { client, projectsQuery } from "@/api";
 import { Actor } from "@/components/actor";
+import { useAssetUpdate } from "@/components/asset-detail/use-asset-update";
+import { FormError } from "@/components/form";
 import { Button } from "@/components/ui/button";
+import { useCan } from "@/lib/can";
 import { formatDateTime } from "@/lib/format";
 import type { InboxEntry } from "@/lib/inbox";
 
@@ -20,7 +30,48 @@ export type DetailProps = {
   onMove: (step: 1 | -1) => void;
   /** Zurück zur Liste (am Handy, wo Liste und Detail je die ganze Seite sind). */
   onBack: () => void;
+  /** Der Eintrag ist archiviert (#333): Die Seite bietet „Rückgängig“ an, der nächste rückt nach. */
+  onArchived: (entry: InboxEntry) => void;
 };
+
+/**
+ * Archivieren direkt aus dem Eingang (#333): für Erledigtes, über das niemand mehr entscheiden muss. Archivierte Assets
+ * und Sets fallen aus allen Listen des Eingangs; die Aktion frischt sie über `ASSETS_KEY` auf. Nur ab Bearbeiter.
+ */
+export function ArchiveEntryButton({
+  entry,
+  onArchived,
+}: Pick<DetailProps, "entry" | "onArchived">) {
+  const { t } = useTranslation();
+  const update = useAssetUpdate();
+  const mayWrite = useCan(entry.projectSlug, "write");
+  const archive = useMutation({
+    mutationFn: async () =>
+      unwrap(
+        await client.api.POST("/assets/{id}/archive", { params: { path: { id: entry.assetId } } }),
+      ),
+    onSuccess: (asset) => {
+      update(asset);
+      onArchived(entry);
+    },
+  });
+  if (!mayWrite) return null;
+  return (
+    <>
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={archive.isPending}
+        onClick={() => archive.mutate()}
+      >
+        <ArchiveIcon />
+        {/* Am Handy nur das Symbol, wie „Asset öffnen“. */}
+        <span className="max-lg:sr-only">{t("inbox.header.archive")}</span>
+      </Button>
+      <FormError error={archive.error} scope="assetDetail" />
+    </>
+  );
+}
 
 /**
  * Kopf des Details: Pfad (Projekt, Name), „n von m“ mit Pfeilen, darunter Name als Überschrift, die Marken (`chips`:

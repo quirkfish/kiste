@@ -1,17 +1,22 @@
-import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { unwrap } from "@kiste/api";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouteContext } from "@tanstack/react-router";
 import { cn } from "cn";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { inboxCountsQuery, inboxQuery } from "@/api";
+import { client, inboxCountsQuery, inboxQuery } from "@/api";
+import { useAssetUpdate } from "@/components/asset-detail/use-asset-update";
+import { FormError } from "@/components/form";
 import { AssetEntry } from "@/components/inbox/asset-entry";
 import type { CompareMode } from "@/components/inbox/inbox-compare";
 import { emptyKey, InboxList } from "@/components/inbox/inbox-list";
 import { SetEntry } from "@/components/inbox/set-entry";
 import { useHeldActions } from "@/components/sets/held";
 import { useShortcuts } from "@/components/shortcuts";
+import { Button } from "@/components/ui/button";
 import { hardError } from "@/lib/errors";
 import { decidingSetIds } from "@/lib/held-actions";
+import type { InboxEntry } from "@/lib/inbox";
 import {
   type InboxSearch,
   loadSeen,
@@ -240,6 +245,26 @@ export function InboxPage({
     if (next) now.onSearchChange({ ...now.search, entry: next }, { replace: true });
   }
 
+  // Zuletzt aus dem Eingang archiviert (#333): Die Meldung bietet „Rückgängig“ an, bis das Nächste archiviert wird.
+  const [archived, setArchived] = useState<InboxEntry>();
+  const update = useAssetUpdate();
+  const unarchive = useMutation({
+    mutationFn: async (entry: InboxEntry) =>
+      unwrap(
+        await client.api.POST("/assets/{id}/unarchive", {
+          params: { path: { id: entry.assetId } },
+        }),
+      ),
+    onSuccess: (asset, entry) => {
+      update(asset);
+      setArchived(undefined);
+      latest.current.onSearchChange(
+        { ...latest.current.search, entry: entry.ref },
+        { replace: true },
+      );
+    },
+  });
+
   const countsAnnouncement = useAnnouncement(
     counts.data ? t("inbox.announce.counts", counts.data) : undefined,
   );
@@ -254,6 +279,10 @@ export function InboxPage({
     position: { number: index + 1, total, more: hasNextPage },
     onMove: go,
     onBack: () => onSearchChange({ ...search, entry: undefined }),
+    onArchived: (entry: InboxEntry) => {
+      unarchive.reset();
+      setArchived(entry);
+    },
   };
 
   return (
@@ -284,6 +313,20 @@ export function InboxPage({
         className={cn("w-full lg:w-[340px] lg:shrink-0 lg:border-r", chosen && "max-lg:hidden")}
       />
       <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", !chosen && "max-lg:hidden")}>
+        {archived && (
+          <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2 text-sm lg:px-6">
+            <span aria-live="polite">{t("inbox.header.archived", { name: archived.name })}</span>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={unarchive.isPending}
+              onClick={() => unarchive.mutate(archived)}
+            >
+              {t("inbox.header.undo")}
+            </Button>
+            <FormError error={unarchive.error} scope="assetDetail" />
+          </div>
+        )}
         {detail &&
           (detail.entry.kind === "candidate_set" ? (
             <SetEntry key={detail.entry.assetId} {...detail} />
