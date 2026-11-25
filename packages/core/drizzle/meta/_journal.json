@@ -225,6 +225,13 @@
       "when": 1795619610704,
       "tag": "0031_usage",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "6",
+      "when": 1795621509710,
+      "tag": "0032_trash",
+      "breakpoints": true
     }
   ]
 }

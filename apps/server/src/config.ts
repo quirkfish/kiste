@@ -28,6 +28,8 @@ const envSchema = z.object({
   // Aufbewahrung im Audit-Log in Tagen, 0 heißt unbegrenzt (ADR 0018); wirkt nur auf neue Zeilen.
   KISTE_AUDIT_RETENTION_DAYS: retentionDays(0),
   KISTE_AUDIT_ACCESS_RETENTION_DAYS: retentionDays(90),
+  // Frist im Papierkorb in Tagen, danach endgültig gelöscht; 0 heißt nie (ADR 0024).
+  KISTE_TRASH_DAYS: retentionDays(30),
 });
 
 export type Config = ReturnType<typeof loadConfig>;
@@ -51,5 +53,6 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       eventsDays: e.KISTE_AUDIT_RETENTION_DAYS,
       accessDays: e.KISTE_AUDIT_ACCESS_RETENTION_DAYS,
     },
+    trashDays: e.KISTE_TRASH_DAYS,
   };
 }

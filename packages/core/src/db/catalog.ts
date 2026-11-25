@@ -62,8 +62,11 @@ function checkSlug(slug: string, taken: boolean) {
   if (taken) throw new DomainError("conflict", `Slug „${slug}“ ist bereits vergeben`);
 }
 
-/** Archiv-Filter für Listen: nur aktive, nur archivierte oder alle. */
-export type ArchiveFilter = "active" | "archived" | "all";
+/**
+ * Archiv-Filter für Listen: nur aktive, nur archivierte oder alle. `trash` (nur Assets, ADR 0024): der Papierkorb;
+ * Assets darin sind auch archiviert, erscheinen aber weder unter `archived` noch unter `all`.
+ */
+export type ArchiveFilter = "active" | "archived" | "all" | "trash";
 
 function archiveCondition(
   column: typeof projects.archivedAt | typeof assets.archivedAt,
@@ -72,6 +75,12 @@ function archiveCondition(
   if (filter === "active") return isNull(column);
   if (filter === "archived") return isNotNull(column);
   return undefined;
+}
+
+/** Wie `archiveCondition` für Assets, mit dem Papierkorb (ADR 0024). */
+function assetArchiveCondition(filter: ArchiveFilter) {
+  if (filter === "trash") return isNotNull(assets.deletedAt);
+  return and(archiveCondition(assets.archivedAt, filter), isNull(assets.deletedAt));
 }
 
 // ---------------------------------------------------------------- Projekte
@@ -301,8 +310,18 @@ const assetSelect = (db: Conn) =>
     .leftJoin(versions, eq(versions.id, assets.currentVersionId));
 
 type AssetRow = NonNullable<ReturnType<ReturnType<typeof assetSelect>["get"]>>;
-/** `openComments`: Anzahl offener Wurzelkommentare über alle Versionen; `usage`: „im Spiel“ (ADR 0023). */
-export type Asset = AssetRow & { tags: string[]; openComments: number; usage: AssetUsage };
+/** Löschvorschlag (ADR 0024): seit wann, von wem (`null` beim Admin-Token) und warum. */
+export type DeletionSuggestion = { at: Date; by: UserRef | null; reason: string };
+/**
+ * `openComments`: Anzahl offener Wurzelkommentare über alle Versionen; `usage`: „im Spiel“ (ADR 0023);
+ * `deletionSuggestion`: `null` ohne Vorschlag.
+ */
+export type Asset = AssetRow & {
+  tags: string[];
+  openComments: number;
+  usage: AssetUsage;
+  deletionSuggestion: DeletionSuggestion | null;
+};
 
 const NEVER_USED: AssetUsage = { state: "never", versions: [], modified: false };
 
@@ -312,11 +331,22 @@ function withDetails(db: Conn, rows: AssetRow[]): Asset[] {
   const tags = tagsOf(db, ids);
   const open = openCommentsOf(db, ids);
   const used = usageOf(db, ids);
+  const userOf = userRefLookup(
+    db,
+    rows.map((r) => r.deletionSuggestedBy),
+  );
   return rows.map((r) => ({
     ...r,
     tags: tags.get(r.id) ?? [],
     openComments: open.get(r.id) ?? 0,
     usage: used.get(r.id) ?? NEVER_USED,
+    deletionSuggestion: r.deletionSuggestedAt
+      ? {
+          at: r.deletionSuggestedAt,
+          by: userOf(r.deletionSuggestedBy),
+          reason: r.deletionSuggestionReason ?? "",
+        }
+      : null,
   }));
 }
 
@@ -505,7 +535,7 @@ export function listAssets(db: Conn, filter: AssetFilter = {}) {
         eq(assets.kind, filter.kind ?? "asset"),
         filter.type ? eq(assets.type, filter.type) : undefined,
         filter.status ? eq(versions.status, filter.status) : undefined,
-        archiveCondition(assets.archivedAt, filter.archive ?? "active"),
+        assetArchiveCondition(filter.archive ?? "active"),
         filter.cursor ? lt(assets.id, filter.cursor) : undefined,
       ),
     )
@@ -570,6 +600,13 @@ export function setAssetArchived(
 ): Asset {
   return db.transaction((tx) => {
     const before = getAsset(tx, id);
+    if (before.deletedAt) {
+      throw new DomainError(
+        "conflict",
+        "Das Asset liegt im Papierkorb; zurückholen statt aus dem Archiv holen",
+        "trashed",
+      );
+    }
     tx.update(assets)
       .set({ archivedAt: archived ? new Date() : null })
       .where(eq(assets.id, id))

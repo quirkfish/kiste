@@ -34,6 +34,7 @@ const TOOLS = [
   "set_built",
   "set_favorite",
   "set_status",
+  "suggest_deletion",
   "update_asset",
   "upload_rendition",
   "upload_version",

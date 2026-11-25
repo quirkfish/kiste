@@ -50,7 +50,7 @@ import type {
 } from "@kiste/core/db";
 import { ModelOrientationSchema as ModelOrientationShape } from "@kiste/core/model-orientation-schema";
 import { SpriteSheetSchema as SpriteSheetShape } from "@kiste/core/spritesheet-schema";
-import { Archive, Description, Name, Slug } from "./openapi.ts";
+import { AssetArchive, Description, Name, Slug } from "./openapi.ts";
 
 export const AssetType = z.enum(ASSET_TYPES).openapi("AssetType");
 export const AssetKind = z.enum(ASSET_KINDS).openapi("AssetKind", {
@@ -162,6 +162,18 @@ export const AssetSchema = z
           "„Im Spiel“ (ADR 0023): `in_game` mit den Versionen im Spiel, `left_game` (war es, ist es nicht mehr) oder `never`; `modified`: eine Datei im Spiel weicht von ihrer Version ab. Stand des letzten `kiste sync`.",
       }),
     archivedAt: z.string().nullable(),
+    deletedAt: z
+      .string()
+      .nullable()
+      .openapi({ description: "Im Papierkorb seit (ADR 0024); `null`: nicht im Papierkorb" }),
+    deletionSuggestion: z
+      .object({
+        at: z.string(),
+        by: orNull(UserRef, "`null` beim Admin-Token"),
+        reason: z.string(),
+      })
+      .nullable()
+      .openapi({ description: "Löschvorschlag (ADR 0024); `by` `null` beim Admin-Token" }),
     createdAt: z.string(),
     updatedAt: z.string(),
     url: z.string().openapi({
@@ -211,6 +223,11 @@ export const toAssetDto = (a: Asset, publicUrl: string): z.infer<typeof AssetSch
   openComments: a.openComments,
   usage: a.usage,
   archivedAt: a.archivedAt?.toISOString() ?? null,
+  deletedAt: a.deletedAt?.toISOString() ?? null,
+  deletionSuggestion: a.deletionSuggestion && {
+    ...a.deletionSuggestion,
+    at: a.deletionSuggestion.at.toISOString(),
+  },
   createdAt: a.createdAt.toISOString(),
   updatedAt: a.updatedAt.toISOString(),
   url: assetWebUrl(publicUrl, a),
@@ -1298,6 +1315,9 @@ export const SearchQuery = z.object({
     description:
       "„Im Spiel“ (ADR 0023): `in_game` (eine Version ist laut letztem `kiste sync` im Spiel), `left_game` (war es, ist es nicht mehr) oder `never`; trifft nur Assets, keine Kandidaten-Sets",
   }),
+  deletionSuggested: z.enum(["true"]).optional().openapi({
+    description: "`true`: nur Assets mit Löschvorschlag (ADR 0024)",
+  }),
   from: DateParam.optional().openapi({
     description: "Angelegt ab (ISO-Datum oder -Zeitpunkt)",
   }),
@@ -1306,7 +1326,7 @@ export const SearchQuery = z.object({
     description:
       "Standard: `relevance` mit `q`, sonst `created` (neueste zuerst). `approved` („Freigegebene zuerst“): freigegeben, in Prüfung, Entwurf, verworfen (Verworfene stehen zuletzt, bleiben aber in der Liste), innerhalb der Gruppen nach Relevanz, ohne `q` neueste zuerst; Blättern per `cursor` wirkt wie bei den anderen Sortierungen",
   }),
-  archive: Archive,
+  archive: AssetArchive,
   cursor: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });

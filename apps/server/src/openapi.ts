@@ -79,3 +79,11 @@ export const Description = z.string().max(DESCRIPTION_MAX_LENGTH);
 export const Archive = z.enum(["active", "archived", "all"]).default("active").openapi({
   description: "Nur aktive (Standard), nur archivierte oder alle",
 });
+/** Wie `Archive`, dazu der Papierkorb (ADR 0024); `archived` und `all` enthalten ihn nicht. */
+export const AssetArchive = z
+  .enum(["active", "archived", "all", "trash"])
+  .default("active")
+  .openapi({
+    description:
+      "Nur aktive (Standard), nur archivierte, alle oder der Papierkorb (`trash`); `archived` und `all` ohne Papierkorb",
+  });

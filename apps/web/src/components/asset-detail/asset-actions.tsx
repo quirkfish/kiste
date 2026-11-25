@@ -11,6 +11,7 @@ import {
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { assetQuery, client, meQuery, projectsQuery } from "@/api";
+import { TrashButton } from "@/components/asset-detail/trash-controls";
 import { useAssetUpdate } from "@/components/asset-detail/use-asset-update";
 import { FormError, SelectField } from "@/components/form";
 import { GuestLinkDialog } from "@/components/guest-links/guest-link-dialog";
@@ -87,7 +88,8 @@ export function ArchiveButton({ asset }: { asset: Asset }) {
     onSuccess: update,
   });
 
-  if (!mayWrite) return null;
+  // Im Papierkorb gibt es nur Zurückholen (`TrashNotice`), kein Wiederherstellen aus dem Archiv.
+  if (!mayWrite || asset.deletedAt) return null;
   return (
     <>
       <Button
@@ -99,6 +101,7 @@ export function ArchiveButton({ asset }: { asset: Asset }) {
         {t(archived ? "assetDetail.unarchive" : "assetDetail.archive")}
       </Button>
       <FormError error={setArchived.error} scope="assetDetail" />
+      <TrashButton asset={asset} />
     </>
   );
 }

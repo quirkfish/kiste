@@ -268,6 +268,8 @@ export type SearchFilter = {
   openComments?: boolean;
   /** „Im Spiel“ (ADR 0023); trifft nur Assets, nie Kandidaten-Sets. */
   inGame?: UsageState;
+  /** true: nur Assets mit Löschvorschlag (ADR 0024). */
+  deletionSuggested?: boolean;
   /** Angelegt ab bzw. bis (einschließlich). */
   from?: Date;
   to?: Date;
@@ -399,8 +401,14 @@ export function searchAssets(db: Conn, f: SearchFilter = {}) {
   const where: SQL[] = [kind === "any" ? sql`1 = 1` : sql`a.kind = ${kind}`];
   if (match) where.push(sql`asset_fts MATCH ${match}`);
   const archive = f.archive ?? "active";
-  if (archive !== "all")
-    where.push(archive === "active" ? sql`a.archived_at IS NULL` : sql`a.archived_at IS NOT NULL`);
+  if (archive === "trash") where.push(sql`a.deleted_at IS NOT NULL`);
+  else {
+    where.push(sql`a.deleted_at IS NULL`);
+    if (archive !== "all")
+      where.push(
+        archive === "active" ? sql`a.archived_at IS NULL` : sql`a.archived_at IS NOT NULL`,
+      );
+  }
   if (f.project) where.push(sql`a.project_id = ${getProject(db, f.project, f.projectIds).id}`);
   if (f.projectIds) {
     const ids = f.projectIds.map((id) => sql`${id}`);
@@ -450,6 +458,7 @@ export function searchAssets(db: Conn, f: SearchFilter = {}) {
           : sql`NOT ${any}`,
     );
   }
+  if (f.deletionSuggested) where.push(sql`a.deletion_suggested_at IS NOT NULL`);
   if (f.from) where.push(sql`a.created_at >= ${f.from.getTime()}`);
   if (f.to) where.push(sql`a.created_at <= ${f.to.getTime()}`);
   if (f.tag) {

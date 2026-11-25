@@ -370,6 +370,16 @@ export function AssetFilters({
           checked={search.archived === true}
           onChange={(on) => onChange({ archived: on || undefined })}
         />
+        <ToggleChip
+          label={t("assets.filters.deletionSuggested")}
+          checked={search.deletionSuggested === true}
+          onChange={(on) => onChange({ deletionSuggested: on || undefined })}
+        />
+        <ToggleChip
+          label={t("assets.filters.trash")}
+          checked={search.trash === true}
+          onChange={(on) => onChange({ trash: on || undefined })}
+        />
         {active > 0 && (
           <Button type="button" variant="ghost" size="sm" onClick={() => onChange(NO_FILTERS)}>
             {t("assets.filters.reset")}

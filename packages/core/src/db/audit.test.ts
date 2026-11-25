@@ -428,6 +428,11 @@ describe("details", () => {
       },
       "asset.archived": {},
       "asset.unarchived": {},
+      "asset.trashed": {},
+      "asset.restored": {},
+      "asset.purged": { name: "Anker", versions: 2, reason: "admin" },
+      "asset.deletion_suggested": { reason: "Doppelt" },
+      "asset.deletion_suggestion_cleared": {},
       "asset.moved": {
         direction: "out",
         from: project,

@@ -131,6 +131,7 @@ test("jeder Schlüssel steht im Ergebnis, damit der Router Ungültiges überschr
     [
       "archived",
       "creator",
+      "deletionSuggested",
       "from",
       "inGame",
       "kind",
@@ -142,6 +143,7 @@ test("jeder Schlüssel steht im Ergebnis, damit der Router Ungültiges überschr
       "status",
       "tag",
       "to",
+      "trash",
       "type",
       "view",
       "withRejected",

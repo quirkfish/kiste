@@ -243,6 +243,10 @@ Welche Version ein Spiel (allgemein: ein Verbraucher) gerade benutzt, weiß nur 
 
 Danach hat jedes Asset `usage` (`in_game` mit den Versionen, `left_game`, `never`), `kiste search --in-game <zustand>` und `search_assets` (`inGame`) filtern danach, `get_asset` nennt die Pfade im Spiel und den letzten Sync, und die Web-UI zeigt „Im Spiel“ bzw. „Spiel nutzt v2“, wenn die aktuelle Version eine andere ist. Eine am CLI vorbei kopierte Datei sieht Kiste nicht.
 
+### 2.3 Löschen vorschlagen
+
+Agenten löschen nie ([ADR 0024](decisions/0024-papierkorb-und-loeschvorschlaege.md), F-94). Ist ein Asset oder Set überholt (doppelt, verworfenes Experiment), schlagen sie es mit Grund vor: `kiste suggest-delete <projekt/asset> --reason "…"` bzw. MCP `suggest_deletion` (`PUT /api/v1/assets/{id}/deletion-suggestion`, ab Bearbeiter). `--withdraw` bzw. `withdraw: true` nimmt den Vorschlag zurück. Ein Mensch sieht ihn in der Bibliothek (Filter „Löschvorschläge“) und legt das Asset in den Papierkorb oder verwirft den Vorschlag. Ein Asset im Spiel lässt sich nicht vorschlagen (409 `in_game`).
+
 ## 3. Dateien: vorsignierte URLs und `curl`
 
 Wer kein `kiste` hat, bekommt von MCP (und der API) eine vorsignierte URL. Sie braucht kein Token und ist bis zum Ablauf ein Geheimnis wie ein Token: nicht ins Log, nicht ins Repo. Hintergrund: [ADR 0009](decisions/0009-vorsignierte-urls.md).

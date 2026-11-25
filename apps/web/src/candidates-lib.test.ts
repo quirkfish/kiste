@@ -330,6 +330,8 @@ function detail(): CandidateSetDetail {
     currentVersion: 5,
     openComments: 0,
     usage: { state: "never", versions: [], modified: false },
+    deletedAt: null,
+    deletionSuggestion: null,
     archivedAt: null,
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",

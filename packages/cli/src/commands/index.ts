@@ -10,6 +10,7 @@ import { search } from "./search.ts";
 import { set } from "./set.ts";
 import { show } from "./show.ts";
 import { status } from "./status.ts";
+import { suggestDelete } from "./suggest-delete.ts";
 import { sync } from "./sync.ts";
 import { update } from "./update.ts";
 import { whoami } from "./whoami.ts";
@@ -27,6 +28,7 @@ export const COMMANDS: readonly Command[] = [
   show,
   update,
   status,
+  suggestDelete,
   comment,
   feedback,
   set,

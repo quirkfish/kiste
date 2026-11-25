@@ -51,6 +51,10 @@ export type AssetSearch = {
   inGame?: UsageState;
   /** Archivierte Assets einblenden. */
   archived?: true;
+  /** Nur der Papierkorb (ADR 0024); hat Vorrang vor `archived`. */
+  trash?: true;
+  /** Nur Assets mit Löschvorschlag (ADR 0024). */
+  deletionSuggested?: true;
   /** Verworfene Assets zeigen: Die Bibliothek blendet sie standardmäßig aus (sie stehen bei „Freigegebene zuerst“ am Ende). */
   withRejected?: true;
   /** Darstellung als Tabelle statt als Raster (Standard: Raster, dort ist Audio zu sehen und zu hören). */
@@ -72,6 +76,8 @@ export const FILTER_KEYS = [
   "openComments",
   "inGame",
   "archived",
+  "trash",
+  "deletionSuggested",
   "withRejected",
 ] as const;
 
@@ -146,6 +152,8 @@ export function parseAssetSearch(raw: Record<string, unknown>): AssetSearch {
     openComments: raw.openComments === true ? true : undefined,
     inGame: oneOf(USAGE_STATES, raw.inGame),
     archived: raw.archived === true ? true : undefined,
+    trash: raw.trash === true ? true : undefined,
+    deletionSuggested: raw.deletionSuggested === true ? true : undefined,
     withRejected: raw.withRejected === true ? true : undefined,
     view: raw.view === "list" ? "list" : undefined,
   });
@@ -208,12 +216,21 @@ export function searchParams(search: AssetSearch, project?: string) {
     sort: sortOf(search),
     openComments: search.openComments ? ("true" as const) : undefined,
     inGame: search.kind === "candidate_set" ? undefined : search.inGame,
-    archive: search.archived ? ("all" as const) : undefined,
+    archive: search.trash ? ("trash" as const) : search.archived ? ("all" as const) : undefined,
+    deletionSuggested: search.deletionSuggested ? ("true" as const) : undefined,
   };
 }
 
 /** Die Filter, die `kiste search` nicht kennt: Sie wirken nur in der Oberfläche. */
-const CLI_GAPS = ["creator", "from", "to", "openComments", "archived"] as const;
+const CLI_GAPS = [
+  "creator",
+  "from",
+  "to",
+  "openComments",
+  "archived",
+  "trash",
+  "deletionSuggested",
+] as const;
 export type CliGap = (typeof CLI_GAPS)[number];
 
 /**

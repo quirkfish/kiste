@@ -13,7 +13,7 @@ import {
   type TokenScope,
 } from "@kiste/core";
 import { checksOf, checksSummary } from "@kiste/core/checks";
-import { encodeCommentCursor } from "@kiste/core/db";
+import { DELETION_REASON_MAX_LENGTH, encodeCommentCursor } from "@kiste/core/db";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { IdempotencyKey } from "./idempotency.ts";
@@ -61,7 +61,7 @@ type DownloadUrlDto = z.infer<typeof DownloadUrlSchema>;
 
 /** Ein Aufruf der REST-API unter `/api/v1`, wie ihn ein Werkzeug braucht. */
 export type ApiRequest = {
-  method: "GET" | "POST" | "PATCH" | "PUT";
+  method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
   /** Pfad unter `/api/v1`, Parameter schon kodiert (`segment`). */
   path: string;
   query?: Record<string, string | number | undefined>;
@@ -177,6 +177,10 @@ export const HINTS: Record<string, string> = {
   // Nur aus `set_favorite` (ADR 0020) und `set_built` (ADR 0021). Hier stehen nur Codes, die ein Werkzeug liefern kann;
   // was curl beim Einlösen einer URL meldet (etwa `url_used`), steht in der Beschreibung des Werkzeugs, das die URL
   // ausgibt.
+  // Löschvorschläge (ADR 0024).
+  in_game:
+    "The asset is in the game (kiste.json of the game's repo), so it cannot be suggested for deletion. Remove it from the game and run kiste sync first.",
+  trashed: "The asset is already in the trash; a human deletes it or restores it.",
   set_archived: "The candidate set is archived; a human has to restore it in the web UI first.",
   target_archived: "The target asset is archived; a human has to restore it in the web UI first.",
   agent_only:
@@ -413,6 +417,7 @@ const SERVER_INSTRUCTIONS = `Kiste stores the assets of creative projects (image
 - Renditions (e.g. preview-glb, the 3D preview of a .blend) go first: upload_rendition gives a URL per file, its upload answers with the sha256, and that goes into renditions of upload_version or add_candidates.
 - Status of a version: draft, review, approved, rejected. Agents set only draft or review; approving and rejecting is up to humans. review means "I consider it done": the version appears in the humans' list "Submitted", which waits for no one; draft is only for steps in between. A finished result goes to review, also each motif of a series that is not a candidate set. To ask a human something, @mention them in a comment.
 - In the game (ADR 0023): Kiste knows which versions a game uses from kiste.json in the game's repo. There, run kiste init once, fetch assets only with kiste pull (it records each file), and run kiste sync after every change to the game's assets (it drops deleted files and reports the list). get_asset shows inGame; search_assets filters with inGame (in_game, left_game, never). Copying a file into the game past the CLI keeps it invisible to Kiste.
+- Deleting: agents never delete. If an asset or set is obsolete (a duplicate, a superseded experiment), flag it with suggest_deletion and a reason; a human decides. Assets in the game cannot be suggested.
 - Tools that create something take an optional idempotencyKey: one random key per operation, the same key when retrying.
 - A token acts with the role its user has in each project, editor at most (agent tokens act as editor in the projects they may use). A 404 for a project or asset you should see means the token's project list or the user's membership does not cover it; Error insufficient_role (HTTP 403) means the role is too low: ask a project admin. Neither changes by retrying.
 - Errors are text with a code, e.g. "Error insufficient_scope (HTTP 403): …".`;
@@ -486,6 +491,7 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
             modified: a.usage.modified || undefined,
           },
     archived: a.archivedAt !== null,
+    deletionSuggested: a.deletionSuggestion ? a.deletionSuggestion.reason : undefined,
     url: assetWebUrl(publicUrl, a),
     updatedAt: a.updatedAt,
   });
@@ -1532,6 +1538,50 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
           state: c.state,
           resolvedInVersion: c.resolvedInVersion,
           resolvedAt: c.resolvedAt,
+        };
+      }),
+  );
+
+  server.registerTool(
+    "suggest_deletion",
+    {
+      title: "Suggest deleting an asset",
+      description: `Suggest that a human delete an asset or candidate set you consider obsolete (a duplicate, a superseded experiment), with a short reason. Agents never delete: the human sees the suggestion in the library and decides. A new suggestion replaces the previous one; withdraw: true takes it back. An asset in the game gives in_game. Returns the asset's reference, the suggestion (or null) and its web link. ${needs("read", "write")}`,
+      inputSchema: z.object({
+        asset: AssetRef,
+        reason: z
+          .string()
+          .trim()
+          .min(1)
+          .max(DELETION_REASON_MAX_LENGTH)
+          .optional()
+          .describe(
+            'Why it can go, e.g. "duplicate of space-boys/anchor-2"; required unless withdraw',
+          ),
+        withdraw: z.boolean().optional().describe("true: take back the suggestion"),
+      }),
+      annotations: WRITES,
+    },
+    ({ asset, reason, withdraw }) =>
+      respond(async () => {
+        const a = await resolveAsset(asset);
+        if (!withdraw && !reason) throw new Error("reason is required unless withdraw is true");
+        const updated = await api<AssetDto>(
+          withdraw
+            ? { method: "DELETE", path: `/assets/${segment(a.id)}/deletion-suggestion` }
+            : {
+                method: "PUT",
+                path: `/assets/${segment(a.id)}/deletion-suggestion`,
+                body: { reason },
+              },
+        );
+        return {
+          asset: updated.ref,
+          deletionSuggestion: updated.deletionSuggestion && {
+            reason: updated.deletionSuggestion.reason,
+            at: updated.deletionSuggestion.at,
+          },
+          url: assetWebUrl(publicUrl, updated),
         };
       }),
   );

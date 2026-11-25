@@ -144,13 +144,14 @@ export function searchRoutes(db: Db, publicUrl: string) {
       },
     }),
     (c) => {
-      const { from, to, openComments, ...query } = c.req.valid("query");
+      const { from, to, openComments, deletionSuggested, ...query } = c.req.valid("query");
       // Ein reines Datum bei `to` gilt für den ganzen Tag.
       const toDate = to ? new Date(to.length === 10 ? `${to}T23:59:59.999Z` : to) : undefined;
       const result = searchAssets(db, {
         ...query,
         projectIds: allowedProjects(c.get("actor")),
         openComments: openComments === undefined ? undefined : openComments === "true",
+        deletionSuggested: deletionSuggested === "true",
         from: from ? new Date(from) : undefined,
         to: toDate,
       });

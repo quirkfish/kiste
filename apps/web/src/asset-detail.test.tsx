@@ -606,6 +606,28 @@ test("Archivieren und Wiederherstellen", async () => {
   expect(page.getByRole("button", { name: "Archive" })).toBeTruthy();
 });
 
+test("Löschvorschlag: Hinweis mit Grund, Verwerfen; dann in den Papierkorb und zurück", async () => {
+  const suggested = {
+    at: "2026-01-01T00:00:00.000Z",
+    by: { id: "u-bot", handle: "bot", name: "Bot", kind: "agent" as const },
+    reason: "Doppelt",
+  };
+  const calls = server(undefined, {
+    assets: [{ ...HULL, deletionSuggestion: suggested }, ANCHOR],
+  });
+  const { page } = await detail();
+  await page.findByText(/Bot suggests deleting it/);
+  fireEvent.click(page.getByRole("button", { name: "Dismiss" }));
+  await waitFor(() => expect(page.queryByText(/suggests deleting/)).toBeNull());
+  expect(routes(calls)).toContain(`DELETE /assets/${HULL.id}/deletion-suggestion`);
+
+  fireEvent.click(page.getByRole("button", { name: "Move to trash" }));
+  await page.findByText("In the trash");
+  fireEvent.click(page.getByRole("button", { name: "Restore" }));
+  await waitFor(() => expect(page.queryByText("In the trash")).toBeNull());
+  expect(routes(calls)).toContain(`POST /assets/${HULL.id}/restore`);
+});
+
 test("Metadaten: Prompt hervorgehoben und kopierbar, ausgelesene Werte, freie Metadaten und Herkunft als JSON", async () => {
   server();
   const { page } = await detail();

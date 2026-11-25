@@ -55,6 +55,7 @@ const app = createApp({
   publicUrl: config.publicUrl,
   maxUploadBytes: config.maxUploadBytes,
   auditRetention: config.auditRetention,
+  trashDays: config.trashDays,
   webDir: existsSync(webDir) ? webDir : undefined,
   cliBundle,
 });

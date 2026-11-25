@@ -76,6 +76,8 @@ export function syncUsage(
           and(
             eq(assets.projectId, projectId),
             eq(assets.kind, "asset"),
+            // Im Papierkorb zählt es als unbekannt: Es darf nicht wieder ins Spiel (ADR 0024).
+            isNull(assets.deletedAt),
             inArray(assets.slug, slugs.slice(i, i + 500)),
           ),
         )

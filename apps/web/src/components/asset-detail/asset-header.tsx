@@ -8,6 +8,7 @@ import { InGameBadge, StatusBadge } from "@/components/asset-badges";
 import { AssetActions } from "@/components/asset-detail/asset-actions";
 import { AssetTags } from "@/components/asset-detail/asset-tags";
 import { AssetTitle } from "@/components/asset-detail/asset-title";
+import { TrashNotice } from "@/components/asset-detail/trash-controls";
 import { RoleNotice } from "@/components/role-notice";
 import { StatusActions } from "@/components/status/status-actions";
 import { Badge } from "@/components/ui/badge";
@@ -58,7 +59,11 @@ export function AssetHeader({
           </span>
         )}
         <InGameBadge usage={asset.usage} currentVersion={asset.currentVersion} />
-        {asset.archivedAt && <Badge>{t("assets.archived")}</Badge>}
+        {asset.deletedAt ? (
+          <Badge className="bg-destructive/10 text-destructive">{t("trash.badge")}</Badge>
+        ) : (
+          asset.archivedAt && <Badge>{t("assets.archived")}</Badge>
+        )}
         {version && (
           <span className="text-muted-foreground text-xs">
             {t("assetDetail.shown", {
@@ -68,6 +73,7 @@ export function AssetHeader({
           </span>
         )}
       </div>
+      <TrashNotice asset={asset} />
       <RoleNotice project={asset.projectSlug} />
       {version && <StatusActions asset={asset} version={version} />}
       <AssetTags asset={asset} />

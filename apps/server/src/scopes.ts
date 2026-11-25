@@ -139,6 +139,12 @@ export const ROUTE_ACCESS: ReadonlyMap<string, RouteAccess> = new Map(
     "PATCH /api/v1/assets/:id": write("path"),
     "POST /api/v1/assets/:id/archive": write("path"),
     "POST /api/v1/assets/:id/unarchive": write("path"),
+    // Papierkorb (ADR 0024): nur Menschen per Session; vorzeitig endgültig löschen nur Projekt-Admins.
+    "POST /api/v1/assets/:id/trash": { ...write("path"), noToken: true },
+    "POST /api/v1/assets/:id/restore": { ...write("path"), noToken: true },
+    "DELETE /api/v1/assets/:id": { ...projectAdmin("path"), noToken: true },
+    "PUT /api/v1/assets/:id/deletion-suggestion": write("path"),
+    "DELETE /api/v1/assets/:id/deletion-suggestion": write("path"),
     // Quelle aus dem Pfad (Projekt-Admin); das Zielprojekt im Body prüft der Handler (Bearbeiter).
     "POST /api/v1/assets/:id/move": projectAdmin("path"),
 

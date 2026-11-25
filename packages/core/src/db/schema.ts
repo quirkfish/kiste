@@ -185,6 +185,16 @@ export const assets = sqliteTable(
     setRaw: integer("set_raw", { mode: "boolean" }).notNull().default(false),
     currentVersionId: text("current_version_id").references((): AnySQLiteColumn => versions.id),
     archivedAt: integer("archived_at", { mode: "timestamp_ms" }),
+    /**
+     * Im Papierkorb seit (ADR 0024); dann ist auch `archived_at` gesetzt. Nach `KISTE_TRASH_DAYS` räumt Kiste es weg.
+     */
+    deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+    /** Wer es in den Papierkorb legte; leer beim Admin-Token. */
+    deletedBy: text("deleted_by").references(() => users.id),
+    /** Löschvorschlag (ADR 0024): seit wann, von wem (leer beim Admin-Token) und warum; leer ohne Vorschlag. */
+    deletionSuggestedAt: integer("deletion_suggested_at", { mode: "timestamp_ms" }),
+    deletionSuggestedBy: text("deletion_suggested_by").references(() => users.id),
+    deletionSuggestionReason: text("deletion_suggestion_reason"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -193,6 +203,8 @@ export const assets = sqliteTable(
     index("assets_created").on(t.createdAt),
     index("assets_updated").on(t.updatedAt),
     index("assets_type").on(t.type),
+    // Der Papierkorb und das Aufräumen nach Frist lesen nur die wenigen gelöschten.
+    index("assets_deleted").on(t.deletedAt).where(sql`${t.deletedAt} IS NOT NULL`),
     // Offene Verwerfungen: Ist die verworfene Version noch die aktuelle ihres Assets? (#51)
     index("assets_current_version").on(t.currentVersionId),
     // Entschiedene Sets: Feedback und Eingang finden die wenigen Sets mit Entscheidung, ohne alle Assets zu lesen.

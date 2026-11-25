@@ -229,6 +229,8 @@ export function hit(projectSlug: string, name: string, fields: Partial<SearchHit
     currentVersion: 1,
     openComments: 0,
     usage: { state: "never", versions: [], modified: false },
+    deletedAt: null,
+    deletionSuggestion: null,
     archivedAt: null,
     createdAt: NOW,
     updatedAt: NOW,
@@ -348,6 +350,20 @@ function assetsApi(
   }
   if (call === "POST archive" || call === "POST unarchive") {
     asset.archivedAt = rest === "archive" ? NOW : null;
+    return Response.json(asset);
+  }
+  // Papierkorb und Löschvorschlag (ADR 0024).
+  if (call === "POST trash" || call === "POST restore") {
+    const trashed = rest === "trash";
+    Object.assign(asset, {
+      deletedAt: trashed ? NOW : null,
+      archivedAt: trashed ? NOW : null,
+      ...(trashed ? { deletionSuggestion: null } : {}),
+    });
+    return Response.json(asset);
+  }
+  if (call === "DELETE deletion-suggestion") {
+    asset.deletionSuggestion = null;
     return Response.json(asset);
   }
   if (call === "POST move") {

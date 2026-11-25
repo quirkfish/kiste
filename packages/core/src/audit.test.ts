@@ -40,6 +40,11 @@ describe("Katalog", () => {
       "asset.updated",
       "asset.archived",
       "asset.unarchived",
+      "asset.trashed",
+      "asset.restored",
+      "asset.purged",
+      "asset.deletion_suggested",
+      "asset.deletion_suggestion_cleared",
       "asset.moved",
       "asset.tags_changed",
     ]);

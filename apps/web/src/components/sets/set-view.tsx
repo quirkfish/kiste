@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { candidateSetQuery } from "@/api";
 import { ArchiveButton, MoveDialog } from "@/components/asset-detail/asset-actions";
 import { AssetTitle } from "@/components/asset-detail/asset-title";
+import { TrashNotice } from "@/components/asset-detail/trash-controls";
 import { RoleNotice } from "@/components/role-notice";
 import { Kbd } from "@/components/sets/candidate-badges";
 import { CandidateGrid } from "@/components/sets/candidate-grid";
@@ -69,9 +70,14 @@ function SetHeader({ set, raw }: { set: Asset; raw: boolean }) {
           {t("sets.kind")}
         </Badge>
         {raw && <RawBadge />}
-        {set.archivedAt && <Badge>{t("assets.archived")}</Badge>}
+        {set.deletedAt ? (
+          <Badge className="bg-destructive/10 text-destructive">{t("trash.badge")}</Badge>
+        ) : (
+          set.archivedAt && <Badge>{t("assets.archived")}</Badge>
+        )}
       </div>
       {raw && <p className="text-muted-foreground text-sm">{t("sets.raw.hint")}</p>}
+      <TrashNotice asset={set} />
       <RoleNotice project={set.projectSlug} />
     </>
   );

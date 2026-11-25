@@ -1,20 +1,26 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import {
+  clearDeletionSuggestion,
   createAsset,
   type Db,
+  DELETION_REASON_MAX_LENGTH,
   getAsset,
   getAssetByRef,
   listAssets,
   moveAsset,
+  restoreAsset,
   setAssetArchived,
+  suggestDeletion,
+  trashAsset,
   updateAsset,
 } from "@kiste/core/db";
+import type { BlobStore } from "@kiste/core/storage";
 import { createVersions } from "@kiste/core/versions";
 import { accessibleProject, allowedProjects, assertProjectRole } from "../access.ts";
 import { auditContext } from "../audit.ts";
 import { actingUser } from "../auth.ts";
 import { IdempotencyHeaders, idempotencyErrors, idempotent, replayable } from "../idempotency.ts";
-import { Archive, createRouter, errorResponses, json, jsonBody } from "../openapi.ts";
+import { AssetArchive, createRouter, errorResponses, json, jsonBody } from "../openapi.ts";
 import {
   AssetCreate,
   AssetKind,
@@ -24,6 +30,7 @@ import {
   VersionCreate,
   VersionStatus,
 } from "../schemas.ts";
+import { purgeWithBlobs } from "../trash.ts";
 
 // Die Tags ändert nur `PUT /assets/{id}/tags`; ein `tags` am PATCH wäre sonst ein stillschweigend ignoriertes Feld.
 const AssetUpdate = AssetCreate.omit({ project: true, tags: true })
@@ -39,7 +46,7 @@ const AssetParam = z.object({ id: z.string().openapi({ param: { name: "id", in: 
 const tags = ["Assets"];
 const PROJECT_NOT_FOUND = "Projekt nicht gefunden";
 
-export function assetRoutes(db: Db, publicUrl: string) {
+export function assetRoutes(db: Db, publicUrl: string, blobs: BlobStore) {
   const router = createRouter();
 
   router.openapi(
@@ -55,7 +62,7 @@ export function assetRoutes(db: Db, publicUrl: string) {
           }),
           type: AssetType.optional(),
           status: VersionStatus.optional(),
-          archive: Archive,
+          archive: AssetArchive,
           cursor: z.string().optional().openapi({ description: "`nextCursor` der vorigen Seite" }),
           limit: z.coerce.number().int().min(1).max(200).default(50),
         }),
@@ -188,6 +195,124 @@ export function assetRoutes(db: Db, publicUrl: string) {
         ),
     );
   }
+
+  // Papierkorb (ADR 0024): Ablegen und Zurückholen nur Menschen per Session ab Bearbeiter, nie ein API-Token.
+  router.openapi(
+    createRoute({
+      method: "post",
+      path: "/assets/{id}/trash",
+      tags,
+      summary: "In den Papierkorb legen",
+      description:
+        "Archiviert das Asset mit; nach `KISTE_TRASH_DAYS` (Standard 30) löscht Kiste es endgültig. Ein Löschvorschlag ist damit erledigt. Ein Asset im Spiel (ADR 0023) ergibt 409 `in_game`. Nur per Session, nie mit einem API-Token.",
+      request: { params: AssetParam },
+      responses: { 200: json(AssetSchema, "Im Papierkorb"), ...errorResponses(404, 409) },
+    }),
+    (c) =>
+      c.json(
+        toAssetDto(
+          trashAsset(
+            db,
+            c.req.valid("param").id,
+            actingUser(c.get("actor")).userId,
+            auditContext(c),
+          ),
+          publicUrl,
+        ),
+        200,
+      ),
+  );
+
+  router.openapi(
+    createRoute({
+      method: "post",
+      path: "/assets/{id}/restore",
+      tags,
+      summary: "Aus dem Papierkorb zurückholen",
+      description: "Das Asset ist danach aktiv, nicht archiviert. Nur per Session.",
+      request: { params: AssetParam },
+      responses: { 200: json(AssetSchema, "Zurückgeholt"), ...errorResponses(404) },
+    }),
+    (c) =>
+      c.json(
+        toAssetDto(restoreAsset(db, c.req.valid("param").id, auditContext(c)), publicUrl),
+        200,
+      ),
+  );
+
+  router.openapi(
+    createRoute({
+      method: "delete",
+      path: "/assets/{id}",
+      tags,
+      summary: "Endgültig löschen (vor Ablauf der Frist)",
+      description:
+        "Nur Assets im Papierkorb (sonst 409 `not_trashed`) und nur Projekt-Admins per Session. Löscht Versionen, Dateien, Kommentare und Verlauf; Dateien, auf die nichts mehr zeigt, verschwinden aus dem Speicher.",
+      request: { params: AssetParam },
+      responses: {
+        200: json(z.object({ blobs: z.number().int() }), "Gelöscht; `blobs`: freigegebene Dateien"),
+        ...errorResponses(404, 409),
+      },
+    }),
+    async (c) =>
+      c.json(
+        await purgeWithBlobs(db, blobs, c.req.valid("param").id, "admin", auditContext(c)),
+        200,
+      ),
+  );
+
+  router.openapi(
+    createRoute({
+      method: "put",
+      path: "/assets/{id}/deletion-suggestion",
+      tags,
+      summary: "Löschen vorschlagen",
+      description:
+        "Agenten und Menschen ab Bearbeiter schlagen vor, ein Asset zu löschen; löschen tut ein Mensch. Ein neuer Vorschlag ersetzt den alten. Ein Asset im Spiel ergibt 409 `in_game`, eines im Papierkorb 409 `trashed`.",
+      request: {
+        params: AssetParam,
+        ...jsonBody(
+          z
+            .object({ reason: z.string().trim().min(1).max(DELETION_REASON_MAX_LENGTH) })
+            .strict()
+            .openapi("DeletionSuggestionInput"),
+        ),
+      },
+      responses: { 200: json(AssetSchema, "Vorgeschlagen"), ...errorResponses(404, 409, 422) },
+    }),
+    (c) =>
+      c.json(
+        toAssetDto(
+          suggestDeletion(
+            db,
+            c.req.valid("param").id,
+            { reason: c.req.valid("json").reason, by: actingUser(c.get("actor")).userId },
+            auditContext(c),
+          ),
+          publicUrl,
+        ),
+        200,
+      ),
+  );
+
+  router.openapi(
+    createRoute({
+      method: "delete",
+      path: "/assets/{id}/deletion-suggestion",
+      tags,
+      summary: "Löschvorschlag verwerfen",
+      request: { params: AssetParam },
+      responses: { 200: json(AssetSchema, "Verworfen"), ...errorResponses(404) },
+    }),
+    (c) =>
+      c.json(
+        toAssetDto(
+          clearDeletionSuggestion(db, c.req.valid("param").id, auditContext(c)),
+          publicUrl,
+        ),
+        200,
+      ),
+  );
 
   router.openapi(
     createRoute({

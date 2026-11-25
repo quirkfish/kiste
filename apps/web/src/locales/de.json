@@ -540,7 +540,9 @@
       "archived": "Archivierte anzeigen",
       "openComments": "Mit offenen Kommentaren",
       "reset": "Filter zurücksetzen",
-      "resetAll": "Suche und Filter löschen"
+      "resetAll": "Suche und Filter löschen",
+      "deletionSuggested": "Löschvorschläge",
+      "trash": "Papierkorb"
     }
   },
   "assetDetail": {
@@ -1212,6 +1214,11 @@
         "updated": "hat das Asset geändert",
         "archived": "hat das Asset archiviert",
         "unarchived": "hat das Asset wiederhergestellt",
+        "trashed": "hat das Asset in den Papierkorb gelegt",
+        "restored": "hat das Asset aus dem Papierkorb geholt",
+        "purged": "hat das Asset endgültig gelöscht",
+        "deletion_suggested": "hat vorgeschlagen, das Asset zu löschen",
+        "deletion_suggestion_cleared": "hat den Löschvorschlag verworfen",
         "moved": "hat das Asset verschoben",
         "tags_changed": "hat die Tags des Assets geändert"
       },
@@ -1746,5 +1753,28 @@
   },
   "sprite": {
     "playAll": "Alle abspielen"
+  },
+  "trash": {
+    "move": "In den Papierkorb",
+    "badge": "Im Papierkorb",
+    "notice": "Liegt im Papierkorb und wird nach Ablauf der Frist endgültig gelöscht.",
+    "restore": "Zurückholen",
+    "accept": "Löschen",
+    "dismiss": "Verwerfen",
+    "admin": "Admin",
+    "suggested": "{{by}} schlägt vor, es zu löschen",
+    "bulkInGame_one": "{{count}} Asset ist im Spiel und blieb liegen.",
+    "bulkInGame_other": "{{count}} Assets sind im Spiel und blieben liegen.",
+    "purge": {
+      "open": "Endgültig löschen",
+      "title": "„{{name}}“ endgültig löschen?",
+      "description": "Alle Versionen, Dateien, Kommentare und der Verlauf verschwinden sofort. Das lässt sich nicht rückgängig machen.",
+      "submit": "Endgültig löschen"
+    },
+    "errors": {
+      "in_game": "Das Asset ist im Spiel (kiste.json). Erst aus dem Spiel nehmen und kiste sync laufen lassen.",
+      "not_trashed": "Nur Assets im Papierkorb lassen sich endgültig löschen.",
+      "trashed": "Das Asset liegt schon im Papierkorb."
+    }
   }
 }

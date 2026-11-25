@@ -540,7 +540,9 @@
       "archived": "Show archived",
       "openComments": "With open comments",
       "reset": "Reset filters",
-      "resetAll": "Clear search and filters"
+      "resetAll": "Clear search and filters",
+      "deletionSuggested": "Deletion suggestions",
+      "trash": "Trash"
     }
   },
   "assetDetail": {
@@ -1212,6 +1214,11 @@
         "updated": "updated the asset",
         "archived": "archived the asset",
         "unarchived": "unarchived the asset",
+        "trashed": "moved the asset to the trash",
+        "restored": "restored the asset from the trash",
+        "purged": "deleted the asset permanently",
+        "deletion_suggested": "suggested deleting the asset",
+        "deletion_suggestion_cleared": "dismissed the deletion suggestion",
         "moved": "moved the asset",
         "tags_changed": "changed the asset's tags"
       },
@@ -1746,5 +1753,28 @@
   },
   "sprite": {
     "playAll": "Play all"
+  },
+  "trash": {
+    "move": "Move to trash",
+    "badge": "In the trash",
+    "notice": "In the trash; it will be deleted permanently when the deadline passes.",
+    "restore": "Restore",
+    "accept": "Delete",
+    "dismiss": "Dismiss",
+    "admin": "Admin",
+    "suggested": "{{by}} suggests deleting it",
+    "bulkInGame_one": "{{count}} asset is in the game and was kept.",
+    "bulkInGame_other": "{{count}} assets are in the game and were kept.",
+    "purge": {
+      "open": "Delete permanently",
+      "title": "Delete “{{name}}” permanently?",
+      "description": "All versions, files, comments and history disappear right away. This cannot be undone.",
+      "submit": "Delete permanently"
+    },
+    "errors": {
+      "in_game": "The asset is in the game (kiste.json). Remove it from the game and run kiste sync first.",
+      "not_trashed": "Only assets in the trash can be deleted permanently.",
+      "trashed": "The asset is already in the trash."
+    }
   }
 }

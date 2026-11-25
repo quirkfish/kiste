@@ -34,6 +34,8 @@ const EXCEPTIONS: Record<string, ProjectRole> = {
   "DELETE /api/v1/projects/:project/members/:userId": "project_admin",
   // Die Quelle; im Ziel genügt Bearbeiter (Handler).
   "POST /api/v1/assets/:id/move": "project_admin",
+  // Vorzeitig endgültig löschen (ADR 0024).
+  "DELETE /api/v1/assets/:id": "project_admin",
   // Eigene ab Kommentator; ob ein fremder geht, entscheidet die Moderation im Core.
   "PATCH /api/v1/comments/:id": "commenter",
   "DELETE /api/v1/comments/:id": "commenter",
@@ -73,6 +75,10 @@ const NO_TOKEN_PATH = [
   "GET /api/v1/assets/:id/share-links",
   "POST /api/v1/share-links",
   "POST /api/v1/share-links/:id/revoke",
+  // Papierkorb (ADR 0024): Agenten schlagen nur vor.
+  "POST /api/v1/assets/:id/trash",
+  "POST /api/v1/assets/:id/restore",
+  "DELETE /api/v1/assets/:id",
 ];
 /** Token-Akteure der Matrix, die nicht das Admin-Token sind; keines ist ein Agenten-Token ohne Projektbeschränkung. */
 const TOKENS: readonly string[] = ["editorToken", "projectAdminToken", "agentToken"];

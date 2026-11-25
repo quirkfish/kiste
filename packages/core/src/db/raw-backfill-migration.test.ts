@@ -211,6 +211,11 @@ test("alte Rohmaterial-Sets bekommen Ziel, Version im Ziel, Favorit und Wahl aus
     try {
       const sql = db.$client;
       const after = dump(sql);
+      // Spalten späterer Migrationen (0032 Papierkorb) gab es vorher nicht.
+      for (const row of Object.values(after.assets) as Row[]) {
+        for (const key of Object.keys(row))
+          if (!(key in (before.assets[row.id as string] as Row))) delete row[key];
+      }
 
       // Genau die drei Sets und ihre Kandidaten ändern sich, sonst nichts: weder Assets (aktuelle Version, Ziel,
       // `updated_at`) noch Versionen (Status), Kommentare oder Audit.

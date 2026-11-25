@@ -1,10 +1,12 @@
 import type { SearchHit } from "@kiste/api";
-import { useQuery } from "@tanstack/react-query";
-import { DownloadIcon } from "lucide-react";
+import { KisteApiError, unwrap } from "@kiste/api";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { DownloadIcon, Trash2Icon } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { fileUrl, versionQuery } from "@/api";
+import { ASSETS_KEY, client, fileUrl, versionQuery } from "@/api";
 import { CopyButton } from "@/components/copy-button";
 import { Button } from "@/components/ui/button";
+import { useCan } from "@/lib/can";
 import { mainFile } from "@/lib/version-info";
 
 /** So viele Namen nennt die Leiste, bevor sie „und n weitere“ sagt. */
@@ -32,6 +34,30 @@ export function SelectionBar({
     enabled: downloadable,
   });
   const file = version.data && mainFile(version.data);
+  // In den Papierkorb (ADR 0024): nur, wenn alles aus einem Projekt stammt, in dem die Person Bearbeiter ist.
+  const project = selection[0]?.projectSlug ?? "";
+  const mayTrash =
+    useCan(project, "write") &&
+    selection.every((hit) => hit.projectSlug === project && !hit.deletedAt);
+  const queryClient = useQueryClient();
+  const trash = useMutation({
+    mutationFn: async (hits: readonly SearchHit[]) => {
+      let inGame = 0;
+      for (const hit of hits) {
+        try {
+          unwrap(await client.api.POST("/assets/{id}/trash", { params: { path: { id: hit.id } } }));
+        } catch (err) {
+          if (err instanceof KisteApiError && err.code === "in_game") inGame++;
+          else throw err;
+        }
+      }
+      return { trashed: hits.length - inGame, inGame };
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ASSETS_KEY }),
+    onSuccess: (result) => {
+      if (result.inGame === 0) onClear();
+    },
+  });
   const refs = selection.map((hit) => hit.ref).join("\n");
   const names = selection.slice(0, NAMES_SHOWN).map((hit) => hit.name);
   if (selection.length > NAMES_SHOWN) {
@@ -72,6 +98,23 @@ export function SelectionBar({
             <DownloadIcon />
             {t("library.selection.download")}
           </Button>
+        )}
+        {mayTrash && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={trash.isPending}
+            onClick={() => trash.mutate(selection)}
+          >
+            <Trash2Icon />
+            {t("trash.move")}
+          </Button>
+        )}
+        {trash.data && trash.data.inGame > 0 && (
+          <span role="status" className="text-muted-foreground text-sm">
+            {t("trash.bulkInGame", { count: trash.data.inGame })}
+          </span>
         )}
         <Button type="button" variant="ghost" size="sm" onClick={onClear}>
           {t("library.selection.clear")}

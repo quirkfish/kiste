@@ -61,6 +61,11 @@ export const AUDIT_CATALOG = {
   "asset.updated": content("asset"),
   "asset.archived": content("asset"),
   "asset.unarchived": content("asset"),
+  "asset.trashed": content("asset"),
+  "asset.restored": content("asset"),
+  "asset.purged": content("asset"),
+  "asset.deletion_suggested": content("asset"),
+  "asset.deletion_suggestion_cleared": content("asset"),
   "asset.moved": content("asset"),
   "asset.tags_changed": content("asset"),
   "version.created": content("version"),
@@ -173,6 +178,12 @@ export type AuditDetailsMap = {
   };
   "asset.archived": Empty;
   "asset.unarchived": Empty;
+  "asset.trashed": Empty;
+  "asset.restored": Empty;
+  /** `admin`: vorzeitig von einem Projekt-Admin; `deadline`: nach `KISTE_TRASH_DAYS`. */
+  "asset.purged": { name: string; versions: number; reason: "admin" | "deadline" };
+  "asset.deletion_suggested": { reason: string };
+  "asset.deletion_suggestion_cleared": Empty;
   /** Zwei Zeilen: `out` mit dem Quellprojekt, `in` mit dem Zielprojekt als `project_id`. */
   "asset.moved": {
     direction: "out" | "in";

@@ -372,6 +372,96 @@ const SCENARIOS: Scenario[] = [
     ],
   },
   {
+    route: "POST /api/v1/assets/:id/trash",
+    name: "Asset in den Papierkorb",
+    auth: ["admin", "session"],
+    setup: (f) => f.asset(),
+    run: (_f, send, asset) => send("POST", `/assets/${asset.id}/trash`),
+    expect: (f, asset) => [
+      {
+        action: "asset.trashed",
+        project_id: f.project.id,
+        target_ref: "space-boys/anker",
+        target_id: asset.id,
+      },
+    ],
+  },
+  {
+    route: "POST /api/v1/assets/:id/restore",
+    name: "Asset aus dem Papierkorb",
+    auth: ["admin", "session"],
+    setup: async (f) => {
+      const asset = await f.asset();
+      await f.api("POST", `/assets/${asset.id}/trash`);
+      return asset;
+    },
+    run: (_f, send, asset) => send("POST", `/assets/${asset.id}/restore`),
+    expect: (f, asset) => [
+      {
+        action: "asset.restored",
+        project_id: f.project.id,
+        target_ref: "space-boys/anker",
+        target_id: asset.id,
+      },
+    ],
+  },
+  {
+    route: "DELETE /api/v1/assets/:id",
+    name: "Asset endgültig löschen",
+    auth: ["admin", "session"],
+    setup: async (f) => {
+      const asset = await f.asset();
+      await f.api("POST", `/assets/${asset.id}/trash`);
+      return asset;
+    },
+    run: (_f, send, asset) => send("DELETE", `/assets/${asset.id}`),
+    expect: (f, asset) => [
+      {
+        action: "asset.purged",
+        project_id: f.project.id,
+        target_ref: "space-boys/anker",
+        target_id: asset.id,
+        details: { name: "Anker", versions: 0, reason: "admin" },
+      },
+    ],
+  },
+  {
+    route: "PUT /api/v1/assets/:id/deletion-suggestion",
+    name: "Löschen vorschlagen",
+    auth: ALL,
+    setup: (f) => f.asset(),
+    run: (_f, send, asset) =>
+      send("PUT", `/assets/${asset.id}/deletion-suggestion`, { reason: "Doppelt" }),
+    expect: (f, asset) => [
+      {
+        action: "asset.deletion_suggested",
+        project_id: f.project.id,
+        target_ref: "space-boys/anker",
+        target_id: asset.id,
+        details: { reason: "Doppelt" },
+      },
+    ],
+  },
+  {
+    route: "DELETE /api/v1/assets/:id/deletion-suggestion",
+    name: "Löschvorschlag verwerfen",
+    auth: ALL,
+    setup: async (f) => {
+      const asset = await f.asset();
+      await f.api("PUT", `/assets/${asset.id}/deletion-suggestion`, { reason: "Doppelt" });
+      return asset;
+    },
+    run: (_f, send, asset) => send("DELETE", `/assets/${asset.id}/deletion-suggestion`),
+    expect: (f, asset) => [
+      {
+        action: "asset.deletion_suggestion_cleared",
+        project_id: f.project.id,
+        target_ref: "space-boys/anker",
+        target_id: asset.id,
+      },
+    ],
+  },
+  {
     route: "POST /api/v1/assets/:id/move",
     name: "Asset verschieben",
     auth: NO_TOKEN,

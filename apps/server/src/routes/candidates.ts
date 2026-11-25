@@ -18,7 +18,7 @@ import { auditContext } from "../audit.ts";
 import { actingUser } from "../auth.ts";
 import { IdempotencyHeaders, idempotencyErrors, idempotent, replayable } from "../idempotency.ts";
 import {
-  Archive,
+  AssetArchive,
   createRouter,
   Description,
   errorResponses,
@@ -211,7 +211,7 @@ export function candidateRoutes(db: Db, publicUrl: string) {
       request: {
         params: ProjectParam,
         query: z.object({
-          archive: Archive,
+          archive: AssetArchive,
           cursor: z.string().optional().openapi({ description: "`nextCursor` der vorigen Seite" }),
           limit: z.coerce.number().int().min(1).max(200).default(50),
         }),

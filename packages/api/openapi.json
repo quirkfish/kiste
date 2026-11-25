@@ -574,6 +574,44 @@
               "null"
             ]
           },
+          "deletedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Im Papierkorb seit (ADR 0024); `null`: nicht im Papierkorb"
+          },
+          "deletionSuggestion": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "at": {
+                "type": "string"
+              },
+              "by": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/UserRef"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "`null` beim Admin-Token"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "at",
+              "by",
+              "reason"
+            ],
+            "description": "Löschvorschlag (ADR 0024); `by` `null` beim Admin-Token"
+          },
           "createdAt": {
             "type": "string"
           },
@@ -603,6 +641,8 @@
           "openComments",
           "usage",
           "archivedAt",
+          "deletedAt",
+          "deletionSuggestion",
           "createdAt",
           "updatedAt",
           "url"
@@ -851,6 +891,20 @@
             ]
           }
         },
+        "additionalProperties": false
+      },
+      "DeletionSuggestionInput": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
+        ],
         "additionalProperties": false
       },
       "Version": {
@@ -3659,6 +3713,11 @@
               "asset.updated",
               "asset.archived",
               "asset.unarchived",
+              "asset.trashed",
+              "asset.restored",
+              "asset.purged",
+              "asset.deletion_suggested",
+              "asset.deletion_suggestion_cleared",
               "asset.moved",
               "asset.tags_changed",
               "version.created",
@@ -6245,13 +6304,14 @@
               "enum": [
                 "active",
                 "archived",
-                "all"
+                "all",
+                "trash"
               ],
               "default": "active",
-              "description": "Nur aktive (Standard), nur archivierte oder alle"
+              "description": "Nur aktive (Standard), nur archivierte, alle oder der Papierkorb (`trash`); `archived` und `all` ohne Papierkorb"
             },
             "required": false,
-            "description": "Nur aktive (Standard), nur archivierte oder alle",
+            "description": "Nur aktive (Standard), nur archivierte, alle oder der Papierkorb (`trash`); `archived` und `all` ohne Papierkorb",
             "name": "archive",
             "in": "query"
           },
@@ -6692,6 +6752,93 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "Assets"
+        ],
+        "summary": "Endgültig löschen (vor Ablauf der Frist)",
+        "description": "Nur Assets im Papierkorb (sonst 409 `not_trashed`) und nur Projekt-Admins per Session. Löscht Versionen, Dateien, Kommentare und Verlauf; Dateien, auf die nichts mehr zeigt, verschwinden aus dem Speicher.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Gelöscht; `blobs`: freigegebene Dateien",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "blobs": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "blobs"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Konflikt, z. B. Slug vergeben",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/assets/{id}/archive": {
@@ -6781,6 +6928,327 @@
         "responses": {
           "200": {
             "description": "Wiederhergestellt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Asset"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/assets/{id}/trash": {
+      "post": {
+        "tags": [
+          "Assets"
+        ],
+        "summary": "In den Papierkorb legen",
+        "description": "Archiviert das Asset mit; nach `KISTE_TRASH_DAYS` (Standard 30) löscht Kiste es endgültig. Ein Löschvorschlag ist damit erledigt. Ein Asset im Spiel (ADR 0023) ergibt 409 `in_game`. Nur per Session, nie mit einem API-Token.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Im Papierkorb",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Asset"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Konflikt, z. B. Slug vergeben",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/assets/{id}/restore": {
+      "post": {
+        "tags": [
+          "Assets"
+        ],
+        "summary": "Aus dem Papierkorb zurückholen",
+        "description": "Das Asset ist danach aktiv, nicht archiviert. Nur per Session.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Zurückgeholt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Asset"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/assets/{id}/deletion-suggestion": {
+      "put": {
+        "tags": [
+          "Assets"
+        ],
+        "summary": "Löschen vorschlagen",
+        "description": "Agenten und Menschen ab Bearbeiter schlagen vor, ein Asset zu löschen; löschen tut ein Mensch. Ein neuer Vorschlag ersetzt den alten. Ein Asset im Spiel ergibt 409 `in_game`, eines im Papierkorb 409 `trashed`.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeletionSuggestionInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Vorgeschlagen",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Asset"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Konflikt, z. B. Slug vergeben",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fachlich ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Assets"
+        ],
+        "summary": "Löschvorschlag verwerfen",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Verworfen",
             "content": {
               "application/json": {
                 "schema": {
@@ -8538,13 +9006,14 @@
               "enum": [
                 "active",
                 "archived",
-                "all"
+                "all",
+                "trash"
               ],
               "default": "active",
-              "description": "Nur aktive (Standard), nur archivierte oder alle"
+              "description": "Nur aktive (Standard), nur archivierte, alle oder der Papierkorb (`trash`); `archived` und `all` ohne Papierkorb"
             },
             "required": false,
-            "description": "Nur aktive (Standard), nur archivierte oder alle",
+            "description": "Nur aktive (Standard), nur archivierte, alle oder der Papierkorb (`trash`); `archived` und `all` ohne Papierkorb",
             "name": "archive",
             "in": "query"
           },
@@ -9401,13 +9870,14 @@
               "enum": [
                 "active",
                 "archived",
-                "all"
+                "all",
+                "trash"
               ],
               "default": "active",
-              "description": "Nur aktive (Standard), nur archivierte oder alle"
+              "description": "Nur aktive (Standard), nur archivierte, alle oder der Papierkorb (`trash`); `archived` und `all` ohne Papierkorb"
             },
             "required": false,
-            "description": "Nur aktive (Standard), nur archivierte oder alle",
+            "description": "Nur aktive (Standard), nur archivierte, alle oder der Papierkorb (`trash`); `archived` und `all` ohne Papierkorb",
             "name": "archive",
             "in": "query"
           },

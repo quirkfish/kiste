@@ -112,6 +112,8 @@ export type AppOptions = {
   auditRetention?: { eventsDays: number; accessDays: number };
   /** Abgelaufene Zeilen des Audit-Logs nach API-Antworten löschen (Standard `true`; `testApp()` schaltet es ab). */
   auditPrune?: boolean;
+  /** KISTE_TRASH_DAYS: Frist im Papierkorb, danach räumt der Lauf von `auditPrune` es weg; 0 heißt nie (Standard 30). */
+  trashDays?: number;
 };
 
 export function createApp(options: AppOptions) {
@@ -123,7 +125,14 @@ export function createApp(options: AppOptions) {
   // Zuerst, damit es nach jeder Antwort läuft, auch nach einer abgewiesenen (ADR 0018: nicht in der Transaktion einer
   // Änderung, auch ein nur lesend genutzter Server räumt auf).
   if (options.auditPrune ?? true) {
-    api.use("*", apiMiddleware(auditPruneMiddleware(createAuditPruner({ db, logger }))));
+    api.use(
+      "*",
+      apiMiddleware(
+        auditPruneMiddleware(
+          createAuditPruner({ db, logger, trash: { blobs, days: options.trashDays ?? 30 } }),
+        ),
+      ),
+    );
   }
 
   // Erst wer (Session, Admin-Token, API-Token), dann was: Scope und Projekt eines Tokens (ADR 0008, `scopes.ts`).
@@ -157,7 +166,7 @@ export function createApp(options: AppOptions) {
   api.route("/", authRoutes(db, publicUrl, guard));
   api.route("/", projectRoutes(db));
   api.route("/", memberRoutes(db));
-  api.route("/", assetRoutes(db, publicUrl));
+  api.route("/", assetRoutes(db, publicUrl, blobs));
   api.route("/", versionRoutes(db, blobs, publicUrl, access));
   api.route("/", statusRoutes(db));
   api.route("/", usageRoutes(db));
