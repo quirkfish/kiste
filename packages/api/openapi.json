@@ -8464,6 +8464,21 @@
           },
           {
             "schema": {
+              "type": "string",
+              "enum": [
+                "in_game",
+                "left_game",
+                "never"
+              ],
+              "description": "„Im Spiel“ (ADR 0023): `in_game` (eine Version ist laut letztem `kiste sync` im Spiel), `left_game` (war es, ist es nicht mehr) oder `never`; trifft nur Assets, keine Kandidaten-Sets"
+            },
+            "required": false,
+            "description": "„Im Spiel“ (ADR 0023): `in_game` (eine Version ist laut letztem `kiste sync` im Spiel), `left_game` (war es, ist es nicht mehr) oder `never`; trifft nur Assets, keine Kandidaten-Sets",
+            "name": "inGame",
+            "in": "query"
+          },
+          {
+            "schema": {
               "anyOf": [
                 {
                   "type": "string",

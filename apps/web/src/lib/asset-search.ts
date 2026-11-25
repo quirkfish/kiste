@@ -10,6 +10,8 @@ import {
   SEARCH_SORTS,
   type SearchMatch,
   type SearchSort,
+  USAGE_STATES,
+  type UsageState,
   VERSION_STATUSES,
   type VersionStatus,
 } from "@kiste/core";
@@ -45,6 +47,8 @@ export type AssetSearch = {
   match?: SearchMatch;
   /** Nur Assets mit offenen Kommentaren. */
   openComments?: true;
+  /** „Im Spiel“ (ADR 0023); nur Assets, bei Sets fällt er weg. */
+  inGame?: UsageState;
   /** Archivierte Assets einblenden. */
   archived?: true;
   /** Verworfene Assets zeigen: Die Bibliothek blendet sie standardmäßig aus (sie stehen bei „Freigegebene zuerst“ am Ende). */
@@ -66,6 +70,7 @@ export const FILTER_KEYS = [
   "from",
   "to",
   "openComments",
+  "inGame",
   "archived",
   "withRejected",
 ] as const;
@@ -115,6 +120,7 @@ const normalize = (search: AssetSearch): AssetSearch => ({
   ...search,
   sort: search.sort === "relevance" && !search.q ? undefined : search.sort,
   status: search.kind === "candidate_set" ? undefined : search.status,
+  inGame: search.kind === "candidate_set" ? undefined : search.inGame,
   match: search.q && search.match === "all" ? "all" : undefined,
 });
 
@@ -138,6 +144,7 @@ export function parseAssetSearch(raw: Record<string, unknown>): AssetSearch {
     sort: oneOf(SEARCH_SORTS, raw.sort),
     match: oneOf(SEARCH_MATCHES, raw.match),
     openComments: raw.openComments === true ? true : undefined,
+    inGame: oneOf(USAGE_STATES, raw.inGame),
     archived: raw.archived === true ? true : undefined,
     withRejected: raw.withRejected === true ? true : undefined,
     view: raw.view === "list" ? "list" : undefined,
@@ -200,6 +207,7 @@ export function searchParams(search: AssetSearch, project?: string) {
     to: search.to,
     sort: sortOf(search),
     openComments: search.openComments ? ("true" as const) : undefined,
+    inGame: search.kind === "candidate_set" ? undefined : search.inGame,
     archive: search.archived ? ("all" as const) : undefined,
   };
 }
@@ -232,6 +240,7 @@ export function agentCommand(search: AssetSearch, project?: string) {
   if (params.type) words.push("--type", params.type);
   if (params.status) words.push("--status", params.status);
   if (params.tag) words.push("--tag", optionValue(params.tag));
+  if (params.inGame) words.push("--in-game", params.inGame);
   if (params.match === "any") words.push("--any");
   if (params.sort !== (params.q ? "relevance" : "created")) words.push("--sort", params.sort);
   if (params.kind && params.kind !== "asset") words.push("--kind", params.kind);

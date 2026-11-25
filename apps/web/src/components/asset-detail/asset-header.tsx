@@ -4,7 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { ChevronLeftIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { projectsQuery } from "@/api";
-import { StatusBadge } from "@/components/asset-badges";
+import { InGameBadge, StatusBadge } from "@/components/asset-badges";
 import { AssetActions } from "@/components/asset-detail/asset-actions";
 import { AssetTags } from "@/components/asset-detail/asset-tags";
 import { AssetTitle } from "@/components/asset-detail/asset-title";
@@ -57,6 +57,7 @@ export function AssetHeader({
             {t("assetDetail.versions.superseded", { number: superseded })}
           </span>
         )}
+        <InGameBadge usage={asset.usage} currentVersion={asset.currentVersion} />
         {asset.archivedAt && <Badge>{t("assets.archived")}</Badge>}
         {version && (
           <span className="text-muted-foreground text-xs">

@@ -117,6 +117,11 @@ export function VersionList({
                 </Link>
                 {isCurrent && <Badge>{t("assetDetail.versions.current")}</Badge>}
                 <StatusBadge status={version.status} />
+                {asset.usage.versions.includes(version.number) && (
+                  <Badge className="bg-status-approved text-status-approved-fg">
+                    {t("assets.inGame.in")}
+                  </Badge>
+                )}
                 {superseded !== undefined && (
                   <span className="text-muted-foreground text-xs">
                     {t("assetDetail.versions.superseded", { number: superseded })}

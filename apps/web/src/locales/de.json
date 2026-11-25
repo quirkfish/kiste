@@ -476,6 +476,12 @@
       "tagInvalid": "Der Tag ist ungültig: erlaubt sind Buchstaben, Ziffern, „_“ und „-“, Ebenen getrennt durch „/“ (höchstens 100 Zeichen)."
     },
     "archived": "Archiviert",
+    "inGame": {
+      "in": "Im Spiel",
+      "left": "Nicht mehr im Spiel",
+      "uses": "Spiel nutzt {{versions}}",
+      "modified": "lokal geändert"
+    },
     "tags": "Tags",
     "prompt": "Prompt",
     "comment": "Kommentar",
@@ -515,6 +521,13 @@
       "anyType": "Alle Typen",
       "status": "Status",
       "anyStatus": "Alle Status",
+      "inGame": "Im Spiel",
+      "anyInGame": "Im Spiel oder nicht",
+      "inGameState": {
+        "in_game": "Im Spiel",
+        "left_game": "Nicht mehr im Spiel",
+        "never": "Nie im Spiel"
+      },
       "tag": "Tag",
       "tagPlaceholder": "z. B. stil/lowpoly",
       "tagCount_one": "{{count}} Asset",

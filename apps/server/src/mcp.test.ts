@@ -377,6 +377,27 @@ describe("Endpunkt /mcp", () => {
   });
 });
 
+test("„Im Spiel“ (ADR 0023): get_asset nennt Versionen und Pfade, search_assets filtert", async () => {
+  const t = await setup();
+  const files = [{ path: "anker.png", sha256: await t.upload(png, "image/png"), role: "main" }];
+  await t.api("POST", "/assets", { project: "space-boys", name: "Anker", version: { files } });
+  await t.api("POST", "/assets", { project: "space-boys", name: "Boje", version: { files } });
+  await t.api("PUT", "/projects/space-boys/usage", {
+    entries: [{ asset: "anker", version: 1, path: "assets/anker.png" }],
+  });
+  const agent = await t.agentMcp({ scopes: ["read"] });
+  const anker = await agent.ok("get_asset", { asset: "space-boys/anker" });
+  expect(anker.inGame).toMatchObject({
+    state: "in_game",
+    versions: [1],
+    usedAs: [expect.objectContaining({ version: 1, path: "assets/anker.png" })],
+  });
+  expect(anker.inGame.syncedAt).toEqual(expect.any(String));
+  expect((await agent.ok("get_asset", { asset: "space-boys/boje" })).inGame).toBeUndefined();
+  const hits = await agent.ok("search_assets", { inGame: "never" });
+  expect(hits.items.map((h: { ref: string }) => h.ref)).toEqual(["space-boys/boje"]);
+});
+
 describe("Rechte wie bei der API", () => {
   test("Werkzeug ohne passenden Scope → verständlicher Fehler mit Code; erlaubte gehen", async () => {
     const t = await setup();

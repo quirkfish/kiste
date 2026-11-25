@@ -5,7 +5,13 @@ import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { memo } from "react";
 import { useTranslation } from "react-i18next";
-import { CreatorMark, OpenCommentsBadge, SetBadge, StatusBadge } from "@/components/asset-badges";
+import {
+  CreatorMark,
+  InGameBadge,
+  OpenCommentsBadge,
+  SetBadge,
+  StatusBadge,
+} from "@/components/asset-badges";
 import { HitDetails, MatchedIn, Thumbnail, VersionWaveform } from "@/components/asset-card";
 import { Highlight } from "@/components/highlight";
 import { SetPick } from "@/components/sets/set-pick";
@@ -40,6 +46,7 @@ function StatusCell({ hit }: { hit: SearchHit }) {
         ) : (
           <>
             {hit.status && <StatusBadge status={hit.status} />}
+            <InGameBadge usage={hit.usage} currentVersion={hit.currentVersion} />
             <span className="mono text-muted-foreground text-xs">
               {hit.currentVersion === null
                 ? t("library.row.noVersion")

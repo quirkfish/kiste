@@ -26,6 +26,7 @@ import {
   type SearchMatch,
   type SearchSort,
   type SetDecisionKind,
+  type UsageState,
   type VersionStatus,
 } from "../index.ts";
 import type { SpriteSheet } from "../spritesheet.ts";
@@ -265,6 +266,8 @@ export type SearchFilter = {
   creator?: string;
   /** true: nur Assets mit offenen Kommentaren; false: nur ohne. */
   openComments?: boolean;
+  /** „Im Spiel“ (ADR 0023); trifft nur Assets, nie Kandidaten-Sets. */
+  inGame?: UsageState;
   /** Angelegt ab bzw. bis (einschließlich). */
   from?: Date;
   to?: Date;
@@ -434,6 +437,18 @@ export function searchAssets(db: Conn, f: SearchFilter = {}) {
   if (f.openComments !== undefined) {
     const open = sql`EXISTS (SELECT 1 FROM comments c WHERE c.state = 'open' AND c.asset_id = a.id)`;
     where.push(f.openComments ? open : sql`NOT ${open}`);
+  }
+  if (f.inGame) {
+    const open = sql`EXISTS (SELECT 1 FROM usage u WHERE u.asset_id = a.id AND u.until IS NULL)`;
+    const any = sql`EXISTS (SELECT 1 FROM usage u WHERE u.asset_id = a.id)`;
+    where.push(sql`a.kind = 'asset'`);
+    where.push(
+      f.inGame === "in_game"
+        ? open
+        : f.inGame === "left_game"
+          ? sql`${any} AND NOT ${open}`
+          : sql`NOT ${any}`,
+    );
   }
   if (f.from) where.push(sql`a.created_at >= ${f.from.getTime()}`);
   if (f.to) where.push(sql`a.created_at <= ${f.to.getTime()}`);

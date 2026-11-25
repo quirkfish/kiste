@@ -412,6 +412,7 @@ const SERVER_INSTRUCTIONS = `Kiste stores the assets of creative projects (image
 - Files never go through MCP. upload_version and add_candidates return presigned URLs: upload with curl -sS --fail-with-body -T <file> "<url>" (no token; not -f, which hides the error JSON of a failed upload). get_download_url returns a URL for curl -fsSo <file> "<url>".
 - Renditions (e.g. preview-glb, the 3D preview of a .blend) go first: upload_rendition gives a URL per file, its upload answers with the sha256, and that goes into renditions of upload_version or add_candidates.
 - Status of a version: draft, review, approved, rejected. Agents set only draft or review; approving and rejecting is up to humans. review means "I consider it done": the version appears in the humans' list "Submitted", which waits for no one; draft is only for steps in between. A finished result goes to review, also each motif of a series that is not a candidate set. To ask a human something, @mention them in a comment.
+- In the game (ADR 0023): Kiste knows which versions a game uses from kiste.json in the game's repo. There, run kiste init once, fetch assets only with kiste pull (it records each file), and run kiste sync after every change to the game's assets (it drops deleted files and reports the list). get_asset shows inGame; search_assets filters with inGame (in_game, left_game, never). Copying a file into the game past the CLI keeps it invisible to Kiste.
 - Tools that create something take an optional idempotencyKey: one random key per operation, the same key when retrying.
 - A token acts with the role its user has in each project, editor at most (agent tokens act as editor in the projects they may use). A 404 for a project or asset you should see means the token's project list or the user's membership does not cover it; Error insufficient_role (HTTP 403) means the role is too low: ask a project admin. Neither changes by retrying.
 - Errors are text with a code, e.g. "Error insufficient_scope (HTTP 403): …".`;
@@ -475,6 +476,15 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
     currentVersion: a.currentVersion,
     tags: a.tags,
     openComments: a.openComments,
+    // „Im Spiel“ (ADR 0023): nur bei Assets, die es sind oder waren; `never` sagt nichts und fehlt.
+    inGame:
+      a.usage.state === "never"
+        ? undefined
+        : {
+            state: a.usage.state,
+            versions: a.usage.versions,
+            modified: a.usage.modified || undefined,
+          },
     archived: a.archivedAt !== null,
     url: assetWebUrl(publicUrl, a),
     updatedAt: a.updatedAt,
@@ -563,6 +573,9 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
         openComments: SearchQuery.shape.openComments.describe(
           '"true": only assets with open comments, "false": only without',
         ),
+        inGame: SearchQuery.shape.inGame.describe(
+          '"in_game": a version is used by the game (as of the last kiste sync), "left_game": was used, no longer is, "never": never used; assets only',
+        ),
         from: SearchQuery.shape.from.describe("Created on or after (ISO date or timestamp)"),
         to: SearchQuery.shape.to.describe(
           "Created on or before (ISO date or timestamp, inclusive)",
@@ -597,16 +610,22 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
     "get_asset",
     {
       title: "Get an asset",
-      description: `Get one asset or candidate set: name, description, type, tags, status and number of the current version, number of open comment threads (openComments) and how many of them point to a spot of their version (openAnchored; list_open_feedback shows where), web link. If the current version of an asset carries self-checks (metadata.checks), checks has their summary: passed, total and the failed ones (list_versions has them per version). ${needs("read")}`,
+      description: `Get one asset or candidate set: name, description, type, tags, status and number of the current version, number of open comment threads (openComments) and how many of them point to a spot of their version (openAnchored; list_open_feedback shows where), web link. inGame (ADR 0023) says which versions the game uses, as of the last kiste sync of the project: state in_game or left_game, versions, and usedAs with the path of each file in the game's repo and since when; modified: a file there differs from its version. Missing when the asset was never in the game. If the current version of an asset carries self-checks (metadata.checks), checks has their summary: passed, total and the failed ones (list_versions has them per version). ${needs("read")}`,
       inputSchema: z.object({ asset: AssetRef }),
       annotations: READ_ONLY,
     },
     ({ asset }) =>
       respond(async () => {
         const a = await resolveAsset(asset);
-        const [openAnchored, checks] = await Promise.all([countAnchored(a), currentChecks(a)]);
+        const [openAnchored, checks, usedAs] = await Promise.all([
+          countAnchored(a),
+          currentChecks(a),
+          inGameRows(a),
+        ]);
+        const compact = compactAsset(a);
         return {
-          ...compactAsset(a),
+          ...compact,
+          inGame: compact.inGame && { ...compact.inGame, ...usedAs },
           description: a.description,
           createdAt: a.createdAt,
           openAnchored,
@@ -614,6 +633,32 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
         };
       }),
   );
+
+  /** Die Pfade im Spiel, die noch gelten, und der letzte Sync (ADR 0023); `undefined` bei `never`. */
+  async function inGameRows(a: AssetDto) {
+    if (a.usage.state === "never") return undefined;
+    const usage = await api<{
+      items: {
+        version: number;
+        path: string;
+        modified: boolean;
+        since: string;
+        until: string | null;
+      }[];
+      syncedAt: string | null;
+    }>({ method: "GET", path: `/assets/${segment(a.id)}/usage` });
+    return {
+      usedAs: usage.items
+        .filter((r) => r.until === null)
+        .map((r) => ({
+          version: r.version,
+          path: r.path,
+          since: r.since,
+          modified: r.modified || undefined,
+        })),
+      syncedAt: usage.syncedAt ?? undefined,
+    };
+  }
 
   /** Die Selbstprüfung der aktuellen Version eines Assets (nicht eines Sets), kompakt; `undefined` ohne. */
   async function currentChecks(a: AssetDto) {

@@ -34,6 +34,8 @@ const HANGAR = hit("space-boys", "Hangar Ambience", {
   matchedTerms: { description: ["calm", "space"], tags: ["calm", "space"] },
   updatedAt: "2026-01-02T00:00:00.000Z",
   creator: COMFY,
+  // Das Spiel benutzt noch v1, die aktuelle ist v2 (ADR 0023).
+  usage: { state: "in_game", versions: [1], modified: false },
 });
 const DRONE = hit("space-boys", "Space Drone", {
   type: "audio",
@@ -135,6 +137,7 @@ test("Trefferliste als Tabelle: Name mit Projekt, Beschreibung mit Treffern, Tag
   expect(hangar.getByText("Matches in description and tags")).toBeTruthy();
   expect(hangar.getByText("Approved")).toBeTruthy();
   expect(hangar.getByText("v2")).toBeTruthy();
+  expect(hangar.getByText("Game uses v1")).toBeTruthy();
   expect(hangar.getByText("Audio")).toBeTruthy();
   expect(hangar.getAllByRole("listitem", { name: "" }).map((li) => li.textContent)).toEqual([
     "audio/ambient",

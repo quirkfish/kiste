@@ -2,7 +2,7 @@
 // `kiste pull` trägt ein, `kiste sync` prüft die Dateien und meldet die Liste an Kiste.
 import { createHash, randomBytes } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { readFile, rename, rm, writeFile } from "node:fs/promises";
+import { readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { CliError } from "./errors.ts";
@@ -29,18 +29,22 @@ export function validManifestPath(path: string): boolean {
   );
 }
 
-/** Die nächste `kiste.json` von `dir` aufwärts, oder `undefined`. */
+const exists = (path: string) =>
+  stat(path).then(
+    () => true,
+    () => false,
+  );
+
+/**
+ * Die nächste `kiste.json` von `dir` aufwärts, oder `undefined`. Die Suche endet an der Wurzel des Git-Repos (dem
+ * Verzeichnis mit `.git`): Eine `kiste.json` aus einem Elternverzeichnis gehört nicht zu diesem Repo.
+ */
 export async function findManifest(dir: string): Promise<string | undefined> {
   let current = resolve(dir);
   for (;;) {
     const candidate = join(current, MANIFEST_NAME);
-    if (
-      await readFile(candidate).then(
-        () => true,
-        () => false,
-      )
-    )
-      return candidate;
+    if (await exists(candidate)) return candidate;
+    if (await exists(join(current, ".git"))) return undefined;
     const parent = dirname(current);
     if (parent === current) return undefined;
     current = parent;

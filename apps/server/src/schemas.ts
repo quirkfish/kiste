@@ -1294,6 +1294,10 @@ export const SearchQuery = z.object({
   openComments: z.enum(["true", "false"]).optional().openapi({
     description: "`true`: nur Assets mit offenen Kommentaren, `false`: nur ohne",
   }),
+  inGame: z.enum(USAGE_STATES).optional().openapi({
+    description:
+      "„Im Spiel“ (ADR 0023): `in_game` (eine Version ist laut letztem `kiste sync` im Spiel), `left_game` (war es, ist es nicht mehr) oder `never`; trifft nur Assets, keine Kandidaten-Sets",
+  }),
   from: DateParam.optional().openapi({
     description: "Angelegt ab (ISO-Datum oder -Zeitpunkt)",
   }),

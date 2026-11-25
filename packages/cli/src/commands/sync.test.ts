@@ -167,3 +167,13 @@ test("sync ohne kiste.json und mit ungültigem Pfad darin bricht ab, ohne zu mel
   expect(requests).toHaveLength(0);
   rmSync(join(repo, "kiste.json"));
 });
+
+test("die Suche nach kiste.json endet an der Wurzel des Git-Repos", async () => {
+  await kiste(["init"]);
+  const inner = join(repo, "spiel");
+  mkdirSync(join(inner, ".git"), { recursive: true });
+  process.chdir(inner);
+  const result = await kiste(["sync", "--dry-run"], { env });
+  expect(result.code).not.toBe(0);
+  expect(result.stderr).toContain("kiste init");
+});

@@ -476,6 +476,12 @@
       "tagInvalid": "The tag is invalid: letters, digits, “_” and “-” are allowed, levels separated by “/” (100 characters at most)."
     },
     "archived": "Archived",
+    "inGame": {
+      "in": "In the game",
+      "left": "No longer in the game",
+      "uses": "Game uses {{versions}}",
+      "modified": "modified locally"
+    },
     "tags": "Tags",
     "prompt": "Prompt",
     "comment": "Comment",
@@ -515,6 +521,13 @@
       "anyType": "All types",
       "status": "Status",
       "anyStatus": "All statuses",
+      "inGame": "In the game",
+      "anyInGame": "In the game or not",
+      "inGameState": {
+        "in_game": "In the game",
+        "left_game": "No longer in the game",
+        "never": "Never in the game"
+      },
       "tag": "Tag",
       "tagPlaceholder": "e.g. style/lowpoly",
       "tagCount_one": "{{count}} asset",

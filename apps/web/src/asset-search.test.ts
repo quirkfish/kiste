@@ -132,6 +132,7 @@ test("jeder Schlüssel steht im Ergebnis, damit der Router Ungültiges überschr
       "archived",
       "creator",
       "from",
+      "inGame",
       "kind",
       "match",
       "openComments",
@@ -395,4 +396,13 @@ test("Agent-Sicht: Filter, die die CLI nicht kennt, stehen nicht im Befehl, sond
   expect(command).toBe('kiste search "hull" --type image --any --kind any');
   expect(unsupported).toEqual(["creator", "from", "to", "openComments", "archived"]);
   expect(agentCommand({ q: "hull" }).unsupported).toEqual([]);
+});
+
+test("„Im Spiel“: aus der Adresse, in die Abfrage und den CLI-Befehl; bei Sets fällt der Filter weg", () => {
+  const search = parseAssetSearch({ inGame: "left_game" });
+  expect(search.inGame).toBe("left_game");
+  expect(parseAssetSearch({ inGame: "kaputt" }).inGame).toBeUndefined();
+  expect(searchParams(search).inGame).toBe("left_game");
+  expect(agentCommand(search).command).toBe("kiste search --in-game left_game --kind any");
+  expect(parseAssetSearch({ inGame: "in_game", kind: "candidate_set" }).inGame).toBeUndefined();
 });

@@ -1,4 +1,4 @@
-import { ASSET_TYPES, SEARCH_SORTS, VERSION_STATUSES } from "@kiste/core";
+import { ASSET_TYPES, SEARCH_SORTS, USAGE_STATES, VERSION_STATUSES } from "@kiste/core";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { cn } from "cn";
 import { CheckIcon, ChevronDownIcon, SearchIcon, SlidersHorizontalIcon } from "lucide-react";
@@ -266,6 +266,21 @@ export function AssetFilters({
             {VERSION_STATUSES.map((status) => (
               <option key={status} value={status}>
                 {t(`assets.status.${status}`)}
+              </option>
+            ))}
+          </SelectChip>
+        )}
+        {!sets && (
+          <SelectChip
+            label={t("assets.filters.inGame")}
+            active={search.inGame !== undefined}
+            value={search.inGame ?? ""}
+            onChange={(e) => onChange({ inGame: e.target.value })}
+          >
+            <option value="">{t("assets.filters.anyInGame")}</option>
+            {USAGE_STATES.map((state) => (
+              <option key={state} value={state}>
+                {t(`assets.filters.inGameState.${state}`)}
               </option>
             ))}
           </SelectChip>

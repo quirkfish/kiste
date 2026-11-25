@@ -201,8 +201,10 @@ Globale Optionen gehen vor oder nach dem Befehl, die eigenen Optionen eines Befe
 | `push <datei> --new <projekt> [--name n] [--description text\|@datei] [--tag t]…` | neues Asset mit erster Version, dazu Beschreibung und Tags (Abschnitt 8) | `write` |
 | `push <datei> --asset <projekt/asset>` | neue Version, wird die aktuelle | `read`, `write` |
 | `update <projekt/asset\|projekt/set> [--name n] [--description text\|@datei] [--tag t]… [--untag t]…` | Name, Beschreibung und Tags eines Assets oder Kandidaten-Sets ändern (Abschnitt 8) | `read`, `write` |
-| `pull <projekt/asset> [--version n] [-o pfad] [--force]` | Hauptdatei laden, SHA-256 prüfen | `read` |
-| `search [begriff…] [--any] [--sort s] [--kind k] [--project s] [--type t] [--status s] [--tag t] [--limit n]` | Volltext und Filter; `--any`: ein Wort genügt, `--sort approved`: Freigegebenes zuerst, `--kind any`: auch Sets (ohne `--kind` stehen Sets nicht in der Liste; Abschnitt 8) | `read` |
+| `pull <projekt/asset> [--version n] [-o pfad] [--force]` | Hauptdatei laden, SHA-256 prüfen; liegt darüber eine `kiste.json`, trägt es die Datei dort ein (Abschnitt 2.2) | `read` |
+| `init` | legt `kiste.json` im aktuellen Verzeichnis an, meist der Wurzel des Spiel-Repos (Abschnitt 2.2) | – |
+| `sync [--dry-run]` | prüft die Dateien aus `kiste.json` und meldet Kiste, welche Versionen das Spiel benutzt (Abschnitt 2.2) | `write` |
+| `search [begriff…] [--any] [--sort s] [--kind k] [--project s] [--type t] [--status s] [--tag t] [--in-game z] [--limit n]` | Volltext und Filter; `--any`: ein Wort genügt, `--sort approved`: Freigegebenes zuerst, `--kind any`: auch Sets (ohne `--kind` stehen Sets nicht in der Liste; Abschnitt 8) | `read` |
 | `show <projekt/asset>` | Asset, Versionen (bei einem Set: die Kandidaten, `Derived from:`, `Raw:` bei einem Rohmaterial-Set, `Target:`, `Favorite:`, `Pick:` und `Decision:`), alle offenen Kommentare, jeder mit seiner Stelle (blättert selbst durch die Seiten; die Thread-IDs stehen nur mit `--json` da) | `read` |
 | `status <projekt/asset> <status> [--version n] [--reason t]` | Status einer Version (`draft`, `review`, `approved`, `rejected`; ein Agent darf nur die ersten beiden, Abschnitt 5) | `read`, `write` |
 | `comment <projekt/asset> <text> [--version n] [--at x,y \| --at-time von-bis \| --at-line von[-bis]]` | neuer Kommentar (ohne `--version`: die aktuelle Version), auf Wunsch an einer Stelle (Abschnitt 10) | `read`, `comment` |
@@ -230,6 +232,16 @@ Dateien über 50 MB laufen in fortsetzbaren Abschnitten (tus), mit Wiederholunge
 **Große Zahlen:** Ganze Zahlen über 2^53 lehnt die CLI in `--meta`, `--provenance` und `--provenance-from` ab, weil JSON sie rundet. Ein ComfyUI-Seed hat bis zu 64 Bit und gehört deshalb als Zeichenkette hinein: `"seed": "18446744073709551615"`.
 
 Leere Dateien lehnt die CLI ab (Kiste speichert keine). Ein Kandidaten-Set ist kein Ziel für `push` (dafür gibt es `kiste set add`), und `kiste set …` arbeitet nur an Sets.
+
+### 2.2 Im Spiel: `kiste.json`, `pull` und `sync`
+
+Welche Version ein Spiel (allgemein: ein Verbraucher) gerade benutzt, weiß nur sein Repo. Kiste liest es aus `kiste.json` dort ([ADR 0023](decisions/0023-im-spiel.md), F-15):
+
+1. Einmal im Spiel-Repo `kiste init`. Die Datei wird mit eingecheckt.
+2. Assets nur mit `kiste pull <projekt/asset> -o <pfad>` ins Repo holen. Liegt `kiste.json` im Zielverzeichnis oder darüber (bis zur Wurzel des Git-Repos), trägt `pull` Pfad, Referenz, Version und SHA-256 ein; ein Eintrag für denselben Pfad wird ersetzt. Kandidaten-Sets trägt es nie ein.
+3. Nach jedem Ein- oder Ausbau `kiste sync`. Es prüft jede Datei: fehlt sie, fällt sie aus `kiste.json` und gilt als nicht mehr im Spiel; weicht ihr SHA-256 ab, bleibt sie im Spiel und gilt als lokal geändert. Dann schickt es je Kiste-Projekt die vollständige Liste (`PUT /api/v1/projects/{projekt}/usage`, ab Bearbeiter), auch eine leere an ein Projekt, dessen letztes Asset verschwunden ist. Kiste ersetzt damit seine Liste; dieselbe Liste zweimal ändert nichts.
+
+Danach hat jedes Asset `usage` (`in_game` mit den Versionen, `left_game`, `never`), `kiste search --in-game <zustand>` und `search_assets` (`inGame`) filtern danach, `get_asset` nennt die Pfade im Spiel und den letzten Sync, und die Web-UI zeigt „Im Spiel“ bzw. „Spiel nutzt v2“, wenn die aktuelle Version eine andere ist. Eine am CLI vorbei kopierte Datei sieht Kiste nicht.
 
 ## 3. Dateien: vorsignierte URLs und `curl`
 

@@ -1,4 +1,10 @@
-import { ASSET_TYPES, SEARCH_KINDS, SEARCH_SORTS, VERSION_STATUSES } from "@kiste/core";
+import {
+  ASSET_TYPES,
+  SEARCH_KINDS,
+  SEARCH_SORTS,
+  USAGE_STATES,
+  VERSION_STATUSES,
+} from "@kiste/core";
 import { call, createApiClient, resolveConnection } from "../connection.ts";
 import { DESCRIPTION_EXCERPT, excerpt, renderTable } from "../format.ts";
 import { optionsHelp } from "../help.ts";
@@ -32,6 +38,11 @@ export const search: Command = {
       ["--type <type>", `One of ${ASSET_TYPES.join(", ")}`],
       ["--status <status>", `Status of the current version: ${VERSION_STATUSES.join(", ")}`],
       ["--tag <tag>", "Only assets with this tag; `stil` also finds `stil/lowpoly`"],
+      [
+        "--in-game <state>",
+        `One of ${USAGE_STATES.join(", ")}: used by the game (as of the last kiste sync), used before
+but no longer, or never`,
+      ],
       ["--limit <n>", "At most this many hits, 1 to 200 (default 50)"],
     ]),
     "",
@@ -46,6 +57,7 @@ export const search: Command = {
     type: { type: "string" },
     status: { type: "string" },
     tag: { type: "string" },
+    "in-game": { type: "string" },
     limit: { type: "string" },
   },
   async run(ctx, { values, positionals }) {
@@ -54,6 +66,7 @@ export const search: Command = {
     const sort = choiceOption(values, "sort", SEARCH_SORTS);
     const kind = choiceOption(values, "kind", SEARCH_KINDS);
     const limit = integerOption(values, "limit", { min: 1, max: 200 });
+    const inGame = choiceOption(values, "in-game", USAGE_STATES);
 
     const connection = await resolveConnection(ctx);
     const { api } = createApiClient(ctx, connection);
@@ -71,6 +84,7 @@ export const search: Command = {
             kind,
             sort,
             tag: stringOption(values, "tag"),
+            inGame,
             limit,
           },
         },

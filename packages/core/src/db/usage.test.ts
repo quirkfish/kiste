@@ -12,6 +12,7 @@ import {
   getProject,
   openDb,
   registerBlob,
+  searchAssets,
   syncUsage,
 } from "./index.ts";
 
@@ -141,4 +142,18 @@ test("ein Projekt außerhalb der erlaubten antwortet wie unbekannt", () => {
   expect(() => syncUsage(db, project.slug, [], { allowed: ["anderes"] })).toThrowError(
     expect.objectContaining({ code: "not_found" }),
   );
+});
+
+test("die Suche filtert nach „im Spiel“, „nicht mehr“ und „nie“", () => {
+  const { project } = seed();
+  syncUsage(db, project.slug, [
+    { asset: "anker", version: 1, path: "anker.png" },
+    { asset: "kabine", version: 1, path: "kabine.png" },
+  ]);
+  syncUsage(db, project.slug, [{ asset: "anker", version: 2, path: "anker.png" }]);
+  const slugs = (inGame: "in_game" | "left_game" | "never") =>
+    searchAssets(db, { inGame, sort: "name" }).items.map((a) => a.slug);
+  expect(slugs("in_game")).toEqual(["anker"]);
+  expect(slugs("left_game")).toEqual(["kabine"]);
+  expect(slugs("never")).toEqual(["boje"]);
 });

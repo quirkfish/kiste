@@ -6,7 +6,13 @@ import { cn } from "cn";
 import { memo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { blobUrl, versionQuery } from "@/api";
-import { CreatorMark, OpenCommentsBadge, StatusBadge, TYPE_ICONS } from "@/components/asset-badges";
+import {
+  CreatorMark,
+  InGameBadge,
+  OpenCommentsBadge,
+  StatusBadge,
+  TYPE_ICONS,
+} from "@/components/asset-badges";
 import { AudioPlayButton } from "@/components/audio-play-button";
 import { AudioWaveformOverlay, waveTarget } from "@/components/audio-waveform";
 import { Highlight, plainText } from "@/components/highlight";
@@ -303,6 +309,7 @@ export const AssetCard = memo(function AssetCard({
         <div className="flex flex-wrap gap-1">
           <Badge>{t(`assets.type.${hit.type}`)}</Badge>
           {hit.status && <StatusBadge status={hit.status} />}
+          <InGameBadge usage={hit.usage} currentVersion={hit.currentVersion} />
           {hit.archivedAt && <Badge>{t("assets.archived")}</Badge>}
           {hit.openComments > 0 && <OpenCommentsBadge count={hit.openComments} />}
         </div>

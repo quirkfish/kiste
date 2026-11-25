@@ -3160,6 +3160,8 @@ export interface paths {
                     creator?: string;
                     /** @description `true`: nur Assets mit offenen Kommentaren, `false`: nur ohne */
                     openComments?: "true" | "false";
+                    /** @description „Im Spiel“ (ADR 0023): `in_game` (eine Version ist laut letztem `kiste sync` im Spiel), `left_game` (war es, ist es nicht mehr) oder `never`; trifft nur Assets, keine Kandidaten-Sets */
+                    inGame?: "in_game" | "left_game" | "never";
                     /** @description Angelegt ab (ISO-Datum oder -Zeitpunkt) */
                     from?: string;
                     /** @description Angelegt bis einschließlich */

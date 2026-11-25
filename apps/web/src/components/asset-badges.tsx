@@ -9,6 +9,7 @@ import {
   ClockIcon,
   FileIcon,
   FileTextIcon,
+  Gamepad2Icon,
   ImageIcon,
   LayoutGridIcon,
   type LucideIcon,
@@ -95,5 +96,35 @@ export function CreatorMark({
       <Actor user={user} size={size} />
       <span className="truncate">{user.name}</span>
     </span>
+  );
+}
+
+/**
+ * „Im Spiel“ (ADR 0023) als Marke: die Versionen, die das Spiel laut letztem `kiste sync` benutzt. Ist die aktuelle
+ * Version nicht darunter, sagt sie „Spiel nutzt v2“; weicht eine Datei im Spiel ab, steht „lokal geändert“ dabei. Bei
+ * „nicht mehr im Spiel“ eine leise Marke, bei „nie“ nichts.
+ */
+export function InGameBadge({
+  usage,
+  currentVersion,
+}: {
+  usage: SearchHit["usage"];
+  currentVersion: number | null;
+}) {
+  const { t } = useTranslation();
+  if (usage.state === "never") return null;
+  if (usage.state === "left_game") {
+    return <Badge className="text-muted-foreground">{t("assets.inGame.left")}</Badge>;
+  }
+  const behind = currentVersion !== null && !usage.versions.includes(currentVersion);
+  const label = behind
+    ? t("assets.inGame.uses", { versions: usage.versions.map((n) => `v${n}`).join(", ") })
+    : t("assets.inGame.in");
+  return (
+    <Badge className="gap-1 bg-status-approved text-status-approved-fg">
+      <Gamepad2Icon className="size-3" aria-hidden />
+      {label}
+      {usage.modified && ` · ${t("assets.inGame.modified")}`}
+    </Badge>
   );
 }
