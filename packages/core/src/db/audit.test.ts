@@ -488,6 +488,7 @@ describe("details", () => {
         target: { assetId: id, ref: `${slug}/${slug}` },
         versionNumber: big,
       },
+      "usage.synced": { added: big, removed: big, changed: big },
       "comment.deleted": {
         assetId: id,
         version: big,

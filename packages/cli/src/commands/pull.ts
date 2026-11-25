@@ -9,6 +9,7 @@ import { call, createApiClient, describeFailure, resolveConnection } from "../co
 import { CliError, usageError } from "../errors.ts";
 import { formatSize, plain, shortHash } from "../format.ts";
 import { optionsHelp } from "../help.ts";
+import { MANIFEST_NAME, recordPull } from "../manifest.ts";
 import { integerOption, stringOption } from "../options.ts";
 import type { Command } from "./command.ts";
 
@@ -81,7 +82,11 @@ export const pull: Command = {
     "The file is written to a temporary file next to the target and renamed only when its SHA-256 matches",
     "the one the server has on record; otherwise nothing is left behind and the command fails. A version",
     "with more than one file saves only its main file.",
-    "With --json the output is {ref, version, file, path, size, sha256}.",
+    `If a ${MANIFEST_NAME} lies in the target's directory or above (kiste init), the file is recorded there with`,
+    "its path, ref, version and SHA-256, replacing an entry for the same path; kiste sync reports the list as what",
+    "the game uses. Candidate sets are never recorded.",
+    "With --json the output is {ref, version, file, path, size, sha256, recorded}; recorded is the path in",
+    `${MANIFEST_NAME} or null.`,
   ].join("\n"),
   options: {
     version: { type: "string" },
@@ -174,9 +179,24 @@ export const pull: Command = {
             .join(", ")}); pull saves only the main file.`,
         );
       }
+      const recorded =
+        asset.kind === "asset"
+          ? await recordPull(target, { ref: asset.ref, version: number, sha256 })
+          : undefined;
       ctx.out.result(
-        { ref: asset.ref, version: number, file: main.path, path: target, size, sha256 },
-        `Saved ${asset.ref} version ${number} to ${target} (${formatSize(size)}, sha256 ${shortHash(sha256)}…)`,
+        {
+          ref: asset.ref,
+          version: number,
+          file: main.path,
+          path: target,
+          size,
+          sha256,
+          recorded: recorded?.path ?? null,
+        },
+        [
+          `Saved ${asset.ref} version ${number} to ${target} (${formatSize(size)}, sha256 ${shortHash(sha256)}…)`,
+          ...(recorded ? [`Recorded in ${recorded.file} as ${plain(recorded.path)}.`] : []),
+        ].join("\n"),
       );
     } catch (err) {
       // Kein halbes oder falsches Ergebnis: weder die Datei am Ziel noch die Temp-Datei daneben.

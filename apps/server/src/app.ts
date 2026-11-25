@@ -41,6 +41,7 @@ import { shareLinkRoutes } from "./routes/share-links.ts";
 import { sharedRoutes } from "./routes/shared.ts";
 import { statusRoutes } from "./routes/status.ts";
 import { tokenRoutes } from "./routes/tokens.ts";
+import { usageRoutes } from "./routes/usage.ts";
 import { userRoutes } from "./routes/users.ts";
 import { versionRoutes } from "./routes/versions.ts";
 import { PUBLIC_ROUTES, RAW_BODY_ROUTES } from "./scopes.ts";
@@ -159,6 +160,7 @@ export function createApp(options: AppOptions) {
   api.route("/", assetRoutes(db, publicUrl));
   api.route("/", versionRoutes(db, blobs, publicUrl, access));
   api.route("/", statusRoutes(db));
+  api.route("/", usageRoutes(db));
   api.route("/", searchRoutes(db, publicUrl));
   api.route("/", commentRoutes(db));
   api.route("/", candidateRoutes(db, publicUrl));

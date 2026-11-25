@@ -25,6 +25,7 @@ import {
   STATUS_REASON_MAX_LENGTH,
   TOKEN_NAME_MAX_LENGTH,
   TOKEN_SCOPES,
+  USAGE_STATES,
   USER_KINDS,
   VERSION_STATUSES,
 } from "@kiste/core";
@@ -150,6 +151,16 @@ export const AssetSchema = z
       .number()
       .int()
       .openapi({ description: "Anzahl offener Wurzelkommentare über alle Versionen" }),
+    usage: z
+      .object({
+        state: z.enum(USAGE_STATES),
+        versions: z.array(z.number().int()),
+        modified: z.boolean(),
+      })
+      .openapi("AssetUsage", {
+        description:
+          "„Im Spiel“ (ADR 0023): `in_game` mit den Versionen im Spiel, `left_game` (war es, ist es nicht mehr) oder `never`; `modified`: eine Datei im Spiel weicht von ihrer Version ab. Stand des letzten `kiste sync`.",
+      }),
     archivedAt: z.string().nullable(),
     createdAt: z.string(),
     updatedAt: z.string(),
@@ -198,6 +209,7 @@ export const toAssetDto = (a: Asset, publicUrl: string): z.infer<typeof AssetSch
   status: a.status,
   currentVersion: a.currentVersion,
   openComments: a.openComments,
+  usage: a.usage,
   archivedAt: a.archivedAt?.toISOString() ?? null,
   createdAt: a.createdAt.toISOString(),
   updatedAt: a.updatedAt.toISOString(),

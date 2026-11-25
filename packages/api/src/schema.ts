@@ -2809,6 +2809,171 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{project}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Liste „im Spiel“ des Projekts ersetzen (`kiste sync`)
+         * @description Die vollständige Liste aus `kiste.json` im Repo des Verbrauchers (ADR 0023). Sie ersetzt die bisherige: Pfade, die fehlen, sind nicht mehr im Spiel; ein Pfad mit einer anderen Version beginnt neu. Dieselbe Liste zweimal ändert nichts außer `syncedAt`. Unbekannte Assets oder Versionen (auch Kandidaten-Sets), doppelte oder ungültige Pfade ergeben 422 `invalid_usage` mit `details.entries` (`path`, `asset`, `version`, `reason`: `unknown_version`, `duplicate_path`, `invalid_path`), und nichts ändert sich.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID oder Slug */
+                    project: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UsageSync"];
+                };
+            };
+            responses: {
+                /** @description Ergebnis */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UsageSyncResult"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Fachlich ungültig */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assets/{id}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Verlauf „im Spiel“ eines Assets: offene Pfade zuerst, dann die jüngsten */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Verlauf */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UsageList"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/assets/{id}/tags": {
         parameters: {
             query?: never;
@@ -7982,6 +8147,7 @@ export interface components {
             currentVersion: number | null;
             /** @description Anzahl offener Wurzelkommentare über alle Versionen */
             openComments: number;
+            usage: components["schemas"]["AssetUsage"];
             archivedAt: string | null;
             createdAt: string;
             updatedAt: string;
@@ -8003,6 +8169,13 @@ export interface components {
          * @enum {string|null}
          */
         VersionStatus: "draft" | "review" | "approved" | "rejected" | null;
+        /** @description „Im Spiel“ (ADR 0023): `in_game` mit den Versionen im Spiel, `left_game` (war es, ist es nicht mehr) oder `never`; `modified`: eine Datei im Spiel weicht von ihrer Version ab. Stand des letzten `kiste sync`. */
+        AssetUsage: {
+            /** @enum {string} */
+            state: "in_game" | "left_game" | "never";
+            versions: number[];
+            modified: boolean;
+        };
         AssetCreateWithVersion: components["schemas"]["AssetCreate"] & {
             version?: components["schemas"]["VersionCreate"];
         };
@@ -8183,6 +8356,39 @@ export interface components {
             /** @description Wer den Status gesetzt hat; `null` beim Admin-Token */
             actor: components["schemas"]["UserRef"] | null;
             createdAt: string;
+        };
+        UsageSyncResult: {
+            added: number;
+            removed: number;
+            changed: number;
+            unchanged: number;
+            syncedAt: string;
+        };
+        UsageSync: {
+            entries: {
+                /** @description Slug des Assets in diesem Projekt */
+                asset: string;
+                version: number;
+                /**
+                 * @description Pfad relativ zu `kiste.json`, mit `/`, ohne `..`
+                 * @example assets/ui/button.png
+                 */
+                path: string;
+                /** @description Die Datei im Repo weicht von der Version ab (SHA-256) */
+                modified?: boolean;
+            }[];
+        };
+        UsageList: {
+            items: {
+                version: number;
+                path: string;
+                modified: boolean;
+                since: string;
+                /** @description `null`: noch im Spiel */
+                until: string | null;
+            }[];
+            /** @description Letzter `kiste sync` des Projekts; `null`: nie */
+            syncedAt: string | null;
         };
         TagsUpdate: {
             tags: string[];
@@ -8870,7 +9076,7 @@ export interface components {
             /** @description Zeitpunkt (aus der ID) */
             at: string;
             /** @enum {string} */
-            action: "project.created" | "project.updated" | "project.archived" | "project.unarchived" | "asset.created" | "asset.updated" | "asset.archived" | "asset.unarchived" | "asset.moved" | "asset.tags_changed" | "version.created" | "candidates.added" | "candidate_set.created" | "version.updated" | "version.made_current" | "version.status_changed" | "candidates.promoted" | "set.outcome_set" | "set.outcome_cleared" | "set.favorite_set" | "set.decided" | "set.built" | "comment.deleted" | "comment.edited_by_other" | "comment.reopened" | "setup.completed" | "password.changed" | "token.created" | "token.revoked" | "agent.created" | "agent.renamed" | "user.created" | "invitation.created" | "invitation.revoked" | "invitation.redeemed" | "reset.issued" | "reset.redeemed" | "user.renamed" | "user.disabled" | "user.enabled" | "user.admin_granted" | "user.admin_revoked" | "member.added" | "member.role_changed" | "member.removed" | "share_link.created" | "share_link.revoked" | "audit.pruned" | "login.locked" | "file.downloaded" | "download_url.issued";
+            action: "project.created" | "project.updated" | "project.archived" | "project.unarchived" | "asset.created" | "asset.updated" | "asset.archived" | "asset.unarchived" | "asset.moved" | "asset.tags_changed" | "version.created" | "candidates.added" | "candidate_set.created" | "version.updated" | "version.made_current" | "version.status_changed" | "candidates.promoted" | "set.outcome_set" | "set.outcome_cleared" | "set.favorite_set" | "set.decided" | "set.built" | "usage.synced" | "comment.deleted" | "comment.edited_by_other" | "comment.reopened" | "setup.completed" | "password.changed" | "token.created" | "token.revoked" | "agent.created" | "agent.renamed" | "user.created" | "invitation.created" | "invitation.revoked" | "invitation.redeemed" | "reset.issued" | "reset.redeemed" | "user.renamed" | "user.disabled" | "user.enabled" | "user.admin_granted" | "user.admin_revoked" | "member.added" | "member.role_changed" | "member.removed" | "share_link.created" | "share_link.revoked" | "audit.pruned" | "login.locked" | "file.downloaded" | "download_url.issued";
             actor: {
                 /**
                  * @description Admin-Token, Session, API-Token oder Kiste selbst

@@ -811,6 +811,25 @@ const SCENARIOS: Scenario[] = [
     ],
   },
   {
+    // „Im Spiel“ (ADR 0023): `kiste sync` meldet die Liste; ein Protokoll nur, wenn sie sich ändert.
+    route: "PUT /api/v1/projects/:project/usage",
+    name: "melden, was das Spiel benutzt",
+    auth: ALL,
+    setup: (f) => assetWithVersions(f),
+    run: (f, send) =>
+      send("PUT", `/projects/${f.project.slug}/usage`, {
+        entries: [{ asset: "anker", version: 1, path: "anker.png" }],
+      }),
+    expect: (f) => [
+      {
+        action: "usage.synced",
+        project_id: f.project.id,
+        target_ref: "space-boys",
+        details: { added: 1, removed: 0, changed: 0 },
+      },
+    ],
+  },
+  {
     route: "PUT /api/v1/candidate-sets/:id/decision",
     name: "einen Kandidaten nehmen",
     auth: NO_TOKEN,

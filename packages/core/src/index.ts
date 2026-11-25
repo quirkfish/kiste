@@ -487,3 +487,7 @@ export function normalizeTag(tag: string): string {
   }
   return name;
 }
+
+/** „Im Spiel“ (ADR 0023): `in_game` eine Version ist gemeldet; `left_game` war es, ist es nicht mehr; `never` nie. */
+export const USAGE_STATES = ["in_game", "left_game", "never"] as const;
+export type UsageState = (typeof USAGE_STATES)[number];

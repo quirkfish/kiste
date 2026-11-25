@@ -76,6 +76,7 @@ export const AUDIT_CATALOG = {
   "set.favorite_set": content("asset"),
   "set.decided": content("asset"),
   "set.built": content("asset"),
+  "usage.synced": content("project"),
   "comment.deleted": content("comment"),
   "comment.edited_by_other": content("comment"),
   "comment.reopened": content("comment"),
@@ -271,6 +272,8 @@ export type AuditDetailsMap = {
     target: { assetId: string; ref: string };
     versionNumber: number;
   };
+  /** `kiste sync` hat die Liste „im Spiel“ geändert (ADR 0023): wie viele Pfade neu, entfernt, geändert. */
+  "usage.synced": { added: number; removed: number; changed: number };
   "comment.deleted": {
     assetId: string;
     version: number;

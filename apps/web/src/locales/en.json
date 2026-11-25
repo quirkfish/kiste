@@ -1222,6 +1222,9 @@
         "decided": "decided on the set",
         "built": "reported a built version"
       },
+      "usage": {
+        "synced": "synced what the game uses"
+      },
       "comment": {
         "deleted": "deleted a comment",
         "edited_by_other": "edited someone else's comment",
@@ -1331,6 +1334,7 @@
       "candidates": "Candidates",
       "candidate_set": "Candidate sets",
       "set": "Favorites and decisions",
+      "usage": "In the game",
       "comment": "Comments",
       "setup": "Setup",
       "password": "Passwords",

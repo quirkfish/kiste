@@ -565,6 +565,9 @@
             "type": "integer",
             "description": "Anzahl offener Wurzelkommentare über alle Versionen"
           },
+          "usage": {
+            "$ref": "#/components/schemas/AssetUsage"
+          },
           "archivedAt": {
             "type": [
               "string",
@@ -598,6 +601,7 @@
           "status",
           "currentVersion",
           "openComments",
+          "usage",
           "archivedAt",
           "createdAt",
           "updatedAt",
@@ -636,6 +640,34 @@
           null
         ],
         "description": "Status der aktuellen Version"
+      },
+      "AssetUsage": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "in_game",
+              "left_game",
+              "never"
+            ]
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "modified": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "state",
+          "versions",
+          "modified"
+        ],
+        "description": "„Im Spiel“ (ADR 0023): `in_game` mit den Versionen im Spiel, `left_game` (war es, ist es nicht mehr) oder `never`; `modified`: eine Datei im Spiel weicht von ihrer Version ab. Stand des letzten `kiste sync`."
       },
       "AssetCreateWithVersion": {
         "allOf": [
@@ -1219,6 +1251,127 @@
           "reason",
           "actor",
           "createdAt"
+        ]
+      },
+      "UsageSyncResult": {
+        "type": "object",
+        "properties": {
+          "added": {
+            "type": "integer"
+          },
+          "removed": {
+            "type": "integer"
+          },
+          "changed": {
+            "type": "integer"
+          },
+          "unchanged": {
+            "type": "integer"
+          },
+          "syncedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "added",
+          "removed",
+          "changed",
+          "unchanged",
+          "syncedAt"
+        ]
+      },
+      "UsageSync": {
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "asset": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Slug des Assets in diesem Projekt"
+                },
+                "version": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "path": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1024,
+                  "description": "Pfad relativ zu `kiste.json`, mit `/`, ohne `..`",
+                  "example": "assets/ui/button.png"
+                },
+                "modified": {
+                  "type": "boolean",
+                  "description": "Die Datei im Repo weicht von der Version ab (SHA-256)"
+                }
+              },
+              "required": [
+                "asset",
+                "version",
+                "path"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 10000
+          }
+        },
+        "required": [
+          "entries"
+        ],
+        "additionalProperties": false
+      },
+      "UsageList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "version": {
+                  "type": "integer"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "modified": {
+                  "type": "boolean"
+                },
+                "since": {
+                  "type": "string"
+                },
+                "until": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "`null`: noch im Spiel"
+                }
+              },
+              "required": [
+                "version",
+                "path",
+                "modified",
+                "since",
+                "until"
+              ]
+            }
+          },
+          "syncedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Letzter `kiste sync` des Projekts; `null`: nie"
+          }
+        },
+        "required": [
+          "items",
+          "syncedAt"
         ]
       },
       "TagsUpdate": {
@@ -3520,6 +3673,7 @@
               "set.favorite_set",
               "set.decided",
               "set.built",
+              "usage.synced",
               "comment.deleted",
               "comment.edited_by_other",
               "comment.reopened",
@@ -7795,6 +7949,169 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/StatusHistory"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/usage": {
+      "put": {
+        "tags": [
+          "Im Spiel"
+        ],
+        "summary": "Liste „im Spiel“ des Projekts ersetzen (`kiste sync`)",
+        "description": "Die vollständige Liste aus `kiste.json` im Repo des Verbrauchers (ADR 0023). Sie ersetzt die bisherige: Pfade, die fehlen, sind nicht mehr im Spiel; ein Pfad mit einer anderen Version beginnt neu. Dieselbe Liste zweimal ändert nichts außer `syncedAt`. Unbekannte Assets oder Versionen (auch Kandidaten-Sets), doppelte oder ungültige Pfade ergeben 422 `invalid_usage` mit `details.entries` (`path`, `asset`, `version`, `reason`: `unknown_version`, `duplicate_path`, `invalid_path`), und nichts ändert sich.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "ID oder Slug"
+            },
+            "required": true,
+            "description": "ID oder Slug",
+            "name": "project",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UsageSync"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Ergebnis",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageSyncResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fachlich ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/assets/{id}/usage": {
+      "get": {
+        "tags": [
+          "Im Spiel"
+        ],
+        "summary": "Verlauf „im Spiel“ eines Assets: offene Pfade zuerst, dann die jüngsten",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Verlauf",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageList"
                 }
               }
             }

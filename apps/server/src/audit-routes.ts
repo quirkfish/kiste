@@ -133,6 +133,8 @@ export const ROUTE_AUDIT: ReadonlyMap<string, RouteAudit> = new Map(
     "PUT /api/v1/candidate-sets/:id/favorite": ["set.favorite_set", "asset.created"],
     // Eine gebaute Version melden ist reine Buchführung (ADR 0021); ein neues Ziel entsteht dabei nie.
     "PUT /api/v1/candidate-sets/:id/built": ["set.built"],
+    // „Im Spiel“ (ADR 0023): nur wenn sich die Liste ändert.
+    "PUT /api/v1/projects/:project/usage": ["usage.synced"],
     "PUT /api/v1/candidate-sets/:id/decision": [
       "set.decided",
       "asset.created",

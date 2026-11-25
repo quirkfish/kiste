@@ -24,6 +24,7 @@ export * from "./share-links.ts";
 export * from "./status.ts";
 export * from "./tokens.ts";
 export * from "./uploads.ts";
+export * from "./usage.ts";
 export * from "./users.ts";
 export { schema };
 

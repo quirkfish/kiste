@@ -88,6 +88,7 @@ export const ASSET = {
   status: "draft",
   currentVersion: 2,
   openComments: 0,
+  usage: { state: "never", versions: [], modified: false },
   archivedAt: null,
   createdAt: "2026-10-19T10:00:00.000Z",
   updatedAt: "2026-10-19T11:30:00.000Z",

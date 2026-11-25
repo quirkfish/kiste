@@ -1,6 +1,7 @@
 import type { Command } from "./command.ts";
 import { comment } from "./comment.ts";
 import { feedback } from "./feedback.ts";
+import { init } from "./init.ts";
 import { login } from "./login.ts";
 import { project } from "./project.ts";
 import { pull } from "./pull.ts";
@@ -9,6 +10,7 @@ import { search } from "./search.ts";
 import { set } from "./set.ts";
 import { show } from "./show.ts";
 import { status } from "./status.ts";
+import { sync } from "./sync.ts";
 import { update } from "./update.ts";
 import { whoami } from "./whoami.ts";
 
@@ -19,6 +21,8 @@ export const COMMANDS: readonly Command[] = [
   project,
   push,
   pull,
+  init,
+  sync,
   search,
   show,
   update,

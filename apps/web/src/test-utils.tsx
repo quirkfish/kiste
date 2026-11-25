@@ -228,6 +228,7 @@ export function hit(projectSlug: string, name: string, fields: Partial<SearchHit
     status: "draft",
     currentVersion: 1,
     openComments: 0,
+    usage: { state: "never", versions: [], modified: false },
     archivedAt: null,
     createdAt: NOW,
     updatedAt: NOW,

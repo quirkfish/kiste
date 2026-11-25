@@ -46,6 +46,7 @@ import {
   versions,
 } from "./schema.ts";
 import { indexAsset, setAssetTags, setPromptsChanged, tagsOf } from "./search.ts";
+import { type AssetUsage, usageOf } from "./usage.ts";
 import { type UserRef, userRefLookup } from "./users.ts";
 
 /** Erster freier Slug: `base`, `base-2`, `base-3`, … */
@@ -300,15 +301,23 @@ const assetSelect = (db: Conn) =>
     .leftJoin(versions, eq(versions.id, assets.currentVersionId));
 
 type AssetRow = NonNullable<ReturnType<ReturnType<typeof assetSelect>["get"]>>;
-/** `openComments`: Anzahl offener Wurzelkommentare über alle Versionen. */
-export type Asset = AssetRow & { tags: string[]; openComments: number };
+/** `openComments`: Anzahl offener Wurzelkommentare über alle Versionen; `usage`: „im Spiel“ (ADR 0023). */
+export type Asset = AssetRow & { tags: string[]; openComments: number; usage: AssetUsage };
+
+const NEVER_USED: AssetUsage = { state: "never", versions: [], modified: false };
 
 /** Tags und Kommentarzähler für eine ganze Seite, je eine Abfrage. */
 function withDetails(db: Conn, rows: AssetRow[]): Asset[] {
   const ids = rows.map((r) => r.id);
   const tags = tagsOf(db, ids);
   const open = openCommentsOf(db, ids);
-  return rows.map((r) => ({ ...r, tags: tags.get(r.id) ?? [], openComments: open.get(r.id) ?? 0 }));
+  const used = usageOf(db, ids);
+  return rows.map((r) => ({
+    ...r,
+    tags: tags.get(r.id) ?? [],
+    openComments: open.get(r.id) ?? 0,
+    usage: used.get(r.id) ?? NEVER_USED,
+  }));
 }
 
 export function getAsset(db: Conn, id: string): Asset {

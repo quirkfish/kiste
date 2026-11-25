@@ -103,6 +103,8 @@ export const projects = sqliteTable("projects", {
   name: text("name").notNull(),
   description: text("description").notNull().default(""),
   archivedAt: integer("archived_at", { mode: "timestamp_ms" }),
+  /** Letzter `kiste sync` (ADR 0023): bis dahin ist „im Spiel“ aktuell; leer, solange nie gemeldet wurde. */
+  usageSyncedAt: integer("usage_synced_at", { mode: "timestamp_ms" }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -403,6 +405,37 @@ export const statusChanges = sqliteTable(
   (t) => [
     index("status_changes_version").on(t.versionId, t.createdAt),
     index("status_changes_asset").on(t.assetId, t.createdAt),
+  ],
+);
+
+/**
+ * Welche Version der Verbraucher eines Projekts (das Spiel) benutzt (F-15, ADR 0023): je Pfad in `kiste.json` eine
+ * Zeile, solange er gemeldet wird. `until` leer heißt „im Spiel“; fällt der Pfad aus der Liste oder zeigt er auf eine
+ * andere Version, bekommt die Zeile `until`, und eine neue beginnt. `modified`: Die Datei im Repo weicht von der Version ab.
+ */
+export const usage = sqliteTable(
+  "usage",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id),
+    /** Denormalisiert aus der Version: Zustand je Asset ohne Join. */
+    assetId: text("asset_id")
+      .notNull()
+      .references(() => assets.id),
+    versionId: text("version_id")
+      .notNull()
+      .references(() => versions.id),
+    path: text("path").notNull(),
+    modified: integer("modified", { mode: "boolean" }).notNull().default(false),
+    since: integer("since", { mode: "timestamp_ms" }).notNull(),
+    until: integer("until", { mode: "timestamp_ms" }),
+  },
+  (t) => [
+    // Ein Pfad zeigt zur Zeit auf höchstens eine Version.
+    uniqueIndex("usage_open_path").on(t.projectId, t.path).where(sql`${t.until} IS NULL`),
+    index("usage_asset").on(t.assetId, t.until),
   ],
 );
 

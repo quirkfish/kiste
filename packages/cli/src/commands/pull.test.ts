@@ -112,6 +112,7 @@ describe("pull", () => {
       path: target,
       size: 21,
       sha256: sha256Of(CONTENT),
+      recorded: null,
     });
     expect(result.stderr).toBe("");
   });
