@@ -145,7 +145,7 @@ Priorität: **MVP** = erste nutzbare Version · **P2** = Phase 2 · **Später** 
 - F-91 (P2) Backend „S3-kompatibel“ (MinIO, Garage, Cloudflare R2, Hetzner, AWS) inkl. vorsignierter Uploads/Downloads.
 - F-92 (MVP) Dateien liegen nachvollziehbar abgelegt (`blobs/ab/cd/<sha256>`); Datenbank und Speicher zusammen ergeben ein vollständiges Backup.
 - F-93 (P2) Export eines Projekts als Ordnerstruktur mit lesbaren Dateinamen plus Metadaten-JSON.
-- F-94 (P2) Papierkorb mit Frist; endgültiges Löschen räumt nicht mehr referenzierte Blobs auf.
+- F-94 (MVP) Papierkorb mit Frist (`KISTE_TRASH_DAYS`, Standard 30); endgültiges Löschen räumt nicht mehr referenzierte Blobs auf. In den Papierkorb legen nur Menschen ab Bearbeiter per Session, vorzeitig endgültig löschen Projekt-Admins; Agenten schlagen nur vor; Assets im Spiel (F-15) sind geschützt (ADR 0024).
 
 ### 4.11 Deployment und Betrieb
 - F-100 (MVP) Ein Docker-Image; `docker-compose.yml` als Standard-Installation.
