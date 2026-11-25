@@ -112,7 +112,7 @@ const server = (assets = ALL) =>
 // assets.test.tsx). Darum ein großzügiges Timeout; die 5 s des Standards bleiben für alle anderen.
 test("Trefferliste als Tabelle: Name mit Projekt, Beschreibung mit Treffern, Tags, Status mit Version", async () => {
   server();
-  renderApp("/bibliothek?q=calm+space");
+  renderApp("/bibliothek?q=calm+space&view=list");
   const page = await main();
 
   const table = await page.findByRole("table", { name: "Hits" });
@@ -175,7 +175,7 @@ test("Ersteller und Wahl kommen aus dem Treffer: Form nach der Art des Benutzers
     decision: "picked",
   });
   const calls = server([HANGAR, DRONE, ANCHOR, unknown, decided]);
-  renderApp("/bibliothek");
+  renderApp("/bibliothek?view=list");
   await waitFor(() => expect(hitNames()).toHaveLength(5));
 
   // Agent: abgerundetes Quadrat mit Roboter-Symbol und Name; die Art steht auch für Screenreader da.
@@ -364,7 +364,7 @@ test("Auswahl: Leiste mit Zahl und Namen, Referenzen kopieren, Herunterladen nur
 
 test("Tastatur: j und k bewegen den Cursor, x wählt, die Leertaste zeigt die Vorschau, Enter öffnet, Esc schließt", async () => {
   server();
-  const router = renderApp("/bibliothek");
+  const router = renderApp("/bibliothek?view=list");
   const page = await main();
   await waitFor(() => expect(hitNames()).toEqual(["Space Drone", "Hangar Ambience", "Anchor Run"]));
 
@@ -412,7 +412,7 @@ test("Tastatur: j und k bewegen den Cursor, x wählt, die Leertaste zeigt die Vo
 
 test("Tastatur: im Suchfeld führt ↓ zu den Treffern, Tasten im Feld gehören ihm", async () => {
   server();
-  renderApp("/bibliothek");
+  renderApp("/bibliothek?view=list");
   const page = await main();
   await waitFor(() => expect(hitNames()).toHaveLength(3));
 
@@ -458,7 +458,7 @@ test("Vorschau eines Bildes: Angaben, Referenz, Öffnen und Herunterladen; der K
       ],
     },
   });
-  renderApp("/bibliothek");
+  renderApp("/bibliothek?view=list");
   const page = await main();
   await waitFor(() => expect(hitNames()).toEqual(["Hull"]));
 
@@ -507,7 +507,7 @@ test("Vorschau von Audio spielt die Datei ab, die eines Sets zeigt Zahl und Wahl
   // jsdom kennt keine Audioformate; der Browser sagt „maybe“.
   const canPlay = vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("maybe");
   const calls = server();
-  renderApp("/bibliothek");
+  renderApp("/bibliothek?view=list");
   const page = await main();
   await waitFor(() => expect(hitNames()).toHaveLength(3));
 
@@ -678,15 +678,15 @@ test("Zuletzt angesehen: Die Asset-Seite merkt sich das Asset, ein Set nicht", a
   expect(readRecent("u1").map((r) => r.slug)).toEqual(["hangar-ambience"]);
 });
 
-test("Raster als zweite Darstellung: Karten mit Auswahl und Cursor, steht in der Adresse", async () => {
+test("Raster als Standard, Tabelle als zweite Darstellung: Karten mit Auswahl und Cursor, steht in der Adresse", async () => {
   server();
-  const router = renderApp("/bibliothek");
+  const router = renderApp("/bibliothek?view=list");
   const page = await main();
   await waitFor(() => expect(hitNames()).toHaveLength(3));
   expect(page.queryByRole("list", { name: "Hits" })).toBeNull();
 
   fireEvent.click(page.getByRole("button", { name: "Grid" }));
-  await waitFor(() => expect(router.state.location.search).toEqual({ view: "grid" }));
+  await waitFor(() => expect(router.state.location.search).toEqual({}));
   // Keine Tabelle mehr, dieselben Treffer als Karten; Kästchen und Cursor wirken wie in der Tabelle.
   expect(page.queryByRole("table")).toBeNull();
   expect(hitNames()).toEqual(["Space Drone", "Hangar Ambience", "Anchor Run"]);
@@ -708,7 +708,7 @@ test("Raster als zweite Darstellung: Karten mit Auswahl und Cursor, steht in der
   expect(document.querySelector("li[aria-current]")?.getAttribute("data-hit-id")).toBe(HANGAR.id);
 
   fireEvent.click(page.getByRole("button", { name: "List" }));
-  await waitFor(() => expect(router.state.location.search).toEqual({}));
+  await waitFor(() => expect(router.state.location.search).toEqual({ view: "list" }));
   expect(await page.findByRole("table", { name: "Hits" })).toBeTruthy();
   expect(
     (page.getByRole("checkbox", { name: "Select Hangar Ambience" }) as HTMLInputElement).checked,

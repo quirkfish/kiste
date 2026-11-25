@@ -39,7 +39,7 @@ test.describe("phone, 390 × 844", () => {
       // Asset-Liste: Die Rolle ist bekannt, sobald Hinweis oder Upload-Knopf da sind.
       await page.goto("/p/space-boys");
       await expect(page.getByRole("heading", { name: "Space Boys", level: 1 })).toBeVisible();
-      await expect(page.getByText("Briefing")).toBeVisible();
+      await expect(page.getByRole("link", { name: "Briefing" })).toBeVisible();
       const uploadButton = page.getByRole("button", { name: "Upload files" });
       if (upload) await expect(uploadButton).toBeVisible();
       else await expect(page.getByText(NOTICE)).toBeVisible();

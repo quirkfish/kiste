@@ -298,7 +298,7 @@ test("nach einer Entscheidung `picked` sagen Karte, Zeile und Vorschau „Picked
   expect(card.queryByText(/favorite/)).toBeNull();
   cleanup();
 
-  renderApp("/bibliothek");
+  renderApp("/bibliothek?view=list");
   await main();
   await waitFor(() => expect(hitNames()).toContain("Anchor Run"));
   expect(hitRow("Anchor Run").getByText("Picked: #3")).toBeTruthy();
@@ -356,7 +356,7 @@ test("nach „Keiner passt“ ist die gespeicherte Wahl verworfen: Karte, Zeile 
   expect(card.queryByText("Picked: #2")).toBeNull();
   cleanup();
 
-  renderApp("/bibliothek");
+  renderApp("/bibliothek?view=list");
   await main();
   await waitFor(() => expect(hitNames()).toContain("Anchor Run"));
   expect(hitRow("Anchor Run").getByText("Rejected: #2")).toBeTruthy();

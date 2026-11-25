@@ -109,13 +109,14 @@ test("library: search by need finds assets with only some of the words, approved
   await setupAdmin(page);
   await seedMusic(baseURL);
 
-  await page.goto("/bibliothek");
+  // Mit Suchbegriff gilt sonst die Relevanz (#319); dieser Test prüft „Freigegebene zuerst“.
+  await page.goto("/bibliothek?sort=approved");
   const names = page.locator("main [data-hit-name]");
   await expect(names).toHaveCount(4); // das verworfene Asset ist ausgeblendet
   await page
     .getByRole("searchbox", { name: "Search text" })
     .fill("Hintergrundmusik ruhig Weltraum");
-  await expect(page).toHaveURL(/\/bibliothek\?q=Hintergrundmusik(\+|%20)ruhig(\+|%20)Weltraum$/);
+  await expect(page).toHaveURL(/\/bibliothek\?.*q=Hintergrundmusik(\+|%20)ruhig(\+|%20)Weltraum/);
 
   // Das Asset mit zwei der drei Wörter steht vorn (freigegeben, mehr Wörter), dann das mit einem, dann in Prüfung, dann der Entwurf.
   await expect(names).toHaveText([
@@ -203,7 +204,7 @@ test("library: usable with the keyboard alone — search, hits, selection, previ
 }) => {
   await setupAdmin(page);
   await seedMusic(baseURL);
-  await page.goto("/bibliothek");
+  await page.goto("/bibliothek?view=list&sort=approved");
   const names = page.locator("main [data-hit-name]");
   await expect(names).toHaveCount(4);
 
@@ -298,7 +299,7 @@ test("library: a page of sets needs no request per set; the creator shows by sha
     const { pathname } = new URL(request.url());
     if (pathname.startsWith("/api/v1/candidate-sets/")) setRequests.push(pathname);
   });
-  await page.goto("/bibliothek");
+  await page.goto("/bibliothek?view=list");
   await expect(page.locator("main [data-hit-name]")).toHaveCount(5);
 
   // Tabelle: eine Spalte „Creator“; der Agent ist ein abgerundetes Quadrat, der Mensch ein Kreis, ohne Benutzer fehlt die Marke.
@@ -318,7 +319,7 @@ test("library: a page of sets needs no request per set; the creator shows by sha
 
   // Das Raster zeigt den Ersteller ebenso.
   await page.getByRole("button", { name: "Grid" }).click();
-  await expect(page).toHaveURL(/\/bibliothek\?view=grid$/);
+  await expect(page).toHaveURL(/\/bibliothek$/);
   const card = hitRow(page, "Agent-Notiz");
   await expect(card.getByText("ComfyUI")).toBeVisible();
   expect(await shapeOf(card.getByRole("img", { name: "Agent" }))).toBe("rounded square");
@@ -353,7 +354,7 @@ test("library: the preview shows an image, text, a 3D model and the number of ca
     .poll(async () => (await data.search({ q: "hull" }))[0]?.thumbnailSha256)
     .toBeTruthy();
 
-  await page.goto("/bibliothek");
+  await page.goto("/bibliothek?view=list");
   await expect(page.locator("main [data-hit-name]")).toHaveCount(4);
   const preview = page.getByRole("complementary", { name: "Preview" });
   const open = (name: string) => page.getByRole("button", { name: `Preview of ${name}` }).click();
@@ -401,12 +402,12 @@ test("library: grid view, the kind of hits and the facets live in the address", 
   const data = await seedMusic(baseURL);
   await data.createCandidateSet("space-boys", "Wing", 3);
 
-  await page.goto("/bibliothek");
+  await page.goto("/bibliothek?view=list");
   await expect(page.getByRole("table", { name: "Hits" })).toBeVisible();
   await expect(hitRow(page, "Wing").getByText("Candidate set")).toBeVisible();
 
   await page.getByRole("button", { name: "Grid" }).click();
-  await expect(page).toHaveURL(/\/bibliothek\?view=grid$/);
+  await expect(page).toHaveURL(/\/bibliothek$/);
   await expect(page.getByRole("table")).toBeHidden();
   await expect(hitRow(page, "Hangar-Ambience").getByText("Approved")).toBeVisible();
   await hitRow(page, "Weltraum-Drone").getByRole("checkbox").check();
@@ -415,7 +416,7 @@ test("library: grid view, the kind of hits and the facets live in the address", 
   ).toBeVisible();
 
   await page.getByLabel("Kind", { exact: true }).selectOption("candidate_set");
-  await expect(page).toHaveURL(/view=grid&kind=candidate_set|kind=candidate_set&view=grid/);
+  await expect(page).toHaveURL(/\/bibliothek\?kind=candidate_set$/);
   await expect(page.locator("main [data-hit-name]")).toHaveText(["Wing"]);
   await page.reload();
   await expect(page.getByLabel("Kind", { exact: true })).toHaveValue("candidate_set");
@@ -429,7 +430,7 @@ test("library on a phone: a list instead of a table, the preview is a sheet from
   await page.setViewportSize({ width: 390, height: 844 });
   await setupAdmin(page);
   await seedMusic(baseURL);
-  await page.goto("/bibliothek?q=weltraum");
+  await page.goto("/bibliothek?q=weltraum&view=list");
   await expect(page.locator("main [data-hit-name]")).toHaveCount(3);
   const overflows = () =>
     page.evaluate(() => document.querySelector("main")?.scrollWidth !== window.innerWidth);

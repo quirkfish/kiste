@@ -241,14 +241,14 @@ test("Art der Treffer: ohne Angabe Assets und Sets, `kind=any` aus alten Links i
 });
 
 test("Darstellung und verworfene Assets: nur die Abweichung vom Standard steht in der Adresse", () => {
-  expect(parseAssetSearch({ view: "grid" }).view).toBe("grid");
-  expect(parseAssetSearch({ view: "list" }).view).toBeUndefined();
+  expect(parseAssetSearch({ view: "list" }).view).toBe("list");
+  expect(parseAssetSearch({ view: "grid" }).view).toBeUndefined();
   expect(parseAssetSearch({ withRejected: true }).withRejected).toBe(true);
   expect(parseAssetSearch({ withRejected: "true" }).withRejected).toBeUndefined();
   // Die Darstellung ist kein Filter; „Verworfene einblenden“ ist einer (er zählt, das Zurücksetzen räumt ihn weg).
-  const current = parseAssetSearch({ view: "grid", withRejected: true, type: "audio" });
+  const current = parseAssetSearch({ view: "list", withRejected: true, type: "audio" });
   expect(activeFilters(current)).toBe(2);
-  expect(defined(changeAssetSearch(current, NO_FILTERS))).toEqual({ view: "grid" });
+  expect(defined(changeAssetSearch(current, NO_FILTERS))).toEqual({ view: "list" });
   // Weder Darstellung noch verworfene Assets gehen an den Server: Das Ausblenden macht die Oberfläche.
   expect(Object.keys(searchParams(current))).not.toContain("view");
   expect(Object.keys(searchParams(current))).not.toContain("withRejected");

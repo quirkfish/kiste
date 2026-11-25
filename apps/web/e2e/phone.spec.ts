@@ -457,10 +457,10 @@ test.describe("phone, 390 × 844", () => {
     await expect(page.locator("main [data-hit-name]")).toHaveCount(1);
     await expect(page.getByText("Nothing suitable?")).toBeVisible();
     await expectPhoneFit(page, "library search");
-    await page.goto("/bibliothek?view=grid");
+    await page.goto("/bibliothek");
     await expect(page.locator("main [data-hit-name]")).toHaveCount(3);
     await expectPhoneFit(page, "library grid");
-    await page.goto("/bibliothek");
+    await page.goto("/bibliothek?view=list");
     await expect(page.locator("main [data-hit-name]")).toHaveCount(3);
 
     // Auswahl: Ein Tipp auf das Kästchen (44 px) ruft die Fußleiste, sie reicht über die ganze Breite.

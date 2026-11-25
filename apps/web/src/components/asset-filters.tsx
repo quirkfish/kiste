@@ -380,8 +380,8 @@ export function AssetFilters({
               { value: "list", label: t("library.view.list") },
               { value: "grid", label: t("library.view.grid") },
             ]}
-            value={search.view ?? "list"}
-            onChange={(view) => onChange({ view: view === "grid" ? "grid" : undefined })}
+            value={search.view ?? "grid"}
+            onChange={(view) => onChange({ view: view === "list" ? "list" : undefined })}
           />
         </div>
       </div>

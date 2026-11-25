@@ -72,7 +72,7 @@ test("library: the card of an audio asset shows its waveform", async ({ page, ba
     data: new Blob([TONE_WAV], { type: "audio/wav" }),
   });
 
-  await page.goto("/bibliothek?view=grid");
+  await page.goto("/bibliothek");
   const card = hitRow(page, "Hangar Hum");
   await expectWaveform(card.locator("canvas"));
   await expect(card.getByRole("button", { name: "Play Hangar Hum" })).toBeVisible();

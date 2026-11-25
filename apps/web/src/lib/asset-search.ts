@@ -49,8 +49,8 @@ export type AssetSearch = {
   archived?: true;
   /** Verworfene Assets zeigen: Die Bibliothek blendet sie standardmäßig aus (sie stehen bei „Freigegebene zuerst“ am Ende). */
   withRejected?: true;
-  /** Darstellung als Raster statt als Tabelle. */
-  view?: "grid";
+  /** Darstellung als Tabelle statt als Raster (Standard: Raster, dort ist Audio zu sehen und zu hören). */
+  view?: "list";
 };
 
 /** Änderung am Zustand: rohe Eingaben, die `changeAssetSearch` prüft; `undefined` entfernt den Wert. */
@@ -140,7 +140,7 @@ export function parseAssetSearch(raw: Record<string, unknown>): AssetSearch {
     openComments: raw.openComments === true ? true : undefined,
     archived: raw.archived === true ? true : undefined,
     withRejected: raw.withRejected === true ? true : undefined,
-    view: raw.view === "grid" ? "grid" : undefined,
+    view: raw.view === "list" ? "list" : undefined,
   });
 }
 

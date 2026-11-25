@@ -99,7 +99,7 @@ export function AssetBrowser({
   const narrowed = Boolean(search.q) || activeFilters(search) > 0;
   // Die ganze Bibliothek einer Person ohne Projekt ist leer, mit oder ohne Filter: Das sagt der Leerzustand.
   const noAccess = useNoProjects() && !project;
-  const grid = search.view === "grid";
+  const grid = search.view !== "list";
   const projectNameOf = (hit: SearchHit) =>
     project
       ? undefined

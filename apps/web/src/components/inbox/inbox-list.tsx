@@ -384,7 +384,7 @@ export function InboxList({
               <Tabs.Trigger
                 key={one}
                 value={one}
-                className="inline-flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 max-lg:h-11 whitespace-nowrap rounded-[7px] px-2 font-semibold text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-xs"
+                className="inline-flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 max-lg:h-11 text-center leading-tight rounded-[7px] px-2 font-semibold text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-xs"
               >
                 {t(`inbox.tab.${one}`)} <span className="mono text-xs">{counts?.[one]}</span>
               </Tabs.Trigger>

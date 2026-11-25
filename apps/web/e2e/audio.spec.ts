@@ -107,14 +107,14 @@ test("library: the card of an audio asset plays its file", async ({ page, baseUR
     data: new Blob([TONE_FLAC], { type: "audio/flac" }),
   });
 
-  await page.goto("/bibliothek?view=grid");
+  await page.goto("/bibliothek");
   const card = hitRow(page, "Hangar Hum");
   const audio = card.locator("audio");
   const heard = await listen(audio);
   await card.getByRole("button", { name: "Play Hangar Hum" }).click();
   await expectPlayed(heard);
   await expect(audio).toHaveAttribute("src", /\/versions\/1\/files\/hangar%20hum\.flac$/);
-  await expect(page).toHaveURL(/\/bibliothek\?view=grid$/);
+  await expect(page).toHaveURL(/\/bibliothek$/);
 });
 
 test.describe("phone", () => {
