@@ -127,10 +127,13 @@ export function AudioWaveformOverlay({
   thumbnail,
   id,
   resolve,
+  className = "inset-x-0 top-0 aspect-4/3 px-2 py-[18%]",
 }: {
   thumbnail: string | null;
   id: string;
   resolve: () => WaveTarget | undefined | Promise<WaveTarget | undefined>;
+  /** Lage, Größe und Innenabstand über der Vorschau; der Standard passt auf die 4:3-Kachel. */
+  className?: string;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const seen = useSeen(box, !thumbnail);
@@ -140,10 +143,7 @@ export function AudioWaveformOverlay({
     <div
       ref={box}
       data-slot="audio-waveform"
-      className={cn(
-        "pointer-events-none absolute inset-x-0 top-0 aspect-4/3",
-        peaks && "bg-muted px-2 py-[18%]",
-      )}
+      className={cn("pointer-events-none absolute", className, peaks && "bg-muted")}
     >
       {peaks && <WaveformCanvas peaks={peaks} className="size-full" />}
     </div>

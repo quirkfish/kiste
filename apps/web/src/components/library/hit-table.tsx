@@ -6,7 +6,7 @@ import { cn } from "cn";
 import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { CreatorMark, OpenCommentsBadge, SetBadge, StatusBadge } from "@/components/asset-badges";
-import { HitDetails, MatchedIn, Thumbnail } from "@/components/asset-card";
+import { HitDetails, MatchedIn, Thumbnail, VersionWaveform } from "@/components/asset-card";
 import { Highlight } from "@/components/highlight";
 import { SetPick } from "@/components/sets/set-pick";
 import { Badge } from "@/components/ui/badge";
@@ -119,9 +119,17 @@ const HitRow = memo(function HitRow({
           type="button"
           aria-label={t("library.row.preview", { name: hit.name })}
           onClick={(event) => onPreview(hit.id, event.currentTarget)}
-          className="block w-full overflow-hidden rounded-lg border outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="relative block w-full overflow-hidden rounded-lg border outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >
           <Thumbnail sha256={hit.thumbnailSha256} type={hit.type} />
+          {hit.type === "audio" && hit.currentVersion !== null && (
+            <VersionWaveform
+              assetId={hit.id}
+              number={hit.currentVersion}
+              thumbnail={hit.thumbnailSha256}
+              className="inset-0 px-1 py-[15%]"
+            />
+          )}
         </button>
       </div>
       <div role="rowheader" className={cn(NEXT_TO_NAME, "grid min-w-0 content-start gap-1")}>

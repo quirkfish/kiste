@@ -12,6 +12,7 @@ import {
   MatchedIn,
   ProjectLabel,
   Thumbnail,
+  VersionWaveform,
 } from "@/components/asset-card";
 import { Highlight } from "@/components/highlight";
 import { SetPick } from "@/components/sets/set-pick";
@@ -36,7 +37,16 @@ export const SetHitCard = memo(function SetHitCard({
 
   return (
     <li data-hit-id={hit.id} className={cardClass(pick)} aria-current={pick.current || undefined}>
-      <Thumbnail sha256={hit.thumbnailSha256} type={hit.type} />
+      <div className="relative">
+        <Thumbnail sha256={hit.thumbnailSha256} type={hit.type} />
+        {hit.type === "audio" && hit.currentVersion !== null && (
+          <VersionWaveform
+            assetId={hit.id}
+            number={hit.currentVersion}
+            thumbnail={hit.thumbnailSha256}
+          />
+        )}
+      </div>
       {pick.onToggle && <CardCheckbox hit={hit} {...pick} onToggle={pick.onToggle} />}
       <div className="flex min-w-0 flex-1 flex-col gap-1.5 p-3">
         <h2 className="line-clamp-2 break-words font-medium text-sm">

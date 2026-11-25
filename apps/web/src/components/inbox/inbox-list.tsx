@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { blobUrl, projectsQuery } from "@/api";
 import { Actor } from "@/components/actor";
 import { TYPE_ICONS } from "@/components/asset-badges";
+import { VersionWaveform } from "@/components/asset-card";
 import { ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import {
@@ -63,7 +64,7 @@ export function EntryPreview({ entry, className }: { entry: InboxEntry; classNam
     <span aria-hidden className={cn("shrink-0", stack && "mt-1.5 mr-1.5")}>
       <span
         className={cn(
-          "grid place-items-center overflow-hidden rounded-lg bg-muted text-muted-foreground",
+          "relative grid place-items-center overflow-hidden rounded-lg bg-muted text-muted-foreground",
           stack ? STACK : "ring-1 ring-foreground/10",
           className ?? "size-13",
         )}
@@ -79,6 +80,15 @@ export function EntryPreview({ entry, className }: { entry: InboxEntry; classNam
           />
         ) : (
           <Icon className="size-5" />
+        )}
+        {/* Sets zeigen Kandidat 1 (wie das Thumbnail), Assets die aktuelle Version. */}
+        {entry.type === "audio" && (stack || entry.currentVersion !== null) && (
+          <VersionWaveform
+            assetId={entry.assetId}
+            number={stack ? 1 : (entry.currentVersion ?? 1)}
+            thumbnail={sha256}
+            className="inset-0 px-1 py-[20%]"
+          />
         )}
       </span>
     </span>

@@ -1,6 +1,6 @@
 import type { SearchHit } from "@kiste/api";
 import type { AssetType } from "@kiste/core";
-import { useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { memo, useState } from "react";
@@ -188,33 +188,55 @@ export function CardCreator({ hit }: { hit: SearchHit }) {
 const playable = (hit: SearchHit) =>
   hit.kind !== "candidate_set" && hit.type === "audio" && hit.currentVersion !== null;
 
+/** Die Hauptdatei einer Version und ihre Adresse; holt die Version (aus dem Cache, wenn sie schon da ist). */
+async function mainOf(queryClient: QueryClient, assetId: string, number: number) {
+  const version = await queryClient.fetchQuery(versionQuery(assetId, number));
+  const file = mainFile(version);
+  return file && { file, url: sessionSource(assetId, number).fileUrl(file.path) };
+}
+
 /**
- * „Abspielen/Pause“ auf der Karte eines Audio-Assets, dahinter die Wellenform. Die Karte kennt nur die Versionsnummer: Erst der Klick holt die
- * Version (aus dem Cache, wenn die Vorschau sie schon hat) und damit den Namen der Hauptdatei.
+ * Wellenform einer Audio-Version über ihrer Vorschau (Karte, Tabellenzeile, Eingang). Die Version holt sie erst, wenn die
+ * Vorschau ins Bild kommt; hat die Version ein Thumbnail, bleibt das stehen. Bei Sets ist `number` der Kandidat, den das
+ * Thumbnail zeigt.
  */
+export function VersionWaveform({
+  assetId,
+  number,
+  thumbnail,
+  className,
+}: {
+  assetId: string;
+  number: number;
+  thumbnail: string | null;
+  className?: string;
+}) {
+  const queryClient = useQueryClient();
+  return (
+    <AudioWaveformOverlay
+      thumbnail={thumbnail}
+      id={`${assetId}/${number}`}
+      className={className}
+      resolve={async () => {
+        const main = await mainOf(queryClient, assetId, number);
+        return main && waveTarget(main.file, main.url);
+      }}
+    />
+  );
+}
+
+/** „Abspielen/Pause“ auf der Karte eines Audio-Assets, dahinter die Wellenform. */
 function HitPlayButton({ hit, onFocus }: { hit: SearchHit; onFocus: () => void }) {
   const queryClient = useQueryClient();
-  const mainOf = async () => {
-    const version = await queryClient.fetchQuery(versionQuery(hit.id, hit.currentVersion ?? 0));
-    const file = mainFile(version);
-    return file && { file, url: sessionSource(hit.id, version.number).fileUrl(file.path) };
-  };
+  const number = hit.currentVersion ?? 0;
   return (
     <>
-      {/* Die Wellenform holt die Version erst, wenn die Karte ins Bild kommt. */}
-      <AudioWaveformOverlay
-        thumbnail={hit.thumbnailSha256}
-        id={`${hit.id}/${hit.currentVersion}`}
-        resolve={async () => {
-          const main = await mainOf();
-          return main && waveTarget(main.file, main.url);
-        }}
-      />
+      <VersionWaveform assetId={hit.id} number={number} thumbnail={hit.thumbnailSha256} />
       <AudioPlayButton
         name={hit.name}
         className="absolute inset-0 m-auto"
         onFocus={onFocus}
-        src={async () => (await mainOf())?.url}
+        src={async () => (await mainOf(queryClient, hit.id, number))?.url}
       />
     </>
   );

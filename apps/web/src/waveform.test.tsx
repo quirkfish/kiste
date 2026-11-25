@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { Viewer } from "@/components/asset-detail/viewer";
 import { AudioWaveformOverlay, type WaveTarget } from "@/components/audio-waveform";
+import { EntryPreview } from "@/components/inbox/inbox-list";
 import {
   loadPeaks,
   MAX_PARALLEL_DECODES,
@@ -12,7 +13,7 @@ import {
   resetWaveforms,
   WAVEFORM_MAX_BYTES,
 } from "@/lib/waveform";
-import { hit, version } from "./test-utils";
+import { hit, inboxEntry, version } from "./test-utils";
 
 const f32 = (...values: number[]) => Float32Array.from(values);
 const round = (values: Float32Array) =>
@@ -267,6 +268,32 @@ test(`höchstens ${MAX_PARALLEL_DECODES} Dateien gleichzeitig; ein Abbruch in de
   await waitFor(() => expect(fileFetches()).toEqual(["/files/1", "/files/2", "/files/4"]));
   expect((await results[0])?.max).toHaveLength(PEAK_BUCKETS);
   expect(await results[2]).toBeNull();
+});
+
+test("Eingang: ein Audio-Set zeigt die Wellenform von Kandidat 1, wie das Thumbnail", async () => {
+  const entry = inboxEntry("space-boys", "Jump", { kind: "candidate_set", type: "audio" });
+  const take: VersionFile = {
+    path: "jump.wav",
+    mime: "audio/wav",
+    size: 8044,
+    role: "main",
+    sha256: "e".repeat(64),
+  };
+  fileResponse = async (url) =>
+    url.endsWith("/versions/1")
+      ? Response.json(version(entry.assetId, 1, { files: [take] }))
+      : new Response(new Uint8Array(16));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <EntryPreview entry={entry} />
+    </QueryClientProvider>,
+  );
+  const [box] = overlays();
+  if (!box) throw new Error("keine Wellenform-Fläche");
+  scrollIntoView(box);
+  await waitFor(() => expect(drawn()).toHaveLength(1));
+  expect(fileFetches()).toEqual([`/api/v1/assets/${entry.assetId}/versions/1/files/jump.wav`]);
 });
 
 describe("Wellenform im Player", () => {
