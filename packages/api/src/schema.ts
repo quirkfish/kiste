@@ -3456,7 +3456,7 @@ export interface paths {
         post?: never;
         /**
          * Verbraucher abmelden
-         * @description Schließt die offenen Zeilen dieses Verbrauchers im Projekt (ADR 0026, „Abmelden“), etwa für ein gelöschtes Repo; die Listen anderer Verbraucher bleiben. Ab Projekt-Admin (globale Admins in jedem Projekt), nur per Anmeldung oder Admin-Token: jedes API-Token 403 `token_not_allowed`. Ein Verbraucher ohne offene Zeile ist unbekannt: 404. Kein Abgleich: Der Zeitpunkt des letzten `kiste sync` bleibt.
+         * @description Schließt die offenen Zeilen dieses Verbrauchers im Projekt (ADR 0026, „Abmelden“), etwa für ein gelöschtes Repo; die Listen anderer Verbraucher bleiben. Ab Projekt-Admin (globale Admins in jedem Projekt), nur per Anmeldung oder Admin-Token: jedes API-Token 403 `token_not_allowed`. Ein Verbraucher ohne offene Zeile ist unbekannt: 404. Kein Abgleich: Der Zeitpunkt des letzten `kiste sync` bleibt. Die Regel ist kein Schutz der Liste: `PUT /projects/{project}/usage` mit diesem `consumer` und leerer Liste (ab Bearbeiter, auch mit einem API-Token) tut dasselbe.
          */
         delete: {
             parameters: {
@@ -9899,7 +9899,7 @@ export interface components {
         CastUsage: {
             /** @enum {string} */
             state: "in_game" | "left_game" | "never";
-            /** @description Bei `in_game` die Version der alphabetisch ersten offenen Zeile nach Verbraucher und Pfad (ADR 0026), bei `left_game` die der zuletzt geschlossenen Zeile; sonst `null` */
+            /** @description Die Version der gezeigten Zeile (siehe `consumer`), sonst `null` */
             version: number | null;
             /** @description Der Pfad zu `version`, sonst `null` */
             path: string | null;
@@ -9907,8 +9907,10 @@ export interface components {
             morePaths: number;
             /** @description Nur bei `left_game`: wann das Asset zuletzt aus dem Spiel fiel, sonst `null` */
             until: string | null;
-            /** @description Der Verbraucher der gezeigten Zeile (ADR 0026), sonst `null`. Gezeigt wird bei `in_game` die alphabetisch erste offene Zeile nach Verbraucher und Pfad, bei `left_game` die zuletzt geschlossene */
+            /** @description Der Verbraucher der gezeigten Zeile (ADR 0026), sonst `null`. Gezeigt wird bei `in_game` die erste offene Zeile, deren Version nicht die aktuelle ist, dann nach Verbraucher und Pfad (so zeigt die Zeile, dass irgendein Verbraucher zurückliegt), bei `left_game` die zuletzt geschlossene */
             consumer: string | null;
+            /** @description Zahl der Verbraucher mit offener Zeile (ADR 0026); bei `left_game` und `never` 0. Ab 2 steht der Verbraucher vor dem Pfad, auch wenn er `default` heißt */
+            consumers: number;
         };
         /** @description Der Lauf der aktuellen Version (`AssetRun.current`, ADR 0021): das Set, aus dessen Wahl sie stammt */
         CastRun: {

@@ -177,7 +177,7 @@ export function usageRoutes(db: Db) {
       tags,
       summary: "Verbraucher abmelden",
       description:
-        "Schließt die offenen Zeilen dieses Verbrauchers im Projekt (ADR 0026, „Abmelden“), etwa für ein gelöschtes Repo; die Listen anderer Verbraucher bleiben. Ab Projekt-Admin (globale Admins in jedem Projekt), nur per Anmeldung oder Admin-Token: jedes API-Token 403 `token_not_allowed`. Ein Verbraucher ohne offene Zeile ist unbekannt: 404. Kein Abgleich: Der Zeitpunkt des letzten `kiste sync` bleibt.",
+        "Schließt die offenen Zeilen dieses Verbrauchers im Projekt (ADR 0026, „Abmelden“), etwa für ein gelöschtes Repo; die Listen anderer Verbraucher bleiben. Ab Projekt-Admin (globale Admins in jedem Projekt), nur per Anmeldung oder Admin-Token: jedes API-Token 403 `token_not_allowed`. Ein Verbraucher ohne offene Zeile ist unbekannt: 404. Kein Abgleich: Der Zeitpunkt des letzten `kiste sync` bleibt. Die Regel ist kein Schutz der Liste: `PUT /projects/{project}/usage` mit diesem `consumer` und leerer Liste (ab Bearbeiter, auch mit einem API-Token) tut dasselbe.",
       request: { params: ConsumerParam },
       responses: { 204: { description: "Abgemeldet" }, ...errorResponses(404) },
     }),

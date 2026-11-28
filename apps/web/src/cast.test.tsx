@@ -36,6 +36,7 @@ const inGame = (path: string, version = 1, morePaths = 0) => ({
   morePaths,
   until: null,
   consumer: "default",
+  consumers: 1,
 });
 
 // Anker wartet wegen eines Laufs: Der Eintrag im Eingang ist das Set, nicht das Asset.
@@ -79,6 +80,7 @@ const ALT = castEntry("space-boys", "Alt", {
     morePaths: 0,
     until: "2026-11-19T10:00:00.000Z",
     consumer: "default",
+    consumers: 0,
   },
   deletionSuggested: true,
 });
@@ -194,6 +196,19 @@ test("Zeile: der Verbraucher steht vor dem Pfad, wenn er nicht `default` heißt 
     g.getAttribute("data-cast-group"),
   );
   expect(groups).toEqual(["sfx"]);
+});
+
+test("Zeile: `default` neben einem zweiten Verbraucher steht mit Namen da (ADR 0026, #379)", async () => {
+  const geteilt = castEntry("space-boys", "Geteilt", {
+    state: "in_game",
+    usage: { ...inGame("sfx/boom.wav", 1, 1), consumers: 2 },
+  });
+  server([ZISCH, geteilt]);
+  renderApp("/p/space-boys?state=in_game");
+  await (await main()).findByRole("link", { name: "Geteilt" });
+
+  expect(row("Geteilt").getByText("default · sfx/boom.wav")).toBeTruthy();
+  expect(row("Zisch").queryByText(/default/)).toBeNull();
 });
 
 test("„Alle“: Gruppen sind die Zustände in der Rangfolge, darin Ordner bzw. Typen", async () => {

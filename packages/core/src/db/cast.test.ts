@@ -21,6 +21,7 @@ import {
   decideSet,
   openDb,
   registerBlob,
+  removeConsumer,
   setAssetArchived,
   setBuilt,
   setFavorite,
@@ -180,6 +181,7 @@ describe("Zustände", () => {
       morePaths: 0,
       until: null,
       consumer: null,
+      consumers: 0,
     });
     // Ohne Handlungsrecht wartet `candidates` nicht: Anker ist dann neu, die Sets fehlen.
     expect(states(view(rainer.id, project.id, { actionableProjectIds: [] }))).toEqual([
@@ -278,7 +280,7 @@ describe("Im Spiel", () => {
     expect(view(rainer.id, project.id).syncedAt).toEqual(new Date(T0 + 2000));
   });
 
-  test("Zustand, Pfad, weitere Pfade und `until`: offen der alphabetisch erste Pfad, nicht mehr im Spiel die zuletzt geschlossene Zeile", () => {
+  test("Zustand, Pfad, weitere Pfade und `until`: offen zuerst eine Zeile, die zurückliegt, dann der alphabetisch erste Pfad, nicht mehr im Spiel die zuletzt geschlossene Zeile", () => {
     const { project, bot, rainer } = seed();
     asset(project.id, "Anker", bot.id, 2);
     asset(project.id, "Kabine", bot.id);
@@ -311,13 +313,15 @@ describe("Im Spiel", () => {
     const result = view(rainer.id, project.id);
     const bySlug = Object.fromEntries(result.items.map((e) => [e.slug, e]));
     expect(bySlug.anker?.state).toBe("in_game");
+    // Gezeigt ist die Zeile, die zurückliegt (v1), nicht der alphabetisch erste Pfad der aktuellen Version (#379).
     expect(bySlug.anker?.usage).toEqual({
       state: "in_game",
-      version: 2,
-      path: "sfx/b.ogg",
+      version: 1,
+      path: "sfx/m.ogg",
       morePaths: 2,
       until: null,
       consumer: "default",
+      consumers: 1,
     });
     expect(bySlug.kabine?.state).toBe("left_game");
     expect(bySlug.kabine?.usage).toEqual({
@@ -327,6 +331,7 @@ describe("Im Spiel", () => {
       morePaths: 0,
       until: new Date(T0 + 2000),
       consumer: "default",
+      consumers: 0,
     });
     // Nicht die früher geschlossene Zeile von Version 1; bei gleicher Zeit der alphabetisch erste Pfad.
     expect(bySlug.mast?.usage).toEqual({
@@ -336,6 +341,7 @@ describe("Im Spiel", () => {
       morePaths: 0,
       until: new Date(T0 + 2000),
       consumer: "default",
+      consumers: 0,
     });
     expect(bySlug.boje?.usage).toEqual({
       state: "never",
@@ -344,6 +350,7 @@ describe("Im Spiel", () => {
       morePaths: 0,
       until: null,
       consumer: null,
+      consumers: 0,
     });
     expect(bySlug.boje?.state).toBe("never");
     expect(result.counts).toEqual({ waiting: 0, new: 0, in_game: 1, left_game: 2, never: 1 });
@@ -420,6 +427,7 @@ describe("Im Spiel", () => {
       morePaths: 1,
       until: null,
       consumer: "kritzel",
+      consumers: 2,
     });
     expect(bySlug.kabine?.usage).toEqual({
       state: "left_game",
@@ -428,9 +436,109 @@ describe("Im Spiel", () => {
       morePaths: 0,
       until: new Date(T0 + 3000),
       consumer: "zebra",
+      consumers: 0,
     });
     // Zwei Versionen im Spiel bei zwei Verbrauchern: „Bisher“ ist die andere als die aktuelle.
     expect(bySlug.anker?.compareVersion).toBe(1);
+  });
+
+  test("ein Verbraucher, der zurückliegt, ist die gezeigte Zeile, gleich wie die Verbraucher heißen (#379)", () => {
+    const { project, bot, rainer } = seed();
+    asset(project.id, "Anker", bot.id, 3);
+    asset(project.id, "Boje", bot.id, 3);
+    at(1000);
+    // Anker: `alpha` auf der aktuellen v3, `beta` auf v2; Boje mit vertauschten Namen.
+    syncUsage(
+      db,
+      project.slug,
+      [
+        { asset: "anker", version: 3, path: "a.ogg" },
+        { asset: "boje", version: 2, path: "b.ogg" },
+      ],
+      { consumer: "alpha" },
+    );
+    syncUsage(
+      db,
+      project.slug,
+      [
+        { asset: "anker", version: 2, path: "a.ogg" },
+        { asset: "boje", version: 3, path: "b.ogg" },
+      ],
+      { consumer: "beta" },
+    );
+    const bySlug = Object.fromEntries(view(rainer.id, project.id).items.map((e) => [e.slug, e]));
+    expect(bySlug.anker?.usage).toMatchObject({ version: 2, consumer: "beta", morePaths: 1 });
+    expect(bySlug.boje?.usage).toMatchObject({ version: 2, consumer: "alpha", morePaths: 1 });
+    expect(bySlug.anker?.compareVersion).toBe(2);
+  });
+
+  test("`consumers`: die Verbraucher mit offener Zeile, `default` mitgezählt; nicht mehr im Spiel und nie 0 (#379)", () => {
+    const { project, bot, rainer } = seed();
+    asset(project.id, "Anker", bot.id);
+    asset(project.id, "Kabine", bot.id);
+    asset(project.id, "Boje", bot.id);
+    asset(project.id, "Mast", bot.id);
+    at(1000);
+    syncUsage(db, project.slug, [
+      { asset: "anker", version: 1, path: "sfx/boom.wav" },
+      { asset: "kabine", version: 1, path: "k.png" },
+      { asset: "mast", version: 1, path: "m1.png" },
+      { asset: "mast", version: 1, path: "m2.png" },
+    ]);
+    syncUsage(db, project.slug, [{ asset: "anker", version: 1, path: "audio/boom.wav" }], {
+      consumer: "mond-spiel",
+    });
+    at(2000);
+    syncUsage(db, project.slug, [
+      { asset: "anker", version: 1, path: "sfx/boom.wav" },
+      { asset: "mast", version: 1, path: "m1.png" },
+      { asset: "mast", version: 1, path: "m2.png" },
+    ]);
+    const bySlug = Object.fromEntries(view(rainer.id, project.id).items.map((e) => [e.slug, e]));
+    // `default` sortiert vor `mond-spiel`: Gezeigt ist die Zeile von `default`, gezählt sind beide.
+    expect(bySlug.anker?.usage).toMatchObject({
+      consumer: "default",
+      path: "sfx/boom.wav",
+      morePaths: 1,
+      consumers: 2,
+    });
+    // Zwei Pfade eines Verbrauchers sind ein Verbraucher.
+    expect(bySlug.mast?.usage).toMatchObject({ morePaths: 1, consumers: 1 });
+    expect(bySlug.kabine?.usage).toMatchObject({ state: "left_game", consumers: 0 });
+    expect(bySlug.boje?.usage).toMatchObject({ state: "never", consumers: 0 });
+  });
+
+  test("Umbenennen oder Abmelden, gefolgt von einem Sync, macht nichts neu (#379)", () => {
+    const { project, bot, rainer } = seed();
+    asset(project.id, "Anker", bot.id);
+    asset(project.id, "Kabine", bot.id);
+    at(1000);
+    const list = [
+      { asset: "anker", version: 1, path: "a.ogg" },
+      { asset: "kabine", version: 1, path: "k.png" },
+    ];
+    syncUsage(db, project.slug, list);
+    at(2000);
+    setProjectSeen(db, rainer.id, project.id, new Date(T0 + 2000));
+    // Umbenennen, wie `kiste init --name` es tut: erst unter dem neuen Namen melden, dann den alten abmelden.
+    at(3000);
+    syncUsage(db, project.slug, list, { consumer: "kritzel" });
+    removeConsumer(db, project.slug, "default");
+    expect(states(view(rainer.id, project.id))).toEqual([
+      ["kabine", "in_game"],
+      ["anker", "in_game"],
+    ]);
+    // Abmelden aus den Einstellungen, danach meldet das Repo wieder.
+    at(4000);
+    removeConsumer(db, project.slug, "kritzel");
+    at(5000);
+    syncUsage(db, project.slug, list, { consumer: "kritzel" });
+    const after = view(rainer.id, project.id);
+    expect(states(after)).toEqual([
+      ["kabine", "in_game"],
+      ["anker", "in_game"],
+    ]);
+    expect(after.items.map((e) => e.changedAt)).toEqual([new Date(T0 + 1000), new Date(T0 + 1000)]);
   });
 
   test("`changedAt` mit mehreren Versionen im Spiel: der späteste erste Einsatz, aber nie vor dem Anlegen der aktuellen Version", () => {

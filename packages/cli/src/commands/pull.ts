@@ -9,7 +9,7 @@ import { call, createApiClient, describeFailure, resolveConnection } from "../co
 import { CliError, usageError } from "../errors.ts";
 import { formatSize, plain, shortHash } from "../format.ts";
 import { optionsHelp } from "../help.ts";
-import { MANIFEST_NAME, recordPull } from "../manifest.ts";
+import { MANIFEST_NAME, recordPull, UNNAMED_NOTE } from "../manifest.ts";
 import { integerOption, stringOption } from "../options.ts";
 import type { Command } from "./command.ts";
 
@@ -86,7 +86,7 @@ export const pull: Command = {
     "its path, ref, version and SHA-256, replacing an entry for the same path; kiste sync reports the list as what",
     "the repo uses, under its consumer name. In every repo that uses assets from Kiste, run kiste init once, fetch",
     "assets with kiste pull, and run kiste sync after every change; a repo reports for each project it has files",
-    "from. Candidate sets are never recorded.",
+    `from. Candidate sets are never recorded. A ${MANIFEST_NAME} without a consumer name gets a note on stderr.`,
     "With --json the output is {ref, version, file, path, size, sha256, recorded}; recorded is the path in",
     `${MANIFEST_NAME} or null.`,
   ].join("\n"),
@@ -200,6 +200,8 @@ export const pull: Command = {
           ...(recorded ? [`Recorded in ${recorded.file} as ${plain(recorded.path)}.`] : []),
         ].join("\n"),
       );
+      // Auf stderr in jeder Betriebsart; stdout bleibt, wie es war.
+      if (recorded && !recorded.named) ctx.out.alert(UNNAMED_NOTE);
     } catch (err) {
       // Kein halbes oder falsches Ergebnis: weder die Datei am Ziel noch die Temp-Datei daneben.
       await rm(temporary, { force: true }).catch(() => {});

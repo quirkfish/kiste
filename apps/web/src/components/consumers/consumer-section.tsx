@@ -1,4 +1,5 @@
 import { type components, unwrap } from "@kiste/api";
+import { USAGE_DEFAULT_CONSUMER } from "@kiste/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Gamepad2Icon } from "lucide-react";
 import { useRef, useState } from "react";
@@ -56,7 +57,10 @@ export function ConsumerSection({ project, mayManage }: { project: string; mayMa
   );
 }
 
-/** Ein Verbraucher: Name, „3 Dateien im Spiel · seit 20.11.“ und für Projekt-Admins „Abmelden“ mit Rückfrage. */
+/**
+ * Ein Verbraucher: Name, „3 Dateien im Spiel · seit 20.11.“ und für Projekt-Admins „Abmelden“ mit Rückfrage; bei `default`
+ * der Hinweis, dass dort jede `kiste.json` ohne Namen meldet (#379).
+ */
 function ConsumerCard({
   project,
   consumer,
@@ -96,6 +100,11 @@ function ConsumerCard({
         <p className="text-muted-foreground text-sm">
           {t("consumers.files", { count: consumer.files, date: since })}
         </p>
+        {name === USAGE_DEFAULT_CONSUMER && (
+          <p className="text-muted-foreground text-sm">
+            <CodeText text={t("consumers.defaultHint")} />
+          </p>
+        )}
       </div>
       {mayManage && (
         <>

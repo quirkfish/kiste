@@ -61,7 +61,15 @@ test("castGroups: im Spiel nach Verzeichnis, sonst nach Typ; Gruppen alphabetisc
   const game = (name: string, path: string) =>
     castEntry("kritzel", name, {
       state: "in_game",
-      usage: { state: "in_game", version: 1, path, morePaths: 0, until: null, consumer: "default" },
+      usage: {
+        state: "in_game",
+        version: 1,
+        path,
+        morePaths: 0,
+        until: null,
+        consumer: "default",
+        consumers: 1,
+      },
     });
   const entries = [
     game("Zischen", "sfx/zischen.wav"),
@@ -103,6 +111,7 @@ test("standOf: der Satz zum Stand je Lage", () => {
           morePaths: 0,
           until: null,
           consumer: "default",
+          consumers: 1,
         },
       }),
     ),
@@ -124,6 +133,7 @@ test("standOf: der Satz zum Stand je Lage", () => {
           morePaths: 0,
           until: null,
           consumer: "default",
+          consumers: 1,
         },
       }),
     ),
@@ -141,6 +151,7 @@ test("standOf: der Satz zum Stand je Lage", () => {
           morePaths: 0,
           until: null,
           consumer: "default",
+          consumers: 1,
         },
       }),
     ),
@@ -155,6 +166,7 @@ test("standOf: der Satz zum Stand je Lage", () => {
       morePaths: 0,
       until: "2026-11-19T10:00:00.000Z",
       consumer: "default",
+      consumers: 0,
     },
   });
   expect(stand(left)).toEqual({

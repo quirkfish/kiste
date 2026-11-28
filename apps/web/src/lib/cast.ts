@@ -59,12 +59,17 @@ export function defaultCastState(counts: CastCounts, synced: boolean): CastView 
 
 /**
  * Der Pfad im Spiel, wie Kiste ihn zeigt (ADR 0026, Nr. 4): der Verbraucher davor („kritzel-spiel · sfx/boom.wav“), wenn er
- * nicht `default` heißt oder das Asset Zeilen mehrerer Verbraucher hat (`several`). Projektseite und Durchgang kennen nur
- * die gezeigte Zeile und fragen nicht je Asset nach; dort entscheidet allein der Name.
+ * nicht `default` heißt oder das Asset Zeilen mehrerer Verbraucher hat (`several`; Projektseite und Durchgang:
+ * `usage.consumers > 1`, siehe `castUsageLabel`).
  */
 export function usageLabel(path: string, consumer: string | null, several = false): string {
   const shown = consumer !== null && (several || consumer !== USAGE_DEFAULT_CONSUMER);
   return shown ? `${consumer} · ${path}` : path;
+}
+
+/** Die gezeigte Zeile der Besetzung als Pfad im Spiel (`usageLabel`); `null` ohne Pfad. */
+export function castUsageLabel(usage: CastEntry["usage"]): string | null {
+  return usage.path === null ? null : usageLabel(usage.path, usage.consumer, usage.consumers > 1);
 }
 
 /** Das Verzeichnis eines Pfads im Spiel (`assets/sfx/boom.wav` → `assets/sfx`); im Wurzelverzeichnis und ohne Pfad leer. */
@@ -110,7 +115,8 @@ export type Stand =
 
 /**
  * Was die Zeile über den Stand sagt (ADR 0025): Neues, das nie im Spiel war, ist „noch nicht im Spiel“, sonst ersetzt es
- * „Bisher“ (`compareVersion`); nutzt das Spiel eine andere als die aktuelle Version, steht das da; nicht mehr im Spiel
+ * „Bisher“ (`compareVersion`); nutzt das Spiel eine andere als die aktuelle Version, steht das da (der Server zeigt eine
+ * Zeile, die zurückliegt, vor den übrigen, #379: so genügt die gezeigte Zeile, gleich wie die Verbraucher heißen); nicht mehr im Spiel
  * „bis 19.11. im Spiel“, mit Löschvorschlag. Sonst nichts. Ohne Abgleich (`synced` falsch) weiß Kiste nicht, was im Spiel
  * ist: Dann fehlt „noch nicht im Spiel“ (ADR 0025, Nachtrag).
  */

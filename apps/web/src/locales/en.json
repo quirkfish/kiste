@@ -611,6 +611,7 @@
     "files_other": "{{count}} files in the game · since {{date}}",
     "empty": "No consumer reports for this project yet",
     "emptyHint": "Kiste learns which assets a game uses from the game's repository: run `kiste init` there once and then `kiste sync`.",
+    "defaultHint": "kiste.json without a name: every repository without one reports under this name, and two of them overwrite each other's list. Name a repository with `kiste init --name <repo>`.",
     "signOff": "Sign off",
     "signOffLabel": "Sign off {{name}}",
     "signOffDialog": {

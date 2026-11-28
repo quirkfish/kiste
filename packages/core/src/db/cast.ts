@@ -41,10 +41,11 @@ import { type UserRef, userRefLookup } from "./users.ts";
 
 /**
  * „Im Spiel“ eines Eintrags über alle Verbraucher (ADR 0026): `consumer`, `version` und `path` der gezeigten Zeile, bei
- * `in_game` der alphabetisch ersten offenen nach Verbraucher und Pfad, bei `left_game` der zuletzt geschlossenen (bei
- * gleicher Zeit die alphabetisch erste nach Verbraucher und Pfad; für die Gruppen nach Ordner, ADR 0025), bei `never`
- * `null`. `morePaths` die übrigen offenen Zeilen aller Verbraucher (sonst 0), `until` nur bei `left_game` (wann das
- * Asset zuletzt aus dem Spiel fiel).
+ * `in_game` der ersten offenen, deren Version nicht die aktuelle ist, dann nach Verbraucher und Pfad (so zeigt die Zeile,
+ * dass irgendein Verbraucher zurückliegt, #379), bei `left_game` der zuletzt geschlossenen (bei gleicher Zeit die
+ * alphabetisch erste nach Verbraucher und Pfad; für die Gruppen nach Ordner, ADR 0025), bei `never` `null`. `morePaths`
+ * die übrigen offenen Zeilen aller Verbraucher (sonst 0), `until` nur bei `left_game` (wann das Asset zuletzt aus dem
+ * Spiel fiel), `consumers` die Zahl der Verbraucher mit offener Zeile (bei `left_game` und `never` 0).
  */
 export type CastUsage = {
   state: UsageState;
@@ -53,6 +54,7 @@ export type CastUsage = {
   morePaths: number;
   until: Date | null;
   consumer: string | null;
+  consumers: number;
 };
 
 /**
@@ -151,9 +153,9 @@ export type CastCount = { projectId: string; projectSlug: string; new: number };
 /** Was die Seite über „im Spiel“ eines Assets braucht; Zeiten in Millisekunden. */
 type UsageFacts = {
   state: UsageState;
-  /** Offene Zeilen aller Verbraucher nach Verbraucher und Pfad. */
+  /** Offene Zeilen aller Verbraucher: erst die, deren Version nicht die aktuelle ist, dann nach Verbraucher und Pfad. */
   open: { versionId: string; number: number; path: string; consumer: string }[];
-  /** Die gezeigte Zeile: bei `in_game` die erste offene, bei `left_game` die zuletzt geschlossene. */
+  /** Die gezeigte Zeile: bei `in_game` die erste von `open`, bei `left_game` die zuletzt geschlossene. */
   shown: { number: number; path: string; consumer: string } | null;
   until: number | null;
   /** Spätester erster Einsatz einer Version im Spiel; `null` ohne Version im Spiel. */
@@ -224,7 +226,11 @@ function usageFacts(
   const result = new Map<string, UsageFacts>();
   for (const [assetId, list] of byAsset) {
     const current = currentOf(assetId);
-    const open = list.filter((r) => r.until === null).sort(byName);
+    // Wer zurückliegt, steht vorn (#379); sonst nach Verbraucher und Pfad.
+    const behind = (r: (typeof rows)[number]) => (r.versionId === current ? 1 : 0);
+    const open = list
+      .filter((r) => r.until === null)
+      .sort((a, b) => behind(a) - behind(b) || byName(a, b));
     const firstSince = new Map<string, number>();
     for (const r of list) {
       firstSince.set(r.versionId, Math.min(r.since, firstSince.get(r.versionId) ?? r.since));
@@ -233,7 +239,7 @@ function usageFacts(
     const lastClosedOther = closed
       .filter((r) => r.versionId !== current)
       .sort((a, b) => (b.until ?? 0) - (a.until ?? 0) || b.since - a.since)[0];
-    const inGameOther = open.find((r) => r.versionId !== current);
+    const inGameOther = open[0]?.versionId === current ? undefined : open[0];
     const lastClosed = [...closed].sort(
       (a, b) => (b.until ?? 0) - (a.until ?? 0) || byName(a, b),
     )[0];
@@ -560,6 +566,7 @@ const toUsage = (facts: UsageFacts | null): CastUsage => {
     morePaths: Math.max((facts?.open.length ?? 0) - 1, 0),
     until: facts?.until === null || facts?.until === undefined ? null : new Date(facts.until),
     consumer: shown?.consumer ?? null,
+    consumers: new Set(facts?.open.map((r) => r.consumer)).size,
   };
 };
 

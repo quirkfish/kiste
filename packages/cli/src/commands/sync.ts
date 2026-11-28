@@ -7,16 +7,12 @@ import {
   consumerOf,
   findManifest,
   MANIFEST_NAME,
-  type ManifestEntry,
   readManifest,
-  sha256Of,
+  UNNAMED_NOTE,
   writeManifest,
 } from "../manifest.ts";
-import { reportUsage } from "../usage.ts";
+import { checkManifest, describeSkip, reportUsage, SKIP_REMEDY, type UsageSkip } from "../usage.ts";
 import type { Command } from "./command.ts";
-
-/** Was `sync` an einer Datei aus `kiste.json` findet. */
-type Checked = ManifestEntry & { state: "ok" | "modified" | "missing" };
 
 export const sync: Command = {
   name: "sync",
@@ -32,13 +28,14 @@ export const sync: Command = {
     `file is dropped from ${MANIFEST_NAME} and no longer counts as in the game; a file whose SHA-256 differs from`,
     "its version stays in the game and is reported as modified. Then it sends the complete list to each Kiste",
     "project (PUT /projects/{project}/usage, editor role) under the repo's consumer name from kiste.json (kiste init;",
-    'a file without a name reports as "default"): Kiste replaces that consumer\'s list in the project and leaves the',
-    "lists of other repos alone (ADR 0026). In every repo that uses assets from Kiste, run kiste init once, then",
-    "kiste sync after every change to the assets in the repo (also after taking assets out); a git hook can do that",
-    "for you. A repo reports for every project it has files from. A project the token cannot reach (HTTP 404 or 403)",
-    "is skipped with a message, the others are reported, and the command exits with 1 at the end.",
+    'a file without a name reports as "default", the list all files without a name share, and gets a note on',
+    "stderr): Kiste replaces that consumer's list in the project and leaves the lists of other repos alone (ADR 0026).",
+    "In every repo that uses assets from Kiste, run kiste init once, then kiste sync after every change to the assets",
+    "in the repo (also after taking assets out); a git hook can do that for you. A repo reports for every project it",
+    "has files from. A project the token cannot reach (HTTP 404 or 403) is skipped with a message on stderr naming",
+    "the status and the server's code, the others are reported, and the command exits with 1 at the end.",
     "With --json the output is {file, consumer, missing, modified, skipped: [<project>], projects: {<project>:",
-    "{added, removed, changed, unchanged, syncedAt}}}.",
+    "{consumer, added, removed, changed, unchanged, syncedAt}}}.",
   ].join("\n"),
   options: { "dry-run": { type: "boolean" } },
   async run(ctx, { values, positionals }) {
@@ -53,31 +50,9 @@ export const sync: Command = {
     }
     const manifest = await readManifest(file);
     const consumer = consumerOf(manifest);
-    const base = resolve(file, "..");
-    const checked: Checked[] = await Promise.all(
-      manifest.assets.map(async (e): Promise<Checked> => {
-        const sha = await sha256Of(resolve(base, e.path)).catch(() => undefined);
-        return {
-          ...e,
-          state: sha === undefined ? "missing" : sha === e.sha256 ? "ok" : "modified",
-        };
-      }),
-    );
-    const kept = checked.filter((e) => e.state !== "missing");
-    const missing = checked.filter((e) => e.state === "missing").map((e) => e.path);
-    const modified = kept.filter((e) => e.state === "modified").map((e) => e.path);
-
-    // Je Projekt die vollständige Liste; Projekte, an die schon gemeldet wurde, auch leer.
-    const byProject = new Map<
-      string,
-      { asset: string; version: number; path: string; modified: boolean }[]
-    >(manifest.projects.map((p) => [p, []]));
-    for (const e of kept) {
-      const [project, asset] = e.ref.split("/") as [string, string];
-      const list = byProject.get(project) ?? [];
-      list.push({ asset, version: e.version, path: e.path, modified: e.state === "modified" });
-      byProject.set(project, list);
-    }
+    // Einmal je Lauf, auf stderr in jeder Betriebsart; stdout bleibt, wie es war (#379).
+    if (manifest.consumer === undefined) ctx.out.alert(UNNAMED_NOTE);
+    const { kept, missing, modified, byProject } = await checkManifest(file, manifest);
 
     const lines = [
       ...missing.map((p) => `Missing, no longer in the game: ${plain(p)}`),
@@ -103,13 +78,14 @@ export const sync: Command = {
     const connection = await resolveConnection(ctx);
     const client = createApiClient(ctx, connection);
     const results: Record<string, unknown> = {};
-    const skipped: string[] = [];
+    const skipped: (UsageSkip & { project: string })[] = [];
     for (const [project, entries] of byProject) {
-      const result = await reportUsage(connection, client, project, consumer, entries);
-      if (!result) {
-        skipped.push(project);
+      const report = await reportUsage(connection, client, project, consumer, entries);
+      if (!report.ok) {
+        skipped.push({ project, status: report.status, code: report.code });
         continue;
       }
+      const { result } = report;
       results[project] = result;
       lines.push(
         `${plain(project)}: ${entries.length} in the game (${result.added} new, ${result.removed} removed, ${result.changed} changed).`,
@@ -120,19 +96,26 @@ export const sync: Command = {
     manifest.projects = [...byProject.keys()];
     await writeManifest(file, manifest);
     ctx.out.result(
-      { file, consumer, missing, modified, skipped, projects: results },
+      {
+        file,
+        consumer,
+        missing,
+        modified,
+        skipped: skipped.map((s) => s.project),
+        projects: results,
+      },
       lines.join("\n") || "Nothing to report.",
     );
     // Auf stderr in jeder Betriebsart, auch mit --quiet und --json.
-    for (const project of skipped) {
+    for (const skip of skipped) {
       ctx.out.alert(
-        `Skipped ${plain(project)}: the token cannot reach it (HTTP 404 or 403), so nothing was reported there.`,
+        `Skipped ${plain(skip.project)}: the token cannot reach it (${describeSkip(skip)}), so nothing was reported there. ${SKIP_REMEDY}`,
       );
     }
     if (skipped.length > 0) {
       throw new ReportedError(
         "skipped",
-        `Skipped ${skipped.length} project${skipped.length === 1 ? "" : "s"}: ${skipped.join(", ")}.`,
+        `Skipped ${skipped.length} project${skipped.length === 1 ? "" : "s"}: ${skipped.map((s) => s.project).join(", ")}.`,
       );
     }
   },

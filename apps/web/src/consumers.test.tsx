@@ -46,6 +46,16 @@ test("Liste: Name, Zahl der Dateien im Spiel und seit wann, nach Name", async ()
   expect(second.getByText(/^1 file in the game · since /)).toBeTruthy();
 });
 
+test("`default` ist erklärt: eine `kiste.json` ohne Namen (#379)", async () => {
+  const { section } = await open(undefined, [consumer("default", { files: 2 }), ...LIST]);
+  await section.findByRole("list", { name: "Consumers" });
+  expect(rows(section)).toEqual(["default", "kritzel-spiel", "space-boys"]);
+  const first = within(section.getAllByRole("listitem")[0] as HTMLElement);
+  expect(first.getByText(/kiste\.json without a name/)).toBeTruthy();
+  const second = within(section.getAllByRole("listitem")[1] as HTMLElement);
+  expect(second.queryByText(/without a name/)).toBeNull();
+});
+
 test("Abmelden fragt zuerst und sagt, was geschieht; danach ist der Verbraucher weg", async () => {
   const { calls, section } = await open("project_admin");
   await section.findByRole("list", { name: "Consumers" });

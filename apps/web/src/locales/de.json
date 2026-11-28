@@ -611,6 +611,7 @@
     "files_other": "{{count}} Dateien im Spiel · seit {{date}}",
     "empty": "Noch meldet kein Verbraucher für dieses Projekt",
     "emptyHint": "Welche Assets ein Spiel benutzt, erfährt Kiste aus dem Repo des Spiels: dort einmal `kiste init` und danach `kiste sync` ausführen.",
+    "defaultHint": "kiste.json ohne Namen: Jedes Repo ohne Namen meldet unter diesem Namen, und zwei davon überschreiben einander die Liste. Ein Repo benennen mit `kiste init --name <repo>`.",
     "signOff": "Abmelden",
     "signOffLabel": "{{name}} abmelden",
     "signOffDialog": {

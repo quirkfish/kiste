@@ -9,7 +9,7 @@ import { CastDetails } from "@/components/cast/cast-details";
 import { CastPreview } from "@/components/cast/cast-preview";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { type CastEntry, standOf, usageLabel } from "@/lib/cast";
+import { type CastEntry, castUsageLabel, standOf } from "@/lib/cast";
 import { formatRelative } from "@/lib/format";
 
 /** Die Farbe eines Zustands; nur „Wartet auf dich“ und „Neu“ treten hervor, die übrigen sind ruhig. */
@@ -99,7 +99,7 @@ const ROW_LINK =
 
 /**
  * Eine Zeile der Besetzung (ADR 0025): Vorschau, Name als Link zur Seite (Asset bzw. Set), der Pfad im Spiel (mit dem
- * Verbraucher davor, `usageLabel`; „+n“ für weitere) oder „nicht im Spiel“, Zustand, „bestätigt“/„verworfen“, bei „Wartet auf dich“ die Gründe und der Weg in den
+ * Verbraucher davor, `castUsageLabel`; „+n“ für weitere) oder „nicht im Spiel“, Zustand, „bestätigt“/„verworfen“, bei „Wartet auf dich“ die Gründe und der Weg in den
  * Eingang, der Satz zum Stand und rechts die Aktionen: `actions` (die Urteile, #351) und „Verlauf“, das die Zeile aufklappt.
  * Aufgeklappt folgt `CastDetails` über die ganze Breite, mit `detailActions` (die Urteile, wenn sie nicht an der Zeile
  * stehen) und „Nehmen“ an den Kandidaten (`onTake`).
@@ -158,7 +158,7 @@ export function CastRow({
         )}
         {usage.path ? (
           <span className="flex min-w-0 items-baseline gap-1.5 font-mono text-muted-foreground text-xs">
-            <code className="break-all">{usageLabel(usage.path, usage.consumer)}</code>
+            <code className="break-all">{castUsageLabel(usage)}</code>
             {usage.state === "in_game" && usage.morePaths > 0 && (
               <span title={t("cast.morePathsLabel", { count: usage.morePaths })}>
                 {t("cast.morePaths", { count: usage.morePaths })}

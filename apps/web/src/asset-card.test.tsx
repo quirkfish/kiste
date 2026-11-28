@@ -2,6 +2,7 @@ import { RouterContextProvider } from "@tanstack/react-router";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, expect, test } from "vitest";
+import { InGameBadge } from "./components/asset-badges";
 import { AssetCard } from "./components/asset-card";
 import { createAppRouter } from "./router";
 import { hit } from "./test-utils";
@@ -61,4 +62,19 @@ test("AssetCard rendert nicht neu, wenn die Liste um sie herum neu rendert und i
   fireEvent.click(screen.getByRole("button", { name: "austauschen" }));
   expect(screen.getByRole("link", { name: "Anchor" })).toBeTruthy();
   expect(second.reads.name).toBeGreaterThan(0);
+});
+
+test("InGameBadge: liegt irgendein Verbraucher zurück, sagt die Marke „Spiel nutzt …“ (#379)", () => {
+  const badge = (versions: number[]) => {
+    const { container, unmount } = render(
+      <InGameBadge usage={{ state: "in_game", versions, modified: false }} currentVersion={3} />,
+    );
+    const text = container.textContent;
+    unmount();
+    return text;
+  };
+  // Ein Spiel auf v3, eines auf v2: nicht „Im Spiel“, sondern beide Versionen.
+  expect(badge([2, 3])).toBe("Game uses v2, v3");
+  expect(badge([3])).toBe("In the game");
+  expect(badge([1])).toBe("Game uses v1");
 });

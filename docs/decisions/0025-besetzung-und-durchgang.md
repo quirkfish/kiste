@@ -118,7 +118,7 @@ Was heute unbeurteilt in „Vorgelegt“ liegt, steht danach einfach in seinem Z
 
 ### 6. Agenten
 
-- `docs/agents.md`, die MCP-Anweisungen und der Skill `kiste` verlangen `kiste init` und `kiste sync` im Repo des Verbrauchers jedes Kiste-Projekts, genau einem je Projekt (steht in ADR 0023, geschieht aber nur in kritzel; zu mehreren Repos siehe Nachtrag).
+- `docs/agents.md`, die MCP-Anweisungen und der Skill `kiste` verlangen `kiste init` und `kiste sync` im Repo des Verbrauchers jedes Kiste-Projekts, genau einem je Projekt (steht in ADR 0023, geschieht aber nur in kritzel; zu mehreren Repos siehe Nachtrag). *Seit [ADR 0026](0026-verbraucher-je-projekt.md) gilt „genau einem je Projekt“ nicht mehr:* Jedes Repo, das Assets aus einem Projekt benutzt, meldet unter seinem eigenen Namen.
 - Die Notiz eines Laufs (Beschreibung des Sets) beginnt mit einem Satz zum Anlass; die Besetzung zeigt den Anfang. Kein neues Feld.
 
 ### Dem Bau überlassen

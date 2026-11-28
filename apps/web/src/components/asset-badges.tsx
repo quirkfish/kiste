@@ -100,8 +100,8 @@ export function CreatorMark({
 }
 
 /**
- * „Im Spiel“ (ADR 0023) als Marke: die Versionen, die das Spiel laut letztem `kiste sync` benutzt. Ist die aktuelle
- * Version nicht darunter, sagt sie „Spiel nutzt v2“; weicht eine Datei im Spiel ab, steht „lokal geändert“ dabei. Bei
+ * „Im Spiel“ (ADR 0023) als Marke: die Versionen, die die Spiele laut letztem `kiste sync` benutzen. Ist darunter eine
+ * andere als die aktuelle (irgendein Verbraucher liegt zurück, #379), sagt sie „Spiel nutzt v2, v3“; weicht eine Datei im Spiel ab, steht „lokal geändert“ dabei. Bei
  * „nicht mehr im Spiel“ eine leise Marke, bei „nie“ nichts.
  */
 export function InGameBadge({
@@ -116,7 +116,7 @@ export function InGameBadge({
   if (usage.state === "left_game") {
     return <Badge className="text-muted-foreground">{t("assets.inGame.left")}</Badge>;
   }
-  const behind = currentVersion !== null && !usage.versions.includes(currentVersion);
+  const behind = currentVersion !== null && usage.versions.some((n) => n !== currentVersion);
   const label = behind
     ? t("assets.inGame.uses", { versions: usage.versions.map((n) => `v${n}`).join(", ") })
     : t("assets.inGame.in");

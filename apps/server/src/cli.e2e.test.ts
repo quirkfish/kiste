@@ -762,7 +762,7 @@ describe("kiste.mjs: Asset-Befehle", { timeout: 120_000 }, () => {
     expect(readdirSync(target.dir).sort()).toEqual([".config", "kiste.mjs"]);
   });
 
-  test("sync (ADR 0026): zwei Repos mit verschiedenen Namen melden für dasselbe Projekt, beide Listen bleiben; Umbenennen meldet den alten Namen ab", async () => {
+  test("sync (ADR 0026): zwei Repos mit verschiedenen Namen melden für dasselbe Projekt, beide Listen bleiben; Umbenennen zieht die Liste ohne Lücke um", async () => {
     await t.api("POST", "/projects", { name: "Teilen" });
     write("ton.bin", randomBytes(2000));
     expect((await run(["push", "ton.bin", "--new", "teilen"])).code).toBe(0);
@@ -799,10 +799,15 @@ describe("kiste.mjs: Asset-Befehle", { timeout: 120_000 }, () => {
       ].sort(),
     );
 
-    // Das zweite Repo wird umbenannt: Der alte Name verschwindet, der neue erscheint erst mit dem nächsten sync.
+    // Das zweite Repo wird umbenannt (#379): Der neue Name meldet sofort, erst dann verschwindet der alte.
     const renamed = await kiste(second, ["init", "--name", "spiel-c"], { env: adminEnv() });
     expect(renamed.code, renamed.stderr).toBe(0);
-    expect(await consumers()).toEqual([[firstName, 1]]);
+    expect(await consumers()).toEqual(
+      [
+        [firstName, 1],
+        ["spiel-c", 1],
+      ].sort(),
+    );
     expect((await kiste(second, ["sync"], { env: adminEnv() })).code).toBe(0);
     expect(await consumers()).toEqual(
       [

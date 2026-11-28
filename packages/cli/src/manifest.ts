@@ -27,6 +27,12 @@ export type Manifest = {
 export const consumerOf = (manifest: Manifest): string =>
   manifest.consumer ?? USAGE_DEFAULT_CONSUMER;
 
+/**
+ * Hinweis für eine `kiste.json` ohne Namen (#379), einmal je Lauf von `sync` und `pull` über `Output.alert`: `default` ist
+ * die Liste, die sich alle Dateien ohne Namen teilen.
+ */
+export const UNNAMED_NOTE = `This repo's ${MANIFEST_NAME} has no consumer name, so it reports as "${USAGE_DEFAULT_CONSUMER}": two repos that report as "${USAGE_DEFAULT_CONSUMER}" for the same project overwrite each other's list. Name it with kiste init --name <repo>.`;
+
 export const emptyManifest = (): Manifest => ({ version: 1, projects: [], assets: [] });
 
 /** Ein Pfad in `kiste.json`: relativ, mit `/`, ohne `.`/`..`-Teile. */
@@ -136,12 +142,13 @@ export async function sha256Of(path: string): Promise<string> {
 
 /**
  * Trägt eine geholte Datei in die nächste `kiste.json` über ihr ein (oder ersetzt den Eintrag für denselben Pfad).
- * Ohne `kiste.json` oder für eine Datei außerhalb ihres Verzeichnisses: nichts, `undefined`. Sonst der Pfad darin.
+ * Ohne `kiste.json` oder für eine Datei außerhalb ihres Verzeichnisses: nichts, `undefined`. Sonst der Pfad darin und
+ * ob die Datei einen Namen hat (`named`).
  */
 export async function recordPull(
   target: string,
   entry: Omit<ManifestEntry, "path">,
-): Promise<{ file: string; path: string } | undefined> {
+): Promise<{ file: string; path: string; named: boolean } | undefined> {
   const file = await findManifest(dirname(resolve(target)));
   if (!file) return undefined;
   const path = manifestPathOf(file, target);
@@ -149,5 +156,5 @@ export async function recordPull(
   const manifest = await readManifest(file);
   manifest.assets = [...manifest.assets.filter((e) => e.path !== path), { path, ...entry }];
   await writeManifest(file, manifest);
-  return { file, path };
+  return { file, path, named: manifest.consumer !== undefined };
 }

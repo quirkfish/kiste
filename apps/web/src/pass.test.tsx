@@ -64,6 +64,7 @@ const BOOM = castEntry("space-boys", "Boom", {
     morePaths: 0,
     until: null,
     consumer: "default",
+    consumers: 1,
   },
 });
 const ZISCH = castEntry("space-boys", "Zisch", { state: "new", type: "audio", runs: 2 });
@@ -177,6 +178,13 @@ test("Der Verbraucher steht vor dem Pfad im Spiel, wenn er nicht `default` heiß
   renderApp("/p/space-boys/durchgang");
   await asset("Boom");
   expect(screen.getByText("kritzel-spiel · sfx/boom.wav")).toBeTruthy();
+});
+
+test("`default` neben einem zweiten Verbraucher steht mit Namen da (ADR 0026, #379)", async () => {
+  server([{ ...BOOM, usage: { ...BOOM.usage, morePaths: 1, consumers: 2 } }]);
+  renderApp("/p/space-boys/durchgang");
+  await asset("Boom");
+  expect(screen.getByText("default · sfx/boom.wav")).toBeTruthy();
 });
 
 test("Ohne Lauf der aktuellen Version: keine Kandidaten, „Aktuell“ und ein Link auf die Läufe; Bisher gesperrt ohne Vergleich", async () => {

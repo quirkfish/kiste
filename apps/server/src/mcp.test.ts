@@ -2553,6 +2553,11 @@ describe("Favorit und Entscheidung (ADR 0020)", () => {
       "This is required, not optional",
       "A repo reports under its own name for every Kiste project it has files from",
       "the token needs write access there",
+      // Befunde der Gesamtprüfung von ADR 0026 (#379).
+      "kiste init --name <repo> with the repository's name",
+      "reload it from /cli/kiste.mjs on this server",
+      "kiste pull <project/asset> --version <n> -o <path> --force",
+      "it reports the list under the new name first and signs the old one off after",
       "the description of a set starts with one sentence on the occasion",
       "A finished result goes to review, also each motif of a series",
     ]) {
