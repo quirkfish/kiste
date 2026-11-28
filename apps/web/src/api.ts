@@ -1,6 +1,5 @@
 import {
   type Candidate,
-  type CandidateSet,
   type CandidateSetDetail,
   type Comment,
   createKisteClient,
@@ -18,7 +17,7 @@ import {
 import { infiniteQueryOptions, type QueryClient, queryOptions } from "@tanstack/react-query";
 import { type AssetSearch, searchParams } from "@/lib/asset-search";
 import { type AuditSearch, auditParams } from "@/lib/audit";
-import { awaitsPreviews, awaitsThumbnails, THUMBNAIL_POLLS } from "@/lib/candidates";
+import { awaitsThumbnails, THUMBNAIL_POLLS } from "@/lib/candidates";
 import type { InboxCounts } from "@/lib/inbox";
 import { type Origin, originLevels } from "@/lib/origin";
 
@@ -71,11 +70,10 @@ export const ASSETS_KEY = ["assets"] as const;
 const SEARCH_PAGE_SIZE = 48;
 
 /**
- * Assets nach Suchbegriff und Filtern, seitenweise per Cursor. Mit `project` nur dieses Projekt (Slug),
- * sonst alle. Ein Wechsel der Filter ersetzt die Abfrage samt Seiten.
+ * Assets nach Suchbegriff und Filtern, seitenweise per Cursor. Ein Wechsel der Filter ersetzt die Abfrage samt Seiten.
  */
-export const assetSearchQuery = (search: AssetSearch, project?: string) => {
-  const params = searchParams(search, project);
+export const assetSearchQuery = (search: AssetSearch) => {
+  const params = searchParams(search);
   return infiniteQueryOptions({
     queryKey: [...ASSETS_KEY, "search", params],
     initialPageParam: undefined as string | undefined,
@@ -250,46 +248,6 @@ export const pollForThumbnails = (query: {
   awaitsThumbnails(query.state.data.candidates)
     ? 3000
     : false;
-
-/** Kandidaten-Sets je Seite der Liste eines Projekts. */
-const SETS_PAGE_SIZE = 24;
-
-/**
- * Intervall der Liste von Sets: alle 3 s, solange die Vorschau einer Karte noch entsteht (`previewPending`: Thumbnail-Jobs
- * der ersten Kandidaten warten oder laufen), höchstens {@link THUMBNAIL_POLLS} Mal. Die Obergrenze bleibt für den Fall,
- * dass Jobs hängen (der Worker steht).
- */
-export const pollForPreviews = (query: {
-  state: {
-    data: { pages: { items: readonly CandidateSet[] }[] } | undefined;
-    dataUpdateCount: number;
-  };
-}) =>
-  query.state.data &&
-  query.state.dataUpdateCount < THUMBNAIL_POLLS &&
-  awaitsPreviews(query.state.data.pages.flatMap((page) => page.items))
-    ? 3000
-    : false;
-
-/**
- * Die Kandidaten-Sets eines Projekts (Slug) mit Anzahl, Wahl, Ersteller und den Thumbnails der ersten Kandidaten,
- * neueste zuerst, seitenweise per Cursor: Die Karten brauchen nichts weiter. Sie liegen unter `ASSETS_KEY`: Wer Assets
- * auffrischt (Jobs, Übernahme), frischt auch sie auf. Fehlen Vorschaubilder noch, fragt sie nach (`pollForPreviews`).
- */
-export const candidateSetsQuery = (project: string) =>
-  infiniteQueryOptions({
-    queryKey: [...ASSETS_KEY, "candidate-sets", project],
-    initialPageParam: undefined as string | undefined,
-    queryFn: async ({ pageParam, signal }) =>
-      unwrap(
-        await client.api.GET("/projects/{project}/candidate-sets", {
-          params: { path: { project }, query: { cursor: pageParam, limit: SETS_PAGE_SIZE } },
-          signal,
-        }),
-      ),
-    getNextPageParam: (last) => last.nextCursor,
-    refetchInterval: pollForPreviews,
-  });
 
 /** Kandidaten je Anfrage; das Maximum des Servers. */
 const CANDIDATES_PAGE_SIZE = 200;

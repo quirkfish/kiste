@@ -1,23 +1,15 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { ProjectHeading, ProjectLoader, ProjectTabs } from "@/components/project-frame";
-import { SetList } from "@/components/sets/set-list";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
-/** Zweite Ansicht eines Projekts: seine Kandidaten-Sets. */
-export const Route = createFileRoute("/_app/p/$project/sets/")({ component: SetsPage });
-
-function SetsPage() {
-  const { project: slug } = Route.useParams();
-  return (
-    <ProjectLoader slug={slug}>
-      {(project) => (
-        <>
-          <ProjectHeading project={project} />
-          <ProjectTabs slug={project.slug} />
-          <div className="mt-6">
-            <SetList project={project.slug} />
-          </div>
-        </>
-      )}
-    </ProjectLoader>
-  );
-}
+/**
+ * Die Liste der Kandidaten-Sets eines Projekts gibt es nicht mehr (ADR 0025): Die Projektseite zeigt die Besetzung.
+ * Alte Links (`…/sets`) führen dorthin; die Seite eines einzelnen Sets bleibt.
+ */
+export const Route = createFileRoute("/_app/p/$project/sets/")({
+  beforeLoad: ({ params }) => {
+    throw redirect({
+      to: "/p/$project",
+      params: { project: params.project },
+      replace: true,
+    });
+  },
+});

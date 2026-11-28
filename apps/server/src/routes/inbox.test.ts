@@ -33,23 +33,21 @@ async function setup() {
     expect(status).toBe(201);
     return body as { id: string; slug: string };
   }
-  /** Alle drei Listen und die Zähler des Benutzers; die Zähler müssen so lang sein wie die Listen. */
+  /** Beide Listen und die Zähler des Benutzers; die Zähler müssen so lang sein wie die Listen. */
   async function inbox(client: typeof rainer | typeof bot, query = "") {
     const side = async (name: InboxSide) => {
       const res = await client.request("GET", `/inbox?side=${name}&limit=200${query}`);
       expect(res.status, name).toBe(200);
       return res.body.items as Entry[];
     };
-    const [me, pile, agents] = [await side("me"), await side("pile"), await side("agents")];
+    const [me, agents] = [await side("me"), await side("agents")];
     const counts = await client.request("GET", `/inbox/counts${query.replace(/^&/, "?")}`);
     expect(counts.status).toBe(200);
-    if (!query)
-      expect(counts.body).toEqual({ me: me.length, pile: pile.length, agents: agents.length });
+    if (!query) expect(counts.body).toEqual({ me: me.length, agents: agents.length });
     return {
       me,
-      pile,
       agents,
-      counts: counts.body as { me: number; pile: number; agents: number },
+      counts: counts.body as { me: number; agents: number },
     };
   }
   const summary = (entries: Entry[]) => entries.map((e) => [e.ref, ...e.reasons]);
@@ -69,19 +67,16 @@ describe("GET /inbox", () => {
   test("Agent liefert review → Mensch kommentiert → Agent erledigt in v2 → Mensch kommentiert v2 → Agent erledigt in v3 → Mensch gibt frei", async () => {
     const { bot, rainer, files, asset, inbox, summary } = await setup();
     const anker = await asset(bot, "Anker");
-    expect((await inbox(rainer)).counts).toEqual({ me: 0, pile: 0, agents: 0 });
+    expect((await inbox(rainer)).counts).toEqual({ me: 0, agents: 0 });
 
     // Eine Version in Prüfung allein wartet auf niemanden (ADR 0021); sie steht im Projekt unter „Status: In Prüfung“.
     const review = await bot.request("POST", `/assets/${anker.id}/versions/1/status`, {
       status: "review",
     });
     expect(review.status).toBe(200);
-    const vorgelegt = await inbox(rainer);
-    expect([vorgelegt.me, vorgelegt.agents]).toEqual([[], []]);
-    expect(vorgelegt.pile.map((e) => [e.ref, ...e.reasons])).toEqual([
-      ["space-boys/anker", "review"],
-    ]);
-    expect(vorgelegt.counts).toEqual({ me: 0, pile: 1, agents: 0 });
+    const inReview = await inbox(rainer);
+    expect([inReview.me, inReview.agents]).toEqual([[], []]);
+    expect(inReview.counts).toEqual({ me: 0, agents: 0 });
     const listed = await rainer.request(
       "GET",
       "/search?project=space-boys&status=review&sort=updated",
@@ -96,7 +91,7 @@ describe("GET /inbox", () => {
     const afterComment = await inbox(rainer);
     expect(afterComment.me).toEqual([]);
     expect(summary(afterComment.agents)).toEqual([["space-boys/anker", "open_thread"]]);
-    expect(afterComment.counts).toEqual({ me: 0, pile: 0, agents: 1 });
+    expect(afterComment.counts).toEqual({ me: 0, agents: 1 });
 
     // Der Agent liefert v2 in Prüfung und erledigt den Thread dort: als gemeldete Korrektur bei Rainer, beim Agenten weg.
     const v2 = await bot.request("POST", `/assets/${anker.id}/versions`, { files });
@@ -136,7 +131,7 @@ describe("GET /inbox", () => {
     expect((await rainer.request("GET", "/inbox")).body).toEqual(first.body);
     const afterFix = await inbox(rainer);
     expect(afterFix.agents).toEqual([]);
-    expect(afterFix.counts).toEqual({ me: 1, pile: 0, agents: 0 });
+    expect(afterFix.counts).toEqual({ me: 1, agents: 0 });
 
     // Rainer kommentiert v2 (Leiste: Kommentieren): Der Eintrag verlässt „Wartet auf dich“ und liegt beim Agenten.
     const again = await rainer.request("POST", `/assets/${anker.id}/comments`, {
@@ -146,7 +141,7 @@ describe("GET /inbox", () => {
     const afterAgain = await inbox(rainer);
     expect(afterAgain.me).toEqual([]);
     expect(summary(afterAgain.agents)).toEqual([["space-boys/anker", "open_thread"]]);
-    expect(afterAgain.counts).toEqual({ me: 0, pile: 0, agents: 1 });
+    expect(afterAgain.counts).toEqual({ me: 0, agents: 1 });
 
     // Der Agent liefert v3 und erledigt dort; Rainer gibt frei, und nichts wartet mehr.
     expect((await bot.request("POST", `/assets/${anker.id}/versions`, { files })).status).toBe(201);
@@ -159,7 +154,7 @@ describe("GET /inbox", () => {
       status: "approved",
     });
     expect(approved.status).toBe(200);
-    expect((await inbox(rainer)).counts).toEqual({ me: 0, pile: 0, agents: 0 });
+    expect((await inbox(rainer)).counts).toEqual({ me: 0, agents: 0 });
   });
 
   test("Set ohne Favorit steht im Eingang, bis ein Mensch entscheidet; ein neuerer Lauf mit demselben Ziel überholt es, ein Favorit nimmt es heraus", async () => {
@@ -221,17 +216,14 @@ describe("GET /inbox", () => {
     expect((await rainer.request("GET", `/candidate-sets/${set.id}`)).status).toBe(200);
 
     // Setzt der Agent im neueren Lauf einen Favoriten, wartet keiner mehr (ADR 0021): Der Favorit gilt, bis ein Mensch
-    // anders entscheidet, und der ältere Lauf bleibt überholt. Angesehen hat ihn aber noch niemand, also steht er
-    // als `set_open` unter „Vorgelegt“ (ADR 0022) — dort wartet er auf niemanden.
+    // anders entscheidet, und der ältere Lauf bleibt überholt.
     const favorite = await bot.request("PUT", `/candidate-sets/${next.id}/favorite`, { number: 2 });
     expect(favorite.status).toBe(200);
     expect(await entry(next.id)).toBeUndefined();
     expect(await entry()).toBeUndefined();
     const mitFavorit = await inbox(rainer);
-    expect(mitFavorit.pile.map((e) => [e.ref, ...e.reasons])).toEqual([
-      ["space-boys/anker-lauf-2", "set_open"],
-    ]);
-    expect(mitFavorit.counts).toEqual({ me: 0, pile: 1, agents: 0 });
+    expect([mitFavorit.me, mitFavorit.agents]).toEqual([[], []]);
+    expect(mitFavorit.counts).toEqual({ me: 0, agents: 0 });
 
     // Ein dritter Lauf ohne Favorit fragt wieder; die Entscheidung eines Menschen beendet das Warten.
     const third = await run("Anker-Lauf 3", 1);
@@ -243,7 +235,7 @@ describe("GET /inbox", () => {
     });
     expect(decided.status).toBe(200);
     expect(await entry(third.id)).toBeUndefined();
-    expect((await inbox(rainer)).counts).toEqual({ me: 0, pile: 0, agents: 0 });
+    expect((await inbox(rainer)).counts).toEqual({ me: 0, agents: 0 });
   });
 
   test("beide Sichten gehören dem Benutzer: Annas Thread steht bei ihr, nicht bei Rainer", async () => {
@@ -283,7 +275,6 @@ describe("GET /inbox", () => {
     expect(own.body.items.map((e: Entry) => e.ref)).toEqual(["anderes/boje"]);
     expect((await restricted.request("GET", "/inbox/counts")).body).toEqual({
       me: 1,
-      pile: 0,
       agents: 0,
     });
     expect((await restricted.request("GET", "/inbox?project=anderes")).status).toBe(200);
@@ -382,13 +373,13 @@ describe("GET /inbox nach Rolle (ADR 0016, #184)", () => {
       const { me, agents, counts } = await inbox(client);
       expect(reasons(me)).toEqual(["mentioned"]);
       expect(agents).toEqual([]);
-      expect(counts).toEqual({ me: 1, pile: 0, agents: 0 });
+      expect(counts).toEqual({ me: 1, agents: 0 });
     }
     const { me, counts } = await inbox(eddi);
     expect(reasons(me)).toEqual(["candidates", "mentioned"]);
     // Anker steht nur wegen der Erwähnung da, nicht weil er in Prüfung ist.
     expect(summary(me)).toContainEqual(["space-boys/anker", "mentioned"]);
-    expect(counts).toEqual({ me: 2, pile: 0, agents: 0 });
+    expect(counts).toEqual({ me: 2, agents: 0 });
   });
 
   test("mit `?project=` gilt dieselbe Regel", async () => {
@@ -417,7 +408,7 @@ describe("GET /inbox nach Rolle (ADR 0016, #184)", () => {
     const nobody = user("niemand");
     // Auch eine Erwähnung macht ihn nicht zum Mitwirkenden.
     await anna.request("POST", `/assets/${anker.id}/comments`, { body: "@niemand hallo" });
-    const { me, pile, agents, counts } = await inbox(nobody);
-    expect([me, pile, agents, counts]).toEqual([[], [], [], { me: 0, pile: 0, agents: 0 }]);
+    const { me, agents, counts } = await inbox(nobody);
+    expect([me, agents, counts]).toEqual([[], [], { me: 0, agents: 0 }]);
   });
 });

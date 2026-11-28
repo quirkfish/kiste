@@ -14,11 +14,6 @@ const row = (page: Page, name: RegExp) => entries(page).getByRole("link", { name
 const heading = (page: Page, name: string) => page.getByRole("heading", { name, level: 2 });
 const decisions = (page: Page) => page.getByRole("group", { name: "Decision" });
 const tab = (page: Page, name: string) => page.getByRole("tab", { name });
-/** Karte eines Sets im Reiter „Candidate sets“ der Projektseite. */
-const setCard = (page: Page, name: string) =>
-  page
-    .getByRole("listitem")
-    .filter({ has: page.getByRole("heading", { name, level: 2, exact: true }) });
 /** Die Zähler stehen in der Seitenleiste und im Reiter; beide kommen aus `GET /inbox/counts`. */
 const counts = (page: Page, waitingForYou: number) => [
   tab(page, `Waiting for you ${waitingForYou}`),
@@ -255,7 +250,7 @@ test("inbox: a comment on a reported fix hands the entry to the agent, the next 
 
 /**
  * Sets (ADR 0020, 0021): Im Eingang wartet nur ein Set ohne Favorit des Agenten, denn dann überlässt er dir die Wahl; eines
- * mit Favorit steht nur im Projekt (Reiter „Candidate sets“). Die Kandidaten stehen im Eintrag: Nehmen wählt einen (er
+ * mit Favorit steht nicht im Eingang. Die Kandidaten stehen im Eintrag: Nehmen wählt einen (er
  * wird eine Version des Ziels), + Behalten macht ein eigenes Asset und bleibt im Set; Nehmen geht zum nächsten Eintrag.
  * Jede Aktion geht nach 5 s zum Server.
  */
@@ -343,13 +338,7 @@ test("inbox: only sets without the agent's favorite wait; Take picks a candidate
   await expect(page.getByRole("heading", { name: "All done", level: 2 })).toBeVisible();
   await expect(tab(page, "Waiting for you 0")).toBeVisible();
 
-  // Das Set mit Favorit steht unentschieden im Projekt, im Reiter „Candidate sets“.
-  await page.goto("/p/space-boys");
-  await page
-    .getByRole("navigation", { name: "Project views" })
-    .getByRole("link", { name: "Candidate sets" })
-    .click();
-  await expect(setCard(page, "Wing run 1")).toBeVisible();
+  // Das Set mit Favorit stand nie im Eingang und ist weiter unentschieden.
   expect((await data.candidateSet(wing.id)).decision).toBeNull();
 });
 

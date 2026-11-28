@@ -341,14 +341,14 @@ test("leerer Eingang: sachlich „All done“; mit Filtern der Hinweis, sie zur�
   renderApp("/");
 
   expect(await screen.findByRole("heading", { name: "All done", level: 2 })).toBeTruthy();
-  // Der Hinweis nennt nur noch echte Fragen und verweist auf „Vorgelegt“ statt in die Projektansicht (ADR 0022).
+  // Der Hinweis nennt nur echte Fragen und verweist nicht in die Projektansicht.
   const hint = screen.getByText(/Nothing is waiting for you/).textContent;
   expect(hint).toContain("sets without the agent's favorite, mentions and reported fixes");
-  expect(hint).toContain("under “Submitted”");
+  expect(hint).not.toContain("Submitted");
   expect(hint).not.toContain("“Status: In review”");
   expect(screen.queryByRole("region", { name: "Entries" })).toBeNull();
-  // Die anderen Reiter zeigen weiter, was vorgelegt ist und was bei Agenten liegt.
-  expect(screen.getByRole("tab", { name: "Submitted 0" })).toBeTruthy();
+  // Der Eingang hat zwei Listen; der andere Reiter zeigt, was bei Agenten liegt.
+  expect(screen.getAllByRole("tab")).toHaveLength(2);
   expect(screen.getByRole("tab", { name: "Waiting for agents 1" })).toBeTruthy();
 });
 

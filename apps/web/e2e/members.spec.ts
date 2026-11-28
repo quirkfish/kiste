@@ -62,7 +62,7 @@ test("a global admin adds, changes and removes a member; the member sees the pro
   await expect(memberPage.getByRole("heading", { name: "Page not found", level: 1 })).toBeVisible();
   await expect(memberPage.getByRole("list", { name: "Members" })).toHaveCount(0);
   await memberPage.goto("/p/space-boys");
-  await expect(memberPage.getByRole("link", { name: "Candidate sets" })).toBeVisible();
+  await expect(memberPage.getByRole("link", { name: "Assets" })).toBeVisible();
   await expect(memberPage.getByRole("link", { name: "Settings" })).toHaveCount(0);
   const members = "/api/v1/projects/space-boys/members";
   for (const res of [

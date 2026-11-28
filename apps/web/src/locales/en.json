@@ -13,8 +13,7 @@
     "manageProjects": "Manage",
     "agents": "Agents",
     "agentActive": "active {{when}}",
-    "agentNeverActive": "never active",
-    "pile": "Submitted"
+    "agentNeverActive": "never active"
   },
   "inbox": {
     "title": "Inbox",
@@ -22,8 +21,7 @@
     "lists": "Inbox lists",
     "tab": {
       "me": "Waiting for you",
-      "agents": "Waiting for agents",
-      "pile": "Submitted"
+      "agents": "Waiting for agents"
     },
     "entries": "Entries",
     "filters": {
@@ -51,14 +49,12 @@
       "mentioned": "Mentions you",
       "open_thread": "Open thread",
       "rejected": "Rejected",
-      "outcome": "None fits",
-      "set_open": "Favorite among {{count}} candidates",
-      "review": "In review"
+      "outcome": "None fits"
     },
     "empty": {
       "me": {
         "title": "All done",
-        "hint": "Nothing is waiting for you. Only real questions appear here: sets without the agent's favorite, mentions and reported fixes. What agents decided themselves is under “Submitted”."
+        "hint": "Nothing is waiting for you. Only real questions appear here: sets without the agent's favorite, mentions and reported fixes."
       },
       "agents": {
         "title": "Nothing is waiting for agents",
@@ -69,11 +65,7 @@
       },
       "noProjects": {
         "title": "You are not a member of any project yet",
-        "hint": "Ask an admin to add you to a project. Sets without the agent's favorite, mentions and reported fixes then appear here; what agents submitted is under “Submitted”."
-      },
-      "pile": {
-        "title": "Everything seen",
-        "hint": "This is what agents decided themselves: runs with a favourite and versions they consider done. None of it waits for you — you may confirm it, but you don't have to."
+        "hint": "Ask an admin to add you to a project. Sets without the agent's favorite, mentions and reported fixes then appear here."
       },
       "newIn": "New since your last pass:",
       "newInLink": "{{name}}, {{count}} new"
@@ -106,11 +98,7 @@
       "rejected_anon": "You rejected version {{number}}. No new version has arrived yet.",
       "rejectedReason": "Your reason: {{reason}}",
       "outcome": "You decided that none fits. {{name}} has not started a new run yet.",
-      "outcome_anon": "You decided that none fits. No new run has started yet.",
-      "set_open": "{{name}} picked one of {{total}} candidates.",
-      "set_open_anon": "The agent picked one of {{total}} candidates.",
-      "review": "{{name}} considers version {{number}} done.",
-      "review_anon": "Version {{number}} is reported as done."
+      "outcome_anon": "You decided that none fits. No new run has started yet."
     },
     "compare": {
       "region": "Compare versions",
@@ -414,7 +402,6 @@
     "views": "Project views",
     "tabs": {
       "assets": "Assets",
-      "sets": "Candidate sets",
       "settings": "Settings"
     }
   },
@@ -962,15 +949,10 @@
     "cameraSaved": "Camera saved"
   },
   "sets": {
-    "title": "Candidate sets",
-    "showAll": "Show all candidate sets",
     "kind": "Candidate set",
-    "empty": "No candidate sets yet",
-    "emptyHint": "Agents drop the variants of a run here, for example ComfyUI images with different seeds. You pick one and keep the others you like.",
     "loadMore": "Load more",
     "count_one": "{{count}} candidate",
     "count_other": "{{count}} candidates",
-    "createdBy": "Created by",
     "candidate": "Candidate {{number}}",
     "grid": "Candidates",
     "noCandidates": "This set has no candidates yet",
@@ -1094,7 +1076,8 @@
       "label": "Raw material",
       "hint": "The agent builds the asset from the picked candidate. Kiste never copies a candidate into the asset.",
       "unbuilt": "The asset stays as it is until the agent has built a new version from it."
-    }
+    },
+    "backToProject": "Back to project"
   },
   "compare": {
     "title": "Compare versions of {{name}}",

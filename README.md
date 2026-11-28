@@ -13,7 +13,7 @@ Agenten erzeugen Bilder, 3D-Modelle, Audio und Video und legen sie mit Herkunft 
 Vorhanden:
 
 - Web-UI in zwei Bereichen (ADR 0012): die **Werkstatt** mit dem Eingang („Wartet auf dich“, „Wartet auf Agenten“; abgeleitet aus Status, Entscheidungen über Kandidaten-Sets, Kommentaren und Erwähnungen, ohne Zuweisung und ohne Fälligkeit) und die **Bibliothek** mit Suche nach Bedarf, Facetten, Vorschau (Quick Look) und Auswahl, dazu die Agent-Sicht: der gleichwertige `kiste search`-Befehl
-- Sichten, Kommentieren und Freigeben auch auf dem Handy (ADR 0015): Eingang, Punkte, Kandidaten-Sets und Bibliothek in einer Fassung für schmale Bildschirme unter 1024 px, geprüft bei 360 bis 430 px und quer gehalten; Bedienelemente mindestens 44 px, die Hauptaktionen 56 px
+- Sichten, Kommentieren und Freigeben auch auf dem Handy (ADR 0015): Eingang, Besetzung, Durchgang und Bibliothek in einer Fassung für schmale Bildschirme unter 1024 px, geprüft bei 360 bis 430 px und quer gehalten; Bedienelemente mindestens 44 px, die Hauptaktionen 56 px
 - Viewer für Bild, 3D (glTF/GLB, OBJ mit MTL und STL direkt, `.blend` über eine `preview-glb`) und Text, Versionsvergleich; OBJ und STL stehen nach `metadata.model` (Oben-Achse, Einheit), das ein Bearbeiter auch im Viewer nachtragen kann ([Anleitung für Agenten](docs/agents.md), Abschnitt 6)
 - **Sprite-Sheets als Flipbook**: Ein Bild mit `metadata.spritesheet` (Spalten, Zeilen, Frames, fps) spielt im Viewer, im Kontaktabzug und in der Bibliothek ab („Alle abspielen“ im gemeinsamen Takt); fehlt das Raster, trägt es ein Bearbeiter im Viewer nach ([Anleitung für Agenten](docs/agents.md), Abschnitt 6)
 - **Selbstprüfung der Agenten**: Checks in `metadata.checks` (bestanden/nicht bestanden, Wert, Beleg-Rendition) zeigt die Asset-Ansicht je Version mit Vergleich zur Vorversion; abgelöste Zwischenstände stehen in der Versionsliste als „überholt durch v<n>“ ([Anleitung für Agenten](docs/agents.md), Abschnitt 5.1)
@@ -29,10 +29,7 @@ Vorhanden:
 - **Gast-Links** (ADR 0019): ein öffentlicher, ablaufender Link auf ein Asset in einer eingefrorenen Version, nur Ansicht, für Menschen ohne Konto (Abschnitt [Gast-Links](#gast-links))
 - Agenten (Service-Accounts) mit API-Tokens, Scopes und Projektbeschränkung
 - Ein Container, lokaler Speicher
-
-In Umsetzung (M5.5, ADR 0025):
-
-- **Besetzung und Durchgang**: Die Projektseite zeigt jedes Asset einmal, geordnet nach dem, was das Spiel benutzt (Wartet auf dich, Neu, Im Spiel, Nicht mehr im Spiel, Nie im Spiel); „neu“ heißt „seit deinem letzten Durchgang“. Der Durchgang geht die neuen Assets nacheinander durch (Passt, Nehmen, Keiner passt, Kommentieren); „Passt“ und „Nehmen“ geben die Version der Wahl frei. Die Liste „Vorgelegt“ und der Reiter „Kandidaten-Sets“ entfallen. Bis der Meilenstein fertig ist, zeigt die Web-UI noch den alten Stand.
+- **Besetzung und Durchgang**: Die Projektseite zeigt jedes Asset einmal, geordnet nach dem, was das Spiel benutzt (Wartet auf dich, Neu, Im Spiel, Nicht mehr im Spiel, Nie im Spiel); „neu“ heißt „seit deinem letzten Durchgang“. Der Durchgang geht die neuen Assets nacheinander durch (Passt, Nehmen, Keiner passt, Kommentieren); „Passt“ und „Nehmen“ geben die Version der Wahl frei. Die Liste „Vorgelegt“ und der Reiter „Kandidaten-Sets“ gibt es nicht mehr.
 - Damit die Besetzung zeigt, was im Spiel ist, führt jeder Agent in **jedem Repo, das Assets aus Kiste benutzt**, `kiste init` und nach jeder Änderung `kiste sync` aus (Abschnitt [Kommandozeile](#kommandozeile), [`docs/agents.md`](docs/agents.md), Abschnitt 2.2); die Beschreibung eines Sets beginnt mit einem Satz zum Anlass (Issue, Wunsch, Fehler).
 
 Geplant:

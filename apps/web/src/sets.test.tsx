@@ -72,38 +72,19 @@ const server = (extra: Partial<FakeState> = {}) =>
   });
 
 // Der erste Test der Datei lädt die Routen-Chunks kalt; auf dem NAS-Runner braucht er dafür mehrere Sekunden.
-test("Projektansicht: Reiter „Assets“ und „Candidate sets“ als Links, der aktive trägt aria-current", async () => {
+test("Projektansicht: der Reiter „Assets“ ist ein Link und aktiv, einen Reiter für Sets gibt es nicht mehr (ADR 0025)", async () => {
   server();
-  const router = renderApp("/p/space-boys");
+  renderApp("/p/space-boys");
   const page = await main();
 
   await page.findByRole("heading", { name: "Space Boys", level: 1 });
   const tabs = screen.getByRole("navigation", { name: "Project views" });
   const assets = within(tabs).getByRole("link", { name: "Assets" });
-  const sets = within(tabs).getByRole("link", { name: "Candidate sets" });
   expect(assets.getAttribute("href")).toBe("/p/space-boys");
-  expect(sets.getAttribute("href")).toBe("/p/space-boys/sets");
   expect(assets.getAttribute("aria-current")).toBe("page");
-  expect(sets.getAttribute("aria-current")).toBeNull();
+  expect(within(tabs).queryByRole("link", { name: "Candidate sets" })).toBeNull();
   // Die Besetzung zeigt die Assets; Sets mit Ziel haben keine eigene Zeile (das entscheidet der Server).
   await page.findByRole("link", { name: "Hull" });
-
-  fireEvent.click(sets);
-  await page.findByRole("heading", { name: "Anchor Run", level: 2 });
-  expect(router.state.location.pathname).toBe("/p/space-boys/sets");
-  // Der Reiter bleibt in der Liste der Sets stehen, jetzt mit dem anderen als aktivem.
-  const tabsAgain = screen.getByRole("navigation", { name: "Project views" });
-  expect(
-    within(tabsAgain).getByRole("link", { name: "Candidate sets" }).getAttribute("aria-current"),
-  ).toBe("page");
-  expect(
-    within(tabsAgain).getByRole("link", { name: "Assets" }).getAttribute("aria-current"),
-  ).toBeNull();
-  expect(page.queryByRole("heading", { name: "Hull" })).toBeNull();
-
-  fireEvent.click(within(tabsAgain).getByRole("link", { name: "Assets" }));
-  await page.findByRole("link", { name: "Hull" });
-  expect(router.state.location.pathname).toBe("/p/space-boys");
 }, 30_000);
 
 test("Reiter: Der aktive trägt aria-current auch mit Suchparametern der Asset-Ansicht in der Adresse", async () => {
@@ -114,171 +95,24 @@ test("Reiter: Der aktive trägt aria-current auch mit Suchparametern der Asset-A
     const tabs = await screen.findByRole("navigation", { name: "Project views" });
     const assets = within(tabs).getByRole("link", { name: "Assets" });
     await waitFor(() => expect(assets.getAttribute("aria-current"), search).toBe("page"));
-    expect(
-      within(tabs).getByRole("link", { name: "Candidate sets" }).getAttribute("aria-current"),
-    ).toBeNull();
     // Der aktive Reiter ist auch der gezeigte (Unterstreichung), nicht nur der markierte.
     expect(assets.className).toContain("border-primary");
     expect(router.state.location.pathname).toBe("/p/space-boys");
     cleanup();
   }
-
-  // Auch die Liste der Sets bleibt aktiv, wenn die Adresse einen Suchparameter trägt.
-  renderApp("/p/space-boys/sets?q=hull");
-  const tabs = await screen.findByRole("navigation", { name: "Project views" });
-  const sets = within(tabs).getByRole("link", { name: "Candidate sets" });
-  await waitFor(() => expect(sets.getAttribute("aria-current")).toBe("page"));
-  expect(sets.className).toContain("border-primary");
-  expect(
-    within(tabs).getByRole("link", { name: "Assets" }).getAttribute("aria-current"),
-  ).toBeNull();
 }, 15_000); // drei Seiten nacheinander rendern
 
-test("Liste der Sets: Anzahl, Wahl, Ersteller, Vorschau der ersten Kandidaten und Link zur Seite des Sets", async () => {
+test("die alte Adresse /p/<projekt>/sets leitet auf die Projektseite um, ohne die Liste zu laden", async () => {
   const calls = server();
-  renderApp("/p/space-boys/sets");
+  const router = renderApp("/p/space-boys/sets");
   const page = await main();
 
-  const heading = await page.findByRole("heading", { name: "Anchor Run", level: 2 });
-  const card = within(heading.closest("li") as HTMLElement);
-  expect(card.getByRole("link", { name: "Anchor Run" }).getAttribute("href")).toBe(
-    "/p/space-boys/sets/anchor-run",
-  );
-  expect(card.getByText("5 candidates")).toBeTruthy();
-  // Ohne Entscheidung ist die Wahl der Favorit des Agenten; „Picked“ heißt sie erst danach (ADR 0021).
-  expect(card.getByText("Agent's favorite: #2")).toBeTruthy();
-  expect(card.queryByText(/Picked/)).toBeNull();
-  expect(card.queryByText(/favorited/)).toBeNull();
-  // Der Ersteller ist der des ersten Kandidaten (das Set trägt keinen).
-  await card.findByText("ComfyUI Bot");
-  expect(card.getByText("Created by")).toBeTruthy();
-  // Vorschau: die Thumbnails der ersten vier Kandidaten; der fünfte hat keins und ist nicht dabei.
-  await waitFor(() =>
-    expect(
-      [...(heading.closest("li") as HTMLElement).querySelectorAll("img")].map((img) =>
-        img.getAttribute("src"),
-      ),
-    ).toEqual([
-      `/api/v1/blobs/${"1".repeat(64)}`,
-      `/api/v1/blobs/${"2".repeat(64)}`,
-      `/api/v1/blobs/${THUMB}`,
-      `/api/v1/blobs/${THUMB}`,
-    ]),
-  );
-  for (const img of (heading.closest("li") as HTMLElement).querySelectorAll("img")) {
-    expect(img.getAttribute("loading")).toBe("lazy");
-  }
-  // Das Set eines anderen Projekts steht nicht da.
-  expect(page.queryByRole("heading", { name: "Backdrop Run" })).toBeNull();
-  // Vorschau und Ersteller stehen schon in der Liste: keine Anfrage an das Set.
-  expect(calls.filter((c) => c.route.startsWith("GET /candidate-sets/"))).toEqual([]);
+  await page.findByRole("link", { name: "Hull" });
+  expect(router.state.location.pathname).toBe("/p/space-boys");
+  expect(calls.filter((c) => c.route === "GET /projects/space-boys/candidate-sets")).toEqual([]);
 });
 
-test("Liste der Sets: eine Anfrage für alle Karten, keine je Set", async () => {
-  const many = Array.from({ length: 6 }, (_, i) =>
-    hit("space-boys", `Run ${i + 1}`, { id: `many${i + 1}`, kind: "candidate_set" }),
-  );
-  const calls = server({
-    assets: many,
-    versions: Object.fromEntries(
-      many.map((set) => [set.id, [candidate(set.id, 1, { creator: COMFY }), candidate(set.id, 2)]]),
-    ),
-  });
-  renderApp("/p/space-boys/sets");
-  const page = await main();
-  for (const set of many) await page.findByRole("heading", { name: set.name, level: 2 });
-  // Jede Karte hat Vorschau und Ersteller.
-  expect(await page.findAllByText("ComfyUI Bot")).toHaveLength(6);
-  expect(
-    page.getAllByRole("listitem").flatMap((li) => [...li.querySelectorAll("img")]),
-  ).toHaveLength(12);
-  await new Promise((resolve) => setTimeout(resolve, 50)); // eine spätere Anfrage hätte Zeit
-
-  expect(calls.filter((c) => c.route.startsWith("GET /candidate-sets"))).toEqual([]);
-  expect(calls.filter((c) => c.route === "GET /projects/space-boys/candidate-sets")).toHaveLength(
-    1,
-  );
-});
-
-test("Karte eines Sets: Ersteller ist der des ersten Kandidaten, ohne Benutzer das Admin-Token, ohne Kandidaten keiner", async () => {
-  const byToken = hit("space-boys", "Per Token", { id: "set-t", kind: "candidate_set" });
-  const empty = hit("space-boys", "Leer", { id: "set-e", kind: "candidate_set" });
-  server({
-    assets: [empty, byToken, ANCHOR],
-    versions: {
-      "set-t": [candidate("set-t", 1)],
-      "set-e": [],
-      set1: ANCHOR_CANDIDATES,
-    },
-  });
-  renderApp("/p/space-boys/sets");
-  const page = await main();
-  const card = (name: string) =>
-    within(page.getByRole("heading", { name, level: 2 }).closest("li") as HTMLElement);
-  await page.findByRole("heading", { name: "Per Token", level: 2 });
-
-  expect(card("Anchor Run").getByText("ComfyUI Bot")).toBeTruthy();
-  expect(card("Per Token").getByText("Admin token")).toBeTruthy();
-  expect(card("Leer").queryByText("Created by")).toBeNull();
-  expect(card("Leer").queryByText("Admin token")).toBeNull();
-});
-
-test("Karte eines Sets: offene Kommentare als Marke, wie beim Suchtreffer", async () => {
-  const commented = hit("space-boys", "Kommentiert", {
-    id: "set-c",
-    kind: "candidate_set",
-    openComments: 2,
-  });
-  const quiet = hit("space-boys", "Ruhig", { id: "set-q", kind: "candidate_set" });
-  server({
-    assets: [quiet, commented],
-    versions: { "set-c": [candidate("set-c", 1)], "set-q": [candidate("set-q", 1)] },
-  });
-  renderApp("/p/space-boys/sets");
-  const page = await main();
-
-  const card = (name: string) =>
-    within(page.getByRole("heading", { name, level: 2 }).closest("li") as HTMLElement);
-  await page.findByRole("heading", { name: "Kommentiert", level: 2 });
-  expect(card("Kommentiert").getByText("2 open comments")).toBeTruthy();
-  expect(card("Ruhig").queryByText(/open comment/)).toBeNull();
-});
-
-test("Liste der Sets: leer, mit Fehler und mit „Mehr laden“", async () => {
-  server({ assets: [], versions: {} });
-  renderApp("/p/space-boys/sets");
-  expect(await screen.findByText("No candidate sets yet")).toBeTruthy();
-  cleanup();
-
-  server({ failing: ["GET /projects/space-boys/candidate-sets"] });
-  renderApp("/p/space-boys/sets");
-  const alert = await screen.findByRole("alert");
-  expect(within(alert).getByText("Internal server error")).toBeTruthy();
-  expect(within(alert).getByRole("button", { name: "Try again" })).toBeTruthy();
-  cleanup();
-
-  // Mehr als eine Seite (24): Der Rest kommt auf Wunsch.
-  const many = Array.from({ length: 30 }, (_, i) =>
-    hit("space-boys", `Run ${String(i + 1).padStart(2, "0")}`, {
-      id: `many${i + 1}`,
-      kind: "candidate_set",
-    }),
-  );
-  const calls = server({
-    assets: many,
-    versions: Object.fromEntries(many.map((set) => [set.id, [candidate(set.id, 1)]])),
-  });
-  renderApp("/p/space-boys/sets");
-  await screen.findByRole("heading", { name: "Run 30", level: 2 }); // neueste zuerst
-  expect(screen.queryByRole("heading", { name: "Run 01", level: 2 })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Load more" }));
-  await screen.findByRole("heading", { name: "Run 01", level: 2 });
-  expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
-  const lists = calls.filter((c) => c.route === "GET /projects/space-boys/candidate-sets");
-  expect(lists.map((c) => c.query.get("cursor"))).toEqual([null, "24"]);
-}, 30_000);
-
-test("nach einer Entscheidung `picked` sagen Karte, Zeile und Vorschau „Picked“, auf Deutsch „Gewählt“", async () => {
+test("nach einer Entscheidung `picked` sagen Zeile und Vorschau „Picked“, auf Deutsch „Gewählt“", async () => {
   const decision = {
     kind: "picked" as const,
     pick: { number: 3, ref: "space-boys/anchor", version: 2, url: "x" },
@@ -292,14 +126,6 @@ test("nach einer Entscheidung `picked` sagen Karte, Zeile und Vorschau „Picked
     assets: [{ ...ANCHOR, pick: 3, decision: "picked" }, HULL, BACKDROP],
     choices: { set1: { favorite: 2, pick: 3, decision } },
   });
-  renderApp("/p/space-boys/sets");
-  const page = await main();
-  const heading = await page.findByRole("heading", { name: "Anchor Run", level: 2 });
-  const card = within(heading.closest("li") as HTMLElement);
-  expect(card.getByText("Picked: #3")).toBeTruthy();
-  expect(card.queryByText(/favorite/)).toBeNull();
-  cleanup();
-
   renderApp("/bibliothek?view=list");
   await main();
   await waitFor(() => expect(hitNames()).toContain("Anchor Run"));
@@ -350,14 +176,6 @@ test("nach „Keiner passt“ ist die gespeicherte Wahl verworfen: Karte, Zeile 
     assets: [{ ...ANCHOR, decision: "none" }, HULL, BACKDROP],
     choices: { set1: { favorite: 2, pick: 2, decision } },
   });
-  renderApp("/p/space-boys/sets");
-  const page = await main();
-  const heading = await page.findByRole("heading", { name: "Anchor Run", level: 2 });
-  const card = within(heading.closest("li") as HTMLElement);
-  expect(card.getByText("Rejected: #2")).toBeTruthy();
-  expect(card.queryByText("Picked: #2")).toBeNull();
-  cleanup();
-
   renderApp("/bibliothek?view=list");
   await main();
   await waitFor(() => expect(hitNames()).toContain("Anchor Run"));

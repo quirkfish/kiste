@@ -1434,11 +1434,10 @@ export const InboxSchema = z
 export const InboxCountsSchema = z
   .object({
     me: z.number().int().openapi({ description: "Einträge in „Wartet auf dich“" }),
-    pile: z.number().int().openapi({ description: "Einträge in „Vorgelegt“" }),
     agents: z.number().int().openapi({ description: "Einträge in „Wartet auf Agenten“" }),
   })
   .openapi("InboxCounts", {
-    description: "So viele Einträge haben die drei Listen von `GET /inbox`",
+    description: "So viele Einträge haben die beiden Listen von `GET /inbox`",
   });
 
 export const toInboxDto = (inbox: Inbox): z.infer<typeof InboxSchema> => ({

@@ -257,7 +257,7 @@ function KeyHints({ side, kind }: { side: InboxSide; kind: InboxEntry["kind"] | 
       <span>
         <Kbd>J</Kbd> <Kbd>K</Kbd> {t("inbox.hint.move")}
       </span>
-      {kind === "asset" && side !== "agents" && (
+      {kind === "asset" && side === "me" && (
         <>
           <span>
             <Kbd>F</Kbd> {t("inbox.hint.approve")}
@@ -399,7 +399,7 @@ export function InboxList({
         value={side}
         onValueChange={(value) =>
           // „Wartet auf dich“ ist die Standardsicht und steht nicht in der Adresse.
-          change({ side: value === "agents" ? "agents" : value === "pile" ? "pile" : undefined })
+          change({ side: value === "agents" ? "agents" : undefined })
         }
         className="flex min-h-0 flex-1 flex-col"
       >

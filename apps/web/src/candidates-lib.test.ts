@@ -4,7 +4,6 @@ import { expect, test } from "vitest";
 import {
   adjacent,
   awaitsBuild,
-  awaitsPreviews,
   awaitsThumbnails,
   candidateLabel,
   candidateState,
@@ -20,7 +19,7 @@ import {
   tileSizeOf,
 } from "@/lib/candidates";
 import "./i18n";
-import { candidateSetQuery, candidateSetsQuery, pollForPreviews, pollForThumbnails } from "./api";
+import { candidateSetQuery, pollForThumbnails } from "./api";
 import { candidate } from "./test-utils";
 
 const SET = "set";
@@ -350,35 +349,6 @@ function detail(): CandidateSetDetail {
     candidates: NUMBERS,
   };
 }
-
-test("die Liste der Sets fragt nach, solange der Server die Vorschau als unfertig meldet, höchstens 40-mal", () => {
-  const set = (total: number, previews: number, previewPending: boolean) => ({
-    ...detail(),
-    counts: { total, kept: 0 },
-    previewSha256s: Array.from({ length: previews }, (_, i) => String(i).repeat(64)),
-    previewPending,
-  });
-  // Es zählt allein, was der Server meldet, nicht wie viele Bilder schon da sind: Vier spätere Kandidaten können fertig
-  // sein, während die ersten noch rechnen; ein Set mit 3D-Modellen bekommt nie alle Bilder und wartet trotzdem nicht.
-  expect(awaitsPreviews([set(41, 4, true)])).toBe(true);
-  expect(awaitsPreviews([set(41, 0, false), set(2, 1, false)])).toBe(false);
-  expect(awaitsPreviews([set(0, 0, false), set(3, 1, true)])).toBe(true);
-  expect(awaitsPreviews([])).toBe(false);
-
-  const page = (items: ReturnType<typeof set>[]) => ({
-    pages: [{ items: items.slice(0, 1) }, { items: items.slice(1) }],
-  });
-  const state = (data: ReturnType<typeof page> | undefined, dataUpdateCount: number) => ({
-    state: { data, dataUpdateCount },
-  });
-  // Auch Sets auf einer späteren Seite zählen.
-  expect(pollForPreviews(state(page([set(2, 2, false), set(3, 1, true)]), 1))).toBe(3000);
-  expect(pollForPreviews(state(page([set(2, 2, false), set(3, 1, false)]), 1))).toBe(false);
-  expect(pollForPreviews(state(undefined, 0))).toBe(false);
-  // Hängen Jobs (der Worker steht), ist nach 40 Anfragen Schluss.
-  expect(pollForPreviews(state(page([set(2, 0, true)]), THUMBNAIL_POLLS))).toBe(false);
-  expect(candidateSetsQuery("p").refetchInterval).toBe(pollForPreviews);
-});
 
 test("der Name einer Kachel nennt Nummer und Marken; „Gewählt“ erst nach einer Entscheidung (ADR 0021)", async () => {
   const t = i18n.getFixedT("en");

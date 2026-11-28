@@ -1,14 +1,7 @@
 // Die Seitenleiste als Liste (ADR 0012): Gruppen mit Einträgen, die sich einzeln ein- und ausschalten lassen. Die
 // Darstellung steht in `components/sidebar.tsx`; hier liegt, was sich ohne React prüfen lässt.
 import type { InboxSide } from "@kiste/core";
-import {
-  ClockIcon,
-  InboxIcon,
-  LayersIcon,
-  LayoutGridIcon,
-  type LucideIcon,
-  SearchIcon,
-} from "lucide-react";
+import { ClockIcon, InboxIcon, LayoutGridIcon, type LucideIcon, SearchIcon } from "lucide-react";
 import { parseAssetSearch } from "@/lib/asset-search";
 
 /** Die Bibliothek: alle Assets, mit `?project=` nur die eines Projekts. */
@@ -28,8 +21,8 @@ export type NavItem = {
   focusSearch?: true;
   /** Zeigt, wie viele Einträge diese Liste des Eingangs hat (`GET /inbox/counts`). */
   count?: InboxSide;
-  /** „Vorgelegt“ und „Wartet auf Agenten“ sind der Eingang (`/`) mit `?side=pile` bzw. `?side=agents`. */
-  side?: "pile" | "agents";
+  /** „Wartet auf Agenten“ ist der Eingang (`/`) mit `?side=agents`. */
+  side?: "agents";
 };
 
 export type NavGroup = { id: string; items: readonly NavItem[] };
@@ -39,7 +32,6 @@ export const NAV: readonly NavGroup[] = [
     id: "workshop",
     items: [
       { id: "inbox", icon: InboxIcon, to: "/", enabled: true, count: "me" },
-      { id: "pile", icon: LayersIcon, to: "/", enabled: true, count: "pile", side: "pile" },
       { id: "waiting", icon: ClockIcon, to: "/", enabled: true, count: "agents", side: "agents" },
     ],
   },
@@ -76,17 +68,17 @@ export function navScope(
 }
 
 /**
- * Welcher Eintrag der Werkstatt die aktuelle Ansicht ist: der Eingang (`/`, „Wartet auf dich“), „Vorgelegt“
- * (`/?side=pile`) oder „Wartet auf Agenten“ (`/?side=agents`). Projekt, Typ und gewählter Eintrag ändern daran nichts.
+ * Welcher Eintrag der Werkstatt die aktuelle Ansicht ist: der Eingang (`/`, „Wartet auf dich“) oder
+ * „Wartet auf Agenten“ (`/?side=agents`). Projekt, Typ und gewählter Eintrag ändern daran nichts.
  * Anderswo ist keiner markiert.
  */
 export function workshopScope(
   pathname: string,
   search: Record<string, unknown>,
-): "inbox" | "pile" | "waiting" | undefined {
+): "inbox" | "waiting" | undefined {
   if (pathname !== "/") return undefined;
   if (search.side === "agents") return "waiting";
-  return search.side === "pile" ? "pile" : "inbox";
+  return "inbox";
 }
 
 /**

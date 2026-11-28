@@ -369,12 +369,12 @@ export function SetView({
         ) : (
           <>
             <Link
-              to="/p/$project/sets"
+              to="/p/$project"
               params={{ project: set.projectSlug }}
               className="inline-flex w-fit items-center gap-0.5 text-muted-foreground text-sm hover:underline max-lg:min-h-11"
             >
               <ChevronLeftIcon className="size-4" aria-hidden />
-              {t("sets.title")}
+              {t("sets.backToProject")}
             </Link>
             <SetHeader set={set} raw={raw} />
           </>

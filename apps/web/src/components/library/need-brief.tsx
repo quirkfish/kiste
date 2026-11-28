@@ -11,22 +11,13 @@ import { briefText } from "@/lib/brief";
  * Der Text folgt der Suche und lässt sich vor dem Kopieren ändern; wer ihn geändert hat, behält ihn (mit „Text zurücksetzen“
  * kehrt er zur Vorlage zurück). Die Oberfläche startet nichts und weist nichts zu.
  */
-export function NeedBrief({
-  search,
-  project,
-  refs,
-}: {
-  search: AssetSearch;
-  project?: string;
-  refs: readonly string[];
-}) {
+export function NeedBrief({ search, refs }: { search: AssetSearch; refs: readonly string[] }) {
   const { t } = useTranslation();
   const titleId = useId();
   const fieldId = useId();
   const [edited, setEdited] = useState<string>();
   const text =
-    edited ??
-    briefText(t, { q: search.q, type: search.type, refs, project: project ?? search.project });
+    edited ?? briefText(t, { q: search.q, type: search.type, refs, project: search.project });
 
   return (
     <section

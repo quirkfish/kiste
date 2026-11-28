@@ -34,8 +34,8 @@ import { hitSheet } from "@/lib/sprite-sheet";
 
 /**
  * Die Bibliothek (ADR 0012): Suchfeld und Facetten, Trefferliste als Tabelle oder Raster mit
- * endlosem Scrollen, Vorschau (Quick Look), Auswahlleiste, Agent-Sicht und der Brief „Nichts Passendes dabei?“. Mit `project`
- * (Slug) zeigt sie dessen Assets; ohne Projekt alle, Assets und Kandidaten-Sets in einer Liste. Der Zustand `search` gehört
+ * endlosem Scrollen, Vorschau (Quick Look), Auswahlleiste, Agent-Sicht und der Brief „Nichts Passendes dabei?“. Sie zeigt
+ * alle Assets und Kandidaten-Sets in einer Liste (mit `project` in der Adresse nur die eines Projekts). Der Zustand `search` gehört
  * der Adresse; `onSearchChange` bekommt den neuen. Auswahl, Cursor und Vorschau sind flüchtig und gehören der Ansicht.
  *
  * Tastatur (über `useShortcuts`): `j`/`k` Treffer, Leertaste die Vorschau, `x` auswählen, Enter öffnen, Esc schließt die
@@ -43,12 +43,10 @@ import { hitSheet } from "@/lib/sprite-sheet";
  * der Zeile macht sie zum Cursor, und `j`/`k` ziehen den Fokus mit, wenn er schon in der Liste liegt.
  */
 export function AssetBrowser({
-  project,
-  search: requested,
+  search,
   onSearchChange,
   searchFieldId,
 }: {
-  project?: string;
   search: AssetSearch;
   onSearchChange: (search: AssetSearch) => void;
   /** `id` des Suchfelds, damit ⌘K es findet (siehe `SEARCH_FIELD_ID`); nur die Bibliothek setzt sie. */
@@ -56,13 +54,11 @@ export function AssetBrowser({
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  // Ein `kind` in der Adresse einer Projektansicht gilt dort nicht: Sie hat ihre Reiter für Sets.
-  const search = project ? { ...requested, kind: undefined } : requested;
   // Was der Server mit 422 ablehnte (zu langer Suchbegriff, ungültiger Tag), zeigt die Ansicht als Hinweis, ohne zu fragen.
   const issue = searchIssue(search);
-  const results = useInfiniteQuery({ ...assetSearchQuery(search, project), enabled: !issue });
+  const results = useInfiniteQuery({ ...assetSearchQuery(search), enabled: !issue });
   // Für den Projektnamen am Treffer; die Seitenleiste hat die Projekte schon geladen.
-  const projects = useQuery({ ...projectsQuery, enabled: !project });
+  const projects = useQuery(projectsQuery);
   const change = (patch: SearchPatch) => onSearchChange(changeAssetSearch(search, patch));
 
   const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = results;
@@ -80,12 +76,10 @@ export function AssetBrowser({
   const approved = visible.filter((hit) => hit.status === "approved").length;
   const narrowed = Boolean(search.q) || activeFilters(search) > 0;
   // Die ganze Bibliothek einer Person ohne Projekt ist leer, mit oder ohne Filter: Das sagt der Leerzustand.
-  const noAccess = useNoProjects() && !project;
+  const noAccess = useNoProjects();
   const grid = search.view !== "list";
   const projectNameOf = (hit: SearchHit) =>
-    project
-      ? undefined
-      : (projects.data?.find((p) => p.slug === hit.projectSlug)?.name ?? hit.projectSlug);
+    projects.data?.find((p) => p.slug === hit.projectSlug)?.name ?? hit.projectSlug;
 
   // Cursor, Auswahl und Vorschau. Der Cursor ist ohne Wahl der erste Treffer: So wirkt die Leertaste gleich.
   const [cursorId, setCursorId] = useState<string>();
@@ -207,16 +201,15 @@ export function AssetBrowser({
         <AssetFilters
           search={search}
           onChange={change}
-          inProject={Boolean(project)}
           searchFieldId={searchFieldId}
           onArrowDown={() => list.current?.querySelector<HTMLElement>("[data-hit-name]")?.focus()}
         />
         {!issue && (
           <div className="mb-4">
-            <AgentView search={search} project={project} />
+            <AgentView search={search} />
           </div>
         )}
-        {!project && !search.q && <RecentAssets project={search.project} />}
+        {!search.q && <RecentAssets project={search.project} />}
         {/* Auswahl und Cursor werden angesagt: Die Auswahlleiste ist nicht immer da, die Ansage immer. */}
         <p aria-live="polite" aria-atomic="true" className="sr-only">
           {selectionText}
@@ -268,13 +261,7 @@ export function AssetBrowser({
               ) : visible.length === 0 ? (
                 <EmptyState
                   title={t(narrowed ? "assets.noMatch" : "assets.empty")}
-                  hint={t(
-                    narrowed
-                      ? "assets.noMatchHint"
-                      : project
-                        ? "assets.emptyHint"
-                        : "assets.emptyHintSearch",
-                  )}
+                  hint={t(narrowed ? "assets.noMatchHint" : "assets.emptyHintSearch")}
                 >
                   {narrowed && (
                     <Button
@@ -337,7 +324,7 @@ export function AssetBrowser({
           )}
         </div>
         {search.q && !issue && !results.isPending && (
-          <NeedBrief search={search} project={project} refs={selection.map((hit) => hit.ref)} />
+          <NeedBrief search={search} refs={selection.map((hit) => hit.ref)} />
         )}
         {selection.length > 0 && <SelectionBar selection={selection} onClear={clearSelection} />}
       </div>

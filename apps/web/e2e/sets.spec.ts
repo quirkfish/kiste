@@ -14,11 +14,6 @@ const highlighted = (page: Page) => page.locator('li[aria-current="true"]');
 const grid = (page: Page) => page.getByRole("list", { name: "Candidates" });
 /** Die Leiste unten mit Passt und Keiner passt. */
 const bar = (page: Page) => page.getByRole("region", { name: "Decision" });
-/** Karte eines Sets im Reiter „Candidate sets“ der Projektseite. */
-const setCard = (page: Page, name: string) =>
-  page
-    .getByRole("listitem")
-    .filter({ has: page.getByRole("heading", { name, level: 2, exact: true }) });
 /** Länger als die 5 s Rückhalt, auch auf dem langsamen Runner. */
 const SENT = { timeout: 20_000 };
 
@@ -528,26 +523,20 @@ test("set page: Keep makes a new asset on the project page; the library shows bo
   await data.createCandidateSet("moon-base", "Wing", 5);
 
   // In der Besetzung (ADR 0025) hat ein Set ohne Ziel nur eine Zeile, solange es auf eine Entscheidung wartet; sie führt zu
-  // seiner Seite. Der Reiter „Candidate sets“ listet es ohnehin.
+  // seiner Seite.
   await page.goto("/p/moon-base?state=all");
   await expect(page.locator('main [data-cast-row="Hull"]')).toBeVisible();
   await expect(
     page.locator('main [data-cast-row="Wing"]').getByRole("link", { name: "Wing", exact: true }),
   ).toHaveAttribute("href", "/p/moon-base/sets/wing");
-  const tabs = page.getByRole("navigation", { name: "Project views" });
-  await tabs.getByRole("link", { name: "Candidate sets" }).click();
-  await expect(page).toHaveURL(/\/p\/moon-base\/sets$/);
-  const wing = setCard(page, "Wing");
-  await expect(wing.getByText("5 candidates")).toBeVisible();
-  await expect
-    .poll(() =>
-      wing
-        .locator("img")
-        .first()
-        .evaluate((img: HTMLImageElement) => img.naturalWidth),
-    )
-    .toBeGreaterThan(0);
-  await wing.getByRole("link", { name: "Wing", exact: true }).click();
+  // Die alte Liste der Sets gibt es nicht mehr; ihre Adresse führt zur Projektseite (ADR 0025).
+  await page.goto("/p/moon-base/sets");
+  await expect(page).toHaveURL(/\/p\/moon-base$/);
+  await expect(page.getByRole("link", { name: "Candidate sets" })).toHaveCount(0);
+  await page
+    .locator('main [data-cast-row="Wing"]')
+    .getByRole("link", { name: "Wing", exact: true })
+    .click();
   await expect(page.getByRole("heading", { name: "Wing", level: 1 })).toBeVisible();
 
   // Einzelansicht per Klick, dort + Behalten: Man bleibt beim Kandidaten.

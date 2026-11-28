@@ -170,14 +170,6 @@ export const awaitsThumbnails = (candidates: readonly Candidate[]) =>
   candidates.some((candidate) => candidate.thumbnailSha256 === null && viewableImage(candidate));
 
 /**
- * Entstehen Vorschaubilder einer Karte in der Liste noch? Das weiß nur der Server (`previewPending`): Ein Thumbnail-Job
- * eines Kandidaten, der in die Vorschau gehört, wartet oder läuft. Wie viele Bilder schon da sind, sagt es nicht: Vier
- * spätere Kandidaten können fertig sein, während die ersten noch rechnen, und ein 3D-Modell bekommt nie eins.
- */
-export const awaitsPreviews = (sets: readonly CandidateSet[]) =>
-  sets.some((set) => set.previewPending);
-
-/**
  * Name eines Kandidaten für Screenreader: Nummer und was die Kachel trägt, z. B. „Kandidat 12, Favorit des Agenten,
  * Gewählt“. „Gewählt“ und „Verworfen“ erst nach einer Entscheidung (ADR 0021); vorher nur „Favorit des Agenten“.
  */

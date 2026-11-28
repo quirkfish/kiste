@@ -13,8 +13,7 @@
     "manageProjects": "Verwalten",
     "agents": "Agenten",
     "agentActive": "aktiv {{when}}",
-    "agentNeverActive": "noch nie aktiv",
-    "pile": "Vorgelegt"
+    "agentNeverActive": "noch nie aktiv"
   },
   "inbox": {
     "title": "Eingang",
@@ -22,8 +21,7 @@
     "lists": "Listen des Eingangs",
     "tab": {
       "me": "Wartet auf dich",
-      "agents": "Wartet auf Agenten",
-      "pile": "Vorgelegt"
+      "agents": "Wartet auf Agenten"
     },
     "entries": "Einträge",
     "filters": {
@@ -51,14 +49,12 @@
       "mentioned": "Erwähnt dich",
       "open_thread": "Offener Thread",
       "rejected": "Verworfen",
-      "outcome": "Keiner passt",
-      "set_open": "Favorit unter {{count}} Kandidaten",
-      "review": "In Prüfung"
+      "outcome": "Keiner passt"
     },
     "empty": {
       "me": {
         "title": "Alles erledigt",
-        "hint": "Nichts wartet auf dich. Hier erscheinen nur echte Fragen: Läufe ohne Favorit des Agenten, Erwähnungen und gemeldete Korrekturen. Was Agenten selbst entschieden haben, steht unter „Vorgelegt“."
+        "hint": "Nichts wartet auf dich. Hier erscheinen nur echte Fragen: Läufe ohne Favorit des Agenten, Erwähnungen und gemeldete Korrekturen."
       },
       "agents": {
         "title": "Nichts wartet auf Agenten",
@@ -69,11 +65,7 @@
       },
       "noProjects": {
         "title": "Du bist keinem Projekt zugeordnet",
-        "hint": "Bitte einen Admin, dich zu einem Projekt hinzuzufügen. Dann erscheinen hier Sets ohne Favorit des Agenten, Erwähnungen und gemeldete Korrekturen; was Agenten vorgelegt haben, steht unter „Vorgelegt“."
-      },
-      "pile": {
-        "title": "Alles angesehen",
-        "hint": "Hier steht, was Agenten selbst entschieden haben: Läufe mit Favorit und Versionen, die sie für fertig halten. Nichts davon wartet auf dich — du kannst es bestätigen, musst aber nicht."
+        "hint": "Bitte einen Admin, dich zu einem Projekt hinzuzufügen. Dann erscheinen hier Sets ohne Favorit des Agenten, Erwähnungen und gemeldete Korrekturen."
       },
       "newIn": "Neu seit deinem letzten Durchgang:",
       "newInLink": "{{name}}, {{count}} neu"
@@ -106,11 +98,7 @@
       "rejected_anon": "Du hast Version {{number}} verworfen. Eine neue ist noch nicht da.",
       "rejectedReason": "Dein Grund: {{reason}}",
       "outcome": "Du hast entschieden, dass keiner passt. {{name}} hat noch keinen neuen Lauf angelegt.",
-      "outcome_anon": "Du hast entschieden, dass keiner passt. Ein neuer Lauf wurde noch nicht angelegt.",
-      "set_open": "{{name}} hat unter {{total}} Kandidaten selbst gewählt.",
-      "set_open_anon": "Der Agent hat unter {{total}} Kandidaten selbst gewählt.",
-      "review": "{{name}} hält Version {{number}} für fertig.",
-      "review_anon": "Version {{number}} ist als fertig gemeldet."
+      "outcome_anon": "Du hast entschieden, dass keiner passt. Ein neuer Lauf wurde noch nicht angelegt."
     },
     "compare": {
       "region": "Versionen vergleichen",
@@ -414,7 +402,6 @@
     "views": "Ansichten des Projekts",
     "tabs": {
       "assets": "Assets",
-      "sets": "Kandidaten-Sets",
       "settings": "Einstellungen"
     }
   },
@@ -962,15 +949,10 @@
     "cameraSaved": "Kamera gespeichert"
   },
   "sets": {
-    "title": "Kandidaten-Sets",
-    "showAll": "Alle Kandidaten-Sets zeigen",
     "kind": "Kandidaten-Set",
-    "empty": "Noch keine Kandidaten-Sets",
-    "emptyHint": "Agenten legen hier die Varianten eines Laufs ab, zum Beispiel ComfyUI-Bilder mit verschiedenen Seeds. Du wählst einen und behältst weitere, die dir gefallen.",
     "loadMore": "Mehr laden",
     "count_one": "{{count}} Kandidat",
     "count_other": "{{count}} Kandidaten",
-    "createdBy": "Angelegt von",
     "candidate": "Kandidat {{number}}",
     "grid": "Kandidaten",
     "noCandidates": "Dieses Set hat noch keine Kandidaten",
@@ -1094,7 +1076,8 @@
       "label": "Rohmaterial",
       "hint": "Aus dem gewählten Kandidaten baut der Agent das Asset. Kiste kopiert keinen Kandidaten ins Asset.",
       "unbuilt": "Das Asset bleibt, wie es ist, bis der Agent daraus eine neue Version gebaut hat."
-    }
+    },
+    "backToProject": "Zum Projekt"
   },
   "compare": {
     "title": "Versionen von {{name}} vergleichen",

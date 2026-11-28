@@ -348,7 +348,6 @@ describe("Eingang", () => {
     expect(await inbox("agents")).toEqual([["space-boys/anker-lauf", "outcome"]]);
     expect((await annaToken.request("GET", "/inbox/counts")).body).toEqual({
       me: 0,
-      pile: 0,
       agents: 1,
     });
 

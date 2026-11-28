@@ -9,8 +9,8 @@ export type InboxEntry = components["schemas"]["InboxEntry"];
 export type InboxCounts = components["schemas"]["InboxCounts"];
 
 export type InboxSearch = {
-  /** „Vorgelegt“ oder „Wartet auf Agenten“; ohne Angabe gilt „Wartet auf dich“. */
-  side?: "pile" | "agents";
+  /** „Wartet auf Agenten“; ohne Angabe gilt „Wartet auf dich“. */
+  side?: "agents";
   /** Nur dieses Projekt (Slug). */
   project?: string;
   /** Nur dieser Typ; die API filtert danach nicht, die Ansicht tut es mit den geladenen Einträgen. */
@@ -33,7 +33,7 @@ function text(value: unknown) {
 export function parseInboxSearch(raw: Record<string, unknown>): InboxSearch {
   const entry = text(raw.entry);
   return {
-    side: raw.side === "agents" ? "agents" : raw.side === "pile" ? "pile" : undefined,
+    side: raw.side === "agents" ? "agents" : undefined,
     project: text(raw.project),
     type: ASSET_TYPES.find((type) => type === raw.type),
     // Ein Eintrag heißt `projekt/asset`, also genau ein Schrägstrich.

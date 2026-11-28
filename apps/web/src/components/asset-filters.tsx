@@ -102,19 +102,16 @@ function InputChip({
  * `onChange` bekommt nur die Änderung. Texte werden nach kurzer Ruhe übernommen, Auswahlen sofort. Daten ebenso (auch eine
  * Wahl im Kalender des Browsers gilt, ohne das Feld zu verlassen), solange das Jahr plausibel ist; ein halb getipptes Jahr
  * wartet auf das Verlassen des Feldes oder Enter. Auf dem Handy liegen die Chips hinter einer Schaltfläche, ab `md` immer
- * offen. Mit `inProject` (die Projektseite) entfallen die Facetten Projekt und Art.
+ * offen.
  */
 export function AssetFilters({
   search,
   onChange,
-  inProject = false,
   searchFieldId,
   onArrowDown,
 }: {
   search: AssetSearch;
   onChange: (patch: SearchPatch) => void;
-  /** Die Projektseite hat das Projekt in der Adresse und für Sets einen Reiter. */
-  inProject?: boolean;
   /** `id` des Suchfelds, damit ⌘K es fokussieren kann. */
   searchFieldId?: string;
   /** Pfeil nach unten im Suchfeld: der Weg zu den Treffern. */
@@ -126,7 +123,7 @@ export function AssetFilters({
   const tagListId = useId();
   const [open, setOpen] = useState(false);
   const [tagTouched, setTagTouched] = useState(false);
-  const projects = useQuery({ ...projectsQuery, enabled: !inProject });
+  const projects = useQuery(projectsQuery);
   const texts = useDraft(
     {
       q: search.q ?? "",
@@ -230,18 +227,16 @@ export function AssetFilters({
             onChange={(all) => onChange({ match: all ? "all" : undefined })}
           />
         )}
-        {!inProject && (
-          <SelectChip
-            label={t("assets.filters.kind")}
-            active={search.kind !== undefined}
-            value={search.kind ?? ""}
-            onChange={(e) => onChange({ kind: e.target.value })}
-          >
-            <option value="">{t("library.kindAny")}</option>
-            <option value="asset">{t("assets.filters.kindAsset")}</option>
-            <option value="candidate_set">{t("assets.filters.kindSet")}</option>
-          </SelectChip>
-        )}
+        <SelectChip
+          label={t("assets.filters.kind")}
+          active={search.kind !== undefined}
+          value={search.kind ?? ""}
+          onChange={(e) => onChange({ kind: e.target.value })}
+        >
+          <option value="">{t("library.kindAny")}</option>
+          <option value="asset">{t("assets.filters.kindAsset")}</option>
+          <option value="candidate_set">{t("assets.filters.kindSet")}</option>
+        </SelectChip>
         <SelectChip
           label={t("assets.filters.type")}
           active={search.type !== undefined}
@@ -285,22 +280,20 @@ export function AssetFilters({
             ))}
           </SelectChip>
         )}
-        {!inProject && (
-          <SelectChip
-            label={t("library.project")}
-            active={search.project !== undefined}
-            value={search.project ?? ""}
-            onChange={(e) => onChange({ project: e.target.value })}
-          >
-            <option value="">{t("library.allProjects")}</option>
-            {unknownProject && <option value={search.project}>{search.project}</option>}
-            {projectOptions.map((project) => (
-              <option key={project.id} value={project.slug}>
-                {project.name}
-              </option>
-            ))}
-          </SelectChip>
-        )}
+        <SelectChip
+          label={t("library.project")}
+          active={search.project !== undefined}
+          value={search.project ?? ""}
+          onChange={(e) => onChange({ project: e.target.value })}
+        >
+          <option value="">{t("library.allProjects")}</option>
+          {unknownProject && <option value={search.project}>{search.project}</option>}
+          {projectOptions.map((project) => (
+            <option key={project.id} value={project.slug}>
+              {project.name}
+            </option>
+          ))}
+        </SelectChip>
         <InputChip
           label={t("assets.filters.tag")}
           active={draft.tag !== ""}

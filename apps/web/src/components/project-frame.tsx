@@ -62,7 +62,7 @@ export const TAB =
 export const ACTIVE_TAB = { className: "border-primary font-medium text-foreground" };
 
 /**
- * Umschalter zwischen den Ansichten eines Projekts: „Assets“, „Kandidaten-Sets“ und, nur wer das Projekt verwalten darf,
+ * Umschalter zwischen den Ansichten eines Projekts: „Assets“ und, nur wer das Projekt verwalten darf,
  * „Einstellungen“; je eine Route mit Link-Reiter. Der aktive trägt `aria-current="page"`. Die Suchparameter der Adresse
  * (Filter der Asset-Ansicht) zählen für „aktiv“ nicht: `exact` verlangt sonst, dass sie dem des Links entsprechen, und auf
  * `?q=hull` wäre kein Reiter aktiv.
@@ -80,15 +80,6 @@ export function ProjectTabs({ slug }: { slug: string }) {
         className={TAB}
       >
         {t("project.tabs.assets")}
-      </Link>
-      <Link
-        to="/p/$project/sets"
-        params={{ project: slug }}
-        activeOptions={{ includeSearch: false }}
-        activeProps={ACTIVE_TAB}
-        className={TAB}
-      >
-        {t("project.tabs.sets")}
       </Link>
       {manage && (
         <Link

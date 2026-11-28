@@ -7,9 +7,9 @@ import { type AssetSearch, agentCommand } from "@/lib/asset-search";
  * Die Agent-Sicht: der gleichwertige Befehl der CLI zur Suche (`kiste search …`), kopierbar. Er folgt dem Zustand der Suche
  * und fragt dasselbe wie die Oberfläche. Filter, die die CLI nicht kennt, stehen als Hinweis darunter, nicht im Befehl.
  */
-export function AgentView({ search, project }: { search: AssetSearch; project?: string }) {
+export function AgentView({ search }: { search: AssetSearch }) {
   const { t } = useTranslation();
-  const { command, unsupported } = agentCommand(search, project);
+  const { command, unsupported } = agentCommand(search);
   return (
     <section
       aria-label={t("library.agent.label")}

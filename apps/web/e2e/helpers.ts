@@ -19,8 +19,7 @@ export const agentNav = (page: Page) => page.getByRole("navigation", { name: "Ag
 export const heldNotice = (page: Page) => page.locator("[data-slot=held-notice]");
 
 /**
- * Zeile (Tabelle) oder Karte (Raster) eines Treffers der Bibliothek und der Projektansicht, nach dem vollen Namen. Die
- * Kandidaten-Sets der Projektansicht (Reiter „Candidate sets“) sind Karten anderer Art und haben diese Merkmale nicht.
+ * Zeile (Tabelle) oder Karte (Raster) eines Treffers der Bibliothek und der Projektansicht, nach dem vollen Namen.
  */
 export const hitRow = (page: Page, name: string) =>
   page

@@ -315,10 +315,10 @@ describe("Projektfilter unter Last (N-3, #174)", () => {
     expect(none.openRejections()).toEqual([]);
     expect(none.inboxIch().items).toEqual([]);
     expect(none.inboxAgenten().items).toEqual([]);
-    expect(none.inboxCounts()).toEqual({ me: 0, pile: 0, agents: 0 });
+    expect(none.inboxCounts()).toEqual({ me: 0, agents: 0 });
     expect(none.inboxIchHandeln().items).toEqual([]);
     expect(none.inboxAgentenHandeln().items).toEqual([]);
-    expect(none.inboxCountsHandeln()).toEqual({ me: 0, pile: 0, agents: 0 });
+    expect(none.inboxCountsHandeln()).toEqual({ me: 0, agents: 0 });
     // Ohne Reichweite sieht der Mensch nur sich und die Agenten.
     expect(none.listUsers().map((u) => u.handle)).toEqual(["comfy-bot", "rainer"]);
     // Ein Projekt außerhalb der Liste gilt als nicht gefunden.
