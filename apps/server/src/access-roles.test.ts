@@ -63,6 +63,8 @@ const PLAUSIBLE_EXCEPTIONS: string[] = [
   "GET /api/v1/projects/:project/members",
   // Die Gast-Links eines Assets nennen öffentliche Zugänge: wer sie anlegen darf, also Bearbeiter (ADR 0019).
   "GET /api/v1/assets/:id/share-links",
+  // Die Marke „gesehen bis“ schreibt nur den eigenen Anzeigezustand: jede Rolle ab Betrachter (ADR 0025).
+  "PUT /api/v1/projects/:project/seen",
 ];
 
 /** Routen mit Projektregel, die nie mit einem Token gehen (`noToken`), unabhängig von der Tabelle gepflegt. */
@@ -79,6 +81,8 @@ const NO_TOKEN_PATH = [
   "POST /api/v1/assets/:id/trash",
   "POST /api/v1/assets/:id/restore",
   "DELETE /api/v1/assets/:id",
+  // Marke „gesehen bis“ (ADR 0025): persönlicher Anzeigezustand, nur mit Anmeldung.
+  "PUT /api/v1/projects/:project/seen",
 ];
 /** Token-Akteure der Matrix, die nicht das Admin-Token sind; keines ist ein Agenten-Token ohne Projektbeschränkung. */
 const TOKENS: readonly string[] = ["editorToken", "projectAdminToken", "agentToken"];

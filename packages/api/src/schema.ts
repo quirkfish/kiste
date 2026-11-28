@@ -5372,6 +5372,252 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{project}/cast": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Besetzung des Projekts: jedes Asset einmal mit seinem Zustand
+         * @description Die Besetzung eines Projekts (ADR 0025): jedes Asset der Art `asset` genau einmal, mit genau einem Zustand für den Aufrufer (`waiting`, `new`, `in_game`, `left_game`, `never`). Kandidaten-Sets haben keine eigenen Einträge, außer einem aktiven Set ohne Ziel, das auf eine Entscheidung wartet (`kind = candidate_set`, `waiting`).
+         *
+         *     Ohne `state` nach dem Rang des Zustands, innerhalb eines Zustands jüngste Änderung zuerst (in `new` Assets im Spiel zuerst), geblättert mit `cursor`. `counts` nennt die Einträge je Zustand und folgt `type`, nicht `state`. `asOf` ist der Wert, den „Alles gesehen“ als `until` an `PUT /projects/{project}/seen` gibt. Archivierte Assets und Assets im Papierkorb fehlen. Mit Session oder Token (`read`); das Admin-Token hat keinen Benutzer und bekommt 403.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Nur dieser Zustand; `counts` bleiben die aller Zustände */
+                    state?: components["schemas"]["CastState"] & unknown;
+                    /** @description Nur dieser Typ; gilt auch für `counts` */
+                    type?: components["schemas"]["AssetType"] & unknown;
+                    /** @description `nextCursor` der vorigen Seite; `state` und `type` wie bei der ersten Seite */
+                    cursor?: string;
+                    /** @description Einträge je Seite */
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    /** @description ID oder Slug */
+                    project: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Einträge einer Seite und die Zähler */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Cast"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Fachlich ungültig */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project}/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Alles gesehen: die Marke „gesehen bis“ des Benutzers im Projekt setzen
+         * @description Setzt den letzten Durchgang des Benutzers in diesem Projekt auf `until` (ADR 0025), nie rückwärts und nie in die Zukunft; was danach eintraf, bleibt neu. Nur mit Anmeldung (ein API-Token bekommt 403 `token_not_allowed`), mit jeder Rolle ab Betrachter. Es ist ein persönlicher Anzeigezustand und kein Eintrag im Audit-Log.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID oder Slug */
+                    project: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CastSeenBody"];
+                };
+            };
+            responses: {
+                /** @description Die gespeicherte Marke */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CastSeen"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cast/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Neue Assets je Projekt für die Seitenleiste
+         * @description So viele Assets haben die Besetzungen der Projekte im Zustand `new` (dieselbe Rechnung wie `counts.new` von `GET /projects/{project}/cast` ohne `type`), mit derselben Projektbeschränkung wie `GET /inbox/counts`; nur sichtbare, aktive Projekte, nach Name.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Zähler je Projekt */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CastCounts"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/users": {
         parameters: {
             query?: never;
@@ -9411,6 +9657,125 @@ export interface components {
             pile: number;
             /** @description Einträge in „Wartet auf Agenten“ */
             agents: number;
+        };
+        Cast: {
+            items: components["schemas"]["CastEntry"][];
+            /** @description Nächste Seite (als `cursor`); `null` auf der letzten */
+            nextCursor: string | null;
+            /** @description Einträge je Zustand; folgen `type`, aber nicht `state` */
+            counts: {
+                waiting: number;
+                new: number;
+                in_game: number;
+                left_game: number;
+                never: number;
+            };
+            /** @description Zeitpunkt der Abfrage: der Wert, den „Alles gesehen“ als `until` an `PUT /projects/{project}/seen` gibt */
+            asOf: string;
+            /** @description Letzter Durchgang des Benutzers in diesem Projekt; `null` ohne */
+            seenAt: string | null;
+            /** @description Letzter `kiste sync` des Projekts; `null`: nie */
+            syncedAt: string | null;
+        };
+        CastEntry: {
+            kind: components["schemas"]["AssetKind"];
+            assetId: string;
+            /**
+             * @description `projekt/asset` bzw. `projekt/set`
+             * @example space-boys/anker
+             */
+            ref: string;
+            /** @example space-boys */
+            slug: string;
+            name: string;
+            type: components["schemas"]["AssetType"];
+            /** @description Bei Kandidaten-Sets `null` */
+            currentVersion: number | null;
+            status: components["schemas"]["VersionStatus"] & unknown;
+            /** @description SHA-256 der Rendition `thumb-256` der aktuellen Version, bei Sets des ersten Kandidaten, der eins hat; `null`, solange keins vorliegt */
+            thumbnailSha256: string | null;
+            /** @description Wer die aktuelle Version angelegt hat, bei Sets der Ersteller des ersten Kandidaten; `null`, wenn sie ohne Benutzer entstand */
+            creator: components["schemas"]["UserRef"] | null;
+            state: components["schemas"]["CastState"];
+            /** @description Nur bei `waiting`: warum das Asset wartet (wie `GET /inbox`); sonst leer */
+            reasons: components["schemas"]["InboxReason"][];
+            /** @description Wann sich das Asset zuletzt geändert hat: das spätere von Anlegen der aktuellen Version und erstem Einsatz im Spiel; danach ordnet die Liste und damit vergleicht der Durchgang */
+            changedAt: string;
+            usage: components["schemas"]["CastUsage"];
+            /** @description „Bisher“: die Version im Spiel, wenn sie nicht die aktuelle ist, sonst die zuletzt aus dem Spiel gefallene andere, sonst die größte frühere Nummer; `null` ohne */
+            compareVersion: number | null;
+            /** @description Läufe wie `GET /assets/{id}/runs` */
+            runs: number;
+            /** @description Der Lauf der aktuellen Version; `null`: es gibt ihn nicht */
+            currentRun: components["schemas"]["CastRun"] | null;
+            /** @description Beschreibung von `currentRun`, sonst die Notiz der aktuellen Version (bei Sets die Beschreibung des Sets) */
+            note: string;
+            /** @description Ein Löschvorschlag liegt vor */
+            deletionSuggested: boolean;
+            /** @description Asset bzw. Kontaktabzug in der Web-UI */
+            url: string;
+        };
+        /**
+         * @description Der Zustand eines Assets für den Betrachter, in dieser Rangfolge (ADR 0025):
+         *     - `waiting`: „Wartet auf dich“, das Asset oder ein Set mit diesem Ziel hat einen Grund der Sicht `me` des Eingangs,
+         *     - `new`: nicht beurteilt und seit dem letzten Durchgang geändert,
+         *     - `in_game`, `left_game`, `never`: sonst der Zustand „im Spiel“ (ADR 0023).
+         * @enum {string}
+         */
+        CastState: "waiting" | "new" | "in_game" | "left_game" | "never";
+        CastUsage: {
+            /** @enum {string} */
+            state: "in_game" | "left_game" | "never";
+            /** @description Bei `in_game` die Version des alphabetisch ersten offenen Pfads, bei `left_game` die der zuletzt geschlossenen Zeile; sonst `null` */
+            version: number | null;
+            /** @description Der Pfad zu `version`, sonst `null` */
+            path: string | null;
+            /** @description Die übrigen offenen Pfade (bei `in_game`), sonst 0 */
+            morePaths: number;
+            /** @description Nur bei `left_game`: wann das Asset zuletzt aus dem Spiel fiel, sonst `null` */
+            until: string | null;
+        };
+        /** @description Der Lauf der aktuellen Version (`AssetRun.current`, ADR 0021): das Set, aus dessen Wahl sie stammt */
+        CastRun: {
+            id: string;
+            /**
+             * @description `projekt/set`
+             * @example space-boys/anker-lauf-2
+             */
+            ref: string;
+            name: string;
+            candidates: number;
+            /** @description Nummer des Favoriten */
+            favorite: number | null;
+            /** @description Nummer des gewählten Kandidaten */
+            pick: number | null;
+            /** @description Die Entscheidung eines Menschen über das Set; `null`: keine */
+            decision: (components["schemas"]["SetDecisionKind"] & unknown) | null;
+            /** @description Das Set ist ein Rohmaterial-Set */
+            raw: boolean;
+            /** @description Beschreibung des Sets */
+            note: string;
+        };
+        CastSeen: {
+            /** @description Der gespeicherte letzte Durchgang */
+            seenAt: string;
+        };
+        CastSeenBody: {
+            /**
+             * Format: date-time
+             * @description ISO-Zeitpunkt, meist `asOf` der Liste: was sich danach änderte, bleibt neu. Ein späterer als jetzt zählt als jetzt, ein früherer als der bisherige ändert nichts
+             * @example 2026-11-28T09:00:00.000Z
+             */
+            until: string;
+        };
+        CastCounts: {
+            items: {
+                projectId: string;
+                /** @example space-boys */
+                projectSlug: string;
+                /** @description Neue Assets des Projekts für den Benutzer */
+                new: number;
+            }[];
         };
         UserListItem: components["schemas"]["UserRef"] & {
             /** @description Nur bei Agenten und nur für globale Admins (Admin-Session, Admin-Token): jüngste Nutzung eines ihrer Tokens (F-73), `null` ohne Nutzung; sonst fehlt das Feld (es ist nicht `null`) */

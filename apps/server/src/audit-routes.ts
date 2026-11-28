@@ -140,6 +140,10 @@ export const ROUTE_AUDIT: ReadonlyMap<string, RouteAudit> = new Map(
     "PUT /api/v1/candidate-sets/:id/built": ["set.built"],
     // „Im Spiel“ (ADR 0023): nur wenn sich die Liste ändert.
     "PUT /api/v1/projects/:project/usage": ["usage.synced"],
+    // Die Marke „gesehen bis“ (ADR 0025) ist persönlicher Anzeigezustand und ändert nichts an Inhalten.
+    "PUT /api/v1/projects/:project/seen": {
+      none: "Persönlicher Anzeigezustand, keine Änderung an Inhalten.",
+    },
     "PUT /api/v1/candidate-sets/:id/decision": [
       "set.decided",
       "asset.created",

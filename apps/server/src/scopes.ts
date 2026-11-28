@@ -204,6 +204,11 @@ export const ROUTE_ACCESS: ReadonlyMap<string, RouteAccess> = new Map(
     "GET /api/v1/inbox": read("handler"),
     "GET /api/v1/inbox/counts": read("handler"),
 
+    // Besetzung eines Projekts (ADR 0025): Lesen auch mit Token; die Marke „gesehen bis“ ist persönlicher Anzeigezustand.
+    "GET /api/v1/projects/:project/cast": read("path"),
+    "PUT /api/v1/projects/:project/seen": { ...read("path"), noToken: true },
+    "GET /api/v1/cast/counts": read("handler"),
+
     // Benutzer: global, für @Erwähnungen.
     "GET /api/v1/users": read("none"),
 

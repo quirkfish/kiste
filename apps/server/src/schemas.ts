@@ -4,6 +4,9 @@ import {
   ASSET_KINDS,
   ASSET_TYPES,
   type AssetKind as AssetKindValue,
+  CAST_MAX_PAGE_SIZE,
+  CAST_PAGE_SIZE,
+  CAST_STATES,
   COMMENT_MAX_LENGTH,
   COMMENT_STATES,
   FEEDBACK_MAX_PAGE_SIZE,
@@ -36,6 +39,8 @@ import type {
   AssetRun,
   Candidate,
   CandidateSet,
+  Cast,
+  CastEntry,
   Comment,
   FeedbackGroup,
   Inbox,
@@ -1479,3 +1484,216 @@ export const InboxQuery = z.object({
       "`nextCursor` der vorigen Seite; `side` und `project` bleiben wie bei der ersten Seite",
   }),
 });
+
+// ---------------------------------------------------------------- Besetzung (ADR 0025)
+
+export const CastState = z.enum(CAST_STATES).openapi("CastState", {
+  description: `Der Zustand eines Assets für den Betrachter, in dieser Rangfolge (ADR 0025):
+- \`waiting\`: „Wartet auf dich“, das Asset oder ein Set mit diesem Ziel hat einen Grund der Sicht \`me\` des Eingangs,
+- \`new\`: nicht beurteilt und seit dem letzten Durchgang geändert,
+- \`in_game\`, \`left_game\`, \`never\`: sonst der Zustand „im Spiel“ (ADR 0023).`,
+});
+
+const CastUsageSchema = z
+  .object({
+    state: z.enum(USAGE_STATES),
+    version: z.number().int().nullable().openapi({
+      description:
+        "Bei `in_game` die Version des alphabetisch ersten offenen Pfads, bei `left_game` die der zuletzt geschlossenen Zeile; sonst `null`",
+    }),
+    path: z.string().nullable().openapi({ description: "Der Pfad zu `version`, sonst `null`" }),
+    morePaths: z
+      .number()
+      .int()
+      .openapi({ description: "Die übrigen offenen Pfade (bei `in_game`), sonst 0" }),
+    until: z.string().nullable().openapi({
+      description: "Nur bei `left_game`: wann das Asset zuletzt aus dem Spiel fiel, sonst `null`",
+    }),
+  })
+  .openapi("CastUsage");
+
+const CastRunSchema = z
+  .object({
+    id: z.string(),
+    ref: z.string().openapi({ description: "`projekt/set`", example: "space-boys/anker-lauf-2" }),
+    name: z.string(),
+    candidates: z.number().int(),
+    favorite: z.number().int().nullable().openapi({ description: "Nummer des Favoriten" }),
+    pick: z.number().int().nullable().openapi({ description: "Nummer des gewählten Kandidaten" }),
+    decision: orNull(
+      SetDecisionKind,
+      "Die Entscheidung eines Menschen über das Set; `null`: keine",
+    ),
+    raw: z.boolean().openapi({ description: "Das Set ist ein Rohmaterial-Set" }),
+    note: z.string().openapi({ description: "Beschreibung des Sets" }),
+  })
+  .openapi("CastRun", {
+    description:
+      "Der Lauf der aktuellen Version (`AssetRun.current`, ADR 0021): das Set, aus dessen Wahl sie stammt",
+  });
+
+export const CastEntrySchema = z
+  .object({
+    kind: AssetKind,
+    assetId: z.string(),
+    ref: z
+      .string()
+      .openapi({ description: "`projekt/asset` bzw. `projekt/set`", example: "space-boys/anker" }),
+    slug: Slug,
+    name: z.string(),
+    type: AssetType,
+    currentVersion: z
+      .number()
+      .int()
+      .nullable()
+      .openapi({ description: "Bei Kandidaten-Sets `null`" }),
+    status: VersionStatus.nullable().openapi({
+      description: "Status der aktuellen Version; bei Kandidaten-Sets `null`",
+    }),
+    thumbnailSha256: z.string().nullable().openapi({
+      description:
+        "SHA-256 der Rendition `thumb-256` der aktuellen Version, bei Sets des ersten Kandidaten, der eins hat; `null`, solange keins vorliegt",
+    }),
+    creator: orNull(
+      UserRef,
+      "Wer die aktuelle Version angelegt hat, bei Sets der Ersteller des ersten Kandidaten; `null`, wenn sie ohne Benutzer entstand",
+    ),
+    state: CastState,
+    reasons: z.array(InboxReason).openapi({
+      description: "Nur bei `waiting`: warum das Asset wartet (wie `GET /inbox`); sonst leer",
+    }),
+    changedAt: z.string().openapi({
+      description:
+        "Wann sich das Asset zuletzt geändert hat: das spätere von Anlegen der aktuellen Version und erstem Einsatz im Spiel; danach ordnet die Liste und damit vergleicht der Durchgang",
+    }),
+    usage: CastUsageSchema,
+    compareVersion: z.number().int().nullable().openapi({
+      description:
+        "„Bisher“: die Version im Spiel, wenn sie nicht die aktuelle ist, sonst die zuletzt aus dem Spiel gefallene andere, sonst die größte frühere Nummer; `null` ohne",
+    }),
+    runs: z.number().int().openapi({ description: "Läufe wie `GET /assets/{id}/runs`" }),
+    currentRun: orNull(CastRunSchema, "Der Lauf der aktuellen Version; `null`: es gibt ihn nicht"),
+    note: z.string().openapi({
+      description:
+        "Beschreibung von `currentRun`, sonst die Notiz der aktuellen Version (bei Sets die Beschreibung des Sets)",
+    }),
+    deletionSuggested: z.boolean().openapi({ description: "Ein Löschvorschlag liegt vor" }),
+    url: z.string().openapi({ description: "Asset bzw. Kontaktabzug in der Web-UI" }),
+  })
+  .openapi("CastEntry");
+
+export const CastSchema = z
+  .object({
+    items: z.array(CastEntrySchema),
+    nextCursor: z
+      .string()
+      .nullable()
+      .openapi({ description: "Nächste Seite (als `cursor`); `null` auf der letzten" }),
+    counts: z
+      .object({
+        waiting: z.number().int(),
+        new: z.number().int(),
+        in_game: z.number().int(),
+        left_game: z.number().int(),
+        never: z.number().int(),
+      })
+      .openapi({
+        description: "Einträge je Zustand; folgen `type`, aber nicht `state`",
+      }),
+    asOf: z.string().openapi({
+      description:
+        "Zeitpunkt der Abfrage: der Wert, den „Alles gesehen“ als `until` an `PUT /projects/{project}/seen` gibt",
+    }),
+    seenAt: z
+      .string()
+      .nullable()
+      .openapi({ description: "Letzter Durchgang des Benutzers in diesem Projekt; `null` ohne" }),
+    syncedAt: z
+      .string()
+      .nullable()
+      .openapi({ description: "Letzter `kiste sync` des Projekts; `null`: nie" }),
+  })
+  .openapi("Cast");
+
+export const toCastDto = (
+  cast: Cast,
+  projectSlug: string,
+  publicUrl: string,
+): z.infer<typeof CastSchema> => ({
+  items: cast.items.map(
+    (e: CastEntry): z.infer<typeof CastEntrySchema> => ({
+      kind: e.kind,
+      assetId: e.assetId,
+      ref: e.ref,
+      slug: e.slug,
+      name: e.name,
+      type: e.type,
+      currentVersion: e.currentVersion,
+      status: e.status,
+      thumbnailSha256: e.thumbnailSha256,
+      creator: e.creator,
+      state: e.state,
+      reasons: e.reasons,
+      changedAt: e.changedAt.toISOString(),
+      usage: { ...e.usage, until: e.usage.until?.toISOString() ?? null },
+      compareVersion: e.compareVersion,
+      runs: e.runs,
+      currentRun: e.currentRun,
+      note: e.note,
+      deletionSuggested: e.deletionSuggested,
+      url: assetWebUrl(publicUrl, { kind: e.kind, projectSlug, slug: e.slug }),
+    }),
+  ),
+  nextCursor: cast.nextCursor,
+  counts: cast.counts,
+  asOf: cast.asOf.toISOString(),
+  seenAt: cast.seenAt?.toISOString() ?? null,
+  syncedAt: cast.syncedAt?.toISOString() ?? null,
+});
+
+/** Query von `GET /projects/{project}/cast`. */
+export const CastQuery = z.object({
+  state: CastState.optional().openapi({
+    description: "Nur dieser Zustand; `counts` bleiben die aller Zustände",
+  }),
+  type: AssetType.optional().openapi({ description: "Nur dieser Typ; gilt auch für `counts`" }),
+  cursor: z.string().max(500).optional().openapi({
+    description: "`nextCursor` der vorigen Seite; `state` und `type` wie bei der ersten Seite",
+  }),
+  limit: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(CAST_MAX_PAGE_SIZE)
+    .default(CAST_PAGE_SIZE)
+    .openapi({ description: "Einträge je Seite" }),
+});
+
+export const CastSeenBody = z
+  .object({
+    until: z.iso.datetime({ offset: true }).openapi({
+      description:
+        "ISO-Zeitpunkt, meist `asOf` der Liste: was sich danach änderte, bleibt neu. Ein späterer als jetzt zählt als jetzt, ein früherer als der bisherige ändert nichts",
+      example: "2026-11-28T09:00:00.000Z",
+    }),
+  })
+  .strict()
+  .openapi("CastSeenBody");
+
+export const CastSeenSchema = z
+  .object({
+    seenAt: z.string().openapi({ description: "Der gespeicherte letzte Durchgang" }),
+  })
+  .openapi("CastSeen");
+
+export const CastCountsSchema = z
+  .object({
+    items: z.array(
+      z.object({
+        projectId: z.string(),
+        projectSlug: Slug,
+        new: z.number().int().openapi({ description: "Neue Assets des Projekts für den Benutzer" }),
+      }),
+    ),
+  })
+  .openapi("CastCounts");

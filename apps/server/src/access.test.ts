@@ -641,6 +641,15 @@ describe.each(["token", "session"] as const)(
           }
         }
       },
+      // Besetzung (ADR 0025): Die Zähler nennen nur das eigene Projekt, auch wenn der Akteur sonst alle erreichen würde.
+      "GET /api/v1/cast/counts": async (s) => {
+        const slugs = async (client: Client) =>
+          ((await client.request("GET", "/cast/counts")).body.items as { projectSlug: string }[])
+            .map((i) => i.projectSlug)
+            .sort();
+        expect(await slugs(s.client)).toEqual([s.own.slug]);
+        expect(await slugs(s.everywhere)).toContain(s.foreign.slug);
+      },
       "POST /api/v1/upload-intents": async (s) => {
         const intent = (target: unknown): Request => [
           "POST",

@@ -3441,6 +3441,402 @@
         ],
         "description": "So viele Einträge haben die drei Listen von `GET /inbox`"
       },
+      "Cast": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CastEntry"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nächste Seite (als `cursor`); `null` auf der letzten"
+          },
+          "counts": {
+            "type": "object",
+            "properties": {
+              "waiting": {
+                "type": "integer"
+              },
+              "new": {
+                "type": "integer"
+              },
+              "in_game": {
+                "type": "integer"
+              },
+              "left_game": {
+                "type": "integer"
+              },
+              "never": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "waiting",
+              "new",
+              "in_game",
+              "left_game",
+              "never"
+            ],
+            "description": "Einträge je Zustand; folgen `type`, aber nicht `state`"
+          },
+          "asOf": {
+            "type": "string",
+            "description": "Zeitpunkt der Abfrage: der Wert, den „Alles gesehen“ als `until` an `PUT /projects/{project}/seen` gibt"
+          },
+          "seenAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Letzter Durchgang des Benutzers in diesem Projekt; `null` ohne"
+          },
+          "syncedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Letzter `kiste sync` des Projekts; `null`: nie"
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor",
+          "counts",
+          "asOf",
+          "seenAt",
+          "syncedAt"
+        ]
+      },
+      "CastEntry": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/AssetKind"
+          },
+          "assetId": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string",
+            "description": "`projekt/asset` bzw. `projekt/set`",
+            "example": "space-boys/anker"
+          },
+          "slug": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "example": "space-boys"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/AssetType"
+          },
+          "currentVersion": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Bei Kandidaten-Sets `null`"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VersionStatus"
+              },
+              {
+                "description": "Status der aktuellen Version; bei Kandidaten-Sets `null`"
+              }
+            ]
+          },
+          "thumbnailSha256": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SHA-256 der Rendition `thumb-256` der aktuellen Version, bei Sets des ersten Kandidaten, der eins hat; `null`, solange keins vorliegt"
+          },
+          "creator": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Wer die aktuelle Version angelegt hat, bei Sets der Ersteller des ersten Kandidaten; `null`, wenn sie ohne Benutzer entstand"
+          },
+          "state": {
+            "$ref": "#/components/schemas/CastState"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InboxReason"
+            },
+            "description": "Nur bei `waiting`: warum das Asset wartet (wie `GET /inbox`); sonst leer"
+          },
+          "changedAt": {
+            "type": "string",
+            "description": "Wann sich das Asset zuletzt geändert hat: das spätere von Anlegen der aktuellen Version und erstem Einsatz im Spiel; danach ordnet die Liste und damit vergleicht der Durchgang"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/CastUsage"
+          },
+          "compareVersion": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "„Bisher“: die Version im Spiel, wenn sie nicht die aktuelle ist, sonst die zuletzt aus dem Spiel gefallene andere, sonst die größte frühere Nummer; `null` ohne"
+          },
+          "runs": {
+            "type": "integer",
+            "description": "Läufe wie `GET /assets/{id}/runs`"
+          },
+          "currentRun": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CastRun"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Der Lauf der aktuellen Version; `null`: es gibt ihn nicht"
+          },
+          "note": {
+            "type": "string",
+            "description": "Beschreibung von `currentRun`, sonst die Notiz der aktuellen Version (bei Sets die Beschreibung des Sets)"
+          },
+          "deletionSuggested": {
+            "type": "boolean",
+            "description": "Ein Löschvorschlag liegt vor"
+          },
+          "url": {
+            "type": "string",
+            "description": "Asset bzw. Kontaktabzug in der Web-UI"
+          }
+        },
+        "required": [
+          "kind",
+          "assetId",
+          "ref",
+          "slug",
+          "name",
+          "type",
+          "currentVersion",
+          "status",
+          "thumbnailSha256",
+          "creator",
+          "state",
+          "reasons",
+          "changedAt",
+          "usage",
+          "compareVersion",
+          "runs",
+          "currentRun",
+          "note",
+          "deletionSuggested",
+          "url"
+        ]
+      },
+      "CastState": {
+        "type": "string",
+        "enum": [
+          "waiting",
+          "new",
+          "in_game",
+          "left_game",
+          "never"
+        ],
+        "description": "Der Zustand eines Assets für den Betrachter, in dieser Rangfolge (ADR 0025):\n- `waiting`: „Wartet auf dich“, das Asset oder ein Set mit diesem Ziel hat einen Grund der Sicht `me` des Eingangs,\n- `new`: nicht beurteilt und seit dem letzten Durchgang geändert,\n- `in_game`, `left_game`, `never`: sonst der Zustand „im Spiel“ (ADR 0023)."
+      },
+      "CastUsage": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "in_game",
+              "left_game",
+              "never"
+            ]
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Bei `in_game` die Version des alphabetisch ersten offenen Pfads, bei `left_game` die der zuletzt geschlossenen Zeile; sonst `null`"
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Der Pfad zu `version`, sonst `null`"
+          },
+          "morePaths": {
+            "type": "integer",
+            "description": "Die übrigen offenen Pfade (bei `in_game`), sonst 0"
+          },
+          "until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nur bei `left_game`: wann das Asset zuletzt aus dem Spiel fiel, sonst `null`"
+          }
+        },
+        "required": [
+          "state",
+          "version",
+          "path",
+          "morePaths",
+          "until"
+        ]
+      },
+      "CastRun": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string",
+            "description": "`projekt/set`",
+            "example": "space-boys/anker-lauf-2"
+          },
+          "name": {
+            "type": "string"
+          },
+          "candidates": {
+            "type": "integer"
+          },
+          "favorite": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Nummer des Favoriten"
+          },
+          "pick": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Nummer des gewählten Kandidaten"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SetDecisionKind"
+                  },
+                  {
+                    "description": "Entscheidung eines Menschen über ein Set (ADR 0020): `picked` („Passt“ oder „Nehmen“: ein Kandidat gilt) oder `none` („Keiner passt“)"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Die Entscheidung eines Menschen über das Set; `null`: keine"
+          },
+          "raw": {
+            "type": "boolean",
+            "description": "Das Set ist ein Rohmaterial-Set"
+          },
+          "note": {
+            "type": "string",
+            "description": "Beschreibung des Sets"
+          }
+        },
+        "required": [
+          "id",
+          "ref",
+          "name",
+          "candidates",
+          "favorite",
+          "pick",
+          "decision",
+          "raw",
+          "note"
+        ],
+        "description": "Der Lauf der aktuellen Version (`AssetRun.current`, ADR 0021): das Set, aus dessen Wahl sie stammt"
+      },
+      "CastSeen": {
+        "type": "object",
+        "properties": {
+          "seenAt": {
+            "type": "string",
+            "description": "Der gespeicherte letzte Durchgang"
+          }
+        },
+        "required": [
+          "seenAt"
+        ]
+      },
+      "CastSeenBody": {
+        "type": "object",
+        "properties": {
+          "until": {
+            "type": "string",
+            "format": "date-time",
+            "description": "ISO-Zeitpunkt, meist `asOf` der Liste: was sich danach änderte, bleibt neu. Ein späterer als jetzt zählt als jetzt, ein früherer als der bisherige ändert nichts",
+            "example": "2026-11-28T09:00:00.000Z"
+          }
+        },
+        "required": [
+          "until"
+        ],
+        "additionalProperties": false
+      },
+      "CastCounts": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "projectId": {
+                  "type": "string"
+                },
+                "projectSlug": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+                  "example": "space-boys"
+                },
+                "new": {
+                  "type": "integer",
+                  "description": "Neue Assets des Projekts für den Benutzer"
+                }
+              },
+              "required": [
+                "projectId",
+                "projectSlug",
+                "new"
+              ]
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
       "UserListItem": {
         "allOf": [
           {
@@ -11030,6 +11426,279 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/InboxCounts"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/cast": {
+      "get": {
+        "tags": [
+          "Besetzung"
+        ],
+        "summary": "Besetzung des Projekts: jedes Asset einmal mit seinem Zustand",
+        "description": "Die Besetzung eines Projekts (ADR 0025): jedes Asset der Art `asset` genau einmal, mit genau einem Zustand für den Aufrufer (`waiting`, `new`, `in_game`, `left_game`, `never`). Kandidaten-Sets haben keine eigenen Einträge, außer einem aktiven Set ohne Ziel, das auf eine Entscheidung wartet (`kind = candidate_set`, `waiting`).\n\nOhne `state` nach dem Rang des Zustands, innerhalb eines Zustands jüngste Änderung zuerst (in `new` Assets im Spiel zuerst), geblättert mit `cursor`. `counts` nennt die Einträge je Zustand und folgt `type`, nicht `state`. `asOf` ist der Wert, den „Alles gesehen“ als `until` an `PUT /projects/{project}/seen` gibt. Archivierte Assets und Assets im Papierkorb fehlen. Mit Session oder Token (`read`); das Admin-Token hat keinen Benutzer und bekommt 403.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "ID oder Slug"
+            },
+            "required": true,
+            "description": "ID oder Slug",
+            "name": "project",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/CastState"
+                },
+                {
+                  "description": "Nur dieser Zustand; `counts` bleiben die aller Zustände"
+                }
+              ]
+            },
+            "required": false,
+            "description": "Nur dieser Zustand; `counts` bleiben die aller Zustände",
+            "name": "state",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/AssetType"
+                },
+                {
+                  "description": "Nur dieser Typ; gilt auch für `counts`"
+                }
+              ]
+            },
+            "required": false,
+            "description": "Nur dieser Typ; gilt auch für `counts`",
+            "name": "type",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 500,
+              "description": "`nextCursor` der vorigen Seite; `state` und `type` wie bei der ersten Seite"
+            },
+            "required": false,
+            "description": "`nextCursor` der vorigen Seite; `state` und `type` wie bei der ersten Seite",
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50,
+              "description": "Einträge je Seite"
+            },
+            "required": false,
+            "description": "Einträge je Seite",
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Einträge einer Seite und die Zähler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cast"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fachlich ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/seen": {
+      "put": {
+        "tags": [
+          "Besetzung"
+        ],
+        "summary": "Alles gesehen: die Marke „gesehen bis“ des Benutzers im Projekt setzen",
+        "description": "Setzt den letzten Durchgang des Benutzers in diesem Projekt auf `until` (ADR 0025), nie rückwärts und nie in die Zukunft; was danach eintraf, bleibt neu. Nur mit Anmeldung (ein API-Token bekommt 403 `token_not_allowed`), mit jeder Rolle ab Betrachter. Es ist ein persönlicher Anzeigezustand und kein Eintrag im Audit-Log.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "ID oder Slug"
+            },
+            "required": true,
+            "description": "ID oder Slug",
+            "name": "project",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CastSeenBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Die gespeicherte Marke",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CastSeen"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cast/counts": {
+      "get": {
+        "tags": [
+          "Besetzung"
+        ],
+        "summary": "Neue Assets je Projekt für die Seitenleiste",
+        "description": "So viele Assets haben die Besetzungen der Projekte im Zustand `new` (dieselbe Rechnung wie `counts.new` von `GET /projects/{project}/cast` ohne `type`), mit derselben Projektbeschränkung wie `GET /inbox/counts`; nur sichtbare, aktive Projekte, nach Name.",
+        "responses": {
+          "200": {
+            "description": "Zähler je Projekt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CastCounts"
                 }
               }
             }

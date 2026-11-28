@@ -29,6 +29,7 @@ import { auditRoutes } from "./routes/audit.ts";
 import { authRoutes } from "./routes/auth.ts";
 import { blobRoutes } from "./routes/blobs.ts";
 import { candidateRoutes } from "./routes/candidates.ts";
+import { castRoutes } from "./routes/cast.ts";
 import { commentRoutes } from "./routes/comments.ts";
 import { feedbackRoutes } from "./routes/feedback.ts";
 import { inboxRoutes } from "./routes/inbox.ts";
@@ -175,6 +176,7 @@ export function createApp(options: AppOptions) {
   api.route("/", candidateRoutes(db, publicUrl));
   api.route("/", feedbackRoutes(db, publicUrl));
   api.route("/", inboxRoutes(db));
+  api.route("/", castRoutes(db, publicUrl));
   api.route("/", userRoutes(db));
   api.route("/", tokenRoutes(db));
   api.route("/", agentRoutes(db));
