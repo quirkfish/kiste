@@ -52,6 +52,8 @@ export const setCreate: Subcommand = {
     '  --asset <project/asset> --provenance \'{"sources": ["<project/set>#<n>"]}\'), report it with set built, then mark',
     "  it with set favorite.",
     "  Always give it a description: whoever reviews the set needs to see what it is for (kiste update changes it later).",
+    "  Start it with one sentence on the occasion (the issue, the wish or the bug), then what it is for: the cast view of",
+    "  the project shows the start of it as the note of the run.",
     optionsHelp([
       [
         "--description <text|@file>",

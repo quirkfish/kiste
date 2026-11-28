@@ -4,6 +4,7 @@
 - Datum: 04.11.2026
 - Ersetzt [ADR 0014](0014-ausgang-eines-laufs.md) und den Nachtrag #289 in [ADR 0012](0012-web-ui-werkstatt-und-bibliothek.md), ändert [ADR 0006](0006-kandidaten-sets-als-sonder-assets.md) (Markierung, Übernahme) und [ADR 0016](0016-projektrollen-und-mitgliedschaft.md) (Projekte anlegen). Ersetzt Issue #291.
 - Geändert durch [ADR 0021](0021-eingang-nur-fuer-fragen.md): Ein Set mit Favorit und Prüfbitten warten nicht mehr im Eingang; Rohmaterial-Sets mit gebauten Versionen; „Passt“ ändert die aktuelle Version nicht, „Nehmen“ geht auch an der Wahl, wenn ihre Version nicht die aktuelle ist; der Thread „Gewählt …“ hängt am Kandidaten; auf der Set-Seite bleibt man nach einer Entscheidung; „Gewählt“ erst nach einer Entscheidung eines Menschen.
+- Geändert durch [ADR 0025](0025-besetzung-und-durchgang.md): „Passt“ und „Nehmen“ geben die Version der Wahl frei (statt „Freigeben ist ein eigener Schritt“); der Reiter „Kandidaten-Sets“ entfällt, die Läufe stehen am Asset.
 
 ## Kontext
 

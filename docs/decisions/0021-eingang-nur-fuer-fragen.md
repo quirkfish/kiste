@@ -4,6 +4,7 @@
 - Datum: 11.11.2026
 - Ändert [ADR 0020](0020-auswahl-mit-agenten-favorit.md) (Eingang „Wartet auf dich“, Favorit, Nehmen, Passt, „weiter zum nächsten Set“, Beschriftung „Gewählt“) und [ADR 0012](0012-web-ui-werkstatt-und-bibliothek.md) (was im Eingang steht).
 - Ergänzt durch [ADR 0022](0022-durchsicht.md): Die hier gestrichenen Posten (Sets mit Favorit, Versionen in Prüfung) stehen nicht wieder in „Wartet auf dich“, sondern in der dritten Liste „Durchsicht“, die auf niemanden wartet.
+- Geändert durch [ADR 0025](0025-besetzung-und-durchgang.md): „Passt“ gibt die Version der Wahl frei; die Liste „Vorgelegt“ entfällt, der Eingang hat wieder zwei Listen; Läufe und Kandidaten stehen in der Besetzung des Projekts und im Durchgang.
 
 ## Kontext
 

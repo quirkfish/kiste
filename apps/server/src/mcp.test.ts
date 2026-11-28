@@ -2524,7 +2524,7 @@ describe("Favorit und Entscheidung (ADR 0020)", () => {
     }
   });
 
-  test("Anleitung und create_candidate_set (ADR 0021): ein Set ohne Favorit ist eine Frage, review steht unter „Submitted“ und wartet auf niemanden (ADR 0022)", async () => {
+  test("Anleitung und create_candidate_set (ADR 0021): ein Set ohne Favorit ist eine Frage, review wartet auf niemanden, kiste sync ist Pflicht, die Beschreibung beginnt mit dem Anlass (ADR 0025)", async () => {
     const { client } = await favoriteSetup(0);
     const instructions = client.getInstructions() ?? "";
     for (const text of [
@@ -2534,7 +2534,10 @@ describe("Favorit und Entscheidung (ADR 0020)", () => {
       "pass it when that asset exists",
       "names the same target or derivedFrom",
       "A series of different motifs (nothing to choose) does not go into a set",
-      'list "Submitted", which waits for no one',
+      "it waits for no one and rings no bell",
+      "In every repo that uses assets from Kiste (not only the game), run kiste init once",
+      "This is required, not optional",
+      "the description of a set starts with one sentence on the occasion",
       "A finished result goes to review, also each motif of a series",
     ]) {
       expect(instructions, text).toContain(text);
