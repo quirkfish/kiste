@@ -1,9 +1,10 @@
 import { resolve } from "node:path";
-import { call, createApiClient, describeFailure, resolveConnection } from "../connection.ts";
-import { CliError, usageError } from "../errors.ts";
+import { createApiClient, resolveConnection } from "../connection.ts";
+import { CliError, ReportedError, usageError } from "../errors.ts";
 import { plain } from "../format.ts";
 import { optionsHelp } from "../help.ts";
 import {
+  consumerOf,
   findManifest,
   MANIFEST_NAME,
   type ManifestEntry,
@@ -11,6 +12,7 @@ import {
   sha256Of,
   writeManifest,
 } from "../manifest.ts";
+import { reportUsage } from "../usage.ts";
 import type { Command } from "./command.ts";
 
 /** Was `sync` an einer Datei aus `kiste.json` findet. */
@@ -29,12 +31,14 @@ export const sync: Command = {
     `Reads the nearest ${MANIFEST_NAME} (this directory or above) and checks every file in it (ADR 0023): a missing`,
     `file is dropped from ${MANIFEST_NAME} and no longer counts as in the game; a file whose SHA-256 differs from`,
     "its version stays in the game and is reported as modified. Then it sends the complete list to each Kiste",
-    "project (PUT /projects/{project}/usage, editor role): Kiste replaces its list with it. Run it after every",
-    "change to the assets in the repo of the project's consumer (after kiste init; without it Kiste does not know the",
-    "assets are in use); a git hook can do that for you. Exactly one repo reports for a Kiste project: a repo that only",
-    "uses single assets of another Kiste project does not run sync for now, or it closes the other repo's entries.",
-    "With --json the output is {file, missing, modified, projects: {<project>: {added, removed, changed,",
-    "unchanged, syncedAt}}}.",
+    "project (PUT /projects/{project}/usage, editor role) under the repo's consumer name from kiste.json (kiste init;",
+    'a file without a name reports as "default"): Kiste replaces that consumer\'s list in the project and leaves the',
+    "lists of other repos alone (ADR 0026). In every repo that uses assets from Kiste, run kiste init once, then",
+    "kiste sync after every change to the assets in the repo (also after taking assets out); a git hook can do that",
+    "for you. A repo reports for every project it has files from. A project the token cannot reach (HTTP 404 or 403)",
+    "is skipped with a message, the others are reported, and the command exits with 1 at the end.",
+    "With --json the output is {file, consumer, missing, modified, skipped: [<project>], projects: {<project>:",
+    "{added, removed, changed, unchanged, syncedAt}}}.",
   ].join("\n"),
   options: { "dry-run": { type: "boolean" } },
   async run(ctx, { values, positionals }) {
@@ -48,6 +52,7 @@ export const sync: Command = {
       );
     }
     const manifest = await readManifest(file);
+    const consumer = consumerOf(manifest);
     const base = resolve(file, "..");
     const checked: Checked[] = await Promise.all(
       manifest.assets.map(async (e): Promise<Checked> => {
@@ -82,13 +87,14 @@ export const sync: Command = {
       ctx.out.result(
         {
           file,
+          consumer,
           missing,
           modified,
           projects: Object.fromEntries([...byProject].map(([p, l]) => [p, l.length])),
         },
         [
           ...lines,
-          `Dry run: would report ${kept.length} file${kept.length === 1 ? "" : "s"} to ${byProject.size} project${byProject.size === 1 ? "" : "s"}.`,
+          `Dry run: would report ${kept.length} file${kept.length === 1 ? "" : "s"} to ${byProject.size} project${byProject.size === 1 ? "" : "s"} as the consumer ${plain(consumer)}.`,
         ].join("\n"),
       );
       return;
@@ -97,29 +103,37 @@ export const sync: Command = {
     const connection = await resolveConnection(ctx);
     const client = createApiClient(ctx, connection);
     const results: Record<string, unknown> = {};
+    const skipped: string[] = [];
     for (const [project, entries] of byProject) {
-      try {
-        const result = await call(
-          connection.server,
-          client.api.PUT("/projects/{project}/usage", {
-            params: { path: { project } },
-            body: { entries },
-          }),
-        );
-        results[project] = result;
-        lines.push(
-          `${plain(project)}: ${entries.length} in the game (${result.added} new, ${result.removed} removed, ${result.changed} changed).`,
-        );
-      } catch (err) {
-        throw describeFailure(connection.server, err);
+      const result = await reportUsage(connection, client, project, consumer, entries);
+      if (!result) {
+        skipped.push(project);
+        continue;
       }
+      results[project] = result;
+      lines.push(
+        `${plain(project)}: ${entries.length} in the game (${result.added} new, ${result.removed} removed, ${result.changed} changed).`,
+      );
     }
+    // Auch ein übersprungenes Projekt bleibt in der Datei, damit der nächste Lauf es wieder versucht.
     manifest.assets = kept.map(({ state: _, ...e }) => e);
     manifest.projects = [...byProject.keys()];
     await writeManifest(file, manifest);
     ctx.out.result(
-      { file, missing, modified, projects: results },
+      { file, consumer, missing, modified, skipped, projects: results },
       lines.join("\n") || "Nothing to report.",
     );
+    // Auf stderr in jeder Betriebsart, auch mit --quiet und --json.
+    for (const project of skipped) {
+      ctx.out.alert(
+        `Skipped ${plain(project)}: the token cannot reach it (HTTP 404 or 403), so nothing was reported there.`,
+      );
+    }
+    if (skipped.length > 0) {
+      throw new ReportedError(
+        "skipped",
+        `Skipped ${skipped.length} project${skipped.length === 1 ? "" : "s"}: ${skipped.join(", ")}.`,
+      );
+    }
   },
 };

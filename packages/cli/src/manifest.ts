@@ -5,6 +5,7 @@ import { createReadStream } from "node:fs";
 import { readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pipeline } from "node:stream/promises";
+import { USAGE_DEFAULT_CONSUMER, validConsumer } from "@kiste/core";
 import { CliError } from "./errors.ts";
 
 export const MANIFEST_NAME = "kiste.json";
@@ -14,7 +15,17 @@ export type ManifestEntry = { path: string; ref: string; version: number; sha256
  * `projects`: die Kiste-Projekte, an die `sync` schon gemeldet hat. Sie bekommen auch dann eine (leere) Liste, wenn ihr
  * letztes Asset aus `kiste.json` verschwunden ist.
  */
-export type Manifest = { version: 1; projects: string[]; assets: ManifestEntry[] };
+export type Manifest = {
+  version: 1;
+  /** Name, unter dem `sync` meldet (ADR 0026). Fehlt er (Datei von vor ADR 0026), gilt `default`; sie wird nicht umgeschrieben. */
+  consumer?: string;
+  projects: string[];
+  assets: ManifestEntry[];
+};
+
+/** Der Verbraucher einer `kiste.json`: ihr Name, ohne Namen `default`. */
+export const consumerOf = (manifest: Manifest): string =>
+  manifest.consumer ?? USAGE_DEFAULT_CONSUMER;
 
 export const emptyManifest = (): Manifest => ({ version: 1, projects: [], assets: [] });
 
@@ -64,6 +75,9 @@ export async function readManifest(file: string): Promise<Manifest> {
   const m = data as Partial<Manifest> | null;
   if (m?.version !== 1 || !Array.isArray(m.assets))
     throw bad('expected {"version": 1, "assets": [...]}');
+  if (m.consumer !== undefined && (typeof m.consumer !== "string" || !validConsumer(m.consumer))) {
+    throw bad('"consumer" must be 1 to 64 characters of a-z, 0-9 and -');
+  }
   const projects = Array.isArray(m.projects) ? m.projects.filter((p) => typeof p === "string") : [];
   for (const e of m.assets) {
     if (
@@ -78,13 +92,19 @@ export async function readManifest(file: string): Promise<Manifest> {
       throw bad(`invalid entry ${JSON.stringify(e)}`);
     }
   }
-  return { version: 1, projects, assets: m.assets };
+  return {
+    version: 1,
+    ...(m.consumer === undefined ? {} : { consumer: m.consumer }),
+    projects,
+    assets: m.assets,
+  };
 }
 
 /** Schreibt `kiste.json` atomar (Temp-Datei daneben, dann umbenennen), Einträge nach Pfad sortiert. */
 export async function writeManifest(file: string, manifest: Manifest): Promise<void> {
   const sorted: Manifest = {
     version: 1,
+    ...(manifest.consumer === undefined ? {} : { consumer: manifest.consumer }),
     projects: [...new Set(manifest.projects)].sort(),
     assets: [...manifest.assets].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)),
   };

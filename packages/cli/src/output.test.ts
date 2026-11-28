@@ -80,6 +80,15 @@ test("--quiet unterdrückt Ergebnis und Hinweise, aber keine Fehler und nicht --
   expect(JSON.parse(machine.stdout())).toEqual({ a: 1 });
 });
 
+test("alert: eine Zeile auf stderr in jeder Betriebsart, auch mit --quiet und --json", () => {
+  for (const mode of [{}, { quiet: true }, { json: true }, { quiet: true, json: true }]) {
+    const { out, stdout, stderr } = setup(mode);
+    out.alert("Projekt \u001b[31mx übersprungen");
+    expect(stdout()).toBe("");
+    expect(stderr()).toBe("kiste: Projekt \\x1b[31mx übersprungen\n");
+  }
+});
+
 test("ein vermerktes Geheimnis steht in keiner Ausgabe, auch maskiert in JSON", () => {
   const secret = 'ab"c\\d é';
   for (const json of [false, true]) {

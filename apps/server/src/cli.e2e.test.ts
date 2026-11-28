@@ -762,6 +762,70 @@ describe("kiste.mjs: Asset-Befehle", { timeout: 120_000 }, () => {
     expect(readdirSync(target.dir).sort()).toEqual([".config", "kiste.mjs"]);
   });
 
+  test("sync (ADR 0026): zwei Repos mit verschiedenen Namen melden für dasselbe Projekt, beide Listen bleiben; Umbenennen meldet den alten Namen ab", async () => {
+    await t.api("POST", "/projects", { name: "Teilen" });
+    write("ton.bin", randomBytes(2000));
+    expect((await run(["push", "ton.bin", "--new", "teilen"])).code).toBe(0);
+
+    const consumers = async () =>
+      (
+        (await t.api("GET", "/projects/teilen/consumers")).body.items as {
+          consumer: string;
+          files: number;
+        }[]
+      ).map((c) => [c.consumer, c.files]);
+    const repo = async (args: string[]) => {
+      const dir = (await download()).dir;
+      expect((await kiste(dir, ["init", ...args], { env: adminEnv() })).code).toBe(0);
+      expect(
+        (await kiste(dir, ["pull", "teilen/ton", "-o", "ton.bin"], { env: adminEnv() })).code,
+      ).toBe(0);
+      return dir;
+    };
+    // Der erste Name kommt aus dem Verzeichnis (zufälliger Name, daher nur gelesen), der zweite von --name.
+    const first = await repo([]);
+    const second = await repo(["--name", "spiel-b"]);
+    const firstName = JSON.parse(readFileSync(join(first, "kiste.json"), "utf8")).consumer;
+    expect(firstName).toMatch(/^[a-z0-9-]{1,64}$/);
+
+    for (const dir of [first, second]) {
+      const synced = await kiste(dir, ["sync", "--json"], { env: adminEnv() });
+      expect(synced.code, synced.stderr).toBe(0);
+    }
+    expect(await consumers()).toEqual(
+      [
+        [firstName, 1],
+        ["spiel-b", 1],
+      ].sort(),
+    );
+
+    // Das zweite Repo wird umbenannt: Der alte Name verschwindet, der neue erscheint erst mit dem nächsten sync.
+    const renamed = await kiste(second, ["init", "--name", "spiel-c"], { env: adminEnv() });
+    expect(renamed.code, renamed.stderr).toBe(0);
+    expect(await consumers()).toEqual([[firstName, 1]]);
+    expect((await kiste(second, ["sync"], { env: adminEnv() })).code).toBe(0);
+    expect(await consumers()).toEqual(
+      [
+        [firstName, 1],
+        ["spiel-c", 1],
+      ].sort(),
+    );
+
+    // Ein Projekt, das es nicht gibt, wird übersprungen; die übrigen sind gemeldet, der Exit-Code ist 1.
+    const manifest = JSON.parse(readFileSync(join(second, "kiste.json"), "utf8"));
+    writeFileSync(
+      join(second, "kiste.json"),
+      JSON.stringify({ ...manifest, projects: [...manifest.projects, "gibt-es-nicht"] }),
+    );
+    const partial = await kiste(second, ["sync", "--json"], { env: adminEnv() });
+    expect(partial.code).toBe(1);
+    expect(JSON.parse(partial.stdout)).toMatchObject({
+      consumer: "spiel-c",
+      skipped: ["gibt-es-nicht"],
+    });
+    expect(await consumers()).toContainEqual(["spiel-c", 1]);
+  });
+
   // Der Server erlaubt in Dateipfaden jedes Zeichen außer `\\`, `..` und leeren Teilen, auch ESC und Zeilenumbrüche. Was
   // er liefert, darf das Terminal nicht steuern (zentral in `Output`, siehe ADR 0010).
   test("Dateipfade mit Terminal-Steuerzeichen erreichen stdout und stderr nur maskiert", async () => {

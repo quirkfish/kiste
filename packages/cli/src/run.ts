@@ -2,7 +2,7 @@
 import { type ParseArgsOptionsConfig, parseArgs } from "node:util";
 import { COMMANDS } from "./commands/index.ts";
 import { createContext, type Runtime } from "./context.ts";
-import { EXIT_OK, toCliError, usageError } from "./errors.ts";
+import { EXIT_OK, ReportedError, toCliError, usageError } from "./errors.ts";
 import { commandHelp, rootHelp } from "./help.ts";
 import { createOutput, type Output } from "./output.ts";
 import { showVersion } from "./version-check.ts";
@@ -54,7 +54,7 @@ export async function run(argv: string[], rt: Runtime): Promise<number> {
     return EXIT_OK;
   } catch (err) {
     const error = toCliError(err);
-    out.error(error);
+    if (!(error instanceof ReportedError)) out.error(error);
     return error.exitCode;
   }
 }

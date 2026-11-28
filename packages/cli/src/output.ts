@@ -19,6 +19,8 @@ export type Output = {
   result(data: unknown, human: string): void;
   /** Hinweis oder Warnung für Menschen auf stderr (nicht mit `--quiet`, nie mit `--json`). */
   note(text: string): void;
+  /** Warnung, die in keiner Betriebsart fehlen darf (auch `--json`, `--quiet`): immer eine Zeile auf stderr. */
+  alert(text: string): void;
   /** Fehler, immer: mit `--json` als JSON auf stdout, sonst `kiste: …` auf stderr. */
   error(err: CliError): void;
 };
@@ -55,6 +57,9 @@ export function createOutput(options: {
     },
     note(text) {
       if (!json && !quiet) stderr.write(`${escapeControl(redact(text), false)}\n`);
+    },
+    alert(text) {
+      stderr.write(`${escapeControl(redact(`kiste: ${text}`), false)}\n`);
     },
     error(err) {
       if (json) {

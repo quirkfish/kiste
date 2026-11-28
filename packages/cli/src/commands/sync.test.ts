@@ -61,8 +61,12 @@ function server() {
 }
 
 test("init legt kiste.json an, ein zweites Mal ist ein Fehler", async () => {
+  const named = join(tempDir(), "spiel-eins");
+  mkdirSync(named);
+  process.chdir(named);
+  repo = named;
   expect((await kiste(["init"])).code).toBe(0);
-  expect(manifest()).toEqual({ version: 1, projects: [], assets: [] });
+  expect(manifest()).toEqual({ version: 1, consumer: "spiel-eins", projects: [], assets: [] });
   const again = await kiste(["init"]);
   expect(again.code).not.toBe(0);
   expect(again.stderr).toContain("already exists");
@@ -136,12 +140,13 @@ test("sync meldet je Projekt, markiert geänderte Dateien und streicht fehlende;
   expect(result.code, result.stderr).toBe(0);
   const bodies = Object.fromEntries(requests.map((r) => [r.path, JSON.parse(r.body.toString())]));
   expect(bodies[`${API}/projects/space/usage`]).toEqual({
+    consumer: "default",
     entries: [
       { asset: "anker", version: 2, path: "anker.png", modified: false },
       { asset: "boje", version: 1, path: "boje.png", modified: true },
     ],
   });
-  expect(bodies[`${API}/projects/alt/usage`]).toEqual({ entries: [] });
+  expect(bodies[`${API}/projects/alt/usage`]).toEqual({ consumer: "default", entries: [] });
   expect(result.stdout).toContain("Missing, no longer in the game: weg.png");
   expect(result.stdout).toContain("Modified in the repo: boje.png");
   expect(manifest().assets.map((e: { path: string }) => e.path)).toEqual(["anker.png", "boje.png"]);
@@ -176,4 +181,217 @@ test("die Suche nach kiste.json endet an der Wurzel des Git-Repos", async () => 
   const result = await kiste(["sync", "--dry-run"], { env });
   expect(result.code).not.toBe(0);
   expect(result.stderr).toContain("kiste init");
+});
+
+const SYNCED = {
+  added: 0,
+  removed: 0,
+  changed: 0,
+  unchanged: 0,
+  syncedAt: "2026-11-25T12:00:00.000Z",
+};
+
+test("init nennt den Verbraucher nach dem Verzeichnis (in die Form des ADR gebracht), --name gibt ihn vor, ein ungültiger Name ist ein Aufruffehler", async () => {
+  const dir = join(tempDir(), "Mein Spiel_2!");
+  mkdirSync(dir);
+  process.chdir(dir);
+  expect((await kiste(["init"])).code).toBe(0);
+  expect(JSON.parse(readFileSync(join(dir, "kiste.json"), "utf8")).consumer).toBe("mein-spiel-2");
+
+  const named = join(tempDir(), "x");
+  mkdirSync(named);
+  process.chdir(named);
+  const bad = await kiste(["init", "--name", "Mein Spiel"]);
+  expect(bad.code).toBe(2);
+  expect(() => readFileSync(join(named, "kiste.json"))).toThrow();
+  expect((await kiste(["init", "--name", "kritzel"])).code).toBe(0);
+  expect(JSON.parse(readFileSync(join(named, "kiste.json"), "utf8")).consumer).toBe("kritzel");
+
+  const odd = join(tempDir(), "___");
+  mkdirSync(odd);
+  process.chdir(odd);
+  await kiste(["init"]);
+  expect(JSON.parse(readFileSync(join(odd, "kiste.json"), "utf8")).consumer).toBe("default");
+});
+
+test("sync schickt den Namen mit; eine alte Datei ohne Namen meldet default und bleibt ohne Namen", async () => {
+  const { fetch, requests } = recordingFetch({
+    [`PUT ${API}/projects/space/usage`]: () => json(SYNCED),
+  });
+  writeFileSync(
+    join(repo, "kiste.json"),
+    JSON.stringify({ version: 1, projects: ["space"], assets: [] }),
+  );
+  const old = await kiste(["sync", "--json"], { env, fetch });
+  expect(old.code, old.stderr).toBe(0);
+  expect(JSON.parse(requests[0]?.body.toString() ?? "{}").consumer).toBe("default");
+  expect(JSON.parse(old.stdout).consumer).toBe("default");
+  expect(manifest()).not.toHaveProperty("consumer");
+
+  writeFileSync(
+    join(repo, "kiste.json"),
+    JSON.stringify({ version: 1, consumer: "kritzel", projects: ["space"], assets: [] }),
+  );
+  const dry = await kiste(["sync", "--dry-run"], { env, fetch });
+  expect(dry.stdout).toContain("kritzel");
+  expect(requests).toHaveLength(1);
+  await kiste(["sync"], { env, fetch });
+  expect(JSON.parse(requests[1]?.body.toString() ?? "{}").consumer).toBe("kritzel");
+  expect(manifest().consumer).toBe("kritzel");
+});
+
+test("sync überspringt ein Projekt, das das Token nicht erreicht (404, 403), meldet die übrigen und endet mit Fehlercode", async () => {
+  writeFileSync(join(repo, "anker.png"), CONTENT);
+  writeFileSync(
+    join(repo, "kiste.json"),
+    JSON.stringify({
+      version: 1,
+      consumer: "kritzel",
+      projects: ["fremd", "gesperrt"],
+      assets: [{ path: "anker.png", ref: "space/anker", version: 2, sha256: sha256Of(CONTENT) }],
+    }),
+  );
+  const { fetch, requests } = recordingFetch({
+    [`PUT ${API}/projects/fremd/usage`]: () =>
+      json({ error: { code: "not_found", message: "Projekt" } }, 404),
+    [`PUT ${API}/projects/gesperrt/usage`]: () =>
+      json({ error: { code: "insufficient_role", message: "Rolle" } }, 403),
+    [`PUT ${API}/projects/space/usage`]: () => json({ ...SYNCED, added: 1 }),
+  });
+  const result = await kiste(["sync", "--json"], { env, fetch });
+  expect(result.code).toBe(1);
+  expect(requests.map((r) => r.path).sort()).toEqual([
+    `${API}/projects/fremd/usage`,
+    `${API}/projects/gesperrt/usage`,
+    `${API}/projects/space/usage`,
+  ]);
+  const out = JSON.parse(result.stdout);
+  expect(out.consumer).toBe("kritzel");
+  expect(out.skipped).toEqual(["fremd", "gesperrt"]);
+  expect(Object.keys(out.projects)).toEqual(["space"]);
+  // Die übersprungenen Projekte bleiben in der Datei.
+  expect(manifest().projects).toEqual(["fremd", "gesperrt", "space"]);
+
+  const human = await kiste(["sync"], { env, fetch });
+  expect(human.code).toBe(1);
+  expect(human.stdout).toContain("space: 1 in the game");
+  expect(human.stderr).toContain("kiste: Skipped fremd");
+  expect(human.stderr).toContain("kiste: Skipped gesperrt");
+
+  // Auch mit --quiet und --json steht je übersprungenem Projekt eine Zeile auf stderr, und der Exit-Code ist 1.
+  for (const flag of ["--quiet", "--json"]) {
+    const run = await kiste(["sync", flag], { env, fetch });
+    expect(run.code).toBe(1);
+    expect(run.stderr.trim().split("\n")).toHaveLength(2);
+    expect(run.stderr).toContain("Skipped fremd");
+    expect(run.stderr).toContain("Skipped gesperrt");
+  }
+  const quiet = await kiste(["sync", "--quiet"], { env, fetch });
+  expect(quiet.stdout).toBe("");
+  const asJson = await kiste(["sync", "--json"], { env, fetch });
+  expect(JSON.parse(asJson.stdout).skipped).toEqual(["fremd", "gesperrt"]);
+});
+
+test("pull lässt das Feld consumer in einer alten Datei weg", async () => {
+  writeFileSync(join(repo, "kiste.json"), JSON.stringify({ version: 1, projects: [], assets: [] }));
+  mkdirSync(join(repo, "assets"));
+  const result = await kiste(["pull", "space/anker", "-o", "assets/anker.png"], {
+    env,
+    fetch: server().fetch,
+  });
+  expect(result.code, result.stderr).toBe(0);
+  expect(manifest().assets).toHaveLength(1);
+  expect(manifest()).not.toHaveProperty("consumer");
+});
+
+test("ein ungültiger consumer in kiste.json wird abgelehnt und nennt die Regel", async () => {
+  const { fetch, requests } = recordingFetch({});
+  for (const consumer of ["Mein Spiel", "", 5, "a".repeat(65)]) {
+    writeFileSync(
+      join(repo, "kiste.json"),
+      JSON.stringify({ version: 1, consumer, projects: [], assets: [] }),
+    );
+    const result = await kiste(["sync"], { env, fetch });
+    expect(result.code).not.toBe(0);
+    expect(result.stderr).toContain("1 to 64 characters of a-z, 0-9 and -");
+  }
+  expect(requests).toHaveLength(0);
+});
+
+test("init --name ohne Projekte in der Datei braucht keine Verbindung", async () => {
+  writeFileSync(join(repo, "kiste.json"), JSON.stringify({ version: 1, projects: [], assets: [] }));
+  const result = await kiste(["init", "--name", "neu"]);
+  expect(result.code, result.stderr).toBe(0);
+  expect(manifest().consumer).toBe("neu");
+});
+
+test("init --name in einer Datei ohne consumer meldet default ab", async () => {
+  writeFileSync(
+    join(repo, "kiste.json"),
+    JSON.stringify({ version: 1, projects: ["space"], assets: [] }),
+  );
+  const { fetch, requests } = recordingFetch({
+    [`PUT ${API}/projects/space/usage`]: () => json(SYNCED),
+  });
+  const result = await kiste(["init", "--name", "neu"], { env, fetch });
+  expect(result.code, result.stderr).toBe(0);
+  expect(JSON.parse(requests[0]?.body.toString() ?? "{}")).toEqual({
+    consumer: "default",
+    entries: [],
+  });
+  expect(manifest().consumer).toBe("neu");
+});
+
+test("init --name: ein Fehler, der nicht 404 oder 403 ist, lässt die Datei unverändert; der Befehl lässt sich wiederholen", async () => {
+  const original = JSON.stringify({ version: 1, consumer: "alt", projects: ["space"], assets: [] });
+  writeFileSync(join(repo, "kiste.json"), original);
+  const failing = recordingFetch({
+    [`PUT ${API}/projects/space/usage`]: () =>
+      json({ error: { code: "internal", message: "kaputt" } }, 500),
+  });
+  const failed = await kiste(["init", "--name", "neu"], { env, fetch: failing.fetch });
+  expect(failed.code).toBe(1);
+  expect(readFileSync(join(repo, "kiste.json"), "utf8")).toBe(original);
+
+  const working = recordingFetch({ [`PUT ${API}/projects/space/usage`]: () => json(SYNCED) });
+  const again = await kiste(["init", "--name", "neu"], { env, fetch: working.fetch });
+  expect(again.code, again.stderr).toBe(0);
+  expect(manifest().consumer).toBe("neu");
+});
+
+test("init --name in einem Repo mit kiste.json meldet den alten Namen ab und schreibt den neuen", async () => {
+  writeFileSync(
+    join(repo, "kiste.json"),
+    JSON.stringify({
+      version: 1,
+      consumer: "alt",
+      projects: ["space", "fremd"],
+      assets: [{ path: "anker.png", ref: "space/anker", version: 2, sha256: "a" }],
+    }),
+  );
+  const { fetch, requests } = recordingFetch({
+    [`PUT ${API}/projects/space/usage`]: () => json({ ...SYNCED, removed: 2 }),
+    [`PUT ${API}/projects/fremd/usage`]: () => json({ error: { code: "not_found" } }, 404),
+  });
+  // Ohne --name bleibt es beim Fehler.
+  expect((await kiste(["init"], { env, fetch })).code).not.toBe(0);
+  expect(requests).toHaveLength(0);
+
+  const same = await kiste(["init", "--name", "alt"], { env, fetch });
+  expect(same.code, same.stderr).toBe(0);
+  expect(requests).toHaveLength(0);
+
+  const renamed = await kiste(["init", "--name", "neu"], { env, fetch });
+  // Das Umbenennen ist vollständig, aber der Exit-Code ist 1, und stderr nennt das Projekt und den Weg.
+  expect(renamed.code).toBe(1);
+  expect(renamed.stderr).toContain("Could not sign off alt in fremd");
+  expect(renamed.stderr).toContain("Abmelden");
+  expect(renamed.stderr).not.toContain("in space");
+  expect(requests.map((r) => [r.path, JSON.parse(r.body.toString())]).sort()).toEqual([
+    [`${API}/projects/fremd/usage`, { consumer: "alt", entries: [] }],
+    [`${API}/projects/space/usage`, { consumer: "alt", entries: [] }],
+  ]);
+  expect(renamed.stdout).toContain("next kiste sync");
+  expect(manifest().consumer).toBe("neu");
+  expect(manifest().assets).toHaveLength(1);
 });

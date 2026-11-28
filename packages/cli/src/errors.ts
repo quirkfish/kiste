@@ -41,6 +41,9 @@ export class CliError extends Error {
   }
 }
 
+/** Ein Fehler, dessen Ergebnis der Befehl schon ausgegeben hat: `run` setzt nur den Exit-Code und gibt nichts mehr aus. */
+export class ReportedError extends CliError {}
+
 export const usageError = (message: string) => new CliError("usage", message, EXIT_USAGE);
 
 /**
