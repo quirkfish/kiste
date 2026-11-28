@@ -166,7 +166,7 @@ export async function call<T>(
 const EXPLAINED = new Map([
   [
     "agent_status_forbidden",
-    "Agents may only set the status draft or review. Approving or rejecting a version is up to a human.",
+    "Agents may only set the status draft or review, and not on a version a human approved or rejected. Approving or rejecting is up to a human; to change an approved or rejected version, upload a new one.",
   ],
   [
     "fixed_in_before_comment",

@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import {
+  type CastEntry,
   castGroups,
   defaultCastState,
   parseCastSearch,
@@ -79,9 +80,10 @@ test("castGroups: im Spiel nach Verzeichnis, sonst nach Typ; Gruppen alphabetisc
 });
 
 test("standOf: der Satz zum Stand je Lage", () => {
+  const stand = (entry: CastEntry) => standOf(entry, true);
   // Neu und ersetzt eine Version im Spiel.
   expect(
-    standOf(
+    stand(
       castEntry("k", "A", {
         state: "new",
         currentVersion: 3,
@@ -91,12 +93,12 @@ test("standOf: der Satz zum Stand je Lage", () => {
     ),
   ).toEqual({ key: "replaces", values: { version: 2 } });
   // Neu, nie im Spiel.
-  expect(standOf(castEntry("k", "A", { state: "new", compareVersion: 1 }))).toEqual({
+  expect(stand(castEntry("k", "A", { state: "new", compareVersion: 1 }))).toEqual({
     key: "notYetInGame",
   });
   // Das Spiel nutzt eine andere Version als die aktuelle.
   expect(
-    standOf(
+    stand(
       castEntry("k", "A", {
         state: "in_game",
         currentVersion: 3,
@@ -106,7 +108,7 @@ test("standOf: der Satz zum Stand je Lage", () => {
   ).toEqual({ key: "gameUses", values: { game: 2, current: 3 } });
   // Im Spiel mit der aktuellen Version: kein Satz.
   expect(
-    standOf(
+    stand(
       castEntry("k", "A", {
         state: "in_game",
         currentVersion: 2,
@@ -125,10 +127,16 @@ test("standOf: der Satz zum Stand je Lage", () => {
       until: "2026-11-19T10:00:00.000Z",
     },
   });
-  expect(standOf(left)).toEqual({
+  expect(stand(left)).toEqual({
     key: "until",
     values: { until: "2026-11-19T10:00:00.000Z" },
     deletion: false,
   });
-  expect(standOf({ ...left, deletionSuggested: true })).toMatchObject({ deletion: true });
+  expect(stand({ ...left, deletionSuggested: true })).toMatchObject({ deletion: true });
+  // Ohne Abgleich weiß Kiste nicht, was im Spiel ist: kein „noch nicht im Spiel“; „ersetzt v1“ bleibt.
+  expect(standOf(castEntry("k", "A", { state: "new" }), false)).toBeUndefined();
+  expect(standOf(castEntry("k", "A", { state: "new", compareVersion: 1 }), false)).toEqual({
+    key: "replaces",
+    values: { version: 1 },
+  });
 });

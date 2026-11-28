@@ -537,6 +537,10 @@ describe("Rechte wie bei der API", () => {
     expect(
       (await human.ok("set_status", { asset: "space-boys/anker", status: "approved" })).status,
     ).toBe("approved");
+    // Danach nimmt der Agent das Urteil nicht zurück (ADR 0025, Nachtrag); der Hinweis nennt den Weg.
+    const error = await fails("set_status", { asset: "space-boys/anker", status: "review" });
+    expect(error).toContain("Error agent_status_forbidden (HTTP 403)");
+    expect(error).toContain("upload a new version instead");
   });
 });
 
@@ -2535,13 +2539,18 @@ describe("Favorit und Entscheidung (ADR 0020)", () => {
       "names the same target or derivedFrom",
       "A series of different motifs (nothing to choose) does not go into a set",
       "it waits for no one and rings no bell",
-      "In every repo that uses assets from Kiste (not only the game), run kiste init once",
+      "Exactly one repo reports for a Kiste project: the repo of its consumer (usually the game)",
+      "There, run kiste init once",
       "This is required, not optional",
+      "A repo that only uses single assets of another Kiste project does not run kiste sync",
       "the description of a set starts with one sentence on the occasion",
       "A finished result goes to review, also each motif of a series",
     ]) {
       expect(instructions, text).toContain(text);
     }
+    // Jeder Sync ersetzt die Liste des Projekts (ADR 0023): nicht „in jedem Repo“ (ADR 0025, Nachtrag).
+    expect(instructions).not.toContain("every repo");
+    expect(instructions).not.toContain("not only the game");
     const { tools } = await client.listTools();
     const create = tools.find((tool) => tool.name === "create_candidate_set");
     for (const text of [

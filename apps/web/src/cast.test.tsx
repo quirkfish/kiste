@@ -235,6 +235,8 @@ test("ohne Abgleich: „Bestand“ statt der Spiel-Zustände und ein Hinweis mit
   expect(hint.textContent).toContain("kiste init");
   expect(hint.textContent).toContain("kiste sync");
   expect(page.queryByText(/Synced with the game/)).toBeNull();
+  // Ohne Abgleich weiß Kiste nicht, was im Spiel ist: kein „nicht im Spiel“ an der Zeile (ADR 0025, Nachtrag).
+  expect(page.queryByText("Not in game")).toBeNull();
 });
 
 test("Kopf: Abgleich, Link in die Bibliothek; die Seitenleiste verlinkt das Projekt auf seine Seite", async () => {
@@ -611,6 +613,16 @@ test("Passt ohne Lauf: die Zeile verlässt „Neu“ sofort, nach 5 s wird genau
   );
 });
 
+test("ohne ?state= hält das erste Urteil den gezeigten Zustand in der Adresse fest; die Ansicht springt nicht, wenn danach etwas zu warten beginnt", async () => {
+  fakeTimers();
+  verdictServer([NEU, HELD]);
+  const router = renderApp("/p/space-boys");
+  await (await main()).findByRole("link", { name: "Neu" });
+  expect(router.state.location.search).toEqual({});
+  fireEvent.click(verdicts("Neu").getByRole("button", { name: "Looks good" }));
+  await waitFor(() => expect(router.state.location.search).toEqual({ state: "new" }));
+});
+
 test("Passt mit unentschiedenem Lauf: Entscheidung für die angezeigte Wahl mit der angezeigten Version; Rückgängig binnen 5 s lässt den Server ungestört", async () => {
   fakeTimers();
   const calls = verdictServer([MIT_LAUF]);
@@ -688,7 +700,7 @@ test("Keiner passt ohne Lauf verwirft die Version mit Begründung, mit Lauf der 
       },
       {
         route: "PUT /candidate-sets/set-mitlauf/decision",
-        body: { kind: "none", reasons: ["style"], note: "" },
+        body: { kind: "none", reasons: ["style"], note: "", version: 3 },
       },
     ]),
   );

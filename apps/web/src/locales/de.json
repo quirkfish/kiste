@@ -534,6 +534,7 @@
     "empty": "Nichts Neues in diesem Projekt",
     "emptyHint": "Was seit deinem letzten Durchgang dazukommt, erscheint hier.",
     "toProject": "Zur Projektseite",
+    "finish": "Durchgang beenden",
     "end": {
       "title_one": "{{count}} Asset beurteilt",
       "title_other": "{{count}} Assets beurteilt",
@@ -544,7 +545,10 @@
       "repickedPlain": "Gewählt: #{{number}}",
       "none": "Keiner passt",
       "commented": "Kommentar zur aktuellen Version",
-      "markSeen": "Rest als gesehen markieren ({{count}} im Projekt)"
+      "markSeen": "Rest als gesehen markieren ({{count}} im Projekt)",
+      "unjudged": "{{count}} nicht beurteilt.",
+      "since_one": "{{count}} seitdem neu: Es bleibt neu.",
+      "since_other": "{{count}} seitdem neu: Sie bleiben neu."
     },
     "candidate": "Kandidat {{number}}",
     "candidateFavorite": "Kandidat {{number}}, Favorit von {{agent}}",

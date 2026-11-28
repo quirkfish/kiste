@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { CastEntry } from "@/lib/cast";
 import { HOLD_MS } from "@/lib/held-actions";
+import { PASS_TIMING } from "@/lib/pass";
 import { candidate } from "./test-candidates";
 import {
   type Call,
@@ -20,6 +21,8 @@ import {
 let played: string[] = [];
 beforeEach(() => {
   played = [];
+  // Die Sperre der Urteilstasten (300 ms nach dem Erscheinen) prüft ein eigener Test; sonst urteilen die Tests sofort.
+  PASS_TIMING.verdictKeyDelayMs = 0;
   vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
   vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (
     this: HTMLMediaElement,
@@ -654,4 +657,108 @@ test("Scheitert ein Urteil, während die Zusammenfassung steht, öffnet der Durc
   await elapse();
   expect(await asset("Zisch")).toBeTruthy();
   expect(progress()).toEqual(["Zisch: open", "Knall: Looks good", "Held: Looks good"]);
+});
+
+// Nachtrag zu ADR 0025 (Gesamtprüfung, #369): das Ende ohne vollständiges Urteil, die Sperre der Urteilstasten, ohne Abgleich.
+
+test("Das Ende ist jederzeit erreichbar: → hinter dem letzten Asset und „End pass“; ← führt zurück zum letzten; das Ende nennt, was nicht beurteilt ist, und markiert genau den Rest des Abzugs; nichts wird dabei gesendet", async () => {
+  fakeTimers();
+  const calls = server();
+  const router = renderApp("/p/space-boys/durchgang");
+  await asset("Boom");
+  press("ArrowRight");
+  await asset("Zisch");
+  press("Enter"); // Zisch: Passt
+  await asset("Knall");
+  press("ArrowRight");
+  await asset("Held");
+  press("ArrowRight");
+  const end = await screen.findByRole("heading", { level: 1, name: "1 asset judged" });
+  await waitFor(() => expect(document.activeElement).toBe(end));
+  expect(screen.getByText("3 not judged.")).toBeTruthy();
+  // Die Zahl kommt aus dem Abzug (ohne Urteil), nicht aus den Zahlen des Servers (dort noch 4).
+  expect(
+    screen.getByRole("button", { name: "Mark the rest as seen (3 in the project)" }),
+  ).toBeTruthy();
+  expect(screen.queryByText(/new since/)).toBeNull();
+  // Kein Balken des Fortschritts ist der aktuelle.
+  expect(document.querySelector("[aria-current=step]")).toBeNull();
+
+  press("ArrowLeft");
+  await asset("Held");
+  expect(screen.getByText("4 of 4")).toBeTruthy();
+  // „End pass“ führt von jedem Asset zum Ende.
+  press("ArrowLeft");
+  await asset("Knall");
+  fireEvent.click(screen.getByRole("button", { name: "End pass" }));
+  await screen.findByRole("heading", { level: 1, name: "1 asset judged" });
+  expect(router.state.location.pathname).toBe("/p/space-boys/durchgang");
+  expect(verdictCalls(calls)).toEqual([]);
+  expect(calls.filter((c) => c.route === "PUT /projects/space-boys/seen")).toEqual([]);
+
+  // Nur das eine Urteil geht nach 5 s raus; danach markiert der Knopf den Rest bis `asOf` des Abzugs.
+  await elapse();
+  await waitFor(() => expect(verdictCalls(calls)).toHaveLength(1));
+  fireEvent.click(screen.getByRole("button", { name: "Mark the rest as seen (3 in the project)" }));
+  await elapse();
+  await waitFor(() =>
+    expect(calls.find((c) => c.route === "PUT /projects/space-boys/seen")?.body).toEqual({
+      until: "2026-01-01T00:00:00.000Z",
+    }),
+  );
+});
+
+test("Ist seit dem Abzug Neues dazugekommen, sagt das Ende es in einem Satz", async () => {
+  const later = castEntry("space-boys", "Spät", {
+    state: "new",
+    type: "audio",
+    changedAt: "2026-01-02T00:00:00.000Z",
+  });
+  const cast = { items: [ZISCH, KNALL], syncedAt: "2026-11-28T08:00:00.000Z" };
+  server([ZISCH, KNALL], { cast: { "space-boys": cast } });
+  renderApp("/p/space-boys/durchgang");
+  await asset("Zisch");
+  // Ein Asset kommt nach dem Abzug dazu.
+  cast.items = [later, ZISCH, KNALL];
+  fireEvent.click(screen.getByRole("button", { name: "End pass" }));
+  await screen.findByRole("heading", { level: 1, name: "0 assets judged" });
+  expect(await screen.findByText("1 new since you started: it stays new.")).toBeTruthy();
+  expect(
+    screen.getByRole("button", { name: "Mark the rest as seen (2 in the project)" }),
+  ).toBeTruthy();
+});
+
+test("Urteilstasten gelten erst 300 ms nach dem Erscheinen eines Assets: Ein zweites schnelles Enter beurteilt das nächste nicht", async () => {
+  PASS_TIMING.verdictKeyDelayMs = 300;
+  server([ZISCH, KNALL]);
+  renderApp("/p/space-boys/durchgang");
+  await asset("Zisch");
+  const keysOn = () =>
+    waitFor(() =>
+      expect(document.querySelector("[data-slot=pass-asset]")?.getAttribute("data-keys")).toBe(
+        "on",
+      ),
+    );
+  await keysOn();
+  press("Enter");
+  await asset("Knall");
+  press("Enter");
+  press("x");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(progress()).toEqual(["Zisch: Looks good", "Knall: open"]);
+  await keysOn();
+  press("Enter");
+  await screen.findByRole("heading", { level: 1, name: "2 assets judged" });
+});
+
+test("Ohne Abgleich steht im Durchgang kein „nicht im Spiel“", async () => {
+  server([ZISCH], { cast: { "space-boys": { items: [ZISCH], syncedAt: null } } });
+  renderApp("/p/space-boys/durchgang");
+  await asset("Zisch");
+  expect(screen.queryByText("Not in game")).toBeNull();
+  cleanup();
+  server([ZISCH]);
+  renderApp("/p/space-boys/durchgang");
+  await asset("Zisch");
+  expect(screen.getByText("Not in game")).toBeTruthy();
 });

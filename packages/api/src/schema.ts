@@ -2970,7 +2970,7 @@ export interface paths {
         put?: never;
         /**
          * Status einer Version setzen (draft, review, approved, rejected), optional mit Begründung; zählt als Aktivität
-         * @description Jeder Wechsel zu einem anderen Status ist erlaubt. Beim gleichen Status ändert sich nichts: keine Verlaufszeile, 200 mit der unveränderten Version (sicheres Wiederholen). Ausnahme: Eine schon verworfene Version erneut mit einer nicht leeren Begründung verwerfen, die von der Begründung der letzten Verwerfung abweicht (fehlt dort eine, gilt sie als leer), ergibt 409 mit dem Code `already_rejected`; `error.details` nennt die bestehende Verwerfung (`reason`, `by`, `at`), nichts ändert sich. Mit gleicher oder ohne Begründung bleibt es bei 200. Eine Verwerfung ist offen, solange die verworfene Version die aktuelle des Assets ist. Agenten setzen nur `draft` und `review`; `approved` und `rejected` ergeben für sie 403 mit dem Code `agent_status_forbidden`.
+         * @description Jeder Wechsel zu einem anderen Status ist erlaubt. Beim gleichen Status ändert sich nichts: keine Verlaufszeile, 200 mit der unveränderten Version (sicheres Wiederholen). Ausnahme: Eine schon verworfene Version erneut mit einer nicht leeren Begründung verwerfen, die von der Begründung der letzten Verwerfung abweicht (fehlt dort eine, gilt sie als leer), ergibt 409 mit dem Code `already_rejected`; `error.details` nennt die bestehende Verwerfung (`reason`, `by`, `at`), nichts ändert sich. Mit gleicher oder ohne Begründung bleibt es bei 200. Eine Verwerfung ist offen, solange die verworfene Version die aktuelle des Assets ist. Agenten setzen nur `draft` und `review`; `approved` und `rejected` ergeben für sie 403 mit dem Code `agent_status_forbidden`. Dasselbe gilt für jeden Wechsel eines Agenten an einer Version, die schon `approved` oder `rejected` ist: Ein Mensch hat sie beurteilt, der Weg des Agenten ist eine neue Version.
          */
         post: {
             parameters: {
@@ -4982,7 +4982,7 @@ export interface paths {
          *     - `kind: "picked"`, `makeCurrent: false` („Passt“, ohne Angabe): Der Kandidat `number` wird die Wahl. Nichts wird kopiert, und die aktuelle Version des Ziels bleibt, auch wenn der Agent seit seinem Favoriten neuere hochgeladen hat. Der Kandidat muss schon als Version im Ziel liegen (409 `not_in_target`: dann „Nehmen“).
          *     - `kind: "picked"`, `makeCurrent: true` („Nehmen“): Der Kandidat `number` wird die Wahl, wie beim Favoriten: eine neue, aktuelle Version des Ziels oder seine schon vorhandene dort wieder aktuell, ohne Ziel ein neues Asset. Das gilt auch für die bisherige Wahl, deren Version nicht mehr die aktuelle ist (`target.version` ≠ `target.currentVersion`).
          *     - Bei beiden wird die Version der Wahl im Ziel freigegeben (`approved`, ADR 0025), auch eine verworfene; eine schon freigegebene bleibt, wie sie ist. Der Statusverlauf nennt den Menschen. In einem Rohmaterial-Set nur, wenn die Anfrage die Version nennt, die der Mensch ansieht (`version`), denn dort bestimmt der Agent mit `set_built`, welche Version zu einem Kandidaten gehört; passt sie nicht, 409 `version_changed` und nichts wird geschrieben. Ohne `version` wird dort nichts freigegeben (eine verworfene Version wird Entwurf).
-         *     - `kind: "none"` („Keiner passt“) mit Gründen und Notiz: Gibt es eine Wahl, wird ihre Version im Ziel verworfen, mit der Notiz als Begründung; spätere Versionen bleiben, wie sie sind. Die Wahl bleibt gespeichert (`decision.pick`).
+         *     - `kind: "none"` („Keiner passt“) mit Gründen und Notiz: Gibt es eine Wahl, wird ihre Version im Ziel verworfen, mit der Notiz als Begründung; spätere Versionen bleiben, wie sie sind. Die Wahl bleibt gespeichert (`decision.pick`). Nennt die Anfrage die Version, die der Mensch ansieht (`version`), und ist es nicht die, die verworfen würde (der Agent hat die Wahl inzwischen verlegt), 409 `version_changed` und nichts wird geschrieben.
          *     - In einem Rohmaterial-Set (`raw`, ADR 0021) kopiert Kiste nie einen Kandidaten ins Ziel. Ein gebauter Kandidat (mit Version im Ziel, `PUT …/built`) wirkt wie oben. Ein nicht gebauter wird bei „Nehmen“ und „Passt“ nur die Wahl: Kein Ziel entsteht, die aktuelle Version des Ziels bleibt, nichts wird freigegeben, und `decision.pick` hat `version: null` und `url: null` (ohne Ziel auch `ref: null`); `not_in_target` gibt es dort nicht. Bauen wird ihn der Agent. „Keiner passt“ mit einer nicht gebauten Wahl verwirft die Version des Favoriten im Ziel, wenn es eine gibt.
          *
          *     Der Thread „Gewählt: #n statt deines Favoriten #m.“ folgt aus der Entscheidung: Ist sie `picked` und weicht die Wahl vom Favoriten des Agenten ab oder ist sie in einem Rohmaterial-Set nicht gebaut, gibt es danach genau einen offenen an diesem Kandidaten (Version = Nummer des Kandidaten, Autor: der Mensch); fehlt er, entsteht er, und der einer früheren Wahl wird erledigt. Bei einer nicht gebauten Wahl endet er mit „Bau daraus eine neue Version.“ (ohne Favorit: „Gewählt: #n. Bau daraus eine neue Version.“). In allen anderen Fällen (Wahl = Favorit, kein Favorit, `none`) wird ein offener solcher Thread erledigt.
@@ -9500,6 +9500,8 @@ export interface components {
              * @default
              */
             note: string;
+            /** @description Die Version im Ziel, die der Mensch ansieht. Weicht sie von der Version ab, die verworfen würde (die der Wahl; bei einer nicht gebauten Wahl in einem Rohmaterial-Set die des Favoriten), oder gibt es keine: 409 `version_changed`, und nichts wird geschrieben. Ohne Angabe wird nicht geprüft */
+            version?: number;
         };
         OpenFeedback: {
             items: components["schemas"]["FeedbackGroup"][];
@@ -9662,7 +9664,7 @@ export interface components {
                 left_game: number;
                 never: number;
             };
-            /** @description Zeitpunkt der Abfrage: der Wert, den „Alles gesehen“ als `until` an `PUT /projects/{project}/seen` gibt */
+            /** @description 1 ms vor dem Beginn der Abfrage: der Wert, den „Alles gesehen“ als `until` an `PUT /projects/{project}/seen` gibt */
             asOf: string;
             /** @description Letzter Durchgang des Benutzers in diesem Projekt; `null` ohne */
             seenAt: string | null;

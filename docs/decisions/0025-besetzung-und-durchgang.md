@@ -118,7 +118,7 @@ Was heute unbeurteilt in „Vorgelegt“ liegt, steht danach einfach in seinem Z
 
 ### 6. Agenten
 
-- `docs/agents.md`, die MCP-Anweisungen und der Skill `kiste` verlangen `kiste init` und `kiste sync` in jedem Repo, das Assets aus Kiste benutzt (steht in ADR 0023, geschieht aber nur in kritzel).
+- `docs/agents.md`, die MCP-Anweisungen und der Skill `kiste` verlangen `kiste init` und `kiste sync` im Repo des Verbrauchers jedes Kiste-Projekts, genau einem je Projekt (steht in ADR 0023, geschieht aber nur in kritzel; zu mehreren Repos siehe Nachtrag).
 - Die Notiz eines Laufs (Beschreibung des Sets) beginnt mit einem Satz zum Anlass; die Besetzung zeigt den Anfang. Kein neues Feld.
 
 ### Dem Bau überlassen
@@ -146,9 +146,21 @@ Die Form der Abfrage und der Route für die Besetzung (eigene Route je Projekt m
 ## Konsequenzen
 
 - Beim ersten Öffnen eines Projekts ist alles nicht Beurteilte „neu“ (kritzel: gut 250 Assets). Ein Klick auf „Alles gesehen“ räumt das.
-- Projekte ohne Abgleich zeigen nur „Wartet auf dich“, „Neu“ und „Bestand“. Der volle Nutzen hängt daran, dass Agenten `kiste sync` überall ausführen.
+- Projekte ohne Abgleich zeigen nur „Wartet auf dich“, „Neu“ und „Bestand“. Der volle Nutzen hängt daran, dass Agenten `kiste sync` für jedes Projekt ausführen (im Repo seines Verbrauchers, Nachtrag Nr. 3).
 - „Freigegeben“ bedeutet danach „ein Mensch hat es bestätigt“; die 50 von Rainer schon entschiedenen Läufe bekommen den Haken nicht nachträglich.
 - Sets ohne Ziel, die nicht warten, erscheinen in keinem Projekt mehr, nur in der Bibliothek.
 - Der Vertrag ändert sich: `InboxSide` verliert `pile`, dazu kommen `project_seen` und die Route(n) der Besetzung; der Client wird wie immer aus OpenAPI erzeugt.
 - Anzupassen: Anforderungen (Abschnitt 2 „Web-UI“, F-21, F-25, F-27, F-113, F-114, F-115), die Hinweise in ADR 0012, 0020, 0021 und 0022, `docs/agents.md`, README, die MCP-Anweisungen, der Skill `kiste`.
 - Umsetzung als eigener Meilenstein, in dieser Reihenfolge: Abfrage und Route der Besetzung mit `project_seen`; Projektseite; Urteile an der Zeile und `picked` gibt frei; Durchgang (Ton, dann die übrigen Typen, dann Handy); Wegfall von „Vorgelegt“ und der Set-Liste; Anleitung der Agenten.
+
+## Nachtrag 28.11.2026 (Gesamtprüfung)
+
+Die Prüfung des ganzen Meilensteins (#369) fand Lücken, die dieser Abschnitt schließt.
+
+1. **Der Durchgang hat ein Ende, auch ohne Urteil über jedes Asset.** `→` hinter dem letzten Asset und „Durchgang beenden“ führen jederzeit dorthin, `←` vom Ende zurück zum letzten Asset; das sendet und verwirft nichts. Das Ende nennt auch „n nicht beurteilt“. „Rest als gesehen markieren“ nennt die Zahl der Assets des Abzugs ohne Urteil, aller Typen: genau die markiert `until = asOf`. Was seit dem Abzug neu ist, bleibt neu; das Ende sagt es in einem Satz. Ein Asset ohne Version ist nie „Neu“: Es gibt nichts zu beurteilen.
+2. **Ein Agent nimmt kein Urteil eines Menschen zurück.** An einer Version mit Status `approved` oder `rejected` ergibt jeder Statuswechsel eines Agenten 403 `agent_status_forbidden`. Beide Status setzen nur Menschen; der Weg des Agenten ist eine neue Version. Bisher konnte ein Agent mit `review` ein „bestätigt“ still entfernen, und seit dem Wegfall von „Vorgelegt“ zeigte das nichts mehr.
+3. **Genau ein Repo meldet je Kiste-Projekt**, das seines Verbrauchers. Jeder `kiste sync` ersetzt die ganze Liste eines Projekts (ADR 0023, Nr. 4); ein zweites Repo schlösse die Einträge des ersten. Abschnitt 6 verlangte es „in jedem Repo“; das war falsch. Ein Repo, das nur einzelne Assets eines anderen Projekts benutzt, führt `kiste sync` nicht aus. Mehrere Verbraucher je Projekt entscheidet #368.
+4. **„Keiner passt“ nennt, was der Mensch sah.** `{kind: "none"}` nimmt wie `picked` ein `version`; weicht es von der Version ab, die verworfen würde: 409 `version_changed`, nichts wird geschrieben. Zeile und Durchgang schicken die angezeigte Version mit. „Passt“ an einem Lauf mit `none` schickt `picked` (es ersetzt `none`), nicht nur den Status.
+5. **Eine ungebaute Wahl gilt als beurteilt.** Zeigt die Entscheidung `picked` eines Menschen auf einen Kandidaten ohne Version im Ziel und fiel sie nach der aktuellen Version, ist der Agent dran, wie bei einem offenen Thread (Abschnitt 2): Das Ziel ist nicht „Neu“.
+
+Kleineres: Die Urteilstasten des Durchgangs gelten erst 300 ms nach dem Erscheinen eines Assets; ohne Abgleich entfallen „nicht im Spiel“ und „noch nicht im Spiel“; das erste Urteil hält den Zustand der Projektseite in der Adresse fest; `asOf` liegt 1 ms vor dem Beginn der Abfrage.

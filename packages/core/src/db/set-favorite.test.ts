@@ -842,6 +842,45 @@ describe("Entscheidung none", () => {
     });
   });
 
+  test("version: nennt sie die Version der Wahl, wird sie verworfen; hat der Agent die Wahl verlegt, version_changed und nichts ändert sich (ADR 0025, Nachtrag)", () => {
+    const { anchor, agent, rainer, set } = seed();
+    setFavorite(db, agent, set.id, 2); // v2 im Ziel; der Mensch sieht sie
+    setFavorite(db, agent, set.id, 3); // der Agent verlegt den Favoriten: v3, die Wahl folgt
+    expect(() =>
+      decideSet(db, human(rainer), set.id, { kind: "none", note: "nein", version: 2 }),
+    ).toThrow(expect.objectContaining({ code: "conflict", reason: "version_changed" }));
+    expect(getCandidateSet(db, set.id).decision).toBeNull();
+    expect(listStatusChanges(db, anchor.id)).toEqual([]);
+
+    decideSet(db, human(rainer), set.id, { kind: "none", note: "nein", version: 3 });
+    expect(getCandidateSet(db, set.id).decision).toMatchObject({ kind: "none" });
+    expect(listVersions(db, anchor.id).map((v) => [v.number, v.status])).toEqual([
+      [1, "draft"],
+      [2, "draft"],
+      [3, "rejected"],
+    ]);
+  });
+
+  test("version ohne Wahl: version_changed", () => {
+    const { rainer, set } = seed();
+    expect(() => decideSet(db, human(rainer), set.id, { kind: "none", version: 1 })).toThrow(
+      expect.objectContaining({ code: "conflict", reason: "version_changed" }),
+    );
+    expect(getCandidateSet(db, set.id).decision).toBeNull();
+  });
+
+  test("Passt nach Keiner passt: die Entscheidung wird picked, die Version freigegeben, für den Agenten bleibt kein none offen", () => {
+    const { anchor, agent, bot, rainer, set } = seed();
+    setFavorite(db, agent, set.id, 2);
+    decideSet(db, human(rainer), set.id, { kind: "none", note: "nein", version: 2 });
+    decideSet(db, human(rainer), set.id, { ...pass(2), version: 2 });
+    expect(getCandidateSet(db, set.id).decision).toMatchObject({ kind: "picked" });
+    expect(getAsset(db, anchor.id)).toMatchObject({ currentVersion: 2, status: "approved" });
+    const feedback = openFeedback(db, { userId: bot.id });
+    expect(feedback.items.find((g) => g.assetId === set.id)?.decision?.kind).not.toBe("none");
+    expect(feedback.items.find((g) => g.assetId === anchor.id)?.rejection ?? null).toBeNull();
+  });
+
   test("ohne Wahl: nur die Entscheidung; ein zweites none mit anderer Notiz scheitert nicht an der Verwerfung", () => {
     const { anchor, agent, rainer, set } = seed();
     const plain = decideSet(db, human(rainer), set.id, { kind: "none" });

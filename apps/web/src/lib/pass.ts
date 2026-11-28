@@ -8,6 +8,13 @@ import { ASSET_TYPES, type AssetType } from "@kiste/core";
 import { type CastEntry, castGroups } from "@/lib/cast";
 import type { HeldAction } from "@/lib/held-actions";
 
+/**
+ * Zeiten des Durchgangs. `verdictKeyDelayMs`: So lange nach dem Erscheinen eines Assets gelten seine Urteilstasten (Enter, `X`,
+ * `C`) noch nicht; zwei schnelle Enter beurteilten sonst das nächste Asset ungesehen (ADR 0025, Nachtrag). Veränderlich nur
+ * für Tests, die ohne Wartezeit urteilen.
+ */
+export const PASS_TIMING = { verdictKeyDelayMs: 300 };
+
 export type PassSearch = {
   /** Nur dieser Typ (wie der Filter der Liste). */
   type?: AssetType;
@@ -126,15 +133,22 @@ export function enterChoice(
   return { kind: "take", number: selected };
 }
 
-/** Am Ende: wie viele Urteile welcher Art, und was davon an den Agenten geht (alles außer „bestätigt“), in der Reihenfolge. */
+/**
+ * Am Ende: wie viele Urteile welcher Art, was davon an den Agenten geht (alles außer „bestätigt“), in der Reihenfolge, und
+ * wie viele Assets ohne Urteil blieben (`unjudged`).
+ */
 export function passSummary(entries: readonly CastEntry[], marks: PassMarks) {
   const counts = { confirmed: 0, repicked: 0, none: 0, commented: 0 };
   const toAgent: { entry: CastEntry; mark: PassMark }[] = [];
+  let unjudged = 0;
   for (const entry of entries) {
     const mark = marks.get(entry.assetId);
-    if (!mark || !isJudged(mark)) continue;
+    if (!mark || !isJudged(mark)) {
+      unjudged += 1;
+      continue;
+    }
     counts[mark.verdict] += 1;
     if (mark.verdict !== "confirmed") toAgent.push({ entry, mark });
   }
-  return { counts, toAgent };
+  return { counts, toAgent, judged: entries.length - unjudged, unjudged };
 }

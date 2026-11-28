@@ -7,7 +7,7 @@
 // warten, auch wenn eins an den Lauf und eins an die Version geht; und solange ein beurteilendes Urteil nicht gescheitert
 // ist, steht das Asset nicht mehr in „Neu“ (`judgedAssetIds`). Nach jedem Versuch lädt `HeldNotices` die Besetzung neu. Antwortet der Server auf „Passt“ mit 409
 // `version_changed` (Rohmaterial-Set: der Agent hat dem Kandidaten inzwischen eine andere Version zugeordnet), ist nichts
-// geschrieben; der Hinweis sagt das (`sets.held.errors.version_changed`), bietet kein „Erneut versuchen“ an
+// geschrieben (ebenso bei „Keiner passt“, wenn der Agent die Wahl verlegt hat); der Hinweis sagt das (`sets.held.errors.version_changed`), bietet kein „Erneut versuchen“ an
 // (`isVersionChanged` in `lib/errors.ts`), und die neu geladene Liste zeigt die Version, um die es jetzt geht.
 import type { SetDecisionInput } from "@kiste/api";
 import { useRouter } from "@tanstack/react-router";
@@ -50,10 +50,12 @@ const runOf = (entry: CastEntry) => (entry.kind === "asset" ? entry.currentRun :
 const judging = (entry: CastEntry) => ({ assetId: entry.assetId, judges: true });
 
 /**
- * **Passt:** Hat der Lauf der aktuellen Version noch keine Entscheidung, bekommt er `picked` für die angezeigte Wahl, mit der
- * angezeigten Versionsnummer (nur so gibt die Entscheidung in einem Rohmaterial-Set frei; hat der Agent inzwischen eine
- * andere Version zugeordnet, antwortet der Server 409 `version_changed`). Sonst wird die angezeigte Version freigegeben,
- * genau diese Nummer: Eine Version, die der Agent nach dem Laden hochlud, bleibt ungesehen, wie sie ist.
+ * **Passt:** Hat der Lauf der aktuellen Version noch keine Entscheidung oder „Keiner passt“, bekommt er `picked` für die
+ * angezeigte Wahl, mit der angezeigten Versionsnummer (nur so gibt die Entscheidung in einem Rohmaterial-Set frei; hat der
+ * Agent inzwischen eine andere Version zugeordnet, antwortet der Server 409 `version_changed`). `picked` ersetzt `none`, so
+ * bleibt für den Agenten kein „Keiner passt“ offen, das der Mensch zurückgenommen hat (ADR 0025, Nachtrag). Sonst wird die
+ * angezeigte Version freigegeben, genau diese Nummer: Eine Version, die der Agent nach dem Laden hochlud, bleibt ungesehen,
+ * wie sie ist.
  */
 export function passInput(entry: CastEntry, from: string): HeldInput | undefined {
   const target = versionTarget(entry);
@@ -62,7 +64,7 @@ export function passInput(entry: CastEntry, from: string): HeldInput | undefined
   // `run.pick` und `target.version` passen beim Laden immer zusammen: `currentRun` ist per Definition der Lauf, dessen
   // Wahl im Ziel die aktuelle Version IST (`runsOf` in `packages/core/src/db/cast.ts`). 409 `version_changed` gibt es also
   // nur, wenn der Agent nach dem Laden etwas geändert hat, und genau das sagt der Hinweis.
-  if (run && run.decision === null && run.pick !== null) {
+  if (run && run.decision !== "picked" && run.pick !== null) {
     const body: SetDecisionInput = {
       kind: "picked",
       number: run.pick,
@@ -111,11 +113,16 @@ export function takeInput(entry: CastEntry, number: number, from: string): HeldI
   };
 }
 
-/** **Keiner passt** mit Lauf: die Entscheidung `none` mit Gründen und Notiz (verwirft die Version der Wahl). */
+/**
+ * **Keiner passt** mit Lauf: die Entscheidung `none` mit Gründen und Notiz (verwirft die Version der Wahl), mit der
+ * angezeigten Versionsnummer wie bei „Passt“: Hat der Agent die Wahl inzwischen verlegt, antwortet der Server 409
+ * `version_changed`, und nichts wird verworfen, was der Mensch nicht gesehen hat (ADR 0025, Nachtrag).
+ */
 export function noneInput(entry: CastEntry, input: NoneInput, from: string): HeldInput | undefined {
   const run = runOf(entry);
-  if (!run) return undefined;
-  const body: SetDecisionInput = { kind: "none", ...input };
+  const target = versionTarget(entry);
+  if (!run || target?.kind !== "asset") return undefined;
+  const body: SetDecisionInput = { kind: "none", ...input, version: target.version };
   return { kind: "none", target: runTarget(run), body, from, verdictOn: judging(entry) };
 }
 

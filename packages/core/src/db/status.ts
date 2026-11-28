@@ -67,6 +67,9 @@ function checkReason(reason: string | undefined): string | null {
   return reason?.trim() || null;
 }
 
+/** Status, die nur Menschen setzen: ein Urteil (ADR 0008, ADR 0025). */
+const HUMAN_STATUSES: readonly VersionStatus[] = ["approved", "rejected"];
+
 /**
  * Setzt den Status der Version `number` und schreibt den Wechsel in den Verlauf. Jeder Wechsel zu einem anderen
  * Status ist erlaubt (kein Zustandsautomat); beim gleichen Status ändert sich nichts, es gibt weder einen Eintrag
@@ -75,7 +78,9 @@ function checkReason(reason: string | undefined): string | null {
  * dort gilt diese als leer), ergibt `conflict` mit dem Grund `already_rejected` und der bestehenden Verwerfung in
  * `details` (`reason`, `by`, `at`); sonst ginge die zweite Begründung still verloren. Ein Wechsel zählt als Aktivität des Assets (F-43), auch bei einer Version, die nicht die
  * aktuelle ist. Agenten dürfen nur `draft` und `review` setzen, Freigeben und Verwerfen bleibt Menschen vorbehalten
- * (ADR 0008); sonst `forbidden` mit dem Grund `agent_status_forbidden`, auch wenn sich nichts ändern würde.
+ * (ADR 0008); sonst `forbidden` mit dem Grund `agent_status_forbidden`, auch wenn sich nichts ändern würde. Dasselbe
+ * gilt für jeden Wechsel eines Agenten an einer Version mit `approved` oder `rejected` (ADR 0025, Nachtrag): Diese
+ * Status setzen nur Menschen, und ein Agent nimmt ihr Urteil nicht zurück; sein Weg ist eine neue Version.
  */
 export function setVersionStatus(
   db: Conn,
@@ -87,7 +92,8 @@ export function setVersionStatus(
   const reason = checkReason(input.reason);
   return db.transaction((tx) => {
     const version = getVersion(tx, assetId, number);
-    if (actor.userId !== null && !AGENT_STATUSES.includes(input.status)) {
+    const judged = HUMAN_STATUSES.includes(version.status);
+    if (actor.userId !== null && (judged || !AGENT_STATUSES.includes(input.status))) {
       const user = tx
         .select({ kind: users.kind })
         .from(users)
@@ -96,7 +102,9 @@ export function setVersionStatus(
       if (user?.kind === "agent") {
         throw new DomainError(
           "forbidden",
-          `Agenten setzen nur ${AGENT_STATUSES.join(" oder ")}; Freigeben und Verwerfen bleibt Menschen vorbehalten`,
+          AGENT_STATUSES.includes(input.status)
+            ? "Ein Mensch hat diese Version beurteilt; ein Agent ändert ihren Status nicht. Der Weg ist eine neue Version"
+            : `Agenten setzen nur ${AGENT_STATUSES.join(" oder ")}; Freigeben und Verwerfen bleibt Menschen vorbehalten`,
           "agent_status_forbidden",
         );
       }

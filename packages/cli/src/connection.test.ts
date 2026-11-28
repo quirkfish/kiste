@@ -295,7 +295,7 @@ describe("call", () => {
       seen[code] = err.message;
     }
     expect(seen.agent_status_forbidden).toBe(
-      "Agents may only set the status draft or review. Approving or rejecting a version is up to a human. (HTTP 403)",
+      "Agents may only set the status draft or review, and not on a version a human approved or rejected. Approving or rejecting is up to a human; to change an approved or rejected version, upload a new one. (HTTP 403)",
     );
     expect(seen.insufficient_role).toBe(
       "Your role in this project does not allow this. Ask a project admin for a higher role; an API token acts as editor at most. (HTTP 403)",

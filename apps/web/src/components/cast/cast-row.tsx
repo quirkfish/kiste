@@ -66,9 +66,17 @@ function VerdictBadge({ status }: { status: CastEntry["status"] }) {
 }
 
 /** Der Satz zum Stand: „ersetzt v2 · vor 3 Stunden · 3 Läufe“ (ADR 0025, Abschnitt 1). */
-export function CastStand({ entry, now }: { entry: CastEntry; now?: number }) {
+export function CastStand({
+  entry,
+  synced,
+  now,
+}: {
+  entry: CastEntry;
+  synced: boolean;
+  now?: number;
+}) {
   const { t, i18n } = useTranslation();
-  const stand = standOf(entry);
+  const stand = standOf(entry, synced);
   const parts: string[] = [];
   if (stand?.key === "until") {
     const date = new Intl.DateTimeFormat(i18n.language, {
@@ -158,7 +166,8 @@ export function CastRow({
             )}
           </span>
         ) : (
-          <span className="text-muted-foreground text-xs">{t("cast.notInGame")}</span>
+          // Ohne Abgleich weiß Kiste nicht, was im Spiel ist (ADR 0025, Nachtrag).
+          synced && <span className="text-muted-foreground text-xs">{t("cast.notInGame")}</span>
         )}
       </div>
       <div className="col-span-full grid min-w-0 gap-1 lg:col-span-1">
@@ -172,7 +181,7 @@ export function CastRow({
             <ReasonChip key={reason} reason={reason} />
           ))}
         </div>
-        <CastStand entry={entry} />
+        <CastStand entry={entry} synced={synced} />
       </div>
       <div className="col-span-full flex flex-wrap items-center gap-1.5 lg:col-span-1 lg:justify-end">
         {actions}

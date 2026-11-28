@@ -147,6 +147,10 @@ const DecisionInput = z
           .openapi({
             description: `Freitext, höchstens ${OUTCOME_NOTE_MAX_LENGTH} Zeichen; zugleich die Begründung, mit der die Version der Wahl verworfen wird`,
           }),
+        version: VersionNumber.optional().openapi({
+          description:
+            "Die Version im Ziel, die der Mensch ansieht. Weicht sie von der Version ab, die verworfen würde (die der Wahl; bei einer nicht gebauten Wahl in einem Rohmaterial-Set die des Favoriten), oder gibt es keine: 409 `version_changed`, und nichts wird geschrieben. Ohne Angabe wird nicht geprüft",
+        }),
       })
       .strict()
       .openapi("SetDecisionNone", { description: "„Keiner passt“" }),
@@ -465,7 +469,7 @@ Auch nach einer Entscheidung erlaubt. \`isPick\` sagt, ob der Kandidat die Wahl 
 - \`kind: "picked"\`, \`makeCurrent: false\` („Passt“, ohne Angabe): Der Kandidat \`number\` wird die Wahl. Nichts wird kopiert, und die aktuelle Version des Ziels bleibt, auch wenn der Agent seit seinem Favoriten neuere hochgeladen hat. Der Kandidat muss schon als Version im Ziel liegen (409 \`not_in_target\`: dann „Nehmen“).
 - \`kind: "picked"\`, \`makeCurrent: true\` („Nehmen“): Der Kandidat \`number\` wird die Wahl, wie beim Favoriten: eine neue, aktuelle Version des Ziels oder seine schon vorhandene dort wieder aktuell, ohne Ziel ein neues Asset. Das gilt auch für die bisherige Wahl, deren Version nicht mehr die aktuelle ist (\`target.version\` ≠ \`target.currentVersion\`).
 - Bei beiden wird die Version der Wahl im Ziel freigegeben (\`approved\`, ADR 0025), auch eine verworfene; eine schon freigegebene bleibt, wie sie ist. Der Statusverlauf nennt den Menschen. In einem Rohmaterial-Set nur, wenn die Anfrage die Version nennt, die der Mensch ansieht (\`version\`), denn dort bestimmt der Agent mit \`set_built\`, welche Version zu einem Kandidaten gehört; passt sie nicht, 409 \`version_changed\` und nichts wird geschrieben. Ohne \`version\` wird dort nichts freigegeben (eine verworfene Version wird Entwurf).
-- \`kind: "none"\` („Keiner passt“) mit Gründen und Notiz: Gibt es eine Wahl, wird ihre Version im Ziel verworfen, mit der Notiz als Begründung; spätere Versionen bleiben, wie sie sind. Die Wahl bleibt gespeichert (\`decision.pick\`).
+- \`kind: "none"\` („Keiner passt“) mit Gründen und Notiz: Gibt es eine Wahl, wird ihre Version im Ziel verworfen, mit der Notiz als Begründung; spätere Versionen bleiben, wie sie sind. Die Wahl bleibt gespeichert (\`decision.pick\`). Nennt die Anfrage die Version, die der Mensch ansieht (\`version\`), und ist es nicht die, die verworfen würde (der Agent hat die Wahl inzwischen verlegt), 409 \`version_changed\` und nichts wird geschrieben.
 - In einem Rohmaterial-Set (\`raw\`, ADR 0021) kopiert Kiste nie einen Kandidaten ins Ziel. Ein gebauter Kandidat (mit Version im Ziel, \`PUT …/built\`) wirkt wie oben. Ein nicht gebauter wird bei „Nehmen“ und „Passt“ nur die Wahl: Kein Ziel entsteht, die aktuelle Version des Ziels bleibt, nichts wird freigegeben, und \`decision.pick\` hat \`version: null\` und \`url: null\` (ohne Ziel auch \`ref: null\`); \`not_in_target\` gibt es dort nicht. Bauen wird ihn der Agent. „Keiner passt“ mit einer nicht gebauten Wahl verwirft die Version des Favoriten im Ziel, wenn es eine gibt.
 
 Der Thread „Gewählt: #n statt deines Favoriten #m.“ folgt aus der Entscheidung: Ist sie \`picked\` und weicht die Wahl vom Favoriten des Agenten ab oder ist sie in einem Rohmaterial-Set nicht gebaut, gibt es danach genau einen offenen an diesem Kandidaten (Version = Nummer des Kandidaten, Autor: der Mensch); fehlt er, entsteht er, und der einer früheren Wahl wird erledigt. Bei einer nicht gebauten Wahl endet er mit „Bau daraus eine neue Version.“ (ohne Favorit: „Gewählt: #n. Bau daraus eine neue Version.“). In allen anderen Fällen (Wahl = Favorit, kein Favorit, \`none\`) wird ein offener solcher Thread erledigt.

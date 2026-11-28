@@ -534,6 +534,7 @@
     "empty": "Nothing new in this project",
     "emptyHint": "What arrives after your last pass shows up here.",
     "toProject": "To the project page",
+    "finish": "End pass",
     "end": {
       "title_one": "{{count}} asset judged",
       "title_other": "{{count}} assets judged",
@@ -544,7 +545,10 @@
       "repickedPlain": "Picked: #{{number}}",
       "none": "None fits",
       "commented": "Comment on the current version",
-      "markSeen": "Mark the rest as seen ({{count}} in the project)"
+      "markSeen": "Mark the rest as seen ({{count}} in the project)",
+      "unjudged": "{{count}} not judged.",
+      "since_one": "{{count}} new since you started: it stays new.",
+      "since_other": "{{count}} new since you started: they stay new."
     },
     "candidate": "Candidate {{number}}",
     "candidateFavorite": "Candidate {{number}}, favorite of {{agent}}",

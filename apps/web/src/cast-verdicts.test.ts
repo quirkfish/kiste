@@ -62,6 +62,17 @@ test("Passt mit Lauf: Nummer und Version stammen aus demselben Eintrag, `current
   expect(passInput(noPick, FROM)).toMatchObject({ kind: "approve", body: { status: "approved" } });
 });
 
+test("Passt nach Keiner passt: Der Lauf bekommt picked für seine Wahl mit der angezeigten Version (ersetzt none)", () => {
+  const refused = { ...BOOM, currentRun: { ...RUN, decision: "none" as const } };
+  expect(passInput(refused, FROM)).toMatchObject({
+    kind: "pass",
+    target: { kind: "set", id: "set-lauf" },
+    number: 1,
+    body: { kind: "picked", number: 1, makeCurrent: false, version: 3 },
+    verdictOn: { assetId: BOOM.assetId, judges: true },
+  });
+});
+
 test("Passt ohne Lauf oder mit entschiedenem Lauf: die angezeigte Version wird freigegeben", () => {
   const approve = {
     kind: "approve",
@@ -121,7 +132,8 @@ test("Keiner passt: mit Lauf die Entscheidung none, ohne Lauf Verwerfen der ange
   expect(noneInput(BOOM, { reasons: ["style"], note: "zu bunt" }, FROM)).toMatchObject({
     kind: "none",
     target: { kind: "set", id: "set-lauf" },
-    body: { kind: "none", reasons: ["style"], note: "zu bunt" },
+    // Die angezeigte Version: Hat der Agent die Wahl inzwischen verlegt, antwortet der Server 409 `version_changed`.
+    body: { kind: "none", reasons: ["style"], note: "zu bunt", version: 3 },
     verdictOn: { assetId: BOOM.assetId, judges: true },
   });
   expect(rejectInput(SKIZZE, "unscharf", FROM)).toMatchObject({

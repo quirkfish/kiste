@@ -589,7 +589,7 @@ describe("kiste.mjs: Asset-Befehle", { timeout: 120_000 }, () => {
     const approved = await run(["status", "freigabe/fahne", "approved"], agent);
     expect(approved.code).toBe(1);
     expect(approved.stderr).toBe(
-      "kiste: Agents may only set the status draft or review. Approving or rejecting a version is up to a human. (HTTP 403)\n",
+      "kiste: Agents may only set the status draft or review, and not on a version a human approved or rejected. Approving or rejecting is up to a human; to change an approved or rejected version, upload a new one. (HTTP 403)\n",
     );
     const machine = await run(["status", "freigabe/fahne", "rejected", "--json"], agent);
     expect(JSON.parse(machine.stdout).error.code).toBe("agent_status_forbidden");

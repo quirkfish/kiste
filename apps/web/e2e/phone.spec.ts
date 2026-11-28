@@ -76,8 +76,9 @@ const decisions = (page: Page) => page.getByRole("group", { name: "Decision" });
  * bleibt dort für den Home-Balken frei).
  */
 async function expectDecisionBar(page: Page, inset = 0) {
+  // `.all()` wartet nicht: erst warten, bis die Leiste ihre drei Knöpfe hat, dann messen.
+  await expect(decisions(page).getByRole("button")).toHaveCount(3);
   const buttons = await decisions(page).getByRole("button").all();
-  expect(buttons).toHaveLength(3);
   const boxes = await Promise.all(buttons.map((button) => box(button)));
   for (const rect of boxes) expect(Math.round(rect.height)).toBe(56);
   expect(new Set(boxes.map((rect) => Math.round(rect.width))).size).toBe(1);

@@ -13,7 +13,7 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { passSnapshotQuery } from "@/api";
+import { passSinceQuery, passSnapshotQuery } from "@/api";
 import { MarkSeen } from "@/components/cast/cast-list";
 import { judgedAssetIds, useVerdicts } from "@/components/cast/verdicts";
 import { markLabel, PassAsset } from "@/components/pass/pass-asset";
@@ -129,13 +129,16 @@ function PassProgress({
 }
 
 /**
- * Das Ende des Durchgangs: was entschieden wurde (bestätigt, umgewählt, keiner passt, kommentiert), was davon an den
- * Agenten geht, „Rest als gesehen markieren“ (dieselbe zurückgehaltene Marke wie „Alles gesehen“ der Projektseite, bis
- * `asOf` des Abzugs) und „Zur Projektseite“.
+ * Das Ende des Durchgangs (jederzeit erreichbar, ADR 0025, Nachtrag): was entschieden wurde (bestätigt, umgewählt, keiner
+ * passt, kommentiert), was nicht beurteilt ist, was davon an den Agenten geht, „Rest als gesehen markieren“ (dieselbe
+ * zurückgehaltene Marke wie „Alles gesehen“ der Projektseite, bis `asOf` des Abzugs) und „Zur Projektseite“. Die Zahl an
+ * „Rest als gesehen markieren“ ist die der Einträge des Abzugs ohne Urteil (`rest`, alle Typen): genau die markiert
+ * `until = asOf`. Was seitdem neu ist, bleibt neu; das sagt ein Satz.
  */
 function PassEnd({
   project,
   entries,
+  rest,
   marks,
   asOf,
   type,
@@ -143,10 +146,12 @@ function PassEnd({
 }: {
   project: Project;
   entries: readonly CastEntry[];
+  /** Die Einträge des Abzugs ohne Urteil, auch die anderer Typen. */
+  rest: number;
   marks: PassMarks;
   asOf: string;
   type: PassSearch["type"];
-  /** Nach dem letzten Urteil geht der Fokus auf die Überschrift. */
+  /** Beim Erreichen geht der Fokus auf die Überschrift. */
   focus: boolean;
 }) {
   const { t } = useTranslation();
@@ -155,14 +160,16 @@ function PassEnd({
   useEffect(() => {
     if (focus) heading.current?.focus({ preventScroll: true });
   }, [focus]);
-  const { counts, toAgent } = passSummary(entries, marks);
+  const since = useQuery(passSinceQuery(project.slug, asOf)).data ?? 0;
+  const { counts, toAgent, judged, unjudged } = passSummary(entries, marks);
   const pickOf = (entry: CastEntry) => entry.currentRun?.pick ?? null;
   return (
     <section aria-labelledby="pass-end" className="grid gap-3">
       <h1 ref={heading} id="pass-end" tabIndex={-1} className="font-semibold text-2xl outline-none">
-        {t("pass.end.title", { count: entries.length })}
+        {t("pass.end.title", { count: judged })}
       </h1>
       <p>{t("pass.end.counts", counts)}</p>
+      {unjudged > 0 && <p>{t("pass.end.unjudged", { count: unjudged })}</p>}
       {toAgent.length > 0 ? (
         <>
           <p className="text-muted-foreground">{t("pass.end.toAgent")}</p>
@@ -195,10 +202,14 @@ function PassEnd({
           project={project.slug}
           name={project.name}
           asOf={asOf}
+          count={rest}
           label="pass.end.markSeen"
           pin={() => router.state.location.href}
         />
       </div>
+      {since > 0 && (
+        <p className="text-muted-foreground">{t("pass.end.since", { count: since })}</p>
+      )}
     </section>
   );
 }
@@ -248,8 +259,10 @@ function useNoticeRoom(page: HTMLElement | null, held: unknown) {
  * kommt eine andere von außen (Rückgängig führt zur Stelle des Urteils zurück), springt der Durchgang dorthin.
  *
  * Nach einem Urteil folgt das nächste Asset ohne Urteil, ohne auf die 5 s des Rückhalts zu warten; dessen Ton spielt
- * sofort, sobald es auf dieser Seite eine Geste gab (Taste oder Klick). Haben alle eins, kommt die Zusammenfassung. `Esc`
- * führt zur Projektseite.
+ * sofort, sobald es auf dieser Seite eine Geste gab (Taste oder Klick). Haben alle eins, kommt die Zusammenfassung. Sie ist
+ * auch sonst jederzeit erreichbar (ADR 0025, Nachtrag): `→` hinter dem letzten Asset und „Durchgang beenden“; `←` führt vom
+ * Ende zum letzten Asset, `→` zum ersten. Das Ende zu erreichen sendet nichts und verwirft nichts. `Esc` führt zur
+ * Projektseite.
  */
 export function PassPage({
   project,
@@ -276,17 +289,23 @@ export function PassPage({
       seen: seenProjectSlugs(actions).has(project.slug),
     };
   });
-  const snapshot = useQuery(passSnapshotQuery(project.slug, search.type, opened.at));
-  const entries = useMemo(
+  const snapshot = useQuery(passSnapshotQuery(project.slug, opened.at));
+  // Der Abzug ohne das, was beim Öffnen schon beurteilt wurde, aller Typen (für „Rest als gesehen markieren“); der Durchgang
+  // geht nur die des Typs durch.
+  const open = useMemo(
     () =>
       snapshot.data &&
-      (opened.seen
-        ? []
-        : passOrder(
-            snapshot.data.items.filter((entry) => !opened.judged.has(entry.assetId)),
-            (type) => t(`assets.type.${type}`),
-          )),
-    [snapshot.data, opened, t],
+      (opened.seen ? [] : snapshot.data.items.filter((entry) => !opened.judged.has(entry.assetId))),
+    [snapshot.data, opened],
+  );
+  const entries = useMemo(
+    () =>
+      open &&
+      passOrder(
+        open.filter((entry) => search.type === undefined || entry.type === search.type),
+        (type) => t(`assets.type.${type}`),
+      ),
+    [open, search.type, t],
   );
 
   const [marks, setMarks] = useState<PassMarks>(() => new Map());
@@ -299,6 +318,10 @@ export function PassPage({
   };
 
   const [chosen, setChosen] = useState<number>();
+  /** Steht der Durchgang am Ende (nach dem letzten Urteil, mit `→` hinter dem letzten Asset oder „Durchgang beenden“)? */
+  const [ended, setEnded] = useState(false);
+  const endedRef = useRef(ended);
+  endedRef.current = ended;
   const index = chosen ?? (entries ? startIndex(entries, search.at) : 0);
   const indexRef = useRef(index);
   indexRef.current = index;
@@ -316,7 +339,10 @@ export function PassPage({
       return;
     }
     const i = entries.findIndex((entry) => entry.slug === search.at);
-    if (i >= 0) setChosen(i);
+    if (i >= 0) {
+      setChosen(i);
+      setEnded(false);
+    }
   }, [search.at, entries]);
 
   // Ein Ton spielt von selbst erst nach einer Geste auf dieser Seite; ohne sie verweigerte der Browser es.
@@ -347,10 +373,6 @@ export function PassPage({
       params: { project: project.slug },
       search: { type: search.type },
     });
-  // Solange das Blatt „Andere“ offen ist, gehört `Esc` ihm (es schließt sich).
-  const [sheetOpen, setSheetOpen] = useState(false);
-  useShortcuts(sheetOpen ? [] : [{ key: "Escape", description: "pass.keys.back", handler: exit }]);
-
   const list = entries ?? [];
   const allJudged = (state: PassMarks) =>
     list.length > 0 && list.every((entry) => isJudged(state.get(entry.assetId)));
@@ -358,6 +380,7 @@ export function PassPage({
     const entry = list[i];
     if (!entry) return;
     setChosen(i);
+    setEnded(false);
     own.current.push(entry.slug);
     onAt(entry.slug);
     setAnnouncement(t("pass.announce", { index: i + 1, total: list.length, name: entry.name }));
@@ -365,9 +388,39 @@ export function PassPage({
   };
   const goToRef = useRef(goTo);
   goToRef.current = goTo;
+  /** Zum Ende; die Stelle (`?at=`) bleibt, `←` führt von dort zurück zum letzten Asset. */
+  const end = () => {
+    setEnded(true);
+    setAnnouncement(t("pass.end.title", { count: passSummary(list, marksRef.current).judged }));
+    setFocusNext(true);
+  };
+  /** Blättern über die Assets und das Ende dahinter, im Kreis. */
+  const step = (direction: 1 | -1) => {
+    const at = ended ? list.length : index;
+    const next = (at + direction + list.length + 1) % (list.length + 1);
+    if (next === list.length) end();
+    else goTo(next);
+  };
 
-  // Abgleich mit dem Rückhalt-Speicher. Scheitert ein Urteil, während schon die Zusammenfassung steht, geht der Durchgang
-  // zum gescheiterten Asset zurück (und nicht zum zuletzt beurteilten).
+  // Solange das Blatt „Andere“ offen ist, gehört `Esc` ihm (es schließt sich). Am Ende blättern die Pfeile hier (die Tasten
+  // eines Assets hängen an `PassAsset`).
+  const [sheetOpen, setSheetOpen] = useState(false);
+  useShortcuts(
+    sheetOpen
+      ? []
+      : [
+          { key: "Escape", description: "pass.keys.back", handler: exit },
+          ...(ended
+            ? [
+                { key: "ArrowLeft", description: "pass.keys.previous", handler: () => step(-1) },
+                { key: "ArrowRight", description: "pass.keys.next", handler: () => step(1) },
+              ]
+            : []),
+        ],
+  );
+
+  // Abgleich mit dem Rückhalt-Speicher. Scheitert ein Urteil, während das Ende steht, geht der Durchgang zum gescheiterten
+  // Asset zurück; nimmt „Rückgängig“ eins zurück, nachdem alle beurteilt waren, zum wieder offenen.
   // biome-ignore lint/correctness/useExhaustiveDependencies: nur der Speicher löst den Abgleich aus; `list` steht mit dem Abzug fest
   useEffect(() => {
     const before = marksRef.current;
@@ -375,15 +428,19 @@ export function PassPage({
     if (next === before) return;
     marksRef.current = next;
     setMarks(next);
-    if (allJudged(before) && !allJudged(next)) {
-      const failed = list.findIndex(
-        (entry) =>
-          next.get(entry.assetId)?.state === "failed" &&
-          before.get(entry.assetId)?.state !== "failed",
-      );
-      const open = failed >= 0 ? failed : nextOpen(list, next, list.length - 1);
-      if (open !== undefined) goToRef.current(open);
-    }
+    if (!endedRef.current) return;
+    const failed = list.findIndex(
+      (entry) =>
+        next.get(entry.assetId)?.state === "failed" &&
+        before.get(entry.assetId)?.state !== "failed",
+    );
+    const reopened =
+      failed >= 0
+        ? failed
+        : allJudged(before) && !allJudged(next)
+          ? nextOpen(list, next, list.length - 1)
+          : undefined;
+    if (reopened !== undefined) goToRef.current(reopened);
   }, [held]);
 
   if (snapshot.isPending) return <LoadingState rows={4} />;
@@ -413,13 +470,11 @@ export function PassPage({
     putMarks(next);
     const after = nextOpen(list, next, indexRef.current);
     if (after !== undefined) goTo(after);
-    else {
-      setAnnouncement(t("pass.end.title", { count: list.length }));
-      setFocusNext(true);
-    }
+    else end();
   };
-  const done = allJudged(marks);
   const current = list[Math.min(index, list.length - 1)] as CastEntry;
+  // Die Einträge des Abzugs (aller Typen) ohne Urteil in diesem Durchgang: so viele markiert „Rest als gesehen markieren“.
+  const rest = (open ?? []).filter((entry) => !isJudged(marks.get(entry.assetId))).length;
 
   /**
    * Nach einem Klick auf eine Schaltfläche des Durchgangs (Wellenform, Variante, Fortschritt) gehören Enter und Leertaste
@@ -432,7 +487,7 @@ export function PassPage({
     if (event.detail === 0 || !event.currentTarget.contains(target) || !target.closest("button")) {
       return;
     }
-    document.getElementById(done ? "pass-end" : "pass-asset-name")?.focus({ preventScroll: true });
+    document.getElementById(ended ? "pass-end" : "pass-asset-name")?.focus({ preventScroll: true });
   };
 
   return (
@@ -450,12 +505,20 @@ export function PassPage({
       <p aria-live="polite" className="sr-only">
         {announcement}
       </p>
-      {back}
-      <PassProgress entries={list} marks={marks} index={index} onJump={goTo} />
-      {done ? (
+      <div className="flex min-w-0 items-center justify-between gap-2">
+        {back}
+        {!ended && (
+          <Button type="button" variant="ghost" size="sm" onClick={end}>
+            {t("pass.finish")}
+          </Button>
+        )}
+      </div>
+      <PassProgress entries={list} marks={marks} index={ended ? -1 : index} onJump={goTo} />
+      {ended ? (
         <PassEnd
           project={project}
           entries={list}
+          rest={rest}
           marks={marks}
           asOf={snapshot.data.asOf}
           type={search.type}
@@ -465,6 +528,7 @@ export function PassPage({
         <PassAsset
           key={current.assetId}
           project={project.slug}
+          synced={snapshot.data.syncedAt != null}
           entry={current}
           focus={focusNext}
           heading={
@@ -478,7 +542,7 @@ export function PassPage({
           mayWrite={mayWrite}
           mayComment={mayComment}
           onJudged={(mark) => judge(current, mark)}
-          onStep={(direction) => goTo((index + direction + list.length) % list.length)}
+          onStep={step}
           onSheetChange={setSheetOpen}
         />
       )}

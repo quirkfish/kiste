@@ -17,7 +17,7 @@ import { candidateState, canTake } from "@/lib/candidates";
 import type { CastEntry } from "@/lib/cast";
 import type { HeldAction } from "@/lib/held-actions";
 import { useWide } from "@/lib/hooks";
-import { enterChoice, markOf, type PassMark } from "@/lib/pass";
+import { enterChoice, markOf, PASS_TIMING, type PassMark } from "@/lib/pass";
 import type { Shortcut } from "@/lib/shortcuts";
 
 /**
@@ -72,7 +72,9 @@ export const markLabel = (t: TFunction, mark: PassMark) =>
  *
  * Tasten: Leertaste abspielen (Ton und Video), `B` bisher, `1`–`9` Kandidat (ohne Lauf `1` die aktuelle Version), Enter
  * Passt bzw. „#n nehmen“, `X` Keiner passt, `C` kommentieren, Pfeile blättern (`onStep`). Ein Urteil meldet `onJudged`. Die
- * Zeile der Tasten nennt nur, was beim Asset etwas tut.
+ * Zeile der Tasten nennt nur, was beim Asset etwas tut. Die Urteilstasten (Enter, `X`, `C`) gelten erst
+ * `PASS_TIMING.verdictKeyDelayMs` nach dem Erscheinen des Assets (`data-keys="on"`): Zwei schnelle Enter beurteilten sonst das
+ * nächste ungesehen (ADR 0025, Nachtrag). Die Knöpfe gelten sofort.
  *
  * Am Handy (unter `lg`, ADR 0015) stehen unten am Rand drei Knöpfe von 56 px (Passt, Andere, Keiner passt), darüber die
  * Varianten als Leiste. „Andere“ öffnet die anderen Kandidaten des Laufs zum Nehmen in einem Blatt, darunter Kommentieren.
@@ -80,6 +82,7 @@ export const markLabel = (t: TFunction, mark: PassMark) =>
  */
 export function PassAsset({
   project,
+  synced,
   entry,
   heading,
   focus,
@@ -93,6 +96,8 @@ export function PassAsset({
   onSheetChange,
 }: {
   project: string;
+  /** Ohne Abgleich weiß Kiste nicht, was im Spiel ist: Dann fehlt „nicht im Spiel“. */
+  synced: boolean;
   entry: CastEntry;
   /** Was über dem Namen steht (Fortschritt). */
   heading: ReactNode;
@@ -135,6 +140,17 @@ export function PassAsset({
   useEffect(() => {
     if (focus) name.current?.focus({ preventScroll: true });
   }, []);
+  // Die Urteilstasten gelten erst kurz nach dem Erscheinen (je Asset neu, `key`).
+  const [keysOn, setKeysOn] = useState(() => PASS_TIMING.verdictKeyDelayMs <= 0);
+  useEffect(() => {
+    if (keysOn) return;
+    const timer = setTimeout(() => setKeysOn(true), PASS_TIMING.verdictKeyDelayMs);
+    return () => clearTimeout(timer);
+  }, [keysOn]);
+  /** Eine Urteilstaste: vor `keysOn` ohne Wirkung. */
+  const verdictKey = (handler: () => void) => () => {
+    if (keysOn) handler();
+  };
   // Das Blatt fängt den Fokus nicht ein; er geht auf seine erste Schaltfläche und danach zurück auf „Andere“. Nach einem
   // Klick legt die Seite den Fokus auf den Namen (`refocus`); der Effekt kommt danach.
   useEffect(() => {
@@ -248,12 +264,22 @@ export function PassAsset({
       : [{ key: "1", description: keys.current, handler: () => choose("current") }]),
     ...(mayWrite
       ? [
-          { key: "Enter", description: "pass.keys.enter", handler: enter },
-          { key: "x", description: "pass.keys.none", handler: () => setDialog("none") },
+          { key: "Enter", description: "pass.keys.enter", handler: verdictKey(enter) },
+          {
+            key: "x",
+            description: "pass.keys.none",
+            handler: verdictKey(() => setDialog("none")),
+          },
         ]
       : []),
     ...(mayComment
-      ? [{ key: "c", description: "pass.keys.comment", handler: () => setDialog("comment") }]
+      ? [
+          {
+            key: "c",
+            description: "pass.keys.comment",
+            handler: verdictKey(() => setDialog("comment")),
+          },
+        ]
       : []),
     { key: "ArrowLeft", description: "pass.keys.previous", handler: () => onStep(-1) },
     { key: "ArrowRight", description: "pass.keys.next", handler: () => onStep(1) },
@@ -300,6 +326,8 @@ export function PassAsset({
   return (
     <article
       aria-labelledby="pass-asset-name"
+      data-slot="pass-asset"
+      data-keys={keysOn ? "on" : "off"}
       className="grid min-w-0 gap-4 max-lg:flex max-lg:flex-col"
     >
       <div className="grid min-w-0 gap-1">
@@ -315,7 +343,7 @@ export function PassAsset({
         {usage.path ? (
           <code className="break-all font-mono text-muted-foreground text-xs">{usage.path}</code>
         ) : (
-          <span className="text-muted-foreground text-xs">{t("cast.notInGame")}</span>
+          synced && <span className="text-muted-foreground text-xs">{t("cast.notInGame")}</span>
         )}
         <CastNote note={entry.note} />
       </div>

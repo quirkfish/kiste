@@ -1606,7 +1606,7 @@ export const CastSchema = z
       }),
     asOf: z.string().openapi({
       description:
-        "Zeitpunkt der Abfrage: der Wert, den „Alles gesehen“ als `until` an `PUT /projects/{project}/seen` gibt",
+        "1 ms vor dem Beginn der Abfrage: der Wert, den „Alles gesehen“ als `until` an `PUT /projects/{project}/seen` gibt",
     }),
     seenAt: z
       .string()

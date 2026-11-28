@@ -95,12 +95,13 @@ export type Stand =
 /**
  * Was die Zeile über den Stand sagt (ADR 0025): Neues, das nie im Spiel war, ist „noch nicht im Spiel“, sonst ersetzt es
  * „Bisher“ (`compareVersion`); nutzt das Spiel eine andere als die aktuelle Version, steht das da; nicht mehr im Spiel
- * „bis 19.11. im Spiel“, mit Löschvorschlag. Sonst nichts.
+ * „bis 19.11. im Spiel“, mit Löschvorschlag. Sonst nichts. Ohne Abgleich (`synced` falsch) weiß Kiste nicht, was im Spiel
+ * ist: Dann fehlt „noch nicht im Spiel“ (ADR 0025, Nachtrag).
  */
-export function standOf(entry: CastEntry): Stand | undefined {
+export function standOf(entry: CastEntry, synced: boolean): Stand | undefined {
   const { usage } = entry;
   if (entry.state === "new") {
-    if (usage.state === "never") return { key: "notYetInGame" };
+    if (usage.state === "never" && synced) return { key: "notYetInGame" };
     if (entry.compareVersion !== null) {
       return { key: "replaces", values: { version: entry.compareVersion } };
     }

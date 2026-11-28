@@ -49,8 +49,8 @@ export const isNetworkError = (error: Error) =>
     /^(failed to fetch|load failed)$|^networkerror/i.test(error.message));
 
 /**
- * Hat der Server ein „Passt“ mit 409 `version_changed` abgewiesen (ADR 0025: die angezeigte Version gehört nicht mehr zur
- * Wahl des Laufs)? Dann ist nichts geschrieben, und ein zweiter Versuch scheiterte genauso.
+ * Hat der Server ein „Passt“ oder „Keiner passt“ mit 409 `version_changed` abgewiesen (ADR 0025: die angezeigte Version
+ * gehört nicht mehr zur Wahl des Laufs)? Dann ist nichts geschrieben, und ein zweiter Versuch scheiterte genauso.
  */
 export const isVersionChanged = (error: Error | undefined) =>
   error instanceof KisteApiError && error.code === "version_changed";

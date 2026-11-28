@@ -11,8 +11,10 @@ export const init: Command = {
   details: [
     `Creates an empty ${MANIFEST_NAME} in the current directory, usually the root of the game's repo (ADR 0023).`,
     "From then on, kiste pull records every file it saves below this directory there, and kiste sync tells Kiste",
-    "which versions the game uses. Run it in every repo that uses assets from Kiste, not only the game: a repo that never",
-    "reports its usage stays invisible, and Kiste cannot tell which assets are in use. Fails if the file already exists.",
+    "which versions the game uses. Exactly one repo reports for a Kiste project: the repo of its consumer (usually the",
+    "game). Run it there; until that repo reports, Kiste cannot tell which assets are in use. A repo that only uses",
+    "single assets of another Kiste project does not run kiste sync for now: each sync replaces the project's whole",
+    "list. Fails if the file already exists.",
     "With --json the output is {path}.",
   ].join("\n"),
   async run(ctx, { positionals }) {

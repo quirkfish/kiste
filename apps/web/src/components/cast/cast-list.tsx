@@ -103,6 +103,7 @@ export function MarkSeen({
   name,
   asOf,
   pin,
+  count,
   label = "cast.markSeen",
 }: {
   project: string;
@@ -110,11 +111,19 @@ export function MarkSeen({
   asOf: string;
   /** Hält den gezeigten Zustand in der Adresse fest und gibt die neue Adresse zurück („Rückgängig“ führt dorthin). */
   pin: () => string;
+  /**
+   * Die genannte Zahl; ohne die der neuen Assets des Projekts (Seitenleiste). Am Ende des Durchgangs die Einträge seines
+   * Abzugs ohne Urteil: genau die markiert `until = asOf` (ADR 0025, Nachtrag).
+   */
+  count?: number;
   /** Der Text der Schaltfläche (mit `count`); am Ende des Durchgangs „Rest als gesehen markieren“. */
   label?: string;
 }) {
   const { t } = useTranslation();
-  const news = useProjectNew().byProject(project)?.new;
+  const projectNew = useProjectNew().byProject(project)?.new;
+  // Wartet die Marke schon, gibt es nichts mehr zu markieren (`useProjectNew` zählt dann 0).
+  const seenHeld = seenProjectSlugs(useHeldActions()).has(project);
+  const news = seenHeld ? 0 : (count ?? projectNew);
   if (!news) return null;
   return (
     <Button
@@ -166,7 +175,8 @@ function UnsyncedHint() {
 /**
  * Die Gruppen eines Zustands: Überschrift (Ordner im Spiel bzw. Typ) und Zeilen, mit den Urteilen (ADR 0025, Abschnitt 3):
  * an der Zeile oder im Aufgeklappten (`verdictPlace`), „Nehmen“ an den Kandidaten. Urteile ab Bearbeiter, Kommentieren ab
- * Kommentator.
+ * Kommentator. `pin` hält vor einem Urteil den gezeigten Zustand in der Adresse fest und gibt sie zurück („Rückgängig“ führt
+ * dorthin); ohne `pin` gilt die aktuelle Adresse.
  */
 function CastGroups({
   entries,
@@ -176,6 +186,7 @@ function CastGroups({
   synced,
   open,
   onToggle,
+  pin,
 }: {
   entries: CastEntry[];
   state: CastState;
@@ -184,11 +195,12 @@ function CastGroups({
   synced: boolean;
   open: string | undefined;
   onToggle: (slug: string) => void;
+  pin?: () => string;
 }) {
   const { t } = useTranslation();
   const mayWrite = useCan(project, "write");
   const mayComment = useCan(project, "comment");
-  const verdicts = useVerdicts();
+  const verdicts = useVerdicts(pin);
   const label = (key: string) =>
     groupsByDir(state) ? key || t("cast.group.root") : t(`assets.type.${key}`);
   return castGroups(entries, state, label).map((group) => (
@@ -210,6 +222,8 @@ function CastGroups({
               project={project}
               mayWrite={mayWrite}
               mayComment={mayComment}
+              verdicts={verdicts}
+              onCommented={pin}
             />
           );
           return (
@@ -348,6 +362,15 @@ export function CastList({
   const empty = Object.values(rawCounts).every((count) => count === 0);
   const toggle = (slug: string) =>
     onSearchChange({ ...search, open: search.open === slug ? undefined : slug });
+  // Ohne `?state=` richtet sich die Ansicht nach den Zahlen und spränge nach jedem Neuladen (etwa von „Neu“ zu „Wartet auf
+  // dich“). „Alles gesehen“ und das erste Urteil halten deshalb den gezeigten Zustand in der Adresse fest (ADR 0025,
+  // Nachtrag); danach auch „Rückgängig“.
+  const pin = () => {
+    const pinned = { ...search, state: view };
+    onSearchChange(pinned);
+    return router.buildLocation({ to: "/p/$project", params: { project }, search: pinned }).href;
+  };
+  const pinFirst = search.state === undefined ? pin : undefined;
 
   return (
     <div className="grid gap-4">
@@ -402,21 +425,7 @@ export function CastList({
               </Link>
             </Button>
           )}
-          <MarkSeen
-            project={project}
-            name={projectName}
-            asOf={first.asOf}
-            pin={() => {
-              // Die Ansicht bleibt, wo sie ist: Der gezeigte Zustand steht danach in der Adresse (auch bei „Rückgängig“).
-              const pinned = { ...search, state: view };
-              onSearchChange(pinned);
-              return router.buildLocation({
-                to: "/p/$project",
-                params: { project },
-                search: pinned,
-              }).href;
-            }}
-          />
+          <MarkSeen project={project} name={projectName} asOf={first.asOf} pin={pin} />
         </div>
       )}
       {empty && !search.type ? (
@@ -438,6 +447,7 @@ export function CastList({
                 synced={synced}
                 open={search.open}
                 onToggle={toggle}
+                pin={pinFirst}
               />
             </section>
           );
@@ -452,6 +462,7 @@ export function CastList({
             synced={synced}
             open={search.open}
             onToggle={toggle}
+            pin={pinFirst}
           />
         </div>
       )}

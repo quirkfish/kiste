@@ -45,6 +45,15 @@ async function recordPlayback(page: Page) {
 }
 
 const heading = (page: Page) => page.getByRole("heading", { level: 1 });
+
+/**
+ * Eine Urteilstaste (Enter, X, C): Sie gilt erst 300 ms nach dem Erscheinen des Assets (ADR 0025, Nachtrag); bis dahin
+ * steht `data-keys="off"` am Asset.
+ */
+async function pressVerdict(page: Page, key: string) {
+  await expect(page.locator("[data-slot=pass-asset]")).toHaveAttribute("data-keys", "on");
+  await page.keyboard.press(key);
+}
 const variants = (page: Page) => page.getByRole("group", { name: "Variants" });
 
 test("keyboard only: eight sounds judged; 2 then Enter takes candidate 2, B plays the comparison version; the summary follows the last verdict", async ({
@@ -98,7 +107,7 @@ test("keyboard only: eight sounds judged; 2 then Enter takes candidate 2, B play
       await expect(variants(page).getByRole("button", { name: "Before" })).toBeDisabled();
       await expect(variants(page).getByRole("button", { name: "Current · v1" })).toBeVisible();
     }
-    await page.keyboard.press("Enter");
+    await pressVerdict(page, "Enter");
   }
   expect([...seen].sort()).toEqual(NAMES);
 
@@ -168,7 +177,7 @@ test("after a mouse click Enter and Space keep their meaning: click the wave, th
   await loop(page);
   await page.getByRole("button", { name: /^Play: Current · v2$/ }).click();
   await expect.poll(played, { timeout: 10_000 }).toHaveLength(1);
-  await page.keyboard.press("Enter");
+  await pressVerdict(page, "Enter");
   await expect(page.locator("[data-slot=held-notice]")).toContainText(
     "Looks good: #1 · Boom, Lauf 1",
   );
@@ -285,7 +294,7 @@ test("one asset of each type through the pass: the image with the slider (B) and
     } else {
       await expect(page.locator("audio[data-slot=pass-audio]")).toHaveCount(1);
     }
-    await page.keyboard.press("Enter");
+    await pressVerdict(page, "Enter");
   }
   expect([...seen].sort()).toEqual(["Clip", "Held", "Notiz", "Rumpf", "Ton"]);
   await expect(page.getByRole("heading", { level: 1, name: "5 assets judged" })).toBeVisible();
@@ -345,22 +354,22 @@ for (const [where, viewport] of [
     await expect(page.getByText("1 of 3", { exact: true })).toBeVisible();
     const back = page.getByRole("link", { name: "Kritzel", exact: true });
     const first = (await heading(page).textContent()) ?? "";
-    await page.keyboard.press("Enter");
+    await pressVerdict(page, "Enter");
     await expect(page.getByText("2 of 3", { exact: true })).toBeVisible();
     await expect(heldNotice(page).and(page.locator("[data-state=failed]"))).toBeVisible({
       timeout: 15_000,
     });
     // Ein zweites Urteil: der gescheiterte Hinweis mit seiner Fehlerzeile und der jüngste.
-    await page.keyboard.press("Enter");
+    await pressVerdict(page, "Enter");
     await expect(page.getByText("3 of 3", { exact: true })).toBeVisible();
     await expect(heldNotice(page)).toHaveCount(2);
     await expectClearOfNotices(page, back);
     await expectClearOfNotices(page, heading(page));
     // Nach dem dritten geht es zum gescheiterten zurück.
-    await page.keyboard.press("Enter");
+    await pressVerdict(page, "Enter");
     await expect(heading(page)).toHaveText(first);
     await expectClearOfNotices(page, heading(page));
-    await page.keyboard.press("Enter");
+    await pressVerdict(page, "Enter");
     const end = page.getByRole("heading", { level: 1, name: "3 assets judged" });
     await expect(end).toBeVisible();
     await expect(heldNotice(page)).toHaveCount(2);
@@ -420,4 +429,51 @@ test("at 1440 × 900 one asset is one screen: heading, stage, variants and Looks
     await looksGood.click();
   }
   await expect(page.getByRole("heading", { level: 1, name: "4 assets judged" })).toBeVisible();
+});
+
+// Nachtrag zu ADR 0025 (Gesamtprüfung, #369): Der Durchgang hat ein Ende, auch wenn nicht jedes Asset ein Urteil hat.
+
+test("a pass with skipped assets reaches the end with → and with End pass; the button names the unjudged assets of the snapshot, and afterwards New is empty", async ({
+  page,
+  baseURL,
+}) => {
+  await project(page, baseURL, ["Boom", "Klick", "Zisch"]);
+  await page.goto("/p/kritzel/durchgang");
+  await expect(page.getByText("1 of 3", { exact: true })).toBeVisible();
+  const first = (await heading(page).textContent()) ?? "";
+  await pressVerdict(page, "Enter");
+  await expect(page.getByText("2 of 3", { exact: true })).toBeVisible();
+  // Zwei überspringen: → hinter dem letzten Asset führt zum Ende.
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByText("3 of 3", { exact: true })).toBeVisible();
+  const last = (await heading(page).textContent()) ?? "";
+  expect(last).not.toBe(first);
+  await page.keyboard.press("ArrowRight");
+  const end = page.getByRole("heading", { level: 1, name: "1 asset judged" });
+  await expect(end).toBeVisible();
+  await expect(end).toBeFocused();
+  await expect(page.getByText("2 not judged.", { exact: true })).toBeVisible();
+  const markRest = page.getByRole("button", { name: "Mark the rest as seen (2 in the project)" });
+  await expect(markRest).toBeVisible();
+
+  // ← führt zurück zum letzten Asset, „End pass“ wieder zum Ende; nichts davon schickt etwas.
+  await page.keyboard.press("ArrowLeft");
+  await expect(heading(page)).toHaveText(last);
+  await expect(page.getByText("3 of 3", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "End pass" }).click();
+  await expect(end).toBeVisible();
+
+  const seen = page.waitForResponse(
+    (response) =>
+      response.request().method() === "PUT" && response.url().endsWith("/projects/kritzel/seen"),
+    { timeout: 15_000 },
+  );
+  await markRest.click();
+  expect((await seen).status()).toBe(200);
+
+  await page.goto("/p/kritzel?state=new");
+  await expect(
+    page.getByRole("navigation", { name: "States" }).getByRole("link", { name: /^New/ }),
+  ).toHaveText(/New\s*0/);
+  await expect(page.getByRole("link", { name: /^Go through new/ })).toHaveCount(0);
 });

@@ -154,7 +154,7 @@ export const HINTS: Record<string, string> = {
   not_found:
     "Not found, or not visible to this token: a project outside its project list, or one the token's user is not a member of. Check the reference (project/asset) or ID; otherwise ask a project admin for access.",
   agent_status_forbidden:
-    "Agents may only set draft or review; approving and rejecting is up to a human.",
+    "Agents may only set draft or review; approving and rejecting is up to a human. A version a human approved or rejected keeps its status; upload a new version instead.",
   already_rejected:
     "The version is already rejected with a different reason; error.details name the existing reason, who rejected it and when. Nothing changed; read the existing reason before acting.",
   validation_failed: "The input was rejected; details name the fields.",
@@ -416,7 +416,7 @@ const SERVER_INSTRUCTIONS = `Kiste stores the assets of creative projects (image
 - Files never go through MCP. upload_version and add_candidates return presigned URLs: upload with curl -sS --fail-with-body -T <file> "<url>" (no token; not -f, which hides the error JSON of a failed upload). get_download_url returns a URL for curl -fsSo <file> "<url>".
 - Renditions (e.g. preview-glb, the 3D preview of a .blend) go first: upload_rendition gives a URL per file, its upload answers with the sha256, and that goes into renditions of upload_version or add_candidates.
 - Status of a version: draft, review, approved, rejected. Agents set only draft or review; approving and rejecting is up to humans. review means "I consider it done": it waits for no one and rings no bell, a human looks at it when they review the project (as "new" since their last pass); draft is only for steps in between. A finished result goes to review, also each motif of a series that is not a candidate set. To ask a human something, @mention them in a comment.
-- In the game (ADR 0023): Kiste knows which versions a game uses from kiste.json in the game's repo. In every repo that uses assets from Kiste (not only the game), run kiste init once, fetch assets only with kiste pull (it records each file), and run kiste sync after every change to those assets (it drops deleted files and reports the list). This is required, not optional: a repo that never ran kiste sync is invisible to Kiste, and the humans' project view cannot tell what is in use. get_asset shows inGame; search_assets filters with inGame (in_game, left_game, never). Copying a file into the game past the CLI keeps it invisible to Kiste.
+- In the game (ADR 0023): Kiste knows which versions a game uses from kiste.json in the game's repo. Exactly one repo reports for a Kiste project: the repo of its consumer (usually the game). There, run kiste init once, fetch assets only with kiste pull (it records each file), and run kiste sync after every change to those assets (it drops deleted files and reports the list). This is required, not optional: as long as that repo never ran kiste sync, the humans' project view cannot tell what is in use. Each kiste sync replaces the whole list of every Kiste project it reports, so a second repo would close the first one's entries: A repo that only uses single assets of another Kiste project does not run kiste sync for now. get_asset shows inGame; search_assets filters with inGame (in_game, left_game, never). Copying a file into the game past the CLI keeps it invisible to Kiste.
 - Deleting: agents never delete. If an asset or set is obsolete (a duplicate, a superseded experiment), flag it with suggest_deletion and a reason; a human decides. Assets in the game cannot be suggested.
 - Tools that create something take an optional idempotencyKey: one random key per operation, the same key when retrying.
 - A token acts with the role its user has in each project, editor at most (agent tokens act as editor in the projects they may use). A 404 for a project or asset you should see means the token's project list or the user's membership does not cover it; Error insufficient_role (HTTP 403) means the role is too low: ask a project admin. Neither changes by retrying.
@@ -1590,7 +1590,7 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
     "set_status",
     {
       title: "Set the status of a version",
-      description: `Set the review status of a version (default: the current version), optionally with a reason. Agents may only set draft or review; approved and rejected are up to humans (error agent_status_forbidden). Typical: after uploading a fix, set it to review. ${needs("read", "write")}`,
+      description: `Set the review status of a version (default: the current version), optionally with a reason. Agents may only set draft or review; approved and rejected are up to humans (error agent_status_forbidden). A version a human approved or rejected keeps its status: an agent gets agent_status_forbidden there too and uploads a new version instead. Typical: after uploading a fix, set it to review. ${needs("read", "write")}`,
       inputSchema: z.object({
         asset: AssetRef,
         version: VersionNumber.optional().describe("Version number; default: the current version"),

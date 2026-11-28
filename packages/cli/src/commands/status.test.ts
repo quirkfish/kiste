@@ -77,14 +77,14 @@ describe("status", () => {
       expect(result.code).toBe(1);
       expect(result.stdout).toBe("");
       expect(result.stderr).toBe(
-        "kiste: Agents may only set the status draft or review. Approving or rejecting a version is up to a human. (HTTP 403)\n",
+        "kiste: Agents may only set the status draft or review, and not on a version a human approved or rejected. Approving or rejecting is up to a human; to change an approved or rejected version, upload a new one. (HTTP 403)\n",
       );
     }
     const machine = await kiste(["status", "space/anker", "approved", "--json"], { env, fetch });
     expect(JSON.parse(machine.stdout).error).toEqual({
       code: "agent_status_forbidden",
       message:
-        "Agents may only set the status draft or review. Approving or rejecting a version is up to a human. (HTTP 403)",
+        "Agents may only set the status draft or review, and not on a version a human approved or rejected. Approving or rejecting is up to a human; to change an approved or rejected version, upload a new one. (HTTP 403)",
       serverCode: "agent_status_forbidden",
     });
     expect(machine.stderr).toBe("");

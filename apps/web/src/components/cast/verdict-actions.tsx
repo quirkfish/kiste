@@ -86,22 +86,28 @@ function CommentDialog({
  * ohne Lauf Verwerfen der angezeigten Version mit Begründung) ab Bearbeiter (`mayWrite`), **Kommentieren** ab Kommentator
  * (`mayComment`). Was die Urteile schicken, steht in `verdicts.ts`; „Nehmen“ steht an den Kandidaten (`CandidateStrip`).
  * Passt zählt nur den ersten Klick: In „Neu“ verschwindet die Zeile sofort, und der zweite Klick eines Doppelklicks träfe
- * die nachrückende.
+ * die nachrückende. `verdicts` und `onCommented` kommen von der Liste (sie hält beim ersten Urteil den Zustand in der
+ * Adresse fest); ohne sie urteilt die Zeile mit eigenen.
  */
 export function VerdictActions({
   entry,
   project,
   mayWrite,
   mayComment,
+  verdicts: given,
+  onCommented,
 }: {
   entry: CastEntry;
   /** Slug des Projekts (für die @-Vorschläge im Kommentar). */
   project: string;
   mayWrite: boolean;
   mayComment: boolean;
+  verdicts?: Verdicts;
+  onCommented?: () => void;
 }) {
   const { t } = useTranslation();
-  const verdicts = useVerdicts();
+  const own = useVerdicts();
+  const verdicts = given ?? own;
   const [dialog, setDialog] = useState<"none" | "comment" | undefined>();
   // Wo die Zeile stehen bleibt (aufgeklappt, gemeldete Korrektur), zeigt sie das wartende Urteil: Ein zweiter Klick ist dann
   // bewusst ein Umentscheiden (es ersetzt das wartende), kein Versehen.
@@ -143,6 +149,7 @@ export function VerdictActions({
         onDialogChange={setDialog}
         verdicts={verdicts}
         mayComment={mayComment}
+        onJudged={(judged) => judged === "comment" && onCommented?.()}
       />
     </fieldset>
   );

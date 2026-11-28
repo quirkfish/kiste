@@ -121,6 +121,33 @@ describe("Status setzen", () => {
     expect(statusOf(anker.id, 2)).toBe("rejected");
   });
 
+  test("Agenten nehmen kein Urteil eines Menschen zurück: an approved und rejected 403 (ADR 0025, Nachtrag)", () => {
+    const { anker, anna, bot } = seed();
+    for (const judged of ["approved", "rejected"] as const) {
+      setVersionStatus(db, anna.actor, anker.id, 2, { status: judged });
+      const changes = listStatusChanges(db, anker.id).length;
+      for (const status of ["draft", "review"] as const) {
+        expect(() => setVersionStatus(db, bot.actor, anker.id, 2, { status })).toThrow(
+          expect.objectContaining({
+            code: "forbidden",
+            reason: "agent_status_forbidden",
+            message: expect.stringContaining("neue Version"),
+          }),
+        );
+      }
+      expect(statusOf(anker.id, 2)).toBe(judged);
+      expect(listStatusChanges(db, anker.id)).toHaveLength(changes);
+    }
+    // Andere Versionen bleiben offen; ein Mensch darf das Urteil zurücknehmen.
+    expect(setVersionStatus(db, bot.actor, anker.id, 1, { status: "review" }).status).toBe(
+      "review",
+    );
+    expect(setVersionStatus(db, anna.actor, anker.id, 2, { status: "review" }).status).toBe(
+      "review",
+    );
+    expect(setVersionStatus(db, bot.actor, anker.id, 2, { status: "draft" }).status).toBe("draft");
+  });
+
   test("jeder Wechsel zu einem anderen Status ist erlaubt, auch zurück; ohne Begründung `null`", () => {
     const { anker } = seed();
     let pairs = 0;

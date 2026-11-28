@@ -1328,18 +1328,34 @@ const statusOf = (db: Conn, id: string) =>
   db.select({ status: versions.status }).from(versions).where(eq(versions.id, id)).get()?.status;
 
 /**
+ * Die Version, die „Keiner passt“ verwirft: die der Wahl im Ziel; ist die Wahl in einem Rohmaterial-Set nicht gebaut, die
+ * des Favoriten (ADR 0021). `null` ohne Wahl oder ohne Version.
+ */
+function rejectedPickVersion(tx: Conn, set: Asset) {
+  const number = numberOf(tx, set.setPickId);
+  if (number === null) return null;
+  const version = candidateByNumber(tx, set.id, number).targetVersion;
+  if (version || !set.setRaw) return version;
+  const favorite = numberOf(tx, set.setFavoriteId);
+  return favorite === null ? null : candidateByNumber(tx, set.id, favorite).targetVersion;
+}
+
+/**
  * „Keiner passt“ an einem Set mit Wahl (ADR 0020): Die Version der Wahl im Ziel wird verworfen, mit `note` als
  * Begründung; ist die Wahl in einem Rohmaterial-Set nicht gebaut, die Version des Favoriten im Ziel, wenn es eine gibt
  * (ADR 0021). Eine schon verworfene bleibt, wie sie ist; ein Ziel, das inzwischen in einem anderen Projekt liegt, ändert
  * das Set nicht (wie `checkPickTarget`), die Entscheidung gilt trotzdem. Ohne Wahl geschieht nichts.
  */
-function rejectPick(tx: Conn, actor: CandidateActor, set: Asset, note: string) {
-  const number = numberOf(tx, set.setPickId);
-  if (number === null) return;
-  let version = candidateByNumber(tx, set.id, number).targetVersion;
-  if (!version && set.setRaw) {
-    const favorite = numberOf(tx, set.setFavoriteId);
-    version = favorite === null ? null : candidateByNumber(tx, set.id, favorite).targetVersion;
+function rejectPick(tx: Conn, actor: CandidateActor, set: Asset, note: string, shown?: number) {
+  const version = rejectedPickVersion(tx, set);
+  // `shown`: die Version, die der Mensch ansieht (wie `version` bei `picked`). Weicht sie ab (der Agent hat die Wahl
+  // verlegt), bricht die Transaktion ab, auch die Entscheidung wird nicht geschrieben.
+  if (shown !== undefined && version?.version !== shown) {
+    throw new DomainError(
+      "conflict",
+      `Die Version der Wahl im Ziel hat sich geändert (angezeigt: ${shown}, jetzt: ${version?.version ?? "keine"})`,
+      "version_changed",
+    );
   }
   if (
     version &&
@@ -1655,7 +1671,7 @@ export function setBuilt(
  */
 export type DecisionInput =
   | { kind: "picked"; number: number; makeCurrent?: boolean; version?: number }
-  | { kind: "none"; reasons?: readonly OutcomeReason[]; note?: string };
+  | { kind: "none"; reasons?: readonly OutcomeReason[]; note?: string; version?: number };
 
 /**
  * Der Text des Threads „Gewählt …“ (ADR 0021): wenn ein Mensch einen anderen Kandidaten als den Favoriten des Agenten
@@ -1729,7 +1745,8 @@ function decidedTargetOf(tx: Conn, set: Asset, picked: Picked) {
  *   Agenten, ihn zu bauen.
  * - `none`: Gibt es eine Wahl, wird ihre Version im Ziel verworfen (bei einer nicht gebauten Wahl die des Favoriten,
  *   `rejectPick`), mit der Notiz als Begründung (eine schon verworfene bleibt, wie sie ist; spätere Versionen auch; ein
- *   Ziel in einem anderen Projekt bleibt unberührt). Die Wahl bleibt gespeichert.
+ *   Ziel in einem anderen Projekt bleibt unberührt). Die Wahl bleibt gespeichert. Nennt `version` eine andere als die
+ *   Version, die verworfen würde (oder gibt es keine): `conflict` (`version_changed`), nichts wird geschrieben.
  *
  * Danach folgt der Thread „Gewählt: …“ aus der Entscheidung (`syncPickThread`). Alles in einer Transaktion.
  * `actor.audit`: `set.decided` mit Art, Nummer, `makeCurrent` und der ersetzten Entscheidung, dazu `asset.created` für ein
@@ -1792,7 +1809,7 @@ export function decideSet(
         }
       }
     } else {
-      rejectPick(tx, statusActor, set, note);
+      rejectPick(tx, statusActor, set, note, input.version);
     }
     // `updated_at` rückt von selbst vor: Die Entscheidung zählt als Aktivität des Sets.
     tx.update(assets)

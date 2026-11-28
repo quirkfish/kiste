@@ -8,6 +8,7 @@ import {
 } from "@kiste/api";
 import {
   type AssetType,
+  CAST_MAX_PAGE_SIZE,
   CAST_PAGE_SIZE,
   type CastState,
   COMMENTS_MAX_PAGE_SIZE,
@@ -345,38 +346,55 @@ export const castQuery = (project: string, filter: { state?: CastState; type?: A
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
 
+/** Alle neuen Einträge eines Projekts, Seite für Seite mit der größten Seite (`CAST_MAX_PAGE_SIZE`), und die erste Seite. */
+async function allNew(project: string, signal: AbortSignal) {
+  const page = (cursor?: string) =>
+    client.api
+      .GET("/projects/{project}/cast", {
+        params: { path: { project }, query: { state: "new", limit: CAST_MAX_PAGE_SIZE, cursor } },
+        signal,
+      })
+      .then(unwrap);
+  const first = await page();
+  const items = [...first.items];
+  for (let next = first.nextCursor; next; ) {
+    const more = await page(next);
+    items.push(...more.items);
+    next = more.nextCursor;
+  }
+  return { first, items };
+}
+
 /**
- * Der Abzug des Durchgangs (ADR 0025, Abschnitt 4): alle neuen Einträge eines Projekts (alle Seiten, Reihenfolge des
- * Servers) und `asOf` der ersten Seite. Liegt bewusst nicht unter `ASSETS_KEY` und veraltet nie: Urteile nehmen Einträge aus
- * „Neu“, der Durchgang soll aber bei Reihenfolge und „3 von 8“ bleiben. `opened` unterscheidet die Abzüge: Jedes Öffnen
- * (Neuladen) nimmt einen neuen.
+ * Der Abzug des Durchgangs (ADR 0025, Abschnitt 4): alle neuen Einträge eines Projekts, aller Typen (Reihenfolge des
+ * Servers), dazu `asOf` und `syncedAt` der ersten Seite. Den Filter nach Typ wendet der Durchgang selbst an: „Rest als
+ * gesehen markieren“ gilt für das ganze Projekt und nennt die Zahl aller Einträge des Abzugs ohne Urteil (ADR 0025,
+ * Nachtrag). Liegt bewusst nicht unter `ASSETS_KEY` und veraltet nie: Urteile nehmen Einträge aus „Neu“, der Durchgang soll
+ * aber bei Reihenfolge und „3 von 8“ bleiben. `opened` unterscheidet die Abzüge: Jedes Öffnen (Neuladen) nimmt einen neuen.
  */
-export const passSnapshotQuery = (project: string, type: AssetType | undefined, opened: number) =>
+export const passSnapshotQuery = (project: string, opened: number) =>
   queryOptions({
-    queryKey: ["pass", project, type ?? null, opened],
+    queryKey: ["pass", project, opened],
     queryFn: async ({ signal }) => {
-      const page = (cursor?: string) =>
-        client.api
-          .GET("/projects/{project}/cast", {
-            params: {
-              path: { project },
-              query: { state: "new", type, limit: CAST_PAGE_SIZE, cursor },
-            },
-            signal,
-          })
-          .then(unwrap);
-      const first = await page();
-      const items = [...first.items];
-      for (let next = first.nextCursor; next; ) {
-        const more = await page(next);
-        items.push(...more.items);
-        next = more.nextCursor;
-      }
-      return { items, asOf: first.asOf };
+      const { first, items } = await allNew(project, signal);
+      return { items, asOf: first.asOf, syncedAt: first.syncedAt };
     },
     staleTime: Number.POSITIVE_INFINITY,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
+  });
+
+/**
+ * Wie viele Assets des Projekts seit dem Abzug des Durchgangs (`asOf`) neu sind: Sie bleiben nach „Rest als gesehen
+ * markieren“ neu (ADR 0025, Nachtrag). Unter `ASSETS_KEY`: Nach jedem Urteil lädt es neu.
+ */
+export const passSinceQuery = (project: string, asOf: string) =>
+  queryOptions({
+    queryKey: [...ASSETS_KEY, "cast", project, "since", asOf],
+    queryFn: async ({ signal }) => {
+      const { items } = await allNew(project, signal);
+      return items.filter((entry) => entry.changedAt > asOf).length;
+    },
   });
 
 /**

@@ -18,9 +18,11 @@ import {
   createProject,
   createVersion,
   type Db,
+  decideSet,
   openDb,
   registerBlob,
   setAssetArchived,
+  setBuilt,
   setFavorite,
   setProjectSeen,
   setVersionStatus,
@@ -112,7 +114,8 @@ describe("Zustände", () => {
     expect(result.counts).toEqual({ waiting: 0, new: 4, in_game: 0, left_game: 0, never: 3 });
     expect(result.seenAt).toBeNull();
     expect(result.syncedAt).toBeNull();
-    expect(result.asOf).toEqual(new Date(T0 + 1000));
+    // 1 ms vor der Abfrage: Eine Version aus derselben Millisekunde gilt nach „Alles gesehen“ nicht als gesehen.
+    expect(result.asOf).toEqual(new Date(T0 + 999));
   });
 
   test("Rangfolge: ein Asset mit Erwähnung und neuer Version ist `waiting`, nicht `new`", () => {
@@ -182,6 +185,67 @@ describe("Zustände", () => {
       ["favorit-lauf-2", "new"],
       ["anker", "new"],
     ]);
+  });
+
+  test("ein Asset ohne Version ist nicht `new`: Es gibt nichts zu beurteilen (ADR 0025, Nachtrag)", () => {
+    const { project, bot, rainer } = seed();
+    createAsset(db, { project: project.id, name: "Leer" });
+    asset(project.id, "Voll", bot.id);
+    expect(Object.fromEntries(states(view(rainer.id, project.id)))).toEqual({
+      leer: "never",
+      voll: "new",
+    });
+    expect(castCounts(db, { userId: rainer.id })[0]?.new).toBe(1);
+  });
+
+  test("eine ungebaute Wahl eines Menschen nach der aktuellen Version macht das Ziel nicht `new`; gebaut oder überholt schon (ADR 0025, Nachtrag)", () => {
+    const { project, bot, rainer } = seed();
+    const ziel = asset(project.id, "Ziel", bot.id);
+    const set = createCandidateSet(db, {
+      project: project.id,
+      name: "Ziel, Aufnahmen",
+      raw: true,
+      target: ziel.id,
+    });
+    addCandidates(
+      db,
+      set.id,
+      [1, 2].map((i) => {
+        const sha256 = String(i).repeat(64);
+        registerBlob(db, { sha256, size: 1, mime: "image/png" });
+        return { files: [{ path: `take_${i}.png`, sha256, role: "main" as const }] };
+      }),
+      bot.id,
+    );
+    // v1 ist #1 gebaut und der Favorit; so wartet das Set nicht auf eine Wahl.
+    setBuilt(db, { userId: bot.id }, set.id, { number: 1, version: 1 });
+    setFavorite(db, { userId: bot.id }, set.id, 1);
+    expect(states(view(rainer.id, project.id))).toEqual([["ziel", "new"]]);
+
+    const takeTwo = () =>
+      decideSet(db, { userId: rainer.id }, set.id, {
+        kind: "picked",
+        number: 2,
+        makeCurrent: true,
+      });
+    at(1000);
+    takeTwo();
+    // Der Agent ist dran: Er baut #2.
+    expect(states(view(rainer.id, project.id))).toEqual([["ziel", "never"]]);
+    expect(castCounts(db, { userId: rainer.id })[0]?.new).toBe(0);
+
+    // Lädt er eine Version hoch, ist die Wahl älter als die aktuelle Version: wieder neu.
+    at(2000);
+    createVersion(db, { assetId: ziel.id, files, createdBy: bot.id });
+    expect(states(view(rainer.id, project.id))).toEqual([["ziel", "new"]]);
+
+    // Eine neue Wahl danach gilt wieder; ordnet der Agent dann #2 eine Version zu, ist die Wahl gebaut und die Version
+    // zu beurteilen.
+    at(3000);
+    takeTwo();
+    expect(states(view(rainer.id, project.id))).toEqual([["ziel", "never"]]);
+    setBuilt(db, { userId: bot.id }, set.id, { number: 2, version: 2 });
+    expect(states(view(rainer.id, project.id))).toEqual([["ziel", "new"]]);
   });
 
   test("archivierte Assets und Assets im Papierkorb fehlen", () => {
@@ -450,20 +514,22 @@ describe("Durchgang (`setProjectSeen`)", () => {
     asset(project.id, "Kabine", bot.id);
     at(2000);
     const asOf = view(rainer.id, project.id).asOf;
+    asset(project.id, "Gleich", bot.id); // in derselben Millisekunde wie die Abfrage, nach ihr
     at(3000);
     asset(project.id, "Boje", bot.id); // nach dem Laden der Liste
 
-    expect(setProjectSeen(db, rainer.id, project.slug, asOf)).toEqual(new Date(T0 + 2000));
+    expect(setProjectSeen(db, rainer.id, project.slug, asOf)).toEqual(new Date(T0 + 1999));
     const after = view(rainer.id, project.id);
-    expect(after.seenAt).toEqual(new Date(T0 + 2000));
+    expect(after.seenAt).toEqual(new Date(T0 + 1999));
     expect(states(after)).toEqual([
       ["boje", "new"],
+      ["gleich", "new"],
       ["kabine", "never"],
       ["anker", "never"],
     ]);
     // Rückwärts ändert nichts.
     expect(setProjectSeen(db, rainer.id, project.id, new Date(T0 + 500))).toEqual(
-      new Date(T0 + 2000),
+      new Date(T0 + 1999),
     );
     // In die Zukunft wird auf jetzt gekappt.
     at(4000);
@@ -472,7 +538,7 @@ describe("Durchgang (`setProjectSeen`)", () => {
     );
     expect(view(rainer.id, project.id).counts.new).toBe(0);
     // Die Marke gilt je Mensch: Für Anna ist alles neu.
-    expect(view(anna.id, project.id).counts.new).toBe(3);
+    expect(view(anna.id, project.id).counts.new).toBe(4);
     // Ein unbekanntes Projekt gibt es nicht.
     expect(() => setProjectSeen(db, rainer.id, "gibt-es-nicht", new Date())).toThrow(
       expect.objectContaining({ code: "not_found" }),

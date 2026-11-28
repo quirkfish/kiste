@@ -5,7 +5,8 @@
 //   `candidates` ist ein eigener Eintrag (`kind = candidate_set`); andere Sets haben nie einen Eintrag.
 // - `new`: nicht beurteilt und seit dem letzten Durchgang (`project_seen.seen_at`) geändert; ohne Zeile alles nicht
 //   Beurteilte. Beurteilt ist die aktuelle Version, wenn ihr Status `approved` oder `rejected` ist oder ein Mensch (kein
-//   Agent) an ihr einen offenen Wurzelthread hat.
+//   Agent) an ihr einen offenen Wurzelthread hat, oder wenn die Entscheidung `picked` eines Menschen nach ihr auf einen
+//   ungebauten Kandidaten eines Laufs fiel (ADR 0025, Nachtrag). Ein Asset ohne Version ist nie `new`.
 // - sonst der Zustand „im Spiel“ (`usage`, ADR 0023).
 //
 // `changedAt` ist das spätere von (a) dem Anlegen der aktuellen Version und (b) dem frühesten `since` aller `usage`-Zeilen
@@ -113,7 +114,7 @@ export type Cast = {
   nextCursor: string | null;
   /** Einträge je Zustand, mit `type` gefiltert, ohne `state`. */
   counts: Record<CastState, number>;
-  /** Zeitpunkt der Abfrage: der Wert, den „Alles gesehen“ als `until` an `setProjectSeen` gibt. */
+  /** 1 ms vor dem Beginn der Abfrage: der Wert, den „Alles gesehen“ als `until` an `setProjectSeen` gibt. */
   asOf: Date;
   /** Letzter Durchgang des Betrachters, `null` ohne. */
   seenAt: Date | null;
@@ -286,6 +287,26 @@ function castRows(
       .map((r) => r.assetId),
   );
 
+  // Beurteilt durch eine ungebaute Wahl (ADR 0025, Nachtrag): Die Entscheidung `picked` eines Menschen zeigt auf einen
+  // Kandidaten ohne Version im Ziel und fiel nach dem Anlegen der aktuellen Version; der Agent ist dran (er baut ihn).
+  // Nur entschiedene Sets (Index `assets_set_outcome`), im Projekt ihres Ziels wie bei den Läufen.
+  const pickedUnbuilt = new Set(
+    db
+      .all<{ assetId: string }>(sql`
+        SELECT DISTINCT a.id AS assetId
+        FROM assets s
+        JOIN candidates c ON c.version_id = s.set_pick_id
+        JOIN assets a ON a.id = s.set_target_id AND a.project_id = s.project_id
+        JOIN projects p ON p.id = a.project_id
+        LEFT JOIN versions v ON v.id = a.current_version_id
+        LEFT JOIN users u ON u.id = s.set_outcome_by
+        WHERE s.set_outcome = 'picked' AND s.kind = 'candidate_set' AND s.archived_at IS NULL
+          AND s.deleted_at IS NULL AND c.target_version_id IS NULL
+          AND (u.kind IS NULL OR u.kind <> 'agent')
+          AND s.set_outcome_at > coalesce(v.created_at, 0) AND a.kind = 'asset' AND ${assetFilter}`)
+      .map((r) => r.assetId),
+  );
+
   const usage = usageFacts(db, assetFilter, (id) => baseById.get(id)?.currentVersionId ?? null);
 
   // „Wartet auf dich“: die Gründe der Sicht `me`; die eines Sets mit Ziel gehören dem Ziel.
@@ -369,11 +390,16 @@ function castRows(
     const facts = usage.get(b.assetId) ?? NEVER;
     const changedAt = Math.max(b.versionCreated ?? b.assetCreated, facts.firstUsed ?? 0);
     const waits = waiting.get(b.assetId);
-    const judged = b.status === "approved" || b.status === "rejected" || threaded.has(b.assetId);
+    const judged =
+      b.status === "approved" ||
+      b.status === "rejected" ||
+      threaded.has(b.assetId) ||
+      pickedUnbuilt.has(b.assetId);
     const seen = seenOf(b.projectId);
+    // Ohne Version gibt es nichts zu beurteilen: nie `new` (ADR 0025, Nachtrag).
     const state: CastState = waits
       ? "waiting"
-      : !judged && (seen === null || changedAt > seen)
+      : b.currentVersionId !== null && !judged && (seen === null || changedAt > seen)
         ? "new"
         : facts.state;
     return {
@@ -647,7 +673,9 @@ const emptyCounts = (): Record<CastState, number> =>
  * größere ID), geblättert über Einträge. Archivierte Assets, Assets im Papierkorb und Assets archivierter Projekte fehlen.
  */
 export function cast(db: Conn, filter: CastFilter): Cast {
-  const asOf = new Date();
+  // 1 ms vor der Abfrage: Gesehen ist, was sich bis `asOf` geändert hat (`changedAt > seen` ist neu); eine Version aus
+  // derselben Millisekunde, die nach der Abfrage entstand, bleibt so neu.
+  const asOf = new Date(Date.now() - 1);
   const limit = Math.min(Math.max(filter.limit ?? CAST_PAGE_SIZE, 1), CAST_MAX_PAGE_SIZE);
   const cursor = filter.cursor === undefined ? undefined : decodeCursor(filter.cursor);
   const project = getProject(db, filter.project, filter.projectIds);

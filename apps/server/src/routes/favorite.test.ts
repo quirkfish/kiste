@@ -250,6 +250,19 @@ describe("PUT /candidate-sets/{id}/decision", () => {
     expect((await s.versions(s.anchor.id)).map((v) => v.status)).toEqual(["draft", "approved"]);
   });
 
+  test("none mit version, die nicht passt: 409 version_changed, weder Entscheidung noch Status", async () => {
+    const s = await setup();
+    await s.favorite(s.set.id, 2);
+    const res = await s.decide(s.set.id, { kind: "none", note: "nein", version: 1 });
+    expect(res.status, JSON.stringify(res.body)).toBe(409);
+    expect(res.body.error.code).toBe("version_changed");
+    expect((await s.t.api("GET", `/candidate-sets/${s.set.id}`)).body.decision).toBeNull();
+    expect((await s.versions(s.anchor.id)).map((v) => v.status)).toEqual(["draft", "draft"]);
+    const ok = await s.decide(s.set.id, { kind: "none", note: "nein", version: 2 });
+    expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+    expect((await s.versions(s.anchor.id)).map((v) => v.status)).toEqual(["draft", "rejected"]);
+  });
+
   test("mit Idempotency-Key: die Wiederholung schreibt keinen zweiten Verlaufseintrag und keine zweite Audit-Zeile", async () => {
     const s = await setup();
     await s.favorite(s.set.id, 2);
