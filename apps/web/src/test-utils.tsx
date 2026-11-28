@@ -44,6 +44,7 @@ import { type InboxState, inboxApi } from "./test-inbox";
 import { membersApi } from "./test-members";
 import { type ElsewhereChange, statusApi } from "./test-status";
 import { type TokenData, tokensApi } from "./test-tokens";
+import { type Consumer, type UsageRow, usageApi } from "./test-usage";
 
 export type { FakeAccount, FakeLink } from "./test-accounts";
 export { account, invitation } from "./test-accounts";
@@ -58,6 +59,7 @@ export { inboxEntry } from "./test-inbox";
 export { human, member } from "./test-members";
 export { statusChange } from "./test-status";
 export { agent, apiToken, secretOf } from "./test-tokens";
+export { consumer, usageRow } from "./test-usage";
 
 export const ME = { id: "u1", handle: "rainer", name: "Rainer", kind: "human", isAdmin: true };
 export const PASSWORD = "richtiges-passwort";
@@ -113,6 +115,13 @@ export type FakeState = {
    * nimmt das Projekt heraus).
    */
   members?: Record<string, Member[]>;
+  /**
+   * Zeilen „im Spiel“ je Asset-ID (`GET /assets/{id}/usage`, ADR 0026), offene zuerst. Der Fake liest und ändert sie direkt:
+   * Abmelden eines Verbrauchers schließt seine offenen Zeilen.
+   */
+  usage?: Record<string, UsageRow[]>;
+  /** Verbraucher je Projekt-Slug (`/projects/{project}/consumers…`, ADR 0026), nach Name; der Fake liest und ändert sie direkt. */
+  consumers?: Record<string, Consumer[]>;
   /** Einträge des Audit-Logs für `GET /audit` (nur für Admins, wie beim Server), neueste zuerst; der Fake liest sie je Anfrage neu. */
   audit?: AuditEvent[];
   /** Agenten für `GET /agents` (nur für Admins, wie beim Server). */
@@ -889,6 +898,22 @@ export function fakeServer(state: FakeState) {
               },
               route,
               body,
+            ) ??
+            usageApi(
+              {
+                get usage() {
+                  state.usage ??= {};
+                  return state.usage;
+                },
+                get consumers() {
+                  state.consumers ??= {};
+                  return state.consumers;
+                },
+                projects,
+                me,
+                roleIn: (p) => roleIn(p, me),
+              },
+              route,
             ) ??
             projectsApi(projects, me, route, body) ??
             assetsApi(

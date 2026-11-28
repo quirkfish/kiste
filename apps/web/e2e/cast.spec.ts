@@ -1,4 +1,5 @@
 import { unwrap } from "@kiste/api";
+import type { ProjectRole } from "@kiste/core";
 import type { Page } from "@playwright/test";
 import { seed, seedAsAgent, setupAdmin } from "./data.ts";
 import { apiAs, inviteMember, ROLE_USERS } from "./data-team.ts";
@@ -155,6 +156,100 @@ test("ein Betrachter sieht die Seite", async ({ page, baseURL, openAs }) => {
   await expect(own.getByRole("button", { name: "Upload files" })).toHaveCount(0);
 });
 
+/**
+ * „Kritzel“, für das zwei Spiele melden (ADR 0026): `kritzel-spiel` benutzt Held, `moon-spiel` Alt. Mit `member` wird der
+ * Mensch dieser Rolle Mitglied; das Ergebnis sind seine Zugangsdaten.
+ */
+async function twoConsumers(page: Page, baseURL: string, member: ProjectRole = "project_admin") {
+  await setupAdmin(page);
+  const data = seed(baseURL);
+  await data.createProject("Kritzel");
+  await data.createImage("kritzel", "Held");
+  await data.createImage("kritzel", "Alt");
+  const sync = async (consumer: string, asset: string) =>
+    unwrap(
+      await data.client.api.PUT("/projects/{project}/usage", {
+        params: { path: { project: "kritzel" } },
+        body: { consumer, entries: [{ asset, version: 1, path: `sprites/${asset}.png` }] },
+      }),
+    );
+  await sync("kritzel-spiel", "held");
+  await sync("moon-spiel", "alt");
+  const person = ROLE_USERS[member];
+  await inviteMember(baseURL, { ...person, memberships: [{ project: "kritzel", role: member }] });
+  return person;
+}
+
+const consumers = (page: Page) =>
+  page.getByRole("region", { name: "Consumers" }).getByRole("list", { name: "Consumers" });
+
+test("zwei Verbraucher: die Zeile nennt ihren, ein Projekt-Admin meldet einen ab, dessen Asset ist nicht mehr im Spiel", async ({
+  page,
+  baseURL,
+  openAs,
+}) => {
+  const admin = await openAs(await twoConsumers(page, baseURL, "project_admin"));
+  // Alles bis hierher hat er gesehen: Sonst stünden beide unter „Neu“, das vor den Spiel-Zuständen kommt.
+  const seen = await apiAs(admin.context(), "PUT", "/api/v1/projects/kritzel/seen", {
+    until: new Date().toISOString(),
+  });
+  expect(seen.status()).toBe(200);
+  await admin.goto("/p/kritzel?state=in_game");
+  await expect(rows(admin)).toHaveCount(2);
+  await expect(
+    admin.locator('main [data-cast-row="Held"]').getByText("kritzel-spiel · sprites/held.png"),
+  ).toBeVisible();
+  await expect(
+    admin.locator('main [data-cast-row="Alt"]').getByText("moon-spiel · sprites/alt.png"),
+  ).toBeVisible();
+
+  await admin
+    .getByRole("navigation", { name: "Project views" })
+    .getByRole("link", { name: "Settings" })
+    .click();
+  await expect(consumers(admin).getByRole("heading", { level: 3 })).toHaveText([
+    "kritzel-spiel",
+    "moon-spiel",
+  ]);
+  await expect(consumers(admin).getByText("1 file in the game", { exact: false })).toHaveCount(2);
+  await admin.getByRole("button", { name: "Sign off moon-spiel" }).click();
+  const dialog = admin.getByRole("dialog", { name: "Sign off moon-spiel?" });
+  await expect(dialog).toContainText("no longer count as in the game");
+  await dialog.getByRole("button", { name: "Sign off" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(consumers(admin).getByRole("heading", { level: 3 })).toHaveText(["kritzel-spiel"]);
+
+  await admin.goto("/p/kritzel?state=all");
+  await expect(
+    admin.getByRole("navigation", { name: "States" }).getByRole("link", { name: /Left the game/ }),
+  ).toHaveText(/Left the game\s*1/);
+  await admin.goto("/p/kritzel?state=left_game");
+  await expect(rows(admin)).toHaveAttribute("data-cast-row", "Alt");
+  await admin.goto("/p/kritzel?state=in_game");
+  await expect(rows(admin)).toHaveAttribute("data-cast-row", "Held");
+
+  // Die Seite des Assets nennt die Zeilen je Verbraucher.
+  await admin.goto("/p/kritzel/a/alt");
+  const inGame = admin.getByRole("region", { name: "In the game" });
+  await expect(inGame.getByText("moon-spiel · sprites/alt.png")).toBeVisible();
+  await expect(inGame.getByText(/until/)).toBeVisible();
+});
+
+test("ein Bearbeiter sieht die Verbraucher, aber kein „Abmelden“", async ({
+  page,
+  baseURL,
+  openAs,
+}) => {
+  const editor = await openAs(await twoConsumers(page, baseURL, "editor"));
+  await editor.goto("/p/kritzel/settings");
+  await expect(consumers(editor).getByRole("heading", { level: 3 })).toHaveText([
+    "kritzel-spiel",
+    "moon-spiel",
+  ]);
+  await expect(editor.getByRole("button", { name: /Sign off/ })).toHaveCount(0);
+  await expect(editor.getByRole("region", { name: "Members" })).toHaveCount(0);
+});
+
 test.describe("phone, 390 × 844", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
@@ -171,5 +266,25 @@ test.describe("phone, 390 × 844", () => {
     await page.goto("/p/moon-base");
     await expect(page.getByRole("note")).toBeVisible();
     await expectPhoneFit(page, "cast without sync");
+  });
+
+  test("die Verbraucher in den Einstellungen und die Rückfrage zum Abmelden passen aufs Handy", async ({
+    page,
+    baseURL,
+  }) => {
+    // Der globale Admin: `openAs` öffnet einen Kontext ohne die Maße des Handys.
+    await twoConsumers(page, baseURL);
+    const admin = page;
+    await admin.goto("/p/kritzel/settings");
+    await expect(consumers(admin).getByRole("heading", { level: 3 })).toHaveCount(2);
+    await expectPhoneFit(admin, "consumers");
+
+    await admin.getByRole("button", { name: "Sign off moon-spiel" }).click();
+    await expect(admin.getByRole("dialog", { name: "Sign off moon-spiel?" })).toBeVisible();
+    await expectPhoneFit(admin, "sign-off confirmation");
+
+    await admin.goto("/p/kritzel/a/held");
+    await expect(admin.getByRole("region", { name: "In the game" })).toBeVisible();
+    await expectPhoneFit(admin, "asset in the game");
   });
 });

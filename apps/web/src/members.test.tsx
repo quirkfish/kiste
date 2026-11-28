@@ -1,5 +1,5 @@
 // Projekteinstellungen mit Mitgliederverwaltung (#193): Liste, Hinzufügen, Rolle ändern, Entfernen, letzter Projekt-Admin
-// und wer Seite und Reiter sieht. Der Fake-Server (`test-members.ts`) hält die Regeln des echten Servers (#186).
+// und wer die Mitglieder sieht (die Seite selbst sieht seit ADR 0026 jeder im Projekt, wegen der Verbraucher). Der Fake-Server (`test-members.ts`) hält die Regeln des echten Servers (#186).
 import type { Member, ProjectRole, UserRef } from "@kiste/api";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
@@ -190,9 +190,7 @@ test("eigene Herabstufung als Projekt-Admin: erst die Rückfrage, danach weg von
   fireEvent.change(roleOf("Rainer"), { target: { value: "editor" } });
   let dialog = within(await screen.findByRole("dialog", { name: "Change your own role?" }));
   expect(
-    dialog.getByText(
-      "As Editor you can no longer manage this project, and this page disappears for you.",
-    ),
+    dialog.getByText("As Editor you can no longer manage this project or its members."),
   ).toBeTruthy();
   // Abbrechen: nichts gesendet, die Rolle bleibt.
   fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
@@ -205,9 +203,10 @@ test("eigene Herabstufung als Projekt-Admin: erst die Rückfrage, danach weg von
   fireEvent.click(dialog.getByRole("button", { name: "Change my role" }));
   await waitFor(() => expect(router.state.location.pathname).toBe("/p/space-boys"));
   expect(routes(calls, "PATCH")).toEqual([expect.objectContaining({ body: { role: "editor" } })]);
-  // Die Projektliste kennt die neue Rolle: kein Reiter „Settings“ mehr.
-  const tabs = within(await screen.findByRole("navigation", { name: "Project views" }));
-  await waitFor(() => expect(tabs.queryByRole("link", { name: "Settings" })).toBeNull());
+  // Die Projektliste kennt die neue Rolle: Die Einstellungen zeigen nur noch die Verbraucher (ADR 0026).
+  await router.navigate({ to: "/p/$project/settings", params: { project: "space-boys" } });
+  await screen.findByRole("region", { name: "Consumers" });
+  expect(screen.queryByRole("region", { name: "Members" })).toBeNull();
 });
 
 test("globaler Admin mit eigener Mitgliedschaft: Selbstherabstufung ohne Rückfrage, er bleibt auf der Seite", async () => {
@@ -286,23 +285,17 @@ test("letzter Projekt-Admin am Server (zwei Admins gleichzeitig): der Text statt
 });
 
 test.each(ROLES.filter((r) => r !== "project_admin"))(
-  "%s: unter der Adresse die 404-Seite, kein Reiter, keine Anfrage an die Mitglieder",
+  "%s: die Einstellungen zeigen nur die Verbraucher (ADR 0026), keine Mitglieder und keine Anfrage an sie",
   async (role: ProjectRole) => {
     const calls = fakeServer({
       loggedIn: true,
       ...asRole(role),
       members: { "space-boys": [member(BEN, "project_admin")] },
     });
-    const router = renderApp(PATH);
-    await screen.findByRole("heading", { name: "Page not found", level: 1 });
+    renderApp(PATH);
+    await screen.findByRole("region", { name: "Consumers" });
     expect(screen.queryByRole("list", { name: "Members" })).toBeNull();
     expect(calls.some((c) => c.route.startsWith(`GET ${MEMBERS}`))).toBe(false);
-
-    await router.navigate({ to: "/p/$project", params: { project: "space-boys" } });
-    await roleLoaded("space-boys");
-    const tabs = within(await screen.findByRole("navigation", { name: "Project views" }));
-    expect(tabs.getByRole("link", { name: "Assets" })).toBeTruthy();
-    expect(tabs.queryByRole("link", { name: "Settings" })).toBeNull();
   },
 );
 
@@ -354,7 +347,7 @@ test("Ladezustand: solange die Rolle unbekannt ist, weder die Seite noch ein fal
   await screen.findByRole("list", { name: "Members" });
 });
 
-test("Ladezustand eines Bearbeiters: erst nach der Projektliste die 404-Seite", async () => {
+test("Ladezustand eines Bearbeiters: erst nach der Projektliste die Seite, ohne Mitglieder", async () => {
   let release = () => {};
   const projectsBlocked = new Promise<void>((resolve) => {
     release = resolve;
@@ -363,7 +356,9 @@ test("Ladezustand eines Bearbeiters: erst nach der Projektliste die 404-Seite", 
   renderApp(PATH);
   await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
   expect(screen.queryByRole("heading", { name: "Page not found" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Consumers" })).toBeNull();
 
   await act(async () => release());
-  await screen.findByRole("heading", { name: "Page not found", level: 1 });
+  await screen.findByRole("region", { name: "Consumers" });
+  expect(screen.queryByRole("region", { name: "Members" })).toBeNull();
 });

@@ -587,7 +587,7 @@
     },
     "leaveDemote": {
       "title": "Change your own role?",
-      "description": "As {{role}} you can no longer manage this project, and this page disappears for you.",
+      "description": "As {{role}} you can no longer manage this project or its members.",
       "confirm": "Change my role"
     },
     "add": "Add member",
@@ -601,6 +601,24 @@
       "last_project_admin": "A project needs at least one project admin. Make someone else one first.",
       "not_found": "This person is no longer available, or no longer a member.",
       "invalid": "Only people can be members, not agents."
+    }
+  },
+  "consumers": {
+    "title": "Consumers",
+    "intro": "Repositories that report which assets the game uses (kiste sync), each under its own name. A project admin signs off the list of a repository that no longer exists.",
+    "list": "Consumers",
+    "files_one": "{{count}} file in the game · since {{date}}",
+    "files_other": "{{count}} files in the game · since {{date}}",
+    "empty": "No consumer reports for this project yet",
+    "emptyHint": "Kiste learns which assets a game uses from the game's repository: run `kiste init` there once and then `kiste sync`.",
+    "signOff": "Sign off",
+    "signOffLabel": "Sign off {{name}}",
+    "signOffDialog": {
+      "title": "Sign off {{name}}?",
+      "description": "The assets of {{name}} no longer count as in the game, unless another consumer uses them. If the repository still exists, its next kiste sync reports it again."
+    },
+    "errors": {
+      "not_found": "This consumer has no files in the game anymore."
     }
   },
   "assets": {
@@ -803,6 +821,11 @@
       "openRendition": "Open rendition {{kind}}",
       "pending": "Renditions are being generated …",
       "failed": "Generating the renditions failed."
+    },
+    "inGame": {
+      "title": "In the game",
+      "since": "v{{version}} · since {{date}}",
+      "until": "v{{version}} · until {{date}}"
     }
   },
   "guestLinks": {

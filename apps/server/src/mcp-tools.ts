@@ -179,7 +179,7 @@ export const HINTS: Record<string, string> = {
   // ausgibt.
   // Löschvorschläge (ADR 0024).
   in_game:
-    "The asset is in the game (kiste.json of the game's repo), so it cannot be suggested for deletion. Remove it from the game and run kiste sync first.",
+    "The asset is in the game (kiste.json of a repo that uses it), so it cannot be suggested for deletion. Remove it from every repo that uses it and run kiste sync there first; get_asset names the consumers in inGame.usedAs.",
   trashed: "The asset is already in the trash; a human deletes it or restores it.",
   set_archived: "The candidate set is archived; a human has to restore it in the web UI first.",
   target_archived: "The target asset is archived; a human has to restore it in the web UI first.",
@@ -416,7 +416,7 @@ const SERVER_INSTRUCTIONS = `Kiste stores the assets of creative projects (image
 - Files never go through MCP. upload_version and add_candidates return presigned URLs: upload with curl -sS --fail-with-body -T <file> "<url>" (no token; not -f, which hides the error JSON of a failed upload). get_download_url returns a URL for curl -fsSo <file> "<url>".
 - Renditions (e.g. preview-glb, the 3D preview of a .blend) go first: upload_rendition gives a URL per file, its upload answers with the sha256, and that goes into renditions of upload_version or add_candidates.
 - Status of a version: draft, review, approved, rejected. Agents set only draft or review; approving and rejecting is up to humans. review means "I consider it done": it waits for no one and rings no bell, a human looks at it when they review the project (as "new" since their last pass); draft is only for steps in between. A finished result goes to review, also each motif of a series that is not a candidate set. To ask a human something, @mention them in a comment.
-- In the game (ADR 0023): Kiste knows which versions a game uses from kiste.json in the game's repo. Exactly one repo reports for a Kiste project: the repo of its consumer (usually the game). There, run kiste init once, fetch assets only with kiste pull (it records each file), and run kiste sync after every change to those assets (it drops deleted files and reports the list). This is required, not optional: as long as that repo never ran kiste sync, the humans' project view cannot tell what is in use. Each kiste sync replaces the whole list of every Kiste project it reports, so a second repo would close the first one's entries: A repo that only uses single assets of another Kiste project does not run kiste sync for now. get_asset shows inGame; search_assets filters with inGame (in_game, left_game, never). Copying a file into the game past the CLI keeps it invisible to Kiste.
+- In the game (ADR 0023, ADR 0026): Kiste knows which versions a game uses from kiste.json in the game's repo. In every repo that uses assets from Kiste, run kiste init once (it names the repo's consumer after its directory; --name sets another), fetch assets only with kiste pull (it records each file), and run kiste sync after every change to those assets (it drops deleted files and reports the list). This is required, not optional: as long as a repo never ran kiste sync, the humans' project view cannot tell what it uses. A repo reports under its own name for every Kiste project it has files from, and each kiste sync replaces only that repo's list in those projects; the token needs write access there. get_asset shows inGame (usedAs names the consumer of each path); search_assets filters with inGame (in_game, left_game, never). Copying a file into the game past the CLI keeps it invisible to Kiste.
 - Deleting: agents never delete. If an asset or set is obsolete (a duplicate, a superseded experiment), flag it with suggest_deletion and a reason; a human decides. Assets in the game cannot be suggested.
 - Tools that create something take an optional idempotencyKey: one random key per operation, the same key when retrying.
 - A token acts with the role its user has in each project, editor at most (agent tokens act as editor in the projects they may use). A 404 for a project or asset you should see means the token's project list or the user's membership does not cover it; Error insufficient_role (HTTP 403) means the role is too low: ask a project admin. Neither changes by retrying.
@@ -580,7 +580,7 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
           '"true": only assets with open comments, "false": only without',
         ),
         inGame: SearchQuery.shape.inGame.describe(
-          '"in_game": a version is used by the game (as of the last kiste sync), "left_game": was used, no longer is, "never": never used; assets only',
+          '"in_game": a version is used by a game (in the list of any consumer, as of its last kiste sync), "left_game": was used, no longer is, "never": never used; assets only',
         ),
         from: SearchQuery.shape.from.describe("Created on or after (ISO date or timestamp)"),
         to: SearchQuery.shape.to.describe(
@@ -616,7 +616,7 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
     "get_asset",
     {
       title: "Get an asset",
-      description: `Get one asset or candidate set: name, description, type, tags, status and number of the current version, number of open comment threads (openComments) and how many of them point to a spot of their version (openAnchored; list_open_feedback shows where), web link. inGame (ADR 0023) says which versions the game uses, as of the last kiste sync of the project: state in_game or left_game, versions, and usedAs with the path of each file in the game's repo and since when; modified: a file there differs from its version. Missing when the asset was never in the game. If the current version of an asset carries self-checks (metadata.checks), checks has their summary: passed, total and the failed ones (list_versions has them per version). ${needs("read")}`,
+      description: `Get one asset or candidate set: name, description, type, tags, status and number of the current version, number of open comment threads (openComments) and how many of them point to a spot of their version (openAnchored; list_open_feedback shows where), web link. inGame (ADR 0023) says which versions the game uses, as of the last kiste sync of any consumer of the project: state in_game or left_game, versions, and usedAs with the consumer (the name a repo reports under; default without one), the path of each file in that repo and since when; modified: a file there differs from its version. Missing when the asset was never in the game. If the current version of an asset carries self-checks (metadata.checks), checks has their summary: passed, total and the failed ones (list_versions has them per version). ${needs("read")}`,
       inputSchema: z.object({ asset: AssetRef }),
       annotations: READ_ONLY,
     },
@@ -640,11 +640,15 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
       }),
   );
 
-  /** Die Pfade im Spiel, die noch gelten, und der letzte Sync (ADR 0023); `undefined` bei `never`. */
+  /**
+   * Die Pfade im Spiel, die noch gelten, je mit ihrem Verbraucher (ADR 0026), und der letzte Sync (ADR 0023); `undefined`
+   * bei `never`.
+   */
   async function inGameRows(a: AssetDto) {
     if (a.usage.state === "never") return undefined;
     const usage = await api<{
       items: {
+        consumer: string;
         version: number;
         path: string;
         modified: boolean;
@@ -657,6 +661,7 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
       usedAs: usage.items
         .filter((r) => r.until === null)
         .map((r) => ({
+          consumer: r.consumer,
           version: r.version,
           path: r.path,
           since: r.since,

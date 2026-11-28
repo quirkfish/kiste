@@ -2,15 +2,16 @@ import type { Project } from "@kiste/api";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { meQuery } from "@/api";
+import { ConsumerSection } from "@/components/consumers/consumer-section";
 import { MemberSection } from "@/components/members/member-list";
 import { ProjectHeading, ProjectLoader, ProjectTabs } from "@/components/project-frame";
 import { LoadingState, NotFound } from "@/components/states";
 import { useCan, useRole } from "@/lib/can";
 
 /**
- * Einstellungen eines Projekts (F-72, ADR 0016), bisher die Mitglieder. Nur für Projekt-Admins und globale Admins; alle
- * anderen bekommen die 404-Seite wie unter `/admin/agents`, und der Reiter fehlt. Das sichert nichts ab, das tut der
- * Server (403 `insufficient_role`), es erspart nur die Anfrage und einen toten Link.
+ * Einstellungen eines Projekts (F-72, ADR 0016, ADR 0026): die Mitglieder und „Abmelden“ nur für Projekt-Admins und
+ * globale Admins, die Verbraucher für jeden im Projekt. Wer das Projekt nicht sieht, bekommt die 404-Seite. Das sichert
+ * nichts ab, das tut der Server (403 `insufficient_role`), es erspart nur Anfragen und tote Knöpfe.
  */
 export const Route = createFileRoute("/_app/p/$project/settings")({ component: SettingsPage });
 
@@ -22,15 +23,17 @@ function SettingsPage() {
 function Settings({ project }: { project: Project }) {
   const me = useQuery(meQuery);
   const { loading } = useRole(project.slug);
+  const read = useCan(project.slug, "read");
   const manage = useCan(project.slug, "manage");
   // Solange die Projektliste lädt, ist die Rolle offen: weder die Seite noch ein falsches „nicht gefunden“.
-  if (!manage) return loading ? <LoadingState rows={1} className="max-w-md" /> : <NotFound />;
+  if (!read) return loading ? <LoadingState rows={1} className="max-w-md" /> : <NotFound />;
   return (
     <>
       <ProjectHeading project={project} />
       <ProjectTabs slug={project.slug} />
-      <div className="mt-6 max-w-3xl">
-        <MemberSection project={project} isAdmin={me.data?.isAdmin ?? false} />
+      <div className="mt-6 grid max-w-3xl gap-10">
+        {manage && <MemberSection project={project} isAdmin={me.data?.isAdmin ?? false} />}
+        <ConsumerSection project={project.slug} mayManage={manage} />
       </div>
     </>
   );

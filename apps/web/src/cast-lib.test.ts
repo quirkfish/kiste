@@ -7,6 +7,7 @@ import {
   shownStates,
   standOf,
   usageDir,
+  usageLabel,
 } from "@/lib/cast";
 import { castEntry } from "./test-cast";
 
@@ -41,6 +42,13 @@ test("defaultCastState: der erste nicht leere Zustand in der Rangfolge, sonst �
   expect(defaultCastState({ waiting: 0, new: 0, in_game: 0, left_game: 0, never: 0 }, true)).toBe(
     "all",
   );
+});
+
+test("usageLabel: der Verbraucher vor dem Pfad, wenn er nicht `default` heißt oder es mehrere gibt (ADR 0026)", () => {
+  expect(usageLabel("sfx/boom.wav", "kritzel-spiel")).toBe("kritzel-spiel · sfx/boom.wav");
+  expect(usageLabel("sfx/boom.wav", "default")).toBe("sfx/boom.wav");
+  expect(usageLabel("sfx/boom.wav", "default", true)).toBe("default · sfx/boom.wav");
+  expect(usageLabel("sfx/boom.wav", null)).toBe("sfx/boom.wav");
 });
 
 test("usageDir: das Verzeichnis des Pfads im Spiel; im Wurzelverzeichnis leer", () => {

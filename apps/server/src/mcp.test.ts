@@ -386,13 +386,23 @@ test("„Im Spiel“ (ADR 0023): get_asset nennt Versionen und Pfade, search_ass
   await t.api("PUT", "/projects/space-boys/usage", {
     entries: [{ asset: "anker", version: 1, path: "assets/anker.png" }],
   });
+  // Ein zweites Spiel meldet unter seinem Namen (ADR 0026): get_asset hält die beiden auseinander.
+  await t.api("PUT", "/projects/space-boys/usage", {
+    consumer: "kritzel",
+    entries: [{ asset: "anker", version: 1, path: "sprites/anker.png" }],
+  });
   const agent = await t.agentMcp({ scopes: ["read"] });
   const anker = await agent.ok("get_asset", { asset: "space-boys/anker" });
   expect(anker.inGame).toMatchObject({
     state: "in_game",
     versions: [1],
-    usedAs: [expect.objectContaining({ version: 1, path: "assets/anker.png" })],
   });
+  expect(
+    anker.inGame.usedAs.map((r: { consumer: string; path: string }) => [r.consumer, r.path]).sort(),
+  ).toEqual([
+    ["default", "assets/anker.png"],
+    ["kritzel", "sprites/anker.png"],
+  ]);
   expect(anker.inGame.syncedAt).toEqual(expect.any(String));
   expect((await agent.ok("get_asset", { asset: "space-boys/boje" })).inGame).toBeUndefined();
   const hits = await agent.ok("search_assets", { inGame: "never" });
@@ -2528,7 +2538,7 @@ describe("Favorit und Entscheidung (ADR 0020)", () => {
     }
   });
 
-  test("Anleitung und create_candidate_set (ADR 0021): ein Set ohne Favorit ist eine Frage, review wartet auf niemanden, kiste sync ist Pflicht, die Beschreibung beginnt mit dem Anlass (ADR 0025)", async () => {
+  test("Anleitung und create_candidate_set (ADR 0021): ein Set ohne Favorit ist eine Frage, review wartet auf niemanden, kiste sync ist Pflicht in jedem Repo (ADR 0026), die Beschreibung beginnt mit dem Anlass (ADR 0025)", async () => {
     const { client } = await favoriteSetup(0);
     const instructions = client.getInstructions() ?? "";
     for (const text of [
@@ -2539,18 +2549,18 @@ describe("Favorit und Entscheidung (ADR 0020)", () => {
       "names the same target or derivedFrom",
       "A series of different motifs (nothing to choose) does not go into a set",
       "it waits for no one and rings no bell",
-      "Exactly one repo reports for a Kiste project: the repo of its consumer (usually the game)",
-      "There, run kiste init once",
+      "In every repo that uses assets from Kiste, run kiste init once",
       "This is required, not optional",
-      "A repo that only uses single assets of another Kiste project does not run kiste sync",
+      "A repo reports under its own name for every Kiste project it has files from",
+      "the token needs write access there",
       "the description of a set starts with one sentence on the occasion",
       "A finished result goes to review, also each motif of a series",
     ]) {
       expect(instructions, text).toContain(text);
     }
-    // Jeder Sync ersetzt die Liste des Projekts (ADR 0023): nicht „in jedem Repo“ (ADR 0025, Nachtrag).
-    expect(instructions).not.toContain("every repo");
-    expect(instructions).not.toContain("not only the game");
+    // Der Notbehelf „genau ein Repo meldet je Projekt“ (ADR 0025, Nachtrag) gilt seit ADR 0026 nicht mehr.
+    expect(instructions).not.toContain("Exactly one repo");
+    expect(instructions).not.toContain("does not run kiste sync");
     const { tools } = await client.listTools();
     const create = tools.find((tool) => tool.name === "create_candidate_set");
     for (const text of [

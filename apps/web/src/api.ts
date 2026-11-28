@@ -346,6 +346,35 @@ export const castQuery = (project: string, filter: { state?: CastState; type?: A
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
 
+/**
+ * Der Verlauf „im Spiel“ eines Assets (`GET /assets/{id}/usage`, ADR 0026): je Zeile Verbraucher, Pfad und Version, offene
+ * zuerst. Liegt unter `ASSETS_KEY`: Abmelden eines Verbrauchers schließt Zeilen und frischt ihn damit auf.
+ */
+export const assetUsageQuery = (assetId: string) =>
+  queryOptions({
+    queryKey: [...ASSETS_KEY, "usage", assetId],
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await client.api.GET("/assets/{id}/usage", { params: { path: { id: assetId } }, signal }),
+      ).items,
+  });
+
+/**
+ * Die Verbraucher eines Projekts mit offenen Zeilen (`GET /projects/{project}/consumers`, ADR 0026), nach Name; ab
+ * Betrachter. Liegt unter `ASSETS_KEY` wie die Besetzung, deren Zustände von denselben Zeilen abhängen.
+ */
+export const consumersQuery = (project: string) =>
+  queryOptions({
+    queryKey: [...ASSETS_KEY, "consumers", project],
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await client.api.GET("/projects/{project}/consumers", {
+          params: { path: { project } },
+          signal,
+        }),
+      ).items,
+  });
+
 /** Alle neuen Einträge eines Projekts, Seite für Seite mit der größten Seite (`CAST_MAX_PAGE_SIZE`), und die erste Seite. */
 async function allNew(project: string, signal: AbortSignal) {
   const page = (cursor?: string) =>

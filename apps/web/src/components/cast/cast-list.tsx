@@ -3,13 +3,14 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
 import { cn } from "cn";
 import { Gamepad2Icon, PlayIcon } from "lucide-react";
-import { Fragment, useEffect } from "react";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { castCountsQuery, castQuery } from "@/api";
 import { CastRow, stateLabelKey } from "@/components/cast/cast-row";
 import { useProjectNew } from "@/components/cast/use-new";
 import { VerdictActions } from "@/components/cast/verdict-actions";
 import { judgedAssetIds, useVerdicts, verdictPlace } from "@/components/cast/verdicts";
+import { CodeText } from "@/components/code-text";
 import { holdAction, useHeldActions } from "@/components/sets/held";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
@@ -153,20 +154,7 @@ function UnsyncedHint() {
         {t("cast.unsynced.title")}
       </p>
       <p className="text-muted-foreground">
-        {t("cast.unsynced.hint")
-          .split("`")
-          .map((part, i) =>
-            // Ungerade Stücke standen zwischen Backticks.
-            i % 2 ? (
-              // biome-ignore lint/suspicious/noArrayIndexKey: feste Stücke eines Satzes ohne eigene Identität
-              <code key={i} className="rounded bg-muted px-1 font-mono text-foreground text-xs">
-                {part}
-              </code>
-            ) : (
-              // biome-ignore lint/suspicious/noArrayIndexKey: feste Stücke eines Satzes ohne eigene Identität
-              <Fragment key={i}>{part}</Fragment>
-            ),
-          )}
+        <CodeText text={t("cast.unsynced.hint")} />
       </p>
     </div>
   );

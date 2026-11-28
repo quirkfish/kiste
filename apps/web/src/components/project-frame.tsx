@@ -62,14 +62,14 @@ export const TAB =
 export const ACTIVE_TAB = { className: "border-primary font-medium text-foreground" };
 
 /**
- * Umschalter zwischen den Ansichten eines Projekts: „Assets“ und, nur wer das Projekt verwalten darf,
- * „Einstellungen“; je eine Route mit Link-Reiter. Der aktive trägt `aria-current="page"`. Die Suchparameter der Adresse
+ * Umschalter zwischen den Ansichten eines Projekts: „Assets“ und, für jeden, der das Projekt sieht, „Einstellungen“
+ * (dort die Verbraucher, ADR 0026; Mitglieder nur für Projekt-Admins); je eine Route mit Link-Reiter. Der aktive trägt `aria-current="page"`. Die Suchparameter der Adresse
  * (Filter der Asset-Ansicht) zählen für „aktiv“ nicht: `exact` verlangt sonst, dass sie dem des Links entsprechen, und auf
  * `?q=hull` wäre kein Reiter aktiv.
  */
 export function ProjectTabs({ slug }: { slug: string }) {
   const { t } = useTranslation();
-  const manage = useCan(slug, "manage");
+  const read = useCan(slug, "read");
   return (
     <nav aria-label={t("project.views")} className="mt-4 flex gap-1 border-b">
       <Link
@@ -81,7 +81,7 @@ export function ProjectTabs({ slug }: { slug: string }) {
       >
         {t("project.tabs.assets")}
       </Link>
-      {manage && (
+      {read && (
         <Link
           to="/p/$project/settings"
           params={{ project: slug }}

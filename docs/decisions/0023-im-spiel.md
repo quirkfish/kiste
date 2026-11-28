@@ -2,6 +2,7 @@
 
 - Status: angenommen (Entscheidung Rainer, 25.11.2026: Liste im Spiel-Repo, gepflegt von `kiste pull`, gemeldet von `kiste sync`)
 - Datum: 25.11.2026
+- Geändert durch [ADR 0026](0026-verbraucher-je-projekt.md): Statt genau einer Liste je Projekt (Nr. 4) gibt es eine je Projekt und Verbraucher (dem Namen aus `kiste.json`); im Spiel ist ein Asset, solange irgendein Verbraucher es meldet.
 
 ## Kontext
 

@@ -178,6 +178,24 @@ test("Zeile: Name zur Seite des Assets, Pfad im Spiel mit +n, „bestätigt“ u
   );
 });
 
+test("Zeile: der Verbraucher steht vor dem Pfad, wenn er nicht `default` heißt (ADR 0026); die Gruppe bleibt der Ordner", async () => {
+  const fremd = castEntry("space-boys", "Fremd", {
+    state: "in_game",
+    usage: { ...inGame("sfx/fremd.wav"), consumer: "kritzel-spiel" },
+  });
+  server([ZISCH, fremd]);
+  renderApp("/p/space-boys?state=in_game");
+  await (await main()).findByRole("link", { name: "Fremd" });
+
+  expect(row("Fremd").getByText("kritzel-spiel · sfx/fremd.wav")).toBeTruthy();
+  expect(row("Zisch").getByText("sfx/zisch.wav")).toBeTruthy();
+  expect(row("Zisch").queryByText(/default/)).toBeNull();
+  const groups = [...document.querySelectorAll("main [data-cast-group]")].map((g) =>
+    g.getAttribute("data-cast-group"),
+  );
+  expect(groups).toEqual(["sfx"]);
+});
+
 test("„Alle“: Gruppen sind die Zustände in der Rangfolge, darin Ordner bzw. Typen", async () => {
   server();
   renderApp("/p/space-boys?state=all");

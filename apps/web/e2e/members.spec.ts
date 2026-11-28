@@ -16,7 +16,7 @@ const visibleProjects = async (request: APIRequestContext) => {
   );
 };
 
-test("a global admin adds, changes and removes a member; the member sees the project only in between; an editor gets 404 and 403", async ({
+test("a global admin adds, changes and removes a member; the member sees the project only in between; an editor sees no members and gets 403", async ({
   page,
   openAs,
   baseURL,
@@ -57,13 +57,12 @@ test("a global admin adds, changes and removes a member; the member sees the pro
   await expect(role).toHaveValue("editor");
   expect(await visibleProjects(other.request)).toEqual(["space-boys editor"]);
 
-  // Der Bearbeiter kennt die Adresse: die 404-Seite, kein Reiter; der Server lehnt jede Änderung ab.
+  // Der Bearbeiter sieht in den Einstellungen nur die Verbraucher (ADR 0026), keine Mitglieder; der Server lehnt jede
+  // Änderung ab.
   await memberPage.goto("/p/space-boys/settings");
-  await expect(memberPage.getByRole("heading", { name: "Page not found", level: 1 })).toBeVisible();
+  await expect(memberPage.getByRole("heading", { name: "Consumers", level: 2 })).toBeVisible();
   await expect(memberPage.getByRole("list", { name: "Members" })).toHaveCount(0);
-  await memberPage.goto("/p/space-boys");
-  await expect(memberPage.getByRole("link", { name: "Assets" })).toBeVisible();
-  await expect(memberPage.getByRole("link", { name: "Settings" })).toHaveCount(0);
+  await expect(memberPage.getByRole("heading", { name: "Members", level: 2 })).toHaveCount(0);
   const members = "/api/v1/projects/space-boys/members";
   for (const res of [
     await apiAs(other, "POST", members, { userId: memberId, role: "viewer" }),

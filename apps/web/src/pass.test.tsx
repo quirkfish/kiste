@@ -172,6 +172,13 @@ test("Je Asset: Fortschritt, Name, Pfad im Spiel, Notiz, Bisher und die Kandidat
   expect(screen.getByRole("button", { name: "Play: Current · v3" })).toBeTruthy();
 });
 
+test("Der Verbraucher steht vor dem Pfad im Spiel, wenn er nicht `default` heißt (ADR 0026)", async () => {
+  server([{ ...BOOM, usage: { ...BOOM.usage, consumer: "kritzel-spiel" } }]);
+  renderApp("/p/space-boys/durchgang");
+  await asset("Boom");
+  expect(screen.getByText("kritzel-spiel · sfx/boom.wav")).toBeTruthy();
+});
+
 test("Ohne Lauf der aktuellen Version: keine Kandidaten, „Aktuell“ und ein Link auf die Läufe; Bisher gesperrt ohne Vergleich", async () => {
   server();
   renderApp("/p/space-boys/durchgang?at=zisch");

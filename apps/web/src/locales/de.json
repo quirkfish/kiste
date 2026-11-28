@@ -587,7 +587,7 @@
     },
     "leaveDemote": {
       "title": "Deine eigene Rolle ändern?",
-      "description": "Als {{role}} kannst du dieses Projekt nicht mehr verwalten, und diese Seite verschwindet für dich.",
+      "description": "Als {{role}} kannst du dieses Projekt und seine Mitglieder nicht mehr verwalten.",
       "confirm": "Meine Rolle ändern"
     },
     "add": "Mitglied hinzufügen",
@@ -601,6 +601,24 @@
       "last_project_admin": "Ein Projekt braucht mindestens einen Projekt-Admin. Mache zuerst jemand anderen dazu.",
       "not_found": "Die Person gibt es nicht mehr für dich, oder sie ist kein Mitglied mehr.",
       "invalid": "Nur Menschen können Mitglieder sein, keine Agenten."
+    }
+  },
+  "consumers": {
+    "title": "Verbraucher",
+    "intro": "Repos, die melden, welche Assets das Spiel benutzt (kiste sync), jedes unter seinem eigenen Namen. Die Liste eines Repos, das es nicht mehr gibt, meldet ein Projekt-Admin ab.",
+    "list": "Verbraucher",
+    "files_one": "{{count}} Datei im Spiel · seit {{date}}",
+    "files_other": "{{count}} Dateien im Spiel · seit {{date}}",
+    "empty": "Noch meldet kein Verbraucher für dieses Projekt",
+    "emptyHint": "Welche Assets ein Spiel benutzt, erfährt Kiste aus dem Repo des Spiels: dort einmal `kiste init` und danach `kiste sync` ausführen.",
+    "signOff": "Abmelden",
+    "signOffLabel": "{{name}} abmelden",
+    "signOffDialog": {
+      "title": "{{name}} abmelden?",
+      "description": "Die Assets von {{name}} gelten danach als nicht mehr im Spiel, wenn kein anderer Verbraucher sie benutzt. Gibt es das Repo noch, meldet sein nächster kiste sync es wieder an."
+    },
+    "errors": {
+      "not_found": "Dieser Verbraucher hat keine Dateien mehr im Spiel."
     }
   },
   "assets": {
@@ -803,6 +821,11 @@
       "openRendition": "Rendition {{kind}} öffnen",
       "pending": "Renditions werden erzeugt …",
       "failed": "Das Erzeugen der Renditions ist fehlgeschlagen."
+    },
+    "inGame": {
+      "title": "Im Spiel",
+      "since": "v{{version}} · seit {{date}}",
+      "until": "v{{version}} · bis {{date}}"
     }
   },
   "guestLinks": {

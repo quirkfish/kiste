@@ -71,7 +71,7 @@ Priorität: **MVP** = erste nutzbare Version · **P2** = Phase 2 · **Später** 
 - F-12 (MVP) Ältere Version als aktuelle markieren (ohne Löschen).
 - F-13 (MVP) Vergleich zweier Versionen nebeneinander; bei Bildern zusätzlich Schieberegler-Überblendung.
 - F-14 (P2) Vergleich auch bei 3D (zwei Viewer, gekoppelte Kamera).
-- F-15 (MVP) „Im Spiel“: welche Version ein Verbraucher (z. B. das Spiel) benutzt, aus `kiste.json` im Repo des Verbrauchers, gepflegt von `kiste pull`, gemeldet von `kiste sync`; Filter „im Spiel“, „nicht mehr im Spiel“, „nie im Spiel“ (ADR 0023). Für ein Kiste-Projekt meldet genau ein Repo, das seines Verbrauchers (ADR 0025, Nachtrag; mehrere Verbraucher je Projekt: #368).
+- F-15 (MVP) „Im Spiel“: welche Version ein Verbraucher (z. B. das Spiel) benutzt, aus `kiste.json` im Repo des Verbrauchers, gepflegt von `kiste pull`, gemeldet von `kiste sync`; Filter „im Spiel“, „nicht mehr im Spiel“, „nie im Spiel“ (ADR 0023). Jedes Repo, das Assets aus Kiste benutzt, meldet unter seinem eigenen Namen (Verbraucher) für jedes Projekt, aus dem es Dateien hat; je Projekt und Verbraucher eine Liste, im Spiel ist ein Asset, solange irgendein Verbraucher es meldet. Die Web-UI zeigt den Verbraucher vor dem Pfad, die Einstellungen eines Projekts listen seine Verbraucher, ein Projekt-Admin meldet einen ab (ADR 0026).
 - Nicht vorgesehen: Branching und Merging.
 
 ### 4.3 Kandidaten-Sets

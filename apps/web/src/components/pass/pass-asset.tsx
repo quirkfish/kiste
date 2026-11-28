@@ -14,7 +14,7 @@ import { PhoneSheet } from "@/components/phone-sheet";
 import { useShortcuts } from "@/components/shortcuts";
 import { Button } from "@/components/ui/button";
 import { candidateState, canTake } from "@/lib/candidates";
-import type { CastEntry } from "@/lib/cast";
+import { type CastEntry, usageLabel } from "@/lib/cast";
 import type { HeldAction } from "@/lib/held-actions";
 import { useWide } from "@/lib/hooks";
 import { enterChoice, markOf, PASS_TIMING, type PassMark } from "@/lib/pass";
@@ -341,7 +341,9 @@ export function PassAsset({
           {entry.name}
         </h1>
         {usage.path ? (
-          <code className="break-all font-mono text-muted-foreground text-xs">{usage.path}</code>
+          <code className="break-all font-mono text-muted-foreground text-xs">
+            {usageLabel(usage.path, usage.consumer)}
+          </code>
         ) : (
           synced && <span className="text-muted-foreground text-xs">{t("cast.notInGame")}</span>
         )}

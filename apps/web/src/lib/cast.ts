@@ -1,7 +1,13 @@
 // Besetzung eines Projekts (ADR 0025, Abschnitt 1): Zustand der Ansicht in der Adresse, die Schalter, die Gruppen der
 // geladenen Einträge und der Satz zum Stand einer Zeile. Die Darstellung steht unter `components/cast/`.
 import type { components } from "@kiste/api";
-import { ASSET_TYPES, type AssetType, CAST_STATES, type CastState } from "@kiste/core";
+import {
+  ASSET_TYPES,
+  type AssetType,
+  CAST_STATES,
+  type CastState,
+  USAGE_DEFAULT_CONSUMER,
+} from "@kiste/core";
 
 export type Cast = components["schemas"]["Cast"];
 export type CastEntry = components["schemas"]["CastEntry"];
@@ -49,6 +55,16 @@ export function shownStates(synced: boolean): readonly CastState[] {
 /** Vorgewählt ist der erste nicht leere Zustand in der Rangfolge; ist alles leer, „Alle“. */
 export function defaultCastState(counts: CastCounts, synced: boolean): CastView {
   return shownStates(synced).find((state) => counts[state] > 0) ?? "all";
+}
+
+/**
+ * Der Pfad im Spiel, wie Kiste ihn zeigt (ADR 0026, Nr. 4): der Verbraucher davor („kritzel-spiel · sfx/boom.wav“), wenn er
+ * nicht `default` heißt oder das Asset Zeilen mehrerer Verbraucher hat (`several`). Projektseite und Durchgang kennen nur
+ * die gezeigte Zeile und fragen nicht je Asset nach; dort entscheidet allein der Name.
+ */
+export function usageLabel(path: string, consumer: string | null, several = false): string {
+  const shown = consumer !== null && (several || consumer !== USAGE_DEFAULT_CONSUMER);
+  return shown ? `${consumer} · ${path}` : path;
 }
 
 /** Das Verzeichnis eines Pfads im Spiel (`assets/sfx/boom.wav` → `assets/sfx`); im Wurzelverzeichnis und ohne Pfad leer. */

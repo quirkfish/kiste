@@ -23,6 +23,7 @@ import {
   refetchOnce,
   renderApp,
   type,
+  usageRow,
   version,
 } from "./test-utils";
 
@@ -1123,4 +1124,49 @@ test("Fehler beim Laden der Versionen: Meldung mit „Try again“", async () =>
   expect((await page.findByRole("alert")).textContent).toContain("Internal server error");
   expect(page.getByRole("button", { name: "Try again" })).toBeTruthy();
   expect(router.state.location.pathname).toBe("/p/space-boys/a/hull");
+});
+
+test("Im Spiel (ADR 0026): die Zeilen je Verbraucher, der Name vor dem Pfad, sobald es mehrere sind; ohne Spiel kein Bereich", async () => {
+  const inGame = {
+    ...HULL,
+    usage: { state: "in_game" as const, versions: [1, 2], modified: false },
+  };
+  const calls = server([V1, V2], {
+    assets: [inGame, ANCHOR],
+    usage: {
+      [HULL.id]: [
+        usageRow("assets/hull.png", { version: 2 }),
+        usageRow("models/hull.png", { consumer: "kritzel-spiel" }),
+        usageRow("old/hull.png", { until: "2026-11-19T10:00:00.000Z" }),
+      ],
+    },
+  });
+  const { page } = await detail();
+  const inGamePanel = within(await page.findByRole("region", { name: "In the game" }));
+  await inGamePanel.findByText("kritzel-spiel · models/hull.png");
+  const lines = inGamePanel.getAllByRole("listitem").map((li) => li.textContent);
+  expect(lines).toEqual([
+    expect.stringMatching(/^default · assets\/hull\.pngv2 · since /),
+    expect.stringMatching(/^default · old\/hull\.pngv1 · until 11\/19/),
+    expect.stringMatching(/^kritzel-spiel · models\/hull\.pngv1 · since /),
+  ]);
+  expect(routes(calls)).toContain(`GET /assets/${HULL.id}/usage`);
+  cleanup();
+
+  // Nur `default`: der Pfad allein.
+  server([V1, V2], {
+    assets: [inGame, ANCHOR],
+    usage: { [HULL.id]: [usageRow("assets/hull.png", { version: 2 })] },
+  });
+  const single = await detail();
+  const only = within(await single.page.findByRole("region", { name: "In the game" }));
+  expect(await only.findByText("assets/hull.png")).toBeTruthy();
+  expect(only.queryByText(/default/)).toBeNull();
+  cleanup();
+
+  // Nie im Spiel: kein Bereich und keine Anfrage.
+  const never = server();
+  const none = await detail();
+  expect(none.page.queryByRole("region", { name: "In the game" })).toBeNull();
+  expect(routes(never)).not.toContain(`GET /assets/${HULL.id}/usage`);
 });
