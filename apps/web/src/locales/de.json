@@ -482,6 +482,7 @@
       "projectHint": "Dateien hierher ziehen oder hochladen; sie erscheinen dann unter „Neu“."
     },
     "markSeen": "{{count}} im Projekt als gesehen markieren",
+    "startPass": "Neues durchgehen ({{count}})",
     "newShort": "neu",
     "verdict": {
       "label": "Urteil über {{name}}",
@@ -493,6 +494,70 @@
       "commentTitle": "Kommentar zu {{name}} v{{number}}",
       "held": "Dein Urteil: {{verdict}}"
     }
+  },
+  "pass": {
+    "progress": "{{index}} von {{total}}",
+    "progressLabel": "Fortschritt",
+    "jump": "{{name}}: {{state}}",
+    "open": "offen",
+    "variants": "Varianten",
+    "compare": "Bisher · v{{version}}",
+    "noCompare": "Bisher",
+    "current": "Aktuell · v{{version}}",
+    "play": "Abspielen: {{variant}}",
+    "pause": "Anhalten: {{variant}}",
+    "take": "#{{number}} nehmen",
+    "none": "Keiner passt",
+    "yourVerdict": "Dein Urteil: {{verdict}}",
+    "verdict": {
+      "confirmed": "Passt",
+      "repicked": "Gewählt: #{{number}}",
+      "none": "Keiner passt",
+      "commented": "Kommentiert"
+    },
+    "keys": {
+      "play": "Abspielen oder anhalten",
+      "compare": "Bisher abspielen",
+      "candidate": "Kandidat wählen und abspielen",
+      "current": "Aktuelle Version abspielen",
+      "enter": "Passt bzw. gewählten Kandidaten nehmen",
+      "none": "Keiner passt",
+      "comment": "Kommentieren",
+      "previous": "Voriges Asset",
+      "next": "Nächstes Asset",
+      "back": "Zurück zur Projektseite"
+    },
+    "hint": {
+      "play": "abspielen",
+      "compare": "bisher",
+      "candidate": "Kandidat",
+      "enter": "Passt bzw. nehmen",
+      "none": "keiner passt",
+      "comment": "kommentieren",
+      "step": "blättern",
+      "back": "zurück",
+      "current": "aktuell"
+    },
+    "empty": "Nichts Neues in diesem Projekt",
+    "emptyHint": "Was seit deinem letzten Durchgang dazukommt, erscheint hier.",
+    "toProject": "Zur Projektseite",
+    "end": {
+      "title_one": "{{count}} Asset beurteilt",
+      "title_other": "{{count}} Assets beurteilt",
+      "counts": "{{confirmed}} bestätigt, {{repicked}} umgewählt, {{none}} keiner passt, {{commented}} kommentiert.",
+      "toAgent": "Das geht an den Agenten:",
+      "nothingToAgent": "Nichts geht an den Agenten: Alles ist bestätigt.",
+      "repicked": "Gewählt: #{{number}} statt #{{pick}}",
+      "repickedPlain": "Gewählt: #{{number}}",
+      "none": "Keiner passt",
+      "commented": "Kommentar zur aktuellen Version",
+      "markSeen": "Rest als gesehen markieren ({{count}} im Projekt)"
+    },
+    "candidate": "Kandidat {{number}}",
+    "candidateFavorite": "Kandidat {{number}}, Favorit von {{agent}}",
+    "announce": "{{index}} von {{total}}: {{name}}",
+    "progressBar": "{{judged}} von {{total}} beurteilt",
+    "loadFailed": "Der Ton lässt sich nicht laden."
   },
   "members": {
     "title": "Mitglieder",
@@ -1007,7 +1072,9 @@
       "toProject": "Zum Projekt",
       "approve": "Passt: v{{version}}",
       "reject": "Keiner passt: v{{version}}",
-      "toAsset": "Zum Asset"
+      "toAsset": "Zum Asset",
+      "more_one": "+{{count}} weiteres",
+      "more_other": "+{{count}} weitere"
     },
     "summary": {
       "favorite": "Favorit des Agenten: #{{number}}",

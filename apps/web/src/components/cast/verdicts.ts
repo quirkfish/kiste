@@ -172,17 +172,20 @@ export const pendingVerdict = (actions: readonly HeldAction[], assetId: string) 
 
 /**
  * Die Urteile, gebunden an den Rückhalt-Speicher und die aktuelle Adresse („Rückgängig“ führt dorthin zurück). Jede Funktion
- * gibt die zurückgehaltene Aktion zurück, `undefined`, wenn der Eintrag das Urteil nicht kennt.
+ * gibt die zurückgehaltene Aktion zurück, `undefined`, wenn der Eintrag das Urteil nicht kennt. `fromOf` nennt statt der
+ * aktuellen Adresse eine eigene je Eintrag (der Durchgang: die Stelle dieses Assets, `?at=`).
  */
-export function useVerdicts() {
+export function useVerdicts(fromOf?: (entry: CastEntry) => string) {
   const router = useRouter();
-  const from = () => router.state.location.href;
+  const from = (entry: CastEntry) => fromOf?.(entry) ?? router.state.location.href;
   const hold = (input: HeldInput | undefined) => (input ? holdAction(input) : undefined);
   return {
-    pass: (entry: CastEntry) => hold(passInput(entry, from())),
-    take: (entry: CastEntry, number: number) => hold(takeInput(entry, number, from())),
-    none: (entry: CastEntry, input: NoneInput) => hold(noneInput(entry, input, from())),
+    pass: (entry: CastEntry) => hold(passInput(entry, from(entry))),
+    take: (entry: CastEntry, number: number) => hold(takeInput(entry, number, from(entry))),
+    none: (entry: CastEntry, input: NoneInput) => hold(noneInput(entry, input, from(entry))),
     reject: (entry: CastEntry, reason: string | undefined) =>
-      hold(rejectInput(entry, reason, from())),
+      hold(rejectInput(entry, reason, from(entry))),
   };
 }
+
+export type Verdicts = ReturnType<typeof useVerdicts>;

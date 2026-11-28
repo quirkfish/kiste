@@ -322,21 +322,19 @@ export const keepingNumbers = (
       .flatMap((a) => (a.number === undefined ? [] : [a.number])),
   );
 
-/** So viele Hinweise stehen höchstens übereinander, die jüngsten (siehe `shownNotices`). */
-const SHOWN_NOTICES = 3;
-
 /**
- * Die Aktionen, deren Hinweis zu sehen ist: alle wartenden und gescheiterten, von den übrigen (unterwegs, angekommen) die
- * unter den jüngsten `SHOWN_NOTICES`. Nur am Hinweis gibt es „Rückgängig“ und „Erneut versuchen“, und ein gescheiterter
- * bleibt stehen, bis man ihn schließt (ADR 0020); ausgeblendete laufen trotzdem weiter.
+ * Die Hinweise, die zu sehen sind, in der Reihenfolge der Aktionen: jede gescheiterte (sie bleibt, bis man sie schließt, mit
+ * „Erneut versuchen“, ADR 0020) und dazu genau einer: der jüngste wartende, sonst der jüngste unterwegs oder angekommene.
+ * `more` zählt die übrigen wartenden; „Rückgängig“ am Hinweis nimmt den jüngsten zurück. So stapeln sich nach schnellen
+ * Urteilen (Durchgang, Eingang) keine Hinweise über der Seite; ausgeblendete laufen trotzdem weiter.
  */
-export const shownNotices = (actions: readonly HeldAction[]) =>
-  actions.filter(
-    (action, index) =>
-      action.state === "held" ||
-      action.state === "failed" ||
-      index >= actions.length - SHOWN_NOTICES,
-  );
+export function noticesOf(actions: readonly HeldAction[]): { action: HeldAction; more: number }[] {
+  const held = actions.filter((action) => action.state === "held");
+  const lead = held.at(-1) ?? actions.findLast((a) => a.state === "sending" || a.state === "done");
+  return actions
+    .filter((action) => action.state === "failed" || action === lead)
+    .map((action) => ({ action, more: action === lead ? Math.max(0, held.length - 1) : 0 }));
+}
 
 /**
  * Die Projekte, für die „Alles gesehen“ gerade unterwegs ist (zurückgehalten, gesendet oder eben angekommen): Die Ansichten

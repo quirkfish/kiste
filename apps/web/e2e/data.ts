@@ -454,13 +454,25 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
     /**
      * Kandidaten-Set eines Sound-Laufs: Kandidat 1 ist `TONE_WAV` (`audio/wav`), Kandidat 2 `TONE_FLAC` ohne Typ (wie ein
      * Upload, für den Windows keinen nennt: `application/octet-stream`; Audio wird es an der Endung). Ohne Thumbnails.
+     * `target` gibt dem Set ein Ziel (Ref oder ID).
      */
-    createAudioCandidateSet: (project: string, name: string) =>
-      fillCandidateSet(project, name, 2, async (i, slug) =>
-        i === 1
-          ? { path: `${slug}_1.wav`, data: new Blob([TONE_WAV], { type: "audio/wav" }) }
-          : { path: `${slug}_2.flac`, data: new Blob([TONE_FLAC]) },
+    createAudioCandidateSet: (project: string, name: string, options?: { target?: string }) =>
+      fillCandidateSet(
+        project,
+        name,
+        2,
+        async (i, slug) =>
+          i === 1
+            ? { path: `${slug}_1.wav`, data: new Blob([TONE_WAV], { type: "audio/wav" }) }
+            : { path: `${slug}_2.flac`, data: new Blob([TONE_FLAC]) },
+        options,
       ),
+    /** Ton als Asset: `TONE_WAV` als Hauptdatei (`<name>.wav`, kleingeschrieben). */
+    createAudio: (project: string, name: string) =>
+      createAsset(project, name, {
+        path: `${name.toLowerCase()}.wav`,
+        data: new Blob([TONE_WAV], { type: "audio/wav" }),
+      }),
     /**
      * Set mit drei Kandidaten aus dem Sprite-Sheet `SPRITE_PNG`: 1 und 2 mit `metadata.spritesheet` (4 × 4, 4 fps, damit
      * ein Test jeden Frame sieht), 3 ohne Raster.

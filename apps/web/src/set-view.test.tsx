@@ -657,7 +657,7 @@ test("Abmelden schickt wartende Aktionen vorher; scheitert eine dabei, bleibt ma
   expect(notices()).toEqual([]);
 });
 
-test("Rückgängig ist an jeder wartenden Aktion erreichbar, ein Fehler bleibt sichtbar; nur Angekommene treten zurück", async () => {
+test("Von mehreren wartenden Aktionen steht ein Hinweis da (die jüngste, „+n more“), Rückgängig nimmt sie zurück; ein Fehler bleibt sichtbar", async () => {
   fakeTimers();
   await open(PATH, {
     ...FAVORITE,
@@ -684,12 +684,17 @@ test("Rückgängig ist an jeder wartenden Aktion erreichbar, ein Fehler bleibt s
       });
     }
   });
-  expect(notices().map((n) => n.state)).toEqual(["failed", "held", "held", "held", "held"]);
-  expect(
-    [...document.querySelectorAll("[data-slot=held-notice]")].filter((n) =>
-      within(n as HTMLElement).queryByRole("button", { name: "Undo" }),
-    ),
-  ).toHaveLength(4);
+  // Kein Stapel über der Seite: der Fehler (mit „Erneut versuchen“ bzw. dem Weg zum Set) und die jüngste wartende.
+  expect(notices().map((n) => n.state)).toEqual(["failed", "held"]);
+  const lead = () =>
+    within(document.querySelector("[data-slot=held-notice][data-state=held]") as HTMLElement);
+  expect(lead().getByText(/Run 4/)).toBeTruthy();
+  expect(lead().getByText(/\+3 more/)).toBeTruthy();
+  fireEvent.click(lead().getByRole("button", { name: "Undo" }));
+  // Rückgängig nahm die jüngste zurück; jetzt steht die davor da.
+  expect(heldActions.getSnapshot().some((a) => a.target.name === "Run 4")).toBe(false);
+  expect(lead().getByText(/Run 3/)).toBeTruthy();
+  expect(lead().getByText(/\+2 more/)).toBeTruthy();
 });
 
 test("+ Behalten an #3: Name aus dem Dateinamen, man bleibt im Set; die Kachel zeigt erst „Keeping …“, dann „Kept“", async () => {
@@ -867,10 +872,8 @@ test("Tastatur: n nimmt, b behält den hervorgehobenen Kandidaten, an der Wahl t
   expect(notices().map((n) => n.text)).toEqual(["Kept: #1 · Anchor RunUndo"]);
   key("ArrowRight"); // 3
   key("n");
-  expect(notices().map((n) => n.text)).toEqual([
-    "Kept: #1 · Anchor RunUndo",
-    "Taken: #3 · Anchor RunUndo",
-  ]);
+  // Beide warten: Der Hinweis zeigt die jüngste und zählt die andere.
+  expect(notices().map((n) => n.text)).toEqual(["Taken: #3 · Anchor Run · +1 moreUndo"]);
   await settled();
   expect(router.state.location.pathname).toBe(PATH);
   cleanup();

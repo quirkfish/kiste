@@ -388,6 +388,40 @@ export const castQuery = (project: string, filter: { state?: CastState; type?: A
   });
 
 /**
+ * Der Abzug des Durchgangs (ADR 0025, Abschnitt 4): alle neuen Einträge eines Projekts (alle Seiten, Reihenfolge des
+ * Servers) und `asOf` der ersten Seite. Liegt bewusst nicht unter `ASSETS_KEY` und veraltet nie: Urteile nehmen Einträge aus
+ * „Neu“, der Durchgang soll aber bei Reihenfolge und „3 von 8“ bleiben. `opened` unterscheidet die Abzüge: Jedes Öffnen
+ * (Neuladen) nimmt einen neuen.
+ */
+export const passSnapshotQuery = (project: string, type: AssetType | undefined, opened: number) =>
+  queryOptions({
+    queryKey: ["pass", project, type ?? null, opened],
+    queryFn: async ({ signal }) => {
+      const page = (cursor?: string) =>
+        client.api
+          .GET("/projects/{project}/cast", {
+            params: {
+              path: { project },
+              query: { state: "new", type, limit: CAST_PAGE_SIZE, cursor },
+            },
+            signal,
+          })
+          .then(unwrap);
+      const first = await page();
+      const items = [...first.items];
+      for (let next = first.nextCursor; next; ) {
+        const more = await page(next);
+        items.push(...more.items);
+        next = more.nextCursor;
+      }
+      return { items, asOf: first.asOf };
+    },
+    staleTime: Number.POSITIVE_INFINITY,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+
+/**
  * Nur die Zahlen und der Abgleich der Besetzung (ein Eintrag): Ohne `?state=` wählt die Seite damit den ersten nicht leeren
  * Zustand, ehe sie dessen Einträge lädt.
  */

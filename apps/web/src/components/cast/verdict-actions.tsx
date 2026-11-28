@@ -1,7 +1,7 @@
 import { CheckIcon, MessageSquareIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { passInput, pendingVerdict, useVerdicts } from "@/components/cast/verdicts";
+import { passInput, pendingVerdict, useVerdicts, type Verdicts } from "@/components/cast/verdicts";
 import { CommentEditor } from "@/components/comments/comment-editor";
 import { useCreateComment } from "@/components/comments/use-comments";
 import { useHeldActions } from "@/components/sets/held";
@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/dialog";
 import { firstClickOnly } from "@/lib/candidates";
 import type { CastEntry } from "@/lib/cast";
-import { heldLabel } from "@/lib/held-actions";
+import { type HeldAction, heldLabel } from "@/lib/held-actions";
 
 /**
  * „Kommentieren“: der Editor der Kommentare für die aktuelle Version in einem Dialog. Nach dem Absenden lädt die Besetzung
@@ -29,12 +29,14 @@ function CommentDialog({
   project,
   open,
   onOpenChange,
+  onCommented,
 }: {
   entry: CastEntry;
   version: number;
   project: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onCommented?: () => void;
 }) {
   const { t } = useTranslation();
   const create = useCreateComment(entry.assetId);
@@ -65,7 +67,10 @@ function CommentDialog({
               { body, version },
               {
                 // Die Besetzung lädt danach neu (`refreshAfterComment` in `useCreateComment`).
-                onSuccess: () => change(false),
+                onSuccess: () => {
+                  change(false);
+                  onCommented?.();
+                },
               },
             )
           }
@@ -103,8 +108,6 @@ export function VerdictActions({
   const pending = pendingVerdict(useHeldActions(), entry.assetId);
   const version = entry.currentVersion;
   if (version === null || (!mayWrite && !mayComment)) return null;
-  const run = entry.kind === "asset" ? entry.currentRun : null;
-  const close = (open: boolean) => !open && setDialog(undefined);
 
   return (
     // `relative`: Die Legende ist `sr-only` (absolut) und soll nicht am Rand der Seite landen.
@@ -133,6 +136,47 @@ export function VerdictActions({
           {t("cast.verdict.comment")}
         </Button>
       )}
+      <VerdictDialogs
+        entry={entry}
+        project={project}
+        dialog={dialog}
+        onDialogChange={setDialog}
+        verdicts={verdicts}
+        mayComment={mayComment}
+      />
+    </fieldset>
+  );
+}
+
+/**
+ * Die Dialoge der Urteile, die nach etwas fragen: **Keiner passt** (mit Lauf der `NoneDialog`, ohne Lauf Verwerfen der
+ * angezeigten Version mit Begründung) und **Kommentieren** (nur mit `mayComment`). Die Zeile und der Durchgang öffnen sie
+ * (`dialog`); `onJudged` meldet das abgegebene Urteil (die zurückgehaltene Aktion bzw. `comment`).
+ */
+export function VerdictDialogs({
+  entry,
+  project,
+  dialog,
+  onDialogChange,
+  verdicts,
+  mayComment,
+  onJudged,
+}: {
+  entry: CastEntry;
+  project: string;
+  dialog: "none" | "comment" | undefined;
+  onDialogChange: (dialog: "none" | "comment" | undefined) => void;
+  verdicts: Verdicts;
+  mayComment: boolean;
+  onJudged?: (judged: HeldAction | "comment" | undefined) => void;
+}) {
+  const { t } = useTranslation();
+  const version = entry.currentVersion;
+  if (version === null) return null;
+  const run = entry.kind === "asset" ? entry.currentRun : null;
+  const close = (open: boolean) => !open && onDialogChange(undefined);
+  return (
+    <>
       {run ? (
         <NoneDialog
           open={dialog === "none"}
@@ -140,8 +184,10 @@ export function VerdictActions({
           agent={entry.creator?.name ?? t("sets.agent")}
           pick={run.pick}
           onSubmit={(input) => {
-            setDialog(undefined);
-            verdicts.none(entry, input);
+            onDialogChange(undefined);
+            // Erst urteilen, dann melden: `onJudged?.(…)` wertete ohne Empfänger das Argument gar nicht aus.
+            const judged = verdicts.none(entry, input);
+            onJudged?.(judged);
           }}
         />
       ) : (
@@ -151,8 +197,9 @@ export function VerdictActions({
             pending={false}
             error={null}
             onSubmit={(reason) => {
-              setDialog(undefined);
-              verdicts.reject(entry, reason);
+              onDialogChange(undefined);
+              const judged = verdicts.reject(entry, reason);
+              onJudged?.(judged);
             }}
           />
         </Dialog>
@@ -164,8 +211,9 @@ export function VerdictActions({
           project={project}
           open={dialog === "comment"}
           onOpenChange={close}
+          onCommented={() => onJudged?.("comment")}
         />
       )}
-    </fieldset>
+    </>
   );
 }

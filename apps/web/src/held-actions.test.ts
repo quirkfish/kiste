@@ -9,6 +9,7 @@ import {
   type HeldInput,
   HOLD_MS,
   keepingNumbers,
+  noticesOf,
   seenProjectSlugs,
   targetName,
 } from "@/lib/held-actions";
@@ -367,4 +368,32 @@ test("Ein Urteil ersetzt zugleich eine wartende Entscheidung am selben Set und e
   held.hold(verdict("a1", "none"));
   await vi.advanceTimersByTimeAsync(HOLD_MS);
   expect(sent.map((s) => s.body)).toEqual([{ verdict: "none", assetId: "a1" }]);
+});
+
+test("Hinweise: von mehreren wartenden steht nur der jüngste da, mit der Zahl der übrigen; gescheiterte stehen immer; sonst der jüngste unterwegs oder angekommene", () => {
+  const action = (id: number, state: HeldAction["state"]): HeldAction => ({
+    ...take(id),
+    id,
+    key: `k${id}`,
+    state,
+  });
+  const view = (actions: HeldAction[]) => noticesOf(actions).map((n) => [n.action.id, n.more]);
+  expect(view([])).toEqual([]);
+  expect(view([action(1, "held")])).toEqual([[1, 0]]);
+  expect(
+    view([
+      action(1, "done"),
+      action(2, "failed"),
+      action(3, "held"),
+      action(4, "sending"),
+      action(5, "held"),
+    ]),
+  ).toEqual([
+    [2, 0],
+    [5, 1],
+  ]);
+  expect(view([action(1, "done"), action(2, "sending"), action(3, "failed")])).toEqual([
+    [2, 0],
+    [3, 0],
+  ]);
 });

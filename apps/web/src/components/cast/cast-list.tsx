@@ -2,7 +2,7 @@ import { ASSET_TYPES, type CastState } from "@kiste/core";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
 import { cn } from "cn";
-import { Gamepad2Icon } from "lucide-react";
+import { Gamepad2Icon, PlayIcon } from "lucide-react";
 import { Fragment, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { castCountsQuery, castQuery } from "@/api";
@@ -98,17 +98,20 @@ function CastSwitches({
  * Server kann die Marke nicht zurücknehmen, darum geht der Aufruf wie die Urteile erst nach 5 s raus, mit „Rückgängig“. Solange
  * er wartet, zeigt die Seite nichts mehr als neu (was neu war, steht in seinem Zustand im Spiel), und die Schaltfläche fehlt.
  */
-function MarkSeen({
+export function MarkSeen({
   project,
   name,
   asOf,
   pin,
+  label = "cast.markSeen",
 }: {
   project: string;
   name: string;
   asOf: string;
   /** Hält den gezeigten Zustand in der Adresse fest und gibt die neue Adresse zurück („Rückgängig“ führt dorthin). */
   pin: () => string;
+  /** Der Text der Schaltfläche (mit `count`); am Ende des Durchgangs „Rest als gesehen markieren“. */
+  label?: string;
 }) {
   const { t } = useTranslation();
   const news = useProjectNew().byProject(project)?.new;
@@ -117,7 +120,6 @@ function MarkSeen({
     <Button
       type="button"
       variant="outline"
-      className="justify-self-start"
       onClick={() =>
         holdAction({
           kind: "seen",
@@ -127,7 +129,7 @@ function MarkSeen({
         })
       }
     >
-      {t("cast.markSeen", { count: news })}
+      {t(label, { count: news })}
     </Button>
   );
 }
@@ -259,6 +261,8 @@ export function CastList({
       ? { ...entry, state: entry.usage.state }
       : entry;
   const router = useRouter();
+  // Ob „… als gesehen markieren“ etwas zu markieren hat (die Zahl des ganzen Projekts, `MarkSeen`).
+  const projectNew = useProjectNew().byProject(project)?.new ?? 0;
   // Was neu war, zeigt die Seite in seinem Zustand im Spiel (`usage.state`); dafür braucht sie alle neuen Einträge.
   const wasNew = useInfiniteQuery({
     ...castQuery(project, { state: "new", type: search.type }),
@@ -384,22 +388,36 @@ export function CastList({
           </select>
         </label>
       </div>
-      {first && (
-        <MarkSeen
-          project={project}
-          name={projectName}
-          asOf={first.asOf}
-          pin={() => {
-            // Die Ansicht bleibt, wo sie ist: Der gezeigte Zustand steht danach in der Adresse (auch bei „Rückgängig“).
-            const pinned = { ...search, state: view };
-            onSearchChange(pinned);
-            return router.buildLocation({
-              to: "/p/$project",
-              params: { project },
-              search: pinned,
-            }).href;
-          }}
-        />
+      {first && (counts.new > 0 || projectNew > 0) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {counts.new > 0 && (
+            <Button asChild>
+              <Link
+                to="/p/$project/durchgang"
+                params={{ project }}
+                search={{ type: search.type, at: undefined }}
+              >
+                <PlayIcon />
+                {t("cast.startPass", { count: counts.new })}
+              </Link>
+            </Button>
+          )}
+          <MarkSeen
+            project={project}
+            name={projectName}
+            asOf={first.asOf}
+            pin={() => {
+              // Die Ansicht bleibt, wo sie ist: Der gezeigte Zustand steht danach in der Adresse (auch bei „Rückgängig“).
+              const pinned = { ...search, state: view };
+              onSearchChange(pinned);
+              return router.buildLocation({
+                to: "/p/$project",
+                params: { project },
+                search: pinned,
+              }).href;
+            }}
+          />
+        </div>
       )}
       {empty && !search.type ? (
         <EmptyState title={t("cast.empty.project")} hint={t("cast.empty.projectHint")} />

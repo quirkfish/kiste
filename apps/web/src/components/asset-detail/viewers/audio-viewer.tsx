@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { AudioLinesIcon, DownloadIcon, RepeatIcon } from "lucide-react";
-import { type MouseEvent, useCallback, useEffect, useState } from "react";
+import { type MouseEvent, useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAssetSource } from "@/components/asset-detail/asset-source-context";
 import type { ViewerProps } from "@/components/asset-detail/viewer";
 import FileInfoViewer from "@/components/asset-detail/viewers/file-info-viewer";
-import { usePeaks, WaveformCanvas, waveTarget } from "@/components/audio-waveform";
+import { usePeaks, useProgress, WaveformCanvas, waveTarget } from "@/components/audio-waveform";
 import { Button } from "@/components/ui/button";
 import type { AssetSource, SourceFile } from "@/lib/asset-source";
 import { canPlayAudio, formatDuration, playOneAtATime } from "@/lib/audio";
@@ -100,51 +100,6 @@ export default function AudioViewer({ asset, version }: ViewerProps) {
       </div>
     </section>
   );
-}
-
-const reducedMotion = () =>
-  globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-
-/**
- * Wie weit `player` ist (0 … 1). Während der Wiedergabe jedes Bild (flüssig), bei `prefers-reduced-motion` nur mit
- * `timeupdate` (einige Male je Sekunde).
- */
-function useProgress(player: HTMLAudioElement | null): number {
-  const [progress, setProgress] = useState(0);
-  useEffect(() => {
-    if (!player) return;
-    let frame = 0;
-    const update = () => {
-      const { currentTime, duration } = player;
-      setProgress(Number.isFinite(duration) && duration > 0 ? currentTime / duration : 0);
-    };
-    const tick = () => {
-      update();
-      frame = requestAnimationFrame(tick);
-    };
-    const start = () => {
-      if (!reducedMotion() && !frame) frame = requestAnimationFrame(tick);
-    };
-    const stop = () => {
-      cancelAnimationFrame(frame);
-      frame = 0;
-      update();
-    };
-    const events = ["timeupdate", "seeked", "durationchange", "loadedmetadata"] as const;
-    for (const name of events) player.addEventListener(name, update);
-    player.addEventListener("playing", start);
-    player.addEventListener("pause", stop);
-    player.addEventListener("ended", stop);
-    update();
-    return () => {
-      cancelAnimationFrame(frame);
-      for (const name of events) player.removeEventListener(name, update);
-      player.removeEventListener("playing", start);
-      player.removeEventListener("pause", stop);
-      player.removeEventListener("ended", stop);
-    };
-  }, [player]);
-  return progress;
 }
 
 /**

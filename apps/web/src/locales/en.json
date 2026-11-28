@@ -482,6 +482,7 @@
       "projectHint": "Drop files here or upload them; they then appear under “New”."
     },
     "markSeen": "Mark {{count}} in the project as seen",
+    "startPass": "Go through new ({{count}})",
     "newShort": "new",
     "verdict": {
       "label": "Verdict on {{name}}",
@@ -493,6 +494,70 @@
       "commentTitle": "Comment on {{name}} v{{number}}",
       "held": "Your verdict: {{verdict}}"
     }
+  },
+  "pass": {
+    "progress": "{{index}} of {{total}}",
+    "progressLabel": "Progress",
+    "jump": "{{name}}: {{state}}",
+    "open": "open",
+    "variants": "Variants",
+    "compare": "Before · v{{version}}",
+    "noCompare": "Before",
+    "current": "Current · v{{version}}",
+    "play": "Play: {{variant}}",
+    "pause": "Pause: {{variant}}",
+    "take": "Take #{{number}}",
+    "none": "None fits",
+    "yourVerdict": "Your verdict: {{verdict}}",
+    "verdict": {
+      "confirmed": "Looks good",
+      "repicked": "Picked: #{{number}}",
+      "none": "None fits",
+      "commented": "Commented"
+    },
+    "keys": {
+      "play": "Play or pause",
+      "compare": "Play the version before",
+      "candidate": "Select and play a candidate",
+      "current": "Play the current version",
+      "enter": "Looks good, or take the selected candidate",
+      "none": "None fits",
+      "comment": "Comment",
+      "previous": "Previous asset",
+      "next": "Next asset",
+      "back": "Back to the project page"
+    },
+    "hint": {
+      "play": "play",
+      "compare": "before",
+      "candidate": "candidate",
+      "enter": "looks good / take",
+      "none": "none fits",
+      "comment": "comment",
+      "step": "browse",
+      "back": "back",
+      "current": "current"
+    },
+    "empty": "Nothing new in this project",
+    "emptyHint": "What arrives after your last pass shows up here.",
+    "toProject": "To the project page",
+    "end": {
+      "title_one": "{{count}} asset judged",
+      "title_other": "{{count}} assets judged",
+      "counts": "{{confirmed}} confirmed, {{repicked}} repicked, {{none}} none fits, {{commented}} commented.",
+      "toAgent": "This goes to the agent:",
+      "nothingToAgent": "Nothing goes to the agent: everything is confirmed.",
+      "repicked": "Picked: #{{number}} instead of #{{pick}}",
+      "repickedPlain": "Picked: #{{number}}",
+      "none": "None fits",
+      "commented": "Comment on the current version",
+      "markSeen": "Mark the rest as seen ({{count}} in the project)"
+    },
+    "candidate": "Candidate {{number}}",
+    "candidateFavorite": "Candidate {{number}}, favorite of {{agent}}",
+    "announce": "{{index}} of {{total}}: {{name}}",
+    "progressBar": "{{judged}} of {{total}} judged",
+    "loadFailed": "The sound cannot be loaded."
   },
   "members": {
     "title": "Members",
@@ -1007,7 +1072,9 @@
       "toProject": "To the project",
       "approve": "Looks good: v{{version}}",
       "reject": "None fits: v{{version}}",
-      "toAsset": "To the asset"
+      "toAsset": "To the asset",
+      "more_one": "+{{count}} more",
+      "more_other": "+{{count}} more"
     },
     "summary": {
       "favorite": "Agent's favorite: #{{number}}",

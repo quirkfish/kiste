@@ -1,0 +1,166 @@
+import { useQuery } from "@tanstack/react-query";
+import { cn } from "cn";
+import { AudioLinesIcon, PauseIcon, PlayIcon } from "lucide-react";
+import { type RefObject, useCallback, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { candidateSetQuery, versionsQuery } from "@/api";
+import { Thumbnail } from "@/components/asset-card";
+import FileInfoViewer from "@/components/asset-detail/viewers/file-info-viewer";
+import { usePeaks, useProgress, WaveformCanvas, waveTarget } from "@/components/audio-waveform";
+import { LoadingState } from "@/components/states";
+import { sessionSource } from "@/lib/asset-source";
+import { playOneAtATime } from "@/lib/audio";
+import type { CastEntry } from "@/lib/cast";
+import { mainFile } from "@/lib/version-info";
+
+playOneAtATime();
+
+/** Was im Durchgang zu hören ist: „Bisher“ (`compareVersion`), die aktuelle Version oder ein Kandidat des Laufs (Nummer). */
+export type PassVariant = "old" | "current" | number;
+
+/**
+ * Die Hauptdatei einer Variante mit Adresse: Versionen aus `versionsQuery`, Kandidaten aus dem Set des Laufs der aktuellen
+ * Version; `undefined`, solange sie lädt oder es sie nicht gibt.
+ */
+function useVariantFile(entry: CastEntry, variant: PassVariant) {
+  const versions = useQuery(versionsQuery(entry.assetId));
+  const run = entry.currentRun;
+  const set = useQuery({
+    ...candidateSetQuery(run?.id ?? ""),
+    enabled: typeof variant === "number" && run !== null,
+  });
+  if (typeof variant === "number") {
+    const candidate = set.data?.candidates.find((c) => c.number === variant);
+    const file = candidate && mainFile(candidate);
+    if (!run || !file) return undefined;
+    const url = sessionSource(run.id, variant).fileUrl(file.path);
+    return { url, wave: waveTarget(file, url) };
+  }
+  const number = variant === "old" ? entry.compareVersion : entry.currentVersion;
+  const version = versions.data?.find((v) => v.number === number);
+  const file = version && mainFile(version);
+  if (number === null || !file) return undefined;
+  const url = sessionSource(entry.assetId, number).fileUrl(file.path);
+  return { url, wave: waveTarget(file, url) };
+}
+
+/**
+ * Die große Wellenform des Durchgangs (ADR 0025: „Ton mit Wellenform, der sofort spielt“): ein Knopf über die volle Breite,
+ * der die gewählte Variante abspielt oder anhält (`onToggle`), das Gespielte eingefärbt, dahinter ein unsichtbares
+ * `<audio>` (`audio`). Jede Erhöhung von `playToken` spielt die Variante ab, auch wenn ihre Datei erst noch kommt; 0 spielt
+ * nichts (ohne Geste auf der Seite verweigerte der Browser es ohnehin). Verweigert er es doch, bleibt der Knopf
+ * „Abspielen“, ohne Meldung; lässt sich die Datei nicht laden, sagt es ein kurzer Hinweis unter dem Knopf.
+ */
+export function AudioStage({
+  entry,
+  variant,
+  variantLabel,
+  playToken,
+  audio,
+  onToggle,
+}: {
+  entry: CastEntry;
+  variant: PassVariant;
+  /** Name der Variante für den Knopf („Bisher · v2“, „#3“). */
+  variantLabel: string;
+  playToken: number;
+  audio: RefObject<HTMLAudioElement | null>;
+  onToggle: () => void;
+}) {
+  const { t } = useTranslation();
+  const target = useVariantFile(entry, variant);
+  const peaks = usePeaks(target?.wave.key, () => target?.wave, target !== undefined);
+  const [element, setElement] = useState<HTMLAudioElement | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const progress = useProgress(element);
+  const attach = useCallback(
+    (node: HTMLAudioElement | null) => {
+      audio.current = node;
+      setElement(node);
+    },
+    [audio],
+  );
+  const url = target?.url;
+  // Die Datei, die sich nicht laden ließ (Fehler am `<audio>` oder ein Format, das der Browser nicht kann).
+  const [failedUrl, setFailedUrl] = useState<string>();
+  const failed = url !== undefined && failedUrl === url;
+  useEffect(() => {
+    if (playToken === 0 || !url || !element) return;
+    // Ohne Geste der Seite (`NotAllowedError`) oder wenn eine andere Wiedergabe dazwischenkommt (`AbortError`), lehnt der
+    // Browser ab: Der Knopf bleibt, ohne Meldung. Nur eine Datei, die er nicht abspielen kann, sagt der Hinweis.
+    element.play().catch((error: unknown) => {
+      if (error instanceof DOMException && error.name === "NotSupportedError") setFailedUrl(url);
+    });
+  }, [playToken, url, element]);
+
+  const Icon = playing ? PauseIcon : PlayIcon;
+  const label = t(playing ? "pass.pause" : "pass.play", { variant: variantLabel });
+  return (
+    <div className="grid gap-2">
+      <button
+        type="button"
+        data-audio-toggle
+        data-slot="pass-wave"
+        data-playing={playing ? "" : undefined}
+        aria-label={label}
+        title={label}
+        onClick={onToggle}
+        className={cn(
+          "relative grid h-36 w-full place-items-center overflow-hidden rounded-xl border bg-muted/40 text-muted-foreground outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 max-lg:h-28",
+          playing && "border-signal text-foreground",
+        )}
+      >
+        {peaks ? (
+          // Ein Canvas dehnt sich mit `inset` nicht: Der Rahmen gibt die Größe vor.
+          <span className="absolute inset-4">
+            <WaveformCanvas peaks={peaks} progress={progress} className="size-full" />
+          </span>
+        ) : (
+          <AudioLinesIcon className="size-12" aria-hidden />
+        )}
+        <span className="relative grid size-11 place-items-center rounded-full border bg-background/90 text-foreground shadow-sm">
+          <Icon className="size-5" aria-hidden />
+        </span>
+      </button>
+      {failed && (
+        <p role="alert" className="text-muted-foreground text-sm">
+          {t("pass.loadFailed")}
+        </p>
+      )}
+      {/* Ohne `controls` unsichtbar; bedient wird über den Knopf und die Tasten. */}
+      {/* biome-ignore lint/a11y/useMediaCaption: Klänge aus Kiste haben keine Untertitel. */}
+      <audio
+        ref={attach}
+        data-slot="pass-audio"
+        data-variant={String(variant)}
+        preload="metadata"
+        src={url}
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onEnded={() => setPlaying(false)}
+        onError={() => setFailedUrl(url)}
+      />
+    </div>
+  );
+}
+
+/** Andere Typen bis #353: die Vorschau und die Dateiinfo der aktuellen Version. */
+export function PreviewStage({ entry }: { entry: CastEntry }) {
+  const versions = useQuery(versionsQuery(entry.assetId));
+  const version = versions.data?.find((v) => v.number === entry.currentVersion);
+  return (
+    <div className="grid gap-3 sm:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]">
+      <div className="self-start overflow-hidden rounded-xl border">
+        <Thumbnail sha256={entry.thumbnailSha256} type={entry.type} />
+      </div>
+      {version ? (
+        <FileInfoViewer
+          asset={{ id: entry.assetId, name: entry.name, type: entry.type }}
+          version={version}
+        />
+      ) : (
+        versions.isPending && <LoadingState rows={1} />
+      )}
+    </div>
+  );
+}

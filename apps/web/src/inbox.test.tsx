@@ -879,7 +879,7 @@ test("Set: Nehmen an einer Kachel geht zum nächsten Eintrag, + Behalten bleibt 
 
   fireEvent.click(grid.getByRole("button", { name: "Take candidate 1" }));
   await detailHeading("Bergeschlepper Rumpf");
-  expect(notices()).toEqual(["Kept: #3 · Schiff, Lauf 2Undo", "Taken: #1 · Schiff, Lauf 2Undo"]);
+  expect(notices()).toEqual(["Taken: #1 · Schiff, Lauf 2 · +1 moreUndo"]);
   await act(() => heldActions.flush());
   expect(
     calls

@@ -28,6 +28,7 @@ import { Route as AppAdminAgentsRouteImport } from './routes/_app/admin/agents'
 import { Route as AppAdminAuditRouteImport } from './routes/_app/admin/audit'
 import { Route as AppAdminUsersRouteImport } from './routes/_app/admin/users'
 import { Route as AppPProjectIndexRouteImport } from './routes/_app/p/$project/index'
+import { Route as AppPProjectDurchgangRouteImport } from './routes/_app/p/$project/durchgang'
 import { Route as AppPProjectSettingsRouteImport } from './routes/_app/p/$project/settings'
 import { Route as AppPProjectAAssetRouteImport } from './routes/_app/p/$project/a.$asset'
 import { Route as AppPProjectSetsIndexRouteImport } from './routes/_app/p/$project/sets.index'
@@ -129,6 +130,11 @@ const AppPProjectIndexRoute = AppPProjectIndexRouteImport.update({
   path: '/p/$project/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppPProjectDurchgangRoute = AppPProjectDurchgangRouteImport.update({
+  id: '/p/$project/durchgang',
+  path: '/p/$project/durchgang',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppPProjectSettingsRoute = AppPProjectSettingsRouteImport.update({
   id: '/p/$project/settings',
   path: '/p/$project/settings',
@@ -180,6 +186,7 @@ export interface FileRoutesByFullPath {
   '/admin/audit': typeof AppAdminAuditRoute
   '/admin/users': typeof AppAdminUsersRoute
   '/admin/': typeof AppAdminIndexRoute
+  '/p/$project/durchgang': typeof AppPProjectDurchgangRoute
   '/p/$project/settings': typeof AppPProjectSettingsRoute
   '/p/$project/': typeof AppPProjectIndexRoute
   '/p/$project/a/$asset': typeof AppPProjectAAssetRoute
@@ -205,6 +212,7 @@ export interface FileRoutesByTo {
   '/admin/audit': typeof AppAdminAuditRoute
   '/admin/users': typeof AppAdminUsersRoute
   '/admin': typeof AppAdminIndexRoute
+  '/p/$project/durchgang': typeof AppPProjectDurchgangRoute
   '/p/$project/settings': typeof AppPProjectSettingsRoute
   '/p/$project': typeof AppPProjectIndexRoute
   '/p/$project/a/$asset': typeof AppPProjectAAssetRoute
@@ -233,6 +241,7 @@ export interface FileRoutesById {
   '/_app/admin/audit': typeof AppAdminAuditRoute
   '/_app/admin/users': typeof AppAdminUsersRoute
   '/_app/admin/': typeof AppAdminIndexRoute
+  '/_app/p/$project/durchgang': typeof AppPProjectDurchgangRoute
   '/_app/p/$project/settings': typeof AppPProjectSettingsRoute
   '/_app/p/$project/': typeof AppPProjectIndexRoute
   '/_app/p/$project/a/$asset': typeof AppPProjectAAssetRoute
@@ -261,6 +270,7 @@ export interface FileRouteTypes {
     | '/admin/audit'
     | '/admin/users'
     | '/admin/'
+    | '/p/$project/durchgang'
     | '/p/$project/settings'
     | '/p/$project/'
     | '/p/$project/a/$asset'
@@ -286,6 +296,7 @@ export interface FileRouteTypes {
     | '/admin/audit'
     | '/admin/users'
     | '/admin'
+    | '/p/$project/durchgang'
     | '/p/$project/settings'
     | '/p/$project'
     | '/p/$project/a/$asset'
@@ -313,6 +324,7 @@ export interface FileRouteTypes {
     | '/_app/admin/audit'
     | '/_app/admin/users'
     | '/_app/admin/'
+    | '/_app/p/$project/durchgang'
     | '/_app/p/$project/settings'
     | '/_app/p/$project/'
     | '/_app/p/$project/a/$asset'
@@ -465,6 +477,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppPProjectIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/p/$project/durchgang': {
+      id: '/_app/p/$project/durchgang'
+      path: '/p/$project/durchgang'
+      fullPath: '/p/$project/durchgang'
+      preLoaderRoute: typeof AppPProjectDurchgangRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/p/$project/settings': {
       id: '/_app/p/$project/settings'
       path: '/p/$project/settings'
@@ -538,6 +557,7 @@ interface AppRouteChildren {
   AppSearchRoute: typeof AppSearchRoute
   AppTokensRoute: typeof AppTokensRoute
   AppIndexRoute: typeof AppIndexRoute
+  AppPProjectDurchgangRoute: typeof AppPProjectDurchgangRoute
   AppPProjectSettingsRoute: typeof AppPProjectSettingsRoute
   AppPProjectIndexRoute: typeof AppPProjectIndexRoute
   AppPProjectAAssetRoute: typeof AppPProjectAAssetRoute
@@ -557,6 +577,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppSearchRoute: AppSearchRoute,
   AppTokensRoute: AppTokensRoute,
   AppIndexRoute: AppIndexRoute,
+  AppPProjectDurchgangRoute: AppPProjectDurchgangRoute,
   AppPProjectSettingsRoute: AppPProjectSettingsRoute,
   AppPProjectIndexRoute: AppPProjectIndexRoute,
   AppPProjectAAssetRoute: AppPProjectAAssetRoute,

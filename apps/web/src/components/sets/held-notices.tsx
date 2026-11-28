@@ -11,7 +11,7 @@ import {
   type HeldAction,
   type HeldTarget,
   heldLabel,
-  shownNotices,
+  noticesOf,
   targetName,
   unknownTarget,
 } from "@/lib/held-actions";
@@ -65,7 +65,7 @@ function errorScope(target: HeldTarget): string | undefined {
   }
 }
 
-function Notice({ action }: { action: HeldAction }) {
+function Notice({ action, more }: { action: HeldAction; more: number }) {
   const { t } = useTranslation();
   const router = useRouter();
   const { target, state, result } = action;
@@ -91,6 +91,12 @@ function Notice({ action }: { action: HeldAction }) {
           <span className="text-muted-foreground"> · {targetName(target)}</span>
           {state === "sending" && (
             <span className="text-muted-foreground"> · {t("sets.held.sending")}</span>
+          )}
+          {more > 0 && (
+            <span data-slot="held-more" className="text-muted-foreground">
+              {" "}
+              · {t("sets.held.more", { count: more })}
+            </span>
           )}
         </p>
         {state === "failed" && action.error && (
@@ -154,8 +160,8 @@ function Notice({ action }: { action: HeldAction }) {
  * Projekt · Rückgängig“, gescheitert mit „Zum Projekt“). Für Aktionen an Kandidaten-Sets: „Genommen: #3 · Set · Rückgängig“, solange die
  * Aktion wartet; danach kurz „Asset öffnen“, bei einer nicht gebauten Wahl eines Rohmaterial-Sets statt dessen, dass das
  * Asset bleibt, bis der Agent eine neue Version gebaut hat (ADR 0021); gescheitert bleibt der Hinweis mit „Zum Set“ und
- * „Erneut versuchen“, bis man ihn schließt. Liegt einmal über der ganzen App; die Aktionen gehören der angemeldeten Person
- * (`claim`).
+ * „Erneut versuchen“, bis man ihn schließt. Warten mehrere, steht nur der jüngste da, mit „+n weitere“ (`noticesOf`).
+ * Liegt einmal über der ganzen App; die Aktionen gehören der angemeldeten Person (`claim`).
  *
  * Verlässt jemand die Seite, gehen die wartenden Aktionen sofort raus: bei `pagehide` (Neuladen, Tab schließen) und schon,
  * wenn die Seite verdeckt wird (`visibilitychange`). Am Handy ist das oft das letzte Ereignis: Wer die App wechselt oder
@@ -200,8 +206,8 @@ export function HeldNotices() {
       aria-live="polite"
       className="pointer-events-none fixed inset-x-0 top-[max(0.5rem,env(safe-area-inset-top))] z-50 flex flex-col items-center gap-2 px-2"
     >
-      {shownNotices(actions).map((action) => (
-        <Notice key={action.id} action={action} />
+      {noticesOf(actions).map(({ action, more }) => (
+        <Notice key={action.id} action={action} more={more} />
       ))}
     </div>
   );
