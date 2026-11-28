@@ -1,22 +1,23 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useRouteContext, useRouter } from "@tanstack/react-router";
 import { XIcon } from "lucide-react";
-import { useEffect } from "react";
+import { type ReactNode, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { COMMENTS_KEY, refreshAfterJobs, STATUS_KEY } from "@/api";
 import { heldActions, useHeldActions } from "@/components/sets/held";
 import { Button } from "@/components/ui/button";
-import { errorText } from "@/lib/errors";
-import { type HeldAction, type HeldTarget, shownNotices, targetName } from "@/lib/held-actions";
-
-/** Der Satz zu einer Aktion: „Genommen: #3“, „Keiner passt“, „Als gesehen markiert“. */
-function useLabel() {
-  const { t } = useTranslation();
-  return (action: HeldAction) => t(`sets.held.${action.kind}`, { number: action.number });
-}
+import { errorText, isVersionChanged } from "@/lib/errors";
+import {
+  type HeldAction,
+  type HeldTarget,
+  heldLabel,
+  shownNotices,
+  targetName,
+  unknownTarget,
+} from "@/lib/held-actions";
 
 /** Der Link eines gescheiterten Hinweises zum Ziel der Aktion. */
-function ToTarget({ target }: { target: HeldTarget }) {
+function ToTarget({ target }: { target: HeldTarget }): ReactNode {
   const { t } = useTranslation();
   switch (target.kind) {
     case "set":
@@ -29,12 +30,24 @@ function ToTarget({ target }: { target: HeldTarget }) {
           {t("sets.held.toSet")}
         </Link>
       );
+    case "asset":
+      return (
+        <Link
+          to="/p/$project/a/$asset"
+          params={{ project: target.projectSlug, asset: target.slug }}
+          search={{ v: target.version }}
+        >
+          {t("sets.held.toAsset")}
+        </Link>
+      );
     case "project":
       return (
         <Link to="/p/$project" params={{ project: target.slug }}>
           {t("sets.held.toProject")}
         </Link>
       );
+    default:
+      return unknownTarget(target);
   }
 }
 
@@ -43,15 +56,18 @@ function errorScope(target: HeldTarget): string | undefined {
   switch (target.kind) {
     case "set":
       return "sets.held";
+    case "asset":
+      return "status";
     case "project":
       return undefined;
+    default:
+      return unknownTarget(target);
   }
 }
 
 function Notice({ action }: { action: HeldAction }) {
   const { t } = useTranslation();
   const router = useRouter();
-  const label = useLabel();
   const { target, state, result } = action;
 
   function undo() {
@@ -71,7 +87,7 @@ function Notice({ action }: { action: HeldAction }) {
           {state === "failed" && (
             <span className="font-semibold text-destructive">{t("sets.held.failed")}: </span>
           )}
-          <span className="font-semibold">{label(action)}</span>
+          <span className="font-semibold">{heldLabel(t, action)}</span>
           <span className="text-muted-foreground"> · {targetName(target)}</span>
           {state === "sending" && (
             <span className="text-muted-foreground"> · {t("sets.held.sending")}</span>
@@ -92,9 +108,12 @@ function Notice({ action }: { action: HeldAction }) {
             <Button asChild variant="outline" size="sm">
               <ToTarget target={target} />
             </Button>
-            <Button type="button" size="sm" onClick={() => void heldActions.retry(action.id)}>
-              {t("sets.held.retry")}
-            </Button>
+            {/* Gehört die angezeigte Version nicht mehr zur Wahl, scheiterte ein zweiter Versuch genauso. */}
+            {!isVersionChanged(action.error) && (
+              <Button type="button" size="sm" onClick={() => void heldActions.retry(action.id)}>
+                {t("sets.held.retry")}
+              </Button>
+            )}
           </>
         )}
         {state === "done" && result && "unbuilt" in result && (

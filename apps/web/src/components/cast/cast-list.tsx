@@ -8,9 +8,12 @@ import { useTranslation } from "react-i18next";
 import { castCountsQuery, castQuery } from "@/api";
 import { CastRow, stateLabelKey } from "@/components/cast/cast-row";
 import { useProjectNew } from "@/components/cast/use-new";
+import { VerdictActions } from "@/components/cast/verdict-actions";
+import { judgedAssetIds, useVerdicts, verdictPlace } from "@/components/cast/verdicts";
 import { holdAction, useHeldActions } from "@/components/sets/held";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
+import { useCan } from "@/lib/can";
 import {
   type CastCounts,
   type CastEntry,
@@ -158,7 +161,11 @@ function UnsyncedHint() {
   );
 }
 
-/** Die Gruppen eines Zustands: Überschrift (Ordner im Spiel bzw. Typ) und Zeilen. */
+/**
+ * Die Gruppen eines Zustands: Überschrift (Ordner im Spiel bzw. Typ) und Zeilen, mit den Urteilen (ADR 0025, Abschnitt 3):
+ * an der Zeile oder im Aufgeklappten (`verdictPlace`), „Nehmen“ an den Kandidaten. Urteile ab Bearbeiter, Kommentieren ab
+ * Kommentator.
+ */
 function CastGroups({
   entries,
   state,
@@ -177,6 +184,9 @@ function CastGroups({
   onToggle: (slug: string) => void;
 }) {
   const { t } = useTranslation();
+  const mayWrite = useCan(project, "write");
+  const mayComment = useCan(project, "comment");
+  const verdicts = useVerdicts();
   const label = (key: string) =>
     groupsByDir(state) ? key || t("cast.group.root") : t(`assets.type.${key}`);
   return castGroups(entries, state, label).map((group) => (
@@ -190,16 +200,30 @@ function CastGroups({
         {label(group.key)}
       </Heading>
       <ul className="grid">
-        {group.entries.map((entry) => (
-          <CastRow
-            key={entry.assetId}
-            entry={entry}
-            project={project}
-            synced={synced}
-            open={open === entry.slug}
-            onToggle={() => onToggle(entry.slug)}
-          />
-        ))}
+        {group.entries.map((entry) => {
+          const place = verdictPlace(entry);
+          const actions = place !== "none" && (
+            <VerdictActions
+              entry={entry}
+              project={project}
+              mayWrite={mayWrite}
+              mayComment={mayComment}
+            />
+          );
+          return (
+            <CastRow
+              key={entry.assetId}
+              entry={entry}
+              project={project}
+              synced={synced}
+              open={open === entry.slug}
+              onToggle={() => onToggle(entry.slug)}
+              actions={place === "row" ? actions : undefined}
+              detailActions={place === "details" ? actions : undefined}
+              onTake={mayWrite ? (number) => verdicts.take(entry, number) : undefined}
+            />
+          );
+        })}
       </ul>
     </section>
   ));
@@ -224,8 +248,16 @@ export function CastList({
   onSearchChange: (search: CastSearch) => void;
 }) {
   const { t, i18n } = useTranslation();
+  const held = useHeldActions();
   // Wartet „Alles gesehen“ oder ist es unterwegs, zeigt die Seite schon nichts mehr als neu (`useProjectNew`).
-  const seenHeld = seenProjectSlugs(useHeldActions()).has(project);
+  const seenHeld = seenProjectSlugs(held).has(project);
+  // Ein Urteil, das wartet oder unterwegs ist, nimmt sein Asset schon aus „Neu“: Es steht in seinem Zustand im Spiel, wie
+  // bei „Alles gesehen“, und „Rückgängig“ bringt es zurück.
+  const judged = judgedAssetIds(held);
+  const unNew = (entry: CastEntry): CastEntry =>
+    entry.state === "new" && judged.has(entry.assetId)
+      ? { ...entry, state: entry.usage.state }
+      : entry;
   const router = useRouter();
   // Was neu war, zeigt die Seite in seinem Zustand im Spiel (`usage.state`); dafür braucht sie alle neuen Einträge.
   const wasNew = useInfiniteQuery({
@@ -242,8 +274,17 @@ export function CastList({
         state: entry.usage.state,
       }))
     : [];
-  const hideNew = (counts: CastCounts): CastCounts => {
-    if (!seenHeld) return counts;
+  // Die Zahlen nach „Alles gesehen“ bzw. nach den wartenden Urteilen an geladenen neuen Einträgen (`judgedNew`). Die Zahlen
+  // vorab (für den vorgewählten Zustand) kennen die Urteile nicht: Die Ansicht bleibt bei „Neu“, bis die Urteile angekommen sind.
+  const hideNew = (counts: CastCounts, judgedNew: readonly CastEntry[] = []): CastCounts => {
+    if (!seenHeld) {
+      const moved = { ...counts };
+      for (const entry of judgedNew) {
+        moved.new -= 1;
+        moved[entry.usage.state] += 1;
+      }
+      return moved;
+    }
     const moved = { ...counts, new: 0 };
     for (const entry of movedNew) moved[entry.state as CastState] += 1;
     return moved;
@@ -287,17 +328,19 @@ export function CastList({
   }
 
   const first = results.data.pages[0];
+  const loaded = results.data.pages.flatMap((page) => page.items);
   const entries = seenHeld
     ? [
-        ...results.data.pages
-          .flatMap((page) => page.items)
-          .filter((entry) => entry.state !== "new"),
+        ...loaded.filter((entry) => entry.state !== "new"),
         ...movedNew.filter((entry) => state === undefined || entry.state === state),
       ].sort((a, b) => (a.changedAt < b.changedAt ? 1 : a.changedAt > b.changedAt ? -1 : 0))
-    : results.data.pages.flatMap((page) => page.items);
+    : loaded.map(unNew).filter((entry) => state === undefined || entry.state === state);
   const synced = first?.syncedAt != null;
   const rawCounts = first?.counts ?? { waiting: 0, new: 0, in_game: 0, left_game: 0, never: 0 };
-  const counts = hideNew(rawCounts);
+  const counts = hideNew(
+    rawCounts,
+    loaded.filter((entry) => entry.state === "new" && judged.has(entry.assetId)),
+  );
   const empty = Object.values(rawCounts).every((count) => count === 0);
   const toggle = (slug: string) =>
     onSearchChange({ ...search, open: search.open === slug ? undefined : slug });

@@ -1,5 +1,5 @@
-// Zurückgehaltene Aktionen (ADR 0020, #294; ADR 0025): „Passt“, „Nehmen“, „+ Behalten“ und „Keiner passt“ an Kandidaten-Sets
-// und „Alles gesehen“ an einem Projekt gehen erst nach `HOLD_MS` zum Server. Das ist der eine Mechanismus der App für alles,
+// Zurückgehaltene Aktionen (ADR 0020, #294; ADR 0025): „Passt“, „Nehmen“, „+ Behalten“ und „Keiner passt“ an Kandidaten-Sets,
+// Freigeben und Verwerfen einer Version eines Assets und „Alles gesehen“ an einem Projekt gehen erst nach `HOLD_MS` zum Server. Das ist der eine Mechanismus der App für alles,
 // was sich in den ersten Sekunden zurücknehmen lässt. Bis dahin sieht der Server nichts, und „Rückgängig“ nimmt die Aktion spurlos zurück.
 // Wer die Seite vorher verlässt oder sich abmeldet, schickt sie sofort (`flush`). Jede Aktion hat von Anfang an ihren
 // `Idempotency-Key` (ADR 0011): Ein zweiter Versuch nach einem Fehler schickt denselben, so entsteht nichts doppelt.
@@ -7,6 +7,7 @@
 // Speicher gehört einer Person (`claim`): Meldet sich im selben Tab jemand anderes an, vergisst er alles.
 // Ohne React; die Ansicht liest den Stand über `subscribe` und `getSnapshot` (`useSyncExternalStore`).
 import { newIdempotencyKey } from "@kiste/api";
+import type { TFunction } from "i18next";
 
 /** So lange hält der Speicher eine Aktion zurück. */
 export const HOLD_MS = 5000;
@@ -14,38 +15,72 @@ export const HOLD_MS = 5000;
 export const DONE_MS = 6000;
 
 /**
- * Die Aktionen: vier an einem Set (ADR 0020; `keep` ist keine Entscheidung, die anderen drei sind es) und „Alles gesehen“
- * (`seen`, ADR 0025) an einem Projekt.
+ * Die Aktionen: vier an einem Set (ADR 0020; `keep` ist keine Entscheidung, die anderen drei sind es), Freigeben und
+ * Verwerfen einer Version (`approve`, `reject`: „Passt“ und „Keiner passt“ an einem Asset ohne Lauf, ADR 0025) und „Alles
+ * gesehen“ (`seen`, ADR 0025) an einem Projekt.
  */
-export type HeldKind = "pass" | "take" | "keep" | "none" | "seen";
+export type HeldKind = "pass" | "take" | "keep" | "none" | "approve" | "reject" | "seen";
 
 /** Das Set, an dem gehandelt wurde, so weit Hinweis und Links es brauchen. */
 export type HeldSet = { id: string; projectSlug: string; slug: string; name: string };
 
+/** Die Version eines Assets, deren Status sich ändert (`version`), so weit Hinweis und Links es brauchen. */
+export type HeldAsset = {
+  id: string;
+  projectSlug: string;
+  slug: string;
+  name: string;
+  version: number;
+};
+
 /**
- * Woran gehandelt wurde: ein Set oder ein Projekt („Alles gesehen“). Jede Stelle, die nach der Art fragt, tut es mit einem
- * erschöpfenden `switch` auf `kind`: Eine neue Art (etwa ein Asset) ist ein Übersetzungsfehler, bis alle Stellen sie kennen.
+ * Woran gehandelt wurde: ein Set, eine Version eines Assets oder ein Projekt („Alles gesehen“). Jede Stelle, die nach der
+ * Art fragt, tut es mit einem erschöpfenden `switch` auf `kind` und `unknownTarget` im `default`: Eine neue Art ist ein
+ * Übersetzungsfehler, bis alle Stellen sie kennen.
  */
 export type HeldTarget =
   | ({ kind: "set" } & HeldSet)
+  | ({ kind: "asset" } & HeldAsset)
   | { kind: "project"; slug: string; name: string };
+
+/** Für den `default` jedes `switch` über `HeldTarget.kind`: übersetzt nur, wenn alle Arten behandelt sind. */
+export function unknownTarget(target: never): never {
+  throw new Error(`Unbekanntes Ziel: ${JSON.stringify(target)}`);
+}
 
 /** Der Name des Ziels für den Hinweis. */
 export function targetName(target: HeldTarget): string {
   switch (target.kind) {
     case "set":
+    case "asset":
     case "project":
       return target.name;
+    default:
+      return unknownTarget(target);
   }
 }
 
-/** Wer ein Ziel ist, für den Vergleich: Eine zweite Aktion am selben Ziel ersetzt die wartende. */
+/** Der Satz zu einer Aktion für Hinweis und Zeile: „Genommen: #3“, „Keiner passt“, „Passt: v3“, „Als gesehen markiert“. */
+export const heldLabel = (t: TFunction, action: Pick<HeldAction, "kind" | "number" | "target">) =>
+  t(`sets.held.${action.kind}`, {
+    number: action.number,
+    version: action.target.kind === "asset" ? action.target.version : undefined,
+  });
+
+/**
+ * Wer ein Ziel ist, für den Vergleich: Eine zweite Aktion am selben Ziel ersetzt die wartende. Bei einem Asset zählt die
+ * Version nicht: Wer erst freigibt und dann verwirft, meint dasselbe Asset.
+ */
 function targetKey(target: HeldTarget): string {
   switch (target.kind) {
     case "set":
       return `set:${target.id}`;
+    case "asset":
+      return `asset:${target.id}`;
     case "project":
       return `project:${target.slug}`;
+    default:
+      return unknownTarget(target);
   }
 }
 
@@ -70,6 +105,13 @@ export type HeldAction = {
   key: string;
   /** Wo die Aktion ausgelöst wurde (eine Adresse der App): „Rückgängig“ führt dorthin zurück. */
   from: string;
+  /**
+   * Nur an Urteilen der Besetzung (ADR 0025): das Asset, über das geurteilt wird (`assetId`), gleich ob die Anfrage an
+   * dessen Lauf oder an die Version geht. Urteile über dasselbe Asset ersetzen einander, solange sie warten (`hold`).
+   * `judges`: Das Urteil beurteilt die aktuelle Version, und solange es nicht gescheitert ist, steht das Asset nicht mehr
+   * in „Neu“; `false` etwa bei „Nehmen“ im Rohmaterial-Set (die Wahl ist dort nicht die gebaute Version).
+   */
+  verdictOn?: { assetId: string; judges: boolean };
   /** `held` wartet, `sending` ist unterwegs, `failed` ist gescheitert (der Hinweis bleibt), `done` ist angekommen. */
   state: "held" | "sending" | "failed" | "done";
   error?: Error;
@@ -77,7 +119,22 @@ export type HeldAction = {
 };
 
 /** Was der Aufrufer angibt; Nummer, Schlüssel und Zustand vergibt der Speicher. */
-export type HeldInput = Pick<HeldAction, "kind" | "target" | "number" | "body" | "from">;
+export type HeldInput = Pick<
+  HeldAction,
+  "kind" | "target" | "number" | "body" | "from" | "verdictOn"
+>;
+
+/**
+ * Ersetzt `next` die wartende Aktion `old`? Eine Entscheidung ersetzt eine am selben Ziel (Set, Version eines Assets,
+ * Projekt); ein Urteil der Besetzung zusätzlich jedes andere über dasselbe Asset, auch an einer anderen Art Ziel („Passt“
+ * gibt die Version frei, „Keiner passt“ entscheidet den Lauf): Sonst gingen beide raus und widersprächen sich.
+ * „+ Behalten“ ersetzt nichts und wird nicht ersetzt.
+ */
+function replaces(next: HeldAction, old: HeldAction) {
+  if (old.state !== "held" || next.kind === "keep" || old.kind === "keep") return false;
+  if (targetKey(next.target) === targetKey(old.target)) return true;
+  return next.verdictOn !== undefined && next.verdictOn.assetId === old.verdictOn?.assetId;
+}
 
 /**
  * Schickt eine Aktion; wirft bei einem Fehler. Immer mit `keepalive`: Auch eine Anfrage, die die Frist eben losgeschickt
@@ -85,7 +142,7 @@ export type HeldInput = Pick<HeldAction, "kind" | "target" | "number" | "body" |
  */
 export type HeldSend = (action: HeldAction) => Promise<HeldResult | undefined>;
 
-/** Ist die Aktion eine Entscheidung über das Set (alles außer „+ Behalten“)? */
+/** Ist die Aktion eine Entscheidung (alles außer „+ Behalten“ und „Alles gesehen“; an einem Set eine über das Set)? */
 export const decides = (action: Pick<HeldAction, "kind">) =>
   action.kind !== "keep" && action.kind !== "seen";
 
@@ -126,12 +183,10 @@ export function createHeldStore({
     clearTimeout(timers.get(id));
     timers.delete(id);
   }
-  /** Die Aktionen ohne `id`, noch nicht veröffentlicht: `hold` ersetzt und fügt in einem Zug hinzu. */
-  function without(id: number) {
+  function remove(id: number) {
     stopTimer(id);
-    return actions.filter((action) => action.id !== id);
+    publish(actions.filter((action) => action.id !== id));
   }
-  const remove = (id: number) => publish(without(id));
   function clear() {
     for (const id of timers.keys()) stopTimer(id);
     publish([]);
@@ -173,21 +228,14 @@ export function createHeldStore({
 
   return {
     /**
-     * Hält eine Aktion zurück; nach `holdMs` geht sie raus. Eine Entscheidung ersetzt eine, die am selben Set noch wartet (ebenso „Alles gesehen“ am selben Projekt):
+     * Hält eine Aktion zurück; nach `holdMs` geht sie raus. Eine Entscheidung ersetzt eine, die am selben Set noch wartet (ebenso „Alles gesehen“ am selben Projekt, ein Urteil der Besetzung jedes über dasselbe Asset, `replaces`):
      * Ein Doppelklick schickt sie einmal, und wer es sich in den 5 s anders überlegt, schickt nur das Letzte.
      */
     hold(input: HeldInput): HeldAction {
       const action: HeldAction = { ...input, id: nextId++, key: makeKey(), state: "held" };
-      const replaced =
-        action.kind === "keep"
-          ? undefined
-          : actions.find(
-              (a) =>
-                a.state === "held" &&
-                a.kind !== "keep" &&
-                targetKey(a.target) === targetKey(action.target),
-            );
-      publish([...(replaced ? without(replaced.id) : actions), action]);
+      // Die neue ersetzt jede wartende am selben Ziel und jedes wartende Urteil über dasselbe Asset.
+      for (const old of actions.filter((a) => replaces(action, a))) stopTimer(old.id);
+      publish([...actions.filter((a) => !replaces(action, a)), action]);
       timers.set(
         action.id,
         setTimeout(() => void run(action.id), holdMs),

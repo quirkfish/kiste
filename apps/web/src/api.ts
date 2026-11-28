@@ -471,15 +471,17 @@ export const commentsQuery = (assetId: string) =>
 
 /**
  * Nach einer Änderung an Kommentaren: Kommentarlisten und alles auffrischen, was ihre Folgen zeigt, also das Asset
- * (Zähler `openComments`, Aktivität), Liste und Suche sowie den Eingang (ein offener Thread legt den Ball zum Agenten).
- * Versionen und Renditions bleiben unberührt.
+ * (Zähler `openComments`, Aktivität), Liste und Suche, den Eingang (ein offener Thread legt den Ball zum Agenten) und die
+ * Besetzung (ein offener Wurzelthread eines Menschen macht die Version zu einer beurteilten, ADR 0025). Versionen und
+ * Renditions bleiben unberührt.
  */
 export const refreshAfterComment = (queryClient: QueryClient) =>
   Promise.all([
     queryClient.invalidateQueries({ queryKey: COMMENTS_KEY }),
     queryClient.invalidateQueries({
       queryKey: ASSETS_KEY,
-      predicate: (query) => ["detail", "search", "inbox"].includes(String(query.queryKey[1])),
+      predicate: (query) =>
+        ["detail", "search", "inbox", "cast"].includes(String(query.queryKey[1])),
     }),
   ]);
 

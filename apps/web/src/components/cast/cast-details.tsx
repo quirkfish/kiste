@@ -13,12 +13,13 @@ import { ErrorState, LoadingState } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { sessionSource } from "@/lib/asset-source";
+import { candidateState, canTake } from "@/lib/candidates";
 import type { CastEntry } from "@/lib/cast";
 import { hardError } from "@/lib/errors";
 import { mainFile } from "@/lib/version-info";
 
 // Der aufgeklappte Teil einer Zeile der Besetzung (ADR 0025, Abschnitt 1) aus kleinen Teilen, die der Durchgang (#352)
-// einzeln wiederverwendet: Versionen, Kandidaten des Laufs, Notiz, Läufe. Hier nur zum Ansehen; „Nehmen“ kommt mit #351.
+// einzeln wiederverwendet: Versionen, Kandidaten des Laufs (mit „Nehmen“, #351), Notiz, Läufe.
 
 /** Ein Link im aufgeklappten Teil: am Handy 44 px hoch und breit (Tippfläche). */
 const LINK =
@@ -179,7 +180,8 @@ function CandidateMark({
  * Die Kandidaten eines Sets als Links auf den Kandidaten auf der Seite des Sets; Favorit und Wahl sind gekennzeichnet. Bilder
  * und die übrigen Typen als Vorschau von 64 px (`Thumbnail` wie Bibliothek und Kandidaten-Raster, ohne Thumbnail das Symbol
  * des Typs) mit Nummer und Marke darauf, damit man sie mit dem Auge vergleicht; Ton als Knopf zum Abspielen mit Nummer.
- * Hier nur zum Ansehen.
+ * Mit `onTake` steht unter jedem Kandidaten, den man nehmen kann (`canTake`, wie auf der Seite des Sets), „Nehmen“; in einem
+ * Rohmaterial-Set dazu derselbe Hinweis wie dort.
  */
 export function CandidateStrip({
   setId,
@@ -189,6 +191,7 @@ export function CandidateStrip({
   type,
   favorite,
   pick,
+  onTake,
 }: {
   setId: string;
   /** `projekt/set` */
@@ -200,6 +203,8 @@ export function CandidateStrip({
   type: AssetType;
   favorite: number | null;
   pick: number | null;
+  /** „Nehmen“ (ab Bearbeiter); ohne nur zum Ansehen. */
+  onTake?: (number: number) => void;
 }) {
   const { t } = useTranslation();
   const set = useQuery(candidateSetQuery(setId));
@@ -207,16 +212,31 @@ export function CandidateStrip({
   const label = t("cast.details.candidates", { run: name });
   const state = stripState(set, label);
   if (state) return state;
-  if (!set.data || set.data.candidates.length === 0) return null;
+  const data = set.data;
+  if (!data || data.candidates.length === 0) return null;
+  /** „Nehmen“ unter einem Kandidaten, wenn es dort geht. */
+  const take = (number: number, may: boolean) =>
+    onTake &&
+    may && (
+      <Button
+        variant="outline"
+        size="xs"
+        aria-label={t("cast.verdict.takeLabel", { number })}
+        onClick={() => onTake(number)}
+      >
+        {t("cast.verdict.take")}
+      </Button>
+    );
   return (
     <Strip label={label}>
       <ul className="flex flex-wrap items-start gap-2">
-        {set.data.candidates.map((candidate) => {
+        {data.candidates.map((candidate) => {
           const file = mainFile(candidate);
           const isFavorite = candidate.number === favorite;
           const isPick = candidate.number === pick;
           const link = { project, set: slug };
           const search = { c: candidate.number, size: undefined };
+          const takeButton = take(candidate.number, canTake(candidateState(data, candidate)));
           if (type === "audio") {
             return (
               <li
@@ -242,11 +262,12 @@ export function CandidateStrip({
                   #{candidate.number}
                   <CandidateMark favorite={isFavorite} picked={isPick} />
                 </Link>
+                {takeButton}
               </li>
             );
           }
           return (
-            <li key={candidate.id} className="relative w-16">
+            <li key={candidate.id} className="relative grid w-16 gap-1">
               <Link
                 to="/p/$project/sets/$set"
                 params={link}
@@ -263,10 +284,12 @@ export function CandidateStrip({
                   <CandidateMark favorite={isFavorite} picked={isPick} compact />
                 </span>
               </Link>
+              {takeButton}
             </li>
           );
         })}
       </ul>
+      {onTake && data.raw && <p className="text-muted-foreground text-xs">{t("sets.raw.hint")}</p>}
     </Strip>
   );
 }
@@ -320,10 +343,22 @@ export function CastRuns({ assetId }: { assetId: string }) {
 }
 
 /**
- * Der aufgeklappte Teil einer Zeile: Versionen (die im Spiel markiert), die Kandidaten des Laufs der aktuellen Version,
- * die Notiz und die Läufe. Ein wartendes Set ohne Ziel zeigt seine eigenen Kandidaten und seine Beschreibung.
+ * Der aufgeklappte Teil einer Zeile: die Urteile (`verdicts`, wenn sie nicht schon an der Zeile stehen), Versionen (die im
+ * Spiel markiert), die Kandidaten des Laufs der aktuellen Version mit „Nehmen“ (`onTake`), die Notiz und die Läufe. Ein
+ * wartendes Set ohne Ziel zeigt seine eigenen Kandidaten und seine Beschreibung.
  */
-export function CastDetails({ entry, id }: { entry: CastEntry; id?: string }) {
+export function CastDetails({
+  entry,
+  id,
+  verdicts,
+  onTake,
+}: {
+  entry: CastEntry;
+  id?: string;
+  verdicts?: ReactNode;
+  /** „Nehmen“ an einem Kandidaten (ab Bearbeiter). */
+  onTake?: (number: number) => void;
+}) {
   const { t } = useTranslation();
   const run = entry.currentRun;
   return (
@@ -332,6 +367,7 @@ export function CastDetails({ entry, id }: { entry: CastEntry; id?: string }) {
       aria-label={t("cast.historyOf", { name: entry.name })}
       className="col-span-full grid min-w-0 gap-3 rounded-xl bg-muted/60 p-3"
     >
+      {verdicts}
       {entry.kind === "candidate_set" ? (
         <CandidateStrip
           setId={entry.assetId}
@@ -341,6 +377,7 @@ export function CastDetails({ entry, id }: { entry: CastEntry; id?: string }) {
           type={entry.type}
           favorite={null}
           pick={null}
+          onTake={onTake}
         />
       ) : (
         <>
@@ -361,6 +398,7 @@ export function CastDetails({ entry, id }: { entry: CastEntry; id?: string }) {
               type={entry.type}
               favorite={run.favorite}
               pick={run.pick}
+              onTake={onTake}
             />
           )}
         </>

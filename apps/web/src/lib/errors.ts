@@ -48,6 +48,13 @@ export const isNetworkError = (error: Error) =>
   (error instanceof TypeError &&
     /^(failed to fetch|load failed)$|^networkerror/i.test(error.message));
 
+/**
+ * Hat der Server ein „Passt“ mit 409 `version_changed` abgewiesen (ADR 0025: die angezeigte Version gehört nicht mehr zur
+ * Wahl des Laufs)? Dann ist nichts geschrieben, und ein zweiter Versuch scheiterte genauso.
+ */
+export const isVersionChanged = (error: Error | undefined) =>
+  error instanceof KisteApiError && error.code === "version_changed";
+
 /** Antwort 404 der API: die Ressource gibt es nicht. */
 export const isNotFound = (error: Error) => error instanceof KisteApiError && error.status === 404;
 

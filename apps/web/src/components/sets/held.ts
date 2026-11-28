@@ -1,4 +1,4 @@
-// Der eine Speicher der zurückgehaltenen Aktionen an Kandidaten-Sets für die ganze App (`lib/held-actions.ts`): Die
+// Der eine Speicher der zurückgehaltenen Aktionen (Kandidaten-Sets, Status einer Version, „Alles gesehen“) für die ganze App (`lib/held-actions.ts`): Die
 // Ansicht, die gehandelt hat, ist beim Senden oft schon weg (im Eingang rückt der nächste Eintrag nach). Gesendet wird mit dem Client der
 // App, immer mit `keepalive`: Die Anfrage läuft auch dann zu Ende, wenn die Seite gerade geht, ob `flush` sie beim
 // Verlassen losschickte oder die Frist kurz davor.
@@ -9,8 +9,10 @@ import { awaitsBuild } from "@/lib/candidates";
 import {
   createHeldStore,
   type HeldAction,
+  type HeldAsset,
   type HeldInput,
   type HeldResult,
+  unknownTarget,
 } from "@/lib/held-actions";
 
 /** `projekt/asset` als Slugs. */
@@ -58,14 +60,33 @@ async function sendSeen(action: HeldAction, project: string): Promise<undefined>
   );
 }
 
+/**
+ * Freigeben oder Verwerfen genau der Version `target.version` (ADR 0025: „Passt“ und „Keiner passt“ ohne Lauf). Gleicher
+ * Status ist am Server ein sicheres Wiederholen; einen `Idempotency-Key` kennt die Route nicht.
+ */
+async function sendStatus(action: HeldAction, target: HeldAsset): Promise<HeldResult> {
+  unwrap(
+    await client.api.POST("/assets/{id}/versions/{n}/status", {
+      params: { path: { id: target.id, n: target.version } },
+      body: action.body as components["schemas"]["StatusUpdate"],
+      keepalive: true,
+    }),
+  );
+  return { projectSlug: target.projectSlug, slug: target.slug, version: target.version };
+}
+
 /** Wohin eine Aktion geht, richtet sich nach ihrem Ziel; eine neue Art Ziel muss hier eine Antwort bekommen. */
 function send(action: HeldAction): Promise<HeldResult | undefined> {
   const { target } = action;
   switch (target.kind) {
     case "set":
       return sendSet(action, target.id);
+    case "asset":
+      return sendStatus(action, target);
     case "project":
       return sendSeen(action, target.slug);
+    default:
+      return unknownTarget(target);
   }
 }
 

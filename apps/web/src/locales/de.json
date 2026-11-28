@@ -482,7 +482,17 @@
       "projectHint": "Dateien hierher ziehen oder hochladen; sie erscheinen dann unter „Neu“."
     },
     "markSeen": "{{count}} im Projekt als gesehen markieren",
-    "newShort": "neu"
+    "newShort": "neu",
+    "verdict": {
+      "label": "Urteil über {{name}}",
+      "pass": "Passt",
+      "none": "Keiner passt …",
+      "comment": "Kommentieren",
+      "take": "Nehmen",
+      "takeLabel": "Kandidat {{number}} nehmen",
+      "commentTitle": "Kommentar zu {{name}} v{{number}}",
+      "held": "Dein Urteil: {{verdict}}"
+    }
   },
   "members": {
     "title": "Mitglieder",
@@ -990,10 +1000,14 @@
         "not_in_target": "Die Wahl liegt noch nicht als Version im Ziel-Asset. Nimm sie stattdessen.",
         "conflict": "Dieser Kandidat ist schon behalten, oder das Set hat sich inzwischen geändert.",
         "invalid": "Der Server hat diese Aktion abgelehnt.",
-        "not_found": "Das Set gibt es nicht mehr."
+        "not_found": "Das Set gibt es nicht mehr.",
+        "version_changed": "Der Agent hat inzwischen eine andere Version geliefert. Die Liste ist neu geladen; sieh sie dir noch einmal an."
       },
       "seen": "Als gesehen markiert",
-      "toProject": "Zum Projekt"
+      "toProject": "Zum Projekt",
+      "approve": "Passt: v{{version}}",
+      "reject": "Keiner passt: v{{version}}",
+      "toAsset": "Zum Asset"
     },
     "summary": {
       "favorite": "Favorit des Agenten: #{{number}}",

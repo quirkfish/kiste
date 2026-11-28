@@ -10,6 +10,7 @@ import {
   HOLD_MS,
   keepingNumbers,
   seenProjectSlugs,
+  targetName,
 } from "@/lib/held-actions";
 
 const SET = { id: "set1", projectSlug: "space-boys", slug: "anker-lauf", name: "Anker-Lauf" };
@@ -262,4 +263,108 @@ test("„Alles gesehen“ ersetzt keine Entscheidung an einem Set und umgekehrt;
   await vi.advanceTimersByTimeAsync(HOLD_MS);
   expect(states()).toEqual(["done", "failed"]);
   expect(seenProjectSlugs(held.getSnapshot()).size).toBe(0);
+});
+
+test("Freigeben und Verwerfen einer Version (ADR 0025): eins ersetzt das andere am selben Asset, nicht an einem anderen; der Name ist der des Assets", async () => {
+  const { held, sent } = store();
+  const status = (id: string, kind: "approve" | "reject"): HeldInput => ({
+    kind,
+    target: {
+      kind: "asset",
+      id,
+      projectSlug: "space-boys",
+      slug: id,
+      name: `Asset ${id}`,
+      version: 2,
+    },
+    body: { status: kind === "approve" ? "approved" : "rejected" },
+    from: "/p/space-boys",
+    verdictOn: { assetId: id, judges: true },
+  });
+  held.hold(status("a1", "approve"));
+  held.hold(status("a1", "reject"));
+  held.hold(status("a2", "approve"));
+  held.hold(take(1));
+  expect(held.getSnapshot().map((a) => [a.kind, targetName(a.target)])).toEqual([
+    ["reject", "Asset a1"],
+    ["approve", "Asset a2"],
+    ["take", "Anker-Lauf"],
+  ]);
+  await vi.advanceTimersByTimeAsync(HOLD_MS);
+  expect(sent.map((s) => s.body)).toEqual([
+    { status: "rejected" },
+    { status: "approved" },
+    { kind: "picked", number: 1 },
+  ]);
+});
+
+/** Ein Urteil der Besetzung über `assetId`: Freigeben (Version), Keiner passt bzw. Nehmen (Lauf des Assets). */
+const verdict = (assetId: string, kind: "approve" | "none" | "take", judges = true): HeldInput => ({
+  kind,
+  target:
+    kind === "approve"
+      ? {
+          kind: "asset",
+          id: assetId,
+          projectSlug: "space-boys",
+          slug: assetId,
+          name: assetId,
+          version: 1,
+        }
+      : {
+          kind: "set",
+          id: `lauf-${assetId}`,
+          projectSlug: "space-boys",
+          slug: `lauf-${assetId}`,
+          name: "Lauf",
+        },
+  number: kind === "take" ? 2 : undefined,
+  body: { verdict: kind, assetId },
+  from: "/p/space-boys",
+  verdictOn: { assetId, judges },
+});
+
+test("Urteile der Besetzung ersetzen einander je Asset, auch an verschiedenen Zielen: Passt, dann Keiner passt schickt nur Keiner passt", async () => {
+  const { held, sent } = store();
+  held.hold(verdict("a1", "approve"));
+  held.hold(verdict("a1", "none"));
+  expect(held.getSnapshot().map((a) => a.kind)).toEqual(["none"]);
+  await vi.advanceTimersByTimeAsync(HOLD_MS);
+  expect(sent.map((s) => s.body)).toEqual([{ verdict: "none", assetId: "a1" }]);
+});
+
+test("Nehmen, dann Passt schickt nur Passt, auch wenn Nehmen das Asset nicht beurteilt (Rohmaterial-Set)", async () => {
+  const { held, sent } = store();
+  held.hold(verdict("a1", "take", false));
+  held.hold(verdict("a1", "approve"));
+  await vi.advanceTimersByTimeAsync(HOLD_MS);
+  expect(sent.map((s) => s.body)).toEqual([{ verdict: "approve", assetId: "a1" }]);
+});
+
+test("Urteile über zwei Assets gehen beide raus; Entscheidungen der Set-Seite ersetzen weiter je Set", async () => {
+  const { held, sent } = store();
+  held.hold(verdict("a1", "approve"));
+  held.hold(verdict("a2", "none"));
+  held.hold(take(1));
+  held.hold(take(2, { ...SET, id: "set2" }));
+  held.hold(take(3));
+  expect(held.getSnapshot().map((a) => a.body)).toEqual([
+    { verdict: "approve", assetId: "a1" },
+    { verdict: "none", assetId: "a2" },
+    { kind: "picked", number: 2 },
+    { kind: "picked", number: 3 },
+  ]);
+  await vi.advanceTimersByTimeAsync(HOLD_MS);
+  expect(sent).toHaveLength(4);
+});
+
+test("Ein Urteil ersetzt zugleich eine wartende Entscheidung am selben Set und ein wartendes Urteil über dasselbe Asset", async () => {
+  const { held, sent } = store();
+  held.hold(verdict("a1", "approve"));
+  // Am selben Lauf wartet eine Entscheidung der Seite des Sets (ohne Urteil der Besetzung).
+  held.hold(take(1, { ...SET, id: "lauf-a1" }));
+  expect(held.getSnapshot()).toHaveLength(2);
+  held.hold(verdict("a1", "none"));
+  await vi.advanceTimersByTimeAsync(HOLD_MS);
+  expect(sent.map((s) => s.body)).toEqual([{ verdict: "none", assetId: "a1" }]);
 });

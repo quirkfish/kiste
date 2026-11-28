@@ -93,7 +93,8 @@ const ROW_LINK =
  * Eine Zeile der Besetzung (ADR 0025): Vorschau, Name als Link zur Seite (Asset bzw. Set), der Pfad im Spiel („+n“ für
  * weitere) oder „nicht im Spiel“, Zustand, „bestätigt“/„verworfen“, bei „Wartet auf dich“ die Gründe und der Weg in den
  * Eingang, der Satz zum Stand und rechts die Aktionen: `actions` (die Urteile, #351) und „Verlauf“, das die Zeile aufklappt.
- * Aufgeklappt folgt `CastDetails` über die ganze Breite.
+ * Aufgeklappt folgt `CastDetails` über die ganze Breite, mit `detailActions` (die Urteile, wenn sie nicht an der Zeile
+ * stehen) und „Nehmen“ an den Kandidaten (`onTake`).
  */
 export function CastRow({
   entry,
@@ -102,6 +103,8 @@ export function CastRow({
   open,
   onToggle,
   actions,
+  detailActions,
+  onTake,
 }: {
   entry: CastEntry;
   /** Slug des Projekts der Seite. */
@@ -112,6 +115,10 @@ export function CastRow({
   onToggle: () => void;
   /** Weitere Aktionen vor „Verlauf“ (die Urteile, #351). */
   actions?: ReactNode;
+  /** Aktionen oben im aufgeklappten Teil. */
+  detailActions?: ReactNode;
+  /** „Nehmen“ an einem Kandidaten im aufgeklappten Teil. */
+  onTake?: (number: number) => void;
 }) {
   const { t } = useTranslation();
   const detailsId = `cast-details-${entry.assetId}`;
@@ -190,7 +197,9 @@ export function CastRow({
           <ChevronDownIcon className={cn("transition-transform", open && "rotate-180")} />
         </Button>
       </div>
-      {open && <CastDetails entry={entry} id={detailsId} />}
+      {open && (
+        <CastDetails entry={entry} id={detailsId} verdicts={detailActions} onTake={onTake} />
+      )}
     </li>
   );
 }

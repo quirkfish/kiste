@@ -549,3 +549,257 @@ test("Eingang ohne Aufgaben nennt die Projekte mit Neuem, je mit Link auf ?state
   expect(link.getAttribute("href")).toBe("/p/space-boys?state=new");
   expect(screen.getByText("New since your last pass:")).toBeTruthy();
 });
+
+// Urteile an der Zeile (ADR 0025, Abschnitt 3, #351): Passt, Nehmen, Keiner passt, Kommentieren; 5 s zurückgehalten.
+const LAUF = {
+  id: "set-mitlauf",
+  ref: "space-boys/mitlauf-lauf",
+  name: "Mitlauf, Lauf",
+  candidates: 2,
+  favorite: 1,
+  pick: 1,
+  decision: null,
+  raw: false,
+  note: "",
+};
+const NEU = castEntry("space-boys", "Neu", { state: "new", currentVersion: 2 });
+const MIT_LAUF = castEntry("space-boys", "Mitlauf", {
+  state: "new",
+  currentVersion: 3,
+  currentRun: LAUF,
+});
+const verdictServer = (items: CastEntry[], fields: Partial<FakeState> = {}) =>
+  server(items, {
+    assets: [
+      hit("space-boys", "Neu", { currentVersion: 2 }),
+      hit("space-boys", "Mitlauf", { currentVersion: 3 }),
+      hit("space-boys", "Mitlauf, Lauf", { id: "set-mitlauf", kind: "candidate_set" }),
+    ],
+    versions: {
+      [NEU.assetId]: [version(NEU.assetId, 1), version(NEU.assetId, 2)],
+      [MIT_LAUF.assetId]: [1, 2, 3].map((n) => version(MIT_LAUF.assetId, n)),
+      "set-mitlauf": [candidate("set-mitlauf", 1), candidate("set-mitlauf", 2)],
+    },
+    choices: { "set-mitlauf": { favorite: 1, pick: 1 } },
+    ...fields,
+  });
+const verdictCalls = (calls: Call[]) =>
+  calls
+    .filter((c) => /^(PUT \/candidate-sets|POST \/assets\/[^/]+\/versions)/.test(c.route))
+    .map((c) => ({ route: c.route, body: c.body }));
+const verdicts = (name: string) =>
+  within(row(name).getByRole("group", { name: `Verdict on ${name}` }));
+
+test("Passt ohne Lauf: die Zeile verlässt „Neu“ sofort, nach 5 s wird genau die angezeigte Version freigegeben", async () => {
+  fakeTimers();
+  const calls = verdictServer([NEU, HELD]);
+  renderApp("/p/space-boys?state=new");
+  await (await main()).findByRole("link", { name: "Neu" });
+
+  fireEvent.click(verdicts("Neu").getByRole("button", { name: "Looks good" }));
+  expect(heldNotices()).toEqual([{ state: "held", text: "Looks good: v2 · NeuUndo" }]);
+  await waitFor(() => expect(rowNames()).toEqual([]));
+  expect(states().getByRole("link", { name: /^New, 0/ })).toBeTruthy();
+  expect(states().getByRole("link", { name: /^Never in game, 1/ })).toBeTruthy();
+  expect(verdictCalls(calls)).toEqual([]);
+
+  await elapse();
+  await waitFor(() =>
+    expect(verdictCalls(calls)).toEqual([
+      { route: `POST /assets/${NEU.assetId}/versions/2/status`, body: { status: "approved" } },
+    ]),
+  );
+});
+
+test("Passt mit unentschiedenem Lauf: Entscheidung für die angezeigte Wahl mit der angezeigten Version; Rückgängig binnen 5 s lässt den Server ungestört", async () => {
+  fakeTimers();
+  const calls = verdictServer([MIT_LAUF]);
+  renderApp("/p/space-boys?state=new");
+  await (await main()).findByRole("link", { name: "Mitlauf" });
+
+  fireEvent.click(verdicts("Mitlauf").getByRole("button", { name: "Looks good" }));
+  expect(heldNotices()).toEqual([{ state: "held", text: "Looks good: #1 · Mitlauf, LaufUndo" }]);
+  await waitFor(() => expect(rowNames()).toEqual([]));
+  await elapse(HOLD_MS - 1000);
+  const notice = document.querySelector("[data-slot=held-notice]") as HTMLElement;
+  fireEvent.click(within(notice).getByRole("button", { name: "Undo" }));
+  await waitFor(() => expect(rowNames()).toEqual(["Mitlauf"]));
+  await elapse(HOLD_MS * 2);
+  expect(verdictCalls(calls)).toEqual([]);
+
+  fireEvent.click(verdicts("Mitlauf").getByRole("button", { name: "Looks good" }));
+  await elapse();
+  await waitFor(() =>
+    expect(verdictCalls(calls)).toEqual([
+      {
+        route: "PUT /candidate-sets/set-mitlauf/decision",
+        body: { kind: "picked", number: 1, makeCurrent: false, version: 3 },
+      },
+    ]),
+  );
+});
+
+test("Passt mit 409 version_changed: der Hinweis sagt, dass der Agent eine andere Version geliefert hat, ohne „Erneut versuchen“; die Besetzung lädt neu", async () => {
+  fakeTimers();
+  const calls = verdictServer([MIT_LAUF], {
+    conflicts: { "PUT /candidate-sets/set-mitlauf/decision": "version_changed" },
+  });
+  renderApp("/p/space-boys?state=new");
+  await (await main()).findByRole("link", { name: "Mitlauf" });
+  fireEvent.click(verdicts("Mitlauf").getByRole("button", { name: "Looks good" }));
+  const before = castCalls(calls).length;
+  await elapse();
+  const notice = await waitFor(() => {
+    const el = document.querySelector<HTMLElement>("[data-slot=held-notice][data-state=failed]");
+    if (!el) throw new Error("kein gescheiterter Hinweis");
+    return within(el);
+  });
+  expect(notice.getByText(/The agent has delivered a different version/)).toBeTruthy();
+  expect(notice.queryByRole("button", { name: "Try again" })).toBeNull();
+  // Die Zeile ist wieder da, die Liste neu geladen.
+  await waitFor(() => expect(rowNames()).toEqual(["Mitlauf"]));
+  await waitFor(() => expect(castCalls(calls).length).toBeGreaterThan(before));
+});
+
+test("Keiner passt ohne Lauf verwirft die Version mit Begründung, mit Lauf der Dialog „Keiner passt“", async () => {
+  fakeTimers();
+  const calls = verdictServer([NEU, MIT_LAUF]);
+  renderApp("/p/space-boys?state=new");
+  await (await main()).findByRole("link", { name: "Neu" });
+
+  fireEvent.click(verdicts("Neu").getByRole("button", { name: "None fits …" }));
+  const reject = within(await screen.findByRole("dialog", { name: "Reject version 2" }));
+  fireEvent.change(reject.getByRole("textbox"), { target: { value: "zu dunkel" } });
+  fireEvent.click(reject.getByRole("button", { name: "Reject" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  fireEvent.click(verdicts("Mitlauf").getByRole("button", { name: "None fits …" }));
+  const none = within(await screen.findByRole("dialog", { name: "None fits" }));
+  fireEvent.click(none.getByRole("button", { name: "Style" }));
+  fireEvent.click(none.getByRole("button", { name: /^None fits/ }));
+  await waitFor(() => expect(rowNames()).toEqual([]));
+
+  await elapse();
+  await waitFor(() =>
+    expect(verdictCalls(calls)).toEqual([
+      {
+        route: `POST /assets/${NEU.assetId}/versions/2/status`,
+        body: { status: "rejected", reason: "zu dunkel" },
+      },
+      {
+        route: "PUT /candidate-sets/set-mitlauf/decision",
+        body: { kind: "none", reasons: ["style"], note: "" },
+      },
+    ]),
+  );
+});
+
+test("Nehmen an einem Kandidaten im Aufgeklappten; in anderen Zuständen stehen die Urteile im Aufgeklappten", async () => {
+  fakeTimers();
+  const playing = { ...MIT_LAUF, state: "in_game" as const, usage: inGame("a/mitlauf.png", 3) };
+  const calls = verdictServer([playing]);
+  renderApp("/p/space-boys?state=in_game&open=mitlauf");
+  const details = within(await screen.findByRole("region", { name: "History of Mitlauf" }));
+  // Die Zeile selbst hat keine Urteile, das Aufgeklappte schon.
+  expect(details.getByRole("group", { name: "Verdict on Mitlauf" })).toBeTruthy();
+  expect(row("Mitlauf").getAllByRole("group")).toHaveLength(1);
+  // Die Wahl (#1) ist aktuell und lässt sich nicht nehmen, #2 schon.
+  expect(await details.findByRole("button", { name: "Take candidate 2" })).toBeTruthy();
+  expect(details.queryByRole("button", { name: "Take candidate 1" })).toBeNull();
+
+  fireEvent.click(details.getByRole("button", { name: "Take candidate 2" }));
+  expect(heldNotices()).toEqual([{ state: "held", text: "Taken: #2 · Mitlauf, LaufUndo" }]);
+  await elapse();
+  await waitFor(() =>
+    expect(verdictCalls(calls)).toEqual([
+      {
+        route: "PUT /candidate-sets/set-mitlauf/decision",
+        body: { kind: "picked", number: 2, makeCurrent: true },
+      },
+    ]),
+  );
+});
+
+test("Wo die Zeile stehen bleibt, zeigt sie das wartende Urteil; ein zweites Urteil über dasselbe Asset ersetzt es, auch an einem anderen Ziel", async () => {
+  fakeTimers();
+  // Der Lauf ist schon entschieden: „Passt“ gibt die Version frei, „Nehmen“ entscheidet den Lauf neu.
+  const decided = {
+    ...MIT_LAUF,
+    state: "in_game" as const,
+    usage: inGame("a/mitlauf.png", 3),
+    currentRun: { ...LAUF, decision: "picked" as const },
+  };
+  const calls = verdictServer([decided]);
+  renderApp("/p/space-boys?state=in_game&open=mitlauf");
+  const details = within(await screen.findByRole("region", { name: "History of Mitlauf" }));
+  const group = within(details.getByRole("group", { name: "Verdict on Mitlauf" }));
+
+  fireEvent.click(group.getByRole("button", { name: "Looks good" }));
+  expect(group.getByText("Your verdict: Looks good: v3")).toBeTruthy();
+  expect(rowNames()).toEqual(["Mitlauf"]);
+
+  fireEvent.click(await details.findByRole("button", { name: "Take candidate 2" }));
+  expect(group.getByText("Your verdict: Taken: #2")).toBeTruthy();
+  expect(heldNotices()).toEqual([{ state: "held", text: "Taken: #2 · Mitlauf, LaufUndo" }]);
+
+  await elapse();
+  await waitFor(() =>
+    expect(verdictCalls(calls)).toEqual([
+      {
+        route: "PUT /candidate-sets/set-mitlauf/decision",
+        body: { kind: "picked", number: 2, makeCurrent: true },
+      },
+    ]),
+  );
+  await waitFor(() => expect(document.querySelector("[data-slot=held-verdict]")).toBeNull());
+});
+
+test("Rollen: ein Betrachter sieht keine Urteile, ein Kommentator nur „Kommentieren“", async () => {
+  verdictServer([NEU], { projects: [{ ...SPACE, role: "viewer" }], me: { isAdmin: false } });
+  renderApp("/p/space-boys?state=new");
+  await (await main()).findByRole("link", { name: "Neu" });
+  expect(row("Neu").queryByRole("group")).toBeNull();
+  cleanup();
+
+  verdictServer([NEU], { projects: [{ ...SPACE, role: "commenter" }], me: { isAdmin: false } });
+  renderApp("/p/space-boys?state=new");
+  await (await main()).findByRole("link", { name: "Neu" });
+  await waitFor(() =>
+    expect(
+      verdicts("Neu")
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["Comment"]),
+  );
+});
+
+test("Kommentieren öffnet den Editor für die aktuelle Version; nach dem Absenden lädt die Besetzung neu", async () => {
+  const calls = verdictServer([NEU]);
+  renderApp("/p/space-boys?state=new");
+  await (await main()).findByRole("link", { name: "Neu" });
+  fireEvent.click(verdicts("Neu").getByRole("button", { name: "Comment" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Comment on Neu v2" }));
+  fireEvent.change(dialog.getByRole("combobox", { name: "New comment" }), {
+    target: { value: "Etwas heller, bitte" },
+  });
+  const before = castCalls(calls).length;
+  fireEvent.click(dialog.getByRole("button", { name: "Comment" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(calls.find((c) => c.route === `POST /assets/${NEU.assetId}/comments`)?.body).toEqual({
+    body: "Etwas heller, bitte",
+    version: 2,
+  });
+  await waitFor(() => expect(castCalls(calls).length).toBeGreaterThan(before));
+});
+
+test("Eine gemeldete Korrektur hat die Urteile an der Zeile, Kandidaten ohne Favorit nur den Weg in den Eingang", async () => {
+  server([
+    { ...NEU, state: "waiting", reasons: ["fix_reported"], waitingRef: "space-boys/neu" },
+    ANKER,
+  ]);
+  renderApp("/p/space-boys");
+  await (await main()).findByRole("link", { name: "Neu" });
+  expect(verdicts("Neu").getByRole("button", { name: "Looks good" })).toBeTruthy();
+  expect(row("Anker").queryByRole("group")).toBeNull();
+  expect(row("Anker").getByRole("link", { name: "Open in inbox" })).toBeTruthy();
+});

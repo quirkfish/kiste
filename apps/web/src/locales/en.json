@@ -482,7 +482,17 @@
       "projectHint": "Drop files here or upload them; they then appear under “New”."
     },
     "markSeen": "Mark {{count}} in the project as seen",
-    "newShort": "new"
+    "newShort": "new",
+    "verdict": {
+      "label": "Verdict on {{name}}",
+      "pass": "Looks good",
+      "none": "None fits …",
+      "comment": "Comment",
+      "take": "Take",
+      "takeLabel": "Take candidate {{number}}",
+      "commentTitle": "Comment on {{name}} v{{number}}",
+      "held": "Your verdict: {{verdict}}"
+    }
   },
   "members": {
     "title": "Members",
@@ -990,10 +1000,14 @@
         "not_in_target": "The pick is not a version of the target asset yet. Take it instead.",
         "conflict": "This candidate was already kept, or the set changed in the meantime.",
         "invalid": "The server rejected this action.",
-        "not_found": "The set no longer exists."
+        "not_found": "The set no longer exists.",
+        "version_changed": "The agent has delivered a different version in the meantime. The list has been reloaded; take another look."
       },
       "seen": "Marked as seen",
-      "toProject": "To the project"
+      "toProject": "To the project",
+      "approve": "Looks good: v{{version}}",
+      "reject": "None fits: v{{version}}",
+      "toAsset": "To the asset"
     },
     "summary": {
       "favorite": "Agent's favorite: #{{number}}",
