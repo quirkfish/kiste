@@ -915,7 +915,31 @@ const SCENARIOS: Scenario[] = [
         action: "usage.synced",
         project_id: f.project.id,
         target_ref: "space-boys",
-        details: { added: 1, removed: 0, changed: 0 },
+        details: { consumer: "default", added: 1, removed: 0, changed: 0 },
+      },
+    ],
+  },
+  {
+    // Abmelden (ADR 0026): schließt die offenen Zeilen eines Verbrauchers.
+    route: "DELETE /api/v1/projects/:project/consumers/:consumer",
+    name: "einen Verbraucher abmelden",
+    auth: ["admin", "session"],
+    setup: async (f) => {
+      await assetWithVersions(f);
+      ok(
+        await f.clients.admin("PUT", `/projects/${f.project.slug}/usage`, {
+          consumer: "kritzel",
+          entries: [{ asset: "anker", version: 1, path: "anker.png" }],
+        }),
+      );
+    },
+    run: (f, send) => send("DELETE", `/projects/${f.project.slug}/consumers/kritzel`),
+    expect: (f) => [
+      {
+        action: "usage.consumer_removed",
+        project_id: f.project.id,
+        target_ref: "space-boys",
+        details: { consumer: "kritzel", closed: 1 },
       },
     ],
   },

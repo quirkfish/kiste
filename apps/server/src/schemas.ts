@@ -1498,15 +1498,18 @@ const CastUsageSchema = z
     state: z.enum(USAGE_STATES),
     version: z.number().int().nullable().openapi({
       description:
-        "Bei `in_game` die Version des alphabetisch ersten offenen Pfads, bei `left_game` die der zuletzt geschlossenen Zeile; sonst `null`",
+        "Bei `in_game` die Version der alphabetisch ersten offenen Zeile nach Verbraucher und Pfad (ADR 0026), bei `left_game` die der zuletzt geschlossenen Zeile; sonst `null`",
     }),
     path: z.string().nullable().openapi({ description: "Der Pfad zu `version`, sonst `null`" }),
-    morePaths: z
-      .number()
-      .int()
-      .openapi({ description: "Die übrigen offenen Pfade (bei `in_game`), sonst 0" }),
+    morePaths: z.number().int().openapi({
+      description: "Die übrigen offenen Zeilen aller Verbraucher (bei `in_game`), sonst 0",
+    }),
     until: z.string().nullable().openapi({
       description: "Nur bei `left_game`: wann das Asset zuletzt aus dem Spiel fiel, sonst `null`",
+    }),
+    consumer: z.string().nullable().openapi({
+      description:
+        "Der Verbraucher der gezeigten Zeile (ADR 0026), sonst `null`. Gezeigt wird bei `in_game` die alphabetisch erste offene Zeile nach Verbraucher und Pfad, bei `left_game` die zuletzt geschlossene",
     }),
   })
   .openapi("CastUsage");

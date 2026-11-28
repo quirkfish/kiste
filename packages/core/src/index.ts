@@ -488,6 +488,15 @@ export const USAGE_STATES = ["in_game", "left_game", "never"] as const;
 export type UsageState = (typeof USAGE_STATES)[number];
 
 /**
+ * Verbraucher einer Liste „im Spiel“ (ADR 0026): der Name aus `kiste.json`. Ohne Namen (Dateien und Zeilen von vor
+ * ADR 0026) gilt `default`.
+ */
+export const USAGE_DEFAULT_CONSUMER = "default";
+/** Name eines Verbrauchers: klein, `[a-z0-9-]`, 1 bis 64 Zeichen. */
+export const USAGE_CONSUMER_PATTERN = /^[a-z0-9-]{1,64}$/;
+export const validConsumer = (name: string) => USAGE_CONSUMER_PATTERN.test(name);
+
+/**
  * Zustand eines Assets in der Besetzung eines Projekts für einen Betrachter (ADR 0025, Abschnitt 1), genau einer, in
  * dieser Rangfolge: `waiting` („Wartet auf dich“, ein Grund der Sicht `me`), `new` (nicht beurteilt und seit dem letzten
  * Durchgang geändert), sonst der Zustand „im Spiel“ (`USAGE_STATES`).

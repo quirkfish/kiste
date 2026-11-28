@@ -7,7 +7,7 @@
 //   Beurteilte. Beurteilt ist die aktuelle Version, wenn ihr Status `approved` oder `rejected` ist oder ein Mensch (kein
 //   Agent) an ihr einen offenen Wurzelthread hat, oder wenn die Entscheidung `picked` eines Menschen nach ihr auf einen
 //   ungebauten Kandidaten eines Laufs fiel (ADR 0025, Nachtrag). Ein Asset ohne Version ist nie `new`.
-// - sonst der Zustand „im Spiel“ (`usage`, ADR 0023).
+// - sonst der Zustand „im Spiel“ (`usage`, ADR 0023), über alle Verbraucher (ADR 0026).
 //
 // `changedAt` ist das spätere von (a) dem Anlegen der aktuellen Version und (b) dem frühesten `since` aller `usage`-Zeilen
 // (offen oder geschlossen) einer Version im Spiel, bei mehreren Versionen im Spiel der späteste dieser Werte. So macht
@@ -40,10 +40,11 @@ import { assets, candidates, projectSeen, projects, versions } from "./schema.ts
 import { type UserRef, userRefLookup } from "./users.ts";
 
 /**
- * „Im Spiel“ eines Eintrags: `version` und `path` bei `in_game` der alphabetisch erste offene Pfad und seine Version,
- * bei `left_game` die der zuletzt geschlossenen Zeile (bei gleicher Zeit der alphabetisch erste Pfad; für die Gruppen nach
- * Ordner, ADR 0025), bei `never` `null`. `morePaths` die übrigen offenen Pfade (sonst 0), `until` nur bei `left_game`
- * (wann das Asset zuletzt aus dem Spiel fiel).
+ * „Im Spiel“ eines Eintrags über alle Verbraucher (ADR 0026): `consumer`, `version` und `path` der gezeigten Zeile, bei
+ * `in_game` der alphabetisch ersten offenen nach Verbraucher und Pfad, bei `left_game` der zuletzt geschlossenen (bei
+ * gleicher Zeit die alphabetisch erste nach Verbraucher und Pfad; für die Gruppen nach Ordner, ADR 0025), bei `never`
+ * `null`. `morePaths` die übrigen offenen Zeilen aller Verbraucher (sonst 0), `until` nur bei `left_game` (wann das
+ * Asset zuletzt aus dem Spiel fiel).
  */
 export type CastUsage = {
   state: UsageState;
@@ -51,6 +52,7 @@ export type CastUsage = {
   path: string | null;
   morePaths: number;
   until: Date | null;
+  consumer: string | null;
 };
 
 /**
@@ -149,10 +151,10 @@ export type CastCount = { projectId: string; projectSlug: string; new: number };
 /** Was die Seite über „im Spiel“ eines Assets braucht; Zeiten in Millisekunden. */
 type UsageFacts = {
   state: UsageState;
-  /** Offene Zeilen nach Pfad. */
-  open: { versionId: string; number: number; path: string }[];
+  /** Offene Zeilen aller Verbraucher nach Verbraucher und Pfad. */
+  open: { versionId: string; number: number; path: string; consumer: string }[];
   /** Die gezeigte Zeile: bei `in_game` die erste offene, bei `left_game` die zuletzt geschlossene. */
-  shown: { number: number; path: string } | null;
+  shown: { number: number; path: string; consumer: string } | null;
   until: number | null;
   /** Spätester erster Einsatz einer Version im Spiel; `null` ohne Version im Spiel. */
   firstUsed: number | null;
@@ -194,11 +196,12 @@ function usageFacts(
     versionId: string;
     number: number;
     path: string;
+    consumer: string;
     since: number;
     until: number | null;
   }>(sql`
     SELECT u.asset_id AS assetId, u.version_id AS versionId, v.number AS number, u.path AS path,
-      u.since AS since, u.until AS until
+      u.consumer AS consumer, u.since AS since, u.until AS until
     FROM usage u
     JOIN assets a ON a.id = u.asset_id
     JOIN projects p ON p.id = a.project_id
@@ -207,12 +210,21 @@ function usageFacts(
   const byAsset = new Map<string, typeof rows>();
   for (const r of rows) byAsset.set(r.assetId, [...(byAsset.get(r.assetId) ?? []), r]);
 
+  // Nach Verbraucher, dann Pfad (ADR 0026).
+  const byName = (a: (typeof rows)[number], b: (typeof rows)[number]) =>
+    a.consumer < b.consumer
+      ? -1
+      : a.consumer > b.consumer
+        ? 1
+        : a.path < b.path
+          ? -1
+          : a.path > b.path
+            ? 1
+            : 0;
   const result = new Map<string, UsageFacts>();
   for (const [assetId, list] of byAsset) {
     const current = currentOf(assetId);
-    const open = list
-      .filter((r) => r.until === null)
-      .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+    const open = list.filter((r) => r.until === null).sort(byName);
     const firstSince = new Map<string, number>();
     for (const r of list) {
       firstSince.set(r.versionId, Math.min(r.since, firstSince.get(r.versionId) ?? r.since));
@@ -223,13 +235,13 @@ function usageFacts(
       .sort((a, b) => (b.until ?? 0) - (a.until ?? 0) || b.since - a.since)[0];
     const inGameOther = open.find((r) => r.versionId !== current);
     const lastClosed = [...closed].sort(
-      (a, b) => (b.until ?? 0) - (a.until ?? 0) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0),
+      (a, b) => (b.until ?? 0) - (a.until ?? 0) || byName(a, b),
     )[0];
     const shown = open[0] ?? lastClosed;
     result.set(assetId, {
       state: open.length > 0 ? "in_game" : "left_game",
       open,
-      shown: shown ? { number: shown.number, path: shown.path } : null,
+      shown: shown ? { number: shown.number, path: shown.path, consumer: shown.consumer } : null,
       until: open.length > 0 ? null : (lastClosed?.until ?? null),
       firstUsed:
         open.length > 0
@@ -547,6 +559,7 @@ const toUsage = (facts: UsageFacts | null): CastUsage => {
     path: shown?.path ?? null,
     morePaths: Math.max((facts?.open.length ?? 0) - 1, 0),
     until: facts?.until === null || facts?.until === undefined ? null : new Date(facts.until),
+    consumer: shown?.consumer ?? null,
   };
 };
 

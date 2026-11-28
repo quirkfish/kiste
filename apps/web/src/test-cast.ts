@@ -34,7 +34,7 @@ export function castEntry(
     reasons: [],
     waitingRef: null,
     changedAt: NOW,
-    usage: { state: "never", version: null, path: null, morePaths: 0, until: null },
+    usage: { state: "never", version: null, path: null, morePaths: 0, until: null, consumer: null },
     compareVersion: null,
     runs: 0,
     currentRun: null,

@@ -82,6 +82,7 @@ export const AUDIT_CATALOG = {
   "set.decided": content("asset"),
   "set.built": content("asset"),
   "usage.synced": content("project"),
+  "usage.consumer_removed": content("project"),
   "comment.deleted": content("comment"),
   "comment.edited_by_other": content("comment"),
   "comment.reopened": content("comment"),
@@ -283,8 +284,13 @@ export type AuditDetailsMap = {
     target: { assetId: string; ref: string };
     versionNumber: number;
   };
-  /** `kiste sync` hat die Liste „im Spiel“ geändert (ADR 0023): wie viele Pfade neu, entfernt, geändert. */
-  "usage.synced": { added: number; removed: number; changed: number };
+  /**
+   * `kiste sync` hat die Liste „im Spiel“ eines Verbrauchers geändert (ADR 0023, 0026): wie viele Pfade neu, entfernt,
+   * geändert. Einträge von vor ADR 0026 haben kein `consumer` (gemeint war `default`).
+   */
+  "usage.synced": { consumer: string; added: number; removed: number; changed: number };
+  /** Ein Verbraucher wurde abgemeldet (ADR 0026): `closed` offene Zeilen geschlossen. */
+  "usage.consumer_removed": { consumer: string; closed: number };
   "comment.deleted": {
     assetId: string;
     version: number;

@@ -3210,8 +3210,8 @@ export interface paths {
         };
         get?: never;
         /**
-         * Liste „im Spiel“ des Projekts ersetzen (`kiste sync`)
-         * @description Die vollständige Liste aus `kiste.json` im Repo des Verbrauchers (ADR 0023). Sie ersetzt die bisherige: Pfade, die fehlen, sind nicht mehr im Spiel; ein Pfad mit einer anderen Version beginnt neu. Dieselbe Liste zweimal ändert nichts außer `syncedAt`. Unbekannte Assets oder Versionen (auch Kandidaten-Sets), doppelte oder ungültige Pfade ergeben 422 `invalid_usage` mit `details.entries` (`path`, `asset`, `version`, `reason`: `unknown_version`, `duplicate_path`, `invalid_path`), und nichts ändert sich.
+         * Liste „im Spiel“ eines Verbrauchers im Projekt ersetzen (`kiste sync`)
+         * @description Die vollständige Liste aus `kiste.json` im Repo des Verbrauchers (ADR 0023). Sie ersetzt die bisherige Liste dieses Verbrauchers (`consumer`, ohne Angabe `default`) in diesem Projekt; die Listen anderer Verbraucher bleiben (ADR 0026). Ersetzt heißt: Pfade, die fehlen, sind nicht mehr im Spiel; ein Pfad mit einer anderen Version beginnt neu. Dieselbe Liste zweimal ändert nichts außer `syncedAt`. Unbekannte Assets oder Versionen (auch Kandidaten-Sets), doppelte oder ungültige Pfade ergeben 422 `invalid_usage` mit `details.entries` (`path`, `asset`, `version`, `reason`: `unknown_version`, `duplicate_path`, `invalid_path`), und nichts ändert sich.
          */
         put: {
             parameters: {
@@ -3361,6 +3361,162 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project}/consumers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Verbraucher des Projekts mit Dateien im Spiel
+         * @description Je Verbraucher mit mindestens einer offenen Zeile (ADR 0026): `files` die offenen Zeilen, `since` die älteste davon; nach Name. Ab Betrachter.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID oder Slug */
+                    project: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Verbraucher */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UsageConsumerList"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project}/consumers/{consumer}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Verbraucher abmelden
+         * @description Schließt die offenen Zeilen dieses Verbrauchers im Projekt (ADR 0026, „Abmelden“), etwa für ein gelöschtes Repo; die Listen anderer Verbraucher bleiben. Ab Projekt-Admin (globale Admins in jedem Projekt), nur per Anmeldung oder Admin-Token: jedes API-Token 403 `token_not_allowed`. Ein Verbraucher ohne offene Zeile ist unbekannt: 404. Kein Abgleich: Der Zeitpunkt des letzten `kiste sync` bleibt.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID oder Slug */
+                    project: string;
+                    /** @description Name des Verbrauchers */
+                    consumer: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Abgemeldet */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -9006,6 +9162,8 @@ export interface components {
             createdAt: string;
         };
         UsageSyncResult: {
+            /** @description Der Verbraucher, dessen Liste ersetzt wurde */
+            consumer: string;
             added: number;
             removed: number;
             changed: number;
@@ -9013,6 +9171,11 @@ export interface components {
             syncedAt: string;
         };
         UsageSync: {
+            /**
+             * @description Der Verbraucher (ADR 0026): der Name aus `kiste.json`, klein, `[a-z0-9-]`, 1 bis 64 Zeichen. Jeder Verbraucher hat je Projekt seine eigene Liste; ohne Namen gilt `default`. Ein ungültiger Name ergibt 422 `invalid`.
+             * @example kritzel
+             */
+            consumer?: string;
             entries: {
                 /** @description Slug des Assets in diesem Projekt */
                 asset: string;
@@ -9028,6 +9191,8 @@ export interface components {
         };
         UsageList: {
             items: {
+                /** @description Der Verbraucher (ADR 0026): der Name aus `kiste.json`, klein, `[a-z0-9-]`, 1 bis 64 Zeichen. Jeder Verbraucher hat je Projekt seine eigene Liste; ohne Namen gilt `default`. */
+                consumer: string;
                 version: number;
                 path: string;
                 modified: boolean;
@@ -9035,8 +9200,17 @@ export interface components {
                 /** @description `null`: noch im Spiel */
                 until: string | null;
             }[];
-            /** @description Letzter `kiste sync` des Projekts; `null`: nie */
+            /** @description Letzter `kiste sync` des Projekts, irgendeines Verbrauchers; `null`: nie */
             syncedAt: string | null;
+        };
+        UsageConsumerList: {
+            items: {
+                consumer: string;
+                /** @description Offene Zeilen (Dateien im Spiel) */
+                files: number;
+                /** @description Die älteste offene Zeile */
+                since: string;
+            }[];
         };
         TagsUpdate: {
             tags: string[];
@@ -9725,14 +9899,16 @@ export interface components {
         CastUsage: {
             /** @enum {string} */
             state: "in_game" | "left_game" | "never";
-            /** @description Bei `in_game` die Version des alphabetisch ersten offenen Pfads, bei `left_game` die der zuletzt geschlossenen Zeile; sonst `null` */
+            /** @description Bei `in_game` die Version der alphabetisch ersten offenen Zeile nach Verbraucher und Pfad (ADR 0026), bei `left_game` die der zuletzt geschlossenen Zeile; sonst `null` */
             version: number | null;
             /** @description Der Pfad zu `version`, sonst `null` */
             path: string | null;
-            /** @description Die übrigen offenen Pfade (bei `in_game`), sonst 0 */
+            /** @description Die übrigen offenen Zeilen aller Verbraucher (bei `in_game`), sonst 0 */
             morePaths: number;
             /** @description Nur bei `left_game`: wann das Asset zuletzt aus dem Spiel fiel, sonst `null` */
             until: string | null;
+            /** @description Der Verbraucher der gezeigten Zeile (ADR 0026), sonst `null`. Gezeigt wird bei `in_game` die alphabetisch erste offene Zeile nach Verbraucher und Pfad, bei `left_game` die zuletzt geschlossene */
+            consumer: string | null;
         };
         /** @description Der Lauf der aktuellen Version (`AssetRun.current`, ADR 0021): das Set, aus dessen Wahl sie stammt */
         CastRun: {
@@ -9850,7 +10026,7 @@ export interface components {
             /** @description Zeitpunkt (aus der ID) */
             at: string;
             /** @enum {string} */
-            action: "project.created" | "project.updated" | "project.archived" | "project.unarchived" | "asset.created" | "asset.updated" | "asset.archived" | "asset.unarchived" | "asset.trashed" | "asset.restored" | "asset.purged" | "asset.deletion_suggested" | "asset.deletion_suggestion_cleared" | "asset.moved" | "asset.tags_changed" | "version.created" | "candidates.added" | "candidate_set.created" | "version.updated" | "version.made_current" | "version.status_changed" | "candidates.promoted" | "set.outcome_set" | "set.outcome_cleared" | "set.favorite_set" | "set.decided" | "set.built" | "usage.synced" | "comment.deleted" | "comment.edited_by_other" | "comment.reopened" | "setup.completed" | "password.changed" | "token.created" | "token.revoked" | "agent.created" | "agent.renamed" | "user.created" | "invitation.created" | "invitation.revoked" | "invitation.redeemed" | "reset.issued" | "reset.redeemed" | "user.renamed" | "user.disabled" | "user.enabled" | "user.admin_granted" | "user.admin_revoked" | "member.added" | "member.role_changed" | "member.removed" | "share_link.created" | "share_link.revoked" | "audit.pruned" | "login.locked" | "file.downloaded" | "download_url.issued";
+            action: "project.created" | "project.updated" | "project.archived" | "project.unarchived" | "asset.created" | "asset.updated" | "asset.archived" | "asset.unarchived" | "asset.trashed" | "asset.restored" | "asset.purged" | "asset.deletion_suggested" | "asset.deletion_suggestion_cleared" | "asset.moved" | "asset.tags_changed" | "version.created" | "candidates.added" | "candidate_set.created" | "version.updated" | "version.made_current" | "version.status_changed" | "candidates.promoted" | "set.outcome_set" | "set.outcome_cleared" | "set.favorite_set" | "set.decided" | "set.built" | "usage.synced" | "usage.consumer_removed" | "comment.deleted" | "comment.edited_by_other" | "comment.reopened" | "setup.completed" | "password.changed" | "token.created" | "token.revoked" | "agent.created" | "agent.renamed" | "user.created" | "invitation.created" | "invitation.revoked" | "invitation.redeemed" | "reset.issued" | "reset.redeemed" | "user.renamed" | "user.disabled" | "user.enabled" | "user.admin_granted" | "user.admin_revoked" | "member.added" | "member.role_changed" | "member.removed" | "share_link.created" | "share_link.revoked" | "audit.pruned" | "login.locked" | "file.downloaded" | "download_url.issued";
             actor: {
                 /**
                  * @description Admin-Token, Session, API-Token oder Kiste selbst

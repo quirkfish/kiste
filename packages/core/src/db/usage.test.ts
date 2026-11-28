@@ -2,6 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, expect, test } from "vitest";
+import { USAGE_DEFAULT_CONSUMER, validConsumer } from "../index.ts";
 import {
   assetUsage,
   createAsset,
@@ -10,10 +11,13 @@ import {
   type Db,
   getAsset,
   getProject,
+  listConsumers,
   openDb,
   registerBlob,
+  removeConsumer,
   searchAssets,
   syncUsage,
+  trashAsset,
 } from "./index.ts";
 
 let db: Db;
@@ -156,4 +160,153 @@ test("die Suche filtert nach „im Spiel“, „nicht mehr“ und „nie“", ()
   expect(slugs("in_game")).toEqual(["anker"]);
   expect(slugs("left_game")).toEqual(["kabine"]);
   expect(slugs("never")).toEqual(["boje"]);
+});
+
+// ---------------------------------------------------------------- Verbraucher (ADR 0026)
+
+const consumerOf = (name: string) => ({ consumer: name });
+const auditRows = (action: string) =>
+  (
+    db.$client
+      .prepare("SELECT details FROM audit_events WHERE action = ? ORDER BY rowid")
+      .all(action) as { details: string }[]
+  ).map((r) => JSON.parse(r.details));
+
+test("der Name eines Verbrauchers: klein, `[a-z0-9-]`, 1 bis 64 Zeichen; Standard `default`", () => {
+  expect(USAGE_DEFAULT_CONSUMER).toBe("default");
+  for (const ok of ["default", "kritzel", "space-boys-2", "a", "x".repeat(64)]) {
+    expect(validConsumer(ok), ok).toBe(true);
+  }
+  for (const bad of ["", "Kritzel", "space_boys", "a b", "x".repeat(65), "ä", "a/b"]) {
+    expect(validConsumer(bad), bad).toBe(false);
+  }
+});
+
+test("zwei Verbraucher melden nacheinander: Die Zeilen des ersten bleiben offen", () => {
+  const { project, anker, kabine } = seed();
+  syncUsage(db, project.slug, [{ asset: "anker", version: 1, path: "anker.png" }], consumerOf("a"));
+  const second = syncUsage(
+    db,
+    project.slug,
+    [{ asset: "kabine", version: 1, path: "kabine.png" }],
+    consumerOf("b"),
+  );
+  expect(second).toMatchObject({ added: 1, removed: 0, consumer: "b" });
+  expect(state(anker.id).state).toBe("in_game");
+  expect(state(kabine.id).state).toBe("in_game");
+  // Dieselbe Liste von `b` noch einmal ändert nichts.
+  expect(
+    syncUsage(db, project.slug, [{ asset: "kabine", version: 1, path: "kabine.png" }], {
+      consumer: "b",
+    }),
+  ).toMatchObject({ added: 0, removed: 0, changed: 0, unchanged: 1 });
+});
+
+test("ein Asset in zwei Listen bleibt im Spiel, bis keine es mehr meldet", () => {
+  const { project, kabine } = seed();
+  const list = [{ asset: "kabine", version: 1, path: "kabine.png" }];
+  syncUsage(db, project.slug, list, consumerOf("a"));
+  syncUsage(db, project.slug, list, consumerOf("b"));
+  syncUsage(db, project.slug, [], consumerOf("a"));
+  expect(state(kabine.id).state).toBe("in_game");
+  // Der Schutz vor dem Papierkorb und der Filter der Suche folgen demselben Zustand.
+  expect(() => trashAsset(db, kabine.id, null)).toThrowError(
+    expect.objectContaining({ code: "conflict", reason: "in_game" }),
+  );
+  expect(searchAssets(db, { inGame: "in_game" }).items.map((a) => a.slug)).toEqual(["kabine"]);
+  syncUsage(db, project.slug, [], consumerOf("b"));
+  expect(state(kabine.id).state).toBe("left_game");
+  expect(searchAssets(db, { inGame: "left_game" }).items.map((a) => a.slug)).toEqual(["kabine"]);
+});
+
+test("derselbe Pfad darf bei zwei Verbrauchern auf verschiedene Versionen zeigen", () => {
+  const { project, anker } = seed();
+  syncUsage(db, project.slug, [{ asset: "anker", version: 1, path: "a.png" }], consumerOf("a"));
+  syncUsage(db, project.slug, [{ asset: "anker", version: 2, path: "a.png" }], consumerOf("b"));
+  expect(state(anker.id)).toEqual({ state: "in_game", versions: [1, 2], modified: false });
+  const { items } = assetUsage(db, anker.id);
+  expect(items.map((r) => [r.consumer, r.version, r.path, r.until])).toEqual(
+    expect.arrayContaining([
+      ["a", 1, "a.png", null],
+      ["b", 2, "a.png", null],
+    ]),
+  );
+});
+
+test("ein Sync ohne Verbraucher ersetzt genau die Liste `default`", () => {
+  const { project, anker, kabine } = seed();
+  syncUsage(db, project.slug, [{ asset: "anker", version: 1, path: "a.png" }]);
+  syncUsage(db, project.slug, [{ asset: "kabine", version: 1, path: "k.png" }], consumerOf("b"));
+  const result = syncUsage(db, project.slug, []);
+  expect(result).toMatchObject({ removed: 1, consumer: "default" });
+  expect(state(anker.id).state).toBe("left_game");
+  expect(state(kabine.id).state).toBe("in_game");
+  expect(assetUsage(db, anker.id).items[0]?.consumer).toBe("default");
+});
+
+test("ein ungültiger Name: `invalid`, nichts wird geschrieben", () => {
+  const { project, anker } = seed();
+  expect(() =>
+    syncUsage(db, project.slug, [{ asset: "anker", version: 1, path: "a.png" }], {
+      consumer: "Kritzel",
+    }),
+  ).toThrowError(expect.objectContaining({ code: "invalid" }));
+  expect(state(anker.id).state).toBe("never");
+  expect(getProject(db, project.slug).usageSyncedAt).toBeNull();
+});
+
+test("`usage.synced` nennt den Verbraucher", () => {
+  const { project } = seed();
+  syncUsage(db, project.slug, [{ asset: "anker", version: 1, path: "a.png" }], { audit });
+  syncUsage(db, project.slug, [{ asset: "anker", version: 1, path: "a.png" }], {
+    audit,
+    consumer: "kritzel",
+  });
+  expect(auditRows("usage.synced")).toEqual([
+    { consumer: "default", added: 1, removed: 0, changed: 0 },
+    { consumer: "kritzel", added: 1, removed: 0, changed: 0 },
+  ]);
+});
+
+test("die Verbraucher eines Projekts: nur mit offenen Zeilen, je mit Zahl der Dateien und der ältesten", () => {
+  const { project } = seed();
+  const first = syncUsage(
+    db,
+    project.slug,
+    [
+      { asset: "anker", version: 1, path: "a.png" },
+      { asset: "kabine", version: 1, path: "k.png" },
+    ],
+    consumerOf("zebra"),
+  );
+  syncUsage(db, project.slug, [{ asset: "anker", version: 1, path: "a.png" }], consumerOf("alt"));
+  syncUsage(db, project.slug, [], consumerOf("alt"));
+  syncUsage(db, project.slug, [{ asset: "boje", version: 1, path: "b.png" }]);
+  expect(listConsumers(db, project.slug)).toEqual([
+    { consumer: "default", files: 1, since: expect.any(Date) },
+    { consumer: "zebra", files: 2, since: first.syncedAt },
+  ]);
+  expect(() => listConsumers(db, project.slug, ["anderes"])).toThrowError(
+    expect.objectContaining({ code: "not_found" }),
+  );
+});
+
+test("Abmelden schließt nur die Zeilen des einen Verbrauchers; ein unbekannter: `not_found`", () => {
+  const { project, anker, kabine } = seed();
+  syncUsage(db, project.slug, [{ asset: "anker", version: 1, path: "a.png" }], consumerOf("a"));
+  syncUsage(db, project.slug, [{ asset: "kabine", version: 1, path: "k.png" }], consumerOf("b"));
+  const synced = getProject(db, project.slug).usageSyncedAt;
+  expect(removeConsumer(db, project.slug, "a", { audit })).toEqual({ closed: 1 });
+  expect(state(anker.id).state).toBe("left_game");
+  expect(state(kabine.id).state).toBe("in_game");
+  // Abmelden ist kein Abgleich.
+  expect(getProject(db, project.slug).usageSyncedAt).toEqual(synced);
+  expect(auditRows("usage.consumer_removed")).toEqual([{ consumer: "a", closed: 1 }]);
+  // Ohne offene Zeile ist der Verbraucher unbekannt, auch ein zweites Mal.
+  for (const name of ["a", "gibts-nicht", "Ungültig"]) {
+    expect(() => removeConsumer(db, project.slug, name), name).toThrowError(
+      expect.objectContaining({ code: "not_found" }),
+    );
+  }
+  expect(listConsumers(db, project.slug).map((c) => c.consumer)).toEqual(["b"]);
 });

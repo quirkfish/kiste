@@ -1390,7 +1390,8 @@
         "built": "hat eine gebaute Version gemeldet"
       },
       "usage": {
-        "synced": "hat gemeldet, was das Spiel benutzt"
+        "synced": "hat gemeldet, was das Spiel benutzt",
+        "consumer_removed": "hat einen Verbraucher abgemeldet"
       },
       "comment": {
         "deleted": "hat einen Kommentar gelöscht",

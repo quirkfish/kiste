@@ -35,6 +35,7 @@ const inGame = (path: string, version = 1, morePaths = 0) => ({
   path,
   morePaths,
   until: null,
+  consumer: "default",
 });
 
 // Anker wartet wegen eines Laufs: Der Eintrag im Eingang ist das Set, nicht das Asset.
@@ -77,6 +78,7 @@ const ALT = castEntry("space-boys", "Alt", {
     path: "sprites/alt.png",
     morePaths: 0,
     until: "2026-11-19T10:00:00.000Z",
+    consumer: "default",
   },
   deletionSuggested: true,
 });

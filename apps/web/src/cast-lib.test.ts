@@ -53,7 +53,7 @@ test("castGroups: im Spiel nach Verzeichnis, sonst nach Typ; Gruppen alphabetisc
   const game = (name: string, path: string) =>
     castEntry("kritzel", name, {
       state: "in_game",
-      usage: { state: "in_game", version: 1, path, morePaths: 0, until: null },
+      usage: { state: "in_game", version: 1, path, morePaths: 0, until: null, consumer: "default" },
     });
   const entries = [
     game("Zischen", "sfx/zischen.wav"),
@@ -88,7 +88,14 @@ test("standOf: der Satz zum Stand je Lage", () => {
         state: "new",
         currentVersion: 3,
         compareVersion: 2,
-        usage: { state: "in_game", version: 2, path: "a.png", morePaths: 0, until: null },
+        usage: {
+          state: "in_game",
+          version: 2,
+          path: "a.png",
+          morePaths: 0,
+          until: null,
+          consumer: "default",
+        },
       }),
     ),
   ).toEqual({ key: "replaces", values: { version: 2 } });
@@ -102,7 +109,14 @@ test("standOf: der Satz zum Stand je Lage", () => {
       castEntry("k", "A", {
         state: "in_game",
         currentVersion: 3,
-        usage: { state: "in_game", version: 2, path: "a.png", morePaths: 0, until: null },
+        usage: {
+          state: "in_game",
+          version: 2,
+          path: "a.png",
+          morePaths: 0,
+          until: null,
+          consumer: "default",
+        },
       }),
     ),
   ).toEqual({ key: "gameUses", values: { game: 2, current: 3 } });
@@ -112,7 +126,14 @@ test("standOf: der Satz zum Stand je Lage", () => {
       castEntry("k", "A", {
         state: "in_game",
         currentVersion: 2,
-        usage: { state: "in_game", version: 2, path: "a.png", morePaths: 0, until: null },
+        usage: {
+          state: "in_game",
+          version: 2,
+          path: "a.png",
+          morePaths: 0,
+          until: null,
+          consumer: "default",
+        },
       }),
     ),
   ).toBeUndefined();
@@ -125,6 +146,7 @@ test("standOf: der Satz zum Stand je Lage", () => {
       path: "a.png",
       morePaths: 0,
       until: "2026-11-19T10:00:00.000Z",
+      consumer: "default",
     },
   });
   expect(stand(left)).toEqual({

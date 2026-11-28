@@ -184,6 +184,12 @@ export const ROUTE_ACCESS: ReadonlyMap<string, RouteAccess> = new Map(
     // „Im Spiel“ (ADR 0023): `kiste sync` ersetzt die Liste, ab Bearbeiter; lesen je Asset.
     "PUT /api/v1/projects/:project/usage": write("path"),
     "GET /api/v1/assets/:id/usage": read("path"),
+    "GET /api/v1/projects/:project/consumers": read("path"),
+    // Abmelden (ADR 0026): ab Projekt-Admin und nie mit einem API-Token, wie endgültiges Löschen.
+    "DELETE /api/v1/projects/:project/consumers/:consumer": {
+      ...projectAdmin("path"),
+      noToken: true,
+    },
     "GET /api/v1/projects/:project/candidate-sets": read("path"),
     "GET /api/v1/candidate-sets/:id": read("path"),
     // Läufe eines Assets (ADR 0021): die Sets mit diesem Ziel, Asset aus dem Pfad.

@@ -1310,6 +1310,10 @@
       "UsageSyncResult": {
         "type": "object",
         "properties": {
+          "consumer": {
+            "type": "string",
+            "description": "Der Verbraucher, dessen Liste ersetzt wurde"
+          },
           "added": {
             "type": "integer"
           },
@@ -1327,6 +1331,7 @@
           }
         },
         "required": [
+          "consumer",
           "added",
           "removed",
           "changed",
@@ -1337,6 +1342,11 @@
       "UsageSync": {
         "type": "object",
         "properties": {
+          "consumer": {
+            "type": "string",
+            "description": "Der Verbraucher (ADR 0026): der Name aus `kiste.json`, klein, `[a-z0-9-]`, 1 bis 64 Zeichen. Jeder Verbraucher hat je Projekt seine eigene Liste; ohne Namen gilt `default`. Ein ungültiger Name ergibt 422 `invalid`.",
+            "example": "kritzel"
+          },
           "entries": {
             "type": "array",
             "items": {
@@ -1386,6 +1396,10 @@
             "items": {
               "type": "object",
               "properties": {
+                "consumer": {
+                  "type": "string",
+                  "description": "Der Verbraucher (ADR 0026): der Name aus `kiste.json`, klein, `[a-z0-9-]`, 1 bis 64 Zeichen. Jeder Verbraucher hat je Projekt seine eigene Liste; ohne Namen gilt `default`."
+                },
                 "version": {
                   "type": "integer"
                 },
@@ -1407,6 +1421,7 @@
                 }
               },
               "required": [
+                "consumer",
                 "version",
                 "path",
                 "modified",
@@ -1420,12 +1435,44 @@
               "string",
               "null"
             ],
-            "description": "Letzter `kiste sync` des Projekts; `null`: nie"
+            "description": "Letzter `kiste sync` des Projekts, irgendeines Verbrauchers; `null`: nie"
           }
         },
         "required": [
           "items",
           "syncedAt"
+        ]
+      },
+      "UsageConsumerList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "consumer": {
+                  "type": "string"
+                },
+                "files": {
+                  "type": "integer",
+                  "description": "Offene Zeilen (Dateien im Spiel)"
+                },
+                "since": {
+                  "type": "string",
+                  "description": "Die älteste offene Zeile"
+                }
+              },
+              "required": [
+                "consumer",
+                "files",
+                "since"
+              ]
+            }
+          }
+        },
+        "required": [
+          "items"
         ]
       },
       "TagsUpdate": {
@@ -3682,7 +3729,7 @@
               "integer",
               "null"
             ],
-            "description": "Bei `in_game` die Version des alphabetisch ersten offenen Pfads, bei `left_game` die der zuletzt geschlossenen Zeile; sonst `null`"
+            "description": "Bei `in_game` die Version der alphabetisch ersten offenen Zeile nach Verbraucher und Pfad (ADR 0026), bei `left_game` die der zuletzt geschlossenen Zeile; sonst `null`"
           },
           "path": {
             "type": [
@@ -3693,7 +3740,7 @@
           },
           "morePaths": {
             "type": "integer",
-            "description": "Die übrigen offenen Pfade (bei `in_game`), sonst 0"
+            "description": "Die übrigen offenen Zeilen aller Verbraucher (bei `in_game`), sonst 0"
           },
           "until": {
             "type": [
@@ -3701,6 +3748,13 @@
               "null"
             ],
             "description": "Nur bei `left_game`: wann das Asset zuletzt aus dem Spiel fiel, sonst `null`"
+          },
+          "consumer": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Der Verbraucher der gezeigten Zeile (ADR 0026), sonst `null`. Gezeigt wird bei `in_game` die alphabetisch erste offene Zeile nach Verbraucher und Pfad, bei `left_game` die zuletzt geschlossene"
           }
         },
         "required": [
@@ -3708,7 +3762,8 @@
           "version",
           "path",
           "morePaths",
-          "until"
+          "until",
+          "consumer"
         ]
       },
       "CastRun": {
@@ -4140,6 +4195,7 @@
               "set.decided",
               "set.built",
               "usage.synced",
+              "usage.consumer_removed",
               "comment.deleted",
               "comment.edited_by_other",
               "comment.reopened",
@@ -8876,8 +8932,8 @@
         "tags": [
           "Im Spiel"
         ],
-        "summary": "Liste „im Spiel“ des Projekts ersetzen (`kiste sync`)",
-        "description": "Die vollständige Liste aus `kiste.json` im Repo des Verbrauchers (ADR 0023). Sie ersetzt die bisherige: Pfade, die fehlen, sind nicht mehr im Spiel; ein Pfad mit einer anderen Version beginnt neu. Dieselbe Liste zweimal ändert nichts außer `syncedAt`. Unbekannte Assets oder Versionen (auch Kandidaten-Sets), doppelte oder ungültige Pfade ergeben 422 `invalid_usage` mit `details.entries` (`path`, `asset`, `version`, `reason`: `unknown_version`, `duplicate_path`, `invalid_path`), und nichts ändert sich.",
+        "summary": "Liste „im Spiel“ eines Verbrauchers im Projekt ersetzen (`kiste sync`)",
+        "description": "Die vollständige Liste aus `kiste.json` im Repo des Verbrauchers (ADR 0023). Sie ersetzt die bisherige Liste dieses Verbrauchers (`consumer`, ohne Angabe `default`) in diesem Projekt; die Listen anderer Verbraucher bleiben (ADR 0026). Ersetzt heißt: Pfade, die fehlen, sind nicht mehr im Spiel; ein Pfad mit einer anderen Version beginnt neu. Dieselbe Liste zweimal ändert nichts außer `syncedAt`. Unbekannte Assets oder Versionen (auch Kandidaten-Sets), doppelte oder ungültige Pfade ergeben 422 `invalid_usage` mit `details.entries` (`path`, `asset`, `version`, `reason`: `unknown_version`, `duplicate_path`, `invalid_path`), und nichts ändert sich.",
         "parameters": [
           {
             "schema": {
@@ -8990,6 +9046,155 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/consumers": {
+      "get": {
+        "tags": [
+          "Im Spiel"
+        ],
+        "summary": "Verbraucher des Projekts mit Dateien im Spiel",
+        "description": "Je Verbraucher mit mindestens einer offenen Zeile (ADR 0026): `files` die offenen Zeilen, `since` die älteste davon; nach Name. Ab Betrachter.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "ID oder Slug"
+            },
+            "required": true,
+            "description": "ID oder Slug",
+            "name": "project",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Verbraucher",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageConsumerList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/consumers/{consumer}": {
+      "delete": {
+        "tags": [
+          "Im Spiel"
+        ],
+        "summary": "Verbraucher abmelden",
+        "description": "Schließt die offenen Zeilen dieses Verbrauchers im Projekt (ADR 0026, „Abmelden“), etwa für ein gelöschtes Repo; die Listen anderer Verbraucher bleiben. Ab Projekt-Admin (globale Admins in jedem Projekt), nur per Anmeldung oder Admin-Token: jedes API-Token 403 `token_not_allowed`. Ein Verbraucher ohne offene Zeile ist unbekannt: 404. Kein Abgleich: Der Zeitpunkt des letzten `kiste sync` bleibt.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "ID oder Slug"
+            },
+            "required": true,
+            "description": "ID oder Slug",
+            "name": "project",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Name des Verbrauchers"
+            },
+            "required": true,
+            "description": "Name des Verbrauchers",
+            "name": "consumer",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Abgemeldet"
           },
           "400": {
             "description": "Ungültige Anfrage",

@@ -57,7 +57,14 @@ const BOOM = castEntry("space-boys", "Boom", {
   currentRun: RUN,
   runs: 1,
   note: "Explosion kürzer, weniger Hall.",
-  usage: { state: "in_game", version: 2, path: "sfx/boom.wav", morePaths: 0, until: null },
+  usage: {
+    state: "in_game",
+    version: 2,
+    path: "sfx/boom.wav",
+    morePaths: 0,
+    until: null,
+    consumer: "default",
+  },
 });
 const ZISCH = castEntry("space-boys", "Zisch", { state: "new", type: "audio", runs: 2 });
 const KNALL = castEntry("space-boys", "Knall", {

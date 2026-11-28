@@ -493,7 +493,8 @@ describe("details", () => {
         target: { assetId: id, ref: `${slug}/${slug}` },
         versionNumber: big,
       },
-      "usage.synced": { added: big, removed: big, changed: big },
+      "usage.synced": { consumer: "c".repeat(64), added: big, removed: big, changed: big },
+      "usage.consumer_removed": { consumer: "c".repeat(64), closed: big },
       "comment.deleted": {
         assetId: id,
         version: big,

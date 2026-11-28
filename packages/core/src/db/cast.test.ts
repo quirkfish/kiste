@@ -179,6 +179,7 @@ describe("Zustände", () => {
       path: null,
       morePaths: 0,
       until: null,
+      consumer: null,
     });
     // Ohne Handlungsrecht wartet `candidates` nicht: Anker ist dann neu, die Sets fehlen.
     expect(states(view(rainer.id, project.id, { actionableProjectIds: [] }))).toEqual([
@@ -316,6 +317,7 @@ describe("Im Spiel", () => {
       path: "sfx/b.ogg",
       morePaths: 2,
       until: null,
+      consumer: "default",
     });
     expect(bySlug.kabine?.state).toBe("left_game");
     expect(bySlug.kabine?.usage).toEqual({
@@ -324,6 +326,7 @@ describe("Im Spiel", () => {
       path: "img/kabine.png",
       morePaths: 0,
       until: new Date(T0 + 2000),
+      consumer: "default",
     });
     // Nicht die früher geschlossene Zeile von Version 1; bei gleicher Zeit der alphabetisch erste Pfad.
     expect(bySlug.mast?.usage).toEqual({
@@ -332,6 +335,7 @@ describe("Im Spiel", () => {
       path: "m/spaet.png",
       morePaths: 0,
       until: new Date(T0 + 2000),
+      consumer: "default",
     });
     expect(bySlug.boje?.usage).toEqual({
       state: "never",
@@ -339,6 +343,7 @@ describe("Im Spiel", () => {
       path: null,
       morePaths: 0,
       until: null,
+      consumer: null,
     });
     expect(bySlug.boje?.state).toBe("never");
     expect(result.counts).toEqual({ waiting: 0, new: 0, in_game: 1, left_game: 2, never: 1 });
@@ -366,6 +371,66 @@ describe("Im Spiel", () => {
     expect(switched?.state).toBe("new");
     expect(switched?.changedAt).toEqual(new Date(T0 + 4000));
     void anker;
+  });
+
+  test("mehrere Verbraucher (ADR 0026): gezeigt die erste offene Zeile nach Verbraucher und Pfad, `morePaths` über alle", () => {
+    const { project, bot, rainer } = seed();
+    asset(project.id, "Anker", bot.id, 2);
+    asset(project.id, "Kabine", bot.id);
+    at(1000);
+    syncUsage(db, project.slug, [{ asset: "anker", version: 2, path: "a/anker.ogg" }], {
+      consumer: "zebra",
+    });
+    syncUsage(
+      db,
+      project.slug,
+      [
+        { asset: "anker", version: 1, path: "z/anker.ogg" },
+        { asset: "anker", version: 1, path: "m/anker.ogg" },
+        { asset: "kabine", version: 1, path: "k.png" },
+      ],
+      { consumer: "kritzel" },
+    );
+    syncUsage(
+      db,
+      project.slug,
+      [
+        { asset: "anker", version: 2, path: "a/anker.ogg" },
+        { asset: "kabine", version: 1, path: "a.png" },
+      ],
+      { consumer: "zebra" },
+    );
+    at(2000);
+    // Kabine fällt bei `kritzel` heraus, bei `zebra` später: gezeigt wird die zuletzt geschlossene Zeile.
+    syncUsage(db, project.slug, [{ asset: "anker", version: 1, path: "z/anker.ogg" }], {
+      consumer: "kritzel",
+    });
+    at(3000);
+    syncUsage(db, project.slug, [{ asset: "anker", version: 2, path: "a/anker.ogg" }], {
+      consumer: "zebra",
+    });
+    at(4000);
+    setProjectSeen(db, rainer.id, project.id, new Date(T0 + 4000));
+
+    const bySlug = Object.fromEntries(view(rainer.id, project.id).items.map((e) => [e.slug, e]));
+    expect(bySlug.anker?.usage).toEqual({
+      state: "in_game",
+      version: 1,
+      path: "z/anker.ogg",
+      morePaths: 1,
+      until: null,
+      consumer: "kritzel",
+    });
+    expect(bySlug.kabine?.usage).toEqual({
+      state: "left_game",
+      version: 1,
+      path: "a.png",
+      morePaths: 0,
+      until: new Date(T0 + 3000),
+      consumer: "zebra",
+    });
+    // Zwei Versionen im Spiel bei zwei Verbrauchern: „Bisher“ ist die andere als die aktuelle.
+    expect(bySlug.anker?.compareVersion).toBe(1);
   });
 
   test("`changedAt` mit mehreren Versionen im Spiel: der späteste erste Einsatz, aber nie vor dem Anlegen der aktuellen Version", () => {

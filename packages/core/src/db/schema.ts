@@ -440,13 +440,17 @@ export const usage = sqliteTable(
       .notNull()
       .references(() => versions.id),
     path: text("path").notNull(),
+    /** Der Verbraucher, dessen Liste die Zeile gehört (ADR 0026); Zeilen von vor ADR 0026 heißen `default`. */
+    consumer: text("consumer").notNull().default("default"),
     modified: integer("modified", { mode: "boolean" }).notNull().default(false),
     since: integer("since", { mode: "timestamp_ms" }).notNull(),
     until: integer("until", { mode: "timestamp_ms" }),
   },
   (t) => [
-    // Ein Pfad zeigt zur Zeit auf höchstens eine Version.
-    uniqueIndex("usage_open_path").on(t.projectId, t.path).where(sql`${t.until} IS NULL`),
+    // Ein Pfad zeigt je Verbraucher zur Zeit auf höchstens eine Version.
+    uniqueIndex("usage_open_path")
+      .on(t.projectId, t.consumer, t.path)
+      .where(sql`${t.until} IS NULL`),
     index("usage_asset").on(t.assetId, t.until),
   ],
 );

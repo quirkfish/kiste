@@ -1390,7 +1390,8 @@
         "built": "reported a built version"
       },
       "usage": {
-        "synced": "synced what the game uses"
+        "synced": "synced what the game uses",
+        "consumer_removed": "removed a consumer"
       },
       "comment": {
         "deleted": "deleted a comment",
