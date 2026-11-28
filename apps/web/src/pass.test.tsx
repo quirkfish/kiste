@@ -209,8 +209,14 @@ test("Tastatur: 2 und Enter nimmt Kandidat 2, das nächste folgt und spielt; X v
   fireEvent.change(reject.getByRole("textbox"), { target: { value: "zu laut" } });
   fireEvent.click(reject.getByRole("button", { name: "Reject" }));
   await asset("Held");
-  // Andere Typen zeigen bis #353 Vorschau und Dateiinfo.
-  expect(await screen.findByText("hull.png")).toBeTruthy();
+  // Ein Bild zeigt der Bild-Viewer (#353).
+  await waitFor(() =>
+    expect(
+      [...document.querySelectorAll<HTMLImageElement>("[data-slot=pass-stage] img")].map(
+        (img) => new URL(img.src).pathname,
+      ),
+    ).toContain(`/api/v1/assets/${HELD.assetId}/versions/1/files/hull.png`),
+  );
   press("Enter");
 
   const end = await screen.findByRole("heading", { level: 1, name: "4 assets judged" });
@@ -388,6 +394,248 @@ test("Verweigert der Browser das Abspielen, bleibt der Knopf ohne Meldung; läss
   fireEvent.error(audio);
   expect((await screen.findByRole("alert")).textContent).toBe("The sound cannot be loaded.");
   expect(button).toBeTruthy();
+});
+
+// --- #353: Bild, 3D, Video und Text, und das Handy ---
+
+const BILD_RUN = {
+  ...RUN,
+  id: "set-bild",
+  ref: "space-boys/bild-lauf",
+  name: "Bild, Lauf",
+  candidates: 2,
+};
+const BILD = castEntry("space-boys", "Bild", {
+  state: "new",
+  type: "image",
+  currentVersion: 2,
+  compareVersion: 1,
+  currentRun: BILD_RUN,
+  runs: 1,
+});
+const CLIP = castEntry("space-boys", "Clip", { state: "new", type: "video" });
+const png = (assetId: string, n: number) =>
+  version(assetId, n, {
+    metadata: { auto: { image: { width: 512, height: 512, format: "png" } } },
+    files: [
+      { path: `bild${n}.png`, sha256: "c".repeat(64), role: "main", size: 10, mime: "image/png" },
+    ],
+  });
+const webm = (assetId: string) =>
+  version(assetId, 1, {
+    files: [
+      { path: "clip.webm", sha256: "d".repeat(64), role: "main", size: 10, mime: "video/webm" },
+    ],
+  });
+
+function typesServer(items: CastEntry[], fields: Partial<FakeState> = {}) {
+  return server(items, {
+    assets: [
+      hit("space-boys", "Boom", { type: "audio", currentVersion: 3 }),
+      hit("space-boys", "Zisch", { type: "audio" }),
+      hit("space-boys", "Knall", { type: "audio", currentVersion: 2 }),
+      hit("space-boys", "Bild", { currentVersion: 2 }),
+      hit("space-boys", "Clip", { type: "video" }),
+      hit("space-boys", "Boom, Lauf", { id: RUN.id, kind: "candidate_set" }),
+      hit("space-boys", "Bild, Lauf", { id: BILD_RUN.id, kind: "candidate_set" }),
+    ],
+    versions: {
+      [BOOM.assetId]: [1, 2, 3].map((n) => wav(BOOM.assetId, n, "boom")),
+      [ZISCH.assetId]: [wav(ZISCH.assetId, 1, "zisch")],
+      [KNALL.assetId]: [1, 2].map((n) => wav(KNALL.assetId, n, "knall")),
+      [BILD.assetId]: [1, 2].map((n) => png(BILD.assetId, n)),
+      [CLIP.assetId]: [webm(CLIP.assetId)],
+      [RUN.id]: [1, 2, 3].map(wavCandidate),
+      [BILD_RUN.id]: [1, 2].map((n) =>
+        candidate(BILD_RUN.id, n, {
+          metadata: { auto: { image: { width: 512, height: 512, format: "png" } } },
+        }),
+      ),
+    },
+    choices: { [RUN.id]: { favorite: 1, pick: 1 }, [BILD_RUN.id]: { favorite: 1, pick: 1 } },
+    ...fields,
+  });
+}
+
+/** Rahmen und Bild haben eine Größe (jsdom misst nicht); sonst gibt es keinen Schieberegler. */
+function mockFrame(width = 800, height = 600) {
+  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(width);
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(height);
+}
+
+/** Die Bilder in der großen Ansicht, als Pfad ihrer Adresse. */
+const stageImages = () =>
+  [...document.querySelectorAll<HTMLImageElement>("[data-slot=pass-stage] img")].map(
+    (img) => new URL(img.src).pathname,
+  );
+const keyHints = () => document.querySelector("[data-slot=pass-keys]")?.textContent ?? "";
+
+test("Bild: der Viewer in der großen Ansicht; B schaltet den Schieberegler mit Bisher ein und aus; ein Kandidat zeigt sein Bild", async () => {
+  mockFrame();
+  Element.prototype.setPointerCapture = vi.fn();
+  typesServer([BILD]);
+  renderApp("/p/space-boys/durchgang");
+  await asset("Bild");
+  await waitFor(() =>
+    expect(stageImages()).toContain(`/api/v1/assets/${BILD.assetId}/versions/2/files/bild2.png`),
+  );
+  // Keine Leertaste beim Bild: Hier spielt nichts.
+  expect(keyHints()).not.toContain("Space");
+  expect(keyHints()).toContain("fade in before with the slider");
+
+  press("b");
+  await screen.findByRole("slider", {
+    name: "Comparison slider: version 1 on the left, version 2 on the right",
+  });
+  expect(variants().getByRole("button", { name: "Before · v1" }).getAttribute("aria-pressed")).toBe(
+    "true",
+  );
+  press("b");
+  await waitFor(() => expect(screen.queryByRole("slider")).toBeNull());
+  expect(variants().getByRole("button", { name: "Before · v1" }).getAttribute("aria-pressed")).toBe(
+    "false",
+  );
+  expect(stageImages()).toContain(`/api/v1/assets/${BILD.assetId}/versions/2/files/bild2.png`);
+
+  await variants().findByRole("button", { name: "Candidate 2" });
+  press("2");
+  await waitFor(() =>
+    expect(stageImages()).toContain(`/api/v1/assets/${BILD_RUN.id}/versions/2/files/2.png`),
+  );
+  expect(screen.getByRole("button", { name: "Take #2" })).toBeTruthy();
+  // Mit einem Kandidaten gewählt schaltet B den Regler ein und danach zurück zum Kandidaten.
+  press("b");
+  await screen.findByRole("slider");
+  press("b");
+  await waitFor(() =>
+    expect(stageImages()).toContain(`/api/v1/assets/${BILD_RUN.id}/versions/2/files/2.png`),
+  );
+  // In der Übersicht der Tasten steht, was die Tasten beim Bild tun.
+  press("?");
+  const help = within(await screen.findByRole("dialog", { name: "Keyboard shortcuts" }));
+  expect(help.getByText("Slider with the version before, on or off")).toBeTruthy();
+  expect(help.getAllByText("Show a candidate").length).toBeGreaterThan(0);
+  expect(help.queryByText("Play or pause")).toBeNull();
+});
+
+test("Video: Leertaste spielt und hält an; nach einem Urteil spielt das Video nicht von selbst", async () => {
+  typesServer([KNALL, CLIP]);
+  renderApp("/p/space-boys/durchgang");
+  await asset("Knall");
+  press("Enter");
+  await asset("Clip");
+  const video = (await waitFor(() => {
+    const element = document.querySelector("[data-slot=pass-stage] video");
+    expect(element).toBeTruthy();
+    return element;
+  })) as HTMLVideoElement;
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(played.filter((path) => path.endsWith("clip.webm"))).toEqual([]);
+  expect(keyHints()).toContain("Space");
+
+  press(" ");
+  expect(played.at(-1)).toBe(`/api/v1/assets/${CLIP.assetId}/versions/1/files/clip.webm`);
+  Object.defineProperty(video, "paused", { configurable: true, value: false });
+  press(" ");
+  expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled();
+
+  // Kann der Browser die Datei nicht abspielen, zeigt der Viewer die Dateiinfo: Dann gibt es keine Leertaste.
+  fireEvent.error(video);
+  await waitFor(() => expect(document.querySelector("[data-slot=pass-stage] video")).toBeNull());
+  await waitFor(() => expect(keyHints()).not.toContain("Space"));
+});
+
+test("Am Handy: unten Passt, Andere, Keiner passt; Andere öffnet die Kandidaten in einem Blatt, darunter Kommentieren; „#2 nehmen“ urteilt", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  try {
+    typesServer([BOOM, ZISCH]);
+    const router = renderApp("/p/space-boys/durchgang");
+    await asset("Boom");
+    // Der Fortschritt ist ein Balken ohne Sprung: Balken von 8 px trifft kein Finger.
+    expect(screen.getByRole("img", { name: "0 of 2 judged" })).toBeTruthy();
+    expect(screen.queryByRole("navigation", { name: "Progress" })).toBeNull();
+    const verdict = within(screen.getByRole("group", { name: "Verdict on Boom" }));
+    fireEvent.click(verdict.getByRole("button", { name: "Others" }));
+    const sheet = within(await screen.findByRole("group", { name: "Other candidates" }));
+    await sheet.findByRole("button", { name: /^Take #2/ });
+    expect(sheet.getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Take #2",
+      "Take #3",
+      "Comment",
+      "Cancel",
+    ]);
+    const others = verdict.getByRole("button", { name: "Others" });
+    expect(others.getAttribute("aria-expanded")).toBe("true");
+    expect(others.getAttribute("aria-controls")).toBe(
+      screen.getByRole("group", { name: "Other candidates" }).id,
+    );
+    // Solange das Blatt offen ist, ruhen die Tasten der Seite; Esc schließt es, der Fokus geht zurück auf „Andere“.
+    press("x");
+    press("ArrowRight");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("heading", { level: 1, name: "Boom" })).toBeTruthy();
+    press("Escape");
+    await waitFor(() =>
+      expect(screen.queryByRole("group", { name: "Other candidates" })).toBeNull(),
+    );
+    expect(router.state.location.pathname).toBe("/p/space-boys/durchgang");
+    await waitFor(() => expect(document.activeElement).toBe(others));
+    expect(others.getAttribute("aria-expanded")).toBe("false");
+
+    fireEvent.click(others);
+    fireEvent.click(
+      within(await screen.findByRole("group", { name: "Other candidates" })).getByRole("button", {
+        name: "Cancel",
+      }),
+    );
+    expect(screen.queryByRole("group", { name: "Other candidates" })).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(others));
+
+    fireEvent.click(verdict.getByRole("button", { name: "Others" }));
+    fireEvent.click(
+      within(await screen.findByRole("group", { name: "Other candidates" })).getByRole("button", {
+        name: "Take #2",
+      }),
+    );
+    await asset("Zisch");
+    expect(document.querySelector("[data-slot=held-notice]")?.textContent).toContain("Taken: #2");
+
+    // Ohne Lauf keine anderen Kandidaten, aber Kommentieren.
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "Verdict on Zisch" })).getByRole("button", {
+        name: "Others",
+      }),
+    );
+    const none = within(await screen.findByRole("group", { name: "Other candidates" }));
+    expect(none.getByText("Without a run there are no other candidates.")).toBeTruthy();
+    fireEvent.click(none.getByRole("button", { name: "Comment" }));
+    expect(await screen.findByRole("dialog", { name: "Comment on Zisch v1" })).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "Other candidates" })).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test("Die Hinweise der Urteile verdecken den Namen nicht, auch nicht zwei (ein gescheiterter und der jüngste): Die Seite hält so viel Platz frei, wie sie hoch sind", async () => {
+  server([ZISCH, KNALL]);
+  renderApp("/p/space-boys/durchgang");
+  await asset("Zisch");
+  const page = document.querySelector("[data-slot=pass-page]") as HTMLElement;
+  const notices = document.querySelector("[data-slot=held-notices]") as HTMLElement;
+  // Ohne Hinweis hält die Seite oben nichts frei.
+  expect(page.style.paddingTop).toBe("");
+  expect(page.className).not.toContain("pt-12");
+  // Zwei Hinweise reichen bis 150 px, die Seite beginnt bei 60 px: 150 + 8 − 60 = 98 px Platz.
+  vi.spyOn(notices, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 8, 400, 142));
+  vi.spyOn(page, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 60, 400, 600));
+  press("Enter");
+  await asset("Knall");
+  await waitFor(() => expect(page.style.paddingTop).toBe("98px"));
 });
 
 test("Scheitert ein Urteil, während die Zusammenfassung steht, öffnet der Durchgang das gescheiterte Asset", async () => {

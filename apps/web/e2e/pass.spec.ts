@@ -1,6 +1,7 @@
-import type { Page } from "@playwright/test";
-import { seed, seedAsAgent, setupAdmin } from "./data.ts";
+import type { Locator, Page } from "@playwright/test";
+import { CLIP_WEBM, seed, seedAsAgent, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
+import { box, heldNotice } from "./helpers.ts";
 
 // Der Durchgang durch die neuen Töne eines Projekts (ADR 0025, Abschnitt 4, #352), nur mit der Tastatur.
 
@@ -203,4 +204,220 @@ test("many new assets: one progress bar instead of a button per asset, nothing s
       await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
     ).toBeLessThanOrEqual(0);
   }
+});
+
+// #353: Bild, 3D, Video und Text im Durchgang, und die Hinweise, wenn ein Urteil scheitert.
+
+const stage = (page: Page) => page.locator("[data-slot=pass-stage]");
+/** Die Pfade der Bilder in der großen Ansicht (Vorschau und Original). */
+const stageImages = (page: Page) =>
+  stage(page)
+    .locator("img")
+    .evaluateAll((images) => images.map((img) => new URL((img as HTMLImageElement).src).pathname));
+
+test("one asset of each type through the pass: the image with the slider (B) and a candidate, 3D, video with Space, text, sound", async ({
+  page,
+  baseURL,
+}) => {
+  test.slow();
+  await setupAdmin(page);
+  const data = seed(baseURL);
+  await data.createProject("Kritzel");
+  const image = await data.createImage("kritzel", "Held");
+  await data.createHull("kritzel", "Rumpf");
+  const clip = await data.createFile("kritzel", "Clip", {
+    path: "clip.webm",
+    data: new Blob([CLIP_WEBM], { type: "video/webm" }),
+  });
+  await data.createNote("kritzel", "Notiz");
+  await data.createAudio("kritzel", "Ton");
+  // Ein Lauf für das Bild: Der Favorit #1 wird v2, „Bisher“ ist v1.
+  const agent = await seedAsAgent(baseURL, "claude", "Claude");
+  const { set } = await agent.createCandidateSet("kritzel", "Held, Lauf 1", 2, {
+    target: "kritzel/held",
+  });
+  await agent.setFavorite(set.id, 1);
+  const played = await recordPlayback(page);
+
+  await page.goto("/p/kritzel/durchgang");
+  await expect(page.getByText("1 of 5", { exact: true })).toBeVisible();
+  const seen: string[] = [];
+  for (let i = 0; i < 5; i++) {
+    await expect(page.getByText(`${i + 1} of 5`, { exact: true })).toBeVisible();
+    const name = (await heading(page).textContent()) ?? "";
+    seen.push(name);
+    if (name === "Held") {
+      await expect
+        .poll(() => stageImages(page))
+        .toContainEqual(expect.stringMatching(`/api/v1/assets/${image.id}/versions/2/files/`));
+      // B: der Schieberegler mit Bisher (v1) und der aktuellen Version (v2); noch einmal B: wieder das Bild.
+      await page.keyboard.press("b");
+      await expect(
+        stage(page).getByRole("slider", {
+          name: "Comparison slider: version 1 on the left, version 2 on the right",
+        }),
+      ).toBeVisible();
+      await page.keyboard.press("b");
+      await expect(stage(page).getByRole("slider")).toHaveCount(0);
+      // Ein Kandidat zeigt sein Bild; Enter nimmt ihn.
+      await page.keyboard.press("2");
+      await expect
+        .poll(() => stageImages(page))
+        .toContainEqual(expect.stringMatching(`/api/v1/assets/${set.id}/versions/2/files/`));
+      await expect(page.getByRole("button", { name: "Take #2" })).toBeVisible();
+    } else if (name === "Rumpf") {
+      await expect(stage(page).locator("canvas")).toBeVisible({ timeout: 15_000 });
+    } else if (name === "Clip") {
+      const video = stage(page).locator("video");
+      await expect(video).toBeVisible();
+      // Nach einem Urteil spielt kein Video von selbst.
+      await page.waitForTimeout(500);
+      expect(await played()).not.toContainEqual(expect.stringContaining(clip.id));
+      await video.evaluate((element: HTMLVideoElement) => {
+        element.loop = true;
+      });
+      await page.keyboard.press(" ");
+      await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
+      await page.keyboard.press(" ");
+      await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+    } else if (name === "Notiz") {
+      await expect(stage(page).getByText("Notiz", { exact: true })).toBeVisible();
+    } else {
+      await expect(page.locator("audio[data-slot=pass-audio]")).toHaveCount(1);
+    }
+    await page.keyboard.press("Enter");
+  }
+  expect([...seen].sort()).toEqual(["Clip", "Held", "Notiz", "Rumpf", "Ton"]);
+  await expect(page.getByRole("heading", { level: 1, name: "5 assets judged" })).toBeVisible();
+  await expect(page.getByText("4 confirmed, 1 repicked, 0 none fits, 0 commented.")).toBeVisible();
+  await expect(page.locator("[data-slot=pass-to-agent] li")).toHaveText([
+    "Held: Picked: #2 instead of #1",
+  ]);
+});
+
+/**
+ * Kein Hinweis der Urteile reicht über den oberen Rand von `target`. Geprüft wird der Anfang der Seite (der Link zur
+ * Projektseite): Liegt er frei, liegen es Name und Zusammenfassung darunter erst recht.
+ */
+async function expectClearOfNotices(page: Page, target: Locator) {
+  await expect
+    .poll(async () => {
+      const top = (await box(target)).y;
+      const bottoms = await Promise.all(
+        (await heldNotice(page).all()).map(async (notice) => {
+          const rect = await box(notice);
+          return rect.y + rect.height;
+        }),
+      );
+      return Math.max(0, ...bottoms) <= top;
+    })
+    .toBe(true);
+}
+
+for (const [where, viewport] of [
+  ["at desktop width", { width: 1280, height: 800 }],
+  ["on the phone", { width: 390, height: 844 }],
+] as const) {
+  test(`a failed verdict and the newest held one ${where}: the two notices cover neither the name nor the summary`, async ({
+    page,
+    baseURL,
+  }) => {
+    test.slow();
+    await page.setViewportSize(viewport);
+    await setupAdmin(page);
+    const data = seed(baseURL);
+    await data.createProject("Kritzel");
+    for (const name of ["Alarm", "Klick", "Zisch"]) await data.createAudio("kritzel", name);
+    // Das erste Urteil scheitert beim Server.
+    let fail = true;
+    await page.route("**/api/v1/assets/*/versions/*/status", (route) => {
+      if (fail && route.request().method() === "POST") {
+        fail = false;
+        return route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: JSON.stringify({ error: { code: "internal", message: "Kaputt" } }),
+        });
+      }
+      return route.fallback();
+    });
+    await page.goto("/p/kritzel/durchgang");
+    await expect(page.getByText("1 of 3", { exact: true })).toBeVisible();
+    const back = page.getByRole("link", { name: "Kritzel", exact: true });
+    const first = (await heading(page).textContent()) ?? "";
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("2 of 3", { exact: true })).toBeVisible();
+    await expect(heldNotice(page).and(page.locator("[data-state=failed]"))).toBeVisible({
+      timeout: 15_000,
+    });
+    // Ein zweites Urteil: der gescheiterte Hinweis mit seiner Fehlerzeile und der jüngste.
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("3 of 3", { exact: true })).toBeVisible();
+    await expect(heldNotice(page)).toHaveCount(2);
+    await expectClearOfNotices(page, back);
+    await expectClearOfNotices(page, heading(page));
+    // Nach dem dritten geht es zum gescheiterten zurück.
+    await page.keyboard.press("Enter");
+    await expect(heading(page)).toHaveText(first);
+    await expectClearOfNotices(page, heading(page));
+    await page.keyboard.press("Enter");
+    const end = page.getByRole("heading", { level: 1, name: "3 assets judged" });
+    await expect(end).toBeVisible();
+    await expect(heldNotice(page)).toHaveCount(2);
+    await expectClearOfNotices(page, back);
+    await expectClearOfNotices(page, end);
+  });
+}
+
+test("at 1440 × 900 one asset is one screen: heading, stage, variants and Looks good fit without scrolling, for an image, a 3D model, a video and a text", async ({
+  page,
+  baseURL,
+}) => {
+  test.slow();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await setupAdmin(page);
+  const data = seed(baseURL);
+  await data.createProject("Kritzel");
+  await data.createImage("kritzel", "Held");
+  await data.createHull("kritzel", "Rumpf");
+  await data.createFile("kritzel", "Clip", {
+    path: "clip.webm",
+    data: new Blob([CLIP_WEBM], { type: "video/webm" }),
+  });
+  await data.createFile("kritzel", "Notiz", {
+    path: "notiz.txt",
+    data: new Blob([Array.from({ length: 300 }, (_, i) => `Zeile ${i + 1}`).join("\n")], {
+      type: "text/plain",
+    }),
+  });
+  await page.goto("/p/kritzel/durchgang");
+  for (let i = 0; i < 4; i++) {
+    await expect(page.getByText(`${i + 1} of 4`, { exact: true })).toBeVisible();
+    const name = (await heading(page).textContent()) ?? "";
+    // Erst wenn der Viewer steht, hat die Bühne ihre Höhe.
+    if (name === "Held") await expect(stage(page).locator("img").first()).toBeVisible();
+    if (name === "Rumpf")
+      await expect(stage(page).locator("canvas")).toBeVisible({ timeout: 15_000 });
+    if (name === "Clip") await expect(stage(page).locator("video")).toBeVisible();
+    if (name === "Notiz")
+      await expect(stage(page).getByText("Zeile 1", { exact: true })).toBeVisible();
+    const looksGood = page
+      .getByRole("group", { name: `Verdict on ${name}` })
+      .getByRole("button", { name: "Looks good" });
+    for (const [what, target] of [
+      ["heading", heading(page)],
+      ["variants", variants(page)],
+      ["Looks good", looksGood],
+    ] as const) {
+      const rect = await box(target);
+      expect(rect.y, `${name}: ${what} below the top`).toBeGreaterThanOrEqual(0);
+      expect(rect.y + rect.height, `${name}: ${what} inside the window`).toBeLessThanOrEqual(900);
+    }
+    expect(
+      await page.evaluate(() => document.querySelector("main")?.scrollTop ?? 0),
+      `${name}: not scrolled`,
+    ).toBe(0);
+    await looksGood.click();
+  }
+  await expect(page.getByRole("heading", { level: 1, name: "4 assets judged" })).toBeVisible();
 });

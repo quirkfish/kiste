@@ -75,7 +75,7 @@ export default function VideoViewer({ asset, version }: ViewerProps) {
         poster={poster ? source.renditionUrl(poster) : undefined}
         loop={loop}
         aria-label={t("viewer.video.player", { name: file.path })}
-        className="max-h-[75vh] w-full rounded-xl bg-black"
+        className="max-h-[var(--stage-height,75vh)] w-full rounded-xl bg-black"
         onLoadedMetadata={(event) => setDuration(formatDuration(event.currentTarget.duration))}
         onDurationChange={(event) => setDuration(formatDuration(event.currentTarget.duration))}
         onError={() => setFailed(true)}

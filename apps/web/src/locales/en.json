@@ -520,6 +520,11 @@
       "compare": "Play the version before",
       "candidate": "Select and play a candidate",
       "current": "Play the current version",
+      "compareSlider": "Slider with the version before, on or off",
+      "compareShow": "Show the version before",
+      "candidateShow": "Show a candidate",
+      "currentShow": "Show the current version",
+      "closeOthers": "Close the other candidates",
       "enter": "Looks good, or take the selected candidate",
       "none": "None fits",
       "comment": "Comment",
@@ -530,6 +535,7 @@
     "hint": {
       "play": "play",
       "compare": "before",
+      "compareSlider": "fade in before with the slider",
       "candidate": "candidate",
       "enter": "looks good / take",
       "none": "none fits",
@@ -557,7 +563,10 @@
     "candidateFavorite": "Candidate {{number}}, favorite of {{agent}}",
     "announce": "{{index}} of {{total}}: {{name}}",
     "progressBar": "{{judged}} of {{total}} judged",
-    "loadFailed": "The sound cannot be loaded."
+    "loadFailed": "The sound cannot be loaded.",
+    "others": "Others",
+    "othersTitle": "Other candidates",
+    "noOthers": "Without a run there are no other candidates."
   },
   "members": {
     "title": "Members",

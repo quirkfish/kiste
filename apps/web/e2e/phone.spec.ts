@@ -528,6 +528,72 @@ test.describe("phone, 390 × 844", () => {
     expect((await sidewaysFindings(page)).join("\n")).toMatch(/zu breit/);
     expect((await smallTargets(page)).join("\n")).toMatch(/klein": 30 x 30/);
   });
+
+  test("pass (#353): three buttons of 56 px at the bottom edge, the variants as a strip above, “Others” opens the candidates in a sheet with Comment; first asset, sheet and end screen fit", async ({
+    page,
+    baseURL,
+  }) => {
+    test.slow();
+    await setupAdmin(page);
+    const data = seed(baseURL);
+    await data.createProject("Kritzel");
+    await data.createAudio("kritzel", "Boom");
+    await data.createFile("kritzel", "Held", { path: "held.png", data: picture(RUST, TEAL) });
+    const agent = await seedAsAgent(baseURL, "claude", "Claude");
+    const { set } = await agent.createAudioCandidateSet("kritzel", "Boom, Lauf 1", {
+      target: "kritzel/boom",
+    });
+    await agent.setFavorite(set.id, 1);
+    const inset = 34;
+    await emulateSafeArea(page, { top: 47, bottom: inset });
+
+    await page.goto("/p/kritzel/durchgang");
+    await expect(page.getByRole("heading", { level: 1, name: "Boom" })).toBeVisible();
+    const variants = page.getByRole("group", { name: "Variants" });
+    await expect(variants.getByRole("button", { name: "Candidate 2" })).toBeVisible();
+    await expectPhoneFit(page, "pass, first asset");
+    // Ohne Hinweis kein leerer Streifen über dem Link zur Projektseite (nur der Rand der Seite).
+    const header = await box(page.locator("header").first());
+    const back = await box(page.getByRole("link", { name: "Kritzel", exact: true }));
+    expect(back.y - (header.y + header.height)).toBeLessThanOrEqual(20);
+    // Die Tasten stehen am Handy nicht da.
+    await expect(page.locator("[data-slot=pass-keys]")).toBeHidden();
+
+    // Unten am Rand drei gleich breite Knöpfe von 56 px, über dem Home-Balken; die Varianten darüber.
+    const verdict = page.getByRole("group", { name: "Verdict on Boom" });
+    const buttons = await verdict.getByRole("button").all();
+    expect(
+      await Promise.all(buttons.map(async (button) => (await button.innerText()).trim())),
+    ).toEqual(["Looks good", "Others", "None fits"]);
+    const boxes = await Promise.all(buttons.map((button) => box(button)));
+    for (const rect of boxes) expect(Math.round(rect.height)).toBe(56);
+    expect(new Set(boxes.map((rect) => Math.round(rect.width))).size).toBe(1);
+    const viewport = page.viewportSize()?.height ?? 0;
+    const bottom = Math.max(...boxes.map((rect) => rect.y + rect.height));
+    expect(viewport - bottom).toBeGreaterThanOrEqual(inset);
+    expect(viewport - bottom).toBeLessThanOrEqual(inset + 24);
+    const strip = await box(variants);
+    expect(strip.y + strip.height).toBeLessThanOrEqual(Math.min(...boxes.map((rect) => rect.y)));
+
+    // „Andere“: die anderen Kandidaten zum Nehmen in einem Blatt, darunter Kommentieren.
+    await verdict.getByRole("button", { name: "Others" }).tap();
+    const sheet = page.getByRole("group", { name: "Other candidates" });
+    await expect(sheet.getByRole("button", { name: "Take #2" })).toBeVisible();
+    await expect(sheet.getByRole("button")).toHaveText(["Take #2", "Comment", "Cancel"]);
+    await expectPhoneFit(page, "pass, Others sheet");
+    await sheet.getByRole("button", { name: "Take #2" }).tap();
+    await expect(heldNotice(page)).toContainText("Taken: #2");
+
+    // Das Bild in der großen Ansicht, dann Passt: die Zusammenfassung.
+    await expect(page.getByRole("heading", { level: 1, name: "Held" })).toBeVisible();
+    await expect(page.locator("[data-slot=pass-stage] img").first()).toBeVisible();
+    await page
+      .getByRole("group", { name: "Verdict on Held" })
+      .getByRole("button", { name: "Looks good" })
+      .tap();
+    await expect(page.getByRole("heading", { level: 1, name: "2 assets judged" })).toBeVisible();
+    await expectPhoneFit(page, "pass, end screen");
+  });
 });
 
 /**

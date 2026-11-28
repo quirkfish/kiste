@@ -3,7 +3,15 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
 import { cn } from "cn";
 import { ArrowLeftIcon } from "lucide-react";
-import { type MouseEvent, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type MouseEvent,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { passSnapshotQuery } from "@/api";
 import { MarkSeen } from "@/components/cast/cast-list";
@@ -17,6 +25,7 @@ import { useCan } from "@/lib/can";
 import type { CastEntry } from "@/lib/cast";
 import { hardError } from "@/lib/errors";
 import { seenProjectSlugs } from "@/lib/held-actions";
+import { useWide } from "@/lib/hooks";
 import {
   isJudged,
   nextOpen,
@@ -46,7 +55,8 @@ export const PROGRESS_BUTTONS = 40;
 /**
  * Der Fortschritt: bis `PROGRESS_BUTTONS` ein Balken je Asset in der Farbe seines Urteils, der aktuelle umrandet, ein Klick
  * springt hin; darüber ein einziger Balken, in dem jedes Asset ein gleich breites Stück in der Farbe seines Urteils hat
- * (das aktuelle dunkel), ohne Sprung. „3 von 8“ steht in beiden Fällen über dem Namen.
+ * (das aktuelle dunkel), ohne Sprung. „3 von 8“ steht in beiden Fällen über dem Namen. Am Handy (unter `lg`) immer der
+ * eine Balken: Balken von 8 px wären keine Ziele für einen Finger (44 px, ADR 0015).
  */
 function PassProgress({
   entries,
@@ -60,11 +70,12 @@ function PassProgress({
   onJump: (index: number) => void;
 }) {
   const { t } = useTranslation();
+  const wide = useWide();
   const judgedOf = (entry: CastEntry) => {
     const mark = marks.get(entry.assetId);
     return mark && isJudged(mark) ? mark : undefined;
   };
-  if (entries.length > PROGRESS_BUTTONS) {
+  if (entries.length > PROGRESS_BUTTONS || !wide) {
     const judged = entries.filter((entry) => judgedOf(entry)).length;
     return (
       <div
@@ -192,6 +203,44 @@ function PassEnd({
   );
 }
 
+/** Abstand zwischen dem letzten Hinweis und dem, was darunter steht. */
+const NOTICE_GAP = 8;
+
+/**
+ * Wie viel Platz die Seite `page` oben freihalten muss, damit die Hinweise der Urteile (fest am oberen Rand, `HeldNotices`)
+ * weder den Namen noch die Zusammenfassung verdecken: von ihrem Anfang (wie ohne Scrollen) bis unter den letzten Hinweis.
+ * Es können mehrere sein (jeder gescheiterte mit seiner Fehlerzeile und dazu der jüngste), und am Handy brechen sie um; darum
+ * gemessen statt geschätzt: nach jeder Änderung der Aktionen (`held`), der Größe der Hinweise und des Fensters.
+ */
+function useNoticeRoom(page: HTMLElement | null, held: unknown) {
+  const [room, setRoom] = useState(0);
+  const measure = useCallback(() => {
+    if (!page) return;
+    const notices = document.querySelector("[data-slot=held-notices]");
+    if (!notices || notices.childElementCount === 0) {
+      setRoom(0);
+      return;
+    }
+    const bottom = notices.getBoundingClientRect().bottom;
+    const top = page.getBoundingClientRect().top + (page.closest("main")?.scrollTop ?? 0);
+    setRoom(Math.max(0, Math.ceil(bottom + NOTICE_GAP - top)));
+  }, [page]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `held` ändert die Hinweise; gemessen wird ihr DOM
+  useLayoutEffect(measure, [measure, held]);
+  useEffect(() => {
+    const notices = document.querySelector("[data-slot=held-notices]");
+    if (!notices) return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(notices);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [measure]);
+  return room;
+}
+
 /**
  * Der Durchgang (ADR 0025, Abschnitt 4, #352). Er arbeitet auf einem Abzug der neuen Einträge, der beim Öffnen entsteht
  * (`passSnapshotQuery`, ohne die Assets, über die gerade ein Urteil wartet): Reihenfolge und „3 von 8“ bleiben stehen,
@@ -214,6 +263,8 @@ export function PassPage({
   const { t } = useTranslation();
   const router = useRouter();
   const held = useHeldActions();
+  const [page, setPage] = useState<HTMLDivElement | null>(null);
+  const noticeRoom = useNoticeRoom(page, held);
   const mayWrite = useCan(project.slug, "write");
   const mayComment = useCan(project.slug, "comment");
   // Jedes Öffnen nimmt einen eigenen Abzug; was beim Öffnen schon beurteilt wird (oder gesehen), gehört nicht hinein.
@@ -296,7 +347,9 @@ export function PassPage({
       params: { project: project.slug },
       search: { type: search.type },
     });
-  useShortcuts([{ key: "Escape", description: "pass.keys.back", handler: exit }]);
+  // Solange das Blatt „Andere“ offen ist, gehört `Esc` ihm (es schließt sich).
+  const [sheetOpen, setSheetOpen] = useState(false);
+  useShortcuts(sheetOpen ? [] : [{ key: "Escape", description: "pass.keys.back", handler: exit }]);
 
   const list = entries ?? [];
   const allJudged = (state: PassMarks) =>
@@ -383,10 +436,17 @@ export function PassPage({
   };
 
   return (
-    // Oben Platz für die Hinweise der Urteile (fest am oberen Rand): Sie verdecken weder Namen noch Zusammenfassung.
+    // Oben Platz für die Hinweise der Urteile (fest am oberen Rand), solange einer dasteht: Sie verdecken weder Namen noch
+    // Zusammenfassung, auch nicht mehrere (`useNoticeRoom`).
     // biome-ignore lint/a11y/noStaticElementInteractions: fängt nur die Klicks der Schaltflächen darin ab (Fokus), keine eigene Bedienung
     // biome-ignore lint/a11y/useKeyWithClickEvents: mit der Tastatur bleibt der Fokus, wo er ist
-    <div className="mx-auto grid w-full max-w-3xl gap-4 pt-12" onClick={refocus}>
+    <div
+      ref={setPage}
+      data-slot="pass-page"
+      className="mx-auto grid w-full max-w-3xl gap-4 max-lg:min-h-full max-lg:grid-rows-[auto_auto_1fr]"
+      style={noticeRoom > 0 ? { paddingTop: noticeRoom } : undefined}
+      onClick={refocus}
+    >
       <p aria-live="polite" className="sr-only">
         {announcement}
       </p>
@@ -419,6 +479,7 @@ export function PassPage({
           mayComment={mayComment}
           onJudged={(mark) => judge(current, mark)}
           onStep={(direction) => goTo((index + direction + list.length) % list.length)}
+          onSheetChange={setSheetOpen}
         />
       )}
     </div>

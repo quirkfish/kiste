@@ -4,14 +4,15 @@ import { AudioLinesIcon, PauseIcon, PlayIcon } from "lucide-react";
 import { type RefObject, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { candidateSetQuery, versionsQuery } from "@/api";
-import { Thumbnail } from "@/components/asset-card";
-import FileInfoViewer from "@/components/asset-detail/viewers/file-info-viewer";
+import { CompareSlider } from "@/components/asset-detail/compare-slider";
+import { Viewer, type ViewerAsset, type ViewerVersion } from "@/components/asset-detail/viewer";
+import { STAGE_SIZE } from "@/components/asset-detail/viewer-ui";
 import { usePeaks, useProgress, WaveformCanvas, waveTarget } from "@/components/audio-waveform";
-import { LoadingState } from "@/components/states";
+import { Skeleton } from "@/components/ui/skeleton";
 import { sessionSource } from "@/lib/asset-source";
 import { playOneAtATime } from "@/lib/audio";
 import type { CastEntry } from "@/lib/cast";
-import { mainFile } from "@/lib/version-info";
+import { mainFile, viewableImage } from "@/lib/version-info";
 
 playOneAtATime();
 
@@ -19,28 +20,36 @@ playOneAtATime();
 export type PassVariant = "old" | "current" | number;
 
 /**
- * Die Hauptdatei einer Variante mit Adresse: Versionen aus `versionsQuery`, Kandidaten aus dem Set des Laufs der aktuellen
- * Version; `undefined`, solange sie lädt oder es sie nicht gibt.
+ * Was eine Variante zeigt, für die Viewer: eine Version des Assets aus `versionsQuery` oder ein Kandidat aus dem Set des
+ * Laufs der aktuellen Version (dessen Dateien liegen unter der ID des Sets); `undefined`, solange sie lädt oder es sie nicht
+ * gibt.
  */
-function useVariantFile(entry: CastEntry, variant: PassVariant) {
+function useVariantView(
+  entry: CastEntry,
+  variant: PassVariant,
+): { asset: ViewerAsset & { id: string }; version: ViewerVersion } | undefined {
   const versions = useQuery(versionsQuery(entry.assetId));
   const run = entry.currentRun;
   const set = useQuery({
     ...candidateSetQuery(run?.id ?? ""),
     enabled: typeof variant === "number" && run !== null,
   });
+  const asset = (id: string) => ({ id, name: entry.name, type: entry.type });
   if (typeof variant === "number") {
     const candidate = set.data?.candidates.find((c) => c.number === variant);
-    const file = candidate && mainFile(candidate);
-    if (!run || !file) return undefined;
-    const url = sessionSource(run.id, variant).fileUrl(file.path);
-    return { url, wave: waveTarget(file, url) };
+    return run && candidate ? { asset: asset(run.id), version: candidate } : undefined;
   }
   const number = variant === "old" ? entry.compareVersion : entry.currentVersion;
   const version = versions.data?.find((v) => v.number === number);
-  const file = version && mainFile(version);
-  if (number === null || !file) return undefined;
-  const url = sessionSource(entry.assetId, number).fileUrl(file.path);
+  return version ? { asset: asset(entry.assetId), version } : undefined;
+}
+
+/** Die Hauptdatei einer Variante mit Adresse (für den Ton); `undefined`, solange sie lädt oder es sie nicht gibt. */
+function useVariantFile(entry: CastEntry, variant: PassVariant) {
+  const view = useVariantView(entry, variant);
+  const file = view && mainFile(view.version);
+  if (!view || !file) return undefined;
+  const url = sessionSource(view.asset.id, view.version.number).fileUrl(file.path);
   return { url, wave: waveTarget(file, url) };
 }
 
@@ -144,23 +153,36 @@ export function AudioStage({
   );
 }
 
-/** Andere Typen bis #353: die Vorschau und die Dateiinfo der aktuellen Version. */
-export function PreviewStage({ entry }: { entry: CastEntry }) {
+/**
+ * Die große Ansicht für Bild, 3D, Video, Text und alles Übrige (ADR 0025, Abschnitt 4, #353): der Viewer der Seite des
+ * Assets für die gewählte Variante, also die aktuelle Version, „Bisher“ oder einen Kandidaten. Mit `slider` (ein Bild mit
+ * „Bisher“) steht statt dessen der Schieberegler (F-13) mit „Bisher“ links und der aktuellen Version rechts, solange beide
+ * Bilder sind, die der Browser zeigt; sonst „Bisher“ allein. Ein Video spielt nur, wenn man es startet (Leertaste oder sein
+ * Player).
+ */
+export function ViewStage({
+  entry,
+  variant,
+  slider,
+}: {
+  entry: CastEntry;
+  variant: PassVariant;
+  slider: boolean;
+}) {
   const versions = useQuery(versionsQuery(entry.assetId));
-  const version = versions.data?.find((v) => v.number === entry.currentVersion);
-  return (
-    <div className="grid gap-3 sm:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]">
-      <div className="self-start overflow-hidden rounded-xl border">
-        <Thumbnail sha256={entry.thumbnailSha256} type={entry.type} />
-      </div>
-      {version ? (
-        <FileInfoViewer
-          asset={{ id: entry.assetId, name: entry.name, type: entry.type }}
-          version={version}
-        />
-      ) : (
-        versions.isPending && <LoadingState rows={1} />
-      )}
-    </div>
-  );
+  const view = useVariantView(entry, variant);
+  const a = versions.data?.find((v) => v.number === entry.compareVersion);
+  const b = versions.data?.find((v) => v.number === entry.currentVersion);
+  if (slider && a && b && viewableImage(a) && viewableImage(b)) {
+    return (
+      <CompareSlider
+        key={`${a.id}/${b.id}`}
+        asset={{ id: entry.assetId, name: entry.name }}
+        a={a}
+        b={b}
+      />
+    );
+  }
+  if (!view) return <Skeleton className={`${STAGE_SIZE} w-full`} />;
+  return <Viewer asset={view.asset} version={view.version} />;
 }

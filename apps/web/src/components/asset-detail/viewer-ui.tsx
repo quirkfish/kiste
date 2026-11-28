@@ -3,8 +3,11 @@ import { cn } from "cn";
 import type { ComponentProps } from "react";
 import { Button } from "@/components/ui/button";
 
-/** Größe des Rahmens: hoch genug zum Betrachten, aber nie höher als der Bildschirm. */
-export const STAGE_SIZE = "h-[min(70dvh,48rem)] min-h-72";
+/**
+ * Größe des Rahmens: hoch genug zum Betrachten, aber nie höher als der Bildschirm. Eine Seite, auf der neben der Bühne mehr
+ * in ein Fenster passen muss (der Durchgang), setzt die Höhe mit `--stage-height` darüber.
+ */
+export const STAGE_SIZE = "h-[var(--stage-height,min(70dvh,48rem))] min-h-72";
 /**
  * Größe der 3D-Bühne. Ab `md` wie `STAGE_SIZE`; darunter niedriger: Auf dem Handy füllt die Bühne die ganze Breite, und ein
  * Finger auf ihr dreht das Modell (in alle Richtungen) statt die Seite zu scrollen. Damit sich die Seite noch scrollen lässt,
@@ -14,9 +17,10 @@ export const STAGE_SIZE = "h-[min(70dvh,48rem)] min-h-72";
  * Untergrenze (16 rem) hält die Bühne in einem niedrigen Fenster bedienbar, die Obergrenze (24 rem) begrenzt sie in einem
  * hohen, aber noch schmalen.
  */
-export const MODEL_STAGE_SIZE = "h-[min(40dvh,24rem)] min-h-64 md:h-[min(70dvh,48rem)] md:min-h-72";
+export const MODEL_STAGE_SIZE =
+  "h-[min(40dvh,24rem)] min-h-64 md:h-[var(--stage-height,min(70dvh,48rem))] md:min-h-72";
 /** Wie `STAGE_SIZE`, aber nur als Obergrenze: für Inhalt, der so hoch ist, wie er ist (Text), und dann scrollt. */
-export const STAGE_MAX_SIZE = "max-h-[min(70dvh,48rem)]";
+export const STAGE_MAX_SIZE = "max-h-[var(--stage-height,min(70dvh,48rem))]";
 
 /**
  * Knopf der Werkzeugleiste; `label` ist Name und Tooltip, `hint` die Taste dazu. Mit `pressed` ist er ein

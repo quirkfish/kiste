@@ -520,6 +520,11 @@
       "compare": "Bisher abspielen",
       "candidate": "Kandidat wählen und abspielen",
       "current": "Aktuelle Version abspielen",
+      "compareSlider": "Schieberegler mit Bisher ein oder aus",
+      "compareShow": "Bisher zeigen",
+      "candidateShow": "Kandidat zeigen",
+      "currentShow": "Aktuelle Version zeigen",
+      "closeOthers": "Andere Kandidaten schließen",
       "enter": "Passt bzw. gewählten Kandidaten nehmen",
       "none": "Keiner passt",
       "comment": "Kommentieren",
@@ -530,6 +535,7 @@
     "hint": {
       "play": "abspielen",
       "compare": "bisher",
+      "compareSlider": "Bisher mit dem Schieberegler einblenden",
       "candidate": "Kandidat",
       "enter": "Passt bzw. nehmen",
       "none": "keiner passt",
@@ -557,7 +563,10 @@
     "candidateFavorite": "Kandidat {{number}}, Favorit von {{agent}}",
     "announce": "{{index}} von {{total}}: {{name}}",
     "progressBar": "{{judged}} von {{total}} beurteilt",
-    "loadFailed": "Der Ton lässt sich nicht laden."
+    "loadFailed": "Der Ton lässt sich nicht laden.",
+    "others": "Andere",
+    "othersTitle": "Andere Kandidaten",
+    "noOthers": "Ohne Lauf gibt es keine anderen Kandidaten."
   },
   "members": {
     "title": "Mitglieder",

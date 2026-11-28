@@ -114,13 +114,16 @@ function Divider({
   );
 }
 
+/** Das Asset, so weit der Vergleich es liest (die Seite des Assets und der Durchgang geben es so). */
+type CompareAsset = Pick<Asset, "id" | "name">;
+
 function Images({
   asset,
   a,
   b,
   previews,
 }: {
-  asset: Asset;
+  asset: CompareAsset;
   a: Version;
   b: Version;
   previews: [string | undefined, string | undefined];
@@ -156,7 +159,7 @@ function Images({
  * Bild-Viewer auf die Renditions, damit kein großes Original vor seinem Thumbnail geladen wird. Beginnt mit
  * `key` neu, wenn sich eine der Versionen ändert.
  */
-export function CompareSlider({ asset, a, b }: { asset: Asset; a: Version; b: Version }) {
+export function CompareSlider({ asset, a, b }: { asset: CompareAsset; a: Version; b: Version }) {
   const first = useQuery(renditionsQuery(asset.id, a.number));
   const second = useQuery(renditionsQuery(asset.id, b.number));
   if (first.isPending || second.isPending) return <Skeleton className={`${STAGE_SIZE} w-full`} />;

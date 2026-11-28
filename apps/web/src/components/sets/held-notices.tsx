@@ -204,6 +204,7 @@ export function HeldNotices() {
     // Kein `role="status"`: Das ist die Rolle der Ladeanzeigen, und die Seite soll fertig keine mehr haben.
     <div
       aria-live="polite"
+      data-slot="held-notices"
       className="pointer-events-none fixed inset-x-0 top-[max(0.5rem,env(safe-area-inset-top))] z-50 flex flex-col items-center gap-2 px-2"
     >
       {noticesOf(actions).map(({ action, more }) => (
