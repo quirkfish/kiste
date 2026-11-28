@@ -27,7 +27,7 @@ async function commentReplyResolve(page: Page, baseURL: string, phone: boolean) 
       return !main || main.scrollWidth > main.clientWidth;
     });
 
-  await page.goto("/p/moon-base");
+  await page.goto("/bibliothek?project=moon-base");
   await expect(card(page, "Brief")).toBeVisible();
   await expect(card(page, "Brief").getByText(/open comment/)).toBeHidden();
 
@@ -82,9 +82,12 @@ async function commentReplyResolve(page: Page, baseURL: string, phone: boolean) 
   ).toBeVisible();
   if (phone) expect(await overflows()).toBe(false);
 
-  // Die Karte in der Liste zeigt den offenen Kommentar (auch nach dem Neuladen: Der Zähler kommt vom Server).
-  const backToProject = () =>
-    page.getByRole("main").getByRole("link", { name: "Moon Base" }).click();
+  // Die Karte in der Bibliothek zeigt den offenen Kommentar (auch nach dem Neuladen: Der Zähler kommt vom Server). Dorthin
+  // geht es über die Projektseite, ohne Neuladen.
+  const backToProject = async () => {
+    await page.getByRole("main").getByRole("link", { name: "Moon Base" }).click();
+    await page.getByRole("link", { name: "Search in the library" }).click();
+  };
   await backToProject();
   await expect(card(page, "Brief").getByText("1 open comment")).toBeVisible();
   await page.reload();
@@ -96,7 +99,7 @@ async function commentReplyResolve(page: Page, baseURL: string, phone: boolean) 
   await expect(card(page, "Brief")).toBeVisible();
 
   // Erledigen: Es gibt keine spätere Version, also genügt ein Tipp. Der Thread wandert in „erledigt“.
-  await page.getByRole("link", { name: "Brief", exact: true }).click();
+  await card(page, "Brief").getByRole("link", { name: "Brief", exact: true }).click();
   await press(
     comments
       .getByRole("listitem")
@@ -113,7 +116,7 @@ async function commentReplyResolve(page: Page, baseURL: string, phone: boolean) 
   await backToProject();
   await expect(card(page, "Brief")).toBeVisible();
   await expect(card(page, "Brief").getByText(/open comment/)).toBeHidden();
-  await page.goto("/p/moon-base?openComments=true");
+  await page.goto("/bibliothek?project=moon-base&openComments=true");
   await expect(page.getByText("No matching assets")).toBeVisible();
 }
 

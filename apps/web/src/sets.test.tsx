@@ -5,6 +5,7 @@ import { SetPick } from "./components/sets/set-pick";
 import {
   type Call,
   candidate,
+  castEntry,
   type FakeState,
   fakeServer,
   hit,
@@ -65,6 +66,8 @@ const server = (extra: Partial<FakeState> = {}) =>
     assets: [ANCHOR, HULL, BACKDROP],
     versions: { set1: ANCHOR_CANDIDATES, set2: [candidate("set2", 1)] },
     choices: { set1: { favorite: 2, pick: 2 } },
+    // Die Projektseite ist die Besetzung (ADR 0025): Hull steht dort als Zeile, das Set nicht.
+    cast: { "space-boys": { items: [castEntry("space-boys", "Hull")] } },
     ...extra,
   });
 
@@ -82,9 +85,8 @@ test("Projektansicht: Reiter „Assets“ und „Candidate sets“ als Links, de
   expect(sets.getAttribute("href")).toBe("/p/space-boys/sets");
   expect(assets.getAttribute("aria-current")).toBe("page");
   expect(sets.getAttribute("aria-current")).toBeNull();
-  // Die Asset-Liste zeigt keine Sets (der Server filtert sie heraus).
-  await waitFor(() => expect(hitNames()).toContain("Hull"));
-  expect(hitNames()).not.toContain("Anchor Run");
+  // Die Besetzung zeigt die Assets; Sets mit Ziel haben keine eigene Zeile (das entscheidet der Server).
+  await page.findByRole("link", { name: "Hull" });
 
   fireEvent.click(sets);
   await page.findByRole("heading", { name: "Anchor Run", level: 2 });
@@ -100,7 +102,7 @@ test("Projektansicht: Reiter „Assets“ und „Candidate sets“ als Links, de
   expect(page.queryByRole("heading", { name: "Hull" })).toBeNull();
 
   fireEvent.click(within(tabsAgain).getByRole("link", { name: "Assets" }));
-  await waitFor(() => expect(hitNames()).toContain("Hull"));
+  await page.findByRole("link", { name: "Hull" });
   expect(router.state.location.pathname).toBe("/p/space-boys");
 }, 30_000);
 
@@ -446,17 +448,6 @@ test("Bibliothek mit Suchbegriff: Sets und Assets stehen in einer Liste, Freigeg
     kind: "any",
     limit: "48",
   });
-});
-
-test("die Projektansicht ignoriert ein `kind` in der Adresse und hat keine Facetten „Kind“ und „Project“", async () => {
-  const calls = server();
-  renderApp("/p/space-boys?kind=candidate_set");
-  const page = await main();
-
-  await waitFor(() => expect(hitNames()).toEqual(["Hull"]));
-  expect(page.queryByLabelText("Kind")).toBeNull();
-  expect(page.queryByLabelText("Project")).toBeNull();
-  expect(searches(calls).every((c) => !c.query.has("kind"))).toBe(true);
 });
 
 test("Status: bei „Kind → Sets“ ist der Filter weg und der Status fällt aus der Adresse und der Anfrage", async () => {

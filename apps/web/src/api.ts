@@ -7,7 +7,14 @@ import {
   type RenditionList,
   unwrap,
 } from "@kiste/api";
-import { COMMENTS_MAX_PAGE_SIZE, INBOX_PAGE_SIZE, type InboxSide } from "@kiste/core";
+import {
+  type AssetType,
+  CAST_PAGE_SIZE,
+  type CastState,
+  COMMENTS_MAX_PAGE_SIZE,
+  INBOX_PAGE_SIZE,
+  type InboxSide,
+} from "@kiste/core";
 import { infiniteQueryOptions, type QueryClient, queryOptions } from "@tanstack/react-query";
 import { type AssetSearch, searchParams } from "@/lib/asset-search";
 import { type AuditSearch, auditParams } from "@/lib/audit";
@@ -356,6 +363,44 @@ export const inboxQuery = (side: InboxSide, project?: string) =>
         }),
       ),
     getNextPageParam: (last) => last.nextCursor,
+  });
+
+/**
+ * Die Besetzung eines Projekts (ADR 0025, `GET /projects/{project}/cast`): ohne `state` alle Zustände in der Rangfolge, sonst
+ * nur einer, seitenweise per Cursor; jede Seite bringt die Zahlen je Zustand mit (sie folgen `type`, nicht `state`). Liegt
+ * unter `ASSETS_KEY`: Status, Kommentare, Uploads und Entscheidungen ändern Zustände, und wer sie ändert, frischt sie mit auf.
+ */
+export const castQuery = (project: string, filter: { state?: CastState; type?: AssetType }) =>
+  infiniteQueryOptions({
+    queryKey: [...ASSETS_KEY, "cast", project, filter.state ?? null, filter.type ?? null],
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam, signal }) =>
+      unwrap(
+        await client.api.GET("/projects/{project}/cast", {
+          params: {
+            path: { project },
+            query: { ...filter, limit: CAST_PAGE_SIZE, cursor: pageParam },
+          },
+          signal,
+        }),
+      ),
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+  });
+
+/**
+ * Nur die Zahlen und der Abgleich der Besetzung (ein Eintrag): Ohne `?state=` wählt die Seite damit den ersten nicht leeren
+ * Zustand, ehe sie dessen Einträge lädt.
+ */
+export const castCountsQuery = (project: string, type: AssetType | undefined) =>
+  queryOptions({
+    queryKey: [...ASSETS_KEY, "cast", project, "counts", type ?? null],
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await client.api.GET("/projects/{project}/cast", {
+          params: { path: { project }, query: { type, limit: 1 } },
+          signal,
+        }),
+      ),
   });
 
 /** Wie oft der Eingang von selbst nachfragt, solange die Seite sichtbar ist (ms). */

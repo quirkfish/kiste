@@ -1562,6 +1562,11 @@ export const CastEntrySchema = z
     reasons: z.array(InboxReason).openapi({
       description: "Nur bei `waiting`: warum das Asset wartet (wie `GET /inbox`); sonst leer",
     }),
+    waitingRef: z.string().nullable().openapi({
+      description:
+        "Nur bei `waiting`: `projekt/slug` des Eintrags der Sicht `me` von `GET /inbox`, der den Zustand verursacht (das Asset selbst oder ein Set mit diesem Ziel; bei mehreren der mit der jüngsten Änderung); sonst `null`",
+      example: "space-boys/anker-lauf-2",
+    }),
     changedAt: z.string().openapi({
       description:
         "Wann sich das Asset zuletzt geändert hat: das spätere von Anlegen der aktuellen Version und erstem Einsatz im Spiel; danach ordnet die Liste und damit vergleicht der Durchgang",
@@ -1634,6 +1639,7 @@ export const toCastDto = (
       creator: e.creator,
       state: e.state,
       reasons: e.reasons,
+      waitingRef: e.waitingRef,
       changedAt: e.changedAt.toISOString(),
       usage: { ...e.usage, until: e.usage.until?.toISOString() ?? null },
       compareVersion: e.compareVersion,

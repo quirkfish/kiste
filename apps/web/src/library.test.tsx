@@ -567,12 +567,12 @@ test("Agent-Sicht: der Befehl folgt der Suche, ist kopierbar und nennt, was die 
   );
 });
 
-test("Agent-Sicht: auf der Projektseite steht das Projekt im Befehl, ohne Art", async () => {
+test("Agent-Sicht: mit Projekt in der Adresse steht das Projekt im Befehl", async () => {
   server();
-  renderApp("/p/space-boys?q=hull");
+  renderApp("/bibliothek?project=space-boys&q=hull");
   const page = await main();
   const agent = within(await page.findByRole("region", { name: "Agent view" }));
-  expect(agent.getByText('kiste search "hull" --project space-boys --any')).toBeTruthy();
+  expect(agent.getByText('kiste search "hull" --project space-boys --any --kind any')).toBeTruthy();
 });
 
 test("Brief „Nichts Passendes dabei?“: Text aus Suchtext, Typ und Referenzen, vor dem Kopieren bearbeitbar, startet nichts", async () => {

@@ -516,7 +516,7 @@ test("asset page: lists its runs, the run of its current version first; re-decid
   await expect(rows.nth(1)).toContainText("Agent's favorite: #2");
 });
 
-test("set page: Keep makes a new asset in the asset list, the set is not; the library shows both, the old Finale URL leads to the set", async ({
+test("set page: Keep makes a new asset on the project page; the library shows both, the old Finale URL leads to the set", async ({
   page,
   baseURL,
 }) => {
@@ -527,10 +527,13 @@ test("set page: Keep makes a new asset in the asset list, the set is not; the li
   await data.createImage("moon-base", "Hull");
   await data.createCandidateSet("moon-base", "Wing", 5);
 
-  // Die Asset-Liste zeigt keine Sets; der Reiter „Candidate sets“ schon.
-  await page.goto("/p/moon-base");
-  await expect(hitRow(page, "Hull")).toBeVisible();
-  await expect(hitRow(page, "Wing")).toBeHidden();
+  // In der Besetzung (ADR 0025) hat ein Set ohne Ziel nur eine Zeile, solange es auf eine Entscheidung wartet; sie führt zu
+  // seiner Seite. Der Reiter „Candidate sets“ listet es ohnehin.
+  await page.goto("/p/moon-base?state=all");
+  await expect(page.locator('main [data-cast-row="Hull"]')).toBeVisible();
+  await expect(
+    page.locator('main [data-cast-row="Wing"]').getByRole("link", { name: "Wing", exact: true }),
+  ).toHaveAttribute("href", "/p/moon-base/sets/wing");
   const tabs = page.getByRole("navigation", { name: "Project views" });
   await tabs.getByRole("link", { name: "Candidate sets" }).click();
   await expect(page).toHaveURL(/\/p\/moon-base\/sets$/);
@@ -557,10 +560,9 @@ test("set page: Keep makes a new asset in the asset list, the set is not; the li
   await heldNotice(page).getByRole("link", { name: "Open asset" }).click();
   await expect(page.getByRole("heading", { name: "wing_3", level: 1 })).toBeVisible();
 
-  // In der Liste steht das neue Asset, das Set nicht; die Bibliothek zeigt beide.
-  await page.goto("/p/moon-base");
-  await expect(hitRow(page, "wing_3")).toBeVisible();
-  await expect(hitRow(page, "Wing")).toBeHidden();
+  // In der Besetzung steht das neue Asset (das Set nur, weil es noch auf eine Wahl wartet); die Bibliothek zeigt beide.
+  await page.goto("/p/moon-base?state=all");
+  await expect(page.locator('main [data-cast-row="wing_3"]')).toBeVisible();
   await page.goto("/bibliothek?q=wing");
   await expect(hitRow(page, "wing_3")).toBeVisible();
   await expect(hitRow(page, "Wing").getByText("Candidate set")).toBeVisible();

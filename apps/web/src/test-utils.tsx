@@ -36,6 +36,7 @@ import {
 } from "./test-accounts";
 import { auditApi } from "./test-audit";
 import { candidatesApi, type FakeChoices } from "./test-candidates";
+import { castApi, type FakeCast } from "./test-cast";
 import { commentsApi } from "./test-comments";
 import { type FakeShared, guestApi } from "./test-guest";
 import { guestLinksApi } from "./test-guest-links";
@@ -48,6 +49,7 @@ export type { FakeAccount, FakeLink } from "./test-accounts";
 export { account, invitation } from "./test-accounts";
 export { auditEvent } from "./test-audit";
 export { candidate, type FakeChoices, THUMB } from "./test-candidates";
+export { castEntry, type FakeCast } from "./test-cast";
 export { CONFLICT_MESSAGE, comment } from "./test-comments";
 export type { FakeShared } from "./test-guest";
 export { sharedAsset } from "./test-guest";
@@ -97,6 +99,11 @@ export type FakeState = {
    * jeder Anfrage neu, ein Test kann sie also ändern, als hätte ein Agent etwas geliefert (siehe `inboxApi`).
    */
   inbox?: InboxState;
+  /**
+   * Die Besetzung je Projekt-Slug (`GET /projects/{project}/cast`, ADR 0025): die Einträge in der Reihenfolge des Servers und
+   * der letzte Abgleich. Ohne Eintrag ist sie leer und ohne Abgleich. Der Fake liest sie bei jeder Anfrage neu.
+   */
+  cast?: Record<string, FakeCast>;
   /** Benutzer für `GET /users` (@-Vervollständigung, die Agenten der Seitenleiste mit `lastActiveAt`). */
   users?: (UserRef & { lastActiveAt?: string | null })[];
   /**
@@ -830,6 +837,7 @@ export function fakeServer(state: FakeState) {
               route,
               url.searchParams,
             ) ??
+            castApi(state.cast ?? {}, assets, projects, route, url.searchParams) ??
             commentsApi(
               { assets, comments, users, versions: detail.versions, me },
               route,
@@ -966,6 +974,12 @@ export const type = (label: string, value: string) =>
 export const hitNames = () =>
   [...document.querySelectorAll("main [data-hit-name]")].map((el) =>
     el.getAttribute("data-hit-name"),
+  );
+
+/** Namen der Zeilen der Besetzung (Projektseite, ADR 0025) in der Reihenfolge der Liste. */
+export const castNames = () =>
+  [...document.querySelectorAll("main [data-cast-row]")].map((el) =>
+    el.getAttribute("data-cast-row"),
   );
 
 /** Die Zeile der Tabelle (oder Kachel des Rasters) mit diesem Namen. */

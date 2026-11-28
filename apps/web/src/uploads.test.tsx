@@ -1,7 +1,7 @@
 import type { RenditionList } from "@kiste/api";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { type Call, fakeServer, hit, hitNames, project, renderApp, version } from "./test-utils";
+import { type Call, castNames, fakeServer, hit, project, renderApp, version } from "./test-utils";
 
 const MOON = project("moon-base", { name: "Moon Base" });
 const HULL = hit("moon-base", "Hull", { currentVersion: 2 });
@@ -43,7 +43,7 @@ async function projectPage(state: Parameters<typeof fakeServer>[0] = { loggedIn:
   renderApp("/p/moon-base");
   const page = await main();
   await page.findByRole("heading", { name: "Moon Base", level: 1 });
-  await page.findByText("No assets yet");
+  await page.findByText("No assets in this project yet");
   return { calls, page };
 }
 
@@ -66,8 +66,8 @@ test("Dateien auf die Projektseite ziehen: je Datei ein Asset, Name ohne Endung,
   expect(created.map((c) => c.body?.name)).toEqual(["Hull.final", "Anker"]);
   expect(created.map((c) => c.body?.project)).toEqual(["moon-base", "moon-base"]);
   // Die Liste lädt nach dem Upload neu: beide Assets stehen im Raster.
-  await waitFor(() => expect(hitNames()).toEqual(expect.arrayContaining(["Hull.final", "Anker"])));
-  expect(page.queryByText("No assets yet")).toBeNull();
+  await waitFor(() => expect(castNames()).toEqual(expect.arrayContaining(["Hull.final", "Anker"])));
+  expect(page.queryByText("No assets in this project yet")).toBeNull();
   // Fertige Zeilen verweisen auf das Asset.
   const link = within(bar()).getByRole("link", { name: "Open Anker.glb" });
   expect(link.getAttribute("href")).toBe("/p/moon-base/a/anker");
@@ -115,7 +115,7 @@ test("zehn Bilder auf einmal: nie mehr als drei gleichzeitig, am Ende zehn Asset
   blocked.release();
   await within(bar()).findByText("10 files uploaded");
   expect(routes(calls).filter((r) => r === "POST /assets")).toHaveLength(10);
-  await waitFor(() => expect(hitNames()).toHaveLength(10));
+  await waitFor(() => expect(castNames()).toHaveLength(10));
 });
 
 test("Fortschritt je Datei, Abbrechen nimmt sie aus der Leiste und stoppt die Anfrage", async () => {
@@ -399,7 +399,7 @@ test("Uploads laufen weiter, wenn man zwischen den Seiten wechselt", async () =>
   });
   const router = renderApp("/p/moon-base");
   const page = await main();
-  await waitFor(() => expect(hitNames()).toContain("Hull"));
+  await waitFor(() => expect(castNames()).toContain("Hull"));
 
   drop(file("neu.png"));
   await within(bar()).findByRole("progressbar");
@@ -512,7 +512,7 @@ async function failedBigUpload() {
   });
   renderApp("/p/moon-base");
   const page = await main();
-  await page.findByText("No assets yet");
+  await page.findByText("No assets in this project yet");
   drop(bigFile());
   await within(bar()).findByRole("button", { name: "Try again: big.bin" }, { timeout: 5000 });
   expect(resumeKeys()).toHaveLength(1);
@@ -559,7 +559,7 @@ test.each([
     const calls = fakeServer(state);
     const router = renderApp("/p/moon-base");
     const page = await main();
-    await page.findByText("No assets yet");
+    await page.findByText("No assets in this project yet");
     drop(file("a.png"));
     await within(bar()).findByRole("progressbar");
 

@@ -48,9 +48,13 @@ test("sidebar: from the library to a project, an agent and project management", 
   await expect(card(page, "Hull")).toBeVisible();
   await expect(card(page, "Dome")).toBeVisible();
 
-  // Ein Projekt filtert die Bibliothek; der Hinweis nennt es und hebt es auf.
+  // Ein Projekt führt auf seine Seite (die Besetzung, ADR 0025); von dort geht es in die Bibliothek mit dem Projekt.
   const moon = projectNav(page).getByRole("link", { name: "Moon Base" });
   await moon.click();
+  await expect(page).toHaveURL(/\/p\/moon-base$/);
+  await expect(page.getByRole("heading", { name: "Moon Base", level: 1 })).toBeVisible();
+  await expect(moon).toHaveAttribute("aria-current", "page");
+  await page.getByRole("link", { name: "Search in the library" }).click();
   await expect(page).toHaveURL(/\/bibliothek\?project=moon-base$/);
   await expect(card(page, "Hull")).toBeVisible();
   await expect(card(page, "Dome")).toBeHidden();
@@ -156,10 +160,10 @@ test("⌘K: from any page into the search field of the library", async ({ page, 
   await expect(page).toHaveURL(/\/bibliothek$/);
   await expect(searchField(page)).toBeFocused();
 
-  // Von der Projektseite, die ein eigenes Suchfeld hat: Den Fokus bekommt das der Bibliothek, nicht das der Projektseite.
+  // Von der Projektseite (die Besetzung, ohne eigenes Suchfeld).
   await page.goto("/p/moon-base");
   await expect(page.getByRole("heading", { name: "Moon Base", level: 1 })).toBeVisible();
-  await expect(searchField(page)).not.toBeFocused();
+  await expect(searchField(page)).toHaveCount(0);
   await page.keyboard.press("Meta+K");
   await expect(page).toHaveURL(/\/bibliothek$/);
   await expect(searchField(page)).toBeFocused();
@@ -198,7 +202,7 @@ test("projects: create, rename and archive under /projekte, the sidebar follows"
   await create.getByLabel("Name").fill("Moon Base");
   await create.getByRole("button", { name: "Save" }).click();
   await expect(create).toBeHidden();
-  await expect(link("Moon Base")).toHaveAttribute("href", "/bibliothek?project=moon-base");
+  await expect(link("Moon Base")).toHaveAttribute("href", "/p/moon-base");
 
   await page.getByRole("button", { name: "Edit Moon Base" }).click();
   const edit = page.getByRole("dialog", { name: "Edit project" });
@@ -305,7 +309,7 @@ test.describe("phone", () => {
 
     // Ein Projekt zu wählen schließt die Schublade; Esc schließt sie auch.
     await projectNav(page).getByRole("link", { name: "Moon Base" }).click();
-    await expect(page).toHaveURL(/\/bibliothek\?project=moon-base$/);
+    await expect(page).toHaveURL(/\/p\/moon-base$/);
     await expect(drawer).toBeHidden();
     await menu.click();
     await expect(drawer).toBeVisible();

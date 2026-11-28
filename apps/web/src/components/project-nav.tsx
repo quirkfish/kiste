@@ -7,11 +7,10 @@ import { NAV_ITEM, NavSection, useNavScope } from "@/components/nav-parts";
 import { ErrorState } from "@/components/states";
 import { Skeleton } from "@/components/ui/skeleton";
 import { hardError } from "@/lib/errors";
-import { LIBRARY } from "@/lib/nav";
 import { useNoProjects } from "@/lib/projects";
 
 /**
- * Seitenleiste: die aktiven Projekte als Filter der Bibliothek (`/bibliothek?project=<slug>`), dahinter „Verwalten“
+ * Seitenleiste: die aktiven Projekte mit Link auf ihre Seite (`/p/<slug>`, die Besetzung, ADR 0025), dahinter „Verwalten“
  * zur Projektliste unter `/projekte`. „Verwalten“ steht auch, wenn die Projekte laden oder scheitern.
  */
 export function ProjectNav({ onNavigate }: { onNavigate: () => void }) {
@@ -42,11 +41,11 @@ export function ProjectNav({ onNavigate }: { onNavigate: () => void }) {
         {active?.map((project) => (
           <li key={project.id}>
             <Link
-              to={LIBRARY}
-              search={{ project: project.slug }}
-              // „exact“: Der Router meldet ihn nur auf genau dieser Adresse als aktiv; mit Filtern und auf den Seiten des
-              // Projekts markiert ihn `scope`.
-              activeOptions={{ exact: true }}
+              to="/p/$project"
+              params={{ project: project.slug }}
+              // „exact“: Der Router meldet ihn nur auf genau dieser Adresse als aktiv; auf den übrigen Seiten des Projekts
+              // und in der Bibliothek mit `?project=` markiert ihn `scope`.
+              activeOptions={{ exact: true, includeSearch: false }}
               aria-current={scope?.project === project.slug ? "page" : undefined}
               onClick={onNavigate}
               className={NAV_ITEM}

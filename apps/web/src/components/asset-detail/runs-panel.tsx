@@ -28,7 +28,7 @@ function RunChoice({ run }: { run: AssetRun }) {
  * Kandidaten, Wahl und Favorit und bei einem Rohmaterial-Set die Marke. Der Lauf der aktuellen Version liest sich
  * „Aus Set _Name_ · 3 weitere Kandidaten“; ohne weitere Kandidaten entfällt die Zahl.
  */
-function RunItem({ run }: { run: AssetRun }) {
+export function RunItem({ run }: { run: AssetRun }) {
   const { t } = useTranslation();
   const others = run.candidates - 1;
   const link = (

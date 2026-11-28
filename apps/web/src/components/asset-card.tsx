@@ -195,7 +195,7 @@ const playable = (hit: SearchHit) =>
   hit.kind !== "candidate_set" && hit.type === "audio" && hit.currentVersion !== null;
 
 /** Die Hauptdatei einer Version und ihre Adresse; holt die Version (aus dem Cache, wenn sie schon da ist). */
-async function mainOf(queryClient: QueryClient, assetId: string, number: number) {
+export async function mainOf(queryClient: QueryClient, assetId: string, number: number) {
   const version = await queryClient.fetchQuery(versionQuery(assetId, number));
   const file = mainFile(version);
   return file && { file, url: sessionSource(assetId, number).fileUrl(file.path) };

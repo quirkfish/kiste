@@ -42,5 +42,5 @@ test("first run: set up, sign out, sign in, create a project", async ({ page }) 
 
   // Das neue Projekt steht in der Seitenleiste als Filter der Bibliothek, mit dem Slug aus dem Namen in der Adresse.
   const link = projectNav(page).getByRole("link", { name: "Moon Base" });
-  await expect(link).toHaveAttribute("href", "/bibliothek?project=moon-base");
+  await expect(link).toHaveAttribute("href", "/p/moon-base");
 });

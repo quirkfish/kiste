@@ -1,0 +1,311 @@
+import { ASSET_TYPES, type CastState } from "@kiste/core";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { cn } from "cn";
+import { Gamepad2Icon } from "lucide-react";
+import { Fragment } from "react";
+import { useTranslation } from "react-i18next";
+import { castCountsQuery, castQuery } from "@/api";
+import { CastRow, stateLabelKey } from "@/components/cast/cast-row";
+import { EmptyState, ErrorState, LoadingState } from "@/components/states";
+import {
+  type CastCounts,
+  type CastEntry,
+  type CastSearch,
+  type CastView,
+  castGroups,
+  defaultCastState,
+  groupsByDir,
+  shownStates,
+} from "@/lib/cast";
+import { hardError } from "@/lib/errors";
+import { formatRelative } from "@/lib/format";
+import { useLoadMore } from "@/lib/hooks";
+
+/**
+ * Die Schalter über der Liste: je Zustand einer mit Zahl, dazu „Alle“, als Links (der Zustand steht in der Adresse). Nur
+ * „Wartet auf dich“ tritt hervor, solange dort etwas ist; die übrigen Zahlen sind ruhig.
+ */
+function CastSwitches({
+  project,
+  search,
+  active,
+  counts,
+  synced,
+}: {
+  project: string;
+  search: CastSearch;
+  active: CastView;
+  counts: CastCounts;
+  synced: boolean;
+}) {
+  const { t } = useTranslation();
+  const states = shownStates(synced);
+  const total = states.reduce((sum, state) => sum + counts[state], 0);
+  const views: { view: CastView; label: string; count: number }[] = [
+    ...states.map((state) => ({
+      view: state,
+      label: t(stateLabelKey(state, synced)),
+      count: counts[state],
+    })),
+    { view: "all", label: t("cast.state.all"), count: total },
+  ];
+  return (
+    <nav aria-label={t("cast.states")} className="flex flex-wrap gap-1.5">
+      {views.map(({ view, label, count }) => {
+        const hot = view === "waiting" && count > 0;
+        return (
+          <Link
+            key={view}
+            to="/p/$project"
+            params={{ project }}
+            search={{ ...search, state: view, open: undefined }}
+            aria-current={view === active ? "page" : undefined}
+            aria-label={t("cast.switch", { label, count })}
+            data-hot={hot ? "" : undefined}
+            className={cn(
+              "flex min-w-28 flex-1 flex-col-reverse rounded-lg border border-t-[3px] bg-card px-2.5 py-1.5 text-muted-foreground text-xs outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 sm:flex-none",
+              hot && "border-t-signal",
+              view === active && "bg-muted text-foreground ring-1 ring-foreground",
+            )}
+          >
+            <span className="font-medium">{label}</span>
+            <span
+              className={cn(
+                "font-mono font-semibold text-foreground text-xl tabular-nums leading-tight",
+                hot && "text-signal",
+              )}
+            >
+              {count}
+            </span>
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
+/** Der Hinweis ohne Abgleich: wie man ihn einschaltet (`kiste init`, `kiste sync`); was zwischen Backticks steht, ist Code. */
+function UnsyncedHint() {
+  const { t } = useTranslation();
+  return (
+    <div role="note" className="grid gap-1 rounded-lg border border-dashed p-3 text-sm">
+      <p className="flex items-center gap-1.5 font-medium">
+        <Gamepad2Icon className="size-4" aria-hidden />
+        {t("cast.unsynced.title")}
+      </p>
+      <p className="text-muted-foreground">
+        {t("cast.unsynced.hint")
+          .split("`")
+          .map((part, i) =>
+            // Ungerade Stücke standen zwischen Backticks.
+            i % 2 ? (
+              // biome-ignore lint/suspicious/noArrayIndexKey: feste Stücke eines Satzes ohne eigene Identität
+              <code key={i} className="rounded bg-muted px-1 font-mono text-foreground text-xs">
+                {part}
+              </code>
+            ) : (
+              // biome-ignore lint/suspicious/noArrayIndexKey: feste Stücke eines Satzes ohne eigene Identität
+              <Fragment key={i}>{part}</Fragment>
+            ),
+          )}
+      </p>
+    </div>
+  );
+}
+
+/** Die Gruppen eines Zustands: Überschrift (Ordner im Spiel bzw. Typ) und Zeilen. */
+function CastGroups({
+  entries,
+  state,
+  heading: Heading,
+  project,
+  synced,
+  open,
+  onToggle,
+}: {
+  entries: CastEntry[];
+  state: CastState;
+  heading: "h2" | "h3";
+  project: string;
+  synced: boolean;
+  open: string | undefined;
+  onToggle: (slug: string) => void;
+}) {
+  const { t } = useTranslation();
+  const label = (key: string) =>
+    groupsByDir(state) ? key || t("cast.group.root") : t(`assets.type.${key}`);
+  return castGroups(entries, state, label).map((group) => (
+    <section key={group.key} data-cast-group={group.key} className="mt-3">
+      <Heading
+        className={cn(
+          "px-0.5 pb-1.5 font-semibold text-muted-foreground text-xs tracking-wider",
+          groupsByDir(state) && group.key ? "font-mono" : "uppercase",
+        )}
+      >
+        {label(group.key)}
+      </Heading>
+      <ul className="grid">
+        {group.entries.map((entry) => (
+          <CastRow
+            key={entry.assetId}
+            entry={entry}
+            project={project}
+            synced={synced}
+            open={open === entry.slug}
+            onToggle={() => onToggle(entry.slug)}
+          />
+        ))}
+      </ul>
+    </section>
+  ));
+}
+
+/**
+ * Die Besetzung eines Projekts (ADR 0025, Abschnitt 1): der Abgleich mit dem Spiel (ohne ihn der Hinweis), die Schalter,
+ * der Filter nach Typ und die Liste mit Gruppen, endlos geblättert wie die Bibliothek. Ohne `?state=` gilt der erste nicht
+ * leere Zustand; dafür fragt die Seite erst die Zahlen (`castCountsQuery`), dann die Einträge. Der Zustand der Ansicht gehört
+ * der Adresse; `onSearchChange` bekommt den neuen.
+ */
+export function CastList({
+  project,
+  search,
+  onSearchChange,
+}: {
+  project: string;
+  search: CastSearch;
+  onSearchChange: (search: CastSearch) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  // Die Zahlen vorab braucht es ohne `?state=` (für den ersten nicht leeren Zustand) und bei einem Spiel-Zustand: Ohne Abgleich
+  // hat der keinen Schalter und gilt wie keiner.
+  const needsProbe =
+    search.state === undefined || search.state === "in_game" || search.state === "left_game";
+  const probe = useQuery({ ...castCountsQuery(project, search.type), enabled: needsProbe });
+  const probed = probe.data && {
+    counts: probe.data.counts,
+    synced: probe.data.syncedAt !== null,
+  };
+  const view: CastView | undefined = !needsProbe
+    ? search.state
+    : !probed
+      ? undefined
+      : search.state !== undefined && shownStates(probed.synced).some((s) => s === search.state)
+        ? search.state
+        : defaultCastState(probed.counts, probed.synced);
+  const state = view === "all" ? undefined : view;
+  const results = useInfiniteQuery({
+    ...castQuery(project, { state, type: search.type }),
+    enabled: view !== undefined,
+  });
+  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = results;
+  const sentinel = useLoadMore(
+    () => void fetchNextPage(),
+    hasNextPage && !isFetchingNextPage && !isFetchNextPageError,
+  );
+
+  if (view === undefined) {
+    if (hardError(probe)) {
+      return <ErrorState error={probe.error} onRetry={() => probe.refetch()} />;
+    }
+    return <LoadingState rows={4} />;
+  }
+  if (results.isPending) return <LoadingState rows={4} />;
+  if (hardError(results)) {
+    return <ErrorState error={results.error} onRetry={() => results.refetch()} />;
+  }
+
+  const first = results.data.pages[0];
+  const entries = results.data.pages.flatMap((page) => page.items);
+  const synced = first?.syncedAt != null;
+  const counts = first?.counts ?? { waiting: 0, new: 0, in_game: 0, left_game: 0, never: 0 };
+  const empty = Object.values(counts).every((count) => count === 0);
+  const toggle = (slug: string) =>
+    onSearchChange({ ...search, open: search.open === slug ? undefined : slug });
+
+  return (
+    <div className="grid gap-4">
+      {first?.syncedAt ? (
+        <p className="text-muted-foreground text-sm">
+          {t("cast.synced", { when: formatRelative(first.syncedAt, i18n.language) })}
+        </p>
+      ) : (
+        <UnsyncedHint />
+      )}
+      <div className="grid gap-3">
+        <CastSwitches
+          project={project}
+          search={search}
+          active={view}
+          counts={counts}
+          synced={synced}
+        />
+        <label className="flex max-w-xs items-center gap-2 text-sm">
+          <span className="text-muted-foreground">{t("cast.type")}</span>
+          <select
+            value={search.type ?? ""}
+            onChange={(event) =>
+              onSearchChange({
+                ...search,
+                type: ASSET_TYPES.find((type) => type === event.target.value),
+                open: undefined,
+              })
+            }
+            className="h-8 min-w-0 flex-1 rounded-lg border border-input bg-card px-2 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 max-lg:h-11 lg:text-[13px]"
+          >
+            <option value="">{t("cast.anyType")}</option>
+            {ASSET_TYPES.map((type) => (
+              <option key={type} value={type}>
+                {t(`assets.type.${type}`)}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {empty && !search.type ? (
+        <EmptyState title={t("cast.empty.project")} hint={t("cast.empty.projectHint")} />
+      ) : entries.length === 0 ? (
+        <EmptyState title={t("cast.empty.state")} />
+      ) : view === "all" ? (
+        shownStates(synced).map((one) => {
+          const own = entries.filter((entry) => entry.state === one);
+          if (own.length === 0) return null;
+          return (
+            <section key={one}>
+              <h2 className="font-semibold text-lg">{t(stateLabelKey(one, synced))}</h2>
+              <CastGroups
+                entries={own}
+                state={one}
+                heading="h3"
+                project={project}
+                synced={synced}
+                open={search.open}
+                onToggle={toggle}
+              />
+            </section>
+          );
+        })
+      ) : (
+        <div>
+          <CastGroups
+            entries={entries}
+            state={view}
+            heading="h2"
+            project={project}
+            synced={synced}
+            open={search.open}
+            onToggle={toggle}
+          />
+        </div>
+      )}
+      {hasNextPage && !isFetchNextPageError && (
+        // Liegt 24 rem höher, als er steht: So beginnt das Nachladen vor dem Ende der Liste.
+        <div ref={sentinel} aria-hidden className="relative -top-96 h-px" />
+      )}
+      {isFetchingNextPage && <LoadingState rows={1} />}
+      {isFetchNextPageError && results.error && (
+        <ErrorState error={results.error} onRetry={() => void fetchNextPage()} />
+      )}
+    </div>
+  );
+}

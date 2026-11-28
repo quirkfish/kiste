@@ -416,6 +416,70 @@
       "settings": "Einstellungen"
     }
   },
+  "cast": {
+    "states": "Zustände",
+    "switch": "{{label}}, {{count}}",
+    "state": {
+      "waiting": "Wartet auf dich",
+      "new": "Neu",
+      "in_game": "Im Spiel",
+      "left_game": "Nicht mehr im Spiel",
+      "never": "Nie im Spiel",
+      "stock": "Bestand",
+      "all": "Alle"
+    },
+    "synced": "Abgleich mit dem Spiel: {{when}}",
+    "unsynced": {
+      "title": "Noch kein Abgleich mit dem Spiel",
+      "hint": "Welche Assets das Spiel benutzt, erfährt Kiste aus dem Repo des Spiels: dort einmal `kiste init` und danach `kiste sync` ausführen. Bis dahin stehen alle Assets unter „Bestand“."
+    },
+    "library": "In der Bibliothek suchen",
+    "type": "Typ",
+    "anyType": "Alle Typen",
+    "notInGame": "nicht im Spiel",
+    "morePaths": "+{{count}}",
+    "morePathsLabel_one": "und {{count}} weiterer Pfad",
+    "morePathsLabel_other": "und {{count}} weitere Pfade",
+    "stand": {
+      "replaces": "ersetzt v{{version}}",
+      "notYetInGame": "noch nicht im Spiel",
+      "gameUses": "Spiel nutzt v{{game}}, aktuell ist v{{current}}",
+      "until": "bis {{date}} im Spiel",
+      "deletion": "Löschvorschlag"
+    },
+    "runs_one": "{{count}} Lauf",
+    "runs_other": "{{count}} Läufe",
+    "status": {
+      "approved": "bestätigt",
+      "rejected": "verworfen"
+    },
+    "reason": {
+      "candidates": "Kandidaten ohne Favorit",
+      "fix_reported": "Korrektur gemeldet",
+      "mentioned": "Erwähnt dich"
+    },
+    "openInbox": "Im Eingang öffnen",
+    "history": "Verlauf",
+    "historyOf": "Verlauf von {{name}}",
+    "group": {
+      "root": "Hauptordner"
+    },
+    "details": {
+      "versions": "Versionen",
+      "inGame": "Im Spiel",
+      "candidates": "Kandidaten aus {{run}}",
+      "favorite": "Favorit",
+      "picked": "gewählt",
+      "more": "Mehr anzeigen",
+      "less": "Weniger anzeigen",
+      "runs": "Läufe"
+    },
+    "empty": {
+      "state": "In diesem Zustand ist gerade nichts.",
+      "project": "Noch keine Assets in diesem Projekt",
+      "projectHint": "Dateien hierher ziehen oder hochladen; sie erscheinen dann unter „Neu“."
+    }
+  },
   "members": {
     "title": "Mitglieder",
     "intro": "Wer in diesem Projekt was darf.",

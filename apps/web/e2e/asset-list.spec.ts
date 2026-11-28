@@ -26,19 +26,29 @@ test("asset list: create via API, see it in the project, find it in the library"
   await setupAdmin(page);
   await seedProjects(baseURL);
 
-  // Das Asset steht in seinem Projekt, mit geladenem Thumbnail (das Session-Cookie geht mit).
+  // Das Asset steht in der Besetzung seines Projekts (ADR 0025), mit geladenem Thumbnail (das Session-Cookie geht mit) und
+  // ohne die Marke „Entwurf“.
   await page.goto("/p/moon-base");
-  const hull = card(page, "Hull");
+  const hull = page.locator('main [data-cast-row="Hull"]');
   await expect(hull).toBeVisible();
-  await expect(hull.getByText("Image", { exact: true })).toBeVisible();
-  await expect(hull.getByText("Draft", { exact: true })).toBeVisible();
-  await expect(hull.getByText("stil/lowpoly")).toBeVisible();
+  await expect(hull.getByText("Draft", { exact: true })).toHaveCount(0);
   const thumbnail = hull.locator("img");
   await expect(thumbnail).toHaveAttribute("loading", "lazy");
   await expect
     .poll(() => thumbnail.evaluate((img: HTMLImageElement) => img.naturalWidth))
     .toBeGreaterThan(0);
+  await expect(page.locator('main [data-cast-row="Dome"]')).toHaveCount(0); // anderes Projekt
+
+  // In der Bibliothek mit dem Projekt: Typ, Status und Tags an der Karte.
+  await page.getByRole("link", { name: "Search in the library" }).click();
+  await expect(page).toHaveURL(/\/bibliothek\?project=moon-base$/);
+  const inLibrary = card(page, "Hull");
+  await expect(inLibrary.getByText("Image", { exact: true })).toBeVisible();
+  await expect(inLibrary.getByText("Draft", { exact: true })).toBeVisible();
+  await expect(inLibrary.getByText("stil/lowpoly")).toBeVisible();
   await expect(card(page, "Dome")).toBeHidden(); // anderes Projekt
+  await page.goBack();
+  await expect(hull).toBeVisible();
 
   // ⌘K bringt von der Projektseite in die Bibliothek (nicht in das Suchfeld der Projektseite); ihr Suchfeld findet es über
   // ein Wort aus dem ComfyUI-Prompt, projektübergreifend.
@@ -118,7 +128,7 @@ test("asset list: on a phone the filters sit behind a button and nothing overflo
   await setupAdmin(page);
   await seedProjects(baseURL);
 
-  await page.goto("/p/moon-base");
+  await page.goto("/bibliothek?project=moon-base");
   await expect(card(page, "Hull")).toBeVisible();
   const overflows = () =>
     page.evaluate(() => document.querySelector("main")?.scrollWidth !== window.innerWidth);
@@ -127,7 +137,7 @@ test("asset list: on a phone the filters sit behind a button and nothing overflo
   await expect(page.getByLabel("Type", { exact: true })).toBeHidden();
   await page.getByRole("button", { name: "Filters" }).click();
   await page.getByLabel("Type", { exact: true }).selectOption("image");
-  await expect(page).toHaveURL(/\/p\/moon-base\?type=image$/);
+  await expect(page).toHaveURL(/\/bibliothek\?project=moon-base&type=image$/);
   await expect(page.getByRole("button", { name: "Filters (1)" })).toBeVisible();
   await expect(card(page, "Hull")).toBeVisible();
   expect(await overflows()).toBe(false);
@@ -152,7 +162,7 @@ test("asset list: a long project loads page by page while scrolling", async ({ p
     if (new URL(request.url()).pathname === "/api/v1/search") searches.push(request.url());
   });
 
-  await page.goto("/p/big");
+  await page.goto("/bibliothek?project=big");
   const cards = page.locator("main [data-hit-id]");
   await expect(cards).toHaveCount(48); // erste Seite, nicht alle 60
   expect(searches).toHaveLength(1);
@@ -182,7 +192,7 @@ test("asset list: a PNG uploaded as image/png; charset=binary is an image with a
     .poll(async () => (await data.search({ project: "moon-base" }))[0]?.thumbnailSha256)
     .toBeTruthy();
 
-  await page.goto("/p/moon-base");
+  await page.goto("/bibliothek?project=moon-base");
   const hull = card(page, "Hull");
   await expect(hull.getByText("Image", { exact: true })).toBeVisible();
   await expect

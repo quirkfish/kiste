@@ -156,7 +156,7 @@ test("Aktionen gelten für die angezeigte Version: Version 1 über die Adresse",
 });
 
 test("Freigeben wirkt sofort: Status, Schaltflächen, Verlauf und Liste folgen ohne Neuladen", async () => {
-  const { page, versions, calls: all } = await open();
+  const { page, versions, calls: all, router } = await open();
   const approve = group(page).getByRole("button", { name: "Approve" });
   approve.focus();
   fireEvent.click(approve);
@@ -192,8 +192,8 @@ test("Freigeben wirkt sofort: Status, Schaltflächen, Verlauf und Liste folgen o
   );
   expect(page.getByText("Version 2 is now: Approved.").getAttribute("aria-live")).toBe("polite");
 
-  // In der Projektliste steht der neue Status am Asset.
-  fireEvent.click(page.getByRole("link", { name: "Space Boys" }));
+  // In der Bibliothek steht der neue Status am Asset.
+  router.history.push("/bibliothek?project=space-boys");
   await waitFor(() => expect(hitNames()).toEqual(["Hull"]));
   expect(hitRow("Hull").getByText("Approved")).toBeTruthy();
 });

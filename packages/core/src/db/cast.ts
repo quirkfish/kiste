@@ -87,6 +87,11 @@ export type CastEntry = {
   state: CastState;
   /** Nur bei `waiting`, in der Reihenfolge von `INBOX_REASONS`; sonst leer. */
   reasons: InboxReason[];
+  /**
+   * Nur bei `waiting`: `projekt/slug` des Eintrags der Sicht `me` im Eingang, der den Zustand verursacht (das Asset selbst
+   * oder ein Set mit diesem Ziel; bei mehreren der mit der jüngsten Änderung); sonst `null`.
+   */
+  waitingRef: string | null;
   /** Siehe Kopf der Datei; bei Sets ohne Ziel die jüngste Anlage eines Kandidaten. */
   changedAt: Date;
   usage: CastUsage;
@@ -161,6 +166,8 @@ type Row = {
   kind: AssetKind;
   state: CastState;
   reasons: Set<InboxReason>;
+  /** Asset bzw. Set des Eingangs, das den Zustand `waiting` verursacht; sonst `null`. */
+  waitingSource: string | null;
   changedAt: number;
   usage: UsageFacts | null;
   currentVersionId: string | null;
@@ -288,11 +295,25 @@ function castRows(
     inactionable,
   } = scopeOf(projectIds, actionableProjectIds);
   const groups = groupPoints(pointsOf(db, "me", userId, meFilter, actionableFilter, inactionable));
-  const waiting = new Map<string, Set<InboxReason>>();
-  const addWaiting = (assetId: string, reasons: Iterable<InboxReason>) => {
-    const set = waiting.get(assetId) ?? new Set<InboxReason>();
-    for (const r of reasons) set.add(r);
-    waiting.set(assetId, set);
+  // Je wartendem Asset die Gründe und der Eintrag des Eingangs, der sie bringt (bei mehreren der jüngste).
+  const waiting = new Map<
+    string,
+    { reasons: Set<InboxReason>; source: string; sourceChangedAt: number }
+  >();
+  const addWaiting = (
+    assetId: string,
+    reasons: Iterable<InboxReason>,
+    source: string,
+    sourceChangedAt: number,
+  ) => {
+    const known = waiting.get(assetId);
+    const entry = known ?? { reasons: new Set<InboxReason>(), source, sourceChangedAt };
+    for (const r of reasons) entry.reasons.add(r);
+    if (known && sourceChangedAt > known.sourceChangedAt) {
+      entry.source = source;
+      entry.sourceChangedAt = sourceChangedAt;
+    }
+    waiting.set(assetId, entry);
   };
   const others = groups.filter((g) => !baseById.has(g.assetId));
   const otherInfo = new Map(
@@ -319,7 +340,7 @@ function castRows(
   const setRows: Row[] = [];
   for (const group of groups) {
     if (baseById.has(group.assetId)) {
-      addWaiting(group.assetId, group.reasons);
+      addWaiting(group.assetId, group.reasons, group.assetId, group.changedAt);
       continue;
     }
     const info = otherInfo.get(group.assetId);
@@ -327,7 +348,7 @@ function castRows(
     if (info.targetId !== null) {
       // Ein Ziel in einem anderen Projekt bleibt verborgen (wie `listAssetRuns`).
       if (baseById.get(info.targetId)?.projectId === info.projectId) {
-        addWaiting(info.targetId, group.reasons);
+        addWaiting(info.targetId, group.reasons, group.assetId, group.changedAt);
       }
     } else if (group.reasons.has("candidates") && (type === undefined || info.type === type)) {
       setRows.push({
@@ -336,6 +357,7 @@ function castRows(
         kind: "candidate_set",
         state: "waiting",
         reasons: group.reasons,
+        waitingSource: info.id,
         changedAt: group.changedAt,
         usage: null,
         currentVersionId: null,
@@ -346,10 +368,10 @@ function castRows(
   const rows = base.map((b): Row => {
     const facts = usage.get(b.assetId) ?? NEVER;
     const changedAt = Math.max(b.versionCreated ?? b.assetCreated, facts.firstUsed ?? 0);
-    const reasons = waiting.get(b.assetId);
+    const waits = waiting.get(b.assetId);
     const judged = b.status === "approved" || b.status === "rejected" || threaded.has(b.assetId);
     const seen = seenOf(b.projectId);
-    const state: CastState = reasons
+    const state: CastState = waits
       ? "waiting"
       : !judged && (seen === null || changedAt > seen)
         ? "new"
@@ -359,7 +381,8 @@ function castRows(
       projectId: b.projectId,
       kind: "asset",
       state,
-      reasons: reasons ?? new Set(),
+      reasons: waits?.reasons ?? new Set(),
+      waitingSource: waits?.source ?? null,
       changedAt,
       usage: facts,
       currentVersionId: b.currentVersionId,
@@ -532,6 +555,21 @@ function withContent(db: Conn, page: Row[]): CastEntry[] {
       .all()
       .map((a) => [a.id, a]),
   );
+  // Die Einträge des Eingangs, die ein Warten verursachen, sind oft Sets außerhalb der Seite.
+  const sourceIds = [
+    ...new Set(page.map((r) => r.waitingSource).filter((id): id is string => id !== null)),
+  ];
+  const sourceRefs = new Map(
+    (sourceIds.length === 0
+      ? []
+      : db
+          .select({ id: assets.id, projectSlug: projects.slug, slug: assets.slug })
+          .from(assets)
+          .innerJoin(projects, eq(projects.id, assets.projectId))
+          .where(inArray(assets.id, sourceIds))
+          .all()
+    ).map((a) => [a.id, `${a.projectSlug}/${a.slug}`]),
+  );
   const assetRows = page.filter((r) => r.kind === "asset");
   const setIds = page.filter((r) => r.kind === "candidate_set").map((r) => r.assetId);
   const thumbnails = new Map([
@@ -570,6 +608,10 @@ function withContent(db: Conn, page: Row[]): CastEntry[] {
       creator: isSet ? (setCreators.get(row.assetId) ?? null) : userOf(asset.createdBy),
       state: row.state,
       reasons: row.state === "waiting" ? INBOX_REASONS.filter((r) => row.reasons.has(r)) : [],
+      waitingRef:
+        row.state === "waiting" && row.waitingSource !== null
+          ? (sourceRefs.get(row.waitingSource) ?? null)
+          : null,
       changedAt: new Date(row.changedAt),
       usage: toUsage(row.usage),
       compareVersion: isSet ? null : (row.usage?.compare ?? previous.get(row.assetId) ?? null),

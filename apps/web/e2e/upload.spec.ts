@@ -4,14 +4,13 @@ import { unwrap } from "@kiste/api";
 import type { FileChooser, Page, Request } from "@playwright/test";
 import { COMFY_PNG, seed, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
-import { dropFiles, hitRow } from "./helpers.ts";
+import { dropFiles } from "./helpers.ts";
 
 const MB = 1024 * 1024;
 const PROMPT = "lowpoly spaceship hull, orange paint, studio light";
 
 const uploadBar = (page: Page) => page.getByRole("region", { name: "Uploads" });
 /** Zeile eines Assets in der Liste der Projektseite. */
-const card = hitRow;
 
 /** Wählt Dateien über die Schaltfläche, also den echten Dateiauswahldialog des Browsers. */
 async function chooseFiles(
@@ -67,13 +66,13 @@ test("upload: drop an image on a project, the asset appears with its thumbnail",
   await setupAdmin(page);
   await seed(baseURL).createProject("Moon Base");
   await page.goto("/p/moon-base");
-  await expect(page.getByText("No assets yet")).toBeVisible();
+  await expect(page.getByText("No assets in this project yet")).toBeVisible();
 
   await dropFiles(page, [{ name: "Spaceship.png", type: "image/png", bytes: COMFY_PNG }]);
 
-  // Der Name folgt dem Dateinamen; das Raster zeigt das Asset ohne Neuladen, das Thumbnail folgt per Job.
+  // Der Name folgt dem Dateinamen; die Besetzung zeigt das Asset ohne Neuladen, das Thumbnail folgt per Job.
   await expect(uploadBar(page).getByText("1 file uploaded")).toBeVisible();
-  const spaceship = card(page, "Spaceship");
+  const spaceship = page.locator('main [data-cast-row="Spaceship"]');
   await expect(spaceship).toBeVisible();
   const thumbnail = spaceship.locator("img");
   await expect(thumbnail).toBeVisible();
@@ -109,13 +108,13 @@ test("upload: ten images chosen at once become ten assets with thumbnails", asyn
   );
 
   await expect(uploadBar(page).getByText("10 files uploaded")).toBeVisible();
-  const cards = page.locator("main [data-hit-id]");
+  const cards = page.locator("main [data-cast-row]");
   await expect(cards).toHaveCount(10);
   // Alle Thumbnails erscheinen, ohne dass die Seite neu geladen wird.
   await expect
     .poll(() =>
       page
-        .locator("main [data-hit-id] img")
+        .locator("main [data-cast-row] img")
         .evaluateAll(
           (images) => images.filter((img) => (img as HTMLImageElement).naturalWidth > 0).length,
         ),
@@ -217,7 +216,7 @@ test("upload: after a reload the same file continues where it stopped; the page 
   await expect.poll(() => uploads.count("PATCH")).toBeGreaterThanOrEqual(2);
   await page.reload();
   expect(dialogs).toEqual(["beforeunload"]);
-  await expect(page.getByText("No assets yet")).toBeVisible();
+  await expect(page.getByText("No assets in this project yet")).toBeVisible();
   await expect(uploadBar(page)).toBeHidden();
 
   // Nach dem Neuladen ist die Verbindung wieder da; dieselbe Datei erneut zu wählen setzt den Upload fort.
@@ -241,7 +240,7 @@ test("upload: signing out while an upload runs asks first; staying keeps the upl
   const data = seed(baseURL);
   await data.createProject("Moon Base");
   await page.goto("/p/moon-base");
-  await expect(page.getByText("No assets yet")).toBeVisible();
+  await expect(page.getByText("No assets in this project yet")).toBeVisible();
   // Der Server bekommt die Datei erst, wenn der Test es erlaubt.
   let gate = Promise.resolve();
   await page.route("**/api/v1/blobs", async (route) => {
@@ -282,7 +281,7 @@ test("upload: signing out while an upload runs asks first; staying keeps the upl
   await expect(page.getByRole("button", { name: "User menu" })).toBeFocused();
   release();
   await expect(uploadBar(page).getByText("1 file uploaded")).toBeVisible();
-  await expect(card(page, "Spaceship")).toBeVisible();
+  await expect(page.locator('main [data-cast-row="Spaceship"]')).toBeVisible();
 
   // Bestätigen bricht den nächsten Upload ab und meldet ab; die Datei kommt nie an.
   gate = new Promise<void>((resolve) => {

@@ -159,8 +159,8 @@ test("inbox: a reported fix shows up with its reason; F approves it and the next
   ).items;
   expect(history.at(-1)).toMatchObject({ to: "rejected", reason: "Too dark" });
 
-  // Versionen in Prüfung findet man im Projekt; Filter und Sortierung stehen in der Adresse.
-  await page.goto("/p/space-boys?status=review&sort=updated");
+  // Versionen in Prüfung findet man in der Bibliothek des Projekts; Filter und Sortierung stehen in der Adresse.
+  await page.goto("/bibliothek?project=space-boys&status=review&sort=updated");
   await expect(hitRow(page, "Hull")).toBeVisible();
   await expect(page.locator("main").getByLabel("Status", { exact: true })).toHaveValue("review");
   await expect(hitRow(page, "Anchor")).toHaveCount(0);

@@ -2,7 +2,7 @@ import type { SearchHit } from "@kiste/api";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { cn } from "cn";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { assetSearchQuery, projectsQuery } from "@/api";
 import { AssetCard, CARD_GRID, type HitPick } from "@/components/asset-card";
@@ -28,30 +28,12 @@ import {
   searchIssue,
 } from "@/lib/asset-search";
 import { hardError } from "@/lib/errors";
+import { useLoadMore } from "@/lib/hooks";
 import { useNoProjects } from "@/lib/projects";
 import { hitSheet } from "@/lib/sprite-sheet";
 
-/** Ruft `onVisible` auf, solange das Element im sichtbaren Bereich oder bis 24 rem davor liegt. */
-function useLoadMore(onVisible: () => void, enabled: boolean) {
-  const ref = useRef<HTMLDivElement>(null);
-  const callback = useRef(onVisible);
-  callback.current = onVisible;
-  useEffect(() => {
-    const el = ref.current;
-    if (!enabled || !el) return;
-    // Ein neuer Beobachter meldet den Stand sofort: Füllt die Seite den Bildschirm noch nicht, lädt
-    // sie weiter, ohne dass jemand scrollen muss.
-    const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) callback.current();
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [enabled]);
-  return ref;
-}
-
 /**
- * Die Bibliothek und die Projektansicht in einem (ADR 0012): Suchfeld und Facetten, Trefferliste als Tabelle oder Raster mit
+ * Die Bibliothek (ADR 0012): Suchfeld und Facetten, Trefferliste als Tabelle oder Raster mit
  * endlosem Scrollen, Vorschau (Quick Look), Auswahlleiste, Agent-Sicht und der Brief „Nichts Passendes dabei?“. Mit `project`
  * (Slug) zeigt sie dessen Assets; ohne Projekt alle, Assets und Kandidaten-Sets in einer Liste. Der Zustand `search` gehört
  * der Adresse; `onSearchChange` bekommt den neuen. Auswahl, Cursor und Vorschau sind flüchtig und gehören der Ansicht.

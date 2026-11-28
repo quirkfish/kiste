@@ -416,6 +416,70 @@
       "settings": "Settings"
     }
   },
+  "cast": {
+    "states": "States",
+    "switch": "{{label}}, {{count}}",
+    "state": {
+      "waiting": "Waiting for you",
+      "new": "New",
+      "in_game": "In game",
+      "left_game": "Left the game",
+      "never": "Never in game",
+      "stock": "Inventory",
+      "all": "All"
+    },
+    "synced": "Synced with the game: {{when}}",
+    "unsynced": {
+      "title": "Not synced with the game yet",
+      "hint": "Kiste learns which assets the game uses from the game's repository: run `kiste init` there once and then `kiste sync`. Until then, all assets are listed under “Inventory”."
+    },
+    "library": "Search in the library",
+    "type": "Type",
+    "anyType": "All types",
+    "notInGame": "Not in game",
+    "morePaths": "+{{count}}",
+    "morePathsLabel_one": "and {{count}} more path",
+    "morePathsLabel_other": "and {{count}} more paths",
+    "stand": {
+      "replaces": "replaces v{{version}}",
+      "notYetInGame": "not in the game yet",
+      "gameUses": "game uses v{{game}}, current is v{{current}}",
+      "until": "in game until {{date}}",
+      "deletion": "deletion suggested"
+    },
+    "runs_one": "{{count}} run",
+    "runs_other": "{{count}} runs",
+    "status": {
+      "approved": "Confirmed",
+      "rejected": "Rejected"
+    },
+    "reason": {
+      "candidates": "Candidates without a favorite",
+      "fix_reported": "Fix reported",
+      "mentioned": "Mentions you"
+    },
+    "openInbox": "Open in inbox",
+    "history": "History",
+    "historyOf": "History of {{name}}",
+    "group": {
+      "root": "Top level"
+    },
+    "details": {
+      "versions": "Versions",
+      "inGame": "In game",
+      "candidates": "Candidates from {{run}}",
+      "favorite": "Favorite",
+      "picked": "picked",
+      "more": "Show more",
+      "less": "Show less",
+      "runs": "Runs"
+    },
+    "empty": {
+      "state": "Nothing in this state right now.",
+      "project": "No assets in this project yet",
+      "projectHint": "Drop files here or upload them; they then appear under “New”."
+    }
+  },
   "members": {
     "title": "Members",
     "intro": "Who may do what in this project.",

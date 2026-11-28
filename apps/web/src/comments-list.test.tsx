@@ -36,7 +36,7 @@ const lastSearch = (calls: Call[]) => calls.filter((c) => c.route === "GET /sear
 // braucht er dafür mehrere Sekunden. Darum ein großzügiges Timeout; die 5 s des Standards bleiben für alle anderen.
 test("Karte zeigt die Zahl offener Kommentare, ohne offene keine Marke", async () => {
   fakeServer({ loggedIn: true, projects: [SPACE], assets: [HULL, ANCHOR, CABIN] });
-  renderApp("/p/space-boys");
+  renderApp("/bibliothek?project=space-boys");
   await main();
 
   await waitFor(() => expect(cards()).toEqual(["Hull", "Anchor", "Cabin"]));
@@ -47,7 +47,7 @@ test("Karte zeigt die Zahl offener Kommentare, ohne offene keine Marke", async (
 
 test("die Fundstelle im Kommentar steht auf der Karte, der Treffer hervorgehoben", async () => {
   fakeServer({ loggedIn: true, projects: [SPACE], assets: [HULL, CABIN] });
-  renderApp("/p/space-boys");
+  renderApp("/bibliothek?project=space-boys");
   await main();
 
   await waitFor(() => expect(cards()).toEqual(["Hull", "Cabin"]));
@@ -62,21 +62,21 @@ test("die Fundstelle im Kommentar steht auf der Karte, der Treffer hervorgehoben
 
 test("Filter „Mit offenen Kommentaren“ steht in der Adresse, geht an den Server und zählt als Filter", async () => {
   const calls = fakeServer({ loggedIn: true, projects: [SPACE], assets: [HULL, ANCHOR, CABIN] });
-  const router = renderApp("/p/space-boys");
+  const router = renderApp("/bibliothek?project=space-boys");
   const page = await main();
   await waitFor(() => expect(cards()).toEqual(["Hull", "Anchor", "Cabin"]));
   expect(lastSearch(calls)?.has("openComments")).toBe(false);
 
   fireEvent.click(page.getByRole("checkbox", { name: "With open comments" }));
   await waitFor(() => expect(cards()).toEqual(["Hull", "Anchor"]));
-  expect(router.state.location.search).toEqual({ openComments: true });
+  expect(router.state.location.search).toEqual({ project: "space-boys", openComments: true });
   expect(lastSearch(calls)?.get("openComments")).toBe("true");
   expect(page.getByRole("button", { name: "Filters (1)" })).toBeTruthy();
 
   // „Filter zurücksetzen“ räumt ihn mit auf.
   fireEvent.click(page.getByRole("button", { name: "Reset filters" }));
   await waitFor(() => expect(cards()).toEqual(["Hull", "Anchor", "Cabin"]));
-  expect(router.state.location.search).toEqual({});
+  expect(router.state.location.search).toEqual({ project: "space-boys" });
   expect(
     (page.getByRole("checkbox", { name: "With open comments" }) as HTMLInputElement).checked,
   ).toBe(false);
@@ -84,7 +84,7 @@ test("Filter „Mit offenen Kommentaren“ steht in der Adresse, geht an den Ser
   // Aus der Adresse: Häkchen gesetzt und Anfrage mit dem Filter; ungültige Werte fallen weg.
   cleanup();
   const again = fakeServer({ loggedIn: true, projects: [SPACE], assets: [HULL, ANCHOR, CABIN] });
-  renderApp("/p/space-boys?openComments=true");
+  renderApp("/bibliothek?project=space-boys&openComments=true");
   await waitFor(() => expect(cards()).toEqual(["Hull", "Anchor"]));
   expect(
     (screen.getByRole("checkbox", { name: "With open comments" }) as HTMLInputElement).checked,
@@ -92,14 +92,14 @@ test("Filter „Mit offenen Kommentaren“ steht in der Adresse, geht an den Ser
   expect(lastSearch(again)?.get("openComments")).toBe("true");
   cleanup();
   const bad = fakeServer({ loggedIn: true, projects: [SPACE], assets: [HULL, ANCHOR, CABIN] });
-  renderApp("/p/space-boys?openComments=ja");
+  renderApp("/bibliothek?project=space-boys&openComments=ja");
   await waitFor(() => expect(cards()).toEqual(["Hull", "Anchor", "Cabin"]));
   expect(lastSearch(bad)?.has("openComments")).toBe(false);
 });
 
 test("Sortierung „Letzte Aktivität“ ordnet nach der jüngsten Änderung, Kommentare eingeschlossen", async () => {
   const calls = fakeServer({ loggedIn: true, projects: [SPACE], assets: [HULL, ANCHOR, CABIN] });
-  const router = renderApp("/p/space-boys");
+  const router = renderApp("/bibliothek?project=space-boys");
   const page = await main();
   await waitFor(() => expect(cards()).toEqual(["Hull", "Anchor", "Cabin"]));
 
@@ -107,7 +107,7 @@ test("Sortierung „Letzte Aktivität“ ordnet nach der jüngsten Änderung, Ko
   expect([...sort.options].map((o) => o.textContent)).toContain("Latest activity");
   type("Sort by", "updated");
   await waitFor(() => expect(cards()).toEqual(["Anchor", "Cabin", "Hull"]));
-  expect(router.state.location.search).toEqual({ sort: "updated" });
+  expect(router.state.location.search).toEqual({ project: "space-boys", sort: "updated" });
   expect(lastSearch(calls)?.get("sort")).toBe("updated");
 });
 
@@ -120,7 +120,7 @@ test("erledigt man den letzten offenen Kommentar, verschwindet die Marke in der 
     versions: { [mine.id]: [version(mine.id, 1)] },
     comments: [comment(mine.id, "c1", { body: "Bitte prüfen" })],
   });
-  const router = renderApp("/p/space-boys");
+  const router = renderApp("/bibliothek?project=space-boys");
   const page = await main();
   await waitFor(() => expect(cards()).toEqual(["Hull"]));
   expect(card("Hull").getByText("1 open comment")).toBeTruthy();

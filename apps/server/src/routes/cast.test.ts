@@ -41,6 +41,8 @@ describe("GET /projects/{project}/cast", () => {
     );
     expect((all.body.items as Item[]).every((i) => i.state === "new")).toBe(true);
     expect(all.body.items[0].url).toMatch(/^http:\/\/localhost:3000\/p\/space-boys\/a\//);
+    // `waitingRef` gibt es nur bei `waiting`.
+    expect(all.body.items[0].waitingRef).toBeNull();
     expect(all.body.counts).toEqual({ waiting: 0, new: 3, in_game: 0, left_game: 0, never: 0 });
     expect(all.body.nextCursor).toBeNull();
     expect(all.body.seenAt).toBeNull();

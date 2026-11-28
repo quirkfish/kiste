@@ -56,8 +56,9 @@ test("Seitenleiste: Werkstatt mit Zählern, Bibliothek, aktive Projekte mit „M
   const projects = await nav("Projects");
   const link = (name: string) => projects.getByRole("link", { name }).getAttribute("href");
   await projects.findByRole("link", { name: "Space Boys" });
-  expect(link("Moon Base")).toBe("/bibliothek?project=moon-base");
-  expect(link("Space Boys")).toBe("/bibliothek?project=space-boys");
+  // Projekte führen auf ihre Seite, die Besetzung (ADR 0025).
+  expect(link("Moon Base")).toBe("/p/moon-base");
+  expect(link("Space Boys")).toBe("/p/space-boys");
   expect(projects.queryByRole("link", { name: "Old Stuff" })).toBeNull();
   expect(link("Manage")).toBe("/projekte");
   expect(projects.getAllByRole("link")).toHaveLength(3);
@@ -195,22 +196,22 @@ test("die alte Adresse /search leitet mit Suchbegriff und Filtern auf /bibliothe
   expect(router.state.location.search).toEqual({ q: "hull", type: "image", tag: "stil" });
 });
 
-test("Projekt in der Seitenleiste filtert die Bibliothek; Filter darin lassen es stehen, die Facette „Project“ hebt es auf", async () => {
+test("Bibliothek mit Projekt (von der Projektseite verlinkt): Filter darin lassen es stehen, die Facette „Project“ hebt es auf", async () => {
   const calls = fakeServer({
     loggedIn: true,
     projects: [SPACE, MOON],
     assets: [HULL, CABIN],
   });
-  const router = renderApp("/bibliothek");
-  await waitFor(() => expect(cards()).toEqual(["Hull", "Cabin"]));
-  expect((screen.getByLabelText("Project") as HTMLSelectElement).value).toBe("");
-
-  // Die Zeilen tragen den Projektnamen als Link; gemeint ist der Eintrag der Seitenleiste.
-  fireEvent.click(await (await nav("Projects")).findByRole("link", { name: "Space Boys" }));
+  const router = renderApp("/p/space-boys");
+  fireEvent.click(await screen.findByRole("link", { name: "Search in the library" }));
   await waitFor(() => expect(cards()).toEqual(["Hull"]));
   expect(router.state.location.pathname).toBe("/bibliothek");
   expect(router.state.location.search).toEqual({ project: "space-boys" });
   expect(searches(calls).at(-1)?.query.get("project")).toBe("space-boys");
+  // Der Eintrag des Projekts in der Seitenleiste bleibt markiert.
+  expect(
+    (await nav("Projects")).getByRole("link", { name: "Space Boys" }).getAttribute("aria-current"),
+  ).toBe("page");
 
   // Ein Filter in der Bibliothek lässt das Projekt stehen.
   type("Tag", "stil");

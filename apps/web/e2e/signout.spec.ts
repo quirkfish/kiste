@@ -33,7 +33,7 @@ test("sign out: a failed resumable upload is discarded on the server before the 
   await setupAdmin(page);
   await seed(baseURL).createProject("Moon Base");
   await page.goto("/p/moon-base");
-  await expect(page.getByText("No assets yet")).toBeVisible();
+  await expect(page.getByText("No assets in this project yet")).toBeVisible();
 
   // Was der Browser schickt, in Reihenfolge; die Adresse des Uploads aus `Location`.
   const requests: string[] = [];

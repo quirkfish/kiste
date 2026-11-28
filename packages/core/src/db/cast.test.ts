@@ -129,6 +129,8 @@ describe("Zustände", () => {
       ["kabine", "new", []],
     ]);
     expect(result.counts).toMatchObject({ waiting: 1, new: 1 });
+    // Der Eintrag im Eingang ist das Asset selbst; was nicht wartet, hat keinen.
+    expect(result.items.map((e) => e.waitingRef)).toEqual([`${project.slug}/anker`, null]);
     // Für Anna wartet nichts: Für sie ist Anker nur neu.
     expect(states(view(anna.id, project.id))).toEqual([
       ["kabine", "new"],
@@ -159,6 +161,12 @@ describe("Zustände", () => {
       ["candidate_set", "freier-lauf", "waiting", ["candidates"]],
       ["asset", "anker", "waiting", ["candidates"]],
       ["asset", "favorit-lauf-2", "new", []],
+    ]);
+    // Der Eintrag im Eingang ist das Set (beim Ziel der Lauf, der es warten lässt), nicht das Asset.
+    expect(result.items.map((e) => e.waitingRef)).toEqual([
+      `${project.slug}/freier-lauf`,
+      `${project.slug}/anker-lauf`,
+      null,
     ]);
     const set = result.items[0];
     expect(set).toMatchObject({ currentVersion: null, status: null, runs: 0, currentRun: null });

@@ -82,7 +82,7 @@ test("Projekt anlegen: Slug folgt dem Namen, bis er von Hand geändert wird", as
     description: "Das Wrack",
   });
   const link = await sidebar().findByRole("link", { name: "Bergeschlepper Rumpf 2" });
-  expect(link.getAttribute("href")).toBe("/bibliothek?project=rumpf");
+  expect(link.getAttribute("href")).toBe("/p/rumpf");
   expect((await page()).getByText("Das Wrack")).toBeTruthy();
 });
 
@@ -120,7 +120,7 @@ test("Projekt umbenennen und beschreiben ändert den Slug nicht", async () => {
     description: "Sterne",
   });
   const link = await sidebar().findByRole("link", { name: "Star Boys" });
-  expect(link.getAttribute("href")).toBe("/bibliothek?project=space-boys");
+  expect(link.getAttribute("href")).toBe("/p/space-boys");
   expect((await page()).getByText("Sterne")).toBeTruthy();
 });
 
@@ -297,9 +297,8 @@ test("Handy: Menü öffnet die Seitenleiste, ein Projekt schließt sie wieder", 
   expect(menu.getAttribute("aria-expanded")).toBe("true");
 
   fireEvent.click(await sidebar().findByRole("link", { name: "Space Boys" }));
-  await screen.findByRole("heading", { name: "Library", level: 1 });
-  expect(router.state.location.pathname).toBe("/bibliothek");
-  expect(router.state.location.search).toEqual({ project: "space-boys" });
+  await screen.findByRole("heading", { name: "Space Boys", level: 1 });
+  expect(router.state.location.pathname).toBe("/p/space-boys");
   expect(menu.getAttribute("aria-expanded")).toBe("false");
 });
 

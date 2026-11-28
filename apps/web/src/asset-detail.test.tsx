@@ -15,6 +15,7 @@ import { ASSETS_KEY, assetQuery, renditionsQuery } from "./api";
 import { useAssetUpdate } from "./components/asset-detail/use-asset-update";
 import {
   type Call,
+  castEntry,
   type FakeState,
   fakeServer,
   hit,
@@ -98,6 +99,8 @@ const server = (versions: Version[] = [V1, V2], extra: Partial<FakeState> = {}) 
     assets: [HULL, ANCHOR],
     versions: { [HULL.id]: versions },
     renditions: RENDITIONS,
+    // Die Projektseite ist die Besetzung (ADR 0025): Hull steht dort als Zeile.
+    cast: { "space-boys": { items: [castEntry("space-boys", "Hull")] } },
     ...extra,
   });
 
@@ -286,10 +289,10 @@ test("?v in der Adresse: bekannte Version wird gezeigt, unbekannte und ungültig
 
 test("ältere Version als aktuell markieren: Liste aktualisiert sich, die Asset-Liste zeigt ihr Thumbnail", async () => {
   const calls = server();
-  const router = renderApp("/p/space-boys");
+  const router = renderApp("/bibliothek?project=space-boys");
   const page = await main();
 
-  // Von der Projektliste per Karte auf die Detailseite (Karten sind verlinkt).
+  // Von der Bibliothek per Karte auf die Detailseite (Karten sind verlinkt).
   const link = await page.findByRole("link", { name: "Hull" });
   expect(link.getAttribute("href")).toBe("/p/space-boys/a/hull");
   const thumbnail = () =>
@@ -314,7 +317,7 @@ test("ältere Version als aktuell markieren: Liste aktualisiert sich, die Asset-
   // Zurück zur Liste: Sie holt neu (statt den Cache von vorhin zu zeigen) und zeigt das Thumbnail der Version 1.
   const searches = () => calls.filter((c) => c.route === "GET /search").length;
   const before = searches();
-  fireEvent.click(page.getByRole("link", { name: "Space Boys" }));
+  router.history.back();
   await waitFor(() => expect(thumbnail()).toBe(`/api/v1/blobs/${THUMB_1}`));
   expect(searches()).toBeGreaterThan(before);
 });
@@ -325,7 +328,7 @@ test("Versionsliste bleibt 30 s gültig: Wer zur Detailseite zurückkehrt, löst
   const listCalls = () => routes(calls).filter((r) => r === `GET /assets/${HULL.id}/versions`);
   expect(listCalls()).toHaveLength(1);
 
-  // Zur Projektliste und zurück zur Detailseite: Das Asset selbst lädt neu, die Versionen kommen aus dem Cache.
+  // Zur Projektseite und zurück zur Detailseite: Das Asset selbst lädt neu, die Versionen kommen aus dem Cache.
   fireEvent.click(page.getByRole("link", { name: "Space Boys" }));
   fireEvent.click(await page.findByRole("link", { name: "Hull" }));
   await page.findByRole("region", { name: "Versions" });
@@ -342,6 +345,7 @@ test("neue Version, während die Versionsliste noch im Cache liegt: kein „Vers
     assets: [one],
     versions: { [HULL.id]: [V1] },
     renditions: RENDITIONS,
+    cast: { "space-boys": { items: [castEntry("space-boys", "Hull")] } },
   });
   const router = renderApp("/p/space-boys/a/hull");
   const page = await main();

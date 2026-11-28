@@ -39,9 +39,9 @@ const lastSearch = (calls: Call[]) => searches(calls).at(-1)?.query;
 
 // Der erste Test der Datei lädt die Routen-Chunks kalt; auf dem NAS-Runner (viel langsamer, alle Dateien parallel)
 // braucht er dafür mehrere Sekunden. Darum ein großzügiges Timeout; die 5 s des Standards bleiben für alle anderen.
-test("Projektseite zeigt die Assets des Projekts als Zeilen, archivierte nicht", async () => {
+test("Bibliothek mit Projektfilter zeigt die Assets des Projekts als Zeilen, archivierte nicht", async () => {
   const calls = fakeServer({ loggedIn: true, projects: [SPACE, MOON], assets: ASSETS });
-  renderApp("/p/space-boys");
+  renderApp("/bibliothek?project=space-boys");
   const page = await main();
 
   await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor"]));
@@ -59,10 +59,8 @@ test("Projektseite zeigt die Assets des Projekts als Zeilen, archivierte nicht",
   const anchor = card("Anchor");
   expect(anchor.getByText("3D model")).toBeTruthy();
   expect(anchor.getByText("In review")).toBeTruthy();
-  // Im Projekt ist der Projektname am Treffer überflüssig.
-  expect(page.queryByRole("link", { name: "Space Boys" })).toBeNull();
-
   expect(Object.fromEntries(lastSearch(calls) ?? [])).toEqual({
+    kind: "any",
     project: "space-boys",
     sort: "created",
     limit: "48",
@@ -71,7 +69,7 @@ test("Projektseite zeigt die Assets des Projekts als Zeilen, archivierte nicht",
 
 test("Thumbnail lädt lazy aus den Blobs; ohne Thumbnail steht ein Platzhalter da", async () => {
   fakeServer({ loggedIn: true, projects: [SPACE], assets: [HULL, ANCHOR] });
-  renderApp("/p/space-boys");
+  renderApp("/bibliothek?project=space-boys");
   const page = await main();
 
   await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor"]));
@@ -87,26 +85,30 @@ test("Thumbnail lädt lazy aus den Blobs; ohne Thumbnail steht ein Platzhalter d
 
 test("Filter stehen in der Adresse und gehen an den Server; Zurücksetzen räumt auf", async () => {
   const calls = fakeServer({ loggedIn: true, projects: [SPACE], assets: ASSETS });
-  const router = renderApp("/p/space-boys");
+  const router = renderApp("/bibliothek?project=space-boys");
   const page = await main();
   await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor"]));
 
   type("Type", "model");
   await waitFor(() => expect(cards(page)).toEqual(["Anchor"]));
-  expect(router.state.location.search).toEqual({ type: "model" });
+  expect(router.state.location.search).toEqual({ project: "space-boys", type: "model" });
   expect(lastSearch(calls)?.get("type")).toBe("model");
 
   type("Status", "approved");
   await waitFor(() => expect(page.getByText("No matching assets")).toBeTruthy());
-  expect(router.state.location.search).toEqual({ type: "model", status: "approved" });
+  expect(router.state.location.search).toEqual({
+    project: "space-boys",
+    type: "model",
+    status: "approved",
+  });
 
   fireEvent.click(page.getByRole("button", { name: "Reset filters" }));
   await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor"]));
-  expect(router.state.location.search).toEqual({});
+  expect(router.state.location.search).toEqual({ project: "space-boys" });
 
   fireEvent.click(page.getByRole("checkbox", { name: "Show archived" }));
   await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor", "Legacy"]));
-  expect(router.state.location.search).toEqual({ archived: true });
+  expect(router.state.location.search).toEqual({ project: "space-boys", archived: true });
   expect(lastSearch(calls)?.get("archive")).toBe("all");
 
   type("Created from", "2026-01-01");
@@ -124,7 +126,7 @@ test("Filter stehen in der Adresse und gehen an den Server; Zurücksetzen räumt
 
 test("eine Datumswahl gilt nach kurzer Ruhe, ohne das Feld zu verlassen; ein halb getipptes Jahr (0002, 0020, 0202) löst nie eine Suche aus", async () => {
   const calls = fakeServer({ loggedIn: true, projects: [SPACE], assets: ASSETS });
-  const router = renderApp("/p/space-boys");
+  const router = renderApp("/bibliothek?project=space-boys");
   const page = await main();
   await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor"]));
   const before = searches(calls).length;
@@ -133,51 +135,61 @@ test("eine Datumswahl gilt nach kurzer Ruhe, ohne das Feld zu verlassen; ein hal
   for (const typed of ["0002-01-01", "0020-01-01", "0202-01-01"]) type("Created from", typed);
   // Länger als die Ruhezeit der Textfelder (300 ms): Auch sie übernimmt das Datum nicht.
   await new Promise((resolve) => setTimeout(resolve, 450));
-  expect(router.state.location.search).toEqual({});
+  expect(router.state.location.search).toEqual({ project: "space-boys" });
   expect(searches(calls)).toHaveLength(before);
   expect((page.getByLabelText("Created from") as HTMLInputElement).value).toBe("0202-01-01");
 
   // Das Jahr ist fertig (oder das Datum kommt aus dem Kalender des Browsers): Es gilt nach der Ruhezeit, ohne Verlassen.
   type("Created from", "2026-01-01");
-  expect(router.state.location.search).toEqual({}); // nicht sofort: erst nach der Ruhezeit
-  await waitFor(() => expect(router.state.location.search).toEqual({ from: "2026-01-01" }));
+  expect(router.state.location.search).toEqual({ project: "space-boys" }); // nicht sofort: erst nach der Ruhezeit
+  await waitFor(() =>
+    expect(router.state.location.search).toEqual({ project: "space-boys", from: "2026-01-01" }),
+  );
   await waitFor(() => expect(lastSearch(calls)?.get("from")).toBe("2026-01-01"));
   expect(document.activeElement).not.toBe(page.getByLabelText("Created to")); // nichts verlassen, nichts angeklickt
 
   // Auch eine zweite Wahl im selben Feld, und das Leeren des Feldes.
   type("Created from", "2026-03-05");
-  await waitFor(() => expect(router.state.location.search).toEqual({ from: "2026-03-05" }));
+  await waitFor(() =>
+    expect(router.state.location.search).toEqual({ project: "space-boys", from: "2026-03-05" }),
+  );
   type("Created from", "");
-  await waitFor(() => expect(router.state.location.search).toEqual({}));
+  await waitFor(() => expect(router.state.location.search).toEqual({ project: "space-boys" }));
 });
 
 test("ein halb getipptes Jahr gilt erst beim Verlassen des Feldes oder mit Enter", async () => {
   const calls = fakeServer({ loggedIn: true, projects: [SPACE], assets: ASSETS });
-  const router = renderApp("/p/space-boys");
+  const router = renderApp("/bibliothek?project=space-boys");
   const page = await main();
   await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor"]));
 
   type("Created from", "0020-01-01");
   await new Promise((resolve) => setTimeout(resolve, 450));
-  expect(router.state.location.search).toEqual({});
+  expect(router.state.location.search).toEqual({ project: "space-boys" });
   fireEvent.blur(page.getByLabelText("Created from"));
-  await waitFor(() => expect(router.state.location.search).toEqual({ from: "0020-01-01" }));
+  await waitFor(() =>
+    expect(router.state.location.search).toEqual({ project: "space-boys", from: "0020-01-01" }),
+  );
   await waitFor(() => expect(lastSearch(calls)?.get("from")).toBe("0020-01-01"));
 
   // Enter im Formular übernimmt ebenfalls, ohne das Feld zu verlassen.
   type("Created to", "0202-01-01");
   await new Promise((resolve) => setTimeout(resolve, 450));
-  expect(router.state.location.search).toEqual({ from: "0020-01-01" });
+  expect(router.state.location.search).toEqual({ project: "space-boys", from: "0020-01-01" });
   fireEvent.submit(page.getByRole("search", { name: "Filter assets" }));
   await waitFor(() =>
-    expect(router.state.location.search).toEqual({ from: "0020-01-01", to: "0202-01-01" }),
+    expect(router.state.location.search).toEqual({
+      project: "space-boys",
+      from: "0020-01-01",
+      to: "0202-01-01",
+    }),
   );
 });
 
 test("zu langer Suchbegriff und ungültiger Tag: Hinweis statt Fehlerkarte, ohne Anfrage", async () => {
   const calls = fakeServer({ loggedIn: true, projects: [SPACE], assets: ASSETS });
   // Der Tag kommt aus einem alten Link; der Server würde ihn mit 422 ablehnen.
-  const router = renderApp("/p/space-boys?tag=a%20b%3F");
+  const router = renderApp("/bibliothek?project=space-boys&tag=a%20b%3F");
   const page = await main();
 
   await page.findByText("Invalid search");
@@ -219,7 +231,7 @@ test("Tag-Filter „stil“ zeigt auch Assets mit dem Tag „stil/lowpoly“", a
 
 test("Tag-Vorschläge kommen beim Tippen vom Server", async () => {
   const calls = fakeServer({ loggedIn: true, projects: [SPACE], assets: ASSETS });
-  renderApp("/p/space-boys");
+  renderApp("/bibliothek?project=space-boys");
   const page = await main();
   await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor"]));
   // Vor der ersten Eingabe fragt die Ansicht keine Vorschläge ab.
@@ -245,7 +257,7 @@ test("Tag-Vorschläge kommen beim Tippen vom Server", async () => {
 test("Zustand kommt aus der Adresse; Ungültiges fällt weg", async () => {
   const calls = fakeServer({ loggedIn: true, projects: [SPACE], assets: ASSETS });
   renderApp(
-    "/p/space-boys?type=model&status=review&tag=stil&creator=rainer&from=2026-01-01&sort=name&archived=true",
+    "/bibliothek?project=space-boys&type=model&status=review&tag=stil&creator=rainer&from=2026-01-01&sort=name&archived=true",
   );
   const page = await main();
 
@@ -272,11 +284,12 @@ test("Zustand kommt aus der Adresse; Ungültiges fällt weg", async () => {
 
   // Kaputte Werte (von Hand getippt oder aus alten Links) brechen die Seite nicht.
   const bad = fakeServer({ loggedIn: true, projects: [SPACE], assets: ASSETS });
-  renderApp("/p/space-boys?type=bogus&sort=relevance&from=gestern&foo=bar");
+  renderApp("/bibliothek?project=space-boys&type=bogus&sort=relevance&from=gestern&foo=bar");
   await waitFor(() => expect(cards()).toEqual(["Hull", "Anchor"]));
   expect((screen.getByLabelText("Type") as HTMLSelectElement).value).toBe("");
   expect((screen.getByLabelText("Sort by") as HTMLSelectElement).value).toBe("created");
   expect(Object.fromEntries(lastSearch(bad) ?? [])).toEqual({
+    kind: "any",
     project: "space-boys",
     sort: "created",
     limit: "48",
@@ -285,37 +298,48 @@ test("Zustand kommt aus der Adresse; Ungültiges fällt weg", async () => {
 
 test("Zurück-Taste stellt den vorigen Filterzustand wieder her", async () => {
   fakeServer({ loggedIn: true, projects: [SPACE], assets: ASSETS });
-  const router = renderApp("/p/space-boys");
+  const router = renderApp("/bibliothek?project=space-boys");
   const page = await main();
   await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor"]));
 
   type("Type", "model");
   await waitFor(() => expect(cards(page)).toEqual(["Anchor"]));
   type("Tag", "stil");
-  await waitFor(() => expect(router.state.location.search).toEqual({ type: "model", tag: "stil" }));
+  await waitFor(() =>
+    expect(router.state.location.search).toEqual({
+      project: "space-boys",
+      type: "model",
+      tag: "stil",
+    }),
+  );
 
   router.history.back();
-  await waitFor(() => expect(router.state.location.search).toEqual({ type: "model" }));
+  await waitFor(() =>
+    expect(router.state.location.search).toEqual({ project: "space-boys", type: "model" }),
+  );
   expect((page.getByLabelText("Tag") as HTMLInputElement).value).toBe("");
 
   router.history.back();
   await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor"]));
   expect((page.getByLabelText("Type") as HTMLSelectElement).value).toBe("");
-  expect(router.state.location.search).toEqual({});
+  expect(router.state.location.search).toEqual({ project: "space-boys" });
 });
 
 test("Enter im Suchfeld übernimmt den Text sofort, ohne die Ruhezeit abzuwarten", async () => {
   const calls = fakeServer({ loggedIn: true, projects: [SPACE], assets: ASSETS });
-  const router = renderApp("/p/space-boys");
+  const router = renderApp("/bibliothek?project=space-boys");
   const page = await main();
   await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor"]));
 
   const field = page.getByRole("searchbox", { name: "Search text" });
   fireEvent.change(field, { target: { value: "  hull " } });
   fireEvent.submit(field.closest("form") as HTMLFormElement);
-  await waitFor(() => expect(router.state.location.search).toEqual({ q: "hull" }), {
-    timeout: 200,
-  });
+  await waitFor(
+    () => expect(router.state.location.search).toEqual({ project: "space-boys", q: "hull" }),
+    {
+      timeout: 200,
+    },
+  );
   await waitFor(() => expect(cards(page)).toEqual(["Hull"]));
   // Mit Suchbegriff gilt die Suche nach Bedarf: ein Wort genügt, und die Relevanz entscheidet die Reihenfolge.
   expect(lastSearch(calls)?.get("sort")).toBe("relevance");
@@ -406,7 +430,7 @@ test("1.000 Assets laden seitenweise per Cursor, nur wenn man ans Ende scrollt",
     hit("space-boys", `Asset ${String(i).padStart(4, "0")}`, { thumbnailSha256: SHA }),
   );
   const calls = fakeServer({ loggedIn: true, projects: [SPACE], assets });
-  renderApp("/p/space-boys");
+  renderApp("/bibliothek?project=space-boys");
   const page = await main();
 
   await waitFor(() => expect(cards(page)).toHaveLength(48));
@@ -442,7 +466,7 @@ test("Fehler beim Laden: Meldung, danach erneut versuchen", async () => {
     failing: ["GET /search"],
   };
   fakeServer(state);
-  renderApp("/p/space-boys");
+  renderApp("/bibliothek?project=space-boys");
   const page = await main();
 
   const alert = await page.findByRole("alert");
@@ -455,7 +479,7 @@ test("Fehler beim Laden: Meldung, danach erneut versuchen", async () => {
 
 test("Server nicht erreichbar: „No connection to the server“ statt „Unknown error“", async () => {
   fakeServer({ loggedIn: true, projects: [SPACE], assets: [HULL], offline: ["GET /search"] });
-  renderApp("/p/space-boys");
+  renderApp("/bibliothek?project=space-boys");
   const page = await main();
 
   const alert = await page.findByRole("alert", undefined, { timeout: 4000 });
@@ -467,7 +491,7 @@ test("Fehler beim Nachladen lässt die Karten stehen und lädt auf Wunsch weiter
   const assets = Array.from({ length: 60 }, (_, i) => hit("space-boys", `Asset ${i}`));
   const state = { loggedIn: true, projects: [SPACE], assets, failing: [] as string[] };
   const calls = fakeServer(state);
-  renderApp("/p/space-boys");
+  renderApp("/bibliothek?project=space-boys");
   const page = await main();
   await waitFor(() => expect(cards(page)).toHaveLength(48));
 
@@ -483,12 +507,12 @@ test("Fehler beim Nachladen lässt die Karten stehen und lädt auf Wunsch weiter
   expect(lastSearch(calls)?.get("cursor")).toBe("48");
 });
 
+// Den Leerzustand der Projektseite prüft `cast.test.tsx` (die Projektseite ist die Besetzung, ADR 0025).
 test("leere Zustände: Projekt ohne Assets, Suche ohne Treffer mit Zurücksetzen", async () => {
   fakeServer({ loggedIn: true, projects: [SPACE, MOON], assets: [HULL] });
-  const router = renderApp("/p/moon-base");
+  const router = renderApp("/bibliothek?project=moon-base");
   const page = await main();
   await page.findByText("No assets yet");
-  expect(page.getByText("Assets added to this project appear here.")).toBeTruthy();
   expect(page.queryByRole("button", { name: "Clear search and filters" })).toBeNull();
 
   router.history.push("/bibliothek?q=gibtsnicht&type=image");
@@ -510,7 +534,7 @@ test("leere Suche über alle Projekte: der Hinweis spricht nicht von „diesem P
 
 test("Ladezustand als Skeleton, bis die erste Seite da ist", async () => {
   fakeServer({ loggedIn: true, projects: [SPACE], assets: [HULL] });
-  renderApp("/p/space-boys");
+  renderApp("/bibliothek?project=space-boys");
   const page = await main();
   expect(await page.findAllByRole("status", { name: "Loading …" })).toBeTruthy();
   await waitFor(() => expect(cards(page)).toEqual(["Hull"]));
