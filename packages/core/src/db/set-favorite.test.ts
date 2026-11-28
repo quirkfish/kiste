@@ -38,6 +38,7 @@ import {
   schema,
   setAssetArchived,
   setFavorite,
+  setVersionStatus,
 } from "./index.ts";
 
 let db: Db;
@@ -453,7 +454,7 @@ describe("Entscheidung picked", () => {
       note: "",
       by: { handle: "rainer" },
     });
-    expect(getAsset(db, anchor.id)).toMatchObject({ currentVersion: 3, status: "draft" });
+    expect(getAsset(db, anchor.id)).toMatchObject({ currentVersion: 3, status: "approved" });
     expect(openThreads(set.id)).toEqual([
       { version: 3, body: "Gewählt: #3 statt deines Favoriten #2.", author: "rainer" },
     ]);
@@ -534,7 +535,7 @@ describe("Entscheidung picked", () => {
     ]);
   });
 
-  test("Passt nach neueren Versionen des Agenten: Die aktuelle Version bleibt, eine verworfene Wahl wird wieder Entwurf", () => {
+  test("Passt nach neueren Versionen des Agenten: Die aktuelle Version bleibt, eine verworfene Wahl wird freigegeben", () => {
     const { anchor, agent, bot, rainer, set } = seed();
     setFavorite(db, agent, set.id, 2);
     uploadToTarget(anchor.id, bot, 1);
@@ -560,7 +561,7 @@ describe("Entscheidung picked", () => {
     expect(getAsset(db, anchor.id).currentVersion).toBe(4);
     expect(listVersions(db, anchor.id).map((v) => [v.number, v.status])).toEqual([
       [1, "draft"],
-      [2, "draft"],
+      [2, "approved"],
       [3, "draft"],
       [4, "draft"],
     ]);
@@ -740,6 +741,64 @@ describe("Entscheidung picked", () => {
   });
 });
 
+describe("Entscheidung picked gibt frei (ADR 0025)", () => {
+  test("Passt: die Version der Wahl ist freigegeben, die aktuelle Version des Ziels bleibt; der Verlauf nennt den Menschen", () => {
+    const { anchor, agent, bot, rainer, set } = seed();
+    setFavorite(db, agent, set.id, 2);
+    uploadToTarget(anchor.id, bot, 1);
+    decideSet(db, human(rainer), set.id, pass(2));
+    expect(getAsset(db, anchor.id)).toMatchObject({ currentVersion: 3, status: "draft" });
+    expect(listVersions(db, anchor.id).map((v) => [v.number, v.status])).toEqual([
+      [1, "draft"],
+      [2, "approved"],
+      [3, "draft"],
+    ]);
+    expect(listStatusChanges(db, anchor.id, { version: 2 })).toMatchObject([
+      { from: "draft", to: "approved", actor: { handle: "rainer" } },
+    ]);
+  });
+
+  test("version: passt sie, wird freigegeben; passt sie nicht, version_changed und nichts ändert sich", () => {
+    const { anchor, agent, rainer, set } = seed();
+    setFavorite(db, agent, set.id, 2);
+    expect(() => decideSet(db, human(rainer), set.id, { ...pass(2), version: 1 })).toThrow(
+      expect.objectContaining({ code: "conflict", reason: "version_changed" }),
+    );
+    expect(getCandidateSet(db, set.id).decision).toBeNull();
+    expect(listStatusChanges(db, anchor.id)).toEqual([]);
+    decideSet(db, human(rainer), set.id, { ...pass(2), version: 2 });
+    expect(getAsset(db, anchor.id).status).toBe("approved");
+  });
+
+  test("eine schon freigegebene Version bleibt; die Wiederholung schreibt keinen zweiten Eintrag", () => {
+    const { anchor, agent, rainer, set } = seed();
+    setFavorite(db, agent, set.id, 2);
+    setVersionStatus(db, human(rainer), anchor.id, 2, { status: "approved" });
+    decideSet(db, human(rainer), set.id, pass(2));
+    decideSet(db, human(rainer), set.id, take(2));
+    expect(listStatusChanges(db, anchor.id, { version: 2 })).toHaveLength(1);
+  });
+
+  test("Keiner passt, dann Nehmen: die Version ist freigegeben", () => {
+    const { anchor, agent, rainer, set } = seed();
+    setFavorite(db, agent, set.id, 2);
+    decideSet(db, human(rainer), set.id, { kind: "none", note: "nein" });
+    decideSet(db, human(rainer), set.id, take(3));
+    expect(getAsset(db, anchor.id)).toMatchObject({ currentVersion: 3, status: "approved" });
+    decideSet(db, human(rainer), set.id, take(2));
+    expect(getAsset(db, anchor.id)).toMatchObject({ currentVersion: 2, status: "approved" });
+  });
+
+  test("auch mit dem Admin-Token (ohne Benutzer): freigegeben, Urheber leer", () => {
+    const { anchor, agent, set } = seed();
+    setFavorite(db, agent, set.id, 2);
+    decideSet(db, { userId: null }, set.id, pass(2));
+    expect(listStatusChanges(db, anchor.id, { version: 2 })).toMatchObject([
+      { from: "draft", to: "approved", actor: null },
+    ]);
+  });
+});
+
 describe("Entscheidung none", () => {
   test("mit Wahl: ihre Version wird verworfen, mit der Notiz; die Wahl bleibt gespeichert", () => {
     const { anchor, agent, bot, rainer, set } = seed();
@@ -773,12 +832,12 @@ describe("Entscheidung none", () => {
       reason: "Zu viel Rost",
     });
 
-    // Ein späteres picked derselben Nummer setzt sie zurück auf Entwurf.
+    // Ein späteres picked derselben Nummer gibt sie frei (ADR 0025).
     decideSet(db, human(rainer), set.id, pass(2));
-    expect(getAsset(db, anchor.id)).toMatchObject({ currentVersion: 2, status: "draft" });
+    expect(getAsset(db, anchor.id)).toMatchObject({ currentVersion: 2, status: "approved" });
     expect(listStatusChanges(db, anchor.id, { version: 2 }).at(-1)).toMatchObject({
       from: "rejected",
-      to: "draft",
+      to: "approved",
       actor: { handle: "rainer" },
     });
   });
@@ -954,6 +1013,10 @@ describe("Audit-Log", () => {
       },
       { action: "set.decided", details: { kind: "none", number: 2, reasons: [] } },
       {
+        action: "version.status_changed",
+        details: expect.objectContaining({ number: 1, from: "draft", to: "approved" }),
+      },
+      {
         action: "set.decided",
         details: {
           kind: "picked",
@@ -965,10 +1028,10 @@ describe("Audit-Log", () => {
           replaced: { kind: "none", byId: rainer.id },
         },
       },
-      // „Nehmen“ der verworfenen #2: wieder aktuell und Entwurf.
+      // „Nehmen“ der verworfenen #2: wieder aktuell und freigegeben.
       {
         action: "version.status_changed",
-        details: expect.objectContaining({ number: 2, from: "rejected", to: "draft" }),
+        details: expect.objectContaining({ number: 2, from: "rejected", to: "approved" }),
       },
       {
         action: "set.decided",

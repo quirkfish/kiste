@@ -1654,7 +1654,7 @@ export function setBuilt(
  * „Passt“ (`false`, ohne Angabe) bestätigt ihn nur als Wahl.
  */
 export type DecisionInput =
-  | { kind: "picked"; number: number; makeCurrent?: boolean }
+  | { kind: "picked"; number: number; makeCurrent?: boolean; version?: number }
   | { kind: "none"; reasons?: readonly OutcomeReason[]; note?: string };
 
 /**
@@ -1720,9 +1720,12 @@ function decidedTargetOf(tx: Conn, set: Asset, picked: Picked) {
  *   aktuelle, auch bei der bisherigen Wahl.
  * - `picked` ohne `makeCurrent` („Passt“): Kandidat `number` wird die Wahl (`confirmPick`), die aktuelle Version des
  *   Ziels bleibt; ohne Version im Ziel `conflict` (`not_in_target`).
- * - Beide: War die Version der Wahl im Ziel verworfen, setzt der Mensch sie auf Entwurf zurück.
+ * - Beide: Die Version der Wahl im Ziel wird freigegeben (`approved`, ADR 0025), auch eine verworfene; eine schon
+ *   freigegebene bleibt ohne neuen Verlaufseintrag. In einem Rohmaterial-Set nur, wenn `version` die Version nennt, die
+ *   der Mensch ansieht; ohne `version` dort wird eine verworfene wieder Entwurf. Nennt `version` eine andere (oder gibt
+ *   es keine): `conflict` (`version_changed`), nichts wird geschrieben.
  * - Beide in einem Rohmaterial-Set mit einem nicht gebauten Kandidaten: Er wird nur die Wahl (`pickUnbuilt`), ohne
- *   Kopie, ohne Ziel, ohne Änderung an der aktuellen Version und ohne Zurücksetzen auf Entwurf; der Thread bittet den
+ *   Kopie, ohne Ziel, ohne Änderung an der aktuellen Version und ohne Freigabe; der Thread bittet den
  *   Agenten, ihn zu bauen.
  * - `none`: Gibt es eine Wahl, wird ihre Version im Ziel verworfen (bei einer nicht gebauten Wahl die des Favoriten,
  *   `rejectPick`), mit der Notiz als Begründung (eine schon verworfene bleibt, wie sie ist; spätere Versionen auch; ein
@@ -1763,10 +1766,30 @@ export function decideSet(
         : confirmPick(tx, set, candidate);
       number = input.number;
       const { place } = picked;
-      if (place && statusOf(tx, place.versionId) === "rejected") {
-        setVersionStatus(tx, statusActor, place.targetId, place.versionNumber, {
-          status: "draft",
-        });
+      // `version`: die Version im Ziel, die der Mensch ansieht. Passt sie nicht mehr (der Agent hat den Kandidaten mit
+      // `set_built` umgehängt), bricht die Transaktion ab, auch die Entscheidung wird nicht geschrieben.
+      if (input.version !== undefined && place?.versionNumber !== input.version) {
+        throw new DomainError(
+          "conflict",
+          `Die Version im Ziel hat sich geändert (angezeigt: ${input.version}, jetzt: ${place?.versionNumber ?? "keine"})`,
+          "version_changed",
+        );
+      }
+      if (place) {
+        // ADR 0025: Die Entscheidung eines Menschen gibt die Version der Wahl frei, die er gesehen hat. In einem
+        // Rohmaterial-Set bestimmt der Agent mit `set_built`, welche Version zum Kandidaten gehört; dort nur, wenn
+        // die Anfrage sie nennt (`version`). Sonst: wie vor ADR 0025, eine verworfene wird Entwurf. Eine schon
+        // freigegebene bleibt (`setVersionStatus` schreibt dann nichts). Nicht-Rohmaterial: die Version ist die Kopie
+        // des Kandidaten (`makePick`), `set_built` weist solche Sets ab (`set_not_raw`).
+        if (!set.setRaw || input.version !== undefined) {
+          setVersionStatus(tx, statusActor, place.targetId, place.versionNumber, {
+            status: "approved",
+          });
+        } else if (statusOf(tx, place.versionId) === "rejected") {
+          setVersionStatus(tx, statusActor, place.targetId, place.versionNumber, {
+            status: "draft",
+          });
+        }
       }
     } else {
       rejectPick(tx, statusActor, set, note);

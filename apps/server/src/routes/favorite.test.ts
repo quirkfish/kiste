@@ -237,6 +237,40 @@ describe("PUT /candidate-sets/{id}/favorite", () => {
 });
 
 describe("PUT /candidate-sets/{id}/decision", () => {
+  test("version, die nicht passt: 409 version_changed, weder Entscheidung noch Status", async () => {
+    const s = await setup();
+    await s.favorite(s.set.id, 2);
+    const res = await s.decide(s.set.id, { kind: "picked", number: 2, version: 1 });
+    expect(res.status, JSON.stringify(res.body)).toBe(409);
+    expect(res.body.error.code).toBe("version_changed");
+    expect((await s.t.api("GET", `/candidate-sets/${s.set.id}`)).body.decision).toBeNull();
+    expect((await s.versions(s.anchor.id)).map((v) => v.status)).toEqual(["draft", "draft"]);
+    const ok = await s.decide(s.set.id, { kind: "picked", number: 2, version: 2 });
+    expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+    expect((await s.versions(s.anchor.id)).map((v) => v.status)).toEqual(["draft", "approved"]);
+  });
+
+  test("mit Idempotency-Key: die Wiederholung schreibt keinen zweiten Verlaufseintrag und keine zweite Audit-Zeile", async () => {
+    const s = await setup();
+    await s.favorite(s.set.id, 2);
+    const path = `/candidate-sets/${s.set.id}/decision`;
+    const body = { kind: "picked", number: 2 };
+    const first = await s.withKey(s.annaToken, "PUT", path, body, "dec-1");
+    expect(first.status, JSON.stringify(first.body)).toBe(200);
+    const again = await s.withKey(s.annaToken, "PUT", path, body, "dec-1");
+    expect(again.status).toBe(200);
+    expect(again.res.headers.get("Idempotent-Replayed")).toBe("true");
+    expect(again.body).toEqual(first.body);
+    const history = await s.t.api("GET", `/assets/${s.anchor.id}/versions/2/status-history`);
+    expect(history.body.items).toHaveLength(1);
+    expect((await s.t.api("GET", "/audit?action=set.decided")).body.items).toHaveLength(1);
+    expect(
+      (await s.t.api("GET", "/audit?action=version.status_changed")).body.items.filter(
+        (e: { details: { to: string } }) => e.details.to === "approved",
+      ),
+    ).toHaveLength(1);
+  });
+
   test("Nehmen #3 statt Favorit #2: #3 aktuell, der Thread an Kandidat 3, der Agent sieht ihn in der Gruppe des Sets", async () => {
     const s = await setup({ n: 4 });
     await s.favorite(s.set.id, 2);
@@ -369,7 +403,7 @@ describe("PUT /candidate-sets/{id}/decision", () => {
     expect(await s.openThreads(s.set.id)).toEqual([[3, "Gewählt: #3 statt deines Favoriten #2."]]);
   });
 
-  test("none mit Wahl: verworfen mit der Notiz, der Agent sieht beides; picked derselben Nummer: wieder Entwurf", async () => {
+  test("none mit Wahl: verworfen mit der Notiz, der Agent sieht beides; picked derselben Nummer: freigegeben", async () => {
     const s = await setup();
     await s.favorite(s.set.id, 2);
     const res = await s.decide(s.set.id, {
@@ -399,7 +433,7 @@ describe("PUT /candidate-sets/{id}/decision", () => {
     await s.decide(s.set.id, { kind: "picked", number: 2 });
     expect((await s.t.api("GET", `/assets/${s.anchor.id}`)).body).toMatchObject({
       currentVersion: 2,
-      status: "draft",
+      status: "approved",
     });
   });
 

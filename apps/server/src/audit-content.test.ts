@@ -936,6 +936,12 @@ const SCENARIOS: Scenario[] = [
       }),
     expect: (f, set, reply) => [
       {
+        action: "version.status_changed",
+        project_id: f.project.id,
+        target_ref: "space-boys/lauf-2@2",
+        details: { number: 2, from: "draft", to: "approved" },
+      },
+      {
         action: "set.decided",
         project_id: f.project.id,
         target_ref: "space-boys/lauf",

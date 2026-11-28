@@ -2912,6 +2912,11 @@
             "minimum": 1,
             "description": "Nummer des Kandidaten, der gilt; bei „Passt“ die der angezeigten Wahl, auch wenn der Agent inzwischen einen anderen Favoriten gesetzt hat"
           },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Die Version im Ziel, die der Mensch ansieht. Sie gehört zur Freigabe: In einem Rohmaterial-Set gibt die Entscheidung die Version der Wahl nur frei, wenn `version` angegeben ist und passt (dort bestimmt der Agent mit `set_built`, welche Version zum Kandidaten gehört); sonst 409 `version_changed`, und nichts wird geschrieben. Ohne Angabe wird dort nichts freigegeben. In anderen Sets ist die Angabe optional; sie wird dort nur gegen die Version der Wahl geprüft"
+          },
           "makeCurrent": {
             "type": "boolean",
             "default": false,
@@ -8947,6 +8952,19 @@
           },
           {
             "schema": {
+              "type": "string",
+              "enum": [
+                "true"
+              ],
+              "description": "`true`: nur Assets mit Löschvorschlag (ADR 0024)"
+            },
+            "required": false,
+            "description": "`true`: nur Assets mit Löschvorschlag (ADR 0024)",
+            "name": "deletionSuggested",
+            "in": "query"
+          },
+          {
+            "schema": {
               "anyOf": [
                 {
                   "type": "string",
@@ -10643,7 +10661,7 @@
           "Kandidaten-Sets"
         ],
         "summary": "Entscheidung eines Menschen: einen Kandidaten nehmen oder „Keiner passt“",
-        "description": "Schließt das Set ab (ADR 0020, ADR 0021); eine frühere Entscheidung wird ersetzt, samt Urheber und Zeit; zurücknehmen lässt sie sich nicht. Nicht für Agenten (403 `agent_decision_forbidden`).\n\n- `kind: \"picked\"`, `makeCurrent: false` („Passt“, ohne Angabe): Der Kandidat `number` wird die Wahl. Nichts wird kopiert, und die aktuelle Version des Ziels bleibt, auch wenn der Agent seit seinem Favoriten neuere hochgeladen hat. Der Kandidat muss schon als Version im Ziel liegen (409 `not_in_target`: dann „Nehmen“).\n- `kind: \"picked\"`, `makeCurrent: true` („Nehmen“): Der Kandidat `number` wird die Wahl, wie beim Favoriten: eine neue, aktuelle Version des Ziels oder seine schon vorhandene dort wieder aktuell, ohne Ziel ein neues Asset. Das gilt auch für die bisherige Wahl, deren Version nicht mehr die aktuelle ist (`target.version` ≠ `target.currentVersion`).\n- Bei beiden wird eine verworfene Version der Wahl im Ziel wieder Entwurf.\n- `kind: \"none\"` („Keiner passt“) mit Gründen und Notiz: Gibt es eine Wahl, wird ihre Version im Ziel verworfen, mit der Notiz als Begründung; spätere Versionen bleiben, wie sie sind. Die Wahl bleibt gespeichert (`decision.pick`).\n- In einem Rohmaterial-Set (`raw`, ADR 0021) kopiert Kiste nie einen Kandidaten ins Ziel. Ein gebauter Kandidat (mit Version im Ziel, `PUT …/built`) wirkt wie oben. Ein nicht gebauter wird bei „Nehmen“ und „Passt“ nur die Wahl: Kein Ziel entsteht, die aktuelle Version des Ziels bleibt, nichts wird Entwurf, und `decision.pick` hat `version: null` und `url: null` (ohne Ziel auch `ref: null`); `not_in_target` gibt es dort nicht. Bauen wird ihn der Agent. „Keiner passt“ mit einer nicht gebauten Wahl verwirft die Version des Favoriten im Ziel, wenn es eine gibt.\n\nDer Thread „Gewählt: #n statt deines Favoriten #m.“ folgt aus der Entscheidung: Ist sie `picked` und weicht die Wahl vom Favoriten des Agenten ab oder ist sie in einem Rohmaterial-Set nicht gebaut, gibt es danach genau einen offenen an diesem Kandidaten (Version = Nummer des Kandidaten, Autor: der Mensch); fehlt er, entsteht er, und der einer früheren Wahl wird erledigt. Bei einer nicht gebauten Wahl endet er mit „Bau daraus eine neue Version.“ (ohne Favorit: „Gewählt: #n. Bau daraus eine neue Version.“). In allen anderen Fällen (Wahl = Favorit, kein Favorit, `none`) wird ein offener solcher Thread erledigt.\n\nDer Agent liest die Entscheidung im offenen Feedback (`FeedbackGroup.decision`), den Thread in der Gruppe des Sets. Ein entschiedenes Set nimmt weder Favorit noch Kandidaten an (409 `set_decided`). Braucht den Scope `write`, bei `none` dazu `comment` (Gründe und Notiz sind Feedback). 409 `set_archived`, `target_archived`, `target_moved` wie bei `PUT …/favorite`.",
+        "description": "Schließt das Set ab (ADR 0020, ADR 0021); eine frühere Entscheidung wird ersetzt, samt Urheber und Zeit; zurücknehmen lässt sie sich nicht. Nicht für Agenten (403 `agent_decision_forbidden`).\n\n- `kind: \"picked\"`, `makeCurrent: false` („Passt“, ohne Angabe): Der Kandidat `number` wird die Wahl. Nichts wird kopiert, und die aktuelle Version des Ziels bleibt, auch wenn der Agent seit seinem Favoriten neuere hochgeladen hat. Der Kandidat muss schon als Version im Ziel liegen (409 `not_in_target`: dann „Nehmen“).\n- `kind: \"picked\"`, `makeCurrent: true` („Nehmen“): Der Kandidat `number` wird die Wahl, wie beim Favoriten: eine neue, aktuelle Version des Ziels oder seine schon vorhandene dort wieder aktuell, ohne Ziel ein neues Asset. Das gilt auch für die bisherige Wahl, deren Version nicht mehr die aktuelle ist (`target.version` ≠ `target.currentVersion`).\n- Bei beiden wird die Version der Wahl im Ziel freigegeben (`approved`, ADR 0025), auch eine verworfene; eine schon freigegebene bleibt, wie sie ist. Der Statusverlauf nennt den Menschen. In einem Rohmaterial-Set nur, wenn die Anfrage die Version nennt, die der Mensch ansieht (`version`), denn dort bestimmt der Agent mit `set_built`, welche Version zu einem Kandidaten gehört; passt sie nicht, 409 `version_changed` und nichts wird geschrieben. Ohne `version` wird dort nichts freigegeben (eine verworfene Version wird Entwurf).\n- `kind: \"none\"` („Keiner passt“) mit Gründen und Notiz: Gibt es eine Wahl, wird ihre Version im Ziel verworfen, mit der Notiz als Begründung; spätere Versionen bleiben, wie sie sind. Die Wahl bleibt gespeichert (`decision.pick`).\n- In einem Rohmaterial-Set (`raw`, ADR 0021) kopiert Kiste nie einen Kandidaten ins Ziel. Ein gebauter Kandidat (mit Version im Ziel, `PUT …/built`) wirkt wie oben. Ein nicht gebauter wird bei „Nehmen“ und „Passt“ nur die Wahl: Kein Ziel entsteht, die aktuelle Version des Ziels bleibt, nichts wird freigegeben, und `decision.pick` hat `version: null` und `url: null` (ohne Ziel auch `ref: null`); `not_in_target` gibt es dort nicht. Bauen wird ihn der Agent. „Keiner passt“ mit einer nicht gebauten Wahl verwirft die Version des Favoriten im Ziel, wenn es eine gibt.\n\nDer Thread „Gewählt: #n statt deines Favoriten #m.“ folgt aus der Entscheidung: Ist sie `picked` und weicht die Wahl vom Favoriten des Agenten ab oder ist sie in einem Rohmaterial-Set nicht gebaut, gibt es danach genau einen offenen an diesem Kandidaten (Version = Nummer des Kandidaten, Autor: der Mensch); fehlt er, entsteht er, und der einer früheren Wahl wird erledigt. Bei einer nicht gebauten Wahl endet er mit „Bau daraus eine neue Version.“ (ohne Favorit: „Gewählt: #n. Bau daraus eine neue Version.“). In allen anderen Fällen (Wahl = Favorit, kein Favorit, `none`) wird ein offener solcher Thread erledigt.\n\nDer Agent liest die Entscheidung im offenen Feedback (`FeedbackGroup.decision`), den Thread in der Gruppe des Sets. Ein entschiedenes Set nimmt weder Favorit noch Kandidaten an (409 `set_decided`). Braucht den Scope `write`, bei `none` dazu `comment` (Gründe und Notiz sind Feedback). 409 `set_archived`, `target_archived`, `target_moved` wie bei `PUT …/favorite`.",
         "parameters": [
           {
             "schema": {

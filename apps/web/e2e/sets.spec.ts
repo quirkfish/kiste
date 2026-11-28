@@ -71,7 +71,7 @@ test("set page: keep #2 and take #3 with the keyboard; both wait 5 s with Undo, 
   await expect(taken).toHaveAttribute("data-state", "done", SENT);
   const decided = await data.candidateSet(set.id);
   expect(decided).toMatchObject({ pick: 3, decision: { kind: "picked", pick: { number: 3 } } });
-  // Das Ziel entstand mit der Wahl (Name des Sets); #3 ist seine aktuelle Version, ein Entwurf.
+  // Das Ziel entstand mit der Wahl (Name des Sets); #3 ist seine aktuelle Version und freigegeben (ADR 0025).
   const target = decided.target;
   expect(target).toMatchObject({ name: "Anchor Run", version: 1 });
   await expect(taken.getByRole("link", { name: "Open asset" })).toHaveAttribute(
@@ -79,7 +79,7 @@ test("set page: keep #2 and take #3 with the keyboard; both wait 5 s with Undo, 
     `/p/${target?.ref.replace("/", "/a/")}?v=1`,
   );
   const [version] = await data.versions(target?.id ?? "");
-  expect(version).toMatchObject({ status: "draft", provenance: { candidate: { number: 3 } } });
+  expect(version).toMatchObject({ status: "approved", provenance: { candidate: { number: 3 } } });
 
   // Noch auf der Seite: das schlanke Band, „Picked“ führt zur Version im Ziel; die Aktionen bleiben.
   await expect(page).toHaveURL(/\/sets\/anchor-run$/);

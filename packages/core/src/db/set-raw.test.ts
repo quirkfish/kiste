@@ -22,6 +22,7 @@ import {
   listAssets,
   listCandidates,
   listComments,
+  listStatusChanges,
   listVersions,
   moveAsset,
   openDb,
@@ -33,6 +34,7 @@ import {
   setAssetArchived,
   setBuilt,
   setFavorite,
+  setVersionStatus,
 } from "./index.ts";
 
 let db: Db;
@@ -514,7 +516,7 @@ describe("Entscheidungen", () => {
       [2, "rejected"],
     ]);
     expect(openThreads(set.id)).toEqual([]);
-    // Nehmen eines nicht gebauten setzt nichts auf Entwurf zurück.
+    // Nehmen eines nicht gebauten gibt nichts frei und setzt nichts zurück.
     decideSet(db, human(rainer), set.id, take(4));
     expect(getAsset(db, durst.id).status).toBe("rejected");
   });
@@ -524,6 +526,57 @@ describe("Entscheidungen", () => {
     decideSet(db, human(rainer), set.id, take(2));
     decideSet(db, human(rainer), set.id, { kind: "none" });
     expect(listVersions(db, durst.id).map((v) => v.status)).toEqual(["draft"]);
+  });
+});
+
+describe("Entscheidung picked und Freigabe in Rohmaterial-Sets (ADR 0025)", () => {
+  /** Ein gebauter Kandidat #1 (Version 2 im Ziel). */
+  function builtSeed() {
+    const s = seed();
+    build(s.durst.id, s.bot, 1);
+    setBuilt(db, s.agent, s.set.id, { number: 1 });
+    return s;
+  }
+
+  test("Passt ohne version: nichts wird freigegeben; eine verworfene Version wird wieder Entwurf", () => {
+    const { durst, rainer, set } = builtSeed();
+    decideSet(db, human(rainer), set.id, pass(1));
+    expect(listVersions(db, durst.id).map((v) => v.status)).toEqual(["draft", "draft"]);
+    setVersionStatus(db, human(rainer), durst.id, 2, { status: "rejected", reason: "nein" });
+    decideSet(db, human(rainer), set.id, pass(1));
+    expect(listVersions(db, durst.id).map((v) => v.status)).toEqual(["draft", "draft"]);
+  });
+
+  test("mit passender version: freigegeben, der Verlauf nennt den Menschen", () => {
+    const { durst, rainer, set } = builtSeed();
+    decideSet(db, human(rainer), set.id, { ...pass(1), version: 2 });
+    expect(listVersions(db, durst.id).map((v) => v.status)).toEqual(["draft", "approved"]);
+    expect(listStatusChanges(db, durst.id, { version: 2 })).toMatchObject([
+      { from: "draft", to: "approved", actor: { handle: "rainer" } },
+    ]);
+  });
+
+  test("der Agent hängt den Kandidaten nach dem Laden um: version_changed, weder Entscheidung noch Status ändern sich", () => {
+    const { agent, bot, durst, rainer, set } = builtSeed();
+    build(durst.id, bot, 2);
+    setBuilt(db, agent, set.id, { number: 1, version: 3 });
+    expect(() => decideSet(db, human(rainer), set.id, { ...pass(1), version: 2 })).toThrow(
+      expect.objectContaining({ code: "conflict", reason: "version_changed" }),
+    );
+    expect(getCandidateSet(db, set.id).decision).toBeNull();
+    expect(listVersions(db, durst.id).map((v) => v.status)).toEqual(["draft", "draft", "draft"]);
+    expect(listStatusChanges(db, durst.id)).toEqual([]);
+    // Mit der jetzigen Version geht es.
+    decideSet(db, human(rainer), set.id, { ...pass(1), version: 3 });
+    expect(listVersions(db, durst.id).map((v) => v.status)).toEqual(["draft", "draft", "approved"]);
+  });
+
+  test("version bei einer nicht gebauten Wahl: version_changed", () => {
+    const { rainer, set } = seed();
+    expect(() => decideSet(db, human(rainer), set.id, { ...take(2), version: 1 })).toThrow(
+      expect.objectContaining({ code: "conflict", reason: "version_changed" }),
+    );
+    expect(getCandidateSet(db, set.id).decision).toBeNull();
   });
 });
 
