@@ -102,7 +102,13 @@ test("der Login vergisst zurückgehaltene Aktionen an Sets, die einer anderen Pe
   heldActions.claim("u-anna");
   heldActions.hold({
     kind: "take",
-    set: { id: "set1", projectSlug: "space-boys", slug: "anker-lauf", name: "Anker-Lauf" },
+    target: {
+      kind: "set",
+      id: "set1",
+      projectSlug: "space-boys",
+      slug: "anker-lauf",
+      name: "Anker-Lauf",
+    },
     number: 3,
     body: { kind: "picked", number: 3 },
     from: "/",

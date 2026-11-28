@@ -74,7 +74,9 @@
       "pile": {
         "title": "Everything seen",
         "hint": "This is what agents decided themselves: runs with a favourite and versions they consider done. None of it waits for you — you may confirm it, but you don't have to."
-      }
+      },
+      "newIn": "New since your last pass:",
+      "newInLink": "{{name}}, {{count}} new"
     },
     "header": {
       "position": "{{number}} of {{total}}",
@@ -478,7 +480,9 @@
       "state": "Nothing in this state right now.",
       "project": "No assets in this project yet",
       "projectHint": "Drop files here or upload them; they then appear under “New”."
-    }
+    },
+    "markSeen": "Mark {{count}} in the project as seen",
+    "newShort": "new"
   },
   "members": {
     "title": "Members",
@@ -987,7 +991,9 @@
         "conflict": "This candidate was already kept, or the set changed in the meantime.",
         "invalid": "The server rejected this action.",
         "not_found": "The set no longer exists."
-      }
+      },
+      "seen": "Marked as seen",
+      "toProject": "To the project"
     },
     "summary": {
       "favorite": "Agent's favorite: #{{number}}",

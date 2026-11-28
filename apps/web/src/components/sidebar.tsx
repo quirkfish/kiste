@@ -7,7 +7,7 @@ import { useCallback, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { inboxCountsQuery } from "@/api";
 import { AgentNav } from "@/components/agent-nav";
-import { NAV_ITEM, NAV_LABEL, useNavScope, useWorkshopScope } from "@/components/nav-parts";
+import { Count, NAV_ITEM, NAV_LABEL, useNavScope, useWorkshopScope } from "@/components/nav-parts";
 import { ProjectNav } from "@/components/project-nav";
 import { Button } from "@/components/ui/button";
 import { UserMenu } from "@/components/user-menu";
@@ -51,24 +51,6 @@ function useSearchShortcut(focusSearch: () => void) {
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [focusSearch]);
-}
-
-/**
- * Wie viele Einträge eine Liste des Eingangs hat, als Marke am Eintrag der Werkstatt; bei 0 oder solange der Zähler
- * fehlt, steht nichts da. „Wartet auf dich“ ist dunkel, es ruft; „Wartet auf Agenten“ ist zurückhaltend.
- */
-function Count({ value, calm }: { value: number | undefined; calm: boolean }) {
-  if (!value) return null;
-  return (
-    <span
-      className={cn(
-        "mono ml-auto inline-flex h-5 min-w-[22px] items-center justify-center rounded-full px-[7px] font-semibold text-xs",
-        calm ? "bg-sidebar-border text-foreground" : "bg-primary text-primary-foreground",
-      )}
-    >
-      {value}
-    </span>
-  );
 }
 
 /** Hauptnavigation: die Gruppen der Liste `NAV` mit ihren eingeschalteten Einträgen. */

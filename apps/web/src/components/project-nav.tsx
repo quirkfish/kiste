@@ -3,7 +3,8 @@ import { Link } from "@tanstack/react-router";
 import { SettingsIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { projectsQuery } from "@/api";
-import { NAV_ITEM, NavSection, useNavScope } from "@/components/nav-parts";
+import { useProjectNew } from "@/components/cast/use-new";
+import { Count, NAV_ITEM, NavSection, useNavScope } from "@/components/nav-parts";
 import { ErrorState } from "@/components/states";
 import { Skeleton } from "@/components/ui/skeleton";
 import { hardError } from "@/lib/errors";
@@ -19,6 +20,7 @@ export function ProjectNav({ onNavigate }: { onNavigate: () => void }) {
   const scope = useNavScope();
   const active = projects.data?.filter((p) => !p.archivedAt);
   const noAccess = useNoProjects();
+  const news = useProjectNew();
 
   return (
     <NavSection label={t("nav.projects")}>
@@ -57,6 +59,7 @@ export function ProjectNav({ onNavigate }: { onNavigate: () => void }) {
                 {Array.from(project.name)[0]?.toUpperCase()}
               </span>
               <span className="truncate">{project.name}</span>
+              <Count value={news.byProject(project.slug)?.new} calm label={t("cast.newShort")} />
             </Link>
           </li>
         ))}

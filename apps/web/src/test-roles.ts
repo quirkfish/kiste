@@ -19,5 +19,6 @@ export function asRole(role: ProjectRole, slug = "space-boys"): Pick<FakeState, 
  */
 export async function roleLoaded(name: string) {
   const nav = await screen.findByRole("navigation", { name: "Projects" });
-  await within(nav).findByRole("link", { name });
+  // Hinter dem Namen kann die ruhige Marke „n neu“ stehen (ADR 0025).
+  await within(nav).findByRole("link", { name: new RegExp(`^${name}(, \\d+ new)?$`) });
 }

@@ -9,19 +9,20 @@ import {
   type HeldInput,
   HOLD_MS,
   keepingNumbers,
+  seenProjectSlugs,
 } from "@/lib/held-actions";
 
 const SET = { id: "set1", projectSlug: "space-boys", slug: "anker-lauf", name: "Anker-Lauf" };
 const take = (number: number, set = SET): HeldInput => ({
   kind: "take",
-  set,
+  target: { kind: "set", ...set },
   number,
   body: { kind: "picked", number },
   from: "/?entry=space-boys/anker-lauf",
 });
 const keep = (number: number): HeldInput => ({
   kind: "keep",
-  set: SET,
+  target: { kind: "set", ...SET },
   number,
   body: { ids: [`set1-v${number}`], target: { kind: "new-asset", name: `anker_${number}` } },
   from: "/p/space-boys/sets/anker-lauf",
@@ -163,7 +164,9 @@ test("eine zweite Entscheidung am selben Set ersetzt die wartende (Doppelklick, 
   const last = held.hold(take(4));
   // An einem anderen Set wartet eine eigene Entscheidung.
   held.hold(take(2, { ...SET, id: "set2" }));
-  expect(held.getSnapshot().map((a) => [a.set.id, a.kind, a.number])).toEqual([
+  expect(
+    held.getSnapshot().map((a) => [a.target.kind === "set" ? a.target.id : "", a.kind, a.number]),
+  ).toEqual([
     ["set1", "keep", 5],
     ["set1", "take", 4],
     ["set2", "take", 2],
@@ -218,4 +221,45 @@ test("`claim`: Meldet sich in diesem Tab eine andere Person an, vergisst der Spe
   expect(held.getSnapshot()).toEqual([]);
   await vi.advanceTimersByTimeAsync(HOLD_MS);
   expect(sent).toEqual([]);
+});
+
+const seen = (slug = "kritzel", until = "2026-01-01T00:00:00.000Z"): HeldInput => ({
+  kind: "seen",
+  target: { kind: "project", slug, name: "Kritzel" },
+  body: { until },
+  from: `/p/${slug}`,
+});
+
+test("„Alles gesehen“ geht wie ein Urteil nach 5 s raus, lässt sich zurücknehmen und ersetzt sich selbst", async () => {
+  const { held, sent, states } = store();
+  const first = held.hold(seen());
+  held.hold(seen("kritzel", "2026-01-02T00:00:00.000Z"));
+  expect(held.getSnapshot()).toHaveLength(1);
+  expect(held.getSnapshot()[0]?.id).not.toBe(first.id);
+  expect([...seenProjectSlugs(held.getSnapshot())]).toEqual(["kritzel"]);
+
+  const undone = held.undo(held.getSnapshot()[0]?.id ?? 0);
+  expect(undone?.kind).toBe("seen");
+  expect(seenProjectSlugs(held.getSnapshot()).size).toBe(0);
+  await vi.advanceTimersByTimeAsync(HOLD_MS);
+  expect(sent).toEqual([]);
+
+  held.hold(seen());
+  await vi.advanceTimersByTimeAsync(HOLD_MS);
+  expect(sent).toHaveLength(1);
+  expect(sent[0]?.body).toEqual({ until: "2026-01-01T00:00:00.000Z" });
+  expect(states()).toEqual(["done"]);
+});
+
+test("„Alles gesehen“ ersetzt keine Entscheidung an einem Set und umgekehrt; ein Fehler hebt die Sicht auf", async () => {
+  const { held, states } = store((action) =>
+    action.kind === "seen" ? new Error("nein") : undefined,
+  );
+  held.hold(take(1));
+  held.hold(seen());
+  expect(held.getSnapshot()).toHaveLength(2);
+  expect(decidingSetIds(held.getSnapshot())).toEqual(new Set([SET.id]));
+  await vi.advanceTimersByTimeAsync(HOLD_MS);
+  expect(states()).toEqual(["done", "failed"]);
+  expect(seenProjectSlugs(held.getSnapshot()).size).toBe(0);
 });

@@ -10,6 +10,7 @@ import { blobUrl, projectsQuery } from "@/api";
 import { Actor } from "@/components/actor";
 import { TYPE_ICONS } from "@/components/asset-badges";
 import { VersionWaveform } from "@/components/asset-card";
+import { useProjectNew } from "@/components/cast/use-new";
 import { ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import {
@@ -303,6 +304,39 @@ function More({
 }
 
 /**
+ * Unter dem Leerzustand von „Wartet auf dich“ (ADR 0025, Abschnitt 2): die Projekte, in denen es Neues gibt, je mit Link auf
+ * ihre Liste „Neu“ (`/p/<slug>?state=new`). Ohne Neues steht nichts da.
+ */
+function NewInProjects() {
+  const { t } = useTranslation();
+  const news = useProjectNew().items?.filter((item) => item.new > 0);
+  const projects = useQuery(projectsQuery).data;
+  if (!news?.length) return null;
+  return (
+    <div data-slot="new-in-projects" className="mt-2 grid gap-1 text-sm">
+      <p className="font-medium">{t("inbox.empty.newIn")}</p>
+      <ul className="grid gap-0.5">
+        {news.map((item) => (
+          <li key={item.projectId}>
+            <Link
+              to="/p/$project"
+              params={{ project: item.projectSlug }}
+              search={{ state: "new" }}
+              className="inline-flex min-h-8 items-center text-primary underline-offset-4 hover:underline max-lg:min-h-11"
+            >
+              {t("inbox.empty.newInLink", {
+                name: projects?.find((p) => p.slug === item.projectSlug)?.name ?? item.projectSlug,
+                count: item.new,
+              })}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
  * Der Leerzustand der Liste (Schlüssel ohne `.title`/`.hint`): Ohne Projekt gibt es nichts zu erledigen und nichts zu
  * filtern, das geht vor; sonst die Filter, sonst die Seite. Die Ansage in `inbox-page.tsx` nimmt denselben.
  */
@@ -416,6 +450,7 @@ export function InboxList({
               {empty !== "inbox.empty.filtered" && (
                 <p className="text-muted-foreground text-sm">{t(`${empty}.hint`)}</p>
               )}
+              {empty === "inbox.empty.me" && <NewInProjects />}
               {narrowed && (
                 <Button
                   variant="outline"

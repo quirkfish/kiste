@@ -1,7 +1,8 @@
 import type { AssetRun } from "@kiste/api";
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { CastEntry } from "@/lib/cast";
+import { HOLD_MS } from "@/lib/held-actions";
 import { candidate } from "./test-candidates";
 import {
   type Call,
@@ -247,7 +248,7 @@ test("Kopf: Abgleich, Link in die Bibliothek; die Seitenleiste verlinkt das Proj
     "/bibliothek?project=space-boys",
   );
   const sidebar = within(screen.getByRole("navigation", { name: "Projects" }));
-  expect(sidebar.getByRole("link", { name: "Space Boys" }).getAttribute("href")).toBe(
+  expect(sidebar.getByRole("link", { name: /^Space Boys/ }).getAttribute("href")).toBe(
     "/p/space-boys",
   );
 });
@@ -419,3 +420,132 @@ test("Aufklappen eines Bildes: die Kandidaten des Laufs als Vorschau mit Nummer 
   fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
   expect(await versions.findByRole("link", { name: "v1" })).toBeTruthy();
 }, 15_000);
+
+// „Alles gesehen“ (ADR 0025, Abschnitt 2, #350): ein Klick für „Neu“, 5 s zurückgehalten, Zahlen in Seitenleiste und Eingang.
+const ASOF = "2026-01-01T00:00:00.000Z";
+const seenCalls = (calls: Call[]) =>
+  calls.filter((c) => c.route === "PUT /projects/space-boys/seen");
+const heldNotices = () =>
+  [...document.querySelectorAll<HTMLElement>("[data-slot=held-notice]")].map((n) => ({
+    state: n.dataset.state,
+    text: n.textContent,
+  }));
+const fakeTimers = () =>
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+const elapse = (ms = HOLD_MS) => act(() => vi.advanceTimersByTimeAsync(ms));
+const sidebarProject = () =>
+  within(screen.getByRole("navigation", { name: "Projects" })).getByRole("link", {
+    name: /^Space Boys/,
+  });
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+test("Alles gesehen: die Schaltfläche nennt die Zahl des ganzen Projekts, auch mit Typfilter; nach 5 s geht die Marke mit asOf raus, Neu ist leer, die Seitenleiste ohne Zahl", async () => {
+  fakeTimers();
+  const calls = server([
+    ANKER,
+    BOOM,
+    castEntry("space-boys", "Zisch2", { state: "new", type: "audio" }),
+    HELD,
+  ]);
+  renderApp("/p/space-boys?type=image");
+  const button = await screen.findByRole("button", { name: "Mark 2 in the project as seen" });
+  // Der Typfilter „Bild“ gilt für die Schalter (Boom ist Ton), nicht für die Schaltfläche.
+  expect(states().getByRole("link", { name: /^New, 0/ })).toBeTruthy();
+  expect(sidebarProject().textContent).toMatch(/2 new$/);
+
+  fireEvent.click(button);
+  expect(heldNotices()).toEqual([{ state: "held", text: "Marked as seen · Space BoysUndo" }]);
+  expect(screen.queryByRole("button", { name: /as seen$/ })).toBeNull();
+  expect(sidebarProject().textContent).not.toMatch(/new$/);
+  expect(seenCalls(calls)).toEqual([]);
+
+  await elapse();
+  await waitFor(() => expect(seenCalls(calls).map((c) => c.body)).toEqual([{ until: ASOF }]));
+  // Die Besetzung und die Zahlen sind danach neu geladen; der Hinweis endet damit.
+  await waitFor(() => expect(heldNotices()).toEqual([]));
+  expect(screen.queryByRole("button", { name: /as seen$/ })).toBeNull();
+  expect(sidebarProject().textContent).not.toMatch(/new$/);
+  expect(calls.filter((c) => c.route === "GET /cast/counts").length).toBeGreaterThan(1);
+});
+
+test("Alles gesehen: Rückgängig binnen 5 s lässt alles, wie es war; der Server hört nichts", async () => {
+  fakeTimers();
+  const calls = server([ANKER, BOOM, HELD]);
+  renderApp("/p/space-boys?state=new");
+  fireEvent.click(await screen.findByRole("button", { name: "Mark 1 in the project as seen" }));
+  await waitFor(() => expect(rowNames()).toEqual([]));
+  expect(states().getByRole("link", { name: /^New, 0/ })).toBeTruthy();
+
+  await elapse(HOLD_MS - 1000);
+  const notice = document.querySelector("[data-slot=held-notice]") as HTMLElement;
+  fireEvent.click(within(notice).getByRole("button", { name: "Undo" }));
+  await waitFor(() => expect(rowNames()).toEqual(["Boom"]));
+  expect(states().getByRole("link", { name: /^New, 1/ })).toBeTruthy();
+  expect(sidebarProject().textContent).toMatch(/1 new$/);
+  expect(screen.getByRole("button", { name: "Mark 1 in the project as seen" })).toBeTruthy();
+  await elapse(HOLD_MS * 2);
+  expect(seenCalls(calls)).toEqual([]);
+});
+
+test("Alles gesehen: was neu war, steht solange in seinem Zustand im Spiel; die Ansicht bleibt bei „Neu“ und Rückgängig stellt sie her", async () => {
+  fakeTimers();
+  server([BOOM, HELD, SKIZZE]);
+  const router = renderApp("/p/space-boys");
+  fireEvent.click(await screen.findByRole("button", { name: "Mark 1 in the project as seen" }));
+  // „Neu“ bleibt gewählt (die Adresse hält es fest) und ist leer; die Zahl wandert zum Zustand im Spiel.
+  await waitFor(() => expect(router.state.location.search).toMatchObject({ state: "new" }));
+  await waitFor(() =>
+    expect(names(states().getAllByRole("link"))).toEqual([
+      "Waiting for you, 0",
+      "New, 0",
+      "In game, 2",
+      "Left the game, 0",
+      "Never in game, 1",
+      "All, 3",
+    ]),
+  );
+  expect(rowNames()).toEqual([]);
+  expect(screen.getByText("Nothing in this state right now.")).toBeTruthy();
+
+  // „Alle“ zeigt es unter „Im Spiel“.
+  fireEvent.click(states().getByRole("link", { name: /^All/ }));
+  await waitFor(() => expect(rowNames()).toEqual(["Boom", "Held", "Skizze"]));
+  expect(document.querySelectorAll("main section > h2")).toHaveLength(2);
+
+  fireEvent.click(states().getByRole("link", { name: /^New/ }));
+  const notice = document.querySelector("[data-slot=held-notice]") as HTMLElement;
+  fireEvent.click(within(notice).getByRole("button", { name: "Undo" }));
+  await waitFor(() => expect(rowNames()).toEqual(["Boom"]));
+  expect(router.state.location.search).toMatchObject({ state: "new" });
+  expect(states().getByRole("link", { name: /^New, 1/ })).toBeTruthy();
+});
+
+test("Seitenleiste: der Name des Projekts und „n new“ sind durch ein Komma getrennt", async () => {
+  server([BOOM]);
+  renderApp("/p/space-boys");
+  await screen.findByRole("button", { name: "Mark 1 in the project as seen" });
+  expect(
+    within(screen.getByRole("navigation", { name: "Projects" })).getByRole("link", {
+      name: "Space Boys, 1 new",
+    }),
+  ).toBeTruthy();
+});
+
+test("Alles gesehen: ohne Neues gibt es keine Schaltfläche", async () => {
+  server([ANKER, HELD]);
+  renderApp("/p/space-boys");
+  await (await main()).findByRole("link", { name: "Anker" });
+  expect(screen.queryByRole("button", { name: /as seen$/ })).toBeNull();
+  expect(sidebarProject().textContent).not.toMatch(/new$/);
+});
+
+test("Eingang ohne Aufgaben nennt die Projekte mit Neuem, je mit Link auf ?state=new", async () => {
+  server([ANKER, BOOM]);
+  renderApp("/");
+  const link = await screen.findByRole("link", { name: "Space Boys, 1 new" });
+  expect(link.getAttribute("href")).toBe("/p/space-boys?state=new");
+  expect(screen.getByText("New since your last pass:")).toBeTruthy();
+});

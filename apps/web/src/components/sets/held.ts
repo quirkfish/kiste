@@ -2,7 +2,7 @@
 // Ansicht, die gehandelt hat, ist beim Senden oft schon weg (im Eingang rückt der nächste Eintrag nach). Gesendet wird mit dem Client der
 // App, immer mit `keepalive`: Die Anfrage läuft auch dann zu Ende, wenn die Seite gerade geht, ob `flush` sie beim
 // Verlassen losschickte oder die Frist kurz davor.
-import { type CandidatesPromote, type SetDecisionInput, unwrap } from "@kiste/api";
+import { type CandidatesPromote, type components, type SetDecisionInput, unwrap } from "@kiste/api";
 import { useSyncExternalStore } from "react";
 import { client } from "@/api";
 import { awaitsBuild } from "@/lib/candidates";
@@ -19,8 +19,9 @@ function slugsOf(ref: string) {
   return { projectSlug, slug };
 }
 
-async function send(action: HeldAction): Promise<HeldResult | undefined> {
-  const params = { path: { id: action.set.id }, header: { "idempotency-key": action.key } };
+/** Eine Aktion an einem Set: „+ Behalten“ oder eine Entscheidung. */
+async function sendSet(action: HeldAction, setId: string): Promise<HeldResult | undefined> {
+  const params = { path: { id: setId }, header: { "idempotency-key": action.key } };
   const keepalive = true;
   if (action.kind === "keep") {
     const { asset } = unwrap(
@@ -44,6 +45,28 @@ async function send(action: HeldAction): Promise<HeldResult | undefined> {
   return set.target
     ? { ...slugsOf(set.target.ref), version: set.target.version ?? undefined }
     : undefined;
+}
+
+/** „Alles gesehen“ (ADR 0025): ein Zeitpunkt je Mensch und Projekt, der Wiederholen verträgt; kein `Idempotency-Key`. */
+async function sendSeen(action: HeldAction, project: string): Promise<undefined> {
+  unwrap(
+    await client.api.PUT("/projects/{project}/seen", {
+      params: { path: { project } },
+      body: action.body as components["schemas"]["CastSeenBody"],
+      keepalive: true,
+    }),
+  );
+}
+
+/** Wohin eine Aktion geht, richtet sich nach ihrem Ziel; eine neue Art Ziel muss hier eine Antwort bekommen. */
+function send(action: HeldAction): Promise<HeldResult | undefined> {
+  const { target } = action;
+  switch (target.kind) {
+    case "set":
+      return sendSet(action, target.id);
+    case "project":
+      return sendSeen(action, target.slug);
+  }
 }
 
 export const heldActions = createHeldStore({ send });

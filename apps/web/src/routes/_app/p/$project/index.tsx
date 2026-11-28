@@ -64,6 +64,7 @@ function ProjectCast({ project }: { project: Project }) {
       <div className="mt-6">
         <CastList
           project={project.slug}
+          projectName={project.name}
           search={search}
           onSearchChange={(next) => void navigate({ search: next })}
         />

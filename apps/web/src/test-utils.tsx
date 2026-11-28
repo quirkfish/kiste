@@ -817,6 +817,9 @@ export function fakeServer(state: FakeState) {
           return accountsApi(accounts, route, body) ?? error(404, "not_found");
         default: {
           if (!state.loggedIn) return error(401, "unauthorized");
+          // Die Besetzungen bleiben stehen: „Alles gesehen“ ändert sie (`castApi`).
+          state.cast ??= {};
+          const castStore = state.cast;
           const response =
             (await uploadsApi(
               storage,
@@ -837,7 +840,7 @@ export function fakeServer(state: FakeState) {
               route,
               url.searchParams,
             ) ??
-            castApi(state.cast ?? {}, assets, projects, route, url.searchParams) ??
+            castApi(castStore, assets, projects, route, url.searchParams, body) ??
             commentsApi(
               { assets, comments, users, versions: detail.versions, me },
               route,

@@ -74,7 +74,9 @@
       "pile": {
         "title": "Alles angesehen",
         "hint": "Hier steht, was Agenten selbst entschieden haben: Läufe mit Favorit und Versionen, die sie für fertig halten. Nichts davon wartet auf dich — du kannst es bestätigen, musst aber nicht."
-      }
+      },
+      "newIn": "Neu seit deinem letzten Durchgang:",
+      "newInLink": "{{name}}, {{count}} neu"
     },
     "header": {
       "position": "{{number}} von {{total}}",
@@ -478,7 +480,9 @@
       "state": "In diesem Zustand ist gerade nichts.",
       "project": "Noch keine Assets in diesem Projekt",
       "projectHint": "Dateien hierher ziehen oder hochladen; sie erscheinen dann unter „Neu“."
-    }
+    },
+    "markSeen": "{{count}} im Projekt als gesehen markieren",
+    "newShort": "neu"
   },
   "members": {
     "title": "Mitglieder",
@@ -987,7 +991,9 @@
         "conflict": "Dieser Kandidat ist schon behalten, oder das Set hat sich inzwischen geändert.",
         "invalid": "Der Server hat diese Aktion abgelehnt.",
         "not_found": "Das Set gibt es nicht mehr."
-      }
+      },
+      "seen": "Als gesehen markiert",
+      "toProject": "Zum Projekt"
     },
     "summary": {
       "favorite": "Favorit des Agenten: #{{number}}",

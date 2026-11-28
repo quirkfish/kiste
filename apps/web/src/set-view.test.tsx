@@ -671,7 +671,13 @@ test("Rückgängig ist an jeder wartenden Aktion erreichbar, ein Fehler bleibt s
     for (const n of [1, 2, 3, 4]) {
       heldActions.hold({
         kind: "pass",
-        set: { id: `other${n}`, projectSlug: "space-boys", slug: `run-${n}`, name: `Run ${n}` },
+        target: {
+          kind: "set",
+          id: `other${n}`,
+          projectSlug: "space-boys",
+          slug: `run-${n}`,
+          name: `Run ${n}`,
+        },
         number: 1,
         body: { kind: "picked", number: 1, makeCurrent: false },
         from: PATH,

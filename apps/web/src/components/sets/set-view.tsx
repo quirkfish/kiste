@@ -254,7 +254,13 @@ export function SetView({
   function hold(kind: HeldKind, body: SetDecisionInput | CandidatesPromote, number?: number) {
     holdAction({
       kind,
-      set: { id: set.id, projectSlug: set.projectSlug, slug: set.slug, name: set.name },
+      target: {
+        kind: "set",
+        id: set.id,
+        projectSlug: set.projectSlug,
+        slug: set.slug,
+        name: set.name,
+      },
       number,
       body,
       from: returnTo(),

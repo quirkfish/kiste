@@ -43,3 +43,37 @@ export function useWorkshopScope() {
   const { pathname, search } = useLocation();
   return workshopScope(pathname, search as Record<string, unknown>);
 }
+
+/**
+ * Eine Zahl als Marke am Eintrag der Seitenleiste; bei 0 oder solange sie fehlt, steht nichts da. Mit `label` steht es
+ * dahinter („3 neu“). Dunkel (`calm` aus) ruft: „Wartet auf dich“; sonst ist sie zurückhaltend, wie „Wartet auf Agenten“ und
+ * „n neu“ an den Projekten.
+ */
+export function Count({
+  value,
+  calm,
+  label,
+}: {
+  value: number | undefined;
+  calm: boolean;
+  label?: string;
+}) {
+  if (!value) return null;
+  return (
+    <span
+      className={cn(
+        "mono ml-auto inline-flex h-5 min-w-[22px] shrink-0 items-center justify-center whitespace-nowrap rounded-full px-[7px] font-semibold text-xs",
+        calm ? "bg-sidebar-border text-foreground" : "bg-primary text-primary-foreground",
+      )}
+    >
+      {label ? (
+        <>
+          <span className="sr-only">,</span>
+          {` ${value} ${label}`}
+        </>
+      ) : (
+        value
+      )}
+    </span>
+  );
+}

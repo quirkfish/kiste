@@ -407,6 +407,17 @@ export const castCountsQuery = (project: string, type: AssetType | undefined) =>
 const INBOX_POLL_MS = 60_000;
 
 /**
+ * Neue Assets je Projekt (ADR 0025, `GET /cast/counts`) für die Seitenleiste, die Schaltfläche „Alles gesehen“ und den
+ * Leerzustand des Eingangs. Liegt unter `ASSETS_KEY`: Urteile, Uploads und „Alles gesehen“ ändern die Zahlen, und wer sie
+ * ändert, frischt sie mit auf.
+ */
+export const castSidebarQuery = queryOptions({
+  queryKey: [...ASSETS_KEY, "cast", "sidebar"],
+  queryFn: async ({ signal }) => unwrap(await client.api.GET("/cast/counts", { signal })).items,
+  refetchInterval: INBOX_POLL_MS,
+});
+
+/**
  * So viele Einträge haben die beiden Listen des Eingangs (Seitenleiste, Reiter); ohne Beschränkung auf ein Projekt. Sie
  * fragen jede Minute nach, solange die Seite sichtbar ist (und beim Fokus): Haben sich die Zähler geändert (ein Agent hat
  * geliefert, jemand hat woanders entschieden), sind auch die Listen veraltet und laden neu.

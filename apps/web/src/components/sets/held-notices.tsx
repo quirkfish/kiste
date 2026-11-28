@@ -7,19 +7,52 @@ import { COMMENTS_KEY, refreshAfterJobs, STATUS_KEY } from "@/api";
 import { heldActions, useHeldActions } from "@/components/sets/held";
 import { Button } from "@/components/ui/button";
 import { errorText } from "@/lib/errors";
-import { type HeldAction, shownNotices } from "@/lib/held-actions";
+import { type HeldAction, type HeldTarget, shownNotices, targetName } from "@/lib/held-actions";
 
-/** Der Satz zu einer Aktion: „Genommen: #3“, „Keiner passt“. */
+/** Der Satz zu einer Aktion: „Genommen: #3“, „Keiner passt“, „Als gesehen markiert“. */
 function useLabel() {
   const { t } = useTranslation();
   return (action: HeldAction) => t(`sets.held.${action.kind}`, { number: action.number });
+}
+
+/** Der Link eines gescheiterten Hinweises zum Ziel der Aktion. */
+function ToTarget({ target }: { target: HeldTarget }) {
+  const { t } = useTranslation();
+  switch (target.kind) {
+    case "set":
+      return (
+        <Link
+          to="/p/$project/sets/$set"
+          params={{ project: target.projectSlug, set: target.slug }}
+          search={{ c: undefined, size: undefined }}
+        >
+          {t("sets.held.toSet")}
+        </Link>
+      );
+    case "project":
+      return (
+        <Link to="/p/$project" params={{ project: target.slug }}>
+          {t("sets.held.toProject")}
+        </Link>
+      );
+  }
+}
+
+/** Unter welchem Schlüssel stehen die Fehlertexte, die zum Ziel passen (sonst die allgemeinen)? */
+function errorScope(target: HeldTarget): string | undefined {
+  switch (target.kind) {
+    case "set":
+      return "sets.held";
+    case "project":
+      return undefined;
+  }
 }
 
 function Notice({ action }: { action: HeldAction }) {
   const { t } = useTranslation();
   const router = useRouter();
   const label = useLabel();
-  const { set, state, result } = action;
+  const { target, state, result } = action;
 
   function undo() {
     const undone = heldActions.undo(action.id);
@@ -39,14 +72,14 @@ function Notice({ action }: { action: HeldAction }) {
             <span className="font-semibold text-destructive">{t("sets.held.failed")}: </span>
           )}
           <span className="font-semibold">{label(action)}</span>
-          <span className="text-muted-foreground"> · {set.name}</span>
+          <span className="text-muted-foreground"> · {targetName(target)}</span>
           {state === "sending" && (
             <span className="text-muted-foreground"> · {t("sets.held.sending")}</span>
           )}
         </p>
         {state === "failed" && action.error && (
           <p className="basis-full text-muted-foreground text-xs">
-            {errorText(t, action.error, "sets.held")}
+            {errorText(t, action.error, errorScope(target))}
           </p>
         )}
         {state === "held" && (
@@ -57,13 +90,7 @@ function Notice({ action }: { action: HeldAction }) {
         {state === "failed" && (
           <>
             <Button asChild variant="outline" size="sm">
-              <Link
-                to="/p/$project/sets/$set"
-                params={{ project: set.projectSlug, set: set.slug }}
-                search={{ c: undefined, size: undefined }}
-              >
-                {t("sets.held.toSet")}
-              </Link>
+              <ToTarget target={target} />
             </Button>
             <Button type="button" size="sm" onClick={() => void heldActions.retry(action.id)}>
               {t("sets.held.retry")}
@@ -104,7 +131,8 @@ function Notice({ action }: { action: HeldAction }) {
 }
 
 /**
- * Die Hinweise zu den Aktionen an Kandidaten-Sets am oberen Rand (ADR 0020): „Genommen: #3 · Set · Rückgängig“, solange die
+ * Die Hinweise zu den zurückgehaltenen Aktionen am oberen Rand (ADR 0020; „Alles gesehen“ ADR 0025: „Als gesehen markiert ·
+ * Projekt · Rückgängig“, gescheitert mit „Zum Projekt“). Für Aktionen an Kandidaten-Sets: „Genommen: #3 · Set · Rückgängig“, solange die
  * Aktion wartet; danach kurz „Asset öffnen“, bei einer nicht gebauten Wahl eines Rohmaterial-Sets statt dessen, dass das
  * Asset bleibt, bis der Agent eine neue Version gebaut hat (ADR 0021); gescheitert bleibt der Hinweis mit „Zum Set“ und
  * „Erneut versuchen“, bis man ihn schließt. Liegt einmal über der ganzen App; die Aktionen gehören der angemeldeten Person
@@ -129,10 +157,16 @@ export function HeldNotices() {
     };
     window.addEventListener("pagehide", leave);
     document.addEventListener("visibilitychange", hidden);
-    const stop = heldActions.onSettled(() => {
-      void refreshAfterJobs(queryClient);
+    const stop = heldActions.onSettled((action) => {
+      const refreshed = refreshAfterJobs(queryClient);
       void queryClient.invalidateQueries({ queryKey: COMMENTS_KEY });
       void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
+      // „Alles gesehen“ hat keinen Hinweis zum Erfolg: Erst wenn Besetzung und Zahlen neu geladen sind, endet die Sicht „alles
+      // gesehen“ der Ansichten (`useProjectNew`), sonst sprängen die alten Zahlen kurz zurück, und ein eben hochgeladenes
+      // Asset bliebe bis zum Ende des Hinweises unsichtbar.
+      if (action.kind === "seen" && action.state === "done") {
+        void refreshed.then(() => heldActions.dismiss(action.id));
+      }
     });
     return () => {
       window.removeEventListener("pagehide", leave);

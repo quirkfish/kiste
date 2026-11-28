@@ -210,7 +210,7 @@ test("Bibliothek mit Projekt (von der Projektseite verlinkt): Filter darin lasse
   expect(searches(calls).at(-1)?.query.get("project")).toBe("space-boys");
   // Der Eintrag des Projekts in der Seitenleiste bleibt markiert.
   expect(
-    (await nav("Projects")).getByRole("link", { name: "Space Boys" }).getAttribute("aria-current"),
+    (await nav("Projects")).getByRole("link", { name: /^Space Boys/ }).getAttribute("aria-current"),
   ).toBe("page");
 
   // Ein Filter in der Bibliothek lässt das Projekt stehen.

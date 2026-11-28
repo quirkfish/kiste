@@ -1,5 +1,6 @@
-// Zurückgehaltene Aktionen an Kandidaten-Sets (ADR 0020, #294): „Passt“, „Nehmen“, „+ Behalten“ und „Keiner passt“ gehen
-// erst nach `HOLD_MS` zum Server. Bis dahin sieht der Server nichts, und „Rückgängig“ nimmt die Aktion spurlos zurück.
+// Zurückgehaltene Aktionen (ADR 0020, #294; ADR 0025): „Passt“, „Nehmen“, „+ Behalten“ und „Keiner passt“ an Kandidaten-Sets
+// und „Alles gesehen“ an einem Projekt gehen erst nach `HOLD_MS` zum Server. Das ist der eine Mechanismus der App für alles,
+// was sich in den ersten Sekunden zurücknehmen lässt. Bis dahin sieht der Server nichts, und „Rückgängig“ nimmt die Aktion spurlos zurück.
 // Wer die Seite vorher verlässt oder sich abmeldet, schickt sie sofort (`flush`). Jede Aktion hat von Anfang an ihren
 // `Idempotency-Key` (ADR 0011): Ein zweiter Versuch nach einem Fehler schickt denselben, so entsteht nichts doppelt.
 // Eine zweite Entscheidung am selben Set, solange die erste noch wartet, ersetzt sie (Doppelklick, umentschieden). Der
@@ -12,11 +13,41 @@ export const HOLD_MS = 5000;
 /** So lange steht der Hinweis nach dem Erfolg. */
 export const DONE_MS = 6000;
 
-/** Die vier Aktionen (ADR 0020). `keep` ist keine Entscheidung, die anderen drei sind es. */
-export type HeldKind = "pass" | "take" | "keep" | "none";
+/**
+ * Die Aktionen: vier an einem Set (ADR 0020; `keep` ist keine Entscheidung, die anderen drei sind es) und „Alles gesehen“
+ * (`seen`, ADR 0025) an einem Projekt.
+ */
+export type HeldKind = "pass" | "take" | "keep" | "none" | "seen";
 
 /** Das Set, an dem gehandelt wurde, so weit Hinweis und Links es brauchen. */
 export type HeldSet = { id: string; projectSlug: string; slug: string; name: string };
+
+/**
+ * Woran gehandelt wurde: ein Set oder ein Projekt („Alles gesehen“). Jede Stelle, die nach der Art fragt, tut es mit einem
+ * erschöpfenden `switch` auf `kind`: Eine neue Art (etwa ein Asset) ist ein Übersetzungsfehler, bis alle Stellen sie kennen.
+ */
+export type HeldTarget =
+  | ({ kind: "set" } & HeldSet)
+  | { kind: "project"; slug: string; name: string };
+
+/** Der Name des Ziels für den Hinweis. */
+export function targetName(target: HeldTarget): string {
+  switch (target.kind) {
+    case "set":
+    case "project":
+      return target.name;
+  }
+}
+
+/** Wer ein Ziel ist, für den Vergleich: Eine zweite Aktion am selben Ziel ersetzt die wartende. */
+function targetKey(target: HeldTarget): string {
+  switch (target.kind) {
+    case "set":
+      return `set:${target.id}`;
+    case "project":
+      return `project:${target.slug}`;
+  }
+}
 
 /**
  * Wohin der Hinweis nach dem Erfolg führt: das Ziel (mit der Version) oder das behaltene Asset. `unbuilt`: Die Wahl eines
@@ -30,7 +61,7 @@ export type HeldResult =
 export type HeldAction = {
   id: number;
   kind: HeldKind;
-  set: HeldSet;
+  target: HeldTarget;
   /** Nummer des Kandidaten: bei „Passt“ die der angezeigten Wahl; bei „Keiner passt“ fehlt sie. */
   number?: number;
   /** Was der Server bekommt; `send` des Speichers weiß, wohin. */
@@ -46,7 +77,7 @@ export type HeldAction = {
 };
 
 /** Was der Aufrufer angibt; Nummer, Schlüssel und Zustand vergibt der Speicher. */
-export type HeldInput = Pick<HeldAction, "kind" | "set" | "number" | "body" | "from">;
+export type HeldInput = Pick<HeldAction, "kind" | "target" | "number" | "body" | "from">;
 
 /**
  * Schickt eine Aktion; wirft bei einem Fehler. Immer mit `keepalive`: Auch eine Anfrage, die die Frist eben losgeschickt
@@ -55,7 +86,8 @@ export type HeldInput = Pick<HeldAction, "kind" | "set" | "number" | "body" | "f
 export type HeldSend = (action: HeldAction) => Promise<HeldResult | undefined>;
 
 /** Ist die Aktion eine Entscheidung über das Set (alles außer „+ Behalten“)? */
-export const decides = (action: Pick<HeldAction, "kind">) => action.kind !== "keep";
+export const decides = (action: Pick<HeldAction, "kind">) =>
+  action.kind !== "keep" && action.kind !== "seen";
 
 /**
  * Ein Speicher zurückgehaltener Aktionen. `send` schickt eine Aktion zum Server; `holdMs` und `doneMs` sind die Fristen
@@ -141,14 +173,20 @@ export function createHeldStore({
 
   return {
     /**
-     * Hält eine Aktion zurück; nach `holdMs` geht sie raus. Eine Entscheidung ersetzt eine, die am selben Set noch wartet:
+     * Hält eine Aktion zurück; nach `holdMs` geht sie raus. Eine Entscheidung ersetzt eine, die am selben Set noch wartet (ebenso „Alles gesehen“ am selben Projekt):
      * Ein Doppelklick schickt sie einmal, und wer es sich in den 5 s anders überlegt, schickt nur das Letzte.
      */
     hold(input: HeldInput): HeldAction {
       const action: HeldAction = { ...input, id: nextId++, key: makeKey(), state: "held" };
-      const replaced = decides(action)
-        ? actions.find((a) => a.state === "held" && decides(a) && a.set.id === action.set.id)
-        : undefined;
+      const replaced =
+        action.kind === "keep"
+          ? undefined
+          : actions.find(
+              (a) =>
+                a.state === "held" &&
+                a.kind !== "keep" &&
+                targetKey(a.target) === targetKey(action.target),
+            );
       publish([...(replaced ? without(replaced.id) : actions), action]);
       timers.set(
         action.id,
@@ -213,7 +251,11 @@ export type HeldStore = ReturnType<typeof createHeldStore>;
  * zeigt sie nicht mehr, und „weiter“ überspringt sie. Eine gescheiterte zählt nicht, das Set wartet wieder.
  */
 export const decidingSetIds = (actions: readonly HeldAction[]): ReadonlySet<string> =>
-  new Set(actions.filter((a) => decides(a) && a.state !== "failed").map((a) => a.set.id));
+  new Set(
+    actions.flatMap((a) =>
+      decides(a) && a.target.kind === "set" && a.state !== "failed" ? [a.target.id] : [],
+    ),
+  );
 
 /** Die Nummern der Kandidaten eines Sets, die gerade behalten werden (noch nicht gescheitert, noch nicht im Set zu sehen). */
 export const keepingNumbers = (
@@ -222,7 +264,13 @@ export const keepingNumbers = (
 ): ReadonlySet<number> =>
   new Set(
     actions
-      .filter((a) => a.kind === "keep" && a.set.id === setId && a.state !== "failed")
+      .filter(
+        (a) =>
+          a.kind === "keep" &&
+          a.target.kind === "set" &&
+          a.target.id === setId &&
+          a.state !== "failed",
+      )
       .flatMap((a) => (a.number === undefined ? [] : [a.number])),
   );
 
@@ -240,4 +288,17 @@ export const shownNotices = (actions: readonly HeldAction[]) =>
       action.state === "held" ||
       action.state === "failed" ||
       index >= actions.length - SHOWN_NOTICES,
+  );
+
+/**
+ * Die Projekte, für die „Alles gesehen“ gerade unterwegs ist (zurückgehalten, gesendet oder eben angekommen): Die Ansichten
+ * zeigen dort nichts mehr als neu. Eine gescheiterte zählt nicht, das Neue ist wieder neu.
+ */
+export const seenProjectSlugs = (actions: readonly HeldAction[]): ReadonlySet<string> =>
+  new Set(
+    actions.flatMap((a) =>
+      a.kind === "seen" && a.target.kind === "project" && a.state !== "failed"
+        ? [a.target.slug]
+        : [],
+    ),
   );

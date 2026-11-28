@@ -1,13 +1,16 @@
 import { ASSET_TYPES, type CastState } from "@kiste/core";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useRouter } from "@tanstack/react-router";
 import { cn } from "cn";
 import { Gamepad2Icon } from "lucide-react";
-import { Fragment } from "react";
+import { Fragment, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { castCountsQuery, castQuery } from "@/api";
 import { CastRow, stateLabelKey } from "@/components/cast/cast-row";
+import { useProjectNew } from "@/components/cast/use-new";
+import { holdAction, useHeldActions } from "@/components/sets/held";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
+import { Button } from "@/components/ui/button";
 import {
   type CastCounts,
   type CastEntry,
@@ -20,6 +23,7 @@ import {
 } from "@/lib/cast";
 import { hardError } from "@/lib/errors";
 import { formatRelative } from "@/lib/format";
+import { seenProjectSlugs } from "@/lib/held-actions";
 import { useLoadMore } from "@/lib/hooks";
 
 /**
@@ -82,6 +86,46 @@ function CastSwitches({
         );
       })}
     </nav>
+  );
+}
+
+/**
+ * „Alles gesehen“ (ADR 0025, Abschnitt 2): setzt die Marke des ganzen Projekts auf `asOf` der geladenen Liste, auch wenn
+ * nach Typ gefiltert ist; die Schaltfläche nennt deshalb die Zahl aller neuen Assets des Projekts (`GET /cast/counts`). Der
+ * Server kann die Marke nicht zurücknehmen, darum geht der Aufruf wie die Urteile erst nach 5 s raus, mit „Rückgängig“. Solange
+ * er wartet, zeigt die Seite nichts mehr als neu (was neu war, steht in seinem Zustand im Spiel), und die Schaltfläche fehlt.
+ */
+function MarkSeen({
+  project,
+  name,
+  asOf,
+  pin,
+}: {
+  project: string;
+  name: string;
+  asOf: string;
+  /** Hält den gezeigten Zustand in der Adresse fest und gibt die neue Adresse zurück („Rückgängig“ führt dorthin). */
+  pin: () => string;
+}) {
+  const { t } = useTranslation();
+  const news = useProjectNew().byProject(project)?.new;
+  if (!news) return null;
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      className="justify-self-start"
+      onClick={() =>
+        holdAction({
+          kind: "seen",
+          target: { kind: "project", slug: project, name },
+          body: { until: asOf },
+          from: pin(),
+        })
+      }
+    >
+      {t("cast.markSeen", { count: news })}
+    </Button>
   );
 }
 
@@ -169,21 +213,48 @@ function CastGroups({
  */
 export function CastList({
   project,
+  projectName = project,
   search,
   onSearchChange,
 }: {
   project: string;
+  /** Der Name für den Hinweis von „Alles gesehen“. */
+  projectName?: string;
   search: CastSearch;
   onSearchChange: (search: CastSearch) => void;
 }) {
   const { t, i18n } = useTranslation();
+  // Wartet „Alles gesehen“ oder ist es unterwegs, zeigt die Seite schon nichts mehr als neu (`useProjectNew`).
+  const seenHeld = seenProjectSlugs(useHeldActions()).has(project);
+  const router = useRouter();
+  // Was neu war, zeigt die Seite in seinem Zustand im Spiel (`usage.state`); dafür braucht sie alle neuen Einträge.
+  const wasNew = useInfiniteQuery({
+    ...castQuery(project, { state: "new", type: search.type }),
+    enabled: seenHeld,
+  });
+  const { hasNextPage: moreNew, isFetchingNextPage: loadingNew, fetchNextPage: fetchNew } = wasNew;
+  useEffect(() => {
+    if (seenHeld && moreNew && !loadingNew) void fetchNew();
+  }, [seenHeld, moreNew, loadingNew, fetchNew]);
+  const movedNew: CastEntry[] = seenHeld
+    ? (wasNew.data?.pages.flatMap((page) => page.items) ?? []).map((entry) => ({
+        ...entry,
+        state: entry.usage.state,
+      }))
+    : [];
+  const hideNew = (counts: CastCounts): CastCounts => {
+    if (!seenHeld) return counts;
+    const moved = { ...counts, new: 0 };
+    for (const entry of movedNew) moved[entry.state as CastState] += 1;
+    return moved;
+  };
   // Die Zahlen vorab braucht es ohne `?state=` (für den ersten nicht leeren Zustand) und bei einem Spiel-Zustand: Ohne Abgleich
   // hat der keinen Schalter und gilt wie keiner.
   const needsProbe =
     search.state === undefined || search.state === "in_game" || search.state === "left_game";
   const probe = useQuery({ ...castCountsQuery(project, search.type), enabled: needsProbe });
   const probed = probe.data && {
-    counts: probe.data.counts,
+    counts: hideNew(probe.data.counts),
     synced: probe.data.syncedAt !== null,
   };
   const view: CastView | undefined = !needsProbe
@@ -216,10 +287,18 @@ export function CastList({
   }
 
   const first = results.data.pages[0];
-  const entries = results.data.pages.flatMap((page) => page.items);
+  const entries = seenHeld
+    ? [
+        ...results.data.pages
+          .flatMap((page) => page.items)
+          .filter((entry) => entry.state !== "new"),
+        ...movedNew.filter((entry) => state === undefined || entry.state === state),
+      ].sort((a, b) => (a.changedAt < b.changedAt ? 1 : a.changedAt > b.changedAt ? -1 : 0))
+    : results.data.pages.flatMap((page) => page.items);
   const synced = first?.syncedAt != null;
-  const counts = first?.counts ?? { waiting: 0, new: 0, in_game: 0, left_game: 0, never: 0 };
-  const empty = Object.values(counts).every((count) => count === 0);
+  const rawCounts = first?.counts ?? { waiting: 0, new: 0, in_game: 0, left_game: 0, never: 0 };
+  const counts = hideNew(rawCounts);
+  const empty = Object.values(rawCounts).every((count) => count === 0);
   const toggle = (slug: string) =>
     onSearchChange({ ...search, open: search.open === slug ? undefined : slug });
 
@@ -262,6 +341,23 @@ export function CastList({
           </select>
         </label>
       </div>
+      {first && (
+        <MarkSeen
+          project={project}
+          name={projectName}
+          asOf={first.asOf}
+          pin={() => {
+            // Die Ansicht bleibt, wo sie ist: Der gezeigte Zustand steht danach in der Adresse (auch bei „Rückgängig“).
+            const pinned = { ...search, state: view };
+            onSearchChange(pinned);
+            return router.buildLocation({
+              to: "/p/$project",
+              params: { project },
+              search: pinned,
+            }).href;
+          }}
+        />
+      )}
       {empty && !search.type ? (
         <EmptyState title={t("cast.empty.project")} hint={t("cast.empty.projectHint")} />
       ) : entries.length === 0 ? (

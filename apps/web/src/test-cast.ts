@@ -72,21 +72,60 @@ function derivedCast(assets: SearchHit[], projectSlug: string): FakeCast {
   };
 }
 
-/** `GET /projects/{project}/cast?state=&type=&cursor=&limit=`; ohne eigene Besetzung die aus den Assets (`derivedCast`). */
+/**
+ * Die Besetzung nach „Alles gesehen“ (`PUT /projects/{project}/seen`): Was neu war und sich nicht nach der Marke änderte,
+ * ist nicht mehr neu (hier „Nie im Spiel“; der Fake kennt das Spiel nicht).
+ */
+const afterSeen = (cast: FakeCast): CastEntry[] =>
+  cast.seenAt
+    ? cast.items.map((entry) =>
+        entry.state === "new" && entry.changedAt <= (cast.seenAt ?? "")
+          ? { ...entry, state: "never" as const }
+          : entry,
+      )
+    : cast.items;
+
+/**
+ * `GET /projects/{project}/cast?state=&type=&cursor=&limit=`, `PUT /projects/{project}/seen` und `GET /cast/counts`; ohne
+ * eigene Besetzung eines Projekts die aus den Assets (`derivedCast`). Das Setzen der Marke ändert die Besetzung des Fakes.
+ */
 export function castApi(
   casts: Record<string, FakeCast>,
   assets: SearchHit[],
-  projects: { id: string; slug: string }[],
+  projects: { id: string; slug: string; archivedAt?: string | null }[],
   route: string,
   query: URLSearchParams,
+  body?: Record<string, unknown>,
 ) {
-  const match = route.match(/^GET \/projects\/([^/]+)\/cast$/);
+  if (route === "GET /cast/counts") {
+    return Response.json({
+      items: projects
+        .filter((p) => !p.archivedAt)
+        .map((p) => {
+          const cast = casts[p.slug] ?? derivedCast(assets, p.slug);
+          return {
+            projectId: p.id,
+            projectSlug: p.slug,
+            new: afterSeen(cast).filter((entry) => entry.state === "new").length,
+          };
+        }),
+    });
+  }
+  const match = route.match(/^(GET|PUT) \/projects\/([^/]+)\/(cast|seen)$/);
   if (!match) return undefined;
-  const project = projects.find((p) => p.slug === match[1] || p.id === match[1]);
+  const project = projects.find((p) => p.slug === match[2] || p.id === match[2]);
   if (!project) return undefined;
+  if (match[1] === "PUT") {
+    const cast = casts[project.slug] ?? derivedCast(assets, project.slug);
+    casts[project.slug] = cast;
+    const until = String(body?.until ?? "");
+    if (!cast.seenAt || until > cast.seenAt) cast.seenAt = until;
+    return Response.json({ seenAt: cast.seenAt });
+  }
   const cast = casts[project.slug] ?? derivedCast(assets, project.slug);
+  const items = afterSeen(cast);
   const type = query.get("type");
-  const typed = cast.items.filter((entry) => !type || entry.type === type);
+  const typed = items.filter((entry) => !type || entry.type === type);
   const counts = Object.fromEntries(
     CAST_STATES.map((state) => [state, typed.filter((entry) => entry.state === state).length]),
   );
