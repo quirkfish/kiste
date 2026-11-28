@@ -491,3 +491,14 @@ export function normalizeTag(tag: string): string {
 /** „Im Spiel“ (ADR 0023): `in_game` eine Version ist gemeldet; `left_game` war es, ist es nicht mehr; `never` nie. */
 export const USAGE_STATES = ["in_game", "left_game", "never"] as const;
 export type UsageState = (typeof USAGE_STATES)[number];
+
+/**
+ * Zustand eines Assets in der Besetzung eines Projekts für einen Betrachter (ADR 0025, Abschnitt 1), genau einer, in
+ * dieser Rangfolge: `waiting` („Wartet auf dich“, ein Grund der Sicht `me`), `new` (nicht beurteilt und seit dem letzten
+ * Durchgang geändert), sonst der Zustand „im Spiel“ (`USAGE_STATES`).
+ */
+export const CAST_STATES = ["waiting", "new", "in_game", "left_game", "never"] as const;
+export type CastState = (typeof CAST_STATES)[number];
+/** Einträge je Seite der Besetzung: Standard und Höchstwert (wie der Eingang). */
+export const CAST_PAGE_SIZE = 50;
+export const CAST_MAX_PAGE_SIZE = 200;

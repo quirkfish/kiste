@@ -1,0 +1,596 @@
+// Besetzung eines Projekts (ADR 0025, Abschnitte 1 und 2, #346): Zustände, Rangfolge, „neu seit dem letzten Durchgang“,
+// „im Spiel“, Läufe, Sortierung und Blättern.
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { addHuman, addMember } from "../../test/humans.ts";
+import {
+  addCandidates,
+  type Cast,
+  type CastFilter,
+  cast,
+  castCounts,
+  createAgent,
+  createAsset,
+  createCandidateSet,
+  createComment,
+  createProject,
+  createVersion,
+  type Db,
+  openDb,
+  registerBlob,
+  setAssetArchived,
+  setFavorite,
+  setProjectSeen,
+  setVersionStatus,
+  suggestDeletion,
+  syncUsage,
+  trashAsset,
+  updateAsset,
+} from "./index.ts";
+
+let db: Db;
+/** Die Uhr läuft nur, wenn ein Test sie stellt: `at(ms)`. */
+const T0 = Date.UTC(2026, 10, 1, 9, 0, 0);
+const at = (ms: number) => vi.setSystemTime(new Date(T0 + ms));
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  at(0);
+  db = openDb(join(mkdtempSync(join(tmpdir(), "kiste-cast-")), "data"));
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const files = [{ path: "a.png", sha256: "a".repeat(64), role: "main" as const }];
+
+/** Projekt Space Boys mit dem Agenten `comfy-bot` und den Menschen Rainer (Betrachter der Besetzung) und Anna. */
+function seed() {
+  const project = createProject(db, { name: "Space Boys" });
+  registerBlob(db, { sha256: "a".repeat(64), size: 1, mime: "image/png" });
+  const bot = createAgent(db, { handle: "comfy-bot", name: "Comfy" });
+  const rainer = addHuman(db, "rainer");
+  const anna = addHuman(db, "anna");
+  addMember(db, project.id, rainer, "editor");
+  addMember(db, project.id, anna, "editor");
+  return { project, bot, rainer, anna };
+}
+
+/** Asset mit `versions` Versionen des Agenten (bzw. von `createdBy`). */
+function asset(project: string, name: string, createdBy?: string, versions = 1) {
+  const created = createAsset(db, { project, name });
+  for (let i = 0; i < versions; i++) createVersion(db, { assetId: created.id, files, createdBy });
+  return created;
+}
+
+const view = (userId: string, project: string, filter: Partial<CastFilter> = {}) =>
+  cast(db, { userId, project, ...filter });
+/** Kurzform: je Eintrag Slug und Zustand. */
+const states = (result: Cast) => result.items.map((e) => [e.slug, e.state]);
+
+describe("Zustände", () => {
+  test("ohne Durchgang ist alles nicht Beurteilte neu; beurteilt sind `approved`, `rejected` und offene Wurzelthreads eines Menschen an der aktuellen Version", () => {
+    const { project, bot, rainer, anna } = seed();
+    const neu = asset(project.id, "Neu", bot.id);
+    at(1000);
+    const frei = asset(project.id, "Frei", bot.id);
+    setVersionStatus(db, { userId: rainer.id }, frei.id, 1, { status: "approved" });
+    const weg = asset(project.id, "Weg", bot.id);
+    setVersionStatus(db, { userId: rainer.id }, weg.id, 1, { status: "rejected" });
+    // Ein Mensch (nicht der Betrachter) hat einen offenen Wurzelthread an der aktuellen Version: Der Agent ist dran.
+    const kommentiert = asset(project.id, "Kommentiert", bot.id);
+    createComment(db, anna.actor, { assetId: kommentiert.id, body: "heller" });
+    // Ein Thread des Agenten, ein erledigter und einer an einer älteren Version beurteilen nichts.
+    const agentThread = asset(project.id, "Agent-Thread", bot.id);
+    createComment(
+      db,
+      { userId: bot.id, mayModerate: false },
+      {
+        assetId: agentThread.id,
+        body: "Frage",
+      },
+    );
+    const alt = asset(project.id, "Alt", bot.id);
+    createComment(db, anna.actor, { assetId: alt.id, body: "heller" });
+    createVersion(db, { assetId: alt.id, files, createdBy: bot.id });
+    // „In Prüfung“ macht keinen Unterschied.
+    const pruefung = asset(project.id, "Pruefung", bot.id);
+    setVersionStatus(db, { userId: bot.id }, pruefung.id, 1, { status: "review" });
+    void neu;
+
+    const result = view(rainer.id, project.id);
+    expect(Object.fromEntries(states(result))).toEqual({
+      neu: "new",
+      frei: "never",
+      weg: "never",
+      kommentiert: "never",
+      "agent-thread": "new",
+      alt: "new",
+      pruefung: "new",
+    });
+    expect(result.counts).toEqual({ waiting: 0, new: 4, in_game: 0, left_game: 0, never: 3 });
+    expect(result.seenAt).toBeNull();
+    expect(result.syncedAt).toBeNull();
+    expect(result.asOf).toEqual(new Date(T0 + 1000));
+  });
+
+  test("Rangfolge: ein Asset mit Erwähnung und neuer Version ist `waiting`, nicht `new`", () => {
+    const { project, bot, rainer, anna } = seed();
+    const anker = asset(project.id, "Anker", bot.id);
+    createComment(db, anna.actor, { assetId: anker.id, body: "@rainer sieh dir das an" });
+    createVersion(db, { assetId: anker.id, files, createdBy: bot.id });
+    at(1000);
+    asset(project.id, "Kabine", bot.id);
+
+    const result = view(rainer.id, project.id);
+    expect(result.items.map((e) => [e.slug, e.state, e.reasons])).toEqual([
+      ["anker", "waiting", ["mentioned"]],
+      ["kabine", "new", []],
+    ]);
+    expect(result.counts).toMatchObject({ waiting: 1, new: 1 });
+    // Für Anna wartet nichts: Für sie ist Anker nur neu.
+    expect(states(view(anna.id, project.id))).toEqual([
+      ["kabine", "new"],
+      ["anker", "new"],
+    ]);
+  });
+
+  test("ein wartendes Set mit Ziel macht das Ziel `waiting`; ein Set ohne Ziel mit `candidates` ist ein eigener Eintrag, andere Sets nie", () => {
+    const { project, bot, rainer } = seed();
+    const anker = asset(project.id, "Anker", bot.id);
+    const lauf = createCandidateSet(db, {
+      project: project.id,
+      name: "Anker-Lauf",
+      target: anker.id,
+    });
+    addCandidates(db, lauf.id, [{ files }, { files }], bot.id);
+    at(1000);
+    const frei = createCandidateSet(db, { project: project.id, name: "Freier Lauf" });
+    addCandidates(db, frei.id, [{ files }], bot.id);
+    at(2000);
+    // Mit Favorit wartet ein Set auf niemanden und hat keinen Eintrag; die Wahl landet in einem neuen Ziel.
+    const fav = createCandidateSet(db, { project: project.id, name: "Favorit-Lauf" });
+    addCandidates(db, fav.id, [{ files }], bot.id);
+    setFavorite(db, { userId: bot.id }, fav.id, 1);
+
+    const result = view(rainer.id, project.id);
+    expect(result.items.map((e) => [e.kind, e.slug, e.state, e.reasons])).toEqual([
+      ["candidate_set", "freier-lauf", "waiting", ["candidates"]],
+      ["asset", "anker", "waiting", ["candidates"]],
+      ["asset", "favorit-lauf-2", "new", []],
+    ]);
+    const set = result.items[0];
+    expect(set).toMatchObject({ currentVersion: null, status: null, runs: 0, currentRun: null });
+    expect(set?.usage).toEqual({
+      state: "never",
+      version: null,
+      path: null,
+      morePaths: 0,
+      until: null,
+    });
+    // Ohne Handlungsrecht wartet `candidates` nicht: Anker ist dann neu, die Sets fehlen.
+    expect(states(view(rainer.id, project.id, { actionableProjectIds: [] }))).toEqual([
+      ["favorit-lauf-2", "new"],
+      ["anker", "new"],
+    ]);
+  });
+
+  test("archivierte Assets und Assets im Papierkorb fehlen", () => {
+    const { project, bot, rainer } = seed();
+    asset(project.id, "Anker", bot.id);
+    const archiviert = asset(project.id, "Archiviert", bot.id);
+    setAssetArchived(db, archiviert.id, true);
+    const geloescht = asset(project.id, "Geloescht", bot.id);
+    trashAsset(db, geloescht.id, rainer.id);
+    expect(states(view(rainer.id, project.id))).toEqual([["anker", "new"]]);
+  });
+});
+
+describe("Im Spiel", () => {
+  test("Projekt ohne Abgleich: `syncedAt` null, alles `never`; mit Abgleich und leerer Liste ist `syncedAt` gesetzt", () => {
+    const { project, bot, rainer } = seed();
+    asset(project.id, "Anker", bot.id);
+    asset(project.id, "Kabine", bot.id);
+    at(1000);
+    setProjectSeen(db, rainer.id, project.id, new Date(T0 + 1000));
+    const before = view(rainer.id, project.id);
+    expect(before.syncedAt).toBeNull();
+    expect(before.items.map((e) => [e.state, e.usage.state])).toEqual([
+      ["never", "never"],
+      ["never", "never"],
+    ]);
+    at(2000);
+    syncUsage(db, project.slug, []);
+    expect(view(rainer.id, project.id).syncedAt).toEqual(new Date(T0 + 2000));
+  });
+
+  test("Zustand, Pfad, weitere Pfade und `until`: offen der alphabetisch erste Pfad, nicht mehr im Spiel die zuletzt geschlossene Zeile", () => {
+    const { project, bot, rainer } = seed();
+    asset(project.id, "Anker", bot.id, 2);
+    asset(project.id, "Kabine", bot.id);
+    asset(project.id, "Boje", bot.id);
+    asset(project.id, "Mast", bot.id, 2);
+    const anker = [
+      { asset: "anker", version: 2, path: "sfx/z.ogg" },
+      { asset: "anker", version: 2, path: "sfx/b.ogg" },
+      { asset: "anker", version: 1, path: "sfx/m.ogg" },
+    ];
+    at(1000);
+    syncUsage(db, project.slug, [
+      ...anker,
+      { asset: "kabine", version: 1, path: "img/kabine.png" },
+      { asset: "mast", version: 1, path: "a/frueh.png" },
+    ]);
+    // Mast wechselt auf Version 2 unter zwei Pfaden; beide fallen später zugleich heraus.
+    at(1500);
+    syncUsage(db, project.slug, [
+      ...anker,
+      { asset: "kabine", version: 1, path: "img/kabine.png" },
+      { asset: "mast", version: 2, path: "z/spaet.png" },
+      { asset: "mast", version: 2, path: "m/spaet.png" },
+    ]);
+    at(2000);
+    syncUsage(db, project.slug, anker);
+    at(3000);
+    setProjectSeen(db, rainer.id, project.id, new Date(T0 + 3000));
+
+    const result = view(rainer.id, project.id);
+    const bySlug = Object.fromEntries(result.items.map((e) => [e.slug, e]));
+    expect(bySlug.anker?.state).toBe("in_game");
+    expect(bySlug.anker?.usage).toEqual({
+      state: "in_game",
+      version: 2,
+      path: "sfx/b.ogg",
+      morePaths: 2,
+      until: null,
+    });
+    expect(bySlug.kabine?.state).toBe("left_game");
+    expect(bySlug.kabine?.usage).toEqual({
+      state: "left_game",
+      version: 1,
+      path: "img/kabine.png",
+      morePaths: 0,
+      until: new Date(T0 + 2000),
+    });
+    // Nicht die früher geschlossene Zeile von Version 1; bei gleicher Zeit der alphabetisch erste Pfad.
+    expect(bySlug.mast?.usage).toEqual({
+      state: "left_game",
+      version: 2,
+      path: "m/spaet.png",
+      morePaths: 0,
+      until: new Date(T0 + 2000),
+    });
+    expect(bySlug.boje?.usage).toEqual({
+      state: "never",
+      version: null,
+      path: null,
+      morePaths: 0,
+      until: null,
+    });
+    expect(bySlug.boje?.state).toBe("never");
+    expect(result.counts).toEqual({ waiting: 0, new: 0, in_game: 1, left_game: 2, never: 1 });
+  });
+
+  test("benennt `syncUsage` einen Pfad derselben Version um, wird das Asset dadurch nicht neu; eine andere Version im Spiel schon", () => {
+    const { project, bot, rainer } = seed();
+    const anker = asset(project.id, "Anker", bot.id, 2);
+    at(1000);
+    syncUsage(db, project.slug, [{ asset: "anker", version: 1, path: "sfx/anker.ogg" }]);
+    // Erstes Benutzen der Version im Spiel ist eine Änderung (nach dem Anlegen der aktuellen Version).
+    expect(view(rainer.id, project.id).items[0]?.changedAt).toEqual(new Date(T0 + 1000));
+    at(2000);
+    setProjectSeen(db, rainer.id, project.id, new Date(T0 + 2000));
+    at(3000);
+    syncUsage(db, project.slug, [{ asset: "anker", version: 1, path: "sfx/neu/anker.ogg" }]);
+    const renamed = view(rainer.id, project.id).items[0];
+    expect(renamed?.state).toBe("in_game");
+    expect(renamed?.changedAt).toEqual(new Date(T0 + 1000));
+    expect(renamed?.usage.path).toBe("sfx/neu/anker.ogg");
+
+    at(4000);
+    syncUsage(db, project.slug, [{ asset: "anker", version: 2, path: "sfx/neu/anker.ogg" }]);
+    const switched = view(rainer.id, project.id).items[0];
+    expect(switched?.state).toBe("new");
+    expect(switched?.changedAt).toEqual(new Date(T0 + 4000));
+    void anker;
+  });
+
+  test("`changedAt` mit mehreren Versionen im Spiel: der späteste erste Einsatz, aber nie vor dem Anlegen der aktuellen Version", () => {
+    const { project, bot, rainer } = seed();
+    const anker = asset(project.id, "Anker", bot.id, 2);
+    at(1000);
+    syncUsage(db, project.slug, [{ asset: "anker", version: 1, path: "a.ogg" }]);
+    at(2000);
+    syncUsage(db, project.slug, [
+      { asset: "anker", version: 1, path: "a.ogg" },
+      { asset: "anker", version: 2, path: "b.ogg" },
+    ]);
+    expect(view(rainer.id, project.id).items[0]?.changedAt).toEqual(new Date(T0 + 2000));
+    at(3000);
+    createVersion(db, { assetId: anker.id, files, createdBy: bot.id });
+    expect(view(rainer.id, project.id).items[0]?.changedAt).toEqual(new Date(T0 + 3000));
+  });
+});
+
+describe("Bisher (`compareVersion`)", () => {
+  test("die Version im Spiel, sonst die zuletzt geschlossene andere, sonst die nächstkleinere vorhandene, sonst null", () => {
+    const { project, bot, rainer } = seed();
+    asset(project.id, "Eins", bot.id, 1);
+    asset(project.id, "Drei", bot.id, 3);
+    asset(project.id, "Spiel", bot.id, 3);
+    asset(project.id, "Frueher", bot.id, 3);
+    at(1000);
+    syncUsage(db, project.slug, [
+      { asset: "spiel", version: 2, path: "spiel.png" },
+      { asset: "frueher", version: 1, path: "frueher.png" },
+    ]);
+    at(2000);
+    syncUsage(db, project.slug, [
+      { asset: "spiel", version: 2, path: "spiel.png" },
+      { asset: "frueher", version: 3, path: "frueher.png" },
+    ]);
+    // Eine Lücke in den Nummern: „Drei“ ohne Version 2 vergleicht mit 1.
+    db.$client
+      .prepare(
+        "UPDATE versions SET number = 0 WHERE number = 2 AND asset_id = (SELECT id FROM assets WHERE slug = 'drei')",
+      )
+      .run();
+    const compare = Object.fromEntries(
+      view(rainer.id, project.id).items.map((e) => [e.slug, [e.currentVersion, e.compareVersion]]),
+    );
+    expect(compare).toEqual({
+      eins: [1, null],
+      drei: [3, 1],
+      spiel: [3, 2],
+      frueher: [3, 1],
+    });
+  });
+});
+
+describe("Läufe und Notiz", () => {
+  test("aktuelle Version ohne Lauf: `currentRun` null, `runs` zählt trotzdem, `note` ist die Notiz der Version", () => {
+    const { project, bot, rainer } = seed();
+    const anker = asset(project.id, "Anker", bot.id);
+    const lauf = createCandidateSet(db, {
+      project: project.id,
+      name: "Anker-Lauf",
+      description: "Explosion lauter",
+      target: anker.id,
+    });
+    addCandidates(db, lauf.id, [{ files }, { files }], bot.id);
+    setFavorite(db, { userId: bot.id }, lauf.id, 2);
+    // Ein leerer Lauf und ein archivierter zählen nicht.
+    createCandidateSet(db, { project: project.id, name: "Leer", target: anker.id });
+    const alt = createCandidateSet(db, { project: project.id, name: "Alt", target: anker.id });
+    addCandidates(db, alt.id, [{ files }], bot.id);
+    setAssetArchived(db, alt.id, true);
+
+    const withRun = view(rainer.id, project.id).items[0];
+    expect(withRun?.runs).toBe(1);
+    expect(withRun?.currentRun).toEqual({
+      id: lauf.id,
+      ref: "space-boys/anker-lauf",
+      name: "Anker-Lauf",
+      candidates: 2,
+      favorite: 2,
+      pick: 2,
+      decision: null,
+      raw: false,
+      note: "Explosion lauter",
+    });
+    expect(withRun?.note).toBe("Explosion lauter");
+
+    // Der Agent lädt danach selbst eine Version hoch: kein Lauf der aktuellen Version mehr.
+    createVersion(db, { assetId: anker.id, files, createdBy: bot.id, note: "selbst gebaut" });
+    const without = view(rainer.id, project.id).items[0];
+    expect(without?.runs).toBe(1);
+    expect(without?.currentRun).toBeNull();
+    expect(without?.note).toBe("selbst gebaut");
+  });
+
+  test("ein Lauf ohne Beschreibung verdeckt die Notiz der Version nicht", () => {
+    const { project, bot, rainer } = seed();
+    const anker = asset(project.id, "Anker", bot.id);
+    const lauf = createCandidateSet(db, {
+      project: project.id,
+      name: "Anker-Lauf",
+      target: anker.id,
+    });
+    addCandidates(
+      db,
+      lauf.id,
+      [
+        { files, note: "heller" },
+        { files, note: "dunkler" },
+      ],
+      bot.id,
+    );
+    setFavorite(db, { userId: bot.id }, lauf.id, 2);
+    const entry = view(rainer.id, project.id).items[0];
+    expect(entry?.currentRun?.note).toBe("");
+    expect(entry?.note).toBe("dunkler");
+  });
+
+  test("Inhalt eines Eintrags: Ref, Typ, Status, Ersteller und Löschvorschlag", () => {
+    const { project, bot, rainer } = seed();
+    const anker = asset(project.id, "Anker", bot.id);
+    suggestDeletion(db, anker.id, { reason: "doppelt", by: bot.id });
+    const entry = view(rainer.id, project.id).items[0];
+    expect(entry).toMatchObject({
+      kind: "asset",
+      assetId: anker.id,
+      ref: "space-boys/anker",
+      slug: "anker",
+      name: "Anker",
+      type: "image",
+      currentVersion: 1,
+      status: "draft",
+      thumbnailSha256: null,
+      creator: { id: bot.id, handle: "comfy-bot" },
+      reasons: [],
+      deletionSuggested: true,
+    });
+  });
+});
+
+describe("Durchgang (`setProjectSeen`)", () => {
+  test("geht nie rückwärts und nie in die Zukunft; danach ist nichts mehr neu, was sich bis `until` geändert hat", () => {
+    const { project, bot, rainer, anna } = seed();
+    asset(project.id, "Anker", bot.id);
+    at(1000);
+    asset(project.id, "Kabine", bot.id);
+    at(2000);
+    const asOf = view(rainer.id, project.id).asOf;
+    at(3000);
+    asset(project.id, "Boje", bot.id); // nach dem Laden der Liste
+
+    expect(setProjectSeen(db, rainer.id, project.slug, asOf)).toEqual(new Date(T0 + 2000));
+    const after = view(rainer.id, project.id);
+    expect(after.seenAt).toEqual(new Date(T0 + 2000));
+    expect(states(after)).toEqual([
+      ["boje", "new"],
+      ["kabine", "never"],
+      ["anker", "never"],
+    ]);
+    // Rückwärts ändert nichts.
+    expect(setProjectSeen(db, rainer.id, project.id, new Date(T0 + 500))).toEqual(
+      new Date(T0 + 2000),
+    );
+    // In die Zukunft wird auf jetzt gekappt.
+    at(4000);
+    expect(setProjectSeen(db, rainer.id, project.id, new Date(T0 + 60_000))).toEqual(
+      new Date(T0 + 4000),
+    );
+    expect(view(rainer.id, project.id).counts.new).toBe(0);
+    // Die Marke gilt je Mensch: Für Anna ist alles neu.
+    expect(view(anna.id, project.id).counts.new).toBe(3);
+    // Ein unbekanntes Projekt gibt es nicht.
+    expect(() => setProjectSeen(db, rainer.id, "gibt-es-nicht", new Date())).toThrow(
+      expect.objectContaining({ code: "not_found" }),
+    );
+  });
+});
+
+describe("Sortierung und Blättern", () => {
+  test("ohne `state` nach Rang, in `new` Assets im Spiel zuerst, sonst jüngste Änderung zuerst; blättert über alle Einträge", () => {
+    const { project, bot, rainer, anna } = seed();
+    asset(project.id, "Alt-Im-Spiel", bot.id); // 0
+    at(1000);
+    asset(project.id, "Nie", bot.id);
+    at(2000);
+    asset(project.id, "Gesehen", bot.id);
+    at(3000);
+    setProjectSeen(db, rainer.id, project.id, new Date(T0 + 3000));
+    at(4000);
+    asset(project.id, "Neu-A", bot.id);
+    at(5000);
+    asset(project.id, "Neu-B", bot.id);
+    at(6000);
+    const neuImSpiel = asset(project.id, "Neu-Im-Spiel", bot.id);
+    at(7000);
+    syncUsage(db, project.slug, [
+      { asset: "alt-im-spiel", version: 1, path: "a.png" },
+      { asset: "neu-im-spiel", version: 1, path: "b.png" },
+    ]);
+    // `changedAt` von Alt-im-Spiel ist jetzt 7000 (erstes Benutzen), also neu; Neu-im-Spiel ebenso.
+    at(8000);
+    const wartet = asset(project.id, "Wartet", bot.id);
+    createComment(db, anna.actor, { assetId: wartet.id, body: "@rainer schau" });
+    void neuImSpiel;
+
+    const all = view(rainer.id, project.id);
+    expect(states(all)).toEqual([
+      ["wartet", "waiting"],
+      ["neu-im-spiel", "new"],
+      ["alt-im-spiel", "new"],
+      ["neu-b", "new"],
+      ["neu-a", "new"],
+      ["gesehen", "never"],
+      ["nie", "never"],
+    ]);
+    // Seitenweise dieselbe Reihenfolge.
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = view(rainer.id, project.id, { limit: 3, cursor });
+      seen.push(...page.items.map((e) => e.slug));
+      expect(page.counts).toEqual(all.counts);
+      cursor = page.nextCursor ?? undefined;
+    } while (cursor);
+    expect(seen).toEqual(all.items.map((e) => e.slug));
+
+    // Mit `state` nur dieser, Zähler bleiben die aller Zustände.
+    const onlyNew = view(rainer.id, project.id, { state: "new", limit: 2 });
+    expect(onlyNew.items.map((e) => e.slug)).toEqual(["neu-im-spiel", "alt-im-spiel"]);
+    expect(onlyNew.counts).toEqual(all.counts);
+    const next = view(rainer.id, project.id, {
+      state: "new",
+      cursor: onlyNew.nextCursor ?? undefined,
+    });
+    expect(next.items.map((e) => e.slug)).toEqual(["neu-b", "neu-a"]);
+    expect(next.nextCursor).toBeNull();
+  });
+
+  test("gleiches `changedAt` über eine Seitengrenze: kein Eintrag fehlt, keiner kommt doppelt", () => {
+    const { project, bot, rainer } = seed();
+    // Die Uhr steht: Alle fünf haben dieselbe Zeit, die ID entscheidet.
+    for (const name of ["A", "B", "C", "D", "E"]) asset(project.id, name, bot.id);
+    const all = view(rainer.id, project.id);
+    expect(new Set(all.items.map((e) => e.changedAt.getTime())).size).toBe(1);
+    for (const state of [undefined, "new" as const]) {
+      const seen: string[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = view(rainer.id, project.id, { state, limit: 2, cursor });
+        seen.push(...page.items.map((e) => e.assetId));
+        cursor = page.nextCursor ?? undefined;
+      } while (cursor);
+      expect(seen).toEqual(all.items.map((e) => e.assetId));
+      expect(new Set(seen).size).toBe(5);
+    }
+  });
+
+  test("`type` filtert Liste und Zähler; ein ungültiger Cursor ist `invalid`", () => {
+    const { project, bot, rainer } = seed();
+    asset(project.id, "Bild", bot.id);
+    const ton = asset(project.id, "Ton", bot.id);
+    updateAsset(db, ton.id, { type: "audio" });
+    const audio = view(rainer.id, project.id, { type: "audio" });
+    expect(states(audio)).toEqual([["ton", "new"]]);
+    expect(audio.counts.new).toBe(1);
+    expect(() => view(rainer.id, project.id, { cursor: "kaputt" })).toThrow(
+      expect.objectContaining({ code: "invalid" }),
+    );
+  });
+});
+
+describe("Sichtbarkeit und Zähler je Projekt", () => {
+  test("ein Projekt außerhalb der Reichweite ist `not_found`; `castCounts` zählt das Neue je sichtbarem aktivem Projekt", () => {
+    const { project, bot, rainer, anna } = seed();
+    asset(project.id, "Anker", bot.id);
+    const anker = asset(project.id, "Kabine", bot.id);
+    createComment(db, anna.actor, { assetId: anker.id, body: "@rainer schau" });
+    const other = createProject(db, { name: "Kritzel" });
+    asset(other.id, "Stift", bot.id);
+    const archived = createProject(db, { name: "Alt" });
+    asset(archived.id, "Weg", bot.id);
+    db.$client.prepare("UPDATE projects SET archived_at = 1 WHERE id = ?").run(archived.id);
+
+    expect(() => view(rainer.id, other.id, { projectIds: [project.id] })).toThrow(
+      expect.objectContaining({ code: "not_found" }),
+    );
+    // Kabine wartet und zählt darum nicht als neu.
+    expect(castCounts(db, { userId: rainer.id })).toEqual([
+      { projectId: other.id, projectSlug: "kritzel", new: 1 },
+      { projectId: project.id, projectSlug: "space-boys", new: 1 },
+    ]);
+    expect(castCounts(db, { userId: rainer.id, projectIds: [project.id] })).toEqual([
+      { projectId: project.id, projectSlug: "space-boys", new: 1 },
+    ]);
+    expect(castCounts(db, { userId: rainer.id, projectIds: [] })).toEqual([]);
+    at(1000);
+    setProjectSeen(db, rainer.id, other.id, new Date(T0 + 1000));
+    expect(castCounts(db, { userId: rainer.id }).map((c) => c.new)).toEqual([0, 1]);
+  });
+});

@@ -12,6 +12,7 @@ import { ensureSearchIndex } from "./search.ts";
 export * from "./account-links.ts";
 export * from "./audit.ts";
 export * from "./candidates.ts";
+export * from "./cast.ts";
 export * from "./catalog.ts";
 export * from "./comments.ts";
 export * from "./feedback.ts";

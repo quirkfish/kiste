@@ -332,7 +332,7 @@ const intersect = (a: readonly string[] | undefined, b: readonly string[] | unde
  * dorthin und nicht zweimal in den Eingang). Wer beide Sichten braucht, rechnet `me` einmal und gibt es hier herein;
  * ohne `duty` holt „Vorgelegt“ es selbst.
  */
-function pointsOf(
+export function pointsOf(
   db: Conn,
   side: InboxSide,
   userId: string,
@@ -367,7 +367,7 @@ function pointsOf(
 }
 
 /** Die beiden Filter und ob der Benutzer irgendwo handeln darf; aus Reichweite und Handlungsrecht. */
-function scopeOf(
+export function scopeOf(
   projectIds: readonly string[] | undefined,
   actionableProjectIds: readonly string[] | undefined,
 ) {
@@ -396,7 +396,7 @@ function findEntries(
 }
 
 /** Die Punkte zu Einträgen bündeln: je Asset die Gründe, das älteste `since`, das jüngste `changedAt`. */
-function groupPoints(points: Point[]): Group[] {
+export function groupPoints(points: Point[]): Group[] {
   const groups = new Map<string, Group>();
   for (const point of points) {
     const group = groups.get(point.assetId);
@@ -422,7 +422,7 @@ function groupPoints(points: Point[]): Group[] {
  * Thumbnail des ersten Kandidaten, der eins hat, je Set (wie die erste Stelle von `previewSha256s`): Ein Set hat keine
  * fachlich aktuelle Version, und der jüngste Kandidat hat sein Thumbnail oft noch nicht.
  */
-function firstCandidateThumbnails(db: Conn, setIds: string[]): Map<string, string> {
+export function firstCandidateThumbnails(db: Conn, setIds: string[]): Map<string, string> {
   if (setIds.length === 0) return new Map();
   // SQLite: Mit `min()` stammt die übrige Spalte aus der Zeile des kleinsten Werts.
   const rows = db

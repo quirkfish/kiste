@@ -232,6 +232,13 @@
       "when": 1795621509710,
       "tag": "0032_trash",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 1795858802817,
+      "tag": "0033_project_seen",
+      "breakpoints": true
     }
   ]
 }

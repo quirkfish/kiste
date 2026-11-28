@@ -452,6 +452,25 @@ export const usage = sqliteTable(
 );
 
 /**
+ * Der letzte Durchgang eines Menschen durch ein Projekt (ADR 0025, „Neu heißt: seit deinem letzten Durchgang“): eine Zeile
+ * je Mensch und Projekt. Ein Asset, das sich nach `seen_at` geändert hat und nicht beurteilt ist, ist für ihn „neu“; ohne
+ * Zeile ist alles nicht Beurteilte neu. `seen_at` geht nie rückwärts (`setProjectSeen`).
+ */
+export const projectSeen = sqliteTable(
+  "project_seen",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id),
+    seenAt: integer("seen_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.projectId] })],
+);
+
+/**
  * Kandidaten eines Kandidaten-Sets (F-20–F-22, ADR 0006): je Version eines Sets genau eine Zeile, nach dem Behalten mit
  * der daraus entstandenen Version eines eigenen Assets und, seit er Favorit oder Wahl war, mit seiner Version im Ziel des
  * Sets (ADR 0020); in einem Rohmaterial-Set (ADR 0021) erst, seit der Agent sie mit `set_built` meldete.
