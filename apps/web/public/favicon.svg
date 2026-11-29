@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <title>Kiste</title>
+  <!-- Das Logo der Seitenleiste: Lucide „archive“ (ISC) weiß auf Tinte; im dunklen Modus umgekehrt. -->
+  <style>
+    .bg { fill: #12151c } .fg { stroke: #ffffff }
+    @media (prefers-color-scheme: dark) { .bg { fill: #ededf0 } .fg { stroke: #121214 } }
+  </style>
+  <rect class="bg" width="32" height="32" rx="8"/>
+  <g class="fg" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" transform="translate(4 4)">
+    <rect width="20" height="5" x="2" y="3" rx="1"/>
+    <path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/>
+    <path d="M10 12h4"/>
+  </g>
+</svg>

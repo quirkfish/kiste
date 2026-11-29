@@ -30,9 +30,19 @@ import { formatRelative } from "@/lib/format";
 import { seenProjectSlugs } from "@/lib/held-actions";
 import { useLoadMore } from "@/lib/hooks";
 
+/** Die Farbe eines Zustands in der Leiste und am oberen Rand seines Schalters (wie im Mockup zu ADR 0025). */
+const STATE_BARS: Record<CastState, { bar: string; edge: string }> = {
+  waiting: { bar: "bg-foreground", edge: "border-t-foreground" },
+  new: { bar: "bg-signal", edge: "border-t-signal" },
+  in_game: { bar: "bg-status-approved-fg", edge: "border-t-status-approved-fg" },
+  left_game: { bar: "bg-status-rejected-fg", edge: "border-t-status-rejected-fg" },
+  never: { bar: "bg-input", edge: "border-t-input" },
+};
+
 /**
  * Die Schalter über der Liste: je Zustand einer mit Zahl, dazu „Alle“, als Links (der Zustand steht in der Adresse). Nur
- * „Wartet auf dich“ tritt hervor, solange dort etwas ist; die übrigen Zahlen sind ruhig.
+ * „Wartet auf dich“ tritt hervor, solange dort etwas ist; die übrigen Zahlen sind ruhig. Darunter eine Leiste, die zeigt,
+ * wie sich das Projekt auf die Zustände verteilt.
  */
 function CastSwitches({
   project,
@@ -59,37 +69,53 @@ function CastSwitches({
     { view: "all", label: t("cast.state.all"), count: total },
   ];
   return (
-    <nav aria-label={t("cast.states")} className="flex flex-wrap gap-1.5">
-      {views.map(({ view, label, count }) => {
-        const hot = view === "waiting" && count > 0;
-        return (
-          <Link
-            key={view}
-            to="/p/$project"
-            params={{ project }}
-            search={{ ...search, state: view, open: undefined }}
-            aria-current={view === active ? "page" : undefined}
-            aria-label={t("cast.switch", { label, count })}
-            data-hot={hot ? "" : undefined}
-            className={cn(
-              "flex min-w-28 flex-1 flex-col-reverse rounded-lg border border-t-[3px] bg-card px-2.5 py-1.5 text-muted-foreground text-xs outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 sm:flex-none",
-              hot && "border-t-signal",
-              view === active && "bg-muted text-foreground ring-1 ring-foreground",
-            )}
-          >
-            <span className="font-medium">{label}</span>
-            <span
+    <div className="grid gap-1.5">
+      <nav aria-label={t("cast.states")} className="flex flex-wrap gap-1.5">
+        {views.map(({ view, label, count }) => {
+          const hot = view === "waiting" && count > 0;
+          return (
+            <Link
+              key={view}
+              to="/p/$project"
+              params={{ project }}
+              search={{ ...search, state: view, open: undefined }}
+              aria-current={view === active ? "page" : undefined}
+              aria-label={t("cast.switch", { label, count })}
+              data-hot={hot ? "" : undefined}
               className={cn(
-                "font-mono font-semibold text-foreground text-xl tabular-nums leading-tight",
-                hot && "text-signal",
+                "flex min-w-28 flex-1 flex-col-reverse rounded-lg border border-t-[3px] bg-card px-2.5 py-1.5 text-muted-foreground text-xs outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 sm:flex-none",
+                view !== "all" && STATE_BARS[view].edge,
+                view === active && "bg-muted text-foreground ring-1 ring-foreground",
               )}
             >
-              {count}
-            </span>
-          </Link>
-        );
-      })}
-    </nav>
+              <span className="font-medium">{label}</span>
+              <span
+                className={cn(
+                  "font-mono font-semibold text-foreground text-xl tabular-nums leading-tight",
+                  hot && "text-signal",
+                )}
+              >
+                {count}
+              </span>
+            </Link>
+          );
+        })}
+      </nav>
+      {total > 0 && (
+        // Rein zur Anschauung; die Zahlen stehen in den Schaltern.
+        <div aria-hidden className="flex h-1.5 gap-0.5" data-testid="cast-scale">
+          {states
+            .filter((state) => counts[state] > 0)
+            .map((state) => (
+              <i
+                key={state}
+                className={cn("min-w-[3px] rounded-sm", STATE_BARS[state].bar)}
+                style={{ flexGrow: counts[state] }}
+              />
+            ))}
+        </div>
+      )}
+    </div>
   );
 }
 

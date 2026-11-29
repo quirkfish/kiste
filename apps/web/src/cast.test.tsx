@@ -140,6 +140,15 @@ test("Schalter je Zustand mit Zahl und „Alle“; vorgewählt ist der erste nic
   ).toBe(true);
   expect(states().getByRole("link", { name: /New/ }).hasAttribute("data-hot")).toBe(false);
   expect(rowNames()).toEqual(["Anker", "Stile"]);
+  // Die Leiste darunter: ein Stück je nicht leerem Zustand, so breit wie seine Zahl.
+  const scale = screen.getByTestId("cast-scale");
+  expect([...scale.children].map((part) => (part as HTMLElement).style.flexGrow)).toEqual([
+    "2",
+    "1",
+    "2",
+    "1",
+    "2",
+  ]);
 });
 
 test("ein Zustand filtert und steht in der Adresse", async () => {
