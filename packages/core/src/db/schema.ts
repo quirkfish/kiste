@@ -195,6 +195,10 @@ export const assets = sqliteTable(
     deletionSuggestedAt: integer("deletion_suggested_at", { mode: "timestamp_ms" }),
     deletionSuggestedBy: text("deletion_suggested_by").references(() => users.id),
     deletionSuggestionReason: text("deletion_suggestion_reason"),
+    /** „Gebraucht für“ (ADR 0028): Zweck außerhalb des Spiels, seit wann, von wem (leer beim Admin-Token); leer ohne. */
+    neededFor: text("needed_for"),
+    neededAt: integer("needed_at", { mode: "timestamp_ms" }),
+    neededBy: text("needed_by").references(() => users.id),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

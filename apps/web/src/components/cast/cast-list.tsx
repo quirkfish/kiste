@@ -36,6 +36,7 @@ const STATE_BARS: Record<CastState, { bar: string; edge: string }> = {
   waiting: { bar: "bg-foreground", edge: "border-t-foreground" },
   new: { bar: "bg-signal", edge: "border-t-signal" },
   in_game: { bar: "bg-status-approved-fg", edge: "border-t-status-approved-fg" },
+  needed: { bar: "bg-status-review-fg", edge: "border-t-status-review-fg" },
   left_game: { bar: "bg-status-rejected-fg", edge: "border-t-status-rejected-fg" },
   never: { bar: "bg-input", edge: "border-t-input" },
 };
@@ -59,7 +60,10 @@ function CastSwitches({
   synced: boolean;
 }) {
   const { t } = useTranslation();
-  const states = shownStates(synced);
+  // „Gebraucht“ (ADR 0028) nur, wenn dort etwas ist oder man gerade dort steht: Die meisten Projekte brauchen es nicht.
+  const states = shownStates(synced).filter(
+    (state) => state !== "needed" || counts.needed > 0 || active === "needed",
+  );
   const total = states.reduce((sum, state) => sum + counts[state], 0);
   const views: { view: CastView; label: string; count: number }[] = [
     ...states.map((state) => ({
@@ -370,7 +374,14 @@ export function CastList({
       ].sort((a, b) => (a.changedAt < b.changedAt ? 1 : a.changedAt > b.changedAt ? -1 : 0))
     : loaded.map(unNew).filter((entry) => state === undefined || entry.state === state);
   const synced = first?.syncedAt != null;
-  const rawCounts = first?.counts ?? { waiting: 0, new: 0, in_game: 0, left_game: 0, never: 0 };
+  const rawCounts = first?.counts ?? {
+    waiting: 0,
+    new: 0,
+    in_game: 0,
+    needed: 0,
+    left_game: 0,
+    never: 0,
+  };
   const counts = hideNew(
     rawCounts,
     loaded.filter((entry) => entry.state === "new" && judged.has(entry.assetId)),

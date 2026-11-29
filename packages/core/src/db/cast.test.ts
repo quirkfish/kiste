@@ -25,6 +25,7 @@ import {
   setAssetArchived,
   setBuilt,
   setFavorite,
+  setNeeded,
   setProjectSeen,
   setVersionStatus,
   suggestDeletion,
@@ -113,7 +114,14 @@ describe("Zustände", () => {
       alt: "new",
       pruefung: "new",
     });
-    expect(result.counts).toEqual({ waiting: 0, new: 4, in_game: 0, left_game: 0, never: 3 });
+    expect(result.counts).toEqual({
+      waiting: 0,
+      new: 4,
+      in_game: 0,
+      needed: 0,
+      left_game: 0,
+      never: 3,
+    });
     expect(result.seenAt).toBeNull();
     expect(result.syncedAt).toBeNull();
     // 1 ms vor der Abfrage: Eine Version aus derselben Millisekunde gilt nach „Alles gesehen“ nicht als gesehen.
@@ -354,7 +362,14 @@ describe("Im Spiel", () => {
       consumers: 0,
     });
     expect(bySlug.boje?.state).toBe("never");
-    expect(result.counts).toEqual({ waiting: 0, new: 0, in_game: 1, left_game: 2, never: 1 });
+    expect(result.counts).toEqual({
+      waiting: 0,
+      new: 0,
+      in_game: 1,
+      needed: 0,
+      left_game: 2,
+      never: 1,
+    });
   });
 
   test("benennt `syncUsage` einen Pfad derselben Version um, wird das Asset dadurch nicht neu; eine andere Version im Spiel schon", () => {
@@ -904,5 +919,42 @@ describe("Aufräumen je Zustand (ADR 0027)", () => {
     });
     expect(done).toEqual({ trashed: 1 });
     expect(states(view(rainer.id, project.slug))).toEqual([["bild", "never"]]);
+  });
+});
+
+describe("Gebraucht (ADR 0028)", () => {
+  test("markiert und nicht im Spiel ist `needed`, auch ohne Abgleich; im Spiel und neu gehen vor; das Aufräumen trifft es nicht", () => {
+    const { project, bot, rainer } = seed();
+    const held = asset(project.id, "Held", bot.id);
+    const banner = asset(project.id, "Banner", bot.id);
+    asset(project.id, "Alt", bot.id);
+    setNeeded(db, held.id, { purpose: "website", by: null });
+    setNeeded(db, banner.id, { purpose: "itch", by: null });
+    // Ohne Durchgang ist alles neu, auch das Markierte.
+    expect(states(view(rainer.id, project.slug)).map(([, state]) => state)).toEqual([
+      "new",
+      "new",
+      "new",
+    ]);
+    setProjectSeen(db, rainer.id, project.id, new Date(T0 + 1));
+    expect(states(view(rainer.id, project.slug)).sort()).toEqual([
+      ["alt", "never"],
+      ["banner", "needed"],
+      ["held", "needed"],
+    ]);
+    syncUsage(db, project.slug, [{ asset: "held", version: 1, path: "held.png" }]);
+    const result = view(rainer.id, project.slug);
+    expect(states(result)).toEqual([
+      ["held", "in_game"],
+      ["banner", "needed"],
+      ["alt", "never"],
+    ]);
+    expect(result.items.find((e) => e.slug === "banner")?.neededFor).toBe("itch");
+    expect(
+      trashCast(db, { userId: rainer.id, project: project.slug, state: "never", by: rainer.id }),
+    ).toEqual({
+      trashed: 1,
+    });
+    expect(states(view(rainer.id, project.slug)).map(([slug]) => slug)).toEqual(["held", "banner"]);
   });
 });

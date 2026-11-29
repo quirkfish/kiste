@@ -247,6 +247,7 @@ export function hit(projectSlug: string, name: string, fields: Partial<SearchHit
     usage: { state: "never", versions: [], modified: false },
     deletedAt: null,
     deletionSuggestion: null,
+    needed: null,
     archivedAt: null,
     createdAt: NOW,
     updatedAt: NOW,

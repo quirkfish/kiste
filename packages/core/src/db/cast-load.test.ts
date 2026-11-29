@@ -53,6 +53,12 @@ function addUsage() {
       }
     }
     raw.prepare("UPDATE projects SET usage_synced_at = ?").run(now);
+    // „Gebraucht für“ (ADR 0028) an jedem siebten Asset; im Spiel schlägt das Spiel.
+    raw
+      .prepare(
+        "UPDATE assets SET needed_for = 'website', needed_at = ? WHERE kind = 'asset' AND rowid % 7 = 1",
+      )
+      .run(now);
     const insSeen = raw.prepare(
       "INSERT INTO project_seen (user_id, project_id, seen_at) VALUES (?, ?, ?)",
     );

@@ -113,6 +113,8 @@ export type CastEntry = {
   /** Beschreibung von `currentRun`, sonst die Notiz der aktuellen Version (bei Sets die Beschreibung des Sets). */
   note: string;
   deletionSuggested: boolean;
+  /** „Gebraucht für“ (ADR 0028): der Zweck, sonst `null`; auch in anderen Zuständen als `needed` gesetzt. */
+  neededFor: string | null;
 };
 
 export type Cast = {
@@ -284,9 +286,11 @@ function castRows(
     currentVersionId: string | null;
     status: VersionStatus | null;
     versionCreated: number | null;
+    neededFor: string | null;
   }>(sql`
     SELECT a.id AS assetId, a.project_id AS projectId, a.created_at AS assetCreated,
-      a.current_version_id AS currentVersionId, v.status AS status, v.created_at AS versionCreated
+      a.current_version_id AS currentVersionId, v.status AS status, v.created_at AS versionCreated,
+      a.needed_for AS neededFor
     FROM assets a
     JOIN projects p ON p.id = a.project_id
     LEFT JOIN versions v ON v.id = a.current_version_id
@@ -421,7 +425,9 @@ function castRows(
       ? "waiting"
       : b.currentVersionId !== null && !judged && (seen === null || changedAt > seen)
         ? "new"
-        : facts.state;
+        : facts.state !== "in_game" && b.neededFor !== null
+          ? "needed"
+          : facts.state;
     return {
       assetId: b.assetId,
       projectId: b.projectId,
@@ -586,6 +592,7 @@ function withContent(db: Conn, page: Row[]): CastEntry[] {
         type: assets.type,
         description: assets.description,
         deletionSuggestedAt: assets.deletionSuggestedAt,
+        neededFor: assets.neededFor,
         currentVersion: versions.number,
         status: versions.status,
         createdBy: versions.createdBy,
@@ -668,6 +675,7 @@ function withContent(db: Conn, page: Row[]): CastEntry[] {
       // Eine leere Beschreibung des Laufs verdeckt die Notiz der Version nicht.
       note: isSet ? asset.description : run?.current?.note || asset.note || "",
       deletionSuggested: asset.deletionSuggestedAt !== null,
+      neededFor: asset.neededFor,
     };
   });
 }

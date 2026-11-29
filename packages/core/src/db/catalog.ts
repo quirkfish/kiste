@@ -312,15 +312,18 @@ const assetSelect = (db: Conn) =>
 type AssetRow = NonNullable<ReturnType<ReturnType<typeof assetSelect>["get"]>>;
 /** Löschvorschlag (ADR 0024): seit wann, von wem (`null` beim Admin-Token) und warum. */
 export type DeletionSuggestion = { at: Date; by: UserRef | null; reason: string };
+/** „Gebraucht für“ (ADR 0028): Zweck, seit wann, von wem (`null` beim Admin-Token). */
+export type Needed = { purpose: string; at: Date; by: UserRef | null };
 /**
  * `openComments`: Anzahl offener Wurzelkommentare über alle Versionen; `usage`: „im Spiel“ (ADR 0023);
- * `deletionSuggestion`: `null` ohne Vorschlag.
+ * `deletionSuggestion`: `null` ohne Vorschlag; `needed`: `null` ohne „Gebraucht für“.
  */
 export type Asset = AssetRow & {
   tags: string[];
   openComments: number;
   usage: AssetUsage;
   deletionSuggestion: DeletionSuggestion | null;
+  needed: Needed | null;
 };
 
 const NEVER_USED: AssetUsage = { state: "never", versions: [], modified: false };
@@ -333,7 +336,7 @@ function withDetails(db: Conn, rows: AssetRow[]): Asset[] {
   const used = usageOf(db, ids);
   const userOf = userRefLookup(
     db,
-    rows.map((r) => r.deletionSuggestedBy),
+    rows.flatMap((r) => [r.deletionSuggestedBy, r.neededBy]),
   );
   return rows.map((r) => ({
     ...r,
@@ -347,6 +350,10 @@ function withDetails(db: Conn, rows: AssetRow[]): Asset[] {
           reason: r.deletionSuggestionReason ?? "",
         }
       : null,
+    needed:
+      r.neededFor !== null && r.neededAt
+        ? { purpose: r.neededFor, at: r.neededAt, by: userOf(r.neededBy) }
+        : null,
   }));
 }
 

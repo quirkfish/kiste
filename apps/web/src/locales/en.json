@@ -412,6 +412,7 @@
       "waiting": "Waiting for you",
       "new": "New",
       "in_game": "In game",
+      "needed": "Needed",
       "left_game": "Left the game",
       "never": "Never in game",
       "stock": "Inventory",
@@ -1404,7 +1405,9 @@
         "deletion_suggested": "suggested deleting the asset",
         "deletion_suggestion_cleared": "dismissed the deletion suggestion",
         "moved": "moved the asset",
-        "tags_changed": "changed the asset's tags"
+        "tags_changed": "changed the asset's tags",
+        "needed_set": "marked the asset as needed",
+        "needed_cleared": "removed the needed mark from the asset"
       },
       "version": {
         "created": "uploaded a version",
@@ -1960,7 +1963,23 @@
       "in_game": "The asset is in the game (kiste.json). Remove it from the game and run kiste sync first.",
       "not_trashed": "Only assets in the trash can be deleted permanently.",
       "trashed": "The asset is already in the trash.",
-      "not_synced": "The project has never synced with the game (kiste sync)."
+      "not_synced": "The project has never synced with the game (kiste sync).",
+      "needed": "The asset is needed. Choose “No longer needed” first."
+    }
+  },
+  "needed": {
+    "open": "Needed for …",
+    "change": "Change purpose",
+    "openFor": "“{{name}}”: needed for …",
+    "for": "for {{purpose}}",
+    "title": "What is “{{name}}” needed for?",
+    "description": "For material outside the game, such as the website, a store page or social media. While it is marked, it shows under “Needed” and cannot be deleted.",
+    "purpose": "Purpose",
+    "placeholder": "e.g. website, itch, social",
+    "save": "Mark",
+    "clear": "No longer needed",
+    "errors": {
+      "trashed": "The asset is in the trash."
     }
   }
 }

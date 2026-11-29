@@ -9,6 +9,7 @@ import { AssetActions } from "@/components/asset-detail/asset-actions";
 import { AssetTags } from "@/components/asset-detail/asset-tags";
 import { AssetTitle } from "@/components/asset-detail/asset-title";
 import { TrashNotice } from "@/components/asset-detail/trash-controls";
+import { NeededBadge } from "@/components/needed/needed-badge";
 import { RoleNotice } from "@/components/role-notice";
 import { StatusActions } from "@/components/status/status-actions";
 import { Badge } from "@/components/ui/badge";
@@ -59,6 +60,7 @@ export function AssetHeader({
           </span>
         )}
         <InGameBadge usage={asset.usage} currentVersion={asset.currentVersion} />
+        <NeededBadge purpose={asset.needed?.purpose ?? null} />
         {asset.deletedAt ? (
           <Badge className="bg-destructive/10 text-destructive">{t("trash.badge")}</Badge>
         ) : (

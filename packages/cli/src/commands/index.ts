@@ -3,6 +3,7 @@ import { comment } from "./comment.ts";
 import { feedback } from "./feedback.ts";
 import { init } from "./init.ts";
 import { login } from "./login.ts";
+import { needed } from "./needed.ts";
 import { project } from "./project.ts";
 import { pull } from "./pull.ts";
 import { push } from "./push.ts";
@@ -29,6 +30,7 @@ export const COMMANDS: readonly Command[] = [
   update,
   status,
   suggestDelete,
+  needed,
   comment,
   feedback,
   set,

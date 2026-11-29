@@ -49,7 +49,7 @@ export function parseCastSearch(raw: Record<string, unknown>): CastSearch {
  * Spiel-Zustände nur „Bestand“: Dann ist jedes Asset `never`, und dieser Schalter heißt so.
  */
 export function shownStates(synced: boolean): readonly CastState[] {
-  return synced ? CAST_STATES : ["waiting", "new", "never"];
+  return synced ? CAST_STATES : ["waiting", "new", "needed", "never"];
 }
 
 /** Vorgewählt ist der erste nicht leere Zustand in der Rangfolge; ist alles leer, „Alle“. */

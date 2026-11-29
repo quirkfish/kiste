@@ -429,6 +429,8 @@ describe("details", () => {
       "asset.archived": {},
       "asset.unarchived": {},
       "asset.trashed": {},
+      "asset.needed_set": { purpose: "itch" },
+      "asset.needed_cleared": { purpose: "itch" },
       "asset.restored": {},
       "asset.purged": { name: "Anker", versions: 2, reason: "admin" },
       "asset.deletion_suggested": { reason: "Doppelt" },

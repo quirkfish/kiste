@@ -272,6 +272,8 @@ describe("OpenAPI", () => {
         "DELETE /assets/{id}",
         "PUT /assets/{id}/deletion-suggestion",
         "DELETE /assets/{id}/deletion-suggestion",
+        "PUT /assets/{id}/needed",
+        "DELETE /assets/{id}/needed",
         "POST /assets/{id}/move",
         "GET /assets/{id}/versions",
         "POST /assets/{id}/versions",

@@ -412,6 +412,7 @@
       "waiting": "Wartet auf dich",
       "new": "Neu",
       "in_game": "Im Spiel",
+      "needed": "Gebraucht",
       "left_game": "Nicht mehr im Spiel",
       "never": "Nie im Spiel",
       "stock": "Bestand",
@@ -1404,7 +1405,9 @@
         "deletion_suggested": "hat vorgeschlagen, das Asset zu löschen",
         "deletion_suggestion_cleared": "hat den Löschvorschlag verworfen",
         "moved": "hat das Asset verschoben",
-        "tags_changed": "hat die Tags des Assets geändert"
+        "tags_changed": "hat die Tags des Assets geändert",
+        "needed_set": "hat das Asset als gebraucht markiert",
+        "needed_cleared": "hat „gebraucht“ vom Asset genommen"
       },
       "version": {
         "created": "hat eine Version hochgeladen",
@@ -1960,7 +1963,23 @@
       "in_game": "Das Asset ist im Spiel (kiste.json). Erst aus dem Spiel nehmen und kiste sync laufen lassen.",
       "not_trashed": "Nur Assets im Papierkorb lassen sich endgültig löschen.",
       "trashed": "Das Asset liegt schon im Papierkorb.",
-      "not_synced": "Das Projekt hat noch nie mit dem Spiel abgeglichen (kiste sync)."
+      "not_synced": "Das Projekt hat noch nie mit dem Spiel abgeglichen (kiste sync).",
+      "needed": "Das Asset wird gebraucht. Erst „Nicht mehr gebraucht“ wählen."
+    }
+  },
+  "needed": {
+    "open": "Gebraucht für …",
+    "change": "Zweck ändern",
+    "openFor": "„{{name}}“: gebraucht für …",
+    "for": "für {{purpose}}",
+    "title": "Wofür wird „{{name}}“ gebraucht?",
+    "description": "Für Material außerhalb des Spiels, etwa Website, Store-Seite oder Social Media. Solange es markiert ist, steht es unter „Gebraucht“ und lässt sich nicht löschen.",
+    "purpose": "Zweck",
+    "placeholder": "z. B. website, itch, social",
+    "save": "Markieren",
+    "clear": "Nicht mehr gebraucht",
+    "errors": {
+      "trashed": "Das Asset liegt im Papierkorb."
     }
   }
 }

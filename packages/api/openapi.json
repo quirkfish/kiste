@@ -612,6 +612,37 @@
             ],
             "description": "Löschvorschlag (ADR 0024); `by` `null` beim Admin-Token"
           },
+          "needed": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "purpose": {
+                "type": "string"
+              },
+              "at": {
+                "type": "string"
+              },
+              "by": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/UserRef"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "`null` beim Admin-Token"
+              }
+            },
+            "required": [
+              "purpose",
+              "at",
+              "by"
+            ],
+            "description": "„Gebraucht für“ (ADR 0028): ein Zweck außerhalb des Spiels (z. B. `itch`, `website`); schützt vor dem Papierkorb"
+          },
           "createdAt": {
             "type": "string"
           },
@@ -643,6 +674,7 @@
           "archivedAt",
           "deletedAt",
           "deletionSuggestion",
+          "needed",
           "createdAt",
           "updatedAt",
           "url"
@@ -904,6 +936,22 @@
         },
         "required": [
           "reason"
+        ],
+        "additionalProperties": false
+      },
+      "NeededInput": {
+        "type": "object",
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "description": "Wofür das Asset außerhalb des Spiels gebraucht wird, kurz und frei (z. B. `itch`, `website`, `social`)",
+            "example": "itch"
+          }
+        },
+        "required": [
+          "purpose"
         ],
         "additionalProperties": false
       },
@@ -3513,6 +3561,9 @@
               "in_game": {
                 "type": "integer"
               },
+              "needed": {
+                "type": "integer"
+              },
               "left_game": {
                 "type": "integer"
               },
@@ -3524,6 +3575,7 @@
               "waiting",
               "new",
               "in_game",
+              "needed",
               "left_game",
               "never"
             ],
@@ -3673,6 +3725,13 @@
             "type": "boolean",
             "description": "Ein Löschvorschlag liegt vor"
           },
+          "neededFor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "„Gebraucht für“ (ADR 0028): der Zweck, sonst `null`; auch außerhalb des Zustands `needed` gesetzt"
+          },
           "url": {
             "type": "string",
             "description": "Asset bzw. Kontaktabzug in der Web-UI"
@@ -3699,6 +3758,7 @@
           "currentRun",
           "note",
           "deletionSuggested",
+          "neededFor",
           "url"
         ]
       },
@@ -3708,6 +3768,7 @@
           "waiting",
           "new",
           "in_game",
+          "needed",
           "left_game",
           "never"
         ],
@@ -4226,6 +4287,8 @@
               "asset.deletion_suggestion_cleared",
               "asset.moved",
               "asset.tags_changed",
+              "asset.needed_set",
+              "asset.needed_cleared",
               "version.created",
               "candidates.added",
               "candidate_set.created",
@@ -7756,6 +7819,175 @@
         "responses": {
           "200": {
             "description": "Verworfen",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Asset"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/assets/{id}/needed": {
+      "put": {
+        "tags": [
+          "Assets"
+        ],
+        "summary": "Als gebraucht markieren",
+        "description": "Markiert ein Asset als außerhalb des Spiels gebraucht (Website, itch, Social Media …) oder ersetzt den Zweck. Solange die Markierung steht, lässt es sich weder in den Papierkorb legen noch zum Löschen vorschlagen (409 `needed`), und die Projektseite zeigt es unter „Gebraucht“. Nur Assets, keine Kandidaten-Sets (422); im Papierkorb 409 `trashed`; ein leerer Zweck 400. Ab Bearbeiter, auch per Token.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NeededInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Markiert",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Asset"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Konflikt, z. B. Slug vergeben",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fachlich ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Assets"
+        ],
+        "summary": "Nicht mehr gebraucht",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Markierung entfernt",
             "content": {
               "application/json": {
                 "schema": {

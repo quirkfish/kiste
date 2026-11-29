@@ -71,7 +71,7 @@ Priorität: **MVP** = erste nutzbare Version · **P2** = Phase 2 · **Später** 
 - F-12 (MVP) Ältere Version als aktuelle markieren (ohne Löschen).
 - F-13 (MVP) Vergleich zweier Versionen nebeneinander; bei Bildern zusätzlich Schieberegler-Überblendung.
 - F-14 (P2) Vergleich auch bei 3D (zwei Viewer, gekoppelte Kamera).
-- F-15 (MVP) „Im Spiel“: welche Version ein Verbraucher (z. B. das Spiel) benutzt, aus `kiste.json` im Repo des Verbrauchers, gepflegt von `kiste pull`, gemeldet von `kiste sync`; Filter „im Spiel“, „nicht mehr im Spiel“, „nie im Spiel“ (ADR 0023). Jedes Repo, das Assets aus Kiste benutzt, meldet unter seinem eigenen Namen (Verbraucher) für jedes Projekt, aus dem es Dateien hat; je Projekt und Verbraucher eine Liste, im Spiel ist ein Asset, solange irgendein Verbraucher es meldet. Die Web-UI zeigt den Verbraucher vor dem Pfad, die Einstellungen eines Projekts listen seine Verbraucher, ein Projekt-Admin meldet einen ab (ADR 0026).
+- F-15 (MVP) „Im Spiel“: welche Version ein Verbraucher (z. B. das Spiel) benutzt, aus `kiste.json` im Repo des Verbrauchers, gepflegt von `kiste pull`, gemeldet von `kiste sync`; Filter „im Spiel“, „nicht mehr im Spiel“, „nie im Spiel“ (ADR 0023). Jedes Repo, das Assets aus Kiste benutzt, meldet unter seinem eigenen Namen (Verbraucher) für jedes Projekt, aus dem es Dateien hat; je Projekt und Verbraucher eine Liste, im Spiel ist ein Asset, solange irgendein Verbraucher es meldet. Die Web-UI zeigt den Verbraucher vor dem Pfad, die Einstellungen eines Projekts listen seine Verbraucher, ein Projekt-Admin meldet einen ab (ADR 0026). Was nie im Spiel ist, aber gebraucht wird (Website, Store-Seite, Social Media), trägt „Gebraucht für <Zweck>“, steht auf der Projektseite unter „Gebraucht“ und ist wie ein Asset im Spiel geschützt (ADR 0028).
 - Nicht vorgesehen: Branching und Merging.
 
 ### 4.3 Kandidaten-Sets
@@ -145,7 +145,7 @@ Priorität: **MVP** = erste nutzbare Version · **P2** = Phase 2 · **Später** 
 - F-91 (P2) Backend „S3-kompatibel“ (MinIO, Garage, Cloudflare R2, Hetzner, AWS) inkl. vorsignierter Uploads/Downloads.
 - F-92 (MVP) Dateien liegen nachvollziehbar abgelegt (`blobs/ab/cd/<sha256>`); Datenbank und Speicher zusammen ergeben ein vollständiges Backup.
 - F-93 (P2) Export eines Projekts als Ordnerstruktur mit lesbaren Dateinamen plus Metadaten-JSON.
-- F-94 (MVP) Papierkorb mit Frist (`KISTE_TRASH_DAYS`, Standard 30); endgültiges Löschen räumt nicht mehr referenzierte Blobs auf. In den Papierkorb legen nur Menschen ab Bearbeiter per Session, vorzeitig endgültig löschen Projekt-Admins; Agenten schlagen nur vor; Assets im Spiel (F-15) sind geschützt (ADR 0024). Die Projektseite räumt „Nicht mehr im Spiel“ und „Nie im Spiel“ auf einmal auf; die Läufe eines Assets gehen mit in den Papierkorb und kommen mit zurück (ADR 0027).
+- F-94 (MVP) Papierkorb mit Frist (`KISTE_TRASH_DAYS`, Standard 30); endgültiges Löschen räumt nicht mehr referenzierte Blobs auf. In den Papierkorb legen nur Menschen ab Bearbeiter per Session, vorzeitig endgültig löschen Projekt-Admins; Agenten schlagen nur vor; Assets im Spiel und gebrauchte Assets (F-15) sind geschützt (ADR 0024, ADR 0028). Die Projektseite räumt „Nicht mehr im Spiel“ und „Nie im Spiel“ auf einmal auf; die Läufe eines Assets gehen mit in den Papierkorb und kommen mit zurück (ADR 0027).
 
 ### 4.11 Deployment und Betrieb
 - F-100 (MVP) Ein Docker-Image; `docker-compose.yml` als Standard-Installation.

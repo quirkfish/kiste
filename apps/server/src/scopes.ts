@@ -142,6 +142,8 @@ export const ROUTE_ACCESS: ReadonlyMap<string, RouteAccess> = new Map(
     // Papierkorb (ADR 0024): nur Menschen per Session; vorzeitig endgültig löschen nur Projekt-Admins.
     "POST /api/v1/assets/:id/trash": { ...write("path"), noToken: true },
     "POST /api/v1/assets/:id/restore": { ...write("path"), noToken: true },
+    "PUT /api/v1/assets/:id/needed": write("path"),
+    "DELETE /api/v1/assets/:id/needed": write("path"),
     "DELETE /api/v1/assets/:id": { ...projectAdmin("path"), noToken: true },
     "PUT /api/v1/assets/:id/deletion-suggestion": write("path"),
     "DELETE /api/v1/assets/:id/deletion-suggestion": write("path"),

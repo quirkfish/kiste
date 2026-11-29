@@ -49,6 +49,7 @@ export function castEntry(
     note: "",
     deletionSuggested: false,
     url: `http://localhost:3000/p/${projectSlug}/a/${slug}`,
+    neededFor: null,
     ...fields,
   };
 }

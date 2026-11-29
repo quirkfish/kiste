@@ -47,6 +47,8 @@ describe("Katalog", () => {
       "asset.deletion_suggestion_cleared",
       "asset.moved",
       "asset.tags_changed",
+      "asset.needed_set",
+      "asset.needed_cleared",
     ]);
     expect(actionsWithPrefix("asset.")).toEqual(
       AUDIT_ACTIONS.filter((a) => a.startsWith("asset.")),

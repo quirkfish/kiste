@@ -33,6 +33,7 @@ const TOOLS = [
   "search_assets",
   "set_built",
   "set_favorite",
+  "set_needed",
   "set_status",
   "suggest_deletion",
   "update_asset",
@@ -407,6 +408,29 @@ test("„Im Spiel“ (ADR 0023): get_asset nennt Versionen und Pfade, search_ass
   expect((await agent.ok("get_asset", { asset: "space-boys/boje" })).inGame).toBeUndefined();
   const hits = await agent.ok("search_assets", { inGame: "never" });
   expect(hits.items.map((h: { ref: string }) => h.ref)).toEqual(["space-boys/boje"]);
+});
+
+test("„Gebraucht für“ (ADR 0028): set_needed markiert und nimmt weg, get_asset zeigt den Zweck", async () => {
+  const t = await setup();
+  const files = [{ path: "itch.png", sha256: await t.upload(png, "image/png"), role: "main" }];
+  await t.api("POST", "/assets", { project: "space-boys", name: "Itch Cover", version: { files } });
+  const agent = await t.agentMcp();
+  expect(
+    await agent.ok("set_needed", { asset: "space-boys/itch-cover", purpose: "itch" }),
+  ).toMatchObject({
+    asset: "space-boys/itch-cover",
+    needed: "itch",
+  });
+  expect((await agent.ok("get_asset", { asset: "space-boys/itch-cover" })).needed).toBe("itch");
+  expect(
+    await agent.fails("suggest_deletion", { asset: "space-boys/itch-cover", reason: "alt" }),
+  ).toMatch(/needed/);
+  expect(await agent.fails("set_needed", { asset: "space-boys/itch-cover" })).toMatch(
+    /purpose is required/,
+  );
+  expect(
+    (await agent.ok("set_needed", { asset: "space-boys/itch-cover", withdraw: true })).needed,
+  ).toBeNull();
 });
 
 describe("Rechte wie bei der API", () => {

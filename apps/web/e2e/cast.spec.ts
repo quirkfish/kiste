@@ -321,3 +321,30 @@ test("Aufräumen (ADR 0027): „Nicht mehr im Spiel“ auf einmal in den Papierk
   await expect(rows(page)).toHaveAttribute("data-cast-row", "Briefing");
   await expect(page.getByRole("button", { name: /to trash/ })).toHaveCount(0);
 });
+
+test("Gebraucht für (ADR 0028): an der Zeile markieren, eigener Schalter, vor dem Aufräumen geschützt; die Asset-Seite zeigt den Zweck", async ({
+  page,
+  baseURL,
+}) => {
+  await castProject(page, baseURL);
+  await page.goto("/p/kritzel?state=never");
+  await expect(states(page).getByRole("link", { name: /Needed/ })).toHaveCount(0);
+  await rows(page).getByRole("button", { name: "“Skizze”: needed for …" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Purpose").fill("itch");
+  await dialog.getByRole("button", { name: "Mark" }).click();
+  await expect(dialog).toBeHidden();
+
+  await expect(states(page).getByRole("link", { name: /Needed/ })).toHaveText(/1/);
+  await expect(states(page).getByRole("link", { name: /Never in game/ })).toHaveText(/0/);
+  await expect(page.getByRole("button", { name: /to trash/ })).toHaveCount(0);
+  await states(page)
+    .getByRole("link", { name: /Needed/ })
+    .click();
+  await expect(rows(page)).toHaveAttribute("data-cast-row", "Skizze");
+  await expect(rows(page).getByText("for itch")).toBeVisible();
+
+  await rows(page).getByRole("link", { name: "Skizze" }).click();
+  await expect(page.getByText("for itch")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Move to trash" })).toHaveCount(0);
+});

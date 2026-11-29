@@ -15,6 +15,7 @@ import { TrashButton } from "@/components/asset-detail/trash-controls";
 import { useAssetUpdate } from "@/components/asset-detail/use-asset-update";
 import { FormError, SelectField } from "@/components/form";
 import { GuestLinkDialog } from "@/components/guest-links/guest-link-dialog";
+import { NeededButton } from "@/components/needed/needed-button";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -101,7 +102,15 @@ export function ArchiveButton({ asset }: { asset: Asset }) {
         {t(archived ? "assetDetail.unarchive" : "assetDetail.archive")}
       </Button>
       <FormError error={setArchived.error} scope="assetDetail" />
-      <TrashButton asset={asset} />
+      {asset.kind === "asset" && (
+        <NeededButton
+          project={asset.projectSlug}
+          assetId={asset.id}
+          name={asset.name}
+          purpose={asset.needed?.purpose ?? null}
+        />
+      )}
+      {!asset.needed && <TrashButton asset={asset} />}
     </>
   );
 }

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { beforeEach, expect, test } from "vitest";
 import {
   clearDeletionSuggestion,
+  clearNeeded,
   createAsset,
   createCandidateSet,
   createComment,
@@ -19,6 +20,7 @@ import {
   restoreAsset,
   searchAssets,
   setAssetArchived,
+  setNeeded,
   suggestDeletion,
   syncUsage,
   trashAsset,
@@ -162,4 +164,27 @@ test("ein Lauf in einem anderen Projekt (Ziel inzwischen verschoben) bleibt, wen
   moveAsset(db, anker.id, other.id);
   trashAsset(db, anker.id, null);
   expect(getAsset(db, lauf.id).deletedAt).toBeNull();
+});
+
+test("„Gebraucht für“ (ADR 0028): setzen, ersetzen, wegnehmen; schützt vor Papierkorb und Vorschlag; nur Assets", () => {
+  const { project, anker } = seed();
+  const marked = setNeeded(db, anker.id, { purpose: "  itch ", by: null });
+  expect(marked.needed).toMatchObject({ purpose: "itch", by: null });
+  expect(setNeeded(db, anker.id, { purpose: "website", by: null }).needed?.purpose).toBe("website");
+  const needed = expect.objectContaining({ code: "conflict", reason: "needed" });
+  expect(() => trashAsset(db, anker.id, null)).toThrowError(needed);
+  expect(() => suggestDeletion(db, anker.id, { reason: "alt", by: null })).toThrowError(needed);
+  expect(() => setNeeded(db, anker.id, { purpose: "   ", by: null })).toThrowError(
+    expect.objectContaining({ code: "invalid" }),
+  );
+  const lauf = createCandidateSet(db, { project: project.id, name: "Lauf" });
+  expect(() => setNeeded(db, lauf.id, { purpose: "itch", by: null })).toThrowError(
+    expect.objectContaining({ code: "invalid" }),
+  );
+
+  expect(clearNeeded(db, anker.id).needed).toBeNull();
+  trashAsset(db, anker.id, null);
+  expect(() => setNeeded(db, anker.id, { purpose: "itch", by: null })).toThrowError(
+    expect.objectContaining({ code: "conflict", reason: "trashed" }),
+  );
 });

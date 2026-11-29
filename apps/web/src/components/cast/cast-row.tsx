@@ -7,6 +7,8 @@ import { useTranslation } from "react-i18next";
 import { SetBadge } from "@/components/asset-badges";
 import { CastDetails } from "@/components/cast/cast-details";
 import { CastPreview } from "@/components/cast/cast-preview";
+import { NeededBadge } from "@/components/needed/needed-badge";
+import { NeededButton } from "@/components/needed/needed-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { type CastEntry, castUsageLabel, standOf } from "@/lib/cast";
@@ -17,6 +19,7 @@ export const STATE_TONES: Record<CastEntry["state"], string> = {
   waiting: "bg-foreground text-background",
   new: "bg-signal/10 text-signal",
   in_game: "bg-status-approved text-status-approved-fg",
+  needed: "bg-status-review text-status-review-fg",
   left_game: "bg-muted text-muted-foreground",
   never: "bg-muted text-muted-foreground",
 };
@@ -176,6 +179,7 @@ export function CastRow({
             {t(stateLabelKey(entry.state, synced))}
           </Badge>
           {isSet && <SetBadge />}
+          <NeededBadge purpose={entry.neededFor} />
           <VerdictBadge status={entry.status} />
           {entry.reasons.map((reason) => (
             <ReasonChip key={reason} reason={reason} />
@@ -185,6 +189,15 @@ export function CastRow({
       </div>
       <div className="col-span-full flex flex-wrap items-center gap-1.5 lg:col-span-1 lg:justify-end">
         {actions}
+        {!isSet && entry.state !== "in_game" && (
+          <NeededButton
+            project={project}
+            assetId={entry.assetId}
+            name={entry.name}
+            purpose={entry.neededFor}
+            size="sm"
+          />
+        )}
         {entry.waitingRef && (
           <Button asChild variant="outline" size="sm">
             {/* Der Eintrag im Eingang, der das Warten verursacht: das Asset selbst oder ein Lauf mit diesem Ziel. */}

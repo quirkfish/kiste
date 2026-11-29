@@ -249,8 +249,10 @@ test("pins 3D: a .blend shows its preview and its anchor names it (on: preview-g
   await page.goto("/p/models/a/ship");
   const stage = stageOf(page, "Ship");
   await expect(stage).toHaveAttribute("aria-busy", "false");
-  const frame = await box(stage);
   await tool(page).click();
+  // Die Mitte der Bühne kann unter dem Fensterrand liegen; ein Mausklick dort trifft nichts.
+  await stage.scrollIntoViewIfNeeded();
+  const frame = await box(stage);
   await page.mouse.click(frame.x + frame.width / 2, frame.y + frame.height / 2);
   await submit(page, "Auf der Vorschau");
 

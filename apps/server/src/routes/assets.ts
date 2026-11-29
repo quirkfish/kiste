@@ -1,6 +1,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import {
   clearDeletionSuggestion,
+  clearNeeded,
   createAsset,
   type Db,
   DELETION_REASON_MAX_LENGTH,
@@ -10,6 +11,7 @@ import {
   moveAsset,
   restoreAsset,
   setAssetArchived,
+  setNeeded,
   suggestDeletion,
   trashAsset,
   updateAsset,
@@ -26,6 +28,7 @@ import {
   AssetKind,
   AssetSchema,
   AssetType,
+  NeededInput,
   toAssetDto,
   VersionCreate,
   VersionStatus,
@@ -312,6 +315,46 @@ export function assetRoutes(db: Db, publicUrl: string, blobs: BlobStore) {
         ),
         200,
       ),
+  );
+
+  // „Gebraucht für“ (ADR 0028): auch Agenten per Token; die Markierung schützt nur.
+  router.openapi(
+    createRoute({
+      method: "put",
+      path: "/assets/{id}/needed",
+      tags,
+      summary: "Als gebraucht markieren",
+      description:
+        "Markiert ein Asset als außerhalb des Spiels gebraucht (Website, itch, Social Media …) oder ersetzt den Zweck. Solange die Markierung steht, lässt es sich weder in den Papierkorb legen noch zum Löschen vorschlagen (409 `needed`), und die Projektseite zeigt es unter „Gebraucht“. Nur Assets, keine Kandidaten-Sets (422); im Papierkorb 409 `trashed`; ein leerer Zweck 400. Ab Bearbeiter, auch per Token.",
+      request: { params: AssetParam, ...jsonBody(NeededInput) },
+      responses: { 200: json(AssetSchema, "Markiert"), ...errorResponses(400, 404, 409, 422) },
+    }),
+    (c) =>
+      c.json(
+        toAssetDto(
+          setNeeded(
+            db,
+            c.req.valid("param").id,
+            { purpose: c.req.valid("json").purpose, by: actingUser(c.get("actor")).userId },
+            auditContext(c),
+          ),
+          publicUrl,
+        ),
+        200,
+      ),
+  );
+
+  router.openapi(
+    createRoute({
+      method: "delete",
+      path: "/assets/{id}/needed",
+      tags,
+      summary: "Nicht mehr gebraucht",
+      request: { params: AssetParam },
+      responses: { 200: json(AssetSchema, "Markierung entfernt"), ...errorResponses(404) },
+    }),
+    (c) =>
+      c.json(toAssetDto(clearNeeded(db, c.req.valid("param").id, auditContext(c)), publicUrl), 200),
   );
 
   router.openapi(

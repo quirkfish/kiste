@@ -438,6 +438,42 @@ const SCENARIOS: Scenario[] = [
     ],
   },
   {
+    route: "PUT /api/v1/assets/:id/needed",
+    name: "als gebraucht markieren",
+    auth: ["admin", "session", "token"],
+    setup: (f) => f.asset(),
+    run: (_f, send, asset) => send("PUT", `/assets/${asset.id}/needed`, { purpose: "itch" }),
+    expect: (f, asset) => [
+      {
+        action: "asset.needed_set",
+        project_id: f.project.id,
+        target_ref: "space-boys/anker",
+        target_id: asset.id,
+        details: { purpose: "itch" },
+      },
+    ],
+  },
+  {
+    route: "DELETE /api/v1/assets/:id/needed",
+    name: "nicht mehr gebraucht",
+    auth: ["admin", "session", "token"],
+    setup: async (f) => {
+      const asset = await f.asset();
+      ok(await f.clients.admin("PUT", `/assets/${asset.id}/needed`, { purpose: "itch" }));
+      return asset;
+    },
+    run: (_f, send, asset) => send("DELETE", `/assets/${asset.id}/needed`),
+    expect: (f, asset) => [
+      {
+        action: "asset.needed_cleared",
+        project_id: f.project.id,
+        target_ref: "space-boys/anker",
+        target_id: asset.id,
+        details: { purpose: "itch" },
+      },
+    ],
+  },
+  {
     route: "DELETE /api/v1/assets/:id",
     name: "Asset endgültig löschen",
     auth: ["admin", "session"],

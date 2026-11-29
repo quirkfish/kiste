@@ -2164,6 +2164,163 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/assets/{id}/needed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Als gebraucht markieren
+         * @description Markiert ein Asset als außerhalb des Spiels gebraucht (Website, itch, Social Media …) oder ersetzt den Zweck. Solange die Markierung steht, lässt es sich weder in den Papierkorb legen noch zum Löschen vorschlagen (409 `needed`), und die Projektseite zeigt es unter „Gebraucht“. Nur Assets, keine Kandidaten-Sets (422); im Papierkorb 409 `trashed`; ein leerer Zweck 400. Ab Bearbeiter, auch per Token.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["NeededInput"];
+                };
+            };
+            responses: {
+                /** @description Markiert */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Asset"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Konflikt, z. B. Slug vergeben */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Fachlich ungültig */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Nicht mehr gebraucht */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Markierung entfernt */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Asset"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/assets/{id}/move": {
         parameters: {
             query?: never;
@@ -9041,6 +9198,13 @@ export interface components {
                 by: components["schemas"]["UserRef"] | null;
                 reason: string;
             } | null;
+            /** @description „Gebraucht für“ (ADR 0028): ein Zweck außerhalb des Spiels (z. B. `itch`, `website`); schützt vor dem Papierkorb */
+            needed: {
+                purpose: string;
+                at: string;
+                /** @description `null` beim Admin-Token */
+                by: components["schemas"]["UserRef"] | null;
+            } | null;
             createdAt: string;
             updatedAt: string;
             /**
@@ -9126,6 +9290,13 @@ export interface components {
         };
         DeletionSuggestionInput: {
             reason: string;
+        };
+        NeededInput: {
+            /**
+             * @description Wofür das Asset außerhalb des Spiels gebraucht wird, kurz und frei (z. B. `itch`, `website`, `social`)
+             * @example itch
+             */
+            purpose: string;
         };
         Version: {
             id: string;
@@ -9926,6 +10097,7 @@ export interface components {
                 waiting: number;
                 new: number;
                 in_game: number;
+                needed: number;
                 left_game: number;
                 never: number;
             };
@@ -9976,6 +10148,8 @@ export interface components {
             note: string;
             /** @description Ein Löschvorschlag liegt vor */
             deletionSuggested: boolean;
+            /** @description „Gebraucht für“ (ADR 0028): der Zweck, sonst `null`; auch außerhalb des Zustands `needed` gesetzt */
+            neededFor: string | null;
             /** @description Asset bzw. Kontaktabzug in der Web-UI */
             url: string;
         };
@@ -9986,7 +10160,7 @@ export interface components {
          *     - `in_game`, `left_game`, `never`: sonst der Zustand „im Spiel“ (ADR 0023).
          * @enum {string}
          */
-        CastState: "waiting" | "new" | "in_game" | "left_game" | "never";
+        CastState: "waiting" | "new" | "in_game" | "needed" | "left_game" | "never";
         CastUsage: {
             /** @enum {string} */
             state: "in_game" | "left_game" | "never";
@@ -10131,7 +10305,7 @@ export interface components {
             /** @description Zeitpunkt (aus der ID) */
             at: string;
             /** @enum {string} */
-            action: "project.created" | "project.updated" | "project.archived" | "project.unarchived" | "asset.created" | "asset.updated" | "asset.archived" | "asset.unarchived" | "asset.trashed" | "asset.restored" | "asset.purged" | "asset.deletion_suggested" | "asset.deletion_suggestion_cleared" | "asset.moved" | "asset.tags_changed" | "version.created" | "candidates.added" | "candidate_set.created" | "version.updated" | "version.made_current" | "version.status_changed" | "candidates.promoted" | "set.outcome_set" | "set.outcome_cleared" | "set.favorite_set" | "set.decided" | "set.built" | "usage.synced" | "usage.consumer_removed" | "comment.deleted" | "comment.edited_by_other" | "comment.reopened" | "setup.completed" | "password.changed" | "token.created" | "token.revoked" | "agent.created" | "agent.renamed" | "user.created" | "invitation.created" | "invitation.revoked" | "invitation.redeemed" | "reset.issued" | "reset.redeemed" | "user.renamed" | "user.disabled" | "user.enabled" | "user.admin_granted" | "user.admin_revoked" | "member.added" | "member.role_changed" | "member.removed" | "share_link.created" | "share_link.revoked" | "audit.pruned" | "login.locked" | "file.downloaded" | "download_url.issued";
+            action: "project.created" | "project.updated" | "project.archived" | "project.unarchived" | "asset.created" | "asset.updated" | "asset.archived" | "asset.unarchived" | "asset.trashed" | "asset.restored" | "asset.purged" | "asset.deletion_suggested" | "asset.deletion_suggestion_cleared" | "asset.moved" | "asset.tags_changed" | "asset.needed_set" | "asset.needed_cleared" | "version.created" | "candidates.added" | "candidate_set.created" | "version.updated" | "version.made_current" | "version.status_changed" | "candidates.promoted" | "set.outcome_set" | "set.outcome_cleared" | "set.favorite_set" | "set.decided" | "set.built" | "usage.synced" | "usage.consumer_removed" | "comment.deleted" | "comment.edited_by_other" | "comment.reopened" | "setup.completed" | "password.changed" | "token.created" | "token.revoked" | "agent.created" | "agent.renamed" | "user.created" | "invitation.created" | "invitation.revoked" | "invitation.redeemed" | "reset.issued" | "reset.redeemed" | "user.renamed" | "user.disabled" | "user.enabled" | "user.admin_granted" | "user.admin_revoked" | "member.added" | "member.role_changed" | "member.removed" | "share_link.created" | "share_link.revoked" | "audit.pruned" | "login.locked" | "file.downloaded" | "download_url.issued";
             actor: {
                 /**
                  * @description Admin-Token, Session, API-Token oder Kiste selbst

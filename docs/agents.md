@@ -252,9 +252,13 @@ Danach hat jedes Asset `usage` (`in_game`, solange es in der Liste irgendeines V
 
 Die Liste eines gelöschten oder umbenannten Repos bleibt, bis sie jemand abmeldet: In den Einstellungen des Projekts stehen seine Verbraucher (Name, Dateien im Spiel, seit wann), und ein Projekt-Admin meldet dort einen ab (`DELETE /api/v1/projects/{projekt}/consumers/{verbraucher}`, mit Session oder dem Admin-Token, nicht mit einem API-Token). Seine Assets gelten danach als nicht mehr im Spiel, wenn kein anderer Verbraucher sie benutzt. Diese Regel der Route ist kein Schutz: Ein Sync unter dem Namen mit leerer Liste (ab Bearbeiter) tut dasselbe. Wer meldet, ist an kein Token gebunden ([ADR 0026](decisions/0026-verbraucher-je-projekt.md)); jede Meldung steht mit Akteur und Verbraucher im Audit-Log, und der nächste Sync des echten Repos stellt seine Liste wieder her.
 
-### 2.3 Löschen vorschlagen
+### 2.3 Außerhalb des Spiels gebraucht
 
-Agenten löschen nie ([ADR 0024](decisions/0024-papierkorb-und-loeschvorschlaege.md), F-94). Ist ein Asset oder Set überholt (doppelt, verworfenes Experiment), schlagen sie es mit Grund vor: `kiste suggest-delete <projekt/asset> --reason "…"` bzw. MCP `suggest_deletion` (`PUT /api/v1/assets/{id}/deletion-suggestion`, ab Bearbeiter). `--withdraw` bzw. `withdraw: true` nimmt den Vorschlag zurück. Ein Mensch sieht ihn in der Bibliothek (Filter „Löschvorschläge“) und legt das Asset in den Papierkorb oder verwirft den Vorschlag. Ein Asset im Spiel lässt sich nicht vorschlagen (409 `in_game`).
+Material, das nie ins Spiel kommt, aber gebraucht wird (Screenshots für die Website, Store-Seiten wie itch, Trailer, Clips für Social Media, Banner), markieren Agenten gleich nach dem Hochladen mit einem kurzen Zweck ([ADR 0028](decisions/0028-gebraucht-fuer.md)): `kiste needed <projekt/asset> <zweck>` bzw. MCP `set_needed` (`PUT /api/v1/assets/{id}/needed`, ab Bearbeiter, auch per Token). Der Zweck ist frei und kurz, z. B. `website`, `itch`, `social`; Zwecke, die das Projekt schon hat, wiederverwenden (`get_asset` zeigt `needed`). Ohne Markierung steht das Material unter „Nie im Spiel“, und ein Mensch räumt es womöglich auf. Ein markiertes Asset steht auf der Projektseite unter „Gebraucht“ und lässt sich weder in den Papierkorb legen noch vorschlagen (409 `needed`). `kiste needed <projekt/asset> --clear` bzw. `withdraw: true` nimmt die Markierung weg, wenn es nicht mehr gebraucht wird.
+
+### 2.4 Löschen vorschlagen
+
+Agenten löschen nie ([ADR 0024](decisions/0024-papierkorb-und-loeschvorschlaege.md), F-94). Ist ein Asset oder Set überholt (doppelt, verworfenes Experiment), schlagen sie es mit Grund vor: `kiste suggest-delete <projekt/asset> --reason "…"` bzw. MCP `suggest_deletion` (`PUT /api/v1/assets/{id}/deletion-suggestion`, ab Bearbeiter). `--withdraw` bzw. `withdraw: true` nimmt den Vorschlag zurück. Ein Mensch sieht ihn in der Bibliothek (Filter „Löschvorschläge“) und legt das Asset in den Papierkorb oder verwirft den Vorschlag. Ein Asset im Spiel lässt sich nicht vorschlagen (409 `in_game`), ein gebrauchtes auch nicht (409 `needed`).
 
 ## 3. Dateien: vorsignierte URLs und `curl`
 

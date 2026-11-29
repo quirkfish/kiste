@@ -120,3 +120,28 @@ test("Aufräumen je Zustand (ADR 0027): nur per Session ab Bearbeiter, ohne Abgl
   const audit = await t.api("GET", "/audit?action=asset.trashed");
   expect(audit.body.items).toHaveLength(1);
 });
+
+test("„Gebraucht für“ (ADR 0028): ein Agent markiert per Token, das schützt vor Papierkorb und Vorschlag; wegnehmen geht wieder", async () => {
+  const { t, anker, anna, agent } = await setup();
+  const viewer = t.token(t.user("vera", { projects: { "space-boys": "viewer" } }).id);
+  expect(
+    (await viewer.request("PUT", `/assets/${anker.id}/needed`, { purpose: "itch" })).status,
+  ).toBe(403);
+  const marked = await agent.request("PUT", `/assets/${anker.id}/needed`, { purpose: "itch" });
+  expect(marked.status, JSON.stringify(marked.body)).toBe(200);
+  expect(marked.body.needed).toMatchObject({ purpose: "itch", by: { handle: "bot" } });
+  expect((await agent.request("PUT", `/assets/${anker.id}/needed`, { purpose: " " })).status).toBe(
+    400,
+  );
+
+  const trash = await anna.request("POST", `/assets/${anker.id}/trash`);
+  expect([trash.status, trash.body.error.code]).toEqual([409, "needed"]);
+  const suggest = await agent.request("PUT", `/assets/${anker.id}/deletion-suggestion`, {
+    reason: "weg",
+  });
+  expect([suggest.status, suggest.body.error.code]).toEqual([409, "needed"]);
+
+  const cleared = await anna.request("DELETE", `/assets/${anker.id}/needed`);
+  expect(cleared.body.needed).toBeNull();
+  expect((await anna.request("POST", `/assets/${anker.id}/trash`)).status).toBe(200);
+});

@@ -16,6 +16,7 @@ import {
   INBOX_PAGE_SIZE,
   INBOX_REASONS,
   INBOX_SIDES,
+  NEEDED_PURPOSE_MAX_LENGTH,
   OUTCOME_NOTE_MAX_LENGTH,
   OUTCOME_REASONS,
   PREVIEW_GLB_KIND,
@@ -179,6 +180,17 @@ export const AssetSchema = z
       })
       .nullable()
       .openapi({ description: "Löschvorschlag (ADR 0024); `by` `null` beim Admin-Token" }),
+    needed: z
+      .object({
+        purpose: z.string(),
+        at: z.string(),
+        by: orNull(UserRef, "`null` beim Admin-Token"),
+      })
+      .nullable()
+      .openapi({
+        description:
+          "„Gebraucht für“ (ADR 0028): ein Zweck außerhalb des Spiels (z. B. `itch`, `website`); schützt vor dem Papierkorb",
+      }),
     createdAt: z.string(),
     updatedAt: z.string(),
     url: z.string().openapi({
@@ -233,6 +245,7 @@ export const toAssetDto = (a: Asset, publicUrl: string): z.infer<typeof AssetSch
     ...a.deletionSuggestion,
     at: a.deletionSuggestion.at.toISOString(),
   },
+  needed: a.needed && { ...a.needed, at: a.needed.at.toISOString() },
   createdAt: a.createdAt.toISOString(),
   updatedAt: a.updatedAt.toISOString(),
   url: assetWebUrl(publicUrl, a),
@@ -1588,6 +1601,10 @@ export const CastEntrySchema = z
         "Beschreibung von `currentRun`, sonst die Notiz der aktuellen Version (bei Sets die Beschreibung des Sets)",
     }),
     deletionSuggested: z.boolean().openapi({ description: "Ein Löschvorschlag liegt vor" }),
+    neededFor: z.string().nullable().openapi({
+      description:
+        "„Gebraucht für“ (ADR 0028): der Zweck, sonst `null`; auch außerhalb des Zustands `needed` gesetzt",
+    }),
     url: z.string().openapi({ description: "Asset bzw. Kontaktabzug in der Web-UI" }),
   })
   .openapi("CastEntry");
@@ -1604,6 +1621,7 @@ export const CastSchema = z
         waiting: z.number().int(),
         new: z.number().int(),
         in_game: z.number().int(),
+        needed: z.number().int(),
         left_game: z.number().int(),
         never: z.number().int(),
       })
@@ -1652,6 +1670,7 @@ export const toCastDto = (
       currentRun: e.currentRun,
       note: e.note,
       deletionSuggested: e.deletionSuggested,
+      neededFor: e.neededFor,
       url: assetWebUrl(publicUrl, { kind: e.kind, projectSlug, slug: e.slug }),
     }),
   ),
@@ -1696,6 +1715,17 @@ export const CastSeenSchema = z
     seenAt: z.string().openapi({ description: "Der gespeicherte letzte Durchgang" }),
   })
   .openapi("CastSeen");
+
+export const NeededInput = z
+  .object({
+    purpose: z.string().trim().min(1).max(NEEDED_PURPOSE_MAX_LENGTH).openapi({
+      description:
+        "Wofür das Asset außerhalb des Spiels gebraucht wird, kurz und frei (z. B. `itch`, `website`, `social`)",
+      example: "itch",
+    }),
+  })
+  .strict()
+  .openapi("NeededInput");
 
 export const CastTrashBody = z
   .object({

@@ -9,6 +9,7 @@ import {
   DERIVED_FROM_MAX,
   DomainError,
   minRole,
+  NEEDED_PURPOSE_MAX_LENGTH,
   normalizeTag,
   type TokenScope,
 } from "@kiste/core";
@@ -418,7 +419,8 @@ const SERVER_INSTRUCTIONS = `Kiste stores the assets of creative projects (image
 - Renditions (e.g. preview-glb, the 3D preview of a .blend) go first: upload_rendition gives a URL per file, its upload answers with the sha256, and that goes into renditions of upload_version or add_candidates.
 - Status of a version: draft, review, approved, rejected. Agents set only draft or review; approving and rejecting is up to humans. review means "I consider it done": it waits for no one and rings no bell, a human looks at it when they review the project (as "new" since their last pass); draft is only for steps in between. A finished result goes to review, also each motif of a series that is not a candidate set. To ask a human something, @mention them in a comment.
 - In the game (ADR 0023, ADR 0026): Kiste knows which versions a game uses from kiste.json in the game's repo. In every repo that uses assets from Kiste, run kiste init once, as kiste init --name <repo> with the repository's name in the repo's root (a repository has the same name in every checkout and worktree; if the main branch already has a kiste.json, keep its name), fetch assets only with kiste pull (it records each file), and run kiste sync after every change to those assets (it drops deleted files and reports the list). This is required, not optional: as long as a repo never ran kiste sync, the humans' project view cannot tell what it uses. A repo reports under its own name for every Kiste project it has files from, and each kiste sync replaces only that repo's list in those projects; the token needs write access there. kiste init prints the consumer name; if it does not, the CLI predates the server and reports as "default" (the list every kiste.json without a name shares): reload it from ${CLI_BUNDLE_PATH} on this server first, and do that after every server update before following these steps. Files from Kiste that were in the repo before kiste init are not in kiste.json and count as never in the game: fetch each again with kiste pull <project/asset> --version <n> -o <path> --force (the version the game uses) before the first kiste sync. kiste init --name <new> in a repo with a kiste.json is a rename: it reports the list under the new name first and signs the old one off after. get_asset shows inGame (usedAs names the consumer of each path); search_assets filters with inGame (in_game, left_game, never). Copying a file into the game past the CLI keeps it invisible to Kiste.
-- Deleting: agents never delete. If an asset or set is obsolete (a duplicate, a superseded experiment), flag it with suggest_deletion and a reason; a human decides. Assets in the game cannot be suggested.
+- Needed outside the game (ADR 0028): material that is never in the game but still used (website screenshots, store pages like itch, trailers, social media clips, banners) gets set_needed with a short purpose right after you upload it, e.g. "website", "itch", "social"; reuse the purposes the project already has (get_asset shows needed). Without it, the material counts as "never in game" and a human may clean it up. withdraw: true removes the mark when it is no longer used.
+- Deleting: agents never delete. If an asset or set is obsolete (a duplicate, a superseded experiment), flag it with suggest_deletion and a reason; a human decides. Assets in the game or marked as needed cannot be suggested.
 - Tools that create something take an optional idempotencyKey: one random key per operation, the same key when retrying.
 - A token acts with the role its user has in each project, editor at most (agent tokens act as editor in the projects they may use). A 404 for a project or asset you should see means the token's project list or the user's membership does not cover it; Error insufficient_role (HTTP 403) means the role is too low: ask a project admin. Neither changes by retrying.
 - Errors are text with a code, e.g. "Error insufficient_scope (HTTP 403): …".`;
@@ -493,6 +495,7 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
           },
     archived: a.archivedAt !== null,
     deletionSuggested: a.deletionSuggestion ? a.deletionSuggestion.reason : undefined,
+    needed: a.needed ? a.needed.purpose : undefined,
     url: assetWebUrl(publicUrl, a),
     updatedAt: a.updatedAt,
   });
@@ -1587,6 +1590,43 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
             reason: updated.deletionSuggestion.reason,
             at: updated.deletionSuggestion.at,
           },
+          url: assetWebUrl(publicUrl, updated),
+        };
+      }),
+  );
+
+  server.registerTool(
+    "set_needed",
+    {
+      title: "Mark an asset as needed outside the game",
+      description: `Mark an asset as needed outside the game (website, store page, trailer, social media) with a short purpose, or replace the purpose; withdraw: true removes the mark. A marked asset shows as "Needed" on the project page and cannot be trashed or suggested for deletion. Only assets, not candidate sets. Returns the asset's reference, the purpose (or null) and its web link. ${needs("read", "write")}`,
+      inputSchema: z.object({
+        asset: AssetRef,
+        purpose: z
+          .string()
+          .trim()
+          .min(1)
+          .max(NEEDED_PURPOSE_MAX_LENGTH)
+          .optional()
+          .describe(
+            'What it is used for, short, e.g. "website", "itch", "social"; required unless withdraw',
+          ),
+        withdraw: z.boolean().optional().describe("true: remove the mark"),
+      }),
+      annotations: WRITES,
+    },
+    ({ asset, purpose, withdraw }) =>
+      respond(async () => {
+        const a = await resolveAsset(asset);
+        if (!withdraw && !purpose) throw new Error("purpose is required unless withdraw is true");
+        const updated = await api<AssetDto>(
+          withdraw
+            ? { method: "DELETE", path: `/assets/${segment(a.id)}/needed` }
+            : { method: "PUT", path: `/assets/${segment(a.id)}/needed`, body: { purpose } },
+        );
+        return {
+          asset: updated.ref,
+          needed: updated.needed?.purpose ?? null,
           url: assetWebUrl(publicUrl, updated),
         };
       }),

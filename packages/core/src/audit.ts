@@ -68,6 +68,8 @@ export const AUDIT_CATALOG = {
   "asset.deletion_suggestion_cleared": content("asset"),
   "asset.moved": content("asset"),
   "asset.tags_changed": content("asset"),
+  "asset.needed_set": content("asset"),
+  "asset.needed_cleared": content("asset"),
   "version.created": content("version"),
   "candidates.added": content("asset"),
   "candidate_set.created": content("asset"),
@@ -180,6 +182,9 @@ export type AuditDetailsMap = {
   "asset.archived": Empty;
   "asset.unarchived": Empty;
   "asset.trashed": Empty;
+  /** „Gebraucht für“ (ADR 0028): der Zweck, beim Wegnehmen der bisherige. */
+  "asset.needed_set": { purpose: string };
+  "asset.needed_cleared": { purpose: string };
   "asset.restored": Empty;
   /** `admin`: vorzeitig von einem Projekt-Admin; `deadline`: nach `KISTE_TRASH_DAYS`. */
   "asset.purged": { name: string; versions: number; reason: "admin" | "deadline" };

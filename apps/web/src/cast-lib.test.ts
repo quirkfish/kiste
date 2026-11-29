@@ -11,7 +11,7 @@ import {
 } from "@/lib/cast";
 import { castEntry } from "./test-cast";
 
-const COUNTS = { waiting: 0, new: 2, in_game: 3, left_game: 1, never: 4 };
+const COUNTS = { waiting: 0, new: 2, in_game: 3, needed: 0, left_game: 1, never: 4 };
 
 test("parseCastSearch: nur bekannte Werte, jeder Schlüssel steht im Ergebnis", () => {
   expect(parseCastSearch({})).toEqual({ state: undefined, type: undefined, open: undefined });
@@ -28,9 +28,10 @@ test("parseCastSearch: nur bekannte Werte, jeder Schlüssel steht im Ergebnis", 
   });
 });
 
-test("shownStates: ohne Abgleich nur „Wartet auf dich“, „Neu“ und „Bestand“ (never)", () => {
-  expect(shownStates(true)).toEqual(["waiting", "new", "in_game", "left_game", "never"]);
-  expect(shownStates(false)).toEqual(["waiting", "new", "never"]);
+test("shownStates: ohne Abgleich nur „Wartet auf dich“, „Neu“, „Gebraucht“ und „Bestand“ (never)", () => {
+  expect(shownStates(true)).toEqual(["waiting", "new", "in_game", "needed", "left_game", "never"]);
+  // „Gebraucht“ (ADR 0028) braucht keinen Abgleich.
+  expect(shownStates(false)).toEqual(["waiting", "new", "needed", "never"]);
 });
 
 test("defaultCastState: der erste nicht leere Zustand in der Rangfolge, sonst „Alle“", () => {
@@ -39,9 +40,9 @@ test("defaultCastState: der erste nicht leere Zustand in der Rangfolge, sonst �
   expect(defaultCastState({ ...COUNTS, new: 0 }, true)).toBe("in_game");
   // Ohne Abgleich zählen die Spiel-Zustände nicht mit.
   expect(defaultCastState({ ...COUNTS, new: 0 }, false)).toBe("never");
-  expect(defaultCastState({ waiting: 0, new: 0, in_game: 0, left_game: 0, never: 0 }, true)).toBe(
-    "all",
-  );
+  expect(
+    defaultCastState({ waiting: 0, new: 0, in_game: 0, needed: 0, left_game: 0, never: 0 }, true),
+  ).toBe("all");
 });
 
 test("usageLabel: der Verbraucher vor dem Pfad, wenn er nicht `default` heißt oder es mehrere gibt (ADR 0026)", () => {

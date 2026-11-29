@@ -499,9 +499,12 @@ export const validConsumer = (name: string) => USAGE_CONSUMER_PATTERN.test(name)
 /**
  * Zustand eines Assets in der Besetzung eines Projekts für einen Betrachter (ADR 0025, Abschnitt 1), genau einer, in
  * dieser Rangfolge: `waiting` („Wartet auf dich“, ein Grund der Sicht `me`), `new` (nicht beurteilt und seit dem letzten
- * Durchgang geändert), sonst der Zustand „im Spiel“ (`USAGE_STATES`).
+ * Durchgang geändert), sonst der Zustand „im Spiel“ (`USAGE_STATES`); ein Asset, das nicht im Spiel, aber „gebraucht für“
+ * etwas ist (ADR 0028), ist `needed`.
  */
-export const CAST_STATES = ["waiting", "new", "in_game", "left_game", "never"] as const;
+export const CAST_STATES = ["waiting", "new", "in_game", "needed", "left_game", "never"] as const;
+/** Höchstlänge des Zwecks von „Gebraucht für“ (ADR 0028). */
+export const NEEDED_PURPOSE_MAX_LENGTH = 40;
 export type CastState = (typeof CAST_STATES)[number];
 /** Einträge je Seite der Besetzung: Standard und Höchstwert (wie der Eingang). */
 export const CAST_PAGE_SIZE = 50;

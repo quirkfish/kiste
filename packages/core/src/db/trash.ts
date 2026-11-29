@@ -1,6 +1,6 @@
 // Papierkorb, endgültiges Löschen und Löschvorschläge (F-94, ADR 0024).
 import { and, eq, inArray, isNotNull, isNull, lt, notExists, sql } from "drizzle-orm";
-import { type AuditContext, DomainError } from "../index.ts";
+import { type AuditContext, DomainError, NEEDED_PURPOSE_MAX_LENGTH } from "../index.ts";
 import { assetTarget, recordAudit } from "./audit.ts";
 import { type Asset, getAsset } from "./catalog.ts";
 import type { Conn } from "./index.ts";
@@ -23,6 +23,17 @@ import {
 } from "./schema.ts";
 
 export const DELETION_REASON_MAX_LENGTH = 500;
+
+/** Ein Asset, das „gebraucht für“ etwas ist (ADR 0028), darf weder in den Papierkorb noch vorgeschlagen werden. */
+function assertNotNeeded(asset: Asset) {
+  if (asset.needed) {
+    throw new DomainError(
+      "conflict",
+      `Das Asset wird gebraucht (${asset.needed.purpose}); erst „Nicht mehr gebraucht“ wählen`,
+      "needed",
+    );
+  }
+}
 
 /** Ein Asset im Spiel (offene Zeile in `usage`, ADR 0023) darf weder in den Papierkorb noch vorgeschlagen werden. */
 function assertNotInGame(db: Conn, id: string) {
@@ -49,6 +60,7 @@ export function trashAsset(db: Conn, id: string, by: string | null, audit?: Audi
     const before = getAsset(tx, id);
     if (before.deletedAt) return before;
     assertNotInGame(tx, id);
+    assertNotNeeded(before);
     const now = new Date();
     tx.update(assets)
       .set({
@@ -326,6 +338,7 @@ export function suggestDeletion(
       throw new DomainError("conflict", "Das Asset liegt schon im Papierkorb", "trashed");
     }
     assertNotInGame(tx, id);
+    assertNotNeeded(before);
     const reason = input.reason.trim().slice(0, DELETION_REASON_MAX_LENGTH);
     tx.update(assets)
       .set({
@@ -369,4 +382,56 @@ export function clearDeletionSuggestion(db: Conn, id: string, audit?: AuditConte
 /** Ob es die Zeile eines Blobs (wieder) gibt; vor dem Löschen seiner Datei nach `purgeAsset`. */
 export function blobRegistered(db: Conn, sha256: string): boolean {
   return db.select({ x: sql`1` }).from(blobs).where(eq(blobs.sha256, sha256)).get() !== undefined;
+}
+
+/**
+ * Markiert ein Asset als „gebraucht für“ `purpose` (ADR 0028) oder ersetzt den Zweck; Agenten und Menschen ab Bearbeiter.
+ * Nur Assets, keine Kandidaten-Sets; im Papierkorb `trashed`. `audit`: `asset.needed_set`.
+ */
+export function setNeeded(
+  db: Conn,
+  id: string,
+  input: { purpose: string; by: string | null },
+  audit?: AuditContext,
+): Asset {
+  return db.transaction((tx) => {
+    const before = getAsset(tx, id);
+    if (before.kind !== "asset") {
+      throw new DomainError("invalid", "Nur Assets können gebraucht werden, keine Kandidaten-Sets");
+    }
+    if (before.deletedAt) {
+      throw new DomainError("conflict", "Das Asset liegt im Papierkorb", "trashed");
+    }
+    const purpose = input.purpose.trim().slice(0, NEEDED_PURPOSE_MAX_LENGTH);
+    if (!purpose) throw new DomainError("invalid", "Der Zweck fehlt");
+    if (before.needed?.purpose === purpose) return before;
+    tx.update(assets)
+      .set({ neededFor: purpose, neededAt: new Date(), neededBy: input.by })
+      .where(eq(assets.id, id))
+      .run();
+    recordAudit(tx, audit, () => ({
+      action: "asset.needed_set",
+      ...assetTarget(tx, id),
+      details: { purpose },
+    }));
+    return getAsset(tx, id);
+  });
+}
+
+/** Nimmt „gebraucht für“ weg (ADR 0028). `audit`: `asset.needed_cleared`. */
+export function clearNeeded(db: Conn, id: string, audit?: AuditContext): Asset {
+  return db.transaction((tx) => {
+    const before = getAsset(tx, id);
+    if (!before.needed) return before;
+    tx.update(assets)
+      .set({ neededFor: null, neededAt: null, neededBy: null })
+      .where(eq(assets.id, id))
+      .run();
+    recordAudit(tx, audit, () => ({
+      action: "asset.needed_cleared",
+      ...assetTarget(tx, id),
+      details: { purpose: before.needed?.purpose ?? "" },
+    }));
+    return getAsset(tx, id);
+  });
 }
