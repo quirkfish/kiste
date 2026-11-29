@@ -480,6 +480,19 @@
       "takeLabel": "Kandidat {{number}} nehmen",
       "commentTitle": "Kommentar zu {{name}} v{{number}}",
       "held": "Dein Urteil: {{verdict}}"
+    },
+    "cleanup": {
+      "open_one": "{{count}} in den Papierkorb",
+      "open_other": "Alle {{count}} in den Papierkorb",
+      "title": {
+        "left_game_one": "{{count}} Asset, das nicht mehr im Spiel ist, in den Papierkorb legen?",
+        "left_game_other": "{{count}} Assets, die nicht mehr im Spiel sind, in den Papierkorb legen?",
+        "never_one": "{{count}} Asset, das nie im Spiel war, in den Papierkorb legen?",
+        "never_other": "{{count}} Assets, die nie im Spiel waren, in den Papierkorb legen?"
+      },
+      "description": "Ihre Läufe kommen mit. Aus dem Papierkorb lässt sich alles zurückholen, bis Kiste es nach Ablauf der Frist endgültig löscht. Neues und Assets im Spiel bleiben.",
+      "submit_one": "{{count}} in den Papierkorb",
+      "submit_other": "{{count}} in den Papierkorb"
     }
   },
   "pass": {
@@ -1946,7 +1959,8 @@
     "errors": {
       "in_game": "Das Asset ist im Spiel (kiste.json). Erst aus dem Spiel nehmen und kiste sync laufen lassen.",
       "not_trashed": "Nur Assets im Papierkorb lassen sich endgültig löschen.",
-      "trashed": "Das Asset liegt schon im Papierkorb."
+      "trashed": "Das Asset liegt schon im Papierkorb.",
+      "not_synced": "Das Projekt hat noch nie mit dem Spiel abgeglichen (kiste sync)."
     }
   }
 }

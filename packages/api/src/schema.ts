@@ -5702,6 +5702,97 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{project}/cast/trash": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Aufräumen: einen Zustand der Besetzung in den Papierkorb legen
+         * @description Legt alle Assets in den Papierkorb, die die Besetzung des Aufrufers gerade im Zustand `left_game` oder `never` (und mit `type` nur dieses Typs) zeigt, mit ihren Läufen (ADR 0027), in einer Transaktion. Neues, Wartendes und Assets im Spiel trifft es nie. Ohne Abgleich mit dem Spiel 409 `not_synced`. Rechte wie `POST /assets/{id}/trash`: ab Bearbeiter, nur per Session.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID oder Slug */
+                    project: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CastTrashBody"];
+                };
+            };
+            responses: {
+                /** @description So viele liegen jetzt im Papierkorb */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CastTrash"];
+                    };
+                };
+                /** @description Ungültige Anfrage */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht angemeldet oder Token ungültig */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Konflikt, z. B. Slug vergeben */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cast/counts": {
         parameters: {
             query?: never;
@@ -9944,6 +10035,18 @@ export interface components {
              * @example 2026-11-28T09:00:00.000Z
              */
             until: string;
+        };
+        CastTrash: {
+            /** @description So viele Assets liegen jetzt im Papierkorb (ohne ihre Läufe) */
+            trashed: number;
+        };
+        CastTrashBody: {
+            /**
+             * @description Welcher Zustand der Besetzung aufgeräumt wird
+             * @enum {string}
+             */
+            state: "left_game" | "never";
+            type?: components["schemas"]["AssetType"] & unknown;
         };
         CastCounts: {
             items: {

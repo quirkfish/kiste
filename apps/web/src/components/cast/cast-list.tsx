@@ -6,6 +6,7 @@ import { Gamepad2Icon, PlayIcon } from "lucide-react";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { castCountsQuery, castQuery } from "@/api";
+import { CastCleanup } from "@/components/cast/cast-cleanup";
 import { CastRow, stateLabelKey } from "@/components/cast/cast-row";
 import { useProjectNew } from "@/components/cast/use-new";
 import { VerdictActions } from "@/components/cast/verdict-actions";
@@ -278,6 +279,7 @@ export function CastList({
   onSearchChange: (search: CastSearch) => void;
 }) {
   const { t, i18n } = useTranslation();
+  const mayWrite = useCan(project, "write");
   const held = useHeldActions();
   // Wartet „Alles gesehen“ oder ist es unterwegs, zeigt die Seite schon nichts mehr als neu (`useProjectNew`).
   const seenHeld = seenProjectSlugs(held).has(project);
@@ -424,6 +426,9 @@ export function CastList({
             ))}
           </select>
         </label>
+        {synced && mayWrite && (view === "left_game" || view === "never") && counts[view] > 0 && (
+          <CastCleanup project={project} state={view} type={search.type} count={counts[view]} />
+        )}
       </div>
       {first && (counts.new > 0 || projectNew > 0) && (
         <div className="flex flex-wrap items-center gap-2">

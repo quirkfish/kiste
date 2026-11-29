@@ -406,6 +406,38 @@ const SCENARIOS: Scenario[] = [
     ],
   },
   {
+    // Aufräumen (ADR 0027): die Besetzung hat nur ein Benutzer, das Admin-Token bekommt 403.
+    route: "POST /api/v1/projects/:project/cast/trash",
+    name: "„Nicht mehr im Spiel“ aufräumen",
+    auth: ["session"],
+    setup: async (f) => {
+      const asset = await assetWithVersions(f);
+      const usage = `/projects/${f.project.slug}/usage`;
+      ok(
+        await f.clients.admin("PUT", usage, {
+          entries: [{ asset: "anker", version: 1, path: "anker.png" }],
+        }),
+      );
+      ok(await f.clients.admin("PUT", usage, { entries: [] }));
+      ok(
+        await f.clients.session("PUT", `/projects/${f.project.slug}/seen`, {
+          until: new Date().toISOString(),
+        }),
+      );
+      return asset;
+    },
+    run: (f, send) =>
+      send("POST", `/projects/${f.project.slug}/cast/trash`, { state: "left_game" }),
+    expect: (f, asset) => [
+      {
+        action: "asset.trashed",
+        project_id: f.project.id,
+        target_ref: "space-boys/anker",
+        target_id: asset.id,
+      },
+    ],
+  },
+  {
     route: "DELETE /api/v1/assets/:id",
     name: "Asset endgültig löschen",
     auth: ["admin", "session"],
@@ -1066,9 +1098,9 @@ describe("Szenarien je Route", () => {
   });
 
   test("die Aktionen der Szenarien stehen im Eintrag ihrer Route", async () => {
-    // Je Szenario ein Lauf mit dem Admin-Token genügt: Die Aktionen hängen nicht von der Anmeldung ab.
+    // Je Szenario ein Lauf mit der ersten Anmeldung (meist das Admin-Token) genügt: Die Aktionen hängen nicht von ihr ab.
     for (const scenario of SCENARIOS) {
-      const { rows } = await play(scenario, "admin");
+      const { rows } = await play(scenario, scenario.auth[0] ?? "admin");
       const entry = ROUTE_AUDIT.get(scenario.route) as readonly AuditAction[];
       for (const row of rows) expect(entry, scenario.route).toContain(row.action);
     }
@@ -1292,10 +1324,11 @@ describe("fail closed", () => {
   for (const scenario of SCENARIOS.filter((s) => !s.silent)) {
     test(`${scenario.route} (${scenario.name}): ohne Tabelle 500 und keine Änderung`, async () => {
       const f = await fixture();
-      const ctx = await scenario.setup?.(f, f.clients.admin);
+      const send = f.clients[scenario.auth[0] ?? "admin"];
+      const ctx = await scenario.setup?.(f, send);
       f.db.$client.exec("ALTER TABLE audit_events RENAME TO audit_events_weg");
       const before = snapshot(f);
-      const reply = await scenario.run(f, f.clients.admin, ctx, {});
+      const reply = await scenario.run(f, send, ctx, {});
       expect(reply.status).toBe(500);
       expect(snapshot(f)).toEqual(before);
     });

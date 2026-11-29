@@ -3869,6 +3869,45 @@
         ],
         "additionalProperties": false
       },
+      "CastTrash": {
+        "type": "object",
+        "properties": {
+          "trashed": {
+            "type": "integer",
+            "description": "So viele Assets liegen jetzt im Papierkorb (ohne ihre Läufe)"
+          }
+        },
+        "required": [
+          "trashed"
+        ]
+      },
+      "CastTrashBody": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "left_game",
+              "never"
+            ],
+            "description": "Welcher Zustand der Besetzung aufgeräumt wird"
+          },
+          "type": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AssetType"
+              },
+              {
+                "description": "Nur dieser Typ, wie `type` der Besetzung"
+              }
+            ]
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "additionalProperties": false
+      },
       "CastCounts": {
         "type": "object",
         "properties": {
@@ -11890,6 +11929,99 @@
           },
           "404": {
             "description": "Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/cast/trash": {
+      "post": {
+        "tags": [
+          "Besetzung"
+        ],
+        "summary": "Aufräumen: einen Zustand der Besetzung in den Papierkorb legen",
+        "description": "Legt alle Assets in den Papierkorb, die die Besetzung des Aufrufers gerade im Zustand `left_game` oder `never` (und mit `type` nur dieses Typs) zeigt, mit ihren Läufen (ADR 0027), in einer Transaktion. Neues, Wartendes und Assets im Spiel trifft es nie. Ohne Abgleich mit dem Spiel 409 `not_synced`. Rechte wie `POST /assets/{id}/trash`: ab Bearbeiter, nur per Session.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "ID oder Slug"
+            },
+            "required": true,
+            "description": "ID oder Slug",
+            "name": "project",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CastTrashBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "So viele liegen jetzt im Papierkorb",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CastTrash"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht angemeldet oder Token ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Konflikt, z. B. Slug vergeben",
             "content": {
               "application/json": {
                 "schema": {

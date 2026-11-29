@@ -1697,6 +1697,25 @@ export const CastSeenSchema = z
   })
   .openapi("CastSeen");
 
+export const CastTrashBody = z
+  .object({
+    state: z
+      .enum(["left_game", "never"])
+      .openapi({ description: "Welcher Zustand der Besetzung aufgeräumt wird" }),
+    type: AssetType.optional().openapi({ description: "Nur dieser Typ, wie `type` der Besetzung" }),
+  })
+  .strict()
+  .openapi("CastTrashBody");
+
+export const CastTrashSchema = z
+  .object({
+    trashed: z
+      .number()
+      .int()
+      .openapi({ description: "So viele Assets liegen jetzt im Papierkorb (ohne ihre Läufe)" }),
+  })
+  .openapi("CastTrash");
+
 export const CastCountsSchema = z
   .object({
     items: z.array(

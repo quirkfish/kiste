@@ -308,6 +308,7 @@ describe("OpenAPI", () => {
         "GET /users",
         "GET /audit",
         "POST /projects/{project}/candidate-sets",
+        "POST /projects/{project}/cast/trash",
         "PUT /projects/{project}/usage",
         "GET /assets/{id}/usage",
         "GET /projects/{project}/consumers",

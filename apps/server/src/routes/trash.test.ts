@@ -93,3 +93,30 @@ test("nach Ablauf der Frist räumt der Lauf des Aufräumers den Papierkorb", asy
   const audit = await t.api("GET", "/audit?action=asset.purged");
   expect(audit.body.items[0].details).toMatchObject({ reason: "deadline" });
 });
+
+test("Aufräumen je Zustand (ADR 0027): nur per Session ab Bearbeiter, ohne Abgleich 409 `not_synced`, sonst die Zahl", async () => {
+  const { t, anker, anna, annaToken } = await setup();
+  const viewer = t.user("vera", { projects: { "space-boys": "viewer" } });
+  const body = { state: "left_game" };
+  const notSynced = await anna.request("POST", "/projects/space-boys/cast/trash", body);
+  expect([notSynced.status, notSynced.body.error?.code]).toEqual([409, "not_synced"]);
+
+  await anna.request("PUT", "/projects/space-boys/usage", {
+    entries: [{ asset: "anker", version: 1, path: "anker.png" }],
+  });
+  await anna.request("PUT", "/projects/space-boys/usage", { entries: [] });
+  // Für Anna ist Anker noch neu; Neues trifft das Aufräumen nie.
+  expect((await anna.request("POST", "/projects/space-boys/cast/trash", body)).body).toEqual({
+    trashed: 0,
+  });
+  await anna.request("PUT", "/projects/space-boys/seen", { until: new Date().toISOString() });
+  expect((await annaToken.request("POST", "/projects/space-boys/cast/trash", body)).status).toBe(
+    403,
+  );
+  expect((await viewer.request("POST", "/projects/space-boys/cast/trash", body)).status).toBe(403);
+  const done = await anna.request("POST", "/projects/space-boys/cast/trash", body);
+  expect([done.status, done.body]).toEqual([200, { trashed: 1 }]);
+  expect((await t.api("GET", `/assets/${anker.id}`)).body.deletedAt).not.toBeNull();
+  const audit = await t.api("GET", "/audit?action=asset.trashed");
+  expect(audit.body.items).toHaveLength(1);
+});

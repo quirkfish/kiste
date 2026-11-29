@@ -99,6 +99,7 @@ export const ROUTE_AUDIT: ReadonlyMap<string, RouteAudit> = new Map(
     "POST /api/v1/assets/:id/unarchive": ["asset.unarchived"],
     "POST /api/v1/assets/:id/trash": ["asset.trashed"],
     "POST /api/v1/assets/:id/restore": ["asset.restored"],
+    "POST /api/v1/projects/:project/cast/trash": ["asset.trashed"],
     "DELETE /api/v1/assets/:id": ["asset.purged"],
     "PUT /api/v1/assets/:id/deletion-suggestion": ["asset.deletion_suggested"],
     "DELETE /api/v1/assets/:id/deletion-suggestion": ["asset.deletion_suggestion_cleared"],

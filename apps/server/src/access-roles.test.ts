@@ -83,6 +83,8 @@ const NO_TOKEN_PATH = [
   "POST /api/v1/assets/:id/trash",
   "POST /api/v1/assets/:id/restore",
   "DELETE /api/v1/assets/:id",
+  // Aufräumen je Zustand (ADR 0027): wie der Papierkorb.
+  "POST /api/v1/projects/:project/cast/trash",
   // Einen Verbraucher abmelden (ADR 0026): Projekt-Admin per Anmeldung.
   "DELETE /api/v1/projects/:project/consumers/:consumer",
   // Marke „gesehen bis“ (ADR 0025): persönlicher Anzeigezustand, nur mit Anmeldung.

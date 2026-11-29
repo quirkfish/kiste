@@ -30,6 +30,7 @@ import {
   suggestDeletion,
   syncUsage,
   trashAsset,
+  trashCast,
   updateAsset,
 } from "./index.ts";
 
@@ -839,5 +840,69 @@ describe("Sichtbarkeit und Zähler je Projekt", () => {
     at(1000);
     setProjectSeen(db, rainer.id, other.id, new Date(T0 + 1000));
     expect(castCounts(db, { userId: rainer.id }).map((c) => c.new)).toEqual([0, 1]);
+  });
+});
+
+describe("Aufräumen je Zustand (ADR 0027)", () => {
+  test("legt genau ab, was der Zustand zeigt: nie Neues, nie im Spiel; mit den Läufen; ohne Abgleich `not_synced`", () => {
+    const { project, bot, rainer } = seed();
+    asset(project.id, "Held", bot.id);
+    asset(project.id, "Alt", bot.id);
+    asset(project.id, "Skizze", bot.id);
+    const lauf = createCandidateSet(db, { project: project.id, name: "Skizze, Lauf" });
+    expect(() =>
+      trashCast(db, { userId: rainer.id, project: project.slug, state: "never", by: rainer.id }),
+    ).toThrowError(expect.objectContaining({ code: "conflict", reason: "not_synced" }));
+
+    syncUsage(db, project.slug, [
+      { asset: "held", version: 1, path: "held.png" },
+      { asset: "alt", version: 1, path: "alt.png" },
+    ]);
+    syncUsage(db, project.slug, [{ asset: "held", version: 1, path: "held.png" }]);
+    at(1000);
+    setProjectSeen(db, rainer.id, project.id, new Date(T0 + 1000));
+    at(2000);
+    asset(project.id, "Boom", bot.id);
+
+    expect(
+      trashCast(db, {
+        userId: rainer.id,
+        project: project.slug,
+        state: "left_game",
+        by: rainer.id,
+      }),
+    ).toEqual({
+      trashed: 1,
+    });
+    expect(
+      trashCast(db, { userId: rainer.id, project: project.slug, state: "never", by: rainer.id }),
+    ).toEqual({
+      trashed: 1,
+    });
+    expect(states(view(rainer.id, project.slug)).sort()).toEqual([
+      ["boom", "new"],
+      ["held", "in_game"],
+    ]);
+    // Ein Lauf ohne Ziel ist kein Eintrag „nie im Spiel“ und bleibt.
+    expect(
+      db.query.assets.findFirst({ where: (a, { eq }) => eq(a.id, lauf.id) }).sync()?.deletedAt,
+    ).toBeNull();
+  });
+
+  test("`type` beschränkt wie auf der Seite", () => {
+    const { project, bot, rainer } = seed();
+    asset(project.id, "Bild", bot.id);
+    createAsset(db, { project: project.id, name: "Notiz", type: "text" });
+    syncUsage(db, project.slug, []);
+    setProjectSeen(db, rainer.id, project.id, new Date(T0 + 1));
+    const done = trashCast(db, {
+      userId: rainer.id,
+      project: project.slug,
+      state: "never",
+      type: "text",
+      by: rainer.id,
+    });
+    expect(done).toEqual({ trashed: 1 });
+    expect(states(view(rainer.id, project.slug))).toEqual([["bild", "never"]]);
   });
 });

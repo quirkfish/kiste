@@ -5,12 +5,14 @@ import { beforeEach, expect, test } from "vitest";
 import {
   clearDeletionSuggestion,
   createAsset,
+  createCandidateSet,
   createComment,
   createProject,
   createVersion,
   type Db,
   getAsset,
   listAssets,
+  moveAsset,
   openDb,
   purgeAsset,
   registerBlob,
@@ -118,4 +120,46 @@ test("`trashedBefore` nennt nur, was vor der Frist abgelegt wurde", () => {
   trashAsset(db, anker.id, null);
   expect(trashedBefore(db, new Date(Date.now() - 60_000), 10)).toEqual([]);
   expect(trashedBefore(db, new Date(Date.now() + 60_000), 10)).toEqual([anker.id]);
+});
+
+test("die Läufe eines Assets gehen mit in den Papierkorb und kommen mit zurück; ein schon archivierter bleibt archiviert (ADR 0027)", () => {
+  const { project, anker, boje } = seed();
+  const open = createCandidateSet(db, { project: project.id, name: "Lauf 1", target: anker.id });
+  const old = createCandidateSet(db, { project: project.id, name: "Lauf 0", target: anker.id });
+  const other = createCandidateSet(db, {
+    project: project.id,
+    name: "Boje, Lauf",
+    target: boje.id,
+  });
+  setAssetArchived(db, old.id, true);
+
+  trashAsset(db, anker.id, null);
+  expect(getAsset(db, open.id).deletedAt).toEqual(getAsset(db, anker.id).deletedAt);
+  expect(getAsset(db, old.id).deletedAt).toEqual(getAsset(db, anker.id).deletedAt);
+  expect(getAsset(db, other.id).deletedAt).toBeNull();
+
+  restoreAsset(db, anker.id);
+  expect([getAsset(db, open.id).deletedAt, getAsset(db, open.id).archivedAt]).toEqual([null, null]);
+  expect(getAsset(db, old.id).deletedAt).toBeNull();
+  expect(getAsset(db, old.id).archivedAt).toBeInstanceOf(Date);
+  expect(boje.id).toBeTruthy();
+});
+
+test("ein Lauf, der schon vorher im Papierkorb lag, bleibt dort, wenn sein Ziel zurückkommt", async () => {
+  const { project, anker } = seed();
+  const lauf = createCandidateSet(db, { project: project.id, name: "Lauf", target: anker.id });
+  trashAsset(db, lauf.id, null);
+  await new Promise((resolve) => setTimeout(resolve, 2));
+  trashAsset(db, anker.id, null);
+  restoreAsset(db, anker.id);
+  expect(getAsset(db, lauf.id).deletedAt).not.toBeNull();
+});
+
+test("ein Lauf in einem anderen Projekt (Ziel inzwischen verschoben) bleibt, wenn das Ziel in den Papierkorb geht", () => {
+  const { project, anker } = seed();
+  const lauf = createCandidateSet(db, { project: project.id, name: "Lauf", target: anker.id });
+  const other = createProject(db, { name: "Moon Base" });
+  moveAsset(db, anker.id, other.id);
+  trashAsset(db, anker.id, null);
+  expect(getAsset(db, lauf.id).deletedAt).toBeNull();
 });

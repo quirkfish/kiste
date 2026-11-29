@@ -480,6 +480,19 @@
       "takeLabel": "Take candidate {{number}}",
       "commentTitle": "Comment on {{name}} v{{number}}",
       "held": "Your verdict: {{verdict}}"
+    },
+    "cleanup": {
+      "open_one": "Move {{count}} to trash",
+      "open_other": "Move all {{count}} to trash",
+      "title": {
+        "left_game_one": "Move {{count}} asset that left the game to the trash?",
+        "left_game_other": "Move {{count}} assets that left the game to the trash?",
+        "never_one": "Move {{count}} asset that was never in the game to the trash?",
+        "never_other": "Move {{count}} assets that were never in the game to the trash?"
+      },
+      "description": "Their runs go with them. Everything can be restored from the trash until Kiste deletes it permanently when the deadline passes. New assets and assets in the game stay.",
+      "submit_one": "Move {{count}} to trash",
+      "submit_other": "Move {{count}} to trash"
     }
   },
   "pass": {
@@ -1946,7 +1959,8 @@
     "errors": {
       "in_game": "The asset is in the game (kiste.json). Remove it from the game and run kiste sync first.",
       "not_trashed": "Only assets in the trash can be deleted permanently.",
-      "trashed": "The asset is already in the trash."
+      "trashed": "The asset is already in the trash.",
+      "not_synced": "The project has never synced with the game (kiste sync)."
     }
   }
 }

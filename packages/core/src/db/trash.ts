@@ -40,7 +40,10 @@ function assertNotInGame(db: Conn, id: string) {
   }
 }
 
-/** Legt ein Asset in den Papierkorb: archiviert es mit, ein Löschvorschlag ist damit erledigt. `audit`: `asset.trashed`. */
+/**
+ * Legt ein Asset in den Papierkorb: archiviert es mit, ein Löschvorschlag ist damit erledigt. Seine Kandidaten-Sets, die
+ * noch nicht dort sind, kommen mit demselben Zeitpunkt mit (ADR 0027). `audit`: `asset.trashed` je Asset und Set.
+ */
 export function trashAsset(db: Conn, id: string, by: string | null, audit?: AuditContext): Asset {
   return db.transaction((tx) => {
     const before = getAsset(tx, id);
@@ -63,11 +66,49 @@ export function trashAsset(db: Conn, id: string, by: string | null, audit?: Audi
       ...assetTarget(tx, id),
       details: {},
     }));
+    const runs = tx
+      .select({ id: assets.id })
+      .from(assets)
+      .where(
+        // Nur Läufe im Projekt des Ziels: Ein Set in einem anderen Projekt (Ziel inzwischen verschoben) bleibt, wie es ist.
+        and(
+          eq(assets.setTargetId, id),
+          eq(assets.projectId, before.projectId),
+          isNull(assets.deletedAt),
+        ),
+      )
+      .all()
+      .map((r) => r.id);
+    if (runs.length > 0) {
+      // `archived_at = deleted_at` merkt sich, dass erst der Papierkorb das Set archiviert hat (siehe `restoreAsset`).
+      tx.update(assets)
+        .set({
+          deletedAt: now,
+          deletedBy: by,
+          archivedAt: sql`coalesce(${assets.archivedAt}, ${now.getTime()})`,
+          deletionSuggestedAt: null,
+          deletionSuggestedBy: null,
+          deletionSuggestionReason: null,
+        })
+        .where(inArray(assets.id, runs))
+        .run();
+      for (const run of runs) {
+        recordAudit(tx, audit, () => ({
+          action: "asset.trashed",
+          ...assetTarget(tx, run),
+          details: {},
+        }));
+      }
+    }
     return getAsset(tx, id);
   });
 }
 
-/** Holt ein Asset aus dem Papierkorb zurück, und zwar als aktives (nicht archiviertes). `audit`: `asset.restored`. */
+/**
+ * Holt ein Asset aus dem Papierkorb zurück, und zwar als aktives (nicht archiviertes), mit den Kandidaten-Sets, die mit
+ * ihm hineinkamen (gleicher Zeitpunkt, ADR 0027); ein Set, das schon vorher archiviert war, bleibt archiviert.
+ * `audit`: `asset.restored` je Asset und Set.
+ */
 export function restoreAsset(db: Conn, id: string, audit?: AuditContext): Asset {
   return db.transaction((tx) => {
     const before = getAsset(tx, id);
@@ -81,6 +122,35 @@ export function restoreAsset(db: Conn, id: string, audit?: AuditContext): Asset 
       ...assetTarget(tx, id),
       details: {},
     }));
+    const runs = tx
+      .select({ id: assets.id })
+      .from(assets)
+      .where(
+        and(
+          eq(assets.setTargetId, id),
+          eq(assets.projectId, before.projectId),
+          eq(assets.deletedAt, before.deletedAt),
+        ),
+      )
+      .all()
+      .map((r) => r.id);
+    if (runs.length > 0) {
+      tx.update(assets)
+        .set({
+          deletedAt: null,
+          deletedBy: null,
+          archivedAt: sql`CASE WHEN ${assets.archivedAt} = ${assets.deletedAt} THEN NULL ELSE ${assets.archivedAt} END`,
+        })
+        .where(inArray(assets.id, runs))
+        .run();
+      for (const run of runs) {
+        recordAudit(tx, audit, () => ({
+          action: "asset.restored",
+          ...assetTarget(tx, run),
+          details: {},
+        }));
+      }
+    }
     return getAsset(tx, id);
   });
 }

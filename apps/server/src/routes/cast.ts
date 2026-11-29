@@ -1,8 +1,9 @@
 // Besetzung eines Projekts und die Marke „gesehen bis“ (ADR 0025, Abschnitte 1 und 2). Die Domänenlogik steckt in `cast`,
 // `castCounts` und `setProjectSeen` (core); hier kommen Akteur, Projektbeschränkung und Rechte dazu.
 import { createRoute, z } from "@hono/zod-openapi";
-import { cast, castCounts, type Db, setProjectSeen } from "@kiste/core/db";
+import { cast, castCounts, type Db, setProjectSeen, trashCast } from "@kiste/core/db";
 import { accessibleProject, actionableProjects, allowedProjects } from "../access.ts";
+import { auditContext } from "../audit.ts";
 import type { Actor } from "../auth.ts";
 import { ApiError } from "../errors.ts";
 import { createRouter, errorResponses, json, jsonBody } from "../openapi.ts";
@@ -12,6 +13,8 @@ import {
   CastSchema,
   CastSeenBody,
   CastSeenSchema,
+  CastTrashBody,
+  CastTrashSchema,
   toCastDto,
 } from "../schemas.ts";
 
@@ -91,6 +94,37 @@ export function castRoutes(db: Db, publicUrl: string) {
       const project = accessibleProject(db, actor, c.req.valid("param").project, "viewer");
       const seenAt = setProjectSeen(db, user.id, project.id, new Date(c.req.valid("json").until));
       return c.json({ seenAt: seenAt.toISOString() }, 200);
+    },
+  );
+
+  router.openapi(
+    createRoute({
+      method: "post",
+      path: "/projects/{project}/cast/trash",
+      tags,
+      summary: "Aufräumen: einen Zustand der Besetzung in den Papierkorb legen",
+      description:
+        "Legt alle Assets in den Papierkorb, die die Besetzung des Aufrufers gerade im Zustand `left_game` oder `never` (und mit `type` nur dieses Typs) zeigt, mit ihren Läufen (ADR 0027), in einer Transaktion. Neues, Wartendes und Assets im Spiel trifft es nie. Ohne Abgleich mit dem Spiel 409 `not_synced`. Rechte wie `POST /assets/{id}/trash`: ab Bearbeiter, nur per Session.",
+      request: { params: ProjectParam, ...jsonBody(CastTrashBody) },
+      responses: {
+        200: json(CastTrashSchema, "So viele liegen jetzt im Papierkorb"),
+        ...errorResponses(404, 409),
+      },
+    }),
+    (c) => {
+      const actor = c.get("actor");
+      const user = castUser(actor);
+      const project = accessibleProject(db, actor, c.req.valid("param").project, "editor");
+      const result = trashCast(db, {
+        ...c.req.valid("json"),
+        userId: user.id,
+        project: project.id,
+        projectIds: allowedProjects(actor),
+        actionableProjectIds: actionableProjects(actor),
+        by: user.id,
+        audit: auditContext(c),
+      });
+      return c.json(result, 200);
     },
   );
 

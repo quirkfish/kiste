@@ -20,6 +20,7 @@ import { alias } from "drizzle-orm/sqlite-core";
 import {
   type AssetKind,
   type AssetType,
+  type AuditContext,
   CAST_MAX_PAGE_SIZE,
   CAST_PAGE_SIZE,
   CAST_STATES,
@@ -37,6 +38,7 @@ import { activeAssets } from "./feedback.ts";
 import { firstCandidateThumbnails, groupPoints, pointsOf, scopeOf } from "./inbox.ts";
 import type { Conn } from "./index.ts";
 import { assets, candidates, projectSeen, projects, versions } from "./schema.ts";
+import { trashAsset } from "./trash.ts";
 import { type UserRef, userRefLookup } from "./users.ts";
 
 /**
@@ -735,6 +737,52 @@ export function cast(db: Conn, filter: CastFilter): Cast {
     seenAt,
     syncedAt: project.usageSyncedAt,
   };
+}
+
+/** Zustände, die sich auf der Projektseite auf einmal aufräumen lassen (ADR 0027). */
+export const CAST_TRASH_STATES = ["left_game", "never"] as const;
+
+/**
+ * Legt alles in den Papierkorb, was die Besetzung von `userId` im Zustand `state` (und Typ `type`) gerade zeigt, in einer
+ * Transaktion, mit den Läufen jedes Assets (`trashAsset`, ADR 0027). Ohne Abgleich ist alles „Bestand“: `not_synced`.
+ */
+export function trashCast(
+  db: Conn,
+  filter: Omit<CastFilter, "state" | "cursor" | "limit"> & {
+    state: (typeof CAST_TRASH_STATES)[number];
+    by: string;
+    audit?: AuditContext;
+  },
+): { trashed: number } {
+  return db.transaction((tx) => {
+    const project = getProject(tx, filter.project, filter.projectIds);
+    if (!project.usageSyncedAt) {
+      throw new DomainError(
+        "conflict",
+        "Das Projekt hat nie mit dem Spiel abgeglichen (`kiste sync`); ohne Abgleich ist nichts „nie im Spiel“",
+        "not_synced",
+      );
+    }
+    // `waiting` und `new` hängen am Betrachter; die Zustände hier nicht, aber ein Asset bekommt nur einen.
+    const seenAt =
+      tx
+        .select({ seenAt: projectSeen.seenAt })
+        .from(projectSeen)
+        .where(and(eq(projectSeen.userId, filter.userId), eq(projectSeen.projectId, project.id)))
+        .get()?.seenAt ?? null;
+    const ids = castRows(
+      tx,
+      filter.userId,
+      [project.id],
+      filter.actionableProjectIds,
+      () => seenAt?.getTime() ?? null,
+      filter.type,
+    )
+      .filter((r) => r.state === filter.state && r.kind === "asset")
+      .map((r) => r.assetId);
+    for (const id of ids) trashAsset(tx, id, filter.by, filter.audit);
+    return { trashed: ids.length };
+  });
 }
 
 /**

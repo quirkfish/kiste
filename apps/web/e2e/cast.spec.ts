@@ -288,3 +288,36 @@ test.describe("phone, 390 × 844", () => {
     await expectPhoneFit(admin, "asset in the game");
   });
 });
+
+test("Aufräumen (ADR 0027): „Nicht mehr im Spiel“ auf einmal in den Papierkorb, mit Rückfrage; ohne Abgleich gibt es den Knopf nicht", async ({
+  page,
+  baseURL,
+}) => {
+  await castProject(page, baseURL);
+  await page.goto("/p/kritzel?state=left_game");
+  await expect(rows(page)).toHaveAttribute("data-cast-row", "Alt");
+  await page.getByRole("button", { name: "Move 1 to trash" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Move 1 asset that left the game to the trash?");
+  await dialog.getByRole("button", { name: "Move 1 to trash" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(states(page).getByRole("link", { name: /Left the game/ })).toHaveText(/0/);
+  await expect(rows(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /to trash/ })).toHaveCount(0);
+
+  // „Nie im Spiel“: Skizze geht, das neue Boom bleibt neu.
+  await states(page)
+    .getByRole("link", { name: /Never in game/ })
+    .click();
+  await page.getByRole("button", { name: "Move 1 to trash" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Move 1 to trash" }).click();
+  await expect(states(page).getByRole("link", { name: /New/ })).toHaveText(/1/);
+
+  // Ohne Abgleich ist alles „Bestand“, nicht „nie im Spiel“.
+  await apiAs(page.context(), "PUT", "/api/v1/projects/moon-base/seen", {
+    until: new Date().toISOString(),
+  });
+  await page.goto("/p/moon-base?state=never");
+  await expect(rows(page)).toHaveAttribute("data-cast-row", "Briefing");
+  await expect(page.getByRole("button", { name: /to trash/ })).toHaveCount(0);
+});
