@@ -998,8 +998,6 @@
     "single": {
       "back": "Back to overview",
       "title": "Candidate {{number}} of {{total}}",
-      "previous": "Previous candidate",
-      "next": "Next candidate",
       "notFound": "Candidate {{number}} does not exist"
     },
     "shortcuts": {
@@ -1011,7 +1009,9 @@
       "take": "Take the candidate",
       "keep": "Keep the candidate as its own asset",
       "pass": "Looks good: confirm the pick",
-      "none": "None fits …"
+      "none": "None fits …",
+      "choose": "Show the candidate with this number",
+      "before": "Compare with before (the current version of the target)"
     },
     "move": {
       "title": "Move candidate set",
@@ -1107,7 +1107,13 @@
       "hint": "The agent builds the asset from the picked candidate. Kiste never copies a candidate into the asset.",
       "unbuilt": "The asset stays as it is until the agent has built a new version from it."
     },
-    "backToProject": "Back to project"
+    "backToProject": "Back to project",
+    "film": "Filmstrip of the candidates",
+    "before": {
+      "label": "Before · v{{version}}",
+      "name": "{{before}}, the current version of {{target}}",
+      "showing": "{{before}}: the current version of {{target}}, compared with candidate #{{number}}"
+    }
   },
   "compare": {
     "title": "Compare versions of {{name}}",
@@ -1123,7 +1129,9 @@
     },
     "slider": {
       "label": "Comparison slider: version {{a}} on the left, version {{b}} on the right",
-      "value": "{{left}}% version {{a}}, {{right}}% version {{b}}"
+      "value": "{{left}}% version {{a}}, {{right}}% version {{b}}",
+      "labelNamed": "Comparison slider: {{a}} on the left, {{b}} on the right",
+      "valueNamed": "{{left}}% {{a}}, {{right}}% {{b}}"
     },
     "diff": {
       "title": "Differences in metadata",

@@ -1,15 +1,16 @@
 import type { Asset, Candidate, CandidatesPromote, SetDecisionInput } from "@kiste/api";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
-import { BanIcon, CheckIcon, ChevronLeftIcon, LayoutGridIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ChevronLeftIcon, LayoutGridIcon, PlusIcon } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { candidateSetQuery } from "@/api";
+import { candidateSetQuery, renditionsQuery, versionsQuery } from "@/api";
 import { ArchiveButton, MoveDialog } from "@/components/asset-detail/asset-actions";
 import { AssetTitle } from "@/components/asset-detail/asset-title";
 import { TrashNotice } from "@/components/asset-detail/trash-controls";
+import { Filmstrip, type FilmstripItem } from "@/components/pass/filmstrip";
+import { VariantPreview } from "@/components/pass/pass-asset";
 import { RoleNotice } from "@/components/role-notice";
-import { Kbd } from "@/components/sets/candidate-badges";
 import { CandidateGrid } from "@/components/sets/candidate-grid";
 import { CandidateView } from "@/components/sets/candidate-view";
 import { DecidedBand } from "@/components/sets/decided-band";
@@ -24,12 +25,15 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Stage } from "@/components/ui/stage";
+import { VerdictKey } from "@/components/ui/verdict-key";
 import { isAudio, toggleAudioIn } from "@/lib/audio";
 import { useCan } from "@/lib/can";
 import {
   adjacent,
   type CandidateSearch,
   type CandidateSearchPatch,
+  type CandidateState,
   candidateLabel,
   candidateState,
   canKeep,
@@ -46,6 +50,7 @@ import {
 import { hardError } from "@/lib/errors";
 import { type HeldKind, keepingNumbers } from "@/lib/held-actions";
 import { versionSheet } from "@/lib/sprite-sheet";
+import { cn } from "@/lib/utils";
 
 /**
  * Kopf der Seite eines Sets wie bei einem Asset: Name und Beschreibung lassen sich an Ort und Stelle ändern (`AssetTitle`),
@@ -84,79 +89,157 @@ function SetHeader({ set, raw }: { set: Asset; raw: boolean }) {
 }
 
 /**
- * Die Leiste unten (ADR 0020, ADR 0021): links die Wahl („Wahl: #3 · Favorit des Agenten“, ohne Wahl ein Satz dazu),
- * rechts **Keiner passt …** (`x`, ein kleiner Dialog) und, wenn es eine Wahl gibt, **Passt** (`p`): Es bestätigt nur die
- * angezeigte Wahl (`makeCurrent: false`), die aktuelle Version des Ziels bleibt, wie sie ist, auch wenn der Agent
- * inzwischen neuere hochgeladen hat. Es schickt die Nummer der angezeigten Wahl, auch wenn der Agent inzwischen einen
- * anderen Favoriten gesetzt hat; der zweite Klick eines Doppelklicks zählt nicht (`firstClickOnly`). Sie klebt am unteren
- * Rand der Fläche, am Handy über die ganze Breite mit zwei großen Knöpfen.
+ * Die Urteilstasten: am Rechner in einer Zeile, am Handy gleich breit, 56 px hoch, das Symbol über der Beschriftung
+ * (ADR 0015, wie im Durchgang).
+ */
+const VERDICT_KEY =
+  "max-lg:h-14 max-lg:min-w-0 max-lg:flex-1 max-lg:flex-col max-lg:gap-1 max-lg:rounded-xl max-lg:px-2 max-lg:text-[12.5px] max-lg:[&_svg]:size-5";
+
+/**
+ * Die Leiste der Entscheidung (ADR 0020, ADR 0021; ADR 0029, Abschnitt 5): oben `film` (in der großen Ansicht der
+ * Filmstreifen), darunter links die Wahl („Wahl: #3 · Favorit des Agenten“, ohne Wahl ein Satz dazu), rechts die
+ * Urteilstasten der Hülle in der Reihenfolge des Durchgangs: **Passt** (`p`), wenn es eine Wahl gibt, am gezeigten
+ * Kandidaten **Nehmen** (`n`) und **+ Behalten** (`b`), zuletzt **Keiner passt …** (`x`, ein kleiner Dialog). Passt bestätigt nur die angezeigte Wahl
+ * (`makeCurrent: false`), die aktuelle Version des Ziels bleibt, wie sie ist, auch wenn der Agent inzwischen neuere
+ * hochgeladen hat; es schickt die Nummer der angezeigten Wahl, auch wenn der Agent inzwischen einen anderen Favoriten
+ * gesetzt hat. Der zweite Klick eines Doppelklicks auf Passt und Nehmen zählt nicht (`firstClickOnly`).
+ *
+ * Sie klebt in beiden Ansichten am unteren Rand: am Rechner als Karte (in der großen Ansicht reichen Kopf, Bühne und
+ * Leiste in einem niedrigen Fenster oder mit Band und Hinweisen im Kopf sonst unter den Rand), am Handy über die ganze
+ * Breite, gepolstert um den Home-Balken.
  */
 function SetBar({
   pick,
   favorite,
+  film,
+  shown,
+  className,
   onPass,
   onNone,
 }: {
   pick: number | null;
   favorite: number | null;
-  onPass: () => void;
-  onNone: () => void;
+  film?: ReactNode;
+  /** Der gezeigte Kandidat mit Nehmen und Behalten, wo sie gehen (in der großen Ansicht, nur mit `write`). */
+  shown?: { candidate: Candidate; state: CandidateState; onTake: () => void; onKeep: () => void };
+  className?: string;
+  onPass?: () => void;
+  onNone?: () => void;
 }) {
   const { t } = useTranslation();
+  const take = shown && canTake(shown.state);
+  const keep = shown && canKeep(shown.state);
   return (
     <section
       aria-label={t("sets.bar.label")}
-      className="sticky bottom-2 z-10 mt-auto flex flex-wrap items-center gap-2 rounded-xl border bg-card p-2 shadow-lg max-lg:-bottom-[max(1rem,env(safe-area-inset-bottom))] max-lg:-mx-4 max-lg:-mb-[max(1rem,env(safe-area-inset-bottom))] max-lg:rounded-none max-lg:border-x-0 max-lg:border-b-0 max-lg:px-4 max-lg:pt-3 max-lg:pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+      data-slot="set-bar"
+      className={cn(
+        "z-10 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3",
+        "lg:sticky lg:bottom-2 lg:rounded-panel lg:border lg:bg-card lg:p-2 lg:shadow-edge",
+        "max-lg:sticky max-lg:-bottom-[max(1rem,env(safe-area-inset-bottom))] max-lg:-mx-4 max-lg:-mb-[max(1rem,env(safe-area-inset-bottom))] max-lg:gap-2 max-lg:border-t max-lg:bg-card max-lg:px-4 max-lg:pt-2.5 max-lg:pb-[max(0.875rem,env(safe-area-inset-bottom))]",
+        className,
+      )}
     >
-      <p className="min-w-0 flex-1 px-1 text-[13.5px] max-lg:basis-full max-lg:text-xs [@media(max-height:30rem)]:hidden">
-        {pick === null ? (
-          <span className="text-muted-foreground">{t("sets.bar.noPick")}</span>
-        ) : (
-          <>
-            <b className="mono">{t("sets.bar.pick", { number: pick })}</b>
-            {pick === favorite && (
-              <span className="text-muted-foreground"> · {t("sets.badge.favorite")}</span>
+      {film}
+      {(onPass || onNone || take || keep) && (
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 max-lg:gap-2">
+          <p className="min-w-0 flex-1 px-1 text-[13.5px] max-lg:basis-full max-lg:text-xs [@media(max-height:30rem)]:hidden">
+            {pick === null ? (
+              <span className="text-muted-foreground">{t("sets.bar.noPick")}</span>
+            ) : (
+              <>
+                <b className="mono">{t("sets.bar.pick", { number: pick })}</b>
+                {pick === favorite && (
+                  <span className="text-muted-foreground"> · {t("sets.badge.favorite")}</span>
+                )}
+              </>
             )}
-          </>
-        )}
-      </p>
-      <div className="ml-auto flex gap-2 max-lg:w-full max-lg:[&>*]:h-12 max-lg:[&>*]:flex-1">
-        <Button type="button" variant="outline" aria-keyshortcuts="x" onClick={onNone}>
-          <BanIcon />
-          {t("sets.action.none")}
-          <Kbd>x</Kbd>
-        </Button>
-        {pick !== null && (
-          <Button type="button" aria-keyshortcuts="p" onClick={firstClickOnly(onPass)}>
-            <CheckIcon />
-            {t("sets.action.pass")}
-            <Kbd inverse>p</Kbd>
-          </Button>
-        )}
-      </div>
+          </p>
+          <div className="flex flex-wrap items-center justify-end gap-2 max-lg:w-full max-lg:flex-nowrap">
+            {pick !== null && onPass && (
+              <VerdictKey
+                verdict="pass"
+                shortcut="P"
+                className={cn(VERDICT_KEY, "lg:min-w-40")}
+                onClick={firstClickOnly(onPass)}
+              >
+                {t("sets.action.pass")}
+              </VerdictKey>
+            )}
+            {shown && take && (
+              <VerdictKey
+                verdict="other"
+                shortcut="N"
+                aria-label={t("sets.action.takeLabel", { number: shown.candidate.number })}
+                className={VERDICT_KEY}
+                onClick={firstClickOnly(shown.onTake)}
+              >
+                {t("sets.action.take")}
+              </VerdictKey>
+            )}
+            {shown && keep && (
+              <Button
+                type="button"
+                variant="outline"
+                aria-label={t("sets.action.keepLabel", { number: shown.candidate.number })}
+                aria-keyshortcuts="b"
+                className={cn("h-[46px] gap-2 px-4 font-bold", VERDICT_KEY)}
+                onClick={shown.onKeep}
+              >
+                <PlusIcon aria-hidden />
+                {t("sets.action.keep")}
+                <kbd
+                  aria-hidden
+                  className="ml-1 inline-grid h-[22px] min-w-6 place-items-center rounded-[7px] bg-current/12 px-1.5 font-sans font-semibold text-[11px] leading-none max-lg:hidden"
+                >
+                  B
+                </kbd>
+              </Button>
+            )}
+            {onNone && (
+              <VerdictKey verdict="none" shortcut="X" className={VERDICT_KEY} onClick={onNone}>
+                {t("sets.action.none")}
+              </VerdictKey>
+            )}
+          </div>
+        </div>
+      )}
     </section>
   );
 }
 
+/** Das Thumbnail von „Bisher“ (die aktuelle Version des Ziels) für den Filmstreifen. */
+function useBeforeThumbnail(target: { id: string } | null, number: number | undefined) {
+  const renditions = useQuery({
+    ...renditionsQuery(target?.id ?? "", number ?? 0),
+    enabled: target !== null && number !== undefined,
+  });
+  return renditions.data?.items.find((r) => r.kind === "thumb-256")?.sha256 ?? null;
+}
+
 /**
- * Die Ansicht eines Kandidaten-Sets (ADR 0020, ADR 0021) auf der Seite des Sets: die
- * Kandidaten nebeneinander (bis sechs füllen die Breite, darüber wählbare Kachelgrößen) mit Dateiname und Marken (Favorit
- * des Agenten, Gewählt, Behalten), je Kachel **Nehmen** (macht die Version des Kandidaten zur aktuellen des Ziels,
- * `makeCurrent: true`; an der Wahl nur, wenn ihre Version nicht mehr die aktuelle ist) und **+ Behalten**, unten **Passt**
- * (bestätigt die Wahl, ohne die aktuelle Version zu ändern) und **Keiner passt …**. Ein entschiedenes Set zeigt oben ein
- * schlankes Band; alle Aktionen bleiben. In einem Rohmaterial-Set (`raw`, ADR 0021) macht Nehmen einen nicht gebauten
- * Kandidaten nur zur Wahl, ohne das Ziel zu ändern: Kopf, Band und Hinweis sagen das, und an einer nicht gebauten Wahl gibt
- * es kein Nehmen. Die Einzelansicht eines Kandidaten (`search.c`) hat dieselben Aktionen, dazu Kommentare und Punkte. Der
- * Zustand `search` gehört der Adresse.
+ * Die Ansicht eines Kandidaten-Sets (ADR 0020, ADR 0021) auf der Seite des Sets, auf der Bühne (ADR 0029, Abschnitt 5).
+ * Ohne `search.c` der **Kontaktabzug**: die Kandidaten als Kacheln auf der Bühne (bis sechs füllen die Breite, darüber
+ * wählbare Kachelgrößen) mit Dateiname und Marken (Favorit des Agenten, Gewählt, Behalten), je Kachel **Nehmen** (macht
+ * die Version des Kandidaten zur aktuellen des Ziels, `makeCurrent: true`; an der Wahl nur, wenn ihre Version nicht mehr
+ * die aktuelle ist) und **+ Behalten**, darunter die Leiste mit **Passt** (bestätigt die Wahl, ohne die aktuelle Version zu
+ * ändern) und **Keiner passt …**. Mit `search.c` die **große Ansicht** eines Kandidaten (`CandidateView`) mit dem
+ * Filmstreifen, der den Kandidaten wählt (Favorit des Agenten mit gelber Marke, der gezeigte mit weißem Rahmen), vorn
+ * „Bisher“, wenn das Ziel eine Version hat: Das legt die aktuelle Version des Ziels neben den Kandidaten (bei Bildern der
+ * Schieberegler, sonst „Bisher“ allein auf der Bühne). Darunter dieselben Urteilstasten, dazu Nehmen und Behalten für den
+ * gezeigten Kandidaten. Ein entschiedenes Set zeigt oben ein schlankes Band; alle Aktionen bleiben. In einem
+ * Rohmaterial-Set (`raw`, ADR 0021) macht Nehmen einen nicht gebauten Kandidaten nur zur Wahl, ohne das Ziel zu ändern:
+ * Kopf, Band und Hinweis sagen das, und an einer nicht gebauten Wahl gibt es kein Nehmen. Der Zustand `search` gehört der
+ * Adresse; ob „Bisher“ gezeigt wird, nicht (es gilt nur für den Kandidaten, an dem man es gewählt hat).
  *
  * Jede Aktion wird 5 s zurückgehalten (`held`), mit einem Hinweis „… · Rückgängig“; `returnTo` ist die Adresse, zu der
  * „Rückgängig“ zurückführt. Nach jeder Aktion bleibt man im Set; sobald eine Entscheidung angekommen ist, zeigt das Band sie
  * (ADR 0021). Der Start blendet Sets mit zurückgehaltener Entscheidung aus „Fragen an dich“ aus.
  *
- * Tastatur (`useShortcuts`): ←/→ vorheriger und nächster Kandidat, Enter öffnet die Einzelansicht, Esc führt zurück, `n`
+ * Tastatur (`useShortcuts`): ←/→ vorheriger und nächster Kandidat, Enter öffnet die große Ansicht, Esc führt zurück, `n`
  * nimmt den hervorgehobenen (bzw. gezeigten) Kandidaten, `b` behält ihn, `p` heißt Passt, `x` öffnet Keiner passt, auf der
- * Seite `k` bei Audio abspielen. Ohne `write` im Projekt gibt es keine Aktionen, nur
- * die Marken.
+ * Seite `k` bei Audio abspielen; in der großen Ansicht `1`–`9` ein Kandidat und `v` „Bisher“ (an und aus). Ohne `write`
+ * im Projekt gibt es keine Aktionen, nur die Marken und den Filmstreifen.
  */
 export function SetView({
   set,
@@ -180,8 +263,10 @@ export function SetView({
   const [announcement, setAnnouncement] = useState("");
   // „Alle abspielen“: Startzeit des gemeinsamen Takts der Sprite-Kacheln, sonst `null`.
   const [playAll, setPlayAll] = useState<number | null>(null);
+  // „Bisher“ gilt für den Kandidaten, an dem man es gewählt hat: Wer weiterblättert, sieht wieder den Kandidaten.
+  const [beforeFor, setBeforeFor] = useState<number>();
   const router = useRouter();
-  // Hat diese Ansicht die Einzelansicht aus dem Raster geöffnet, liegt das Raster im Verlauf direkt darunter.
+  // Hat diese Ansicht die große Ansicht aus dem Raster geöffnet, liegt das Raster im Verlauf direkt darunter.
   const openedFromGrid = useRef(false);
   const previousC = useRef(search.c);
   // Wechselt die Ansicht, verschwindet das Element, auf dem der Fokus lag: Die neue Ansicht nimmt ihn. Das gilt nur für den
@@ -204,13 +289,13 @@ export function SetView({
   const all = data?.candidates ?? [];
   const pick = data?.pick ?? null;
   const favorite = data?.favorite ?? null;
-  const target = data?.target?.ref ?? null;
+  const target = data?.target ?? null;
   const raw = data?.raw ?? false;
   const choices = {
     pick,
     favorite,
     decision: data?.decision ?? null,
-    target: data?.target ?? null,
+    target,
     raw,
   };
   const stateOf = (candidate: Candidate) => candidateState(choices, candidate, keeping);
@@ -223,20 +308,53 @@ export function SetView({
   const active = inSingle ? single : highlighted;
   const activeState = active && stateOf(active);
 
+  // „Bisher“: die aktuelle Version des Ziels, geladen erst in der großen Ansicht.
+  const beforeNumber = target?.currentVersion ?? undefined;
+  const targetVersions = useQuery({
+    ...versionsQuery(target?.id ?? ""),
+    enabled: single !== undefined && target !== null && beforeNumber !== undefined,
+  });
+  const beforeVersion =
+    single && beforeNumber !== undefined
+      ? targetVersions.data?.find((version) => version.number === beforeNumber)
+      : undefined;
+  const beforeThumbnail = useBeforeThumbnail(beforeVersion ? target : null, beforeVersion?.number);
+  const beforeName = beforeVersion && t("sets.before.label", { version: beforeVersion.number });
+  const showingBefore =
+    single !== undefined && beforeVersion !== undefined && beforeFor === single.number;
+  const before =
+    showingBefore && target && beforeVersion && beforeName
+      ? { target: { id: target.id, name: target.name }, version: beforeVersion, name: beforeName }
+      : undefined;
+  function toggleBefore() {
+    if (!single || !beforeName) return;
+    setBeforeFor(showingBefore ? undefined : single.number);
+    setAnnouncement(
+      showingBefore
+        ? t("sets.single.title", { number: single.number, total: all.length })
+        : beforeName,
+    );
+  }
+
+  /** In der großen Ansicht zu einem anderen Kandidaten (ersetzt den Eintrag im Verlauf). */
+  function show(candidate: Candidate) {
+    setBeforeFor(undefined);
+    change({ c: candidate.number }, true);
+    setAnnouncement(t("sets.single.title", { number: candidate.number, total: all.length }));
+  }
+
   function step(direction: 1 | -1) {
     if (!active) return;
     const next = adjacent(all, active.number, direction);
     if (!next) return;
-    if (inSingle) {
-      change({ c: next.number }, true);
-      setAnnouncement(t("sets.single.title", { number: next.number, total: all.length }));
-    } else {
+    if (inSingle) show(next);
+    else {
       setCursor(next.number);
       setAnnouncement(candidateLabel(t, next, stateOf(next)));
     }
   }
 
-  // Zurück ins Raster. Wurde die Einzelansicht aus dem Raster geöffnet, ist es ein Schritt im Verlauf zurück: So häufen
+  // Zurück ins Raster. Wurde die große Ansicht aus dem Raster geöffnet, ist es ein Schritt im Verlauf zurück: So häufen
   // sich bei Enter und Esc nicht Einträge an. Eine Adresse mit `?c=` ohne Raster darunter (Link, Neuladen) wird ersetzt.
   function back() {
     setCursor(search.c);
@@ -279,8 +397,19 @@ export function SetView({
     hold("none", { kind: "none", ...input });
   }
 
+  // In der großen Ansicht wählen `1`–`9` den Kandidaten mit dieser Nummer, wie im Filmstreifen.
+  const numbered = single ? all.filter((c) => c.number >= 1 && c.number <= 9) : [];
+
   useShortcuts([
     ...(inSingle ? [{ key: "Escape", description: "sets.shortcuts.back", handler: back }] : []),
+    ...numbered.map((candidate) => ({
+      key: String(candidate.number),
+      description: "sets.shortcuts.choose",
+      handler: () => show(candidate),
+    })),
+    ...(beforeVersion
+      ? [{ key: "v", description: "sets.shortcuts.before", handler: toggleBefore }]
+      : []),
     ...(active
       ? [
           { key: "ArrowLeft", description: "sets.shortcuts.previous", handler: () => step(-1) },
@@ -290,7 +419,7 @@ export function SetView({
                 {
                   key: "k",
                   description: "sets.shortcuts.play",
-                  // Der Abspielknopf der Kachel bzw. der Player der Einzelansicht: Es läuft nur eine Wiedergabe.
+                  // Der Abspielknopf der Kachel bzw. der Player der großen Ansicht: Es läuft nur eine Wiedergabe.
                   handler: () =>
                     toggleAudioIn(
                       document.querySelector(
@@ -310,7 +439,7 @@ export function SetView({
                   description: "sets.shortcuts.open",
                   handler: () => {
                     change({ c: active.number });
-                    // Der Fokus geht auf die Überschrift der Einzelansicht (`CandidateView`); angesagt wird der Wechsel.
+                    // Der Fokus geht auf die Überschrift der großen Ansicht (`CandidateView`); angesagt wird der Wechsel.
                     setAnnouncement(
                       t("sets.single.title", { number: active.number, total: all.length }),
                     );
@@ -347,6 +476,57 @@ export function SetView({
   }));
   const overview = { ...search, c: undefined };
   const fill = all.length <= FILL_TILES;
+  const decide = mayWrite && all.length > 0;
+
+  // Der Filmstreifen der großen Ansicht: „Bisher“ (wenn das Ziel eine Version hat), dann die Kandidaten. „Bisher“ trägt
+  // sichtbar seine Taste `V`; `B` ist auf dieser Seite „+ Behalten“ (im Durchgang ist `B` Bisher).
+  const film: FilmstripItem[] = single
+    ? [
+        ...(beforeVersion && beforeName && target
+          ? [
+              {
+                id: "before",
+                number: "V",
+                caption: `v${beforeVersion.number}`,
+                name: t("sets.before.name", { before: beforeName, target: target.name }),
+                keys: "v",
+                selected: showingBefore,
+                preview: (
+                  <VariantPreview
+                    type={set.type}
+                    assetId={target.id}
+                    number={beforeVersion.number}
+                    thumbnail={beforeThumbnail}
+                  />
+                ),
+              },
+            ]
+          : []),
+        ...all.map((candidate) => ({
+          id: String(candidate.number),
+          number: String(candidate.number),
+          name: candidateLabel(t, candidate, stateOf(candidate)),
+          favorite: candidate.number === favorite,
+          selected: !showingBefore && candidate.number === single.number,
+          keys: candidate.number <= 9 ? String(candidate.number) : undefined,
+          preview: (
+            <VariantPreview
+              type={set.type}
+              assetId={set.id}
+              number={candidate.number}
+              thumbnail={candidate.thumbnailSha256}
+            />
+          ),
+        })),
+      ]
+    : [];
+  function select(id: string) {
+    if (id === "before") toggleBefore();
+    else {
+      const candidate = byNumber.get(Number(id));
+      if (candidate) show(candidate);
+    }
+  }
 
   return (
     // Spalte, die die Fläche füllt: Die Leiste sitzt unten, auch wenn wenig zu sehen ist.
@@ -382,14 +562,30 @@ export function SetView({
             candidate={single}
             candidates={all}
             state={stateOf(single)}
-            target={target}
-            previous={adjacent(all, single.number, -1)}
-            next={adjacent(all, single.number, 1)}
-            search={overview}
+            target={target?.ref ?? null}
+            before={before}
             focusHeading={enteringSingle}
-            onTake={mayWrite ? () => take(single) : undefined}
-            onKeep={mayWrite ? () => keep(single) : undefined}
             onBack={back}
+            bar={
+              <SetBar
+                className="max-lg:order-last lg:col-start-1"
+                pick={pick}
+                favorite={favorite}
+                film={<Filmstrip label={t("sets.film")} items={film} onSelect={select} />}
+                shown={
+                  mayWrite
+                    ? {
+                        candidate: single,
+                        state: stateOf(single),
+                        onTake: () => take(single),
+                        onKeep: () => keep(single),
+                      }
+                    : undefined
+                }
+                onPass={decide ? pass : undefined}
+                onNone={decide ? () => setNoneOpen(true) : undefined}
+              />
+            }
           />
         ) : (
           <EmptyState title={t("sets.single.notFound", { number: search.c })}>
@@ -425,27 +621,36 @@ export function SetView({
               )}
             </div>
           )}
-          <PlayAllProvider value={playAll}>
-            <CandidateGrid
-              set={set}
-              candidates={all}
-              stateOf={stateOf}
-              target={target}
-              search={overview}
-              size={fill ? "fill" : tileSizeOf(search)}
-              cursor={highlighted?.number}
-              animateCursor={cursor !== undefined}
-              actions={mayWrite}
-              focusCursor={returningToGrid}
-              onCursor={setCursor}
-              onTake={take}
-              onKeep={keep}
+          {/* Der Kontaktabzug auf der Bühne (ADR 0029, Abschnitt 5): Kacheln, Marken und Knöpfe in ihren dunklen Tokens. */}
+          <Stage className="p-3 max-lg:rounded-panel max-lg:p-2">
+            <PlayAllProvider value={playAll}>
+              <CandidateGrid
+                set={set}
+                candidates={all}
+                stateOf={stateOf}
+                target={target?.ref ?? null}
+                search={overview}
+                size={fill ? "fill" : tileSizeOf(search)}
+                cursor={highlighted?.number}
+                animateCursor={cursor !== undefined}
+                actions={mayWrite}
+                focusCursor={returningToGrid}
+                onCursor={setCursor}
+                onTake={take}
+                onKeep={keep}
+              />
+            </PlayAllProvider>
+          </Stage>
+          {decide && (
+            <SetBar
+              className="mt-auto"
+              pick={pick}
+              favorite={favorite}
+              onPass={pass}
+              onNone={() => setNoneOpen(true)}
             />
-          </PlayAllProvider>
+          )}
         </>
-      )}
-      {mayWrite && all.length > 0 && (
-        <SetBar pick={pick} favorite={favorite} onPass={pass} onNone={() => setNoneOpen(true)} />
       )}
       <p className="hidden text-muted-foreground text-xs lg:block">
         <kbd className="rounded border bg-secondary px-1 font-mono">?</kbd> {t("shortcuts.hint")}

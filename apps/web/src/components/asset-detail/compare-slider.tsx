@@ -6,9 +6,13 @@ import { useTranslation } from "react-i18next";
 import { renditionsQuery } from "@/api";
 import { ImageDisplay } from "@/components/asset-detail/image-display";
 import { previewOf, versionImage } from "@/components/asset-detail/version-image";
+import type { ViewerVersion } from "@/components/asset-detail/viewer";
 import { STAGE_SIZE, StageSkeleton } from "@/components/asset-detail/viewer-ui";
 import { sessionSource } from "@/lib/asset-source";
 import { positionAt, type Rect, splitX, stepPosition } from "@/lib/compare-slider";
+
+/** Eine Seite des Vergleichs für den Regler. */
+type Side = { number: number; name?: string };
 
 /**
  * Die Trennlinie über dem Bildrahmen: ein Regler (`role="slider"`), den Maus, Finger und Tasten verschieben
@@ -28,10 +32,15 @@ function Divider({
   position: number;
   rect: Rect | undefined;
   onChange: (position: number) => void;
-  a: number;
-  b: number;
+  /** Die beiden Seiten: Nummer der Version und, wo es nicht „Version n“ ist, ein eigener Name („Bisher · v2“, „#3“). */
+  a: Side;
+  b: Side;
 }) {
   const { t } = useTranslation();
+  const chip = (side: Side) =>
+    side.name ?? t("assetDetail.versions.number", { number: side.number });
+  const named = a.name !== undefined || b.name !== undefined;
+  const spoken = { a: named ? chip(a) : a.number, b: named ? chip(b) : b.number };
   const frame = useRef<HTMLDivElement>(null);
   // Abstand zwischen Zeiger und Linie beim Greifen, solange gezogen wird; sonst springt die Linie unter den Zeiger.
   const grab = useRef<number | null>(null);
@@ -53,25 +62,29 @@ function Divider({
   return (
     <div ref={frame} className="pointer-events-none absolute inset-0">
       <span aria-hidden className={label} style={{ left, top }}>
-        {t("assetDetail.versions.number", { number: a })}
+        {chip(a)}
       </span>
       <span
         aria-hidden
         className={`${label} -translate-x-full`}
         style={{ left: rect.left + rect.width - 8, top }}
       >
-        {t("assetDetail.versions.number", { number: b })}
+        {chip(b)}
       </span>
       {/* Die Trefferfläche ist breiter als die Linie, damit ein Finger sie trifft. */}
       <div
         role="slider"
         tabIndex={0}
         aria-orientation="horizontal"
-        aria-label={t("compare.slider.label", { a, b })}
+        aria-label={t(named ? "compare.slider.labelNamed" : "compare.slider.label", spoken)}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={percent}
-        aria-valuetext={t("compare.slider.value", { a, b, left: percent, right: 100 - percent })}
+        aria-valuetext={t(named ? "compare.slider.valueNamed" : "compare.slider.value", {
+          ...spoken,
+          left: percent,
+          right: 100 - percent,
+        })}
         className="group pointer-events-auto absolute inset-y-0 w-11 -translate-x-1/2 cursor-ew-resize touch-pan-y outline-none"
         style={{ left: splitX(position, rect) }}
         onPointerDown={(event) => {
@@ -116,25 +129,43 @@ function Divider({
 /** Das Asset, so weit der Vergleich es liest (die Seite des Assets und der Durchgang geben es so). */
 type CompareAsset = Pick<Asset, "id" | "name">;
 
+/** Eine Version im Vergleich: eine des Assets oder ein Kandidat eines Sets (dessen Dateien unter der ID des Sets liegen). */
+type CompareVersion = Pick<Version, "number"> & ViewerVersion;
+
+/**
+ * Die Seiten des Vergleichs: `b` liegt unter `bAsset` (ohne: unter `asset`), etwa ein Kandidat neben der aktuellen Version
+ * des Ziels auf der Seite eines Sets. `names` ersetzt die Namen der Seiten („Version 2“) auf dem Bild und am Regler.
+ */
+type CompareProps = {
+  asset: CompareAsset;
+  a: CompareVersion;
+  b: CompareVersion;
+  bAsset?: CompareAsset;
+  names?: { a: string; b: string };
+};
+
 function Images({
   asset,
   a,
   b,
+  bAsset = asset,
+  names,
   previews,
-}: {
-  asset: CompareAsset;
-  a: Version;
-  b: Version;
-  previews: [string | undefined, string | undefined];
-}) {
+}: CompareProps & { previews: [string | undefined, string | undefined] }) {
   const { t } = useTranslation();
   const [position, setPosition] = useState(0.5);
   // Wie im Bild-Viewer: Ein später erzeugtes Thumbnail würde das laufende Laden des Originals abbrechen.
   const [[previewA, previewB]] = useState(previews);
-  const name = (version: Version) =>
-    t("compare.versionName", { name: asset.name, number: version.number });
-  const first = versionImage(sessionSource(asset.id, a.number), asset, a, previewA, name(a));
-  const second = versionImage(sessionSource(asset.id, b.number), asset, b, previewB, name(b));
+  const alt = (owner: CompareAsset, version: CompareVersion) =>
+    t("compare.versionName", { name: owner.name, number: version.number });
+  const first = versionImage(sessionSource(asset.id, a.number), asset, a, previewA, alt(asset, a));
+  const second = versionImage(
+    sessionSource(bAsset.id, b.number),
+    bAsset,
+    b,
+    previewB,
+    names?.b ?? alt(bAsset, b),
+  );
   if (!first || !second) return null;
 
   return (
@@ -144,8 +175,8 @@ function Images({
           position={position}
           rect={visible}
           onChange={setPosition}
-          a={a.number}
-          b={b.number}
+          a={{ number: a.number, name: names?.a }}
+          b={{ number: b.number, name: names?.b }}
         />
       )}
     </ImageDisplay>
@@ -158,18 +189,17 @@ function Images({
  * Bild-Viewer auf die Renditions, damit kein großes Original vor seinem Thumbnail geladen wird. Beginnt mit
  * `key` neu, wenn sich eine der Versionen ändert.
  */
-export function CompareSlider({ asset, a, b }: { asset: CompareAsset; a: Version; b: Version }) {
+export function CompareSlider(props: CompareProps) {
+  const { asset, a, b, bAsset = asset } = props;
   const first = useQuery(renditionsQuery(asset.id, a.number));
-  const second = useQuery(renditionsQuery(asset.id, b.number));
+  const second = useQuery(renditionsQuery(bAsset.id, b.number));
   if (first.isPending || second.isPending) return <StageSkeleton size={STAGE_SIZE} />;
   return (
     <Images
-      asset={asset}
-      a={a}
-      b={b}
+      {...props}
       previews={[
         previewOf(sessionSource(asset.id, a.number), first.data),
-        previewOf(sessionSource(asset.id, b.number), second.data),
+        previewOf(sessionSource(bAsset.id, b.number), second.data),
       ]}
     />
   );

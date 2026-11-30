@@ -50,7 +50,7 @@ const STAGE_HEIGHT: Record<CastEntry["type"], string> = {
  * Die Vorschau einer Variante im Filmstreifen: ihr Thumbnail (`thumb-256`), beim Ton sonst die Wellenform der Version,
  * ohne beides das Symbol des Typs. `assetId` und `number` sind die Version (bei einem Kandidaten die ID des Sets).
  */
-function VariantPreview({
+export function VariantPreview({
   type,
   assetId,
   number,

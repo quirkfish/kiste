@@ -176,8 +176,9 @@ test.each(WHO)("Einzelansicht als %s", async (who) => {
     expect(screen.queryByRole("button", { name: "Take candidate 2" }) !== null).toBe(visible),
   );
   expect(screen.queryByRole("button", { name: "Keep candidate 2" }) !== null).toBe(visible);
-  // Blättern bleibt für alle.
-  expect(screen.getByRole("link", { name: "Next candidate" })).toBeTruthy();
+  // Der Filmstreifen wählt für alle.
+  const film = within(screen.getByRole("group", { name: "Filmstrip of the candidates" }));
+  expect(film.getByRole("button", { name: "Candidate 4", pressed: false })).toBeTruthy();
   key("n");
   await settled();
   expect(heldActions.getSnapshot().map((a) => a.kind)).toEqual(visible ? ["take"] : []);

@@ -1,70 +1,82 @@
-import type { Asset, Candidate } from "@kiste/api";
-import { Link } from "@tanstack/react-router";
-import { ChevronLeftIcon, ChevronRightIcon, LayoutGridIcon } from "lucide-react";
-import { useRef } from "react";
+import type { Asset, Candidate, Version } from "@kiste/api";
+import { LayoutGridIcon } from "lucide-react";
+import { type ReactNode, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { CompareSlider } from "@/components/asset-detail/compare-slider";
 import { MetadataPanel } from "@/components/asset-detail/metadata-panel";
 import { OrientationEditProvider } from "@/components/asset-detail/model-orientation";
 import { VersionByline } from "@/components/asset-detail/version-byline";
 import { Viewer } from "@/components/asset-detail/viewer";
 import { CommentsPanel } from "@/components/comments/comments-panel";
-import { PinsProvider } from "@/components/pins/pins-provider";
-import { CandidateActions, CandidateBadges, Kbd } from "@/components/sets/candidate-badges";
+import { Pins, PinsProvider } from "@/components/pins/pins-provider";
+import { CandidateBadges, Kbd } from "@/components/sets/candidate-badges";
 import { SpriteEditProvider } from "@/components/sprite/sprite-edit";
 import { Button } from "@/components/ui/button";
-import type { CandidateSearch, CandidateState } from "@/lib/candidates";
+import type { CandidateState } from "@/lib/candidates";
 import { fileName } from "@/lib/candidates";
 import { useFocusOnMount } from "@/lib/hooks";
-import { seedOf } from "@/lib/version-info";
+import { seedOf, viewableImage } from "@/lib/version-info";
 
 /**
- * Schaltfläche zum vorigen oder nächsten Kandidaten: ein Link, der den Eintrag der Einzelansicht im Verlauf ersetzt (die
- * Zurück-Taste führt so ins Raster, nicht durch alle gesehenen Kandidaten). Ohne Ziel gesperrt.
+ * „Bisher“ auf der Seite eines Sets: die aktuelle Version des Ziels, gegen die man einen Kandidaten hält. `name` steht auf
+ * dem Bild und im Satz über der Bühne („Bisher · v2“).
  */
-function StepButton({
+export type SetBefore = { target: { id: string; name: string }; version: Version; name: string };
+
+/**
+ * Was auf der Bühne steht: der Kandidat im Viewer der Seite eines Assets (mit Punkten, Sprite und Ausrichtung des Sets),
+ * mit `before` der Vergleich. Sind beide Bilder, die der Browser zeigt, ist es der Schieberegler (Bisher links, der
+ * Kandidat rechts, F-13); sonst steht „Bisher“ allein auf der Bühne, ohne Punkte (`Pins` leer): weder die Marker des
+ * Kandidaten noch „Punkt setzen“.
+ */
+function CandidateStage({
   set,
-  search,
-  target,
-  direction,
-  label,
+  candidate,
+  candidates,
+  before,
 }: {
   set: Asset;
-  search: CandidateSearch;
-  target?: Candidate;
-  direction: "previous" | "next";
-  label: string;
+  candidate: Candidate;
+  candidates: readonly Candidate[];
+  before?: SetBefore;
 }) {
-  const Icon = direction === "previous" ? ChevronLeftIcon : ChevronRightIcon;
-  if (!target) {
+  if (before) {
+    if (viewableImage(before.version) && viewableImage(candidate)) {
+      return (
+        <CompareSlider
+          key={`${before.version.id}/${candidate.id}`}
+          asset={before.target}
+          a={before.version}
+          b={candidate}
+          bAsset={set}
+          names={{ a: before.name, b: `#${candidate.number}` }}
+        />
+      );
+    }
+    // Ohne Punkte: Die des Kandidaten gehören nicht auf das Ziel, und ein neuer Punkt würde am Kandidaten mit einem Ort
+    // im Ziel gespeichert.
     return (
-      <Button variant="outline" size="icon" disabled aria-label={label}>
-        <Icon />
-      </Button>
+      <Pins.Provider value={null}>
+        <Viewer asset={{ ...before.target, type: set.type }} version={before.version} />
+      </Pins.Provider>
     );
   }
   return (
-    <Button asChild variant="outline" size="icon">
-      <Link
-        to="/p/$project/sets/$set"
-        params={{ project: set.projectSlug, set: set.slug }}
-        search={{ ...search, c: target.number }}
-        replace
-        aria-label={label}
-        aria-keyshortcuts={direction === "previous" ? "ArrowLeft" : "ArrowRight"}
-      >
-        <Icon />
-      </Link>
-    </Button>
+    <SpriteEditProvider asset={set} shown={candidate} candidates={candidates}>
+      <OrientationEditProvider asset={set} shown={candidate}>
+        <Viewer asset={set} version={candidate} />
+      </OrientationEditProvider>
+    </SpriteEditProvider>
   );
 }
 
 /**
- * Einzelansicht eines Kandidaten (F-21, F-23): das Bild groß (der Viewer der Detailseite), Seed, Herkunft und Prompt,
- * darunter die Kommentare und Punkte zu diesem Kandidaten. Darüber stehen die Marken (Favorit des Agenten, Gewählt,
- * Behalten), **Nehmen** und **+ Behalten** (auf dem Handy groß, nur mit `write`), der Weg zurück ins Raster und zum
- * vorigen und nächsten Kandidaten; fehlt ein Nachbar, ist die Schaltfläche gesperrt. Kommt die Ansicht aus dem Raster
- * (`focusHeading`), nimmt ihre Überschrift den Fokus: Die Kachel, auf der er lag, ist verschwunden, und der Screenreader
- * liest, wo er ist.
+ * Große Ansicht eines Kandidaten (F-21, F-23; ADR 0029, Abschnitt 5): oben der Weg zurück zum Kontaktabzug (Esc), die
+ * Überschrift, die Marken (Favorit des Agenten, Gewählt, Behalten), Dateiname, Seed und Herkunft; darunter links die Bühne
+ * mit dem Kandidaten (oder dem Vergleich mit „Bisher“) und unter ihr `bar` (Filmstreifen und Urteilstasten), rechts
+ * Metadaten und die Kommentare mit Punkten zu diesem Kandidaten. Am Handy steht alles in einer Spalte, `bar` als letztes,
+ * damit es unten am Rand kleben kann. Kommt die Ansicht aus dem Raster (`focusHeading`), nimmt ihre Überschrift den
+ * Fokus: Die Kachel, auf der er lag, ist verschwunden, und der Screenreader liest, wo er ist.
  */
 export function CandidateView({
   set,
@@ -72,12 +84,9 @@ export function CandidateView({
   candidates,
   state,
   target,
-  previous,
-  next,
-  search,
+  before,
+  bar,
   focusHeading = false,
-  onTake,
-  onKeep,
   onBack,
 }: {
   set: Asset;
@@ -87,15 +96,12 @@ export function CandidateView({
   state: CandidateState;
   /** Das Ziel des Sets als `projekt/asset`, für den Link der Wahl („Gewählt“, vor einer Entscheidung der Favorit). */
   target: string | null;
-  previous?: Candidate;
-  next?: Candidate;
-  /** Adresse der Ansicht ohne die Einzelansicht. */
-  search: CandidateSearch;
+  /** Mit „Bisher“ steht der Vergleich auf der Bühne. */
+  before?: SetBefore;
+  /** Unter der Bühne: Filmstreifen und Urteilstasten; als Kind des Rasters setzt es seine Lage selbst (`lg:col-start-1`). */
+  bar?: ReactNode;
   /** Der Fokus geht beim Erscheinen auf die Überschrift (nur der Wert beim ersten Rendern zählt). */
   focusHeading?: boolean;
-  /** Nehmen und Behalten; ohne fehlen die Knöpfe (nur mit `write` im Projekt). */
-  onTake?: () => void;
-  onKeep?: () => void;
   /** Zurück ins Raster (Esc). */
   onBack: () => void;
 }) {
@@ -106,47 +112,21 @@ export function CandidateView({
   const name = fileName(candidate);
 
   return (
-    <div data-slot="candidate-view" className="grid gap-4">
-      <div className="flex flex-wrap items-center gap-2">
+    // Am Handy ohne eigene Boxen (`contents`): Die Leiste klebt dann im Rahmen der ganzen Seite, nicht nur unter dem Kopf
+    // dieser Ansicht. Quer hielte sie sonst der Rand des Rasters zu tief (sie ist höher als der Platz darunter).
+    <div data-slot="candidate-view" className="grid min-w-0 gap-3 max-lg:contents">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <Button type="button" variant="outline" aria-keyshortcuts="Escape" onClick={onBack}>
           <LayoutGridIcon />
-          {/* Auf dem Handy nur das Symbol: Der Platz gehört dem Titel und den Pfeilen. */}
+          {/* Auf dem Handy nur das Symbol: Der Platz gehört dem Titel. */}
           <span className="max-md:sr-only">{t("sets.single.back")}</span>
           <Kbd>Esc</Kbd>
         </Button>
         {/* `tabIndex={-1}`: fokussierbar per Programm, nicht in der Tab-Reihenfolge; ohne Rahmen, es ist keine Bedienfläche. */}
-        <h2 ref={heading} tabIndex={-1} className="font-medium outline-none">
+        <h2 ref={heading} tabIndex={-1} className="type-row-title outline-none">
           {t("sets.single.title", { number: candidate.number, total: candidates.length })}
         </h2>
-        <div className="ml-auto flex gap-1">
-          <StepButton
-            set={set}
-            search={search}
-            target={previous}
-            direction="previous"
-            label={t("sets.single.previous")}
-          />
-          <StepButton
-            set={set}
-            search={search}
-            target={next}
-            direction="next"
-            label={t("sets.single.next")}
-          />
-        </div>
-      </div>
-      <div className="flex flex-wrap items-center gap-2 empty:hidden">
         <CandidateBadges candidate={candidate} state={state} target={target} />
-        {onTake && onKeep && (
-          <CandidateActions
-            candidate={candidate}
-            state={state}
-            keys
-            className="max-md:w-full max-md:[&>*]:min-w-0 max-md:[&>*]:flex-1"
-            onTake={onTake}
-            onKeep={onKeep}
-          />
-        )}
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-sm">
         {name && <p className="mono text-muted-foreground">{name}</p>}
@@ -159,19 +139,33 @@ export function CandidateView({
         <VersionByline version={candidate} />
       </div>
       <PinsProvider asset={set} shown={candidate}>
-        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
-          <div className="min-w-0">
-            <SpriteEditProvider asset={set} shown={candidate} candidates={candidates}>
-              <OrientationEditProvider asset={set} shown={candidate}>
-                <Viewer asset={set} version={candidate} />
-              </OrientationEditProvider>
-            </SpriteEditProvider>
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-4 max-lg:contents lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_1fr]">
+          {/* Am Rechner passen Kopf, Bühne, Filmstreifen und Tasten in ein Fenster (ab 900 px Höhe): Die Bühne bekommt
+              die Höhe, die neben ihnen bleibt (`STAGE_SIZE` liest `--stage-height`, wie im Durchgang). */}
+          <div className="grid min-w-0 gap-2 lg:[--stage-height:calc(100dvh-37rem)]">
+            {before && (
+              <p data-slot="set-before" className="text-muted-foreground text-sm">
+                {t("sets.before.showing", {
+                  before: before.name,
+                  target: before.target.name,
+                  number: candidate.number,
+                })}
+              </p>
+            )}
+            <CandidateStage
+              set={set}
+              candidate={candidate}
+              candidates={candidates}
+              before={before}
+            />
           </div>
-          <div className="grid min-w-0 gap-4">
+          <div className="grid min-w-0 gap-4 lg:row-span-2">
             <MetadataPanel version={candidate} />
             {/* Mit `key`: Ein angefangener Kommentar gehört zu diesem Kandidaten, nicht zum nächsten, zu dem man blättert. */}
             <CommentsPanel key={candidate.id} asset={set} versions={candidates} shown={candidate} />
           </div>
+          {/* Ein Kind des Rasters, nicht eingepackt: Nur so klebt es am Handy unten (`sticky` gilt im Raster). */}
+          {bar}
         </div>
       </PinsProvider>
     </div>

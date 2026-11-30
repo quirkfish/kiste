@@ -998,8 +998,6 @@
     "single": {
       "back": "Zurück zur Übersicht",
       "title": "Kandidat {{number}} von {{total}}",
-      "previous": "Voriger Kandidat",
-      "next": "Nächster Kandidat",
       "notFound": "Kandidat {{number}} gibt es nicht"
     },
     "shortcuts": {
@@ -1011,7 +1009,9 @@
       "take": "Kandidaten nehmen",
       "keep": "Kandidaten als eigenes Asset behalten",
       "pass": "Passt: die Wahl bestätigen",
-      "none": "Keiner passt …"
+      "none": "Keiner passt …",
+      "choose": "Kandidaten mit dieser Nummer zeigen",
+      "before": "Mit „Bisher“ vergleichen (die aktuelle Version des Ziels)"
     },
     "move": {
       "title": "Kandidaten-Set verschieben",
@@ -1107,7 +1107,13 @@
       "hint": "Aus dem gewählten Kandidaten baut der Agent das Asset. Kiste kopiert keinen Kandidaten ins Asset.",
       "unbuilt": "Das Asset bleibt, wie es ist, bis der Agent daraus eine neue Version gebaut hat."
     },
-    "backToProject": "Zum Projekt"
+    "backToProject": "Zum Projekt",
+    "film": "Filmstreifen der Kandidaten",
+    "before": {
+      "label": "Bisher · v{{version}}",
+      "name": "{{before}}, die aktuelle Version von {{target}}",
+      "showing": "{{before}}: die aktuelle Version von {{target}}, im Vergleich mit Kandidat #{{number}}"
+    }
   },
   "compare": {
     "title": "Versionen von {{name}} vergleichen",
@@ -1123,7 +1129,9 @@
     },
     "slider": {
       "label": "Vergleichsregler: Version {{a}} links, Version {{b}} rechts",
-      "value": "{{left}} % Version {{a}}, {{right}} % Version {{b}}"
+      "value": "{{left}} % Version {{a}}, {{right}} % Version {{b}}",
+      "labelNamed": "Vergleichsregler: {{a}} links, {{b}} rechts",
+      "valueNamed": "{{left}} % {{a}}, {{right}} % {{b}}"
     },
     "diff": {
       "title": "Unterschiede in den Metadaten",

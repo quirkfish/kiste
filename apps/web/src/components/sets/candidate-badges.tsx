@@ -13,7 +13,7 @@ const BADGE =
 const BADGE_LINK = "underline-offset-3 hover:underline max-lg:min-h-11";
 
 const TONES = {
-  favorite: "bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-200",
+  favorite: "bg-stage-favorite text-stage-favorite-foreground",
   picked: "bg-signal text-signal-foreground",
   rejected: "bg-status-rejected text-status-rejected-fg",
   kept: "bg-status-approved text-status-approved-fg",
@@ -158,21 +158,18 @@ export function Kbd({ children, inverse }: { children: ReactNode; inverse?: bool
 /**
  * **Nehmen** und **+ Behalten** an einem Kandidaten (ADR 0020, ADR 0021): Nehmen macht seine Version zur aktuellen des
  * Ziels; an der Wahl steht es nur, wenn ihre Version nicht mehr die aktuelle ist, an einer nicht gebauten Wahl eines
- * Rohmaterial-Sets nie (`canTake`). Behalten nicht an der Wahl und nicht an einem schon behaltenen. `keys`: Die Knöpfe
- * nennen ihre Tasten (`n`, `b`), wie in der Einzelansicht, wo sie dem gezeigten Kandidaten gelten; im Raster gelten die
- * Tasten der hervorgehobenen Kachel, die Knöpfe nennen sie dort nicht.
+ * Rohmaterial-Sets nie (`canTake`). Behalten nicht an der Wahl und nicht an einem schon behaltenen. Die Knöpfe stehen auf
+ * den Kacheln des Kontaktabzugs; ihre Tasten (`n`, `b`) gelten der hervorgehobenen Kachel und stehen nicht auf ihnen.
  */
 export function CandidateActions({
   candidate,
   state,
-  keys = false,
   className,
   onTake,
   onKeep,
 }: {
   candidate: Candidate;
   state: CandidateState;
-  keys?: boolean;
   className?: string;
   onTake: () => void;
   onKeep: () => void;
@@ -187,28 +184,24 @@ export function CandidateActions({
         <Button
           type="button"
           variant="outline"
-          size={keys ? "default" : "sm"}
+          size="sm"
           aria-label={t("sets.action.takeLabel", { number: candidate.number })}
-          aria-keyshortcuts={keys ? "n" : undefined}
           onClick={firstClickOnly(onTake)}
         >
           <ArrowRightIcon />
           {t("sets.action.take")}
-          {keys && <Kbd>n</Kbd>}
         </Button>
       )}
       {keep && (
         <Button
           type="button"
           variant="ghost"
-          size={keys ? "default" : "sm"}
+          size="sm"
           aria-label={t("sets.action.keepLabel", { number: candidate.number })}
-          aria-keyshortcuts={keys ? "b" : undefined}
           onClick={onKeep}
         >
           <PlusIcon />
           {t("sets.action.keep")}
-          {keys && <Kbd>b</Kbd>}
         </Button>
       )}
     </div>

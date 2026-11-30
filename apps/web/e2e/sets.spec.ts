@@ -565,3 +565,142 @@ test("set page: Keep makes a new asset on the project page; the library shows bo
   await expect(page).toHaveURL(/\/p\/moon-base\/sets\/wing$/);
   await expect(grid(page).getByRole("listitem")).toHaveCount(5);
 });
+
+test("set page on the stage (#401): contact sheet and large view on the stage; the filmstrip picks the candidate, Before compares with a slider, the decision works as before", async ({
+  page,
+  baseURL,
+}) => {
+  test.setTimeout(60_000);
+  await setupAdmin(page);
+  const data = seed(baseURL);
+  await data.createProject("Moon Base");
+  const comfy = await seedAsAgent(baseURL, "comfy-bot", "ComfyUI");
+  const { set } = await comfy.createCandidateSet("moon-base", "Wing", 4);
+  // Mit dem ersten Favoriten entsteht das Ziel: Seine Version 1 ist #2, die „Bisher“ zeigt.
+  await comfy.setFavorite(set.id, 2);
+
+  // Der Kontaktabzug steht auf der Bühne.
+  await page.goto("/p/moon-base/sets/wing");
+  await expect(grid(page).getByRole("listitem")).toHaveCount(4);
+  await expect(page.locator("[data-slot=stage]").filter({ has: grid(page) })).toHaveCount(1);
+
+  // Die große Ansicht: der Viewer auf der Bühne, darunter in der Leiste der Filmstreifen und die Urteilstasten.
+  await label(page, 3).click();
+  await expect(page.getByRole("heading", { name: "Candidate 3 of 4" })).toBeVisible();
+  const film = bar(page).getByRole("group", { name: "Filmstrip of the candidates" });
+  await expect(film.getByRole("button", { name: "Candidate 3", pressed: true })).toBeVisible();
+  const favorite = film.getByRole("button", { name: "Candidate 2, Agent's favorite" });
+  await expect(favorite.locator("[data-slot=filmstrip-favorite]")).toBeVisible();
+  await expect(page.getByRole("application", { name: "Image view: Wing" })).toBeVisible();
+
+  // Der Filmstreifen wählt den Kandidaten, ohne neuen Schritt im Verlauf; die Ziffer ebenso.
+  await film.getByRole("button", { name: "Candidate 4" }).click();
+  await expect(page.getByRole("heading", { name: "Candidate 4 of 4" })).toBeVisible();
+  await expect(page).toHaveURL(/\?c=4$/);
+  await page.keyboard.press("3");
+  await expect(page.getByRole("heading", { name: "Candidate 3 of 4" })).toBeVisible();
+
+  // Bisher: die aktuelle Version des Ziels gegen den Kandidaten, als Schieberegler auf der Bühne.
+  const before = film.getByRole("button", { name: "Before · v1, the current version of Wing" });
+  await before.click();
+  await expect(before).toHaveAttribute("aria-pressed", "true");
+  const slider = page.getByRole("slider", {
+    name: "Comparison slider: Before · v1 on the left, #3 on the right",
+  });
+  await expect(slider).toBeVisible();
+  await expect(page.locator("[data-slot=stage]").filter({ has: slider })).toHaveCount(1);
+  await page.keyboard.press("v");
+  await expect(slider).toBeHidden();
+  await expect(film.getByRole("button", { name: "Candidate 3", pressed: true })).toBeVisible();
+
+  // Die Entscheidung unter der Bühne: Nehmen (n) wie zuvor, 5 s zurückgehalten, dann ist #3 die Wahl.
+  await expect(bar(page).getByRole("button", { name: /^Looks good/ })).toBeVisible();
+  await page.keyboard.press("n");
+  await expect(heldNotice(page)).toContainText("Taken: #3 · Wing");
+  await expect(page.getByRole("region", { name: "Decided" })).toContainText(
+    "Decided: #3 picked",
+    SENT,
+  );
+  await expect(
+    film.getByRole("button", { name: "Candidate 3, Picked", pressed: true }),
+  ).toBeVisible();
+});
+
+test("set page on the stage (#401): at 1440 × 900 and 1280 × 720 the verdict keys of the large view are in the window without scrolling, also with the band Decided and the raw-material hint", async ({
+  page,
+  baseURL,
+}) => {
+  test.setTimeout(90_000);
+  await setupAdmin(page);
+  const data = seed(baseURL);
+  await data.createProject("Moon Base");
+  const comfy = await seedAsAgent(baseURL, "comfy-bot", "ComfyUI");
+  // Der längste Kopf: Rohmaterial-Marke und -Hinweis, dazu nach „Passt“ das Band „Entschieden“ mit dem Satz zum Bau.
+  const target = await comfy.createImage("moon-base", "Thirst");
+  await comfy.createRawCandidateSet("moon-base", "Thirst, recordings", 3, target.id);
+  await page.goto("/p/moon-base/sets/thirst-recordings");
+  await expect(grid(page).getByRole("listitem")).toHaveCount(3);
+  await page.keyboard.press("p");
+  await expect(page.getByRole("region", { name: "Decided" })).toBeVisible(SENT);
+
+  for (const size of [
+    { width: 1440, height: 900 },
+    { width: 1280, height: 720 },
+  ]) {
+    await page.setViewportSize(size);
+    await page.goto("/p/moon-base/sets/thirst-recordings?c=2");
+    await expect(page.getByRole("heading", { name: "Candidate 2 of 3" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Decided" })).toBeVisible();
+    await expect(page.getByText("Raw material", { exact: true })).toBeVisible();
+    await expect(page.getByRole("application", { name: /^Image view/ })).toBeVisible();
+    for (const key of [
+      bar(page).getByRole("button", { name: /^Looks good/ }),
+      bar(page).getByRole("button", { name: "Take candidate 2" }),
+      bar(page).getByRole("button", { name: /^None fits/ }),
+      bar(page).getByRole("group", { name: "Filmstrip of the candidates" }),
+    ]) {
+      const box = await key.boundingBox();
+      expect(box, `${size.width} × ${size.height}`).not.toBeNull();
+      if (!box) continue;
+      expect(box.y, `${size.width} × ${size.height}`).toBeGreaterThanOrEqual(0);
+      expect(box.y + box.height, `${size.width} × ${size.height}`).toBeLessThanOrEqual(size.height);
+    }
+  }
+});
+
+test("set page on the stage (#401): Before on a model set shows the target without the candidate's points and without Place a point", async ({
+  page,
+  baseURL,
+}) => {
+  test.setTimeout(90_000);
+  await setupAdmin(page);
+  const data = seed(baseURL);
+  await data.createProject("Moon Base");
+  const comfy = await seedAsAgent(baseURL, "comfy-bot", "ComfyUI");
+  const { set } = await comfy.createModelCandidateSet("moon-base", "Hull Run", 3);
+  // Mit dem Favoriten entsteht das Ziel; seine Version 1 ist „Bisher“.
+  await comfy.setFavorite(set.id, 1);
+  await data.createComment(set.id, "Kante zu hart", {
+    version: 2,
+    anchor: {
+      kind: "surface",
+      position: [0, 0, 0.25],
+      camera: { position: [3, 2, 4], target: [0, 0, 0], fov: 45 },
+    },
+  });
+
+  await page.goto("/p/moon-base/sets/hull-run?c=2");
+  await expect(page.getByRole("heading", { name: "Candidate 2 of 3" })).toBeVisible();
+  const place = page.getByRole("button", { name: /^Place a point/ });
+  const marker = page.getByRole("button", { name: /^Point 1: / });
+  await expect(place).toBeVisible({ timeout: 20_000 });
+  await expect(marker).toHaveCount(1);
+
+  await page.keyboard.press("v");
+  await expect(page.locator("[data-slot=set-before]")).toBeVisible();
+  await expect(page.getByRole("application", { name: /^3D view/ })).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(place).toHaveCount(0);
+  await expect(marker).toHaveCount(0);
+});

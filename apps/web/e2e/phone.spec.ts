@@ -347,8 +347,22 @@ test.describe("phone, 390 × 844", () => {
     await expectPhoneFit(page, "candidate view with the held notice");
     await expect(heldNotice(page)).toHaveAttribute("data-state", "done", SCROLLED);
     await expectPhoneFit(page, "the notice after keeping");
-    await page.getByRole("link", { name: "Next candidate" }).tap();
+    // Unten am Rand wie im Durchgang: der Filmstreifen über den Tasten von 56 px, alles im Bild (ADR 0029, #401).
+    const film = bar.getByRole("group", { name: "Filmstrip of the candidates" });
+    for (const button of [
+      bar.getByRole("button", { name: "Take candidate 1" }),
+      pass,
+      none,
+      film.getByRole("button", { name: /^Candidate 2/ }),
+    ]) {
+      const rect = await box(button);
+      expect(rect.height).toBeGreaterThanOrEqual(44);
+      expect(rect.y + rect.height).toBeLessThanOrEqual(844);
+      expect(rect.x + rect.width).toBeLessThanOrEqual(390);
+    }
+    await film.getByRole("button", { name: /^Candidate 2/ }).tap();
     await expect(page.getByRole("heading", { name: "Candidate 2 of 5" })).toBeVisible();
+    await expectPhoneFit(page, "candidate view after the filmstrip");
     await page.getByRole("button", { name: "Back to overview" }).tap();
     await expect(grid).toBeVisible();
   });
@@ -605,6 +619,33 @@ for (const size of SIZES) {
       await expectPhoneFit(page, `none fits dialog, ${where}`);
       // Der Dialog ist nie höher als der Bildschirm, auch quer: Er scrollt in sich.
       expect((await box(dialog)).y).toBeGreaterThanOrEqual(0);
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+
+      // Die große Ansicht quer (#401): Filmstreifen und Tasten kleben unten und liegen im Bild, frei von den Kerben.
+      await page.goto("/p/space-boys/sets/wing-run-1?c=1");
+      await expect(page.getByRole("heading", { name: "Candidate 1 of 5" })).toBeVisible();
+      const bar = page.getByRole("region", { name: "Decision" });
+      const film = bar.getByRole("group", { name: "Filmstrip of the candidates" });
+      await expect(film.getByRole("button", { name: /^Candidate 1/ })).toBeVisible();
+      await expectPhoneFit(page, `candidate view, ${where}`);
+      for (const target of [
+        film,
+        film.getByRole("button", { name: /^Candidate 2/ }),
+        bar.getByRole("button", { name: /^None fits/ }),
+        bar.getByRole("button", { name: "Take candidate 1" }),
+      ]) {
+        const rect = await box(target);
+        expect(rect.x).toBeGreaterThanOrEqual(side);
+        expect(rect.x + rect.width).toBeLessThanOrEqual(size.width - side);
+        expect(rect.y + rect.height).toBeLessThanOrEqual(size.height);
+      }
+      for (const key of [
+        bar.getByRole("button", { name: /^None fits/ }),
+        bar.getByRole("button", { name: "Take candidate 1" }),
+      ]) {
+        expect((await box(key)).height).toBeGreaterThanOrEqual(44);
+      }
     });
 
     test("pass on the stage (#398): nothing sticks out, the filmstrip and the three keys stay in the picture, also held sideways", async ({

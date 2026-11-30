@@ -132,6 +132,8 @@ const numbers = () =>
   [...document.querySelectorAll("li[data-number]")].map((li) =>
     Number(li.getAttribute("data-number")),
   );
+/** Der Filmstreifen der großen Ansicht. */
+const film = () => within(screen.getByRole("group", { name: "Filmstrip of the candidates" }));
 /** Die Leiste unten mit Passt und Keiner passt. */
 const bar = () => within(screen.getByRole("region", { name: "Decision" }));
 /** Die Ansage für Screenreader (die Live-Region der Seite; die Panels haben eigene Statusanzeigen). */
@@ -1172,12 +1174,12 @@ test("Fokus: auch ein Klick auf die Kachel setzt ihn auf die Überschrift; Blät
   const title = await heading(5);
   await waitFor(() => expect(document.activeElement).toBe(title));
 
-  // Die Schaltfläche „nächster Kandidat“ behält den Fokus, wenn sie ihn hat; die Überschrift holt ihn nicht zurück.
-  const next = screen.getByRole("link", { name: "Next candidate" });
+  // Das Bild im Filmstreifen behält den Fokus, wenn es ihn hat; die Überschrift holt ihn nicht zurück.
+  const next = film().getByRole("button", { name: "Candidate 6" });
   act(() => next.focus());
   fireEvent.click(next);
   await heading(6);
-  expect(document.activeElement).toBe(screen.getByRole("link", { name: "Next candidate" }));
+  expect(document.activeElement).toBe(film().getByRole("button", { name: "Candidate 6" }));
 });
 
 test("Fokus: Wer die Adresse öffnet, bekommt keinen gesetzt, weder im Raster noch in der Einzelansicht", async () => {
@@ -1257,13 +1259,22 @@ test("Tastatur in der Einzelansicht: Pfeile blättern und ersetzen den Verlaufse
   expect(announced()).toBe("Candidate 6 of 12");
   // Blättern ist kein neuer Schritt: Der Verlauf hat nur den einen Eintrag.
   expect(router.history.length).toBe(1);
-  // Die Zurück-Schaltfläche und die Pfeile haben dieselben Ziele.
-  expect(screen.getByRole("link", { name: "Previous candidate" }).getAttribute("href")).toBe(
-    `${PATH}?c=5`,
+  // Der Filmstreifen zeigt, wo man ist; die Ziffern wählen wie er, ohne neuen Schritt im Verlauf.
+  expect(film().getByRole("button", { pressed: true }).getAttribute("aria-label")).toBe(
+    "Candidate 6",
   );
-  expect(screen.getByRole("link", { name: "Next candidate" }).getAttribute("href")).toBe(
-    `${PATH}?c=7`,
+  key("3");
+  await title(3);
+  expect(router.history.length).toBe(1);
+  expect(film().getByRole("button", { pressed: true }).getAttribute("aria-label")).toBe(
+    "Candidate 3",
   );
+  key("ArrowRight");
+  await title(4);
+  key("ArrowRight");
+  await title(5);
+  key("ArrowRight");
+  await title(6);
 
   key("Escape");
   await screen.findByRole("list", { name: "Candidates" });
@@ -1271,20 +1282,14 @@ test("Tastatur in der Einzelansicht: Pfeile blättern und ersetzen den Verlaufse
   expect(router.state.location.search.c).toBeUndefined();
 });
 
-test("ohne vorigen oder nächsten Kandidaten sind die Schaltflächen gesperrt, die Pfeile tun nichts", async () => {
+test("am ersten und letzten Kandidaten tun die Pfeile nichts", async () => {
   const { router } = await openSingle(1);
-  expect(
-    (screen.getByRole("button", { name: "Previous candidate" }) as HTMLButtonElement).disabled,
-  ).toBe(true);
   key("ArrowLeft");
   await settled();
   expect(router.state.location.search).toMatchObject({ c: 1 });
   cleanup();
 
   const last = await openSingle(12);
-  expect(
-    (screen.getByRole("button", { name: "Next candidate" }) as HTMLButtonElement).disabled,
-  ).toBe(true);
   key("ArrowRight");
   await settled();
   expect(last.router.state.location.search).toMatchObject({ c: 12 });
@@ -1384,4 +1389,174 @@ test("200 Kandidaten: alle Kacheln und Bilder lazy, die Tastatur bleibt schnell"
   // Jede Taste rendert 200 Kacheln neu; auf dem NAS-Runner ist das rund das Zehnfache von lokal (gut 5 s statt 0,5 s). Die
   // Grenze fängt nur ein Ausufern ab und muss dort großzügig sein; der Test selbst hat ein Zeitlimit von 30 s.
   expect(performance.now() - start).toBeLessThan(20_000);
+}, 30_000);
+
+test("Filmstreifen: wählt den Kandidaten (ersetzt den Verlaufseintrag), der gezeigte ist gedrückt, der Favorit trägt die Marke", async () => {
+  const { router } = await openSingle(5, FAVORITE);
+  const pressed = () => film().getByRole("button", { pressed: true }).getAttribute("aria-label");
+  expect(pressed()).toBe("Candidate 5");
+  // Der Favorit nennt sich im Namen und trägt die gelbe Marke; die anderen nicht.
+  const favorite = film().getByRole("button", { name: "Candidate 2, Agent's favorite" });
+  expect(favorite.querySelector("[data-slot=filmstrip-favorite]")).not.toBeNull();
+  const fifth = film().getByRole("button", { name: "Candidate 5" });
+  expect(fifth.querySelector("[data-slot=filmstrip-favorite]")).toBeNull();
+  const seventh = film().getByRole("button", { name: "Candidate 7" });
+  expect(seventh.getAttribute("aria-keyshortcuts")).toBe("7");
+
+  fireEvent.click(favorite);
+  await heading(2);
+  expect(router.state.location.search).toMatchObject({ c: 2 });
+  expect(router.history.length).toBe(1);
+  expect(pressed()).toBe("Candidate 2, Agent's favorite");
+  expect(announced()).toBe("Candidate 2 of 12");
+});
+
+test("Bisher: die aktuelle Version des Ziels steht vorn im Filmstreifen; sie und `v` schalten den Vergleich, ein Kandidat beendet ihn", async () => {
+  await openSingle(3, FAVORITE);
+  const before = await film().findByRole("button", {
+    name: "Before · v1, the current version of Anchor",
+  });
+  expect(before.getAttribute("aria-keyshortcuts")).toBe("v");
+  // Sichtbar steht die Taste darauf: `V` (nicht `B`, das ist „+ Behalten“) und die Version des Ziels.
+  expect(before.textContent).toBe("Vv1");
+  expect(before.getAttribute("aria-pressed")).toBe("false");
+  const note = () => document.querySelector("[data-slot=set-before]")?.textContent;
+  const third = () => film().getByRole("button", { name: "Candidate 3" });
+  expect(note()).toBeUndefined();
+
+  fireEvent.click(before);
+  expect(before.getAttribute("aria-pressed")).toBe("true");
+  expect(note()).toBe("Before · v1: the current version of Anchor, compared with candidate #3");
+  expect(third().getAttribute("aria-pressed")).toBe("false");
+  // Die Urteilstasten gelten weiter dem Kandidaten.
+  expect(screen.getByRole("button", { name: "Take candidate 3" })).toBeTruthy();
+
+  key("v");
+  expect(note()).toBeUndefined();
+  expect(third().getAttribute("aria-pressed")).toBe("true");
+  key("v");
+  expect(note()).toBeDefined();
+  // Ein anderer Kandidat zeigt wieder den Kandidaten.
+  fireEvent.click(film().getByRole("button", { name: "Candidate 4" }));
+  await heading(4);
+  expect(note()).toBeUndefined();
+});
+
+test("Bisher fehlt, wenn das Set kein Ziel hat; `v` tut dann nichts", async () => {
+  await openSingle(3);
+  await settled();
+  expect(film().queryByRole("button", { name: /^Before/ })).toBeNull();
+  key("v");
+  expect(document.querySelector("[data-slot=set-before]")).toBeNull();
+});
+
+test("große Ansicht: Filmstreifen, Wahl, Passt, Nehmen und Keiner passt stehen unter der Bühne in der Leiste", async () => {
+  await openSingle(3, FAVORITE);
+  const decision = bar();
+  expect(decision.getByRole("group", { name: "Filmstrip of the candidates" })).toBeTruthy();
+  expect(decision.getByText("Pick: #2")).toBeTruthy();
+  const pass = decision.getByRole("button", { name: /^Looks good/ });
+  expect(pass.getAttribute("aria-keyshortcuts")).toBe("p");
+  const none = decision.getByRole("button", { name: /^None fits/ });
+  expect(none.getAttribute("aria-keyshortcuts")).toBe("x");
+  fireEvent.click(pass, { detail: 1 });
+  expect(notices().map((n) => n.text)).toEqual(["Looks good: #2 · Anchor RunUndo"]);
+  fireEvent.click(decision.getByRole("button", { name: "Take candidate 3" }), { detail: 1 });
+  expect(notices().map((n) => n.text)).toEqual(["Taken: #3 · Anchor RunUndo"]);
+  fireEvent.click(none);
+  expect(await screen.findByRole("dialog", { name: "None fits" })).toBeTruthy();
+});
+
+test("Bisher bei einem Text-Set: der Text des Ziels ohne die Zeilenmarker des Kandidaten und ohne Zeilen kommentieren", async () => {
+  const text = (path: string) => [
+    { path, sha256: "a".repeat(64), role: "main" as const, size: 40, mime: "text/plain" },
+  ];
+  const textSet = { ...SET, type: "text" as const };
+  const textTarget = { ...TARGET, type: "text" as const };
+  const lines = comment(SET.id, "t1", {
+    version: 3,
+    body: "Zu lang",
+    anchor: { kind: "lines", from: 1, to: 2, quote: "zeile eins" },
+  });
+  server({
+    assets: [textSet, textTarget],
+    versions: {
+      set1: candidates().map((c) => ({ ...c, files: text(`notes_${c.number}.txt`) })),
+      [TARGET.id]: [version(TARGET.id, 1, { files: text("notes.txt") })],
+    },
+    choices: { set1: { favorite: 2, pick: 2, targetId: TARGET.id } },
+    comments: [lines],
+  });
+  // Der Inhalt kommt von der Adresse der Datei (nach dem Fake-Server, der `fetch` selbst ersetzt).
+  const fake = globalThis.fetch;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const address = input instanceof Request ? input.url : String(input);
+      return /\/versions\/\d+\/files\//.test(address)
+        ? new Response("zeile eins\nzeile zwei\nzeile drei")
+        : fake(input, init);
+    }),
+  );
+  try {
+    renderApp(`${PATH}?c=3`);
+    await heading(3);
+    // Am Kandidaten: Zeilen kommentieren und der Marker des Kommentars.
+    await screen.findByRole("region", { name: "Content of notes_3.txt" }, { timeout: 15_000 });
+    expect(await screen.findByRole("button", { name: "Comment on lines" })).toBeTruthy();
+    const marker = /^Lines 1–2: /;
+    await waitFor(() =>
+      expect(screen.queryAllByRole("button", { name: marker })).not.toHaveLength(0),
+    );
+
+    // Bisher: der Text des Ziels, ohne beides (ein Anker dort gehörte zum Kandidaten, die Zeilen aber zum Ziel).
+    key("v");
+    await screen.findByRole("region", { name: "Content of notes.txt" }, { timeout: 15_000 });
+    expect(screen.queryByRole("region", { name: "Content of notes_3.txt" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Comment on lines" })).toBeNull();
+    expect(screen.queryAllByRole("button", { name: marker })).toHaveLength(0);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+}, 30_000);
+
+test("große Ansicht: `v` schaltet Bisher, `b` behält den gezeigten Kandidaten; keine Taste tut das andere", async () => {
+  await openSingle(3, FAVORITE);
+  const note = () => document.querySelector("[data-slot=set-before]");
+  await film().findByRole("button", { name: /^Before/ });
+  key("v");
+  expect(note()).not.toBeNull();
+  expect(notices()).toEqual([]);
+  key("b");
+  await waitFor(() => expect(notices()[0]?.text).toContain("Kept: #3"));
+  // Behalten schaltet Bisher nicht ab; erst `v` wieder.
+  expect(note()).not.toBeNull();
+  key("v");
+  expect(note()).toBeNull();
+  expect(notices()).toHaveLength(1);
+});
+
+test("Bisher bei einem Ton-Set: kein Schieberegler, der Player zeigt die Datei des Ziels", async () => {
+  const wav = (path: string) => [
+    { path, sha256: "b".repeat(64), role: "main" as const, size: 4096, mime: "audio/wav" },
+  ];
+  await openSingle(3, {
+    assets: [
+      { ...SET, type: "audio" },
+      { ...TARGET, type: "audio" },
+    ],
+    versions: {
+      set1: candidates().map((c) => ({ ...c, files: wav(`boom_${c.number}.wav`) })),
+      [TARGET.id]: [version(TARGET.id, 1, { files: wav("boom.wav") })],
+    },
+    choices: { set1: { favorite: 2, pick: 2, targetId: TARGET.id } },
+  });
+  const view = () => document.querySelector("[data-slot=candidate-view]") as HTMLElement;
+  await waitFor(() => expect(within(view()).getAllByText("boom_3.wav").length).toBeGreaterThan(0));
+  fireEvent.click(await film().findByRole("button", { name: /^Before/ }));
+  await waitFor(() => expect(within(view()).getAllByText("boom.wav").length).toBeGreaterThan(0));
+  expect(screen.queryByRole("slider", { name: /^Comparison slider/ })).toBeNull();
+  expect(document.querySelector("[data-slot=set-before]")?.textContent).toBe(
+    "Before · v1: the current version of Anchor, compared with candidate #3",
+  );
 }, 30_000);
