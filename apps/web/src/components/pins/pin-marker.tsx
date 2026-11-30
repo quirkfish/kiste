@@ -41,7 +41,7 @@ export function pinClass({ state, ghost, active, size = "md" }: PinLook) {
       : open
         ? "border-signal-foreground bg-signal text-signal-foreground"
         : "border-status-approved-fg bg-status-approved text-status-approved-fg",
-    active && "z-10 scale-125 ring-4 ring-ring/50",
+    active && "z-10 scale-125 ring-4 ring-ring/70",
   );
 }
 

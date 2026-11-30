@@ -211,11 +211,12 @@ test("pins: resolving the thread turns its marker green with a check mark; reope
   await expect(done).toBeVisible();
   await expect(done).toHaveAttribute("data-state", "resolved");
   await expect(done.locator("svg")).toBeVisible(); // der Haken
-  // Grün heißt: die Fläche des Status „freigegeben“ aus den Tokens der Seitenleiste, nicht die Signalfarbe.
-  const approved = await page.evaluate(() => {
+  // Grün heißt: die Fläche des Status „freigegeben“ aus den Tokens, nicht die Signalfarbe; gemessen auf der Bühne, die die
+  // Tokens neu belegt (ADR 0029).
+  const approved = await stage.evaluate((element) => {
     const probe = document.createElement("span");
     probe.className = "bg-status-approved";
-    document.body.append(probe);
+    element.append(probe);
     const color = getComputedStyle(probe).backgroundColor;
     probe.remove();
     return color;

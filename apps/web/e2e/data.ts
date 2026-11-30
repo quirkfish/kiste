@@ -44,6 +44,14 @@ export const TONE_FLAC = readFileSync(
 export const CLIP_WEBM = readFileSync(
   fileURLToPath(new URL("../../../packages/core/test/fixtures/clip.webm", import.meta.url)),
 );
+/** Hochkant-Video (72 × 128, also 9:16, sechs Bilder in einer Sekunde, VP9), gerendert mit Blender. */
+export const PORTRAIT_WEBM = readFileSync(
+  fileURLToPath(new URL("../../../packages/core/test/fixtures/portrait.webm", import.meta.url)),
+);
+/** Querformat-Video (128 × 72, also 16:9, sonst wie `PORTRAIT_WEBM`). */
+export const LANDSCAPE_WEBM = readFileSync(
+  fileURLToPath(new URL("../../../packages/core/test/fixtures/landscape.webm", import.meta.url)),
+);
 /**
  * Sprite-Sheet aus den Core-Tests (#277): 64 × 64 Pixel, 4 × 4 Frames zu 16 × 16, Frame i in der Farbe
  * Rot (i mod 4)·80 + 15, Grün ⌊i / 4⌋·80 + 15, Blau 128 (`spriteColor`), mit 2 Pixeln durchsichtigem Rand je Frame.

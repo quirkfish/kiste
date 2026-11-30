@@ -2,17 +2,16 @@ import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense } from "react";
 import { useAssetSource } from "@/components/asset-detail/asset-source-context";
 import type { ViewerProps } from "@/components/asset-detail/viewer";
-import { MODEL_STAGE_SIZE } from "@/components/asset-detail/viewer-ui";
+import { MODEL_STAGE_SIZE, StageSkeleton } from "@/components/asset-detail/viewer-ui";
 import FileInfoViewer from "@/components/asset-detail/viewers/file-info-viewer";
 import { ErrorState } from "@/components/states";
-import { Skeleton } from "@/components/ui/skeleton";
 import { hardError } from "@/lib/errors";
 import { directFormat, modelSource } from "@/lib/model-source";
 
 // three.js steckt erst hinter diesem Import: Ohne Modell zum Zeigen (etwa `.blend` ohne Vorschau) wird er nie geladen.
 const ModelDisplay = lazy(() => import("@/components/asset-detail/model-display"));
 
-const placeholder = (stage: string) => <Skeleton className={`${stage} w-full`} />;
+const placeholder = (stage: string) => <StageSkeleton size={stage} />;
 
 /**
  * 3D-Viewer der Detailseite (F-31): ein glTF, OBJ oder STL als Hauptdatei direkt, sonst die mitgelieferte Vorschau

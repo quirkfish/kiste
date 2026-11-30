@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { MODEL_STAGE_SIZE, STAGE_SIZE, StageSkeleton } from "@/components/asset-detail/viewer-ui";
 // Statisch statt `lazy`: Der Rückfall muss auch dann erscheinen, wenn ein Chunk nicht lädt.
 import FileInfoViewer from "@/components/asset-detail/viewers/file-info-viewer";
 import { Button } from "@/components/ui/button";
@@ -46,6 +47,8 @@ export type ViewerProps = { asset: ViewerAsset; version: ViewerVersion };
 type ViewerEntry = {
   matches: (props: ViewerProps) => boolean;
   load: () => Promise<{ default: ComponentType<ViewerProps> }>;
+  /** Größe der Bühne des Viewers; ihr Platzhalter (`StageSkeleton`) steht beim Laden schon so da. Ohne: Lesefläche der Hülle. */
+  stage?: string;
 };
 
 /**
@@ -58,11 +61,13 @@ const VIEWERS: ViewerEntry[] = [
     // Nach dem Typ der Hauptdatei, nicht nach dem Asset-Typ: Der Browser muss die Datei darstellen können.
     matches: ({ version }) => viewableImage(version) !== undefined,
     load: () => import("./viewers/image-viewer"),
+    stage: STAGE_SIZE,
   },
   {
     // glTF direkt; andere Modellformate über die Vorschau `preview-glb`, die der Viewer erst nachsieht.
     matches: ({ asset, version }) => isModel(asset, version),
     load: () => import("./viewers/model-viewer"),
+    stage: MODEL_STAGE_SIZE,
   },
   {
     // Textdateien jeder Art; was sich beim Laden als Binärdatei zeigt, fällt im Viewer auf die Dateiinfo zurück.
@@ -73,11 +78,14 @@ const VIEWERS: ViewerEntry[] = [
     // Video nach MIME-Typ; was der Browser nicht abspielen kann, fällt im Viewer auf die Dateiinfo zurück.
     matches: ({ asset, version }) => isVideo(asset, version),
     load: () => import("./viewers/video-viewer"),
+    stage: STAGE_SIZE,
   },
   {
     // Audio nach MIME-Typ bzw. Endung; was der Browser nicht abspielen kann, fällt im Viewer auf die Dateiinfo zurück.
     matches: ({ asset, version }) => isAudio(asset, version),
     load: () => import("./viewers/audio-viewer"),
+    // Die Karte des Players ist so hoch wie ihr Inhalt (Name, Wellenform, Player, Tasten): etwa 20 rem.
+    stage: "h-80",
   },
 ];
 
@@ -94,6 +102,12 @@ export function pickViewer(props: ViewerProps): ComponentType<ViewerProps> {
     lazyViewers.set(entry, component);
   }
   return component;
+}
+
+/** Was steht, bis der Viewer geladen ist: die Bühne in ihrer späteren Größe, für Text ein heller Platzhalter. */
+function placeholderOf(props: ViewerProps) {
+  const stage = VIEWERS.find((viewer) => viewer.matches(props))?.stage;
+  return stage ? <StageSkeleton size={stage} /> : <Skeleton className="aspect-video w-full" />;
 }
 
 /** Vergisst den (gescheiterten) Ladeversuch des Viewers für diese Version: Der nächste `pickViewer` lädt den Chunk neu. */
@@ -164,7 +178,7 @@ export function Viewer(props: ViewerProps) {
         setAttempt(attempt + 1);
       }}
     >
-      <Suspense fallback={<Skeleton className="aspect-video w-full" />}>
+      <Suspense fallback={placeholderOf(props)}>
         <Picked {...props} />
       </Suspense>
     </ViewerBoundary>

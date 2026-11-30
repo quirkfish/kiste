@@ -2,6 +2,8 @@
 
 import type { ComponentProps } from "react";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Stage } from "@/components/ui/stage";
 import { cn } from "@/lib/utils";
 
 /**
@@ -20,6 +22,13 @@ export const STAGE_SIZE = "h-[var(--stage-height,min(70dvh,48rem))] min-h-72";
  */
 export const MODEL_STAGE_SIZE =
   "h-[min(40dvh,24rem)] min-h-64 md:h-[var(--stage-height,min(70dvh,48rem))] md:min-h-72";
+/**
+ * Am Handy (unter `lg`) hat die Bühne die Form des Inhalts statt der festen Höhe von `STAGE_SIZE`: Ein Bild im Verhältnis
+ * 4:3 oder ein Hochkant-Video steht nicht in einer viel höheren bzw. flacheren Bühne zwischen leeren Streifen. Das
+ * Verhältnis kommt als `--stage-ratio` (`"<Breite> / <Höhe>"`, CSSOM) vom Aufrufer; die Höhe bleibt begrenzt.
+ */
+export const STAGE_HUG =
+  "max-lg:aspect-(--stage-ratio) max-lg:h-auto max-lg:max-h-[min(70dvh,48rem)] max-lg:min-h-40";
 /** Wie `STAGE_SIZE`, aber nur als Obergrenze: für Inhalt, der so hoch ist, wie er ist (Text), und dann scrollt. */
 export const STAGE_MAX_SIZE = "max-h-[var(--stage-height,min(70dvh,48rem))]";
 
@@ -56,5 +65,18 @@ export function ToolButton({
       onClick={atLimit ? undefined : onClick}
       {...props}
     />
+  );
+}
+
+/**
+ * Platzhalter einer Bühne, solange ihr Viewer oder dessen Daten laden: schon die dunkle Bühne in der Größe, die sie
+ * danach hat (`size`, etwa `STAGE_SIZE`), mit einem gedämpften Puls darin. So blitzt im hellen Theme keine helle Fläche
+ * auf, und die Seite springt nicht.
+ */
+export function StageSkeleton({ size }: { size: string }) {
+  return (
+    <Stage data-slot="stage-skeleton" aria-busy className={cn(size, "w-full")}>
+      <Skeleton className="size-full rounded-none" />
+    </Stage>
   );
 }

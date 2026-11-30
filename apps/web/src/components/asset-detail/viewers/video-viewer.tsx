@@ -4,10 +4,13 @@ import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAssetSource } from "@/components/asset-detail/asset-source-context";
 import type { ViewerProps } from "@/components/asset-detail/viewer";
+import { STAGE_HUG, STAGE_SIZE } from "@/components/asset-detail/viewer-ui";
 import FileInfoViewer from "@/components/asset-detail/viewers/file-info-viewer";
 import { Button } from "@/components/ui/button";
+import { Stage } from "@/components/ui/stage";
 import { formatDuration, playOneAtATime } from "@/lib/audio";
 import { formatBytes } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { mainFile } from "@/lib/version-info";
 import { FRAME_SECONDS } from "@/lib/video";
 
@@ -27,14 +30,26 @@ export default function VideoViewer({ asset, version }: ViewerProps) {
   const [failed, setFailed] = useState(false);
   const [duration, setDuration] = useState<string>();
   const [player, setPlayer] = useState<HTMLVideoElement | null>(null);
-  // Wie beim Audio-Viewer: Was vor dem Einhängen kam (Metadaten, Fehler), meldet React kein Ereignis mehr.
-  const attach = useCallback((element: HTMLVideoElement | null) => {
-    setPlayer(element);
-    if (element?.error) setFailed(true);
-    else if (element && element.readyState >= HTMLMediaElement.HAVE_METADATA) {
-      setDuration(formatDuration(element.duration));
+  // Das Seitenverhältnis des Videos (`"<Breite> / <Höhe>"`), sobald seine Metadaten da sind: Am Handy richtet sich die
+  // Bühne danach (`STAGE_HUG`), sonst wäre ein Hochkant-Video in einer flachen Bühne winzig.
+  const [ratio, setRatio] = useState<string>();
+  const readMetadata = useCallback((element: HTMLVideoElement) => {
+    setDuration(formatDuration(element.duration));
+    if (element.videoWidth > 0 && element.videoHeight > 0) {
+      setRatio(`${element.videoWidth} / ${element.videoHeight}`);
     }
   }, []);
+  // Wie beim Audio-Viewer: Was vor dem Einhängen kam (Metadaten, Fehler), meldet React kein Ereignis mehr.
+  const attach = useCallback(
+    (element: HTMLVideoElement | null) => {
+      setPlayer(element);
+      if (element?.error) setFailed(true);
+      else if (element && element.readyState >= HTMLMediaElement.HAVE_METADATA) {
+        readMetadata(element);
+      }
+    },
+    [readMetadata],
+  );
 
   if (!file) return <FileInfoViewer asset={asset} version={version} />;
   if (failed) {
@@ -65,21 +80,29 @@ export default function VideoViewer({ asset, version }: ViewerProps) {
 
   return (
     <section aria-label={t("viewer.video.label")} data-slot="video-viewer" className="grid gap-3">
-      {/* biome-ignore lint/a11y/useMediaCaption: Videos aus Kiste haben keine Untertitel. */}
-      <video
-        ref={attach}
-        controls
-        playsInline
-        preload="metadata"
-        src={url}
-        poster={poster ? source.renditionUrl(poster) : undefined}
-        loop={loop}
-        aria-label={t("viewer.video.player", { name: file.path })}
-        className="max-h-[var(--stage-height,75vh)] w-full rounded-xl bg-black"
-        onLoadedMetadata={(event) => setDuration(formatDuration(event.currentTarget.duration))}
-        onDurationChange={(event) => setDuration(formatDuration(event.currentTarget.duration))}
-        onError={() => setFailed(true)}
-      />
+      {/* Die Bühne hat am Rechner die feste Höhe der Viewer, am Handy die Form des Videos (bis dahin 16:9); der Player
+          passt es ein (`object-contain`). */}
+      <Stage
+        data-ratio={ratio}
+        className={cn(STAGE_SIZE, STAGE_HUG, "w-full")}
+        style={{ ["--stage-ratio" as string]: ratio ?? "16 / 9" }}
+      >
+        {/* biome-ignore lint/a11y/useMediaCaption: Videos aus Kiste haben keine Untertitel. */}
+        <video
+          ref={attach}
+          controls
+          playsInline
+          preload="metadata"
+          src={url}
+          poster={poster ? source.renditionUrl(poster) : undefined}
+          loop={loop}
+          aria-label={t("viewer.video.player", { name: file.path })}
+          className="size-full object-contain"
+          onLoadedMetadata={(event) => readMetadata(event.currentTarget)}
+          onDurationChange={(event) => setDuration(formatDuration(event.currentTarget.duration))}
+          onError={() => setFailed(true)}
+        />
+      </Stage>
       <div className="flex flex-wrap items-center gap-2">
         <Button
           type="button"

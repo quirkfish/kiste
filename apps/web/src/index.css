@@ -5,7 +5,8 @@
 @import "@fontsource-variable/hanken-grotesk";
 @import "@fontsource-variable/jetbrains-mono";
 
-@custom-variant dark (&:is(.dark *));
+/* Die Bühne (`.stage`, ADR 0029) ist in beiden Themes dunkel: Darin gelten auch die `dark:`-Varianten der Bausteine. */
+@custom-variant dark (&:is(.dark *, .stage, .stage *));
 
 @theme inline {
   /* Schriften nach ADR 0029: Bricolage (mit der Achse `wdth`) für Titel und große Zahlen, Hanken für die Oberfläche. */
@@ -240,6 +241,66 @@
 }
 
 /*
+ * Die Bühne (ADR 0029, Abschnitt 5; Baustein `Stage` in `components/ui/stage.tsx`): Sie belegt die semantischen Tokens in
+ * ihrem Teilbaum neu, damit Bausteine darin (Taste, Umschalter, Marker, Schieberegler) ohne eigene Varianten auf der
+ * dunklen neutralen Fläche stimmen, in beiden Themes gleich. Text, Linie und Ring sind die `stage-*`-Werte; Karten, Füll-
+ * und Zeigerflächen sind neutrale Stufen darüber (wie im Mockup, Richtung D). `colors.test.ts` rechnet die Paare nach.
+ * Die Wellenform (`--wave`, gespielt `--wave-played`) ist weiß statt in Signal- oder Projektfarbe.
+ */
+.stage {
+  color-scheme: dark;
+  --background: var(--stage);
+  --foreground: var(--stage-foreground);
+  --card: #1a1a1d;
+  --card-foreground: var(--stage-foreground);
+  --popover: #1a1a1d;
+  --popover-foreground: var(--stage-foreground);
+  --primary: var(--stage-foreground);
+  --primary-foreground: var(--stage);
+  --secondary: #222226;
+  --secondary-foreground: var(--stage-foreground);
+  --muted: var(--stage);
+  --muted-foreground: var(--stage-muted-foreground);
+  --accent: #2a2a2f;
+  --accent-foreground: var(--stage-foreground);
+  --destructive: #ff8e7b;
+  --border: var(--stage-border);
+  --edge: #000000;
+  /* Feldrand ≥ 3:1 auf Bühne, Karte und Füllfläche (wie `--input` der Hülle). */
+  --input: #707078;
+  --ring: var(--stage-ring);
+  --signal: var(--stage-ring);
+  --signal-foreground: var(--stage);
+  /* Urteil, Status und Zustände (`VerdictKey`, `HangTag`, Punkte) in ihrer dunklen Form, wie im Theme „dunkel“. */
+  --verdict-pass: #2fa57a;
+  --verdict-pass-foreground: #03160d;
+  --status-draft: #2a2a30;
+  --status-draft-fg: #c9c9d1;
+  --status-review: #3a2e12;
+  --status-review-fg: #ffc654;
+  --status-approved: #16301f;
+  --status-approved-fg: #7be0a4;
+  --status-rejected: #3a1a18;
+  --status-rejected-fg: #ff9e94;
+  --state-attn: #3a2f12;
+  --state-attn-fg: #f2b92e;
+  --state-new: #1d2a50;
+  --state-new-fg: #93abff;
+  --state-game: #163a2c;
+  --state-game-fg: #5fd3a2;
+  --state-need: #3b2441;
+  --state-need-fg: #dc9fdf;
+  --state-left: #41201a;
+  --state-left-fg: #ff8e7b;
+  --state-never: #26313c;
+  --state-never-fg: #9baab9;
+  --state-stock: #22313f;
+  --state-stock-fg: #8fb0d1;
+  --wave: #8e8e96;
+  --wave-played: var(--stage-foreground);
+}
+
+/*
  * Projektfarben (ADR 0029, Abschnitt 3): Fläche `--crate` und Schrift darauf `--crate-ink`. Ein Element mit
  * `data-crate="<key>"` setzt sie für sich und alles darin; so steht jeder Wert genau einmal, und es entsteht kein
  * `style`-Attribut (ADR 0007).
@@ -392,9 +453,10 @@
     background: repeating-conic-gradient(var(--checker-b) 0% 25%, var(--checker-a) 0% 50%);
     background-size: calc(var(--checker) * 2) calc(var(--checker) * 2);
   }
-  [data-checker="dark"] .checkerboard {
-    --checker-a: oklch(0.3 0 0);
-    --checker-b: oklch(0.2 0 0);
+  /* Dunkel (auf der Bühne der Standard, ADR 0029): die neutralen Stufen des Mockups knapp über der Bühne. */
+  .checkerboard:is([data-checker="dark"], [data-checker="dark"] *) {
+    --checker-a: #1e1e21;
+    --checker-b: #161618;
   }
 }
 

@@ -5,9 +5,9 @@ import { useTranslation } from "react-i18next";
 import { candidateSetQuery, versionsQuery } from "@/api";
 import { CompareSlider } from "@/components/asset-detail/compare-slider";
 import { Viewer, type ViewerAsset, type ViewerVersion } from "@/components/asset-detail/viewer";
-import { STAGE_SIZE } from "@/components/asset-detail/viewer-ui";
+import { STAGE_SIZE, StageSkeleton } from "@/components/asset-detail/viewer-ui";
 import { usePeaks, useProgress, WaveformCanvas, waveTarget } from "@/components/audio-waveform";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Stage } from "@/components/ui/stage";
 import { sessionSource } from "@/lib/asset-source";
 import { playOneAtATime } from "@/lib/audio";
 import type { CastEntry } from "@/lib/cast";
@@ -106,31 +106,33 @@ export function AudioStage({
   const label = t(playing ? "pass.pause" : "pass.play", { variant: variantLabel });
   return (
     <div className="grid gap-2">
-      <button
-        type="button"
-        data-audio-toggle
-        data-slot="pass-wave"
-        data-playing={playing ? "" : undefined}
-        aria-label={label}
-        title={label}
-        onClick={onToggle}
-        className={cn(
-          "relative grid h-36 w-full place-items-center overflow-hidden rounded-xl border bg-secondary/40 text-muted-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring max-lg:h-28",
-          playing && "border-signal text-foreground",
-        )}
-      >
-        {peaks ? (
-          // Ein Canvas dehnt sich mit `inset` nicht: Der Rahmen gibt die Größe vor.
-          <span className="absolute inset-4">
-            <WaveformCanvas peaks={peaks} progress={progress} className="size-full" />
+      <Stage asChild>
+        <button
+          type="button"
+          data-audio-toggle
+          data-slot="pass-wave"
+          data-playing={playing ? "" : undefined}
+          aria-label={label}
+          title={label}
+          onClick={onToggle}
+          className={cn(
+            "grid h-36 w-full place-items-center text-muted-foreground transition-colors hover:bg-accent max-lg:h-28",
+            playing && "border-signal text-foreground",
+          )}
+        >
+          {peaks ? (
+            // Ein Canvas dehnt sich mit `inset` nicht: Der Rahmen gibt die Größe vor.
+            <span className="absolute inset-4">
+              <WaveformCanvas peaks={peaks} progress={progress} className="size-full" />
+            </span>
+          ) : (
+            <AudioLinesIcon className="size-12" aria-hidden />
+          )}
+          <span className="relative grid size-11 place-items-center rounded-full border bg-secondary/90 text-foreground shadow-sm">
+            <Icon className="size-5" aria-hidden />
           </span>
-        ) : (
-          <AudioLinesIcon className="size-12" aria-hidden />
-        )}
-        <span className="relative grid size-11 place-items-center rounded-full border bg-background/90 text-foreground shadow-sm">
-          <Icon className="size-5" aria-hidden />
-        </span>
-      </button>
+        </button>
+      </Stage>
       {failed && (
         <p role="alert" className="text-muted-foreground text-sm">
           {t("pass.loadFailed")}
@@ -183,6 +185,6 @@ export function ViewStage({
       />
     );
   }
-  if (!view) return <Skeleton className={`${STAGE_SIZE} w-full`} />;
+  if (!view) return <StageSkeleton size={STAGE_SIZE} />;
   return <Viewer asset={view.asset} version={view.version} />;
 }

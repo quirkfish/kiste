@@ -6,8 +6,7 @@ import { useTranslation } from "react-i18next";
 import { renditionsQuery } from "@/api";
 import { ImageDisplay } from "@/components/asset-detail/image-display";
 import { previewOf, versionImage } from "@/components/asset-detail/version-image";
-import { STAGE_SIZE } from "@/components/asset-detail/viewer-ui";
-import { Skeleton } from "@/components/ui/skeleton";
+import { STAGE_SIZE, StageSkeleton } from "@/components/asset-detail/viewer-ui";
 import { sessionSource } from "@/lib/asset-source";
 import { positionAt, type Rect, splitX, stepPosition } from "@/lib/compare-slider";
 
@@ -162,7 +161,7 @@ function Images({
 export function CompareSlider({ asset, a, b }: { asset: CompareAsset; a: Version; b: Version }) {
   const first = useQuery(renditionsQuery(asset.id, a.number));
   const second = useQuery(renditionsQuery(asset.id, b.number));
-  if (first.isPending || second.isPending) return <Skeleton className={`${STAGE_SIZE} w-full`} />;
+  if (first.isPending || second.isPending) return <StageSkeleton size={STAGE_SIZE} />;
   return (
     <Images
       asset={asset}

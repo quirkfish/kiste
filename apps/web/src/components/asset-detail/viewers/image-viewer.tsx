@@ -4,11 +4,10 @@ import { useAssetSource } from "@/components/asset-detail/asset-source-context";
 import { ImageDisplay } from "@/components/asset-detail/image-display";
 import { previewOf, versionImage } from "@/components/asset-detail/version-image";
 import type { ViewerProps } from "@/components/asset-detail/viewer";
-import { STAGE_SIZE } from "@/components/asset-detail/viewer-ui";
+import { STAGE_SIZE, StageSkeleton } from "@/components/asset-detail/viewer-ui";
 import FileInfoViewer from "@/components/asset-detail/viewers/file-info-viewer";
 import { usePins } from "@/components/pins/pins-provider";
 import { SpriteViewer } from "@/components/sprite/sprite-viewer";
-import { Skeleton } from "@/components/ui/skeleton";
 import { isSheetImage } from "@/lib/sprite-sheet";
 import { viewableImage } from "@/lib/version-info";
 
@@ -30,7 +29,7 @@ function VersionImage({ asset, version, preview }: ViewerProps & { preview: stri
 export default function ImageViewer({ asset, version }: ViewerProps) {
   const source = useAssetSource(asset, version);
   const renditions = useQuery(source.renditions());
-  if (renditions.isPending) return <Skeleton className={`${STAGE_SIZE} w-full`} />;
+  if (renditions.isPending) return <StageSkeleton size={STAGE_SIZE} />;
   const image = (
     <VersionImage asset={asset} version={version} preview={previewOf(source, renditions.data)} />
   );

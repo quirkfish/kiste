@@ -18,9 +18,10 @@ import {
 import { PinLayer, PinStatus, usePointTool } from "@/components/asset-detail/image-pins";
 import { useImageGestures } from "@/components/asset-detail/use-image-gestures";
 import { useImageView } from "@/components/asset-detail/use-image-view";
-import { STAGE_SIZE, ToolButton } from "@/components/asset-detail/viewer-ui";
+import { STAGE_HUG, STAGE_SIZE, ToolButton } from "@/components/asset-detail/viewer-ui";
 import type { PinsApi } from "@/components/pins/pins-provider";
 import { useShortcuts } from "@/components/shortcuts";
+import { Stage } from "@/components/ui/stage";
 import { type Rect, splitClips, visibleRect } from "@/lib/compare-slider";
 import { commonSize, isActualSize, MAX_SCALE, ZOOM_STEP } from "@/lib/image-view";
 import { cn } from "@/lib/utils";
@@ -82,7 +83,8 @@ export function ImageDisplay({
   ...source
 }: ImageDisplayProps) {
   const { t, i18n } = useTranslation();
-  const [dark, setDark] = useState(false);
+  // Auf der dunklen Bühne ist das Schachbrett dunkel (ADR 0029); das helle bleibt einen Klick entfernt.
+  const [dark, setDark] = useState(true);
   const [showGhosts, setShowGhosts] = useState(true);
   const base = useImageLayer(source);
   const top = useImageLayer(overlay);
@@ -214,10 +216,9 @@ export function ImageDisplay({
       )}
 
       {/* Der Rahmen nimmt Tasten, Rad und Ziehen an. Passt das Bild hinein, bleibt das senkrechte Wischen auf dem Handy beim Scrollen der Seite. */}
-      <div
+      <Stage
         ref={imageView.stage}
         role="application"
-        // biome-ignore lint/a11y/noNoninteractiveTabindex: eigenes Bedienelement; es muss den Fokus bekommen, um Tasten anzunehmen
         tabIndex={0}
         aria-label={
           overlay
@@ -228,10 +229,10 @@ export function ImageDisplay({
         data-checker={dark ? "dark" : "light"}
         className={cn(
           STAGE_SIZE,
-          hug &&
-            "max-lg:aspect-(--stage-ratio) max-lg:h-auto max-lg:max-h-[min(70dvh,48rem)] max-lg:min-h-40",
-          // `clip` statt `hidden`: Der Rahmen ist dann kein Bereich, den ein fokussierter Marker am Rand verschieben könnte.
-          "relative select-none overflow-clip rounded-xl border bg-secondary/40 outline-none focus-visible:ring-3 focus-visible:ring-ring",
+          hug && STAGE_HUG,
+          // `Stage` schneidet mit `clip` statt `hidden` ab: Der Rahmen ist dann kein Bereich, den ein fokussierter Marker am
+          // Rand verschieben könnte.
+          "select-none",
           pointTool.active
             ? "cursor-crosshair"
             : canPan && (gestures.dragging ? "cursor-grabbing" : "cursor-grab"),
@@ -285,7 +286,7 @@ export function ImageDisplay({
           />
         )}
         {typeof children === "function" ? children(visible) : children}
-      </div>
+      </Stage>
       {notes.map((note) => (
         <p
           key={`${note.role}-${note.src}`}

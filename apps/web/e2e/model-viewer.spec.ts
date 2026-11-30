@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { seed, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
-import { box, expectPhoneFit, touch } from "./helpers.ts";
+import { box, colorsIn, expectPhoneFit, touch } from "./helpers.ts";
 
 /** Der Schalter für Kollisions- und Hilfsformen; es gibt ihn nur, wenn das Modell solche Knoten hat (#272). */
 const SHOW_HIDDEN = "Show collision and helper shapes";
@@ -402,4 +402,25 @@ test.describe("on a phone", () => {
     expect(requests.foreign(baseURL)).toEqual([]);
     expect(problems).toEqual([]);
   });
+});
+
+// ADR 0029: Die 3D-Szene steht auf der Bühne; ihr Fokusring (`stage-ring`, innen am Rand) liegt über dem Canvas.
+test("3D viewer: on the stage, the focus ring is drawn over the canvas", async ({
+  page,
+  baseURL,
+}) => {
+  await setupAdmin(page);
+  const data = seed(baseURL);
+  await data.createProject("Space");
+  const asset = await data.createHull("space", "Hull");
+  await page.goto(`/p/space/a/${asset.slug}`);
+  const stage = stageOf(page, "Hull");
+  await expect(stage).toHaveAttribute("aria-busy", "false", { timeout: 30_000 });
+  await expect(stage).toHaveAttribute("data-slot", "stage");
+  await page.keyboard.press("Shift");
+  await stage.focus();
+  await expect(stage).toHaveCSS("outline-style", "solid");
+  const frame = await box(stage);
+  const edge = { x: frame.x + 1, y: frame.y + frame.height / 2 - 20, width: 3, height: 40 };
+  expect(await colorsIn(page, edge)).toContain("147,171,255");
 });

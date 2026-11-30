@@ -460,7 +460,7 @@ describe("Mausrad, Ziehen und Pinch", () => {
 });
 
 describe("Schachbrett", () => {
-  test("liegt unter dem geladenen Bild, in Bildschirmgröße des Bildes, und lässt sich hell/dunkel schalten", () => {
+  test("liegt unter dem geladenen Bild, in Bildschirmgröße des Bildes, ist auf der Bühne dunkel und lässt sich hell schalten", () => {
     photo();
     // Solange nichts geladen ist, gibt es nichts zu hinterlegen.
     expect(checkerboard()).toBeNull();
@@ -472,14 +472,16 @@ describe("Schachbrett", () => {
     expect(checkerboard()?.style.width).toBe("1000px");
     expect(checkerboard()?.style.getPropertyValue("--checker")).toBe("8px");
 
+    // Der Rahmen ist die Bühne (ADR 0029), und auf ihr ist das Schachbrett zuerst dunkel.
+    expect(stage().dataset.slot).toBe("stage");
     const toggle = button("Dark checkerboard");
-    expect(stage().getAttribute("data-checker")).toBe("light");
-    expect(toggle.getAttribute("aria-pressed")).toBe("false");
-    fireEvent.click(toggle);
     expect(stage().getAttribute("data-checker")).toBe("dark");
     expect(toggle.getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(toggle);
     expect(stage().getAttribute("data-checker")).toBe("light");
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(toggle);
+    expect(stage().getAttribute("data-checker")).toBe("dark");
   });
 });
 

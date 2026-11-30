@@ -241,8 +241,9 @@ function View({
         infiniteGrid
         cellSize={grid.cell}
         sectionSize={grid.section}
-        cellColor="#8b919c"
-        sectionColor="#5f6672"
+        // Neutrales Grau ohne Farbstich auf der dunklen Bühne (ADR 0029).
+        cellColor="#8c8c8c"
+        sectionColor="#5e5e5e"
         fadeDistance={radius * 30}
         fadeStrength={1.5}
       />

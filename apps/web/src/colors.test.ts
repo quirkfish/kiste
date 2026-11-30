@@ -15,8 +15,8 @@ function declarations(body: string) {
   ) as Record<string, string>;
 }
 
-/** Die Variablen eines Blocks (`:root`, `.dark`). */
-function variables(selector: ":root" | ".dark") {
+/** Die Variablen eines Blocks (`:root`, `.dark`, `.stage`). */
+function variables(selector: ":root" | ".dark" | ".stage") {
   const pattern = new RegExp(`^${selector.replace(".", "\\.")}\\s*{([^}]*)}`, "m");
   return declarations(pattern.exec(css)?.[1] ?? "");
 }
@@ -31,6 +31,20 @@ function crates() {
 const light = variables(":root");
 // `.dark` überschreibt nur, was sich ändert; alles andere (etwa die Bühne) gilt wie hell.
 const dark = { ...light, ...variables(".dark") };
+
+/**
+ * Was im Teilbaum der Bühne gilt (`.stage`, Baustein `Stage`) unter einem Theme: dessen Werte, darüber die der Bühne. Ein
+ * Wert `var(--stage-…)` gilt, wie ihn das Theme an der Stelle der Bühne hat.
+ */
+function onStage(theme: Record<string, string>) {
+  const own = Object.fromEntries(
+    Object.entries(variables(".stage")).map(([name, value]) => {
+      const reference = /^var\(--([\w-]+)\)$/.exec(value)?.[1];
+      return [name, reference ? (theme[reference] ?? value) : value];
+    }),
+  );
+  return { ...theme, ...own };
+}
 
 /**
  * Die Tönungen von „destructive“ (Ruhe, Zeiger, Fokus) aus den Klassen der Bausteine selbst, damit der Test nicht von
@@ -146,6 +160,52 @@ function pairs(theme: Record<string, string>, tints: readonly number[]) {
         px: 16,
       })),
     ),
+  ];
+}
+
+/**
+ * Die Paare im Teilbaum der Bühne: Jede Textfarbe der Bausteine auf jeder ihrer Flächen (Grund ist die Bühne selbst),
+ * Flächen mit eigener Schrift, der Fokusring, die Punkte (ADR 0013) und die Wellenform.
+ */
+function stagePairs(theme: Record<string, string>) {
+  const named = (fg: string, bg: string, px = 16) => ({
+    label: `Bühne: ${fg} auf ${bg}`,
+    fg: rgb(theme, fg),
+    bg: rgb(theme, bg),
+    px,
+  });
+  const surfaces = ["background", "card", "popover", "muted", "secondary", "accent"];
+  return [
+    ...["foreground", "muted-foreground", "destructive"].flatMap((fg) =>
+      surfaces.map((bg) => named(fg, bg)),
+    ),
+    ...["card", "popover", "primary", "secondary", "accent", "signal"].map((name) =>
+      named(`${name}-foreground`, name),
+    ),
+    ...["background", "card", "secondary", "accent"].map((bg) => named("ring", bg, RING)),
+    // Punkte: Ein offener hebt sich mit seiner Füllung ab, ein erledigter und ein Geisterpunkt mit ihrem Rand; die Nummer
+    // steht lesbar auf der Füllung.
+    named("signal", "background", RING),
+    named("status-approved-fg", "background", RING),
+    named("status-approved-fg", "status-approved"),
+    named("foreground", "card"),
+    // Ein aktiver Punkt trägt `ring-ring/70` (`pin-marker.tsx`): gemischt über der Bühne noch 3:1.
+    {
+      label: "Bühne: ring/70 (aktiver Punkt) auf background",
+      fg: mix(rgb(theme, "ring"), rgb(theme, "background"), 0.7),
+      bg: rgb(theme, "background"),
+      px: RING,
+    },
+    // Felder: Rand 3:1 auf jeder Fläche, auf der ein Feld stehen kann.
+    ...["background", "card", "secondary"].map((bg) => named("input", bg, RING)),
+    // Tasten und Anhänger mit eigenem Ton (`VerdictKey`, `HangTag`), Status, Zustände.
+    named("verdict-pass-foreground", "verdict-pass"),
+    ...["background", "card", "secondary"].map((bg) => named("state-attn-fg", bg)),
+    ...STATUSES.map((status) => named(`status-${status}-fg`, `status-${status}`)),
+    ...STATES.map((state) => named(`state-${state}-fg`, `state-${state}`)),
+    // Die Wellenform ist eine Fläche: 3:1 gegen die Bühne, gespielt wie ungespielt.
+    named("wave", "background", RING),
+    named("wave-played", "background", RING),
   ];
 }
 
@@ -288,6 +348,71 @@ test("die Bühne ist in beiden Themes dieselbe", () => {
   expect(pick(dark, Object.keys(ADR_STAGE))).toEqual(ADR_STAGE);
 });
 
+/**
+ * Die Tokens, die die Bausteine (`components/ui/*`) lesen und die `.stage` deshalb neu belegen muss: aus ihren Klassen
+ * (`bg-card`, `text-state-attn-fg/80` …) und `var(--…)`, abgeglichen mit den Farben in `@theme inline`. Die Bühnenwerte
+ * selbst (`stage-*`) und die Projektfarbe (`crate*`, gesetzt über `data-crate`) gelten unverändert. Dazu die Punkte
+ * (`components/pins/*`) mit Signal und Status.
+ */
+function stageTokens() {
+  const colors = new Set([...css.matchAll(/--color-([\w-]+):/g)].map((m) => m[1] ?? ""));
+  const text = sources()
+    .filter(({ file }) => /^components\/(ui|pins)\//.test(file))
+    .map(({ text }) => text)
+    .join(" ");
+  const found = [
+    ...text.matchAll(
+      /(?:^|[\s"'`:[(-])(?:bg|text|border|ring|outline|fill|stroke|shadow|decoration|caret|divide|from|to|via)-([a-z][\w-]*)/g,
+    ),
+    ...text.matchAll(/var\(--([a-z][\w-]*)/g),
+  ].map((m) => m[1] ?? "");
+  return [...new Set(found)]
+    .filter((name) => colors.has(name) && !/^(stage|crate)/.test(name))
+    .sort();
+}
+const STAGE_TOKENS = stageTokens();
+
+test("Bühne: belegt jedes Token der Bausteine neu, mit den Werten der ADR", () => {
+  const own = variables(".stage");
+  expect(STAGE_TOKENS.filter((name) => !(name in own))).toEqual([]);
+  for (const theme of [light, dark]) {
+    const stage = onStage(theme);
+    expect(pick(stage, ["background", "foreground", "muted-foreground", "border", "ring"])).toEqual(
+      {
+        background: ADR_STAGE.stage,
+        foreground: ADR_STAGE["stage-foreground"],
+        "muted-foreground": ADR_STAGE["stage-muted-foreground"],
+        border: ADR_STAGE["stage-border"],
+        ring: ADR_STAGE["stage-ring"],
+      },
+    );
+  }
+});
+
+test("Bühne: die Tokens kommen aus den Bausteinen (das Muster findet sie)", () => {
+  expect(STAGE_TOKENS).toEqual(
+    expect.arrayContaining(["card", "input", "verdict-pass", "state-attn-fg", "status-approved"]),
+  );
+});
+
+test("Bühne: Urteil, Status und Zustände tragen die Werte des dunklen Themes", () => {
+  const own = variables(".stage");
+  const names = Object.keys(own).filter((name) => /^(verdict|status|state)-/.test(name));
+  expect(names.length).toBe(2 + STATUSES.length * 2 + STATES.length * 2);
+  expect(pick(own, names)).toEqual(pick(dark, names));
+});
+
+test("Bühne: hell und dunkel gilt darin dasselbe", () => {
+  const names = Object.keys(variables(".stage"));
+  expect(pick(onStage(dark), names)).toEqual(pick(onStage(light), names));
+});
+
+for (const [name, theme] of THEMES) {
+  test(`Bühne, ${name}: Text, Ring, Punkte und Wellenform heben sich ab`, () => {
+    expect(failing(stagePairs(onStage(theme)))).toEqual([]);
+  });
+}
+
 test("Projektfarben: genau die zehn Regeln der Palette mit Fläche und ink", () => {
   expect(
     crates().map(([key, vars]) => [
@@ -343,7 +468,7 @@ function sources(dir = import.meta.dirname): { file: string; text: string }[] {
  * Setzen eines Pins. Ihren Fokus zeigt `focus-visible:ring-ring` (voll) darüber.
  */
 const NOT_FOCUS_RINGS = [
-  "components/pins/pin-marker.tsx: ring-ring/50",
+  "components/pins/pin-marker.tsx: ring-ring/70",
   "components/asset-detail/image-pins.tsx: ring-ring/40",
   "components/asset-detail/model-pins.tsx: ring-ring/40",
 ];

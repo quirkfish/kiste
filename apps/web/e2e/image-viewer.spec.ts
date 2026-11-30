@@ -320,12 +320,14 @@ test("image viewer: mouse wheel and keys zoom, dragging pans, the checkerboard s
         .filter((color) => color !== "255,0,0")
         .flatMap((color) => color.split(",").map(Number)),
     );
-  expect(await lightest()).toBeGreaterThan(200);
-  await page.getByRole("button", { name: "Dark checkerboard" }).click();
+  // Auf der Bühne (ADR 0029) ist das Schachbrett zuerst dunkel; der Schalter macht es hell und wieder dunkel.
   await expect(stageOf(page, "Holey")).toHaveAttribute("data-checker", "dark");
   expect(await lightest()).toBeLessThan(100);
   await page.getByRole("button", { name: "Dark checkerboard" }).click();
+  await expect(stageOf(page, "Holey")).toHaveAttribute("data-checker", "light");
   expect(await lightest()).toBeGreaterThan(200);
+  await page.getByRole("button", { name: "Dark checkerboard" }).click();
+  expect(await lightest()).toBeLessThan(100);
 });
 
 type PointerLog = { __pointerLog: string[] };
@@ -484,4 +486,75 @@ test("image viewer: a large PNG shows thumb-1024 first, then loads the original"
   // Die Vorschau wurde zuerst angefordert, das Original erst danach.
   expect(requested).toEqual([preview, original]);
   await expect(viewerOf(page).getByText("2,048 × 1,536 px")).toBeVisible();
+});
+
+// ADR 0029, Abschnitt 5: Das Bild steht auf der Bühne, dunkel und neutral in beiden Themes; ihr Fokusring ist `stage-ring`
+// innen am Rand (8,8:1 auf der Bühne), auch im hellen Theme, wo der Ring der Hülle zu schwach wäre.
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`image viewer (${colorScheme}): the image stands on the dark stage, its focus ring is the stage ring`, async ({
+    page,
+    baseURL,
+  }) => {
+    await page.emulateMedia({ colorScheme });
+    await setupAdmin(page);
+    const data = seed(baseURL);
+    await data.createProject("Space");
+    const asset = await data.createFile("space", "Holey", { path: "holey.png", data: blob(HOLEY) });
+    await page.goto(`/p/space/a/${asset.slug}`);
+    const stage = stageOf(page, "Holey");
+    await expect(imageOf(page, "Holey")).toHaveJSProperty("naturalWidth", 64);
+    await expect(stage).toHaveAttribute("data-slot", "stage");
+    await expect(stage).toHaveCSS("background-color", "rgb(13, 13, 15)");
+    // Ein Tastendruck vorher: Der Browser zeigt den Fokus dann als `:focus-visible`.
+    await page.keyboard.press("Shift");
+    await stage.focus();
+    await expect(stage).toHaveCSS("outline-style", "solid");
+    await expect(stage).toHaveCSS("outline-color", "rgb(147, 171, 255)");
+    await expect(stage).toHaveCSS("outline-width", "3px");
+    await expect(stage).toHaveCSS("outline-offset", "-3px");
+    // Der Ring ist wirklich gezeichnet, auch dort, wo das Bild bis an den Rand reicht: hineingezoomt füllt es die Bühne.
+    for (let i = 0; i < 6; i++) await page.keyboard.press("+");
+    const frame = await box(stage);
+    const edge = { x: frame.x + 1, y: frame.y + frame.height / 2 - 20, width: 3, height: 40 };
+    expect(await colorsIn(page, edge)).toContain("147,171,255");
+    const inner = { x: frame.x + 12, y: frame.y + frame.height / 2 - 20, width: 3, height: 40 };
+    expect(await colorsIn(page, inner)).not.toContain("147,171,255");
+    // Ohne Fokus kein Ring.
+    await page.getByRole("button", { name: "Zoom in" }).focus();
+    expect(await colorsIn(page, edge)).not.toContain("147,171,255");
+  });
+}
+
+// Solange Viewer oder Renditions laden, steht schon die dunkle Bühne in ihrer späteren Größe (`StageSkeleton`): Im hellen
+// Theme blitzt keine helle Fläche auf, und die Seite springt nicht.
+test("image viewer: while loading, a dark stage placeholder of the same size stands in", async ({
+  page,
+  baseURL,
+}) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await setupAdmin(page);
+  const data = seed(baseURL);
+  await data.createProject("Space");
+  const asset = await data.createFile("space", "Holey", { path: "holey.png", data: blob(HOLEY) });
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/v1/assets/*/versions/*/renditions", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto(`/p/space/a/${asset.slug}`);
+  const placeholder = page.locator("[data-slot=stage-skeleton]");
+  await expect(placeholder).toBeVisible();
+  await expect(placeholder).toHaveAttribute("aria-busy", "true");
+  await expect(placeholder).toHaveCSS("background-color", "rgb(13, 13, 15)");
+  const before = await box(placeholder);
+  release();
+  const stage = stageOf(page, "Holey");
+  await expect(imageOf(page, "Holey")).toHaveJSProperty("naturalWidth", 64);
+  await expect(placeholder).toHaveCount(0);
+  const after = await box(stage);
+  expect(Math.round(after.height)).toBe(Math.round(before.height));
+  expect(Math.round(after.width)).toBe(Math.round(before.width));
 });

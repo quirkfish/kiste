@@ -123,8 +123,8 @@ function useTheme(): string {
 
 /**
  * Die gezeichnete Wellenform (rein dekorativ, `aria-hidden`; bedient wird über Knopf bzw. Player). Farben aus dem Theme:
- * gedämpfter Text, das Gespielte (`progress`, 0 … 1) im Signal. Zeichnet neu, wenn sich Größe, Theme oder Fortschritt
- * ändern.
+ * gedämpfter Text, das Gespielte (`progress`, 0 … 1) im Signal; auf der Bühne beides weiß (`--wave`, `--wave-played`).
+ * Zeichnet neu, wenn sich Größe, Theme oder Fortschritt ändern.
  */
 export function WaveformCanvas({
   peaks,
@@ -152,9 +152,12 @@ export function WaveformCanvas({
     const element = canvas.current;
     if (!element) return;
     const style = getComputedStyle(element);
+    // Auf der Bühne setzt sie `--wave` und `--wave-played` (weiß, ADR 0029); in der Hülle gelten Text und Signal.
+    const token = (...names: string[]) =>
+      names.map((name) => style.getPropertyValue(name).trim()).find(Boolean);
     drawWaveform(element, peaks, {
-      color: style.getPropertyValue("--muted-foreground").trim() || "#888888",
-      played: style.getPropertyValue("--signal").trim() || "#2a4bef",
+      color: token("--wave", "--muted-foreground") || "#888888",
+      played: token("--wave-played", "--signal") || "#2a4bef",
       progress,
     });
     element.dataset.waveform = "drawn";

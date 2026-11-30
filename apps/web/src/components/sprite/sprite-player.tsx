@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { STAGE_SIZE, ToolButton } from "@/components/asset-detail/viewer-ui";
 import { useShortcuts } from "@/components/shortcuts";
 import { SpriteCanvas } from "@/components/sprite/sprite-canvas";
+import { Stage } from "@/components/ui/stage";
 import {
   FIELD_LIMITS,
   prefersReducedMotion,
@@ -14,10 +15,13 @@ import {
 } from "@/lib/sprite-sheet";
 import { cn } from "@/lib/utils";
 
-/** Hintergrund der Bühne je Wahl; das Schachbrett wie im Bild-Viewer (Quadrate zu 8 px). */
+/**
+ * Hintergrund der Bühne je Wahl: das Schachbrett wie im Bild-Viewer (Quadrate zu 8 px, auf der Bühne dunkel), die Bühne
+ * selbst oder Weiß.
+ */
 const BACKGROUND: Record<SpriteBackground, string> = {
   checker: "checkerboard",
-  dark: "bg-neutral-900",
+  dark: "bg-stage",
   light: "bg-white",
 };
 
@@ -110,21 +114,17 @@ export function SpritePlayer({
 
   return (
     <div data-slot="sprite-player" className="grid gap-2">
-      <div
+      <Stage
         role="application"
-        // biome-ignore lint/a11y/noNoninteractiveTabindex: eigenes Bedienelement; es muss den Fokus bekommen, um Tasten anzunehmen
         tabIndex={0}
         aria-label={t("viewer.sprite.stage", { name: alt })}
         aria-keyshortcuts="Space K ArrowLeft ArrowRight Home End"
         data-background={background}
+        data-checker="dark"
         onKeyDown={onKeyDown}
         onClick={toggle}
         style={{ ["--checker" as string]: "8px" }}
-        className={cn(
-          STAGE_SIZE,
-          "grid w-full place-items-center overflow-hidden rounded-lg border p-2 outline-none focus-visible:ring-3 focus-visible:ring-ring",
-          BACKGROUND[background],
-        )}
+        className={cn(STAGE_SIZE, "grid w-full place-items-center p-2", BACKGROUND[background])}
       >
         <SpriteCanvas
           src={src}
@@ -133,7 +133,7 @@ export function SpritePlayer({
           label={t("viewer.sprite.frame", { number: shown + 1, total: frames })}
           onLoadChange={(state) => setFailed(state === "failed")}
         />
-      </div>
+      </Stage>
       {failed && (
         <p role="alert" className="text-destructive text-sm">
           {t("viewer.image.failed")}
@@ -196,6 +196,7 @@ export function SpritePlayer({
             >
               <span
                 aria-hidden
+                data-checker="dark"
                 style={{ ["--checker" as string]: "4px" }}
                 className={cn("size-4 rounded-sm border", BACKGROUND[option])}
               />

@@ -7,6 +7,7 @@ import type { ViewerProps } from "@/components/asset-detail/viewer";
 import FileInfoViewer from "@/components/asset-detail/viewers/file-info-viewer";
 import { usePeaks, useProgress, WaveformCanvas, waveTarget } from "@/components/audio-waveform";
 import { Button } from "@/components/ui/button";
+import { Stage } from "@/components/ui/stage";
 import type { AssetSource, SourceFile } from "@/lib/asset-source";
 import { canPlayAudio, formatDuration, playOneAtATime } from "@/lib/audio";
 import { formatBytes } from "@/lib/format";
@@ -54,51 +55,53 @@ export default function AudioViewer({ asset, version }: ViewerProps) {
     Boolean,
   );
   return (
-    <section
-      aria-label={t("viewer.audio.label")}
-      data-slot="audio-viewer"
-      className="grid gap-4 rounded-xl border bg-secondary/40 p-4 sm:p-6"
-    >
-      <div className="flex min-w-0 items-center gap-3">
-        <AudioLinesIcon className="size-8 shrink-0 text-muted-foreground" aria-hidden />
-        <div className="grid min-w-0 gap-0.5">
-          <p className="break-all font-medium">{file.path}</p>
-          <p className="text-muted-foreground text-sm">{facts.join(" · ")}</p>
+    <Stage asChild>
+      <section
+        aria-label={t("viewer.audio.label")}
+        data-slot="audio-viewer"
+        className="grid gap-4 p-4 sm:p-6"
+      >
+        <div className="flex min-w-0 items-center gap-3">
+          <AudioLinesIcon className="size-8 shrink-0 text-muted-foreground" aria-hidden />
+          <div className="grid min-w-0 gap-0.5">
+            <p className="break-all font-medium">{file.path}</p>
+            <p className="text-muted-foreground text-sm">{facts.join(" · ")}</p>
+          </div>
         </div>
-      </div>
-      <PlayerWaveform source={source} file={file} url={url} player={player} />
-      {/* biome-ignore lint/a11y/useMediaCaption: Klänge aus Kiste haben keine Untertitel. */}
-      <audio
-        ref={attach}
-        controls
-        preload="metadata"
-        src={url}
-        loop={loop}
-        aria-label={t("viewer.audio.player", { name: file.path })}
-        className="w-full"
-        onLoadedMetadata={(event) => setDuration(formatDuration(event.currentTarget.duration))}
-        onDurationChange={(event) => setDuration(formatDuration(event.currentTarget.duration))}
-        onError={() => setFailed(true)}
-      />
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          type="button"
-          variant={loop ? "default" : "outline"}
-          aria-pressed={loop}
-          className="max-lg:h-11"
-          onClick={() => setLoop(!loop)}
-        >
-          <RepeatIcon />
-          {t("viewer.audio.loop")}
-        </Button>
-        <Button asChild variant="outline" className="max-lg:h-11">
-          <a href={url} download>
-            <DownloadIcon />
-            {t("assetDetail.download")}
-          </a>
-        </Button>
-      </div>
-    </section>
+        <PlayerWaveform source={source} file={file} url={url} player={player} />
+        {/* biome-ignore lint/a11y/useMediaCaption: Klänge aus Kiste haben keine Untertitel. */}
+        <audio
+          ref={attach}
+          controls
+          preload="metadata"
+          src={url}
+          loop={loop}
+          aria-label={t("viewer.audio.player", { name: file.path })}
+          className="w-full"
+          onLoadedMetadata={(event) => setDuration(formatDuration(event.currentTarget.duration))}
+          onDurationChange={(event) => setDuration(formatDuration(event.currentTarget.duration))}
+          onError={() => setFailed(true)}
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant={loop ? "default" : "outline"}
+            aria-pressed={loop}
+            className="max-lg:h-11"
+            onClick={() => setLoop(!loop)}
+          >
+            <RepeatIcon />
+            {t("viewer.audio.loop")}
+          </Button>
+          <Button asChild variant="outline" className="max-lg:h-11">
+            <a href={url} download>
+              <DownloadIcon />
+              {t("assetDetail.download")}
+            </a>
+          </Button>
+        </div>
+      </section>
+    </Stage>
   );
 }
 

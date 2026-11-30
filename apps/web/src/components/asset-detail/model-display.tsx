@@ -24,6 +24,7 @@ import FileInfoViewer from "@/components/asset-detail/viewers/file-info-viewer";
 import { usePins } from "@/components/pins/pins-provider";
 import { useShortcuts } from "@/components/shortcuts";
 import { Button } from "@/components/ui/button";
+import { Stage } from "@/components/ui/stage";
 import { formatBytes } from "@/lib/format";
 import { type LoadProgress, orientModel } from "@/lib/load-model";
 import type { ModelSource } from "@/lib/model-source";
@@ -266,17 +267,16 @@ function ModelView({
       {/* Ziehen dreht, Rad und zwei Finger zoomen, rechte Maustaste verschiebt; mit Fokus gehen die Tasten. Ein Finger dreht
           in alle Richtungen (die Steuerung sperrt das Scrollen auf der Bühne); gescrollt wird neben ihr, darum ist sie auf
           dem Handy niedriger (`MODEL_STAGE_SIZE`). */}
-      <div
+      <Stage
         ref={stageElement}
         role="application"
-        // biome-ignore lint/a11y/noNoninteractiveTabindex: eigenes Bedienelement; es muss den Fokus bekommen, um Tasten anzunehmen
         tabIndex={0}
         aria-label={t("viewer.model.stage", { name: asset.name })}
         aria-keyshortcuts={placeable ? `${VIEW_KEYS} P` : VIEW_KEYS}
         aria-busy={!drawn}
         className={cn(
           compact ? "h-64" : MODEL_STAGE_SIZE,
-          "relative select-none overflow-hidden rounded-xl border bg-secondary/40 outline-none focus-visible:ring-3 focus-visible:ring-ring",
+          "select-none",
           point.active && "cursor-crosshair",
         )}
         {...(pins && point.props)}
@@ -315,7 +315,7 @@ function ModelView({
             tool={point}
           />
         )}
-      </div>
+      </Stage>
       {mesh && !stored.given && !draft && (
         <p className="text-muted-foreground text-xs">{t("viewer.model.orientation.assumed")}</p>
       )}
