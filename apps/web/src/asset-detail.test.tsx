@@ -14,8 +14,10 @@ import { afterEach, expect, test, vi } from "vitest";
 import { ASSETS_KEY, assetQuery, renditionsQuery } from "./api";
 import { useAssetUpdate } from "./components/asset-detail/use-asset-update";
 import {
+  assetMenu,
   type Call,
   castEntry,
+  chooseAssetAction,
   type FakeState,
   fakeServer,
   hit,
@@ -133,7 +135,8 @@ test("Detailseite zeigt Kopf, Versionen (neueste zuerst, Mensch/Agent erkennbar)
   // Kopf: Projekt, Beschreibung, Typ, Status der angezeigten (aktuellen) Version, Tags.
   expect(page.getByRole("link", { name: "Space Boys" }).getAttribute("href")).toBe("/p/space-boys");
   expect(page.getByText("Hauptrumpf")).toBeTruthy();
-  expect(page.getByText("Image")).toBeTruthy();
+  // Typ mit Maßen als Anhänger im Kopf.
+  expect(page.getByText(/^Image · 1,024 × 768 px/)).toBeTruthy();
   expect(page.getByText("Showing version 2 (current)")).toBeTruthy();
   expect(page.getByRole("list", { name: "Tags" }).textContent).toBe("schiff");
 
@@ -220,11 +223,12 @@ test("Version wechseln: Die Adresse trägt ?v, Panels folgen, die Zurück-Taste 
 
   fireEvent.click(page.getByRole("link", { name: "Version 1" }));
   await page.findByText("Showing version 1");
-  expect(router.state.location.search).toEqual({ v: 1 });
+  // Der Link der Liste bleibt im Reiter „Versionen“.
+  expect(router.state.location.search).toEqual({ v: 1, tab: "versions" });
   expect(page.getByRole("link", { name: "Version 1" }).getAttribute("aria-current")).toBeTruthy();
   expect(page.getByRole("link", { name: "Version 2" }).getAttribute("aria-current")).toBeNull();
   // Status, Dateien, Metadaten und Renditions sind die der Version 1.
-  expect(page.getByText("Draft", { selector: "header *" })).toBeTruthy();
+  expect(page.getByText("Draft", { selector: "header li *" })).toBeTruthy();
   expect(panel(page, "Files").getByText("hull.png")).toBeTruthy();
   expect(panel(page, "Files").queryByText("hull-v2.png")).toBeNull();
   expect(panel(page, "Metadata").getByText("512 × 512 px")).toBeTruthy();
@@ -559,7 +563,7 @@ test("Verschieben ändert die Adresse; bei vergebenem Slug folgt sie dem neuen; 
   });
   const { router, page } = await detail("/p/space-boys/a/hull?v=1");
 
-  fireEvent.click(page.getByRole("button", { name: "Move" }));
+  await chooseAssetAction("Move");
   const dialog = within(await screen.findByRole("dialog", { name: "Move asset" }));
   // Archivierte Projekte und das eigene stehen nicht zur Wahl.
   expect(
@@ -588,9 +592,9 @@ test("Verschieben: ohne anderes aktives Projekt gibt es keine Wahl", async () =>
     assets: [HULL],
     versions: { [HULL.id]: [V1, V2] },
   });
-  const { page } = await detail();
+  await detail();
 
-  fireEvent.click(page.getByRole("button", { name: "Move" }));
+  await chooseAssetAction("Move");
   const dialog = within(await screen.findByRole("dialog"));
   expect(dialog.getByText("There is no other active project to move to.")).toBeTruthy();
   expect((dialog.getByRole("button", { name: "Move" }) as HTMLButtonElement).disabled).toBe(true);
@@ -601,14 +605,15 @@ test("Archivieren und Wiederherstellen", async () => {
   const { page } = await detail();
   expect(page.queryByText("Archived")).toBeNull();
 
-  fireEvent.click(page.getByRole("button", { name: "Archive" }));
+  await chooseAssetAction("Archive");
   await page.findByText("Archived");
   expect(routes(calls)).toContain(`POST /assets/${HULL.id}/archive`);
 
-  fireEvent.click(await page.findByRole("button", { name: "Restore" }));
+  // Im Menü heißt der Eintrag jetzt „Restore“.
+  await chooseAssetAction("Restore");
   await waitFor(() => expect(page.queryByText("Archived")).toBeNull());
   expect(routes(calls)).toContain(`POST /assets/${HULL.id}/unarchive`);
-  expect(page.getByRole("button", { name: "Archive" })).toBeTruthy();
+  expect((await assetMenu()).getByRole("menuitem", { name: "Archive" })).toBeTruthy();
 });
 
 test("Löschvorschlag: Hinweis mit Grund, Verwerfen; dann in den Papierkorb und zurück", async () => {
@@ -626,7 +631,7 @@ test("Löschvorschlag: Hinweis mit Grund, Verwerfen; dann in den Papierkorb und 
   await waitFor(() => expect(page.queryByText(/suggests deleting/)).toBeNull());
   expect(routes(calls)).toContain(`DELETE /assets/${HULL.id}/deletion-suggestion`);
 
-  fireEvent.click(page.getByRole("button", { name: "Move to trash" }));
+  await chooseAssetAction("Move to trash");
   await page.findByText("In the trash");
   fireEvent.click(page.getByRole("button", { name: "Restore" }));
   await waitFor(() => expect(page.queryByText("In the trash")).toBeNull());
@@ -973,8 +978,17 @@ test("Asset ohne Version: Hinweis, keine Panels", async () => {
   const page = await main();
 
   await page.findByText("No versions yet");
-  expect(page.queryByRole("region")).toBeNull();
-  expect(page.getByRole("button", { name: "Move" })).toBeTruthy(); // Kopf und Aktionen gibt es trotzdem
+  // Nur Beschreibung, Tags und Gast-Links (ohne Version gibt es nichts zu zeigen, zu vergleichen oder zu kommentieren).
+  expect(
+    page
+      .getAllByRole("region")
+      .map(
+        (region) =>
+          region.getAttribute("aria-labelledby") && region.querySelector("h2")?.textContent,
+      ),
+  ).toEqual(["Description and tags", "Guest links"]);
+  // Kopf und Aktionen gibt es trotzdem.
+  expect((await assetMenu()).getByRole("menuitem", { name: "Move" })).toBeTruthy();
   router.history.push("/p/space-boys/a/hull?v=2");
   await page.findByText("Version 2 does not exist");
   expect(page.queryByRole("link", { name: "Show current version" })).toBeNull();
@@ -1041,7 +1055,7 @@ test("Läufe (ADR 0021): der Lauf der aktuellen Version zuerst, „From set …�
   // Neben dem Viewer gleich nach den Versionen.
   const runs = await page.findByRole("region", { name: "Runs" });
   const headings = page.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
-  expect(headings.indexOf("Runs")).toBe(headings.indexOf("Versions") + 1);
+  expect(headings.indexOf("Runs")).toBe(headings.indexOf("Description and tags") + 1);
   expect(calledWith(calls, `GET /assets/${HULL.id}/runs`)).toBeTruthy();
 
   // „Picked“ erst nach einer Entscheidung, dann mit einem abweichenden Favoriten; ohne Entscheidung der Favorit.

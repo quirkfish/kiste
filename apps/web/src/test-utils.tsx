@@ -1058,3 +1058,18 @@ export const hitRow = (name: string) => {
   if (!row) throw new Error(`Kein Treffer „${name}“ in der Liste`);
   return within(row as HTMLElement);
 };
+
+/** Die Einträge des Menüs „…“ der Asset-Seite (ADR 0029); öffnet es, falls es zu ist. */
+export async function assetMenu() {
+  if (!screen.queryByRole("menu")) {
+    fireEvent.keyDown(await screen.findByRole("button", { name: "More actions" }), {
+      key: "Enter",
+    });
+  }
+  return within(await screen.findByRole("menu"));
+}
+
+/** Wählt im Menü „…“ der Asset-Seite den Eintrag `name` (ADR 0029); früher war das ein Knopf im Kopf. */
+export async function chooseAssetAction(name: string) {
+  fireEvent.click((await assetMenu()).getByRole("menuitem", { name }));
+}

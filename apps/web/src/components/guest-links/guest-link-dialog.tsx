@@ -33,18 +33,24 @@ import { GuestLinkWarnings } from "./guest-link-warnings";
  * (Vorbelegung). Erst das Formular, nach dem Anlegen die einmalige Anzeige des Links (`GuestLinkCreated`). Den Link hält
  * allein der Inhalt des Dialogs: nicht der Query- oder Mutation-Cache, nicht die Seite, nicht der Speicher des Browsers.
  * Mit dem Schließen ist er weg; ein neuer Dialog beginnt mit dem Formular. Schließen-Regeln wie bei `TokenDialog`
- * (`SecretDialog`).
+ * (`SecretDialog`). Ohne `children` steuert der Aufrufer den Dialog mit `open` und `onOpenChange` (etwa aus einem Menü).
  */
 export function GuestLinkDialog({
   asset,
   version,
   children,
+  open: controlled,
+  onOpenChange,
 }: {
   asset: Pick<Asset, "id" | "name">;
   version: number;
-  children: ReactNode;
+  children?: ReactNode;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [own, setOwn] = useState(false);
+  const open = controlled ?? own;
+  const setOpen = onOpenChange ?? setOwn;
   return (
     <SecretDialog open={open} onOpenChange={setOpen} trigger={children}>
       {(guard) => <GuestLinkDialogBody asset={asset} version={version} guard={guard} />}

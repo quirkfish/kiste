@@ -31,6 +31,20 @@ export function legacyStartTarget(
   return LEGACY_KEYS.some((key) => key in search) ? { to: "/" } : undefined;
 }
 
+/** Gründe, die in den Kommentaren eines Assets stehen (ein erledigter Thread, eine Erwähnung, ein offener Thread). */
+const COMMENT_REASONS: ReadonlySet<InboxEntry["reasons"][number]> = new Set([
+  "fix_reported",
+  "mentioned",
+  "open_thread",
+]);
+
+/**
+ * Die Adresse der Asset-Seite für einen Eintrag (ADR 0029, Abschnitt 6): Wartet er wegen eines Kommentars, öffnet sie den
+ * Reiter „Kommentare“, sonst „Details“ (ohne Angabe).
+ */
+export const entrySearch = (entry: Pick<InboxEntry, "reasons">): { tab?: "comments" } =>
+  entry.reasons.some((reason) => COMMENT_REASONS.has(reason)) ? { tab: "comments" } : {};
+
 /** Eine Kachel der Projektwand: das Projekt mit seinen Zahlen und der Zahl der neuen Assets (`useProjectNew`). */
 export type WallProject = {
   project: Project;

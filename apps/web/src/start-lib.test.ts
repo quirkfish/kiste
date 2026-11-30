@@ -7,7 +7,7 @@ import {
   inventoryTotal,
   type StateCounts,
 } from "@/lib/inventory";
-import { groupByProject, legacyStartTarget, wallOrder } from "@/lib/start";
+import { entrySearch, groupByProject, legacyStartTarget, wallOrder } from "@/lib/start";
 import { inboxEntry } from "./test-inbox";
 import { project } from "./test-utils";
 
@@ -152,4 +152,12 @@ test("entryTime: heute relativ, gestern die Uhrzeit, früher der Tag", () => {
   expect(entryTime(local(19, 17, 12), "en", NOW)).toMatch(/^5:12/);
   expect(entryTime(local(14, 9), "en", NOW)).toBe("Oct 14");
   expect(entryTime(local(14, 9), "de", NOW)).toBe("14. Okt.");
+});
+
+test("ein Eintrag wegen eines Kommentars öffnet die Asset-Seite im Reiter „Kommentare“, sonst in „Details“", () => {
+  expect(entrySearch({ reasons: ["mentioned"] })).toEqual({ tab: "comments" });
+  expect(entrySearch({ reasons: ["rejected", "open_thread"] })).toEqual({ tab: "comments" });
+  expect(entrySearch({ reasons: ["fix_reported"] })).toEqual({ tab: "comments" });
+  expect(entrySearch({ reasons: ["rejected"] })).toEqual({});
+  expect(entrySearch({ reasons: [] })).toEqual({});
 });

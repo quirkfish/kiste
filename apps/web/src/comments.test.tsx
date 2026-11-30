@@ -181,7 +181,8 @@ test("Version 1 über die Adresse: Thread mit Antwort, Mensch und Agent, Erwähn
   const done = thread(await comments.findByText("Logo fehlt"));
   expect(done.getByText("fixed in")).toBeTruthy();
   expect(done.getByRole("link", { name: "Version 2" }).getAttribute("href")).toBe(
-    "/p/space-boys/a/hull?v=2",
+    // Der Link bleibt in den Kommentaren (Reiter, ADR 0029).
+    "/p/space-boys/a/hull?v=2&tab=comments",
   );
   expect(done.getByText("Admin token")).toBeTruthy(); // erledigt ohne Benutzer
 });
@@ -194,7 +195,7 @@ test("„Alle Versionen“ zeigt die Threads aller Versionen mit Link zur jeweil
   const old = thread(await comments.findByText("zu dunkel"));
   expect(comments.getByText("Textur sieht gut aus.")).toBeTruthy();
   expect(old.getByRole("link", { name: "Version 1" }).getAttribute("href")).toBe(
-    "/p/space-boys/a/hull?v=1",
+    "/p/space-boys/a/hull?v=1&tab=comments",
   );
   expect(thread("Textur sieht gut aus.").getByText("Version 2").closest("a")).toBeNull();
   // Der Hinweis auf andere Versionen entfällt, erledigte Threads aller Versionen stehen im Einklapper.

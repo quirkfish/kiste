@@ -33,7 +33,7 @@ export function VersionRef({
     <Link
       to="/p/$project/a/$asset"
       params={{ project: asset.projectSlug, asset: asset.slug }}
-      search={{ v: number }}
+      search={{ v: number, tab: "comments" }}
       className="max-lg:inline-flex max-lg:min-h-11 max-lg:items-center"
     >
       <Badge className="hover:underline">{label}</Badge>

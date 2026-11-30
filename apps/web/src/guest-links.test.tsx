@@ -10,6 +10,7 @@ import { errorText } from "@/lib/errors";
 import { roleLoaded } from "./test-roles";
 import {
   type Call,
+  chooseAssetAction,
   type FakeState,
   fakeServer,
   guestTokenOf,
@@ -47,7 +48,20 @@ const closed = () => waitFor(() => expect(screen.queryByRole("dialog")).toBeNull
 const count = (calls: Call[], route: string) => calls.filter((c) => c.route === route).length;
 const options = (select: HTMLElement) =>
   [...(select as HTMLSelectElement).options].map((option) => option.textContent);
-const guestButton = () => screen.queryByRole("button", { name: "Guest link" });
+/**
+ * Gibt es im Menü „…“ der Seite den Eintrag „Guest link“ (ADR 0029)? Ohne Menü (die Rolle erlaubt keine Aktion) nicht.
+ * Das Menü geht danach wieder zu.
+ */
+async function guestButton() {
+  const more = screen.queryByRole("button", { name: "More actions" });
+  if (!more) return false;
+  fireEvent.keyDown(more, { key: "Enter" });
+  const menu = await screen.findByRole("menu");
+  const found = within(menu).queryByRole("menuitem", { name: "Guest link" }) !== null;
+  fireEvent.keyDown(menu, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  return found;
+}
 const guestPanel = () => screen.queryByRole("region", { name: "Guest links" });
 /** Ein Klick neben den Dialog; Radix hört darauf erst nach dem ersten Takt. */
 async function clickOutside() {
@@ -123,7 +137,7 @@ async function open(state: Partial<FakeState> = {}, path = "/p/space-boys/a/hull
 }
 
 async function openDialog() {
-  fireEvent.click(await screen.findByRole("button", { name: "Guest link" }));
+  await chooseAssetAction("Guest link");
   await screen.findByRole("dialog", { name: "Create guest link" });
   // Die Versionen kommen aus dem Cache der Seite; das Formular steht danach.
   return dialog().findByRole("combobox", { name: "Version" });
@@ -148,11 +162,11 @@ test.each([
 ] as const)("Rolle %s: Knopf und Panel sichtbar = %s", async (role, visible) => {
   const { calls } = await open(withRole(role));
   if (visible) {
-    expect(await screen.findByRole("button", { name: "Guest link" })).toBeTruthy();
+    expect(await guestButton()).toBe(true);
     expect(await screen.findByRole("region", { name: "Guest links" })).toBeTruthy();
   } else {
     // Die Rolle ist bekannt (Seitenleiste geladen): Was jetzt fehlt, fehlt wegen der Rolle.
-    expect(guestButton()).toBeNull();
+    expect(await guestButton()).toBe(false);
     expect(guestPanel()).toBeNull();
     expect(count(calls, `GET /assets/${HULL.id}/share-links`)).toBe(0);
   }
@@ -160,7 +174,7 @@ test.each([
 
 test("globaler Admin (im Projekt nur Betrachter): Knopf und Panel", async () => {
   await open({ projects: [project("space-boys", { name: "Space Boys", role: "viewer" })] });
-  expect(await screen.findByRole("button", { name: "Guest link" })).toBeTruthy();
+  expect(await guestButton()).toBe(true);
   expect(await screen.findByRole("region", { name: "Guest links" })).toBeTruthy();
 });
 
@@ -172,14 +186,14 @@ test("archiviertes Asset: kein Knopf, das Panel bleibt (ansehen und widerrufen)"
   const panel = within(await screen.findByRole("region", { name: "Guest links" }));
   expect(await panel.findByText("Kunde")).toBeTruthy();
   expect(panel.getByRole("button", { name: /Revoke guest link/ })).toBeTruthy();
-  expect(guestButton()).toBeNull();
+  expect(await guestButton()).toBe(false);
 });
 
 test("ohne angezeigte Version (unbekannte Nummer): kein Knopf, das Panel bleibt", async () => {
   await open({}, "/p/space-boys/a/hull?v=9");
   await screen.findByText("Version 9 does not exist");
   expect(await screen.findByRole("region", { name: "Guest links" })).toBeTruthy();
-  expect(guestButton()).toBeNull();
+  expect(await guestButton()).toBe(false);
 });
 
 test("Kandidaten-Set: weder Knopf noch Panel", async () => {
@@ -188,7 +202,7 @@ test("Kandidaten-Set: weder Knopf noch Panel", async () => {
   renderApp("/p/space-boys/sets/anchor-run");
   await screen.findByRole("heading", { name: "Anchor Run", level: 1 });
   await roleLoaded("Space Boys");
-  expect(guestButton()).toBeNull();
+  expect(await guestButton()).toBe(false);
   expect(guestPanel()).toBeNull();
   expect(calls.some((c) => c.route.endsWith("/share-links"))).toBe(false);
 });

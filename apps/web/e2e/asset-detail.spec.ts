@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { seed, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
-import { hitRow } from "./helpers.ts";
+import { assetAction, assetTab, hitRow } from "./helpers.ts";
 
 const panel = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
 /** Eintrag einer Version in der Versionsliste. */
@@ -38,10 +38,8 @@ test("asset detail: open from the list, see the prompt, switch version, add a ta
   await expect(page).toHaveURL(/\/p\/moon-base\/a\/hull$/);
   await expect(page.getByRole("heading", { name: "Hull", level: 1 })).toBeVisible();
   await expect(page.getByText("Showing version 2 (current)")).toBeVisible();
-  await expect(versionItem(page, 2).getByText("Current", { exact: true })).toBeVisible();
-  await expect(versionItem(page, 2).getByText("second try")).toBeVisible();
 
-  // Die Metadaten der ComfyUI-PNG zeigen den Prompt und die ausgelesenen Werte.
+  // Die Metadaten der ComfyUI-PNG (Reiter „Details“) zeigen den Prompt und die ausgelesenen Werte.
   const metadata = panel(page, "Metadata");
   await expect(
     metadata.getByText("lowpoly spaceship hull, orange paint, studio light"),
@@ -55,10 +53,16 @@ test("asset detail: open from the list, see the prompt, switch version, add a ta
     /\/api\/v1\/assets\/[^/]+\/versions\/2\/files\/hull-v2\.png$/,
   );
 
-  // Version wechseln: Die Adresse trägt die Nummer, Dateiliste und Status folgen.
+  // Version wechseln (Reiter „Versionen“): Die Adresse trägt Nummer und Reiter, Dateiliste und Status folgen.
+  await assetTab(page, "Versions");
+  await expect(page).toHaveURL(/\/p\/moon-base\/a\/hull\?tab=versions$/);
+  await expect(versionItem(page, 2).getByText("Current", { exact: true })).toBeVisible();
+  await expect(versionItem(page, 2).getByText("second try")).toBeVisible();
   await versionItem(page, 1).getByRole("link", { name: "Version 1", exact: true }).click();
-  await expect(page).toHaveURL(/\/p\/moon-base\/a\/hull\?v=1$/);
+  await expect(page).toHaveURL(/\/p\/moon-base\/a\/hull\?v=1&tab=versions$/);
   await expect(page.getByText("Showing version 1", { exact: true })).toBeVisible();
+  await assetTab(page, "Details");
+  await expect(page).toHaveURL(/\/p\/moon-base\/a\/hull\?v=1$/);
   await expect(panel(page, "Files").getByText("hull.png", { exact: true })).toBeVisible();
   await expect(panel(page, "Files").getByText("hull-v2.png")).toBeHidden();
 
@@ -83,18 +87,18 @@ test("asset detail: make an older version current, then move the asset to anothe
   await setupAdmin(page);
   await seedHull(baseURL);
 
-  await page.goto("/p/moon-base/a/hull");
+  await page.goto("/p/moon-base/a/hull?tab=versions");
   await expect(versionItem(page, 2).getByText("Current", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Make version 1 current" }).click();
   await expect(versionItem(page, 1).getByText("Current", { exact: true })).toBeVisible();
   await expect(versionItem(page, 2).getByText("Current", { exact: true })).toBeHidden();
   await expect(page.getByRole("button", { name: "Make version 2 current" })).toBeVisible();
 
-  // Verschieben ändert die Adresse; die Seite zeigt dasselbe Asset im neuen Projekt.
-  await page.getByRole("button", { name: "Move", exact: true }).click();
+  // Verschieben (Menü „…“) ändert die Adresse; die Seite zeigt dasselbe Asset im neuen Projekt, im selben Reiter.
+  await assetAction(page, "Move");
   await page.getByLabel("Target project").selectOption({ label: "Mars Base" });
   await page.getByRole("dialog").getByRole("button", { name: "Move", exact: true }).click();
-  await expect(page).toHaveURL(/\/p\/mars-base\/a\/hull$/);
+  await expect(page).toHaveURL(/\/p\/mars-base\/a\/hull\?tab=versions$/);
   await expect(page.getByRole("heading", { name: "Hull", level: 1 })).toBeVisible();
   await expect(page.getByRole("link", { name: "Mars Base", exact: true }).first()).toBeVisible();
   await expect(versionItem(page, 1).getByText("Current", { exact: true })).toBeVisible();
@@ -119,7 +123,7 @@ test("asset detail: viewer above the panels on a phone, next to them on a deskto
   const versions = panel(page, "Versions");
 
   await page.setViewportSize({ width: 375, height: 812 });
-  await page.goto("/p/moon-base/a/hull");
+  await page.goto("/p/moon-base/a/hull?tab=versions");
   await expect(versions).toBeVisible();
   const phone = { viewer: await box(viewer), versions: await box(versions) };
   expect(phone.viewer.y).toBeLessThan(phone.versions.y);

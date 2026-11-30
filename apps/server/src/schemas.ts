@@ -980,7 +980,10 @@ const FeedbackThread = z
       description:
         "Letzte Änderung durch andere (Kommentar, Antwort, Bearbeitung) oder letztes Wiederöffnen, durch wen auch immer; damit vergleicht `since`",
     }),
-    url: z.string().openapi({ description: "Die kommentierte Version in der Web-UI" }),
+    url: z.string().openapi({
+      description:
+        "Der Thread in der Web-UI: an einem Asset die kommentierte Version mit dem Thread (`?v=<n>&thread=<id>`, öffnet die Kommentare), an einem Set der Kandidat (`?c=<n>`)",
+    }),
     comments: z.array(FeedbackComment).openapi({
       description: "Wurzelkommentar zuerst, dann die Antworten, älteste zuerst",
     }),
@@ -1055,6 +1058,12 @@ const toFeedbackGroupDto = (
 ): z.infer<typeof FeedbackGroupSchema> => {
   // Ein Kandidat öffnet sich im Kontaktabzug mit `?c=`, eine Version auf der Asset-Seite mit `?v=`.
   const versionUrl = (n: number) => assetWebUrl(publicUrl, g, n);
+  // Ein Thread an einem Asset springt dort in den Reiter „Kommentare“ zu sich (`&thread=`, ADR 0029); am Set gibt es das
+  // nicht, dort bleibt es beim Kandidaten.
+  const threadUrl = (id: string, n: number) =>
+    g.kind === "candidate_set"
+      ? versionUrl(n)
+      : `${versionUrl(n)}&thread=${encodeURIComponent(id)}`;
   const iso = (d: Date | null) => d?.toISOString() ?? null;
   return {
     kind: g.kind,
@@ -1075,7 +1084,7 @@ const toFeedbackGroupDto = (
       reasons: t.reasons,
       createdAt: t.createdAt.toISOString(),
       changedAt: t.changedAt.toISOString(),
-      url: versionUrl(t.version),
+      url: threadUrl(t.id, t.version),
       comments: t.comments.map((c) => ({
         id: c.id,
         author: c.author,

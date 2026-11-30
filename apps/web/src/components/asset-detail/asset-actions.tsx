@@ -1,20 +1,13 @@
 import { type Asset, unwrap } from "@kiste/api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import {
-  ArchiveIcon,
-  ArchiveRestoreIcon,
-  FolderInputIcon,
-  Link2Icon,
-  UploadIcon,
-} from "lucide-react";
-import { useState } from "react";
+import { ArchiveIcon, ArchiveRestoreIcon, FolderInputIcon } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { assetQuery, client, meQuery, projectsQuery } from "@/api";
 import { TrashButton } from "@/components/asset-detail/trash-controls";
 import { useAssetUpdate } from "@/components/asset-detail/use-asset-update";
 import { FormError, SelectField } from "@/components/form";
-import { GuestLinkDialog } from "@/components/guest-links/guest-link-dialog";
 import { NeededButton } from "@/components/needed/needed-button";
 import { Button } from "@/components/ui/button";
 import {
@@ -27,45 +20,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { FilePickerButton } from "@/components/uploads/file-input";
 import { can, useCan } from "@/lib/can";
-
-/**
- * Aktionen am Asset: neue Version hochladen, einen Gast-Link anlegen, in ein anderes Projekt verschieben, archivieren
- * bzw. wiederherstellen. Alle brauchen mindestens die Rolle Bearbeiter; ohne sie gibt es die Leiste nicht. Den Gast-Link
- * gibt es nur für Assets (keine Kandidaten-Sets), nicht archiviert und mit einer angezeigten Version (`version`, ihre Nummer).
- */
-export function AssetActions({
-  asset,
-  version,
-  onUpload,
-}: {
-  asset: Asset;
-  version?: number;
-  onUpload: (files: File[]) => void;
-}) {
-  const { t } = useTranslation();
-  const mayWrite = useCan(asset.projectSlug, "write");
-  if (!mayWrite) return null;
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <FilePickerButton onFiles={onUpload}>
-        <UploadIcon />
-        {t("uploads.chooseVersion")}
-      </FilePickerButton>
-      {asset.kind === "asset" && !asset.archivedAt && version !== undefined && (
-        <GuestLinkDialog asset={asset} version={version}>
-          <Button variant="outline">
-            <Link2Icon />
-            {t("guestLinks.open")}
-          </Button>
-        </GuestLinkDialog>
-      )}
-      <MoveDialog asset={asset} />
-      <ArchiveButton asset={asset} />
-    </div>
-  );
-}
 
 /**
  * Archivieren bzw. wiederherstellen, mit der Meldung daneben, wenn es scheitert; für Assets und Kandidaten-Sets. Nur mit
@@ -73,21 +28,9 @@ export function AssetActions({
  */
 export function ArchiveButton({ asset }: { asset: Asset }) {
   const { t } = useTranslation();
-  const update = useAssetUpdate();
   const archived = asset.archivedAt !== null;
   const mayWrite = useCan(asset.projectSlug, "write");
-
-  const setArchived = useMutation({
-    mutationFn: async () => {
-      const params = { params: { path: { id: asset.id } } };
-      return unwrap(
-        archived
-          ? await client.api.POST("/assets/{id}/unarchive", params)
-          : await client.api.POST("/assets/{id}/archive", params),
-      );
-    },
-    onSuccess: update,
-  });
+  const setArchived = useArchive(asset);
 
   // Im Papierkorb gibt es nur Zurückholen (`TrashNotice`), kein Wiederherstellen aus dem Archiv.
   if (!mayWrite || asset.deletedAt) return null;
@@ -115,14 +58,41 @@ export function ArchiveButton({ asset }: { asset: Asset }) {
   );
 }
 
+/** Archivieren bzw. wiederherstellen, je nachdem, ob das Asset archiviert ist. */
+export function useArchive(asset: Asset) {
+  const update = useAssetUpdate();
+  const archived = asset.archivedAt !== null;
+  return useMutation({
+    mutationFn: async () => {
+      const params = { params: { path: { id: asset.id } } };
+      return unwrap(
+        archived
+          ? await client.api.POST("/assets/{id}/unarchive", params)
+          : await client.api.POST("/assets/{id}/archive", params),
+      );
+    },
+    onSuccess: update,
+  });
+}
+
 /**
  * Dialog zur Wahl des Zielprojekts; danach liegt das Asset unter einer neuen Adresse (der Slug kann sich ändern). Ein
  * Kandidaten-Set öffnet sich danach im Kontaktabzug. Verschieben darf nur der Projekt-Admin der Quelle (und globale
- * Admins); Ziele sind die aktiven anderen Projekte, in denen die Person mindestens Bearbeiter ist.
+ * Admins); Ziele sind die aktiven anderen Projekte, in denen die Person mindestens Bearbeiter ist. Mit `open` und
+ * `onOpenChange` steuert der Aufrufer den Dialog (etwa aus einem Menü), und es gibt keinen eigenen Knopf.
  */
-export function MoveDialog({ asset }: { asset: Asset }) {
+export function MoveDialog({
+  asset,
+  open: controlled,
+  onOpenChange,
+}: {
+  asset: Asset;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
+  const [own, setOwn] = useState(false);
+  const open = controlled ?? own;
   const [target, setTarget] = useState<string>();
   const projects = useQuery(projectsQuery);
   const isAdmin = useQuery(meQuery).data?.isAdmin ?? false;
@@ -166,24 +136,33 @@ export function MoveDialog({ asset }: { asset: Asset }) {
     },
   });
 
+  const setOpen = (next: boolean) => {
+    (onOpenChange ?? setOwn)(next);
+    if (next) {
+      setTarget(undefined);
+      move.reset();
+    }
+  };
+  // Öffnet der Aufrufer den Dialog, beginnt er wie nach einem Klick auf den eigenen Knopf ohne Wahl und Meldung.
+  const { reset } = move;
+  useEffect(() => {
+    if (controlled) {
+      setTarget(undefined);
+      reset();
+    }
+  }, [controlled, reset]);
+
   if (!mayManage) return null;
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (next) {
-          setTarget(undefined);
-          move.reset();
-        }
-      }}
-    >
-      <DialogTrigger asChild>
-        <Button variant="outline">
-          <FolderInputIcon />
-          {t("assetDetail.move.open")}
-        </Button>
-      </DialogTrigger>
+    <Dialog open={open} onOpenChange={setOpen}>
+      {controlled === undefined && (
+        <DialogTrigger asChild>
+          <Button variant="outline">
+            <FolderInputIcon />
+            {t("assetDetail.move.open")}
+          </Button>
+        </DialogTrigger>
+      )}
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{t(`${texts}.title`)}</DialogTitle>

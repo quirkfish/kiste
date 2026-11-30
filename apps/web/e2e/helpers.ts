@@ -19,6 +19,22 @@ export const agentNav = (page: Page) => page.getByRole("navigation", { name: "Ag
 export const heldNotice = (page: Page) => page.locator("[data-slot=held-notice]");
 
 /**
+ * Öffnet auf der Asset-Seite einen Reiter neben der Bühne (ADR 0029): `Details`, `Versions` oder `Comments`. Die Namen
+ * tragen eine Zahl dahinter („Versions 2“), darum der Anfang.
+ */
+export async function assetTab(page: Page, name: "Details" | "Versions" | "Comments") {
+  const tab = page.getByRole("tab", { name: new RegExp(`^${name}`) });
+  await tab.click();
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+}
+
+/** Wählt im Menü „…“ der Asset-Seite (ADR 0029) den Eintrag `name`; früher war er ein Knopf im Kopf. */
+export async function assetAction(page: Page, name: string) {
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
+}
+
+/**
  * Zeile (Tabelle) oder Karte (Raster) eines Treffers der Bibliothek und der Projektansicht, nach dem vollen Namen.
  */
 export const hitRow = (page: Page, name: string) =>

@@ -132,8 +132,8 @@ test("version compare: pick two versions, see them side by side, move the slider
   await setupAdmin(page);
   await seedHull(baseURL);
 
-  // Aus der Versionsliste zwei Versionen wählen, der Link führt zum Vergleich.
-  await page.goto("/p/space/a/hull");
+  // Aus der Versionsliste (Reiter „Versionen“) zwei Versionen wählen, der Link führt zum Vergleich.
+  await page.goto("/p/space/a/hull?tab=versions");
   const versions = region(page, "Versions");
   await versions.getByRole("checkbox", { name: "Select version 1 for comparison" }).check();
   await versions.getByRole("checkbox", { name: "Select version 2 for comparison" }).check();

@@ -1,7 +1,7 @@
 import { unwrap } from "@kiste/api";
 import { COMFY_PNG, seed, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
-import { expectPhoneFit } from "./helpers.ts";
+import { assetTab, expectPhoneFit } from "./helpers.ts";
 
 // Selbstprüfung (#282): Ein Asset mit zwei Versionen, beide mit `metadata.checks`. Die aktuelle zeigt das Panel mit dem
 // Vergleich zur Vorversion, v1 (noch Entwurf) steht in der Versionsliste als „überholt durch v2“.
@@ -70,6 +70,7 @@ test("self-check panel with the comparison to the previous version; v1 is supers
     timeout: 15_000,
   });
 
+  await assetTab(page, "Versions");
   const versions = page.getByRole("region", { name: "Versions" });
   const v1 = versions.getByRole("listitem").filter({ hasText: "Version 1" });
   const v2 = versions.getByRole("listitem").filter({ hasText: "Version 2" });
@@ -85,6 +86,7 @@ test("self-check panel with the comparison to the previous version; v1 is supers
     has: page.getByRole("heading", { name: "Geschütz", level: 1 }),
   });
   await expect(header.getByText("superseded by v2")).toBeVisible();
+  await assetTab(page, "Details");
   await expect(panel.getByText("2 of 3 passed")).toBeVisible();
   await expect(panel.getByText(/Compared with/)).toHaveCount(0);
 });

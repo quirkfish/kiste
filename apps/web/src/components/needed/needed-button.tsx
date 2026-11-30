@@ -1,7 +1,7 @@
 import { unwrap } from "@kiste/api";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { BookmarkIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ASSETS_KEY, castQuery, client } from "@/api";
 import { FormError } from "@/components/form";
@@ -22,7 +22,8 @@ import { useCan } from "@/lib/can";
 /**
  * „Gebraucht für …“ (ADR 0028): markiert ein Asset als außerhalb des Spiels gebraucht, ändert den Zweck oder nimmt die
  * Markierung weg. Vorschläge sind die Zwecke, die im Projekt schon vorkommen (erste Seite der Besetzung im Zustand
- * `needed`, geladen erst beim Öffnen). Nur ab Bearbeiter.
+ * `needed`, geladen erst beim Öffnen). Nur ab Bearbeiter. Mit `open` und `onOpenChange` steuert der Aufrufer den Dialog
+ * (etwa aus einem Menü), und es gibt keinen eigenen Knopf.
  */
 export function NeededButton({
   project,
@@ -30,16 +31,22 @@ export function NeededButton({
   name,
   purpose,
   size,
+  open: controlled,
+  onOpenChange,
 }: {
   project: string;
   assetId: string;
   name: string;
   purpose: string | null;
   size?: "sm";
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const { t } = useTranslation();
   const mayWrite = useCan(project, "write");
-  const [open, setOpen] = useState(false);
+  const [own, setOwn] = useState(false);
+  const open = controlled ?? own;
+  const setOpen = onOpenChange ?? setOwn;
   const [value, setValue] = useState(purpose ?? "");
   const listId = useId();
   const inputId = useId();
@@ -64,6 +71,12 @@ export function NeededButton({
       void queryClient.invalidateQueries({ queryKey: ASSETS_KEY });
     },
   });
+  // Öffnet der Aufrufer den Dialog, beginnt er wie nach einem Klick auf den eigenen Knopf mit dem jetzigen Zweck.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: nur das Öffnen belegt das Feld neu
+  useEffect(() => {
+    if (controlled) setValue(purpose ?? "");
+  }, [controlled]);
+
   if (!mayWrite) return null;
   return (
     <Dialog
@@ -74,12 +87,14 @@ export function NeededButton({
         else save.reset();
       }}
     >
-      <DialogTrigger asChild>
-        <Button variant="outline" size={size} aria-label={t("needed.openFor", { name })}>
-          <BookmarkIcon />
-          {t(purpose ? "needed.change" : "needed.open")}
-        </Button>
-      </DialogTrigger>
+      {controlled === undefined && (
+        <DialogTrigger asChild>
+          <Button variant="outline" size={size} aria-label={t("needed.openFor", { name })}>
+            <BookmarkIcon />
+            {t(purpose ? "needed.change" : "needed.open")}
+          </Button>
+        </DialogTrigger>
+      )}
       <DialogContent>
         <form
           className="grid gap-4"

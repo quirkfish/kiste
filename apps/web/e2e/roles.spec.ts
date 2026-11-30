@@ -3,7 +3,7 @@ import type { Locator, Page } from "@playwright/test";
 import { seed, seedAsAgent, setupAdmin } from "./data.ts";
 import { apiAs, inviteMember, OUTSIDER, type Person, ROLE_USERS } from "./data-team.ts";
 import { expect, test } from "./fixtures.ts";
-import { projectNav } from "./helpers.ts";
+import { assetTab, projectNav } from "./helpers.ts";
 
 // Die Rollenmatrix gegen den echten Server (#198, F-72, ADR 0016): Je Rolle sperrt die Oberfläche genau, was der Server
 // sperrt. Die Erwartung je Rolle steht als Tabelle von Hand hier (nach F-72), nicht aus `can.ts` oder `roleAllows`
@@ -66,18 +66,27 @@ type Control =
   | "pass"
   | "none";
 
-/** Was an der Asset-Seite (aktuelle Version 2, in Prüfung) zu finden ist. */
+/**
+ * Was an der Asset-Seite (aktuelle Version 2, in Prüfung) zu finden ist, nach ADR 0029 in vier Teilen: Kopf, Leiste
+ * und Reiter „Details“; das Menü „…“; die Reiter „Versionen“ und „Kommentare“.
+ */
 const ASSET_PAGE: Partial<Record<Control, (page: Page) => Locator>> = {
   upload: (page) => page.getByRole("button", { name: "Upload new version" }),
-  move: (page) => page.getByRole("button", { name: "Move", exact: true }),
-  archive: (page) => page.getByRole("button", { name: "Archive", exact: true }),
-  guestLink: (page) => page.getByRole("button", { name: "Guest link", exact: true }),
   guestLinks: (page) => page.getByRole("region", { name: "Guest links" }),
   editName: (page) => page.getByRole("button", { name: "Edit name" }),
   addTag: (page) => page.getByLabel("Add tag"),
-  makeCurrent: (page) => page.getByRole("button", { name: "Make version 1 current" }),
   approve: (page) => status(page, 2).getByRole("button", { name: /^Approve/ }),
   reject: (page) => status(page, 2).getByRole("button", { name: /^Reject/ }),
+};
+const ASSET_MENU: Partial<Record<Control, (page: Page) => Locator>> = {
+  move: (page) => page.getByRole("menuitem", { name: "Move", exact: true }),
+  archive: (page) => page.getByRole("menuitem", { name: "Archive", exact: true }),
+  guestLink: (page) => page.getByRole("menuitem", { name: "Guest link", exact: true }),
+};
+const ASSET_VERSIONS: Partial<Record<Control, (page: Page) => Locator>> = {
+  makeCurrent: (page) => page.getByRole("button", { name: "Make version 1 current" }),
+};
+const ASSET_COMMENTS: Partial<Record<Control, (page: Page) => Locator>> = {
   write: (page) => comments(page).getByRole("button", { name: /Write a comment/ }),
   reply: (page) => comments(page).getByRole("button", { name: "Reply", exact: true }),
   resolve: (page) => comments(page).getByRole("button", { name: "Resolve" }),
@@ -269,9 +278,20 @@ for (const role of ROLES) {
     // Asset-Seite.
     await member.goto(`/p/${A.slug}/a/${ids.hull.slug}`);
     await expect(member.getByRole("heading", { name: "Hull", level: 1 })).toBeVisible();
-    await expect(comments(member).getByText(THREAD)).toBeVisible();
     await roleLoaded(member, role, member.getByRole("button", { name: "Upload new version" }));
     await expectControls(member, ASSET_PAGE, visible);
+    // Das Menü „…“ gibt es nur, wenn darin etwas steht.
+    const more = member.getByRole("button", { name: "More actions" });
+    if (Object.keys(ASSET_MENU).some((control) => visible.includes(control as Control))) {
+      await more.click();
+      await expectControls(member, ASSET_MENU, visible);
+      await member.keyboard.press("Escape");
+    } else await expect(more).toHaveCount(0);
+    await assetTab(member, "Versions");
+    await expectControls(member, ASSET_VERSIONS, visible);
+    await assetTab(member, "Comments");
+    await expect(comments(member).getByText(THREAD)).toBeVisible();
+    await expectControls(member, ASSET_COMMENTS, visible);
     if (notice) await expect(member.getByText(notice)).toBeVisible();
     else await expect(member.getByText(/In this project you can/)).toHaveCount(0);
     if (role === "viewer") await member.keyboard.press("a");
@@ -305,7 +325,8 @@ for (const role of ROLES) {
       .getByRole("region", { name: /^Questions for you/ })
       .getByRole("link", { name: /^Hull/ })
       .click();
-    await expect(member).toHaveURL(new RegExp(`/p/${A.slug}/a/hull$`));
+    // Eine Erwähnung öffnet den Reiter „Kommentare“ (ADR 0029).
+    await expect(member).toHaveURL(new RegExp(`/p/${A.slug}/a/hull\\?tab=comments$`));
     await expect(member.getByRole("heading", { name: "Hull", level: 1 })).toBeVisible();
     await expect(member.getByText(THREAD)).toBeVisible();
     if (role === "viewer") {

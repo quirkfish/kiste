@@ -9,6 +9,7 @@ import { FormError } from "@/components/form";
 import { asRole, roleLoaded } from "./test-roles";
 import {
   type Call,
+  chooseAssetAction,
   type FakeState,
   fakeServer,
   hit,
@@ -51,8 +52,8 @@ test("403 insufficient_role: eigener Text, Projektliste und me laden neu", async
   const projectsBefore = count(calls, "GET /projects");
   const meBefore = count(calls, "GET /auth/me");
 
-  // Der Server lehnt ab, die Rolle bleibt aber Bearbeiter: Der Knopf bleibt, und mit ihm die Meldung.
-  fireEvent.click(page.getByRole("button", { name: "Archive" }));
+  // Der Server lehnt ab, die Rolle bleibt aber Bearbeiter: Der Eintrag im Menü bleibt, und mit ihm die Meldung.
+  await chooseAssetAction("Archive");
 
   expect((await page.findByRole("alert")).textContent).toBe(
     "Your role in this project does not allow this.",
@@ -69,11 +70,12 @@ test("403 insufficient_role nach einem Rollenwechsel: der veraltete Knopf versch
 
   // Ein Admin hat die Person inzwischen zur Betrachterin gemacht; der Knopf ist veraltet noch da.
   state.projects = [project("space-boys", { role: "viewer" })];
-  fireEvent.click(page.getByRole("button", { name: "Archive" }));
+  await chooseAssetAction("Archive");
 
-  // Die Projektliste lädt neu und kennt die neue Rolle: Archivieren gibt es nicht mehr, der Hinweis erklärt es.
+  // Die Projektliste lädt neu und kennt die neue Rolle: Archivieren (und das ganze Menü) gibt es nicht mehr, der Hinweis
+  // erklärt es.
   expect(await page.findByText("In this project you can only view.")).toBeTruthy();
-  expect(page.queryByRole("button", { name: "Archive" })).toBeNull();
+  expect(page.queryByRole("button", { name: "More actions" })).toBeNull();
 });
 
 test("403 forbidden (CSRF): CSRF-Text, weder Projektliste noch me laden neu", async () => {
@@ -81,7 +83,7 @@ test("403 forbidden (CSRF): CSRF-Text, weder Projektliste noch me laden neu", as
   const projectsBefore = count(calls, "GET /projects");
   const meBefore = count(calls, "GET /auth/me");
 
-  fireEvent.click(page.getByRole("button", { name: "Archive" }));
+  await chooseAssetAction("Archive");
   expect((await page.findByRole("alert")).textContent).toBe(
     "Request rejected: the address does not match KISTE_PUBLIC_URL",
   );

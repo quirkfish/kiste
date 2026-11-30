@@ -4,7 +4,7 @@ import { unwrap } from "@kiste/api";
 import type { FileChooser, Page, Request } from "@playwright/test";
 import { COMFY_PNG, seed, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
-import { dropFiles } from "./helpers.ts";
+import { assetTab, dropFiles } from "./helpers.ts";
 
 const MB = 1024 * 1024;
 const PROMPT = "lowpoly spaceship hull, orange paint, studio light";
@@ -83,10 +83,11 @@ test("upload: drop an image on a project, the asset appears with its thumbnail",
   // Die Zeile in der Leiste führt zum Asset; die erste Version nennt die angemeldete Person als Ersteller.
   await uploadBar(page).getByRole("link", { name: "Open Spaceship.png" }).click();
   await expect(page).toHaveURL(/\/p\/moon-base\/a\/spaceship$/);
+  await expect(page.getByText(PROMPT)).toBeVisible();
+  await assetTab(page, "Versions");
   const versions = page.getByRole("region", { name: "Versions", exact: true });
   await expect(versions.getByText("E2E Admin")).toBeVisible();
   await expect(versions.getByText("(person)")).toHaveCount(1);
-  await expect(page.getByText(PROMPT)).toBeVisible();
 });
 
 test("upload: ten images chosen at once become ten assets with thumbnails", async ({
@@ -139,14 +140,15 @@ test("upload: drop a file on an asset for a new version with a note", async ({ p
   // Die Seite wechselt von selbst auf die neue aktuelle Version; Dateiliste, Notiz und Prompt folgen.
   await expect(uploadBar(page).getByText("Version 2 created")).toBeVisible();
   await expect(page.getByText("Showing version 2 (current)")).toBeVisible();
-  const versions = page.getByRole("region", { name: "Versions", exact: true });
-  await expect(versions.getByText("second try")).toBeVisible();
   await expect(
     page.getByRole("region", { name: "Files", exact: true }).getByText("hull-v2.png"),
   ).toBeVisible();
   await expect(
     page.getByRole("region", { name: "Metadata", exact: true }).getByText(PROMPT),
   ).toBeVisible();
+  await assetTab(page, "Versions");
+  const versions = page.getByRole("region", { name: "Versions", exact: true });
+  await expect(versions.getByText("second try")).toBeVisible();
   const { versions: stored } = await onlyAssetFile(baseURL, "moon-base");
   expect(stored.map((v) => v.number)).toEqual([1, 2]);
 });

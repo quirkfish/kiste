@@ -48,15 +48,19 @@ export const Pins = createContext<PinsApi | null>(null);
 /**
  * Hält den gemeinsamen Zustand für Viewer und Kommentar-Panel einer Seite; die Kommentare holt sie aus demselben Cache
  * wie das Panel. Ohne angezeigte Version (sie lädt noch) gibt es keine Marker. Wechselt die Version, fallen Ort und Wahl
- * weg: Sie gehörten zur vorigen. Orte setzen darf, wer im Projekt kommentieren darf (ab Kommentator).
+ * weg: Sie gehörten zur vorigen. Orte setzen darf, wer im Projekt kommentieren darf (ab Kommentator). `onReveal` hört,
+ * wenn die Threads ins Bild müssen (ein Ort ist gesetzt, ein Marker holt den Fokus zu seinem Thread), noch im selben
+ * Rendern: Eine Seite, die die Kommentare in einem Reiter hat, öffnet ihn, bevor der Thread den Fokus nimmt.
  */
 export function PinsProvider({
   asset,
   shown,
+  onReveal,
   children,
 }: {
   asset: Asset;
   shown: Version | undefined;
+  onReveal?: () => void;
   children: ReactNode;
 }) {
   // Erst mit der Version: Das Panel fragt dann zugleich, und beide teilen eine Anfrage (früher hätte es neu geladen).
@@ -96,14 +100,20 @@ export function PinsProvider({
       ghosts,
       pinOf: (id) => byId.get(id),
       draft: placed && placed.version === shownId ? placed.anchor : null,
-      place: (anchor) => setPlaced(anchor && shownId ? { anchor, version: shownId } : null),
+      place: (anchor) => {
+        if (anchor) onReveal?.();
+        setPlaced(anchor && shownId ? { anchor, version: shownId } : null);
+      },
       canPlace,
       selected,
-      select: (id, focus) => select(id === null ? null : { id, focus }),
+      select: (id, focus) => {
+        if (id !== null && focus === "thread") onReveal?.();
+        select(id === null ? null : { id, focus });
+      },
       hovered,
       hover,
     };
-  }, [asset, shown, shownId, pins, ghosts, byId, placed, canPlace, selected, hovered]);
+  }, [asset, shown, shownId, pins, ghosts, byId, placed, canPlace, selected, hovered, onReveal]);
 
   return <Pins value={api}>{children}</Pins>;
 }

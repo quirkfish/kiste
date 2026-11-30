@@ -15,6 +15,7 @@ import { StatusHistory } from "@/components/status/status-history";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { compareSearch } from "@/lib/asset-compare";
+import { versionSearch } from "@/lib/asset-version";
 import { useCan } from "@/lib/can";
 import { hardError } from "@/lib/errors";
 import { neighbour } from "@/lib/status";
@@ -69,7 +70,7 @@ export function VersionList({
     void navigate({
       to: "/p/$project/a/$asset",
       params: { project: asset.projectSlug, asset: asset.slug },
-      search: { v: number },
+      search: (prev) => versionSearch(prev, number),
     });
   }
   useShortcuts([
@@ -108,7 +109,7 @@ export function VersionList({
                 <Link
                   to="/p/$project/a/$asset"
                   params={{ project: asset.projectSlug, asset: asset.slug }}
-                  search={{ v: version.number }}
+                  search={{ v: version.number, tab: "versions" }}
                   // Steht `?v=` schon in der Adresse, setzt der Router selbst `aria-current="page"`.
                   aria-current={isShown ? "true" : undefined}
                   className="inline-flex font-medium hover:underline max-lg:min-h-11 max-lg:items-center"

@@ -163,7 +163,7 @@ Open feedback: 1 group.
 space-boys/anker  Anker  (asset, v1, draft)
   https://kiste.example.org/p/space-boys/a/anker
   Thread 01a15634-2de1-7000-92b7-2ed129cd99f2  v1  (yours, you are mentioned)  open since 2026-10-19 22:07 UTC
-    https://kiste.example.org/p/space-boys/a/anker?v=1
+    https://kiste.example.org/p/space-boys/a/anker?v=1&thread=01a15634-2de1-7000-92b7-2ed129cd99f2
     @rainer, 2026-10-19 22:07 UTC:
       Rost zu orange, bitte mehr Blau. @comfy-bot
 
@@ -610,7 +610,7 @@ Jeder Anker kann `on` tragen, die Datei, auf die er sich bezieht: Standard ist d
 space-boys/anker  Anker  (asset, v1, draft)
   https://kiste.example.org/p/space-boys/a/anker
   Thread 01a15a11-730b-7000-abe2-7d98b3b0efbb  v1  (yours, you are mentioned)  open since 2026-10-20 16:07 UTC
-    https://kiste.example.org/p/space-boys/a/anker?v=1
+    https://kiste.example.org/p/space-boys/a/anker?v=1&thread=01a15a11-730b-7000-abe2-7d98b3b0efbb
     Location: x 0.61 · y 0.56 (px 390/269)
     @rainer, 2026-10-20 16:07 UTC:
       Rost zu orange, bitte mehr Blau. @comfy-bot

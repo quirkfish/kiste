@@ -60,9 +60,10 @@ test("fix reported: Start → asset page → A approves; the entry leaves the st
   await expect(questions(page).getByRole("heading", { name: "Questions for you 2" })).toBeVisible();
   await expect(mainNav(page).getByRole("link", { name: "Start 2" })).toBeVisible();
 
-  // Der Link führt auf die Seite des Assets; dort gibt A die aktuelle Version frei.
+  // Der Link führt auf die Seite des Assets (wegen des gemeldeten Fixes in die Kommentare); dort gibt A die aktuelle
+  // Version frei.
   await entry(questions(page), "Anchor").click();
-  await expect(page).toHaveURL(/\/p\/space-boys\/a\/anchor$/);
+  await expect(page).toHaveURL(/\/p\/space-boys\/a\/anchor\?tab=comments$/);
   await expect(page.getByRole("heading", { name: "Anchor", level: 1 })).toBeVisible();
   await page.locator("h1").click();
   await page.keyboard.press("a");
@@ -123,7 +124,7 @@ test("fix reported, then commented: the entry moves to “With Claude” (open t
 
   // Bei Claude → die Seite des Assets: der offene Thread; „Resolve“ beendet das Warten.
   await waiting.click();
-  await expect(page).toHaveURL(/\/p\/space-boys\/a\/anchor$/);
+  await expect(page).toHaveURL(/\/p\/space-boys\/a\/anchor\?tab=comments$/);
   await comments
     .getByRole("listitem")
     .filter({ hasText: "The rust is too orange" })
@@ -153,7 +154,7 @@ test("mentioned: Start → asset page → reply in the thread and resolve it; th
   await page.goto("/");
   await expect(entry(questions(page), "Hull")).toHaveText("HullMentions you");
   await entry(questions(page), "Hull").click();
-  await expect(page).toHaveURL(/\/p\/space-boys\/a\/hull$/);
+  await expect(page).toHaveURL(/\/p\/space-boys\/a\/hull\?tab=comments$/);
   const comments = page.getByRole("region", { name: "Comments" });
   const thread = comments.getByRole("listitem").filter({ hasText: "is the blue right?" });
   await thread.getByRole("button", { name: "Reply", exact: true }).click();

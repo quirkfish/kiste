@@ -83,7 +83,8 @@ describe("GET /feedback/open", () => {
           id: comment.body.id,
           version: 1,
           reasons: ["own_version"],
-          url: "http://localhost:3000/p/space-boys/a/anker?v=1",
+          // Der Link springt in der Web-UI zum Thread (Reiter „Kommentare“, ADR 0029).
+          url: `http://localhost:3000/p/space-boys/a/anker?v=1&thread=${comment.body.id}`,
           comments: [
             {
               id: comment.body.id,
@@ -322,7 +323,7 @@ describe("GET /feedback/open", () => {
       "https://kiste.example.org/p/space-boys/a/boje",
     ]);
     expect(first.body.items[0].threads[0].url).toBe(
-      "https://kiste.example.org/p/space-boys/a/anker?v=1",
+      `https://kiste.example.org/p/space-boys/a/anker?v=1&thread=${first.body.items[0].threads[0].id}`,
     );
     const second = await poll(
       bot,

@@ -109,7 +109,7 @@ test.describe("phone, 390 × 844", () => {
 
     // Die Frage führt auf die Seite des Assets; dort sind Kommentieren und Freigeben Ziele von 44 px.
     await question(page, "Hangar Gate").tap();
-    await expect(page).toHaveURL(/\/p\/space-boys\/a\/hangar-gate$/);
+    await expect(page).toHaveURL(/\/p\/space-boys\/a\/hangar-gate\?tab=comments$/);
     await expect(page.getByRole("heading", { name: "Hangar Gate", level: 1 })).toBeVisible();
     await expectPhoneFit(page, "asset page from the start");
     const approve = page
@@ -261,6 +261,9 @@ test.describe("phone, 390 × 844", () => {
     // Der Marker misst 44 px zum Tippen, auch wenn der Punkt kleiner ist: Alle vier Ecken des Quadrats treffen ihn.
     const marker = stage.getByRole("button", { name: /^Point 1: Rost zu orange/ });
     await expect(marker).toBeVisible();
+    // Nach dem Abschicken geht der Fokus an „Kommentar schreiben“ im Reiter unter der Bühne (ADR 0029); die Seite scrollt
+    // dorthin. Gemessen wird am Marker im Bild.
+    await marker.scrollIntoViewIfNeeded();
     const dot = await box(marker);
     const centre = { x: dot.x + dot.width / 2, y: dot.y + dot.height / 2 };
     const hits = await page.evaluate(

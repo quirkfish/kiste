@@ -511,7 +511,7 @@ test("Zeitleiste: Version 1 zeigt ihren Wechsel mit Begründung, „Alle Version
   // Mit Versionsbezug: Die Version 2 ist ein Link dorthin, die angezeigte Version 1 nur Text.
   const entry = within(all.getByText(/Sieht gut aus/).closest("li") as HTMLElement);
   expect(entry.getByRole("link", { name: "Version 2" }).getAttribute("href")).toBe(
-    "/p/space-boys/a/hull?v=2",
+    "/p/space-boys/a/hull?v=2&tab=comments",
   );
   const own = within(all.getByText(/Zu dunkel,/).closest("li") as HTMLElement);
   expect(own.getByText("Version 1").closest("a")).toBeNull();

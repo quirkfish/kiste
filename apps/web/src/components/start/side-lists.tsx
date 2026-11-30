@@ -12,10 +12,13 @@ import { hardError } from "@/lib/errors";
 import { decidingSetIds } from "@/lib/held-actions";
 import { useLoadMore } from "@/lib/hooks";
 import { entryTime, type InboxEntry } from "@/lib/inbox";
-import { groupByProject } from "@/lib/start";
+import { entrySearch, groupByProject } from "@/lib/start";
 import { cn } from "@/lib/utils";
 
-/** Link auf die Seite, wo über den Eintrag entschieden wird: das Set bzw. das Asset (ADR 0029, Abschnitt 2). */
+/**
+ * Link auf die Seite, wo über den Eintrag entschieden wird: das Set bzw. das Asset (ADR 0029, Abschnitt 2), bei einem
+ * Kommentar im Reiter „Kommentare“.
+ */
 function EntryLink({
   entry,
   className,
@@ -38,7 +41,7 @@ function EntryLink({
     <Link
       to="/p/$project/a/$asset"
       params={{ project: entry.projectSlug, asset: entry.slug }}
-      search={{}}
+      search={entrySearch(entry)}
       className={className}
     >
       {children}

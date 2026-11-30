@@ -57,7 +57,8 @@ function ResolvedInfo({ asset, root, shown }: { asset: Asset; root: Comment; sho
  * dem Kommentar seine Kopfzeile (Nummer, Ort) und rechts der Ausschnitt der Stelle; er und sein Marker im Viewer
  * heben einander hervor, wenn der Zeiger oder der Fokus auf einem von beiden liegt, und ein Klick auf den Marker holt
  * den Fokus hierher. Antworten, Erledigen und Wieder öffnen gibt es ab der Rolle Kommentator; Ändern und Löschen regelt
- * `mayChange` (eigene ab Kommentator, fremde der Projekt-Admin).
+ * `mayChange` (eigene ab Kommentator, fremde der Projekt-Admin). `targeted`: Die Seite springt zu diesem Thread (Link
+ * mit `?thread=`); er kommt ins Bild, bekommt den Fokus und bleibt hervorgehoben.
  */
 export function CommentThread({
   asset,
@@ -65,6 +66,7 @@ export function CommentThread({
   versions,
   shown,
   me,
+  targeted = false,
   onMoved,
 }: {
   asset: Asset;
@@ -73,6 +75,7 @@ export function CommentThread({
   /** Nummer der angezeigten Version. */
   shown: number;
   me: User | null | undefined;
+  targeted?: boolean;
   onMoved: () => void;
 }) {
   const { t } = useTranslation();
@@ -112,6 +115,12 @@ export function CommentThread({
     item.current?.scrollIntoView?.({ block: "nearest" });
     item.current?.focus({ preventScroll: true });
   }, [selection, root.id]);
+  // Der Sprung aus der Adresse: einmal beim Erscheinen (bzw. wenn der Thread zum Ziel wird).
+  useEffect(() => {
+    if (!targeted) return;
+    item.current?.scrollIntoView?.({ block: "start" });
+    item.current?.focus({ preventScroll: true });
+  }, [targeted]);
   const version = versions.find((candidate) => candidate.number === root.version);
 
   const rootItem = (
@@ -129,10 +138,13 @@ export function CommentThread({
   return (
     <li
       ref={item}
+      id={`thread-${root.id}`}
+      tabIndex={targeted ? -1 : undefined}
+      data-targeted={targeted || undefined}
       className={cn(
         "grid gap-2 rounded-lg border p-2.5",
-        pin && "outline-none focus-visible:ring-3 focus-visible:ring-ring",
-        active && "border-signal ring-1 ring-signal",
+        (pin || targeted) && "outline-none focus-visible:ring-3 focus-visible:ring-ring",
+        (active || targeted) && "border-signal ring-1 ring-signal",
       )}
       // Nur verortete Threads sind mit einem Marker verknüpft; die ohne Ort bleiben, wie sie waren.
       {...(pins &&

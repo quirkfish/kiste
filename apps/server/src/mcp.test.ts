@@ -1191,7 +1191,7 @@ describe("Werkzeuge", () => {
         id: comment.body.id,
         version: 1,
         reasons: ["own_version"],
-        url: `${TEST_PUBLIC_URL}/p/space-boys/a/anker?v=1`,
+        url: `${TEST_PUBLIC_URL}/p/space-boys/a/anker?v=1&thread=${comment.body.id}`,
         comments: [{ author: "anna", body: "Der Rost ist zu **orange**" }],
       },
     ]);

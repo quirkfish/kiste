@@ -1,5 +1,6 @@
 import { seed, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
+import { assetAction } from "./helpers.ts";
 
 // Gast-Links auf der Asset-Seite gegen den echten Server (#216, F-76, ADR 0019): anlegen, der Link einmal sichtbar und
 // kopierbar, danach nirgends mehr in der Seite; die Liste; der Abruf ohne Anmeldung (Playwrights `request`, ohne Cookie)
@@ -20,7 +21,7 @@ test("create a guest link, see it once, list it, the guest fetch works; revoke i
   await page.goto("/p/space-boys/a/hull");
   const panel = page.getByRole("region", { name: "Guest links" });
   await expect(panel.getByText("No guest link yet")).toBeVisible();
-  await page.getByRole("button", { name: "Guest link", exact: true }).click();
+  await assetAction(page, "Guest link");
   const dialog = page.getByRole("dialog", { name: "Create guest link" });
   await expect(dialog.getByRole("combobox", { name: "Version" })).toHaveValue("1");
   await expect(dialog.getByRole("combobox", { name: "Valid for" })).toHaveValue("7");
@@ -60,7 +61,7 @@ test("create a guest link, see it once, list it, the guest fetch works; revoke i
   expect((await shared.json()).name).toBe("Hull");
 
   // Ein neuer Dialog zeigt das Formular, nicht den alten Link.
-  await page.getByRole("button", { name: "Guest link", exact: true }).click();
+  await assetAction(page, "Guest link");
   await expect(dialog.getByRole("button", { name: "Create link" })).toBeVisible();
   expect(await page.content()).not.toContain(token);
   await dialog.getByRole("button", { name: "Cancel" }).click();

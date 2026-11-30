@@ -9995,7 +9995,7 @@ export interface components {
             createdAt: string;
             /** @description Letzte Änderung durch andere (Kommentar, Antwort, Bearbeitung) oder letztes Wiederöffnen, durch wen auch immer; damit vergleicht `since` */
             changedAt: string;
-            /** @description Die kommentierte Version in der Web-UI */
+            /** @description Der Thread in der Web-UI: an einem Asset die kommentierte Version mit dem Thread (`?v=<n>&thread=<id>`, öffnet die Kommentare), an einem Set der Kandidat (`?c=<n>`) */
             url: string;
             /** @description Wurzelkommentar zuerst, dann die Antworten, älteste zuerst */
             comments: components["schemas"]["FeedbackComment"][];

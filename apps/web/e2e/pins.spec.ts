@@ -198,7 +198,8 @@ test("pins: resolving the thread turns its marker green with a check mark; reope
     anchor: { kind: "point", x: 0.3, y: 0.4 },
   });
 
-  await page.goto("/p/ships/a/hull");
+  // Im Reiter „Kommentare“ (ADR 0029) stehen die Threads neben der Bühne.
+  await page.goto("/p/ships/a/hull?tab=comments");
   await expect(imageOf(page, "Hull")).toHaveJSProperty("naturalWidth", 1200);
   const stage = stageOf(page, "Hull");
   const open = stage.getByRole("button", { name: "Point 1: Rost zu orange" });
@@ -271,7 +272,11 @@ test("pins: a new version shows the open point of the earlier one as a dashed gh
   // Nur lesbar: Die Karte zeigt den Kommentar und führt zur Version 1.
   await ghost.click();
   await expect(stage.getByText("From version 1, read only.")).toBeVisible();
-  await expect(stage.getByRole("link", { name: "Version 1" })).toHaveAttribute("href", /\?v=1$/);
+  // Der Link öffnet dort die Kommentare (ADR 0029).
+  await expect(stage.getByRole("link", { name: "Version 1" })).toHaveAttribute(
+    "href",
+    /\?v=1&tab=comments$/,
+  );
   await page.keyboard.press("Escape");
   await expect(stage.getByText("From version 1, read only.")).toBeHidden();
 

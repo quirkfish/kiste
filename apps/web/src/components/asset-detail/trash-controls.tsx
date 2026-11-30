@@ -19,16 +19,21 @@ import {
 } from "@/components/ui/dialog";
 import { useCan } from "@/lib/can";
 
-/** In den Papierkorb legen (ab Bearbeiter, ADR 0024); ein Asset im Spiel meldet der Server mit `in_game`. */
-export function TrashButton({ asset, label }: { asset: Asset; label?: string }) {
-  const { t } = useTranslation();
+/** In den Papierkorb legen (ADR 0024); ein Asset im Spiel meldet der Server mit `in_game`. */
+export function useTrash(asset: Asset) {
   const update = useAssetUpdate();
-  const mayWrite = useCan(asset.projectSlug, "write");
-  const trash = useMutation({
+  return useMutation({
     mutationFn: async () =>
       unwrap(await client.api.POST("/assets/{id}/trash", { params: { path: { id: asset.id } } })),
     onSuccess: update,
   });
+}
+
+/** In den Papierkorb legen (ab Bearbeiter, ADR 0024); ein Asset im Spiel meldet der Server mit `in_game`. */
+export function TrashButton({ asset, label }: { asset: Asset; label?: string }) {
+  const { t } = useTranslation();
+  const mayWrite = useCan(asset.projectSlug, "write");
+  const trash = useTrash(asset);
   if (!mayWrite || asset.deletedAt) return null;
   return (
     <>

@@ -211,6 +211,9 @@ test("image viewer: fitted, the wheel outwards and the arrow keys scroll the pag
   await data.createProject("Scans");
   await data.createFile("scans", "Large", { path: "large.png", data: blob(LARGE) });
 
+  // Ein niedriges Fenster: Die Asset-Seite füllt sonst genau das Fenster (ADR 0029), hier ist sie höher (die Bühne hat
+  // ihre Mindesthöhe).
+  await page.setViewportSize({ width: 1280, height: 400 });
   await page.goto("/p/scans/a/large");
   const stage = stageOf(page, "Large");
   await expect(imageOf(page, "Large")).toHaveJSProperty("naturalWidth", 2048);
@@ -231,7 +234,7 @@ test("image viewer: fitted, the wheel outwards and the arrow keys scroll the pag
     await main.evaluate((el) => el.scrollTo(0, 0));
     await expect.poll(scrolled).toBe(0);
   }
-  // Die Seite ist höher als der Bildschirm: Unter dem Viewer folgen Versionen, Metadaten und Dateien.
+  // Die Seite ist höher als der Bildschirm: Unter dem Viewer folgt die Versionsleiste.
   expect(await main.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(100);
 
   // Rad nach unten heißt verkleinern: eingepasst nichts zu tun, also scrollt die Seite.

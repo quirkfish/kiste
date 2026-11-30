@@ -187,8 +187,9 @@ test("Fragen an dich: nach Projekt gruppiert, Titel und Grund, Link auf Asset bz
   const questions = card("Questions for you");
   const space = within(await questions.findByRole("region", { name: "Space Boys" }));
   expect(space.getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
-    ["AnkerFixes your feedback · Mentions you", "/p/space-boys/a/anker"],
-    ["TorFixes your feedback", "/p/space-boys/a/tor"],
+    // Wer wegen eines Kommentars wartet, landet im Reiter „Kommentare“ der Asset-Seite (ADR 0029, #400).
+    ["AnkerFixes your feedback · Mentions you", "/p/space-boys/a/anker?tab=comments"],
+    ["TorFixes your feedback", "/p/space-boys/a/tor?tab=comments"],
   ]);
   const moon = within(questions.getByRole("region", { name: "Moon" }));
   expect(moon.getByRole("link").getAttribute("href")).toBe("/p/moon/sets/krater-run");

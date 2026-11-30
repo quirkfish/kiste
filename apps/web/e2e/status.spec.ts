@@ -2,6 +2,7 @@ import { unwrap } from "@kiste/api";
 import type { Page } from "@playwright/test";
 import { COMFY_PNG, seed, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
+import { assetTab } from "./helpers.ts";
 
 const panel = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
 /** Kopf der Detailseite mit dem Status der angezeigten Version. */
@@ -48,6 +49,7 @@ test("status: reject with a reason, the reason shows, a new version starts as a 
   await expect(actions(page, 1)).toBeFocused();
 
   // Die Begründung steht als eigener Eintrag zwischen den Kommentaren, mit Urheber und ohne Kommentar-Aktionen ...
+  await assetTab(page, "Comments");
   const entry = panel(page, "Comments")
     .getByRole("listitem")
     .filter({ hasText: "Too dark, edges are jagged" });
@@ -55,6 +57,7 @@ test("status: reject with a reason, the reason shows, a new version starts as a 
   await expect(entry.getByText("set the status to")).toBeVisible();
   await expect(entry.getByRole("button")).toHaveCount(0);
   // ... und im Verlauf der Version.
+  await assetTab(page, "Versions");
   const versions = panel(page, "Versions");
   await versions.getByText("Status history (1 change)").click();
   await expect(versions.getByText("Too dark, edges are jagged")).toBeVisible();
@@ -104,6 +107,7 @@ test("status: reject with a reason, the reason shows, a new version starts as a 
     }),
   );
   expect(stored.status).toBe("rejected");
+  await assetTab(page, "Comments");
   const comments = panel(page, "Comments");
   await expect(comments.getByText("Too dark, edges are jagged")).toBeHidden();
   await comments.getByRole("checkbox", { name: "All versions" }).check();
@@ -112,7 +116,7 @@ test("status: reject with a reason, the reason shows, a new version starts as a 
       .getByRole("listitem")
       .filter({ hasText: "Too dark, edges are jagged" })
       .getByRole("link", { name: "Version 1" }),
-  ).toHaveAttribute("href", /\?v=1$/);
+  ).toHaveAttribute("href", /\?v=1&tab=comments$/);
 });
 
 /**
@@ -199,6 +203,7 @@ test.describe("on a phone", () => {
     await dialog.getByRole("button", { name: "Reject", exact: true }).tap();
     await expect(dialog).toBeHidden();
     await expect(head(page).getByText("Rejected", { exact: true })).toBeVisible();
+    await assetTab(page, "Comments");
     await expect(
       panel(page, "Comments").getByRole("listitem").filter({ hasText: "Zu lang, bitte kürzen" }),
     ).toBeVisible();

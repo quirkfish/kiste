@@ -27,7 +27,13 @@ export function PhoneSheet({
   const wide = useWide();
   return (
     <>
-      <div aria-hidden className="fixed inset-0 z-40 bg-black/40 lg:hidden" />
+      {/* Ein Tipp aufs Tuch nimmt dem Formular auch den Fokus nicht: Der Browser schickt nach einer Berührung ein `mousedown`
+          an die Stelle, und das Tuch liegt dort schon, wenn das Blatt aus derselben Berührung entstand (ein Punkt im Bild). */}
+      <div
+        aria-hidden
+        className="fixed inset-0 z-40 bg-black/40 lg:hidden"
+        onMouseDown={(event) => event.preventDefault()}
+      />
       <fieldset
         ref={ref}
         id={id}

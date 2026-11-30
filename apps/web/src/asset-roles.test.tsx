@@ -6,6 +6,7 @@ import { afterEach, expect, test } from "vitest";
 import { roleLoaded } from "./test-roles";
 import {
   type Call,
+  chooseAssetAction,
   comment,
   type FakeState,
   fakeServer,
@@ -72,8 +73,9 @@ const CONTROLS = {
   addTag: () => screen.queryByLabelText("Add tag"),
   removeTag: () => screen.queryByRole("button", { name: "Remove tag schiff" }),
   upload: () => screen.queryByRole("button", { name: "Upload new version" }),
-  move: () => screen.queryByRole("button", { name: "Move" }),
-  archive: () => screen.queryByRole("button", { name: "Archive" }),
+  // Im Menü „…“ (ADR 0029); `visible` öffnet es dafür.
+  move: () => screen.queryByRole("menuitem", { name: "Move" }),
+  archive: () => screen.queryByRole("menuitem", { name: "Archive" }),
   makeCurrent: () => screen.queryByRole("button", { name: "Make version 1 current" }),
   review: () => screen.queryByRole("button", { name: "To review" }),
   approve: () => screen.queryByRole("button", { name: /^Approve/ }),
@@ -114,13 +116,30 @@ const NOTICE: Record<ProjectRole, string | null> = {
   project_admin: null,
 };
 
-const visible = () => ALL.filter((control) => CONTROLS[control]() !== null);
+const MENU: readonly Control[] = ["move", "archive"];
+/**
+ * Die sichtbaren Knöpfe und Felder: erst die auf der Seite, dann die im Menü „…“ (solange es offen ist, sind die übrigen
+ * für Screenreader verborgen). Das Menü geht danach wieder zu.
+ */
+async function visible() {
+  const outside = ALL.filter((control) => !MENU.includes(control) && CONTROLS[control]() !== null);
+  const more = screen.queryByRole("button", { name: "More actions" });
+  const inside: Control[] = [];
+  if (more) {
+    fireEvent.keyDown(more, { key: "Enter" });
+    const menu = await screen.findByRole("menu");
+    inside.push(...MENU.filter((control) => CONTROLS[control]() !== null));
+    fireEvent.keyDown(menu, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  }
+  return ALL.filter((control) => outside.includes(control) || inside.includes(control));
+}
 
 test.each(Object.keys(VISIBLE) as ProjectRole[])("Asset-Seite als %s", async (role) => {
   const { page } = await open({ me: { isAdmin: false }, projects: projectsAs(role) });
   await roleLoaded("Space Boys");
 
-  await waitFor(() => expect(visible()).toEqual(VISIBLE[role]));
+  await waitFor(async () => expect(await visible()).toEqual(VISIBLE[role]));
   const notice = NOTICE[role];
   if (notice) expect(page.getByText(notice)).toBeTruthy();
   else expect(page.queryByText(/In this project you can/)).toBeNull();
@@ -131,7 +150,7 @@ test.each(Object.keys(VISIBLE) as ProjectRole[])("Asset-Seite als %s", async (ro
 test("Projekt-Admin: Verschieben bietet genau die aktiven Projekte, in denen er Bearbeiter oder mehr ist", async () => {
   await open({ me: { isAdmin: false }, projects: projectsAs("project_admin") });
   await roleLoaded("Space Boys");
-  fireEvent.click(await screen.findByRole("button", { name: "Move" }));
+  await chooseAssetAction("Move");
   const dialog = within(await screen.findByRole("dialog", { name: "Move asset" }));
   const options = within(dialog.getByLabelText("Target project")).getAllByRole("option");
   expect(options.map((option) => option.textContent)).toEqual(["Moon Base"]);
@@ -146,7 +165,7 @@ test("Projekt-Admin ohne ein Zielprojekt mit Schreibrecht: der Hinweis, dass es 
     ],
   });
   await roleLoaded("Space Boys");
-  fireEvent.click(await screen.findByRole("button", { name: "Move" }));
+  await chooseAssetAction("Move");
   const dialog = within(await screen.findByRole("dialog", { name: "Move asset" }));
   expect(dialog.getByText("There is no other active project to move to.")).toBeTruthy();
   expect(dialog.queryByLabelText("Target project")).toBeNull();
@@ -157,7 +176,7 @@ test("globale Admins sehen alles sofort, ohne dass die Projektliste beantwortet 
     projects: projectsAs("viewer"),
     projectsBlocked: new Promise(() => {}),
   });
-  expect(visible()).toEqual(ALL);
+  expect(await visible()).toEqual(ALL);
   expect(page.queryByText(/In this project you can/)).toBeNull();
 });
 
@@ -172,12 +191,12 @@ test.each(["viewer", "commenter"] as const)(
     });
     // Die Seite steht, die Rolle ist noch unbekannt: kein Knopf, auch nicht kurz, und noch kein Hinweis.
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
-    expect(visible()).toEqual([]);
+    expect(await visible()).toEqual([]);
     expect(page.queryByText(/In this project you can/)).toBeNull();
 
     projects.release();
     await roleLoaded("Space Boys");
-    await waitFor(() => expect(visible()).toEqual(VISIBLE[role]));
+    await waitFor(async () => expect(await visible()).toEqual(VISIBLE[role]));
     expect(page.getByText(NOTICE[role] ?? "")).toBeTruthy();
   },
 );

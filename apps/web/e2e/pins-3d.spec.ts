@@ -283,7 +283,7 @@ test("pins 3D: points of an earlier version do not show on the new one (no ghost
     { note: "zweite Fassung" },
   );
 
-  await page.goto("/p/models/a/hull");
+  await page.goto("/p/models/a/hull?tab=comments");
   await expect(stage).toHaveAttribute("aria-busy", "false");
   await expect(commentsOf(page).getByText(/open on other versions|other version/)).toBeVisible();
   await expect(stage.getByRole("button", { name: /^Point/ })).toHaveCount(0);

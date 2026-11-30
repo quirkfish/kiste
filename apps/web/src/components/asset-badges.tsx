@@ -33,7 +33,7 @@ export const TYPE_ICONS: Record<AssetType, LucideIcon> = {
   other: FileIcon,
 };
 
-const STATUS_STYLES: Record<NonNullable<SearchHit["status"]>, string> = {
+export const STATUS_STYLES: Record<NonNullable<SearchHit["status"]>, string> = {
   draft: "bg-status-draft text-status-draft-fg",
   review: "bg-status-review text-status-review-fg",
   approved: "bg-status-approved text-status-approved-fg",
@@ -41,7 +41,7 @@ const STATUS_STYLES: Record<NonNullable<SearchHit["status"]>, string> = {
 };
 
 /** Die Form des Status: Farbe allein trägt ihn nicht (neben dem Text steht ein Zeichen, das auch ohne Farbe unterscheidet). */
-const STATUS_ICONS: Record<NonNullable<SearchHit["status"]>, LucideIcon> = {
+export const STATUS_ICONS: Record<NonNullable<SearchHit["status"]>, LucideIcon> = {
   draft: CircleDashedIcon,
   review: ClockIcon,
   approved: CheckIcon,

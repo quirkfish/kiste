@@ -1,6 +1,7 @@
 import { seed, setupAdmin } from "./data.ts";
 import { apiAs, inviteMember, ROLE_USERS } from "./data-team.ts";
 import { expect, test } from "./fixtures.ts";
+import { assetAction } from "./helpers.ts";
 
 // Die Rolle im Web folgt dem Server live (#189): Wer herabgestuft wird, während die Seite offen ist, bekommt bei der
 // nächsten Aktion 403 `insufficient_role`, und die Oberfläche lädt die Projektliste mit der neuen Rolle nach. Geprüft
@@ -64,7 +65,7 @@ test("a demoted editor gets 403 insufficient_role on the next action and the pro
       ? `archive ${r.status()} ${body.error?.code}`
       : `projects ${body.items.map((p: { role: string }) => p.role).join(",")}`;
   });
-  await page.getByRole("button", { name: "Archive" }).click();
+  await assetAction(page, "Archive");
 
   await expect
     .poll(() => {

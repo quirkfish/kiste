@@ -3,7 +3,7 @@ import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { AssetDetail } from "@/components/asset-detail/asset-detail";
 import { AssetLoader } from "@/components/asset-detail/asset-loader";
-import { parseVersionSearch } from "@/lib/asset-version";
+import { parseVersionSearch, shownTab } from "@/lib/asset-version";
 import { rememberAsset } from "@/lib/recent";
 
 export const Route = createFileRoute("/_app/p/$project/a/$asset")({
@@ -20,7 +20,9 @@ function Remembered({ asset }: { asset: Asset }) {
 
 function AssetPage() {
   const { project, asset: slug } = Route.useParams();
-  const { v } = Route.useSearch();
+  const search = Route.useSearch();
+  const { v } = search;
+  const navigate = Route.useNavigate();
   return (
     <AssetLoader project={project} slug={slug}>
       {(asset) =>
@@ -37,7 +39,24 @@ function AssetPage() {
           // Kommentar oder ein offener Dialog gehört zum Asset davor.
           <>
             <Remembered asset={asset} />
-            <AssetDetail key={asset.id} asset={asset} requested={v} />
+            <AssetDetail
+              key={asset.id}
+              asset={asset}
+              requested={v}
+              tab={shownTab(search)}
+              thread={search.thread}
+              onTabChange={(tab) =>
+                // „Details“ ist der Standard und steht nicht in der Adresse; ein Sprung zu einem Thread gehört zu „Kommentare“.
+                void navigate({
+                  search: (prev) => ({
+                    ...prev,
+                    tab: tab === "details" ? undefined : tab,
+                    thread: tab === "comments" ? prev.thread : undefined,
+                  }),
+                  replace: true,
+                })
+              }
+            />
           </>
         )
       }

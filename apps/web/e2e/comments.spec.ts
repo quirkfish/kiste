@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { seed, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
-import { hitRow, libraryFilters } from "./helpers.ts";
+import { assetTab, hitRow, libraryFilters } from "./helpers.ts";
 
 const panel = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
 const card = hitRow;
@@ -31,20 +31,19 @@ async function commentReplyResolve(page: Page, baseURL: string, phone: boolean) 
   await expect(card(page, "Brief")).toBeVisible();
   await expect(card(page, "Brief").getByText(/open comment/)).toBeHidden();
 
-  await page.goto("/p/moon-base/a/brief");
+  await page.goto("/p/moon-base/a/brief?tab=comments");
   await expect(comments.getByText("No comments on version 1 yet.")).toBeVisible();
-  // Auf dem Handy steht das Panel unter dem Viewer und vor den Versionen, am Desktop daneben und nach den Versionen.
+  // Der Reiter „Kommentare“ (ADR 0029): auf dem Handy unter dem Viewer, am Desktop daneben.
   await expect(page.getByRole("region", { name: "Text viewer" })).toBeVisible();
-  const [viewer, box, versions] = await Promise.all([
+  const [viewer, box] = await Promise.all([
     page.getByRole("region", { name: "Text viewer" }).boundingBox(),
     comments.boundingBox(),
-    panel(page, "Versions").boundingBox(),
   ]);
   if (phone) {
-    expect(viewer && box && versions && viewer.y < box.y && box.y < versions.y).toBe(true);
+    expect(viewer && box && viewer.y < box.y).toBe(true);
     expect(await overflows()).toBe(false);
   } else {
-    expect(viewer && box && versions && viewer.x < box.x && versions.y < box.y).toBe(true);
+    expect(viewer && box && viewer.x < box.x).toBe(true);
   }
 
   // Kommentieren: Mit @ und ein paar Buchstaben kommt die Liste, Pfeile und Enter wählen, der Text bleibt dahinter.
@@ -100,6 +99,7 @@ async function commentReplyResolve(page: Page, baseURL: string, phone: boolean) 
 
   // Erledigen: Es gibt keine spätere Version, also genügt ein Tipp. Der Thread wandert in „erledigt“.
   await card(page, "Brief").getByRole("link", { name: "Brief", exact: true }).click();
+  await assetTab(page, "Comments");
   await press(
     comments
       .getByRole("listitem")
@@ -152,7 +152,7 @@ test("comments: threads per version, 'all versions', resolve with the fixing ver
   const comments = panel(page, "Comments");
 
   // Die aktuelle Version 2 zeigt nur ihren Kommentar; der von Version 1 steht als Hinweis da.
-  await page.goto("/p/moon-base/a/hull");
+  await page.goto("/p/moon-base/a/hull?tab=comments");
   await expect(comments.getByText("Logo sitzt gut")).toBeVisible();
   await expect(comments.getByText("Der Rumpf ist zu dunkel")).toBeHidden();
   await expect(comments.getByText("1 open thread on other versions.")).toBeVisible();
@@ -162,8 +162,14 @@ test("comments: threads per version, 'all versions', resolve with the fixing ver
   await expect(comments.getByText("Der Rumpf ist zu dunkel")).toBeVisible();
   await comments.getByRole("checkbox", { name: "All versions" }).uncheck();
 
-  // Version 1 über den Link der Versionsliste: Dort steht ihr Thread; erledigt wird mit der Version, die ihn behebt.
-  await panel(page, "Versions").getByRole("link", { name: "Version 1", exact: true }).click();
+  // Version 1 über die Versionsleiste unter der Bühne (der Reiter bleibt): Dort steht ihr Thread; erledigt wird mit der
+  // Version, die ihn behebt.
+  await page
+    .getByRole("navigation", { name: "Version strip" })
+    .getByRole("link", { name: /^v1/ })
+    .click();
+  await expect(page).toHaveURL(/[?&]v=1(&|$)/);
+  await expect(page).toHaveURL(/[?&]tab=comments(&|$)/);
   const thread = comments.getByRole("listitem").filter({ hasText: "zu dunkel" });
   await expect(thread).toBeVisible();
   await thread.getByRole("button", { name: "Resolve" }).click();
@@ -173,7 +179,10 @@ test("comments: threads per version, 'all versions', resolve with the fixing ver
   await comments.getByRole("button", { name: "1 resolved thread" }).click();
   const done = comments.getByRole("listitem").filter({ hasText: "zu dunkel" });
   await expect(done.getByText("fixed in")).toBeVisible();
-  await expect(done.getByRole("link", { name: "Version 2" })).toHaveAttribute("href", /\?v=2$/);
+  await expect(done.getByRole("link", { name: "Version 2" })).toHaveAttribute(
+    "href",
+    /\?v=2&tab=comments$/,
+  );
 });
 
 test("comments: shortcut c opens the editor without typing, never inside inputs or the viewer stage; ? lists the shortcuts", async ({
@@ -187,8 +196,9 @@ test("comments: shortcut c opens the editor without typing, never inside inputs 
   const comments = panel(page, "Comments");
   const editor = comments.getByRole("combobox", { name: "New comment" });
 
+  // Die Seite beginnt im Reiter „Details“: Das Kürzel gilt trotzdem und öffnet „Kommentare“ (ADR 0029).
   await page.goto("/p/moon-base/a/hull");
-  await expect(comments.getByText("No comments on version 1 yet.")).toBeVisible();
+  await expect(comments).toBeHidden();
 
   // In Eingabefeldern ist c ein Buchstabe.
   const tag = page.getByLabel("Add tag");
@@ -209,6 +219,11 @@ test("comments: shortcut c opens the editor without typing, never inside inputs 
   await page.keyboard.press("c");
   await expect(editor).toBeFocused();
   await expect(editor).toHaveValue("");
+  await expect(page.getByRole("tab", { name: /^Comments/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(page).toHaveURL(/\?tab=comments$/);
   await editor.fill("Zwei Wörter");
   await page.keyboard.press("c");
   await expect(editor).toHaveValue("Zwei Wörterc");

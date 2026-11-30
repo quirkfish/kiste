@@ -30,13 +30,18 @@ const COMPOSE_KEY = "c";
  * aller Versionen; erledigte Threads sind eingeklappt. Hier entsteht auch ein neuer Kommentar zur angezeigten
  * Version, per Schaltfläche oder mit `c`. Antworten, Ändern, Löschen, Erledigen und Wiederöffnen stehen an den
  * Threads. Statuswechsel mit Begründung stehen als eigene, nur lesbare Einträge zwischen den offenen Threads, nach Zeit
- * geordnet; Kommentare sind sie nicht. Schreiben (Knopf, Editor, `c`) gibt es ab der Rolle Kommentator.
+ * geordnet; Kommentare sind sie nicht. Schreiben (Knopf, Editor, `c`) gibt es ab der Rolle Kommentator. `target` ist ein
+ * Thread, zu dem die Seite springt (aus der Adresse): Er kommt ins Bild und bekommt den Fokus, auch wenn er zu einer
+ * anderen Version gehört (dann zeigt das Panel alle Versionen) oder erledigt ist. `onReveal` hört, wenn das Panel ins Bild
+ * muss (`c` öffnet den Editor); eine Seite mit Reitern öffnet dann „Kommentare“.
  */
 export function CommentsPanel(props: {
   asset: Asset;
   versions: readonly Version[];
   /** Die angezeigte Version. */
   shown: Version;
+  target?: string;
+  onReveal?: () => void;
   className?: string;
 }) {
   return (
@@ -50,11 +55,15 @@ function Comments({
   asset,
   versions,
   shown,
+  target,
+  onReveal,
   className,
 }: {
   asset: Asset;
   versions: readonly Version[];
   shown: Version;
+  target?: string;
+  onReveal?: () => void;
   className?: string;
 }) {
   const { t, i18n } = useTranslation();
@@ -82,6 +91,7 @@ function Comments({
   }, [composing]);
 
   function openEditor() {
+    onReveal?.();
     if (composing) {
       textarea.current?.focus();
       editorBox.current?.scrollIntoView?.({ block: "nearest" });
@@ -117,6 +127,15 @@ function Comments({
   };
 
   const threads = buildThreads(comments.data ?? []);
+  // Der Sprung zu einem Thread (`target`), einmal je Ziel und im selben Rendern: Gehört er zu einer anderen Version, zeigt
+  // das Panel alle; ist er erledigt, klappt die Liste auf. Danach gehören die Umschalter wieder der Person.
+  const [jumped, setJumped] = useState<string>();
+  const targetThread = threads.find((thread) => thread.root.id === target);
+  if (target && targetThread && jumped !== target) {
+    setJumped(target);
+    if (targetThread.root.version !== shown.number) setAllVersions(true);
+    if (targetThread.root.state === "resolved") setShowResolved(true);
+  }
   const visible: Thread[] = allVersions
     ? threads
     : threads.filter((thread) => thread.root.version === shown.number);
@@ -160,6 +179,7 @@ function Comments({
       versions={versions}
       shown={shown.number}
       me={me}
+      targeted={thread.root.id === target}
       onMoved={focusCompose}
     />
   );

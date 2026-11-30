@@ -796,6 +796,22 @@
       "until": "v{{version}} · bis {{date}}"
     }
   },
+  "assetPage": {
+    "more": "Weitere Aktionen",
+    "tags": "Auf einen Blick",
+    "about": "Beschreibung und Tags",
+    "version": "v{{number}}",
+    "version_current": "v{{number}} · aktuell",
+    "neededFor": "Gebraucht für {{purpose}}",
+    "strip": "Versionsleiste",
+    "tabs": {
+      "label": "Bereiche des Assets",
+      "details": "Details",
+      "versions": "Versionen",
+      "comments": "Kommentare",
+      "count": "{{label}}, {{count}}"
+    }
+  },
   "guestLinks": {
     "open": "Gast-Link",
     "dialog": {
