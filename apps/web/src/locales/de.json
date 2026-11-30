@@ -156,7 +156,8 @@
   },
   "library": {
     "title": "Bibliothek",
-    "searchPlaceholder": "Was brauchst du?",
+    "searchPlaceholder": "Was brauchst du? Stichwörter statt Sätze",
+    "searchPlaceholderShort": "Was brauchst du?",
     "searchHint": "Stichwörter statt Sätze: Auch Füllwörter zählen als Wörter.",
     "allWords": "Alle Wörter müssen passen",
     "hideRejected": "Verworfene ausblenden",
@@ -261,7 +262,23 @@
       "open": "Treffer öffnen",
       "close": "Vorschau schließen"
     },
-    "showRejectedLabel": "Verworfene Treffer anzeigen"
+    "showRejectedLabel": "Verworfene Treffer anzeigen",
+    "sortBy": "Sortierung: {{sort}}",
+    "filters": {
+      "created": "Angelegt",
+      "more": "Weitere",
+      "done": "Fertig"
+    },
+    "chips": {
+      "label": "Aktive Filter",
+      "remove": "Filter {{label}} entfernen",
+      "range": "{{from}} – {{to}}",
+      "since": "Ab {{from}}",
+      "until": "Bis {{to}}",
+      "allWords": "Alle Wörter",
+      "withRejected": "Verworfene sichtbar",
+      "archived": "Archivierte sichtbar"
+    }
   },
   "common": {
     "cancel": "Abbrechen",
@@ -624,7 +641,6 @@
     "filters": {
       "label": "Assets filtern",
       "q": "Suchtext",
-      "qPlaceholder": "Was brauchst du?",
       "toggle": "Filter",
       "toggleActive": "Filter ({{count}})",
       "kind": "Art",

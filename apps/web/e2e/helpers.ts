@@ -385,3 +385,14 @@ export async function emulateSafeArea(
     insets: { top: 0, right: 0, bottom: 0, left: 0, ...insets },
   });
 }
+
+/**
+ * Öffnet die Filter der Bibliothek, wenn sie zu sind (ADR 0029: Popover am Rechner, Blatt auf dem Handy), und gibt sie
+ * zurück.
+ */
+export async function libraryFilters(page: Page) {
+  const filters = page.getByRole("dialog", { name: "Filters" });
+  if (!(await filters.isVisible())) await page.getByRole("button", { name: /^Filters/ }).click();
+  await expect(filters).toBeVisible();
+  return filters;
+}

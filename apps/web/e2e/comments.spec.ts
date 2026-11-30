@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { seed, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
-import { hitRow } from "./helpers.ts";
+import { hitRow, libraryFilters } from "./helpers.ts";
 
 const panel = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
 const card = hitRow;
@@ -92,10 +92,10 @@ async function commentReplyResolve(page: Page, baseURL: string, phone: boolean) 
   await expect(card(page, "Brief").getByText("1 open comment")).toBeVisible();
   await page.reload();
   await expect(card(page, "Brief").getByText("1 open comment")).toBeVisible();
-  // Auf dem Handy liegen die Filter hinter einer Schaltfläche.
-  if (phone) await page.getByRole("button", { name: "Filters" }).tap();
-  await page.getByRole("checkbox", { name: "With open comments" }).check();
+  // Die Filter liegen hinter dem Knopf „Filter“ (am Rechner ein Popover, auf dem Handy ein Blatt).
+  await (await libraryFilters(page)).getByRole("checkbox", { name: "With open comments" }).check();
   await expect(page).toHaveURL(/openComments=true/);
+  await page.keyboard.press("Escape");
   await expect(card(page, "Brief")).toBeVisible();
 
   // Erledigen: Es gibt keine spätere Version, also genügt ein Tipp. Der Thread wandert in „erledigt“.

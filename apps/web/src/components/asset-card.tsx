@@ -7,13 +7,14 @@ import { useTranslation } from "react-i18next";
 import { blobUrl, versionQuery } from "@/api";
 import {
   CreatorMark,
-  InGameBadge,
+  InGameTag,
   OpenCommentsBadge,
   StatusBadge,
   TYPE_ICONS,
 } from "@/components/asset-badges";
 import { AudioPlayButton } from "@/components/audio-play-button";
 import { AudioWaveformOverlay, waveTarget } from "@/components/audio-waveform";
+import { Crate } from "@/components/crate";
 import { Highlight, plainText } from "@/components/highlight";
 import { SpriteThumb } from "@/components/sprite/sprite-thumb";
 import { Badge } from "@/components/ui/badge";
@@ -153,20 +154,30 @@ export function CardCheckbox({
  * Das Projekt auf einer Karte: am Rechner ein Link zur Projektseite (er liegt über dem Link, der die Karte abdeckt). Am Handy
  * (unter `lg`) ist es Text: Die Karte ist dort das Ziel, und ein zweiter Link in ihr wäre zu klein für einen Finger.
  */
-export function ProjectLabel({ hit, name }: { hit: SearchHit; name: string }) {
+export function ProjectLabel({
+  hit,
+  name,
+  color,
+}: {
+  hit: SearchHit;
+  name: string;
+  /** Farbe des Projekts (ADR 0029): Die Kiste steht vor dem Namen. */
+  color?: string | null;
+}) {
   const wide = useWide();
   return (
-    <p className="truncate text-muted-foreground text-xs">
+    <p className="flex min-w-0 items-center gap-1.5 text-muted-foreground text-xs">
+      {color !== undefined && <Crate color={color} size="xs" />}
       {wide ? (
         <Link
           to="/p/$project"
           params={{ project: hit.projectSlug }}
-          className="relative hover:underline"
+          className="relative truncate hover:underline"
         >
           {name}
         </Link>
       ) : (
-        name
+        <span className="truncate">{name}</span>
       )}
     </p>
   );
@@ -271,10 +282,12 @@ function HitSprite({ hit }: { hit: SearchHit }) {
 export const AssetCard = memo(function AssetCard({
   hit,
   projectName,
+  projectColor,
   ...pick
 }: {
   hit: SearchHit;
   projectName?: string;
+  projectColor?: string | null;
 } & HitPick) {
   const { t } = useTranslation();
   const { highlights } = hit;
@@ -304,12 +317,12 @@ export const AssetCard = memo(function AssetCard({
             {highlights?.name ? <Highlight html={highlights.name} /> : hit.name}
           </Link>
         </h2>
-        {projectName && <ProjectLabel hit={hit} name={projectName} />}
+        {projectName && <ProjectLabel hit={hit} name={projectName} color={projectColor} />}
         <CardCreator hit={hit} />
         <div className="flex flex-wrap gap-1">
           <Badge>{t(`assets.type.${hit.type}`)}</Badge>
           {hit.status && <StatusBadge status={hit.status} />}
-          <InGameBadge usage={hit.usage} currentVersion={hit.currentVersion} />
+          <InGameTag usage={hit.usage} currentVersion={hit.currentVersion} />
           {hit.archivedAt && <Badge>{t("assets.archived")}</Badge>}
           {hit.openComments > 0 && <OpenCommentsBadge count={hit.openComments} />}
         </div>

@@ -7,9 +7,10 @@ import {
   hit,
   hitNames,
   hitRow,
+  libraryFilters,
   project,
   renderApp,
-  type,
+  sortMenu,
   version,
 } from "./test-utils";
 
@@ -67,7 +68,7 @@ test("Filter „Mit offenen Kommentaren“ steht in der Adresse, geht an den Ser
   await waitFor(() => expect(cards()).toEqual(["Hull", "Anchor", "Cabin"]));
   expect(lastSearch(calls)?.has("openComments")).toBe(false);
 
-  fireEvent.click(page.getByRole("checkbox", { name: "With open comments" }));
+  fireEvent.click((await libraryFilters()).getByRole("checkbox", { name: "With open comments" }));
   await waitFor(() => expect(cards()).toEqual(["Hull", "Anchor"]));
   expect(router.state.location.search).toEqual({ project: "space-boys", openComments: true });
   expect(lastSearch(calls)?.get("openComments")).toBe("true");
@@ -78,7 +79,7 @@ test("Filter „Mit offenen Kommentaren“ steht in der Adresse, geht an den Ser
   await waitFor(() => expect(cards()).toEqual(["Hull", "Anchor", "Cabin"]));
   expect(router.state.location.search).toEqual({ project: "space-boys" });
   expect(
-    (page.getByRole("checkbox", { name: "With open comments" }) as HTMLInputElement).checked,
+    (screen.getByRole("checkbox", { name: "With open comments" }) as HTMLInputElement).checked,
   ).toBe(false);
 
   // Aus der Adresse: Häkchen gesetzt und Anfrage mit dem Filter; ungültige Werte fallen weg.
@@ -87,7 +88,11 @@ test("Filter „Mit offenen Kommentaren“ steht in der Adresse, geht an den Ser
   renderApp("/bibliothek?project=space-boys&openComments=true");
   await waitFor(() => expect(cards()).toEqual(["Hull", "Anchor"]));
   expect(
-    (screen.getByRole("checkbox", { name: "With open comments" }) as HTMLInputElement).checked,
+    (
+      (await libraryFilters()).getByRole("checkbox", {
+        name: "With open comments",
+      }) as HTMLInputElement
+    ).checked,
   ).toBe(true);
   expect(lastSearch(again)?.get("openComments")).toBe("true");
   cleanup();
@@ -100,12 +105,11 @@ test("Filter „Mit offenen Kommentaren“ steht in der Adresse, geht an den Ser
 test("Sortierung „Letzte Aktivität“ ordnet nach der jüngsten Änderung, Kommentare eingeschlossen", async () => {
   const calls = fakeServer({ loggedIn: true, projects: [SPACE], assets: [HULL, ANCHOR, CABIN] });
   const router = renderApp("/bibliothek?project=space-boys");
-  const page = await main();
+  await main();
   await waitFor(() => expect(cards()).toEqual(["Hull", "Anchor", "Cabin"]));
 
-  const sort = page.getByLabelText("Sort by") as HTMLSelectElement;
-  expect([...sort.options].map((o) => o.textContent)).toContain("Latest activity");
-  type("Sort by", "updated");
+  expect((await sortMenu()).map((o) => o.textContent)).toContain("Latest activity");
+  fireEvent.click(screen.getByRole("menuitemradio", { name: "Latest activity" }));
   await waitFor(() => expect(cards()).toEqual(["Anchor", "Cabin", "Hull"]));
   expect(router.state.location.search).toEqual({ project: "space-boys", sort: "updated" });
   expect(lastSearch(calls)?.get("sort")).toBe("updated");

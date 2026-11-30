@@ -78,8 +78,10 @@ export function AssetBrowser({
   // Die ganze Bibliothek einer Person ohne Projekt ist leer, mit oder ohne Filter: Das sagt der Leerzustand.
   const noAccess = useNoProjects();
   const grid = search.view !== "list";
-  const projectNameOf = (hit: SearchHit) =>
-    projects.data?.find((p) => p.slug === hit.projectSlug)?.name ?? hit.projectSlug;
+  const projectOf = (hit: SearchHit) => projects.data?.find((p) => p.slug === hit.projectSlug);
+  const projectNameOf = (hit: SearchHit) => projectOf(hit)?.name ?? hit.projectSlug;
+  // Die Kiste vor dem Projektnamen (ADR 0029); `null` steht neutral.
+  const projectColorOf = (hit: SearchHit) => projectOf(hit)?.color ?? null;
 
   // Cursor, Auswahl und Vorschau. Der Cursor ist ohne Wahl der erste Treffer: So wirkt die Leertaste gleich.
   const [cursorId, setCursorId] = useState<string>();
@@ -286,6 +288,7 @@ export function AssetBrowser({
                           key={hit.id}
                           hit={hit}
                           projectName={projectNameOf(hit)}
+                          projectColor={projectColorOf(hit)}
                           {...pick(hit)}
                         />
                       ) : (
@@ -293,6 +296,7 @@ export function AssetBrowser({
                           key={hit.id}
                           hit={hit}
                           projectName={projectNameOf(hit)}
+                          projectColor={projectColorOf(hit)}
                           {...pick(hit)}
                         />
                       ),
@@ -303,6 +307,7 @@ export function AssetBrowser({
                 <HitTable
                   hits={visible}
                   projectName={projectNameOf}
+                  projectColor={projectColorOf}
                   cursor={cursor?.id}
                   selected={selectedIds}
                   onCurrent={setCursor}

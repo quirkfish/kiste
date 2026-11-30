@@ -4,12 +4,15 @@ import { readRecent } from "./lib/recent";
 import {
   type Call,
   candidate,
+  chooseFilter,
   fakeServer,
   hit,
   hitNames,
   hitRow,
+  libraryFilters,
   project,
   renderApp,
+  sortBy,
   type,
   version,
 } from "./test-utils";
@@ -224,7 +227,7 @@ test("Suche nach Bedarf: ein Wort genügt, Freigegebene zuerst; die Standardwert
     kind: "any",
     limit: "48",
   });
-  expect((page.getByLabelText("Sort by") as HTMLSelectElement).value).toBe("relevance");
+  expect(page.getByRole("button", { name: "Sort by: Relevance" })).toBeTruthy();
 
   // Stichwörter statt Sätze: Der Hinweis hängt am Suchfeld.
   const field = page.getByRole("searchbox", { name: "Search text" });
@@ -234,14 +237,14 @@ test("Suche nach Bedarf: ein Wort genügt, Freigegebene zuerst; die Standardwert
   );
 
   // „Alle Wörter“ verlangt jedes: nur noch das eine Asset mit allen drei.
-  fireEvent.click(page.getByRole("checkbox", { name: "All words must match" }));
+  fireEvent.click((await libraryFilters()).getByRole("checkbox", { name: "All words must match" }));
   await waitFor(() => expect(hitNames()).toEqual(["Hangar Ambience"]));
   expect(router.state.location.search).toEqual({ q: "calm space ambience", match: "all" });
   expect(lastSearch(calls).match).toBe("all");
   // Mit einem Wort gibt es die Wahl nicht; sie bleibt aber stehen, falls ein zweites Wort folgt.
   type("Search text", "calm");
   await waitFor(() => expect(router.state.location.search).toEqual({ q: "calm", match: "all" }));
-  expect(page.queryByRole("checkbox", { name: "All words must match" })).toBeNull();
+  expect(screen.queryByRole("checkbox", { name: "All words must match" })).toBeNull();
 });
 
 test("verworfene Treffer sind ausgeblendet, mit Hinweis; der Status „Rejected“ und die Wahl zeigen sie", async () => {
@@ -249,7 +252,9 @@ test("verworfene Treffer sind ausgeblendet, mit Hinweis; der Status „Rejected�
   const router = renderApp("/bibliothek");
   const page = await main();
   await waitFor(() => expect(hitNames()).not.toContain("Old Pad"));
-  const hide = page.getByRole("checkbox", { name: "Hide rejected" }) as HTMLInputElement;
+  const hide = (await libraryFilters()).getByRole("checkbox", {
+    name: "Hide rejected",
+  }) as HTMLInputElement;
   expect(hide.checked).toBe(true);
   expect(page.getByText("1 rejected hit hidden")).toBeTruthy();
   expect(page.getByText("3 hits")).toBeTruthy();
@@ -262,7 +267,9 @@ test("verworfene Treffer sind ausgeblendet, mit Hinweis; der Status „Rejected�
   expect(Object.keys(lastSearch(calls))).not.toContain("withRejected");
   expect(hitRow("Old Pad").getByText("Rejected")).toBeTruthy();
   expect(page.queryByText(/hidden/)).toBeNull();
-  expect(page.getByText("Hide rejected", { selector: "label" })).toBeTruthy();
+  expect(screen.getByText("Hide rejected", { selector: "label span" })).toBeTruthy();
+  // Die Abweichung vom Standard steht als Chip da.
+  expect(page.getByRole("button", { name: "Remove filter Rejected shown" })).toBeTruthy();
 
   // Wieder ausblenden, dann der Hinweis „Show“ und der Filter „Rejected“.
   fireEvent.click(hide);
@@ -270,7 +277,7 @@ test("verworfene Treffer sind ausgeblendet, mit Hinweis; der Status „Rejected�
   fireEvent.click(page.getByRole("button", { name: "Show rejected hits" }));
   await waitFor(() => expect(hitNames()).toContain("Old Pad"));
   expect(router.state.location.search).toEqual({ withRejected: true });
-  type("Status", "rejected");
+  await chooseFilter("Status", "Rejected");
   await waitFor(() => expect(hitNames()).toEqual(["Old Pad"]));
   fireEvent.click(hide); // wieder ausblenden …
   await waitFor(() => expect(router.state.location.search).toEqual({ status: "rejected" }));
@@ -283,7 +290,7 @@ test("Facetten: Projekt, Typ und Sortierung stehen in der Adresse und gehen an d
   const page = await main();
   await waitFor(() => expect(hitNames()).toHaveLength(3));
 
-  const project = page.getByLabelText("Project") as HTMLSelectElement;
+  const project = (await libraryFilters()).getByLabelText("Project") as HTMLSelectElement;
   expect([...project.options].map((o) => o.textContent)).toEqual([
     "All projects",
     "Moon Base",
@@ -293,22 +300,29 @@ test("Facetten: Projekt, Typ und Sortierung stehen in der Adresse und gehen an d
   await waitFor(() => expect(router.state.location.search).toEqual({ project: "space-boys" }));
   expect(lastSearch(calls).project).toBe("space-boys");
 
-  type("Type", "audio");
+  await chooseFilter("Type", "Audio");
   await waitFor(() => expect(hitNames()).toEqual(["Space Drone", "Hangar Ambience"]));
+  // Der Knopf zählt die Filter; das Projekt steht als Chip mit Namen da, zählt aber nicht.
+  expect(screen.getByRole("button", { name: "Filters (1)" })).toBeTruthy();
+  expect(page.getByRole("button", { name: "Remove filter Project: Space Boys" })).toBeTruthy();
+  expect(page.getByRole("button", { name: "Remove filter Type: Audio" })).toBeTruthy();
   expect(router.state.location.search).toEqual({ project: "space-boys", type: "audio" });
   // Das Projekt ist eine Facette, kein Filter: Es zählt nicht, „Reset filters“ lässt es stehen.
   fireEvent.click(page.getByRole("button", { name: "Reset filters" }));
   await waitFor(() => expect(router.state.location.search).toEqual({ project: "space-boys" }));
 
-  const sort = page.getByLabelText("Sort by") as HTMLSelectElement;
-  expect([...sort.options].map((o) => o.textContent)).toEqual([
+  fireEvent.keyDown(page.getByRole("button", { name: "Sort by: Newest first" }), { key: "Enter" });
+  const sorts = await screen.findAllByRole("menuitemradio");
+  expect(sorts.map((o) => o.textContent)).toEqual([
     "Relevance",
     "Newest first",
     "Latest activity",
     "Name (A–Z)",
     "Approved first",
   ]);
-  type("Sort by", "approved");
+  // Relevanz braucht einen Suchbegriff.
+  expect(sorts[0]?.getAttribute("aria-disabled")).toBe("true");
+  fireEvent.click(screen.getByRole("menuitemradio", { name: "Approved first" }));
   await waitFor(() =>
     expect(router.state.location.search).toEqual({ project: "space-boys", sort: "approved" }),
   );
@@ -557,9 +571,9 @@ test("Agent-Sicht: der Befehl folgt der Suche, ist kopierbar und nennt, was die 
   // Er folgt dem Zustand: andere Wörter, „alle Wörter“, andere Sortierung, Art Sets.
   type("Search text", "calm");
   await waitFor(() => expect(router.state.location.search.q).toBe("calm"));
-  type("Sort by", "relevance");
+  await sortBy("Relevance");
   await waitFor(() => expect(router.state.location.search.sort).toBe("relevance"));
-  type("Kind", "candidate_set");
+  await chooseFilter("Kind", "Sets");
   await waitFor(() =>
     expect(
       agent.getByText('kiste search "calm" --type audio --any --kind candidate_set'),
@@ -586,7 +600,7 @@ test("Brief „Nichts Passendes dabei?“: Text aus Suchtext, Typ und Referenzen
   expect(page.queryByRole("region", { name: "Nothing suitable?" })).toBeNull();
 
   type("Search text", "calm space ambience");
-  type("Type", "audio");
+  await chooseFilter("Type", "Audio");
   const region = within(await page.findByRole("region", { name: "Nothing suitable?" }));
   const brief = region.getByRole("textbox", { name: "Brief" }) as HTMLTextAreaElement;
   await waitFor(() =>
@@ -654,7 +668,9 @@ test("Zuletzt angesehen: ohne Suchtext eine Reihe der zuletzt geöffneten Assets
   ]);
 
   // Mit einem Projekt nur dessen Assets, mit Suchtext gar nicht.
-  type("Project", "moon-base");
+  fireEvent.change((await libraryFilters()).getByLabelText("Project"), {
+    target: { value: "moon-base" },
+  });
   await waitFor(() => expect(recent.queryByRole("link", { name: "Hangar Ambience" })).toBeNull());
   expect(recent.getByRole("link", { name: "Old Pad" })).toBeTruthy();
   type("Search text", "calm");
@@ -716,4 +732,131 @@ test("Raster als Standard, Tabelle als zweite Darstellung: Karten mit Auswahl un
   expect(
     (page.getByRole("checkbox", { name: "Select Hangar Ambience" }) as HTMLInputElement).checked,
   ).toBe(true);
+});
+
+test("Filter als Chips: jeder aktive Filter steht mit seinem Wert da und ist einzeln entfernbar", async () => {
+  server();
+  const router = renderApp(
+    "/bibliothek?q=calm+space&match=all&project=space-boys&type=audio&status=approved&inGame=in_game&tag=calm&creator=comfy-bot&from=2026-01-01&to=2026-02-01&openComments=true&withRejected=true&archived=true&deletionSuggested=true&trash=true",
+  );
+  const page = await main();
+  const chips = within(await page.findByRole("list", { name: "Active filters" }));
+  expect(chips.getAllByRole("button").map((chip) => chip.getAttribute("aria-label"))).toEqual([
+    "Remove filter Project: Space Boys",
+    "Remove filter Type: Audio",
+    "Remove filter Status: Approved",
+    "Remove filter In the game",
+    "Remove filter Tag: calm",
+    "Remove filter Creator: comfy-bot",
+    "Remove filter Created: Jan 1, 2026 – Feb 1, 2026",
+    "Remove filter All words",
+    "Remove filter With open comments",
+    "Remove filter Rejected shown",
+    "Remove filter Archived shown",
+    "Remove filter Deletion suggestions",
+    "Remove filter Trash",
+  ]);
+  // Der Knopf zählt die Chips ohne das Projekt (es ist kein Filter, siehe `FILTER_KEYS`).
+  const button = page.getByRole("button", { name: "Filters (12)" });
+
+  // Ein Chip entfernt nur seinen Filter; der Fokus geht auf „Filter“, nicht an den Seitenanfang.
+  fireEvent.click(chips.getByRole("button", { name: "Remove filter Tag: calm" }));
+  await waitFor(() => expect(router.state.location.search.tag).toBeUndefined());
+  expect(router.state.location.search.creator).toBe("comfy-bot");
+  expect(document.activeElement).toBe(button);
+  // Der Zeitraum ist ein Chip für beide Daten.
+  fireEvent.click(chips.getByRole("button", { name: /^Remove filter Created/ }));
+  await waitFor(() => expect(router.state.location.search.from).toBeUndefined());
+  expect(router.state.location.search.to).toBeUndefined();
+  fireEvent.click(chips.getByRole("button", { name: "Remove filter Project: Space Boys" }));
+  await waitFor(() => expect(router.state.location.search.project).toBeUndefined());
+
+  // Ohne Abweichung vom Standard keine Chips: Verworfene ausgeblendet, ein Wort genügt.
+  cleanup();
+  renderApp("/bibliothek?q=calm");
+  const plain = await main();
+  await waitFor(() => expect(hitNames()).not.toHaveLength(0));
+  expect(plain.queryByRole("list", { name: "Active filters" })).toBeNull();
+  expect(plain.getByRole("button", { name: "Filters" })).toBeTruthy();
+});
+
+test("Popover „Filter“ per Tastatur: der Fokus geht hinein, Esc schließt, der Fokus kehrt zum Knopf zurück", async () => {
+  server();
+  renderApp("/bibliothek");
+  const page = await main();
+  await waitFor(() => expect(hitNames()).toHaveLength(3));
+  // Vor den Treffern nur das Suchfeld und die Knöpfe: Die Filter stehen im Popover.
+  expect(screen.queryByRole("radiogroup", { name: "Type" })).toBeNull();
+  expect(screen.queryByLabelText("Project")).toBeNull();
+
+  const button = page.getByRole("button", { name: "Filters" });
+  button.focus();
+  fireEvent.click(button);
+  const dialog = await screen.findByRole("dialog", { name: "Filters" });
+  await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+  // Jeder Filter steht darin.
+  const panel = within(dialog);
+  for (const group of ["Kind", "Type", "Status", "In the game"]) {
+    expect(panel.getByRole("radiogroup", { name: group })).toBeTruthy();
+  }
+  for (const label of ["Project", "Creator", "Tag", "Created from", "Created to"]) {
+    expect(panel.getByLabelText(label)).toBeTruthy();
+  }
+  for (const toggle of [
+    "With open comments",
+    "Hide rejected",
+    "Show archived",
+    "Deletion suggestions",
+    "Trash",
+  ]) {
+    expect(panel.getByRole("checkbox", { name: toggle })).toBeTruthy();
+  }
+  fireEvent.keyDown(document.activeElement ?? dialog, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Filters" })).toBeNull());
+  expect(document.activeElement).toBe(button);
+});
+
+test("Alte Adressen fragen den Server wie zuvor: Filter, Suchbegriff und Sortierung aus der Adresse", async () => {
+  const cases: [string, Record<string, string>][] = [
+    ["/bibliothek", { kind: "any", sort: "created" }],
+    [
+      "/bibliothek?q=calm+space&match=all&sort=approved",
+      { q: "calm space", match: "all", kind: "any", sort: "approved" },
+    ],
+    [
+      "/bibliothek?project=space-boys&type=audio&status=review&inGame=never&tag=calm&creator=rainer",
+      {
+        project: "space-boys",
+        kind: "any",
+        type: "audio",
+        status: "review",
+        inGame: "never",
+        tag: "calm",
+        creator: "rainer",
+        sort: "created",
+      },
+    ],
+    [
+      "/bibliothek?kind=candidate_set&status=approved&from=2026-01-01&to=2026-02-01&openComments=true",
+      {
+        kind: "candidate_set",
+        from: "2026-01-01",
+        to: "2026-02-01",
+        openComments: "true",
+        sort: "created",
+      },
+    ],
+    [
+      "/bibliothek?archived=true&deletionSuggested=true&withRejected=true&view=list",
+      { kind: "any", archive: "all", deletionSuggested: "true", sort: "created" },
+    ],
+    ["/bibliothek?trash=true&archived=true", { kind: "any", archive: "trash", sort: "created" }],
+  ];
+  for (const [url, query] of cases) {
+    const calls = server();
+    renderApp(url);
+    await waitFor(() => expect(searches(calls)).not.toHaveLength(0));
+    expect(lastSearch(calls), url).toEqual({ ...query, limit: "48" });
+    cleanup();
+  }
 });

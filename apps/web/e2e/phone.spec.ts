@@ -359,11 +359,30 @@ test.describe("phone, 390 × 844", () => {
     await page.goto("/bibliothek");
     await expect(page.locator("main [data-hit-name]")).toHaveCount(3);
     await expectPhoneFit(page, "library");
-    // Die Filter liegen hinter einem Knopf; aufgeklappt sind auch sie Ziele von 44 px.
+    // Die Filter liegen in einem Blatt hinter einem Knopf; darin sind auch sie Ziele von 44 px, und es scrollt, wenn
+    // es höher ist als der Bildschirm. Esc schließt es, der Fokus kehrt zum Knopf zurück.
     await page.getByRole("button", { name: "Filters" }).tap();
-    await expect(page.getByLabel("Sort by")).toBeVisible();
+    const filterSheet = page.getByRole("dialog", { name: "Filters" });
+    await expect(filterSheet.getByRole("heading", { name: "Filters" })).toBeFocused();
+    await expect(filterSheet.getByRole("checkbox", { name: "Trash" })).toBeAttached();
     await expectPhoneFit(page, "library filters");
-    await page.getByRole("button", { name: "Filters" }).tap();
+    await filterSheet
+      .getByRole("radiogroup", { name: "Type" })
+      .getByRole("radio", { name: "Audio" })
+      .tap();
+    await expect(page).toHaveURL(/\/bibliothek\?type=audio$/);
+    await filterSheet.getByRole("checkbox", { name: "Trash" }).scrollIntoViewIfNeeded();
+    await expect(filterSheet.getByRole("checkbox", { name: "Trash" })).toBeInViewport();
+    await page.keyboard.press("Escape");
+    await expect(filterSheet).toBeHidden();
+    await expect(page.getByRole("button", { name: "Filters (1)" })).toBeFocused();
+    // Der Chip entfernt den Filter wieder; Sortierung und Ansicht stehen neben dem Knopf.
+    await page.getByRole("button", { name: "Remove filter Type: Audio" }).tap();
+    await expect(page).toHaveURL(/\/bibliothek$/);
+    await page.getByRole("button", { name: /^Sort by: / }).tap();
+    await expect(page.getByRole("menuitemradio", { name: "Newest first" })).toBeVisible();
+    await expectPhoneFit(page, "library sort menu");
+    await page.keyboard.press("Escape");
 
     // Suche nach Bedarf: Treffer mit Fundstellen, der Brief „Nichts Passendes dabei?“ und das Raster statt der Liste.
     await page.goto("/bibliothek?q=anchor+rusty");

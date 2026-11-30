@@ -6,11 +6,14 @@ import {
   type Call,
   candidate,
   castEntry,
+  chooseFilter,
+  chosenFilter,
   type FakeState,
   fakeServer,
   hit,
   hitNames,
   hitRow,
+  libraryFilters,
   project,
   renderApp,
   THUMB,
@@ -225,26 +228,26 @@ test("Bibliothek: Assets und Sets stehen in einer Liste, die Zeile des Sets füh
 test("Bibliothek: die Facette „Kind“ grenzt auf Assets oder Sets ein und steht in der Adresse", async () => {
   const calls = server();
   const router = renderApp("/bibliothek");
-  const page = await main();
+  await main();
   await waitFor(() => expect(hitNames()).toHaveLength(3));
-  const kind = page.getByLabelText("Kind") as HTMLSelectElement;
-  expect([...kind.options].map((o) => o.textContent)).toEqual([
-    "Assets and sets",
-    "Assets",
-    "Sets",
-  ]);
+  const kind = (await libraryFilters()).getByRole("radiogroup", { name: "Kind" });
+  expect(
+    within(kind)
+      .getAllByRole("radio")
+      .map((o) => o.textContent),
+  ).toEqual(["Assets and sets", "Assets", "Sets"]);
 
-  fireEvent.change(kind, { target: { value: "candidate_set" } });
+  await chooseFilter("Kind", "Sets");
   await waitFor(() => expect(hitNames()).toEqual(["Anchor Run", "Backdrop Run"]));
   expect(searches(calls).at(-1)?.query.get("kind")).toBe("candidate_set");
   expect(router.state.location.search).toEqual({ kind: "candidate_set" });
 
-  fireEvent.change(kind, { target: { value: "asset" } });
+  await chooseFilter("Kind", "Assets");
   await waitFor(() => expect(hitNames()).toEqual(["Hull"]));
   expect(searches(calls).at(-1)?.query.get("kind")).toBe("asset");
 
   // „Assets and sets“ ist der Standard und steht nicht in der Adresse.
-  fireEvent.change(kind, { target: { value: "" } });
+  await chooseFilter("Kind", "Assets and sets");
   await waitFor(() => expect(hitNames()).toHaveLength(3));
   expect(router.state.location.search).toEqual({});
 });
@@ -272,26 +275,27 @@ test("Status: bei „Kind → Sets“ ist der Filter weg und der Status fällt a
   const anchorAsset = hit("space-boys", "Anchor Hull", { status: "approved" });
   const calls = server({ assets: [ANCHOR, HULL, BACKDROP, anchorAsset] });
   const router = renderApp("/bibliothek?q=anchor&status=approved");
-  const page = await main();
+  await main();
 
   // Mit einem Status schließt der Server die Sets aus (sie haben keinen).
   await waitFor(() => expect(hitNames()).toEqual(["Anchor Hull"]));
-  expect(page.getByLabelText("Status")).toHaveProperty("value", "approved");
+  await libraryFilters();
+  expect(chosenFilter("Status")).toBe("Approved");
   expect(searches(calls).at(-1)?.query.get("status")).toBe("approved");
 
   // „Kind → Sets“: Das Feld verschwindet, der Status auch aus der Adresse, und die Anfrage trägt ihn nicht.
-  fireEvent.change(page.getByLabelText("Kind"), { target: { value: "candidate_set" } });
+  await chooseFilter("Kind", "Sets");
   await waitFor(() => expect(hitNames()).toEqual(["Anchor Run"]));
-  expect(page.queryByLabelText("Status")).toBeNull();
+  expect(screen.queryByRole("radiogroup", { name: "Status" })).toBeNull();
   expect(router.state.location.search.status).toBeUndefined();
   expect(searches(calls).at(-1)?.query.get("kind")).toBe("candidate_set");
   expect(searches(calls).at(-1)?.query.has("status")).toBe(false);
-  expect(page.getByLabelText("Type")).toBeTruthy();
+  expect(screen.getByRole("radiogroup", { name: "Type" })).toBeTruthy();
 
   // Zurück zu allen: Das Feld ist wieder da, ohne Wert.
-  fireEvent.change(page.getByLabelText("Kind"), { target: { value: "" } });
+  await chooseFilter("Kind", "Assets and sets");
   await waitFor(() => expect(hitNames()).toContain("Anchor Hull"));
-  expect(page.getByLabelText("Status")).toHaveProperty("value", "");
+  expect(chosenFilter("Status")).toBe("All statuses");
 });
 
 test("die Detailseite eines Sets leitet zum Kontaktabzug weiter; ?v= wird zum Kandidaten", async () => {

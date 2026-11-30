@@ -998,6 +998,43 @@ export const type = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
 /**
+ * Das Popover „Filter“ der Bibliothek (ADR 0029): öffnet es, wenn es zu ist, und gibt es zurück. Es hängt per Portal am
+ * Ende von `body`, nicht in `main`; solange es offen ist, findet auch `type` seine Felder.
+ */
+export async function libraryFilters() {
+  const open = screen.queryByRole("dialog", { name: "Filters" });
+  if (open) return within(open);
+  fireEvent.click(screen.getByRole("button", { name: /^Filters/ }));
+  return within(await screen.findByRole("dialog", { name: "Filters" }));
+}
+
+/** Wählt im Popover „Filter“ den Wert eines Umschalters (Kind, Type, Status, In the game). */
+export async function chooseFilter(group: string, option: string) {
+  const radios = within((await libraryFilters()).getByRole("radiogroup", { name: group }));
+  fireEvent.click(radios.getByRole("radio", { name: option }));
+}
+
+/** Der gewählte Wert eines Umschalters im Popover „Filter“ (das Popover muss offen sein). */
+export const chosenFilter = (group: string) =>
+  screen.getByRole("radiogroup", { name: group }).querySelector("[aria-checked=true]")?.textContent;
+
+/** Öffnet das Menü der Sortierung der Bibliothek und gibt seine Einträge zurück. */
+export async function sortMenu() {
+  fireEvent.keyDown(screen.getByRole("button", { name: /^Sort by: / }), { key: "Enter" });
+  return screen.findAllByRole("menuitemradio");
+}
+
+/** Wählt eine Sortierung im Menü der Bibliothek. */
+export async function sortBy(label: string) {
+  await sortMenu();
+  fireEvent.click(screen.getByRole("menuitemradio", { name: label }));
+}
+
+/** Die angezeigte Sortierung der Bibliothek (Name des Knopfes, etwa „Sort by: Newest first“). */
+export const shownSort = () =>
+  screen.getByRole("button", { name: /^Sort by: / }).getAttribute("aria-label");
+
+/**
  * Namen der Treffer der Bibliothek in der Reihenfolge der Liste, in der Tabelle wie im Raster (direkte DOM-Abfrage:
  * Rollenabfragen sind bei 1.000 Treffern zu langsam).
  */

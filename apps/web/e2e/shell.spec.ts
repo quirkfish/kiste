@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { seed, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
-import { agentNav, hitRow, mainNav, projectNav, sidebar } from "./helpers.ts";
+import { agentNav, hitRow, libraryFilters, mainNav, projectNav, sidebar } from "./helpers.ts";
 
 /** Zwei Projekte mit je einer Notiz und ein Agent: genug für die Seitenleiste. */
 async function seedShell(baseURL: string) {
@@ -57,9 +57,13 @@ test("sidebar: from the start to the library, a project and an agent", async ({
   await expect(card(page, "Dome")).toBeHidden();
   await expect(moon).toHaveAttribute("aria-current", "page");
   await expect(all).not.toHaveAttribute("aria-current", "page");
-  // Die Facette „Project“ nennt das Projekt und hebt es auf.
-  await expect(page.getByLabel("Project", { exact: true })).toHaveValue("moon-base");
-  await page.getByLabel("Project", { exact: true }).selectOption("");
+  // Das Projekt steht als Chip da und in den Filtern; dort hebt man es auf.
+  await expect(
+    page.getByRole("button", { name: "Remove filter Project: Moon Base" }),
+  ).toBeVisible();
+  const project = (await libraryFilters(page)).getByLabel("Project", { exact: true });
+  await expect(project).toHaveValue("moon-base");
+  await project.selectOption("");
   await expect(page).toHaveURL(/\/bibliothek$/);
   await expect(card(page, "Dome")).toBeVisible();
   await expect(all).toHaveAttribute("aria-current", "page");

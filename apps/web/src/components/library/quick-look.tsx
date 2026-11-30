@@ -7,12 +7,14 @@ import { useTranslation } from "react-i18next";
 import { versionQuery } from "@/api";
 import { CreatorMark, SetBadge, StatusBadge } from "@/components/asset-badges";
 import { Thumbnail } from "@/components/asset-card";
+import { StageSkeleton } from "@/components/asset-detail/viewer-ui";
 import FileInfoViewer from "@/components/asset-detail/viewers/file-info-viewer";
 import { CopyButton } from "@/components/copy-button";
 import { SetPick } from "@/components/sets/set-pick";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Stage } from "@/components/ui/stage";
 import { sessionSource } from "@/lib/asset-source";
 import { isAudio } from "@/lib/audio";
 import { fileTextQuery, looksBinary } from "@/lib/file-text";
@@ -57,28 +59,33 @@ function TextPreview({ hit, version }: { hit: SearchHit; version: Version }) {
   );
 }
 
-/** Die Vorschau je Art: Bild, 3D und Audio (die vorhandenen Viewer), Text (erste Zeilen), sonst die Dateiinfo; bis die Version da ist das Thumbnail. */
+/**
+ * Die Vorschau je Art: Bild, 3D und Audio auf der Bühne (ADR 0029, Abschnitt 5; 3D und Audio bringen sie als Viewer mit),
+ * Text (erste Zeilen) und die Dateiinfo als Lesefläche in der Hülle; bis die Version da ist das Thumbnail auf der Bühne.
+ */
 function Preview({ hit, version }: { hit: SearchHit; version: Version | undefined }) {
   if (!version) {
     return (
-      <div className="overflow-hidden rounded-lg border">
+      <Stage data-quick-look-stage>
         <Thumbnail sha256={hit.thumbnailSha256} type={hit.type} />
-      </div>
+      </Stage>
     );
   }
   const image = viewableImage(version);
   if (image) {
     return (
-      <img
-        src={sessionSource(hit.id, version.number).fileUrl(image.path)}
-        alt={hit.name}
-        className="max-h-80 w-full rounded-lg border bg-secondary object-contain"
-      />
+      <Stage data-quick-look-stage className="grid h-72 place-items-center p-3">
+        <img
+          src={sessionSource(hit.id, version.number).fileUrl(image.path)}
+          alt={hit.name}
+          className="max-h-full max-w-full object-contain"
+        />
+      </Stage>
     );
   }
   if (isModel(hit, version)) {
     return (
-      <Suspense fallback={<Skeleton className="h-64" />}>
+      <Suspense fallback={<StageSkeleton size="h-64" />}>
         <ModelViewer asset={hit} version={version} compact />
       </Suspense>
     );
@@ -86,7 +93,7 @@ function Preview({ hit, version }: { hit: SearchHit; version: Version | undefine
   if (isText(hit, version)) return <TextPreview hit={hit} version={version} />;
   if (isAudio(hit, version)) {
     return (
-      <Suspense fallback={<Skeleton className="h-40" />}>
+      <Suspense fallback={<StageSkeleton size="h-40" />}>
         <AudioViewer asset={hit} version={version} />
       </Suspense>
     );

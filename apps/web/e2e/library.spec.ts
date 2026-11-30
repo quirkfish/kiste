@@ -5,7 +5,7 @@ import { unwrap } from "@kiste/api";
 import type { Locator } from "@playwright/test";
 import { seed, seedAsAgent, seedAsHuman, setupAdmin } from "./data.ts";
 import { ADMIN_TOKEN, expect, test } from "./fixtures.ts";
-import { box, hitRow } from "./helpers.ts";
+import { box, hitRow, libraryFilters } from "./helpers.ts";
 
 const CLI = fileURLToPath(new URL("../../../packages/cli/src/index.ts", import.meta.url));
 
@@ -133,7 +133,7 @@ test("library: search by need finds assets with only some of the words, approved
   // Das verworfene Asset trifft sogar alle drei Wörter, bleibt aber ausgeblendet; der Hinweis sagt es.
   await expect(page.getByText("1 rejected hit hidden")).toBeVisible();
   await expect(page.getByText("2 approved")).toBeVisible();
-  await expect(page.getByLabel("Sort by")).toHaveValue("approved");
+  await expect(page.getByRole("button", { name: "Sort by: Approved first" })).toBeVisible();
 
   // Der angezeigte Befehl fragt dasselbe: Die echte CLI liefert damit dieselben Treffer in derselben Reihenfolge (die
   // Oberfläche blendet nur das verworfene aus, das die CLI wie die API ans Ende stellt).
@@ -365,6 +365,12 @@ test("library: the preview shows an image, text, a 3D model and the number of ca
   await expect
     .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth), { timeout: 20_000 })
     .toBeGreaterThan(0);
+  // Das Bild steht auf der Bühne (ADR 0029, Abschnitt 5): dunkel und neutral, auch im hellen Theme.
+  const stage = preview.locator("[data-slot=stage]");
+  await expect(stage.getByRole("img", { name: "Hull" })).toBeVisible();
+  expect(await stage.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(
+    "rgb(13, 13, 15)",
+  );
   await expect(
     preview.getByText("lowpoly spaceship hull, orange paint, studio light"),
   ).toBeVisible();
@@ -376,10 +382,13 @@ test("library: the preview shows an image, text, a 3D model and the number of ca
   await open("Notiz");
   await expect(preview.getByRole("heading", { name: "Notiz" })).toBeVisible();
   await expect(preview.locator("pre")).toHaveText("Notiz");
+  // Text bleibt Lesefläche in der Hülle, ohne Bühne.
+  await expect(preview.locator("[data-slot=stage]")).toHaveCount(0);
 
   // 3D: der vorhandene Viewer, klein und mit laufendem Turntable.
   await open("Quader");
   await expect(preview.getByRole("application")).toBeVisible({ timeout: 20_000 });
+  await expect(preview.locator("[data-slot=stage][role=application]")).toBeVisible();
   await expect(preview.getByRole("button", { name: "Turntable" })).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -415,11 +424,14 @@ test("library: grid view, the kind of hits and the facets live in the address", 
     page.getByRole("region", { name: "Selection" }).getByText("1 selected"),
   ).toBeVisible();
 
-  await page.getByLabel("Kind", { exact: true }).selectOption("candidate_set");
+  await (await libraryFilters(page))
+    .getByRole("radiogroup", { name: "Kind" })
+    .getByRole("radio", { name: "Sets", exact: true })
+    .click();
   await expect(page).toHaveURL(/\/bibliothek\?kind=candidate_set$/);
   await expect(page.locator("main [data-hit-name]")).toHaveText(["Wing"]);
   await page.reload();
-  await expect(page.getByLabel("Kind", { exact: true })).toHaveValue("candidate_set");
+  await expect(page.getByRole("button", { name: "Remove filter Kind: Sets" })).toBeVisible();
   await expect(page.locator("main [data-hit-name]")).toHaveText(["Wing"]);
 });
 

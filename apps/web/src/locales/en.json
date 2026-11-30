@@ -156,7 +156,8 @@
   },
   "library": {
     "title": "Library",
-    "searchPlaceholder": "What do you need?",
+    "searchPlaceholder": "What do you need? Keywords, not sentences",
+    "searchPlaceholderShort": "What do you need?",
     "searchHint": "Keywords work better than sentences: filler words count as words too.",
     "allWords": "All words must match",
     "hideRejected": "Hide rejected",
@@ -261,7 +262,23 @@
       "open": "Open the hit",
       "close": "Close the preview"
     },
-    "showRejectedLabel": "Show rejected hits"
+    "showRejectedLabel": "Show rejected hits",
+    "sortBy": "Sort by: {{sort}}",
+    "filters": {
+      "created": "Created",
+      "more": "More",
+      "done": "Done"
+    },
+    "chips": {
+      "label": "Active filters",
+      "remove": "Remove filter {{label}}",
+      "range": "{{from}} – {{to}}",
+      "since": "From {{from}}",
+      "until": "Until {{to}}",
+      "allWords": "All words",
+      "withRejected": "Rejected shown",
+      "archived": "Archived shown"
+    }
   },
   "common": {
     "cancel": "Cancel",
@@ -624,7 +641,6 @@
     "filters": {
       "label": "Filter assets",
       "q": "Search text",
-      "qPlaceholder": "What do you need?",
       "toggle": "Filters",
       "toggleActive": "Filters ({{count}})",
       "kind": "Kind",

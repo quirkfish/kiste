@@ -27,10 +27,12 @@ import { Badge } from "@/components/ui/badge";
 export const SetHitCard = memo(function SetHitCard({
   hit,
   projectName,
+  projectColor,
   ...pick
 }: {
   hit: SearchHit;
   projectName?: string;
+  projectColor?: string | null;
 } & HitPick) {
   const { t } = useTranslation();
   const { highlights } = hit;
@@ -61,7 +63,7 @@ export const SetHitCard = memo(function SetHitCard({
             {highlights?.name ? <Highlight html={highlights.name} /> : hit.name}
           </Link>
         </h2>
-        {projectName && <ProjectLabel hit={hit} name={projectName} />}
+        {projectName && <ProjectLabel hit={hit} name={projectName} color={projectColor} />}
         <CardCreator hit={hit} />
         <div className="flex flex-wrap gap-1">
           <SetBadge />

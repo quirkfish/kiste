@@ -6,12 +6,13 @@ import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import {
   CreatorMark,
-  InGameBadge,
+  InGameTag,
   OpenCommentsBadge,
   SetBadge,
   StatusBadge,
 } from "@/components/asset-badges";
 import { HitDetails, MatchedIn, Thumbnail, VersionWaveform } from "@/components/asset-card";
+import { Crate } from "@/components/crate";
 import { Highlight } from "@/components/highlight";
 import { SetPick } from "@/components/sets/set-pick";
 import { Badge } from "@/components/ui/badge";
@@ -46,7 +47,7 @@ function StatusCell({ hit }: { hit: SearchHit }) {
         ) : (
           <>
             {hit.status && <StatusBadge status={hit.status} />}
-            <InGameBadge usage={hit.usage} currentVersion={hit.currentVersion} />
+            <InGameTag usage={hit.usage} currentVersion={hit.currentVersion} />
             <span className="mono text-muted-foreground text-xs">
               {hit.currentVersion === null
                 ? t("library.row.noVersion")
@@ -67,6 +68,8 @@ type RowProps = {
   hit: SearchHit;
   /** Name des Projekts am Treffer, wenn die Liste mehrere Projekte umfasst. */
   projectName?: string;
+  /** Farbe des Projekts für die Kiste vor dem Namen. */
+  projectColor?: string | null;
   /** Der Cursor (siehe `HitPick`). */
   current: boolean;
   selected: boolean;
@@ -83,6 +86,7 @@ type RowProps = {
 const HitRow = memo(function HitRow({
   hit,
   projectName,
+  projectColor,
   current,
   selected,
   onCurrent,
@@ -154,18 +158,22 @@ const HitRow = memo(function HitRow({
           >
             {name}
           </Link>
-          {projectName &&
-            (wide ? (
-              <Link
-                to="/p/$project"
-                params={{ project: hit.projectSlug }}
-                className="text-muted-foreground text-xs hover:underline"
-              >
-                {projectName}
-              </Link>
-            ) : (
-              <span className="text-muted-foreground text-xs">{projectName}</span>
-            ))}
+          {projectName && (
+            <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground text-xs">
+              {projectColor !== undefined && <Crate color={projectColor} size="xs" />}
+              {wide ? (
+                <Link
+                  to="/p/$project"
+                  params={{ project: hit.projectSlug }}
+                  className="hover:underline"
+                >
+                  {projectName}
+                </Link>
+              ) : (
+                projectName
+              )}
+            </span>
+          )}
         </div>
         <HitDetails hit={hit} />
         <p className="mono flex flex-wrap gap-x-1.5 text-muted-foreground text-xs empty:hidden">
@@ -201,6 +209,7 @@ const HitRow = memo(function HitRow({
 export function HitTable({
   hits,
   projectName,
+  projectColor,
   cursor,
   selected,
   onCurrent,
@@ -209,6 +218,7 @@ export function HitTable({
 }: {
   hits: readonly SearchHit[];
   projectName?: (hit: SearchHit) => string | undefined;
+  projectColor?: (hit: SearchHit) => string | null | undefined;
   cursor: string | undefined;
   selected: ReadonlySet<string>;
   onCurrent: (id: string) => void;
@@ -249,6 +259,7 @@ export function HitTable({
             key={hit.id}
             hit={hit}
             projectName={projectName?.(hit)}
+            projectColor={projectColor?.(hit)}
             current={hit.id === cursor}
             selected={selected.has(hit.id)}
             onCurrent={onCurrent}

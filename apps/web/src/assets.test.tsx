@@ -2,13 +2,19 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import { afterEach, expect, test } from "vitest";
 import {
   type Call,
+  chooseFilter,
+  chosenFilter,
   fakeServer,
   hit,
   hitNames,
   hitRow,
+  libraryFilters,
   project,
   renderApp,
   scrollToEnd,
+  shownSort,
+  sortBy,
+  sortMenu,
   type,
 } from "./test-utils";
 
@@ -89,12 +95,12 @@ test("Filter stehen in der Adresse und gehen an den Server; Zurücksetzen räumt
   const page = await main();
   await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor"]));
 
-  type("Type", "model");
+  await chooseFilter("Type", "3D model");
   await waitFor(() => expect(cards(page)).toEqual(["Anchor"]));
   expect(router.state.location.search).toEqual({ project: "space-boys", type: "model" });
   expect(lastSearch(calls)?.get("type")).toBe("model");
 
-  type("Status", "approved");
+  await chooseFilter("Status", "Approved");
   await waitFor(() => expect(page.getByText("No matching assets")).toBeTruthy());
   expect(router.state.location.search).toEqual({
     project: "space-boys",
@@ -106,20 +112,20 @@ test("Filter stehen in der Adresse und gehen an den Server; Zurücksetzen räumt
   await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor"]));
   expect(router.state.location.search).toEqual({ project: "space-boys" });
 
-  fireEvent.click(page.getByRole("checkbox", { name: "Show archived" }));
+  fireEvent.click((await libraryFilters()).getByRole("checkbox", { name: "Show archived" }));
   await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor", "Legacy"]));
   expect(router.state.location.search).toEqual({ project: "space-boys", archived: true });
   expect(lastSearch(calls)?.get("archive")).toBe("all");
 
   type("Created from", "2026-01-01");
-  fireEvent.blur(page.getByLabelText("Created from"));
+  fireEvent.blur(screen.getByLabelText("Created from"));
   await waitFor(() => expect(lastSearch(calls)?.get("from")).toBe("2026-01-01"));
   type("Created to", "2026-02-01");
-  fireEvent.blur(page.getByLabelText("Created to"));
+  fireEvent.blur(screen.getByLabelText("Created to"));
   await waitFor(() => expect(lastSearch(calls)?.get("to")).toBe("2026-02-01"));
   expect(lastSearch(calls)?.get("from")).toBe("2026-01-01");
 
-  type("Sort by", "name");
+  await sortBy("Name (A–Z)");
   await waitFor(() => expect(cards(page)).toEqual(["Anchor", "Hull", "Legacy"]));
   expect(router.state.location.search).toMatchObject({ sort: "name", archived: true });
 });
@@ -130,6 +136,7 @@ test("eine Datumswahl gilt nach kurzer Ruhe, ohne das Feld zu verlassen; ein hal
   const page = await main();
   await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor"]));
   const before = searches(calls).length;
+  await libraryFilters();
 
   // Beim Tippen des Jahres sind „0002-01-01“, „0020-01-01“ und „0202-01-01“ schon gültige Daten.
   for (const typed of ["0002-01-01", "0020-01-01", "0202-01-01"]) type("Created from", typed);
@@ -137,7 +144,7 @@ test("eine Datumswahl gilt nach kurzer Ruhe, ohne das Feld zu verlassen; ein hal
   await new Promise((resolve) => setTimeout(resolve, 450));
   expect(router.state.location.search).toEqual({ project: "space-boys" });
   expect(searches(calls)).toHaveLength(before);
-  expect((page.getByLabelText("Created from") as HTMLInputElement).value).toBe("0202-01-01");
+  expect((screen.getByLabelText("Created from") as HTMLInputElement).value).toBe("0202-01-01");
 
   // Das Jahr ist fertig (oder das Datum kommt aus dem Kalender des Browsers): Es gilt nach der Ruhezeit, ohne Verlassen.
   type("Created from", "2026-01-01");
@@ -146,7 +153,7 @@ test("eine Datumswahl gilt nach kurzer Ruhe, ohne das Feld zu verlassen; ein hal
     expect(router.state.location.search).toEqual({ project: "space-boys", from: "2026-01-01" }),
   );
   await waitFor(() => expect(lastSearch(calls)?.get("from")).toBe("2026-01-01"));
-  expect(document.activeElement).not.toBe(page.getByLabelText("Created to")); // nichts verlassen, nichts angeklickt
+  expect(document.activeElement).not.toBe(screen.getByLabelText("Created to")); // nichts verlassen, nichts angeklickt
 
   // Auch eine zweite Wahl im selben Feld, und das Leeren des Feldes.
   type("Created from", "2026-03-05");
@@ -163,10 +170,11 @@ test("ein halb getipptes Jahr gilt erst beim Verlassen des Feldes oder mit Enter
   const page = await main();
   await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor"]));
 
+  await libraryFilters();
   type("Created from", "0020-01-01");
   await new Promise((resolve) => setTimeout(resolve, 450));
   expect(router.state.location.search).toEqual({ project: "space-boys" });
-  fireEvent.blur(page.getByLabelText("Created from"));
+  fireEvent.blur(screen.getByLabelText("Created from"));
   await waitFor(() =>
     expect(router.state.location.search).toEqual({ project: "space-boys", from: "0020-01-01" }),
   );
@@ -197,7 +205,7 @@ test("zu langer Suchbegriff und ungültiger Tag: Hinweis statt Fehlerkarte, ohne
   expect(page.queryByRole("alert")).toBeNull();
   expect(searches(calls)).toHaveLength(0);
   // Das Feld zeigt den Wert weiter an, damit man ihn korrigieren kann.
-  expect((page.getByLabelText("Tag") as HTMLInputElement).value).toBe("a b?");
+  expect(((await libraryFilters()).getByLabelText("Tag") as HTMLInputElement).value).toBe("a b?");
 
   type("Tag", "stil");
   await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor"]));
@@ -223,6 +231,7 @@ test("Tag-Filter „stil“ zeigt auch Assets mit dem Tag „stil/lowpoly“", a
   const page = await main();
   await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor", "Cabin"]));
 
+  await libraryFilters();
   type("Tag", "stil");
   await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor"]));
   expect(router.state.location.search).toEqual({ tag: "stil" });
@@ -237,7 +246,7 @@ test("Tag-Vorschläge kommen beim Tippen vom Server", async () => {
   // Vor der ersten Eingabe fragt die Ansicht keine Vorschläge ab.
   expect(calls.some((c) => c.route === "GET /tags")).toBe(false);
 
-  const field = page.getByLabelText("Tag");
+  const field = (await libraryFilters()).getByLabelText("Tag");
   fireEvent.focus(field);
   fireEvent.change(field, { target: { value: "sti" } });
   await waitFor(() =>
@@ -262,15 +271,16 @@ test("Zustand kommt aus der Adresse; Ungültiges fällt weg", async () => {
   const page = await main();
 
   await waitFor(() => expect(cards(page)).toEqual(["Anchor"]));
-  expect((page.getByLabelText("Type") as HTMLSelectElement).value).toBe("model");
-  expect((page.getByLabelText("Status") as HTMLSelectElement).value).toBe("review");
-  expect((page.getByLabelText("Tag") as HTMLInputElement).value).toBe("stil");
-  expect((page.getByLabelText("Creator") as HTMLInputElement).value).toBe("rainer");
-  expect((page.getByLabelText("Created from") as HTMLInputElement).value).toBe("2026-01-01");
-  expect((page.getByLabelText("Sort by") as HTMLSelectElement).value).toBe("name");
-  expect((page.getByRole("checkbox", { name: "Show archived" }) as HTMLInputElement).checked).toBe(
-    true,
-  );
+  const filters = await libraryFilters();
+  expect(chosenFilter("Type")).toBe("3D model");
+  expect(chosenFilter("Status")).toBe("In review");
+  expect((filters.getByLabelText("Tag") as HTMLInputElement).value).toBe("stil");
+  expect((filters.getByLabelText("Creator") as HTMLInputElement).value).toBe("rainer");
+  expect((filters.getByLabelText("Created from") as HTMLInputElement).value).toBe("2026-01-01");
+  expect(shownSort()).toBe("Sort by: Name (A–Z)");
+  expect(
+    (filters.getByRole("checkbox", { name: "Show archived" }) as HTMLInputElement).checked,
+  ).toBe(true);
   expect(Object.fromEntries(lastSearch(calls) ?? [])).toMatchObject({
     type: "model",
     status: "review",
@@ -286,8 +296,9 @@ test("Zustand kommt aus der Adresse; Ungültiges fällt weg", async () => {
   const bad = fakeServer({ loggedIn: true, projects: [SPACE], assets: ASSETS });
   renderApp("/bibliothek?project=space-boys&type=bogus&sort=relevance&from=gestern&foo=bar");
   await waitFor(() => expect(cards()).toEqual(["Hull", "Anchor"]));
-  expect((screen.getByLabelText("Type") as HTMLSelectElement).value).toBe("");
-  expect((screen.getByLabelText("Sort by") as HTMLSelectElement).value).toBe("created");
+  await libraryFilters();
+  expect(chosenFilter("Type")).toBe("All types");
+  expect(shownSort()).toBe("Sort by: Newest first");
   expect(Object.fromEntries(lastSearch(bad) ?? [])).toEqual({
     kind: "any",
     project: "space-boys",
@@ -302,7 +313,7 @@ test("Zurück-Taste stellt den vorigen Filterzustand wieder her", async () => {
   const page = await main();
   await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor"]));
 
-  type("Type", "model");
+  await chooseFilter("Type", "3D model");
   await waitFor(() => expect(cards(page)).toEqual(["Anchor"]));
   type("Tag", "stil");
   await waitFor(() =>
@@ -317,11 +328,11 @@ test("Zurück-Taste stellt den vorigen Filterzustand wieder her", async () => {
   await waitFor(() =>
     expect(router.state.location.search).toEqual({ project: "space-boys", type: "model" }),
   );
-  expect((page.getByLabelText("Tag") as HTMLInputElement).value).toBe("");
+  expect((screen.getByLabelText("Tag") as HTMLInputElement).value).toBe("");
 
   router.history.back();
   await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor"]));
-  expect((page.getByLabelText("Type") as HTMLSelectElement).value).toBe("");
+  expect(chosenFilter("Type")).toBe("All types");
   expect(router.state.location.search).toEqual({ project: "space-boys" });
 });
 
@@ -344,7 +355,7 @@ test("Enter im Suchfeld übernimmt den Text sofort, ohne die Ruhezeit abzuwarten
   // Mit Suchbegriff gilt die Suche nach Bedarf: ein Wort genügt, und die Relevanz entscheidet die Reihenfolge.
   expect(lastSearch(calls)?.get("sort")).toBe("relevance");
   expect(lastSearch(calls)?.get("match")).toBe("any");
-  expect((page.getByLabelText("Sort by") as HTMLSelectElement).value).toBe("relevance");
+  expect(shownSort()).toBe("Sort by: Relevance");
 });
 
 test("Suche in der Bibliothek zeigt Treffer über alle Projekte mit Hervorhebung und Projektname", async () => {
@@ -397,29 +408,29 @@ test("Relevanz ist nur mit Suchbegriff wählbar", async () => {
   const page = await main();
   await waitFor(() => expect(cards(page)).toHaveLength(3));
 
-  const sort = page.getByLabelText("Sort by") as HTMLSelectElement;
-  expect(sort.value).toBe("created");
-  expect((page.getByRole("option", { name: "Relevance" }) as HTMLOptionElement).disabled).toBe(
-    true,
-  );
+  const relevance = async () =>
+    (await sortMenu())
+      .find((item) => item.textContent === "Relevance")
+      ?.getAttribute("aria-disabled");
+  const closeMenu = () => fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+  expect(shownSort()).toBe("Sort by: Newest first");
+  expect(await relevance()).toBe("true");
+  closeMenu();
 
   // Mit Suchbegriff ist „Relevanz“ der Standard und damit wählbar; weil sie der Standard ist, steht sie nicht in der
   // Adresse. Eine andere Wahl steht dort schon.
   type("Search text", "hull");
   await waitFor(() => expect(router.state.location.search).toEqual({ q: "hull" }));
-  await waitFor(() => expect(sort.value).toBe("relevance"));
-  expect((page.getByRole("option", { name: "Relevance" }) as HTMLOptionElement).disabled).toBe(
-    false,
-  );
-  fireEvent.change(sort, { target: { value: "name" } });
+  await waitFor(() => expect(shownSort()).toBe("Sort by: Relevance"));
+  expect(await relevance()).toBeNull();
+  fireEvent.click(screen.getByRole("menuitemradio", { name: "Name (A–Z)" }));
   await waitFor(() => expect(router.state.location.search).toEqual({ q: "hull", sort: "name" }));
 
   // Fällt der Begriff weg, ist Relevanz wieder gesperrt; „Name“ gilt auch ohne ihn und bleibt stehen.
   type("Search text", "");
   await waitFor(() => expect(router.state.location.search).toEqual({ sort: "name" }));
-  expect((page.getByRole("option", { name: "Relevance" }) as HTMLOptionElement).disabled).toBe(
-    true,
-  );
+  expect(await relevance()).toBe("true");
+  closeMenu();
   expect(lastSearch(calls)?.get("sort")).toBe("name");
 });
 

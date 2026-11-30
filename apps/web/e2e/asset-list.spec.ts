@@ -1,6 +1,6 @@
 import { COMFY_PNG, seed, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
-import { hitRow } from "./helpers.ts";
+import { hitRow, libraryFilters } from "./helpers.ts";
 
 /** Zeile eines Assets in der Liste. */
 const card = hitRow;
@@ -85,7 +85,7 @@ test("asset list: typing a date never searches for a half-typed year; the finish
   await page.goto("/bibliothek");
   await expect(card(page, "Hull")).toBeVisible();
   // Im echten Datumsfeld (en-US: Monat, Tag, Jahr) ergibt jede Ziffer des Jahres ein gültiges Datum: 0002, 0020, 0202, 2026.
-  const from = page.getByLabel("Created from");
+  const from = (await libraryFilters(page)).getByLabel("Created from");
   await from.focus(); // beginnt beim Monat
   await page.keyboard.type("01012026");
   await expect(from).toHaveValue("2026-01-01");
@@ -105,14 +105,17 @@ test("asset list: tag filter finds sub-tags, state lives in the URL", async ({ p
   await expect(card(page, "Dome")).toBeVisible();
 
   // „stil“ trifft auch den Tag „stil/lowpoly“.
-  await page.getByLabel("Tag", { exact: true }).fill("stil");
+  await (await libraryFilters(page)).getByLabel("Tag", { exact: true }).fill("stil");
   await expect(card(page, "Dome")).toBeHidden();
   await expect(card(page, "Hull")).toBeVisible();
   await expect(page).toHaveURL(/\/bibliothek\?tag=stil$/);
 
   // Die Adresse ist teilbar: Neuladen zeigt dieselbe Ansicht, die Zurück-Taste die vorige.
   await page.reload();
-  await expect(page.getByLabel("Tag", { exact: true })).toHaveValue("stil");
+  // Der Filter steht als Chip da, und im Popover steht sein Wert.
+  await expect(page.getByRole("button", { name: "Remove filter Tag: stil" })).toBeVisible();
+  await expect((await libraryFilters(page)).getByLabel("Tag", { exact: true })).toHaveValue("stil");
+  await page.keyboard.press("Escape");
   await expect(card(page, "Hull")).toBeVisible();
   await expect(card(page, "Dome")).toBeHidden();
   await page.goBack();
@@ -120,7 +123,7 @@ test("asset list: tag filter finds sub-tags, state lives in the URL", async ({ p
   await expect(card(page, "Dome")).toBeVisible();
 });
 
-test("asset list: on a phone the filters sit behind a button and nothing overflows", async ({
+test("asset list: on a phone the filters sit in a sheet behind a button and nothing overflows", async ({
   page,
   baseURL,
 }) => {
@@ -134,11 +137,16 @@ test("asset list: on a phone the filters sit behind a button and nothing overflo
     page.evaluate(() => document.querySelector("main")?.scrollWidth !== window.innerWidth);
   expect(await overflows()).toBe(false);
 
-  await expect(page.getByLabel("Type", { exact: true })).toBeHidden();
-  await page.getByRole("button", { name: "Filters" }).click();
-  await page.getByLabel("Type", { exact: true }).selectOption("image");
+  await expect(page.getByRole("radiogroup", { name: "Type" })).toBeHidden();
+  const filters = await libraryFilters(page);
+  await filters
+    .getByRole("radiogroup", { name: "Type" })
+    .getByRole("radio", { name: "Image" })
+    .click();
   await expect(page).toHaveURL(/\/bibliothek\?project=moon-base&type=image$/);
-  await expect(page.getByRole("button", { name: "Filters (1)" })).toBeVisible();
+  await filters.getByRole("button", { name: "Done" }).click();
+  await expect(filters).toBeHidden();
+  await expect(page.getByRole("button", { name: "Filters (1)" })).toBeFocused();
   await expect(card(page, "Hull")).toBeVisible();
   expect(await overflows()).toBe(false);
 });

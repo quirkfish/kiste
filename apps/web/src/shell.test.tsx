@@ -1,7 +1,16 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import i18n from "i18next";
 import { afterEach, expect, test, vi } from "vitest";
-import { fakeServer, hit, hitNames, inboxEntry, project, renderApp, type } from "./test-utils";
+import {
+  fakeServer,
+  hit,
+  hitNames,
+  inboxEntry,
+  libraryFilters,
+  project,
+  renderApp,
+  type,
+} from "./test-utils";
 
 const SPACE = project("space-boys", { name: "Space Boys" });
 const MOON = project("moon-base", { name: "Moon Base" });
@@ -206,6 +215,7 @@ test("Bibliothek mit Projekt (von der Projektseite verlinkt): Filter darin lasse
   ).toBe("page");
 
   // Ein Filter in der Bibliothek lässt das Projekt stehen.
+  await libraryFilters();
   type("Tag", "stil");
   await waitFor(() =>
     expect(router.state.location.search).toEqual({ project: "space-boys", tag: "stil" }),

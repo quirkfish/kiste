@@ -1,5 +1,6 @@
 import type { SearchHit, UserRef } from "@kiste/api";
 import type { AssetType } from "@kiste/core";
+import type { TFunction } from "i18next";
 import {
   AudioLinesIcon,
   BoxIcon,
@@ -19,6 +20,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { Actor } from "@/components/actor";
 import { Badge } from "@/components/ui/badge";
+import { HangTag } from "@/components/ui/hang-tag";
 import { cn } from "@/lib/utils";
 
 /** Symbol je Asset-Typ: Platzhalter für fehlende Vorschauen und Viewer. */
@@ -116,15 +118,45 @@ export function InGameBadge({
   if (usage.state === "left_game") {
     return <Badge className="text-muted-foreground">{t("assets.inGame.left")}</Badge>;
   }
+  return (
+    <Badge className="gap-1 bg-status-approved text-status-approved-fg">
+      <Gamepad2Icon className="size-3" aria-hidden />
+      {inGameText(t, usage, currentVersion)}
+    </Badge>
+  );
+}
+
+/** Der Satz zu „Im Spiel“: „Im Spiel“ oder „Spiel nutzt v2, v3“, dazu „lokal geändert“. */
+function inGameText(
+  t: TFunction,
+  usage: SearchHit["usage"],
+  currentVersion: number | null,
+): string {
   const behind = currentVersion !== null && usage.versions.some((n) => n !== currentVersion);
   const label = behind
     ? t("assets.inGame.uses", { versions: usage.versions.map((n) => `v${n}`).join(", ") })
     : t("assets.inGame.in");
+  return usage.modified ? `${label} · ${t("assets.inGame.modified")}` : label;
+}
+
+/**
+ * „Im Spiel“ als Anhänger (ADR 0029) an Karten und Zeilen der Bibliothek: derselbe Satz wie `InGameBadge`, im Ton des
+ * Zustands (`game`, nicht mehr im Spiel `left`); bei „nie“ nichts.
+ */
+export function InGameTag({
+  usage,
+  currentVersion,
+}: {
+  usage: SearchHit["usage"];
+  currentVersion: number | null;
+}) {
+  const { t } = useTranslation();
+  if (usage.state === "never") return null;
+  if (usage.state === "left_game") return <HangTag tone="left">{t("assets.inGame.left")}</HangTag>;
   return (
-    <Badge className="gap-1 bg-status-approved text-status-approved-fg">
-      <Gamepad2Icon className="size-3" aria-hidden />
-      {label}
-      {usage.modified && ` · ${t("assets.inGame.modified")}`}
-    </Badge>
+    <HangTag tone="game">
+      <Gamepad2Icon aria-hidden />
+      {inGameText(t, usage, currentVersion)}
+    </HangTag>
   );
 }
