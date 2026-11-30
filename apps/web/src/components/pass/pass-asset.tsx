@@ -12,6 +12,7 @@ import { VerdictDialogs } from "@/components/cast/verdict-actions";
 import type { Verdicts } from "@/components/cast/verdicts";
 import { Filmstrip, type FilmstripItem } from "@/components/pass/filmstrip";
 import { AudioStage, type PassVariant, ViewStage } from "@/components/pass/pass-stage";
+import { useStageBox, VerdictMark } from "@/components/pass/verdict-mark";
 import { PhoneSheet } from "@/components/phone-sheet";
 import { useShortcuts } from "@/components/shortcuts";
 import { Button } from "@/components/ui/button";
@@ -20,7 +21,7 @@ import { candidateState, canTake } from "@/lib/candidates";
 import { type CastEntry, castUsageLabel } from "@/lib/cast";
 import type { HeldAction } from "@/lib/held-actions";
 import { useWide } from "@/lib/hooks";
-import { enterChoice, markOf, PASS_TIMING, type PassMark } from "@/lib/pass";
+import { enterChoice, markOf, PASS_TIMING, type PassMark, verdictMarkKind } from "@/lib/pass";
 import type { Shortcut } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 
@@ -37,12 +38,12 @@ const VERDICT_KEY =
  * Ränder) und was der Viewer selbst um sie hat (Werkzeugleiste, Knöpfe des Videos).
  */
 const STAGE_HEIGHT: Record<CastEntry["type"], string> = {
-  image: "lg:[--stage-height:calc(100dvh-31rem)]",
-  model: "lg:[--stage-height:calc(100dvh-30rem)]",
-  video: "lg:[--stage-height:calc(100dvh-32rem)]",
-  text: "lg:[--stage-height:calc(100dvh-31rem)]",
+  image: "lg:[--stage-height:calc(100dvh-33.5rem)]",
+  model: "lg:[--stage-height:calc(100dvh-32.5rem)]",
+  video: "lg:[--stage-height:calc(100dvh-34.5rem)]",
+  text: "lg:[--stage-height:calc(100dvh-33.5rem)]",
   audio: "",
-  other: "lg:[--stage-height:calc(100dvh-31rem)]",
+  other: "lg:[--stage-height:calc(100dvh-33.5rem)]",
 };
 
 /**
@@ -129,6 +130,7 @@ export function PassAsset({
   focus,
   autoplay,
   mark,
+  trail,
   verdicts,
   mayWrite,
   mayComment,
@@ -145,6 +147,8 @@ export function PassAsset({
   autoplay: boolean;
   /** Das Urteil, das das Asset in diesem Durchgang schon hat. */
   mark: PassMark | undefined;
+  /** Das Zeichen des Urteils über das vorige Asset, das hier noch ausläuft (`id` je Urteil neu). */
+  trail?: { id: number; kind: "ring" | "cross" };
   verdicts: Verdicts;
   mayWrite: boolean;
   mayComment: boolean;
@@ -409,6 +413,9 @@ export function PassAsset({
   const otherCandidates = run ? candidates.filter((c) => c.number !== run.pick) : [];
 
   const { usage } = entry;
+  const still = verdictMarkKind(mark);
+  const marksHost = useRef<HTMLDivElement>(null);
+  const stageBox = useStageBox(marksHost, still !== undefined || trail !== undefined);
   return (
     <article
       aria-labelledby="pass-asset-name"
@@ -435,28 +442,45 @@ export function PassAsset({
         <CastNote note={entry.note} />
       </div>
 
-      {isAudio ? (
-        <AudioStage
-          entry={entry}
-          variant={variant}
-          variantLabel={variantLabel(variant)}
-          playToken={playToken}
-          audio={audio}
-          onToggle={toggle}
-        />
-      ) : (
-        // Am Rechner ist ein Asset ein Bildschirm: Name, Bühne, Filmstreifen und Urteile passen in ein Fenster (ab 900 px
-        // Höhe) ohne Scrollen. Die Bühne bekommt die Höhe, die neben ihnen bleibt (`STAGE_SIZE` liest `--stage-height`); was
-        // der Viewer über oder unter ihr hat (Werkzeugleiste, Knöpfe des Videos), geht davon ab.
-        <div
-          ref={stage}
-          data-slot="pass-stage"
-          data-variant={String(variant)}
-          className={cn("min-w-0", STAGE_HEIGHT[entry.type])}
-        >
-          <ViewStage entry={entry} variant={variant} slider={isImage && variant === "old"} />
-        </div>
-      )}
+      {/* Das Fettstift-Zeichen liegt auf dem Inhalt (ADR 0029, Abschnitt 5): fertig, wenn das Asset ein Urteil hat
+          (Zurückblättern), gezogen für das des vorigen, das hier über dem Wechsel ausläuft. */}
+      <div ref={marksHost} className="relative min-w-0">
+        {isAudio ? (
+          <AudioStage
+            entry={entry}
+            variant={variant}
+            variantLabel={variantLabel(variant)}
+            playToken={playToken}
+            audio={audio}
+            onToggle={toggle}
+          />
+        ) : (
+          // Am Rechner ist ein Asset ein Bildschirm: Name, Bühne, Filmstreifen und Urteile passen in ein Fenster (ab 900 px
+          // Höhe) ohne Scrollen. Die Bühne bekommt die Höhe, die neben ihnen bleibt (`STAGE_SIZE` liest `--stage-height`); was
+          // der Viewer über oder unter ihr hat (Werkzeugleiste, Knöpfe des Videos), geht davon ab.
+          <div
+            ref={stage}
+            data-slot="pass-stage"
+            data-variant={String(variant)}
+            className={cn("min-w-0", STAGE_HEIGHT[entry.type])}
+          >
+            <ViewStage entry={entry} variant={variant} slider={isImage && variant === "old"} />
+          </div>
+        )}
+        {(still || trail) && (
+          <div
+            aria-hidden
+            data-slot="pass-marks"
+            className="pointer-events-none absolute inset-0 z-[5] overflow-hidden"
+            style={stageBox}
+          >
+            {still && <VerdictMark kind={still} />}
+            {trail && (
+              <VerdictMark key={trail.id} kind={trail.kind} draw className="verdict-trail" />
+            )}
+          </div>
+        )}
+      </div>
 
       {/* Am Handy klebt dieser Teil unten am Rand (wie die Leiste der Auswahl), gepolstert um den Home-Balken. */}
       <div

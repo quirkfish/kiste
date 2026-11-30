@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { stretchPath } from "@/components/pass/verdict-mark";
 import type { HeldAction } from "@/lib/held-actions";
 import {
   enterChoice,
@@ -8,8 +9,11 @@ import {
   parsePassSearch,
   passOrder,
   passSummary,
+  progressTally,
+  progressTone,
   reconcileMarks,
   startIndex,
+  verdictMarkKind,
 } from "@/lib/pass";
 import { castEntry } from "./test-cast";
 
@@ -140,4 +144,51 @@ test("Zusammenfassung: bestätigt, umgewählt, keiner passt, kommentiert; an den
     ["Knall", "none"],
     ["Held", "commented"],
   ]);
+});
+
+test("Fortschritt: der Ton je Asset und der Zähler, nur Teile über 0, „offen“ immer", () => {
+  const list = [BOOM, ZISCH, KNALL, HELD];
+  expect(progressTally(list, new Map())).toEqual([{ tone: "open", count: 4 }]);
+  const marks = new Map<string, PassMark>([
+    [BOOM.assetId, mark({ verdict: "repicked", number: 2, state: "done" })],
+    [ZISCH.assetId, mark({ state: "sending" })],
+    [KNALL.assetId, mark({ verdict: "none", state: "failed" })],
+  ]);
+  expect(list.map((entry) => progressTone(marks.get(entry.assetId)))).toEqual([
+    "repicked",
+    "confirmed",
+    "open",
+    "open",
+  ]);
+  expect(progressTally(list, marks)).toEqual([
+    { tone: "confirmed", count: 1 },
+    { tone: "repicked", count: 1 },
+    { tone: "open", count: 2 },
+  ]);
+  const all = new Map<string, PassMark>([
+    ...marks,
+    [KNALL.assetId, mark({ verdict: "none", state: "held" })],
+    [HELD.assetId, mark({ verdict: "commented", state: "done" })],
+  ]);
+  expect(progressTally(list, all).map((part) => [part.tone, part.count])).toEqual([
+    ["confirmed", 1],
+    ["repicked", 1],
+    ["none", 1],
+    ["commented", 1],
+    ["open", 0],
+  ]);
+});
+
+test("Zeichen: Ring für Passt und Nehmen, Kreuz für Keiner passt, keins für Kommentar, Gescheitertes und Offenes", () => {
+  expect(verdictMarkKind(mark({ state: "held" }))).toBe("ring");
+  expect(verdictMarkKind(mark({ verdict: "repicked", number: 2, state: "done" }))).toBe("ring");
+  expect(verdictMarkKind(mark({ verdict: "none", state: "sending" }))).toBe("cross");
+  expect(verdictMarkKind(mark({ verdict: "commented", state: "done" }))).toBeUndefined();
+  expect(verdictMarkKind(mark({ verdict: "none", state: "failed" }))).toBeUndefined();
+  expect(verdictMarkKind(undefined)).toBeUndefined();
+});
+
+test("Zeichen: die Striche werden auf die Größe der Bühne gestreckt, x und y getrennt", () => {
+  expect(stretchPath("M20 14 184 106", 400, 240)).toBe("M40 28 368 212");
+  expect(stretchPath("M100 10c4 34 50-4 2 2", 200, 60)).toBe("M100 5c4 17 50-2 2 1");
 });

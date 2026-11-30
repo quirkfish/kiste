@@ -152,3 +152,42 @@ export function passSummary(entries: readonly CastEntry[], marks: PassMarks) {
   }
   return { counts, toAgent, judged: entries.length - unjudged, unjudged };
 }
+
+/** Der Ton eines Assets im Fortschritt: sein Urteil, ohne Urteil (oder gescheitert) `open`. */
+export type ProgressTone = PassMark["verdict"] | "open";
+
+export const progressTone = (mark: PassMark | undefined): ProgressTone =>
+  mark && isJudged(mark) ? mark.verdict : "open";
+
+/**
+ * Der Zähler unter dem Fortschritt („27 bestätigt · 1 umgewählt · 4 verworfen · 8 kommentiert · 240 offen“): die Urteile
+ * in dieser Reihenfolge, nur mit Zahl über 0, „offen“ immer.
+ */
+export function progressTally(
+  entries: readonly CastEntry[],
+  marks: PassMarks,
+): { tone: ProgressTone; count: number }[] {
+  const { counts, unjudged } = passSummary(entries, marks);
+  return [
+    ...(["confirmed", "repicked", "none", "commented"] as const)
+      .map((tone) => ({ tone, count: counts[tone] }))
+      .filter((part) => part.count > 0),
+    { tone: "open", count: unjudged },
+  ];
+}
+
+/**
+ * Das Fettstift-Zeichen eines Urteils auf der Bühne (ADR 0029, Abschnitt 5): „Passt“ und „Nehmen“ der Ring, „Keiner
+ * passt“ das Kreuz; ein Kommentar, ein gescheitertes Urteil und keins tragen keins.
+ */
+export function verdictMarkKind(mark: PassMark | undefined): "ring" | "cross" | undefined {
+  if (!mark || !isJudged(mark)) return undefined;
+  if (mark.verdict === "none") return "cross";
+  return mark.verdict === "commented" ? undefined : "ring";
+}
+
+/**
+ * So lange (ms) steht das Zeichen eines eben gefällten Urteils noch über dem Wechsel: 0,5 s gezeichnet, kurz gehalten,
+ * dann ausgeblendet. Der Durchgang wartet nicht darauf.
+ */
+export const MARK_TRAIL_MS = 1000;

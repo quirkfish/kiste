@@ -16,7 +16,8 @@ import { passSinceQuery, passSnapshotQuery } from "@/api";
 import { MarkSeen } from "@/components/cast/cast-list";
 import { judgedAssetIds, useVerdicts } from "@/components/cast/verdicts";
 import { Crate } from "@/components/crate";
-import { markLabel, PassAsset } from "@/components/pass/pass-asset";
+import { PassAsset } from "@/components/pass/pass-asset";
+import { ProgressStrip } from "@/components/pass/progress-strip";
 import { heldActions, useHeldActions } from "@/components/sets/held";
 import { useOpenShortcutHelp, useShortcuts } from "@/components/shortcuts";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
@@ -25,9 +26,9 @@ import { useCan } from "@/lib/can";
 import type { CastEntry } from "@/lib/cast";
 import { hardError } from "@/lib/errors";
 import { seenProjectSlugs } from "@/lib/held-actions";
-import { useWide } from "@/lib/hooks";
 import {
   isJudged,
+  MARK_TRAIL_MS,
   nextOpen,
   type PassMark,
   type PassMarks,
@@ -36,99 +37,9 @@ import {
   passSummary,
   reconcileMarks,
   startIndex,
+  verdictMarkKind,
 } from "@/lib/pass";
 import { HELP_KEY } from "@/lib/shortcuts";
-import { cn } from "@/lib/utils";
-
-/** Die Farbe eines Urteils im Fortschritt; ohne Urteil (oder gescheitert) die ruhige Linie. */
-const MARK_TONES: Record<PassMark["verdict"], string> = {
-  confirmed: "bg-status-approved",
-  repicked: "bg-signal",
-  none: "bg-status-rejected",
-  commented: "bg-status-review",
-};
-
-/**
- * Bis zu so vielen Assets hat jedes einen eigenen Balken mit Sprung; darüber würden die Balken schmaler als etwa 6 px, und
- * hunderte Tabstopps lägen vor dem Inhalt (der erste Durchgang durch kritzel hat gut 250 Assets).
- */
-export const PROGRESS_BUTTONS = 40;
-
-/**
- * Der Fortschritt: bis `PROGRESS_BUTTONS` ein Balken je Asset in der Farbe seines Urteils, der aktuelle umrandet, ein Klick
- * springt hin; darüber ein einziger Balken, in dem jedes Asset ein gleich breites Stück in der Farbe seines Urteils hat
- * (das aktuelle dunkel), ohne Sprung. „3 von 8“ steht in beiden Fällen über dem Namen. Am Handy (unter `lg`) immer der
- * eine Balken: Balken von 8 px wären keine Ziele für einen Finger (44 px, ADR 0015).
- */
-function PassProgress({
-  entries,
-  marks,
-  index,
-  onJump,
-}: {
-  entries: readonly CastEntry[];
-  marks: PassMarks;
-  index: number;
-  onJump: (index: number) => void;
-}) {
-  const { t } = useTranslation();
-  const wide = useWide();
-  const judgedOf = (entry: CastEntry) => {
-    const mark = marks.get(entry.assetId);
-    return mark && isJudged(mark) ? mark : undefined;
-  };
-  if (entries.length > PROGRESS_BUTTONS || !wide) {
-    const judged = entries.filter((entry) => judgedOf(entry)).length;
-    return (
-      <div
-        role="img"
-        data-slot="pass-progress-bar"
-        aria-label={t("pass.progressBar", { judged, total: entries.length })}
-        className="flex h-2 min-w-0 overflow-hidden rounded-full bg-border"
-      >
-        {entries.map((entry, i) => {
-          const mark = judgedOf(entry);
-          return (
-            <span
-              key={entry.assetId}
-              className={cn(
-                "h-full min-w-0 flex-1",
-                mark && MARK_TONES[mark.verdict],
-                i === index && "bg-foreground",
-              )}
-            />
-          );
-        })}
-      </div>
-    );
-  }
-  return (
-    <nav aria-label={t("pass.progressLabel")} className="flex gap-1">
-      {entries.map((entry, i) => {
-        const mark = marks.get(entry.assetId);
-        const judged = mark && isJudged(mark) ? mark : undefined;
-        return (
-          <button
-            key={entry.assetId}
-            type="button"
-            data-mark={judged?.verdict ?? "open"}
-            aria-current={i === index ? "step" : undefined}
-            aria-label={t("pass.jump", {
-              name: entry.name,
-              state: judged ? markLabel(t, judged) : t("pass.open"),
-            })}
-            onClick={() => onJump(i)}
-            className={cn(
-              "h-2 min-w-0 flex-1 rounded-full bg-border outline-none focus-visible:ring-3 focus-visible:ring-ring",
-              judged && MARK_TONES[judged.verdict],
-              i === index && "ring-2 ring-foreground ring-offset-2 ring-offset-background",
-            )}
-          />
-        );
-      })}
-    </nav>
-  );
-}
 
 /**
  * Das Ende des Durchgangs (jederzeit erreichbar, ADR 0025, Nachtrag): was entschieden wurde (bestätigt, umgewählt, keiner
@@ -320,6 +231,26 @@ export function PassPage({
     setMarks(next);
   };
 
+  /**
+   * Das Zeichen des eben gefällten Urteils: Es läuft über dem Wechsel aus (`MARK_TRAIL_MS`), auf der Bühne des nächsten
+   * Assets (`at`), und bremst ihn nicht. Blättern, Rückgängig und das nächste Urteil nehmen es weg.
+   */
+  const [trail, setTrail] = useState<{
+    id: number;
+    assetId: string;
+    at: string;
+    kind: "ring" | "cross";
+  }>();
+  const trails = useRef(0);
+  useEffect(() => {
+    if (!trail) return;
+    const timer = setTimeout(
+      () => setTrail((now) => (now?.id === trail.id ? undefined : now)),
+      MARK_TRAIL_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [trail]);
+
   const [chosen, setChosen] = useState<number>();
   /** Steht der Durchgang am Ende (nach dem letzten Urteil, mit `→` hinter dem letzten Asset oder „Durchgang beenden“)? */
   const [ended, setEnded] = useState(false);
@@ -473,6 +404,13 @@ export function PassPage({
     const next = new Map(marksRef.current).set(entry.assetId, mark);
     putMarks(next);
     const after = nextOpen(list, next, indexRef.current);
+    const kind = verdictMarkKind(mark);
+    const at = after === undefined ? undefined : list[after];
+    setTrail(
+      kind && at
+        ? { id: ++trails.current, assetId: entry.assetId, at: at.assetId, kind }
+        : undefined,
+    );
     if (after !== undefined) goTo(after);
     else end();
   };
@@ -562,6 +500,11 @@ export function PassPage({
           focus={focusNext}
           autoplay={gestured.current}
           mark={marks.get(current.assetId)}
+          trail={
+            trail && trail.at === current.assetId && isJudged(marks.get(trail.assetId))
+              ? trail
+              : undefined
+          }
           verdicts={verdicts}
           mayWrite={mayWrite}
           mayComment={mayComment}
@@ -572,7 +515,7 @@ export function PassPage({
       )}
       {/* Am Rechner unter den Tasten; am Handy unter der Kopfzeile, denn unten kleben die Tasten am Rand. */}
       <div className="min-w-0 max-lg:-order-1">
-        <PassProgress entries={list} marks={marks} index={ended ? -1 : index} onJump={goTo} />
+        <ProgressStrip entries={list} marks={marks} index={ended ? -1 : index} onJump={goTo} />
       </div>
     </div>
   );

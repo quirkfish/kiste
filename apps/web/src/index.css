@@ -78,6 +78,7 @@
   --color-stage-ring: var(--stage-ring);
   --color-stage-favorite: var(--stage-favorite);
   --color-stage-favorite-foreground: var(--stage-favorite-foreground);
+  --color-stage-mark-none: var(--stage-mark-none);
   /* Projektfarbe: gesetzt über `data-crate="<key>"` (Regeln unten), benutzt als `bg-crate text-crate-ink`. */
   --color-crate: var(--crate);
   --color-crate-ink: var(--crate-ink);
@@ -175,6 +176,8 @@
   /* Die gelbe Marke des Favoriten im Filmstreifen (Mockup, Richtung D) und die Schrift darauf. */
   --stage-favorite: #ffd23f;
   --stage-favorite-foreground: #2a2000;
+  /* Das Fettstift-Kreuz „Keiner passt“ auf dem Inhalt; der Ring „Passt“ trägt `stage-favorite`. */
+  --stage-mark-none: #ff6b57;
   --radius: 0.625rem;
   /* Die Seitenleiste steht ohne eigene Fläche auf dem Grund; der aktive Eintrag trägt die Arbeitsfläche. */
   --sidebar: #e2e8ee;
@@ -387,6 +390,10 @@
     translate: none !important;
     --tw-shadow: 0 3px 0 var(--tw-shadow-color, var(--edge)) !important;
   }
+  /* Das Zeichen über dem Wechsel blendet nicht aus; es steht, bis der Durchgang es entfernt (`MARK_TRAIL_MS`). */
+  .verdict-trail {
+    animation-name: none !important;
+  }
 }
 /* biome-ignore-end lint/complexity/noImportantStyles: Ende der Bewegungsregel. */
 
@@ -403,6 +410,46 @@
     0 5px,
     0 calc(100% - 5px);
   background-repeat: no-repeat;
+}
+
+/*
+ * Das Fettstift-Zeichen eines Urteils (ADR 0029, Abschnitt 5; `components/pass/verdict-mark.tsx`): Jeder Strich hat die
+ * Länge 1 (`pathLength`) und wird über `stroke-dashoffset` gezogen, der Ring in 0,5 s, das Kreuz in zwei Strichen
+ * nacheinander. Ohne `data-draw` steht das Zeichen fertig da (Zurückblättern). Mit `prefers-reduced-motion` nimmt die
+ * Regel oben die Dauer: Es steht sofort. `verdict-trail` blendet ein Zeichen über dem Wechsel nach dem Zeichnen aus.
+ */
+.verdict-mark path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+.verdict-mark[data-draw] path {
+  animation: verdict-draw 0.25s ease-out both;
+}
+.verdict-mark[data-draw] path + path {
+  animation-delay: 0.25s;
+}
+.verdict-mark[data-draw][data-kind="ring"] path {
+  animation-duration: 0.5s;
+}
+@keyframes verdict-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.verdict-trail {
+  animation: verdict-trail 1s linear forwards;
+}
+@keyframes verdict-trail {
+  0%,
+  70% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
 }
 
 /* Schriftskala (ADR 0029, Abschnitt 4); Titel und große Zahlen in Bricolage mit 90 % Breite. */

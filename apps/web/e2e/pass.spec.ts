@@ -197,7 +197,7 @@ test("after a mouse click Enter and Space keep their meaning: click the wave, th
   await expect(page.getByRole("button", { name: "Play: Current · v1" })).toBeVisible();
 });
 
-test("many new assets: one progress bar instead of a button per asset, nothing scrolls sideways", async ({
+test("many new assets: one progress strip of equal pieces without jump instead of a button per asset, nothing scrolls sideways", async ({
   page,
   baseURL,
 }) => {
@@ -207,12 +207,127 @@ test("many new assets: one progress bar instead of a button per asset, nothing s
     await page.setViewportSize({ width, height: 800 });
     await page.goto("/p/kritzel/durchgang");
     await expect(page.getByText("1 of 46", { exact: true })).toBeVisible();
-    await expect(page.getByRole("img", { name: "0 of 46 judged" })).toBeVisible();
+    const bar = page.locator("[data-slot=pass-progress-bar]");
+    await expect(bar).toBeVisible();
+    await expect(bar.locator("> *")).toHaveCount(46);
+    await expect(bar.locator("button")).toHaveCount(0);
+    await expect(page.locator("[data-slot=pass-tally]")).toHaveText("46 open");
     await expect(page.getByRole("navigation", { name: "Progress" })).toHaveCount(0);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
     ).toBeLessThanOrEqual(0);
   }
+});
+
+// #399: Das Urteil als Fettstift-Zeichen auf dem Inhalt und der Fortschritt als Streifen (ADR 0029, Abschnitt 5).
+
+const marks = (page: Page) => page.locator("[data-slot=pass-marks] [data-slot=verdict-mark]");
+const tally = (page: Page) => page.locator("[data-slot=pass-tally]");
+/** Die Animationen eines Zeichens: Dauer in ms und ob sie noch laufen. */
+const markAnimations = (mark: Locator) =>
+  mark.evaluate((element) =>
+    element.getAnimations({ subtree: true }).map((animation) => ({
+      duration: Number(animation.effect?.getComputedTiming().duration ?? 0),
+      running: animation.playState === "running",
+    })),
+  );
+
+test("verdict marks: the next asset is there at once while the ring of the judged one runs out over the change; None fits is a cross; going back shows the mark without drawing; Undo removes it", async ({
+  page,
+  baseURL,
+}) => {
+  await project(page, baseURL, ["Boom", "Klick", "Zisch"]);
+  await page.goto("/p/kritzel/durchgang");
+  await expect(page.getByText("1 of 3", { exact: true })).toBeVisible();
+  await expect(marks(page)).toHaveCount(0);
+  const first = (await heading(page).textContent()) ?? "";
+
+  await pressVerdict(page, "Enter");
+  // Sofort das nächste Asset, darüber wird der Ring noch gezogen: Der Durchgang wartet nicht.
+  await expect(page.getByText("2 of 3", { exact: true })).toBeVisible();
+  const ring = marks(page);
+  await expect(ring).toHaveCount(1);
+  await expect(ring).toHaveAttribute("data-kind", "ring");
+  await expect(ring).toHaveAttribute("data-draw", "");
+  expect((await markAnimations(ring)).some((animation) => animation.running)).toBe(true);
+  await expect(tally(page)).toHaveText("1 confirmed · 2 open");
+  // Nach dem Auslaufen ist es weg.
+  await expect(marks(page)).toHaveCount(0);
+  const second = (await heading(page).textContent()) ?? "";
+
+  await pressVerdict(page, "x");
+  await page.getByRole("dialog").getByRole("button", { name: "Reject" }).click();
+  await expect(page.getByText("3 of 3", { exact: true })).toBeVisible();
+  await expect(marks(page)).toHaveAttribute("data-kind", "cross");
+  await expect(tally(page)).toHaveText("1 confirmed · 1 rejected · 1 open");
+
+  // Zurückgeblättert: das Zeichen des Assets, fertig, ohne Zeichnen.
+  await page.keyboard.press("ArrowLeft");
+  await expect(heading(page)).toHaveText(second);
+  const cross = marks(page);
+  await expect(cross).toHaveCount(1);
+  await expect(cross).toHaveAttribute("data-kind", "cross");
+  await expect(cross).not.toHaveAttribute("data-draw");
+  expect(await markAnimations(cross)).toEqual([]);
+  expect(
+    await cross
+      .locator("path")
+      .evaluateAll((paths) => paths.map((path) => getComputedStyle(path).strokeDashoffset)),
+  ).toEqual(["0px", "0px"]);
+  await page.keyboard.press("ArrowLeft");
+  await expect(heading(page)).toHaveText(first);
+  await expect(marks(page)).toHaveAttribute("data-kind", "ring");
+
+  // Rückgängig nimmt das Urteil und sein Zeichen.
+  await heldNotice(page).filter({ hasText: second }).getByRole("button", { name: "Undo" }).click();
+  await expect(heading(page)).toHaveText(second);
+  await expect(marks(page)).toHaveCount(0);
+  await expect(tally(page)).toHaveText("1 confirmed · 2 open");
+});
+
+test("verdict marks with reduced motion: the mark stands at once without drawing, and still runs out", async ({
+  page,
+  baseURL,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await project(page, baseURL, ["Boom", "Klick"]);
+  await page.goto("/p/kritzel/durchgang");
+  await expect(page.getByText("1 of 2", { exact: true })).toBeVisible();
+  await pressVerdict(page, "Enter");
+  await expect(page.getByText("2 of 2", { exact: true })).toBeVisible();
+  const ring = marks(page);
+  await expect(ring).toHaveAttribute("data-kind", "ring");
+  // Keine Zeichenbewegung: jede Animation dauert praktisch nichts, das Zeichen steht voll da.
+  for (const animation of await markAnimations(ring)) {
+    expect(animation.duration).toBeLessThan(1);
+  }
+  expect(await ring.evaluate((element) => getComputedStyle(element).opacity)).toBe("1");
+  await expect(marks(page)).toHaveCount(0);
+});
+
+test("progress up to 40 assets: a stroke per asset in the colour of its verdict, the current one outlined; a click jumps there; the tally counts", async ({
+  page,
+  baseURL,
+}) => {
+  await project(page, baseURL, ["Boom", "Klick", "Zisch"]);
+  await page.goto("/p/kritzel/durchgang");
+  await expect(page.getByText("1 of 3", { exact: true })).toBeVisible();
+  const progress = page.getByRole("navigation", { name: "Progress" });
+  const strokes = progress.getByRole("button");
+  await expect(strokes).toHaveCount(3);
+  await expect(strokes.nth(0)).toHaveAttribute("aria-current", "step");
+  await expect(tally(page)).toHaveText("3 open");
+  await pressVerdict(page, "Enter");
+  await expect(page.getByText("2 of 3", { exact: true })).toBeVisible();
+  await expect(strokes.nth(0)).toHaveAttribute("data-mark", "confirmed");
+  await expect(strokes.nth(1)).toHaveAttribute("aria-current", "step");
+  // Ein Klick springt (auch zurück zu einem beurteilten).
+  await strokes.nth(2).click();
+  await expect(page.getByText("3 of 3", { exact: true })).toBeVisible();
+  await strokes.nth(0).click();
+  await expect(page.getByText("1 of 3", { exact: true })).toBeVisible();
+  await expect(marks(page)).toHaveAttribute("data-kind", "ring");
+  await expect(tally(page)).toHaveText("1 confirmed · 2 open");
 });
 
 // #353: Bild, 3D, Video und Text im Durchgang, und die Hinweise, wenn ein Urteil scheitert.
@@ -483,6 +598,7 @@ test("at 1440 × 900 one asset is one screen: heading, stage, variants, Looks go
       ["variants", variants(page)],
       ["Looks good", looksGood],
       ["progress", page.getByRole("navigation", { name: "Progress" })],
+      ["tally", tally(page)],
     ] as const) {
       const rect = await box(target);
       expect(rect.y, `${name}: ${what} below the top`).toBeGreaterThanOrEqual(0);

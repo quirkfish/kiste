@@ -139,6 +139,15 @@ const verdictCalls = (calls: Call[]) =>
   calls
     .filter((c) => /^(PUT \/candidate-sets|POST \/assets\/[^/]+\/versions)/.test(c.route))
     .map((c) => ({ route: c.route, body: c.body }));
+/** Der Zähler unter dem Fortschritt. */
+const tally = () => document.querySelector("[data-slot=pass-tally]")?.textContent;
+/** Die Fettstift-Zeichen auf der Bühne: Art, ob gezogen, ob über dem Wechsel. */
+const stageMarks = () =>
+  [...document.querySelectorAll("[data-slot=pass-marks] [data-slot=verdict-mark]")].map((mark) => ({
+    kind: mark.getAttribute("data-kind"),
+    draw: mark.hasAttribute("data-draw"),
+    trail: mark.classList.contains("verdict-trail"),
+  }));
 const progress = () =>
   within(screen.getByRole("navigation", { name: "Progress" }))
     .getAllByRole("button")
@@ -366,6 +375,38 @@ test("Der Filmstreifen: Favorit mit Marke, Kürzel je Bild, ein Tab-Halt je Bild
   await asset("Zisch");
 });
 
+test("Fettstift-Zeichen: Das Urteil läuft als Zeichen über dem Wechsel aus, ohne ihn zu bremsen; zurückgeblättert steht es fertig; der Zähler zählt mit", async () => {
+  fakeTimers();
+  server();
+  renderApp("/p/space-boys/durchgang");
+  await asset("Boom");
+  expect(stageMarks()).toEqual([]);
+  expect(tally()).toBe("4 open");
+  press("Enter");
+  // Das nächste Asset ist sofort da; der Ring des vorigen wird darüber gezogen.
+  await asset("Zisch");
+  expect(stageMarks()).toEqual([{ kind: "ring", draw: true, trail: true }]);
+  expect(tally()).toBe("1 confirmed · 3 open");
+  await elapse(1000);
+  expect(stageMarks()).toEqual([]);
+
+  press("x");
+  const reject = within(await screen.findByRole("dialog", { name: /^Reject/ }));
+  fireEvent.click(reject.getByRole("button", { name: "Reject" }));
+  await asset("Knall");
+  expect(stageMarks()).toEqual([{ kind: "cross", draw: true, trail: true }]);
+  expect(tally()).toBe("1 confirmed · 1 rejected · 2 open");
+
+  // Zurückgeblättert steht das Zeichen des Assets fertig da, ohne Zeichnen.
+  press("ArrowLeft");
+  await asset("Zisch");
+  expect(stageMarks()).toEqual([{ kind: "cross", draw: false, trail: false }]);
+  press("ArrowLeft");
+  await asset("Boom");
+  expect(stageMarks()).toEqual([{ kind: "ring", draw: false, trail: false }]);
+  expect(screen.getByText("Your verdict: Looks good")).toBeTruthy();
+});
+
 test("?at= stellt die Stelle nach dem Neuladen wieder her; ein Slug, der nicht mehr neu ist, beginnt vorn", async () => {
   server();
   renderApp("/p/space-boys/durchgang?at=knall");
@@ -389,6 +430,8 @@ test("Rückgängig führt zum beurteilten Asset zurück; es ist wieder offen", a
   await asset("Boom");
   await waitFor(() => expect(router.state.location.search).toEqual({ at: "boom" }));
   expect(progress()[0]).toBe("Boom: open");
+  // Das Zeichen ist mit dem Urteil weg.
+  expect(stageMarks()).toEqual([]);
   await elapse(HOLD_MS * 2);
   expect(verdictCalls(calls)).toEqual([]);
 });
@@ -431,12 +474,21 @@ test("Viele Assets: ein einziger Balken mit den Farben der Urteile statt eines K
   await asset("Ton 1");
   expect(screen.getByText("1 of 60")).toBeTruthy();
   expect(screen.queryByRole("navigation", { name: "Progress" })).toBeNull();
-  expect(screen.getByRole("img", { name: "0 of 60 judged" })).toBeTruthy();
+  expect(tally()).toBe("60 open");
   const bar = document.querySelector("[data-slot=pass-progress-bar]") as HTMLElement;
   expect(bar.querySelectorAll("button")).toHaveLength(0);
+  // Für Screenreader ausgeblendet: Der Zähler nennt die Zahlen. Das aktuelle Stück trägt die Projektfarbe.
+  expect(bar.getAttribute("aria-hidden")).toBe("true");
+  expect([...bar.children].findIndex((cell) => cell.hasAttribute("data-current"))).toBe(0);
   press("Enter");
   await asset("Ton 2");
-  expect(screen.getByRole("img", { name: "1 of 60 judged" })).toBeTruthy();
+  expect(tally()).toBe("1 confirmed · 59 open");
+  expect([...bar.children].map((cell) => cell.getAttribute("data-mark")).slice(0, 3)).toEqual([
+    "confirmed",
+    "open",
+    "open",
+  ]);
+  expect([...bar.children].findIndex((cell) => cell.hasAttribute("data-current"))).toBe(1);
 });
 
 test("Nach einem Klick auf die Wellenform oder eine Variante gehören Enter und Leertaste wieder der Seite; nach dem Wechsel hat der Name den Fokus und der Wechsel wird angesagt", async () => {
@@ -658,8 +710,11 @@ test("Am Handy: unten Passt, Andere, Keiner passt; Andere öffnet die Kandidaten
     typesServer([BOOM, ZISCH]);
     const router = renderApp("/p/space-boys/durchgang");
     await asset("Boom");
-    // Der Fortschritt ist ein Balken ohne Sprung: Balken von 8 px trifft kein Finger.
-    expect(screen.getByRole("img", { name: "0 of 2 judged" })).toBeTruthy();
+    // Der Fortschritt ist ein Streifen ohne Sprung: Striche von 8 px trifft kein Finger.
+    expect(tally()).toBe("2 open");
+    expect(
+      document.querySelector("[data-slot=pass-progress-bar]")?.getAttribute("aria-hidden"),
+    ).toBe("true");
     expect(screen.queryByRole("navigation", { name: "Progress" })).toBeNull();
     const verdict = within(screen.getByRole("group", { name: "Verdict on Boom" }));
     fireEvent.click(verdict.getByRole("button", { name: "Others" }));

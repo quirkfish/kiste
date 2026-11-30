@@ -145,6 +145,14 @@ function pairs(theme: Record<string, string>, tints: readonly number[]) {
     // Die Marke des Favoriten im Filmstreifen: Schrift darauf, und sie selbst hebt sich vom Streifen und seinen Feldern ab.
     named("stage-favorite-foreground", "stage-favorite"),
     named("stage-favorite", "stage-film", RING),
+    // Die Fettstift-Zeichen auf dem Inhalt (Ring „Passt“, Kreuz „Keiner passt“): Grafik, 3:1 gegen die Bühne.
+    named("stage-favorite", "stage", RING),
+    named("stage-mark-none", "stage", RING),
+    // Der Fortschritt des Durchgangs (`ProgressStrip`): bestätigt, umgewählt, keiner passt und kommentiert heben sich als
+    // Flächen von der Arbeitsfläche ab und, am Handy, von der Karte.
+    ...["state-game-fg", "signal", "destructive", "state-attn-fg"].flatMap((fg) =>
+      ["muted", "card"].map((bg) => named(fg, bg, RING)),
+    ),
     named("ring", "background", RING),
     named("ring", "card", RING),
     named("ring", "muted", RING),
@@ -321,6 +329,8 @@ const ADR_STAGE = {
   "stage-border": "#2E2E33",
   "stage-film": "#0A0A0B",
   "stage-ring": "#93ABFF",
+  "stage-favorite": "#FFD23F",
+  "stage-mark-none": "#FF6B57",
 };
 // Abschnitt 3: die Palette in der Reihenfolge der Vergabe, Fläche und `ink`.
 const ADR_CRATES = [
