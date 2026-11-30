@@ -109,6 +109,16 @@ const row = (name: string) => {
   if (!el) throw new Error(`Keine Zeile „${name}“`);
   return within(el as HTMLElement);
 };
+/** Öffnet das Menü „…“ einer Zeile (per Tastatur, wie Radix es in jsdom versteht) und gibt es zurück. */
+const rowMenu = async (name: string) => {
+  fireEvent.keyDown(row(name).getByRole("button", { name: `More for ${name}` }), { key: "Enter" });
+  return screen.findByRole("menu");
+};
+/** Die Einträge des offenen Menüs, mit ihrer Rolle. */
+const menuItems = (menu: HTMLElement) =>
+  [...menu.querySelectorAll("[role^=menuitem]")].map(
+    (item) => `${item.getAttribute("role")}: ${item.textContent}`,
+  );
 /** Die zugänglichen Namen (hier: `aria-label`) von Elementen. */
 const names = (elements: HTMLElement[]) => elements.map((el) => el.getAttribute("aria-label"));
 const castCalls = (calls: Call[]) =>
@@ -449,7 +459,7 @@ test("Aufklappen (?open=): Versionen mit der im Spiel, Kandidaten des Laufs, Not
   const router = renderApp("/p/space-boys");
   await (await main()).findByRole("link", { name: "Boom" });
 
-  fireEvent.click(row("Boom").getByRole("button", { name: "History of Boom" }));
+  fireEvent.click(within(await rowMenu("Boom")).getByRole("menuitemcheckbox", { name: "History" }));
   await waitFor(() => expect(router.state.location.search).toEqual({ open: "boom" }));
   const details = within(await screen.findByRole("region", { name: "History of Boom" }));
   // Versionen, Ton abspielbar, die Marke an der Version im Spiel (v2).
@@ -945,17 +955,17 @@ test("Rollen: ein Betrachter sieht keine Urteile, ein Kommentator nur „Komment
   renderApp("/p/space-boys?state=new");
   await (await main()).findByRole("link", { name: "Neu" });
   expect(row("Neu").queryByRole("group")).toBeNull();
+  expect(menuItems(await rowMenu("Neu"))).toEqual(["menuitemcheckbox: History"]);
   cleanup();
 
+  // Der Kommentator hat keine Tasten an der Zeile, „Kommentieren“ steht im Menü.
   verdictServer([NEU], { projects: [{ ...SPACE, role: "commenter" }], me: { isAdmin: false } });
   renderApp("/p/space-boys?state=new");
   await (await main()).findByRole("link", { name: "Neu" });
+  expect(row("Neu").queryByRole("group")).toBeNull();
+  const menu = await rowMenu("Neu");
   await waitFor(() =>
-    expect(
-      verdicts("Neu")
-        .getAllByRole("button")
-        .map((b) => b.textContent),
-    ).toEqual(["Comment"]),
+    expect(menuItems(menu)).toEqual(["menuitem: Comment", "menuitemcheckbox: History"]),
   );
 });
 
@@ -963,7 +973,7 @@ test("Kommentieren öffnet den Editor für die aktuelle Version; nach dem Absend
   const calls = verdictServer([NEU]);
   renderApp("/p/space-boys?state=new");
   await (await main()).findByRole("link", { name: "Neu" });
-  fireEvent.click(verdicts("Neu").getByRole("button", { name: "Comment" }));
+  fireEvent.click(within(await rowMenu("Neu")).getByRole("menuitem", { name: "Comment" }));
   const dialog = within(await screen.findByRole("dialog", { name: "Comment on Neu v2" }));
   fireEvent.change(dialog.getByRole("combobox", { name: "New comment" }), {
     target: { value: "Etwas heller, bitte" },
@@ -988,4 +998,136 @@ test("Eine gemeldete Korrektur hat die Urteile an der Zeile, Kandidaten ohne Fav
   expect(verdicts("Neu").getByRole("button", { name: "Looks good" })).toBeTruthy();
   expect(row("Anker").queryByRole("group")).toBeNull();
   expect(row("Anker").getByRole("link", { name: "Open the question" })).toBeTruthy();
+});
+
+test("Eine Handlung je Zeile: in „Neu“ Passt und Keiner passt an der Zeile, im Menü Kommentieren, Gebraucht für … und Verlauf; in anderen Zuständen keine Urteile an der Zeile", async () => {
+  const never = {
+    ...NEU,
+    slug: "alt-neu",
+    name: "Liegt",
+    assetId: "liegt",
+    state: "never" as const,
+  };
+  verdictServer([NEU, never]);
+  renderApp("/p/space-boys?state=all");
+  await (await main()).findByRole("link", { name: "Liegt" });
+
+  expect(
+    verdicts("Neu")
+      .getAllByRole("button")
+      .map((b) => b.textContent),
+  ).toEqual(["Looks good", "None fits …"]);
+  const menu = await rowMenu("Neu");
+  await waitFor(() =>
+    expect(menuItems(menu)).toEqual([
+      "menuitem: Comment",
+      "menuitem: Needed for …",
+      "menuitemcheckbox: History",
+    ]),
+  );
+  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+
+  // „Nie im Spiel“: keine Urteile an der Zeile, das Menü ohne Kommentieren.
+  expect(row("Liegt").queryByRole("group")).toBeNull();
+  expect(row("Liegt").queryByRole("button", { name: "Looks good" })).toBeNull();
+  expect(menuItems(await rowMenu("Liegt"))).toEqual([
+    "menuitem: Needed for …",
+    "menuitemcheckbox: History",
+  ]);
+  // „Gebraucht für …“ öffnet seinen Dialog aus dem Menü.
+  fireEvent.click(screen.getByRole("menuitem", { name: "Needed for …" }));
+  expect(await screen.findByRole("dialog", { name: "What is “Liegt” needed for?" })).toBeTruthy();
+});
+
+test("Verlauf im Menü klappt die Zeile auf und wieder zu (?open=)", async () => {
+  server([HELD]);
+  const router = renderApp("/p/space-boys?state=in_game");
+  await (await main()).findByRole("link", { name: "Held" });
+  const history = within(await rowMenu("Held")).getByRole("menuitemcheckbox", {
+    name: "History",
+  });
+  expect(history.getAttribute("aria-checked")).toBe("false");
+  fireEvent.click(history);
+  await waitFor(() => expect(router.state.location.search).toMatchObject({ open: "held" }));
+  expect(await screen.findByRole("region", { name: "History of Held" })).toBeTruthy();
+
+  const again = within(await rowMenu("Held")).getByRole("menuitemcheckbox", { name: "History" });
+  expect(again.getAttribute("aria-checked")).toBe("true");
+  fireEvent.click(again);
+  await waitFor(() => expect(screen.queryByRole("region", { name: "History of Held" })).toBeNull());
+});
+
+test("Raster: Standard für Bild, 3D und Video, sonst Liste; die Wahl gilt je Typ und bleibt nach dem Neuladen; Raster und Liste zeigen dieselben Einträge", async () => {
+  localStorage.clear();
+  const images = ["Eins", "Zwei", "Drei"].map((name) =>
+    castEntry("space-boys", name, { state: "new", currentVersion: 1 }),
+  );
+  const audio = castEntry("space-boys", "Ton", { type: "audio", state: "new", currentVersion: 1 });
+  server([...images, audio]);
+  renderApp("/p/space-boys?state=new&type=image");
+  await (await main()).findByRole("link", { name: "Eins" });
+  const layout = () => within(screen.getByRole("radiogroup", { name: "View" }));
+  expect(layout().getByRole("radio", { name: "Grid" }).getAttribute("aria-checked")).toBe("true");
+  const grid = rowNames();
+  expect(grid).toEqual(["Eins", "Zwei", "Drei"]);
+  // Die Karte öffnet mit einem Klick die Seite des Assets: Der Name ist der Link.
+  expect(row("Zwei").getByRole("link", { name: "Zwei" }).getAttribute("href")).toBe(
+    "/p/space-boys/a/zwei",
+  );
+  // Auch im Raster: die Urteile an der Karte.
+  expect(verdicts("Eins").getByRole("button", { name: "Looks good" })).toBeTruthy();
+  expect(verdicts("Eins").getByRole("button", { name: "None fits …" })).toBeTruthy();
+
+  fireEvent.click(layout().getByRole("radio", { name: "List" }));
+  expect(layout().getByRole("radio", { name: "List" }).getAttribute("aria-checked")).toBe("true");
+  expect(rowNames()).toEqual(grid);
+  expect(localStorage.getItem("kiste.castLayout.image")).toBe("list");
+  cleanup();
+
+  // Nach dem Neuladen bleibt die Wahl für Bilder; ohne Typfilter gilt die Liste.
+  renderApp("/p/space-boys?state=new&type=image");
+  await (await main()).findByRole("link", { name: "Eins" });
+  expect(layout().getByRole("radio", { name: "List" }).getAttribute("aria-checked")).toBe("true");
+  cleanup();
+  renderApp("/p/space-boys?state=new");
+  await (await main()).findByRole("link", { name: "Ton" });
+  expect(layout().getByRole("radio", { name: "List" }).getAttribute("aria-checked")).toBe("true");
+  localStorage.clear();
+});
+
+test("Raster ohne Speicher im Browser: die Seite rendert mit dem Standard, die Wahl gilt bis zum Neuladen", async () => {
+  // Nur der Speicher der Ansicht verweigert sich; Sprache und Theme lesen ihn ebenfalls.
+  const { getItem, setItem } = Storage.prototype;
+  const refused = (key: string) => key.startsWith("kiste.castLayout.");
+  vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (this: Storage, key) {
+    if (refused(key)) throw new Error("SecurityError");
+    return getItem.call(this, key);
+  });
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+    if (refused(key)) throw new Error("SecurityError");
+    setItem.call(this, key, value);
+  });
+  server([castEntry("space-boys", "Eins", { type: "video", state: "new", currentVersion: 1 })]);
+  renderApp("/p/space-boys?state=new&type=video");
+  await (await main()).findByRole("link", { name: "Eins" });
+  const layout = within(screen.getByRole("radiogroup", { name: "View" }));
+  expect(layout.getByRole("radio", { name: "Grid" }).getAttribute("aria-checked")).toBe("true");
+  fireEvent.click(layout.getByRole("radio", { name: "List" }));
+  expect(layout.getByRole("radio", { name: "List" }).getAttribute("aria-checked")).toBe("true");
+});
+
+test("„Durchgang starten · n“ haftet im Zustand „Neu“ unter der Liste (neben dem im Kopf), sonst nur der im Kopf", async () => {
+  server([NEU, ANKER]);
+  renderApp("/p/space-boys?state=new");
+  await (await main()).findByRole("link", { name: "Neu" });
+  const dock = screen.getByRole("link", { name: "Start pass · 1" });
+  expect(dock.getAttribute("href")).toBe("/p/space-boys/durchgang");
+  expect(screen.getByRole("link", { name: "Start pass, 1 new" })).toBeTruthy();
+  cleanup();
+  server([NEU, ANKER]);
+  renderApp("/p/space-boys?state=waiting");
+  await (await main()).findByRole("link", { name: "Anker" });
+  expect(screen.getByRole("link", { name: "Start pass, 1 new" })).toBeTruthy();
+  expect(screen.queryByRole("link", { name: "Start pass · 1" })).toBeNull();
 });

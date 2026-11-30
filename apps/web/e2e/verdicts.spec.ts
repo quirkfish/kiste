@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { seed, seedAsAgent, setupAdmin } from "./data.ts";
 import { inviteMember, ROLE_USERS } from "./data-team.ts";
 import { expect, test } from "./fixtures.ts";
-import { expectPhoneFit } from "./helpers.ts";
+import { castRowMenu, expectPhoneFit } from "./helpers.ts";
 
 // Urteile an der Zeile der Besetzung (ADR 0025, Abschnitt 3, #351): Passt, Nehmen, Keiner passt, Kommentieren, 5 s
 // zurückgehalten. „Passt“ gilt immer der angezeigten Version.
@@ -80,7 +80,7 @@ test("Nehmen #2 im Aufgeklappten: die aktuelle Version wechselt, der Agent hat d
 }) => {
   const { data, rakete, set } = await project(page, baseURL);
   await page.goto("/p/kritzel?state=new");
-  await page.getByRole("button", { name: "History of Rakete" }).click();
+  await castRowMenu(page, "Rakete", "History");
   const details = page.getByRole("region", { name: "History of Rakete" });
   // Die Wahl #1 ist aktuell und lässt sich nicht nehmen.
   await expect(details.getByRole("button", { name: "Take candidate 2" })).toBeVisible();
@@ -138,10 +138,15 @@ test("Ein Betrachter sieht keine Urteile, ein Kommentator nur „Kommentieren“
   await expect(row(viewer, "Skizze").getByRole("group")).toHaveCount(0);
   await expect(viewer.getByRole("button", { name: "Looks good" })).toHaveCount(0);
 
+  // Der Kommentator hat keine Tasten an der Zeile; „Kommentieren“ steht im Menü „…“.
   const commenter = await openAs(ROLE_USERS.commenter);
   await commenter.goto("/p/kritzel?state=new");
-  await expect(verdicts(commenter, "Skizze").getByRole("button")).toHaveText(["Comment"]);
-  await commenter.getByRole("button", { name: "History of Rakete" }).click();
+  await expect(row(commenter, "Skizze")).toBeVisible();
+  await expect(row(commenter, "Skizze").getByRole("group")).toHaveCount(0);
+  await commenter.getByRole("button", { name: "More for Skizze" }).click();
+  await expect(commenter.getByRole("menu").getByRole("menuitem")).toHaveText(["Comment"]);
+  await commenter.keyboard.press("Escape");
+  await castRowMenu(commenter, "Rakete", "History");
   await expect(
     commenter.getByRole("region", { name: "History of Rakete" }).getByRole("button", {
       name: /^Take candidate/,
@@ -216,7 +221,7 @@ test("Kommentieren an der Zeile: der Kommentar steht an der aktuellen Version, d
 }) => {
   const { data, skizze } = await project(page, baseURL);
   await page.goto("/p/kritzel?state=new");
-  await verdicts(page, "Skizze").getByRole("button", { name: "Comment" }).click();
+  await castRowMenu(page, "Skizze", "Comment");
   const dialog = page.getByRole("dialog", { name: "Comment on Skizze v1" });
   await dialog.getByRole("combobox", { name: "New comment" }).fill("Etwas heller, bitte");
   await dialog.getByRole("button", { name: "Comment" }).click();
@@ -238,7 +243,7 @@ test.describe("phone, 390 × 844", () => {
     await expect(verdicts(page, "Skizze")).toBeVisible();
     await expectPhoneFit(page, "cast with verdicts");
 
-    await page.getByRole("button", { name: "History of Rakete" }).click();
+    await castRowMenu(page, "Rakete", "History");
     await expect(
       page.getByRole("region", { name: "History of Rakete" }).getByRole("button", {
         name: "Take candidate 2",

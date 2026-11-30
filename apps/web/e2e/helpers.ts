@@ -367,6 +367,19 @@ export async function smallFields(page: Page): Promise<string[]> {
  * `expect.soft`, damit ein Lauf alle Seiten eines Ablaufs meldet statt nur der ersten, und mit dem Ort (`where`) in der
  * Meldung.
  */
+/**
+ * Öffnet das Menü „…“ einer Zeile der Besetzung und wählt darin einen Eintrag (ADR 0029: Kommentieren, Gebraucht für …,
+ * Verlauf). `History` ist ein Schalter (`menuitemcheckbox`), die übrigen sind `menuitem`.
+ */
+export async function castRowMenu(page: Page, name: string, item: string) {
+  await page.getByRole("button", { name: `More for ${name}`, exact: true }).click();
+  const menu = page.getByRole("menu");
+  await menu
+    .getByRole(item === "History" ? "menuitemcheckbox" : "menuitem", { name: item })
+    .click();
+  await expect(menu).toHaveCount(0);
+}
+
 export async function expectPhoneFit(page: Page, where: string, except = "") {
   // Ein Dialog, der noch einblendet (er wächst von 95 % auf 100 %), ist 5 % zu klein: Gemessen wird danach.
   await page.evaluate(() =>

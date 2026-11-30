@@ -4,7 +4,7 @@ import type { Page } from "@playwright/test";
 import { seed, seedAsAgent, setupAdmin } from "./data.ts";
 import { apiAs, inviteMember, ROLE_USERS } from "./data-team.ts";
 import { expect, test } from "./fixtures.ts";
-import { expectPhoneFit, hitRow } from "./helpers.ts";
+import { castRowMenu, expectPhoneFit, hitRow } from "./helpers.ts";
 
 // Die Projektseite ist die Besetzung (ADR 0025, Abschnitt 1, #349): jedes Asset einmal, nach seinem Zustand.
 
@@ -98,7 +98,7 @@ test("ein Projekt mit Assets in allen fünf Zuständen: Zahlen, Zeilen, ein Zust
   await expect(page.locator('main [data-cast-row="Alt"]').getByText(/in game until/)).toBeVisible();
 
   // Aufklappen: die Versionen, die im Spiel markiert.
-  await page.getByRole("button", { name: "History of Held" }).click();
+  await castRowMenu(page, "Held", "History");
   await expect(page).toHaveURL(/open=held/);
   const details = page.getByRole("region", { name: "History of Held" });
   await expect(details.getByRole("link", { name: "v1" })).toBeVisible();
@@ -268,7 +268,7 @@ test.describe("phone, 390 × 844", () => {
     await expect(rows(page)).toHaveCount(5);
     await expectPhoneFit(page, "cast");
 
-    await page.getByRole("button", { name: "History of Held" }).click();
+    await castRowMenu(page, "Held", "History");
     await expect(page.getByRole("region", { name: "History of Held" })).toBeVisible();
     await expectPhoneFit(page, "cast with an open row");
 
@@ -338,7 +338,7 @@ test("Gebraucht für (ADR 0028): an der Zeile markieren, eigener Schalter, vor d
   await castProject(page, baseURL);
   await page.goto("/p/kritzel?state=never");
   await expect(states(page).getByRole("link", { name: /Needed/ })).toHaveCount(0);
-  await rows(page).getByRole("button", { name: "“Skizze”: needed for …" }).click();
+  await castRowMenu(page, "Skizze", "Needed for …");
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Purpose").fill("itch");
   await dialog.getByRole("button", { name: "Mark" }).click();

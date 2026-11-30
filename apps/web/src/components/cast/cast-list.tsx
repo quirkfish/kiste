@@ -1,10 +1,13 @@
 import type { AssetType, CastState } from "@kiste/core";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { useRouter } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useRef } from "react";
+import { Link, useRouter } from "@tanstack/react-router";
+import { LayoutGridIcon, ListIcon, PlayIcon } from "lucide-react";
+import { Fragment, type ReactNode, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { castCountsQuery, castQuery } from "@/api";
+import { CastCard } from "@/components/cast/cast-card";
 import { CastCleanup } from "@/components/cast/cast-cleanup";
+import { CastDetails } from "@/components/cast/cast-details";
 import {
   CastSwitches,
   ProjectSearch,
@@ -12,13 +15,15 @@ import {
   TypeSwitch,
   UnsyncedHint,
 } from "@/components/cast/cast-head";
-import { CastRow, stateLabelKey } from "@/components/cast/cast-row";
+import { CastRow, castDetailsId, stateLabelKey } from "@/components/cast/cast-row";
+import { RowActions } from "@/components/cast/row-actions";
 import { useProjectNew } from "@/components/cast/use-new";
 import { VerdictActions } from "@/components/cast/verdict-actions";
 import { judgedAssetIds, useVerdicts, verdictPlace } from "@/components/cast/verdicts";
 import { holdAction, useHeldActions } from "@/components/sets/held";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useCan } from "@/lib/can";
 import {
   type CastCounts,
@@ -30,6 +35,7 @@ import {
   groupsByDir,
   shownStates,
 } from "@/lib/cast";
+import { type CastLayout, useCastLayout } from "@/lib/cast-layout";
 import { hardError } from "@/lib/errors";
 import { seenProjectSlugs } from "@/lib/held-actions";
 import { useLoadMore } from "@/lib/hooks";
@@ -87,10 +93,11 @@ export function MarkSeen({
 }
 
 /**
- * Die Gruppen eines Zustands: Überschrift (Ordner im Spiel bzw. Typ) und Zeilen, mit den Urteilen (ADR 0025, Abschnitt 3):
- * an der Zeile oder im Aufgeklappten (`verdictPlace`), „Nehmen“ an den Kandidaten. Urteile ab Bearbeiter, Kommentieren ab
- * Kommentator. `pin` hält vor einem Urteil den gezeigten Zustand in der Adresse fest und gibt sie zurück („Rückgängig“ führt
- * dorthin); ohne `pin` gilt die aktuelle Adresse.
+ * Die Gruppen eines Zustands: Überschrift (Ordner im Spiel bzw. Typ) mit Zahl und darunter Zeilen (`layout` `list`) oder
+ * Karten (`grid`), je mit ihrer einen Handlung (`RowActions`). Die Urteile (ADR 0025, Abschnitt 3) stehen an der Zeile
+ * oder im Aufgeklappten (`verdictPlace`), „Nehmen“ an den Kandidaten. Urteile ab Bearbeiter, Kommentieren ab Kommentator.
+ * `pin` hält vor einem Urteil den gezeigten Zustand in der Adresse fest und gibt sie zurück („Rückgängig“ führt dorthin);
+ * ohne `pin` gilt die aktuelle Adresse. Die Karten tragen ihre Stelle in der Liste, ab `offset + 1`.
  */
 function CastGroups({
   entries,
@@ -101,6 +108,8 @@ function CastGroups({
   open,
   onToggle,
   pin,
+  layout,
+  offset = 0,
 }: {
   entries: CastEntry[];
   state: CastState;
@@ -110,6 +119,8 @@ function CastGroups({
   open: string | undefined;
   onToggle: (slug: string) => void;
   pin?: () => string;
+  layout: CastLayout;
+  offset?: number;
 }) {
   const { t } = useTranslation();
   const mayWrite = useCan(project, "write");
@@ -117,46 +128,174 @@ function CastGroups({
   const verdicts = useVerdicts(pin);
   const label = (key: string) =>
     groupsByDir(state) ? key || t("cast.group.root") : t(`assets.type.${key}`);
-  return castGroups(entries, state, label).map((group) => (
-    <section key={group.key} data-cast-group={group.key} className="mt-3">
+  const groups = castGroups(entries, state, label);
+  const starts = groups.map((_, index) =>
+    groups.slice(0, index).reduce((sum, group) => sum + group.entries.length, offset),
+  );
+  return groups.map((group, index) => (
+    <section key={group.key} data-cast-group={group.key} className="mt-4 first:mt-0">
       <Heading
         className={cn(
-          "px-0.5 pb-1.5 font-semibold text-muted-foreground text-xs tracking-wider",
-          groupsByDir(state) && group.key ? "font-mono" : "uppercase",
+          "flex items-baseline gap-2 px-0.5 pb-2 font-semibold text-muted-foreground text-[13px]",
+          groupsByDir(state) && group.key && "font-mono",
         )}
       >
         {label(group.key)}
+        <span className="font-normal text-xs tabular-nums">{group.entries.length}</span>
       </Heading>
-      <ul className="grid">
-        {group.entries.map((entry) => {
+      <ul
+        className={cn(
+          "grid",
+          layout === "list"
+            ? "gap-2.5"
+            : "grid-cols-2 gap-2.5 lg:grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] lg:gap-3.5",
+        )}
+      >
+        {group.entries.map((entry, at) => {
           const place = verdictPlace(entry);
-          const actions = place !== "none" && (
-            <VerdictActions
+          const isOpen = open === entry.slug;
+          const actions = (
+            <RowActions
               entry={entry}
               project={project}
-              mayWrite={mayWrite}
-              mayComment={mayComment}
+              place={place}
               verdicts={verdicts}
               onCommented={pin}
+              open={isOpen}
+              onToggle={() => onToggle(entry.slug)}
+              compact={layout === "grid"}
             />
           );
+          const details =
+            place === "details" ? (
+              <VerdictActions
+                entry={entry}
+                project={project}
+                mayWrite={mayWrite}
+                mayComment={mayComment}
+                verdicts={verdicts}
+                onCommented={pin}
+              />
+            ) : undefined;
+          const onTake = mayWrite ? (number: number) => verdicts.take(entry, number) : undefined;
+          if (layout === "list") {
+            return (
+              <CastRow
+                key={entry.assetId}
+                entry={entry}
+                project={project}
+                synced={synced}
+                open={isOpen}
+                actions={actions}
+                detailActions={details}
+                onTake={onTake}
+              />
+            );
+          }
+          // Im Raster steht der aufgeklappte Teil unter der Karte, über die ganze Breite.
           return (
-            <CastRow
-              key={entry.assetId}
-              entry={entry}
-              project={project}
-              synced={synced}
-              open={open === entry.slug}
-              onToggle={() => onToggle(entry.slug)}
-              actions={place === "row" ? actions : undefined}
-              detailActions={place === "details" ? actions : undefined}
-              onTake={mayWrite ? (number) => verdicts.take(entry, number) : undefined}
-            />
+            <Fragment key={entry.assetId}>
+              <CastCard
+                entry={entry}
+                number={(starts[index] ?? 0) + at + 1}
+                synced={synced}
+                project={project}
+                open={isOpen}
+                actions={actions}
+              />
+              {isOpen && (
+                <li className="col-span-full grid">
+                  <CastDetails
+                    entry={entry}
+                    id={castDetailsId(entry)}
+                    verdicts={details}
+                    onTake={onTake}
+                  />
+                </li>
+              )}
+            </Fragment>
           );
         })}
       </ul>
     </section>
   ));
+}
+
+/** Liste oder Raster, als Umschalter im Kopf der Liste (Radiogruppe). */
+function LayoutSwitch({
+  layout,
+  onChange,
+}: {
+  layout: CastLayout;
+  onChange: (layout: CastLayout) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <SegmentedControl
+      label={t("cast.layout.label")}
+      value={layout}
+      onChange={onChange}
+      className="relative"
+      options={[
+        {
+          value: "list",
+          title: t("cast.layout.list"),
+          label: (
+            <>
+              <ListIcon aria-hidden />
+              <span className="sr-only">{t("cast.layout.list")}</span>
+            </>
+          ),
+        },
+        {
+          value: "grid",
+          title: t("cast.layout.grid"),
+          label: (
+            <>
+              <LayoutGridIcon aria-hidden />
+              <span className="sr-only">{t("cast.layout.grid")}</span>
+            </>
+          ),
+        },
+      ]}
+    />
+  );
+}
+
+/**
+ * „Durchgang starten · n“ unter der Liste im Zustand „Neu“ (ADR 0029, Abschnitt 6): haftet am unteren Rand des
+ * scrollenden `main` (dessen Polster `p-4`/`lg:p-6` bzw. der sichere Bereich unten gleicht der negative Abstand aus).
+ */
+function PassDock({
+  project,
+  type,
+  count,
+}: {
+  project: string;
+  type: CastSearch["type"];
+  count: number;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div
+      data-slot="pass-dock"
+      className="pointer-events-none sticky -bottom-[max(1rem,env(safe-area-inset-bottom))] z-10 -mx-4 -mb-[max(1rem,env(safe-area-inset-bottom))] flex justify-center bg-linear-to-b from-transparent to-55% to-muted px-4 pt-6 pb-[max(1rem,env(safe-area-inset-bottom))] lg:-bottom-6 lg:-mx-6 lg:-mb-6 lg:pb-6"
+    >
+      <Button asChild variant="crate" size="lg" className="pointer-events-auto">
+        {/* Wie „Durchgang starten · n“ im Kopf; der Name unterscheidet die beiden. */}
+        <Link
+          to="/p/$project/durchgang"
+          params={{ project }}
+          search={{ type, at: undefined }}
+          aria-label={t("cast.dock.startPass", { count })}
+        >
+          <PlayIcon className="fill-current" />
+          {t("cast.startPass")}
+          <span className="mono rounded-full bg-black/15 px-2 text-xs">{count}</span>
+        </Link>
+      </Button>
+    </div>
+  );
 }
 
 /** Was „Durchgang starten · n“ im Kopf braucht: die Zahl der neuen Assets und den Typfilter der Liste, den er mitnimmt. */
@@ -199,6 +338,7 @@ export function CastList({
       ? { ...entry, state: entry.usage.state }
       : entry;
   const router = useRouter();
+  const [layout, setLayout] = useCastLayout(search.type);
   // Ob „… als gesehen markieren“ etwas zu markieren hat (die Zahl des ganzen Projekts, `MarkSeen`).
   const projectNew = useProjectNew().byProject(project)?.new ?? 0;
   // Was neu war, zeigt die Seite in seinem Zustand im Spiel (`usage.state`); dafür braucht sie alle neuen Einträge.
@@ -324,6 +464,7 @@ export function CastList({
         synced={fresh.synced}
         empty={Object.values(first.counts).every((count) => count === 0)}
         pin={search.state === undefined ? pin : undefined}
+        layout={layout}
       />
     );
   }
@@ -350,6 +491,7 @@ export function CastList({
           onChange={(type) => onSearchChange({ ...search, type, open: undefined })}
         />
         <ProjectSearch project={project} name={projectName} />
+        <LayoutSwitch layout={layout} onChange={setLayout} />
         {first && (
           <div className="flex flex-wrap items-center gap-2 lg:ml-auto">
             <MarkSeen project={project} name={projectName} asOf={first.asOf} pin={pin} />
@@ -372,6 +514,9 @@ export function CastList({
       {isFetchNextPageError && results.error && (
         <ErrorState error={results.error} onRetry={() => void fetchNextPage()} />
       )}
+      {fresh && view === "new" && counts && counts.new > 0 && (
+        <PassDock project={project} type={search.type} count={counts.new} />
+      )}
     </div>
   );
 }
@@ -381,7 +526,8 @@ type Shown = { view: CastView; counts: CastCounts; synced: boolean; syncedAt: st
 
 /**
  * Die Liste unter dem Kopf: der Leerzustand, in „Alle“ je Zustand eine Überschrift mit seinen Gruppen, sonst die Gruppen
- * des gewählten Zustands. `pin` hält vor dem ersten Urteil den gezeigten Zustand in der Adresse fest.
+ * des gewählten Zustands, als Zeilen oder Karten (`layout`). `pin` hält vor dem ersten Urteil den gezeigten Zustand in der
+ * Adresse fest.
  */
 function CastBody({
   project,
@@ -392,6 +538,7 @@ function CastBody({
   synced,
   empty,
   pin,
+  layout,
 }: {
   project: string;
   search: CastSearch;
@@ -402,6 +549,7 @@ function CastBody({
   /** Das Projekt hat gar keine Assets (mit Typfilter: keine dieses Typs). */
   empty: boolean;
   pin?: () => string;
+  layout: CastLayout;
 }) {
   const { t } = useTranslation();
   const toggle = (slug: string) =>
@@ -414,11 +562,11 @@ function CastBody({
   }
   if (entries.length === 0) return <EmptyState title={t("cast.empty.state")} />;
   if (view === "all") {
-    return shownStates(synced).map((one) => {
-      const own = entries.filter((entry) => entry.state === one);
-      if (own.length === 0) return null;
-      return (
-        <section key={one}>
+    return shownStates(synced)
+      .map((one) => ({ one, own: entries.filter((entry) => entry.state === one) }))
+      .filter(({ own }) => own.length > 0)
+      .map(({ one, own }, index, sections) => (
+        <section key={one} className="grid gap-2">
           <h2 className="font-semibold text-lg">{t(stateLabelKey(one, synced))}</h2>
           <CastGroups
             entries={own}
@@ -429,10 +577,12 @@ function CastBody({
             open={search.open}
             onToggle={toggle}
             pin={pin}
+            layout={layout}
+            // Die Karten zählen über die Zustände hinweg weiter.
+            offset={sections.slice(0, index).reduce((sum, s) => sum + s.own.length, 0)}
           />
         </section>
-      );
-    });
+      ));
   }
   return (
     <div>
@@ -445,6 +595,7 @@ function CastBody({
         open={search.open}
         onToggle={toggle}
         pin={pin}
+        layout={layout}
       />
     </div>
   );

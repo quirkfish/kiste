@@ -451,6 +451,18 @@
       "submit_one": "Move {{count}} to trash",
       "submit_other": "Move {{count}} to trash"
     },
+    "row": {
+      "more": "More for {{name}}",
+      "moreTitle": "More"
+    },
+    "layout": {
+      "label": "View",
+      "list": "List",
+      "grid": "Grid"
+    },
+    "dock": {
+      "startPass": "Start pass · {{count}}"
+    },
     "search": {
       "label": "Search the library in {{name}}",
       "placeholder": "Search in {{name}}"

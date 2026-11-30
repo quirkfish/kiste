@@ -451,6 +451,18 @@
       "submit_one": "{{count}} in den Papierkorb",
       "submit_other": "{{count}} in den Papierkorb"
     },
+    "row": {
+      "more": "Mehr zu {{name}}",
+      "moreTitle": "Mehr"
+    },
+    "layout": {
+      "label": "Ansicht",
+      "list": "Liste",
+      "grid": "Raster"
+    },
+    "dock": {
+      "startPass": "Durchgang starten · {{count}}"
+    },
     "search": {
       "label": "In der Bibliothek in {{name}} suchen",
       "placeholder": "In {{name}} suchen"

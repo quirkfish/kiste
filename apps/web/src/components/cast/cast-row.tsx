@@ -1,27 +1,26 @@
 import type { InboxReason } from "@kiste/core";
 import { Link } from "@tanstack/react-router";
-import { CheckIcon, ChevronDownIcon, CircleHelpIcon, MessageSquareIcon, XIcon } from "lucide-react";
+import { CheckIcon, MessageSquareIcon, XIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { SetBadge } from "@/components/asset-badges";
 import { CastDetails } from "@/components/cast/cast-details";
 import { CastPreview } from "@/components/cast/cast-preview";
 import { NeededBadge } from "@/components/needed/needed-badge";
-import { NeededButton } from "@/components/needed/needed-button";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { HangTag, type HangTagTone } from "@/components/ui/hang-tag";
 import { type CastEntry, castUsageLabel, standOf } from "@/lib/cast";
 import { formatRelative } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-/** Die Farbe eines Zustands; nur „Wartet auf dich“ und „Neu“ treten hervor, die übrigen sind ruhig. */
-export const STATE_TONES: Record<CastEntry["state"], string> = {
-  waiting: "bg-foreground text-background",
-  new: "bg-signal/10 text-signal",
-  in_game: "bg-status-approved text-status-approved-fg",
-  needed: "bg-status-review text-status-review-fg",
-  left_game: "bg-secondary text-muted-foreground",
-  never: "bg-secondary text-muted-foreground",
+/** Der Ton des Anhängers je Zustand (ADR 0029, `state-*`); `never` ohne Abgleich steht als `stock` (`StateTag`). */
+const STATE_TONES: Record<CastEntry["state"], HangTagTone> = {
+  waiting: "attn",
+  new: "new",
+  in_game: "game",
+  needed: "need",
+  left_game: "left",
+  never: "never",
 };
 
 /** Der Name eines Zustands; `never` heißt ohne Abgleich „Bestand“. */
@@ -73,10 +72,12 @@ export function CastStand({
   entry,
   synced,
   now,
+  className,
 }: {
   entry: CastEntry;
   synced: boolean;
   now?: number;
+  className?: string;
 }) {
   const { t, i18n } = useTranslation();
   const stand = standOf(entry, synced);
@@ -93,32 +94,67 @@ export function CastStand({
   }
   parts.push(formatRelative(entry.changedAt, i18n.language, now));
   if (entry.runs > 0) parts.push(t("cast.runs", { count: entry.runs }));
-  return <p className="min-w-0 text-muted-foreground text-xs">{parts.join(" · ")}</p>;
-}
-
-/** `projekt/asset` als Parameter der Asset-Seite. */
-function waitingParams(ref: string) {
-  const [project = "", asset = ""] = ref.split("/");
-  return { project, asset };
+  return (
+    <p className={cn("min-w-0 text-muted-foreground text-xs", className)}>{parts.join(" · ")}</p>
+  );
 }
 
 /** Ein Link in der Zeile: am Handy 44 px (Tippfläche), die Schrift bleibt. */
 const ROW_LINK =
   "inline-flex items-center break-words underline-offset-3 hover:underline max-lg:min-h-11 max-lg:min-w-11";
 
+/** Der Name als Link zur Seite des Assets bzw. Sets. */
+export function CastName({
+  entry,
+  project,
+  className,
+}: {
+  entry: CastEntry;
+  project: string;
+  className?: string;
+}) {
+  return entry.kind === "candidate_set" ? (
+    <Link
+      to="/p/$project/sets/$set"
+      params={{ project, set: entry.slug }}
+      className={cn(ROW_LINK, className)}
+    >
+      {entry.name}
+    </Link>
+  ) : (
+    <Link
+      to="/p/$project/a/$asset"
+      params={{ project, asset: entry.slug }}
+      className={cn(ROW_LINK, className)}
+    >
+      {entry.name}
+    </Link>
+  );
+}
+
+/** Der Anhänger des Zustands (`HangTag`); `never` heißt ohne Abgleich „Bestand“. */
+export function StateTag({ state, synced }: { state: CastEntry["state"]; synced: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <HangTag tone={state === "never" && !synced ? "stock" : STATE_TONES[state]}>
+      {t(stateLabelKey(state, synced))}
+    </HangTag>
+  );
+}
+
 /**
- * Eine Zeile der Besetzung (ADR 0025): Vorschau, Name als Link zur Seite (Asset bzw. Set), der Pfad im Spiel (mit dem
- * Verbraucher davor, `castUsageLabel`; „+n“ für weitere) oder „nicht im Spiel“, Zustand, „bestätigt“/„verworfen“, bei „Wartet auf dich“ die Gründe und der Weg zur
- * Frage (Asset- bzw. Set-Seite), der Satz zum Stand und rechts die Aktionen: `actions` (die Urteile, #351) und „Verlauf“, das die Zeile aufklappt.
- * Aufgeklappt folgt `CastDetails` über die ganze Breite, mit `detailActions` (die Urteile, wenn sie nicht an der Zeile
- * stehen) und „Nehmen“ an den Kandidaten (`onTake`).
+ * Eine Zeile der Besetzung (ADR 0025; Optik ADR 0029, Abschnitt 6): Vorschau, Name als Link zur Seite (Asset bzw. Set),
+ * der Pfad im Spiel (mit dem Verbraucher davor, `castUsageLabel`; „+n“ für weitere) oder „nicht im Spiel“, der Anhänger
+ * des Zustands, „bestätigt“/„verworfen“, „gebraucht für“, bei „Wartet auf dich“ die Gründe, der Satz zum Stand und rechts
+ * die eine Handlung (`actions`, `RowActions`: bei Zeiger oder Fokus, am Handy immer). Aufgeklappt folgt `CastDetails`
+ * über die ganze Breite, mit `detailActions` (die Urteile, wenn sie nicht an der Zeile stehen) und „Nehmen“ an den
+ * Kandidaten (`onTake`).
  */
 export function CastRow({
   entry,
   project,
   synced,
   open,
-  onToggle,
   actions,
   detailActions,
   onTake,
@@ -129,8 +165,7 @@ export function CastRow({
   /** Hat das Projekt einen Abgleich mit dem Spiel? Ohne heißt `never` „Bestand“. */
   synced: boolean;
   open: boolean;
-  onToggle: () => void;
-  /** Weitere Aktionen vor „Verlauf“ (die Urteile, #351). */
+  /** Die Handlung der Zeile (`RowActions`). */
   actions?: ReactNode;
   /** Aktionen oben im aufgeklappten Teil. */
   detailActions?: ReactNode;
@@ -138,33 +173,17 @@ export function CastRow({
   onTake?: (number: number) => void;
 }) {
   const { t } = useTranslation();
-  const detailsId = `cast-details-${entry.assetId}`;
   const isSet = entry.kind === "candidate_set";
   const { usage } = entry;
   return (
     <li
       data-cast-row={entry.name}
-      className="grid grid-cols-[4rem_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 border-t py-2.5 lg:grid-cols-[4rem_minmax(0,1.2fr)_minmax(0,1.5fr)_auto]"
+      data-open={open ? "" : undefined}
+      className="group/row grid grid-cols-[4rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 rounded-row bg-card p-2 pr-3 shadow-edge ring-1 ring-border transition-shadow duration-120 hover:ring-[var(--crate,var(--ring))] motion-reduce:transition-none data-open:ring-[var(--crate,var(--ring))] lg:grid-cols-[6rem_minmax(0,1.3fr)_minmax(0,1.5fr)_auto] lg:gap-x-4 lg:pr-3.5"
     >
-      <CastPreview entry={entry} />
+      <CastPreview entry={entry} className="h-12 w-16 rounded-[14px] lg:w-24" />
       <div className="grid min-w-0">
-        {isSet ? (
-          <Link
-            to="/p/$project/sets/$set"
-            params={{ project, set: entry.slug }}
-            className={cn(ROW_LINK, "font-medium")}
-          >
-            {entry.name}
-          </Link>
-        ) : (
-          <Link
-            to="/p/$project/a/$asset"
-            params={{ project, asset: entry.slug }}
-            className={cn(ROW_LINK, "font-medium")}
-          >
-            {entry.name}
-          </Link>
-        )}
+        <CastName entry={entry} project={project} className="type-row-title" />
         {usage.path ? (
           <span className="flex min-w-0 items-baseline gap-1.5 font-mono text-muted-foreground text-xs">
             <code className="break-all">{castUsageLabel(usage)}</code>
@@ -179,11 +198,9 @@ export function CastRow({
           synced && <span className="text-muted-foreground text-xs">{t("cast.notInGame")}</span>
         )}
       </div>
-      <div className="col-span-full grid min-w-0 gap-1 lg:col-span-1">
+      <div className="col-start-2 grid min-w-0 gap-1 lg:col-start-3">
         <div className="flex flex-wrap items-center gap-1.5">
-          <Badge className={cn("font-medium", STATE_TONES[entry.state])}>
-            {t(stateLabelKey(entry.state, synced))}
-          </Badge>
+          <StateTag state={entry.state} synced={synced} />
           {isSet && <SetBadge />}
           <NeededBadge purpose={entry.neededFor} />
           <VerdictBadge status={entry.status} />
@@ -193,42 +210,20 @@ export function CastRow({
         </div>
         <CastStand entry={entry} synced={synced} />
       </div>
-      <div className="col-span-full flex flex-wrap items-center gap-1.5 lg:col-span-1 lg:justify-end">
+      <div className="col-span-full flex min-w-0 lg:col-span-1 lg:col-start-4 lg:justify-end">
         {actions}
-        {!isSet && entry.state !== "in_game" && (
-          <NeededButton
-            project={project}
-            assetId={entry.assetId}
-            name={entry.name}
-            purpose={entry.neededFor}
-            size="sm"
-          />
-        )}
-        {entry.waitingRef && (
-          <Button asChild variant="outline" size="sm">
-            {/* Was das Warten verursacht: das Asset selbst oder ein Lauf mit diesem Ziel (die Asset-Seite leitet ein Set
-                auf seine Seite weiter). */}
-            <Link to="/p/$project/a/$asset" params={waitingParams(entry.waitingRef)} search={{}}>
-              <CircleHelpIcon />
-              {t("cast.openWaiting")}
-            </Link>
-          </Button>
-        )}
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-expanded={open}
-          aria-controls={open ? detailsId : undefined}
-          aria-label={t("cast.historyOf", { name: entry.name })}
-          onClick={onToggle}
-        >
-          {t("cast.history")}
-          <ChevronDownIcon className={cn("transition-transform", open && "rotate-180")} />
-        </Button>
       </div>
       {open && (
-        <CastDetails entry={entry} id={detailsId} verdicts={detailActions} onTake={onTake} />
+        <CastDetails
+          entry={entry}
+          id={castDetailsId(entry)}
+          verdicts={detailActions}
+          onTake={onTake}
+        />
       )}
     </li>
   );
 }
+
+/** Die Kennung des aufgeklappten Teils eines Eintrags. */
+export const castDetailsId = (entry: Pick<CastEntry, "assetId">) => `cast-details-${entry.assetId}`;

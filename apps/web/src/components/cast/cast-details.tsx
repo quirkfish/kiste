@@ -9,8 +9,9 @@ import { Thumbnail } from "@/components/asset-card";
 import { RunItem } from "@/components/asset-detail/runs-panel";
 import { AudioPlayButton } from "@/components/audio-play-button";
 import { ErrorState, LoadingState } from "@/components/states";
-import { Badge } from "@/components/ui/badge";
+
 import { Button } from "@/components/ui/button";
+import { HangTag } from "@/components/ui/hang-tag";
 import { sessionSource } from "@/lib/asset-source";
 import { candidateState, canTake } from "@/lib/candidates";
 import type { CastEntry } from "@/lib/cast";
@@ -139,9 +140,7 @@ export function VersionStrip({
                 </Link>
               )}
               {version.number === inGame && (
-                <Badge className="bg-status-approved text-status-approved-fg">
-                  {t("cast.details.inGame")}
-                </Badge>
+                <HangTag tone="game">{t("cast.details.inGame")}</HangTag>
               )}
             </li>
           );
@@ -365,7 +364,7 @@ export function CastDetails({
     <section
       id={id}
       aria-label={t("cast.historyOf", { name: entry.name })}
-      className="col-span-full grid min-w-0 gap-3 rounded-xl bg-secondary/60 p-3"
+      className="col-span-full grid min-w-0 gap-4 rounded-panel bg-secondary p-3 lg:p-4"
     >
       {verdicts}
       {entry.kind === "candidate_set" ? (
