@@ -65,7 +65,7 @@ export function EntryPreview({ entry, className }: { entry: InboxEntry; classNam
     <span aria-hidden className={cn("shrink-0", stack && "mt-1.5 mr-1.5")}>
       <span
         className={cn(
-          "relative grid place-items-center overflow-hidden rounded-lg bg-muted text-muted-foreground",
+          "relative grid place-items-center overflow-hidden rounded-lg bg-secondary text-muted-foreground",
           stack ? STACK : "ring-1 ring-foreground/10",
           className ?? "size-13",
         )}
@@ -124,7 +124,7 @@ function Row({
         // `Link` setzt „page“ selbst, wo die Adresse den Eintrag nennt; beim ersten, der nur gewählt gilt, tun wir es.
         aria-current={selected ? "page" : undefined}
         className={cn(
-          "relative flex gap-3 rounded-[10px] px-3 py-2.5 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring",
+          "relative flex gap-3 rounded-[10px] px-3 py-2.5 hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring",
           selected && "bg-signal/10 hover:bg-signal/10",
         )}
       >

@@ -100,7 +100,7 @@ export function StatusActions({ asset, version }: { asset: Asset; version: Versi
           // `aria-keyshortcuts` sagt das Kürzel an; die Taste im Namen der Schaltfläche stünde nur im Weg.
           <kbd
             aria-hidden
-            className="ml-1 hidden rounded border bg-muted px-1 font-mono text-muted-foreground text-xs md:inline"
+            className="ml-1 hidden rounded border bg-secondary px-1 font-mono text-muted-foreground text-xs md:inline"
           >
             {key}
           </kbd>

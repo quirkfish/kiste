@@ -92,7 +92,7 @@ export function SpriteThumb({
       data-playing={active || undefined}
       className={cn(
         "pointer-events-none absolute inset-x-0 top-0 grid aspect-4/3 place-items-center overflow-hidden",
-        active && loaded && "bg-muted",
+        active && loaded && "bg-secondary",
       )}
     >
       {active && src && (

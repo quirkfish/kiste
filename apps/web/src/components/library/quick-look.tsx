@@ -49,7 +49,7 @@ function TextPreview({ hit, version }: { hit: SearchHit; version: Version }) {
   const more = text.data.truncated || lines.length > TEXT_LINES;
   return (
     <div className="grid gap-1">
-      <pre className="mono max-h-56 overflow-hidden whitespace-pre-wrap break-words rounded-lg border bg-muted/40 p-3 text-xs">
+      <pre className="mono max-h-56 overflow-hidden whitespace-pre-wrap break-words rounded-lg border bg-secondary/40 p-3 text-xs">
         {lines.slice(0, TEXT_LINES).join("\n") || t("library.quickLook.textEmpty")}
       </pre>
       {more && <p className="text-muted-foreground text-xs">{t("library.quickLook.textMore")}</p>}
@@ -72,7 +72,7 @@ function Preview({ hit, version }: { hit: SearchHit; version: Version | undefine
       <img
         src={sessionSource(hit.id, version.number).fileUrl(image.path)}
         alt={hit.name}
-        className="max-h-80 w-full rounded-lg border bg-muted object-contain"
+        className="max-h-80 w-full rounded-lg border bg-secondary object-contain"
       />
     );
   }
@@ -168,7 +168,7 @@ export function QuickLook({
               {t("library.quickLook.label")}
             </span>
             {/* Die Taste, die die Vorschau öffnet und schließt (siehe die Übersicht mit `?`). */}
-            <kbd aria-hidden className="mono rounded border bg-muted px-1.5 py-0.5 text-xs">
+            <kbd aria-hidden className="mono rounded border bg-secondary px-1.5 py-0.5 text-xs">
               ␣
             </kbd>
             <Button
@@ -253,7 +253,7 @@ export function QuickLook({
             {isSet && <SetPick pick={hit.pick} decision={hit.decision} />}
           </section>
 
-          <div className="mono flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-xs">
+          <div className="mono flex items-center gap-2 rounded-lg bg-secondary px-3 py-2 text-xs">
             <span className="min-w-0 flex-1 truncate" title={hit.ref}>
               {hit.ref}
             </span>

@@ -165,7 +165,7 @@ export function TurnBand({
   const context = creator ? undefined : "anon";
 
   return (
-    <div className="flex flex-wrap items-start gap-x-3 gap-y-1.5 rounded-[10px] bg-muted px-3 py-2.5 text-[13.5px]">
+    <div className="flex flex-wrap items-start gap-x-3 gap-y-1.5 rounded-[10px] bg-secondary px-3 py-2.5 text-[13.5px]">
       <span
         className={cn(
           "inline-flex h-[22px] items-center whitespace-nowrap rounded-full px-2.5 font-semibold text-xs",

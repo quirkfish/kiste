@@ -1,14 +1,17 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/instrument-sans";
+@import "@fontsource-variable/bricolage-grotesque/wdth.css";
+@import "@fontsource-variable/hanken-grotesk";
 @import "@fontsource-variable/jetbrains-mono";
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-heading: var(--font-sans);
-  --font-sans: "Instrument Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  /* Schriften nach ADR 0029: Bricolage (mit der Achse `wdth`) für Titel und große Zahlen, Hanken für die Oberfläche. */
+  --font-heading:
+    "Bricolage Grotesque Variable", "Hanken Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Hanken Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -21,6 +24,7 @@
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
+  --color-edge: var(--edge);
   --color-destructive: var(--destructive);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
@@ -46,42 +50,87 @@
   --color-status-approved-fg: var(--status-approved-fg);
   --color-status-rejected: var(--status-rejected);
   --color-status-rejected-fg: var(--status-rejected-fg);
+  /* Zustände der Besetzung (ADR 0029): Fläche `bg-state-<name>`, Schrift `text-state-<name>-fg`. */
+  --color-state-attn: var(--state-attn);
+  --color-state-attn-fg: var(--state-attn-fg);
+  --color-state-new: var(--state-new);
+  --color-state-new-fg: var(--state-new-fg);
+  --color-state-game: var(--state-game);
+  --color-state-game-fg: var(--state-game-fg);
+  --color-state-need: var(--state-need);
+  --color-state-need-fg: var(--state-need-fg);
+  --color-state-left: var(--state-left);
+  --color-state-left-fg: var(--state-left-fg);
+  --color-state-never: var(--state-never);
+  --color-state-never-fg: var(--state-never-fg);
+  --color-state-stock: var(--state-stock);
+  --color-state-stock-fg: var(--state-stock-fg);
+  /* Bühne (ADR 0029, Abschnitt 5): in beiden Themes dunkel und neutral. */
+  --color-stage: var(--stage);
+  --color-stage-foreground: var(--stage-foreground);
+  --color-stage-muted-foreground: var(--stage-muted-foreground);
+  --color-stage-border: var(--stage-border);
+  --color-stage-film: var(--stage-film);
+  --color-stage-ring: var(--stage-ring);
+  /* Projektfarbe: gesetzt über `data-crate="<key>"` (Regeln unten), benutzt als `bg-crate text-crate-ink`. */
+  --color-crate: var(--crate);
+  --color-crate-ink: var(--crate-ink);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
-  /* Schaltflächen und Felder (`rounded-lg`) 8, Panels und Karten (`rounded-xl`) 12 (ADR 0012). */
+  /* shadcn-Bausteine: Schaltflächen und Felder (`rounded-lg`) wie die Taste, Panels und Karten (`rounded-xl`) wie das Panel. */
   --radius-lg: var(--radius-button);
   --radius-xl: var(--radius-panel);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  /* Darüber bleibt die Skala monoton: `rounded-2xl` wie Kachel und Bühne, dann größer. */
+  --radius-2xl: var(--radius-tile);
+  --radius-3xl: 32px;
+  --radius-4xl: 36px;
+  /* Die Kante statt weicher Schatten: 3 px `edge` unter Taste, Zeile und Kachel (`shadow-edge`). */
+  --shadow-edge: 0 3px 0 var(--edge);
 }
 
 /*
- * Farben nach ADR 0012, hell: Grund (`--background`), Fläche (`--card`, `--popover`), Linie, Text, gedämpfter Text,
- * Tinte (`--primary`) und das Signal für Auswahl und „Du bist dran“. Die Werte sind Hex, damit `colors.test.ts` den
- * Kontrast rechnen kann: Jede Textfarbe muss auf jeder Fläche lesbar bleiben.
+ * Formen nach ADR 0029 (gleich in beiden Themes): Bühne und Kachel, Panel, Zeile, Taste und kleine Taste, Feld, Pille.
+ * Als Klassen `rounded-tile`, `rounded-panel`, `rounded-row`, `rounded-button`, `rounded-button-sm`, `rounded-field`,
+ * `rounded-pill`; Tailwind gibt die Werte als Variablen aus.
+ */
+@theme {
+  --radius-tile: 28px;
+  --radius-panel: 24px;
+  --radius-row: 20px;
+  --radius-button: 15px;
+  --radius-button-sm: 12px;
+  --radius-field: 16px;
+  --radius-pill: 999px;
+}
+
+/*
+ * Farben nach ADR 0029, Abschnitt 4, hell: Grund und Seitenleiste (`--background`, `--sidebar`), die Arbeitsfläche
+ * (`--muted`), die Karten darauf (`--card`, `--popover`), Linie, Kante, Text, gedämpfter Text, Tinte (`--primary`) und das
+ * Signal für Auswahl und Fokus. Die Werte sind Hex, damit `colors.test.ts` den Kontrast rechnen kann: Jede Textfarbe muss
+ * auf jeder Fläche lesbar bleiben.
  */
 :root {
   color-scheme: light;
-  --background: #eceef2;
-  --foreground: #12151c;
+  --background: #e2e8ee;
+  --foreground: #14212d;
   --card: #ffffff;
-  --card-foreground: #12151c;
+  --card-foreground: #14212d;
   --popover: #ffffff;
-  --popover-foreground: #12151c;
-  --primary: #12151c;
+  --popover-foreground: #14212d;
+  --primary: #14212d;
   --primary-foreground: #ffffff;
-  --secondary: #e9ebef;
-  --secondary-foreground: #12151c;
-  --muted: #f1f3f6;
-  --muted-foreground: #5b6372;
-  --accent: #eef0f4;
-  --accent-foreground: #12151c;
-  --destructive: #b42318;
-  --border: #e2e5ea;
-  --input: #c5cbd5;
-  --ring: #2a4bef;
-  --signal: #2a4bef;
+  --secondary: #e8edf2;
+  --secondary-foreground: #14212d;
+  --muted: #f4f6f9;
+  --muted-foreground: #4a5d70;
+  --accent: #e8edf2;
+  --accent-foreground: #14212d;
+  --destructive: #b3392a;
+  --border: #d3dbe3;
+  --edge: #cdd6df;
+  --input: #bfc9d4;
+  --ring: #2c52c4;
+  --signal: #2c52c4;
   --signal-foreground: #ffffff;
   /* Status: Fläche und Text (`bg-status-review text-status-review-fg`). */
   --status-draft: #eef0f4;
@@ -92,43 +141,64 @@
   --status-approved-fg: #0e6b40;
   --status-rejected: #fde3e0;
   --status-rejected-fg: #a3281c;
+  /* Zustände der Besetzung: Fläche und Schrift (`bg-state-new text-state-new-fg`). */
+  --state-attn: #fcebc2;
+  --state-attn-fg: #8f5b00;
+  --state-new: #dbe4fb;
+  --state-new-fg: #2c52c4;
+  --state-game: #cfeadd;
+  --state-game-fg: #17704f;
+  --state-need: #efd9f0;
+  --state-need-fg: #85378a;
+  --state-left: #f7d9d2;
+  --state-left-fg: #ad3825;
+  --state-never: #dfe6ed;
+  --state-never-fg: #4f6070;
+  --state-stock: #d9e5f0;
+  --state-stock-fg: #46688a;
+  /* Bühne: gleich in beiden Themes, deshalb nur hier. */
+  --stage: #0d0d0f;
+  --stage-foreground: #ececee;
+  --stage-muted-foreground: #a9a9b1;
+  --stage-border: #2e2e33;
+  --stage-film: #0a0a0b;
+  --stage-ring: #93abff;
   --radius: 0.625rem;
-  --radius-panel: 12px;
-  --radius-button: 8px;
-  /* Die Seitenleiste steht ohne eigene Fläche auf dem Grund. */
-  --sidebar: #eceef2;
-  --sidebar-foreground: #2b3140;
-  --sidebar-primary: #12151c;
+  /* Die Seitenleiste steht ohne eigene Fläche auf dem Grund; der aktive Eintrag trägt die Arbeitsfläche. */
+  --sidebar: #e2e8ee;
+  --sidebar-foreground: #14212d;
+  --sidebar-primary: #14212d;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #e2e5eb;
-  --sidebar-accent-foreground: #12151c;
-  --sidebar-border: #dadee5;
-  --sidebar-ring: #2a4bef;
+  --sidebar-accent: #f4f6f9;
+  --sidebar-accent-foreground: #14212d;
+  --sidebar-border: #d3dbe3;
+  --sidebar-ring: #2c52c4;
 }
 
-/* Dunkel: Palette des Konzepts B (Grund, Fläche, Linie, Text, gedämpft); das Signal wird heller, die Tinte kehrt sich um. */
+/* Dunkel (ADR 0029): Grund, Arbeitsfläche und Karten werden nach oben heller; Signal und Tinte kehren sich um. */
 .dark {
   color-scheme: dark;
-  --background: #121214;
-  --foreground: #ededf0;
-  --card: #1a1a1d;
-  --card-foreground: #ededf0;
-  --popover: #1a1a1d;
-  --popover-foreground: #ededf0;
-  --primary: #ededf0;
-  --primary-foreground: #121214;
-  --secondary: #26262b;
-  --secondary-foreground: #ededf0;
-  --muted: #26262b;
-  --muted-foreground: #a3a3ad;
-  --accent: #2e2e33;
-  --accent-foreground: #ededf0;
-  --destructive: #ff8a80;
-  --border: #2e2e33;
-  --input: #3a3a41;
-  --ring: #8fa2ff;
-  --signal: #8fa2ff;
-  --signal-foreground: #121214;
+  --background: #0e1318;
+  --foreground: #eaf0f5;
+  --card: #202933;
+  --card-foreground: #eaf0f5;
+  --popover: #202933;
+  --popover-foreground: #eaf0f5;
+  --primary: #eaf0f5;
+  --primary-foreground: #0e1318;
+  --secondary: #26313c;
+  --secondary-foreground: #eaf0f5;
+  --muted: #171e25;
+  --muted-foreground: #a8b7c5;
+  --accent: #2b3744;
+  --accent-foreground: #eaf0f5;
+  --destructive: #ff8e7b;
+  --border: #2a3541;
+  --edge: #0b0f13;
+  --input: #3a4757;
+  --ring: #93abff;
+  --signal: #93abff;
+  --signal-foreground: #0e1318;
   --status-draft: #2a2a30;
   --status-draft-fg: #c9c9d1;
   --status-review: #3a2e12;
@@ -137,14 +207,134 @@
   --status-approved-fg: #7be0a4;
   --status-rejected: #3a1a18;
   --status-rejected-fg: #ff9e94;
-  --sidebar: #121214;
-  --sidebar-foreground: #c9c9d1;
-  --sidebar-primary: #ededf0;
-  --sidebar-primary-foreground: #121214;
-  --sidebar-accent: #26262b;
-  --sidebar-accent-foreground: #ededf0;
-  --sidebar-border: #2e2e33;
-  --sidebar-ring: #8fa2ff;
+  --state-attn: #3a2f12;
+  --state-attn-fg: #f2b92e;
+  --state-new: #1d2a50;
+  --state-new-fg: #93abff;
+  --state-game: #163a2c;
+  --state-game-fg: #5fd3a2;
+  --state-need: #3b2441;
+  --state-need-fg: #dc9fdf;
+  --state-left: #41201a;
+  --state-left-fg: #ff8e7b;
+  --state-never: #26313c;
+  --state-never-fg: #9baab9;
+  --state-stock: #22313f;
+  --state-stock-fg: #8fb0d1;
+  --sidebar: #0e1318;
+  --sidebar-foreground: #eaf0f5;
+  --sidebar-primary: #eaf0f5;
+  --sidebar-primary-foreground: #0e1318;
+  --sidebar-accent: #171e25;
+  --sidebar-accent-foreground: #eaf0f5;
+  --sidebar-border: #2a3541;
+  --sidebar-ring: #93abff;
+}
+
+/*
+ * Projektfarben (ADR 0029, Abschnitt 3): Fläche `--crate` und Schrift darauf `--crate-ink`. Ein Element mit
+ * `data-crate="<key>"` setzt sie für sich und alles darin; so steht jeder Wert genau einmal, und es entsteht kein
+ * `style`-Attribut (ADR 0007).
+ */
+[data-crate="amber"] {
+  --crate: #e8912d;
+  --crate-ink: #2a1600;
+}
+[data-crate="teal"] {
+  --crate: #2a9d8f;
+  --crate-ink: #04201c;
+}
+[data-crate="violet"] {
+  --crate: #7e62d9;
+  --crate-ink: #ffffff;
+}
+[data-crate="cobalt"] {
+  --crate: #2f6ad0;
+  --crate-ink: #ffffff;
+}
+[data-crate="rose"] {
+  --crate: #cc3d68;
+  --crate-ink: #ffffff;
+}
+[data-crate="sky"] {
+  --crate: #19a7c9;
+  --crate-ink: #021d25;
+}
+[data-crate="orchid"] {
+  --crate: #9d52a8;
+  --crate-ink: #ffffff;
+}
+[data-crate="moss"] {
+  --crate: #5fa23a;
+  --crate-ink: #08200a;
+}
+[data-crate="olive"] {
+  --crate: #9aa12c;
+  --crate-ink: #1b1d02;
+}
+[data-crate="brick"] {
+  --crate: #d2603a;
+  --crate-ink: #1f0a03;
+}
+
+/*
+ * Eine Taste gibt beim Drücken 2 px nach (80 ms), ihre Kante (`shadow-edge`) wird um so viel kürzer. Mit
+ * `prefers-reduced-motion` bleibt sie stehen (ADR 0029, Abschnitt 7).
+ */
+@utility press {
+  transition-property: translate, box-shadow;
+  transition-duration: 80ms;
+  transition-timing-function: ease-out;
+  &:active:not(:disabled, [aria-disabled="true"]) {
+    translate: 0 2px;
+    --tw-shadow: 0 1px 0 var(--tw-shadow-color, var(--edge));
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition-property: none;
+    &:active:not(:disabled, [aria-disabled="true"]) {
+      translate: none;
+      --tw-shadow: 0 3px 0 var(--tw-shadow-color, var(--edge));
+    }
+  }
+}
+
+/* Schriftskala (ADR 0029, Abschnitt 4); Titel und große Zahlen in Bricolage mit 90 % Breite. */
+@utility type-page-title {
+  font-family: var(--font-heading);
+  font-size: 34px;
+  line-height: 1.1;
+  font-weight: 700;
+  font-stretch: 90%;
+  letter-spacing: -0.02em;
+}
+@utility type-tile-title {
+  font-family: var(--font-heading);
+  font-size: 21px;
+  line-height: 1.2;
+  font-weight: 700;
+  font-stretch: 90%;
+  letter-spacing: -0.015em;
+}
+@utility type-row-title {
+  font-size: 16px;
+  line-height: 1.35;
+  font-weight: 600;
+}
+@utility type-body {
+  font-size: 14px;
+  line-height: 1.45;
+}
+@utility type-meta {
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+@utility type-number {
+  font-family: var(--font-heading);
+  font-size: 36px;
+  line-height: 1;
+  font-weight: 700;
+  font-stretch: 90%;
+  font-variant-numeric: tabular-nums;
 }
 
 @layer base {
@@ -276,10 +466,10 @@
     @apply border-l-4 pl-4 text-muted-foreground;
   }
   .markdown code {
-    @apply rounded bg-muted px-1 py-0.5 font-mono text-[0.9em];
+    @apply rounded bg-secondary px-1 py-0.5 font-mono text-[0.9em];
   }
   .markdown pre {
-    @apply overflow-x-auto rounded-lg bg-muted p-3 text-[0.85em] leading-normal;
+    @apply overflow-x-auto rounded-lg bg-secondary p-3 text-[0.85em] leading-normal;
   }
   .markdown pre code {
     @apply rounded-none bg-transparent p-0 text-inherit;
@@ -292,7 +482,7 @@
     @apply border px-3 py-1.5;
   }
   .markdown th {
-    @apply bg-muted text-left font-medium;
+    @apply bg-secondary text-left font-medium;
   }
   /* Kommentare: enger gesetzt, und eine Erwähnung ist hervorgehobener Text (kein Link). */
   .markdown-compact {

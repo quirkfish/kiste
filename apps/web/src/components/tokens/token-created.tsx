@@ -25,7 +25,7 @@ function Snippet({
         <CopyButton text={code} label={copyLabel} />
       </div>
       {hint && <p className="text-muted-foreground text-xs">{hint}</p>}
-      <pre className="overflow-x-auto rounded-md bg-muted p-3 text-xs">
+      <pre className="overflow-x-auto rounded-md bg-secondary p-3 text-xs">
         <code>{code}</code>
       </pre>
     </div>
@@ -65,7 +65,7 @@ export function TokenCreated({
           <h3 className="font-medium text-sm">{t("tokens.created.token")}</h3>
           <CopyButton text={token} label={t("tokens.created.copyToken")} />
         </div>
-        <code className="block break-all rounded-md bg-muted p-3 font-mono text-sm select-all">
+        <code className="block break-all rounded-md bg-secondary p-3 font-mono text-sm select-all">
           {token}
         </code>
       </div>

@@ -24,7 +24,7 @@ export function StatusEntry({
 }) {
   const { t, i18n } = useTranslation();
   return (
-    <li className="grid gap-1.5 rounded-lg border border-dashed bg-muted/40 p-2.5">
+    <li className="grid gap-1.5 rounded-lg border border-dashed bg-secondary/40 p-2.5">
       <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-muted-foreground text-xs">
         <CommentAuthor author={change.actor} />
         <span>{t("status.setTo")}</span>

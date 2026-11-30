@@ -97,7 +97,7 @@ function AppShell() {
         )}
         <main
           className={cn(
-            "min-w-0 flex-1 bg-card lg:rounded-xl lg:border",
+            "min-w-0 flex-1 bg-muted lg:rounded-xl lg:border",
             bleed
               ? "flex flex-col overflow-hidden"
               : "overflow-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))] lg:p-6",

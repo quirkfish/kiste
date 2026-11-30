@@ -38,7 +38,7 @@ function Prompt({ text }: { text: string }) {
           {t(`assetDetail.metadata.copy.${state}`)}
         </Button>
       </div>
-      <p className="whitespace-pre-wrap break-words rounded-md border-primary border-l-4 bg-muted px-3 py-2 text-sm">
+      <p className="whitespace-pre-wrap break-words rounded-md border-primary border-l-4 bg-secondary px-3 py-2 text-sm">
         {text}
       </p>
       <span role="status" className="sr-only">
@@ -53,7 +53,7 @@ function JsonBlock({ title, value }: { title: string; value: unknown }) {
   return (
     <div className="grid gap-1.5">
       <h3 className="font-medium text-sm">{title}</h3>
-      <pre className="max-h-72 overflow-auto rounded-md bg-muted p-3 text-xs">
+      <pre className="max-h-72 overflow-auto rounded-md bg-secondary p-3 text-xs">
         {prettyJson(value)}
       </pre>
     </div>

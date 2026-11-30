@@ -365,7 +365,7 @@ export function CastDetails({
     <section
       id={id}
       aria-label={t("cast.historyOf", { name: entry.name })}
-      className="col-span-full grid min-w-0 gap-3 rounded-xl bg-muted/60 p-3"
+      className="col-span-full grid min-w-0 gap-3 rounded-xl bg-secondary/60 p-3"
     >
       {verdicts}
       {entry.kind === "candidate_set" ? (

@@ -23,7 +23,7 @@ export default function FileInfoViewer({
   const Icon = TYPE_ICONS[asset.type];
 
   return (
-    <div className="grid min-h-64 place-items-center rounded-xl border bg-muted/40 p-6">
+    <div className="grid min-h-64 place-items-center rounded-xl border bg-secondary/40 p-6">
       <div className="grid min-w-0 max-w-full justify-items-center gap-2 text-center">
         <Icon className="size-12 text-muted-foreground" aria-hidden />
         {file && (

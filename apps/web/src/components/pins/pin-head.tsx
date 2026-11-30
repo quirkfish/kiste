@@ -31,7 +31,7 @@ export function PinHead({ pin, shown }: { pin: Pin; shown: number }) {
         <button
           type="button"
           aria-label={t(`pins.show_${anchor.kind}`, { place: pinPlace(t, pin) })}
-          className={`${row} -ml-1 rounded-md p-1 hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 max-lg:min-h-11`}
+          className={`${row} -ml-1 rounded-md p-1 hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 max-lg:min-h-11`}
           onClick={() => pins.select(root.id, "marker")}
         >
           {content}

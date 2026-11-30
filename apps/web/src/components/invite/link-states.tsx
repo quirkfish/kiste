@@ -21,7 +21,7 @@ export function InvalidLink() {
 export function SignedInNotice({ me }: { me: User }) {
   const { t } = useTranslation();
   return (
-    <p className="mb-4 rounded-lg border bg-muted p-3 text-sm">
+    <p className="mb-4 rounded-lg border bg-secondary p-3 text-sm">
       {t("invite.signedIn", { name: me.name, handle: me.handle })}
     </p>
   );

@@ -23,7 +23,7 @@ function Kbd({ children, inverse }: { children: ReactNode; inverse?: boolean }) 
       className={
         inverse
           ? "ml-1 hidden rounded border border-primary-foreground/40 px-1 font-mono text-xs lg:inline"
-          : "ml-1 hidden rounded border bg-muted px-1 font-mono text-muted-foreground text-xs lg:inline"
+          : "ml-1 hidden rounded border bg-secondary px-1 font-mono text-muted-foreground text-xs lg:inline"
       }
     >
       {children}

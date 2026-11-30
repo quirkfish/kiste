@@ -20,8 +20,8 @@ export const STATE_TONES: Record<CastEntry["state"], string> = {
   new: "bg-signal/10 text-signal",
   in_game: "bg-status-approved text-status-approved-fg",
   needed: "bg-status-review text-status-review-fg",
-  left_game: "bg-muted text-muted-foreground",
-  never: "bg-muted text-muted-foreground",
+  left_game: "bg-secondary text-muted-foreground",
+  never: "bg-secondary text-muted-foreground",
 };
 
 /** Der Name eines Zustands; `never` heißt ohne Abgleich „Bestand“. */

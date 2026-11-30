@@ -32,7 +32,7 @@ export function Thumbnail({ sha256, type }: { sha256: string | null; type: Asset
   const [failed, setFailed] = useState(false);
   const Icon = TYPE_ICONS[type];
   return (
-    <div className="relative grid aspect-4/3 place-items-center overflow-hidden bg-muted text-muted-foreground">
+    <div className="relative grid aspect-4/3 place-items-center overflow-hidden bg-secondary text-muted-foreground">
       {sha256 && !failed ? (
         <img
           src={blobUrl(sha256)}

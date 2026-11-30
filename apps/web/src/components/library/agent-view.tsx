@@ -13,7 +13,7 @@ export function AgentView({ search }: { search: AssetSearch }) {
   return (
     <section
       aria-label={t("library.agent.label")}
-      className="grid gap-1.5 rounded-lg bg-muted px-3 py-2"
+      className="grid gap-1.5 rounded-lg bg-secondary px-3 py-2"
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <span

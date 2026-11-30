@@ -48,7 +48,7 @@ export function LinkCreated({
           <h3 className="font-medium text-sm">{t("invitations.created.link")}</h3>
           <CopyButton text={link.url} label={t("invitations.created.copy")} />
         </div>
-        <code className="block overflow-x-auto whitespace-nowrap rounded-md bg-muted p-3 font-mono text-sm select-all">
+        <code className="block overflow-x-auto whitespace-nowrap rounded-md bg-secondary p-3 font-mono text-sm select-all">
           {link.url}
         </code>
         <p className="text-muted-foreground text-xs">

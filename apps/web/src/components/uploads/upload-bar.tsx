@@ -73,7 +73,7 @@ function UploadRow({ upload }: { upload: Upload }) {
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={percent}
-          className="h-1.5 overflow-hidden rounded-full bg-muted"
+          className="h-1.5 overflow-hidden rounded-full bg-secondary"
         >
           {/* Bei einem Fehler zeigt der Balken, wo der Upload stehen blieb; „Erneut versuchen“ setzt dort fort. */}
           <div

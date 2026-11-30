@@ -144,7 +144,7 @@ const AuditRow = memo(function AuditRow({
             <summary className="w-fit cursor-pointer select-none rounded text-muted-foreground text-xs outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-lg:flex max-lg:min-h-11 max-lg:min-w-11 max-lg:items-center">
               {t("audit.details.summary")}
             </summary>
-            <pre className="mono mt-1 overflow-x-auto whitespace-pre-wrap break-all rounded-lg bg-muted p-2 text-xs">
+            <pre className="mono mt-1 overflow-x-auto whitespace-pre-wrap break-all rounded-lg bg-secondary p-2 text-xs">
               {JSON.stringify(event.details, null, 2)}
               {event.requestId !== null && `\n${t("audit.details.requestId")}: ${event.requestId}`}
             </pre>
@@ -167,7 +167,7 @@ export function AuditGrid({
   const heading = "font-semibold text-muted-foreground text-xs uppercase tracking-wide";
   return (
     <div role="table" aria-label={t("audit.list")} className="@container rounded-xl border">
-      <div role="row" className={cn(COLUMNS, "border-b bg-muted/40 px-3 py-2 @max-3xl:hidden")}>
+      <div role="row" className={cn(COLUMNS, "border-b bg-secondary/40 px-3 py-2 @max-3xl:hidden")}>
         {(["time", "actor", "action", "target"] as const).map((column) => (
           <span key={column} role="columnheader" className={heading}>
             {t(`audit.columns.${column}`)}

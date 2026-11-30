@@ -1,26 +1,59 @@
-// Farb-Tokens aus `index.css` (ADR 0012): Die Werte der ADR stimmen, und jede Textfarbe ist auf jeder Fläche lesbar,
-// hell wie dunkel. Gelesen wird die CSS-Datei selbst, damit der Test nicht eine zweite Kopie der Werte pflegt.
+// Farb-Tokens und Formen aus `index.css` (ADR 0029): Die Werte der ADR stimmen, und jede Textfarbe ist auf jeder Fläche
+// lesbar, hell wie dunkel, auf der Bühne und auf jeder Projektfarbe. Gelesen wird die CSS-Datei selbst, damit der Test
+// nicht eine zweite Kopie der Werte pflegt.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 
 const css = readFileSync(join(import.meta.dirname, "index.css"), "utf8");
 
-/** Die Variablen eines Blocks (`:root`, `.dark`) als Name ohne `--` → Wert. */
-function variables(selector: ":root" | ".dark") {
-  const pattern = new RegExp(`^${selector.replace(".", "\\.")}\\s*{([^}]*)}`, "m");
-  const body = pattern.exec(css)?.[1] ?? "";
+/** Die Variablen eines Regelrumpfs als Name ohne `--` → Wert. */
+function declarations(body: string) {
   return Object.fromEntries(
     [...body.matchAll(/--([\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2]?.trim()]),
   ) as Record<string, string>;
 }
 
+/** Die Variablen eines Blocks (`:root`, `.dark`). */
+function variables(selector: ":root" | ".dark") {
+  const pattern = new RegExp(`^${selector.replace(".", "\\.")}\\s*{([^}]*)}`, "m");
+  return declarations(pattern.exec(css)?.[1] ?? "");
+}
+
+/** Die Regeln `[data-crate="<key>"] { … }` als Schlüssel → Variablen, in der Reihenfolge der Datei. */
+function crates() {
+  return [...css.matchAll(/^\[data-crate="([^"]+)"\]\s*{([^}]*)}/gm)].map(
+    (m) => [m[1] ?? "", declarations(m[2] ?? "")] as const,
+  );
+}
+
 const light = variables(":root");
-// `.dark` überschreibt nur, was sich ändert; alles andere gilt wie hell.
+// `.dark` überschreibt nur, was sich ändert; alles andere (etwa die Bühne) gilt wie hell.
 const dark = { ...light, ...variables(".dark") };
+
+/**
+ * Die Tönungen von „destructive“ (Ruhe, Zeiger, Fokus) aus den Klassen der Bausteine selbst, damit der Test nicht von
+ * ihnen abweichen kann: `bg-destructive/10` gilt hell (und dunkel, wo nichts es überschreibt), `dark:…/20` nur dunkel.
+ */
+function destructiveTints() {
+  const sources = ["components/ui/button.tsx", "components/ui/dropdown-menu.tsx"].map((file) =>
+    readFileSync(join(import.meta.dirname, file), "utf8"),
+  );
+  const tints = { light: new Set<number>(), dark: new Set<number>() };
+  for (const m of sources.join(" ").matchAll(/(\S*?)bg-destructive\/(\d+)\b/g)) {
+    const alpha = Number(m[2]) / 100;
+    if (!m[1]?.includes("dark:")) tints.light.add(alpha);
+    tints.dark.add(alpha);
+  }
+  const sorted = (set: Set<number>) => [...set].sort((a, b) => a - b);
+  return { light: sorted(tints.light), dark: sorted(tints.dark) };
+}
+const TINTS = destructiveTints();
+
+/** Name, Werte und die Tönungen von „destructive“, die in diesem Theme vorkommen können. */
 const THEMES = [
-  ["hell", light],
-  ["dunkel", dark],
+  ["hell", light, TINTS.light],
+  ["dunkel", dark, TINTS.dark],
 ] as const;
 
 type Rgb = [number, number, number];
@@ -52,9 +85,9 @@ const required = (px: number) => (px >= 24 ? 3 : 4.5);
 const mix = (top: Rgb, bottom: Rgb, alpha: number) =>
   top.map((c, i) => Math.round(c * alpha + (bottom[i] ?? 0) * (1 - alpha))) as Rgb;
 
-/** Jede Textfarbe auf jeder Fläche, auf der sie vorkommen darf. */
+/** Jede Textfarbe auf jeder Fläche, auf der sie vorkommen darf; `muted` ist die Arbeitsfläche. */
 const TEXTS = ["foreground", "muted-foreground", "signal", "destructive"];
-const SURFACES = ["background", "card", "popover", "muted", "sidebar"];
+const SURFACES = ["background", "card", "popover", "muted", "sidebar", "secondary", "accent"];
 /** Flächen mit eigener Textfarbe `<name>-foreground`. */
 const PAIRED = [
   "card",
@@ -68,9 +101,13 @@ const PAIRED = [
   "sidebar-accent",
 ];
 const STATUSES = ["draft", "review", "approved", "rejected"];
+/** Zustände der Besetzung (ADR 0029): Schrift `state-<name>-fg` auf Fläche `state-<name>`. */
+const STATES = ["attn", "new", "game", "need", "left", "never", "stock"];
+/** Fokusring, Fläche: kein Text, aber 3:1 (WCAG 1.4.11); Größe 24 steht dafür. */
+const RING = 24;
 
 /** Alle Paare (Text, Grund, Schriftgröße in px) eines Themes; Größe 16 steht für Fließtext. */
-function pairs(theme: Record<string, string>) {
+function pairs(theme: Record<string, string>, tints: readonly number[]) {
   const named = (fg: string, bg: string, px = 16) => ({
     label: `${fg} auf ${bg}`,
     fg: rgb(theme, fg),
@@ -78,23 +115,38 @@ function pairs(theme: Record<string, string>) {
     px,
   });
   const destructive = rgb(theme, "destructive");
-  const card = rgb(theme, "card");
   return [
     ...TEXTS.flatMap((fg) => SURFACES.map((bg) => named(fg, bg))),
     ...PAIRED.map((name) => named(`${name}-foreground`, name)),
     ...STATUSES.map((status) => named(`status-${status}-fg`, `status-${status}`)),
-    // Der Fokusring ist kein Text, braucht aber ebenfalls 3:1 (WCAG 1.4.11).
-    named("ring", "background", 24),
-    named("ring", "card", 24),
-    // Schaltfläche „destructive“: Text in der eigenen Farbe auf deren Tönung (10 % hell, 20 % dunkel).
-    ...[0.1, 0.2].map((alpha) => ({
-      label: `destructive auf destructive/${alpha * 100} über card`,
-      fg: destructive,
-      bg: mix(destructive, card, alpha),
-      px: 16,
-    })),
+    ...STATES.map((state) => named(`state-${state}-fg`, `state-${state}`)),
+    // Die Bühne: Text und gedämpfter Text auf der Fläche und dem Filmstreifen, dazu ihr eigener Fokusring.
+    ...["stage", "stage-film"].flatMap((bg) => [
+      named("stage-foreground", bg),
+      named("stage-muted-foreground", bg),
+      named("stage-ring", bg, RING),
+    ]),
+    named("ring", "background", RING),
+    named("ring", "card", RING),
+    named("ring", "muted", RING),
+    // Schaltfläche und Menüeintrag „destructive“: Text in der eigenen Farbe auf jeder ihrer Tönungen (Ruhe, Zeiger,
+    // Fokus) über Karte und Arbeitsfläche.
+    ...tints.flatMap((tint) =>
+      ["card", "muted"].map((bg) => ({
+        label: `destructive auf destructive/${Math.round(tint * 100)} über ${bg}`,
+        fg: destructive,
+        bg: mix(destructive, rgb(theme, bg), tint),
+        px: 16,
+      })),
+    ),
   ];
 }
+
+const failing = (list: { label: string; fg: Rgb; bg: Rgb; px: number }[]) =>
+  list
+    .map((p) => ({ ...p, ratio: contrast(p.fg, p.bg), min: required(p.px) }))
+    .filter((p) => p.ratio < p.min)
+    .map((p) => `${p.label}: ${p.ratio.toFixed(2)}:1 statt ${p.min}:1`);
 
 test("die Berechnung stimmt mit den Beispielen der WCAG überein", () => {
   expect(contrast([0, 0, 0], [255, 255, 255])).toBeCloseTo(21, 5);
@@ -104,59 +156,162 @@ test("die Berechnung stimmt mit den Beispielen der WCAG überein", () => {
   expect(required(24)).toBe(3);
 });
 
-for (const [name, theme] of THEMES) {
+test("die Tönungen von „destructive“ kommen aus Schaltfläche und Menü", () => {
+  // Ruhe und Zeiger der Schaltfläche, Fokus des Menüeintrags; so fällt auf, wenn das Muster nichts mehr findet.
+  expect(TINTS).toEqual({ light: [0.1, 0.12], dark: [0.1, 0.12, 0.15, 0.2] });
+});
+
+for (const [name, theme, tints] of THEMES) {
   test(`Kontrast ${name}: jede Textfarbe ist auf jeder Fläche lesbar`, () => {
-    const failures = pairs(theme)
-      .map((p) => ({ ...p, ratio: contrast(p.fg, p.bg), min: required(p.px) }))
-      .filter((p) => p.ratio < p.min)
-      .map((p) => `${p.label}: ${p.ratio.toFixed(2)}:1 statt ${p.min}:1`);
-    expect(failures).toEqual([]);
+    expect(failing(pairs(theme, tints))).toEqual([]);
   });
 }
 
-// ADR 0012: „die Werte dort sind verbindlich“.
+/** Die Werte der ADR in Großbuchstaben, damit der Vergleich nicht an der Schreibweise hängt. */
+const pick = (theme: Record<string, string>, keys: string[]) =>
+  Object.fromEntries(keys.map((k) => [k, theme[k]?.toUpperCase()]));
+
+// ADR 0029, Abschnitt 4: „Farben (Namen wie in `index.css`)“, hell | dunkel.
 const ADR_LIGHT = {
-  background: "#ECEEF2",
+  background: "#E2E8EE",
+  sidebar: "#E2E8EE",
+  muted: "#F4F6F9",
   card: "#FFFFFF",
   popover: "#FFFFFF",
-  border: "#E2E5EA",
-  foreground: "#12151C",
-  "muted-foreground": "#5B6372",
-  primary: "#12151C",
-  ring: "#2A4BEF",
-  signal: "#2A4BEF",
-  "status-draft": "#EEF0F4",
-  "status-draft-fg": "#3A4252",
-  "status-review": "#FFF1CC",
-  "status-review-fg": "#7A4F00",
-  "status-approved": "#DDF3E6",
-  "status-approved-fg": "#0E6B40",
-  "status-rejected": "#FDE3E0",
-  "status-rejected-fg": "#A3281C",
+  border: "#D3DBE3",
+  foreground: "#14212D",
+  "muted-foreground": "#4A5D70",
+  primary: "#14212D",
+  "primary-foreground": "#FFFFFF",
+  secondary: "#E8EDF2",
+  accent: "#E8EDF2",
+  signal: "#2C52C4",
+  ring: "#2C52C4",
+  "signal-foreground": "#FFFFFF",
+  destructive: "#B3392A",
+  edge: "#CDD6DF",
 };
-// Dunkel: Palette des Konzepts B (Grund, Fläche, Linie, Text, gedämpft) mit dem Signal aus Konzept A.
 const ADR_DARK = {
-  background: "#121214",
-  card: "#1A1A1D",
-  border: "#2E2E33",
-  foreground: "#EDEDF0",
-  "muted-foreground": "#A3A3AD",
-  signal: "#8FA2FF",
+  background: "#0E1318",
+  sidebar: "#0E1318",
+  muted: "#171E25",
+  card: "#202933",
+  popover: "#202933",
+  border: "#2A3541",
+  foreground: "#EAF0F5",
+  "muted-foreground": "#A8B7C5",
+  primary: "#EAF0F5",
+  "primary-foreground": "#0E1318",
+  secondary: "#26313C",
+  accent: "#2B3744",
+  signal: "#93ABFF",
+  ring: "#93ABFF",
+  "signal-foreground": "#0E1318",
+  destructive: "#FF8E7B",
+  edge: "#0B0F13",
 };
+// Die Zustände der Besetzung: Schrift auf Fläche.
+const ADR_STATES_LIGHT = {
+  "state-attn-fg": "#8F5B00",
+  "state-attn": "#FCEBC2",
+  "state-new-fg": "#2C52C4",
+  "state-new": "#DBE4FB",
+  "state-game-fg": "#17704F",
+  "state-game": "#CFEADD",
+  "state-need-fg": "#85378A",
+  "state-need": "#EFD9F0",
+  "state-left-fg": "#AD3825",
+  "state-left": "#F7D9D2",
+  "state-never-fg": "#4F6070",
+  "state-never": "#DFE6ED",
+  "state-stock-fg": "#46688A",
+  "state-stock": "#D9E5F0",
+};
+const ADR_STATES_DARK = {
+  "state-attn-fg": "#F2B92E",
+  "state-attn": "#3A2F12",
+  "state-new-fg": "#93ABFF",
+  "state-new": "#1D2A50",
+  "state-game-fg": "#5FD3A2",
+  "state-game": "#163A2C",
+  "state-need-fg": "#DC9FDF",
+  "state-need": "#3B2441",
+  "state-left-fg": "#FF8E7B",
+  "state-left": "#41201A",
+  "state-never-fg": "#9BAAB9",
+  "state-never": "#26313C",
+  "state-stock-fg": "#8FB0D1",
+  "state-stock": "#22313F",
+};
+// Abschnitt 5: die Bühne, in beiden Themes gleich.
+const ADR_STAGE = {
+  stage: "#0D0D0F",
+  "stage-foreground": "#ECECEE",
+  "stage-muted-foreground": "#A9A9B1",
+  "stage-border": "#2E2E33",
+  "stage-film": "#0A0A0B",
+  "stage-ring": "#93ABFF",
+};
+// Abschnitt 3: die Palette in der Reihenfolge der Vergabe, Fläche und `ink`.
+const ADR_CRATES = [
+  ["amber", "#E8912D", "#2A1600"],
+  ["teal", "#2A9D8F", "#04201C"],
+  ["violet", "#7E62D9", "#FFFFFF"],
+  ["cobalt", "#2F6AD0", "#FFFFFF"],
+  ["rose", "#CC3D68", "#FFFFFF"],
+  ["sky", "#19A7C9", "#021D25"],
+  ["orchid", "#9D52A8", "#FFFFFF"],
+  ["moss", "#5FA23A", "#08200A"],
+  ["olive", "#9AA12C", "#1B1D02"],
+  ["brick", "#D2603A", "#1F0A03"],
+];
 
-test("hell: die Werte der ADR 0012", () => {
-  const actual = Object.fromEntries(
-    Object.keys(ADR_LIGHT).map((k) => [k, light[k]?.toUpperCase()]),
-  );
-  expect(actual).toEqual(ADR_LIGHT);
+test("hell: die Farben der ADR 0029", () => {
+  expect(pick(light, Object.keys(ADR_LIGHT))).toEqual(ADR_LIGHT);
+  expect(pick(light, Object.keys(ADR_STATES_LIGHT))).toEqual(ADR_STATES_LIGHT);
 });
 
-test("dunkel: die Werte aus Konzept B und das Signal aus der Aufgabe", () => {
-  const actual = Object.fromEntries(Object.keys(ADR_DARK).map((k) => [k, dark[k]?.toUpperCase()]));
-  expect(actual).toEqual(ADR_DARK);
+test("dunkel: die Farben der ADR 0029", () => {
+  expect(pick(dark, Object.keys(ADR_DARK))).toEqual(ADR_DARK);
+  expect(pick(dark, Object.keys(ADR_STATES_DARK))).toEqual(ADR_STATES_DARK);
 });
 
-test("Radien: Panels 12, Schaltflächen 8", () => {
-  expect(light["radius-panel"]).toBe("12px");
-  expect(light["radius-button"]).toBe("8px");
+test("die Bühne ist in beiden Themes dieselbe", () => {
+  expect(pick(light, Object.keys(ADR_STAGE))).toEqual(ADR_STAGE);
+  expect(pick(dark, Object.keys(ADR_STAGE))).toEqual(ADR_STAGE);
+});
+
+test("Projektfarben: genau die zehn Regeln der Palette mit Fläche und ink", () => {
+  expect(
+    crates().map(([key, vars]) => [
+      key,
+      vars.crate?.toUpperCase(),
+      vars["crate-ink"]?.toUpperCase(),
+    ]),
+  ).toEqual(ADR_CRATES);
+});
+
+test("Projektfarben: ink ist auf der Fläche lesbar", () => {
+  const list = crates().map(([key, vars]) => ({
+    label: `crate-ink auf crate (${key})`,
+    fg: rgb(vars, "crate-ink"),
+    bg: rgb(vars, "crate"),
+    px: 16,
+  }));
+  expect(list).toHaveLength(10);
+  expect(failing(list)).toEqual([]);
+});
+
+test("Formen: Kachel 28, Panel 24, Zeile 20, Taste 15 (klein 12), Feld 16, Pille 999", () => {
+  // Die Formen gelten in beiden Themes und stehen deshalb im Block `@theme { … }`.
+  const shapes = declarations(/^@theme\s*{([^}]*)}/m.exec(css)?.[1] ?? "");
+  expect(shapes).toEqual({
+    "radius-tile": "28px",
+    "radius-panel": "24px",
+    "radius-row": "20px",
+    "radius-button": "15px",
+    "radius-button-sm": "12px",
+    "radius-field": "16px",
+    "radius-pill": "999px",
+  });
 });

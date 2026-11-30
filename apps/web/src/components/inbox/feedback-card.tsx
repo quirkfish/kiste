@@ -126,7 +126,7 @@ export function FeedbackCard({
           {t("inbox.followUp")}
           <kbd
             aria-hidden
-            className="ml-1 hidden rounded border bg-muted px-1 font-mono text-muted-foreground text-xs lg:inline"
+            className="ml-1 hidden rounded border bg-secondary px-1 font-mono text-muted-foreground text-xs lg:inline"
           >
             c
           </kbd>

@@ -89,7 +89,7 @@ export function VersionList({
           return (
             <li
               key={version.id}
-              className={cn("grid gap-1 rounded-lg border p-2 text-sm", isShown && "bg-muted")}
+              className={cn("grid gap-1 rounded-lg border p-2 text-sm", isShown && "bg-secondary")}
             >
               <div className="flex flex-wrap items-center gap-1.5">
                 {comparable && (

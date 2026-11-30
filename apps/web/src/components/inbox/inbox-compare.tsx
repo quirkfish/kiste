@@ -79,7 +79,7 @@ export function InboxCompare({
           options={options}
         />
       )}
-      <div className="grid gap-3.5 rounded-xl bg-muted p-3.5 max-lg:bg-transparent max-lg:p-0">
+      <div className="grid gap-3.5 rounded-xl bg-secondary p-3.5 max-lg:bg-transparent max-lg:p-0">
         {shown === "only" || a === undefined ? (
           <Side asset={asset} version={b} viewer bare={!wide} as="h3" />
         ) : shown === "previous" ? (

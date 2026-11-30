@@ -17,7 +17,7 @@ const TONES = {
   picked: "bg-signal text-signal-foreground",
   rejected: "bg-status-rejected text-status-rejected-fg",
   kept: "bg-status-approved text-status-approved-fg",
-  keeping: "bg-muted text-muted-foreground",
+  keeping: "bg-secondary text-muted-foreground",
 } as const;
 
 /** `projekt/asset` als Parameter der Route. */

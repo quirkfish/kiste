@@ -231,7 +231,7 @@ export function ImageDisplay({
           hug &&
             "max-lg:aspect-(--stage-ratio) max-lg:h-auto max-lg:max-h-[min(70dvh,48rem)] max-lg:min-h-40",
           // `clip` statt `hidden`: Der Rahmen ist dann kein Bereich, den ein fokussierter Marker am Rand verschieben könnte.
-          "relative select-none overflow-clip rounded-xl border bg-muted/40 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+          "relative select-none overflow-clip rounded-xl border bg-secondary/40 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
           pointTool.active
             ? "cursor-crosshair"
             : canPan && (gestures.dragging ? "cursor-grabbing" : "cursor-grab"),

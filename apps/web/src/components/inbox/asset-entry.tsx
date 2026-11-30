@@ -72,7 +72,7 @@ function ChangesCard({
       )}
     </>
   );
-  const frame = cn("min-w-0 content-start rounded-xl border bg-muted/40", className);
+  const frame = cn("min-w-0 content-start rounded-xl border bg-secondary/40", className);
   return wide ? (
     <section aria-labelledby={id} className={cn(frame, "grid gap-2.5 px-4 py-3.5")}>
       <div className="flex items-center gap-2">{title}</div>

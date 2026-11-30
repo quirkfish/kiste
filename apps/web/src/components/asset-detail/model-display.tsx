@@ -276,7 +276,7 @@ function ModelView({
         aria-busy={!drawn}
         className={cn(
           compact ? "h-64" : MODEL_STAGE_SIZE,
-          "relative select-none overflow-hidden rounded-xl border bg-muted/40 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+          "relative select-none overflow-hidden rounded-xl border bg-secondary/40 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
           point.active && "cursor-crosshair",
         )}
         {...(pins && point.props)}

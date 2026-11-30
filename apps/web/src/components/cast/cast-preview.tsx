@@ -31,7 +31,7 @@ export function CastPreview({
   return (
     <div
       className={cn(
-        "relative grid h-12 w-16 shrink-0 place-items-center overflow-hidden rounded-lg bg-muted text-muted-foreground ring-1 ring-foreground/10",
+        "relative grid h-12 w-16 shrink-0 place-items-center overflow-hidden rounded-lg bg-secondary text-muted-foreground ring-1 ring-foreground/10",
         className,
       )}
     >

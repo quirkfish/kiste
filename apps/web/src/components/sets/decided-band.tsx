@@ -34,7 +34,7 @@ export function DecidedBand({
   return (
     <section
       aria-label={t("sets.decided.label")}
-      className="grid gap-1 rounded-xl border bg-muted/50 px-3 py-2 text-sm"
+      className="grid gap-1 rounded-xl border bg-secondary/50 px-3 py-2 text-sm"
     >
       <p className="break-words">
         <span className="font-semibold">

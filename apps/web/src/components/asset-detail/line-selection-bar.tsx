@@ -59,7 +59,7 @@ export function LineSelectionBar({
         onComment();
       }}
     >
-      <fieldset className="flex min-w-0 flex-wrap items-end gap-x-3 gap-y-2 rounded-xl border bg-muted/40 p-2.5">
+      <fieldset className="flex min-w-0 flex-wrap items-end gap-x-3 gap-y-2 rounded-xl border bg-secondary/40 p-2.5">
         <legend className="sr-only">{t("viewer.text.pins.selection")}</legend>
         {(["from", "to"] as const).map((field) => (
           <div key={field} className="w-28">

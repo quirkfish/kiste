@@ -37,7 +37,7 @@ function Key({ children }: { children: string }) {
   const { t } = useTranslation();
   const name = KEY_NAMES[children];
   return (
-    <kbd className="rounded border bg-muted px-1.5 py-0.5 font-mono text-xs">
+    <kbd className="rounded border bg-secondary px-1.5 py-0.5 font-mono text-xs">
       {name ? t(`shortcuts.keys.${name}`) : children}
     </kbd>
   );

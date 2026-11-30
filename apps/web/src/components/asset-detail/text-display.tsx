@@ -219,7 +219,7 @@ function CodeView({
       aria-label={t("viewer.text.content", { name })}
       className={cn(
         STAGE_MAX_SIZE,
-        "overflow-auto rounded-xl border bg-muted/40 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+        "overflow-auto rounded-xl border bg-secondary/40 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
       )}
     >
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: der Weg mit der Maus zu den Zeilen; mit der Tastatur wählt man sie in der Leiste über dem Text */}
@@ -411,7 +411,7 @@ export default function TextDisplay({ asset, version, file, text, truncated }: T
       </div>
 
       {notice && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-muted/40 px-3 py-2 text-sm">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-secondary/40 px-3 py-2 text-sm">
           <p>{notice}</p>
           <Button asChild variant="outline" size="sm">
             <a href={assetSource.fileUrl(file.path)} download>

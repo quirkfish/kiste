@@ -218,7 +218,7 @@ describe("Wellenform der Kachel", () => {
     await act(async () => {});
     expect(document.querySelector("canvas")).toBeNull();
     // Die Fläche bleibt durchsichtig: Darunter steht das Thumbnail mit dem Symbol des Typs.
-    expect(box.className).not.toContain("bg-muted");
+    expect(box.className).not.toContain("bg-secondary");
     cleanup();
     render(<Tile target={target("broken")} />);
     const [again] = overlays();

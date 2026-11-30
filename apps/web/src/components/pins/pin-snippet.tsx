@@ -54,7 +54,7 @@ export function PinSnippet({
       data-slot="pin-snippet"
       aria-hidden
       title={t("pins.snippet", { number: version.number })}
-      className="relative block size-14 shrink-0 overflow-hidden rounded-lg border bg-muted"
+      className="relative block size-14 shrink-0 overflow-hidden rounded-lg border bg-secondary"
     >
       {src && (
         <img

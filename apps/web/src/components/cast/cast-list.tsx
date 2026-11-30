@@ -88,9 +88,9 @@ function CastSwitches({
               aria-label={t("cast.switch", { label, count })}
               data-hot={hot ? "" : undefined}
               className={cn(
-                "flex min-w-28 flex-1 flex-col-reverse rounded-lg border border-t-[3px] bg-card px-2.5 py-1.5 text-muted-foreground text-xs outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 sm:flex-none",
+                "flex min-w-28 flex-1 flex-col-reverse rounded-lg border border-t-[3px] bg-card px-2.5 py-1.5 text-muted-foreground text-xs outline-none transition-colors hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 sm:flex-none",
                 view !== "all" && STATE_BARS[view].edge,
-                view === active && "bg-muted text-foreground ring-1 ring-foreground",
+                view === active && "bg-secondary text-foreground ring-1 ring-foreground",
               )}
             >
               <span className="font-medium">{label}</span>

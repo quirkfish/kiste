@@ -176,7 +176,7 @@ function Comments({
           >
             <MessageSquarePlusIcon />
             {t("comments.write")}
-            <kbd className="ml-1 hidden rounded border bg-muted px-1 font-mono text-muted-foreground text-xs lg:inline">
+            <kbd className="ml-1 hidden rounded border bg-secondary px-1 font-mono text-muted-foreground text-xs lg:inline">
               {COMPOSE_KEY}
             </kbd>
           </Button>
@@ -278,7 +278,7 @@ function Comments({
         </>
       )}
       <p className="hidden text-muted-foreground text-xs lg:block">
-        <kbd className="rounded border bg-muted px-1 font-mono">?</kbd> {t("shortcuts.hint")}
+        <kbd className="rounded border bg-secondary px-1 font-mono">?</kbd> {t("shortcuts.hint")}
       </p>
     </Panel>
   );

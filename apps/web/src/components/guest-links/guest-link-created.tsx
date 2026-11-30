@@ -40,7 +40,7 @@ export function GuestLinkCreated({ link, onDone }: { link: CreatedGuestLink; onD
           <h3 className="font-medium text-sm">{t("guestLinks.created.link")}</h3>
           <CopyButton text={link.url} label={t("guestLinks.created.copy")} />
         </div>
-        <code className="block break-all rounded-md bg-muted p-3 font-mono text-sm select-all">
+        <code className="block break-all rounded-md bg-secondary p-3 font-mono text-sm select-all">
           {link.url}
         </code>
         <p className="text-muted-foreground text-xs">{t("guestLinks.created.once")}</p>

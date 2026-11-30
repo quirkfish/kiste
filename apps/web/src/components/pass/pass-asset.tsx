@@ -28,7 +28,7 @@ function Kbd({ children, quiet = false }: { children: ReactNode; quiet?: boolean
   return (
     <kbd
       aria-hidden={quiet || undefined}
-      className="rounded border bg-muted px-1 font-mono text-[11px] text-muted-foreground leading-4 max-lg:hidden"
+      className="rounded border bg-secondary px-1 font-mono text-[11px] text-muted-foreground leading-4 max-lg:hidden"
     >
       {children}
     </kbd>

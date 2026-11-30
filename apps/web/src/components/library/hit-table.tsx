@@ -105,7 +105,7 @@ const HitRow = memo(function HitRow({
       onFocus={() => onCurrent(hit.id)}
       className={cn(
         COLUMNS,
-        "border-b px-3 py-3 last:border-b-0 hover:bg-muted/50",
+        "border-b px-3 py-3 last:border-b-0 hover:bg-accent",
         current && "bg-accent",
         selected && "bg-signal/5 shadow-[inset_3px_0_0_var(--signal)]",
       )}
@@ -223,7 +223,7 @@ export function HitTable({
       aria-label={t("library.table.label")}
       className="@container overflow-hidden rounded-xl border"
     >
-      <div role="row" className={cn(COLUMNS, "border-b bg-muted/40 px-3 py-2 @max-4xl:hidden")}>
+      <div role="row" className={cn(COLUMNS, "border-b bg-secondary/40 px-3 py-2 @max-4xl:hidden")}>
         <span role="columnheader">
           <span className="sr-only">{t("library.table.select")}</span>
         </span>

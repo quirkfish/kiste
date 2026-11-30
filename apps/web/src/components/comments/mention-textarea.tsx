@@ -172,7 +172,7 @@ export function MentionTextarea({
               onClick={() => choose(user)}
               className={cn(
                 "flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-2 py-1",
-                index === current && "bg-muted",
+                index === current && "bg-secondary",
               )}
             >
               <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />

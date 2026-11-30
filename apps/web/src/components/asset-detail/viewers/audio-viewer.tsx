@@ -57,7 +57,7 @@ export default function AudioViewer({ asset, version }: ViewerProps) {
     <section
       aria-label={t("viewer.audio.label")}
       data-slot="audio-viewer"
-      className="grid gap-4 rounded-xl border bg-muted/40 p-4 sm:p-6"
+      className="grid gap-4 rounded-xl border bg-secondary/40 p-4 sm:p-6"
     >
       <div className="flex min-w-0 items-center gap-3">
         <AudioLinesIcon className="size-8 shrink-0 text-muted-foreground" aria-hidden />

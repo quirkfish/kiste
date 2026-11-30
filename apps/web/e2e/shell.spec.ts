@@ -99,9 +99,9 @@ test.describe("light and dark", () => {
     await page.goto("/bibliothek");
     await expect(library(page)).toBeVisible();
 
-    // Grund hell `#ECEEF2`, dunkel `#121214` (ADR 0012).
-    const LIGHT = "rgb(236, 238, 242)";
-    const DARK = "rgb(18, 18, 20)";
+    // Grund hell `#E2E8EE`, dunkel `#0E1318` (ADR 0029).
+    const LIGHT = "rgb(226, 232, 238)";
+    const DARK = "rgb(14, 19, 24)";
     const html = page.locator("html");
     await expect(html).not.toHaveClass(/dark/);
     await expect(page.locator("body")).toHaveCSS("background-color", LIGHT);
@@ -221,7 +221,7 @@ test("projects: create, rename and archive under /projekte, the sidebar follows"
   await expect(link("Moon Colony")).toBeVisible();
 });
 
-test("fonts: Instrument Sans and JetBrains Mono come from our own server and nothing else is requested", async ({
+test("fonts: Bricolage Grotesque, Hanken Grotesk and JetBrains Mono come from our own server and nothing else is requested", async ({
   page,
   baseURL,
 }) => {
@@ -246,7 +246,7 @@ test("fonts: Instrument Sans and JetBrains Mono come from our own server and not
   // Die Sans-Schrift trägt den Text, die Mono-Schrift das Kürzel ⌘K in der Seitenleiste.
   await expect
     .poll(loaded)
-    .toEqual(expect.arrayContaining(["Instrument Sans Variable", "JetBrains Mono Variable"]));
+    .toEqual(expect.arrayContaining(["Hanken Grotesk Variable", "JetBrains Mono Variable"]));
   expect([...origins]).toEqual([new URL(baseURL).origin]);
   expect(fonts.length).toBeGreaterThan(0);
   expect(fonts.every((path) => /^\/assets\/.+\.woff2$/.test(path))).toBe(true);
@@ -263,7 +263,7 @@ test("fonts: Instrument Sans and JetBrains Mono come from our own server and not
       })),
   );
   expect(new Set(faces.map((face) => face.family))).toEqual(
-    new Set(["Instrument Sans Variable", "JetBrains Mono Variable"]),
+    new Set(["Bricolage Grotesque Variable", "Hanken Grotesk Variable", "JetBrains Mono Variable"]),
   );
   for (const { src } of faces) expect(src).toMatch(/^url\("?\/assets\/[^")]+\.woff2"?\)/);
 });

@@ -188,7 +188,7 @@ export function AudioWaveformOverlay({
     <div
       ref={box}
       data-slot="audio-waveform"
-      className={cn("pointer-events-none absolute", className, peaks && "bg-muted")}
+      className={cn("pointer-events-none absolute", className, peaks && "bg-secondary")}
     >
       {peaks && <WaveformCanvas peaks={peaks} className="size-full" />}
     </div>

@@ -466,7 +466,7 @@ export function SetView({
         <SetBar pick={pick} favorite={favorite} onPass={pass} onNone={() => setNoneOpen(true)} />
       )}
       <p className="hidden text-muted-foreground text-xs lg:block">
-        <kbd className="rounded border bg-muted px-1 font-mono">?</kbd> {t("shortcuts.hint")}
+        <kbd className="rounded border bg-secondary px-1 font-mono">?</kbd> {t("shortcuts.hint")}
       </p>
       {mayWrite && (
         <NoneDialog
