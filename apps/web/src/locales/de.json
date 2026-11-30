@@ -357,6 +357,10 @@
     "tabs": {
       "assets": "Assets",
       "settings": "Einstellungen"
+    },
+    "description": {
+      "more": "Mehr anzeigen",
+      "less": "Weniger anzeigen"
     }
   },
   "cast": {
@@ -375,11 +379,12 @@
     "synced": "Abgleich mit dem Spiel: {{when}}",
     "unsynced": {
       "title": "Noch kein Abgleich mit dem Spiel",
-      "hint": "Welche Assets das Spiel benutzt, erfährt Kiste aus dem Repo des Spiels: dort einmal `kiste init` und danach `kiste sync` ausführen. Bis dahin stehen alle Assets unter „Bestand“."
+      "hint": "Welche Assets das Spiel benutzt, erfährt Kiste aus dem Repo des Spiels: dort einmal `kiste init` und danach `kiste sync` ausführen. Bis dahin stehen alle Assets unter „Bestand“.",
+      "setup": "Einrichten",
+      "hide": "Ausblenden"
     },
-    "library": "In der Bibliothek suchen",
     "type": "Typ",
-    "anyType": "Alle Typen",
+    "anyType": "Alle",
     "notInGame": "nicht im Spiel",
     "morePaths": "+{{count}}",
     "morePathsLabel_one": "und {{count}} weiterer Pfad",
@@ -421,10 +426,11 @@
     "empty": {
       "state": "In diesem Zustand ist gerade nichts.",
       "project": "Noch keine Assets in diesem Projekt",
-      "projectHint": "Dateien hierher ziehen oder hochladen; sie erscheinen dann unter „Neu“."
+      "projectHint": "Dateien hierher ziehen oder hochladen; sie erscheinen dann unter „Neu“.",
+      "type": "Keine Assets vom Typ „{{type}}“ in diesem Projekt"
     },
     "markSeen": "{{count}} im Projekt als gesehen markieren",
-    "startPass": "Neues durchgehen ({{count}})",
+    "startPass": "Durchgang starten",
     "newShort": "neu",
     "verdict": {
       "label": "Urteil über {{name}}",
@@ -448,7 +454,12 @@
       "description": "Ihre Läufe kommen mit. Aus dem Papierkorb lässt sich alles zurückholen, bis Kiste es nach Ablauf der Frist endgültig löscht. Neues und Assets im Spiel bleiben.",
       "submit_one": "{{count}} in den Papierkorb",
       "submit_other": "{{count}} in den Papierkorb"
-    }
+    },
+    "search": {
+      "label": "In der Bibliothek in {{name}} suchen",
+      "placeholder": "In {{name}} suchen"
+    },
+    "startPassLabel": "Durchgang starten, {{count}} neu"
   },
   "pass": {
     "title": "Durchgang",

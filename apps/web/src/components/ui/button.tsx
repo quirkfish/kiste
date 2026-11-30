@@ -25,9 +25,10 @@ const buttonVariants = cva(
           "press bg-destructive/10 text-destructive shadow-edge hover:bg-destructive/12 dark:bg-destructive/15 dark:hover:bg-destructive/20",
         link: "text-primary underline-offset-4 hover:underline",
         // Die primäre Schaltfläche der Projektseiten: nur innerhalb eines Elements mit `data-crate` (Projektfarbe,
-        // ADR 0029, Abschnitt 3); ohne Projektfarbe steht sie wie `default`.
+        // ADR 0029, Abschnitt 3); ohne Projektfarbe steht sie wie `default`. Der Fokus ist ein Rahmen in `foreground` mit
+        // 2 px Abstand: Er steht auf dem Grund, nicht auf der Projektfarbe (`ring` wäre auf Cobalt kaum zu sehen).
         crate:
-          "press bg-[var(--crate,var(--primary))] text-[var(--crate-ink,var(--primary-foreground))] shadow-edge [--tw-shadow-color:color-mix(in_oklab,var(--crate,var(--primary))_56%,black)] hover:bg-[color-mix(in_oklab,var(--crate,var(--primary))_90%,var(--foreground))]",
+          "press bg-[var(--crate,var(--primary))] text-[var(--crate-ink,var(--primary-foreground))] shadow-edge [--tw-shadow-color:color-mix(in_oklab,var(--crate,var(--primary))_56%,black)] hover:bg-[color-mix(in_oklab,var(--crate,var(--primary))_90%,var(--foreground))] focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground focus-visible:outline-solid",
       },
       size: {
         default:

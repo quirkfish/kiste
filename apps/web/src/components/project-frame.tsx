@@ -1,15 +1,17 @@
 import type { Project } from "@kiste/api";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { lazy, type ReactNode, Suspense } from "react";
+import { lazy, type ReactNode, Suspense, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { projectQuery } from "@/api";
+import { Crate } from "@/components/crate";
 import { RoleNotice } from "@/components/role-notice";
 import { ErrorState, LoadingState, NotFound } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { useCan } from "@/lib/can";
 import { hardError, isNotFound } from "@/lib/errors";
 import { markdownToPlainText } from "@/lib/markdown-text";
+import { cn } from "@/lib/utils";
 
 // react-markdown mit remark-gfm steckt im Chunk des Markdown-Viewers: Bis er da ist, steht die Beschreibung schlicht da.
 const MarkdownView = lazy(() => import("@/components/asset-detail/markdown-view"));
@@ -38,29 +40,90 @@ export function ProjectLoader({
 }
 
 /**
- * Kopf einer Projektansicht: Name, Hinweis „archiviert“, Aktionen (`children`, rechts), die Beschreibung als gerendertes
- * Markdown (ADR 0029; schlicht wie ein Kommentar, ohne rohes HTML) und für Betrachter und Kommentatoren der Rollenhinweis.
+ * Kopf einer Projektansicht (ADR 0029, Abschnitt 6): die Kiste in Projektfarbe, der Name in der Titelschrift mit „archiviert“,
+ * die Beschreibung als gerendertes Markdown (schlicht wie ein Kommentar, ohne rohes HTML) auf zwei Zeilen, aufklappbar,
+ * wenn sie länger ist, rechts die Aktionen (`children`) und für Betrachter und Kommentatoren der Rollenhinweis. Der Kopf
+ * trägt `data-crate`, damit Tasten der Variante `crate` darin die Projektfarbe haben. Am Handy stehen die Aktionen unter
+ * dem Namen und brechen um.
  */
 export function ProjectHeading({ project, children }: { project: Project; children?: ReactNode }) {
   const { t } = useTranslation();
   return (
-    <>
-      <div className="flex flex-wrap items-center gap-2">
-        <h1 className="font-semibold text-2xl">{project.name}</h1>
-        {project.archivedAt && <Badge>{t("projects.archived")}</Badge>}
-        {children}
+    <header data-crate={project.color} data-slot="project-heading" className="grid gap-2">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+        <div className="flex min-w-0 items-start gap-4">
+          <Crate color={project.color} size="lg" className="mt-1" />
+          <div className="min-w-0">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+              <h1 className="type-page-title min-w-0 break-words max-lg:text-[28px]">
+                {project.name}
+              </h1>
+              {project.archivedAt && <Badge>{t("projects.archived")}</Badge>}
+            </div>
+            {project.description && <ProjectDescription text={project.description} />}
+          </div>
+        </div>
+        {children && (
+          <div className="flex shrink-0 flex-wrap items-center gap-2 lg:justify-end">
+            {children}
+          </div>
+        )}
       </div>
-      {project.description && (
-        <div className="mt-2 max-w-prose text-muted-foreground" data-slot="project-description">
-          <Suspense
-            fallback={<p className="text-sm">{markdownToPlainText(project.description)}</p>}
-          >
-            <MarkdownView compact mentions={NO_MENTIONS} text={project.description} />
+      <RoleNotice project={project.slug} />
+    </header>
+  );
+}
+
+/**
+ * Die Beschreibung im Kopf: zwei Zeilen, darunter „Mehr anzeigen“, solange sie länger ist (gemessen am Inhalt, auch
+ * nachdem der Markdown-Viewer geladen hat), aufgeklappt ganz mit „Weniger anzeigen“.
+ */
+function ProjectDescription({ text }: { text: string }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [long, setLong] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const id = useId();
+  useLayoutEffect(() => {
+    const outer = box.current;
+    const inner = content.current;
+    if (!outer || !inner) return;
+    const measure = () => {
+      if (!open) setLong(inner.scrollHeight > outer.clientHeight + 1);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(inner);
+    observer.observe(outer);
+    return () => observer.disconnect();
+  }, [open]);
+  return (
+    <div className="mt-1 max-w-[62ch] text-muted-foreground">
+      <div
+        ref={box}
+        id={id}
+        data-slot="project-description"
+        className={cn("break-words", !open && "line-clamp-2")}
+      >
+        <div ref={content}>
+          <Suspense fallback={<p className="text-sm">{markdownToPlainText(text)}</p>}>
+            <MarkdownView compact mentions={NO_MENTIONS} text={text} />
           </Suspense>
         </div>
+      </div>
+      {(long || open) && (
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={() => setOpen(!open)}
+          className="mt-0.5 rounded-sm font-medium text-foreground text-sm underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring max-lg:min-h-11"
+        >
+          {open ? t("project.description.less") : t("project.description.more")}
+        </button>
       )}
-      <RoleNotice project={project.slug} className="mt-2" />
-    </>
+    </div>
   );
 }
 

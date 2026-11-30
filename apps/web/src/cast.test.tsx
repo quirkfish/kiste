@@ -140,15 +140,10 @@ test("Schalter je Zustand mit Zahl und „Alle“; vorgewählt ist der erste nic
   ).toBe(true);
   expect(states().getByRole("link", { name: /New/ }).hasAttribute("data-hot")).toBe(false);
   expect(rowNames()).toEqual(["Anker", "Stile"]);
-  // Die Leiste darunter: ein Stück je nicht leerem Zustand, so breit wie seine Zahl.
-  const scale = screen.getByTestId("cast-scale");
-  expect([...scale.children].map((part) => (part as HTMLElement).style.flexGrow)).toEqual([
-    "2",
-    "1",
-    "2",
-    "1",
-    "2",
-  ]);
+  // Darunter der Bestandsstreifen des Projekts aus denselben Zahlen: eine Zelle je Asset, für Screenreader ausgeblendet.
+  const strip = document.querySelector("main [data-slot=inventory-strip]");
+  expect(strip?.getAttribute("data-cells")).toBe("8");
+  expect(strip?.getAttribute("aria-hidden")).toBe("true");
 });
 
 test("ein Zustand filtert und steht in der Adresse", async () => {
@@ -276,7 +271,7 @@ test("ohne Abgleich: „Bestand“ statt der Spiel-Zustände und ein Hinweis mit
       .getByRole("link", { name: /Inventory/ })
       .getAttribute("aria-current"),
   ).toBe("page");
-  const hint = page.getByRole("note");
+  const hint = await page.findByRole("note");
   expect(hint.textContent).toContain("kiste init");
   expect(hint.textContent).toContain("kiste sync");
   expect(page.queryByText(/Synced with the game/)).toBeNull();
@@ -284,16 +279,121 @@ test("ohne Abgleich: „Bestand“ statt der Spiel-Zustände und ein Hinweis mit
   expect(page.queryByText("Not in game")).toBeNull();
 });
 
-test("Kopf: Abgleich, Link in die Bibliothek; die Seitenleiste verlinkt das Projekt auf seine Seite", async () => {
+test("ohne Abgleich: „Set up“ klappt kiste init und kiste sync auf; „Hide“ bleibt nach dem Neuladen ausgeblendet, je Benutzer und Projekt", async () => {
+  fakeServer({
+    loggedIn: true,
+    projects: [SPACE],
+    cast: { "space-boys": { items: [SKIZZE], syncedAt: null } },
+  });
+  try {
+    renderApp("/p/space-boys");
+    const page = await main();
+    const hint = await page.findByRole("note", { name: "Not synced with the game yet" });
+    const setup = within(hint).getByRole("button", { name: "Set up" });
+    // Was „Set up“ aufklappt, ist der Absatz mit den Befehlen (`aria-controls`).
+    const details = document.getElementById(setup.getAttribute("aria-controls") ?? "");
+    expect(setup.getAttribute("aria-expanded")).toBe("false");
+    expect(details?.hidden).toBe(true);
+    fireEvent.click(setup);
+    expect(setup.getAttribute("aria-expanded")).toBe("true");
+    expect(details?.hidden).toBe(false);
+    expect(details?.textContent).toContain("kiste init");
+    expect(details?.textContent).toContain("kiste sync");
+
+    fireEvent.click(within(hint).getByRole("button", { name: "Hide" }));
+    expect(page.queryByRole("note")).toBeNull();
+    cleanup();
+
+    renderApp("/p/space-boys");
+    const again = await main();
+    await again.findByRole("link", { name: "Skizze" });
+    expect(again.queryByRole("note")).toBeNull();
+    // Ohne Speicher (privates Fenster) steht der Hinweis wieder da, und die Seite rendert.
+    cleanup();
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("denied");
+    });
+    renderApp("/p/space-boys");
+    expect(await (await main()).findByRole("note")).toBeTruthy();
+  } finally {
+    localStorage.clear();
+  }
+});
+
+test("Projektwechsel: „Hide“ gilt nur im Projekt, in dem es geklickt wurde, und der Suchbegriff bleibt nicht stehen", async () => {
+  const MOON = project("moon-base", { name: "Moon Base" });
+  fakeServer({
+    loggedIn: true,
+    projects: [SPACE, MOON],
+    cast: {
+      "space-boys": { items: [SKIZZE], syncedAt: null },
+      "moon-base": { items: [castEntry("moon-base", "Brief")], syncedAt: null },
+    },
+  });
+  try {
+    // Beide Projekte sind im Cache: Der Wechsel lädt nichts und ließe eine stehende Komponente stehen.
+    const router = renderApp("/p/moon-base");
+    await (await main()).findByRole("link", { name: "Brief" });
+    await act(() => router.navigate({ to: "/p/$project", params: { project: "space-boys" } }));
+    const page = await main();
+    await page.findByRole("link", { name: "Skizze" });
+    fireEvent.click(within(await page.findByRole("note")).getByRole("button", { name: "Hide" }));
+    expect(page.queryByRole("note")).toBeNull();
+    fireEvent.change(page.getByRole("searchbox", { name: "Search the library in Space Boys" }), {
+      target: { value: "skizze" },
+    });
+
+    await act(() => router.navigate({ to: "/p/$project", params: { project: "moon-base" } }));
+    await (await main()).findByRole("link", { name: "Brief" });
+    expect(await (await main()).findByRole("note")).toBeTruthy();
+    const field = screen.getByRole("searchbox", {
+      name: "Search the library in Moon Base",
+    }) as HTMLInputElement;
+    expect(field.value).toBe("");
+  } finally {
+    localStorage.clear();
+  }
+});
+
+test("ein Typ ohne Assets: eigener Leertext und kein leerer Streifen", async () => {
   server();
-  renderApp("/p/space-boys");
+  renderApp("/p/space-boys?type=video");
+  const page = await main();
+  expect(await page.findByText("No assets of type “Video” in this project")).toBeTruthy();
+  expect(document.querySelector("main [data-slot=inventory-strip]")).toBeNull();
+  expect(page.queryByText("Nothing in this state right now.")).toBeNull();
+});
+
+test("der Typ ist ein Umschalter: er filtert Zahlen und Liste und steht in der Adresse; „All“ hebt ihn auf", async () => {
+  const calls = server();
+  const router = renderApp("/p/space-boys");
+  await (await main()).findByRole("link", { name: "Anker" });
+  const types = within(screen.getByRole("radiogroup", { name: "Type" }));
+  expect(types.getByRole("radio", { name: "All" }).getAttribute("aria-checked")).toBe("true");
+
+  fireEvent.click(types.getByRole("radio", { name: "Audio" }));
+  await waitFor(() => expect(rowNames()).toEqual(["Boom"]));
+  expect(router.state.location.search).toEqual({ type: "audio" });
+  expect(castCalls(calls).at(-1)?.query.get("type")).toBe("audio");
+  expect(types.getByRole("radio", { name: "Audio" }).getAttribute("aria-checked")).toBe("true");
+
+  fireEvent.click(types.getByRole("radio", { name: "All" }));
+  await waitFor(() => expect(router.state.location.search).toEqual({}));
+  await waitFor(() => expect(rowNames()).toEqual(["Anker", "Stile"]));
+});
+
+test("Kopf: Abgleich; das Suchfeld springt mit ↵ in die Bibliothek mit Projektfilter und Begriff; die Seitenleiste verlinkt das Projekt", async () => {
+  server();
+  const router = renderApp("/p/space-boys");
   const page = await main();
   await page.findByRole("link", { name: "Anker" });
 
   expect(page.getByText(/Synced with the game: /)).toBeTruthy();
-  expect(page.getByRole("link", { name: "Search in the library" }).getAttribute("href")).toBe(
-    "/bibliothek?project=space-boys",
-  );
+  const field = page.getByRole("searchbox", { name: "Search the library in Space Boys" });
+  fireEvent.change(field, { target: { value: " boom " } });
+  fireEvent.submit(field);
+  await waitFor(() => expect(router.state.location.pathname).toBe("/bibliothek"));
+  expect(router.state.location.search).toEqual({ project: "space-boys", q: "boom" });
   const sidebar = within(screen.getByRole("navigation", { name: "Projects" }));
   expect(sidebar.getByRole("link", { name: /^Space Boys/ }).getAttribute("href")).toBe(
     "/p/space-boys",

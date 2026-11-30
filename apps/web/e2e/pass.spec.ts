@@ -63,7 +63,7 @@ test("keyboard only: eight sounds judged; 2 then Enter takes candidate 2, B play
   const { data, assets, set } = await project(page, baseURL);
   const played = await recordPlayback(page);
   await page.goto("/p/kritzel");
-  await page.getByRole("link", { name: "Go through new (8)" }).click();
+  await page.getByRole("link", { name: "Start pass, 8 new" }).click();
   await expect(page).toHaveURL(/\/p\/kritzel\/durchgang$/);
   await expect(page.getByText("1 of 8", { exact: true })).toBeVisible();
   // Ohne Geste auf dieser Seite spielt nichts von selbst; der Knopf zum Abspielen steht da.
@@ -141,7 +141,7 @@ test("keyboard only: eight sounds judged; 2 then Enter takes candidate 2, B play
   // Die Projektseite hat nichts Neues mehr.
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/\/p\/kritzel$/);
-  await expect(page.getByRole("link", { name: /^Go through new/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /^Start pass/ })).toHaveCount(0);
 });
 
 test("?at= restores the position after a reload", async ({ page, baseURL }) => {
@@ -657,5 +657,5 @@ test("a pass with skipped assets reaches the end with → and with End pass; the
   await expect(
     page.getByRole("navigation", { name: "States" }).getByRole("link", { name: /^New/ }),
   ).toHaveText(/New\s*0/);
-  await expect(page.getByRole("link", { name: /^Go through new/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /^Start pass/ })).toHaveCount(0);
 });

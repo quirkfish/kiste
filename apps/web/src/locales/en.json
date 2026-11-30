@@ -357,6 +357,10 @@
     "tabs": {
       "assets": "Assets",
       "settings": "Settings"
+    },
+    "description": {
+      "more": "Show more",
+      "less": "Show less"
     }
   },
   "cast": {
@@ -375,11 +379,12 @@
     "synced": "Synced with the game: {{when}}",
     "unsynced": {
       "title": "Not synced with the game yet",
-      "hint": "Kiste learns which assets the game uses from the game's repository: run `kiste init` there once and then `kiste sync`. Until then, all assets are listed under “Inventory”."
+      "hint": "Kiste learns which assets the game uses from the game's repository: run `kiste init` there once and then `kiste sync`. Until then, all assets are listed under “Inventory”.",
+      "setup": "Set up",
+      "hide": "Hide"
     },
-    "library": "Search in the library",
     "type": "Type",
-    "anyType": "All types",
+    "anyType": "All",
     "notInGame": "Not in game",
     "morePaths": "+{{count}}",
     "morePathsLabel_one": "and {{count}} more path",
@@ -421,10 +426,11 @@
     "empty": {
       "state": "Nothing in this state right now.",
       "project": "No assets in this project yet",
-      "projectHint": "Drop files here or upload them; they then appear under “New”."
+      "projectHint": "Drop files here or upload them; they then appear under “New”.",
+      "type": "No assets of type “{{type}}” in this project"
     },
     "markSeen": "Mark {{count}} in the project as seen",
-    "startPass": "Go through new ({{count}})",
+    "startPass": "Start pass",
     "newShort": "new",
     "verdict": {
       "label": "Verdict on {{name}}",
@@ -448,7 +454,12 @@
       "description": "Their runs go with them. Everything can be restored from the trash until Kiste deletes it permanently when the deadline passes. New assets and assets in the game stay.",
       "submit_one": "Move {{count}} to trash",
       "submit_other": "Move {{count}} to trash"
-    }
+    },
+    "search": {
+      "label": "Search the library in {{name}}",
+      "placeholder": "Search in {{name}}"
+    },
+    "startPassLabel": "Start pass, {{count}} new"
   },
   "pass": {
     "title": "Pass",

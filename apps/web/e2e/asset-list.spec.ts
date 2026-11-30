@@ -40,7 +40,7 @@ test("asset list: create via API, see it in the project, find it in the library"
   await expect(page.locator('main [data-cast-row="Dome"]')).toHaveCount(0); // anderes Projekt
 
   // In der Bibliothek mit dem Projekt: Typ, Status und Tags an der Karte.
-  await page.getByRole("link", { name: "Search in the library" }).click();
+  await page.getByRole("searchbox", { name: "Search the library in Moon Base" }).press("Enter");
   await expect(page).toHaveURL(/\/bibliothek\?project=moon-base$/);
   const inLibrary = card(page, "Hull");
   await expect(inLibrary.getByText("Image", { exact: true })).toBeVisible();

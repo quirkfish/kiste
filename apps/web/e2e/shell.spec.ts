@@ -51,7 +51,7 @@ test("sidebar: from the start to the library, a project and an agent", async ({
   await expect(page).toHaveURL(/\/p\/moon-base$/);
   await expect(page.getByRole("heading", { name: "Moon Base", level: 1 })).toBeVisible();
   await expect(moon).toHaveAttribute("aria-current", "page");
-  await page.getByRole("link", { name: "Search in the library" }).click();
+  await page.getByRole("searchbox", { name: "Search the library in Moon Base" }).press("Enter");
   await expect(page).toHaveURL(/\/bibliothek\?project=moon-base$/);
   await expect(card(page, "Hull")).toBeVisible();
   await expect(card(page, "Dome")).toBeHidden();

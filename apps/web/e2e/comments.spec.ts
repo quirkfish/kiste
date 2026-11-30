@@ -85,7 +85,7 @@ async function commentReplyResolve(page: Page, baseURL: string, phone: boolean) 
   // geht es über die Projektseite, ohne Neuladen.
   const backToProject = async () => {
     await page.getByRole("main").getByRole("link", { name: "Moon Base" }).click();
-    await page.getByRole("link", { name: "Search in the library" }).click();
+    await page.getByRole("searchbox", { name: "Search the library in Moon Base" }).press("Enter");
   };
   await backToProject();
   await expect(card(page, "Brief").getByText("1 open comment")).toBeVisible();

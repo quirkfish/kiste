@@ -19,7 +19,11 @@ export const Route = createFileRoute("/_app/p/$project/settings")({ component: S
 
 function SettingsPage() {
   const { project: slug } = Route.useParams();
-  return <ProjectLoader slug={slug}>{(project) => <Settings project={project} />}</ProjectLoader>;
+  return (
+    <ProjectLoader slug={slug}>
+      {(project) => <Settings key={project.id} project={project} />}
+    </ProjectLoader>
+  );
 }
 
 function Settings({ project }: { project: Project }) {

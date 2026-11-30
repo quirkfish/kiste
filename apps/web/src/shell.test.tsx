@@ -204,7 +204,9 @@ test("Bibliothek mit Projekt (von der Projektseite verlinkt): Filter darin lasse
     assets: [HULL, CABIN],
   });
   const router = renderApp("/p/space-boys");
-  fireEvent.click(await screen.findByRole("link", { name: "Search in the library" }));
+  // Das Suchfeld der Projektseite springt mit ↵ in die Bibliothek, ohne Begriff nur mit dem Projektfilter.
+  const field = await screen.findByRole("searchbox", { name: "Search the library in Space Boys" });
+  fireEvent.submit(field);
   await waitFor(() => expect(cards()).toEqual(["Hull"]));
   expect(router.state.location.pathname).toBe("/bibliothek");
   expect(router.state.location.search).toEqual({ project: "space-boys" });

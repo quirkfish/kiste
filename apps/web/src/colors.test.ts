@@ -447,6 +447,35 @@ test("Projektfarben: ink ist auf der Fläche lesbar", () => {
   expect(failing(list)).toEqual([]);
 });
 
+test("Projektfarben: der Fokus der Taste `crate` hebt sich bei jeder Farbe ab (Rahmen in foreground mit Abstand)", () => {
+  // `ring` liegt auf der Projektfarbe und hätte auf Cobalt kaum Kontrast (Prüfung zu #392). Der Rahmen der Variante steht
+  // deshalb mit Abstand: Neben ihm liegt auf beiden Seiten der Grund (Arbeitsfläche, Karte, Seite), nie die Projektfarbe.
+  const button = readFileSync(join(import.meta.dirname, "components/ui/button.tsx"), "utf8");
+  const crate = /crate:\s*"([^"]+)"/.exec(button)?.[1] ?? "";
+  const focus = crate.split(/\s+/).filter((token) => token.startsWith("focus-visible:"));
+  expect(focus).toEqual(
+    expect.arrayContaining([
+      "focus-visible:ring-0",
+      "focus-visible:outline-solid",
+      "focus-visible:outline-2",
+      "focus-visible:outline-offset-2",
+      "focus-visible:outline-foreground",
+    ]),
+  );
+  const list = THEMES.flatMap(([name, theme]) =>
+    ["background", "card", "muted"].map((bg) => ({
+      label: `${name}: Fokus der Taste crate (foreground) auf ${bg}`,
+      fg: rgb(theme, "foreground"),
+      bg: rgb(theme, bg),
+      px: RING,
+    })),
+  );
+  expect(failing(list)).toEqual([]);
+  // Gegen den Ring der Hülle: Auf mindestens einer Projektfarbe (Cobalt) fiele er unter 3:1; der Abstand ist also nötig.
+  const cobalt = crates().find(([key]) => key === "cobalt")?.[1] ?? {};
+  expect(contrast(rgb(light, "ring"), rgb(cobalt, "crate"))).toBeLessThan(3);
+});
+
 test("Formen: Kachel 28, Panel 24, Zeile 20, Taste 15 (klein 12), Feld 16, Pille 999", () => {
   // Die Formen gelten in beiden Themes und stehen deshalb im Block `@theme { … }`.
   const shapes = declarations(/^@theme\s*{([^}]*)}/m.exec(css)?.[1] ?? "");

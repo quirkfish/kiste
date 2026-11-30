@@ -4,7 +4,7 @@ import type { Page } from "@playwright/test";
 import { seed, seedAsAgent, setupAdmin } from "./data.ts";
 import { apiAs, inviteMember, ROLE_USERS } from "./data-team.ts";
 import { expect, test } from "./fixtures.ts";
-import { expectPhoneFit } from "./helpers.ts";
+import { expectPhoneFit, hitRow } from "./helpers.ts";
 
 // Die Projektseite ist die Besetzung (ADR 0025, Abschnitt 1, #349): jedes Asset einmal, nach seinem Zustand.
 
@@ -123,13 +123,24 @@ test("ein Projekt ohne Abgleich zeigt „Bestand“ und den Hinweis", async ({ p
     /Inventory\s*0/,
     /All\s*1/,
   ]);
-  const hint = page.getByRole("note");
+  // Der Hinweis ist eine schmale Zeile; „Set up“ klappt auf, wie man den Abgleich einschaltet.
+  const hint = page.getByRole("note", { name: "Not synced with the game yet" });
+  await hint.getByRole("button", { name: "Set up" }).click();
   await expect(hint).toContainText("kiste init");
   await expect(hint).toContainText("kiste sync");
   await expect(rows(page)).toHaveAttribute("data-cast-row", "Briefing");
-  // Die bisherige Ansicht ist verlinkt.
-  await page.getByRole("link", { name: "Search in the library" }).click();
-  await expect(page).toHaveURL(/\/bibliothek\?project=moon-base$/);
+  // „Hide“ merkt sich der Browser je Benutzer und Projekt: Nach dem Neuladen bleibt der Hinweis weg.
+  await hint.getByRole("button", { name: "Hide" }).click();
+  await expect(hint).toHaveCount(0);
+  await page.reload();
+  await expect(rows(page)).toHaveAttribute("data-cast-row", "Briefing");
+  await expect(page.getByRole("note", { name: "Not synced with the game yet" })).toHaveCount(0);
+  // Das Suchfeld springt mit ↵ in die Bibliothek, mit dem Projekt als Filter und dem Begriff.
+  const field = page.getByRole("searchbox", { name: "Search the library in Moon Base" });
+  await field.fill("brief");
+  await field.press("Enter");
+  await expect(page).toHaveURL(/\/bibliothek\?project=moon-base&q=brief$/);
+  await expect(hitRow(page, "Briefing")).toBeVisible();
 });
 
 test("ein Betrachter sieht die Seite", async ({ page, baseURL, openAs }) => {

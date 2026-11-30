@@ -153,10 +153,10 @@ const progress = () =>
     .getAllByRole("button")
     .map((b) => b.getAttribute("aria-label"));
 
-test("Einstieg: „Neues durchgehen (n)“ neben „… als gesehen markieren“, mit dem Typfilter der Liste", async () => {
+test("Einstieg: „Durchgang starten · n“ im Kopf, mit dem Typfilter der Liste; daneben „… als gesehen markieren“", async () => {
   server();
   renderApp("/p/space-boys?type=audio");
-  const start = await screen.findByRole("link", { name: "Go through new (3)" });
+  const start = await screen.findByRole("link", { name: "Start pass, 3 new" });
   expect(start.getAttribute("href")).toBe("/p/space-boys/durchgang?type=audio");
   expect(screen.getByRole("button", { name: "Mark 4 in the project as seen" })).toBeTruthy();
 });
