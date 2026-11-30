@@ -1,11 +1,11 @@
 import { PRODUCT_NAME } from "@kiste/core";
-import { cn } from "cn";
 import { type ComponentProps, type ReactNode, useId } from "react";
 import { useTranslation } from "react-i18next";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { errorText } from "@/lib/errors";
+import { cn } from "@/lib/utils";
 
 /**
  * Seite ohne App-Rahmen für Einrichtung, Anmeldung und Konto-Links. Die Ränder weichen Kerbe und Home-Balken aus
@@ -74,7 +74,7 @@ export function SelectField({
           {...aria}
           {...props}
           className={cn(
-            "h-8 w-full min-w-0 rounded-lg border border-input bg-card px-2 text-base outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 max-lg:min-h-11 lg:text-sm",
+            "h-8 w-full min-w-0 rounded-lg border border-input bg-card px-2 text-base outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 max-lg:min-h-11 lg:text-sm",
             className,
           )}
         />

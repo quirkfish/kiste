@@ -1,6 +1,5 @@
 import type { Asset, Candidate } from "@kiste/api";
 import { Link } from "@tanstack/react-router";
-import { cn } from "cn";
 import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Thumbnail } from "@/components/asset-card";
@@ -19,6 +18,7 @@ import {
   type TileSize,
 } from "@/lib/candidates";
 import { versionSheet } from "@/lib/sprite-sheet";
+import { cn } from "@/lib/utils";
 import { mainFile } from "@/lib/version-info";
 
 // Zwei Spalten auf dem Handy, ab `sm` so viele, wie mit der Mindestbreite der Kachelgröße passen. `fill`: `auto-fit` lässt
@@ -101,7 +101,7 @@ function Tile({
           params={{ project: set.projectSlug, set: set.slug }}
           search={{ ...search, c: candidate.number }}
           aria-label={candidateLabel(t, candidate, state)}
-          className="block rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="block rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring"
         >
           <Thumbnail sha256={candidate.thumbnailSha256} type={set.type} />
           {sheet && (

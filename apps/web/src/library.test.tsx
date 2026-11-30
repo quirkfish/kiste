@@ -688,7 +688,7 @@ test("Raster als Standard, Tabelle als zweite Darstellung: Karten mit Auswahl un
   await waitFor(() => expect(hitNames()).toHaveLength(3));
   expect(page.queryByRole("list", { name: "Hits" })).toBeNull();
 
-  fireEvent.click(page.getByRole("button", { name: "Grid" }));
+  fireEvent.click(page.getByRole("radio", { name: "Grid" }));
   await waitFor(() => expect(router.state.location.search).toEqual({}));
   // Keine Tabelle mehr, dieselben Treffer als Karten; Kästchen und Cursor wirken wie in der Tabelle.
   expect(page.queryByRole("table")).toBeNull();
@@ -710,7 +710,7 @@ test("Raster als Standard, Tabelle als zweite Darstellung: Karten mit Auswahl un
   key("j");
   expect(document.querySelector("li[aria-current]")?.getAttribute("data-hit-id")).toBe(HANGAR.id);
 
-  fireEvent.click(page.getByRole("button", { name: "List" }));
+  fireEvent.click(page.getByRole("radio", { name: "List" }));
   await waitFor(() => expect(router.state.location.search).toEqual({ view: "list" }));
   expect(await page.findByRole("table", { name: "Hits" })).toBeTruthy();
   expect(

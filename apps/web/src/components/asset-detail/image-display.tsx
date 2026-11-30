@@ -1,4 +1,3 @@
-import { cn } from "cn";
 import {
   ContrastIcon,
   CrosshairIcon,
@@ -24,6 +23,7 @@ import type { PinsApi } from "@/components/pins/pins-provider";
 import { useShortcuts } from "@/components/shortcuts";
 import { type Rect, splitClips, visibleRect } from "@/lib/compare-slider";
 import { commonSize, isActualSize, MAX_SCALE, ZOOM_STEP } from "@/lib/image-view";
+import { cn } from "@/lib/utils";
 
 /** Kantenlänge eines Schachbrett-Quadrats in Bildschirmpixeln, unabhängig vom Zoom. */
 const CHECKER = 8;
@@ -231,7 +231,7 @@ export function ImageDisplay({
           hug &&
             "max-lg:aspect-(--stage-ratio) max-lg:h-auto max-lg:max-h-[min(70dvh,48rem)] max-lg:min-h-40",
           // `clip` statt `hidden`: Der Rahmen ist dann kein Bereich, den ein fokussierter Marker am Rand verschieben könnte.
-          "relative select-none overflow-clip rounded-xl border bg-secondary/40 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+          "relative select-none overflow-clip rounded-xl border bg-secondary/40 outline-none focus-visible:ring-3 focus-visible:ring-ring",
           pointTool.active
             ? "cursor-crosshair"
             : canPan && (gestures.dragging ? "cursor-grabbing" : "cursor-grab"),

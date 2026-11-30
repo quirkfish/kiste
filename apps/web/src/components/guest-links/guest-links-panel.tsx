@@ -1,6 +1,5 @@
 import { type Asset, type ShareLink, unwrap } from "@kiste/api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { cn } from "cn";
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { client, GUEST_LINKS_KEY, guestLinksQuery, meQuery } from "@/api";
@@ -15,6 +14,7 @@ import { hardError } from "@/lib/errors";
 import { formatDate, formatDateTime, formatRelative } from "@/lib/format";
 import { mayRevoke, STATE_BADGE } from "@/lib/guest-links";
 import { NEVER_PAUSE } from "@/lib/mutation-mode";
+import { cn } from "@/lib/utils";
 
 /** Beschriftung über einem Wert; schmale Spalten brechen lange Werte um statt die Seite zu verbreitern. */
 function Detail({ label, children }: { label: string; children: ReactNode }) {
@@ -68,7 +68,7 @@ function GuestLinkItem({ link, revocable }: { link: ShareLink; revocable: boolea
     <li
       ref={item}
       tabIndex={-1}
-      className="grid min-w-0 gap-2 rounded-lg border bg-card p-3 text-card-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      className="grid min-w-0 gap-2 rounded-lg border bg-card p-3 text-card-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring"
     >
       <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
         <div className="min-w-0 flex-1">

@@ -1,5 +1,4 @@
 import type { Asset, Comment, User, Version } from "@kiste/api";
-import { cn } from "cn";
 import { CircleCheckIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -22,6 +21,7 @@ import { useCan, useRole } from "@/lib/can";
 import { fixingVersions, mayChange, type Thread } from "@/lib/comments";
 import { formatDateTime } from "@/lib/format";
 import { useFocusReturn } from "@/lib/hooks";
+import { cn } from "@/lib/utils";
 
 /** Wer wann erledigt hat und in welcher Version es behoben ist. */
 function ResolvedInfo({ asset, root, shown }: { asset: Asset; root: Comment; shown: number }) {
@@ -131,7 +131,7 @@ export function CommentThread({
       ref={item}
       className={cn(
         "grid gap-2 rounded-lg border p-2.5",
-        pin && "outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+        pin && "outline-none focus-visible:ring-3 focus-visible:ring-ring",
         active && "border-signal ring-1 ring-signal",
       )}
       // Nur verortete Threads sind mit einem Marker verknüpft; die ohne Ort bleiben, wie sie waren.

@@ -1,7 +1,7 @@
 import type { UserRef } from "@kiste/api";
-import { cn } from "cn";
 import { BotIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { cn } from "@/lib/utils";
 
 /**
  * Wer etwas getan hat, als Marke (ADR 0012): Agenten sind abgerundete Quadrate mit Roboter-Symbol, Menschen Kreise mit dem

@@ -2,7 +2,7 @@ import type { Asset, Version } from "@kiste/api";
 import { useTranslation } from "react-i18next";
 import { CompareSlider } from "@/components/asset-detail/compare-slider";
 import { Side } from "@/components/asset-detail/version-compare";
-import { Segmented } from "@/components/sets/segmented";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useWide } from "@/lib/hooks";
 import { viewableImage } from "@/lib/version-info";
 
@@ -71,7 +71,7 @@ export function InboxCompare({
   return (
     <section aria-label={t("inbox.compare.region")} className="grid gap-2">
       {options.length > 0 && (
-        <Segmented
+        <SegmentedControl
           label={t("compare.mode.label")}
           value={pressed}
           onChange={onModeChange}

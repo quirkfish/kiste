@@ -1,6 +1,6 @@
-import { cn } from "cn";
 import type { ReactNode, Ref } from "react";
 import { useWide } from "@/lib/hooks";
+import { cn } from "@/lib/utils";
 
 /**
  * Ein Blatt von unten, solange die Seite die Handy-Fassung hat (unter `lg`, auch quer gehalten): Der Inhalt klebt am

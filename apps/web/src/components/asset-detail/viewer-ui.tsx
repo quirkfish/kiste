@@ -1,7 +1,8 @@
 // Bausteine, die sich die Viewer teilen. Eigene Datei, damit kein Viewer-Chunk einen anderen nachzieht.
-import { cn } from "cn";
+
 import type { ComponentProps } from "react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 /**
  * Größe des Rahmens: hoch genug zum Betrachten, aber nie höher als der Bildschirm. Eine Seite, auf der neben der Bühne mehr
@@ -51,11 +52,7 @@ export function ToolButton({
       aria-pressed={pressed}
       aria-disabled={atLimit || undefined}
       title={hint ? `${label} (${hint})` : label}
-      className={cn(
-        atLimit &&
-          "cursor-default opacity-50 hover:bg-background active:translate-y-0! dark:hover:bg-input/30",
-        className,
-      )}
+      className={cn(atLimit && "cursor-default opacity-50 hover:bg-card", className)}
       onClick={atLimit ? undefined : onClick}
       {...props}
     />

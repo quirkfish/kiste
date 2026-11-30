@@ -1,7 +1,6 @@
 import type { Asset, UserRef, Version } from "@kiste/api";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { cn } from "cn";
 import { ChevronDownIcon, ExternalLinkIcon } from "lucide-react";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -28,6 +27,7 @@ import { hardError } from "@/lib/errors";
 import { useWide } from "@/lib/hooks";
 import { feedbackThreads } from "@/lib/inbox";
 import { neighbour } from "@/lib/status";
+import { cn } from "@/lib/utils";
 import { imageSize } from "@/lib/version-info";
 
 /**

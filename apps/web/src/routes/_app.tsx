@@ -1,7 +1,6 @@
 import { unwrap } from "@kiste/api";
 import { PRODUCT_NAME } from "@kiste/core";
 import { createFileRoute, Outlet, redirect, useMatches } from "@tanstack/react-router";
-import { cn } from "cn";
 import { MenuIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -11,6 +10,7 @@ import { ShortcutsProvider } from "@/components/shortcuts";
 import { Sidebar } from "@/components/sidebar";
 import { Button } from "@/components/ui/button";
 import { UploadProvider } from "@/components/uploads/upload-provider";
+import { cn } from "@/lib/utils";
 
 /** Alles unter `_app` braucht eine Anmeldung; sonst Einrichtung bzw. Login mit Rücksprung. */
 export const Route = createFileRoute("/_app")({

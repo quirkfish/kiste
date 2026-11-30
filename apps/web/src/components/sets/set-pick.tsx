@@ -1,6 +1,6 @@
 import type { SearchHit } from "@kiste/api";
-import { cn } from "cn";
 import { useTranslation } from "react-i18next";
+import { cn } from "@/lib/utils";
 
 /**
  * Die Wahl eines Sets in Listen (Bibliothek, Suche, Vorschau, Sets eines Projekts; ADR 0020, ADR 0021). „Gewählt: #3“

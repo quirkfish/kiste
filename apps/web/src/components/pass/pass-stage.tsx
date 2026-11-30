@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import { cn } from "cn";
 import { AudioLinesIcon, PauseIcon, PlayIcon } from "lucide-react";
 import { type RefObject, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -12,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { sessionSource } from "@/lib/asset-source";
 import { playOneAtATime } from "@/lib/audio";
 import type { CastEntry } from "@/lib/cast";
+import { cn } from "@/lib/utils";
 import { mainFile, viewableImage } from "@/lib/version-info";
 
 playOneAtATime();
@@ -115,7 +115,7 @@ export function AudioStage({
         title={label}
         onClick={onToggle}
         className={cn(
-          "relative grid h-36 w-full place-items-center overflow-hidden rounded-xl border bg-secondary/40 text-muted-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 max-lg:h-28",
+          "relative grid h-36 w-full place-items-center overflow-hidden rounded-xl border bg-secondary/40 text-muted-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring max-lg:h-28",
           playing && "border-signal text-foreground",
         )}
       >

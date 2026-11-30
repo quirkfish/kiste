@@ -17,13 +17,13 @@ import { holdAction, useHeldActions } from "@/components/sets/held";
 import { NoneDialog, type NoneInput } from "@/components/sets/none-dialog";
 import { OriginTrail } from "@/components/sets/origin-trail";
 import { RawBadge } from "@/components/sets/raw-badge";
-import { Segmented } from "@/components/sets/segmented";
 import { useShortcuts } from "@/components/shortcuts";
 import { PlayAllProvider } from "@/components/sprite/sprite-canvas";
 import { PlayAllToggle } from "@/components/sprite/sprite-thumb";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { isAudio, toggleAudioIn } from "@/lib/audio";
 import { useCan } from "@/lib/can";
 import {
@@ -430,7 +430,7 @@ export function SetView({
           {(!fill || all.some((candidate) => versionSheet(candidate))) && (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               {!fill && (
-                <Segmented<TileSize>
+                <SegmentedControl<TileSize>
                   label={t("sets.size.label")}
                   className="max-sm:hidden"
                   options={sizeOptions}

@@ -1,6 +1,5 @@
 import { type Invitation, unwrap } from "@kiste/api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { cn } from "cn";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { client, INVITATIONS_KEY, invitationsQuery } from "@/api";
@@ -11,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { hardError } from "@/lib/errors";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { NEVER_PAUSE } from "@/lib/mutation-mode";
+import { cn } from "@/lib/utils";
 
 /** Farbe der Status-Marke: offen hervorgehoben, widerrufen rot, benutzt und abgelaufen gedämpft. */
 const STATUS_CLASS: Record<Invitation["status"], string | undefined> = {
@@ -95,7 +95,7 @@ function InvitationItem({ invitation }: { invitation: Invitation }) {
     <li
       ref={item}
       tabIndex={-1}
-      className="grid min-w-0 gap-2 rounded-xl border bg-card p-4 text-card-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      className="grid min-w-0 gap-2 rounded-xl border bg-card p-4 text-card-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring"
     >
       <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
         <div className="min-w-0 flex-1">

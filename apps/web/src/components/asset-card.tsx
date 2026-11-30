@@ -2,7 +2,6 @@ import type { SearchHit } from "@kiste/api";
 import type { AssetType } from "@kiste/core";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { cn } from "cn";
 import { memo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { blobUrl, versionQuery } from "@/api";
@@ -21,6 +20,7 @@ import { Badge } from "@/components/ui/badge";
 import { sessionSource } from "@/lib/asset-source";
 import { useWide } from "@/lib/hooks";
 import { hitSheet } from "@/lib/sprite-sheet";
+import { cn } from "@/lib/utils";
 import { mainFile } from "@/lib/version-info";
 
 /** Raster der Karten in der Liste und der Suche: zwei Spalten auf dem Handy, ab `sm` so viele, wie mit mindestens 11rem Breite passen. */

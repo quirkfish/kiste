@@ -1,5 +1,5 @@
-import { cn } from "cn";
 import { type RefObject, useEffect, useRef, useState } from "react";
+import { cn } from "@/lib/utils";
 import {
   cachedPeaks,
   drawWaveform,

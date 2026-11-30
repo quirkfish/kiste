@@ -2,7 +2,6 @@ import { unwrap } from "@kiste/api";
 import type { InboxSide } from "@kiste/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { cn } from "cn";
 import {
   ArchiveIcon,
   ChevronDownIcon,
@@ -20,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { useCan } from "@/lib/can";
 import { formatDateTime } from "@/lib/format";
 import type { InboxEntry } from "@/lib/inbox";
+import { cn } from "@/lib/utils";
 
 /** Was jede Ansicht eines Eintrags bekommt; `InboxPage` verteilt es. */
 export type DetailProps = {

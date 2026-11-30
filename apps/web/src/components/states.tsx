@@ -1,10 +1,10 @@
 import { Link } from "@tanstack/react-router";
-import { cn } from "cn";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorText } from "@/lib/errors";
+import { cn } from "@/lib/utils";
 
 /** Platzhalter während des Ladens: `rows` Zeilen gleicher Höhe (`rowClassName`, Standard `h-16`). */
 export function LoadingState({

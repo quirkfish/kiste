@@ -1,7 +1,6 @@
 import { PRODUCT_NAME } from "@kiste/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { cn } from "cn";
 import { ArchiveIcon, MoonIcon, SunIcon } from "lucide-react";
 import { useCallback, useEffect } from "react";
 import { useTranslation } from "react-i18next";
@@ -12,6 +11,7 @@ import { ProjectNav } from "@/components/project-nav";
 import { Button } from "@/components/ui/button";
 import { UserMenu } from "@/components/user-menu";
 import { focusSearchField, LIBRARY, visibleNav } from "@/lib/nav";
+import { cn } from "@/lib/utils";
 
 /** Das Kürzel für die Suche, wie die Plattform es schreibt. */
 const SEARCH_SHORTCUT = /Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘K" : "Ctrl K";

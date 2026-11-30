@@ -1,5 +1,4 @@
 import { Link } from "@tanstack/react-router";
-import { cn } from "cn";
 import { AlertCircleIcon, CheckIcon, RotateCcwIcon, XIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -8,6 +7,7 @@ import { uploadErrorText } from "@/lib/errors";
 import { formatBytes } from "@/lib/format";
 import { useBeforeUnload } from "@/lib/hooks";
 import { isActive, type Upload } from "@/lib/upload-queue";
+import { cn } from "@/lib/utils";
 
 function UploadRow({ upload }: { upload: Upload }) {
   const { t, i18n } = useTranslation();

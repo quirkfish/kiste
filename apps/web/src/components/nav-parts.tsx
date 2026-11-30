@@ -1,8 +1,8 @@
 // Bausteine der Seitenleiste, die Hauptnavigation, Projekte und Agenten teilen.
 import { useLocation } from "@tanstack/react-router";
-import { cn } from "cn";
 import { type ReactNode, useId } from "react";
 import { navScope, workshopScope } from "@/lib/nav";
+import { cn } from "@/lib/utils";
 
 /**
  * Eine Zeile der Seitenleiste: auf dem Handy mindestens 44 px hoch, am Rechner 36 px. Der aktuelle Eintrag

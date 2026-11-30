@@ -36,7 +36,7 @@ test("set page: keep #2 and take #3 with the keyboard; both wait 5 s with Undo, 
   await expect(page.getByRole("heading", { name: "Anchor Run", level: 1 })).toBeVisible();
   await expect(grid(page).getByRole("listitem")).toHaveCount(12);
   // Ab 7 Kacheln gibt es die Kachelgröße; ohne Favorit gibt es noch keine Wahl und kein Passt.
-  await expect(page.getByRole("group", { name: "Tile size" })).toBeVisible();
+  await expect(page.getByRole("radiogroup", { name: "Tile size" })).toBeVisible();
   await expect(bar(page).getByText("No pick yet")).toBeVisible();
   await expect(bar(page).getByRole("button", { name: /^Looks good/ })).toHaveCount(0);
   await expect(tile(page, 2).getByText("anchor-run_2.png")).toBeVisible();
@@ -274,7 +274,7 @@ test("set page: few candidates share the window with file names; Looks good on t
   // Bis 6 Kacheln füllen sie die Breite; die Wahl der Größe entfällt.
   await page.goto("/p/moon-base/sets/wing");
   await expect(grid(page).getByRole("listitem")).toHaveCount(3);
-  await expect(page.getByRole("group", { name: "Tile size" })).toBeHidden();
+  await expect(page.getByRole("radiogroup", { name: "Tile size" })).toBeHidden();
   const [first, third] = await Promise.all([
     tile(page, 1).boundingBox(),
     tile(page, 3).boundingBox(),

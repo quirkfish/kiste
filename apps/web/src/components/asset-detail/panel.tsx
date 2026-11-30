@@ -1,5 +1,5 @@
-import { cn } from "cn";
 import { type ReactNode, useId } from "react";
+import { cn } from "@/lib/utils";
 
 /** Abschnitt neben dem Viewer: Überschrift und Inhalt in einem Rahmen. */
 export function Panel({

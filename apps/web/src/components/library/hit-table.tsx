@@ -2,7 +2,6 @@
 // biome-ignore-all lint/a11y/useFocusableInteractive: Zeilen und Zellen sind hier Struktur, keine Bedienelemente (kein `grid`); bedient wird, was darin steht.
 import type { SearchHit } from "@kiste/api";
 import { Link } from "@tanstack/react-router";
-import { cn } from "cn";
 import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -18,6 +17,7 @@ import { SetPick } from "@/components/sets/set-pick";
 import { Badge } from "@/components/ui/badge";
 import { formatDateTime, formatRelative } from "@/lib/format";
 import { useWide } from "@/lib/hooks";
+import { cn } from "@/lib/utils";
 
 /**
  * Die Spalten der Tabelle: Kästchen, Vorschau, Name mit Beschreibung, Ersteller, Status und Aktivität. Ist die Liste schmal
@@ -126,7 +126,7 @@ const HitRow = memo(function HitRow({
           type="button"
           aria-label={t("library.row.preview", { name: hit.name })}
           onClick={(event) => onPreview(hit.id, event.currentTarget)}
-          className="relative block w-full overflow-hidden rounded-lg border outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="relative block w-full overflow-hidden rounded-lg border outline-none focus-visible:ring-3 focus-visible:ring-ring"
         >
           <Thumbnail sha256={hit.thumbnailSha256} type={hit.type} />
           {hit.type === "audio" && hit.currentVersion !== null && (

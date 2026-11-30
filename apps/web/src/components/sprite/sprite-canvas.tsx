@@ -1,6 +1,6 @@
 // Bausteine des Flipbooks, die Player (Viewer) und Kacheln teilen: das Canvas, das einen Frame zeichnet, die Uhr, die den
 // Frame weiterzählt, und der gemeinsame Takt von „Alle abspielen“.
-import { cn } from "cn";
+
 import {
   createContext,
   type RefObject,
@@ -11,6 +11,7 @@ import {
   useState,
 } from "react";
 import { clockFrame, frameRect, type ResolvedSpriteSheet } from "@/lib/sprite-sheet";
+import { cn } from "@/lib/utils";
 
 /**
  * Der Takt von „Alle abspielen“: der Zeitpunkt (`performance.now()`), zu dem alle Kacheln gemeinsam mit Frame 0

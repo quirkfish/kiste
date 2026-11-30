@@ -1,13 +1,12 @@
 import { ASSET_TYPES, SEARCH_SORTS, USAGE_STATES, VERSION_STATUSES } from "@kiste/core";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { cn } from "cn";
 import { CheckIcon, ChevronDownIcon, SearchIcon, SlidersHorizontalIcon } from "lucide-react";
 import { type ComponentProps, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { projectsQuery, tagSuggestionsQuery } from "@/api";
-import { Segmented } from "@/components/sets/segmented";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
   type AssetSearch,
   activeFilters,
@@ -18,10 +17,11 @@ import {
   sortOf,
 } from "@/lib/asset-search";
 import { useDebounced, useDraft } from "@/lib/hooks";
+import { cn } from "@/lib/utils";
 
 /** Ein Chip der Leiste: Pille mit Rahmen; mit Wert (`ACTIVE`) in Tinte gefüllt. */
 const CHIP =
-  "inline-flex h-8 items-center gap-1.5 rounded-full border border-input bg-card px-3 font-medium text-sm outline-none focus-within:ring-3 focus-within:ring-ring/50 max-lg:h-11";
+  "inline-flex h-8 items-center gap-1.5 rounded-full border border-input bg-card px-3 font-medium text-sm outline-none focus-within:ring-3 focus-within:ring-ring max-lg:h-11";
 const ACTIVE = "border-primary bg-primary text-primary-foreground";
 
 /** Auswahl als Chip: ein natives `<select>` (auf dem Handy mit dem Auswahldialog des Systems), der gewählte Wert steht im Chip. */
@@ -392,7 +392,7 @@ export function AssetFilters({
               </option>
             ))}
           </SelectChip>
-          <Segmented
+          <SegmentedControl
             label={t("library.view.label")}
             options={[
               { value: "list", label: t("library.view.list") },

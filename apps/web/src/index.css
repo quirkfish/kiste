@@ -26,6 +26,9 @@
   --color-border: var(--border);
   --color-edge: var(--edge);
   --color-destructive: var(--destructive);
+  /* Urteilstaste „Passt“ (ADR 0029, Mockup „Bauteile“): volle grüne Fläche. */
+  --color-verdict-pass: var(--verdict-pass);
+  --color-verdict-pass-foreground: var(--verdict-pass-foreground);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
@@ -126,9 +129,12 @@
   --accent: #e8edf2;
   --accent-foreground: #14212d;
   --destructive: #b3392a;
+  --verdict-pass: #1b7a56;
+  --verdict-pass-foreground: #ffffff;
   --border: #d3dbe3;
   --edge: #cdd6df;
-  --input: #bfc9d4;
+  /* Rand der Felder: 3:1 gegen Karte und Arbeitsfläche (WCAG 1.4.11), damit ein Feld als Feld erkennbar ist. */
+  --input: #7d8d9e;
   --ring: #2c52c4;
   --signal: #2c52c4;
   --signal-foreground: #ffffff;
@@ -193,9 +199,11 @@
   --accent: #2b3744;
   --accent-foreground: #eaf0f5;
   --destructive: #ff8e7b;
+  --verdict-pass: #2fa57a;
+  --verdict-pass-foreground: #03160d;
   --border: #2a3541;
   --edge: #0b0f13;
-  --input: #3a4757;
+  --input: #6b7b8c;
   --ring: #93abff;
   --signal: #93abff;
   --signal-foreground: #0e1318;
@@ -278,25 +286,43 @@
 }
 
 /*
- * Eine Taste gibt beim Drücken 2 px nach (80 ms), ihre Kante (`shadow-edge`) wird um so viel kürzer. Mit
- * `prefers-reduced-motion` bleibt sie stehen (ADR 0029, Abschnitt 7).
+ * Eine Taste gibt beim Drücken 2 px nach (80 ms), ihre Kante (`shadow-edge`) wird um so viel kürzer. Farbe, Fläche,
+ * Rand und Ring gehen im selben Takt über, damit `press` den Übergang der Taste ganz trägt. Eine Taste, die ein Menü
+ * öffnet, bleibt stehen: Das Menü richtet sich beim Drücken an ihr aus.
  */
 @utility press {
-  transition-property: translate, box-shadow;
+  transition-property: color, background-color, border-color, outline-color, box-shadow, translate;
   transition-duration: 80ms;
   transition-timing-function: ease-out;
-  &:active:not(:disabled, [aria-disabled="true"]) {
+  &:active:not(:disabled, [aria-disabled="true"], [aria-haspopup]) {
     translate: 0 2px;
     --tw-shadow: 0 1px 0 var(--tw-shadow-color, var(--edge));
   }
-  @media (prefers-reduced-motion: reduce) {
-    transition-property: none;
-    &:active:not(:disabled, [aria-disabled="true"]) {
-      translate: none;
-      --tw-shadow: 0 3px 0 var(--tw-shadow-color, var(--edge));
-    }
+}
+
+/*
+ * Bewegung (ADR 0029, Abschnitt 7): Taste 80 ms, Einblenden 120 ms, Meldung 0,22 s. Mit `prefers-reduced-motion` entfällt
+ * jede Bewegung; Zustandswechsel (Farbe, Sichtbarkeit) geschehen sofort. Das ist die einzige Stelle dafür, die Bausteine
+ * haben keine eigene Ausnahme.
+ */
+/* biome-ignore-start lint/complexity/noImportantStyles: Nur so schlägt die Regel jede Dauer der Utilities und Bausteine. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
+  .press:active {
+    translate: none !important;
+    --tw-shadow: 0 3px 0 var(--tw-shadow-color, var(--edge)) !important;
   }
 }
+/* biome-ignore-end lint/complexity/noImportantStyles: Ende der Bewegungsregel. */
 
 /* Schriftskala (ADR 0029, Abschnitt 4); Titel und große Zahlen in Bricolage mit 90 % Breite. */
 @utility type-page-title {
@@ -339,7 +365,7 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
   }
   body {
     @apply bg-background text-foreground;

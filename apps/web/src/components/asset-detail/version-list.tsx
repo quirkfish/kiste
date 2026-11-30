@@ -1,7 +1,6 @@
 import { type Asset, unwrap, type Version } from "@kiste/api";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { cn } from "cn";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { client, statusChangesQuery } from "@/api";
@@ -19,6 +18,7 @@ import { compareSearch } from "@/lib/asset-compare";
 import { useCan } from "@/lib/can";
 import { hardError } from "@/lib/errors";
 import { neighbour } from "@/lib/status";
+import { cn } from "@/lib/utils";
 import { supersededBy } from "@/lib/version-checks";
 
 /** So viele Versionen lassen sich zum Vergleich wählen. */

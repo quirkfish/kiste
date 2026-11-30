@@ -1,6 +1,5 @@
 import type { SearchHit, UserRef } from "@kiste/api";
 import type { AssetType } from "@kiste/core";
-import { cn } from "cn";
 import {
   AudioLinesIcon,
   BoxIcon,
@@ -20,6 +19,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { Actor } from "@/components/actor";
 import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
 
 /** Symbol je Asset-Typ: Platzhalter für fehlende Vorschauen und Viewer. */
 export const TYPE_ICONS: Record<AssetType, LucideIcon> = {

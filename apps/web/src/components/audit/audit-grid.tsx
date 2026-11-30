@@ -3,7 +3,6 @@
 import type { AuditEvent } from "@kiste/api";
 import { AUDIT_ACTIONS } from "@kiste/core";
 import { Link } from "@tanstack/react-router";
-import { cn } from "cn";
 import { ArrowUpRightIcon } from "lucide-react";
 import { memo } from "react";
 import { useTranslation } from "react-i18next";
@@ -11,6 +10,7 @@ import { Actor } from "@/components/actor";
 import { Badge } from "@/components/ui/badge";
 import { targetFilter, targetPage } from "@/lib/audit";
 import { formatDateTime, formatRelative } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 /**
  * Spalten: Zeit, Wer, Was, Ziel. Ist das Raster schmal (Handy), stehen sie untereinander; maßgeblich ist die Breite des
@@ -74,7 +74,7 @@ function TargetCell({
         onClick={() => onTarget(targetFilter(target))}
         aria-label={t("audit.filterTarget", { target: label })}
         title={t("audit.filterTarget", { target: label })}
-        className="mono min-w-0 break-all rounded text-left text-sm outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 max-lg:min-h-11 max-lg:min-w-11"
+        className="mono min-w-0 break-all rounded text-left text-sm outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring max-lg:min-h-11 max-lg:min-w-11"
       >
         {label}
       </button>
@@ -83,7 +83,7 @@ function TargetCell({
           {...page}
           aria-label={t("audit.openTarget", { target: label })}
           title={t("audit.openTarget", { target: label })}
-          className="grid size-6 shrink-0 place-items-center rounded text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-lg:size-11"
+          className="grid size-6 shrink-0 place-items-center rounded text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring max-lg:size-11"
         >
           <ArrowUpRightIcon className="size-4" aria-hidden />
         </Link>
@@ -141,7 +141,7 @@ const AuditRow = memo(function AuditRow({
       {hasDetails && (
         <div role="cell" className="col-span-full">
           <details className="group">
-            <summary className="w-fit cursor-pointer select-none rounded text-muted-foreground text-xs outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-lg:flex max-lg:min-h-11 max-lg:min-w-11 max-lg:items-center">
+            <summary className="w-fit cursor-pointer select-none rounded text-muted-foreground text-xs outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring max-lg:flex max-lg:min-h-11 max-lg:min-w-11 max-lg:items-center">
               {t("audit.details.summary")}
             </summary>
             <pre className="mono mt-1 overflow-x-auto whitespace-pre-wrap break-all rounded-lg bg-secondary p-2 text-xs">

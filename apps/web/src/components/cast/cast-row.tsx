@@ -1,6 +1,5 @@
 import type { InboxReason } from "@kiste/core";
 import { Link } from "@tanstack/react-router";
-import { cn } from "cn";
 import { CheckIcon, ChevronDownIcon, InboxIcon, MessageSquareIcon, XIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { type CastEntry, castUsageLabel, standOf } from "@/lib/cast";
 import { formatRelative } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 /** Die Farbe eines Zustands; nur „Wartet auf dich“ und „Neu“ treten hervor, die übrigen sind ruhig. */
 export const STATE_TONES: Record<CastEntry["state"], string> = {

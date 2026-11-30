@@ -167,7 +167,7 @@ test("image viewer: a zoom button that reaches its limit keeps the focus and ign
   await expect(zoomIn).toBeFocused();
 });
 
-test("image viewer: a zoom button at its limit does not shift by a pixel when pressed, one that works does", async ({
+test("image viewer: a zoom button at its limit does not shift when pressed, one that works does", async ({
   page,
   baseURL,
 }) => {
@@ -179,7 +179,7 @@ test("image viewer: a zoom button at its limit does not shift by a pixel when pr
   await page.goto("/p/scans/a/large");
   await expect(imageOf(page, "Large")).toHaveJSProperty("naturalWidth", 2048);
   const top = async (button: Locator) => (await box(button)).y;
-  /** Drückt die Maus auf den Knopf (ohne loszulassen) und misst, wohin er gerückt ist; die Animation (150 ms) abwarten. */
+  /** Drückt die Maus auf den Knopf (ohne loszulassen) und misst, wohin er gerückt ist; die Bewegung (80 ms) abwarten. */
   async function pressedTop(button: Locator) {
     const { x, y, width, height } = await box(button);
     await page.mouse.move(x + width / 2, y + height / 2);
@@ -195,10 +195,10 @@ test("image viewer: a zoom button at its limit does not shift by a pixel when pr
   expect(await pressedTop(zoomOut)).toBe(resting);
   await page.mouse.up();
 
-  // „Vergrößern“ wirkt und rückt beim Drücken um ein Pixel nach unten (der Basis-Knopf); sonst misst der Test nichts.
+  // „Vergrößern“ wirkt und gibt beim Drücken 2 px nach (`press`, ADR 0029); sonst misst der Test nichts.
   const zoomIn = page.getByRole("button", { name: "Zoom in" });
   const restingIn = await top(zoomIn);
-  expect(await pressedTop(zoomIn)).toBeCloseTo(restingIn + 1, 1);
+  expect(await pressedTop(zoomIn)).toBeCloseTo(restingIn + 2, 1);
   await page.mouse.up();
 });
 

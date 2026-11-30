@@ -573,13 +573,13 @@ test("Vorher und Nachher: nebeneinander, mit Schieberegler, nur die neue; die Wa
     await detailHeading("Anker");
 
     const compare = await screen.findByRole("region", { name: "Compare versions" });
-    const modes = within(within(compare).getByRole("group", { name: "View" }));
+    const modes = within(within(compare).getByRole("radiogroup", { name: "View" }));
     const pressed = () =>
       modes
-        .getAllByRole("button")
-        .filter((b) => b.getAttribute("aria-pressed") === "true")
+        .getAllByRole("radio")
+        .filter((b) => b.getAttribute("aria-checked") === "true")
         .map((b) => b.textContent);
-    expect(modes.getAllByRole("button").map((b) => b.textContent)).toEqual([
+    expect(modes.getAllByRole("radio").map((b) => b.textContent)).toEqual([
       "Side by side",
       "Slider",
       "Only v2",
@@ -590,14 +590,14 @@ test("Vorher und Nachher: nebeneinander, mit Schieberegler, nur die neue; die Wa
     expect(within(compare).getByRole("region", { name: "Version 2" })).toBeTruthy();
     expect(before.getByText("Draft")).toBeTruthy();
 
-    fireEvent.click(modes.getByRole("button", { name: "Slider" }));
+    fireEvent.click(modes.getByRole("radio", { name: "Slider" }));
     expect(
       await within(compare).findByRole("slider", {
         name: "Comparison slider: version 1 on the left, version 2 on the right",
       }),
     ).toBeTruthy();
 
-    fireEvent.click(modes.getByRole("button", { name: "Only v2" }));
+    fireEvent.click(modes.getByRole("radio", { name: "Only v2" }));
     await waitFor(() =>
       expect(within(compare).queryByRole("region", { name: "Version 1" })).toBeNull(),
     );
@@ -609,9 +609,9 @@ test("Vorher und Nachher: nebeneinander, mit Schieberegler, nur die neue; die Wa
     await detailHeading("Bergeschlepper Rumpf");
     const next = within(await screen.findByRole("region", { name: "Compare versions" }));
     expect(
-      within(next.getByRole("group", { name: "View" }))
-        .getAllByRole("button")
-        .filter((b) => b.getAttribute("aria-pressed") === "true")
+      within(next.getByRole("radiogroup", { name: "View" }))
+        .getAllByRole("radio")
+        .filter((b) => b.getAttribute("aria-checked") === "true")
         .map((b) => b.textContent),
     ).toEqual(["Only v3"]);
     expect(await next.findByRole("region", { name: "Version 3" })).toBeTruthy();
@@ -642,13 +642,13 @@ test("am Handy: Version n−1 | Version n | Vergleich, die neue Version beginnt,
     await detailHeading("Anker");
 
     const compare = await screen.findByRole("region", { name: "Compare versions" });
-    const modes = within(within(compare).getByRole("group", { name: "View" }));
+    const modes = within(within(compare).getByRole("radiogroup", { name: "View" }));
     const pressed = () =>
       modes
-        .getAllByRole("button")
-        .filter((b) => b.getAttribute("aria-pressed") === "true")
+        .getAllByRole("radio")
+        .filter((b) => b.getAttribute("aria-checked") === "true")
         .map((b) => b.textContent);
-    expect(modes.getAllByRole("button").map((b) => b.textContent)).toEqual([
+    expect(modes.getAllByRole("radio").map((b) => b.textContent)).toEqual([
       "Version 1",
       "Version 2",
       "Compare",
@@ -659,20 +659,20 @@ test("am Handy: Version n−1 | Version n | Vergleich, die neue Version beginnt,
     expect(within(compare).queryByRole("region", { name: "Version 1" })).toBeNull();
     expect(now.queryByText("Current")).toBeNull();
 
-    fireEvent.click(modes.getByRole("button", { name: "Version 1" }));
+    fireEvent.click(modes.getByRole("radio", { name: "Version 1" }));
     await within(compare).findByRole("region", { name: "Version 1" });
     expect(within(compare).queryByRole("region", { name: "Version 2" })).toBeNull();
     expect(pressed()).toEqual(["Version 1"]);
 
     // „Vergleich“ ist bei zwei Bildern der Schieberegler; wieder „Version 2“ geht zurück zur neuen.
-    fireEvent.click(modes.getByRole("button", { name: "Compare" }));
+    fireEvent.click(modes.getByRole("radio", { name: "Compare" }));
     expect(
       await within(compare).findByRole("slider", {
         name: "Comparison slider: version 1 on the left, version 2 on the right",
       }),
     ).toBeTruthy();
     expect(pressed()).toEqual(["Compare"]);
-    fireEvent.click(modes.getByRole("button", { name: "Version 2" }));
+    fireEvent.click(modes.getByRole("radio", { name: "Version 2" }));
     await waitFor(() => expect(within(compare).queryByRole("slider")).toBeNull());
     expect(pressed()).toEqual(["Version 2"]);
 
@@ -696,7 +696,7 @@ test("die erste Version hat nichts, womit man sie vergleicht: nur sie, ohne Umsc
 
   const compare = await screen.findByRole("region", { name: "Compare versions" });
   expect(await within(compare).findByRole("region", { name: "Version 1" })).toBeTruthy();
-  expect(within(compare).queryByRole("group", { name: "View" })).toBeNull();
+  expect(within(compare).queryByRole("radiogroup", { name: "View" })).toBeNull();
   expect(screen.queryByRole("region", { name: /^What .* changed$/ })).toBeNull();
 });
 

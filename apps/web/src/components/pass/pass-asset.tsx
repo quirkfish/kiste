@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { cn } from "cn";
 import type { TFunction } from "i18next";
 import { CheckIcon, LayersIcon, MessageSquareIcon, StarIcon, XIcon } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
@@ -19,6 +18,7 @@ import type { HeldAction } from "@/lib/held-actions";
 import { useWide } from "@/lib/hooks";
 import { enterChoice, markOf, PASS_TIMING, type PassMark } from "@/lib/pass";
 import type { Shortcut } from "@/lib/shortcuts";
+import { cn } from "@/lib/utils";
 
 /**
  * Eine Taste als Hinweis an Knopf und Zeile; am Handy ohne (ADR 0015: Tastenhinweise ab `lg`). An einem Knopf (`quiet`)

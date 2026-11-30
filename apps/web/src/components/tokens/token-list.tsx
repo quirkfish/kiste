@@ -1,7 +1,6 @@
 import { type ApiToken, type Project, unwrap } from "@kiste/api";
 import { TOKEN_PREFIX } from "@kiste/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { cn } from "cn";
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { agentTokensQuery, client, projectsQuery, TOKENS_KEY, tokensQuery } from "@/api";
@@ -13,6 +12,7 @@ import { hardError } from "@/lib/errors";
 import { formatDate, formatDateTime, formatRelative } from "@/lib/format";
 import { NEVER_PAUSE } from "@/lib/mutation-mode";
 import { projectNames, tokenState } from "@/lib/tokens";
+import { cn } from "@/lib/utils";
 
 /** Beschriftung über einem Wert; schmale Spalten brechen lange Werte um statt die Seite zu verbreitern. */
 function Detail({ label, children }: { label: string; children: ReactNode }) {
@@ -68,7 +68,7 @@ function TokenItem({
       ref={item}
       // Nach dem Widerrufen ist die Schaltfläche weg; der Fokus geht auf das Token, das jetzt als widerrufen dasteht.
       tabIndex={-1}
-      className="grid gap-3 rounded-xl border bg-card p-4 text-card-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      className="grid gap-3 rounded-xl border bg-card p-4 text-card-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring"
     >
       <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
         <div className="min-w-0 flex-1">

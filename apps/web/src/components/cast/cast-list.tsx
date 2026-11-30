@@ -1,7 +1,6 @@
 import { ASSET_TYPES, type CastState } from "@kiste/core";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
-import { cn } from "cn";
 import { Gamepad2Icon, PlayIcon } from "lucide-react";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
@@ -30,6 +29,7 @@ import { hardError } from "@/lib/errors";
 import { formatRelative } from "@/lib/format";
 import { seenProjectSlugs } from "@/lib/held-actions";
 import { useLoadMore } from "@/lib/hooks";
+import { cn } from "@/lib/utils";
 
 /** Die Farbe eines Zustands in der Leiste und am oberen Rand seines Schalters (wie im Mockup zu ADR 0025). */
 const STATE_BARS: Record<CastState, { bar: string; edge: string }> = {
@@ -88,7 +88,7 @@ function CastSwitches({
               aria-label={t("cast.switch", { label, count })}
               data-hot={hot ? "" : undefined}
               className={cn(
-                "flex min-w-28 flex-1 flex-col-reverse rounded-lg border border-t-[3px] bg-card px-2.5 py-1.5 text-muted-foreground text-xs outline-none transition-colors hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 sm:flex-none",
+                "flex min-w-28 flex-1 flex-col-reverse rounded-lg border border-t-[3px] bg-card px-2.5 py-1.5 text-muted-foreground text-xs outline-none transition-colors hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring sm:flex-none",
                 view !== "all" && STATE_BARS[view].edge,
                 view === active && "bg-secondary text-foreground ring-1 ring-foreground",
               )}
@@ -427,7 +427,7 @@ export function CastList({
                 open: undefined,
               })
             }
-            className="h-8 min-w-0 flex-1 rounded-lg border border-input bg-card px-2 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 max-lg:h-11 lg:text-[13px]"
+            className="h-8 min-w-0 flex-1 rounded-lg border border-input bg-card px-2 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring max-lg:h-11 lg:text-[13px]"
           >
             <option value="">{t("cast.anyType")}</option>
             {ASSET_TYPES.map((type) => (

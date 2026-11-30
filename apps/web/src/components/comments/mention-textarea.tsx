@@ -1,6 +1,5 @@
 import type { UserRef } from "@kiste/api";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { cn } from "cn";
 import { BotIcon, UserIcon } from "lucide-react";
 import {
   type ComponentProps,
@@ -16,6 +15,7 @@ import { userSuggestionsQuery } from "@/api";
 import { Textarea } from "@/components/ui/textarea";
 import { useDebounced } from "@/lib/hooks";
 import { insertMention, mentionTrigger } from "@/lib/mentions";
+import { cn } from "@/lib/utils";
 
 /** Mehr Vorschläge passen auf dem Handy nicht auf den Bildschirm. */
 const MAX_OPTIONS = 6;

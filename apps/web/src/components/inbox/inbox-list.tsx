@@ -1,7 +1,6 @@
 import { ASSET_TYPES, INBOX_SIDES, type InboxReason, type InboxSide } from "@kiste/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { cn } from "cn";
 import { CheckIcon, MessageSquareIcon, XIcon } from "lucide-react";
 import { Tabs } from "radix-ui";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -22,6 +21,7 @@ import {
   isNew,
   type Seen,
 } from "@/lib/inbox";
+import { cn } from "@/lib/utils";
 
 const REASON_ICONS: Partial<Record<InboxReason, typeof CheckIcon>> = {
   fix_reported: CheckIcon,
@@ -184,7 +184,7 @@ function FilterSelect({
       aria-label={label}
       value={value}
       onChange={(event) => onChange(event.target.value)}
-      className="h-8 min-w-0 flex-1 rounded-lg border border-input bg-card px-2 font-medium text-base outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 max-lg:h-11 lg:text-[13px]"
+      className="h-8 min-w-0 flex-1 rounded-lg border border-input bg-card px-2 font-medium text-base outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring max-lg:h-11 lg:text-[13px]"
     >
       {children}
     </select>
@@ -418,7 +418,7 @@ export function InboxList({
               <Tabs.Trigger
                 key={one}
                 value={one}
-                className="inline-flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 max-lg:h-11 text-center leading-tight rounded-[7px] px-2 font-semibold text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-xs"
+                className="inline-flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 max-lg:h-11 text-center leading-tight rounded-[7px] px-2 font-semibold text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-xs"
               >
                 {t(`inbox.tab.${one}`)} <span className="mono text-xs">{counts?.[one]}</span>
               </Tabs.Trigger>

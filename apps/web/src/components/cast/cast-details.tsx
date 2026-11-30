@@ -1,7 +1,6 @@
 import type { AssetType } from "@kiste/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { cn } from "cn";
 import { StarIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -16,6 +15,7 @@ import { sessionSource } from "@/lib/asset-source";
 import { candidateState, canTake } from "@/lib/candidates";
 import type { CastEntry } from "@/lib/cast";
 import { hardError } from "@/lib/errors";
+import { cn } from "@/lib/utils";
 import { mainFile } from "@/lib/version-info";
 
 // Der aufgeklappte Teil einer Zeile der Besetzung (ADR 0025, Abschnitt 1) aus kleinen Teilen, die der Durchgang (#352)
@@ -273,7 +273,7 @@ export function CandidateStrip({
                 params={link}
                 search={search}
                 className={cn(
-                  "relative grid overflow-hidden rounded-md ring-1 ring-foreground/10 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                  "relative grid overflow-hidden rounded-md ring-1 ring-foreground/10 outline-none focus-visible:ring-3 focus-visible:ring-ring",
                   isPick && "ring-2 ring-signal",
                 )}
               >

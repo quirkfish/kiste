@@ -1,8 +1,9 @@
 // Farb-Tokens und Formen aus `index.css` (ADR 0029): Die Werte der ADR stimmen, und jede Textfarbe ist auf jeder Fläche
 // lesbar, hell wie dunkel, auf der Bühne und auf jeder Projektfarbe. Gelesen wird die CSS-Datei selbst, damit der Test
 // nicht eine zweite Kopie der Werte pflegt.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { PROJECT_COLORS } from "@kiste/core";
 import { expect, test } from "vitest";
 
 const css = readFileSync(join(import.meta.dirname, "index.css"), "utf8");
@@ -99,6 +100,7 @@ const PAIRED = [
   "sidebar",
   "sidebar-primary",
   "sidebar-accent",
+  "verdict-pass",
 ];
 const STATUSES = ["draft", "review", "approved", "rejected"];
 /** Zustände der Besetzung (ADR 0029): Schrift `state-<name>-fg` auf Fläche `state-<name>`. */
@@ -129,6 +131,11 @@ function pairs(theme: Record<string, string>, tints: readonly number[]) {
     named("ring", "background", RING),
     named("ring", "card", RING),
     named("ring", "muted", RING),
+    // Der Feldrand macht ein Feld erkennbar (WCAG 1.4.11): 3:1 gegen die Flächen, auf denen Felder stehen.
+    ...["card", "popover", "muted"].map((bg) => named("input", bg, RING)),
+    // Urteilstasten auf der Karte und unter dem Zeiger (`accent`): Keiner passt rot, Kommentieren gelb; „destructive“ auf
+    // allen Flächen steht schon oben.
+    ...["card", "popover", "muted", "accent"].map((bg) => named("state-attn-fg", bg)),
     // Schaltfläche und Menüeintrag „destructive“: Text in der eigenen Farbe auf jeder ihrer Tönungen (Ruhe, Zeiger,
     // Fokus) über Karte und Arbeitsfläche.
     ...tints.flatMap((tint) =>
@@ -314,4 +321,65 @@ test("Formen: Kachel 28, Panel 24, Zeile 20, Taste 15 (klein 12), Feld 16, Pille
     "radius-field": "16px",
     "radius-pill": "999px",
   });
+});
+
+test("Projektfarben: die Regeln in `index.css` sind genau die Palette aus `@kiste/core`", () => {
+  // Die Reihenfolge der Vergabe (`PROJECT_COLORS`) ist auch die Reihenfolge der Regeln.
+  expect(crates().map(([key]) => key)).toEqual([...PROJECT_COLORS]);
+});
+
+/** Alle Quelltexte der Oberfläche (ohne Tests). */
+function sources(dir = import.meta.dirname): { file: string; text: string }[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return sources(path);
+    if (!/\.(tsx?|css)$/.test(entry.name) || /\.test\.tsx?$/.test(entry.name)) return [];
+    return [{ file: path.slice(import.meta.dirname.length + 1), text: readFileSync(path, "utf8") }];
+  });
+}
+
+/**
+ * Getönte Ringe, die keine Fokusringe sind: die Hervorhebung des aktiven Pins und der gestrichelte Platzhalter beim
+ * Setzen eines Pins. Ihren Fokus zeigt `focus-visible:ring-ring` (voll) darüber.
+ */
+const NOT_FOCUS_RINGS = [
+  "components/pins/pin-marker.tsx: ring-ring/50",
+  "components/asset-detail/image-pins.tsx: ring-ring/40",
+  "components/asset-detail/model-pins.tsx: ring-ring/40",
+];
+
+test("Fokusring: überall voll deckend, damit er 3:1 erreicht", () => {
+  // Eine Tönung (`ring-ring/50`) läge über Karte und Arbeitsfläche bei 2,2 bis 3,0:1 (Prüfung zu #389). Gesucht wird in
+  // jeder Klasse jeder Quelldatei: eine Ring- oder Outline-Farbe mit Deckkraft hinter einer Variante mit „focus“
+  // (`focus-visible:`, `group-focus-within:`, `has-focus-visible:`, `peer-focus:` …), egal welche Farbe, und jede
+  // getönte Farbe `ring`, wo sie steht.
+  const found = sources().flatMap(({ file, text }) =>
+    [...text.matchAll(/[^\s"'`{}(),]+/g)]
+      .map((m) => m[0])
+      .filter((token) => {
+        const parts = token.split(":");
+        const utility = parts.pop() ?? "";
+        const tinted = /^(?:ring|outline)-(?!offset)[\w-]+\/\d+!?$/.test(utility);
+        const focus = parts.some((variant) => variant.includes("focus"));
+        return tinted && (focus || /^(?:ring|outline)-ring\//.test(utility));
+      })
+      .map((token) => `${file}: ${token}`),
+  );
+  expect(found.filter((finding) => !NOT_FOCUS_RINGS.includes(finding))).toEqual([]);
+  // Die Ausnahmen gibt es noch (sonst gehören sie aus der Liste), und das Muster findet sie: Es sucht also wirklich.
+  expect(found.filter((finding) => NOT_FOCUS_RINGS.includes(finding)).sort()).toEqual(
+    [...NOT_FOCUS_RINGS].sort(),
+  );
+  // Die Bausteine benutzen den vollen Ring wirklich.
+  const ui = sources().filter(({ file }) => file.startsWith("components/ui/"));
+  expect(
+    ui.filter(({ text }) => text.includes("focus-visible:ring-ring")).length,
+  ).toBeGreaterThanOrEqual(3);
+});
+
+test("`cn` kommt überall aus `@/lib/utils`, das die eigenen Formen kennt", () => {
+  const direct = sources()
+    .filter(({ file, text }) => file !== "lib/utils.ts" && /from "cn(?:\/[\w-]+)?"/.test(text))
+    .map(({ file }) => file);
+  expect(direct).toEqual([]);
 });

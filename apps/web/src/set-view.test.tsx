@@ -240,7 +240,7 @@ test("bis 6 Kacheln teilen sie sich die Breite und die Wahl der Größe entfäll
   await open(`${PATH}?size=s`, { versions: { set1: candidates().slice(0, 6) } });
   const grid = screen.getByRole("list", { name: "Candidates" });
   expect(grid.className).toContain("auto-fit");
-  expect(screen.queryByRole("group", { name: "Tile size" })).toBeNull();
+  expect(screen.queryByRole("radiogroup", { name: "Tile size" })).toBeNull();
   expect(bar().getByText("No pick yet: take a candidate, or say that none fits.")).toBeTruthy();
   expect(bar().queryByRole("button", { name: /^Looks good/ })).toBeNull();
   expect(bar().getByRole("button", { name: /^None fits/ })).toBeTruthy();
@@ -1097,18 +1097,18 @@ test("alle Texte gibt es auf Deutsch", async () => {
 
 test("Kachelgröße wählbar: klein, mittel, groß; ersetzt den Eintrag im Verlauf", async () => {
   const { router } = await open();
-  const sizes = within(screen.getByRole("group", { name: "Tile size" }));
+  const sizes = within(screen.getByRole("radiogroup", { name: "Tile size" }));
   const grid = () => screen.getByRole("list", { name: "Candidates" });
-  expect(sizes.getByRole("button", { name: "Medium tiles" }).getAttribute("aria-pressed")).toBe(
+  expect(sizes.getByRole("radio", { name: "Medium tiles" }).getAttribute("aria-checked")).toBe(
     "true",
   );
 
-  fireEvent.click(sizes.getByRole("button", { name: "Small tiles" }));
+  fireEvent.click(sizes.getByRole("radio", { name: "Small tiles" }));
   await waitFor(() => expect(grid().className).toContain("minmax(8.5rem,1fr)"));
   expect(router.state.location.search).toMatchObject({ size: "s" });
-  fireEvent.click(sizes.getByRole("button", { name: "Large tiles" }));
+  fireEvent.click(sizes.getByRole("radio", { name: "Large tiles" }));
   await waitFor(() => expect(grid().className).toContain("minmax(16rem,1fr)"));
-  fireEvent.click(sizes.getByRole("button", { name: "Medium tiles" }));
+  fireEvent.click(sizes.getByRole("radio", { name: "Medium tiles" }));
   await waitFor(() => expect(grid().className).toContain("minmax(11rem,1fr)"));
   // Der Standard steht nicht in der Adresse, und die Größe ist kein Schritt für die Zurück-Taste.
   expect(router.state.location.search.size).toBeUndefined();

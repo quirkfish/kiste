@@ -1,8 +1,8 @@
-import { cn } from "cn";
 import { LoaderIcon, PauseIcon, PlayIcon, VolumeXIcon } from "lucide-react";
 import { type MouseEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { playOneAtATime } from "@/lib/audio";
+import { cn } from "@/lib/utils";
 
 playOneAtATime();
 
@@ -90,7 +90,7 @@ export function AudioPlayButton({
         onClick={toggle}
         onFocus={onFocus}
         className={cn(
-          "z-10 grid size-11 place-items-center rounded-full border bg-background/90 text-foreground shadow-sm outline-none transition-colors hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60",
+          "z-10 grid size-11 place-items-center rounded-full border bg-background/90 text-foreground shadow-sm outline-none transition-colors hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60",
           playing && "border-primary bg-primary text-primary-foreground hover:bg-primary/90",
           className,
         )}

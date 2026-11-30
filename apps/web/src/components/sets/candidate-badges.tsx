@@ -1,11 +1,11 @@
 import type { Candidate } from "@kiste/api";
 import { Link } from "@tanstack/react-router";
-import { cn } from "cn";
 import { ArrowRightIcon, BookmarkIcon, CheckIcon, PlusIcon, StarIcon, XIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { type CandidateState, canKeep, canTake, firstClickOnly } from "@/lib/candidates";
+import { cn } from "@/lib/utils";
 
 const BADGE =
   "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 font-medium text-xs";

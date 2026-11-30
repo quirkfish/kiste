@@ -127,11 +127,11 @@ test.describe("phone, 390 × 844", () => {
     await expect(heading(page, "Anchor")).toBeVisible();
     await expect(page.getByRole("button", { name: "Back to the inbox" })).toBeVisible();
     await expect(page.getByText("2 of 3", { exact: true })).toBeVisible();
-    const versions = page.getByRole("group", { name: "View" });
-    await expect(versions.getByRole("button")).toHaveText(["Version 1", "Version 2", "Compare"]);
+    const versions = page.getByRole("radiogroup", { name: "View" });
+    await expect(versions.getByRole("radio")).toHaveText(["Version 1", "Version 2", "Compare"]);
     // Am Handy beginnt es mit der neuen Version; das Bild füllt die Breite der Seite ohne Rahmen darum.
-    await expect(versions.getByRole("button", { name: "Version 2" })).toHaveAttribute(
-      "aria-pressed",
+    await expect(versions.getByRole("radio", { name: "Version 2" })).toHaveAttribute(
+      "aria-checked",
       "true",
     );
     const compare = page.getByRole("region", { name: "Compare versions" });
@@ -158,11 +158,11 @@ test.describe("phone, 390 × 844", () => {
     ]);
 
     // Version 1 und der Vergleich sind je ein Tipp: Die Leiste gilt weiter der neuen Version.
-    await versions.getByRole("button", { name: "Version 1" }).tap();
+    await versions.getByRole("radio", { name: "Version 1" }).tap();
     await expect(compare.getByRole("img", { name: "Anchor (version 1)", exact: true })).toBeVisible(
       { timeout: 15_000 },
     );
-    await versions.getByRole("button", { name: "Compare" }).tap();
+    await versions.getByRole("radio", { name: "Compare" }).tap();
     await expect(compare.getByRole("slider")).toBeVisible();
     await expectPhoneFit(page, "inbox detail, compare");
     await expect(page.getByText("Decision for version 2")).toBeVisible();

@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { cn } from "cn";
 import { useTranslation } from "react-i18next";
 import { agentNavQuery } from "@/api";
 import { Actor } from "@/components/actor";
@@ -11,6 +10,7 @@ import { isRecentlyActive } from "@/lib/agents";
 import { hardError } from "@/lib/errors";
 import { formatRelative } from "@/lib/format";
 import { LIBRARY } from "@/lib/nav";
+import { cn } from "@/lib/utils";
 
 /**
  * Seitenleiste: die Agenten, sichtbar als abgerundetes Quadrat mit Roboter-Symbol (Menschen sind Kreise, die Form

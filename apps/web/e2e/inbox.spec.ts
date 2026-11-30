@@ -430,7 +430,7 @@ test.describe("on a phone", () => {
     // Alles, was man antippt, ist mindestens 44 Punkte hoch: die Leiste und die Schalter des Vergleichs.
     const touch = [
       ...(await decisions(page).getByRole("button").all()),
-      ...(await page.getByRole("group", { name: "View" }).getByRole("button").all()),
+      ...(await page.getByRole("radiogroup", { name: "View" }).getByRole("radio").all()),
     ];
     expect(touch.length).toBeGreaterThanOrEqual(5);
     for (const button of touch) {

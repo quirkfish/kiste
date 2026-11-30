@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import { cn } from "cn";
 import { PauseIcon, PlayIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -12,6 +11,7 @@ import {
 } from "@/components/sprite/sprite-canvas";
 import { Button } from "@/components/ui/button";
 import { prefersReducedMotion, type ResolvedSpriteSheet } from "@/lib/sprite-sheet";
+import { cn } from "@/lib/utils";
 
 /**
  * Woraus die Kachel animiert: `thumb-1024` (gleichmäßig verkleinert, das Raster bleibt), sonst das Original, sonst das

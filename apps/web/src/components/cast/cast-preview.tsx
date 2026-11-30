@@ -1,11 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { cn } from "cn";
 import { useState } from "react";
 import { blobUrl } from "@/api";
 import { TYPE_ICONS } from "@/components/asset-badges";
 import { mainOf, VersionWaveform } from "@/components/asset-card";
 import { AudioPlayButton } from "@/components/audio-play-button";
 import type { CastEntry } from "@/lib/cast";
+import { cn } from "@/lib/utils";
 
 /**
  * Vorschau einer Zeile der Besetzung (auch für den Durchgang, #352): das Thumbnail, bei Ton die Wellenform der aktuellen

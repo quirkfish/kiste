@@ -1,12 +1,12 @@
 import type { Asset, Version } from "@kiste/api";
 import { useQuery } from "@tanstack/react-query";
-import { cn } from "cn";
 import { CheckIcon, ListChecksIcon, MinusIcon, XIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useAssetSource } from "@/components/asset-detail/asset-source-context";
 import { Panel } from "@/components/asset-detail/panel";
 import { Badge } from "@/components/ui/badge";
 import type { SourceRendition } from "@/lib/asset-source";
+import { cn } from "@/lib/utils";
 import {
   type Check,
   type CheckChange,

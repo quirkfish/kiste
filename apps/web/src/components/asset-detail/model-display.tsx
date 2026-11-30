@@ -1,5 +1,4 @@
 import { type ModelOrientation, modelOrientationOf } from "@kiste/core/model-orientation";
-import { cn } from "cn";
 import {
   Axis3dIcon,
   BoxIcon,
@@ -36,6 +35,7 @@ import {
   type ModelStage,
   VIEW_KEYS,
 } from "@/lib/model-view";
+import { cn } from "@/lib/utils";
 import { formatSize, mainFile, modelStats } from "@/lib/version-info";
 
 export type ModelDisplayProps = ViewerProps & {
@@ -276,7 +276,7 @@ function ModelView({
         aria-busy={!drawn}
         className={cn(
           compact ? "h-64" : MODEL_STAGE_SIZE,
-          "relative select-none overflow-hidden rounded-xl border bg-secondary/40 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+          "relative select-none overflow-hidden rounded-xl border bg-secondary/40 outline-none focus-visible:ring-3 focus-visible:ring-ring",
           point.active && "cursor-crosshair",
         )}
         {...(pins && point.props)}

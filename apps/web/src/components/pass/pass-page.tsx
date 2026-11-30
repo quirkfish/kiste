@@ -1,7 +1,6 @@
 import type { Project } from "@kiste/api";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
-import { cn } from "cn";
 import { ArrowLeftIcon } from "lucide-react";
 import {
   type MouseEvent,
@@ -37,6 +36,7 @@ import {
   reconcileMarks,
   startIndex,
 } from "@/lib/pass";
+import { cn } from "@/lib/utils";
 
 /** Die Farbe eines Urteils im Fortschritt; ohne Urteil (oder gescheitert) die ruhige Linie. */
 const MARK_TONES: Record<PassMark["verdict"], string> = {
@@ -117,7 +117,7 @@ function PassProgress({
             })}
             onClick={() => onJump(i)}
             className={cn(
-              "h-2 min-w-0 flex-1 rounded-full bg-border outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+              "h-2 min-w-0 flex-1 rounded-full bg-border outline-none focus-visible:ring-3 focus-visible:ring-ring",
               judged && MARK_TONES[judged.verdict],
               i === index && "ring-2 ring-foreground ring-offset-2 ring-offset-background",
             )}

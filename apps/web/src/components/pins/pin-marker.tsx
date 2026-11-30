@@ -2,9 +2,10 @@
 // erledigt grün mit Haken (Statusfarben der Seitenleiste), ein Geisterpunkt früherer Versionen gestrichelt. Bild, Text
 // und das 3D-Modell setzen ihn an ihre Stelle (Position und Größe der Fläche bestimmen sie); Gestalt und Namen
 // teilen sie sich hier.
-import { cn } from "cn";
+
 import { CheckIcon } from "lucide-react";
 import type { ComponentProps, CSSProperties } from "react";
+import { cn } from "@/lib/utils";
 
 export type PinLook = {
   /** Offen oder erledigt; der Marker eines Geisterpunkts hat den Zustand seines Threads. */

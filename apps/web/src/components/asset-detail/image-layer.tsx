@@ -1,6 +1,6 @@
-import { cn } from "cn";
 import { useState } from "react";
 import { isPixelated, previewSize, type Size, type View } from "@/lib/image-view";
+import { cn } from "@/lib/utils";
 
 /** Ladestand eines `<img>`. */
 type Load = "loading" | "loaded" | "failed";

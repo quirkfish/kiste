@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { cn } from "cn";
 import { useTranslation } from "react-i18next";
 import { meQuery } from "@/api";
 import { useRole } from "@/lib/can";
+import { cn } from "@/lib/utils";
 
 /**
  * Ruhiger Hinweis, was die angemeldete Person im Projekt (Slug oder ID) nur kann: ansehen (Betrachter) oder ansehen und

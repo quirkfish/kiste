@@ -1,7 +1,6 @@
 import { unwrap } from "@kiste/api";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouteContext } from "@tanstack/react-router";
-import { cn } from "cn";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { client, inboxCountsQuery, inboxQuery } from "@/api";
@@ -29,6 +28,7 @@ import {
   sideOf,
 } from "@/lib/inbox";
 import { useNoProjects } from "@/lib/projects";
+import { cn } from "@/lib/utils";
 
 /**
  * Der Text für eine `aria-live`-Region, die Änderungen ansagt: Der erste Stand (beim Laden) bleibt stumm, jeder

@@ -1,4 +1,3 @@
-import { cn } from "cn";
 import { ChevronLeftIcon, ChevronRightIcon, PauseIcon, PlayIcon, RepeatIcon } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,6 +12,7 @@ import {
   type SpriteBackground,
   wrap,
 } from "@/lib/sprite-sheet";
+import { cn } from "@/lib/utils";
 
 /** Hintergrund der Bühne je Wahl; das Schachbrett wie im Bild-Viewer (Quadrate zu 8 px). */
 const BACKGROUND: Record<SpriteBackground, string> = {
@@ -122,7 +122,7 @@ export function SpritePlayer({
         style={{ ["--checker" as string]: "8px" }}
         className={cn(
           STAGE_SIZE,
-          "grid w-full place-items-center overflow-hidden rounded-lg border p-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+          "grid w-full place-items-center overflow-hidden rounded-lg border p-2 outline-none focus-visible:ring-3 focus-visible:ring-ring",
           BACKGROUND[background],
         )}
       >
@@ -178,7 +178,7 @@ export function SpritePlayer({
                 setFps(Math.min(value, FIELD_LIMITS.fps.max));
               }
             }}
-            className="h-8 w-16 rounded-lg border border-input bg-card px-2 text-base tabular-nums outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 max-lg:min-h-11 lg:text-sm"
+            className="h-8 w-16 rounded-lg border border-input bg-card px-2 text-base tabular-nums outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring max-lg:min-h-11 lg:text-sm"
           />
           <span className="text-muted-foreground">{t("viewer.sprite.fpsUnit")}</span>
         </label>

@@ -318,7 +318,7 @@ test("library: a page of sets needs no request per set; the creator shows by sha
   await expect(wing.getByText(/Picked/)).toHaveCount(0);
 
   // Das Raster zeigt den Ersteller ebenso.
-  await page.getByRole("button", { name: "Grid" }).click();
+  await page.getByRole("radio", { name: "Grid" }).click();
   await expect(page).toHaveURL(/\/bibliothek$/);
   const card = hitRow(page, "Agent-Notiz");
   await expect(card.getByText("ComfyUI")).toBeVisible();
@@ -328,7 +328,7 @@ test("library: a page of sets needs no request per set; the creator shows by sha
   );
 
   // Die Vorschau eines Sets kommt aus dem Treffer, und auf keiner dieser Seiten gab es eine Anfrage je Set.
-  await page.getByRole("button", { name: "List" }).click();
+  await page.getByRole("radio", { name: "List" }).click();
   await wing.getByRole("button", { name: "Preview of Wing" }).click();
   const preview = page.getByRole("complementary", { name: "Preview" });
   await expect(preview.getByText("Agent's favorite: #3")).toBeVisible();
@@ -406,7 +406,7 @@ test("library: grid view, the kind of hits and the facets live in the address", 
   await expect(page.getByRole("table", { name: "Hits" })).toBeVisible();
   await expect(hitRow(page, "Wing").getByText("Candidate set")).toBeVisible();
 
-  await page.getByRole("button", { name: "Grid" }).click();
+  await page.getByRole("radio", { name: "Grid" }).click();
   await expect(page).toHaveURL(/\/bibliothek$/);
   await expect(page.getByRole("table")).toBeHidden();
   await expect(hitRow(page, "Hangar-Ambience").getByText("Approved")).toBeVisible();

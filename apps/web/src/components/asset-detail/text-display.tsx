@@ -1,5 +1,4 @@
 import { deriveAssetType } from "@kiste/core";
-import { cn } from "cn";
 import {
   CheckIcon,
   CodeIcon,
@@ -42,6 +41,7 @@ import {
   selectLine,
 } from "@/lib/text-lines";
 import { languageOf, TEXT_LIMIT, type TextLanguage } from "@/lib/text-source";
+import { cn } from "@/lib/utils";
 
 // react-markdown mit remark-gfm steckt erst hinter diesem Import: Nur Markdown-Dateien laden den Chunk.
 const MarkdownView = lazy(() => import("@/components/asset-detail/markdown-view"));
@@ -219,7 +219,7 @@ function CodeView({
       aria-label={t("viewer.text.content", { name })}
       className={cn(
         STAGE_MAX_SIZE,
-        "overflow-auto rounded-xl border bg-secondary/40 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+        "overflow-auto rounded-xl border bg-secondary/40 outline-none focus-visible:ring-3 focus-visible:ring-ring",
       )}
     >
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: der Weg mit der Maus zu den Zeilen; mit der Tastatur wählt man sie in der Leiste über dem Text */}

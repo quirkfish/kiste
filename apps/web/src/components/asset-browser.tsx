@@ -1,7 +1,6 @@
 import type { SearchHit } from "@kiste/api";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { cn } from "cn";
 import { useCallback, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { assetSearchQuery, projectsQuery } from "@/api";
@@ -31,6 +30,7 @@ import { hardError } from "@/lib/errors";
 import { useLoadMore } from "@/lib/hooks";
 import { useNoProjects } from "@/lib/projects";
 import { hitSheet } from "@/lib/sprite-sheet";
+import { cn } from "@/lib/utils";
 
 /**
  * Die Bibliothek (ADR 0012): Suchfeld und Facetten, Trefferliste als Tabelle oder Raster mit

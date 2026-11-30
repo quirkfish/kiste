@@ -28,7 +28,7 @@ export function RecentAssets({ project }: { project?: string }) {
             <Link
               to="/p/$project/a/$asset"
               params={{ project: entry.project, asset: entry.slug }}
-              className="grid gap-1 rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="grid gap-1 rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring"
             >
               <span className="overflow-hidden rounded-lg border">
                 <Thumbnail sha256={entry.thumbnailSha256 ?? null} type={entry.type} />
