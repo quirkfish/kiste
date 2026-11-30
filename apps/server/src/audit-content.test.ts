@@ -1148,6 +1148,7 @@ describe("Szenarien je Route", () => {
     }
   });
 
+  // Ein Test über alle Szenarien, jedes mit frischer App: unter Last reichen die 5 s des Standards nicht.
   test("die Aktionen der Szenarien stehen im Eintrag ihrer Route", async () => {
     // Je Szenario ein Lauf mit der ersten Anmeldung (meist das Admin-Token) genügt: Die Aktionen hängen nicht von ihr ab.
     for (const scenario of SCENARIOS) {
@@ -1155,7 +1156,7 @@ describe("Szenarien je Route", () => {
       const entry = ROUTE_AUDIT.get(scenario.route) as readonly AuditAction[];
       for (const row of rows) expect(entry, scenario.route).toContain(row.action);
     }
-  });
+  }, 60_000);
 });
 
 describe("genau eine Zeile je Vorgang", () => {
