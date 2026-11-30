@@ -76,6 +76,8 @@
   --color-stage-border: var(--stage-border);
   --color-stage-film: var(--stage-film);
   --color-stage-ring: var(--stage-ring);
+  --color-stage-favorite: var(--stage-favorite);
+  --color-stage-favorite-foreground: var(--stage-favorite-foreground);
   /* Projektfarbe: gesetzt über `data-crate="<key>"` (Regeln unten), benutzt als `bg-crate text-crate-ink`. */
   --color-crate: var(--crate);
   --color-crate-ink: var(--crate-ink);
@@ -170,6 +172,9 @@
   --stage-border: #2e2e33;
   --stage-film: #0a0a0b;
   --stage-ring: #93abff;
+  /* Die gelbe Marke des Favoriten im Filmstreifen (Mockup, Richtung D) und die Schrift darauf. */
+  --stage-favorite: #ffd23f;
+  --stage-favorite-foreground: #2a2000;
   --radius: 0.625rem;
   /* Die Seitenleiste steht ohne eigene Fläche auf dem Grund; der aktive Eintrag trägt die Arbeitsfläche. */
   --sidebar: #e2e8ee;
@@ -384,6 +389,21 @@
   }
 }
 /* biome-ignore-end lint/complexity/noImportantStyles: Ende der Bewegungsregel. */
+
+/*
+ * Der Filmstreifen (ADR 0029, Abschnitt 5; `components/pass/filmstrip.tsx`): eine Lochreihe oben und eine unten, je 4 px
+ * hoch und 5 px vom Rand, nur aus CSS.
+ */
+@utility film-perforation {
+  background-image:
+    repeating-linear-gradient(90deg, var(--stage-border) 0 5px, transparent 5px 10px),
+    repeating-linear-gradient(90deg, var(--stage-border) 0 5px, transparent 5px 10px);
+  background-size: 100% 4px;
+  background-position:
+    0 5px,
+    0 calc(100% - 5px);
+  background-repeat: no-repeat;
+}
 
 /* Schriftskala (ADR 0029, Abschnitt 4); Titel und große Zahlen in Bricolage mit 90 % Breite. */
 @utility type-page-title {

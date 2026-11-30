@@ -31,6 +31,8 @@ import {
 type Source = () => readonly (Shortcut | StageShortcut)[];
 
 const Registry = createContext<((source: Source) => () => void) | null>(null);
+/** Öffnet die Übersicht (für einen Knopf „?“ auf der Seite). */
+const OpenHelp = createContext<(() => void) | null>(null);
 
 /** Taste, wie sie in der Hilfe steht: Zeichen selbst, Leertaste, Enter, Esc und Pfeile mit ihrem Namen. */
 function Key({ children }: { children: string }) {
@@ -41,6 +43,32 @@ function Key({ children }: { children: string }) {
       {name ? t(`shortcuts.keys.${name}`) : children}
     </kbd>
   );
+}
+
+/**
+ * Fasst aufeinanderfolgende Ziffern mit derselben Beschreibung zu einer Zeile zusammen („1–9 Kandidat wählen“ statt neun
+ * Zeilen); eine einzelne Ziffer bleibt, wie sie ist.
+ */
+function digitRanges<T extends { key: string; description: string }>(rows: [string, T][]) {
+  const out: [string, { key: string; description: string }][] = [];
+  for (const row of rows) {
+    const [, shortcut] = row;
+    const last = out.at(-1);
+    const lastKey = last?.[1].key.split("–").at(-1) ?? "";
+    if (
+      last &&
+      /^\d$/.test(shortcut.key) &&
+      /^\d$/.test(lastKey) &&
+      Number(shortcut.key) === Number(lastKey) + 1 &&
+      last[1].description === shortcut.description
+    ) {
+      const first = last[1].key.split("–")[0];
+      out[out.length - 1] = [last[0], { ...last[1], key: `${first}–${shortcut.key}` }];
+    } else {
+      out.push(row);
+    }
+  }
+  return out;
 }
 
 /**
@@ -65,7 +93,7 @@ function ShortcutHelp({
     if (!list.has(id)) list.set(id, shortcut);
   }
   const rows: [string, { key: string; description: string }][] = [
-    ...list,
+    ...digitRanges([...list]),
     [HELP_KEY, { key: HELP_KEY, description: "shortcuts.help" }],
   ];
   return (
@@ -109,6 +137,7 @@ export function ShortcutsProvider({ children }: { children: ReactNode }) {
     return () => void sources.current.delete(source);
   }, []);
   const all = useCallback(() => [...sources.current].flatMap((source) => source()), []);
+  const openHelp = useCallback(() => setHelpOpen(true), []);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -132,8 +161,10 @@ export function ShortcutsProvider({ children }: { children: ReactNode }) {
 
   return (
     <Registry value={register}>
-      {children}
-      <ShortcutHelp open={helpOpen} onOpenChange={setHelpOpen} shortcuts={all} />
+      <OpenHelp value={openHelp}>
+        {children}
+        <ShortcutHelp open={helpOpen} onOpenChange={setHelpOpen} shortcuts={all} />
+      </OpenHelp>
     </Registry>
   );
 }
@@ -151,3 +182,9 @@ export function useShortcuts(shortcuts: readonly (Shortcut | StageShortcut)[]) {
   latest.current = shortcuts;
   useEffect(() => register?.(() => latest.current), [register]);
 }
+
+/** Öffnet die Übersicht der Kürzel, wie `?` es tut (für einen sichtbaren Knopf); außerhalb des Providers nichts. */
+export function useOpenShortcutHelp(): () => void {
+  return use(OpenHelp) ?? noop;
+}
+const noop = () => {};

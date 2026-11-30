@@ -166,7 +166,7 @@ test("Je Asset: Fortschritt, Name, Pfad im Spiel, Notiz, Bisher und die Kandidat
   expect(
     variants()
       .getAllByRole("button")
-      .map((b) => b.dataset.variant),
+      .map((b) => b.dataset.item),
   ).toEqual(["old", "1", "2", "3"]);
   // Ohne Geste auf der Seite spielt nichts von selbst; der Knopf bleibt.
   expect(played).toEqual([]);
@@ -194,7 +194,7 @@ test("Ohne Lauf der aktuellen Version: keine Kandidaten, „Aktuell“ und ein L
   expect(
     variants()
       .getAllByRole("button")
-      .map((b) => b.dataset.variant),
+      .map((b) => b.dataset.item),
   ).toEqual(["old", "current"]);
   expect(variants().getByRole("button", { name: "Before" }).hasAttribute("disabled")).toBe(true);
   expect(variants().getByRole("button", { name: "Current · v1" })).toBeTruthy();
@@ -298,6 +298,72 @@ test("B spielt die Vergleichsversion, Leertaste hält an und spielt weiter, Pfei
   await asset("Boom");
   // Zurück steht wieder die aktuelle Version.
   expect(screen.getByRole("button", { name: /^(Play|Pause): Current · v3$/ })).toBeTruthy();
+});
+
+test("Die Tastenhilfe (`?` und der Knopf in der Kopfzeile) nennt alle Kürzel des Durchgangs; die Ziffern der Kandidaten in einer Zeile", async () => {
+  server();
+  renderApp("/p/space-boys/durchgang");
+  await asset("Boom");
+  await variants().findByRole("button", { name: "Candidate 3" });
+  expect(await helpRows()).toEqual([
+    ["Esc", "Back to the project page"],
+    ["Space", "Play or pause"],
+    ["b", "Play the version before"],
+    ["1–3", "Select and play a candidate"],
+    ["Enter", "Looks good, or take the selected candidate"],
+    ["x", "None fits"],
+    ["c", "Comment"],
+    ["←", "Previous asset"],
+    ["→", "Next asset"],
+    ["?", "Show this overview"],
+  ]);
+  // Keine dauernd sichtbare Zeile der Tasten mehr unter der Bühne.
+  expect(document.querySelector("[data-slot=pass-keys]")).toBeNull();
+  const button = screen.getByRole("button", { name: "Show keyboard shortcuts" });
+  expect(button.getAttribute("aria-keyshortcuts")).toBe("?");
+  fireEvent.click(button);
+  expect(await screen.findByRole("dialog", { name: "Keyboard shortcuts" })).toBeTruthy();
+});
+
+test("Der Filmstreifen: Favorit mit Marke, Kürzel je Bild, ein Tab-Halt je Bild; die Pfeile blättern weiter im Durchgang", async () => {
+  server();
+  renderApp("/p/space-boys/durchgang");
+  await asset("Boom");
+  const favorite = await variants().findByRole("button", {
+    name: "Candidate 1, favorite of Agent",
+  });
+  expect(favorite.querySelector("[data-slot=filmstrip-favorite]")).toBeTruthy();
+  expect(
+    variants()
+      .getByRole("button", { name: "Candidate 2" })
+      .querySelector("[data-slot=filmstrip-favorite]"),
+  ).toBeNull();
+  expect(
+    variants()
+      .getAllByRole("button")
+      .map((b) => [
+        b.getAttribute("aria-keyshortcuts"),
+        b.getAttribute("aria-pressed"),
+        b.tabIndex,
+      ]),
+  ).toEqual([
+    ["b", "false", 0],
+    ["1", "false", 0],
+    ["2", "false", 0],
+    ["3", "false", 0],
+  ]);
+  // Per Klick gewählt: weißer Rahmen (`aria-pressed`); ein Pfeil auf dem Bild blättert zum nächsten Asset.
+  const second = variants().getByRole("button", { name: "Candidate 2" });
+  second.focus();
+  fireEvent.click(second, { detail: 0 });
+  expect(second.getAttribute("aria-pressed")).toBe("true");
+  press("3");
+  expect(variants().getByRole("button", { name: "Candidate 3" }).getAttribute("aria-pressed")).toBe(
+    "true",
+  );
+  expect(second.getAttribute("aria-pressed")).toBe("false");
+  press("ArrowRight");
+  await asset("Zisch");
 });
 
 test("?at= stellt die Stelle nach dem Neuladen wieder her; ein Slug, der nicht mehr neu ist, beginnt vorn", async () => {
@@ -493,7 +559,19 @@ const stageImages = () =>
   [...document.querySelectorAll<HTMLImageElement>("[data-slot=pass-stage] img")].map(
     (img) => new URL(img.src).pathname,
   );
-const keyHints = () => document.querySelector("[data-slot=pass-keys]")?.textContent ?? "";
+/** Öffnet die Übersicht der Tasten (`?`), liest ihre Zeilen und schließt sie wieder (`Esc`). */
+async function helpRows() {
+  press("?");
+  const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
+  const rows = [...dialog.querySelectorAll("dl > div")].map((row) => [
+    row.querySelector("dt")?.textContent,
+    row.querySelector("dd")?.textContent,
+  ]);
+  press("Escape");
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  return rows;
+}
+const helpKeys = async () => (await helpRows()).map(([key]) => key);
 
 test("Bild: der Viewer in der großen Ansicht; B schaltet den Schieberegler mit Bisher ein und aus; ein Kandidat zeigt sein Bild", async () => {
   mockFrame();
@@ -505,8 +583,7 @@ test("Bild: der Viewer in der großen Ansicht; B schaltet den Schieberegler mit 
     expect(stageImages()).toContain(`/api/v1/assets/${BILD.assetId}/versions/2/files/bild2.png`),
   );
   // Keine Leertaste beim Bild: Hier spielt nichts.
-  expect(keyHints()).not.toContain("Space");
-  expect(keyHints()).toContain("fade in before with the slider");
+  expect(await helpKeys()).not.toContain("Space");
 
   press("b");
   await screen.findByRole("slider", {
@@ -556,7 +633,7 @@ test("Video: Leertaste spielt und hält an; nach einem Urteil spielt das Video n
   })) as HTMLVideoElement;
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(played.filter((path) => path.endsWith("clip.webm"))).toEqual([]);
-  expect(keyHints()).toContain("Space");
+  expect(await helpKeys()).toContain("Space");
 
   press(" ");
   expect(played.at(-1)).toBe(`/api/v1/assets/${CLIP.assetId}/versions/1/files/clip.webm`);
@@ -567,7 +644,7 @@ test("Video: Leertaste spielt und hält an; nach einem Urteil spielt das Video n
   // Kann der Browser die Datei nicht abspielen, zeigt der Viewer die Dateiinfo: Dann gibt es keine Leertaste.
   fireEvent.error(video);
   await waitFor(() => expect(document.querySelector("[data-slot=pass-stage] video")).toBeNull());
-  await waitFor(() => expect(keyHints()).not.toContain("Space"));
+  expect(await helpKeys()).not.toContain("Space");
 });
 
 test("Am Handy: unten Passt, Andere, Keiner passt; Andere öffnet die Kandidaten in einem Blatt, darunter Kommentieren; „#2 nehmen“ urteilt", async () => {

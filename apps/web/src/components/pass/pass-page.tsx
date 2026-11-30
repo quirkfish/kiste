@@ -1,7 +1,7 @@
 import type { Project } from "@kiste/api";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
-import { ArrowLeftIcon } from "lucide-react";
+import { ArrowLeftIcon, CircleHelpIcon } from "lucide-react";
 import {
   type MouseEvent,
   useCallback,
@@ -15,9 +15,10 @@ import { useTranslation } from "react-i18next";
 import { passSinceQuery, passSnapshotQuery } from "@/api";
 import { MarkSeen } from "@/components/cast/cast-list";
 import { judgedAssetIds, useVerdicts } from "@/components/cast/verdicts";
+import { Crate } from "@/components/crate";
 import { markLabel, PassAsset } from "@/components/pass/pass-asset";
 import { heldActions, useHeldActions } from "@/components/sets/held";
-import { useShortcuts } from "@/components/shortcuts";
+import { useOpenShortcutHelp, useShortcuts } from "@/components/shortcuts";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { useCan } from "@/lib/can";
@@ -36,6 +37,7 @@ import {
   reconcileMarks,
   startIndex,
 } from "@/lib/pass";
+import { HELP_KEY } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 
 /** Die Farbe eines Urteils im Fortschritt; ohne Urteil (oder gescheitert) die ruhige Linie. */
@@ -275,6 +277,7 @@ export function PassPage({
 }) {
   const { t } = useTranslation();
   const router = useRouter();
+  const openHelp = useOpenShortcutHelp();
   const held = useHeldActions();
   const [page, setPage] = useState<HTMLDivElement | null>(null);
   const noticeRoom = useNoticeRoom(page, held);
@@ -448,16 +451,17 @@ export function PassPage({
     return <ErrorState error={snapshot.error} onRetry={() => snapshot.refetch()} />;
   }
   const back = (
-    <Button asChild variant="ghost" size="sm" className="justify-self-start">
+    <Button asChild variant="ghost" size="sm" className="min-w-0 justify-self-start">
       <Link to="/p/$project" params={{ project: project.slug }} search={{ type: search.type }}>
         <ArrowLeftIcon />
-        {project.name}
+        <Crate color={project.color} size="xs" />
+        <span className="truncate">{project.name}</span>
       </Link>
     </Button>
   );
   if (list.length === 0) {
     return (
-      <div className="mx-auto grid w-full max-w-3xl gap-4">
+      <div data-crate={project.color} className="mx-auto grid w-full max-w-3xl gap-4">
         {back}
         <EmptyState title={t("pass.empty")} hint={t("pass.emptyHint")} />
       </div>
@@ -492,28 +496,53 @@ export function PassPage({
 
   return (
     // Oben Platz für die Hinweise der Urteile (fest am oberen Rand), solange einer dasteht: Sie verdecken weder Namen noch
-    // Zusammenfassung, auch nicht mehrere (`useNoticeRoom`).
+    // Zusammenfassung, auch nicht mehrere (`useNoticeRoom`). Die Projektfarbe (`data-crate`) gilt für die ganze Seite.
     // biome-ignore lint/a11y/noStaticElementInteractions: fängt nur die Klicks der Schaltflächen darin ab (Fokus), keine eigene Bedienung
     // biome-ignore lint/a11y/useKeyWithClickEvents: mit der Tastatur bleibt der Fokus, wo er ist
     <div
       ref={setPage}
       data-slot="pass-page"
-      className="mx-auto grid w-full max-w-3xl gap-4 max-lg:min-h-full max-lg:grid-rows-[auto_auto_1fr]"
+      data-crate={project.color}
+      className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)] gap-3 max-lg:min-h-full max-lg:grid-rows-[auto_auto_1fr]"
       style={noticeRoom > 0 ? { paddingTop: noticeRoom } : undefined}
       onClick={refocus}
     >
       <p aria-live="polite" className="sr-only">
         {announcement}
       </p>
-      <div className="flex min-w-0 items-center justify-between gap-2">
+      {/* Die schmale Kopfzeile: Projekt, „n von m“, Tastenhilfe (ab `lg`, wie alle Tastenhinweise) und Beenden. */}
+      <div className="flex min-w-0 items-center gap-2 max-lg:-order-2">
         {back}
-        {!ended && (
-          <Button type="button" variant="ghost" size="sm" onClick={end}>
-            {t("pass.finish")}
+        <p className="flex shrink-0 items-baseline gap-2">
+          <span className="font-bold font-heading text-base [font-stretch:90%] max-lg:hidden">
+            {t("pass.title")}
+          </span>
+          {!ended && (
+            <span className="font-mono text-muted-foreground text-xs tabular-nums">
+              {t("pass.progress", { index: index + 1, total: list.length })}
+            </span>
+          )}
+        </p>
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t("shortcuts.hint")}
+            aria-keyshortcuts={HELP_KEY}
+            title={`${t("shortcuts.hint")} (${HELP_KEY})`}
+            className="max-lg:hidden"
+            onClick={openHelp}
+          >
+            <CircleHelpIcon />
           </Button>
-        )}
+          {!ended && (
+            <Button type="button" variant="ghost" size="sm" onClick={end}>
+              {t("pass.finish")}
+            </Button>
+          )}
+        </div>
       </div>
-      <PassProgress entries={list} marks={marks} index={ended ? -1 : index} onJump={goTo} />
       {ended ? (
         <PassEnd
           project={project}
@@ -531,11 +560,6 @@ export function PassPage({
           synced={snapshot.data.syncedAt != null}
           entry={current}
           focus={focusNext}
-          heading={
-            <p className="font-mono text-muted-foreground text-xs">
-              {t("pass.progress", { index: index + 1, total: list.length })}
-            </p>
-          }
           autoplay={gestured.current}
           mark={marks.get(current.assetId)}
           verdicts={verdicts}
@@ -546,6 +570,10 @@ export function PassPage({
           onSheetChange={setSheetOpen}
         />
       )}
+      {/* Am Rechner unter den Tasten; am Handy unter der Kopfzeile, denn unten kleben die Tasten am Rand. */}
+      <div className="min-w-0 max-lg:-order-1">
+        <PassProgress entries={list} marks={marks} index={ended ? -1 : index} onJump={goTo} />
+      </div>
     </div>
   );
 }

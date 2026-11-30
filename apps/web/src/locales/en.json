@@ -522,6 +522,7 @@
     }
   },
   "pass": {
+    "title": "Pass",
     "progress": "{{index}} of {{total}}",
     "progressLabel": "Progress",
     "jump": "{{name}}: {{state}}",
@@ -557,18 +558,6 @@
       "previous": "Previous asset",
       "next": "Next asset",
       "back": "Back to the project page"
-    },
-    "hint": {
-      "play": "play",
-      "compare": "before",
-      "compareSlider": "fade in before with the slider",
-      "candidate": "candidate",
-      "enter": "looks good / take",
-      "none": "none fits",
-      "comment": "comment",
-      "step": "browse",
-      "back": "back",
-      "current": "current"
     },
     "empty": "Nothing new in this project",
     "emptyHint": "What arrives after your last pass shows up here.",

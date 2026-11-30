@@ -116,7 +116,7 @@ export function AudioStage({
           title={label}
           onClick={onToggle}
           className={cn(
-            "grid h-36 w-full place-items-center text-muted-foreground transition-colors hover:bg-accent max-lg:h-28",
+            "grid h-28 w-full place-items-center text-muted-foreground transition-colors hover:bg-accent lg:h-[clamp(9rem,calc(100dvh-30rem),24rem)]",
             playing && "border-signal text-foreground",
           )}
         >

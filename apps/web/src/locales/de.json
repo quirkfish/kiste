@@ -522,6 +522,7 @@
     }
   },
   "pass": {
+    "title": "Durchgang",
     "progress": "{{index}} von {{total}}",
     "progressLabel": "Fortschritt",
     "jump": "{{name}}: {{state}}",
@@ -557,18 +558,6 @@
       "previous": "Voriges Asset",
       "next": "Nächstes Asset",
       "back": "Zurück zur Projektseite"
-    },
-    "hint": {
-      "play": "abspielen",
-      "compare": "bisher",
-      "compareSlider": "Bisher mit dem Schieberegler einblenden",
-      "candidate": "Kandidat",
-      "enter": "Passt bzw. nehmen",
-      "none": "keiner passt",
-      "comment": "kommentieren",
-      "step": "blättern",
-      "back": "zurück",
-      "current": "aktuell"
     },
     "empty": "Nichts Neues in diesem Projekt",
     "emptyHint": "Was seit deinem letzten Durchgang dazukommt, erscheint hier.",

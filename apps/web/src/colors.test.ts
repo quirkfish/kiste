@@ -142,6 +142,9 @@ function pairs(theme: Record<string, string>, tints: readonly number[]) {
       named("stage-muted-foreground", bg),
       named("stage-ring", bg, RING),
     ]),
+    // Die Marke des Favoriten im Filmstreifen: Schrift darauf, und sie selbst hebt sich vom Streifen und seinen Feldern ab.
+    named("stage-favorite-foreground", "stage-favorite"),
+    named("stage-favorite", "stage-film", RING),
     named("ring", "background", RING),
     named("ring", "card", RING),
     named("ring", "muted", RING),

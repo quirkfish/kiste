@@ -255,6 +255,8 @@ test("one asset of each type through the pass: the image with the slider (B) and
     await expect(page.getByText(`${i + 1} of 5`, { exact: true })).toBeVisible();
     const name = (await heading(page).textContent()) ?? "";
     seen.push(name);
+    // Jeder Typ hat den Filmstreifen unter der Bühne bzw. der Lesefläche.
+    await expect(variants(page).getByRole("button", { name: /^Before/ })).toBeVisible();
     if (name === "Held") {
       await expect
         .poll(() => stageImages(page))
@@ -302,6 +304,61 @@ test("one asset of each type through the pass: the image with the slider (B) and
   await expect(page.locator("[data-slot=pass-to-agent] li")).toHaveText([
     "Held: Picked: #2 instead of #1",
   ]);
+});
+
+test("the filmstrip selects a variant by click and by digit without taking the arrows; ? and the help button list the keys of the pass", async ({
+  page,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await project(page, baseURL, ["Boom", "Klick"]);
+  const played = await recordPlayback(page);
+  await page.goto("/p/kritzel/durchgang");
+  await expect(heading(page)).toHaveText("Boom");
+  const strip = variants(page);
+  const first = strip.getByRole("button", { name: "Candidate 1, favorite of Claude" });
+  const second = strip.getByRole("button", { name: "Candidate 2" });
+  await expect(first.locator("[data-slot=filmstrip-favorite]")).toBeVisible();
+  await expect(second).toHaveAttribute("aria-pressed", "false");
+
+  // Klick: gewählt und gespielt; Enter bleibt danach das Urteil („#2 nehmen“).
+  await second.click();
+  await expect(second).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(played).toContainEqual(expect.stringMatching(/\/versions\/2\/files\//));
+  await expect(page.getByRole("button", { name: "Take #2" })).toBeVisible();
+  // Ziffer: wählt den Favoriten.
+  await page.keyboard.press("1");
+  await expect(first).toHaveAttribute("aria-pressed", "true");
+  await expect(second).toHaveAttribute("aria-pressed", "false");
+  // Tab erreicht jedes Bild; ein Pfeil auf einem Bild blättert zum nächsten Asset.
+  await first.focus();
+  await page.keyboard.press("Tab");
+  await expect(second).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(heading(page)).toHaveText("Klick");
+  await page.keyboard.press("ArrowLeft");
+  await expect(heading(page)).toHaveText("Boom");
+
+  // Die Tastenhilfe: mit „?“ und mit dem Knopf in der Kopfzeile.
+  await page.keyboard.press("?");
+  const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  await expect(help.locator("dt")).toHaveText([
+    "Esc",
+    "Space",
+    "b",
+    "1–2",
+    "Enter",
+    "x",
+    "c",
+    "←",
+    "→",
+    "?",
+  ]);
+  await page.keyboard.press("Escape");
+  await expect(help).toBeHidden();
+  await expect(page).toHaveURL(/durchgang/);
+  await page.getByRole("button", { name: "Show keyboard shortcuts" }).click();
+  await expect(help).toBeVisible();
 });
 
 /**
@@ -378,7 +435,7 @@ for (const [where, viewport] of [
   });
 }
 
-test("at 1440 × 900 one asset is one screen: heading, stage, variants and Looks good fit without scrolling, for an image, a 3D model, a video and a text", async ({
+test("at 1440 × 900 one asset is one screen: heading, stage, variants, Looks good and the progress fit without scrolling, for an image, a 3D model, a video and a text", async ({
   page,
   baseURL,
 }) => {
@@ -387,7 +444,15 @@ test("at 1440 × 900 one asset is one screen: heading, stage, variants and Looks
   await setupAdmin(page);
   const data = seed(baseURL);
   await data.createProject("Kritzel");
-  await data.createImage("kritzel", "Held");
+  const held = await data.createImage("kritzel", "Held");
+  // Eine lange Notiz (zwei Zeilen und „Mehr“) passt mit auf den Bildschirm.
+  await data.addImageVersion(
+    held.id,
+    "held2.png",
+    "Der Held schwingt die Axt: drei Bilder mehr für den Ausholschwung, die Klinge heller, der Schatten weicher. ".repeat(
+      4,
+    ),
+  );
   await data.createHull("kritzel", "Rumpf");
   await data.createFile("kritzel", "Clip", {
     path: "clip.webm",
@@ -417,6 +482,7 @@ test("at 1440 × 900 one asset is one screen: heading, stage, variants and Looks
       ["heading", heading(page)],
       ["variants", variants(page)],
       ["Looks good", looksGood],
+      ["progress", page.getByRole("navigation", { name: "Progress" })],
     ] as const) {
       const rect = await box(target);
       expect(rect.y, `${name}: ${what} below the top`).toBeGreaterThanOrEqual(0);

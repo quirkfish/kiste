@@ -557,8 +557,13 @@ test.describe("phone, 390 × 844", () => {
     const header = await box(page.locator("header").first());
     const back = await box(page.getByRole("link", { name: "Kritzel", exact: true }));
     expect(back.y - (header.y + header.height)).toBeLessThanOrEqual(20);
-    // Die Tasten stehen am Handy nicht da.
-    await expect(page.locator("[data-slot=pass-keys]")).toBeHidden();
+    // Keine Kürzel am Handy: weder auf den Tasten noch eine Zeile darunter (ADR 0015, ADR 0029); die Tastenhilfe fehlt.
+    await expect(page.locator("[data-slot=verdict-key] kbd").first()).toBeHidden();
+    await expect(page.getByRole("button", { name: "Show keyboard shortcuts" })).toBeHidden();
+    // Der Filmstreifen ist eine Leiste mit Zielen von mindestens 44 px.
+    for (const cell of await variants.getByRole("button").all()) {
+      expect(Math.round((await box(cell)).height)).toBeGreaterThanOrEqual(44);
+    }
 
     // Unten am Rand drei gleich breite Knöpfe von 56 px, über dem Home-Balken; die Varianten darüber.
     const verdict = page.getByRole("group", { name: "Verdict on Boom" });
@@ -668,6 +673,64 @@ for (const size of SIZES) {
       await expectPhoneFit(page, `none fits dialog, ${where}`);
       // Der Dialog ist nie höher als der Bildschirm, auch quer: Er scrollt in sich.
       expect((await box(dialog)).y).toBeGreaterThanOrEqual(0);
+    });
+
+    test("pass on the stage (#398): nothing sticks out, the filmstrip and the three keys stay in the picture, also held sideways", async ({
+      page,
+      baseURL,
+    }) => {
+      test.slow();
+      await setupAdmin(page);
+      const data = seed(baseURL);
+      await data.createProject("Kritzel");
+      await data.createAudio("kritzel", "Boom");
+      await data.createFile("kritzel", "Held", { path: "held.png", data: picture(RUST, TEAL) });
+      const agent = await seedAsAgent(baseURL, "claude", "Claude");
+      const { set } = await agent.createAudioCandidateSet("kritzel", "Boom, Lauf 1", {
+        target: "kritzel/boom",
+      });
+      await agent.setFavorite(set.id, 1);
+      // Viele Kandidaten: Der Filmstreifen scrollt in sich, statt die Seite zu verbreitern.
+      const image = await agent.createCandidateSet("kritzel", "Held, Lauf 1", 6, {
+        target: "kritzel/held",
+      });
+      await agent.setFavorite(image.set.id, 3);
+      const landscape = size.width > size.height;
+      const side = landscape ? 47 : 0;
+      if (landscape) await emulateSafeArea(page, { left: side, right: side, bottom: 21 });
+
+      await page.goto("/p/kritzel/durchgang");
+      for (const name of ["Boom", "Held"]) {
+        await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+        const strip = page.getByRole("group", { name: "Variants" });
+        await expect(strip.getByRole("button").last()).toBeVisible();
+        if (name === "Held")
+          await expect(page.locator("[data-slot=pass-stage] img").first()).toBeVisible();
+        await expectPhoneFit(page, `pass, ${name}, ${where}`);
+        const keys = await Promise.all(
+          (
+            await page
+              .getByRole("group", { name: `Verdict on ${name}` })
+              .getByRole("button")
+              .all()
+          ).map((button) => box(button)),
+        );
+        expect(keys).toHaveLength(3);
+        const stripBox = await box(strip);
+        for (const rect of keys) {
+          expect(Math.round(rect.height)).toBe(56);
+          expect(rect.x).toBeGreaterThanOrEqual(side);
+          expect(rect.x + rect.width).toBeLessThanOrEqual(size.width - side);
+          expect(rect.y + rect.height).toBeLessThanOrEqual(size.height);
+          expect(stripBox.y + stripBox.height).toBeLessThanOrEqual(rect.y);
+        }
+        expect(stripBox.y).toBeGreaterThanOrEqual(0);
+        await page
+          .getByRole("group", { name: `Verdict on ${name}` })
+          .getByRole("button", { name: "Looks good" })
+          .tap();
+      }
+      await expect(page.getByRole("heading", { level: 1, name: "2 assets judged" })).toBeVisible();
     });
   });
 }

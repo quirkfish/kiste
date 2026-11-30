@@ -1,17 +1,21 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { CheckIcon, LayersIcon, MessageSquareIcon, StarIcon, XIcon } from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { MessageSquareIcon, StarIcon } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { candidateSetQuery } from "@/api";
+import { blobUrl, candidateSetQuery, renditionsQuery } from "@/api";
+import { TYPE_ICONS } from "@/components/asset-badges";
+import { VersionWaveform } from "@/components/asset-card";
 import { CastNote } from "@/components/cast/cast-details";
 import { VerdictDialogs } from "@/components/cast/verdict-actions";
 import type { Verdicts } from "@/components/cast/verdicts";
+import { Filmstrip, type FilmstripItem } from "@/components/pass/filmstrip";
 import { AudioStage, type PassVariant, ViewStage } from "@/components/pass/pass-stage";
 import { PhoneSheet } from "@/components/phone-sheet";
 import { useShortcuts } from "@/components/shortcuts";
 import { Button } from "@/components/ui/button";
+import { VerdictKey } from "@/components/ui/verdict-key";
 import { candidateState, canTake } from "@/lib/candidates";
 import { type CastEntry, castUsageLabel } from "@/lib/cast";
 import type { HeldAction } from "@/lib/held-actions";
@@ -21,50 +25,89 @@ import type { Shortcut } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 
 /**
- * Eine Taste als Hinweis an Knopf und Zeile; am Handy ohne (ADR 0015: Tastenhinweise ab `lg`). An einem Knopf (`quiet`)
- * gehört sie nicht zu seinem Namen.
+ * Die Urteilstasten: am Rechner in einer Zeile mittig unter der Bühne, am Handy drei gleich breite von 56 px mit dem Symbol
+ * über der Beschriftung (ADR 0015).
  */
-function Kbd({ children, quiet = false }: { children: ReactNode; quiet?: boolean }) {
-  return (
-    <kbd
-      aria-hidden={quiet || undefined}
-      className="rounded border bg-secondary px-1 font-mono text-[11px] text-muted-foreground leading-4 max-lg:hidden"
-    >
-      {children}
-    </kbd>
-  );
-}
-
-/**
- * Die Knöpfe der Urteile: am Rechner in einer Zeile, am Handy drei gleich breite von 56 px mit dem Symbol über der
- * Beschriftung (wie die Entscheidungsleiste des Eingangs).
- */
-const VERDICT_BUTTON =
-  "max-lg:h-14 max-lg:min-w-0 max-lg:flex-1 max-lg:flex-col max-lg:gap-1 max-lg:rounded-xl max-lg:px-2 max-lg:font-semibold max-lg:text-[12.5px] max-lg:[&_svg]:size-5";
+const VERDICT_KEY =
+  "lg:min-w-40 max-lg:h-14 max-lg:min-w-0 max-lg:flex-1 max-lg:flex-col max-lg:gap-1 max-lg:rounded-xl max-lg:px-2 max-lg:text-[12.5px] max-lg:[&_svg]:size-5";
 
 /**
  * Die Höhe der Bühne am Rechner je Typ (`--stage-height`, siehe `STAGE_SIZE`): das Fenster abzüglich dessen, was über und
- * unter ihr steht (Kopf mit Fortschritt und Notiz, Varianten, Urteile, Ränder) und was der Viewer selbst um sie hat.
+ * unter ihr steht (Kopfzeile, Name, Pfad und eine Notiz von zwei Zeilen mit „Mehr“, Filmstreifen, Tasten, Fortschritt,
+ * Ränder) und was der Viewer selbst um sie hat (Werkzeugleiste, Knöpfe des Videos).
  */
 const STAGE_HEIGHT: Record<CastEntry["type"], string> = {
-  image: "lg:[--stage-height:calc(100dvh-27rem)]",
-  model: "lg:[--stage-height:calc(100dvh-26rem)]",
-  video: "lg:[--stage-height:calc(100dvh-28rem)]",
-  text: "lg:[--stage-height:calc(100dvh-27rem)]",
+  image: "lg:[--stage-height:calc(100dvh-31rem)]",
+  model: "lg:[--stage-height:calc(100dvh-30rem)]",
+  video: "lg:[--stage-height:calc(100dvh-32rem)]",
+  text: "lg:[--stage-height:calc(100dvh-31rem)]",
   audio: "",
-  other: "lg:[--stage-height:calc(100dvh-27rem)]",
+  other: "lg:[--stage-height:calc(100dvh-31rem)]",
 };
+
+/**
+ * Die Vorschau einer Variante im Filmstreifen: ihr Thumbnail (`thumb-256`), beim Ton sonst die Wellenform der Version,
+ * ohne beides das Symbol des Typs. `assetId` und `number` sind die Version (bei einem Kandidaten die ID des Sets).
+ */
+function VariantPreview({
+  type,
+  assetId,
+  number,
+  thumbnail,
+}: {
+  type: CastEntry["type"];
+  assetId: string;
+  number: number;
+  thumbnail: string | null;
+}) {
+  const [failed, setFailed] = useState<string>();
+  const Icon = TYPE_ICONS[type];
+  return (
+    <>
+      {thumbnail && failed !== thumbnail ? (
+        <img
+          src={blobUrl(thumbnail)}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          onError={() => setFailed(thumbnail)}
+          className="absolute inset-0 size-full object-cover"
+        />
+      ) : (
+        <Icon className="size-4" aria-hidden />
+      )}
+      {type === "audio" && (
+        <VersionWaveform
+          assetId={assetId}
+          number={number}
+          thumbnail={thumbnail}
+          className="inset-0 px-1 py-[18%]"
+        />
+      )}
+    </>
+  );
+}
+
+/** Das Thumbnail der Version „Bisher“ (der Eintrag der Besetzung nennt nur das der aktuellen). */
+function useOldThumbnail(entry: CastEntry) {
+  const number = entry.compareVersion;
+  const renditions = useQuery({
+    ...renditionsQuery(entry.assetId, number ?? 0),
+    enabled: number !== null && entry.type !== "audio",
+  });
+  return renditions.data?.items.find((r) => r.kind === "thumb-256")?.sha256 ?? null;
+}
 
 /** Der Satz zu einem Urteil des Durchgangs („Gewählt: #2“). */
 export const markLabel = (t: TFunction, mark: PassMark) =>
   t(`pass.verdict.${mark.verdict}`, { number: mark.number });
 
 /**
- * Ein Asset im Durchgang (ADR 0025, Abschnitt 4): Name, Pfad im Spiel, Notiz (zwei Zeilen, aufklappbar), die große Ansicht
- * (Ton mit Wellenform, sonst der Viewer der Seite des Assets, #353), die Varianten („Bisher“, die Kandidaten des Laufs der
- * aktuellen Version mit dem Favoriten, ohne Lauf „Aktuell“ und die Zahl der Läufe), die Urteile und ihre Tasten. Hängt je
- * Asset neu ein (`key`): Auswahl und Wiedergabe beginnen frisch, mit `autoplay` spielt der Ton sofort (ein Video nie von
- * selbst).
+ * Ein Asset im Durchgang (ADR 0025, Abschnitt 4; ADR 0029, Abschnitt 5): Name, Pfad im Spiel, Notiz (zwei Zeilen,
+ * aufklappbar), die große Ansicht auf der Bühne (Ton mit Wellenform, sonst der Viewer der Seite des Assets, #353), die
+ * Varianten als Filmstreifen („Bisher“, die Kandidaten des Laufs der aktuellen Version mit dem Favoriten, ohne Lauf
+ * „Aktuell“ und die Zahl der Läufe), darunter die Urteilstasten der Hülle. Hängt je Asset neu ein (`key`): Auswahl und
+ * Wiedergabe beginnen frisch, mit `autoplay` spielt der Ton sofort (ein Video nie von selbst).
  *
  * Varianten: Beim Ton spielt jede Wahl sofort; bei 3D, Video und Text zeigt sie die Version oder den Kandidaten. Beim Bild
  * schaltet „Bisher“ (`B`) den Schieberegler mit Bisher und der aktuellen Version ein und wieder aus, zurück zu dem, was
@@ -72,19 +115,17 @@ export const markLabel = (t: TFunction, mark: PassMark) =>
  *
  * Tasten: Leertaste abspielen (Ton und Video), `B` bisher, `1`–`9` Kandidat (ohne Lauf `1` die aktuelle Version), Enter
  * Passt bzw. „#n nehmen“, `X` Keiner passt, `C` kommentieren, Pfeile blättern (`onStep`). Ein Urteil meldet `onJudged`. Die
- * Zeile der Tasten nennt nur, was beim Asset etwas tut. Die Urteilstasten (Enter, `X`, `C`) gelten erst
+ * Übersicht der Tasten (`?`) nennt nur, was beim Asset etwas tut. Die Urteilstasten (Enter, `X`, `C`) gelten erst
  * `PASS_TIMING.verdictKeyDelayMs` nach dem Erscheinen des Assets (`data-keys="on"`): Zwei schnelle Enter beurteilten sonst das
  * nächste ungesehen (ADR 0025, Nachtrag). Die Knöpfe gelten sofort.
  *
  * Am Handy (unter `lg`, ADR 0015) stehen unten am Rand drei Knöpfe von 56 px (Passt, Andere, Keiner passt), darüber die
  * Varianten als Leiste. „Andere“ öffnet die anderen Kandidaten des Laufs zum Nehmen in einem Blatt, darunter Kommentieren.
- * Die Zeile der Tasten fehlt dort.
  */
 export function PassAsset({
   project,
   synced,
   entry,
-  heading,
   focus,
   autoplay,
   mark,
@@ -99,8 +140,6 @@ export function PassAsset({
   /** Ohne Abgleich weiß Kiste nicht, was im Spiel ist: Dann fehlt „nicht im Spiel“. */
   synced: boolean;
   entry: CastEntry;
-  /** Was über dem Namen steht (Fortschritt). */
-  heading: ReactNode;
   /** Beim Einhängen geht der Fokus auf den Namen (nach einem Wechsel; Tasten gehören danach der Seite). */
   focus: boolean;
   autoplay: boolean;
@@ -182,6 +221,7 @@ export function PassAsset({
   const run = entry.currentRun;
   const set = useQuery({ ...candidateSetQuery(run?.id ?? ""), enabled: run !== null });
   const candidates = run ? (set.data?.candidates ?? []) : [];
+  const oldThumbnail = useOldThumbnail(entry);
 
   const play = () => setPlayToken((token) => token + 1);
   const choose = (next: PassVariant) => {
@@ -291,28 +331,74 @@ export function PassAsset({
       : shortcuts,
   );
 
-  /** Ein Schalter der Varianten: gewählt (`aria-pressed`), mit Taste. In der Leiste am Handy behält er seine Breite. */
-  const variantButton = (
-    v: PassVariant,
-    key: string | undefined,
-    label: ReactNode,
-    ariaLabel?: string,
-  ) => (
-    <Button
-      key={String(v)}
-      type="button"
-      variant="outline"
-      size="sm"
-      aria-label={ariaLabel}
-      aria-pressed={variant === v}
-      data-variant={String(v)}
-      className={cn("max-lg:shrink-0", variant === v && "ring-1 ring-foreground")}
-      onClick={() => (v === "old" ? compare() : choose(v))}
-    >
-      {key && <Kbd quiet>{key}</Kbd>}
-      {label}
-    </Button>
-  );
+  // Die Varianten im Filmstreifen: „Bisher“ (gesperrt ohne Vergleich), die Kandidaten des Laufs, ohne Lauf „Aktuell“.
+  const variants: (FilmstripItem & { variant: PassVariant })[] = [
+    entry.compareVersion === null
+      ? { id: "old", variant: "old", number: "B", name: t("pass.noCompare"), disabled: true }
+      : {
+          id: "old",
+          variant: "old",
+          number: "B",
+          caption: `v${entry.compareVersion}`,
+          name: variantLabel("old"),
+          keys: "b",
+          preview: (
+            <VariantPreview
+              type={entry.type}
+              assetId={entry.assetId}
+              number={entry.compareVersion}
+              thumbnail={oldThumbnail}
+            />
+          ),
+        },
+    ...(run
+      ? candidates.map((c) => ({
+          id: String(c.number),
+          variant: c.number,
+          number: String(c.number),
+          name:
+            c.number === run.favorite
+              ? t("pass.candidateFavorite", { number: c.number, agent })
+              : t("pass.candidate", { number: c.number }),
+          favorite: c.number === run.favorite,
+          keys: c.number <= 9 ? String(c.number) : undefined,
+          preview: (
+            <VariantPreview
+              type={entry.type}
+              assetId={run.id}
+              number={c.number}
+              thumbnail={c.thumbnailSha256}
+            />
+          ),
+        }))
+      : [
+          {
+            id: "current",
+            variant: "current" as const,
+            number: "1",
+            caption: entry.currentVersion === null ? undefined : `v${entry.currentVersion}`,
+            name: variantLabel("current"),
+            keys: "1",
+            preview: entry.currentVersion !== null && (
+              <VariantPreview
+                type={entry.type}
+                assetId={entry.assetId}
+                number={entry.currentVersion}
+                thumbnail={entry.thumbnailSha256}
+              />
+            ),
+          },
+        ]),
+  ];
+  const film = variants.map((item) => ({
+    ...item,
+    selected: !item.disabled && variant === item.variant,
+  }));
+  const select = (id: string) => {
+    const v = film.find((item) => item.id === id)?.variant;
+    if (v === "old") compare();
+    else if (v !== undefined) choose(v);
+  };
   const favoriteMark = (
     <span className="inline-flex items-center gap-0.5 text-amber-700 dark:text-amber-300">
       <StarIcon className="size-3 fill-current" aria-hidden />
@@ -328,15 +414,14 @@ export function PassAsset({
       aria-labelledby="pass-asset-name"
       data-slot="pass-asset"
       data-keys={keysOn ? "on" : "off"}
-      className="grid min-w-0 gap-4 max-lg:flex max-lg:flex-col"
+      className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 max-lg:flex max-lg:flex-col"
     >
       <div className="grid min-w-0 gap-1">
-        {heading}
         <h1
           ref={name}
           id="pass-asset-name"
           tabIndex={-1}
-          className="break-words font-semibold text-2xl outline-none"
+          className="break-words type-page-title outline-none max-lg:text-2xl"
         >
           {entry.name}
         </h1>
@@ -360,9 +445,9 @@ export function PassAsset({
           onToggle={toggle}
         />
       ) : (
-        // Am Rechner ist ein Asset ein Bildschirm: Name, Bühne, Varianten und Urteile passen in ein Fenster (ab 900 px Höhe)
-        // ohne Scrollen. Die Bühne bekommt die Höhe, die neben ihnen bleibt (`STAGE_SIZE` liest `--stage-height`); was der
-        // Viewer über oder unter ihr hat (Werkzeugleiste, Knöpfe des Videos), geht davon ab.
+        // Am Rechner ist ein Asset ein Bildschirm: Name, Bühne, Filmstreifen und Urteile passen in ein Fenster (ab 900 px
+        // Höhe) ohne Scrollen. Die Bühne bekommt die Höhe, die neben ihnen bleibt (`STAGE_SIZE` liest `--stage-height`); was
+        // der Viewer über oder unter ihr hat (Werkzeugleiste, Knöpfe des Videos), geht davon ab.
         <div
           ref={stage}
           data-slot="pass-stage"
@@ -376,101 +461,67 @@ export function PassAsset({
       {/* Am Handy klebt dieser Teil unten am Rand (wie die Leiste der Auswahl), gepolstert um den Home-Balken. */}
       <div
         data-slot="pass-bar"
-        className="grid min-w-0 gap-4 max-lg:sticky max-lg:mt-auto max-lg:-bottom-[max(1rem,env(safe-area-inset-bottom))] max-lg:z-10 max-lg:-mx-4 max-lg:-mb-[max(1rem,env(safe-area-inset-bottom))] max-lg:gap-2 max-lg:border-t max-lg:bg-card max-lg:px-4 max-lg:pt-2.5 max-lg:pb-[max(0.875rem,env(safe-area-inset-bottom))]"
+        className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 max-lg:sticky max-lg:mt-auto max-lg:-bottom-[max(1rem,env(safe-area-inset-bottom))] max-lg:z-10 max-lg:-mx-4 max-lg:-mb-[max(1rem,env(safe-area-inset-bottom))] max-lg:gap-2 max-lg:border-t max-lg:bg-card max-lg:px-4 max-lg:pt-2.5 max-lg:pb-[max(0.875rem,env(safe-area-inset-bottom))]"
       >
-        <fieldset className="relative flex min-w-0 flex-wrap items-center gap-1.5 max-lg:flex-nowrap max-lg:overflow-x-auto">
-          <legend className="sr-only">{t("pass.variants")}</legend>
-          {entry.compareVersion === null ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled
-              data-variant="old"
-              className="max-lg:shrink-0"
-            >
-              <Kbd quiet>B</Kbd>
-              {t("pass.noCompare")}
-            </Button>
-          ) : (
-            variantButton("old", "B", variantLabel("old"))
-          )}
-          {run
-            ? candidates.map((c) =>
-                variantButton(
-                  c.number,
-                  c.number <= 9 ? String(c.number) : undefined,
-                  <>
-                    #{c.number}
-                    {c.number === run.favorite && favoriteMark}
-                  </>,
-                  c.number === run.favorite
-                    ? t("pass.candidateFavorite", { number: c.number, agent })
-                    : t("pass.candidate", { number: c.number }),
-                ),
-              )
-            : variantButton("current", "1", variantLabel("current"))}
+        <Filmstrip label={t("pass.variants")} items={film} onSelect={select}>
           {!run && entry.runs > 0 && (
             <Link
               to="/p/$project/a/$asset"
               params={{ project, asset: entry.slug }}
-              className="inline-flex shrink-0 items-center px-1 text-sm underline-offset-3 hover:underline max-lg:min-h-11"
+              className="inline-flex shrink-0 items-center rounded-sm px-2 text-sm text-stage-foreground underline-offset-3 outline-none hover:underline focus-visible:outline-solid focus-visible:outline-3 focus-visible:outline-ring max-lg:min-h-11"
             >
               {t("cast.runs", { count: entry.runs })}
             </Link>
           )}
-        </fieldset>
+        </Filmstrip>
 
         {(mayWrite || mayComment) && (
-          <fieldset className="relative flex min-w-0 flex-wrap items-center gap-2">
+          <fieldset className="relative flex min-w-0 flex-wrap items-center justify-center gap-3 max-lg:gap-2">
             <legend className="sr-only">{t("cast.verdict.label", { name: entry.name })}</legend>
             {mayWrite && (
-              <Button type="button" className={VERDICT_BUTTON} onClick={enter}>
-                <Kbd quiet>↵</Kbd>
-                <CheckIcon />
+              <VerdictKey
+                verdict="pass"
+                shortcut="↵"
+                className={cn(VERDICT_KEY, "lg:min-w-48")}
+                onClick={enter}
+              >
                 {choice.kind === "take"
                   ? t("pass.take", { number: choice.number })
                   : t("cast.verdict.pass")}
-              </Button>
+              </VerdictKey>
             )}
             {mayWrite && (
-              <Button
+              <VerdictKey
                 ref={othersButton}
-                type="button"
-                variant="outline"
+                verdict="other"
                 aria-expanded={sheetOpen}
                 aria-controls={sheetOpen ? sheetId : undefined}
-                className={cn(VERDICT_BUTTON, "lg:hidden")}
+                className={cn(VERDICT_KEY, "lg:hidden")}
                 onClick={() => setOthers(true)}
               >
-                <LayersIcon />
                 {t("pass.others")}
-              </Button>
+              </VerdictKey>
             )}
             {mayWrite && (
-              <Button
-                type="button"
-                variant="outline"
-                className={VERDICT_BUTTON}
+              <VerdictKey
+                verdict="none"
+                shortcut="X"
+                className={VERDICT_KEY}
                 onClick={() => setDialog("none")}
               >
-                <Kbd quiet>X</Kbd>
-                <XIcon />
                 {t("pass.none")}
-              </Button>
+              </VerdictKey>
             )}
             {/* Mit Urteilen steht Kommentieren am Handy im Blatt „Andere“: Unten sind es drei Knöpfe. */}
             {mayComment && (
-              <Button
-                type="button"
-                variant="outline"
-                className={cn(VERDICT_BUTTON, mayWrite && "max-lg:hidden")}
+              <VerdictKey
+                verdict="comment"
+                shortcut="C"
+                className={cn(VERDICT_KEY, mayWrite && "max-lg:hidden")}
                 onClick={() => setDialog("comment")}
               >
-                <Kbd quiet>C</Kbd>
-                <MessageSquareIcon />
                 {t("cast.verdict.comment")}
-              </Button>
+              </VerdictKey>
             )}
             {/* Am Handy über den Knöpfen, am Rechner dahinter. */}
             {mark && (
@@ -528,62 +579,6 @@ export function PassAsset({
           </div>
         </PhoneSheet>
       )}
-
-      {/* Für das Auge; zugänglich sind die Tasten über „?“ (die Übersicht der Seite). */}
-      <p
-        aria-hidden
-        data-slot="pass-keys"
-        className="flex flex-wrap gap-x-4 gap-y-1.5 border-t pt-3 text-muted-foreground text-xs max-lg:hidden"
-      >
-        {playable && (
-          <span>
-            <Kbd>{t("shortcuts.keys.space")}</Kbd> {t("pass.hint.play")}
-          </span>
-        )}
-        {entry.compareVersion !== null && (
-          <span>
-            <Kbd>B</Kbd> {t(isImage ? "pass.hint.compareSlider" : "pass.hint.compare")}
-          </span>
-        )}
-        {run ? (
-          keyed.length > 0 && (
-            <span>
-              <Kbd>1</Kbd>
-              {keyed.length > 1 && (
-                <>
-                  –<Kbd>{String(keyed.at(-1)?.number)}</Kbd>
-                </>
-              )}{" "}
-              {t("pass.hint.candidate")}
-            </span>
-          )
-        ) : (
-          <span>
-            <Kbd>1</Kbd> {t("pass.hint.current")}
-          </span>
-        )}
-        {mayWrite && (
-          <>
-            <span>
-              <Kbd>↵</Kbd> {t("pass.hint.enter")}
-            </span>
-            <span>
-              <Kbd>X</Kbd> {t("pass.hint.none")}
-            </span>
-          </>
-        )}
-        {mayComment && (
-          <span>
-            <Kbd>C</Kbd> {t("pass.hint.comment")}
-          </span>
-        )}
-        <span>
-          <Kbd>←</Kbd> <Kbd>→</Kbd> {t("pass.hint.step")}
-        </span>
-        <span>
-          <Kbd>{t("shortcuts.keys.escape")}</Kbd> {t("pass.hint.back")}
-        </span>
-      </p>
 
       <VerdictDialogs
         entry={entry}
