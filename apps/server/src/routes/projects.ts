@@ -24,7 +24,7 @@ import {
   Name,
   Slug,
 } from "../openapi.ts";
-import { ProjectRole } from "../schemas.ts";
+import { ProjectColor, ProjectRole } from "../schemas.ts";
 
 export const ProjectSchema = z
   .object({
@@ -32,6 +32,7 @@ export const ProjectSchema = z
     slug: Slug,
     name: z.string(),
     description: z.string(),
+    color: ProjectColor,
     archivedAt: z.string().nullable(),
     createdAt: z.string(),
     updatedAt: z.string(),
@@ -59,6 +60,7 @@ export const toProjectDto = (p: Project, actor: Actor): z.infer<typeof ProjectSc
   slug: p.slug,
   name: p.name,
   description: p.description,
+  color: p.color,
   archivedAt: p.archivedAt?.toISOString() ?? null,
   createdAt: p.createdAt.toISOString(),
   updatedAt: p.updatedAt.toISOString(),
@@ -67,7 +69,12 @@ export const toProjectDto = (p: Project, actor: Actor): z.infer<typeof ProjectSc
 
 /** Body von `POST /projects`, auch die Eingaben des MCP-Werkzeugs `create_project`. */
 export const ProjectCreate = z
-  .object({ name: Name, slug: Slug.optional(), description: Description.optional() })
+  .object({
+    name: Name,
+    slug: Slug.optional(),
+    description: Description.optional(),
+    color: ProjectColor.optional(),
+  })
   .openapi("ProjectCreate");
 const ProjectUpdate = ProjectCreate.partial().openapi("ProjectUpdate");
 const ProjectParam = z.object({
@@ -109,7 +116,7 @@ export function projectRoutes(db: Db) {
       path: "/projects",
       tags,
       description:
-        "Globale Admins (Admin-Anmeldung oder Admin-Token) und Agenten-Tokens ohne Projektbeschränkung (gespeicherte Projektliste leer) mit Scope `write` (ADR 0020). Jede andere Anmeldung bekommt 403 `admin_required`, jedes andere API-Token 403 `token_not_allowed`: ein auf Projekte beschränktes Agenten-Token und jedes persönliche Token, auch das eines Admins. Das neue Projekt hat keine Mitglieder; globale Admins sehen es wie jedes Projekt, ein Agenten-Token ohne Projektbeschränkung erreicht es sofort als Bearbeiter. Slug vergeben (angegeben oder aus dem Namen; auch gleich der ID eines Projekts): Ein Agent bekommt 409 `slug_taken`, `error.details.project` nennt das vorhandene Projekt (`id`, `slug`, `name`). Eine Anmeldung und das Admin-Token bekommen bei einem Slug aus dem Namen den ersten freien mit angehängter Zahl (`space-boys-2`), bei einem angegebenen 409 `conflict`.",
+        "Globale Admins (Admin-Anmeldung oder Admin-Token) und Agenten-Tokens ohne Projektbeschränkung (gespeicherte Projektliste leer) mit Scope `write` (ADR 0020). Jede andere Anmeldung bekommt 403 `admin_required`, jedes andere API-Token 403 `token_not_allowed`: ein auf Projekte beschränktes Agenten-Token und jedes persönliche Token, auch das eines Admins. Das neue Projekt hat keine Mitglieder; globale Admins sehen es wie jedes Projekt, ein Agenten-Token ohne Projektbeschränkung erreicht es sofort als Bearbeiter. Slug vergeben (angegeben oder aus dem Namen; auch gleich der ID eines Projekts): Ein Agent bekommt 409 `slug_taken`, `error.details.project` nennt das vorhandene Projekt (`id`, `slug`, `name`). Eine Anmeldung und das Admin-Token bekommen bei einem Slug aus dem Namen den ersten freien mit angehängter Zahl (`space-boys-2`), bei einem angegebenen 409 `conflict`. Ohne `color` bekommt das Projekt die nächste freie Farbe der Palette (`ProjectColor`).",
       middleware: [projectCreatorOnly, idempotent(db)] as const,
       request: { ...jsonBody(ProjectCreate), headers: IdempotencyHeaders },
       responses: {
@@ -147,7 +154,7 @@ export function projectRoutes(db: Db) {
       path: "/projects/{project}",
       tags,
       description:
-        "Ab Projekt-Admin, nur per Anmeldung oder Admin-Token (ein API-Token wirkt höchstens als Bearbeiter: 403 `insufficient_role`). Den Slug ändern nur globale Admins: Ein abweichender `slug` ergibt sonst 403 `admin_required` ohne Änderung; der bisherige Slug ist erlaubt. 409: Slug vergeben oder gleich der ID eines Projekts.",
+        "Ab Projekt-Admin, nur per Anmeldung oder Admin-Token (ein API-Token wirkt höchstens als Bearbeiter: 403 `insufficient_role`). Name, Beschreibung und Farbe (`color`) ändert jeder Projekt-Admin. Den Slug ändern nur globale Admins: Ein abweichender `slug` ergibt sonst 403 `admin_required` ohne Änderung; der bisherige Slug ist erlaubt. 409: Slug vergeben oder gleich der ID eines Projekts.",
       request: { params: ProjectParam, ...jsonBody(ProjectUpdate) },
       responses: { 200: json(ProjectSchema, "Geändert"), ...errorResponses(404, 409, 422) },
     }),

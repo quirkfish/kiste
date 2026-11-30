@@ -5,6 +5,7 @@
 import type {
   AssetType,
   OutcomeReason,
+  ProjectColor,
   SetDecisionKind,
   TokenScope,
   UserKind,
@@ -169,7 +170,12 @@ type FileRef = { number: number; path: string } | { number: number; rendition: s
  */
 export type AuditDetailsMap = {
   "project.created": { name: string; slug: string };
-  "project.updated": { name?: FromTo<string>; slug?: FromTo<string>; description?: true };
+  "project.updated": {
+    name?: FromTo<string>;
+    slug?: FromTo<string>;
+    color?: FromTo<ProjectColor>;
+    description?: true;
+  };
   "project.archived": Empty;
   "project.unarchived": Empty;
   "asset.created": { name: string; type: AssetType };

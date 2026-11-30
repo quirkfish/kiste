@@ -1,4 +1,4 @@
-import { PROJECT_ROLES } from "@kiste/core";
+import { PROJECT_COLORS, PROJECT_ROLES } from "@kiste/core";
 import { describe, expect, test } from "vitest";
 import { TEST_PUBLIC_URL, TEST_TOKEN, testApp } from "../testing.ts";
 
@@ -124,6 +124,117 @@ describe("/projects", () => {
       ]);
       expect((await member.request("GET", "/projects/b")).status).toBe(404);
       expect((await t.token(member.id).request("GET", "/projects/b")).status).toBe(404);
+    });
+  });
+
+  describe("color: die Farbe des Projekts (ADR 0029)", () => {
+    const colorsOf = async (t: ReturnType<typeof testApp>) =>
+      (await t.api("GET", "/projects?archive=all")).body.items.map(
+        (p: { slug: string; color: string }) => [p.slug, p.color],
+      );
+
+    test("ohne Angabe die nächste freie Farbe der Reihe nach, auch im zwölften Projekt; GET und Liste nennen sie", async () => {
+      const t = testApp();
+      const colors: string[] = [];
+      for (let i = 1; i <= 12; i++) {
+        // Der Body eines Clients ohne Wissen von Farben: Name, Slug, Beschreibung.
+        const res = await t.api("POST", "/projects", {
+          name: `P${i}`,
+          slug: `p${i}`,
+          description: "Spiel",
+        });
+        expect(res.status, JSON.stringify(res.body)).toBe(201);
+        colors.push(res.body.color);
+      }
+      expect(colors).toEqual([...PROJECT_COLORS, "amber", "teal"]);
+      expect((await t.api("GET", "/projects/p3")).body.color).toBe("violet");
+      // Die Liste kommt nach Name sortiert (`P1`, `P10`, …); verglichen wird je Slug.
+      expect(Object.fromEntries(await colorsOf(t))).toEqual(
+        Object.fromEntries(colors.map((color, i) => [`p${i + 1}`, color])),
+      );
+    });
+
+    test("mit Angabe genau diese Farbe; die nächste ohne Angabe nimmt die erste freie", async () => {
+      const t = testApp();
+      const chosen = await t.api("POST", "/projects", { name: "A", color: "orchid" });
+      expect([chosen.status, chosen.body.color]).toEqual([201, "orchid"]);
+      expect((await t.api("GET", "/projects/a")).body.color).toBe("orchid");
+      // `orchid` ist vergeben, `amber` und `teal` sind es nicht.
+      const next = [];
+      for (const name of ["B", "C", "D"]) {
+        next.push((await t.api("POST", "/projects", { name })).body.color);
+      }
+      expect(next).toEqual(["amber", "teal", "violet"]);
+      // Dieselbe Farbe darf zweimal vergeben werden, wenn jemand sie ausdrücklich nennt.
+      expect((await t.api("POST", "/projects", { name: "E", color: "orchid" })).body.color).toBe(
+        "orchid",
+      );
+    });
+
+    test("archivierte Projekte zählen mit: Das nächste bekommt nicht die Farbe des archivierten", async () => {
+      const t = testApp();
+      const a = (await t.api("POST", "/projects", { name: "A" })).body;
+      await t.api("POST", "/projects", { name: "B" });
+      await t.api("POST", `/projects/${a.id}/archive`);
+      expect((await t.api("POST", "/projects", { name: "C" })).body.color).toBe("violet");
+      expect(await colorsOf(t)).toEqual([
+        ["a", "amber"],
+        ["b", "teal"],
+        ["c", "violet"],
+      ]);
+    });
+
+    test("eine ungültige Farbe ist eine ungültige Anfrage (400 validation_failed), nichts wird angelegt oder geändert", async () => {
+      const t = testApp();
+      await t.api("POST", "/projects", { name: "A", slug: "a" });
+      for (const color of ["pink", "AMBER", "", null, 3, ["amber"]]) {
+        const created = await t.api("POST", "/projects", { name: "B", color });
+        expect([created.status, created.body.error.code], JSON.stringify(color)).toEqual([
+          400,
+          "validation_failed",
+        ]);
+        const patched = await t.api("PATCH", "/projects/a", { color });
+        expect([patched.status, patched.body.error.code], JSON.stringify(color)).toEqual([
+          400,
+          "validation_failed",
+        ]);
+      }
+      expect(await colorsOf(t)).toEqual([["a", "amber"]]);
+    });
+
+    test("ändern: Projekt-Admin per Session und das Admin-Token; Name, Slug und Beschreibung bleiben", async () => {
+      const t = testApp();
+      await t.api("POST", "/projects", { name: "A", slug: "a", description: "Spiel" });
+      const lead = t.user("lead", { projects: { a: "project_admin" } });
+      const byLead = await lead.request("PATCH", "/projects/a", { color: "rose" });
+      expect(byLead.status, JSON.stringify(byLead.body)).toBe(200);
+      expect(byLead.body).toMatchObject({
+        slug: "a",
+        name: "A",
+        description: "Spiel",
+        color: "rose",
+        role: "project_admin",
+      });
+      const byAdmin = await t.api("PATCH", "/projects/a", { color: "sky", name: "A2" });
+      expect(byAdmin.body).toMatchObject({ name: "A2", color: "sky" });
+      expect((await t.api("GET", "/projects/a")).body.color).toBe("sky");
+      // Dieselbe Farbe noch einmal ist kein Fehler.
+      expect((await t.api("PATCH", "/projects/a", { color: "sky" })).status).toBe(200);
+    });
+
+    test("Betrachter, Kommentator und Bearbeiter dürfen die Farbe nicht ändern (403 insufficient_role wie beim Namen)", async () => {
+      const t = testApp();
+      await t.api("POST", "/projects", { name: "A", slug: "a" });
+      for (const role of ["viewer", "commenter", "editor"] as const) {
+        const member = t.user(`m-${role}`, { projects: { a: role } });
+        const denied = await member.request("PATCH", "/projects/a", { color: "sky" });
+        expect([denied.status, denied.body.error.code], role).toEqual([403, "insufficient_role"]);
+      }
+      // Auch das Token eines Projekt-Admins wirkt höchstens als Bearbeiter.
+      const lead = t.user("lead", { projects: { a: "project_admin" } });
+      const viaToken = await t.token(lead.id).request("PATCH", "/projects/a", { color: "sky" });
+      expect([viaToken.status, viaToken.body.error.code]).toEqual([403, "insufficient_role"]);
+      expect((await t.api("GET", "/projects/a")).body.color).toBe("amber");
     });
   });
 

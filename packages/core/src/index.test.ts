@@ -5,7 +5,10 @@ import {
   gltfFormat,
   isGltf,
   newId,
+  nextProjectColor,
   normalizeMime,
+  PROJECT_COLORS,
+  type ProjectColor,
   slugify,
   suggestName,
 } from "./index.ts";
@@ -222,4 +225,68 @@ describe("audioMimeOf", () => {
       expect(audioMimeOf(path)).toBeUndefined();
     },
   );
+});
+
+describe("PROJECT_COLORS (ADR 0029)", () => {
+  test("zehn verschiedene Schlüssel, in der Reihenfolge der Vergabe", () => {
+    expect(PROJECT_COLORS).toEqual([
+      "amber",
+      "teal",
+      "violet",
+      "cobalt",
+      "rose",
+      "sky",
+      "orchid",
+      "moss",
+      "olive",
+      "brick",
+    ]);
+    expect(new Set(PROJECT_COLORS).size).toBe(10);
+  });
+});
+
+describe("nextProjectColor (ADR 0029)", () => {
+  const next = (...used: ProjectColor[]) => nextProjectColor(used);
+
+  test("ohne Projekte die erste Farbe, danach die nächste in der Reihenfolge", () => {
+    expect(next()).toBe("amber");
+    expect(next("amber")).toBe("teal");
+    expect(next("amber", "teal")).toBe("violet");
+    // Eins nach dem anderen vergeben: jede Farbe genau einmal, in der Reihenfolge der Palette.
+    const used: ProjectColor[] = [];
+    for (const color of PROJECT_COLORS) {
+      expect(nextProjectColor(used)).toBe(color);
+      used.push(color);
+    }
+  });
+
+  test("Lücken: die erste Farbe der Reihenfolge, die niemand benutzt, nicht die nach der letzten", () => {
+    expect(next("teal")).toBe("amber");
+    expect(next("amber", "violet")).toBe("teal");
+    expect(next("amber", "teal", "cobalt")).toBe("violet");
+    expect(next("brick")).toBe("amber");
+    // Auch eine mehrfach benutzte Farbe ist benutzt, und die Reihenfolge der Liste ist gleichgültig.
+    expect(next("teal", "teal", "amber", "amber", "violet")).toBe("cobalt");
+    expect(next("violet", "amber", "teal")).toBe("cobalt");
+  });
+
+  test("alle vergeben: die am seltensten benutzte, bei Gleichstand die frühere der Reihenfolge", () => {
+    expect(nextProjectColor(PROJECT_COLORS)).toBe("amber");
+    expect(next(...PROJECT_COLORS, "amber")).toBe("teal");
+    expect(next(...PROJECT_COLORS, "amber", "teal")).toBe("violet");
+    // Alle zweimal, nur `moss` einmal: die seltenste, auch wenn sie spät in der Reihenfolge steht.
+    const twice = PROJECT_COLORS.flatMap((color) => (color === "moss" ? [color] : [color, color]));
+    expect(nextProjectColor(twice)).toBe("moss");
+    // Zwei gleich seltene (`sky` und `olive` einmal, die übrigen zweimal): die frühere.
+    const tie = PROJECT_COLORS.flatMap((color) =>
+      color === "sky" || color === "olive" ? [color] : [color, color],
+    );
+    expect(nextProjectColor(tie)).toBe("sky");
+  });
+
+  test("verändert die Eingabe nicht", () => {
+    const used: readonly ProjectColor[] = Object.freeze(["teal", "amber", "teal"]);
+    expect(nextProjectColor(used)).toBe("violet");
+    expect(used).toEqual(["teal", "amber", "teal"]);
+  });
 });

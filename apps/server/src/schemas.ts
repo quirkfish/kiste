@@ -20,6 +20,7 @@ import {
   OUTCOME_NOTE_MAX_LENGTH,
   OUTCOME_REASONS,
   PREVIEW_GLB_KIND,
+  PROJECT_COLORS,
   PROJECT_ROLES,
   SEARCH_KINDS,
   SEARCH_MATCHES,
@@ -864,6 +865,10 @@ function targetVersionDto(
     url: versionWebUrl(publicUrl, { projectSlug, slug }, target.version),
   };
 }
+
+export const ProjectColor = z.enum(PROJECT_COLORS).openapi("ProjectColor", {
+  description: `Farbe eines Projekts (ADR 0029): ein Schlüssel der festen Palette \`${PROJECT_COLORS.join("`, `")}\`, in dieser Reihenfolge vergeben. Die Hex-Werte gehören der Oberfläche. Ohne Angabe beim Anlegen bekommt ein Projekt die erste Farbe, die kein Projekt trägt (auch kein archiviertes); sind alle vergeben, die am seltensten benutzte.`,
+});
 
 export const ProjectRole = z.enum(PROJECT_ROLES).openapi("ProjectRole", {
   description:

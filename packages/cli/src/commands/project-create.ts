@@ -1,10 +1,10 @@
 import { KisteApiError, newIdempotencyKey } from "@kiste/api";
-import { slugify } from "@kiste/core";
+import { PROJECT_COLORS, slugify } from "@kiste/core";
 import { createApiClient, describeFailure, resolveConnection } from "../connection.ts";
 import { CliError, EXIT_ERROR, usageError } from "../errors.ts";
 import { DESCRIPTION_EXCERPT, excerpt, plain } from "../format.ts";
 import { optionsHelp } from "../help.ts";
-import { stringOption, textOption } from "../options.ts";
+import { choiceOption, stringOption, textOption } from "../options.ts";
 import { checkIdempotencyKey, outcomeUnknown, UPLOAD_RETRIES, withHint } from "../uploads.ts";
 import type { Subcommand } from "./command.ts";
 
@@ -27,7 +27,7 @@ function existingProject(err: unknown): { id: string; slug: string; name: string
 export const projectCreate: Subcommand = {
   name: "create",
   help: [
-    "project create <name> [--slug <slug>] [--description <text|@file>] [--idempotency-key <key>]",
+    "project create <name> [--slug <slug>] [--description <text|@file>] [--color <color>] [--idempotency-key <key>]",
     "  Create a project; its slug is the result, the first part of every reference (project/asset). Only an agent",
     "  token for all projects, or the admin token, may do this (any other token: exit 1, serverCode token_not_allowed).",
     "  The project starts without members: global admins see it, the token reaches it at once, and an admin adds",
@@ -42,6 +42,10 @@ export const projectCreate: Subcommand = {
       ],
       ["--description <text|@file>", "What the project is for; @file reads it from a file"],
       [
+        "--color <color>",
+        `The color of the project in the web UI, one of ${PROJECT_COLORS.join(", ")}\n(default: the first of these no project has, else the least used one)`,
+      ],
+      [
         "--idempotency-key <key>",
         "Make the call safe to repeat: after a failure without an answer, run the same command with the\nsame key and no second project appears (default: a random key per run, named in the error\nmessage when it matters)",
       ],
@@ -52,6 +56,7 @@ export const projectCreate: Subcommand = {
   options: {
     slug: { type: "string" },
     description: { type: "string" },
+    color: { type: "string" },
     "idempotency-key": { type: "string" },
   },
   async run(ctx, { values, positionals }) {
@@ -68,6 +73,7 @@ export const projectCreate: Subcommand = {
       );
     }
     const description = await textOption(values, "description");
+    const color = choiceOption(values, "color", PROJECT_COLORS);
     const givenKey = stringOption(values, "idempotency-key");
     const key = checkIdempotencyKey(givenKey ?? newIdempotencyKey());
 
@@ -76,7 +82,7 @@ export const projectCreate: Subcommand = {
     const client = createApiClient(ctx, connection);
     try {
       const project = await client.createProject(
-        { name, slug, description },
+        { name, slug, description, color },
         { signal: ctx.rt.signal, retries: UPLOAD_RETRIES, idempotencyKey: key },
       );
       const ref = plain(project.slug);

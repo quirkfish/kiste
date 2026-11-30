@@ -830,7 +830,7 @@ For a candidate set: one page of its candidates by number (default ${CANDIDATE_P
     "create_project",
     {
       title: "Create a project",
-      description: `Create a project (e.g. a game or a topic) when none fits yet; then create assets and candidate sets in it with its slug as project. Only an agent token without a project list (one for all projects) may do this; any other token gets Error token_not_allowed (HTTP 403), and a human creates the project instead. The project starts without members: global admins see it, your token reaches it at once as editor, and an admin adds humans later. If the slug (given, or derived from the name) is taken, the call fails with Error slug_taken (HTTP 409) and error.details.project names the existing project ({ id, slug, name }): that is how you find a project you created in an earlier session; work in it instead of creating another. Returns the project with its slug and web link. Needs scope write and an agent token without a project list.`,
+      description: `Create a project (e.g. a game or a topic) when none fits yet; then create assets and candidate sets in it with its slug as project. Only an agent token without a project list (one for all projects) may do this; any other token gets Error token_not_allowed (HTTP 403), and a human creates the project instead. The project starts without members: global admins see it, your token reaches it at once as editor, and an admin adds humans later. It gets a color for the web UI: the next unused one, or the color you pass. If the slug (given, or derived from the name) is taken, the call fails with Error slug_taken (HTTP 409) and error.details.project names the existing project ({ id, slug, name }): that is how you find a project you created in an earlier session; work in it instead of creating another. Returns the project with its slug and web link. Needs scope write and an agent token without a project list.`,
       inputSchema: z.object({
         name: ProjectCreate.shape.name.describe('Display name, e.g. "Space Boys"'),
         slug: ProjectCreate.shape.slug.describe(
@@ -838,6 +838,9 @@ For a candidate set: one page of its candidates by number (default ${CANDIDATE_P
         ),
         description: ProjectCreate.shape.description.describe(
           "Optional description (Markdown): what the project is for",
+        ),
+        color: ProjectCreate.shape.color.describe(
+          "Optional color of the project in the web UI; without it the next unused one of the palette",
         ),
         idempotencyKey: Key.optional(),
       }),
@@ -856,6 +859,7 @@ For a candidate set: one page of its candidates by number (default ${CANDIDATE_P
           slug: p.slug,
           name: p.name,
           description: p.description,
+          color: p.color,
           role: p.role,
           url: webUrl(publicUrl, `/p/${encodeURIComponent(p.slug)}`),
         };

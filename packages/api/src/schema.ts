@@ -520,7 +520,7 @@ export interface paths {
             };
         };
         put?: never;
-        /** @description Globale Admins (Admin-Anmeldung oder Admin-Token) und Agenten-Tokens ohne Projektbeschränkung (gespeicherte Projektliste leer) mit Scope `write` (ADR 0020). Jede andere Anmeldung bekommt 403 `admin_required`, jedes andere API-Token 403 `token_not_allowed`: ein auf Projekte beschränktes Agenten-Token und jedes persönliche Token, auch das eines Admins. Das neue Projekt hat keine Mitglieder; globale Admins sehen es wie jedes Projekt, ein Agenten-Token ohne Projektbeschränkung erreicht es sofort als Bearbeiter. Slug vergeben (angegeben oder aus dem Namen; auch gleich der ID eines Projekts): Ein Agent bekommt 409 `slug_taken`, `error.details.project` nennt das vorhandene Projekt (`id`, `slug`, `name`). Eine Anmeldung und das Admin-Token bekommen bei einem Slug aus dem Namen den ersten freien mit angehängter Zahl (`space-boys-2`), bei einem angegebenen 409 `conflict`. */
+        /** @description Globale Admins (Admin-Anmeldung oder Admin-Token) und Agenten-Tokens ohne Projektbeschränkung (gespeicherte Projektliste leer) mit Scope `write` (ADR 0020). Jede andere Anmeldung bekommt 403 `admin_required`, jedes andere API-Token 403 `token_not_allowed`: ein auf Projekte beschränktes Agenten-Token und jedes persönliche Token, auch das eines Admins. Das neue Projekt hat keine Mitglieder; globale Admins sehen es wie jedes Projekt, ein Agenten-Token ohne Projektbeschränkung erreicht es sofort als Bearbeiter. Slug vergeben (angegeben oder aus dem Namen; auch gleich der ID eines Projekts): Ein Agent bekommt 409 `slug_taken`, `error.details.project` nennt das vorhandene Projekt (`id`, `slug`, `name`). Eine Anmeldung und das Admin-Token bekommen bei einem Slug aus dem Namen den ersten freien mit angehängter Zahl (`space-boys-2`), bei einem angegebenen 409 `conflict`. Ohne `color` bekommt das Projekt die nächste freie Farbe der Palette (`ProjectColor`). */
         post: {
             parameters: {
                 query?: never;
@@ -672,7 +672,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** @description Ab Projekt-Admin, nur per Anmeldung oder Admin-Token (ein API-Token wirkt höchstens als Bearbeiter: 403 `insufficient_role`). Den Slug ändern nur globale Admins: Ein abweichender `slug` ergibt sonst 403 `admin_required` ohne Änderung; der bisherige Slug ist erlaubt. 409: Slug vergeben oder gleich der ID eines Projekts. */
+        /** @description Ab Projekt-Admin, nur per Anmeldung oder Admin-Token (ein API-Token wirkt höchstens als Bearbeiter: 403 `insufficient_role`). Name, Beschreibung und Farbe (`color`) ändert jeder Projekt-Admin. Den Slug ändern nur globale Admins: Ein abweichender `slug` ergibt sonst 403 `admin_required` ohne Änderung; der bisherige Slug ist erlaubt. 409: Slug vergeben oder gleich der ID eines Projekts. */
         patch: {
             parameters: {
                 query?: never;
@@ -9111,22 +9111,30 @@ export interface components {
             slug: string;
             name: string;
             description: string;
+            color: components["schemas"]["ProjectColor"];
             archivedAt: string | null;
             createdAt: string;
             updatedAt: string;
             role: components["schemas"]["ProjectRole"];
         };
+        /**
+         * @description Farbe eines Projekts (ADR 0029): ein Schlüssel der festen Palette `amber`, `teal`, `violet`, `cobalt`, `rose`, `sky`, `orchid`, `moss`, `olive`, `brick`, in dieser Reihenfolge vergeben. Die Hex-Werte gehören der Oberfläche. Ohne Angabe beim Anlegen bekommt ein Projekt die erste Farbe, die kein Projekt trägt (auch kein archiviertes); sind alle vergeben, die am seltensten benutzte.
+         * @enum {string}
+         */
+        ProjectColor: "amber" | "teal" | "violet" | "cobalt" | "rose" | "sky" | "orchid" | "moss" | "olive" | "brick";
         ProjectCreate: {
             name: string;
             /** @example space-boys */
             slug?: string;
             description?: string;
+            color?: components["schemas"]["ProjectColor"];
         };
         ProjectUpdate: {
             name?: string;
             /** @example space-boys */
             slug?: string;
             description?: string;
+            color?: components["schemas"]["ProjectColor"];
         };
         MemberList: {
             items: components["schemas"]["Member"][];

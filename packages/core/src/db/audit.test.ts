@@ -415,6 +415,7 @@ describe("details", () => {
       "project.updated": {
         name: { from: name, to: name },
         slug: { from: slug, to: slug },
+        color: { from: "violet", to: "cobalt" },
         description: true,
       },
       "project.archived": {},

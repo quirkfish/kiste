@@ -19,6 +19,7 @@ import {
   COMMENT_STATES,
   ISSUER_KINDS,
   type OutcomeReason,
+  PROJECT_COLORS,
   PROJECT_ROLES,
   type ProjectRole,
   SET_DECISIONS,
@@ -102,6 +103,11 @@ export const projects = sqliteTable("projects", {
   slug: text("slug").notNull().unique(),
   name: text("name").notNull(),
   description: text("description").notNull().default(""),
+  /**
+   * Farbe des Projekts (ADR 0029): ein Schlüssel aus `PROJECT_COLORS`, geprüft im Code wie `users.kind`. Der Standard
+   * dient nur der Migration (SQLite verlangt ihn für `ADD COLUMN … NOT NULL`); `createProject` vergibt immer ausdrücklich.
+   */
+  color: text("color", { enum: PROJECT_COLORS }).notNull().default("amber"),
   archivedAt: integer("archived_at", { mode: "timestamp_ms" }),
   /** Letzter `kiste sync` (ADR 0023): bis dahin ist „im Spiel“ aktuell; leer, solange nie gemeldet wurde. */
   usageSyncedAt: integer("usage_synced_at", { mode: "timestamp_ms" }),

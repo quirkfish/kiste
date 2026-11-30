@@ -24,7 +24,9 @@ import {
   deriveAssetType,
   LIST_THUMBNAIL_KIND,
   newId,
+  nextProjectColor,
   normalizeMime,
+  type ProjectColor,
   slugify,
   type VersionStatus,
 } from "../index.ts";
@@ -112,12 +114,13 @@ const findProject = (db: Conn, idOrSlug: string) =>
 export type TakenSlug = "suffix" | "fail";
 
 /**
- * `audit`: Kontext des Handelnden; dann steht `project.created` im Audit-Log, in derselben Transaktion. `takenSlug`:
- * siehe `TakenSlug`, Standard `suffix`.
+ * `color`: ohne Angabe die nächste freie Farbe der Palette (`nextProjectColor`) über alle Projekte, auch archivierte
+ * (ADR 0029). `audit`: Kontext des Handelnden; dann steht `project.created` im Audit-Log, in derselben Transaktion.
+ * `takenSlug`: siehe `TakenSlug`, Standard `suffix`.
  */
 export function createProject(
   db: Conn,
-  input: { name: string; slug?: string; description?: string },
+  input: { name: string; slug?: string; description?: string; color?: ProjectColor },
   audit?: AuditContext,
   options: { takenSlug?: TakenSlug } = {},
 ) {
@@ -135,9 +138,18 @@ export function createProject(
     }
     const slug = input.slug ?? freeSlug(wanted, (s) => projectSlugTaken(tx, s));
     if (input.slug) checkSlug(slug, projectSlugTaken(tx, slug));
+    const color =
+      input.color ??
+      nextProjectColor(
+        tx
+          .select({ color: projects.color })
+          .from(projects)
+          .all()
+          .map((p) => p.color),
+      );
     const project = tx
       .insert(projects)
-      .values({ id: newId(), slug, name: input.name, description: input.description ?? "" })
+      .values({ id: newId(), slug, name: input.name, description: input.description ?? "", color })
       .returning()
       .get();
     recordAudit(tx, audit, () => ({
@@ -208,7 +220,7 @@ export function owningProjectId(db: Conn, kind: ProjectBound, id: string): strin
     .get()?.projectId;
 }
 
-/** Name, Slug bzw. Typ als `{ from, to }`, nur die Felder aus `keys`, deren Wert sich ändert. */
+/** Name, Slug, Typ bzw. Farbe als `{ from, to }`, nur die Felder aus `keys`, deren Wert sich ändert. */
 function changedFields<T, K extends keyof T>(before: T, patch: Partial<T>, keys: readonly K[]) {
   const changed: { [P in K]?: { from: T[P]; to: T[P] } } = {};
   for (const key of keys) {
@@ -224,13 +236,13 @@ const descriptionChanged = (before: { description: string }, patch: { descriptio
   patch.description !== undefined && patch.description !== before.description;
 
 /**
- * Ändert Name, Slug oder Beschreibung. `audit`: `project.updated` mit den geänderten Feldern; ändert sich kein Wert,
- * steht nichts im Audit-Log.
+ * Ändert Name, Slug, Beschreibung oder Farbe. `audit`: `project.updated` mit den geänderten Feldern; ändert sich kein
+ * Wert, steht nichts im Audit-Log.
  */
 export function updateProject(
   db: Conn,
   idOrSlug: string,
-  patch: { name?: string; slug?: string; description?: string },
+  patch: { name?: string; slug?: string; description?: string; color?: ProjectColor },
   audit?: AuditContext,
 ): Project {
   return db.transaction((tx) => {
@@ -245,7 +257,7 @@ export function updateProject(
       .where(eq(projects.id, project.id))
       .returning()
       .get();
-    const changed = changedFields(project, patch, ["name", "slug"] as const);
+    const changed = changedFields(project, patch, ["name", "slug", "color"] as const);
     const description = descriptionChanged(project, patch);
     if (Object.keys(changed).length > 0 || description) {
       recordAudit(tx, audit, () => ({

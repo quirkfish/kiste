@@ -172,6 +172,36 @@ export const RESERVED_HANDLES: readonly string[] = Object.freeze([
 export const NAME_MAX_LENGTH = 200;
 export const DESCRIPTION_MAX_LENGTH = 10_000;
 
+/**
+ * Die Farben der Projekte (ADR 0029, Abschnitt 3): eine feste Palette von zehn Schlüsseln. Die Reihenfolge ist die der
+ * Vergabe (`nextProjectColor`). Die Hex-Werte und die Schrift darauf gehören der Oberfläche; der Kern kennt nur die
+ * Schlüssel.
+ */
+export const PROJECT_COLORS = [
+  "amber",
+  "teal",
+  "violet",
+  "cobalt",
+  "rose",
+  "sky",
+  "orchid",
+  "moss",
+  "olive",
+  "brick",
+] as const;
+export type ProjectColor = (typeof PROJECT_COLORS)[number];
+
+/**
+ * Die Farbe eines neuen Projekts ohne Angabe (ADR 0029): die erste Farbe der Reihenfolge, die niemand benutzt; sind alle
+ * vergeben, die am seltensten benutzte, bei Gleichstand die frühere der Reihenfolge. `used` sind die Farben aller
+ * Projekte, auch der archivierten: Sonst wiederholte sich eine Farbe, sobald ein archiviertes Projekt zurückkommt.
+ */
+export function nextProjectColor(used: readonly ProjectColor[]): ProjectColor {
+  const uses = (color: ProjectColor) => used.filter((c) => c === color).length;
+  // Ersetzt wird nur durch eine echt kleinere Zahl, also gewinnt bei Gleichstand die frühere Farbe; eine unbenutzte hat 0.
+  return PROJECT_COLORS.reduce((best, color) => (uses(color) < uses(best) ? color : best));
+}
+
 /** Menschen melden sich mit Passwort an, Agenten (ab M4) mit Token. */
 export const USER_KINDS = ["human", "agent"] as const;
 export type UserKind = (typeof USER_KINDS)[number];

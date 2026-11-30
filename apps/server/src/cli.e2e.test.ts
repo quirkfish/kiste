@@ -22,6 +22,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import { DIRECT_UPLOAD_LIMIT } from "@kiste/api";
+import { PROJECT_COLORS } from "@kiste/core";
 import { schema } from "@kiste/core/db";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import cliPkg from "../../../packages/cli/package.json" with { type: "json" };
@@ -681,6 +682,37 @@ describe("kiste.mjs: Asset-Befehle", { timeout: 120_000 }, () => {
     for (const output of [first, again, set, taken, takenJson, denied]) {
       expect(output.stdout + output.stderr).not.toContain(token);
       expect(output.stdout + output.stderr).not.toContain(restricted.token);
+    }
+  });
+
+  test("project create --color (ADR 0029): die Farbe steht beim Projekt, ohne vergibt der Server eine, ein unbekannter Wert ist ein Aufruffehler", async () => {
+    const bot = t.agent("farb-bot");
+    const { token } = t.token(bot.id, { scopes: ["read", "write"] });
+    const agent = { KISTE_SERVER: baseUrl, KISTE_TOKEN: token };
+    const projectCount = async () => (await t.api("GET", "/projects")).body.items.length;
+
+    const chosen = await run(
+      ["project", "create", "Farbtest", "--color", "orchid", "--json"],
+      agent,
+    );
+    expect(chosen.code, chosen.stderr).toBe(0);
+    expect(JSON.parse(chosen.stdout)).toMatchObject({ slug: "farbtest", color: "orchid" });
+    expect((await t.api("GET", "/projects/farbtest")).body.color).toBe("orchid");
+
+    // Ohne `--color`, wie jede ältere CLI: Das Projekt entsteht, der Server wählt eine Farbe der Palette.
+    const plain = await run(["project", "create", "Farblos", "--json"], agent);
+    expect(plain.code, plain.stderr).toBe(0);
+    expect(PROJECT_COLORS).toContain(JSON.parse(plain.stdout).color);
+
+    const before = await projectCount();
+    const unknown = await run(["project", "create", "Falsch", "--color", "pink"], agent);
+    expect(unknown.code).toBe(2);
+    expect(unknown.stderr).toContain(
+      `--color must be one of ${PROJECT_COLORS.join(", ")}, not "pink".`,
+    );
+    expect(await projectCount()).toBe(before);
+    for (const output of [chosen, plain, unknown]) {
+      expect(output.stdout + output.stderr).not.toContain(token);
     }
   });
 

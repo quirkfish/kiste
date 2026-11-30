@@ -217,6 +217,7 @@ export function project(slug: string, fields: Partial<Project> = {}): Project {
     slug,
     name: slug,
     description: "",
+    color: "amber",
     archivedAt: null,
     createdAt: NOW,
     updatedAt: NOW,

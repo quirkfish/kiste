@@ -265,6 +265,21 @@ const SCENARIOS: Scenario[] = [
     ],
   },
   {
+    // Space Boys ist das erste Projekt der Fixture und trägt `amber` (ADR 0029).
+    route: "PATCH /api/v1/projects/:project",
+    name: "Projekt: Farbe ändern",
+    auth: NO_TOKEN,
+    run: (f, send) => send("PATCH", `/projects/${f.project.id}`, { color: "cobalt" }),
+    expect: (f) => [
+      {
+        action: "project.updated",
+        project_id: f.project.id,
+        target_ref: "space-boys",
+        details: { color: { from: "amber", to: "cobalt" } },
+      },
+    ],
+  },
+  {
     route: "POST /api/v1/projects/:project/archive",
     name: "Projekt archivieren",
     auth: NO_TOKEN,

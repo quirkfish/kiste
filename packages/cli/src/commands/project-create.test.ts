@@ -1,5 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { PROJECT_COLORS } from "@kiste/core";
 import { describe, expect, test } from "vitest";
 import { json, kiste, type Recorded, recordingFetch, SERVER, TOKEN, tempDir } from "../testing.ts";
 
@@ -8,12 +9,18 @@ const CREATE = "/api/v1/projects";
 
 const jsonBody = (request: Recorded | undefined) => JSON.parse(request?.body.toString() || "null");
 
-/** Das Projekt, wie der Server es nach dem Anlegen liefert. */
-const projectOf = (body: { name: string; slug?: string; description?: string }) => ({
+/** Das Projekt, wie der Server es nach dem Anlegen liefert; ohne Farbe im Body vergibt er `amber`, hier die nächste freie. */
+const projectOf = (body: {
+  name: string;
+  slug?: string;
+  description?: string;
+  color?: string;
+}) => ({
   id: "p2",
   slug: body.slug ?? "moon-base",
   name: body.name,
   description: body.description ?? "",
+  color: body.color ?? "teal",
   archivedAt: null,
   createdAt: "2026-11-04T10:00:00.000Z",
   updatedAt: "2026-11-04T10:00:00.000Z",
@@ -77,6 +84,37 @@ describe("project create", () => {
     );
     expect(requests.map(jsonBody)).toEqual([{ name: "Moon Base", description: "Ein Spiel" }]);
     expect(requests[0]?.headers.get("idempotency-key")).toBe("projekt-1");
+  });
+
+  test("--color schickt die Farbe mit, --json zeigt die vergebene; ohne --color geht keine mit (ADR 0029)", async () => {
+    const { fetch, requests } = createServer();
+    const withColor = await kiste(
+      ["project", "create", "Moon Base", "--color", "orchid", "--json"],
+      {
+        env,
+        fetch,
+      },
+    );
+    expect(withColor.code, withColor.stderr).toBe(0);
+    expect(JSON.parse(withColor.stdout)).toMatchObject({ name: "Moon Base", color: "orchid" });
+    // Jede Farbe der Palette geht durch.
+    for (const color of PROJECT_COLORS) {
+      const result = await kiste(["project", "create", "Moon Base", "--color", color, "--json"], {
+        env,
+        fetch,
+      });
+      expect(result.code, color).toBe(0);
+    }
+    // Ohne `--color` fehlt der Schlüssel im Body ganz: Ein Server ohne Farben (vor ADR 0029) lehnt ihn nicht ab, und
+    // der neue vergibt die nächste freie.
+    const without = await kiste(["project", "create", "Moon Base", "--json"], { env, fetch });
+    expect(JSON.parse(without.stdout).color).toBe("teal");
+    expect(requests.map(jsonBody)).toEqual([
+      { name: "Moon Base", color: "orchid" },
+      ...PROJECT_COLORS.map((color) => ({ name: "Moon Base", color })),
+      { name: "Moon Base" },
+    ]);
+    expect(requests.at(-1)?.body.toString()).not.toContain("color");
   });
 
   test("Slug vergeben: Exit 1 mit dem vorhandenen Projekt, Code slug_taken auch in --json", async () => {
@@ -148,6 +186,12 @@ describe("project create", () => {
       [["project", "create", "A", "--slug", "moon--base"], 'not "moon--base"'],
       [["project", "create", "A", "--slug", "x".repeat(65)], "at most 64 characters"],
       [["project", "create", "A", "--idempotency-key", "mit leerzeichen"], "--idempotency-key"],
+      [
+        ["project", "create", "A", "--color", "pink"],
+        `--color must be one of ${PROJECT_COLORS.join(", ")}, not "pink".`,
+      ],
+      [["project", "create", "A", "--color", "AMBER"], 'not "AMBER"'],
+      [["project", "create", "A", "--color", ""], 'not ""'],
       [["project"], "project needs a subcommand: create."],
       [["project", "delete", "A"], 'project needs a subcommand: create, not "delete".'],
     ] as const) {
@@ -162,7 +206,11 @@ describe("project create", () => {
     expect((await kiste(["--help"])).stdout).toContain("project <create> …");
     const help = (await kiste(["project", "--help"])).stdout;
     for (const text of [
-      "project create <name> [--slug <slug>] [--description <text|@file>] [--idempotency-key <key>]",
+      "project create <name> [--slug <slug>] [--description <text|@file>] [--color <color>] [--idempotency-key <key>]",
+      // Die Hilfe nennt die zehn Schlüssel, in der Reihenfolge der Vergabe, und was ohne `--color` gilt.
+      "--color <color>",
+      `The color of the project in the web UI, one of ${PROJECT_COLORS.join(", ")}`,
+      "(default: the first of these no project has, else the least used one)",
       "Only an agent",
       "token for all projects",
       "slug_taken",

@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { minRole, TOKEN_SCOPES, type TokenScope } from "@kiste/core";
+import { minRole, PROJECT_COLORS, TOKEN_SCOPES, type TokenScope } from "@kiste/core";
 import { createComment } from "@kiste/core/db";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -755,6 +755,8 @@ describe("Werkzeuge", () => {
         slug: "moon-base",
         name: "Moon Base",
         description: "Alles für den Mond",
+        // Das Projekt Space Boys aus `setup` hat `amber`; Moon Base bekommt die nächste freie Farbe.
+        color: "teal",
         role: "editor",
         url: `${TEST_PUBLIC_URL}/p/moon-base`,
       });
@@ -768,6 +770,37 @@ describe("Werkzeuge", () => {
         actor: { auth: "token", handle: "comfy-bot", kind: "agent" },
         project: { id: project.id, slug: "moon-base" },
       });
+    });
+
+    test("color (ADR 0029): ohne Angabe die nächste freie Farbe, mit Angabe genau diese; das Schema nennt die zehn Schlüssel", async () => {
+      const t = await setup();
+      const { client, ok, fails } = await t.agentMcp();
+      const tool = (await client.listTools()).tools.find((tool) => tool.name === "create_project");
+      if (!tool) throw new Error("create_project fehlt");
+      const { properties, required } = tool.inputSchema as {
+        properties: Record<string, { enum?: string[] }>;
+        required?: string[];
+      };
+      expect(properties.color?.enum).toEqual([...PROJECT_COLORS]);
+      // Optional: Ein Aufruf ohne `color` (jeder bisherige Agent) gilt weiter.
+      expect(required).not.toContain("color");
+      expect(tool.description).toContain("color");
+
+      // Space Boys (aus `setup`) trägt `amber`.
+      expect((await ok("create_project", { name: "Ohne Farbe" })).color).toBe("teal");
+      const chosen = await ok("create_project", { name: "Mit Farbe", color: "orchid" });
+      expect(chosen.color).toBe("orchid");
+      expect((await ok("create_project", { name: "Wieder ohne" })).color).toBe("violet");
+      // Die Farbe steht beim Projekt, nicht nur in der Antwort des Werkzeugs.
+      expect((await t.api("GET", `/projects/${chosen.slug}`)).body.color).toBe("orchid");
+
+      // Eine unbekannte Farbe lehnt schon das Werkzeug ab; es entsteht nichts.
+      const before = (await t.api("GET", "/projects")).body.items.length;
+      const error = await fails("create_project", { name: "Falsch", color: "pink" });
+      // Die Meldung nennt das Feld und die gültigen Schlüssel.
+      expect(error).toContain("color");
+      expect(error).toContain("brick");
+      expect((await t.api("GET", "/projects")).body.items).toHaveLength(before);
     });
 
     test("idempotencyKey: dieselbe Antwort, kein zweites Projekt; ohne Schlüssel slug_taken mit dem vorhandenen Projekt", async () => {
