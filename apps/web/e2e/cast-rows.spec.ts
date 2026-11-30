@@ -114,7 +114,9 @@ test("„Durchgang starten · n“ haftet im Zustand „Neu“ am unteren Rand u
   await page.setViewportSize({ width: 1280, height: 700 });
   await page.goto("/p/kritzel?state=new");
   await expect(rows(page)).toHaveCount(14);
-  const dock = page.locator("[data-slot=pass-dock]").getByRole("link", { name: "Start pass · 14" });
+  const dock = page
+    .locator("[data-slot=pass-dock]")
+    .getByRole("link", { name: "Start pass, 14 new" });
   // Die Liste ist länger als das Fenster: Der Knopf steht trotzdem am unteren Rand im Bild.
   await expect(dock).toBeInViewport();
   const box = await dock.boundingBox();
@@ -162,7 +164,9 @@ test.describe("phone, 390 × 844", () => {
     await project(page, baseURL, ["Eins", "Zwei", "Drei", "Vier", "Fünf"]);
     await page.goto("/p/kritzel?state=new");
     await expect(rows(page)).toHaveCount(5);
-    await expect(page.getByRole("link", { name: "Start pass · 5" })).toBeInViewport();
+    await expect(
+      page.locator("[data-slot=pass-dock]").getByRole("link", { name: "Start pass, 5 new" }),
+    ).toBeInViewport();
     await expect(actionsOf(page, "Eins")).toHaveCSS("opacity", "1");
     await expectPhoneFit(page, "cast list with the pass dock");
 

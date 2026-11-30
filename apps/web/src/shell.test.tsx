@@ -251,6 +251,11 @@ test("Strg+K gilt ebenso; in der Bibliothek holt es den Fokus zurück und lässt
   await waitFor(() => expect(document.activeElement).toBe(field));
   expect(field.value).toBe("hull");
   expect(router.state.location.search).toEqual({ q: "hull" });
+  // Seitenleiste und Suchfeld nennen das Kürzel gleich, wie die Plattform es schreibt (jsdom ist kein Mac).
+  expect(field.parentElement?.querySelector("kbd")?.textContent).toBe("Ctrl K");
+  expect(screen.getByRole("navigation", { name: "Main" }).querySelector("kbd")?.textContent).toBe(
+    "Ctrl K",
+  );
 });
 
 test("K ohne Strg oder Meta, mit Alt oder Umschalt tut nichts", async () => {

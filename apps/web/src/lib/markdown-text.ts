@@ -65,8 +65,9 @@ function decodeEntity(match: string, dec?: string, hex?: string, name?: string) 
 }
 
 /**
- * Die Blöcke Zeile für Zeile: Überschriften, Zitate, Trennlinien, Aufzählungen, Definitionen und Tabellen verlieren ihre
- * Zeichen. Eine Zahl mit Punkt am Zeilenanfang ist nur dann eine Liste, wenn davor keine Zeile Fließtext steht oder sie
+ * Die Blöcke Zeile für Zeile: Überschriften, Zitate, Trennlinien, Aufzählungen, Fußnoten und Tabellen verlieren ihre
+ * Zeichen, Link-Definitionen fallen ganz weg.
+ * Eine Zahl mit Punkt am Zeilenanfang ist nur dann eine Liste, wenn davor keine Zeile Fließtext steht oder sie
  * mit 1 beginnt (CommonMark: Nur `1.` unterbricht einen Absatz); sonst bleibt sie Text („erschien\n2019. Seitdem …“).
  */
 function stripBlocks(text: string) {
@@ -81,8 +82,10 @@ function stripBlocks(text: string) {
         return "";
       }
       if (RULE_LINE.test(line) || (hasTable && TABLE_SEPARATOR.test(line))) return "";
-      if (LINK_DEFINITION.test(line)) return "";
-      line = line.replace(HEADING, "").replace(FOOTNOTE_DEFINITION, "");
+      // Eine Fußnote behält ihren Text (er steht wie im gerenderten Markdown am Ende), eine Link-Definition fällt weg.
+      if (FOOTNOTE_DEFINITION.test(line)) line = line.replace(FOOTNOTE_DEFINITION, "");
+      else if (LINK_DEFINITION.test(line)) return "";
+      line = line.replace(HEADING, "");
       const ordered = line.match(ORDERED);
       if (BULLET.test(line)) {
         line = line.replace(BULLET, "");

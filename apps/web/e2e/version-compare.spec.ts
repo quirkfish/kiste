@@ -162,7 +162,7 @@ test("version compare: pick two versions, see them side by side, move the slider
   await expect(diff.getByRole("row", { name: /^Format/ })).toHaveCount(0); // beide PNG
 
   // Schieberegler: beide Bilder übereinander, trotz verschiedener Größe auf derselben Anzeigegröße.
-  await page.getByRole("button", { name: "Slider" }).click();
+  await page.getByRole("radio", { name: "Slider" }).click();
   const [red, blue] = [imageOf(stageOf(page), 1), imageOf(stageOf(page), 2)];
   await expect(red).toHaveJSProperty("naturalWidth", 320);
   await expect(blue).toHaveJSProperty("naturalWidth", 640);
@@ -204,7 +204,7 @@ test("version compare: pick two versions, see them side by side, move the slider
   expect(await percentOf(slider)).toBeLessThanOrEqual(76);
   expect(await shownBesides(page, slider, red)).toEqual({ left: [RED_SEEN], right: [BLUE_SEEN] });
   // Zurück zur Ansicht nebeneinander.
-  await page.getByRole("button", { name: "Side by side" }).click();
+  await page.getByRole("radio", { name: "Side by side" }).click();
   await expect(sliderOf(page)).toHaveCount(0);
   await expect(imageOf(region(page, "Version 2"), 2)).toBeVisible();
 });
@@ -217,7 +217,7 @@ test("version compare: on a narrow image the divider stays on the image and ever
   await seedHull(baseURL, [RED_TALL, BLUE_TALL]);
 
   await page.goto(COMPARE);
-  await page.getByRole("button", { name: "Slider" }).click();
+  await page.getByRole("radio", { name: "Slider" }).click();
   const [red, blue] = [imageOf(stageOf(page), 1), imageOf(stageOf(page), 2)];
   await expect(red).toHaveJSProperty("naturalWidth", 240);
   await expect(blue).toHaveJSProperty("naturalWidth", 480);
@@ -351,7 +351,7 @@ test.describe("on a phone", () => {
     await expect(region(page, "Differences in metadata").getByText("a blue hull")).toBeVisible();
     expect(await overflows(page)).toBe(false);
 
-    await page.getByRole("button", { name: "Slider" }).tap();
+    await page.getByRole("radio", { name: "Slider" }).tap();
     await expect(imageOf(stageOf(page), 2)).toHaveJSProperty("naturalWidth", 640);
     expect(await overflows(page)).toBe(false);
     const slider = sliderOf(page);

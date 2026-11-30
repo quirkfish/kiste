@@ -405,7 +405,7 @@ test("ohne Bild auf einer Seite: kein Schieberegler, die andere Seite zeigt weit
   server();
   const { page } = await open(`${COMPARE}?a=1&b=3`);
 
-  expect(page.queryByRole("button", { name: "Slider" })).toBeNull();
+  expect(page.queryByRole("radio", { name: "Slider" })).toBeNull();
   expect(await side(page, "Version 1").findByRole("application")).toBeTruthy();
   // Version 3 ist ein Archiv: Dateiinfo mit Download, wie auf der Detailseite.
   const archive = side(page, "Version 3");
@@ -421,15 +421,15 @@ test("ohne Bild auf einer Seite: kein Schieberegler, die andere Seite zeigt weit
 test("Schieberegler: Ansicht umschalten; beide Bilder übereinander, die Seiten behalten ihre Angaben", async () => {
   server();
   const { page } = await open(`${COMPARE}?a=1&b=2`);
-  const sideBySide = page.getByRole("button", { name: "Side by side" });
-  const sliderMode = page.getByRole("button", { name: "Slider" });
-  expect(sideBySide.getAttribute("aria-pressed")).toBe("true");
-  expect(sliderMode.getAttribute("aria-pressed")).toBe("false");
+  const sideBySide = page.getByRole("radio", { name: "Side by side" });
+  const sliderMode = page.getByRole("radio", { name: "Slider" });
+  expect(sideBySide.getAttribute("aria-checked")).toBe("true");
+  expect(sliderMode.getAttribute("aria-checked")).toBe("false");
   await side(page, "Version 1").findByRole("application");
 
   fireEvent.click(sliderMode);
-  expect(sliderMode.getAttribute("aria-pressed")).toBe("true");
-  expect(sideBySide.getAttribute("aria-pressed")).toBe("false");
+  expect(sliderMode.getAttribute("aria-checked")).toBe("true");
+  expect(sideBySide.getAttribute("aria-checked")).toBe("false");
   // Ein gemeinsamer Rahmen statt zweier Viewer; die Angaben zu den Versionen bleiben.
   const stage = await page.findByRole("application", {
     name: "Image comparison: Hull (version 1) and Hull (version 2)",
@@ -463,7 +463,7 @@ const layers = (page: ReturnType<typeof within>) =>
 test("Schieberegler: gleiche Anzeigegröße für unterschiedlich große Bilder, jedes zeigt nur seine Seite", async () => {
   server();
   const { page } = await open(`${COMPARE}?a=1&b=2`);
-  fireEvent.click(page.getByRole("button", { name: "Slider" }));
+  fireEvent.click(page.getByRole("radio", { name: "Slider" }));
   await page.findByRole("slider");
 
   // 512 × 512 und 1024 × 768: beide liegen auf der Fläche, in die beide passen (1024 × 768), eingepasst in den Rahmen 800 × 600.
@@ -489,7 +489,7 @@ test("Schieberegler: gleiche Anzeigegröße für unterschiedlich große Bilder, 
 test("Schieberegler per Tastatur: Pfeile, Bild auf/ab, Pos1 und Ende; Werte stehen in ARIA", async () => {
   server();
   const { page } = await open(`${COMPARE}?a=1&b=2`);
-  fireEvent.click(page.getByRole("button", { name: "Slider" }));
+  fireEvent.click(page.getByRole("radio", { name: "Slider" }));
   const handle = slider(page);
 
   expect(handle.getAttribute("aria-orientation")).toBe("horizontal");
@@ -533,7 +533,7 @@ test("Schieberegler per Tastatur: Pfeile, Bild auf/ab, Pos1 und Ende; Werte steh
 test("Schieberegler per Maus und Finger: Ziehen verschiebt die Linie, nicht das Bild", async () => {
   server();
   const { page } = await open(`${COMPARE}?a=1&b=2`);
-  fireEvent.click(page.getByRole("button", { name: "Slider" }));
+  fireEvent.click(page.getByRole("radio", { name: "Slider" }));
   const handle = slider(page);
   // Zoomen, damit das Bild ragt und sich verschieben ließe.
   fireEvent.click(page.getByRole("button", { name: "Actual size (1:1)" }));
@@ -586,7 +586,7 @@ const lineAt = (handle: HTMLElement) => Number.parseFloat(handle.style.left);
 test("Schieberegler: Die Linie wandert nur über das Bild, nicht über den leeren Rand des Rahmens", async () => {
   server(portraitPair());
   const { page } = await open(`${COMPARE}?a=1&b=2`);
-  fireEvent.click(page.getByRole("button", { name: "Slider" }));
+  fireEvent.click(page.getByRole("radio", { name: "Slider" }));
   const handle = await page.findByRole("slider");
   const clips = () => layers(page).map((layer) => layer.clip);
 
@@ -627,7 +627,7 @@ test("Schieberegler: Die Linie wandert nur über das Bild, nicht über den leere
 test("Schieberegler per Maus: Der Zeiger im Rand neben dem Bild setzt die Linie an dessen Kante", async () => {
   server(portraitPair());
   const { page } = await open(`${COMPARE}?a=1&b=2`);
-  fireEvent.click(page.getByRole("button", { name: "Slider" }));
+  fireEvent.click(page.getByRole("radio", { name: "Slider" }));
   const handle = await page.findByRole("slider");
   const pointer = (type: "pointerDown" | "pointerMove" | "pointerUp", clientX: number) =>
     fireEvent[type](handle, {
@@ -661,7 +661,7 @@ test("Schieberegler per Maus: Der Zeiger im Rand neben dem Bild setzt die Linie 
 test("Schieberegler: Zoomt man über den Rahmen hinaus, bleibt die Linie im Rahmen und folgt dem Rahmen", async () => {
   server(portraitPair());
   const { page } = await open(`${COMPARE}?a=1&b=2`);
-  fireEvent.click(page.getByRole("button", { name: "Slider" }));
+  fireEvent.click(page.getByRole("radio", { name: "Slider" }));
   const handle = await page.findByRole("slider");
   for (let i = 0; i < 5; i++) fireEvent.click(page.getByRole("button", { name: "Zoom in" })); // 300 px -> 916 px Breite
   fireEvent.keyDown(handle, { key: "Home" });
@@ -676,7 +676,7 @@ test("Schieberegler: Zoomt man über den Rahmen hinaus, bleibt die Linie im Rahm
 test("Pfeiltasten am Regler verschieben nicht das Bild; am Rahmen schon", async () => {
   server();
   const { page } = await open(`${COMPARE}?a=1&b=2`);
-  fireEvent.click(page.getByRole("button", { name: "Slider" }));
+  fireEvent.click(page.getByRole("radio", { name: "Slider" }));
   const handle = slider(page);
   const stage = page.getByRole("application");
   fireEvent.click(page.getByRole("button", { name: "Actual size (1:1)" }));
@@ -708,7 +708,7 @@ test("Schieberegler: zuerst die Thumbnails beider Versionen, die Originale erst 
     renditions: { [`${HULL.id}/1`]: thumb(T1), [`${HULL.id}/2`]: thumb(T2) },
   });
   const { page } = await open(`${COMPARE}?a=1&b=2`);
-  fireEvent.click(page.getByRole("button", { name: "Slider" }));
+  fireEvent.click(page.getByRole("radio", { name: "Slider" }));
   await page.findByRole("slider");
   const sources = () =>
     [...document.querySelectorAll("main img")].map((i) => i.getAttribute("src"));
@@ -732,7 +732,7 @@ test("Schieberegler: zuerst die Thumbnails beider Versionen, die Originale erst 
 test("Ladefehler eines Bildes im Vergleich nennt, welche Version es ist", async () => {
   server();
   const { page } = await open(`${COMPARE}?a=1&b=2`);
-  fireEvent.click(page.getByRole("button", { name: "Slider" }));
+  fireEvent.click(page.getByRole("radio", { name: "Slider" }));
   await page.findByRole("slider");
 
   fireEvent.error(page.getByRole("img", { name: "Hull (version 2)" }));
@@ -748,13 +748,13 @@ test("Ladefehler eines Bildes im Vergleich nennt, welche Version es ist", async 
 test("Wechsel der Versionen in der Adresse beginnt neu: neue Daten, Ansicht zurück auf nebeneinander", async () => {
   server([V1, V2, version(HULL.id, 3, { ...V2, id: "v3png", number: 3, note: "third" })]);
   const { page, router } = await open(`${COMPARE}?a=1&b=2`);
-  fireEvent.click(page.getByRole("button", { name: "Slider" }));
+  fireEvent.click(page.getByRole("radio", { name: "Slider" }));
   await page.findByRole("slider");
 
   router.history.push(`${COMPARE}?a=2&b=3`);
   await page.findByText("third");
   expect(page.queryByRole("region", { name: "Version 1" })).toBeNull();
-  expect(page.getByRole("button", { name: "Side by side" }).getAttribute("aria-pressed")).toBe(
+  expect(page.getByRole("radio", { name: "Side by side" }).getAttribute("aria-checked")).toBe(
     "true",
   );
   expect(await side(page, "Version 3").findByRole("application")).toBeTruthy();

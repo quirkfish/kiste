@@ -156,8 +156,12 @@ const progress = () =>
 test("Einstieg: „Durchgang starten · n“ im Kopf, mit dem Typfilter der Liste; daneben „… als gesehen markieren“", async () => {
   server();
   renderApp("/p/space-boys?type=audio");
-  const start = await screen.findByRole("link", { name: "Start pass, 3 new" });
-  expect(start.getAttribute("href")).toBe("/p/space-boys/durchgang?type=audio");
+  // Im Kopf und im Dock unter der Liste derselbe Name; beide nehmen den Typfilter mit.
+  const starts = await screen.findAllByRole("link", { name: "Start pass, 3 new" });
+  expect(starts.map((start) => start.getAttribute("href"))).toEqual([
+    "/p/space-boys/durchgang?type=audio",
+    "/p/space-boys/durchgang?type=audio",
+  ]);
   expect(screen.getByRole("button", { name: "Mark 4 in the project as seen" })).toBeTruthy();
 });
 

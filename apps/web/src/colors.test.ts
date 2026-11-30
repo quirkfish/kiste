@@ -156,7 +156,9 @@ function pairs(theme: Record<string, string>, tints: readonly number[]) {
     named("ring", "background", RING),
     named("ring", "card", RING),
     named("ring", "muted", RING),
-    // Der Feldrand macht ein Feld erkennbar (WCAG 1.4.11): 3:1 gegen die Flächen, auf denen Felder stehen.
+    // Der Feldrand macht ein Feld erkennbar (WCAG 1.4.11): 3:1 gegen die Flächen, auf denen Felder stehen (gemessen in
+    // #423: nur Karte, Popover und Arbeitsfläche; innen ist jedes Feld `card`). Auf `background`, `secondary` und `accent`
+    // hätte er 2,75 bis 2,89:1, dort steht keins (ADR 0029, Nachträge).
     ...["card", "popover", "muted"].map((bg) => named("input", bg, RING)),
     // Urteilstasten auf der Karte und unter dem Zeiger (`accent`): Keiner passt rot, Kommentieren gelb; „destructive“ auf
     // allen Flächen steht schon oben.
@@ -447,6 +449,32 @@ test("Projektfarben: ink ist auf der Fläche lesbar", () => {
   expect(failing(list)).toEqual([]);
 });
 
+test("Projektfarben: die Zahl auf der Projektfarbe (Pille in „Durchgang starten · n“ und am aktuellen Projekt) ist lesbar", () => {
+  // Ton und Form stehen einmal in `crate.tsx` (`CRATE_COUNT`, `COUNT_PILL`); gelesen wird die Quelle, damit der Test nicht
+  // von ihr abweichen kann. Die Pille ist 11,5 px groß, braucht also 4,5:1.
+  const source = readFileSync(join(import.meta.dirname, "components/crate.tsx"), "utf8");
+  const tone = /CRATE_COUNT\s*=\s*"([^"]+)"/.exec(source)?.[1] ?? "";
+  const fg = /(?:^|\s)text-([\w-]+)/.exec(tone)?.[1] ?? "";
+  const bg = /(?:^|\s)bg-([\w-]+)/.exec(tone)?.[1] ?? "";
+  expect([fg, bg].every((name) => name.startsWith("crate"))).toBe(true);
+  expect(/text-\[11\.5px\]/.test(/COUNT_PILL\s*=\s*"([^"]+)"/.exec(source)?.[1] ?? "")).toBe(true);
+  const list = crates().map(([key, vars]) => ({
+    label: `Pille: ${fg} auf ${bg} (${key})`,
+    fg: rgb(vars, fg),
+    bg: rgb(vars, bg),
+    px: 11.5,
+  }));
+  expect(list).toHaveLength(10);
+  expect(failing(list)).toEqual([]);
+  // Beide Orte nehmen diesen Ton; eine mit Schwarz abgedunkelte Fläche (früher `bg-black/15` und `/20`) fiel bei teal,
+  // brick und moss unter 4,5:1.
+  for (const file of ["components/cast/start-pass-link.tsx", "components/nav-parts.tsx"]) {
+    const text = readFileSync(join(import.meta.dirname, file), "utf8");
+    expect(/CrateCount|CRATE_COUNT/.test(text), file).toBe(true);
+    expect(text, file).not.toMatch(/bg-black\//);
+  }
+});
+
 test("Projektfarben: der Fokus der Taste `crate` hebt sich bei jeder Farbe ab (Rahmen in foreground mit Abstand)", () => {
   // `ring` liegt auf der Projektfarbe und hätte auf Cobalt kaum Kontrast (Prüfung zu #392). Der Rahmen der Variante steht
   // deshalb mit Abstand: Neben ihm liegt auf beiden Seiten der Grund (Arbeitsfläche, Karte, Seite), nie die Projektfarbe.
@@ -495,12 +523,13 @@ test("Projektfarben: die Regeln in `index.css` sind genau die Palette aus `@kist
   expect(crates().map(([key]) => key)).toEqual([...PROJECT_COLORS]);
 });
 
-/** Alle Quelltexte der Oberfläche (ohne Tests). */
-function sources(dir = import.meta.dirname): { file: string; text: string }[] {
+/** Alle Quelltexte der Oberfläche, ohne Tests (mit `tests` auch sie). */
+function sources(dir = import.meta.dirname, tests = false): { file: string; text: string }[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
-    if (entry.isDirectory()) return sources(path);
-    if (!/\.(tsx?|css)$/.test(entry.name) || /\.test\.tsx?$/.test(entry.name)) return [];
+    if (entry.isDirectory()) return sources(path, tests);
+    if (!/\.(tsx?|css)$/.test(entry.name) || (!tests && /\.test\.tsx?$/.test(entry.name)))
+      return [];
     return [{ file: path.slice(import.meta.dirname.length + 1), text: readFileSync(path, "utf8") }];
   });
 }
@@ -544,8 +573,9 @@ test("Fokusring: überall voll deckend, damit er 3:1 erreicht", () => {
   ).toBeGreaterThanOrEqual(3);
 });
 
-test("`cn` kommt überall aus `@/lib/utils`, das die eigenen Formen kennt", () => {
-  const direct = sources()
+test("`cn` kommt überall aus `@/lib/utils`, das die eigenen Formen kennt, auch in Tests", () => {
+  // Auch Tests: Ein Test, der Klassen mit dem rohen `cn` zusammensetzt, sähe ein anderes Ergebnis als die Bausteine.
+  const direct = sources(import.meta.dirname, true)
     .filter(({ file, text }) => file !== "lib/utils.ts" && /from "cn(?:\/[\w-]+)?"/.test(text))
     .map(({ file }) => file);
   expect(direct).toEqual([]);

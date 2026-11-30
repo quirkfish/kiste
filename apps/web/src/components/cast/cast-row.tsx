@@ -34,13 +34,15 @@ const REASON_ICONS: Partial<Record<InboxReason, typeof CheckIcon>> = {
 };
 
 /** Warum ein Asset auf dich wartet, als Marke (Gründe der Sicht `me`, ADR 0021). */
-function ReasonChip({ reason }: { reason: InboxReason }) {
+export function ReasonChip({ reason, className }: { reason: InboxReason; className?: string }) {
   const { t } = useTranslation();
   const Icon = REASON_ICONS[reason];
   return (
-    <Badge className={cn("gap-1", reason === "fix_reported" && "bg-signal/10 text-signal")}>
+    <Badge
+      className={cn("gap-1", reason === "fix_reported" && "bg-signal/10 text-signal", className)}
+    >
       {Icon && <Icon className="size-3" aria-hidden />}
-      {t([`cast.reason.${reason}`, `inbox.reason.${reason}`], { count: 0 })}
+      {t([`cast.reason.${reason}`, `start.reason.${reason}`], { count: 0 })}
     </Badge>
   );
 }
@@ -101,7 +103,7 @@ export function CastStand({
 
 /** Ein Link in der Zeile: am Handy 44 px (Tippfläche), die Schrift bleibt. */
 const ROW_LINK =
-  "inline-flex items-center break-words underline-offset-3 hover:underline max-lg:min-h-11 max-lg:min-w-11";
+  "inline-flex min-w-0 items-center wrap-anywhere underline-offset-3 hover:underline max-lg:min-h-11 max-lg:min-w-11";
 
 /** Der Name als Link zur Seite des Assets bzw. Sets. */
 export function CastName({
@@ -182,7 +184,8 @@ export function CastRow({
       className="group/row grid grid-cols-[4rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 rounded-row bg-card p-2 pr-3 shadow-edge ring-1 ring-border transition-shadow duration-120 hover:ring-[var(--crate,var(--ring))] motion-reduce:transition-none data-open:ring-[var(--crate,var(--ring))] lg:grid-cols-[6rem_minmax(0,1.3fr)_minmax(0,1.5fr)_auto] lg:gap-x-4 lg:pr-3.5"
     >
       <CastPreview entry={entry} className="h-12 w-16 rounded-[14px] lg:w-24" />
-      <div className="grid min-w-0">
+      {/* `minmax(0,1fr)`: Eine `auto`-Spur wüchse mit einem langen Namen ohne Leerzeichen über die Zeile hinaus. */}
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)]">
         <CastName entry={entry} project={project} className="type-row-title" />
         {usage.path ? (
           <span className="flex min-w-0 items-baseline gap-1.5 font-mono text-muted-foreground text-xs">

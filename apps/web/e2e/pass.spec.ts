@@ -63,7 +63,11 @@ test("keyboard only: eight sounds judged; 2 then Enter takes candidate 2, B play
   const { data, assets, set } = await project(page, baseURL);
   const played = await recordPlayback(page);
   await page.goto("/p/kritzel");
-  await page.getByRole("link", { name: "Start pass, 8 new" }).click();
+  // Kopf und Dock tragen denselben Namen; hier der im Kopf.
+  await page
+    .locator("[data-slot=project-heading]")
+    .getByRole("link", { name: "Start pass, 8 new" })
+    .click();
   await expect(page).toHaveURL(/\/p\/kritzel\/durchgang$/);
   await expect(page.getByText("1 of 8", { exact: true })).toBeVisible();
   // Ohne Geste auf dieser Seite spielt nichts von selbst; der Knopf zum Abspielen steht da.

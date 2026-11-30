@@ -1,7 +1,7 @@
 import type { AssetType, CastState } from "@kiste/core";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { Link, useRouter } from "@tanstack/react-router";
-import { LayoutGridIcon, ListIcon, PlayIcon } from "lucide-react";
+import { useRouter } from "@tanstack/react-router";
+import { LayoutGridIcon, ListIcon } from "lucide-react";
 import { Fragment, type ReactNode, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { castCountsQuery, castQuery } from "@/api";
@@ -17,6 +17,7 @@ import {
 } from "@/components/cast/cast-head";
 import { CastRow, castDetailsId, stateLabelKey } from "@/components/cast/cast-row";
 import { RowActions } from "@/components/cast/row-actions";
+import { StartPassLink } from "@/components/cast/start-pass-link";
 import { useProjectNew } from "@/components/cast/use-new";
 import { VerdictActions } from "@/components/cast/verdict-actions";
 import { judgedAssetIds, useVerdicts, verdictPlace } from "@/components/cast/verdicts";
@@ -275,25 +276,18 @@ function PassDock({
   type: CastSearch["type"];
   count: number;
 }) {
-  const { t } = useTranslation();
   return (
     <div
       data-slot="pass-dock"
       className="pointer-events-none sticky -bottom-[max(1rem,env(safe-area-inset-bottom))] z-10 -mx-4 -mb-[max(1rem,env(safe-area-inset-bottom))] flex justify-center bg-linear-to-b from-transparent to-55% to-muted px-4 pt-6 pb-[max(1rem,env(safe-area-inset-bottom))] lg:-bottom-6 lg:-mx-6 lg:-mb-6 lg:pb-6"
     >
-      <Button asChild variant="crate" size="lg" className="pointer-events-auto">
-        {/* Wie „Durchgang starten · n“ im Kopf; der Name unterscheidet die beiden. */}
-        <Link
-          to="/p/$project/durchgang"
-          params={{ project }}
-          search={{ type, at: undefined }}
-          aria-label={t("cast.dock.startPass", { count })}
-        >
-          <PlayIcon className="fill-current" />
-          {t("cast.startPass")}
-          <span className="mono rounded-full bg-black/15 px-2 text-xs">{count}</span>
-        </Link>
-      </Button>
+      <StartPassLink
+        project={project}
+        count={count}
+        type={type}
+        size="lg"
+        className="pointer-events-auto"
+      />
     </div>
   );
 }

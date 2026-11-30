@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
 import { CastPreview } from "@/components/cast/cast-preview";
-import { CastName, CastStand, StateTag } from "@/components/cast/cast-row";
+import { CastName, CastStand, ReasonChip, StateTag } from "@/components/cast/cast-row";
 import type { CastEntry } from "@/lib/cast";
 
 /**
  * Eine Karte im Raster der Besetzung (ADR 0029, Abschnitt 6): Vorschau mit Nummer (die Stelle in der Liste), Name und
- * Anhänger des Zustands mit dem Satz zum Stand. Ein Klick auf die Karte öffnet die Seite des Assets bzw. Sets (der Name
+ * Anhänger des Zustands mit dem Satz zum Stand; wartet es auf dich, darunter der erste Grund. Ein Klick auf die Karte
+ * öffnet die Seite des Assets bzw. Sets (der Name
  * ist der Link und deckt die Karte ab); die Handlung (`actions`, `RowActions`) und „Abspielen“ bei Ton liegen darüber.
  * Ab `lg` steht die Handlung oben rechts auf der Vorschau (bei Zeiger oder Fokus), am Handy unter dem Namen.
  */
@@ -55,6 +56,12 @@ export function CastCard({
           <StateTag state={entry.state} synced={synced} />
           <CastStand entry={entry} synced={synced} className="truncate" />
         </div>
+        {entry.reasons[0] && (
+          <div className="flex min-w-0">
+            {/* Auf der schmalen Karte darf der Grund umbrechen, statt aus ihr herauszuragen. */}
+            <ReasonChip reason={entry.reasons[0]} className="min-w-0 shrink" />
+          </div>
+        )}
         <div className="relative z-10 max-lg:pt-1 lg:absolute lg:top-2 lg:right-2">{actions}</div>
       </div>
     </li>

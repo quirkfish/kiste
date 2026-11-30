@@ -146,8 +146,8 @@ export function rejectInput(
 /**
  * Wo die Urteile eines Eintrags stehen: `row` an der Zeile („Neu“ und eine gemeldete Korrektur), `details` im
  * Aufgeklappten (jeder andere Zustand), `none` gar nicht. Ein Asset, das auf eine Wahl unter Kandidaten ohne Favorit wartet,
- * behält seinen Weg in den Eingang und bekommt nur „Nehmen“ an den Kandidaten; ein Set ohne Ziel ebenso. „Nehmen“ steht
- * immer an den Kandidaten im Aufgeklappten.
+ * behält seinen Weg zur Frage (Set-Seite) und bekommt nur „Nehmen“ an den Kandidaten; ein Set ohne Ziel ebenso.
+ * „Nehmen“ steht immer an den Kandidaten im Aufgeklappten.
  */
 export function verdictPlace(entry: CastEntry): "row" | "details" | "none" {
   if (entry.kind !== "asset" || entry.currentVersion === null) return "none";

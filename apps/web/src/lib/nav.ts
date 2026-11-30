@@ -10,6 +10,9 @@ export const LIBRARY = "/bibliothek";
 /** `id` des Suchfelds der Bibliothek; ⌘K fokussiert es. */
 export const SEARCH_FIELD_ID = "library-search";
 
+/** Das Kürzel für die Suche, wie die Plattform es schreibt (Seitenleiste und Suchfeld der Bibliothek). */
+export const SEARCH_SHORTCUT = /Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘K" : "Ctrl K";
+
 /**
  * Welches Projekt der Seitenleiste zur aktuellen Ansicht gehört: auf seinen Seiten und in der Bibliothek mit `?project=`.
  * In der Bibliothek ohne Projekt `{}` (dort ist „Bibliothek“ der aktuelle Eintrag, auch mit Suchbegriff oder Filtern),

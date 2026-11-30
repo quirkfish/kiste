@@ -93,6 +93,14 @@ describe("markdownToPlainText", () => {
     expect(markdownToPlainText("Schritte:\n\n3. graben\n4. bauen")).toBe("Schritte: graben bauen");
   });
 
+  it("keeps the text of a footnote without its marker and drops link definitions", () => {
+    expect(
+      markdownToPlainText(
+        "Footnote[^1] and a [link][wiki].\n\n[^1]: note text\n[wiki]: https://example.com",
+      ),
+    ).toBe("Footnote and a link. note text");
+  });
+
   it("handles parentheses in link addresses", () => {
     expect(markdownToPlainText("Siehe [Wiki](https://de.wikipedia.org/wiki/Foo_(bar)) hier")).toBe(
       "Siehe Wiki hier",

@@ -32,11 +32,11 @@ function ArchivedRow({
           variant="outline"
           size="sm"
           disabled={busy}
-          aria-label={t("start.archived.restoreLabel", { name: project.name })}
+          aria-label={t("projects.restoreLabel", { name: project.name })}
           onClick={onRestore}
         >
           <ArchiveRestoreIcon />
-          {t("start.archived.restore")}
+          {t("projects.restore")}
         </Button>
       )}
     </li>

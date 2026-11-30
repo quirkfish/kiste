@@ -189,6 +189,31 @@ describe("Agenten", () => {
     }
   });
 
+  test("GET /agents trägt `lastActiveAt`: null ohne Nutzung, danach die letzte Nutzung eines seiner Tokens", async () => {
+    const t = testApp();
+    const bot = t.agent("comfy-bot");
+    t.agent("idle-bot");
+    const byHandle = async () => {
+      const { status, body } = await t.api("GET", "/agents");
+      expect(status).toBe(200);
+      return new Map<string, { lastActiveAt: string | null }>(
+        body.items.map((a: { handle: string; lastActiveAt: string | null }) => [a.handle, a]),
+      );
+    };
+    const before = await byHandle();
+    expect(before.get("comfy-bot")?.lastActiveAt).toBeNull();
+    expect(before.get("idle-bot")?.lastActiveAt).toBeNull();
+
+    const start = Date.now();
+    expect((await t.token(bot.id).request("GET", "/projects")).status).toBe(200);
+    const after = await byHandle();
+    const active = after.get("comfy-bot")?.lastActiveAt;
+    expect(typeof active).toBe("string");
+    expect(new Date(active as string).getTime()).toBeGreaterThanOrEqual(start);
+    expect(new Date(active as string).getTime()).toBeLessThanOrEqual(Date.now());
+    expect(after.get("idle-bot")?.lastActiveAt).toBeNull();
+  });
+
   test("Tokens verwalten keine Tokens und keine Agenten, auch nicht das persönliche Token eines Admins", async () => {
     const t = testApp();
     const admin = t.user("rainer", { isAdmin: true });

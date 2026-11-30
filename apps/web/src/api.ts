@@ -305,8 +305,8 @@ export const originQuery = (setId: string, direct: readonly Origin[]) =>
   });
 
 /**
- * Eine Liste des Eingangs (F-115): `me` „Wartet auf dich“, `agents` „Wartet auf Agenten“, seitenweise per Cursor, die
- * jüngste Änderung zuerst; mit `project` (Slug) nur dieses Projekt. Der Server leitet sie aus Status, Entscheidungen über
+ * Eine Liste aus `GET /inbox` (F-115), auf dem Start `me` „Fragen an dich“ und `agents` „Bei Claude“, seitenweise per
+ * Cursor, die jüngste Änderung zuerst; mit `project` (Slug) nur dieses Projekt. Der Server leitet sie aus Status, Entscheidungen über
  * Sets, Threads und Erwähnungen ab: Jede Änderung daran macht sie ungültig, darum liegt sie unter `ASSETS_KEY` (Status,
  * Kommentare, Uploads, Jobs und die Aktionen an Sets frischen sie damit auf, `refreshAfterComment` nennt sie ausdrücklich).
  */
@@ -442,13 +442,13 @@ export const castCountsQuery = (project: string, type: AssetType | undefined) =>
       ),
   });
 
-/** Wie oft der Eingang von selbst nachfragt, solange die Seite sichtbar ist (ms). */
+/** Wie oft Zähler und Besetzungszahlen von selbst nachfragen, solange die Seite sichtbar ist (ms). */
 const INBOX_POLL_MS = 60_000;
 
 /**
  * Die Besetzungszahlen je Projekt (ADR 0025 und 0029, `GET /cast/counts`): `counts` je Zustand und `syncedAt` für alle
- * sichtbaren aktiven Projekte in einer Abfrage. Die Seitenleiste, die Schaltfläche „Alles gesehen“ und der Leerzustand des
- * Eingangs lesen daraus `counts.new` (über `useProjectNew`); der Start braucht alle Zustände. Liegt unter `ASSETS_KEY`:
+ * sichtbaren aktiven Projekte in einer Abfrage. Die Seitenleiste und die Schaltfläche „Alles gesehen“ lesen daraus
+ * `counts.new` (über `useProjectNew`); der Start braucht alle Zustände. Liegt unter `ASSETS_KEY`:
  * Urteile, Uploads und „Alles gesehen“ ändern die Zahlen, und wer sie ändert, frischt sie mit auf.
  */
 export const castSidebarQuery = queryOptions({
@@ -458,7 +458,8 @@ export const castSidebarQuery = queryOptions({
 });
 
 /**
- * So viele Einträge haben die beiden Listen des Eingangs (Seitenleiste, Reiter); ohne Beschränkung auf ein Projekt. Sie
+ * So viele Einträge haben die beiden Listen von `GET /inbox` (Zähler „Start n“ der Seitenleiste, Titel der Listen auf dem
+ * Start); ohne Beschränkung auf ein Projekt. Sie
  * fragen jede Minute nach, solange die Seite sichtbar ist (und beim Fokus): Haben sich die Zähler geändert (ein Agent hat
  * geliefert, jemand hat woanders entschieden), sind auch die Listen veraltet und laden neu.
  */
@@ -511,8 +512,8 @@ export const commentsQuery = (assetId: string) =>
 
 /**
  * Nach einer Änderung an Kommentaren: Kommentarlisten und alles auffrischen, was ihre Folgen zeigt, also das Asset
- * (Zähler `openComments`, Aktivität), Liste und Suche, den Eingang (ein offener Thread legt den Ball zum Agenten) und die
- * Besetzung (ein offener Wurzelthread eines Menschen macht die Version zu einer beurteilten, ADR 0025). Versionen und
+ * (Zähler `openComments`, Aktivität), Liste und Suche, die Listen des Starts (ein offener Thread legt den Ball zum
+ * Agenten) und die Besetzung (ein offener Wurzelthread eines Menschen macht die Version zu einer beurteilten, ADR 0025). Versionen und
  * Renditions bleiben unberührt.
  */
 export const refreshAfterComment = (queryClient: QueryClient) =>

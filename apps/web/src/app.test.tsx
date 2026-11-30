@@ -95,7 +95,7 @@ test("der Login leert den Query-Cache: Zwischengespeicherte Daten des Vorgänger
 });
 
 test("der Login vergisst zurückgehaltene Aktionen an Sets, die einer anderen Person gehören, ohne sie zu senden", async () => {
-  // Annas Sitzung lief ab, während sie im Eingang entschied; im selben Tab meldet sich Rainer an.
+  // Annas Sitzung lief ab, während sie über Sets entschied; im selben Tab meldet sich Rainer an.
   const calls = fakeServer({ loggedIn: false });
   renderApp("/login");
   await screen.findByRole("heading", { name: "Sign in" });

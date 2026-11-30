@@ -1,4 +1,5 @@
-// Eingang des Fake-Servers (siehe `test-utils.tsx`): `GET /inbox` und `GET /inbox/counts` aus den Einträgen des Tests,
+// Die Listen des Starts im Fake-Server (siehe `test-utils.tsx`): `GET /inbox` und `GET /inbox/counts` aus den Einträgen
+// des Tests,
 // seitenweise wie der Server (der Cursor ist hier die Zahl der gelieferten Einträge). Die Einträge sind in der Reihenfolge
 // der Antwort anzugeben (neueste Änderung zuerst). Ein Asset, dessen Status sich seit dem Eintrag geändert hat (Freigeben,
 // Verwerfen), wartet nicht mehr auf den Benutzer, es sei denn, ihn hält noch ein anderer Grund; ebenso ein Set, über das

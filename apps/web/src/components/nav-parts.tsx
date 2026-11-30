@@ -1,6 +1,7 @@
 // Bausteine der Seitenleiste (ADR 0029, Abschnitt 1 und 4), die Hauptnavigation und Projekte teilen.
 import { useLocation } from "@tanstack/react-router";
 import { type ReactNode, useId } from "react";
+import { COUNT_PILL, CRATE_COUNT } from "@/components/crate";
 import { navScope } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 
@@ -67,26 +68,33 @@ export function useNavScope() {
 /**
  * Eine Zahl als Marke am Eintrag der Seitenleiste; bei 0 oder solange sie fehlt, steht nichts da. Mit `label` steht es
  * dahinter („3 neu“). Dunkel (`calm` aus) ruft: die „Fragen an dich“ am Start; sonst ist sie zurückhaltend im Ton „neu“,
- * wie „n neu“ an den Projekten, und auf der Fläche des aktuellen Projekts ein dunklerer Ton derselben Farbe. Sie
- * schrumpft nie, auch nicht dreistellig: Abgeschnitten wird der Name daneben.
+ * wie „n neu“ an den Projekten, und auf der Fläche des aktuellen Projekts (`onCrate`) umgekehrt in dessen Farbe, wie die
+ * Zahl in „Durchgang starten · n“ (`CRATE_COUNT`). Sie schrumpft nie, auch nicht dreistellig: Abgeschnitten wird der
+ * Name daneben.
  */
 export function Count({
   value,
   calm,
+  onCrate = false,
   label,
 }: {
   value: number | undefined;
   calm: boolean;
+  /** Steht auf der Fläche in Projektfarbe (das aktuelle Projekt). */
+  onCrate?: boolean;
   label?: string;
 }) {
   if (!value) return null;
   return (
     <span
       className={cn(
-        "mono ml-auto inline-flex h-5 min-w-6 shrink-0 items-center justify-center whitespace-nowrap rounded-full px-[7px] font-semibold text-[11.5px] tabular-nums",
-        calm
-          ? "bg-state-new text-state-new-fg group-aria-[current=page]:bg-black/20 group-aria-[current=page]:text-inherit"
-          : "bg-primary text-primary-foreground",
+        COUNT_PILL,
+        "ml-auto",
+        !calm
+          ? "bg-primary text-primary-foreground"
+          : onCrate
+            ? CRATE_COUNT
+            : "bg-state-new text-state-new-fg",
       )}
     >
       {label ? (

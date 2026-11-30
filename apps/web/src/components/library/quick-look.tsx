@@ -59,16 +59,22 @@ function TextPreview({ hit, version }: { hit: SearchHit; version: Version }) {
   );
 }
 
+/** Die Arten, deren Vorschau auf der Bühne steht. */
+const ON_STAGE: ReadonlySet<SearchHit["type"]> = new Set(["image", "model", "audio"]);
+
 /**
  * Die Vorschau je Art: Bild, 3D und Audio auf der Bühne (ADR 0029, Abschnitt 5; 3D und Audio bringen sie als Viewer mit),
- * Text (erste Zeilen) und die Dateiinfo als Lesefläche in der Hülle; bis die Version da ist das Thumbnail auf der Bühne.
+ * Text (erste Zeilen) und die Dateiinfo als Lesefläche in der Hülle. Bis die Version da ist, steht das Thumbnail dort, wo
+ * die Vorschau gleich steht: bei Bild, 3D und Ton auf der Bühne, sonst gerahmt in der Hülle (kein dunkler Blitz vor einer
+ * hellen Lesefläche).
  */
 function Preview({ hit, version }: { hit: SearchHit; version: Version | undefined }) {
   if (!version) {
-    return (
-      <Stage data-quick-look-stage>
-        <Thumbnail sha256={hit.thumbnailSha256} type={hit.type} />
-      </Stage>
+    const thumbnail = <Thumbnail sha256={hit.thumbnailSha256} type={hit.type} />;
+    return ON_STAGE.has(hit.type) ? (
+      <Stage data-quick-look-stage>{thumbnail}</Stage>
+    ) : (
+      <div className="overflow-hidden rounded-lg border">{thumbnail}</div>
     );
   }
   const image = viewableImage(version);

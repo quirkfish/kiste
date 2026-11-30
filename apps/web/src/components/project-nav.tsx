@@ -75,7 +75,12 @@ export function ProjectNav({ onNavigate }: { onNavigate: () => void }) {
               <span title={project.name} className="min-w-0 flex-1 truncate">
                 {project.name}
               </span>
-              <Count value={news.byProject(project.slug)?.new} calm label={t("cast.newShort")} />
+              <Count
+                value={news.byProject(project.slug)?.new}
+                calm
+                onCrate={scope?.project === project.slug}
+                label={t("cast.newShort")}
+              />
             </Link>
           </li>
         ))}

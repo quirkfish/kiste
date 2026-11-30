@@ -1,7 +1,8 @@
 import type { Project } from "@kiste/api";
 import { Link } from "@tanstack/react-router";
-import { PlayIcon, PlusIcon } from "lucide-react";
+import { PlusIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { StartPassLink } from "@/components/cast/start-pass-link";
 import { Crate } from "@/components/crate";
 import { ProjectDialog } from "@/components/project-dialog";
 import { InventoryLegend, InventoryStrip } from "@/components/start/inventory-strip";
@@ -64,13 +65,7 @@ function ProjectTile({ item }: { item: WallProject }) {
       <InventoryLegend counts={counts} synced={synced} className="-mt-1" />
       <div className="relative mt-auto flex">
         {fresh > 0 ? (
-          <Button asChild variant="crate">
-            <Link to="/p/$project/durchgang" params={params} search={{}}>
-              <PlayIcon className="fill-current" />
-              {t("start.wall.startPass")}
-              <span className="mono rounded-full bg-black/15 px-2 text-xs">{fresh}</span>
-            </Link>
-          </Button>
+          <StartPassLink project={project.slug} count={fresh} />
         ) : (
           <Button asChild variant="outline">
             <Link

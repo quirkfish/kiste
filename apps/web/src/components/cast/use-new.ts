@@ -1,4 +1,4 @@
-// Neue Assets je Projekt (ADR 0025, Abschnitt 2) für Seitenleiste, „Alles gesehen“ und den Leerzustand des Eingangs.
+// Neue Assets je Projekt (ADR 0025, Abschnitt 2) für Seitenleiste, „Alles gesehen“ und „Durchgang starten · n“.
 import { useQuery } from "@tanstack/react-query";
 import { castSidebarQuery } from "@/api";
 import { useHeldActions } from "@/components/sets/held";

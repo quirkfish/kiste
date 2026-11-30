@@ -97,7 +97,8 @@ export type FakeState = {
    */
   decidedElsewhere?: Record<string, ElsewhereChange>;
   /**
-   * Der Eingang (`GET /inbox`, `GET /inbox/counts`): die Einträge je Liste, neueste Änderung zuerst. Der Fake liest sie bei
+   * `GET /inbox` und `GET /inbox/counts` (die Listen des Starts): die Einträge je Liste, neueste Änderung zuerst. Der
+   * Fake liest sie bei
    * jeder Anfrage neu, ein Test kann sie also ändern, als hätte ein Agent etwas geliefert (siehe `inboxApi`).
    */
   inbox?: InboxState;

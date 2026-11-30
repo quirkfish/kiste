@@ -1,4 +1,5 @@
 import { PROJECT_COLORS, type ProjectColor } from "@kiste/core";
+import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 export type CrateSize = "xs" | "sm" | "md" | "lg" | "xl";
@@ -44,4 +45,24 @@ export function Crate({
       )}
     />
   );
+}
+
+/**
+ * Die Form einer Zahl als Pille (Seitenleiste, „Durchgang starten · n“): 20 px hoch, 11,5 px fett, schrumpft nie.
+ * Getönt wird sie mit einem Ton wie `CRATE_COUNT`.
+ */
+export const COUNT_PILL =
+  "mono inline-flex h-5 min-w-6 shrink-0 items-center justify-center whitespace-nowrap rounded-full px-[7px] font-semibold text-[11.5px] tabular-nums";
+
+/**
+ * Der Ton einer Zahl auf der Projektfarbe (ADR 0029, Abschnitt 3): umgekehrt, Fläche `crate-ink`, Schrift `crate`. Der
+ * Kontrast ist so genau der Grundwert der Farbe (≥ 4,5:1, `colors.test.ts`); eine mit Schwarz abgedunkelte Projektfarbe
+ * unter `crate-ink` fiel bei teal, brick und moss unter 4,5:1. Ohne `data-crate` darüber bleibt die Pille ohne Fläche in
+ * der Schrift ihrer Umgebung.
+ */
+export const CRATE_COUNT = "bg-crate-ink text-crate";
+
+/** Eine Zahl auf einer Fläche in Projektfarbe, etwa in der Taste `crate`. */
+export function CrateCount({ children }: { children: ReactNode }) {
+  return <span className={cn(COUNT_PILL, CRATE_COUNT)}>{children}</span>;
 }

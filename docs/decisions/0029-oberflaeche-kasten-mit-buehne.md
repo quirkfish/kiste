@@ -183,10 +183,14 @@ Was die Umsetzung (M5.6, #388 bis #402) gegenüber dem Text oben geändert oder 
 **Projektfarbe (Abschnitt 3)**
 
 - Die Palette steht als Regeln `[data-crate="<key>"]` in `index.css` (Fläche `--crate`, Schrift `--crate-ink`), nicht als CSS-Variable über die `style`-Property: So steht jeder Hex-Wert genau einmal, `colors.test.ts` liest ihn von dort, und es entsteht kein `style`-Attribut (#389, #391).
+- Eine Zahl auf der Projektfarbe (in „Durchgang starten · n“ und „n neu“ am aktuellen Projekt der Seitenleiste) ist eine umgekehrte Pille: Fläche `crate-ink`, Schrift `crate` (`CRATE_COUNT` in `crate.tsx`). Ihr Kontrast ist so der Grundwert der Farbe (≥ 4,53:1); die vorher mit Schwarz abgedunkelte Fläche fiel bei teal, brick, moss, sky und olive unter 4,5:1 (#423).
+- „Durchgang starten · n“ ist an Kachel, Kopf und Dock ein Baustein (`StartPassLink`) mit einem zugänglichen Namen („Durchgang starten, n neu“); wer weder kommentieren noch urteilen darf, sieht „Ansehen · n“, weil er im Durchgang nur blättern kann (#423).
+- Auch „Mitglied hinzufügen“ in den Einstellungen ist eine Taste in Projektfarbe (`crate`), wie „Speichern“ darüber: Beide sind primäre Tasten der Projektseite (#423).
 
 **Hülle (Abschnitt 4)**
 
 - Zusätzliche Tokens, die der Abschnitt nicht nennt: `verdict-pass` und `verdict-pass-foreground` (die volle grüne Taste „Passt“), `input` (Feldrand, 3:1 gegen Karte und Arbeitsfläche) und die `sidebar-*`-Tokens, aus den Werten der Tabelle abgeleitet (#389, #391).
+- Felder haben eine eigene Fläche `card`; gemessen (#423) stehen sie nur auf `card`, `popover` und der Arbeitsfläche `muted`, wo `input` ≥ 3:1 hat. Auf `background`, `secondary` und `accent` (2,75 bis 2,89:1) steht keins; ein Feld dort bräuchte eine Fläche `card` darunter oder ein dunkleres `input`. Gesperrte Felder (`secondary`) sind von WCAG 1.4.11 ausgenommen.
 - Die Schaltfläche `destructive` ist getönt: hell 10 % in Ruhe und 12 % bei Hover, dunkel 15 % und 20 %, damit die Schrift ≥ 4,5:1 behält; der Test liest die Werte aus den Klassen (`button.tsx`).
 - `bg-muted` ist nur die Arbeitsfläche (`main`); andere Füllflächen nehmen `secondary`, Hover `accent`, Skeletons `foreground/8`.
 - Die Radien stehen in einem eigenen `@theme`-Block (`rounded-tile|panel|row|button|button-sm|field|pill`), weil ein Eintrag in `@theme inline` selbstbezügliche Variablen ergäbe; `rounded-2xl` bis `rounded-4xl` sind nicht kleiner als `rounded-xl`. Die Kante ist die Farbe `edge` plus der Schatten `shadow-edge`, und `cn` aus `@/lib/utils` kennt beide (#389, #391).
@@ -213,7 +217,15 @@ Was die Umsetzung (M5.6, #388 bis #402) gegenüber dem Text oben geändert oder 
 - Set-Seite: Der Kontaktabzug steht auf der Bühne; die große Ansicht (`?c=n`) hat den Filmstreifen mit den Ziffern `1`–`9` und vorn „Bisher“ (die aktuelle Version des Ziels) auf `V`, weil `B` hier „+ Behalten“ bleibt (im Durchgang ist `B` Bisher); die Vor-/Zurück-Links entfallen, die Pfeile bleiben. „Bisher“ zeigt bei zwei Bildern den Schieberegler (Bisher links, Kandidat rechts), sonst die Version des Ziels allein und ohne Punkte, damit kein Kommentar mit einem Ort im Ziel am Kandidaten landet. Die Leiste mit Passt, Nehmen, + Behalten und Keiner passt klebt unten (am Rechner als Karte, am Handy über die ganze Breite) (#401).
 - Die primäre Taste in Projektfarbe (`crate`) hat als Fokus einen Rahmen in `foreground` mit 2 px Abstand, denn `ring` hätte auf mancher Projektfarbe unter 3:1 (#395).
 - Die Asset-Seite hat Adressen für ihre Reiter, `?tab=versions|comments`, und `?thread=<id>` öffnet die Kommentare bei diesem Thread; die Feedback-Threads aus `kiste feedback` und `list_open_feedback` verlinken so (`?v=<n>&thread=<id>`). Unter der Bühne steht eine Versionsleiste (#400).
-- Die Zahl am Filterknopf der Bibliothek zählt die Chips ohne das Projekt (der Zeitraum einmal, „alle Wörter“ zählt mit); „Im Spiel“ ist ein eigener Anhänger (`InGameTag`), der Status bleibt ein `StatusBadge` mit den Status-Tokens (#402).
+- Die Zahl am Filterknopf der Bibliothek zählt die Chips ohne das Projekt (der Zeitraum einmal, „alle Wörter“ zählt mit); „Im Spiel“ ist ein eigener Anhänger (`InGameTag`), der Status bleibt ein `StatusBadge` mit den Status-Tokens (#402). „Filter zurücksetzen“ folgt derselben Zahl und nimmt „alle Wörter“ mit zurück (#423).
+- Die Einstellungen eines Projekts sind ein Reiter „Assets | Einstellungen“ unter dem Kopf, nicht ein Element im Kopf neben „Hochladen“ (#395).
+- Das Filter-Popover der Bibliothek nimmt für das Projekt ein natives `<select>` und für den Zeitraum native Datumsfelder; den Umschalter gibt es für Typ, Art, Status und „Im Spiel“ (#402).
+- Im Zustand „Wartet auf dich“ ist der Weg zur Frage die Handlung der Zeile: in der Liste ein Knopf, der immer sichtbar bleibt; im Raster steht der erste Grund auf der Karte und „Zur Frage“ als erster Eintrag im Menü „…“ (#423).
+- Der Versionsvergleich wählt „Nebeneinander | Schieberegler“ mit dem `SegmentedControl` (#423).
+
+**Handy (ADR 0015)**
+
+- `PhoneSheet` fängt den Fokus bewusst nicht ein (ADR 0015): Sein Inhalt ist ein Formular, das den Fokus beim Öffnen selbst nimmt; `Esc` schließt und gibt den Fokus an den Auslöser zurück. Nur das Filter-Blatt der Bibliothek ist ein modaler Dialog mit Tab-Umlauf, sein Kopf mit „Fertig“ bleibt beim Scrollen stehen (#402, #423).
 
 **Seitenleiste und Verwaltung (Abschnitt 1)**
 

@@ -213,7 +213,7 @@ export async function mainOf(queryClient: QueryClient, assetId: string, number: 
 }
 
 /**
- * Wellenform einer Audio-Version über ihrer Vorschau (Karte, Tabellenzeile, Eingang). Die Version holt sie erst, wenn die
+ * Wellenform einer Audio-Version über ihrer Vorschau (Karte, Tabellenzeile, Besetzung). Die Version holt sie erst, wenn die
  * Vorschau ins Bild kommt; hat die Version ein Thumbnail, bleibt das stehen. Bei Sets ist `number` der Kandidat, den das
  * Thumbnail zeigt.
  */

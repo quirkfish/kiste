@@ -1,10 +1,10 @@
 import type { Project } from "@kiste/api";
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { PlayIcon, UploadIcon } from "lucide-react";
+import { createFileRoute } from "@tanstack/react-router";
+import { UploadIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { CastList, type StartPass } from "@/components/cast/cast-list";
+import { CastList } from "@/components/cast/cast-list";
+import { StartPassLink } from "@/components/cast/start-pass-link";
 import { ProjectHeading, ProjectLoader, ProjectTabs } from "@/components/project-frame";
-import { Button } from "@/components/ui/button";
 import { FileDropZone, FilePickerButton } from "@/components/uploads/file-input";
 import { useUploadQueue } from "@/components/uploads/use-uploads";
 import { useCan } from "@/lib/can";
@@ -58,7 +58,7 @@ function ProjectCast({ project }: { project: Project }) {
         head={(pass) => (
           <div>
             <ProjectHeading project={project}>
-              {pass && <StartPassButton project={project.slug} pass={pass} />}
+              {pass && <StartPassLink project={project.slug} count={pass.count} type={pass.type} />}
               {mayWrite && (
                 <FilePickerButton multiple onFiles={addFiles}>
                   <UploadIcon />
@@ -71,24 +71,5 @@ function ProjectCast({ project }: { project: Project }) {
         )}
       />
     </div>
-  );
-}
-
-/** „Durchgang starten · n“ in Projektfarbe (Button-Variante `crate`); nimmt den Typfilter der Liste mit. */
-function StartPassButton({ project, pass }: { project: string; pass: StartPass }) {
-  const { t } = useTranslation();
-  return (
-    <Button asChild variant="crate">
-      <Link
-        to="/p/$project/durchgang"
-        params={{ project }}
-        search={{ type: pass.type, at: undefined }}
-        aria-label={t("cast.startPassLabel", { count: pass.count })}
-      >
-        <PlayIcon className="fill-current" />
-        {t("cast.startPass")}
-        <span className="mono rounded-full bg-black/15 px-2 text-xs">{pass.count}</span>
-      </Link>
-    </Button>
   );
 }

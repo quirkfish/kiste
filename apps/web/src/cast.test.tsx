@@ -39,7 +39,7 @@ const inGame = (path: string, version = 1, morePaths = 0) => ({
   consumers: 1,
 });
 
-// Anker wartet wegen eines Laufs: Der Eintrag im Eingang ist das Set, nicht das Asset.
+// Anker wartet wegen eines Laufs: Der Eintrag in „Fragen an dich“ ist das Set, nicht das Asset.
 const ANKER = castEntry("space-boys", "Anker", {
   state: "waiting",
   reasons: ["candidates"],
@@ -258,6 +258,29 @@ test("Wartet auf dich: der Grund und der Weg zur Frage; ein wartendes Set ohne Z
   expect(row("Stile").getByRole("link", { name: "Stile" }).getAttribute("href")).toBe(
     "/p/space-boys/sets/stile",
   );
+  // Der Weg zur Frage ist die Handlung der Zeile: Er steht nicht in dem Teil, der erst am Zeiger erscheint.
+  expect(
+    row("Anker")
+      .getByRole("link", { name: "Open the question" })
+      .closest("[data-slot=row-actions]"),
+  ).toBeNull();
+});
+
+test("Wartet auf dich im Raster: der erste Grund auf der Karte, der Weg zur Frage (ein Set) im Menü „…“", async () => {
+  localStorage.clear();
+  server([ANKER]);
+  renderApp("/p/space-boys?state=waiting&type=image");
+  await (await main()).findByRole("link", { name: "Anker" });
+  const layout = within(screen.getByRole("radiogroup", { name: "View" }));
+  expect(layout.getByRole("radio", { name: "Grid" }).getAttribute("aria-checked")).toBe("true");
+
+  expect(row("Anker").getByText("Candidates without a favorite")).toBeTruthy();
+  expect(row("Anker").queryByRole("link", { name: "Open the question" })).toBeNull();
+  const menu = await rowMenu("Anker");
+  const question = within(menu).getByRole("menuitem", { name: "Open the question" });
+  // Die Asset-Adresse des Laufs: Die Asset-Seite leitet ein Set auf seine Seite weiter.
+  expect(question.getAttribute("href")).toBe("/p/space-boys/a/anker-lauf-1");
+  expect(menuItems(menu)[0]).toBe("menuitem: Open the question");
 });
 
 test("ohne Abgleich: „Bestand“ statt der Spiel-Zustände und ein Hinweis mit kiste init und kiste sync", async () => {
@@ -578,7 +601,8 @@ test("Aufklappen eines Bildes: die Kandidaten des Laufs als Vorschau mit Nummer 
   expect(await versions.findByRole("link", { name: "v1" })).toBeTruthy();
 }, 15_000);
 
-// „Alles gesehen“ (ADR 0025, Abschnitt 2, #350): ein Klick für „Neu“, 5 s zurückgehalten, Zahlen in Seitenleiste und Eingang.
+// „Alles gesehen“ (ADR 0025, Abschnitt 2, #350): ein Klick für „Neu“, 5 s zurückgehalten, Zahlen in Seitenleiste und
+// auf dem Start.
 const ASOF = "2026-01-01T00:00:00.000Z";
 const seenCalls = (calls: Call[]) =>
   calls.filter((c) => c.route === "PUT /projects/space-boys/seen");
@@ -1117,17 +1141,25 @@ test("Raster ohne Speicher im Browser: die Seite rendert mit dem Standard, die W
   expect(layout.getByRole("radio", { name: "List" }).getAttribute("aria-checked")).toBe("true");
 });
 
-test("„Durchgang starten · n“ haftet im Zustand „Neu“ unter der Liste (neben dem im Kopf), sonst nur der im Kopf", async () => {
+test("„Durchgang starten · n“ haftet im Zustand „Neu“ unter der Liste (neben dem im Kopf), sonst nur der im Kopf; beide mit demselben Namen", async () => {
+  const dock = () => document.querySelector("[data-slot=pass-dock]");
   server([NEU, ANKER]);
   renderApp("/p/space-boys?state=new");
   await (await main()).findByRole("link", { name: "Neu" });
-  const dock = screen.getByRole("link", { name: "Start pass · 1" });
-  expect(dock.getAttribute("href")).toBe("/p/space-boys/durchgang");
-  expect(screen.getByRole("link", { name: "Start pass, 1 new" })).toBeTruthy();
+  // Dasselbe Ziel, derselbe Name: Ein Screenreader liest nicht zwei verschiedene Links (und kein „·“).
+  const links = screen.getAllByRole("link", { name: "Start pass, 1 new" });
+  expect(links).toHaveLength(2);
+  expect(links.map((link) => link.getAttribute("href"))).toEqual([
+    "/p/space-boys/durchgang",
+    "/p/space-boys/durchgang",
+  ]);
+  expect(
+    within(dock() as HTMLElement).getByRole("link", { name: "Start pass, 1 new" }),
+  ).toBeTruthy();
   cleanup();
   server([NEU, ANKER]);
   renderApp("/p/space-boys?state=waiting");
   await (await main()).findByRole("link", { name: "Anker" });
-  expect(screen.getByRole("link", { name: "Start pass, 1 new" })).toBeTruthy();
-  expect(screen.queryByRole("link", { name: "Start pass · 1" })).toBeNull();
+  expect(screen.getAllByRole("link", { name: "Start pass, 1 new" })).toHaveLength(1);
+  expect(dock()).toBeNull();
 });

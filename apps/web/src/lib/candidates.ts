@@ -138,8 +138,9 @@ export const awaitsBuild = (set: Pick<CandidateSet, "raw" | "decision">) =>
   set.raw && set.decision?.kind === "picked" && set.decision.pick?.version === null;
 
 /**
- * Für Nehmen und Passt: Im Eingang rückt danach sofort der nächste Eintrag nach, und der zweite Klick eines Doppelklicks
- * (`detail` 2) träfe ihn an derselben Stelle und entschiede ihn ungesehen. Auf der Seite des Sets bleibt man (ADR 0021);
+ * Für Nehmen und Passt: Rückt danach sofort der nächste Eintrag nach (so war es im früheren Eingang), träfe der zweite
+ * Klick eines Doppelklicks (`detail` 2) ihn an derselben Stelle und entschiede ihn ungesehen. Auf der Seite des Sets
+ * bleibt man (ADR 0021);
  * dort ersetzte der zweite Klick die eben zurückgehaltene Aktion nur. Die Tastatur klickt mit `detail` 0.
  */
 export const firstClickOnly = (handler: () => void) => (event: { detail: number }) => {

@@ -295,8 +295,8 @@ export function createHeldStore({
 export type HeldStore = ReturnType<typeof createHeldStore>;
 
 /**
- * Die Sets, über die gerade eine Entscheidung unterwegs ist (zurückgehalten, gesendet oder eben angekommen): Der Eingang
- * zeigt sie nicht mehr, und „weiter“ überspringt sie. Eine gescheiterte zählt nicht, das Set wartet wieder.
+ * Die Sets, über die gerade eine Entscheidung unterwegs ist (zurückgehalten, gesendet oder eben angekommen): „Fragen an
+ * dich“ auf dem Start zeigt sie nicht mehr. Eine gescheiterte zählt nicht, das Set wartet wieder.
  */
 export const decidingSetIds = (actions: readonly HeldAction[]): ReadonlySet<string> =>
   new Set(
@@ -326,7 +326,7 @@ export const keepingNumbers = (
  * Die Hinweise, die zu sehen sind, in der Reihenfolge der Aktionen: jede gescheiterte (sie bleibt, bis man sie schließt, mit
  * „Erneut versuchen“, ADR 0020) und dazu genau einer: der jüngste wartende, sonst der jüngste unterwegs oder angekommene.
  * `more` zählt die übrigen wartenden; „Rückgängig“ am Hinweis nimmt den jüngsten zurück. So stapeln sich nach schnellen
- * Urteilen (Durchgang, Eingang) keine Hinweise über der Seite; ausgeblendete laufen trotzdem weiter.
+ * Urteilen (Durchgang, Besetzung) keine Hinweise über der Seite; ausgeblendete laufen trotzdem weiter.
  */
 export function noticesOf(actions: readonly HeldAction[]): { action: HeldAction; more: number }[] {
   const held = actions.filter((action) => action.state === "held");

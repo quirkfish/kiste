@@ -12,6 +12,7 @@ import { Viewer } from "@/components/asset-detail/viewer";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { hardError, isNotFound } from "@/lib/errors";
 import { viewableImage } from "@/lib/version-info";
 
@@ -60,20 +61,13 @@ function Compared({ asset, a, b }: { asset: Asset; a: Version; b: Version }) {
   return (
     <div className="grid gap-4">
       {slidable && (
-        <fieldset className="flex min-w-0 flex-wrap gap-1.5">
-          <legend className="sr-only">{t("compare.mode.label")}</legend>
-          {MODES.map((one) => (
-            <Button
-              key={one}
-              variant={mode === one ? "default" : "outline"}
-              size="sm"
-              aria-pressed={mode === one}
-              onClick={() => setMode(one)}
-            >
-              {t(`compare.mode.${one}`)}
-            </Button>
-          ))}
-        </fieldset>
+        <SegmentedControl
+          label={t("compare.mode.label")}
+          options={MODES.map((one) => ({ value: one, label: t(`compare.mode.${one}`) }))}
+          value={mode}
+          onChange={setMode}
+          className="justify-self-start"
+        />
       )}
       {/* Auf dem Handy untereinander, ab `lg` nebeneinander. */}
       <div className="grid items-start gap-4 lg:grid-cols-2">

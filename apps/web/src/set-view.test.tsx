@@ -1,6 +1,6 @@
 // Die eine Ansicht eines Kandidaten-Sets (ADR 0020, #294, ADR 0021) auf der Seite des Sets: Raster mit Marken, Nehmen,
-// + Behalten, Passt und Keiner passt, jede Aktion 5 s zurückgehalten, dazu Einzelansicht, Tastatur und Fokus. Der Eingang
-// hat eigene Tests (`inbox.test.tsx`).
+// + Behalten, Passt und Keiner passt, jede Aktion 5 s zurückgehalten, dazu Einzelansicht, Tastatur und Fokus. Was der
+// Start mit wartenden Sets tut, prüft `start.test.tsx`.
 import type { Candidate } from "@kiste/api";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import i18n from "i18next";
@@ -249,8 +249,8 @@ test("bis 6 Kacheln teilen sie sich die Breite und die Wahl der Größe entfäll
 });
 
 /**
- * Ein zweites Set, das im Eingang wartet: Auf der Seite eines Sets führt eine Entscheidung trotzdem nicht dorthin, man
- * bleibt (ADR 0021). Weiter geht es nur in der Ansicht im Eingang.
+ * Ein zweites Set, das auf dich wartet: Auf der Seite eines Sets führt eine Entscheidung trotzdem nicht dorthin, man
+ * bleibt (ADR 0021).
  */
 const WING = hit("space-boys", "Wing Run", {
   id: "set2",
@@ -276,7 +276,7 @@ test("Nehmen: 5 s Rückhalt mit „Rückgängig“, dann `picked` mit Idempotenc
   fakeTimers();
   const { calls, router } = await open(PATH, NEXT);
   fireEvent.click(within(tile(5)).getByRole("button", { name: "Take candidate 5" }));
-  // Man bleibt auf der Seite des Sets, obwohl im Eingang ein anderes wartet (ADR 0021); der Hinweis steht oben.
+  // Man bleibt auf der Seite des Sets, obwohl ein anderes wartet (ADR 0021); der Hinweis steht oben.
   expect(notices()).toEqual([{ state: "held", text: "Taken: #5 · Anchor RunUndo" }]);
   await elapse(HOLD_MS - 500);
   expect(router.state.location.pathname).toBe(PATH);
@@ -345,7 +345,7 @@ test("Doppelklick auf Passt und noch ein `p`: eine Aktion, ein Hinweis; man blei
   expect(router.state.location.pathname).toBe(PATH);
 });
 
-test("der zweite Klick eines Doppelklicks entscheidet nichts: Im Eingang träfe er schon den nächsten Eintrag", async () => {
+test("der zweite Klick eines Doppelklicks entscheidet nichts: Rückte der nächste Eintrag nach, träfe er ihn", async () => {
   await open(PATH, FAVORITE);
   fireEvent.click(bar().getByRole("button", { name: /^Looks good/ }), { detail: 2 });
   fireEvent.click(within(tile(5)).getByRole("button", { name: "Take candidate 5" }), {
@@ -359,7 +359,7 @@ test("der zweite Klick eines Doppelklicks entscheidet nichts: Im Eingang träfe 
   expect(heldActions.getSnapshot().map((a) => [a.kind, a.number])).toEqual([["take", 5]]);
 });
 
-test("Passt: Man bleibt auf der Seite, auch wenn im Eingang ein anderes Set wartet; danach heißt die Wahl „Picked“", async () => {
+test("Passt: Man bleibt auf der Seite, auch wenn ein anderes Set wartet; danach heißt die Wahl „Picked“", async () => {
   fakeTimers();
   const { calls, router } = await open(PATH, NEXT);
   fireEvent.click(bar().getByRole("button", { name: /^Looks good/ }));
@@ -668,7 +668,7 @@ test("Von mehreren wartenden Aktionen steht ein Hinweis da (die jüngste, „+n 
   fireEvent.click(within(tile(5)).getByRole("button", { name: "Take candidate 5" }));
   await elapse();
   await waitFor(() => expect(notices()[0]?.state).toBe("failed"));
-  // Vier schnelle Entscheidungen an anderen Sets, etwa im Eingang beim Abarbeiten.
+  // Vier schnelle Entscheidungen an anderen Sets, etwa beim Abarbeiten der Fragen vom Start aus.
   act(() => {
     for (const n of [1, 2, 3, 4]) {
       heldActions.hold({
@@ -733,7 +733,7 @@ test("+ Behalten an #3: Name aus dem Dateinamen, man bleibt im Set; die Kachel z
 
 test("Keiner passt …: fünf Gründe und die Notiz, keine Rückfrage; `none` mit Gründen in der Reihenfolge der Liste; man bleibt auf der Seite", async () => {
   fakeTimers();
-  // Im Eingang wartet ein anderes Set: Man bleibt trotzdem hier (ADR 0021).
+  // Ein anderes Set wartet: Man bleibt trotzdem hier (ADR 0021).
   const { calls, router } = await open(PATH, NEXT);
   key("x");
   const dialog = within(await screen.findByRole("dialog", { name: "None fits" }));

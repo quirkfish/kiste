@@ -5,7 +5,8 @@ import { alreadyRejectedOf } from "@/lib/status";
 
 /**
  * Meldung zu einer gescheiterten Statusänderung, an allen Stellen, die den Status setzen (Kopf der Asset-Seite, Dialog
- * „Verwerfen“, Leiste im Eingang). Jeder Fehler läuft durch `errorText` mit dem Namensraum `status`. Bei 409
+ * „Verwerfen“, Urteile im Durchgang und in der Besetzung). Jeder Fehler läuft durch `errorText` mit dem Namensraum
+ * `status`. Bei 409
  * `already_rejected` (jemand anderes hat die Version inzwischen mit einer anderen Begründung verworfen) steht darunter
  * die bestehende Begründung samt Urheber, der Zeitpunkt als `title`; ohne Begründung oder bei einer unbekannten Form von
  * `details` bleibt es beim ersten Satz.

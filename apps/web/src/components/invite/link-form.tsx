@@ -22,7 +22,7 @@ import { InvalidLink, SignedInNotice } from "./link-states";
 /**
  * Das Formular zu einem gültigen Link: bei einer Einladung Name, Handle und Passwort, beim Reset nur das Passwort. Das
  * Einlösen meldet an (der Server setzt das Session-Cookie und beendet eine vorhandene Session dieses Browsers); danach
- * geht es in den Eingang. Ein vergebener oder reservierter Handle bleibt am Formular, der Link bleibt gültig; ist er
+ * geht es auf den Start. Ein vergebener oder reservierter Handle bleibt am Formular, der Link bleibt gültig; ist er
  * inzwischen ungültig (404), erscheint der Fehlerzustand.
  */
 export function LinkForm({ token, link }: { token: string; link: AccountLinkLookup }) {

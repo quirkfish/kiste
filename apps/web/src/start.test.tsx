@@ -1,9 +1,11 @@
 // Der Start (ADR 0029, Abschnitt 2, #393): Projektwand, „Leer“, „Archiviert“, „Fragen an dich“ und „Bei Claude“ und die
 // Weiterleitungen der alten Adressen; dazu die Projektseite und die 404-Seite, die zum Start zurückführt.
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { InfiniteQueryObserver, QueryClient } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import i18n from "i18next";
-import { afterEach, expect, test } from "vitest";
-import { projectQuery, projectsQuery } from "./api";
+import { afterEach, expect, test, vi } from "vitest";
+import { inboxCountsQuery, inboxQuery, projectQuery, projectsQuery } from "./api";
+import { heldActions, holdAction } from "./components/sets/held";
 import { ROLES, roleLoaded } from "./test-roles";
 import {
   castEntry,
@@ -269,6 +271,8 @@ test("die Suche springt mit ↵ in die Bibliothek", async () => {
   fakeServer({ loggedIn: true, projects: [SPACE], assets: [] });
   const router = renderApp("/");
   const field = await screen.findByRole("searchbox", { name: "Search the library" });
+  // Das Feld steht in einem Landmark „Suche“ (`<search>`; jsdom kennt dessen Rolle noch nicht).
+  expect(field.closest("search")).not.toBeNull();
   fireEvent.change(field, { target: { value: "anker rost" } });
   fireEvent.submit(field);
   await waitFor(() => expect(router.state.location.pathname).toBe("/bibliothek"));
@@ -638,4 +642,172 @@ test("Projekt-Admin von A und Bearbeiter in B: „Restore“ nur an A", async ()
   expect(main.queryByRole("button", { name: "Restore Beta" })).toBeNull();
   expect(main.getByText("Beta")).toBeTruthy();
   expect(main.queryByRole("button", { name: "New project" })).toBeNull();
+});
+
+test("Betrachter: „View · n“ statt „Start pass · n“ an der Kachel (im Durchgang kann er nur blättern); Kommentatoren urteilen", async () => {
+  fakeServer({
+    loggedIn: true,
+    me: { isAdmin: false },
+    projects: [
+      project("space-boys", { name: "Space Boys", role: "viewer" }),
+      project("moon", { name: "Moon", role: "commenter" }),
+    ],
+    cast: {
+      "space-boys": castOf("space-boys", { new: 2 }),
+      moon: castOf("moon", { new: 1 }),
+    },
+  });
+  renderApp("/");
+  await roleLoaded("Moon");
+  const space = within(await tile("Space Boys"));
+  const view = await space.findByRole("link", { name: "View, 2 new" });
+  expect(view.getAttribute("href")).toBe("/p/space-boys/durchgang");
+  expect(space.queryByRole("link", { name: /^Start pass/ })).toBeNull();
+  expect(within(await tile("Moon")).getByRole("link", { name: "Start pass, 1 new" })).toBeTruthy();
+});
+
+test("die Zähler halten den Start frisch: Ändern sie sich (ein Agent hat geliefert), sind die Listen veraltet", async () => {
+  const counts = { me: 1, agents: 0 };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json(counts)),
+  );
+  try {
+    const queryClient = new QueryClient();
+    const list = inboxQuery("me").queryKey;
+    queryClient.setQueryData(list, { pages: [], pageParams: [] });
+    const refresh = () => queryClient.fetchQuery({ ...inboxCountsQuery, staleTime: 0 });
+    const stale = () => queryClient.getQueryState(list)?.isInvalidated;
+
+    await refresh();
+    // Der erste Stand ist nichts Neues; derselbe Stand auch nicht.
+    await refresh();
+    expect(stale()).toBe(false);
+
+    counts.me = 2;
+    await refresh();
+    expect(stale()).toBe(true);
+    // Der Start fragt von selbst nach, solange die Seite offen ist (jede Minute).
+    expect(inboxCountsQuery.refetchInterval).toBe(60_000);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test("lädt eine Liste schon, löst eine Änderung der Zähler keinen zweiten Abruf aus", async () => {
+  // Eine eigene Änderung macht Liste und Zähler zugleich ungültig; beide laden, und die Liste braucht keinen zweiten Abruf.
+  const counts = { me: 1, agents: 0 };
+  let listCalls = 0;
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const { pathname } = new URL(new Request(input, init).url);
+      if (pathname.endsWith("/inbox/counts")) return Response.json(counts);
+      listCalls += 1;
+      await gate;
+      return Response.json({ items: [] });
+    }),
+  );
+  try {
+    const queryClient = new QueryClient();
+    await queryClient.fetchQuery({ ...inboxCountsQuery, staleTime: 0 });
+    // Der Start zeigt die Liste und lädt sie im Hintergrund neu (nur eine beobachtete Liste mit Daten wird beim zweiten
+    // `invalidateQueries` abgebrochen und beginnt von vorn).
+    queryClient.setQueryData(inboxQuery("me").queryKey, {
+      pages: [{ items: [] }],
+      pageParams: [undefined],
+    });
+    const unsubscribe = new InfiniteQueryObserver(queryClient, inboxQuery("me")).subscribe(
+      () => {},
+    );
+    await waitFor(() => expect(listCalls).toBe(1));
+
+    counts.me = 2;
+    await queryClient.fetchQuery({ ...inboxCountsQuery, staleTime: 0 });
+    expect(listCalls).toBe(1);
+
+    release();
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    unsubscribe();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test("Fragen an dich: ein Set, über das gerade entschieden wird (zurückgehalten), steht nicht mehr da; „Rückgängig“ holt es zurück", async () => {
+  const run = inboxEntry("space-boys", "Anker run", { kind: "candidate_set" });
+  fakeServer({
+    loggedIn: true,
+    projects: [SPACE],
+    inbox: { me: [run, inboxEntry("space-boys", "Tor")], agents: [] },
+  });
+  renderApp("/");
+  const questions = within(await screen.findByRole("region", { name: /^Questions for you/ }));
+  // Ein Kandidat, also die Einzahl.
+  expect((await questions.findByRole("link", { name: /^Anker run/ })).textContent).toBe(
+    "Anker run1 candidate",
+  );
+
+  let held: ReturnType<typeof holdAction> | undefined;
+  act(() => {
+    held = holdAction({
+      kind: "take",
+      target: {
+        kind: "set",
+        id: run.assetId,
+        projectSlug: "space-boys",
+        slug: run.slug,
+        name: run.name,
+      },
+      number: 1,
+      body: { kind: "picked", number: 1, makeCurrent: true },
+      from: "/",
+    });
+  });
+  await waitFor(() => expect(questions.queryByRole("link", { name: /^Anker run/ })).toBeNull());
+  expect(questions.getByRole("link", { name: /^Tor/ })).toBeTruthy();
+
+  act(() => {
+    if (held) heldActions.undo(held.id);
+  });
+  expect(await questions.findByRole("link", { name: /^Anker run/ })).toBeTruthy();
+});
+
+test("scheitert das Nachladen einer Seite, bleibt es bei einer Anfrage, die Karte nennt den Fehler und „Try again“ lädt", async () => {
+  const me = Array.from({ length: 60 }, (_, i) => inboxEntry("space-boys", `Asset ${i}`));
+  const state: Parameters<typeof fakeServer>[0] = {
+    loggedIn: true,
+    projects: [SPACE],
+    inbox: { me, agents: [] },
+  };
+  const calls = fakeServer(state);
+  renderApp("/");
+  const questions = within(await screen.findByRole("region", { name: /^Questions for you/ }));
+  await questions.findByRole("link", { name: /^Asset 49F/ });
+  const pages = () =>
+    calls.filter(
+      (c) => c.route === "GET /inbox" && c.query.get("side") === "me" && c.query.get("cursor"),
+    );
+
+  state.failing = ["GET /inbox"];
+  scrollToEnd();
+  const alert = await questions.findByRole("alert");
+  expect(alert.textContent).toMatch(/Internal server error/);
+  // Danach fragt niemand von selbst nach (die Abfrage wiederholt einmal, bevor sie scheitert), auch wenn das Ende der
+  // Liste weiter im Blick ist: Sonst feuerte der Beobachter sofort wieder, ohne Ende.
+  const failed = pages().length;
+  scrollToEnd();
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  expect(pages()).toHaveLength(failed);
+  expect(questions.getAllByRole("link")).toHaveLength(50);
+
+  state.failing = [];
+  fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+  await questions.findByRole("link", { name: /^Asset 59F/ });
+  expect(questions.queryByRole("alert")).toBeNull();
+  expect(pages()).toHaveLength(failed + 1);
 });

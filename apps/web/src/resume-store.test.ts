@@ -112,7 +112,7 @@ test("zwei Benutzer: keiner liest die Einträge des anderen, und `clear` löscht
   expect(store("ub").entries()).toEqual([[key, "/uploads/u3"]]);
 
   // Abmelden von A: Seine Resume-Einträge sind weg, auch die im Speicher der Seite; die von B bleiben, ebenso
-  // „Zuletzt angesehen“ und der Stand des Eingangs von A.
+  // „Zuletzt angesehen“ und der Stand des früheren Eingangs von A.
   localStorage.setItem("kiste.user.ua.recent", "[]");
   localStorage.setItem("kiste.user.ua.inbox.seen", "{}");
   a.clear();

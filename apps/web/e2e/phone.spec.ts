@@ -551,6 +551,67 @@ test.describe("phone, 390 × 844", () => {
     await expect(page.getByRole("heading", { level: 1, name: "2 assets judged" })).toBeVisible();
     await expectPhoneFit(page, "pass, end screen");
   });
+
+  test("cast: a long name without spaces wraps in the row and stays in the card, in the list and the grid, on the phone and the desktop", async ({
+    page,
+    baseURL,
+  }) => {
+    await setupAdmin(page);
+    const data = seed(baseURL);
+    await data.createProject("Kritzel");
+    // Ein gewöhnlicher Dateiname als Name: 84 Zeichen ohne Leerzeichen.
+    const long =
+      "tavern_ambience_loop_variant_02_final_mastered_for_release_candidate_with_reverb_tail";
+    await data.createFile("kritzel", long, { path: "long.png", data: picture(SAND, NAVY) });
+    await data.createFile("kritzel", "Short", { path: "short.png", data: picture(RUST, TEAL) });
+
+    await page.goto("/p/kritzel?state=all");
+    const row = page.locator(`main [data-cast-row="${long}"]`);
+    await expect(row.getByRole("link", { name: long })).toBeVisible();
+    await expectPhoneFit(page, "cast list with a long name");
+    await page.goto("/p/kritzel?state=all&type=image");
+    await expect(page.getByRole("radio", { name: "Grid" })).toBeChecked();
+    await expect(row.getByRole("link", { name: long })).toBeAttached();
+    await expectPhoneFit(page, "cast grid with a long name");
+
+    // Am Rechner: Der Name bricht in seiner Spalte um und liegt nicht über dem Anhänger daneben.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/p/kritzel?state=all");
+    await expect(row.getByRole("link", { name: long })).toBeVisible();
+    expect(await sidewaysFindings(page)).toEqual([]);
+    const name = await box(row.getByRole("link", { name: long }));
+    const tag = await box(row.locator("[data-slot=hang-tag]").first());
+    expect(name.x + name.width).toBeLessThanOrEqual(tag.x);
+  });
+
+  test("library filters sheet: Tab runs around at both edges, the head with “Done” stays when the sheet scrolls", async ({
+    page,
+  }) => {
+    await setupAdmin(page);
+    await page.goto("/bibliothek");
+    await page.getByRole("button", { name: "Filters" }).tap();
+    const sheet = page.getByRole("dialog", { name: "Filters" });
+    const heading = sheet.getByRole("heading", { name: "Filters" });
+    const done = sheet.getByRole("button", { name: "Done" });
+    const trash = sheet.getByRole("checkbox", { name: "Trash" });
+    await expect(heading).toBeFocused();
+
+    // Rückwärts von der Überschrift auf das letzte Element, von dort vorwärts auf das erste („Fertig“), und zurück.
+    await page.keyboard.press("Shift+Tab");
+    await expect(trash).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(done).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(trash).toBeFocused();
+
+    // Unten im Blatt (der Fokus hat es dorthin gescrollt) steht der Kopf weiter oben im Bild.
+    await expect(trash).toBeInViewport();
+    await expect(done).toBeInViewport();
+    const head = await box(done);
+    const panel = await box(page.getByRole("group", { name: "Filters", exact: true }));
+    expect(head.y).toBeGreaterThanOrEqual(panel.y);
+    expect(head.y).toBeLessThan(panel.y + 80);
+  });
 });
 
 /**

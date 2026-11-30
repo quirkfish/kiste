@@ -329,6 +329,17 @@ test("Facetten: Projekt, Typ und Sortierung stehen in der Adresse und gehen an d
   await waitFor(() => expect(hitNames()).toEqual(["Hangar Ambience", "Space Drone", "Anchor Run"]));
 });
 
+test("„Filters (1)“ mit „alle Wörter“: „Reset filters“ steht da und nimmt es zurück, der Suchbegriff bleibt", async () => {
+  server();
+  const router = renderApp("/bibliothek?q=space+drone&match=all");
+  const page = await main();
+  expect(await screen.findByRole("button", { name: "Filters (1)" })).toBeTruthy();
+  fireEvent.click(page.getByRole("button", { name: "Reset filters" }));
+  await waitFor(() => expect(router.state.location.search).toEqual({ q: "space drone" }));
+  expect(screen.getByRole("button", { name: "Filters" })).toBeTruthy();
+  expect(page.queryByRole("button", { name: "Reset filters" })).toBeNull();
+});
+
 test("Auswahl: Leiste mit Zahl und Namen, Referenzen kopieren, Herunterladen nur bei einem Asset, Ansage", async () => {
   const writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });

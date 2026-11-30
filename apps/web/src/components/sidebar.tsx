@@ -9,11 +9,8 @@ import { Count, NAV_ITEM, useNavScope } from "@/components/nav-parts";
 import { ProjectNav } from "@/components/project-nav";
 import { Button } from "@/components/ui/button";
 import { UserMenu } from "@/components/user-menu";
-import { focusSearchField, LIBRARY } from "@/lib/nav";
+import { focusSearchField, LIBRARY, SEARCH_SHORTCUT } from "@/lib/nav";
 import { cn } from "@/lib/utils";
-
-/** Das Kürzel für die Suche, wie die Plattform es schreibt. */
-const SEARCH_SHORTCUT = /Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘K" : "Ctrl K";
 
 function toggleTheme() {
   const dark = document.documentElement.classList.toggle("dark");

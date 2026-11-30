@@ -24,7 +24,6 @@
     "wall": {
       "label": "Projects",
       "new": "new",
-      "startPass": "Start pass",
       "open": "Open",
       "openLabel": "Open {{name}}",
       "noSync": "no game sync"
@@ -39,9 +38,7 @@
       "hint": "Ask an admin to add you to a project."
     },
     "archived": {
-      "title": "Archived ({{count}})",
-      "restore": "Restore",
-      "restoreLabel": "Restore {{name}}"
+      "title": "Archived ({{count}})"
     },
     "questions": {
       "title": "Questions for you",
@@ -53,7 +50,8 @@
       "empty": "Nothing is waiting for an agent."
     },
     "reason": {
-      "candidates": "{{count}} candidates",
+      "candidates_one": "{{count}} candidate",
+      "candidates_other": "{{count}} candidates",
       "fix_reported": "Fixes your feedback",
       "mentioned": "Mentions you",
       "open_thread": "Open thread",
@@ -202,7 +200,6 @@
       "announce": "{{count}} selected: {{names}}",
       "announceNone": "Nothing selected",
       "copy": "Copy reference",
-      "copyNamed": "Copy {{count}} references",
       "download": "Download",
       "downloadHint": "Download works for one asset at a time",
       "clear": "Clear selection",
@@ -214,7 +211,6 @@
       "open": "Open",
       "openSet": "Open contact sheet",
       "download": "Download",
-      "reference": "Reference",
       "copyReference": "Copy reference",
       "details": "Details",
       "creator": "Created by",
@@ -460,14 +456,13 @@
       "list": "List",
       "grid": "Grid"
     },
-    "dock": {
-      "startPass": "Start pass · {{count}}"
-    },
     "search": {
       "label": "Search the library in {{name}}",
       "placeholder": "Search in {{name}}"
     },
-    "startPassLabel": "Start pass, {{count}} new"
+    "startPassLabel": "Start pass, {{count}} new",
+    "viewPass": "View",
+    "viewPassLabel": "View, {{count}} new"
   },
   "pass": {
     "title": "Pass",
@@ -980,7 +975,6 @@
   },
   "sets": {
     "kind": "Candidate set",
-    "loadMore": "Load more",
     "count_one": "{{count}} candidate",
     "count_other": "{{count}} candidates",
     "candidate": "Candidate {{number}}",

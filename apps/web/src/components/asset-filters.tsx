@@ -28,7 +28,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
   type AssetSearch,
-  activeFilters,
   isPlausibleDay,
   matchOf,
   NO_FILTERS,
@@ -36,6 +35,7 @@ import {
   sortOf,
 } from "@/lib/asset-search";
 import { useDebounced, useDraft, useFocusReturn, useWide } from "@/lib/hooks";
+import { SEARCH_SHORTCUT } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 
 /** Die Texte der Suche, die erst nach kurzer Ruhe gelten (Suchbegriff, Tag, Ersteller, Zeitraum). */
@@ -486,7 +486,9 @@ function FilterSheet({
         onKeyDown={onKeyDown}
         className="grid gap-4"
       >
-        <div className="flex items-center gap-2">
+        {/* Der Kopf bleibt stehen, wenn das Blatt scrollt: „Fertig“ ist so immer mit dem Daumen erreichbar. Er deckt das
+            Polster des Blatts oben mit ab (`-mt-4 pt-4`). */}
+        <div className="sticky top-0 z-10 -mx-1 -mt-4 flex items-center gap-2 bg-card px-1 pt-4 pb-2">
           <h2
             ref={title}
             id={titleId}
@@ -541,10 +543,9 @@ export function AssetFilters({
     },
     onChange,
   );
-  const active = activeFilters(search);
   const chips = useChips(search);
   // Die Zahl am Knopf zählt die Chips ohne das Projekt (es ist kein Filter, siehe `AssetSearch.project`): Der Zeitraum
-  // ist einer, „alle Wörter“ zählt mit.
+  // ist einer, „alle Wörter“ zählt mit. „Filter zurücksetzen“ folgt derselben Zahl und nimmt auch „alle Wörter“ zurück.
   const count = chips.filter((chip) => chip.key !== "project").length;
   // Das Blatt gibt den Fokus selbst zurück; das Popover tut es über Radix.
   useFocusReturn(open && !wide, filterButton);
@@ -619,7 +620,7 @@ export function AssetFilters({
               aria-hidden
               className="mono pointer-events-none absolute top-1/2 right-4 -translate-y-1/2 rounded-md border bg-secondary px-1.5 py-0.5 text-muted-foreground text-xs max-lg:hidden"
             >
-              ⌘K
+              {SEARCH_SHORTCUT}
             </kbd>
           )}
         </div>
@@ -663,8 +664,13 @@ export function AssetFilters({
               ))}
             </ul>
           )}
-          {active > 0 && (
-            <Button type="button" variant="ghost" size="sm" onClick={() => onChange(NO_FILTERS)}>
+          {count > 0 && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => onChange({ ...NO_FILTERS, match: undefined })}
+            >
               {t("assets.filters.reset")}
             </Button>
           )}

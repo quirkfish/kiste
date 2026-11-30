@@ -46,20 +46,23 @@ function StartHeader({ fresh, projects }: { fresh: number; projects: number }) {
             : t("start.nothingNew")}
         </p>
       </div>
-      <form onSubmit={search} className="relative w-full lg:w-[min(26rem,45%)]">
-        <SearchIcon
-          aria-hidden
-          className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
-        />
-        <Input
-          type="search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          aria-label={t("start.search.label")}
-          placeholder={t("start.search.placeholder")}
-          className="h-11 pl-10"
-        />
-      </form>
+      {/* `<search>`: ein Landmark „Suche“ für Screenreader. */}
+      <search className="w-full lg:w-[min(26rem,45%)]">
+        <form onSubmit={search} className="relative">
+          <SearchIcon
+            aria-hidden
+            className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
+          />
+          <Input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            aria-label={t("start.search.label")}
+            placeholder={t("start.search.placeholder")}
+            className="h-11 pl-10"
+          />
+        </form>
+      </search>
     </header>
   );
 }

@@ -36,8 +36,10 @@ function waitingParams(ref: string) {
  * Die eine Handlung einer Zeile der Besetzung (ADR 0029, Abschnitt 6): wo `verdictPlace` die Zeile nennt (`place` ist
  * `row`: „Neu“, gemeldete Korrektur), **Passt** und **Keiner passt** (ab Bearbeiter; Haltezeit 5 s und „Rückgängig“ wie in
  * ADR 0025) und im Menü „…“ dazu **Kommentieren** (ab Kommentator). Das Menü hat immer **Gebraucht für …** (ab Bearbeiter,
- * nicht im Spiel, kein Set) und **Verlauf** (klappt die Zeile auf, `open`/`onToggle`). Bei „Wartet auf dich“ steht davor
- * der Weg zur Frage. Die Urteile in den übrigen Zuständen stehen im Aufgeklappten (`VerdictActions`).
+ * nicht im Spiel, kein Set) und **Verlauf** (klappt die Zeile auf, `open`/`onToggle`). Wartet etwas auf dich
+ * (`waitingRef`), ist der Weg zur Frage die Handlung der Zeile: in der Liste ein Knopf, der immer sichtbar bleibt (nicht am
+ * Zeiger), im Raster der erste Eintrag des Menüs. Die Urteile in den übrigen Zuständen stehen im Aufgeklappten
+ * (`VerdictActions`).
  */
 export function RowActions({
   entry,
@@ -57,7 +59,7 @@ export function RowActions({
   onCommented?: () => void;
   open: boolean;
   onToggle: () => void;
-  /** Im Raster: „Keiner passt“ nur als Zeichen, kein Weg zur Frage (der Name führt zur Seite). */
+  /** Im Raster: „Keiner passt“ nur als Zeichen, der Weg zur Frage im Menü (der Name führt zur Seite). */
   compact?: boolean;
   className?: string;
 }) {
@@ -70,60 +72,66 @@ export function RowActions({
   const canComment = judges && mayComment;
   const canNeed = mayWrite && entry.kind === "asset" && entry.state !== "in_game";
   const verdictDialog = dialog === "none" || dialog === "comment" ? dialog : undefined;
+  const question = entry.waitingRef ? (
+    // Was das Warten verursacht: das Asset selbst oder ein Lauf mit diesem Ziel (die Asset-Seite leitet ein Set auf seine
+    // Seite weiter).
+    <Link to="/p/$project/a/$asset" params={waitingParams(entry.waitingRef)} search={{}}>
+      <CircleHelpIcon />
+      {t("cast.openWaiting")}
+    </Link>
+  ) : null;
   return (
-    <div
-      data-slot="row-actions"
-      data-shown={open || pending ? "" : undefined}
-      className={cn("flex min-w-0 flex-wrap items-center gap-1.5", REVEAL, className)}
-    >
-      {judges && (
-        <VerdictKeys
-          entry={entry}
-          mayWrite={mayWrite}
-          verdicts={verdicts}
-          onNone={() => setDialog("none")}
-          compact={compact}
-        />
-      )}
-      {entry.waitingRef && !compact && (
+    <div className={cn("flex min-w-0 flex-wrap items-center gap-1.5", className)}>
+      {question && !compact && (
         <Button asChild variant="outline" size="sm">
-          {/* Was das Warten verursacht: das Asset selbst oder ein Lauf mit diesem Ziel (die Asset-Seite leitet ein Set
-              auf seine Seite weiter). */}
-          <Link to="/p/$project/a/$asset" params={waitingParams(entry.waitingRef)} search={{}}>
-            <CircleHelpIcon />
-            {t("cast.openWaiting")}
-          </Link>
+          {question}
         </Button>
       )}
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="outline"
-            size="icon-sm"
-            aria-label={t("cast.row.more", { name: entry.name })}
-            title={t("cast.row.moreTitle")}
-          >
-            <EllipsisIcon />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-auto min-w-48">
-          {canComment && (
-            <DropdownMenuItem onSelect={() => setDialog("comment")}>
-              <MessageSquareIcon />
-              {t("cast.verdict.comment")}
-            </DropdownMenuItem>
-          )}
-          {canNeed && (
-            <DropdownMenuItem onSelect={() => setDialog("needed")}>
-              <BookmarkIcon />
-              {t(entry.neededFor ? "needed.change" : "needed.open")}
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuCheckboxItem checked={open} onCheckedChange={onToggle}>
-            {t("cast.history")}
-          </DropdownMenuCheckboxItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <div
+        data-slot="row-actions"
+        data-shown={open || pending ? "" : undefined}
+        className={cn("flex min-w-0 flex-wrap items-center gap-1.5", REVEAL)}
+      >
+        {judges && (
+          <VerdictKeys
+            entry={entry}
+            mayWrite={mayWrite}
+            verdicts={verdicts}
+            onNone={() => setDialog("none")}
+            compact={compact}
+          />
+        )}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="outline"
+              size="icon-sm"
+              aria-label={t("cast.row.more", { name: entry.name })}
+              title={t("cast.row.moreTitle")}
+            >
+              <EllipsisIcon />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-auto min-w-48">
+            {question && compact && <DropdownMenuItem asChild>{question}</DropdownMenuItem>}
+            {canComment && (
+              <DropdownMenuItem onSelect={() => setDialog("comment")}>
+                <MessageSquareIcon />
+                {t("cast.verdict.comment")}
+              </DropdownMenuItem>
+            )}
+            {canNeed && (
+              <DropdownMenuItem onSelect={() => setDialog("needed")}>
+                <BookmarkIcon />
+                {t(entry.neededFor ? "needed.change" : "needed.open")}
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuCheckboxItem checked={open} onCheckedChange={onToggle}>
+              {t("cast.history")}
+            </DropdownMenuCheckboxItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
       {/* Die Dialoge entstehen erst beim Öffnen: Hundert Zeilen halten so keine Abfragen und Mutationen bereit. */}
       {judges && verdictDialog && (
         <VerdictDialogs

@@ -388,3 +388,33 @@ test.describe("phone", () => {
     }
   });
 });
+
+test("motion (ADR 0029, section 7): a key gives way 2 px in 80 ms; with reduced motion it does not move and changes at once", async ({
+  page,
+}) => {
+  await setupAdmin(page);
+  await page.context().clearCookies();
+  await page.goto("/login");
+  const key = page.getByRole("button", { name: "Sign in" });
+  await expect(key).toBeVisible();
+  const pressed = async () => {
+    await key.hover();
+    await page.mouse.down();
+    // Die Bewegung dauert 80 ms; danach steht die Taste unten.
+    await page.waitForTimeout(150);
+    const style = await key.evaluate((element) => {
+      const computed = getComputedStyle(element);
+      return { translate: computed.translate, duration: computed.transitionDuration };
+    });
+    // Daneben loslassen: kein Klick, das Formular geht nicht ab.
+    await page.mouse.move(1, 1);
+    await page.mouse.up();
+    return style;
+  };
+  expect(await pressed()).toEqual({ translate: "0px 2px", duration: "0.08s" });
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const reduced = await pressed();
+  expect(reduced.translate).toBe("none");
+  expect(Number.parseFloat(reduced.duration)).toBeLessThan(0.001);
+});

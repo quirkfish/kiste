@@ -4,7 +4,7 @@ import { SetView } from "@/components/sets/set-view";
 import { parseCandidateSearch } from "@/lib/candidates";
 
 /**
- * Seite eines Kandidaten-Sets (ADR 0020): dieselbe Ansicht wie im Eingang, dazu Kopf (Name, Verschieben, Archivieren) und
+ * Seite eines Kandidaten-Sets (ADR 0020): die Ansicht des Sets (`SetView`), dazu Kopf (Name, Verschieben, Archivieren) und
  * die Einzelansicht. Zustand in der Adresse: `?c=` (Einzelansicht), `?size=` (Kachelgröße). Hinter dem Slug steht ein
  * normales Asset? Dann gehört die Adresse der Detailseite.
  */

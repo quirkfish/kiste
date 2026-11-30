@@ -13,7 +13,8 @@ import { sortMembers } from "@/lib/members";
 
 /**
  * Abschnitt „Mitglieder“ der Projekteinstellungen: Hinweise, wer nicht in der Liste steht (globale Admins ohne eigene
- * Mitgliedschaft, Agenten), „Mitglied hinzufügen“ und die Liste. Nur für Projekt-Admins und globale Admins gerendert;
+ * Mitgliedschaft, Agenten), „Mitglied hinzufügen“ (in Projektfarbe wie „Speichern“ darüber) und die Liste. Nur für
+ * Projekt-Admins und globale Admins gerendert;
  * die Mitglieder-API antwortet allen anderen mit 403.
  */
 export function MemberSection({ project, isAdmin }: { project: Project; isAdmin: boolean }) {
@@ -21,14 +22,14 @@ export function MemberSection({ project, isAdmin }: { project: Project; isAdmin:
   const members = useQuery(membersQuery(project.id));
 
   return (
-    <section aria-labelledby="members-title">
+    <section aria-labelledby="members-title" data-crate={project.color}>
       <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2">
         <h2 id="members-title" className="font-semibold text-xl">
           {t("members.title")}
         </h2>
         {members.data && (
           <AddMemberDialog project={project} members={members.data} isAdmin={isAdmin}>
-            <Button className="ml-auto">
+            <Button variant="crate" className="ml-auto">
               <PlusIcon />
               {t("members.add")}
             </Button>

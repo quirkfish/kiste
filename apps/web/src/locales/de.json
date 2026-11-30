@@ -24,7 +24,6 @@
     "wall": {
       "label": "Projekte",
       "new": "neu",
-      "startPass": "Durchgang starten",
       "open": "Öffnen",
       "openLabel": "{{name}} öffnen",
       "noSync": "kein Spiel-Abgleich"
@@ -39,9 +38,7 @@
       "hint": "Bitte einen Admin, dich zu einem Projekt hinzuzufügen."
     },
     "archived": {
-      "title": "Archiviert ({{count}})",
-      "restore": "Wiederherstellen",
-      "restoreLabel": "{{name}} wiederherstellen"
+      "title": "Archiviert ({{count}})"
     },
     "questions": {
       "title": "Fragen an dich",
@@ -53,7 +50,8 @@
       "empty": "Nichts wartet auf einen Agenten."
     },
     "reason": {
-      "candidates": "{{count}} Kandidaten",
+      "candidates_one": "{{count}} Kandidat",
+      "candidates_other": "{{count}} Kandidaten",
       "fix_reported": "Behebt dein Feedback",
       "mentioned": "Erwähnt dich",
       "open_thread": "Offener Thread",
@@ -202,7 +200,6 @@
       "announce": "{{count}} ausgewählt: {{names}}",
       "announceNone": "Nichts ausgewählt",
       "copy": "Referenz kopieren",
-      "copyNamed": "{{count}} Referenzen kopieren",
       "download": "Herunterladen",
       "downloadHint": "Herunterladen geht nur für ein Asset",
       "clear": "Auswahl aufheben",
@@ -214,7 +211,6 @@
       "open": "Öffnen",
       "openSet": "Kontaktabzug öffnen",
       "download": "Herunterladen",
-      "reference": "Referenz",
       "copyReference": "Referenz kopieren",
       "details": "Angaben",
       "creator": "Angelegt von",
@@ -460,14 +456,13 @@
       "list": "Liste",
       "grid": "Raster"
     },
-    "dock": {
-      "startPass": "Durchgang starten · {{count}}"
-    },
     "search": {
       "label": "In der Bibliothek in {{name}} suchen",
       "placeholder": "In {{name}} suchen"
     },
-    "startPassLabel": "Durchgang starten, {{count}} neu"
+    "startPassLabel": "Durchgang starten, {{count}} neu",
+    "viewPass": "Ansehen",
+    "viewPassLabel": "Ansehen, {{count}} neu"
   },
   "pass": {
     "title": "Durchgang",
@@ -980,7 +975,6 @@
   },
   "sets": {
     "kind": "Kandidaten-Set",
-    "loadMore": "Mehr laden",
     "count_one": "{{count}} Kandidat",
     "count_other": "{{count}} Kandidaten",
     "candidate": "Kandidat {{number}}",
