@@ -84,7 +84,7 @@ Ein „Durchgang fortsetzen“ gibt es nicht: Beurteilte Assets verlassen „Neu
 
 - **Vergabe und Speicherung:** Neue Spalte `projects.color` (Schlüssel der Palette). Beim Anlegen bekommt ein Projekt die nächste freie Farbe in der Reihenfolge `amber`, `teal`, `violet`, `cobalt`, `rose`, `sky`, `orchid`, `moss`, `olive`, `brick` (sind alle vergeben, die am seltensten verwendete); Projekt-Admins ändern sie in den Einstellungen. Die Migration vergibt den bestehenden Projekten Farben nach Anlegedatum; nach dem Deploy werden die neun Projekte der Live-Instanz einmalig über die API auf die Farben des Mockups gesetzt (Zwergen-Idler `amber`, Drohnenmine `teal`, D&D-Begleiter `violet`, 3d Prototyp `cobalt`, kritzel `rose`, Space Boys `sky`, dnd `orchid`, erbgang `moss`, erbgang-lokal `olive`); Rainer ändert sie danach in den Einstellungen, wenn er will. `Project.color` steht in der API, `ProjectCreate.color` und `ProjectUpdate.color` sind optional (damit auch bei `create_project` im MCP und in der CLI).
 - **Verwendung:** Kiste (Seitenleiste, Kachel, Projektkopf), Rand der Bestandskiste, Fläche des aktiven Eintrags der Seitenleiste und der primären Schaltfläche der Projektseiten, aktuelle Marke im Fortschrittsstreifen. Die Farbe trägt nie allein eine Bedeutung: Der Name steht daneben, die Kiste ist Wegweiser, nicht Information.
-- Gesetzt wird sie als CSS-Variable über die `style`-Property von React (CSSOM), nicht als `style`-Attribut im HTML (ADR 0007).
+- Gesetzt wird sie als CSS-Variable über die `style`-Property von React (CSSOM), nicht als `style`-Attribut im HTML (ADR 0007). Umgesetzt wurde sie stattdessen über `data-crate`-Regeln im CSS (siehe Nachträge).
 
 ### 4. Hülle
 
@@ -154,7 +154,7 @@ Ein „Durchgang fortsetzen“ gibt es nicht: Beurteilte Assets verlassen „Neu
 
 - **Anforderungen** (`docs/requirements.md`) anpassen: F-115 (Eingang → „Fragen an dich“ und „Bei Claude“ auf dem Start, der Leerzustand-Satz entfällt), F-116 (Satz zur Seitenleiste), Abschnitt 4.12 (neu F-118: Start; F-111 und F-110 bleiben), N-5 (Schriften). Hinweise in ADR 0012, 0021, 0025.
 - **Tests:** `colors.test.ts` prüft die Werte dieses ADR statt der aus ADR 0012 und ergänzt `state-*` und `stage-*`; E2E-Specs, die den Eingang oder `/projekte` nennen (`shell`, `inbox`, `seen`, `cast`, `first-run`, `invitations`, `roles`, `projects-roles`, `phone-project-list`), ziehen nach; der Eingang-Spec wird ein Start-Spec; `expectPhoneFit` für den Start.
-- **Vertrag:** `Project.color` und `ProjectCreate/Update.color`; der Start braucht die Zahlen je Zustand für **alle** Projekte (heute liefert `GET /cast/counts` nur `new`, die Besetzung je Projekt alle). Zahlen je Typ gibt es nicht (der Typ-Umschalter hat keine). OpenAPI und Client werden neu erzeugt (`api:generate` ohne Diff).
+- **Vertrag:** `Project.color` und `ProjectCreate/Update.color`; der Start braucht die Zahlen je Zustand für **alle** Projekte: `GET /cast/counts` liefert dafür je Projekt `counts` (alle sechs Zustände) und `syncedAt` (bis dahin nur `new`; #390). Zahlen je Typ gibt es nicht (der Typ-Umschalter hat keine). OpenAPI und Client werden neu erzeugt (`api:generate` ohne Diff).
 - **Datenbank:** eine Migration für `projects.color`.
 - **Abhängigkeiten:** `@fontsource-variable/bricolage-grotesque` und `@fontsource-variable/hanken-grotesk` kommen, `@fontsource-variable/instrument-sans` geht (alle OFL-1.1, selbst gehostet).
 - **Links:** `/projekte` in `states.tsx` (NotFound), `member-card.tsx` (Projekt verlassen) und `project-nav.tsx` fällt weg bzw. zeigt auf `/`.
@@ -164,4 +164,57 @@ Ein „Durchgang fortsetzen“ gibt es nicht: Beurteilte Assets verlassen „Neu
 
 ## Dem Bau überlassen
 
-Die Form der Abfrage für den Start (erweitertes `/cast/counts` oder je Projekt, solange N-3 hält), eine Zeile „Claude · vor 6 Tagen“ je Kachel (nur, wenn die Abfrage sie liefert), die Zellgröße des Streifens, die Texte (de/en), die technische Umsetzung des Fettstifts (SVG mit `feTurbulence` oder vorgezeichnete Striche, beides ohne `style`-Attribut), die Reihenfolge der Issues in einem Meilenstein (Vorschlag: Tokens, Schriften, Bausteine; Projektfarbe mit den Einstellungen für Bearbeiten, Archivieren und Farbe; Start mit Weiterleitungen, Seitenleiste und Benutzermenü; Projektseite mit Streifen; Bühne mit Durchgang und Viewern; Asset-Seite und Set-Seite; Bibliothek; Handy-Prüfung und Anforderungen).
+Die Form der Abfrage für den Start (entschieden: erweitertes `/cast/counts`, eine Abfrage für alle Projekte, gemessen 124 bis 131 ms über 50 Projekte bei 100 000 Versionen, Grenze N-3 300 ms; #390), eine Zeile „Claude · vor 6 Tagen“ je Kachel (nur, wenn die Abfrage sie liefert), die Zellgröße des Streifens, die Texte (de/en), die technische Umsetzung des Fettstifts (SVG mit `feTurbulence` oder vorgezeichnete Striche, beides ohne `style`-Attribut), die Reihenfolge der Issues in einem Meilenstein (Vorschlag: Tokens, Schriften, Bausteine; Projektfarbe mit den Einstellungen für Bearbeiten, Archivieren und Farbe; Start mit Weiterleitungen, Seitenleiste und Benutzermenü; Projektseite mit Streifen; Bühne mit Durchgang und Viewern; Asset-Seite und Set-Seite; Bibliothek; Handy-Prüfung und Anforderungen).
+
+## Nachträge der Umsetzung (30.11.2026)
+
+Was die Umsetzung (M5.6, #388 bis #402) gegenüber dem Text oben geändert oder ergänzt hat; der Status bleibt „angenommen“.
+
+**Orte und Start (Abschnitte 1 und 2)**
+
+- Die Abfrage für den Start ist das erweiterte `GET /cast/counts`: je Projekt `counts` (alle sechs Zustände, dieselbe Rechnung wie die Besetzung ohne Typ) und `syncedAt`; das Feld `new` entfiel. Eine Abfrage für alle Projekte, gemessen 124 bis 131 ms über 50 Projekte bei 100 000 Versionen (Grenze N-3 300 ms); Start und Seitenleiste teilen sich denselben Abruf (#390, #393).
+- „Ein Klick mehr“ heißt konkret: Mit dem Eingang entfielen sein Typfilter, der Punkt „neu“ je Eintrag, das Abarbeiten am Stück mit `F` bzw. `J`/`K` und das Band „Du bist dran“ auf der Asset-Seite (#393).
+- Eine Zeile „Claude · vor 6 Tagen“ je Kachel gibt es nicht, weil die Abfrage sie nicht liefert (#393).
+- Archivieren hat in den Einstellungen eine Rückfrage (auf `/projekte` gab es keine), weil dabei auch die Gast-Links ruhen; Wiederherstellen geht ohne (#392).
+- Die Farbe wird mit „Speichern“ gespeichert, nicht schon beim Klick, sonst gäbe jeder Pfeiltastendruck eine Änderung samt Eintrag im Audit-Log (#392).
+- Der Slug wird in den Einstellungen nur angezeigt, nie geändert: ADR 0016 gilt unverändert (#392).
+- Eine ungültige Farbe beantwortet die API mit 400 `validation_failed` wie jeden anderen Schemaverstoß (#388).
+
+**Projektfarbe (Abschnitt 3)**
+
+- Die Palette steht als Regeln `[data-crate="<key>"]` in `index.css` (Fläche `--crate`, Schrift `--crate-ink`), nicht als CSS-Variable über die `style`-Property: So steht jeder Hex-Wert genau einmal, `colors.test.ts` liest ihn von dort, und es entsteht kein `style`-Attribut (#389, #391).
+
+**Hülle (Abschnitt 4)**
+
+- Zusätzliche Tokens, die der Abschnitt nicht nennt: `verdict-pass` und `verdict-pass-foreground` (die volle grüne Taste „Passt“), `input` (Feldrand, 3:1 gegen Karte und Arbeitsfläche) und die `sidebar-*`-Tokens, aus den Werten der Tabelle abgeleitet (#389, #391).
+- Die Schaltfläche `destructive` ist getönt: hell 10 % in Ruhe und 12 % bei Hover, dunkel 15 % und 20 %, damit die Schrift ≥ 4,5:1 behält; der Test liest die Werte aus den Klassen (`button.tsx`).
+- `bg-muted` ist nur die Arbeitsfläche (`main`); andere Füllflächen nehmen `secondary`, Hover `accent`, Skeletons `foreground/8`.
+- Die Radien stehen in einem eigenen `@theme`-Block (`rounded-tile|panel|row|button|button-sm|field|pill`), weil ein Eintrag in `@theme inline` selbstbezügliche Variablen ergäbe; `rounded-2xl` bis `rounded-4xl` sind nicht kleiner als `rounded-xl`. Die Kante ist die Farbe `edge` plus der Schatten `shadow-edge`, und `cn` aus `@/lib/utils` kennt beide (#389, #391).
+- Höhen am Rechner: Taste und Feld 36 px (der Mockup hat 40 und 44 px); unter `lg` gilt weiter die 44-px-Regel (#391).
+- Der Umschalter (`SegmentedControl`) ist eine Radiogruppe (`role="radiogroup"`/`radio`, `aria-checked`, ein Tab-Halt, Pfeiltasten) und ersetzt den Umschalter der Set-Seite (#391).
+- Der Fokusring ist app-weit voll deckend (≥ 3:1); ein Test sucht den Quelltext nach durchscheinenden Ringen ab (#391).
+- Die Urteilstaste „Kommentieren“ ist gelb (`state-attn`), der Mockup zeigt sie neutral (#391).
+
+**Bühne (Abschnitt 5)**
+
+- `.stage` belegt alle Tokens neu, die die Bausteine in `components/ui/*` lesen, und `@custom-variant dark` gilt auch im Teilbaum der Bühne; so stehen Tasten, Felder und Menüs auf der Bühne ohne eigene Varianten (#397).
+- Neue Tokens `stage-favorite` (`#FFD23F`, Favoritenmarke und Ring „Passt“), `stage-favorite-foreground` und `stage-mark-none` (`#FF6B57`, Kreuz „Keiner passt“), dazu die Utility `film-perforation` für die Lochreihe (#398, #399).
+- Das Schachbrett startet dunkel, der Schalter macht es hell; Video richtet sich am Rechner nach der festen Höhe des Viewers, am Handy nach dem Seitenverhältnis des Videos; ein `StageSkeleton` hält beim Laden die Größe der Bühne (#397).
+- Im Filmstreifen ist jeder Eintrag ein Schalter mit `aria-pressed`; die Pfeiltasten gehören weiter dem Durchgang (#398).
+- Am Rechner hat der Durchgang keine eigene Taste „#n nehmen / Andere“: ↵ wechselt wie in F-113 zwischen „Passt“ und „#n nehmen“, gewählt wird über den Filmstreifen oder die Ziffer; „Andere“ gab es auch vorher nur am Handy (#398).
+- Der Fortschritt steht am Rechner unter den Tasten, am Handy unter der Kopfzeile, weil dort unten die Tasten kleben (#398, #399).
+- Das Fettstift-Zeichen läuft etwa 1 s über dem nächsten Asset aus (`MARK_TRAIL_MS`); die Pfade werden auf die gemessene Bühne umgerechnet, weil die Technik des Mockups die Linie in Chrome zerfallen lässt (#399).
+- Der Fortschrittsstreifen nimmt vorhandene kräftige Töne, ist für Screenreader ausgeblendet, und der Zähler darunter nennt die Zahlen (#399).
+
+**Projektseite, Asset-Seite, Bibliothek (Abschnitt 6)**
+
+- Der Typ-Umschalter der Projektseite zeigt immer alle sechs Typen, weil die API keine Typen je Projekt kennt (#395).
+- Zeilen und Raster (`RowActions`, `CastCard`): Wo `verdictPlace` die Zeile nennt („Neu“, gemeldete Korrektur), erscheinen Passt und Keiner passt bei Zeiger oder Fokus (am Handy immer), dazu „…“ mit Kommentieren, „Gebraucht für …“ und Verlauf; sonst hat das Menü nur „Gebraucht für …“ und Verlauf, die Urteile stehen im Aufgeklappten. Abweichend vom Mockup stehen Verlauf und Kommentieren nur im Menü (der Mockup zeigt eigene Knöpfe; Issue und Abschnitt 6 nennen das Menü); `?open=<slug>` klappt weiter auf. Das Raster ist Standard für Bild, 3D und Video, die Wahl Liste/Raster merkt sich der Browser je Typfilter (`kiste.castLayout.<typ|all>`); „Durchgang starten · n“ haftet im Zustand „Neu“ unten (`PassDock`) (#396).
+- Set-Seite: Der Kontaktabzug steht auf der Bühne; die große Ansicht (`?c=n`) hat den Filmstreifen mit den Ziffern `1`–`9` und vorn „Bisher“ (die aktuelle Version des Ziels) auf `V`, weil `B` hier „+ Behalten“ bleibt (im Durchgang ist `B` Bisher); die Vor-/Zurück-Links entfallen, die Pfeile bleiben. „Bisher“ zeigt bei zwei Bildern den Schieberegler (Bisher links, Kandidat rechts), sonst die Version des Ziels allein und ohne Punkte, damit kein Kommentar mit einem Ort im Ziel am Kandidaten landet. Die Leiste mit Passt, Nehmen, + Behalten und Keiner passt klebt unten (am Rechner als Karte, am Handy über die ganze Breite) (#401).
+- Die primäre Taste in Projektfarbe (`crate`) hat als Fokus einen Rahmen in `foreground` mit 2 px Abstand, denn `ring` hätte auf mancher Projektfarbe unter 3:1 (#395).
+- Die Asset-Seite hat Adressen für ihre Reiter, `?tab=versions|comments`, und `?thread=<id>` öffnet die Kommentare bei diesem Thread; die Feedback-Threads aus `kiste feedback` und `list_open_feedback` verlinken so (`?v=<n>&thread=<id>`). Unter der Bühne steht eine Versionsleiste (#400).
+- Die Zahl am Filterknopf der Bibliothek zählt die Chips ohne das Projekt (der Zeitraum einmal, „alle Wörter“ zählt mit); „Im Spiel“ ist ein eigener Anhänger (`InGameTag`), der Status bleibt ein `StatusBadge` mit den Status-Tokens (#402).
+
+**Seitenleiste und Verwaltung (Abschnitt 1)**
+
+- Das Benutzermenü hat einen Eintrag „Administration“; Benutzer, Agenten und Audit-Log sind dort Reiter (`/admin/…`). Die Zeit der letzten Aktivität eines Agenten steht in seiner Karte unter `/admin/agents` (`GET /agents` liefert `lastActiveAt`), weil sie vorher nur in der entfallenen Agenten-Gruppe der Seitenleiste stand. Die Seitenleiste ist breiter, damit Name und „n neu“ Platz haben (#394).

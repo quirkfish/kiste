@@ -2601,7 +2601,8 @@ describe("Favorit und Entscheidung (ADR 0020)", () => {
     for (const text of [
       "Set a favorite whenever you can choose",
       "A set without a favorite is a question to the human",
-      "A set with a favorite never waits in an inbox",
+      'it waits under "Questions for you" on their start page in the web UI',
+      "A set with a favorite never waits there",
       "pass it when that asset exists",
       "names the same target or derivedFrom",
       "A series of different motifs (nothing to choose) does not go into a set",
@@ -2623,18 +2624,21 @@ describe("Favorit und Entscheidung (ADR 0020)", () => {
     // Der Notbehelf „genau ein Repo meldet je Projekt“ (ADR 0025, Nachtrag) gilt seit ADR 0026 nicht mehr.
     expect(instructions).not.toContain("Exactly one repo");
     expect(instructions).not.toContain("does not run kiste sync");
+    // Der Eingang ist keine Seite mehr (ADR 0029): Fragen stehen auf dem Start unter „Questions for you“.
+    expect(instructions).not.toMatch(/inbox/i);
     const { tools } = await client.listTools();
     const create = tools.find((tool) => tool.name === "create_candidate_set");
     for (const text of [
       "set_favorite whenever you can choose",
-      "A set without a favorite is a question to the human and waits in their inbox",
-      "a set with a favorite never waits in an inbox",
+      'A set without a favorite is a question to the human and waits under "Questions for you" on their start page',
+      "a set with a favorite never waits there",
       "pass it when the asset exists",
       "name the same target (or derivedFrom) in a follow-up run",
       "A series of different motifs (nothing to choose) does not go into a set",
     ]) {
       expect(create?.description, text).toContain(text);
     }
+    expect(create?.description).not.toMatch(/inbox/i);
     expect(create?.inputSchema.properties?.target).toMatchObject({
       description: expect.stringContaining("pass it when the asset exists"),
     });

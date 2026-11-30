@@ -6,6 +6,7 @@
 - Was in „Wartet auf dich“ steht, ändert [ADR 0021](0021-eingang-nur-fuer-fragen.md): nur noch Sets ohne Favorit, Erwähnungen und gemeldete Korrekturen, keine Prüfbitten.
 - Die Werkstatt hat drei Listen statt zwei: [ADR 0022](0022-durchsicht.md) ergänzt „Durchsicht“ für alles, was ein Agent vorgelegt hat und noch niemand angesehen hat.
 - Die Liste „Vorgelegt“ entfällt wieder, die Projektseite ist wieder eine eigene Ansicht (die Besetzung), und der Reiter „Kandidaten-Sets“ entfällt: [ADR 0025](0025-besetzung-und-durchgang.md).
+- Geändert durch [ADR 0029](0029-oberflaeche-kasten-mit-buehne.md): Die Werkstatt mit dem Eingang und `/projekte` entfallen; die Startseite `/` ist der Start (Projektwand, „Fragen an dich“, „Bei Claude“), die Seitenleiste enthält Start, Bibliothek und die Projekte in ihrer Farbe, Farben, Radien und Schriften sind neu (Bricolage Grotesque und Hanken Grotesk statt Instrument Sans).
 
 ## Kontext
 

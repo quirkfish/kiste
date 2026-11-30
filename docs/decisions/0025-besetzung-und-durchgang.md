@@ -3,6 +3,7 @@
 - Status: angenommen (Entscheidung Rainer, 28.11.2026: Entwurf „A mit Durchhören“ aus drei Konzepten)
 - Datum: 28.11.2026
 - Ändert [ADR 0022](0022-durchsicht.md) (die Liste „Vorgelegt“ entfällt), [ADR 0021](0021-eingang-nur-fuer-fragen.md) und [ADR 0020](0020-auswahl-mit-agenten-favorit.md) („Passt“ und „Nehmen“ geben frei) und [ADR 0012](0012-web-ui-werkstatt-und-bibliothek.md) (die Projektseite ist wieder eine eigene Ansicht; der Reiter „Kandidaten-Sets“ entfällt).
+- Geändert durch [ADR 0029](0029-oberflaeche-kasten-mit-buehne.md): Der Eingang, auf den sich dieser ADR stützt, ist keine Seite mehr (der Start zeigt „Fragen an dich“ und „Bei Claude“); Besetzung und Durchgang bleiben, ihre Optik ändert sich (Projektkopf, Bestandsstreifen, Bühne mit Filmstreifen und Fettstift-Zeichen).
 - Entwurf zum Anklicken: https://claude.ai/artifact/LaKzKjRoh3rKNHgLgEpzMZ (privat; Reiter „A · Besetzung“ und „Prototyp · Durchhören“).
 
 ## Kontext
