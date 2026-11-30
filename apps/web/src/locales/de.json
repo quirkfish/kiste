@@ -385,6 +385,8 @@
     "slug": "Slug",
     "slugHint": "Kleinbuchstaben, Ziffern und Bindestriche",
     "description": "Beschreibung",
+    "descriptionHint": "Markdown, etwa **fett** oder [Link](https://…)",
+    "color": "Farbe",
     "edit": "Bearbeiten",
     "editLabel": "{{name}} bearbeiten",
     "archive": "Archivieren",
@@ -397,6 +399,29 @@
       "conflict": "Dieser Slug ist bereits vergeben, auch von archivierten Projekten.",
       "invalid": "Ungültiger Slug"
     }
+  },
+  "projectSettings": {
+    "title": "Projekt",
+    "address": "Adresse",
+    "addressHint": "Die Adresse steht fest: Skripte und Agenten erreichen das Projekt und seine Assets darüber.",
+    "saved": "Gespeichert",
+    "archiveTitle": "Archivieren",
+    "archiveHint": "Ein archiviertes Projekt verschwindet aus der Seitenleiste und den Listen. Gelöscht wird nichts, und hier lässt es sich jederzeit wiederherstellen.",
+    "archivedHint": "Dieses Projekt ist archiviert. Nach dem Wiederherstellen steht es wieder in der Seitenleiste und den Listen.",
+    "archiveConfirmTitle": "„{{name}}“ archivieren?",
+    "archiveConfirmDescription": "Das Projekt verschwindet aus der Seitenleiste und den Listen, seine Gast-Links ruhen. Gelöscht wird nichts; wiederherstellen lässt es sich in seinen Einstellungen."
+  },
+  "projectColors": {
+    "amber": "Bernstein",
+    "teal": "Petrol",
+    "violet": "Violett",
+    "cobalt": "Kobalt",
+    "rose": "Rose",
+    "sky": "Himmel",
+    "orchid": "Orchidee",
+    "moss": "Moos",
+    "olive": "Oliv",
+    "brick": "Ziegel"
   },
   "project": {
     "views": "Ansichten des Projekts",

@@ -385,6 +385,8 @@
     "slug": "Slug",
     "slugHint": "Lowercase letters, digits and hyphens",
     "description": "Description",
+    "descriptionHint": "Markdown, such as **bold** or [link](https://…)",
+    "color": "Color",
     "edit": "Edit",
     "editLabel": "Edit {{name}}",
     "archive": "Archive",
@@ -397,6 +399,29 @@
       "conflict": "This slug is already taken, including by archived projects.",
       "invalid": "Invalid slug"
     }
+  },
+  "projectSettings": {
+    "title": "Project",
+    "address": "Address",
+    "addressHint": "The address is fixed: scripts and agents reach the project and its assets through it.",
+    "saved": "Saved",
+    "archiveTitle": "Archive",
+    "archiveHint": "An archived project disappears from the sidebar and the lists. Nothing is deleted, and you can restore it here at any time.",
+    "archivedHint": "This project is archived. Once restored, it is back in the sidebar and the lists.",
+    "archiveConfirmTitle": "Archive “{{name}}”?",
+    "archiveConfirmDescription": "The project disappears from the sidebar and the lists, and its guest links pause. Nothing is deleted; you can restore it in its settings."
+  },
+  "projectColors": {
+    "amber": "Amber",
+    "teal": "Teal",
+    "violet": "Violet",
+    "cobalt": "Cobalt",
+    "rose": "Rose",
+    "sky": "Sky",
+    "orchid": "Orchid",
+    "moss": "Moss",
+    "olive": "Olive",
+    "brick": "Brick"
   },
   "project": {
     "views": "Project views",

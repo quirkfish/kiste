@@ -1,10 +1,7 @@
-import { type Project, unwrap } from "@kiste/api";
-import { DESCRIPTION_MAX_LENGTH, NAME_MAX_LENGTH, slugify } from "@kiste/core";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { Project } from "@kiste/api";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { client, PROJECTS_KEY } from "@/api";
-import { Field, FormError, TextAreaField } from "@/components/form";
+import { ProjectForm } from "@/components/project-form";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -17,11 +14,11 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 
-const SLUG_PATTERN = "[a-z0-9]+(-[a-z0-9]+)*";
-
 /**
- * Dialog zum Anlegen (ohne `project`) oder Bearbeiten eines Projekts; `children` ist der Auslöser.
- * Beim Schließen verschwindet das Formular samt Eingaben und Fehlern, beim Öffnen beginnt es neu.
+ * Dialog zum Anlegen (ohne `project`) oder Bearbeiten eines Projekts; `children` ist der Auslöser. Den Slug gibt es nur
+ * beim Anlegen (ADR 0016); die Farbe vergibt beim Anlegen der Server, ändern lässt sie sich in den Einstellungen des
+ * Projekts (ADR 0029). Beim Schließen verschwindet das Formular samt Eingaben und Fehlern,
+ * beim Öffnen beginnt es neu.
  */
 export function ProjectDialog({ project, children }: { project?: Project; children: ReactNode }) {
   const { t } = useTranslation();
@@ -39,83 +36,23 @@ export function ProjectDialog({ project, children }: { project?: Project; childr
               : t("projects.newDescription")}
           </DialogDescription>
         </DialogHeader>
-        <ProjectForm project={project} onSaved={() => setOpen(false)} />
+        <ProjectForm
+          project={project}
+          onSaved={() => setOpen(false)}
+          actions={(pending) => (
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button type="button" variant="outline">
+                  {t("common.cancel")}
+                </Button>
+              </DialogClose>
+              <Button type="submit" disabled={pending}>
+                {t("common.save")}
+              </Button>
+            </DialogFooter>
+          )}
+        />
       </DialogContent>
     </Dialog>
-  );
-}
-
-function ProjectForm({ project, onSaved }: { project?: Project; onSaved: () => void }) {
-  const { t } = useTranslation();
-  const queryClient = useQueryClient();
-  const [name, setName] = useState(project?.name ?? "");
-  const [description, setDescription] = useState(project?.description ?? "");
-  // Der Slug folgt dem Namen, bis er von Hand geändert wird. Beim Umbenennen bleibt er, damit Links halten.
-  const [slugEdit, setSlugEdit] = useState<string>();
-  const slug = slugEdit ?? (name.trim() ? slugify(name) : "");
-
-  const save = useMutation({
-    mutationFn: async () =>
-      project
-        ? unwrap(
-            await client.api.PATCH("/projects/{project}", {
-              params: { path: { project: project.id } },
-              body: { name, description },
-            }),
-          )
-        : unwrap(await client.api.POST("/projects", { body: { name, slug, description } })),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: PROJECTS_KEY });
-      onSaved();
-    },
-  });
-
-  return (
-    <form
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        save.mutate();
-      }}
-    >
-      <Field
-        label={t("projects.name")}
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        maxLength={NAME_MAX_LENGTH}
-        required
-      />
-      {!project && (
-        <Field
-          label={t("projects.slug")}
-          hint={t("projects.slugHint")}
-          value={slug}
-          onChange={(e) => setSlugEdit(e.target.value)}
-          pattern={SLUG_PATTERN}
-          maxLength={64}
-          autoCapitalize="none"
-          spellCheck={false}
-          required
-        />
-      )}
-      <TextAreaField
-        label={t("projects.description")}
-        value={description}
-        onChange={(e) => setDescription(e.target.value)}
-        maxLength={DESCRIPTION_MAX_LENGTH}
-        rows={3}
-      />
-      <FormError error={save.error} scope="projects" />
-      <DialogFooter>
-        <DialogClose asChild>
-          <Button type="button" variant="outline">
-            {t("common.cancel")}
-          </Button>
-        </DialogClose>
-        <Button type="submit" disabled={save.isPending}>
-          {t("common.save")}
-        </Button>
-      </DialogFooter>
-    </form>
   );
 }

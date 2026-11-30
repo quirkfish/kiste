@@ -6,10 +6,12 @@ import { ProjectDialog } from "@/components/project-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useCan } from "@/lib/can";
+import { markdownToPlainText } from "@/lib/markdown-text";
 
 /**
  * Karte in der Projektübersicht. Bearbeiten und Archivieren bzw. Wiederherstellen nur für Projekt-Admins dieses Projekts
- * und globale Admins (ADR 0016); sonst bleibt sie ein Link mit Namen, Beschreibung und der Marke „Archiviert“.
+ * und globale Admins (ADR 0016); sonst bleibt sie ein Link mit Namen, Beschreibung (Markdown als Klartext, ADR 0029) und
+ * der Marke „Archiviert“.
  */
 export function ProjectCard({
   project,
@@ -42,8 +44,8 @@ export function ProjectCard({
         {archived && <Badge>{t("projects.archived")}</Badge>}
       </div>
       {project.description && (
-        <p className="line-clamp-3 whitespace-pre-line text-muted-foreground text-sm">
-          {project.description}
+        <p className="line-clamp-3 text-muted-foreground text-sm">
+          {markdownToPlainText(project.description)}
         </p>
       )}
       {mayManage && (

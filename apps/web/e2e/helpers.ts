@@ -258,7 +258,8 @@ const TARGETS =
  * Die Bedienelemente der Seite, die in einer Richtung kleiner sind als `minimum` Pixel (Standard 44), als lesbare Liste mit
  * Rolle, Name und Maß. Es zählt die Bounding Box des Elements; bei Kästchen und Auswahlknöpfen die ihres Labels, und eine
  * Tippfläche, die ein absolut gesetztes `::before` oder `::after` über den Rand hinaus vergrößert (die Marker), zählt mit.
- * `except` nimmt Elemente aus, die eine Selektorliste trifft (nur mit Begründung am Aufruf).
+ * Links im Fließtext von gerendertem Markdown (`.markdown`) zählen nicht (WCAG 2.5.8, „inline“). `except` nimmt Elemente
+ * aus, die eine Selektorliste trifft (nur mit Begründung am Aufruf).
  */
 export async function smallTargets(page: Page, minimum = 44, except = ""): Promise<string[]> {
   return page.evaluate(
@@ -300,6 +301,9 @@ export async function smallTargets(page: Page, minimum = 44, except = ""): Promi
         if (getComputedStyle(el).pointerEvents === "none") continue;
         // Unsichtbar (sr-only): Das ist kein Ziel für einen Finger.
         if (el.closest(".sr-only")) continue;
+        // Ein Link im Fließtext von gerendertem Markdown ist so hoch wie die Zeile (Ausnahme „inline“ von WCAG 2.5.8);
+        // eine 44 px hohe Fläche risse den Absatz auseinander.
+        if (el.matches(".markdown :is(p, li, td, th, blockquote) a")) continue;
         let box = reach(el);
         // Ein Kästchen oder Auswahlknopf: Das Label ist die Tippfläche.
         if (el instanceof HTMLInputElement && (el.type === "checkbox" || el.type === "radio")) {

@@ -1,7 +1,7 @@
 import type { Project } from "@kiste/api";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { lazy, type ReactNode, Suspense } from "react";
 import { useTranslation } from "react-i18next";
 import { projectQuery } from "@/api";
 import { RoleNotice } from "@/components/role-notice";
@@ -9,6 +9,10 @@ import { ErrorState, LoadingState, NotFound } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { useCan } from "@/lib/can";
 import { hardError, isNotFound } from "@/lib/errors";
+import { markdownToPlainText } from "@/lib/markdown-text";
+
+// react-markdown mit remark-gfm steckt im Chunk des Markdown-Viewers: Bis er da ist, steht die Beschreibung schlicht da.
+const MarkdownView = lazy(() => import("@/components/asset-detail/markdown-view"));
 
 /**
  * Lädt das Projekt unter diesem Slug und zeigt währenddessen den Ladezustand, bei einem unbekannten die 404-Seite, sonst
@@ -34,8 +38,8 @@ export function ProjectLoader({
 }
 
 /**
- * Kopf einer Projektansicht: Name, Hinweis „archiviert“, Aktionen (`children`, rechts), die Beschreibung und für
- * Betrachter und Kommentatoren der Rollenhinweis.
+ * Kopf einer Projektansicht: Name, Hinweis „archiviert“, Aktionen (`children`, rechts), die Beschreibung als gerendertes
+ * Markdown (ADR 0029; schlicht wie ein Kommentar, ohne rohes HTML) und für Betrachter und Kommentatoren der Rollenhinweis.
  */
 export function ProjectHeading({ project, children }: { project: Project; children?: ReactNode }) {
   const { t } = useTranslation();
@@ -47,14 +51,21 @@ export function ProjectHeading({ project, children }: { project: Project; childr
         {children}
       </div>
       {project.description && (
-        <p className="mt-2 max-w-prose whitespace-pre-line text-muted-foreground">
-          {project.description}
-        </p>
+        <div className="mt-2 max-w-prose text-muted-foreground" data-slot="project-description">
+          <Suspense
+            fallback={<p className="text-sm">{markdownToPlainText(project.description)}</p>}
+          >
+            <MarkdownView compact mentions={NO_MENTIONS} text={project.description} />
+          </Suspense>
+        </div>
       )}
       <RoleNotice project={project.slug} className="mt-2" />
     </>
   );
 }
+
+/** Eine Beschreibung hebt keine `@handle` hervor: Sie erwähnt niemanden, der Server merkt sich dort keine Erwähnungen. */
+const NO_MENTIONS: readonly string[] = [];
 
 /** Ein Reiter (Projektansichten, Verwaltung); am Handy 44 px hoch (Tippfläche). */
 export const TAB =
