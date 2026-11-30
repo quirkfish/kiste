@@ -5,8 +5,8 @@ import { projectNav } from "./helpers.ts";
 const USER = { name: "E2E Admin", handle: "e2e-admin", password: "e2e-password-1234" };
 
 test("first run: set up, sign out, sign in, create a project", async ({ page }) => {
-  // Nach der Anmeldung steht der Eingang da (die Startseite); Projekte legt man unter /projekte an.
-  const inboxHeading = page.getByRole("heading", { name: "Inbox", level: 1 });
+  // Nach der Anmeldung steht der Start da; dort legt der globale Admin auch Projekte an (ADR 0029).
+  const startHeading = page.getByRole("heading", { name: "Start", level: 1 });
 
   // Ein frischer Server hat noch keinen Benutzer: Die App führt zur Einrichtung.
   await page.goto("/");
@@ -17,7 +17,7 @@ test("first run: set up, sign out, sign in, create a project", async ({ page }) 
   await page.getByLabel("Password", { exact: true }).fill(USER.password);
   await page.getByLabel("Repeat password").fill(USER.password);
   await page.getByRole("button", { name: "Set up" }).click();
-  await expect(inboxHeading).toBeVisible();
+  await expect(startHeading).toBeVisible();
   await expect(page).toHaveURL(/\/$/);
 
   await page.getByRole("button", { name: "User menu" }).click();
@@ -30,10 +30,10 @@ test("first run: set up, sign out, sign in, create a project", async ({ page }) 
   await page.getByLabel("Handle").fill(USER.handle);
   await page.getByLabel("Password").fill(USER.password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(inboxHeading).toBeVisible();
+  await expect(startHeading).toBeVisible();
 
-  await projectNav(page).getByRole("link", { name: "Manage" }).click();
-  await expect(page).toHaveURL(/\/projekte$/);
+  // Ohne Projekte sagt der Start das und bietet „New project“ an.
+  await expect(page.getByText("No projects yet")).toBeVisible();
   await page.getByRole("button", { name: "New project" }).click();
   const dialog = page.getByRole("dialog", { name: "New project" });
   await dialog.getByLabel("Name").fill("Moon Base");

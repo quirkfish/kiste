@@ -4,45 +4,58 @@
     "close": "Close menu",
     "main": "Main",
     "workshop": "Workshop",
-    "inbox": "Inbox",
-    "waiting": "Waiting for agents",
+    "start": "Start",
     "library": "Library",
     "assets": "All assets",
     "search": "Search",
     "projects": "Projects",
-    "manageProjects": "Manage",
     "agents": "Agents",
     "agentActive": "active {{when}}",
     "agentNeverActive": "never active"
   },
-  "inbox": {
-    "title": "Inbox",
-    "newestFirst": "Newest change first",
-    "lists": "Inbox lists",
-    "tab": {
-      "me": "Waiting for you",
-      "agents": "Waiting for agents"
+  "start": {
+    "title": "Start",
+    "summary_one": "{{count}} new in {{projects}}",
+    "summary_other": "{{count}} new in {{projects}}",
+    "projects_one": "{{count}} project",
+    "projects_other": "{{count}} projects",
+    "nothingNew": "Nothing new",
+    "search": {
+      "label": "Search the library",
+      "placeholder": "What do you need? Sound, image, model …"
     },
-    "entries": "Entries",
-    "filters": {
-      "label": "Filter the inbox",
-      "project": "Project",
-      "anyProject": "All projects",
-      "type": "Type",
-      "anyType": "All types",
-      "reset": "Reset filters"
+    "side": "Questions and work with the agents",
+    "wall": {
+      "label": "Projects",
+      "new": "new",
+      "startPass": "Start pass",
+      "open": "Open",
+      "openLabel": "Open {{name}}",
+      "noSync": "no game sync"
     },
-    "group": {
-      "today": "Today",
-      "yesterday": "Yesterday",
-      "earlier": "Earlier"
+    "empty": "Empty",
+    "noProjects": {
+      "title": "No projects yet",
+      "hint": "Create the first one with “{{action}}”."
     },
-    "version": "v{{number}}",
-    "setLabel": "Set",
-    "set": {
-      "open": "Open contact sheet"
+    "noAccess": {
+      "title": "You are not a member of any project yet",
+      "hint": "Ask an admin to add you to a project."
     },
-    "new": "New",
+    "archived": {
+      "title": "Archived ({{count}})",
+      "restore": "Restore",
+      "restoreLabel": "Restore {{name}}"
+    },
+    "questions": {
+      "title": "Questions for you",
+      "empty": "Nothing is waiting for you.",
+      "hint": "Only runs without a favorite, mentions and reported fixes appear here. Otherwise this stays empty."
+    },
+    "claude": {
+      "title": "With Claude",
+      "empty": "Nothing is waiting for an agent."
+    },
     "reason": {
       "candidates": "{{count}} candidates",
       "fix_reported": "Fixes your feedback",
@@ -50,95 +63,6 @@
       "open_thread": "Open thread",
       "rejected": "Rejected",
       "outcome": "None fits"
-    },
-    "empty": {
-      "me": {
-        "title": "All done",
-        "hint": "Nothing is waiting for you. Only real questions appear here: sets without the agent's favorite, mentions and reported fixes."
-      },
-      "agents": {
-        "title": "Nothing is waiting for agents",
-        "hint": "Open threads and rejected versions appear here until an agent responds."
-      },
-      "filtered": {
-        "title": "No entries match these filters"
-      },
-      "noProjects": {
-        "title": "You are not a member of any project yet",
-        "hint": "Ask an admin to add you to a project. Sets without the agent's favorite, mentions and reported fixes then appear here."
-      },
-      "newIn": "New since your last pass:",
-      "newInLink": "{{name}}, {{count}} new"
-    },
-    "header": {
-      "position": "{{number}} of {{total}}",
-      "previous": "Previous entry",
-      "next": "Next entry",
-      "back": "Back to the inbox",
-      "openAsset": "Open asset",
-      "archive": "Archive",
-      "archived": "“{{name}}” is archived.",
-      "undo": "Undo"
-    },
-    "turn": {
-      "me": "Your turn",
-      "agent": "{{name}}'s turn",
-      "agent_anon": "The agent's turn",
-      "since": "since {{when}}"
-    },
-    "band": {
-      "fix_reported": "{{name}} reports your feedback as fixed in version {{number}}.",
-      "fix_reported_anon": "Your feedback is reported as fixed in version {{number}}.",
-      "candidates": "{{name}} leaves the choice among {{total}} candidates to you.",
-      "candidates_anon": "The agent leaves the choice among {{total}} candidates to you.",
-      "mentioned": "You were mentioned in an open thread.",
-      "open_thread": "Your open threads are waiting for {{name}}.",
-      "open_thread_anon": "Your open threads are waiting for a reply.",
-      "rejected": "You rejected version {{number}}. {{name}} has not delivered a new one yet.",
-      "rejected_anon": "You rejected version {{number}}. No new version has arrived yet.",
-      "rejectedReason": "Your reason: {{reason}}",
-      "outcome": "You decided that none fits. {{name}} has not started a new run yet.",
-      "outcome_anon": "You decided that none fits. No new run has started yet."
-    },
-    "compare": {
-      "region": "Compare versions",
-      "only": "Only v{{number}}",
-      "compare": "Compare"
-    },
-    "changes": {
-      "title": "What {{name}} changed",
-      "title_anon": "What changed",
-      "note": "Note on the version:"
-    },
-    "feedback": {
-      "title_one": "Your feedback · {{count}} thread",
-      "title_other": "Your feedback · {{count}} threads",
-      "newTitle": "Your feedback"
-    },
-    "decision": {
-      "region": "Decision",
-      "title": "Decision for version {{number}}",
-      "commentTitle": "Comment on version {{number}}",
-      "hint": "Approve sets the status; Reject asks for a reason.",
-      "comment": "Comment"
-    },
-    "followUp": "Follow up",
-    "hint": {
-      "move": "next",
-      "approve": "approve",
-      "reject": "reject",
-      "comment": "comment"
-    },
-    "shortcuts": {
-      "next": "Next entry",
-      "previous": "Previous entry",
-      "leaveStage": "Leave the image or 3D view"
-    },
-    "announce": {
-      "entry": "{{name}}, {{number}} of {{total}}",
-      "counts": "Waiting for you: {{me}}. Waiting for agents: {{agents}}.",
-      "decided": "{{name}}, version {{number}}: {{status}}.",
-      "commented": "Comment on {{name}} sent."
     }
   },
   "invitations": {
@@ -368,33 +292,21 @@
     }
   },
   "projects": {
-    "title": "Projects",
-    "empty": "No projects yet",
-    "emptyHint": "Create the first one with “{{action}}”.",
     "emptyActive": "No active projects",
-    "noAccess": {
-      "title": "You are not a member of any project yet",
-      "hint": "Ask an admin to add you to a project."
-    },
     "noAccessShort": "Not a member of any project",
     "new": "New project",
     "newDescription": "The slug appears in the project's address.",
-    "editTitle": "Edit project",
-    "editDescription": "The slug “{{slug}}” stays unchanged so existing links keep working.",
     "name": "Name",
     "slug": "Slug",
     "slugHint": "Lowercase letters, digits and hyphens",
     "description": "Description",
     "descriptionHint": "Markdown, such as **bold** or [link](https://…)",
     "color": "Color",
-    "edit": "Edit",
-    "editLabel": "Edit {{name}}",
     "archive": "Archive",
     "archiveLabel": "Archive {{name}}",
     "restore": "Restore",
     "restoreLabel": "Restore {{name}}",
     "archived": "Archived",
-    "showArchived": "Show archived ({{count}})",
     "errors": {
       "conflict": "This slug is already taken, including by archived projects.",
       "invalid": "Invalid slug"
@@ -473,7 +385,7 @@
       "fix_reported": "Fix reported",
       "mentioned": "Mentions you"
     },
-    "openInbox": "Open in inbox",
+    "openWaiting": "Open the question",
     "history": "History",
     "historyOf": "History of {{name}}",
     "group": {
@@ -1391,7 +1303,7 @@
   "notFound": {
     "title": "Page not found",
     "description": "There is nothing at this address. It may be misspelled, or the project does not exist.",
-    "back": "Back to projects"
+    "back": "Back to Start"
   },
   "theme": {
     "toggle": "Toggle light/dark"

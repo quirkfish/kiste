@@ -185,7 +185,7 @@ export async function setupAdmin(page: Page) {
 
 /**
  * Die Werkzeuge des Seeds. Mit dem Admin-Token (Standard) entsteht alles ohne Benutzer; mit dem Token eines Agenten
- * (`seedAsAgent`) hat es ihn als Urheber, und nur so gibt es etwas im Eingang.
+ * (`seedAsAgent`) hat es ihn als Urheber, und nur so gibt es Fragen auf dem Start (`GET /inbox`).
  */
 export function seed(baseUrl: string, token = ADMIN_TOKEN) {
   const client = createKisteClient({ baseUrl, token });
@@ -564,7 +564,7 @@ export async function seedAsAgent(baseUrl: string, handle: string, name: string)
 /**
  * Die Werkzeuge des Seeds im Namen des angemeldeten Menschen (ein Token des Benutzers der Sitzung des Browsers): Was sie
  * anlegen, kommentieren oder markieren, hat ihn als Urheber, anders als mit dem Admin-Token. So entsteht etwa der Thread,
- * den ein Agent später als erledigt meldet (Eingang, `fix_reported`).
+ * den ein Agent später als erledigt meldet (Frage auf dem Start, `fix_reported`).
  */
 export async function seedAsHuman(page: Page, baseUrl: string) {
   const res = await page.request.post("/api/v1/tokens", {
@@ -576,9 +576,9 @@ export async function seedAsHuman(page: Page, baseUrl: string) {
 }
 
 /**
- * Ein Eintrag „Behebt dein Feedback“ (`fix_reported`): Der angemeldete Mensch (`human`, siehe `seedAsHuman`) kommentiert
+ * Eine Frage „Behebt dein Feedback“ (`fix_reported`): Der angemeldete Mensch (`human`, siehe `seedAsHuman`) kommentiert
  * Version `on` (ohne Angabe `fixed`), und der Agent meldet den Thread in Version `fixed` als erledigt. Eine Version, die
- * nur in Prüfung ist, steht in keinem Eingang (ADR 0021).
+ * nur in Prüfung ist, ist keine Frage (ADR 0021).
  */
 export async function reportFix(
   human: ReturnType<typeof seed>,

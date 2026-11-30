@@ -12,14 +12,20 @@ test("changes via the UI and the admin token show up in the audit log; project a
   await setupAdmin(page);
 
   // Über die Oberfläche: Projekt anlegen und archivieren.
-  await page.goto("/projekte");
+  await page.goto("/");
   await page.getByRole("button", { name: "New project" }).click();
   const create = page.getByRole("dialog", { name: "New project" });
   await create.getByLabel("Name").fill("Moon Base");
   await create.getByRole("button", { name: "Save" }).click();
   await expect(create).toBeHidden();
+  // Archivieren steht in den Einstellungen des Projekts (ADR 0029).
+  await page.goto("/p/moon-base/settings");
   await page.getByRole("button", { name: "Archive Moon Base" }).click();
-  await expect(page.getByRole("button", { name: "Archive Moon Base" })).toHaveCount(0);
+  await page
+    .getByRole("dialog", { name: "Archive “Moon Base”?" })
+    .getByRole("button", { name: "Archive" })
+    .click();
+  await expect(page.getByRole("button", { name: "Restore Moon Base" })).toBeVisible();
 
   // Über die API mit dem Admin-Token.
   await seed(baseURL).createProject("Space Boys");

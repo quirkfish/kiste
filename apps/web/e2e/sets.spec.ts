@@ -264,7 +264,7 @@ test("set page: few candidates share the window with file names; Looks good on t
   await setupAdmin(page);
   const data = seed(baseURL);
   await data.createProject("Moon Base");
-  // Von einem Agenten: Nur dann wartet ein Set ohne Favorit im Eingang. Auf der Seite eines Sets führt eine Entscheidung
+  // Von einem Agenten: Nur dann ist ein Set ohne Favorit eine Frage. Auf der Seite eines Sets führt eine Entscheidung
   // trotzdem nicht dorthin (ADR 0021).
   const comfy = await seedAsAgent(baseURL, "comfy-bot", "ComfyUI");
   const { set } = await comfy.createWideCandidateSet("moon-base", "Wing", 3);
@@ -399,7 +399,7 @@ test("raw-material set: the header says so; Take on an unbuilt candidate leaves 
   await expect(tile(page, 1).getByRole("button", { name: "Take candidate 1" })).toBeVisible();
 });
 
-test("superseded: a newer run with the same target replaces the older one in the inbox; the older stays reachable and decidable", async ({
+test("superseded: a newer run with the same target replaces the older one in “Questions for you”; the older stays reachable and decidable", async ({
   page,
   baseURL,
 }) => {
@@ -408,17 +408,17 @@ test("superseded: a newer run with the same target replaces the older one in the
   const data = seed(baseURL);
   await data.createProject("Moon Base");
   const comfy = await seedAsAgent(baseURL, "comfy-bot", "ComfyUI");
-  // Lauf 1 nennt ein Ziel, hat aber keinen Favoriten: So wartet er im Eingang. Mit Favorit stünde er dort gar nicht
+  // Lauf 1 nennt ein Ziel, hat aber keinen Favoriten: So ist er eine Frage an dich. Mit Favorit stünde er dort gar nicht
   // (ADR 0021), und der Test zeigte nicht, dass Lauf 2 ihn überholt.
   const target = await data.createImage("moon-base", "Wing");
   const { set: first } = await comfy.createCandidateSet("moon-base", "Wing, run 1", 2, {
     target: target.id,
   });
-  const entries = page.getByRole("region", { name: "Entries" });
+  const entries = page.getByRole("region", { name: /^Questions for you/ });
   await page.goto("/");
   await expect(entries.getByRole("link", { name: /^Wing, run 1/ })).toBeVisible();
 
-  // Lauf 2 mit demselben Ziel, auch ohne Favorit: Er steht im Eingang, Lauf 1 nicht mehr.
+  // Lauf 2 mit demselben Ziel, auch ohne Favorit: Er ist die Frage, Lauf 1 nicht mehr.
   await comfy.createCandidateSet("moon-base", "Wing, run 2", 1, { target: target.id });
   await page.reload();
   await expect(entries.getByRole("link", { name: /^Wing, run 2/ })).toBeVisible();
@@ -432,7 +432,7 @@ test("superseded: a newer run with the same target replaces the older one in the
   const decided = await data.candidateSet(first.id);
   expect(decided).toMatchObject({ pick: 2, target: { ref: "moon-base/wing", version: 2 } });
 
-  // Man bleibt auf der Seite von Lauf 1, obwohl Lauf 2 im Eingang wartet (ADR 0021). Ein anderer Kandidat lässt sich
+  // Man bleibt auf der Seite von Lauf 1, obwohl Lauf 2 als Frage wartet (ADR 0021). Ein anderer Kandidat lässt sich
   // trotzdem behalten, als eigenes Asset neben dem Ziel.
   await expect(page).toHaveURL(/\/p\/moon-base\/sets\/wing-run-1$/);
   await expect(page.getByRole("region", { name: "Decided" })).toContainText("Decided: #2 picked");

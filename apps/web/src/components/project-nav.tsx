@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { SettingsIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { projectsQuery } from "@/api";
 import { useProjectNew } from "@/components/cast/use-new";
@@ -11,8 +10,8 @@ import { hardError } from "@/lib/errors";
 import { useNoProjects } from "@/lib/projects";
 
 /**
- * Seitenleiste: die aktiven Projekte mit Link auf ihre Seite (`/p/<slug>`, die Besetzung, ADR 0025), dahinter „Verwalten“
- * zur Projektliste unter `/projekte`. „Verwalten“ steht auch, wenn die Projekte laden oder scheitern.
+ * Seitenleiste: die aktiven Projekte mit Link auf ihre Seite (`/p/<slug>`, die Besetzung, ADR 0025). Anlegen und
+ * Wiederherstellen stehen auf dem Start, Bearbeiten und Archivieren in den Einstellungen des Projekts (ADR 0029).
  */
 export function ProjectNav({ onNavigate }: { onNavigate: () => void }) {
   const { t } = useTranslation();
@@ -63,12 +62,6 @@ export function ProjectNav({ onNavigate }: { onNavigate: () => void }) {
             </Link>
           </li>
         ))}
-        <li>
-          <Link to="/projekte" onClick={onNavigate} className={NAV_ITEM}>
-            <SettingsIcon className="size-4 shrink-0" aria-hidden />
-            {t("nav.manageProjects")}
-          </Link>
-        </li>
       </ul>
     </NavSection>
   );

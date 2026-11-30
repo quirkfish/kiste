@@ -44,8 +44,8 @@ export function MemberCard({
   const locked = isLastAdmin(members, member.user.id);
 
   /** Nach einer eigenen Änderung, die die Seite nimmt: erst weg, dann die Projektliste mit der neuen Rolle laden. */
-  async function leave(to: "/p/$project" | "/projekte") {
-    await navigate(to === "/projekte" ? { to } : { to, params: { project: project.slug } });
+  async function leave(to: "/p/$project" | "/") {
+    await navigate(to === "/" ? { to } : { to, params: { project: project.slug } });
     await queryClient.invalidateQueries({ queryKey: PROJECTS_KEY });
   }
 
@@ -76,7 +76,7 @@ export function MemberCard({
         }),
       ),
     onSuccess: async () => {
-      if (leavesPage(me, member, null)) return leave("/projekte");
+      if (leavesPage(me, member, null)) return leave("/");
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: MEMBERS_KEY }),
         own && queryClient.invalidateQueries({ queryKey: PROJECTS_KEY }),

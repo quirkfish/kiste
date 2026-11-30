@@ -31,7 +31,7 @@ test.describe("phone, 390 × 844", () => {
       await page.getByLabel("Handle").fill(person.handle);
       await page.getByLabel("Password").fill(person.password);
       await page.getByRole("button", { name: "Sign in" }).click();
-      await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();
 
       // Asset-Liste: Die Rolle ist bekannt, sobald Hinweis oder Upload-Knopf da sind.
       await page.goto("/p/space-boys");

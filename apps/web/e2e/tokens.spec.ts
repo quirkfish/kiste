@@ -232,7 +232,7 @@ test("a non-admin sees no admin area, neither in the menu nor at its address", a
   await page.getByLabel("Handle").fill(editor.handle);
   await page.getByLabel("Password").fill(editor.password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();
 
   await page.getByRole("button", { name: "User menu" }).click();
   await expect(page.getByRole("menuitem", { name: "My tokens" })).toBeVisible();

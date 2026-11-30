@@ -1,6 +1,6 @@
 import { unwrap } from "@kiste/api";
 import { PRODUCT_NAME } from "@kiste/core";
-import { createFileRoute, Outlet, redirect, useMatches } from "@tanstack/react-router";
+import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import { MenuIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -10,7 +10,6 @@ import { ShortcutsProvider } from "@/components/shortcuts";
 import { Sidebar } from "@/components/sidebar";
 import { Button } from "@/components/ui/button";
 import { UploadProvider } from "@/components/uploads/upload-provider";
-import { cn } from "@/lib/utils";
 
 /** Alles unter `_app` braucht eine Anmeldung; sonst Einrichtung bzw. Login mit Rücksprung. */
 export const Route = createFileRoute("/_app")({
@@ -56,16 +55,12 @@ function useCloseOnEscape(open: boolean, close: () => void) {
 /**
  * Am Rechner (ab `lg`) die Seitenleiste auf dem Grund und daneben die Seite als helle Fläche; darunter, auf dem Handy auch
  * quer gehalten, eine schmale Leiste mit dem Menü, das die Seitenleiste als Schublade öffnet. Eine Kopfleiste gibt es nicht
- * mehr. Eine Seite mit `staticData.bleed` (der Eingang) bekommt die Fläche ohne Rand und scrollt selbst. Mit
- * `viewport-fit=cover` reicht die Seite unter Kerbe und Home-Balken: Die Ränder (`env(safe-area-inset-*)`) halten Inhalt
- * und Leisten davon frei.
+ * mehr. Mit `viewport-fit=cover` reicht die Seite unter Kerbe und Home-Balken: Die Ränder (`env(safe-area-inset-*)`)
+ * halten Inhalt und Leisten davon frei.
  */
 function AppShell() {
   const { t } = useTranslation();
   const [menuOpen, setMenuOpen] = useState(false);
-  const bleed = useMatches({
-    select: (matches) => matches.some((match) => match.staticData.bleed),
-  });
   const closeMenu = () => setMenuOpen(false);
   useCloseOnEscape(menuOpen, closeMenu);
 
@@ -95,14 +90,7 @@ function AppShell() {
             onClick={closeMenu}
           />
         )}
-        <main
-          className={cn(
-            "min-w-0 flex-1 bg-muted lg:rounded-xl lg:border",
-            bleed
-              ? "flex flex-col overflow-hidden"
-              : "overflow-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))] lg:p-6",
-          )}
-        >
+        <main className="min-w-0 flex-1 overflow-auto bg-muted p-4 pb-[max(1rem,env(safe-area-inset-bottom))] lg:rounded-xl lg:border lg:p-6">
           <Outlet />
         </main>
       </div>

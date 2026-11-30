@@ -4,7 +4,7 @@ import { expect, test } from "./fixtures.ts";
 import { expectPhoneFit } from "./helpers.ts";
 
 // „Alles gesehen“ (ADR 0025, Abschnitt 2, #350): ein Klick leert „Neu“, 5 s zurückgehalten mit „Rückgängig“; die Seitenleiste
-// und der Leerzustand des Eingangs sagen, wo es Neues gibt.
+// und die Projektwand des Starts (ADR 0029) sagen, wo es Neues gibt.
 
 /** „Kritzel“ mit zwei Bildern und einer Notiz (nichts ist beurteilt, alles neu) und „Moon Base“ ohne Assets. */
 async function project(page: Page, baseURL: string) {
@@ -111,32 +111,43 @@ test("mit Typfilter nennt die Schaltfläche die Zahl des ganzen Projekts, und di
   await expect(rows(page)).toHaveCount(0);
 });
 
-test("der Eingang ohne Aufgaben nennt die Projekte mit Neuem und verlinkt ihre Liste „Neu“", async ({
+test("der Start nennt die Projekte mit Neuem und führt mit „Start pass“ in ihren Durchgang; nach „Alles gesehen“ steht „Open“ da", async ({
   page,
   baseURL,
 }) => {
   await project(page, baseURL);
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "All done" })).toBeVisible();
-  await expect(page.getByText("New since your last pass:")).toBeVisible();
-  // Nur das Projekt mit Neuem steht da.
-  await expect(page.locator("[data-slot=new-in-projects] li")).toHaveCount(1);
-  await page.getByRole("link", { name: "Kritzel, 3 new" }).click();
-  await expect(page).toHaveURL(/\/p\/kritzel\?state=new$/);
-  await expect(rows(page)).toHaveCount(3);
+  await expect(page.getByText(/3 new in 1 project$/)).toBeVisible();
+  // Nur das Projekt mit Assets ist eine Kachel; Moon Base steht unter „Leer“.
+  const wall = page.getByRole("list", { name: "Projects" });
+  await expect(wall.getByRole("heading", { level: 3 })).toHaveText(["Kritzel"]);
+  await expect(page.getByRole("list", { name: "Empty" }).getByRole("link")).toHaveText([
+    "Moon Base",
+  ]);
+  await expect(wall.getByRole("link", { name: /^Start pass/ })).toHaveAttribute(
+    "href",
+    "/p/kritzel/durchgang",
+  );
+
+  await page.goto("/p/kritzel?state=new");
+  await markSeen(page, 3).click();
+  await expect(notice(page)).toHaveCount(0, { timeout: 15_000 });
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Start" }).click();
+  await expect(wall.getByRole("link", { name: "Open Kritzel" })).toBeVisible();
+  await expect(page.getByText("Nothing new")).toBeVisible();
 });
 
 test.describe("phone, 390 × 844", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-  test("die Schaltfläche, der Hinweis und der Leerzustand des Eingangs passen aufs Handy", async ({
+  test("die Schaltfläche, der Hinweis und der Start mit Neuem passen aufs Handy", async ({
     page,
     baseURL,
   }) => {
     await project(page, baseURL);
     await page.goto("/");
-    await expect(page.getByRole("link", { name: "Kritzel, 3 new" })).toBeVisible();
-    await expectPhoneFit(page, "inbox empty with new projects");
+    await expect(page.getByRole("link", { name: /^Start pass/ })).toBeVisible();
+    await expectPhoneFit(page, "start with new projects");
 
     await page.goto("/p/kritzel?state=new");
     await expect(markSeen(page, 3)).toBeVisible();

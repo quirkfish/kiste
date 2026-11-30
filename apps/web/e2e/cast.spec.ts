@@ -104,15 +104,13 @@ test("ein Projekt mit Assets in allen fünf Zuständen: Zahlen, Zeilen, ein Zust
   await expect(details.getByRole("link", { name: "v1" })).toBeVisible();
   await expect(details.getByText("In game")).toBeVisible();
 
-  // „Open in inbox“ an Ziel führt zum Eintrag, der es warten lässt: dem Lauf, nicht dem Asset.
+  // „Open the question“ an Ziel führt zu dem, was es warten lässt: der Seite des Laufs, nicht dem Asset.
   await page
     .locator('main [data-cast-row="Ziel"]')
-    .getByRole("link", { name: "Open in inbox" })
+    .getByRole("link", { name: "Open the question" })
     .click();
-  await expect(page).toHaveURL(/\/\?entry=kritzel%2Fziel-lauf-1$/);
-  await expect(
-    page.getByRole("region", { name: "Entries" }).getByRole("link", { name: /^Ziel, Lauf 1/ }),
-  ).toHaveAttribute("aria-current", "page");
+  await expect(page).toHaveURL(/\/p\/kritzel\/sets\/ziel-lauf-1$/);
+  await expect(page.getByRole("list", { name: "Candidates" })).toBeVisible();
 });
 
 test("ein Projekt ohne Abgleich zeigt „Bestand“ und den Hinweis", async ({ page, baseURL }) => {

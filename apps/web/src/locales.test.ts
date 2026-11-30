@@ -19,9 +19,9 @@ test("Deutsch und Englisch haben dieselben Texte und Platzhalter", () => {
   expect(flatten(de)).toEqual(flatten(en));
 });
 
-test("der Eingang kennt weder Zuweisung noch Fälligkeit (Anforderungen, Abschnitt 7)", () => {
+test("der Start kennt weder Zuweisung noch Fälligkeit (Anforderungen, Abschnitt 7)", () => {
   const words = /\b(assign\w*|due|deadline|overdue)\b|zuweis|zugewiesen|fällig|\bfrist/;
-  expect(JSON.stringify([de.inbox, en.inbox]).toLowerCase()).not.toMatch(words);
+  expect(JSON.stringify([de.start, en.start]).toLowerCase()).not.toMatch(words);
 });
 
 test("jede Sortierung der Suche hat einen Text, denn das Auswahlfeld zeigt alle", () => {

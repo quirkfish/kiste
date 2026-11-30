@@ -1,17 +1,17 @@
-import { InboxIcon } from "lucide-react";
+import { HomeIcon } from "lucide-react";
 import { expect, test } from "vitest";
-import { type NavItem, navScope, visibleNav, workshopScope } from "./lib/nav";
+import { type NavItem, navScope, visibleNav } from "./lib/nav";
 
 const item = (id: string, enabled: boolean): NavItem => ({
   id,
   to: "/",
-  icon: InboxIcon,
+  icon: HomeIcon,
   enabled,
 });
 
 test("ein Eintrag mit enabled: false erscheint nicht, eine Gruppe ohne sichtbaren Eintrag auch nicht", () => {
   const groups = [
-    { id: "workshop", items: [item("inbox", false), item("waiting", false)] },
+    { id: "workshop", items: [item("start", false)] },
     { id: "library", items: [item("assets", true), item("search", false), item("recent", true)] },
   ];
   expect(visibleNav(groups).map((g) => [g.id, g.items.map((i) => i.id)])).toEqual([
@@ -19,23 +19,11 @@ test("ein Eintrag mit enabled: false erscheint nicht, eine Gruppe ohne sichtbare
   ]);
 });
 
-test("die Seitenleiste zeigt die Werkstatt (Eingang, Wartet auf Agenten) und die Bibliothek", () => {
+test("die Seitenleiste zeigt den Start (ADR 0029) und die Bibliothek", () => {
   expect(visibleNav().map((g) => [g.id, g.items.map((i) => i.id)])).toEqual([
-    ["workshop", ["inbox", "waiting"]],
+    ["workshop", ["start"]],
     ["library", ["assets", "search"]],
   ]);
-});
-
-test("workshopScope: `/` ist der Eingang, `?side=agents` „Wartet auf Agenten“, anderswo ist nichts markiert", () => {
-  expect(workshopScope("/", {})).toBe("inbox");
-  // Projekt, Typ und gewählter Eintrag ändern nichts daran, welche Liste gemeint ist.
-  expect(workshopScope("/", { project: "moon-base", type: "image", entry: "moon-base/hull" })).toBe(
-    "inbox",
-  );
-  expect(workshopScope("/", { side: "agents" })).toBe("waiting");
-  expect(workshopScope("/", { side: "agents", entry: "moon-base/hull" })).toBe("waiting");
-  expect(workshopScope("/bibliothek", { side: "agents" })).toBeUndefined();
-  expect(workshopScope("/p/moon-base", {})).toBeUndefined();
 });
 
 test("navScope: in der Bibliothek zählt das Projekt der Adresse, dann der Ersteller, sonst „Alle Assets“", () => {
@@ -56,8 +44,7 @@ test("navScope: auch auf den Seiten eines Projekts bleibt dessen Eintrag markier
   expect(navScope("/p/moon-base", { project: "space-boys" })).toEqual({ project: "moon-base" });
 });
 
-test("navScope: sonst ist nichts markiert, die Seite „Verwalten“ markiert sich selbst", () => {
-  expect(navScope("/projekte", {})).toBeUndefined();
+test("navScope: sonst ist kein Projekt markiert, auch nicht auf dem Start", () => {
   expect(navScope("/tokens", {})).toBeUndefined();
   expect(navScope("/", {})).toBeUndefined();
 });

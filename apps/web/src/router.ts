@@ -65,8 +65,4 @@ declare module "@tanstack/react-router" {
   interface Register {
     router: ReturnType<typeof createAppRouter>["router"];
   }
-  interface StaticDataRouteOption {
-    /** Die Seite füllt die Fläche ganz aus, ohne Rand, und scrollt selbst (der Eingang). */
-    bleed?: boolean;
-  }
 }

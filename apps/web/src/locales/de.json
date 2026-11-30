@@ -4,45 +4,58 @@
     "close": "Menü schließen",
     "main": "Hauptnavigation",
     "workshop": "Werkstatt",
-    "inbox": "Eingang",
-    "waiting": "Wartet auf Agenten",
+    "start": "Start",
     "library": "Bibliothek",
     "assets": "Alle Assets",
     "search": "Suche",
     "projects": "Projekte",
-    "manageProjects": "Verwalten",
     "agents": "Agenten",
     "agentActive": "aktiv {{when}}",
     "agentNeverActive": "noch nie aktiv"
   },
-  "inbox": {
-    "title": "Eingang",
-    "newestFirst": "Neueste Änderung zuerst",
-    "lists": "Listen des Eingangs",
-    "tab": {
-      "me": "Wartet auf dich",
-      "agents": "Wartet auf Agenten"
+  "start": {
+    "title": "Start",
+    "summary_one": "{{count}} neu in {{projects}}",
+    "summary_other": "{{count}} neu in {{projects}}",
+    "projects_one": "{{count}} Projekt",
+    "projects_other": "{{count}} Projekten",
+    "nothingNew": "Nichts Neues",
+    "search": {
+      "label": "In der Bibliothek suchen",
+      "placeholder": "Was brauchst du? Ton, Bild, Modell …"
     },
-    "entries": "Einträge",
-    "filters": {
-      "label": "Eingang filtern",
-      "project": "Projekt",
-      "anyProject": "Alle Projekte",
-      "type": "Typ",
-      "anyType": "Alle Typen",
-      "reset": "Filter zurücksetzen"
+    "side": "Fragen und Arbeit bei den Agenten",
+    "wall": {
+      "label": "Projekte",
+      "new": "neu",
+      "startPass": "Durchgang starten",
+      "open": "Öffnen",
+      "openLabel": "{{name}} öffnen",
+      "noSync": "kein Spiel-Abgleich"
     },
-    "group": {
-      "today": "Heute",
-      "yesterday": "Gestern",
-      "earlier": "Früher"
+    "empty": "Leer",
+    "noProjects": {
+      "title": "Noch keine Projekte",
+      "hint": "Lege das erste mit „{{action}}“ an."
     },
-    "version": "v{{number}}",
-    "setLabel": "Set",
-    "set": {
-      "open": "Kontaktabzug öffnen"
+    "noAccess": {
+      "title": "Du bist keinem Projekt zugeordnet",
+      "hint": "Bitte einen Admin, dich zu einem Projekt hinzuzufügen."
     },
-    "new": "Neu",
+    "archived": {
+      "title": "Archiviert ({{count}})",
+      "restore": "Wiederherstellen",
+      "restoreLabel": "{{name}} wiederherstellen"
+    },
+    "questions": {
+      "title": "Fragen an dich",
+      "empty": "Nichts wartet auf dich.",
+      "hint": "Hier stehen nur Läufe ohne Favorit, Erwähnungen und gemeldete Korrekturen. Sonst bleibt der Platz leer."
+    },
+    "claude": {
+      "title": "Bei Claude",
+      "empty": "Nichts wartet auf einen Agenten."
+    },
     "reason": {
       "candidates": "{{count}} Kandidaten",
       "fix_reported": "Behebt dein Feedback",
@@ -50,95 +63,6 @@
       "open_thread": "Offener Thread",
       "rejected": "Verworfen",
       "outcome": "Keiner passt"
-    },
-    "empty": {
-      "me": {
-        "title": "Alles erledigt",
-        "hint": "Nichts wartet auf dich. Hier erscheinen nur echte Fragen: Läufe ohne Favorit des Agenten, Erwähnungen und gemeldete Korrekturen."
-      },
-      "agents": {
-        "title": "Nichts wartet auf Agenten",
-        "hint": "Offene Threads und verworfene Versionen erscheinen hier, bis ein Agent reagiert."
-      },
-      "filtered": {
-        "title": "Keine Einträge für diese Filter"
-      },
-      "noProjects": {
-        "title": "Du bist keinem Projekt zugeordnet",
-        "hint": "Bitte einen Admin, dich zu einem Projekt hinzuzufügen. Dann erscheinen hier Sets ohne Favorit des Agenten, Erwähnungen und gemeldete Korrekturen."
-      },
-      "newIn": "Neu seit deinem letzten Durchgang:",
-      "newInLink": "{{name}}, {{count}} neu"
-    },
-    "header": {
-      "position": "{{number}} von {{total}}",
-      "previous": "Voriger Eintrag",
-      "next": "Nächster Eintrag",
-      "back": "Zurück zum Eingang",
-      "openAsset": "Asset öffnen",
-      "archive": "Archivieren",
-      "archived": "„{{name}}“ ist archiviert.",
-      "undo": "Rückgängig"
-    },
-    "turn": {
-      "me": "Du bist dran",
-      "agent": "{{name}} ist dran",
-      "agent_anon": "Der Agent ist dran",
-      "since": "seit {{when}}"
-    },
-    "band": {
-      "fix_reported": "{{name}} meldet dein Feedback in Version {{number}} als erledigt.",
-      "fix_reported_anon": "Dein Feedback ist in Version {{number}} als erledigt gemeldet.",
-      "candidates": "{{name}} überlässt dir die Wahl unter {{total}} Kandidaten.",
-      "candidates_anon": "Der Agent überlässt dir die Wahl unter {{total}} Kandidaten.",
-      "mentioned": "Du wurdest in einem offenen Thread erwähnt.",
-      "open_thread": "Deine offenen Threads warten auf {{name}}.",
-      "open_thread_anon": "Deine offenen Threads warten auf eine Antwort.",
-      "rejected": "Du hast Version {{number}} verworfen. {{name}} hat noch keine neue geliefert.",
-      "rejected_anon": "Du hast Version {{number}} verworfen. Eine neue ist noch nicht da.",
-      "rejectedReason": "Dein Grund: {{reason}}",
-      "outcome": "Du hast entschieden, dass keiner passt. {{name}} hat noch keinen neuen Lauf angelegt.",
-      "outcome_anon": "Du hast entschieden, dass keiner passt. Ein neuer Lauf wurde noch nicht angelegt."
-    },
-    "compare": {
-      "region": "Versionen vergleichen",
-      "only": "Nur v{{number}}",
-      "compare": "Vergleich"
-    },
-    "changes": {
-      "title": "Was {{name}} geändert hat",
-      "title_anon": "Was sich geändert hat",
-      "note": "Notiz zur Version:"
-    },
-    "feedback": {
-      "title_one": "Dein Feedback · {{count}} Thread",
-      "title_other": "Dein Feedback · {{count}} Threads",
-      "newTitle": "Dein Feedback"
-    },
-    "decision": {
-      "region": "Entscheidung",
-      "title": "Entscheidung für Version {{number}}",
-      "commentTitle": "Kommentar zu Version {{number}}",
-      "hint": "Freigeben setzt den Status, Verwerfen fragt nach einem Grund.",
-      "comment": "Kommentieren"
-    },
-    "followUp": "Nachfassen",
-    "hint": {
-      "move": "weiter",
-      "approve": "freigeben",
-      "reject": "verwerfen",
-      "comment": "kommentieren"
-    },
-    "shortcuts": {
-      "next": "Nächster Eintrag",
-      "previous": "Voriger Eintrag",
-      "leaveStage": "Bild oder 3D-Ansicht verlassen"
-    },
-    "announce": {
-      "entry": "{{name}}, {{number}} von {{total}}",
-      "counts": "Wartet auf dich: {{me}}. Wartet auf Agenten: {{agents}}.",
-      "decided": "{{name}}, Version {{number}}: {{status}}.",
-      "commented": "Kommentar zu {{name}} gesendet."
     }
   },
   "invitations": {
@@ -368,33 +292,21 @@
     }
   },
   "projects": {
-    "title": "Projekte",
-    "empty": "Noch keine Projekte",
-    "emptyHint": "Lege mit „{{action}}“ das erste an.",
     "emptyActive": "Keine aktiven Projekte",
-    "noAccess": {
-      "title": "Du bist keinem Projekt zugeordnet",
-      "hint": "Bitte einen Admin, dich zu einem Projekt hinzuzufügen."
-    },
     "noAccessShort": "Keinem Projekt zugeordnet",
     "new": "Neues Projekt",
     "newDescription": "Der Slug steht in der Adresse des Projekts.",
-    "editTitle": "Projekt bearbeiten",
-    "editDescription": "Der Slug „{{slug}}“ bleibt unverändert, damit bestehende Links weiter funktionieren.",
     "name": "Name",
     "slug": "Slug",
     "slugHint": "Kleinbuchstaben, Ziffern und Bindestriche",
     "description": "Beschreibung",
     "descriptionHint": "Markdown, etwa **fett** oder [Link](https://…)",
     "color": "Farbe",
-    "edit": "Bearbeiten",
-    "editLabel": "{{name}} bearbeiten",
     "archive": "Archivieren",
     "archiveLabel": "{{name}} archivieren",
     "restore": "Wiederherstellen",
     "restoreLabel": "{{name}} wiederherstellen",
     "archived": "Archiviert",
-    "showArchived": "Archivierte anzeigen ({{count}})",
     "errors": {
       "conflict": "Dieser Slug ist bereits vergeben, auch von archivierten Projekten.",
       "invalid": "Ungültiger Slug"
@@ -473,7 +385,7 @@
       "fix_reported": "Korrektur gemeldet",
       "mentioned": "Erwähnt dich"
     },
-    "openInbox": "Im Eingang öffnen",
+    "openWaiting": "Zur Frage",
     "history": "Verlauf",
     "historyOf": "Verlauf von {{name}}",
     "group": {
@@ -1391,7 +1303,7 @@
   "notFound": {
     "title": "Seite nicht gefunden",
     "description": "Unter dieser Adresse gibt es nichts. Vielleicht ist sie falsch geschrieben oder das Projekt existiert nicht.",
-    "back": "Zu den Projekten"
+    "back": "Zum Start"
   },
   "theme": {
     "toggle": "Hell/Dunkel umschalten"

@@ -19,7 +19,7 @@ async function takeLink(page: Page, title: string) {
   return url;
 }
 
-/** Nimmt die Einladung im anonymen Browser an; danach steht der Eingang da. */
+/** Nimmt die Einladung im anonymen Browser an; danach steht der Start da. */
 async function accept(visitor: Page, url: string, person: Person) {
   await visitor.goto(url);
   await expect(visitor.getByRole("heading", { name: "Accept invitation" })).toBeVisible();
@@ -28,7 +28,7 @@ async function accept(visitor: Page, url: string, person: Person) {
   await visitor.getByLabel("Password", { exact: true }).fill(person.password);
   await visitor.getByLabel("Repeat password").fill(person.password);
   await visitor.getByRole("button", { name: "Create account" }).click();
-  await expect(visitor.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
+  await expect(visitor.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();
 }
 
 test("invite with project A as viewer: the link works, the person sees A and not B, the list shows it as used", async ({
@@ -62,7 +62,7 @@ test("invite with project A as viewer: the link works, the person sees A and not
   await expect(list.getByText("Moon Base · Viewer")).toBeVisible();
 
   await accept(visitor, url, ANNA);
-  await visitor.goto("/projekte");
+  await visitor.goto("/");
   const main = visitor.getByRole("main");
   await expect(main.getByRole("link", { name: "Moon Base" })).toBeVisible();
   await expect(main.getByRole("link", { name: "Space Boys" })).toHaveCount(0);
@@ -122,7 +122,7 @@ test("a reset link issued in the dialog sets a new password; signing in works wi
   await visitor.getByLabel("New password").fill(fresh);
   await visitor.getByLabel("Repeat password").fill(fresh);
   await visitor.getByRole("button", { name: "Set password" }).click();
-  await expect(visitor.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
+  await expect(visitor.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();
 
   const login = (password: string) =>
     request.post("/api/v1/auth/login", { data: { handle: ANNA.handle, password } });

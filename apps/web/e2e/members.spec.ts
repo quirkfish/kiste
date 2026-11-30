@@ -30,7 +30,7 @@ test("a global admin adds, changes and removes a member; the member sees the pro
   const memberPage = await openAs(person);
   const other = memberPage.context();
   await memberPage.goto("/");
-  await expect(memberPage.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
+  await expect(memberPage.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();
   expect(await visibleProjects(other.request)).toEqual([]);
   expect((await other.request.get("/api/v1/projects/space-boys")).status()).toBe(404);
 

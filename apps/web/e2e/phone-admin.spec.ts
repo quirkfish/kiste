@@ -46,7 +46,7 @@ for (const size of SIZES) {
       const fits = (what: string) => expectPhoneFit(page, `${what}, ${where}`);
 
       await page.goto("/");
-      await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();
       await openUserMenu(page);
       await expect(page.getByRole("menuitem", { name: "Administration" })).toBeVisible();
       await fits("user menu");

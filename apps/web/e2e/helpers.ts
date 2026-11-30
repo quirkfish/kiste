@@ -5,9 +5,9 @@ import { expect } from "./fixtures.ts";
 
 /** Die Seitenleiste: Hauptnavigation, Projekte und Agenten sind darin je eine eigene Navigation. */
 export const sidebar = (page: Page) => page.locator("#sidebar");
-/** Hauptnavigation der Seitenleiste: die Gruppen Werkstatt und Bibliothek. */
+/** Hauptnavigation der Seitenleiste: Start und Bibliothek. */
 export const mainNav = (page: Page) => page.getByRole("navigation", { name: "Main" });
-/** Die Projekte der Seitenleiste mit „Manage“. */
+/** Die Projekte der Seitenleiste. */
 export const projectNav = (page: Page) => page.getByRole("navigation", { name: "Projects" });
 /** Die Agenten der Seitenleiste. */
 export const agentNav = (page: Page) => page.getByRole("navigation", { name: "Agents" });

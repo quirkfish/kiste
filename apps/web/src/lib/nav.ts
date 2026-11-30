@@ -1,7 +1,6 @@
 // Die Seitenleiste als Liste (ADR 0012): Gruppen mit Einträgen, die sich einzeln ein- und ausschalten lassen. Die
 // Darstellung steht in `components/sidebar.tsx`; hier liegt, was sich ohne React prüfen lässt.
-import type { InboxSide } from "@kiste/core";
-import { ClockIcon, InboxIcon, LayoutGridIcon, type LucideIcon, SearchIcon } from "lucide-react";
+import { HomeIcon, LayoutGridIcon, type LucideIcon, SearchIcon } from "lucide-react";
 import { parseAssetSearch } from "@/lib/asset-search";
 
 /** Die Bibliothek: alle Assets, mit `?project=` nur die eines Projekts. */
@@ -19,10 +18,8 @@ export type NavItem = {
   enabled: boolean;
   /** Ein Knopf statt eines Links: geht zur Bibliothek und fokussiert das Suchfeld (⌘K). */
   focusSearch?: true;
-  /** Zeigt, wie viele Einträge diese Liste des Eingangs hat (`GET /inbox/counts`). */
-  count?: InboxSide;
-  /** „Wartet auf Agenten“ ist der Eingang (`/`) mit `?side=agents`. */
-  side?: "agents";
+  /** Zeigt die Zahl der „Fragen an dich“ (`GET /inbox/counts`, `me`), solange sie über 0 steht (ADR 0029). */
+  count?: true;
 };
 
 export type NavGroup = { id: string; items: readonly NavItem[] };
@@ -30,10 +27,7 @@ export type NavGroup = { id: string; items: readonly NavItem[] };
 export const NAV: readonly NavGroup[] = [
   {
     id: "workshop",
-    items: [
-      { id: "inbox", icon: InboxIcon, to: "/", enabled: true, count: "me" },
-      { id: "waiting", icon: ClockIcon, to: "/", enabled: true, count: "agents", side: "agents" },
-    ],
+    items: [{ id: "start", icon: HomeIcon, to: "/", enabled: true, count: true }],
   },
   {
     id: "library",
@@ -65,20 +59,6 @@ export function navScope(
   if (pathname !== LIBRARY) return undefined;
   const { project, creator } = parseAssetSearch(search);
   return project ? { project } : creator ? { creator } : {};
-}
-
-/**
- * Welcher Eintrag der Werkstatt die aktuelle Ansicht ist: der Eingang (`/`, „Wartet auf dich“) oder
- * „Wartet auf Agenten“ (`/?side=agents`). Projekt, Typ und gewählter Eintrag ändern daran nichts.
- * Anderswo ist keiner markiert.
- */
-export function workshopScope(
-  pathname: string,
-  search: Record<string, unknown>,
-): "inbox" | "waiting" | undefined {
-  if (pathname !== "/") return undefined;
-  if (search.side === "agents") return "waiting";
-  return "inbox";
 }
 
 /**

@@ -235,7 +235,7 @@ test("Entfernen fragt zuerst; danach ist das Mitglied weg", async () => {
   ]);
 });
 
-test("sich selbst entfernen als Projekt-Admin: Rückfrage mit Hinweis, danach zu /projekte", async () => {
+test("sich selbst entfernen als Projekt-Admin: Rückfrage mit Hinweis, danach zum Start", async () => {
   const { router } = await open(
     [member(RAINER, "project_admin"), member(BEN, "project_admin")],
     asProjectAdmin(),
@@ -247,7 +247,7 @@ test("sich selbst entfernen als Projekt-Admin: Rückfrage mit Hinweis, danach zu
     dialog.getByText("You lose access to this project, and this page disappears for you."),
   ).toBeTruthy();
   fireEvent.click(dialog.getByRole("button", { name: "Remove myself" }));
-  await waitFor(() => expect(router.state.location.pathname).toBe("/projekte"));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/"));
   // Das Projekt ist für die Person weg, auch in der Seitenleiste.
   const nav = await screen.findByRole("navigation", { name: "Projects" });
   await waitFor(() => expect(within(nav).queryByRole("link", { name: "Space Boys" })).toBeNull());

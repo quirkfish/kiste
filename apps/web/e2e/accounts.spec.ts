@@ -57,7 +57,7 @@ test("an admin disables, enables and promotes another person; the only admin can
   await expect(dora.getByText("Disabled")).toHaveCount(0);
 
   await signIn(visitor, DORA.handle, DORA.password);
-  await expect(visitor.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
+  await expect(visitor.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();
   await visitor.getByRole("button", { name: "User menu" }).click();
   await expect(visitor.getByRole("menuitem", { name: "Account" })).toBeVisible();
   await expect(visitor.getByRole("menuitem", { name: "Administration" })).toHaveCount(0);
@@ -107,6 +107,6 @@ test("account page: change the name and the password, then sign in with the new 
   await signIn(visitor, ADMIN.handle, ADMIN.password);
   await expect(visitor.getByRole("alert")).toHaveText("Wrong handle or password");
   await signIn(visitor, ADMIN.handle, password);
-  await expect(visitor.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
+  await expect(visitor.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();
   await expect(visitor.getByRole("button", { name: "User menu" })).toContainText("Erika Admin");
 });

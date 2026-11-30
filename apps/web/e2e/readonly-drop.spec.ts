@@ -25,7 +25,7 @@ test("a viewer drops a file on the project page: the notice shows, the drop is c
   await page.getByLabel("Handle").fill(viewer.handle);
   await page.getByLabel("Password").fill(viewer.password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();
 
   await page.goto("/p/space-boys");
   await expect(page.getByRole("heading", { name: "Space Boys", level: 1 })).toBeVisible();

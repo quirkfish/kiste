@@ -258,7 +258,8 @@ function Comments({
             <div className="grid gap-3">
               <button
                 type="button"
-                className="flex w-fit items-center gap-1 rounded-md py-1 text-sm hover:underline"
+                // Am Handy ein Ziel von 44 px (ADR 0015), wie jede Taste.
+                className="flex w-fit items-center gap-1 rounded-md py-1 text-sm hover:underline max-lg:min-h-11"
                 aria-expanded={showResolved}
                 aria-controls={resolvedId}
                 onClick={() => setShowResolved(!showResolved)}

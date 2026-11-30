@@ -20,7 +20,7 @@ test.describe("phone, 390 × 844", () => {
         : route.continue(),
     );
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();
 
     await page.getByRole("button", { name: "Menu", exact: true }).click();
     await page.getByRole("button", { name: "User menu" }).click();

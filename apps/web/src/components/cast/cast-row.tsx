@@ -1,6 +1,6 @@
 import type { InboxReason } from "@kiste/core";
 import { Link } from "@tanstack/react-router";
-import { CheckIcon, ChevronDownIcon, InboxIcon, MessageSquareIcon, XIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, CircleHelpIcon, MessageSquareIcon, XIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { SetBadge } from "@/components/asset-badges";
@@ -96,14 +96,20 @@ export function CastStand({
   return <p className="min-w-0 text-muted-foreground text-xs">{parts.join(" · ")}</p>;
 }
 
+/** `projekt/asset` als Parameter der Asset-Seite. */
+function waitingParams(ref: string) {
+  const [project = "", asset = ""] = ref.split("/");
+  return { project, asset };
+}
+
 /** Ein Link in der Zeile: am Handy 44 px (Tippfläche), die Schrift bleibt. */
 const ROW_LINK =
   "inline-flex items-center break-words underline-offset-3 hover:underline max-lg:min-h-11 max-lg:min-w-11";
 
 /**
  * Eine Zeile der Besetzung (ADR 0025): Vorschau, Name als Link zur Seite (Asset bzw. Set), der Pfad im Spiel (mit dem
- * Verbraucher davor, `castUsageLabel`; „+n“ für weitere) oder „nicht im Spiel“, Zustand, „bestätigt“/„verworfen“, bei „Wartet auf dich“ die Gründe und der Weg in den
- * Eingang, der Satz zum Stand und rechts die Aktionen: `actions` (die Urteile, #351) und „Verlauf“, das die Zeile aufklappt.
+ * Verbraucher davor, `castUsageLabel`; „+n“ für weitere) oder „nicht im Spiel“, Zustand, „bestätigt“/„verworfen“, bei „Wartet auf dich“ die Gründe und der Weg zur
+ * Frage (Asset- bzw. Set-Seite), der Satz zum Stand und rechts die Aktionen: `actions` (die Urteile, #351) und „Verlauf“, das die Zeile aufklappt.
  * Aufgeklappt folgt `CastDetails` über die ganze Breite, mit `detailActions` (die Urteile, wenn sie nicht an der Zeile
  * stehen) und „Nehmen“ an den Kandidaten (`onTake`).
  */
@@ -200,10 +206,11 @@ export function CastRow({
         )}
         {entry.waitingRef && (
           <Button asChild variant="outline" size="sm">
-            {/* Der Eintrag im Eingang, der das Warten verursacht: das Asset selbst oder ein Lauf mit diesem Ziel. */}
-            <Link to="/" search={{ entry: entry.waitingRef }}>
-              <InboxIcon />
-              {t("cast.openInbox")}
+            {/* Was das Warten verursacht: das Asset selbst oder ein Lauf mit diesem Ziel (die Asset-Seite leitet ein Set
+                auf seine Seite weiter). */}
+            <Link to="/p/$project/a/$asset" params={waitingParams(entry.waitingRef)} search={{}}>
+              <CircleHelpIcon />
+              {t("cast.openWaiting")}
             </Link>
           </Button>
         )}

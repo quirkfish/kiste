@@ -69,9 +69,9 @@ function Row({ row }: { row: DiffRow }) {
 /**
  * Was sich zwischen zwei Versionen in den Metadaten unterscheidet (Prompt, Seed, Auflösung, Größe, Format, …)
  * als kleine Tabelle: nur die Zeilen mit Unterschied. Lange Werte sind gekürzt und lassen sich aufklappen. Ohne Rahmen
- * und Überschrift, für Karten mit eigener (der Eingang).
+ * und Überschrift; die trägt `MetadataDiff`.
  */
-export function MetadataDiffTable({ a, b }: { a: Version; b: Version }) {
+function MetadataDiffTable({ a, b }: { a: Version; b: Version }) {
   const { t, i18n } = useTranslation();
   const rows = versionDiff(a, b, i18n.resolvedLanguage);
 

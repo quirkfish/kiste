@@ -32,7 +32,7 @@ test("openAs and visitor have the test server as baseURL and locale en-US", asyn
   const member = await openAs(viewer);
   // Relative Adresse: kommt nur mit `baseURL` beim Test-Server an; der englische Text nur mit `locale`.
   await member.goto("/");
-  await expect(member.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
+  await expect(member.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();
   expect(await member.evaluate(() => navigator.language)).toBe("en-US");
   expect(new URL(member.url()).origin).toBe(new URL(baseURL).origin);
 

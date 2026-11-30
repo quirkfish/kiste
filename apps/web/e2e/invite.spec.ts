@@ -35,7 +35,7 @@ test("invitation: the link opens the form without the fragment, creating the acc
   await visitor.getByLabel("Password", { exact: true }).fill(ANNA.password);
   await visitor.getByLabel("Repeat password").fill(ANNA.password);
   await visitor.getByRole("button", { name: "Create account" }).click();
-  await expect(visitor.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
+  await expect(visitor.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();
   await expect(visitor.getByRole("button", { name: "User menu" })).toContainText(`@${ANNA.handle}`);
 });
 
@@ -81,7 +81,7 @@ test("invitation: a taken and a reserved handle stay at the form, then the same 
 
   await visitor.getByLabel("Handle").fill(ANNA.handle);
   await create.click();
-  await expect(visitor.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
+  await expect(visitor.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();
   await expect(visitor.getByRole("button", { name: "User menu" })).toContainText(`@${ANNA.handle}`);
 });
 
@@ -103,7 +103,7 @@ test("reset: the link sets a new password; signing in works with the new one, no
   await visitor.getByLabel("New password").fill(fresh);
   await visitor.getByLabel("Repeat password").fill(fresh);
   await visitor.getByRole("button", { name: "Set password" }).click();
-  await expect(visitor.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
+  await expect(visitor.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();
   await expect(visitor.getByRole("button", { name: "User menu" })).toContainText(`@${ANNA.handle}`);
 
   // Ohne Cookie und ohne `Origin`, wie ein frischer Browser.

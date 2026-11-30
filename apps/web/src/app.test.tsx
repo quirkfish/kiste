@@ -48,7 +48,7 @@ test("Einrichtung, solange es keinen Benutzer gibt; schickt das Admin-Token", as
 
   type("Repeat password", PASSWORD);
   fireEvent.click(screen.getByRole("button", { name: "Set up" }));
-  await screen.findByRole("heading", { name: "Inbox", level: 1 });
+  await screen.findByRole("heading", { name: "Start", level: 1 });
   const setup = calls.find((c) => c.route === "POST /setup");
   expect(setup?.headers.get("authorization")).toBe("Bearer admin-token-123");
   expect(setup?.body).toEqual({ name: "Rainer", handle: "rainer", password: PASSWORD });
@@ -89,7 +89,7 @@ test("der Login leert den Query-Cache: Zwischengespeicherte Daten des Vorgänger
   type("Password", PASSWORD);
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
   await waitFor(() => expect(atLogin).toEqual([["me"]]));
-  await screen.findByRole("heading", { name: "Inbox", level: 1 });
+  await screen.findByRole("heading", { name: "Start", level: 1 });
   expect(queryClient.getQueryData(["projects"])).not.toEqual([{ slug: "geheim" }]);
   expect(queryClient.getQueryData(["assets", "fremd"])).toBeUndefined();
 });
@@ -117,7 +117,7 @@ test("der Login vergisst zurückgehaltene Aktionen an Sets, die einer anderen Pe
   type("Handle", "rainer");
   type("Password", PASSWORD);
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
-  await screen.findByRole("heading", { name: "Inbox", level: 1 });
+  await screen.findByRole("heading", { name: "Start", level: 1 });
   expect(heldActions.getSnapshot()).toEqual([]);
   expect(document.querySelector("[data-slot=held-notice]")).toBeNull();
   await heldActions.flush();
@@ -137,7 +137,7 @@ test("die Einrichtung leert den Query-Cache ebenso", async () => {
   type("Password", PASSWORD);
   type("Repeat password", PASSWORD);
   fireEvent.click(screen.getByRole("button", { name: "Set up" }));
-  await screen.findByRole("heading", { name: "Inbox", level: 1 });
+  await screen.findByRole("heading", { name: "Start", level: 1 });
   expect(queryClient.getQueryData(["assets", "fremd"])).toBeUndefined();
 });
 
@@ -196,7 +196,7 @@ test("GET /auth/me mit 500: übersetzte Fehlerseite des Routers, „Try again“
   fireEvent.click(
     within(await screen.findByRole("alert")).getByRole("button", { name: "Try again" }),
   );
-  await screen.findByRole("heading", { name: "Inbox", level: 1 });
+  await screen.findByRole("heading", { name: "Start", level: 1 });
   expect(screen.queryByRole("alert")).toBeNull();
   expect(calls.filter((c) => c.route === "GET /auth/me").length).toBe(before + 1);
 }, 15_000); // das Wiederholen der Abfrage wartet eine Sekunde, ehe sie aufgibt

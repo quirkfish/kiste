@@ -20,7 +20,7 @@ async function signIn(page: Page, who: { handle: string; password: string }) {
   await page.getByLabel("Handle").fill(who.handle);
   await page.getByLabel("Password").fill(who.password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();
 }
 
 /** Schlüssel im localStorage der Seite. */

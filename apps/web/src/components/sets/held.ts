@@ -1,5 +1,5 @@
 // Der eine Speicher der zurückgehaltenen Aktionen (Kandidaten-Sets, Status einer Version, „Alles gesehen“) für die ganze App (`lib/held-actions.ts`): Die
-// Ansicht, die gehandelt hat, ist beim Senden oft schon weg (im Eingang rückt der nächste Eintrag nach). Gesendet wird mit dem Client der
+// Ansicht, die gehandelt hat, ist beim Senden oft schon weg (man hat die Seite verlassen). Gesendet wird mit dem Client der
 // App, immer mit `keepalive`: Die Anfrage läuft auch dann zu Ende, wenn die Seite gerade geht, ob `flush` sie beim
 // Verlassen losschickte oder die Frist kurz davor.
 import { type CandidatesPromote, type components, type SetDecisionInput, unwrap } from "@kiste/api";

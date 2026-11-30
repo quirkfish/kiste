@@ -11,10 +11,10 @@ import {
 } from "./helpers.ts";
 import { png, type Rgba } from "./png.ts";
 
-// Das Handy (F-110, ADR 0012): Sichten, Kommentieren und Freigeben mit dem Daumen, ohne Zoomen und ohne seitliches
-// Scrollen. Jede Seite der Abläufe geht durch `expectPhoneFit`: Nichts ragt über den Rand, und jedes Bedienelement ist
-// mindestens 44 px groß. Die Maße kommen aus den Bounding
-// Boxes. Die drei Hauptaktionen unten (Verwerfen, Kommentar, Freigeben) sind 56 px hoch.
+// Das Handy (F-110, ADR 0012, ADR 0015): Sichten, Kommentieren und Freigeben mit dem Daumen, ohne Zoomen und ohne
+// seitliches Scrollen. Jede Seite der Abläufe geht durch `expectPhoneFit`: Nichts ragt über den Rand, und jedes
+// Bedienelement ist mindestens 44 px groß. Die Maße kommen aus den Bounding Boxes. Die Fragen stehen auf dem Start
+// (ADR 0029), entschieden wird auf der Seite des Assets bzw. Sets.
 
 /** 640 × 480 mit Verlauf: groß genug, dass ein Bild die Breite eines Handys füllt. */
 const picture = (from: Rgba, to: Rgba) =>
@@ -36,9 +36,9 @@ const SAND: Rgba = [220, 200, 150, 255];
 const SCROLLED = { timeout: 20_000 };
 
 /**
- * Der Eingang eines Morgens: Ein Agent meldet zwei Threads des angemeldeten Menschen (`human`) als erledigt, beim Tor in
- * dessen erster Version, beim Anker in einer neuen, und legt ein Kandidaten-Set ohne Favoriten an. Das sind drei Einträge,
- * jüngste Änderung zuerst: das Set, der Anker, das Tor. Eine Version nur in Prüfung stünde in keinem Eingang (ADR 0021).
+ * Die Fragen eines Morgens: Ein Agent meldet zwei Threads des angemeldeten Menschen (`human`) als erledigt, beim Tor in
+ * dessen erster Version, beim Anker in einer neuen, und legt ein Kandidaten-Set ohne Favoriten an. Das sind drei Fragen,
+ * jüngste Änderung zuerst: das Set, der Anker, das Tor. Eine Version nur in Prüfung wäre keine Frage (ADR 0021).
  * Mit `fixes: false` gibt es die Threads nicht, die Assets haben dann keine Kommentare.
  */
 async function seedMorning(page: Page, baseURL: string, { fixes = true } = {}) {
@@ -66,28 +66,10 @@ async function seedMorning(page: Page, baseURL: string, { fixes = true } = {}) {
   return { data, human, comfy, gate, anchor, set };
 }
 
-const entries = (page: Page) => page.getByRole("region", { name: "Entries" });
-const row = (page: Page, name: RegExp) => entries(page).getByRole("link", { name });
-const heading = (page: Page, name: string) => page.getByRole("heading", { name, level: 2 });
-const decisions = (page: Page) => page.getByRole("group", { name: "Decision" });
-
-/**
- * Die Fußleiste und ihre drei Knöpfe messen: je 56 px hoch, gleich breit, bis an den unteren Rand der Seite (`inset`: so viel
- * bleibt dort für den Home-Balken frei).
- */
-async function expectDecisionBar(page: Page, inset = 0) {
-  // `.all()` wartet nicht: erst warten, bis die Leiste ihre drei Knöpfe hat, dann messen.
-  await expect(decisions(page).getByRole("button")).toHaveCount(3);
-  const buttons = await decisions(page).getByRole("button").all();
-  const boxes = await Promise.all(buttons.map((button) => box(button)));
-  for (const rect of boxes) expect(Math.round(rect.height)).toBe(56);
-  expect(new Set(boxes.map((rect) => Math.round(rect.width))).size).toBe(1);
-  const viewport = page.viewportSize()?.height ?? 0;
-  const bottom = Math.max(...boxes.map((rect) => rect.y + rect.height));
-  expect(viewport - bottom).toBeGreaterThanOrEqual(inset);
-  expect(viewport - bottom).toBeLessThanOrEqual(inset + 24);
-  return boxes;
-}
+/** „Fragen an dich“ auf dem Start und ein Link darin nach dem Anfang seines Namens. */
+const questions = (page: Page) => page.getByRole("region", { name: /^Questions for you/ });
+const question = (page: Page, name: string) =>
+  questions(page).getByRole("link", { name: new RegExp(`^${name}`) });
 
 test.describe("phone, 390 × 844", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
@@ -108,120 +90,53 @@ test.describe("phone, 390 × 844", () => {
     );
   });
 
-  test("inbox: from the list to approve, with a thumb: two steps, three actions of 56 px, a sheet for the comment", async ({
+  test("start: one column, the questions under the wall; a tap leads to the asset page, where Approve and a comment work with a thumb", async ({
     page,
     baseURL,
   }) => {
     test.slow();
     const { data, gate } = await seedMorning(page, baseURL);
 
-    // Schritt 1, die Liste: eine Spalte, jede Zeile ein Ziel von 44 px, die Reiter und Filter auch.
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
-    await expect(entries(page).getByRole("link")).toHaveCount(3);
-    await expectPhoneFit(page, "inbox list");
-    await expect(heading(page, "Anchor")).toBeHidden();
+    await expect(page.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();
+    await expect(questions(page).getByRole("link")).toHaveCount(3);
+    await expectPhoneFit(page, "start");
+    // Eine Spalte: die Wand, darunter die Randspalte.
+    const wall = await box(page.getByRole("list", { name: "Projects" }));
+    const side = await box(questions(page));
+    expect(wall.y + wall.height).toBeLessThanOrEqual(side.y);
+    expect(side.x + side.width).toBeLessThanOrEqual(390);
 
-    // Schritt 2, das Detail: „Zurück“ mit „n von m“ und Pfeilen, Titel mit Marken, der Umschalter der Versionen, das Bild.
-    await row(page, /^Anchor/).tap();
-    await expect(heading(page, "Anchor")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Back to the inbox" })).toBeVisible();
-    await expect(page.getByText("2 of 3", { exact: true })).toBeVisible();
-    const versions = page.getByRole("radiogroup", { name: "View" });
-    await expect(versions.getByRole("radio")).toHaveText(["Version 1", "Version 2", "Compare"]);
-    // Am Handy beginnt es mit der neuen Version; das Bild füllt die Breite der Seite ohne Rahmen darum.
-    await expect(versions.getByRole("radio", { name: "Version 2" })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
-    const compare = page.getByRole("region", { name: "Compare versions" });
-    await expect(compare.getByRole("img", { name: "Anchor (version 2)", exact: true })).toBeVisible(
-      { timeout: 15_000 },
-    );
-    const stage = await box(compare.getByRole("application"));
-    expect(stage.x).toBeGreaterThanOrEqual(15);
-    expect(stage.x + stage.width).toBeLessThanOrEqual(375);
-    expect(stage.width).toBeGreaterThan(340);
-    // Die Bühne hat die Form des Bildes (4:3), statt in einem doppelt so hohen Rahmen zu stehen.
-    expect(stage.height).toBeLessThan(stage.width);
-    await expectPhoneFit(page, "inbox detail");
-
-    // Die Fußleiste: Verwerfen | Kommentar | Freigeben, 56 px; sie bleibt, wenn die Seite scrollt.
-    const before = await expectDecisionBar(page);
-    await page.getByText("What ComfyUI changed").scrollIntoViewIfNeeded();
-    const after = await expectDecisionBar(page);
-    expect(after[0]?.y).toBe(before[0]?.y);
-    await expect(decisions(page).getByRole("button")).toHaveText([
-      /^Reject/,
-      /^Comment/,
-      /^Approve/,
-    ]);
-
-    // Version 1 und der Vergleich sind je ein Tipp: Die Leiste gilt weiter der neuen Version.
-    await versions.getByRole("radio", { name: "Version 1" }).tap();
-    await expect(compare.getByRole("img", { name: "Anchor (version 1)", exact: true })).toBeVisible(
-      { timeout: 15_000 },
-    );
-    await versions.getByRole("radio", { name: "Compare" }).tap();
-    await expect(compare.getByRole("slider")).toBeVisible();
-    await expectPhoneFit(page, "inbox detail, compare");
-    await expect(page.getByText("Decision for version 2")).toBeVisible();
-
-    // Verwerfen fragt nach dem Grund, in einem Dialog, der in die Breite passt; Abbrechen lässt alles, wie es war.
-    await decisions(page).getByRole("button", { name: "Reject" }).tap();
-    const reject = page.getByRole("dialog");
-    await expect(reject).toBeVisible();
-    await expectPhoneFit(page, "reject dialog");
-    await reject.getByRole("button", { name: "Cancel" }).tap();
-    await expect(reject).toBeHidden();
-
-    // Kommentieren: ein Blatt von unten über die ganze Breite, das Feld hat den Fokus, nichts läuft über.
-    await decisions(page).getByRole("button", { name: "Comment" }).tap();
-    const sheet = page.getByRole("group", { name: "New comment" });
-    await expect(sheet).toBeVisible();
-    const editor = sheet.getByRole("combobox", { name: "New comment" });
-    await expect(editor).toBeFocused();
-    const sheetBox = await box(sheet);
-    expect(sheetBox.x).toBeLessThan(1);
-    expect(Math.round(sheetBox.width)).toBe(390);
-    expect(Math.round(sheetBox.y + sheetBox.height)).toBe(844);
-    await expectPhoneFit(page, "inbox comment sheet");
-    await editor.fill("Mehr Blau im Rost, bitte.");
-    await sheet.getByRole("button", { name: "Comment", exact: true }).tap();
-    await expect(sheet).toBeHidden();
-    // Der Ball liegt beim Agenten: Der Eintrag geht, die Ansicht steht beim nächsten.
-    await expect(heading(page, "Hangar Gate")).toBeVisible();
-    await expectPhoneFit(page, "inbox detail after the comment");
-
-    // Freigeben: ein Tipp auf den dritten Knopf; das Asset ist freigegeben, der Eintrag weg, die Ansicht steht beim Set.
-    await decisions(page).getByRole("button", { name: "Approve" }).tap();
-    await expect(heading(page, "Wing, run 1")).toBeVisible();
+    // Die Frage führt auf die Seite des Assets; dort sind Kommentieren und Freigeben Ziele von 44 px.
+    await question(page, "Hangar Gate").tap();
+    await expect(page).toHaveURL(/\/p\/space-boys\/a\/hangar-gate$/);
+    await expect(page.getByRole("heading", { name: "Hangar Gate", level: 1 })).toBeVisible();
+    await expectPhoneFit(page, "asset page from the start");
+    const approve = page
+      .getByRole("group", { name: "Status of version 1" })
+      .getByRole("button", { name: "Approve" });
+    expect((await box(approve)).height).toBeGreaterThanOrEqual(44);
+    await approve.tap();
+    await expect(approve).toHaveCount(0);
     const hits = await data.search({ q: "Hangar" });
     expect(hits.map((hit) => [hit.id, hit.status])).toEqual([[gate.id, "approved"]]);
-    await expectPhoneFit(page, "inbox, a set");
-    await page.getByRole("link", { name: "Open contact sheet" }).tap();
+
+    // Zurück auf den Start: Die Frage ist weg.
+    await page.goBack();
+    await expect(page.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();
+    await expect(questions(page).getByRole("link")).toHaveCount(2);
+    await expect(question(page, "Hangar Gate")).toHaveCount(0);
+
+    // Das Set: Die Frage führt auf seine Seite.
+    await question(page, "Wing, run 1").tap();
     await expect(page).toHaveURL(/\/p\/space-boys\/sets\/wing-run-1$/);
+    await expect(page.getByRole("list", { name: "Candidates" }).getByRole("listitem")).toHaveCount(
+      5,
+    );
+    await expectPhoneFit(page, "set page from the start");
   });
 
-  test("inbox: a finger on the arrows and on “Back” moves between the entries and the list", async ({
-    page,
-    baseURL,
-  }) => {
-    test.slow();
-    await seedMorning(page, baseURL);
-    await page.goto("/");
-    await row(page, /^Hangar Gate/).tap();
-    await expect(heading(page, "Hangar Gate")).toBeVisible();
-    await expect(page.getByText("3 of 3", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Previous entry" }).tap();
-    await expect(heading(page, "Anchor")).toBeVisible();
-    await expect(page.getByText("2 of 3", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Back to the inbox" }).tap();
-    await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
-    await expect(heading(page, "Anchor")).toBeHidden();
-  });
-
-  test("inbox: text, JSON and files with very long lines fit the screen: they scroll inside their box, not the page", async ({
+  test("start: text, JSON and files with very long lines fit the screen on their asset pages: they scroll inside their box, not the page", async ({
     page,
     baseURL,
   }) => {
@@ -251,51 +166,48 @@ test.describe("phone, 390 × 844", () => {
         path,
         data: new Blob([content], { type }),
       });
-      // Im Eingang steht jede Datei als „Behebt dein Feedback“.
+      // Jede Datei ist eine Frage „Behebt dein Feedback“.
       await reportFix(human, comfy, asset.id, 1);
     }
 
     await page.goto("/");
-    await expect(entries(page).getByRole("link")).toHaveCount(3);
+    await expect(questions(page).getByRole("link")).toHaveCount(3);
+    await expectPhoneFit(page, "start with three questions");
     for (const [name] of files) {
-      await row(page, new RegExp(`^${name}`)).tap();
-      await expect(heading(page, name)).toBeVisible();
+      await question(page, name).tap();
+      await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
       // Der Text lädt nach (Datei und Darstellung): Gemessen wird, wenn die lange Zeile da ist.
       await expect(page.getByText("a-very-long-unbreakable").first()).toBeVisible();
-      await expectPhoneFit(page, `inbox detail, ${name}`);
-      await page.getByRole("button", { name: "Back to the inbox" }).tap();
+      await expectPhoneFit(page, `asset page, ${name}`);
+      await page.goBack();
+      await expect(page.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();
     }
   });
 
-  test("inbox: waiting for agents shows your feedback first, with a follow-up of 44 px", async ({
+  test("start: “With Claude” lists your open thread; its asset page shows it, with a reply of 44 px", async ({
     page,
     baseURL,
   }) => {
     test.slow();
     const { human, anchor } = await seedMorning(page, baseURL);
-    // Dein neuer Kommentar an der aktuellen Version legt den Ball zum Agenten: Der Eintrag steht unter „Waiting for
-    // agents“, die Karte zeigt nur den offenen Thread.
+    // Dein neuer Kommentar an der aktuellen Version legt den Ball zum Agenten: Die Frage steht unter „With Claude“.
     await human.createComment(anchor.id, "Rost zu orange, bitte mehr Blau.", { version: 2 });
 
-    await page.goto("/?side=agents");
-    await expect(row(page, /^Anchor/)).toBeVisible();
-    await expectPhoneFit(page, "waiting for agents, list");
-    await row(page, /^Anchor/).tap();
-    await expect(heading(page, "Anchor")).toBeVisible();
-    // Die Karte mit deinem Feedback steht vor dem Bild; ihr Knopf zum Nachfassen ist ein Ziel von 44 px.
-    const feedback = page.getByRole("region", { name: /^Your feedback/ });
-    await expect(feedback.getByText("Rost zu orange, bitte mehr Blau.")).toBeVisible();
-    const followUp = feedback.getByRole("button", { name: "Follow up" });
-    expect((await box(followUp)).height).toBeGreaterThanOrEqual(44);
-    const [card, stage] = [
-      await box(feedback),
-      await box(page.getByRole("region", { name: "Compare versions" })),
-    ];
-    expect(card.y).toBeLessThan(stage.y);
-    await expectPhoneFit(page, "waiting for agents, detail");
-    await followUp.tap();
-    await expect(page.getByRole("group", { name: "New comment" })).toBeVisible();
-    await expectPhoneFit(page, "waiting for agents, follow-up sheet");
+    await page.goto("/");
+    const claude = page.getByRole("region", { name: /^With Claude/ });
+    const waiting = claude.getByRole("link", { name: /^Anchor/ });
+    await expect(waiting).toContainText("Space Boys · Open thread");
+    await expectPhoneFit(page, "start with “With Claude”");
+    await waiting.tap();
+    await expect(page.getByRole("heading", { name: "Anchor", level: 1 })).toBeVisible();
+    const thread = page
+      .getByRole("region", { name: "Comments" })
+      .getByRole("listitem")
+      .filter({ hasText: "Rost zu orange, bitte mehr Blau." });
+    await expect(thread).toBeVisible();
+    const reply = thread.getByRole("button", { name: "Reply", exact: true });
+    expect((await box(reply)).height).toBeGreaterThanOrEqual(44);
+    await expectPhoneFit(page, "asset page from “With Claude”");
   });
 
   test("points: switch the tool on, tap the image, a sheet from below takes the text, the marker has a 44 px tap area", async ({
@@ -487,7 +399,7 @@ test.describe("phone, 390 × 844", () => {
     await expect(preview).toBeHidden();
   });
 
-  test("safe areas: with a notch and a home bar the bars keep clear of them", async ({
+  test("safe areas: with a notch and a home bar the start keeps clear of them", async ({
     page,
     baseURL,
   }) => {
@@ -495,10 +407,7 @@ test.describe("phone, 390 × 844", () => {
     await seedMorning(page, baseURL);
     await emulateSafeArea(page, { top: 47, bottom: 34 });
     await page.goto("/");
-    await row(page, /^Anchor/).tap();
-    await expect(heading(page, "Anchor")).toBeVisible();
-    // Unter den Knöpfen der Fußleiste bleibt mindestens der Home-Balken frei, und nichts ragt über den Rand.
-    await expectDecisionBar(page, 34);
+    await expect(questions(page).getByRole("link")).toHaveCount(3);
     const menu = await box(page.getByRole("button", { name: "Menu", exact: true }));
     expect(menu.y).toBeGreaterThanOrEqual(47);
     expect(await sidewaysFindings(page)).toEqual([]);
@@ -510,21 +419,21 @@ test.describe("phone, 390 × 844", () => {
   }) => {
     await seedMorning(page, baseURL);
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
-    await expect(entries(page).getByRole("link")).toHaveCount(3);
+    await expect(page.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();
+    await expect(questions(page).getByRole("link")).toHaveCount(3);
     expect(await sidewaysFindings(page)).toEqual([]);
     expect(await smallTargets(page)).toEqual([]);
 
-    // Ein 600 px breiter Block in der Liste und ein Knopf von 30 px: Beides muss auffallen.
+    // Ein 600 px breiter Block in der Randspalte und ein Knopf von 30 px: Beides muss auffallen.
     await page.evaluate(() => {
-      const list = document.querySelector('[aria-label="Entries"]');
+      const side = document.querySelector('[data-slot="start-me"]');
       const wide = document.createElement("div");
       wide.textContent = "zu breit";
       wide.style.cssText = "width: 600px; height: 20px";
       const small = document.createElement("button");
       small.textContent = "klein";
       small.style.cssText = "width: 30px; height: 30px";
-      list?.append(wide, small);
+      side?.append(wide, small);
     });
     expect((await sidewaysFindings(page)).join("\n")).toMatch(/zu breit/);
     expect((await smallTargets(page)).join("\n")).toMatch(/klein": 30 x 30/);
@@ -619,7 +528,7 @@ for (const size of SIZES) {
   test.describe(`phone, ${where}`, () => {
     test.use({ viewport: size, hasTouch: true, isMobile: true });
 
-    test("inbox, library and set page: nothing sticks out, every target is 44 px, the actions are reachable", async ({
+    test("start, asset page, library and set page: nothing sticks out, every target is 44 px, the actions are reachable", async ({
       page,
       baseURL,
     }) => {
@@ -631,25 +540,20 @@ for (const size of SIZES) {
       if (landscape) await emulateSafeArea(page, { left: side, right: side, bottom: 21 });
 
       await page.goto("/");
-      await expect(entries(page).getByRole("link")).toHaveCount(3);
-      await expectPhoneFit(page, `inbox list, ${where}`);
-      await row(page, /^Anchor/).tap();
-      await expect(heading(page, "Anchor")).toBeVisible();
-      await expect(
-        page.getByRole("region", { name: "Compare versions" }).getByRole("application"),
-      ).toBeVisible();
-      await expectPhoneFit(page, `inbox detail, ${where}`);
-      // Die drei Knöpfe sind erreichbar: 56 px hoch, im Bild, auch wenn der Bildschirm niedrig ist.
-      const buttons = await Promise.all(
-        (await decisions(page).getByRole("button").all()).map((button) => box(button)),
+      await expect(questions(page).getByRole("link")).toHaveCount(3);
+      await expectPhoneFit(page, `start, ${where}`);
+      await question(page, "Anchor").tap();
+      await expect(page.getByRole("heading", { name: "Anchor", level: 1 })).toBeVisible();
+      await expectPhoneFit(page, `asset page, ${where}`);
+      // Freigeben ist erreichbar: im Bild und frei von den Kerben.
+      const approve = await box(
+        page
+          .getByRole("group", { name: "Status of version 2" })
+          .getByRole("button", { name: "Approve" }),
       );
-      expect(buttons).toHaveLength(3);
-      for (const rect of buttons) {
-        expect(Math.round(rect.height)).toBe(56);
-        expect(rect.x).toBeGreaterThanOrEqual(side);
-        expect(rect.x + rect.width).toBeLessThanOrEqual(size.width - side);
-        expect(rect.y + rect.height).toBeLessThanOrEqual(size.height);
-      }
+      expect(approve.height).toBeGreaterThanOrEqual(44);
+      expect(approve.x).toBeGreaterThanOrEqual(side);
+      expect(approve.x + approve.width).toBeLessThanOrEqual(size.width - side);
 
       await page.goto("/bibliothek");
       await expect(page.locator("main [data-hit-name]")).toHaveCount(3);

@@ -10,7 +10,6 @@ import {
   hit,
   hitNames,
   hitRow,
-  inboxEntry,
   project,
   renderApp,
   statusChange,
@@ -390,52 +389,6 @@ test("schon verworfen mit gleicher Begründung: kein Fehler, der Dialog schließ
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(screen.queryByRole("alert")).toBeNull();
   await waitFor(() => expect(buttonNames(group(page))).toEqual(["To review", "Approve"]));
-});
-
-test("schon verworfen in der Leiste des Eingangs: Satz und bestehende Begründung im Dialog", async () => {
-  // Die Erwähnung hält den Eintrag in der Liste, auch wenn `fix_reported` mit der Verwerfung entfällt.
-  const entry = inboxEntry("space-boys", "Hull", {
-    currentVersion: 2,
-    reasons: ["fix_reported", "mentioned"],
-  });
-  const all = server({ ...elsewhere(), inbox: { me: [entry], agents: [] } });
-  renderApp("/");
-  await screen.findByRole("heading", { name: "Hull", level: 2 });
-  const bar = within(await screen.findByRole("group", { name: "Decision" }));
-  fireEvent.click(bar.getByRole("button", { name: "Reject" }));
-  const dialog = within(await screen.findByRole("dialog", { name: "Reject version 2" }));
-  fireEvent.change(dialog.getByLabelText("Reason (optional)"), {
-    target: { value: "Falsche Farbe" },
-  });
-  fireEvent.click(dialog.getByRole("button", { name: "Reject" }));
-
-  const alert = await dialog.findByRole("alert");
-  expect(lines(alert)).toEqual([ALREADY, "Reason given by Anna Schmidt: Zu dunkel,\nbitte heller"]);
-  expect(posted(all)).toEqual([{ status: "rejected", reason: "Falsche Farbe" }]);
-  expect((dialog.getByLabelText("Reason (optional)") as HTMLTextAreaElement).value).toBe(
-    "Falsche Farbe",
-  );
-
-  // Geschlossen: In der Leiste fehlt „Verwerfen“ (die Version ist verworfen), keine Meldung bleibt.
-  fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  await waitFor(() =>
-    expect(
-      within(screen.getByRole("group", { name: "Decision" })).queryByRole("button", {
-        name: "Reject",
-      }),
-    ).toBeNull(),
-  );
-  expect(screen.queryByRole("alert")).toBeNull();
-});
-
-test("Leiste im Eingang: ein anderer Fehler bleibt ein Satz wie bisher", async () => {
-  const entry = inboxEntry("space-boys", "Hull", { currentVersion: 2 });
-  server({ ...elsewhere(), inbox: { me: [entry], agents: [] }, failing: [statusRoute(2)] });
-  renderApp("/");
-  const bar = within(await screen.findByRole("group", { name: "Decision" }));
-  fireEvent.click(bar.getByRole("button", { name: "Approve" }));
-  expect((await bar.findByRole("alert")).textContent).toBe("Internal server error");
 });
 
 test("Deutsch: der Hinweis auf die bestehende Verwerfung ist übersetzt", async () => {

@@ -139,7 +139,7 @@ function SetBar({
 }
 
 /**
- * Die eine Ansicht eines Kandidaten-Sets (ADR 0020, ADR 0021), im Eingang (`inbox`) und auf der Seite des Sets: die
+ * Die Ansicht eines Kandidaten-Sets (ADR 0020, ADR 0021) auf der Seite des Sets: die
  * Kandidaten nebeneinander (bis sechs füllen die Breite, darüber wählbare Kachelgrößen) mit Dateiname und Marken (Favorit
  * des Agenten, Gewählt, Behalten), je Kachel **Nehmen** (macht die Version des Kandidaten zur aktuellen des Ziels,
  * `makeCurrent: true`; an der Wahl nur, wenn ihre Version nicht mehr die aktuelle ist) und **+ Behalten**, unten **Passt**
@@ -147,30 +147,27 @@ function SetBar({
  * schlankes Band; alle Aktionen bleiben. In einem Rohmaterial-Set (`raw`, ADR 0021) macht Nehmen einen nicht gebauten
  * Kandidaten nur zur Wahl, ohne das Ziel zu ändern: Kopf, Band und Hinweis sagen das, und an einer nicht gebauten Wahl gibt
  * es kein Nehmen. Die Einzelansicht eines Kandidaten (`search.c`) hat dieselben Aktionen, dazu Kommentare und Punkte. Der
- * Zustand `search` gehört der Adresse (im Eingang nur `size`).
+ * Zustand `search` gehört der Adresse.
  *
  * Jede Aktion wird 5 s zurückgehalten (`held`), mit einem Hinweis „… · Rückgängig“; `returnTo` ist die Adresse, zu der
- * „Rückgängig“ zurückführt. Nach Passt, Nehmen und Keiner passt rückt im Eingang der nächste Eintrag nach (er blendet
- * Sets mit zurückgehaltener Entscheidung aus); auf der Seite des Sets bleibt man, und sobald die Aktion angekommen ist,
- * zeigt das Band die Entscheidung (ADR 0021). Nach + Behalten bleibt man überall im Set.
+ * „Rückgängig“ zurückführt. Nach jeder Aktion bleibt man im Set; sobald eine Entscheidung angekommen ist, zeigt das Band sie
+ * (ADR 0021). Der Start blendet Sets mit zurückgehaltener Entscheidung aus „Fragen an dich“ aus.
  *
  * Tastatur (`useShortcuts`): ←/→ vorheriger und nächster Kandidat, Enter öffnet die Einzelansicht, Esc führt zurück, `n`
  * nimmt den hervorgehobenen (bzw. gezeigten) Kandidaten, `b` behält ihn, `p` heißt Passt, `x` öffnet Keiner passt, auf der
- * Seite `k` bei Audio abspielen (im Eingang wechselt `k` den Eintrag). Ohne `write` im Projekt gibt es keine Aktionen, nur
+ * Seite `k` bei Audio abspielen. Ohne `write` im Projekt gibt es keine Aktionen, nur
  * die Marken.
  */
 export function SetView({
   set,
   search,
   onSearchChange,
-  inbox = false,
   returnTo,
 }: {
   set: Asset;
   search: CandidateSearch;
   onSearchChange: (search: CandidateSearch, options?: { replace?: boolean }) => void;
-  inbox?: boolean;
-  /** Die Adresse, zu der „Rückgängig“ führt (dieses Set, im Eingang dieser Eintrag). */
+  /** Die Adresse, zu der „Rückgängig“ führt (dieses Set). */
   returnTo: () => string;
 }) {
   const { t } = useTranslation();
@@ -288,7 +285,7 @@ export function SetView({
       ? [
           { key: "ArrowLeft", description: "sets.shortcuts.previous", handler: () => step(-1) },
           { key: "ArrowRight", description: "sets.shortcuts.next", handler: () => step(1) },
-          ...(isAudio(set, active) && !inbox
+          ...(isAudio(set, active)
             ? [
                 {
                   key: "k",
@@ -355,30 +352,15 @@ export function SetView({
     // Spalte, die die Fläche füllt: Die Leiste sitzt unten, auch wenn wenig zu sehen ist.
     <div className="flex min-h-full flex-1 flex-col gap-4">
       <header className="grid min-w-0 gap-2">
-        {inbox ? (
-          <>
-            {set.description && <p className="text-muted-foreground text-sm">{set.description}</p>}
-            {/* Im Eingang ohne Kopf: Marke und Hinweis in einer Zeile (ADR 0021). */}
-            {raw && (
-              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground text-sm">
-                <RawBadge />
-                {t("sets.raw.hint")}
-              </p>
-            )}
-          </>
-        ) : (
-          <>
-            <Link
-              to="/p/$project"
-              params={{ project: set.projectSlug }}
-              className="inline-flex w-fit items-center gap-0.5 text-muted-foreground text-sm hover:underline max-lg:min-h-11"
-            >
-              <ChevronLeftIcon className="size-4" aria-hidden />
-              {t("sets.backToProject")}
-            </Link>
-            <SetHeader set={set} raw={raw} />
-          </>
-        )}
+        <Link
+          to="/p/$project"
+          params={{ project: set.projectSlug }}
+          className="inline-flex w-fit items-center gap-0.5 text-muted-foreground text-sm hover:underline max-lg:min-h-11"
+        >
+          <ChevronLeftIcon className="size-4" aria-hidden />
+          {t("sets.backToProject")}
+        </Link>
+        <SetHeader set={set} raw={raw} />
         {data && (
           <>
             <OriginTrail set={set} direct={data.derivedFrom} />

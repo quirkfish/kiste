@@ -1,7 +1,7 @@
 // Bausteine der Seitenleiste, die Hauptnavigation, Projekte und Agenten teilen.
 import { useLocation } from "@tanstack/react-router";
 import { type ReactNode, useId } from "react";
-import { navScope, workshopScope } from "@/lib/nav";
+import { navScope } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 
 /**
@@ -38,15 +38,9 @@ export function useNavScope() {
   return navScope(pathname, search as Record<string, unknown>);
 }
 
-/** Der Eintrag der Werkstatt, der zur aktuellen Adresse gehört (siehe `workshopScope`). */
-export function useWorkshopScope() {
-  const { pathname, search } = useLocation();
-  return workshopScope(pathname, search as Record<string, unknown>);
-}
-
 /**
  * Eine Zahl als Marke am Eintrag der Seitenleiste; bei 0 oder solange sie fehlt, steht nichts da. Mit `label` steht es
- * dahinter („3 neu“). Dunkel (`calm` aus) ruft: „Wartet auf dich“; sonst ist sie zurückhaltend, wie „Wartet auf Agenten“ und
+ * dahinter („3 neu“). Dunkel (`calm` aus) ruft: die „Fragen an dich“ am Start; sonst ist sie zurückhaltend, wie
  * „n neu“ an den Projekten.
  */
 export function Count({

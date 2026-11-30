@@ -18,26 +18,23 @@ const library = (page: Page) => page.getByRole("heading", { name: "Library", lev
 const card = hitRow;
 const searchField = (page: Page) => page.getByRole("searchbox", { name: "Search text" });
 
-test("sidebar: from the library to a project, an agent and project management", async ({
+test("sidebar: from the start to the library, a project and an agent", async ({
   page,
   baseURL,
 }) => {
   await setupAdmin(page);
   await seedShell(baseURL);
 
-  // Die Startseite ist der Eingang (M4.5-03), die Werkstatt steht in der Seitenleiste; die Bibliothek folgt über „All assets“.
+  // Die Startseite ist der Start (ADR 0029), er steht oben in der Seitenleiste; die Bibliothek folgt über „All assets“.
   await page.goto("/");
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();
   await expect(mainNav(page).getByRole("heading", { name: "Workshop" })).toBeVisible();
-  await expect(mainNav(page).getByRole("link", { name: "Inbox" })).toHaveAttribute(
+  await expect(mainNav(page).getByRole("link", { name: "Start" })).toHaveAttribute(
     "aria-current",
     "page",
   );
-  await expect(mainNav(page).getByRole("link", { name: "Waiting for agents" })).toHaveAttribute(
-    "href",
-    "/?side=agents",
-  );
+  await expect(mainNav(page).getByRole("link", { name: /Waiting for agents/ })).toHaveCount(0);
   const all = mainNav(page).getByRole("link", { name: "All assets" });
   await expect(all).not.toHaveAttribute("aria-current", "page");
   await all.click();
@@ -78,10 +75,11 @@ test("sidebar: from the library to a project, an agent and project management", 
   await expect(page).toHaveURL(/\/bibliothek\?creator=comfy-bot$/);
   await expect(comfy).toHaveAttribute("aria-current", "page");
 
-  // „Manage“ führt zur Projektverwaltung.
-  await projectNav(page).getByRole("link", { name: "Manage" }).click();
-  await expect(page).toHaveURL(/\/projekte$/);
-  await expect(page.getByRole("heading", { name: "Projects", level: 1 })).toBeVisible();
+  // „Manage“ gibt es nicht mehr; die alte Adresse der Projektliste führt zum Start.
+  await expect(projectNav(page).getByRole("link", { name: "Manage" })).toHaveCount(0);
+  await page.goto("/projekte");
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();
 
   // Die alte Adresse der Suche leitet mit ihren Parametern um.
   await page.goto("/search?q=hull&type=text");
@@ -139,7 +137,7 @@ test("language: the switch translates the sidebar and the page and survives a re
   await expect(german.getByRole("link", { name: "Alle Assets" })).toBeVisible();
   await expect(german.getByRole("button", { name: "Suche" })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Projekte" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Verwalten" })).toBeVisible();
+  await expect(german.getByRole("link", { name: "Start" })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Agenten" })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("lang", "de");
 
@@ -189,12 +187,12 @@ test("⌘K: from any page into the search field of the library", async ({ page, 
   await expect(searchField(page)).toBeFocused();
 });
 
-test("projects: create, rename and archive under /projekte, the sidebar follows", async ({
+test("projects: create on the start, rename and archive in the settings, restore on the start; the sidebar follows", async ({
   page,
 }) => {
   await setupAdmin(page);
-  await page.goto("/projekte");
-  await expect(page.getByRole("heading", { name: "Projects", level: 1 })).toBeVisible();
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();
   const link = (name: string) => projectNav(page).getByRole("link", { name });
 
   await page.getByRole("button", { name: "New project" }).click();
@@ -204,19 +202,24 @@ test("projects: create, rename and archive under /projekte, the sidebar follows"
   await expect(create).toBeHidden();
   await expect(link("Moon Base")).toHaveAttribute("href", "/p/moon-base");
 
-  await page.getByRole("button", { name: "Edit Moon Base" }).click();
-  const edit = page.getByRole("dialog", { name: "Edit project" });
-  await edit.getByLabel("Name").fill("Moon Colony");
-  await edit.getByRole("button", { name: "Save" }).click();
-  await expect(edit).toBeHidden();
+  await page.goto("/p/moon-base/settings");
+  const section = page.getByRole("main").getByRole("region", { name: "Project" });
+  await section.getByLabel("Name").fill("Moon Colony");
+  await section.getByRole("button", { name: "Save" }).click();
+  await expect(section.getByRole("status")).toHaveText("Saved");
   await expect(link("Moon Colony")).toBeVisible();
   await expect(link("Moon Base")).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Archive Moon Colony" }).click();
+  await section.getByRole("button", { name: "Archive Moon Colony" }).click();
+  await page
+    .getByRole("dialog", { name: "Archive “Moon Colony”?" })
+    .getByRole("button", { name: "Archive" })
+    .click();
   await expect(link("Moon Colony")).toHaveCount(0);
   await expect(projectNav(page)).toContainText("No active projects");
 
-  await page.getByRole("checkbox", { name: "Show archived (1)" }).check();
+  await page.goto("/");
+  await page.getByText("Archived (1)").click();
   await page.getByRole("button", { name: "Restore Moon Colony" }).click();
   await expect(link("Moon Colony")).toBeVisible();
 });
@@ -321,7 +324,7 @@ test.describe("phone", () => {
     for (const path of [
       "/bibliothek",
       "/bibliothek?project=moon-base",
-      "/projekte",
+      "/",
       "/tokens",
       "/account",
       "/p/moon-base",

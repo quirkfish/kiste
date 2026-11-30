@@ -82,7 +82,7 @@ test("das Token aus dem Fragment: `#t=…` mit und ohne `#`, sonst nichts", () =
   expect(takeInviteToken()).toBeNull();
 });
 
-test("Einladung: schlägt nach, Name vorbelegt, Handle folgt dem Namen; die Annahme meldet an und führt in den Eingang", async () => {
+test("Einladung: schlägt nach, Name vorbelegt, Handle folgt dem Namen; die Annahme meldet an und führt zum Start", async () => {
   const calls = serve();
   const { router, queryClient } = renderAt(`/einladung#t=${TOKEN}`);
 
@@ -100,7 +100,7 @@ test("Einladung: schlägt nach, Name vorbelegt, Handle folgt dem Namen; die Anna
   queryClient.setQueryData(["projects"], [{ slug: "vom-vorgaenger" }]);
   fillPasswords();
   submit("Create account");
-  await screen.findByRole("heading", { name: "Inbox", level: 1 });
+  await screen.findByRole("heading", { name: "Start", level: 1 });
   expect(redeems(calls).map((c) => c.body)).toEqual([
     { token: TOKEN, handle: "anna", name: "Anna B.", password: PASSWORD },
   ]);
@@ -132,7 +132,7 @@ test("das Token steht nie in einer Adresse, im Query-Cache oder im Browser-Speic
 
   fillPasswords();
   submit("Create account");
-  await screen.findByRole("heading", { name: "Inbox", level: 1 });
+  await screen.findByRole("heading", { name: "Start", level: 1 });
 
   for (const call of calls) {
     expect(`${call.route}?${call.query}`).not.toContain(TOKEN);
@@ -215,7 +215,7 @@ test("Absenden: vergebener und reservierter Handle bleiben am Formular, danach g
 
   type("Handle", "anna");
   submit("Create account");
-  await screen.findByRole("heading", { name: "Inbox", level: 1 });
+  await screen.findByRole("heading", { name: "Start", level: 1 });
   expect(redeems(calls).map((c) => c.body?.handle)).toEqual(["anna-berg", "admin", "anna"]);
 });
 
@@ -281,7 +281,7 @@ test("Reset: nur Passwort und Wiederholung, nennt das Konto, sendet nur Token un
   type("New password", PASSWORD);
   type("Repeat password", PASSWORD);
   submit("Set password");
-  await screen.findByRole("heading", { name: "Inbox", level: 1 });
+  await screen.findByRole("heading", { name: "Start", level: 1 });
   expect(redeems(calls).map((c) => c.body)).toEqual([{ token: TOKEN, password: PASSWORD }]);
   expect(queryClient.getQueryData(meQuery.queryKey)).toMatchObject({ handle: "dora" });
 });

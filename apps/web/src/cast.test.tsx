@@ -240,14 +240,15 @@ test("„Alle“: Gruppen sind die Zustände in der Rangfolge, darin Ordner bzw.
   ]);
 });
 
-test("Wartet auf dich: der Grund und der Weg zum Eingang; ein wartendes Set ohne Ziel führt zu seiner Seite", async () => {
+test("Wartet auf dich: der Grund und der Weg zur Frage; ein wartendes Set ohne Ziel führt zu seiner Seite", async () => {
   server();
   renderApp("/p/space-boys");
   await (await main()).findByRole("link", { name: "Anker" });
 
   expect(row("Anker").getByText("Candidates without a favorite")).toBeTruthy();
-  expect(row("Anker").getByRole("link", { name: "Open in inbox" }).getAttribute("href")).toBe(
-    "/?entry=space-boys%2Fanker-lauf-1",
+  // Die Asset-Adresse des Laufs: Die Asset-Seite leitet ein Set auf seine Seite weiter.
+  expect(row("Anker").getByRole("link", { name: "Open the question" }).getAttribute("href")).toBe(
+    "/p/space-boys/a/anker-lauf-1",
   );
   expect(row("Stile").getByRole("link", { name: "Stile" }).getAttribute("href")).toBe(
     "/p/space-boys/sets/stile",
@@ -617,12 +618,12 @@ test("Alles gesehen: ohne Neues gibt es keine Schaltfläche", async () => {
   expect(sidebarProject().textContent).not.toMatch(/new$/);
 });
 
-test("Eingang ohne Aufgaben nennt die Projekte mit Neuem, je mit Link auf ?state=new", async () => {
+test("der Start nennt die Projekte mit Neuem, je mit „Start pass“ in den Durchgang", async () => {
   server([ANKER, BOOM]);
   renderApp("/");
-  const link = await screen.findByRole("link", { name: "Space Boys, 1 new" });
-  expect(link.getAttribute("href")).toBe("/p/space-boys?state=new");
-  expect(screen.getByText("New since your last pass:")).toBeTruthy();
+  const link = await screen.findByRole("link", { name: /^Start pass/ });
+  expect(link.getAttribute("href")).toBe("/p/space-boys/durchgang");
+  expect(link.textContent).toBe("Start pass1");
 });
 
 // Urteile an der Zeile (ADR 0025, Abschnitt 3, #351): Passt, Nehmen, Keiner passt, Kommentieren; 5 s zurückgehalten.
@@ -877,7 +878,7 @@ test("Kommentieren öffnet den Editor für die aktuelle Version; nach dem Absend
   await waitFor(() => expect(castCalls(calls).length).toBeGreaterThan(before));
 });
 
-test("Eine gemeldete Korrektur hat die Urteile an der Zeile, Kandidaten ohne Favorit nur den Weg in den Eingang", async () => {
+test("Eine gemeldete Korrektur hat die Urteile an der Zeile, Kandidaten ohne Favorit nur den Weg zur Frage", async () => {
   server([
     { ...NEU, state: "waiting", reasons: ["fix_reported"], waitingRef: "space-boys/neu" },
     ANKER,
@@ -886,5 +887,5 @@ test("Eine gemeldete Korrektur hat die Urteile an der Zeile, Kandidaten ohne Fav
   await (await main()).findByRole("link", { name: "Neu" });
   expect(verdicts("Neu").getByRole("button", { name: "Looks good" })).toBeTruthy();
   expect(row("Anker").queryByRole("group")).toBeNull();
-  expect(row("Anker").getByRole("link", { name: "Open in inbox" })).toBeTruthy();
+  expect(row("Anker").getByRole("link", { name: "Open the question" })).toBeTruthy();
 });

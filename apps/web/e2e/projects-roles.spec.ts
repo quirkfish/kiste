@@ -4,22 +4,23 @@ import { inviteMember, OUTSIDER, type Person, ROLE_USERS } from "./data-team.ts"
 import { expect, test } from "./fixtures.ts";
 import { expectPhoneFit, projectNav } from "./helpers.ts";
 
-// Die Projektliste nach Rolle (#194, F-72, ADR 0016): Projekte anlegen nur globale Admins, bearbeiten und archivieren
-// nur der Projekt-Admin; wer in keinem Projekt ist, sieht einen Leerzustand. Der Server bleibt maßgeblich.
+// Projekte nach Rolle (#194, F-72, ADR 0016): anlegen auf dem Start nur globale Admins, bearbeiten und archivieren in den
+// Einstellungen und wiederherstellen unter „Archiviert“ auf dem Start nur der Projekt-Admin (ADR 0029); wer in keinem
+// Projekt ist, sieht einen Leerzustand. Der Server bleibt maßgeblich.
 
-/** Meldet `person` (aus `inviteMember`) über das Formular an; danach steht der Eingang da. */
+/** Meldet `person` (aus `inviteMember`) über das Formular an; danach steht der Start da. */
 async function signIn(page: Page, person: Person) {
   await page.context().clearCookies();
   await page.goto("/login");
   await page.getByLabel("Handle").fill(person.handle);
   await page.getByLabel("Password").fill(person.password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();
 }
 
 const main = (page: Page) => page.getByRole("main");
 
-test("an editor sees neither “New project” nor “Edit” and “Archive”; the server refuses POST /projects", async ({
+test("an editor sees neither “New project” on the start nor the “Project” settings; the server refuses POST /projects", async ({
   page,
   baseURL,
 }) => {
@@ -32,11 +33,12 @@ test("an editor sees neither “New project” nor “Edit” and “Archive”;
   });
   await signIn(page, editor);
 
-  await page.goto("/projekte");
+  await page.goto("/");
   await expect(main(page).getByRole("link", { name: "Space Boys" })).toBeVisible();
   await expect(main(page).getByRole("button", { name: "New project" })).toHaveCount(0);
-  await expect(main(page).getByRole("button", { name: "Edit Space Boys" })).toHaveCount(0);
-  await expect(main(page).getByRole("button", { name: "Archive Space Boys" })).toHaveCount(0);
+  await page.goto("/p/space-boys/settings");
+  await expect(main(page).getByRole("region", { name: "Consumers" })).toBeVisible();
+  await expect(main(page).getByRole("region", { name: "Project" })).toHaveCount(0);
 
   const res = await page.request.post("/api/v1/projects", {
     headers: { Origin: new URL(baseURL).origin },
@@ -46,14 +48,20 @@ test("an editor sees neither “New project” nor “Edit” and “Archive”;
   expect((await res.json()).error.code).toBe("admin_required");
 });
 
-test("a project admin sees “Edit” and “Archive” on their project, but no “New project”", async ({
+test("a project admin restores their archived project on the start, not another one, and sees no “New project”", async ({
   page,
   baseURL,
 }) => {
   await setupAdmin(page);
   const data = seed(baseURL);
-  await data.createProject("Space Boys");
-  await data.createProject("Moon Base");
+  const space = await data.createProject("Space Boys");
+  const moon = await data.createProject("Moon Base");
+  for (const project of [space, moon]) {
+    const archived = await page.request.post(`/api/v1/projects/${project.id}/archive`, {
+      headers: { Origin: new URL(baseURL).origin },
+    });
+    expect(archived.status()).toBe(200);
+  }
   const projectAdmin = ROLE_USERS.project_admin;
   await inviteMember(baseURL, {
     ...projectAdmin,
@@ -64,16 +72,15 @@ test("a project admin sees “Edit” and “Archive” on their project, but no
   });
   await signIn(page, projectAdmin);
 
-  await page.goto("/projekte");
-  await expect(main(page).getByRole("button", { name: "Edit Space Boys" })).toBeVisible();
-  await expect(main(page).getByRole("button", { name: "Archive Space Boys" })).toBeVisible();
-  await expect(main(page).getByRole("link", { name: "Moon Base" })).toBeVisible();
-  await expect(main(page).getByRole("button", { name: "Edit Moon Base" })).toHaveCount(0);
-  await expect(main(page).getByRole("button", { name: "Archive Moon Base" })).toHaveCount(0);
+  await main(page).getByText("Archived (2)").click();
+  await expect(main(page).getByRole("button", { name: "Restore Moon Base" })).toHaveCount(0);
   await expect(main(page).getByRole("button", { name: "New project" })).toHaveCount(0);
+  await main(page).getByRole("button", { name: "Restore Space Boys" }).click();
+  await expect(projectNav(page).getByRole("link", { name: "Space Boys" })).toBeVisible();
+  await expect(main(page).getByText("Archived (1)")).toBeVisible();
 });
 
-test("a person without a project sees the empty state on the project list, in the sidebar and in the inbox", async ({
+test("a person without a project sees the empty state on the start and in the sidebar", async ({
   page,
   baseURL,
 }) => {
@@ -83,27 +90,25 @@ test("a person without a project sees the empty state on the project list, in th
   await signIn(page, OUTSIDER);
 
   await expect(
-    page.getByRole("heading", { name: "You are not a member of any project yet", level: 2 }),
-  ).toBeVisible();
-  await expect(page.getByText("All done")).toHaveCount(0);
-  await expect(
     projectNav(page).getByText("Not a member of any project", { exact: true }),
   ).toBeVisible();
-
-  await page.goto("/projekte");
   await expect(main(page).getByText("You are not a member of any project yet")).toBeVisible();
   await expect(main(page).getByText("Ask an admin to add you to a project.")).toBeVisible();
   await expect(main(page).getByRole("button", { name: "New project" })).toHaveCount(0);
 });
 
-test("a global admin sees “New project”, “Edit” and “Archive”", async ({ page, baseURL }) => {
+test("a global admin sees “New project” on the start and the “Project” settings", async ({
+  page,
+  baseURL,
+}) => {
   await setupAdmin(page);
   await seed(baseURL).createProject("Space Boys");
 
-  await page.goto("/projekte");
+  await page.goto("/");
   await expect(main(page).getByRole("button", { name: "New project" })).toBeVisible();
-  await expect(main(page).getByRole("button", { name: "Edit Space Boys" })).toBeVisible();
-  await expect(main(page).getByRole("button", { name: "Archive Space Boys" })).toBeVisible();
+  await page.goto("/p/space-boys/settings");
+  const section = main(page).getByRole("region", { name: "Project" });
+  await expect(section.getByRole("button", { name: "Archive Space Boys" })).toBeVisible();
 });
 
 // Der Abschnitt „Projekt“ der Einstellungen (#392, ADR 0029): Bearbeiten, Farbe, Archivieren und Wiederherstellen für den

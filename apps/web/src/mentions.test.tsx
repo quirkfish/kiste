@@ -5,16 +5,7 @@ import { userSuggestionsQuery } from "@/api";
 import MarkdownView from "@/components/asset-detail/markdown-view";
 import { MENTION_CASES } from "../../../packages/core/test/mention-cases.ts";
 import { insertMention, mentionTrigger } from "./lib/mentions";
-import {
-  type Call,
-  comment,
-  fakeServer,
-  hit,
-  inboxEntry,
-  project,
-  renderApp,
-  version,
-} from "./test-utils";
+import { type Call, comment, fakeServer, hit, project, renderApp, version } from "./test-utils";
 
 afterEach(() => {
   cleanup();
@@ -115,23 +106,4 @@ test("Kommentar, Antwort und Ändern am Asset fragen die Vorschläge mit dem Pro
   expect(await suggest(calls, "Reply", "an")).toEqual(["space-boys"]);
   fireEvent.click(item().getByRole("button", { name: "Edit" }));
   expect(await suggest(calls, "Edit comment", "ann")).toEqual(["space-boys"]);
-});
-
-test("der Editor im Eingang fragt die Vorschläge mit dem Projekt des Eintrags", async () => {
-  const entry = inboxEntry("space-boys", "Anker");
-  const anker = hit("space-boys", "Anker", { currentVersion: 1, status: "review" });
-  const calls = fakeServer({
-    loggedIn: true,
-    projects: [SPACE],
-    assets: [anker],
-    versions: { [anker.id]: [version(anker.id, 1, { status: "review" })] },
-    comments: [],
-    users: [ANNA, RAINER],
-    inbox: { me: [entry], agents: [] },
-  });
-  renderApp("/?entry=space-boys%2Fanker");
-  await screen.findByRole("heading", { name: "Anker", level: 2 });
-  await screen.findByRole("group", { name: "Decision" });
-  fireEvent.keyDown(document.body, { key: "c" });
-  expect(await suggest(calls, "New comment", "an")).toEqual(["space-boys"]);
 });

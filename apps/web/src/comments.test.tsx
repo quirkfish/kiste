@@ -838,8 +838,8 @@ test("? zeigt die Kürzel dieser Seite", async () => {
 
 test("auf Seiten ohne Kürzel tut ? nichts", async () => {
   server();
-  renderApp("/projekte");
-  await screen.findByRole("heading", { name: "Projects", level: 1 });
+  renderApp("/");
+  await screen.findByRole("heading", { name: "Start", level: 1 });
   press(document.body, { key: "?", shiftKey: true });
   expect(screen.queryByRole("dialog")).toBeNull();
 });

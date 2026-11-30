@@ -16,7 +16,7 @@ const THREAD = "Rumpf zu kurz";
 
 /**
  * Projekt A mit dem Bild „Hull“ (zwei Versionen, die zweite in Prüfung), einem offenen Thread des Admins, der `person`
- * erwähnt (der Eintrag „Erwähnt dich“ im Eingang), und einem Kandidaten-Set von ComfyUI mit drei Kandidaten, #1 ist sein
+ * erwähnt (die Frage „Erwähnt dich“ auf dem Start), und einem Kandidaten-Set von ComfyUI mit drei Kandidaten, #1 ist sein
  * Favorit und damit die Wahl (ADR 0020); Projekt B mit einer Notiz, ohne Mitgliedschaft. `person` wird vor der Erwähnung eingeladen (erwähnt werden
  * nur Mitglieder), mit `role` in A oder ohne Mitgliedschaft.
  */
@@ -64,8 +64,7 @@ type Control =
   | "take"
   | "keep"
   | "pass"
-  | "none"
-  | "bar";
+  | "none";
 
 /** Was an der Asset-Seite (aktuelle Version 2, in Prüfung) zu finden ist. */
 const ASSET_PAGE: Partial<Record<Control, (page: Page) => Locator>> = {
@@ -104,7 +103,7 @@ const sheetBar = (page: Page) => page.getByRole("region", { name: "Decision" });
 /** Was jede Rolle sieht (von Hand nach F-72): Bearbeiter ändert und entscheidet, nur der Projekt-Admin verschiebt. */
 const VISIBLE: Record<ProjectRole, readonly Control[]> = {
   viewer: [],
-  commenter: ["write", "reply", "resolve", "bar"],
+  commenter: ["write", "reply", "resolve"],
   editor: [
     "upload",
     "archive",
@@ -123,7 +122,6 @@ const VISIBLE: Record<ProjectRole, readonly Control[]> = {
     "keep",
     "pass",
     "none",
-    "bar",
   ],
   project_admin: [
     "upload",
@@ -144,15 +142,7 @@ const VISIBLE: Record<ProjectRole, readonly Control[]> = {
     "keep",
     "pass",
     "none",
-    "bar",
   ],
-};
-/** Die Leiste im Eingang beim Eintrag „Erwähnt dich“ (von Hand): Knöpfe in ihrer Reihenfolge, `null` heißt keine. */
-const BAR: Record<ProjectRole, RegExp[] | null> = {
-  viewer: null,
-  commenter: [/^Comment/],
-  editor: [/^Reject/, /^Comment/, /^Approve/],
-  project_admin: [/^Reject/, /^Comment/, /^Approve/],
 };
 /** Der Rollenhinweis: nur für Betrachter und Kommentatoren. */
 const NOTICE: Record<ProjectRole, string | null> = {
@@ -167,11 +157,10 @@ type Probe = { method: "GET" | "POST" | "PUT" | "PATCH"; path: string; body?: un
 
 /**
  * Die Probe am Server je Knopf: dieselbe Aktion mit der Session des Menschen. Wo es geht, mit einem Körper, den der
- * Server ablehnt (`{}`, 400), damit nichts geschieht; die Rolle prüft er vorher. Die Leiste im Eingang hat keine eigene
- * Route (sie setzt den Status und kommentiert, siehe `approve` und `write`). Das Panel der Gast-Links prüft das Lesen der
+ * Server ablehnt (`{}`, 400), damit nichts geschieht; die Rolle prüft er vorher. Das Panel der Gast-Links prüft das Lesen der
  * Liste (`GET`, ab Bearbeiter). `archive` steht zuletzt: Danach ist das Asset archiviert.
  */
-const PROBES: Record<Exclude<Control, "bar">, (ids: Ids) => Probe> = {
+const PROBES: Record<Control, (ids: Ids) => Probe> = {
   upload: ({ hull }) => ({ method: "POST", path: `/assets/${hull.id}/versions`, body: {} }),
   move: ({ hull }) => ({ method: "POST", path: `/assets/${hull.id}/move`, body: {} }),
   editName: ({ hull }) => ({ method: "PATCH", path: `/assets/${hull.id}`, body: {} }),
@@ -309,23 +298,19 @@ for (const role of ROLES) {
       await expect(member.getByRole("dialog")).toHaveCount(0);
     }
 
-    // Eingang: der Eintrag „Erwähnt dich“ und seine Leiste.
+    // Start: die Frage „Erwähnt dich“ (der Server zeigt sie jeder Rolle) führt auf die Seite des Assets, wo die Knöpfe
+    // der Rolle stehen (oben geprüft).
     await member.goto("/");
     await member
-      .getByRole("region", { name: "Entries" })
+      .getByRole("region", { name: /^Questions for you/ })
       .getByRole("link", { name: /^Hull/ })
       .click();
-    await expect(member.getByRole("heading", { name: "Hull", level: 2 })).toBeVisible();
+    await expect(member).toHaveURL(new RegExp(`/p/${A.slug}/a/hull$`));
+    await expect(member.getByRole("heading", { name: "Hull", level: 1 })).toBeVisible();
     await expect(member.getByText(THREAD)).toBeVisible();
-    const bar = member.getByRole("group", { name: "Decision" });
-    const buttons = BAR[role];
-    expect(visible.includes("bar")).toBe(buttons !== null);
-    // Die Karte mit der Erwähnung steht erst mit Asset und Versionen da, wie die Leiste: Diese kommt also nicht mehr.
-    if (buttons) await expect(bar.getByRole("button")).toHaveText(buttons);
-    else await expect(bar).toHaveCount(0);
     if (role === "viewer") {
       await member.keyboard.press("c");
-      await member.keyboard.press("f");
+      await member.keyboard.press("a");
       await expect(member.getByRole("combobox", { name: "New comment" })).toHaveCount(0);
       // Kürzel ohne Recht lösen nichts aus: kein Request an die API, auch nicht verspätet.
       await member.goto("/bibliothek");
@@ -336,10 +321,7 @@ for (const role of ROLES) {
     // Server: Jede versteckte Aktion antwortet 403 `insufficient_role`, keine sichtbare 403.
     const results: string[] = [];
     const expected: string[] = [];
-    for (const [control, probe] of Object.entries(PROBES) as [
-      Exclude<Control, "bar">,
-      (ids: Ids) => Probe,
-    ][]) {
+    for (const [control, probe] of Object.entries(PROBES) as [Control, (ids: Ids) => Probe][]) {
       const { method, path, body } = probe(ids);
       const res = await apiAs(member.context(), method, `/api/v1${path}`, body);
       const code = res.status() === 403 ? (await res.json()).error?.code : null;

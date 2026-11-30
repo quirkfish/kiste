@@ -4,17 +4,18 @@ import { inviteMember, type Person, ROLE_USERS } from "./data-team.ts";
 import { expect, test } from "./fixtures.ts";
 import { box, expectPhoneFit } from "./helpers.ts";
 
-// Handy-Prüfungen zu #191 (F-72, ADR 0016, ADR 0015): der Dialog „New token“ und die Entscheidungsleiste des Eingangs mit
-// weniger Knöpfen, je Rolle. In einer eigenen Datei, damit mehrere Web-Issues nicht dieselbe Stelle in `phone.spec.ts` ändern.
+// Handy-Prüfungen zu #191 (F-72, ADR 0016, ADR 0015): der Dialog „New token“ und der Weg einer Frage vom Start auf die
+// Seite des Assets, je Rolle (ADR 0029). In einer eigenen Datei, damit mehrere Web-Issues nicht dieselbe Stelle in
+// `phone.spec.ts` ändern.
 
-/** Meldet `person` (aus `inviteMember`) über das Formular an; danach steht der Eingang da. */
+/** Meldet `person` (aus `inviteMember`) über das Formular an; danach steht der Start da. */
 async function signIn(page: Page, person: Person) {
   await page.context().clearCookies();
   await page.goto("/login");
   await page.getByLabel("Handle").fill(person.handle);
   await page.getByLabel("Password").fill(person.password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();
 }
 
 test.describe("phone, 390 × 844", () => {
@@ -41,12 +42,12 @@ test.describe("phone, 390 × 844", () => {
     await expectPhoneFit(page, "new token dialog");
   });
 
-  /** Was die Rolle bei einem Eintrag „Erwähnt dich“ unten sieht: einen Knopf über die ganze Breite oder keine Leiste. */
-  for (const { role, bar } of [
-    { role: "commenter", bar: true },
-    { role: "viewer", bar: false },
+  /** Was die Rolle bei einer Erwähnung sieht: die Frage auf dem Start und auf der Seite des Assets „Reply“ oder nichts. */
+  for (const { role, reply } of [
+    { role: "commenter", reply: true },
+    { role: "viewer", reply: false },
   ] as const) {
-    test(`inbox, an entry that only mentions a ${role}: ${bar ? "one full-width button of 56 px" : "no decision bar"}`, async ({
+    test(`start, a mention of a ${role}: the question leads to the asset page${reply ? ", where a reply is a 44 px target" : " without “Reply”"}`, async ({
       page,
       baseURL,
     }) => {
@@ -60,27 +61,25 @@ test.describe("phone, 390 × 844", () => {
       await data.createComment(anchor.id, `@${person.handle} schau dir das an`);
       await signIn(page, person);
 
-      const entries = page.getByRole("region", { name: "Entries" });
-      await entries.getByRole("link", { name: /^Anchor/ }).tap();
-      await expect(page.getByRole("heading", { name: "Anchor", level: 2 })).toBeVisible();
-      await expect(page.getByText("schau dir das an")).toBeVisible();
-      const decisions = page.getByRole("group", { name: "Decision" });
-
-      if (bar) {
-        const buttons = decisions.getByRole("button");
-        await expect(buttons).toHaveText([/^Comment/]);
-        await expect(decisions.getByText("Comment on version 1")).toBeVisible();
-        const button = await box(buttons.first());
-        const group = await box(decisions);
-        expect(Math.round(button.height)).toBe(56);
-        // Über die ganze Breite: links und rechts nur die Polsterung der Leiste (16 px).
-        expect(Math.round(button.x - group.x)).toBe(16);
-        expect(Math.round(group.x + group.width - (button.x + button.width))).toBe(16);
+      const questions = page.getByRole("region", { name: /^Questions for you/ });
+      await expect(questions.getByRole("link", { name: /^Anchor/ })).toHaveText(
+        "AnchorMentions you",
+      );
+      await expectPhoneFit(page, `start as ${role}`);
+      await questions.getByRole("link", { name: /^Anchor/ }).tap();
+      await expect(page.getByRole("heading", { name: "Anchor", level: 1 })).toBeVisible();
+      const thread = page
+        .getByRole("region", { name: "Comments" })
+        .getByRole("listitem")
+        .filter({ hasText: "schau dir das an" });
+      await expect(thread).toBeVisible();
+      const replyButton = thread.getByRole("button", { name: "Reply", exact: true });
+      if (reply) {
+        expect(Math.round((await box(replyButton)).height)).toBeGreaterThanOrEqual(44);
       } else {
-        // Die Karte mit der Erwähnung steht erst mit Asset und Versionen da, wie die Leiste: Diese kommt also nicht mehr.
-        await expect(decisions).toHaveCount(0);
+        await expect(replyButton).toHaveCount(0);
       }
-      await expectPhoneFit(page, `inbox detail as ${role}`);
+      await expectPhoneFit(page, `asset page from the start as ${role}`);
     });
   }
 });
