@@ -13,6 +13,7 @@
     "includes": [
       "**",
       "!**/routeTree.gen.ts",
+      "!docs/decisions/*.html",
       "!**/drizzle/meta",
       "!packages/api/openapi.json",
       "!packages/api/src/schema.ts"
