@@ -18,6 +18,7 @@ import { RunsPanel } from "@/components/asset-detail/runs-panel";
 import { VersionList } from "@/components/asset-detail/version-list";
 import { VersionStrip } from "@/components/asset-detail/version-strip";
 import { Viewer } from "@/components/asset-detail/viewer";
+import { STAGE_SLOT, useStageFit } from "@/components/asset-detail/viewer-ui";
 import { CommentsPanel } from "@/components/comments/comments-panel";
 import { GuestLinksPanel } from "@/components/guest-links/guest-links-panel";
 import { PinsProvider } from "@/components/pins/pins-provider";
@@ -30,6 +31,7 @@ import { ASSET_TABS, type AssetTab } from "@/lib/asset-version";
 import { useCan } from "@/lib/can";
 import { buildThreads } from "@/lib/comments";
 import { hardError } from "@/lib/errors";
+import { cn } from "@/lib/utils";
 import { previousVersion } from "@/lib/version-checks";
 
 /**
@@ -102,10 +104,15 @@ export function AssetDetail({
     if (next !== url.current.tab) setTimeout(() => url.current.onTabChange?.(next));
   }, []);
   const revealComments = useCallback(() => change("comments"), [change]);
+  const stageSlot = useRef<HTMLDivElement>(null);
+  const stageContent = useRef<HTMLDivElement>(null);
+  useStageFit(stageSlot, stageContent);
 
   return (
     // Die Projektfarbe (`data-crate`, ADR 0029) für die gewählte Version in der Versionsleiste.
-    <div className="grid gap-4" data-crate={color}>
+    // Am Rechner eine Spalte in Fensterhöhe (`min-h-full` des scrollenden `main`): Der Kopf nimmt seine Höhe, Bühne und
+    // Reiter den Rest (#419).
+    <div className="grid gap-4 lg:flex lg:min-h-full lg:flex-col" data-crate={color}>
       <FileDropZone
         single
         readOnly={!mayWrite}
@@ -118,47 +125,51 @@ export function AssetDetail({
       <AssetHeader asset={asset} version={shown} onUpload={pick} />
       {/* Viewer und Kommentare teilen die verorteten Kommentare (Marker, Punkt setzen, gewählter Thread). */}
       <PinsProvider asset={asset} shown={shown} onReveal={revealComments}>
-        {/* Am Rechner so hoch wie das Fenster: Kopf, Werkzeuge und Versionsleiste brauchen etwa 15 rem neben der Bühne. */}
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px] lg:[--stage-height:max(18rem,calc(100dvh-15rem))]">
-          <div className="grid min-w-0 content-start gap-3">
-            {versions.isPending || outdated ? (
-              <LoadingState rows={1} rowClassName="aspect-video" />
-            ) : hardError(versions) ? (
-              <ErrorState error={versions.error} onRetry={() => versions.refetch()} />
-            ) : shown ? (
-              <SpriteEditProvider asset={asset} shown={shown}>
-                <OrientationEditProvider asset={asset} shown={shown}>
-                  <Viewer asset={asset} version={shown} />
-                </OrientationEditProvider>
-              </SpriteEditProvider>
-            ) : number === null ? (
-              <EmptyState
-                title={t("assetDetail.noVersions")}
-                hint={t("assetDetail.noVersionsHint")}
-              />
-            ) : (
-              <EmptyState title={t("assetDetail.versionNotFound", { number })}>
-                {asset.currentVersion !== null && (
-                  <Button asChild variant="outline">
-                    <Link
-                      to="/p/$project/a/$asset"
-                      params={{ project: asset.projectSlug, asset: asset.slug }}
-                      search={{ v: undefined }}
-                    >
-                      {t("assetDetail.showCurrent")}
-                    </Link>
-                  </Button>
-                )}
-              </EmptyState>
-            )}
-            {versions.data && versions.data.length > 0 && (
-              <VersionStrip
-                asset={asset}
-                versions={versions.data}
-                shown={shown?.number ?? null}
-                onUpload={pick}
-              />
-            )}
+        {/* Am Rechner füllt dieses Raster den Platz unter dem Kopf (`h-0 basis-0 grow`, nie aus dem Inhalt); links bekommt die
+            Bühne, was neben Werkzeugleiste und Versionsleiste bleibt (`useStageFit`), rechts scrollen die Reiter. Die
+            Mindesthöhe lässt ein sehr niedriges Fenster die Seite scrollen, statt die Bühne zu quetschen. */}
+        <div className="grid gap-4 lg:h-0 lg:min-h-[26rem] lg:grow lg:basis-0 lg:grid-cols-[minmax(0,1fr)_380px] lg:grid-rows-[minmax(0,1fr)]">
+          <div ref={stageSlot} className={cn("min-w-0", STAGE_SLOT)}>
+            <div ref={stageContent} className="grid min-w-0 content-start gap-3">
+              {versions.isPending || outdated ? (
+                <LoadingState rows={1} rowClassName="aspect-video" />
+              ) : hardError(versions) ? (
+                <ErrorState error={versions.error} onRetry={() => versions.refetch()} />
+              ) : shown ? (
+                <SpriteEditProvider asset={asset} shown={shown}>
+                  <OrientationEditProvider asset={asset} shown={shown}>
+                    <Viewer asset={asset} version={shown} />
+                  </OrientationEditProvider>
+                </SpriteEditProvider>
+              ) : number === null ? (
+                <EmptyState
+                  title={t("assetDetail.noVersions")}
+                  hint={t("assetDetail.noVersionsHint")}
+                />
+              ) : (
+                <EmptyState title={t("assetDetail.versionNotFound", { number })}>
+                  {asset.currentVersion !== null && (
+                    <Button asChild variant="outline">
+                      <Link
+                        to="/p/$project/a/$asset"
+                        params={{ project: asset.projectSlug, asset: asset.slug }}
+                        search={{ v: undefined }}
+                      >
+                        {t("assetDetail.showCurrent")}
+                      </Link>
+                    </Button>
+                  )}
+                </EmptyState>
+              )}
+              {versions.data && versions.data.length > 0 && (
+                <VersionStrip
+                  asset={asset}
+                  versions={versions.data}
+                  shown={shown?.number ?? null}
+                  onUpload={pick}
+                />
+              )}
+            </div>
           </div>
           <AssetTabs asset={asset} versions={versions.data} tab={tab} onChange={change}>
             {{
@@ -208,7 +219,7 @@ export function AssetDetail({
 /**
  * Die Reiter rechts neben der Bühne, mit der Zahl der Versionen und der offenen Threads. Alle Inhalte bleiben im Baum
  * (`forceMount`), die inaktiven sind verborgen (`display: none`, damit auch für Screenreader weg). Am Rechner füllen die
- * Reiter die Höhe der linken Spalte (mindestens die des Fensters) und scrollen darin.
+ * Reiter die Höhe der Zeile neben der Bühne und scrollen darin.
  */
 function AssetTabs({
   asset,
@@ -238,7 +249,7 @@ function AssetTabs({
     <Tabs.Root
       value={tab}
       onValueChange={(value) => onChange(ASSET_TABS.find((one) => one === value) ?? "details")}
-      className="min-w-0 lg:relative lg:min-h-[calc(var(--stage-height)+5.5rem)]"
+      className="min-w-0 lg:relative"
     >
       <div className="grid min-w-0 gap-3 lg:absolute lg:inset-0 lg:grid-rows-[auto_minmax(0,1fr)]">
         <Tabs.List

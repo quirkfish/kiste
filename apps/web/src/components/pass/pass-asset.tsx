@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { blobUrl, candidateSetQuery, renditionsQuery } from "@/api";
 import { TYPE_ICONS } from "@/components/asset-badges";
 import { VersionWaveform } from "@/components/asset-card";
+import { STAGE_SLOT, useStageFit } from "@/components/asset-detail/viewer-ui";
 import { CastNote } from "@/components/cast/cast-details";
 import { VerdictDialogs } from "@/components/cast/verdict-actions";
 import type { Verdicts } from "@/components/cast/verdicts";
@@ -33,20 +34,6 @@ import { cn } from "@/lib/utils";
 
 /** Die Urteilstasten: am Rechner in einer Zeile mittig unter der Bühne, am Handy siehe `PHONE_VERDICT_KEY`. */
 const VERDICT_KEY = cn("lg:min-w-40", PHONE_VERDICT_KEY);
-
-/**
- * Die Höhe der Bühne am Rechner je Typ (`--stage-height`, siehe `STAGE_SIZE`): das Fenster abzüglich dessen, was über und
- * unter ihr steht (Kopfzeile, Name, Pfad und eine Notiz von zwei Zeilen mit „Mehr“, Filmstreifen, Tasten, Fortschritt,
- * Ränder) und was der Viewer selbst um sie hat (Werkzeugleiste, Knöpfe des Videos).
- */
-const STAGE_HEIGHT: Record<CastEntry["type"], string> = {
-  image: "lg:[--stage-height:calc(100dvh-33.5rem)]",
-  model: "lg:[--stage-height:calc(100dvh-32.5rem)]",
-  video: "lg:[--stage-height:calc(100dvh-34.5rem)]",
-  text: "lg:[--stage-height:calc(100dvh-33.5rem)]",
-  audio: "",
-  other: "lg:[--stage-height:calc(100dvh-33.5rem)]",
-};
 
 /**
  * Die Vorschau einer Variante im Filmstreifen: ihr Thumbnail (`thumb-256`), beim Ton sonst die Wellenform der Version,
@@ -128,7 +115,7 @@ export function PassAsset({
   focus,
   autoplay,
   mark,
-  trail,
+  drawing,
   verdicts,
   mayWrite,
   mayComment,
@@ -145,8 +132,11 @@ export function PassAsset({
   autoplay: boolean;
   /** Das Urteil, das das Asset in diesem Durchgang schon hat. */
   mark: PassMark | undefined;
-  /** Das Zeichen des Urteils über das vorige Asset, das hier noch ausläuft (`id` je Urteil neu). */
-  trail?: { id: number; kind: "ring" | "cross" };
+  /**
+   * Das Zeichen des eben hier gefällten Urteils, das gezogen wird, bis der Durchgang weiterschaltet
+   * (`PASS_TIMING.markDrawMs`). Solange ruhen die Urteile: Das Asset ist beurteilt.
+   */
+  drawing?: "ring" | "cross";
   verdicts: Verdicts;
   mayWrite: boolean;
   mayComment: boolean;
@@ -188,9 +178,13 @@ export function PassAsset({
     const timer = setTimeout(() => setKeysOn(true), PASS_TIMING.verdictKeyDelayMs);
     return () => clearTimeout(timer);
   }, [keysOn]);
-  /** Eine Urteilstaste: vor `keysOn` ohne Wirkung. */
+  /** Eine Urteilstaste: vor `keysOn` und während das Zeichen des eben gefällten Urteils gezogen wird ohne Wirkung. */
   const verdictKey = (handler: () => void) => () => {
-    if (keysOn) handler();
+    if (keysOn && !drawing) handler();
+  };
+  /** Ein Urteilsknopf: gilt sofort, nur nicht, während das Zeichen gezogen wird (das Asset ist schon beurteilt). */
+  const verdictButton = (handler: () => void) => () => {
+    if (!drawing) handler();
   };
   // Das Blatt fängt den Fokus nicht ein; er geht auf seine erste Schaltfläche und danach zurück auf „Andere“. Nach einem
   // Klick legt die Seite den Fokus auf den Namen (`refocus`); der Effekt kommt danach.
@@ -417,13 +411,15 @@ export function PassAsset({
   const { usage } = entry;
   const still = verdictMarkKind(mark);
   const marksHost = useRef<HTMLDivElement>(null);
-  const stageBox = useStageBox(marksHost, still !== undefined || trail !== undefined);
+  const fitContent = useRef<HTMLDivElement>(null);
+  useStageFit(marksHost, fitContent);
+  const stageBox = useStageBox(marksHost, still !== undefined || drawing !== undefined);
   return (
     <article
       aria-labelledby="pass-asset-name"
       data-slot="pass-asset"
       data-keys={keysOn ? "on" : "off"}
-      className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 max-lg:flex max-lg:flex-col"
+      className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 max-lg:flex max-lg:flex-col lg:flex lg:flex-1 lg:flex-col"
     >
       {/* `wrap-anywhere` und die Spur `minmax(0,1fr)`: Ein langer Name ohne Leerzeichen bricht um, statt die Spalte und damit
           die Seite zu verbreitern (`break-words` senkt die Mindestbreite nicht). */}
@@ -447,41 +443,46 @@ export function PassAsset({
       </div>
 
       {/* Das Fettstift-Zeichen liegt auf dem Inhalt (ADR 0029, Abschnitt 5): fertig, wenn das Asset ein Urteil hat
-          (Zurückblättern), gezogen für das des vorigen, das hier über dem Wechsel ausläuft. */}
-      <div ref={marksHost} className="relative min-w-0">
-        {isAudio ? (
-          <AudioStage
-            entry={entry}
-            variant={variant}
-            variantLabel={variantLabel(variant)}
-            playToken={playToken}
-            audio={audio}
-            onToggle={toggle}
-          />
-        ) : (
-          // Am Rechner ist ein Asset ein Bildschirm: Name, Bühne, Filmstreifen und Urteile passen in ein Fenster (ab 900 px
-          // Höhe) ohne Scrollen. Die Bühne bekommt die Höhe, die neben ihnen bleibt (`STAGE_SIZE` liest `--stage-height`); was
-          // der Viewer über oder unter ihr hat (Werkzeugleiste, Knöpfe des Videos), geht davon ab.
-          <div
-            ref={stage}
-            data-slot="pass-stage"
-            data-variant={String(variant)}
-            className={cn("min-w-0", STAGE_HEIGHT[entry.type])}
-          >
-            <ViewStage entry={entry} variant={variant} slider={isImage && variant === "old"} />
-          </div>
+          (Zurückblättern), gezogen für das eben gefällte, bis der Durchgang weiterschaltet. Am Rechner ist ein Asset ein
+          Bildschirm: Diese Fläche bekommt, was neben Name, Filmstreifen, Tasten und Fortschritt in der Spalte bleibt
+          (`h-0 basis-0 grow`, nie aus dem Inhalt), die Bühne darin den Rest neben der Werkzeugleiste des Viewers
+          (`useStageFit`). Die Mindesthöhe lässt ein sehr niedriges Fenster scrollen, statt die Bühne zu quetschen. */}
+      <div
+        ref={marksHost}
+        className={cn(
+          "relative min-w-0 lg:flex lg:h-0 lg:min-h-52 lg:grow lg:basis-0 lg:flex-col",
+          STAGE_SLOT,
         )}
-        {(still || trail) && (
+      >
+        <div ref={fitContent} className={cn("min-w-0", isAudio && "lg:my-auto")}>
+          {isAudio ? (
+            <AudioStage
+              entry={entry}
+              variant={variant}
+              variantLabel={variantLabel(variant)}
+              playToken={playToken}
+              audio={audio}
+              onToggle={toggle}
+            />
+          ) : (
+            <div
+              ref={stage}
+              data-slot="pass-stage"
+              data-variant={String(variant)}
+              className="min-w-0"
+            >
+              <ViewStage entry={entry} variant={variant} slider={isImage && variant === "old"} />
+            </div>
+          )}
+        </div>
+        {(still || drawing) && (
           <div
             aria-hidden
             data-slot="pass-marks"
             className="pointer-events-none absolute inset-0 z-[5] overflow-hidden"
             style={stageBox}
           >
-            {still && <VerdictMark kind={still} />}
-            {trail && (
-              <VerdictMark key={trail.id} kind={trail.kind} draw className="verdict-trail" />
-            )}
+            {drawing ? <VerdictMark kind={drawing} draw /> : still && <VerdictMark kind={still} />}
           </div>
         )}
       </div>
@@ -517,7 +518,7 @@ export function PassAsset({
                 verdict="pass"
                 shortcut="↵"
                 className={cn(VERDICT_KEY, "lg:min-w-48")}
-                onClick={enter}
+                onClick={verdictButton(enter)}
               >
                 {choice.kind === "take"
                   ? t("pass.take", { number: choice.number })
@@ -531,7 +532,7 @@ export function PassAsset({
                 aria-expanded={sheetOpen}
                 aria-controls={sheetOpen ? sheetId : undefined}
                 className={cn(VERDICT_KEY, "lg:hidden")}
-                onClick={() => setOthers(true)}
+                onClick={verdictButton(() => setOthers(true))}
               >
                 {t("pass.others")}
               </VerdictKey>
@@ -541,7 +542,7 @@ export function PassAsset({
                 verdict="none"
                 shortcut="X"
                 className={VERDICT_KEY}
-                onClick={() => setDialog("none")}
+                onClick={verdictButton(() => setDialog("none"))}
               >
                 {t("pass.none")}
               </VerdictKey>
@@ -552,7 +553,7 @@ export function PassAsset({
                 verdict="comment"
                 shortcut="C"
                 className={cn(VERDICT_KEY, mayWrite && "max-lg:hidden")}
-                onClick={() => setDialog("comment")}
+                onClick={verdictButton(() => setDialog("comment"))}
               >
                 {t("cast.verdict.comment")}
               </VerdictKey>

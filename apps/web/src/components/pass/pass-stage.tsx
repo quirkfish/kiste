@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { candidateSetQuery, versionsQuery } from "@/api";
 import { CompareSlider } from "@/components/asset-detail/compare-slider";
 import { Viewer, type ViewerAsset, type ViewerVersion } from "@/components/asset-detail/viewer";
-import { STAGE_SIZE, StageSkeleton } from "@/components/asset-detail/viewer-ui";
+import { STAGE_FIT, STAGE_SIZE, StageSkeleton } from "@/components/asset-detail/viewer-ui";
 import { usePeaks, useProgress, WaveformCanvas, waveTarget } from "@/components/audio-waveform";
 import { Stage } from "@/components/ui/stage";
 import { sessionSource } from "@/lib/asset-source";
@@ -116,7 +116,9 @@ export function AudioStage({
           title={label}
           onClick={onToggle}
           className={cn(
-            "grid h-28 w-full place-items-center text-muted-foreground transition-colors hover:bg-accent lg:h-[clamp(9rem,calc(100dvh-32.5rem),24rem)]",
+            // Am Rechner so hoch, wie der Durchgang Platz lässt (`--stage-height`, `useStageFit`), zwischen 9 und 24 rem.
+            STAGE_FIT,
+            "grid h-28 w-full place-items-center text-muted-foreground transition-colors hover:bg-accent lg:h-[clamp(9rem,var(--stage-height,24rem),24rem)]",
             playing && "border-signal text-foreground",
           )}
         >

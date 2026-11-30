@@ -70,8 +70,12 @@ test("desktop: the video stage has the fixed viewer height for landscape and por
   await page.setViewportSize({ width: 1440, height: 900 });
   await openClip(page, baseURL, PORTRAIT_WEBM);
   const portrait = await stageOfVideo(page);
-  // Die Asset-Seite füllt das Fenster (ADR 0029): `--stage-height` ist max(18rem, 100dvh − 15rem) = 660 px bei 900 px.
-  expect(Math.round(portrait.height)).toBe(660);
+  // Die Asset-Seite füllt das Fenster (ADR 0029, #419): Die Bühne bekommt aus dem Layout, was neben Kopf, Knöpfen und
+  // Versionsleiste bleibt, ohne dass die Seite scrollt; quer wäre sie gleich hoch.
+  expect(portrait.height).toBeGreaterThanOrEqual(560);
+  expect(
+    await page.getByRole("main").evaluate((main) => main.scrollHeight - main.clientHeight),
+  ).toBeLessThanOrEqual(0);
   await expect(page.locator("[data-slot=video-viewer] [data-slot=stage]")).toHaveAttribute(
     "data-ratio",
     "72 / 128",

@@ -70,7 +70,7 @@ export function useStageBox(host: RefObject<HTMLElement | null>, active: boolean
 
 /**
  * Das Fettstift-Zeichen eines Urteils auf dem Inhalt (ADR 0029, Abschnitt 5): „Passt“ ein gelber Ring (`stage-favorite`),
- * „Keiner passt“ ein rotes Kreuz (`stage-mark-none`). Mit `draw` wird es gezogen (0,5 s, Klassen in `index.css`), sonst
+ * „Keiner passt“ ein rotes Kreuz (`stage-mark-none`). Mit `draw` wird es gezogen (0,4 s, Klassen in `index.css`), sonst
  * steht es fertig da. Die leichte Unruhe der Linie macht ein SVG-Filter (`feTurbulence` verschiebt den Strich); seine ID
  * ist je Zeichen eigen (`useId`), denn ein zweites kann gleichzeitig stehen. Das Feld misst sich selbst
  * (`ResizeObserver`), die Pfade stehen in Pixeln. Kein `style`-Attribut (ADR 0007): Farbe, Strich und Filter sind

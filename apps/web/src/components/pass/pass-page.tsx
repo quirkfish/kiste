@@ -28,8 +28,8 @@ import { hardError } from "@/lib/errors";
 import { seenProjectSlugs } from "@/lib/held-actions";
 import {
   isJudged,
-  MARK_TRAIL_MS,
   nextOpen,
+  PASS_TIMING,
   type PassMark,
   type PassMarks,
   type PassSearch,
@@ -232,24 +232,27 @@ export function PassPage({
   };
 
   /**
-   * Das Zeichen des eben gefällten Urteils: Es läuft über dem Wechsel aus (`MARK_TRAIL_MS`), auf der Bühne des nächsten
-   * Assets (`at`), und bremst ihn nicht. Blättern, Rückgängig und das nächste Urteil nehmen es weg.
+   * Das Zeichen des eben gefällten Urteils (ADR 0029, Abschnitt 5; #419): Es wird auf dem beurteilten Asset gezogen
+   * (`PASS_TIMING.markDrawMs`), dann schaltet der Durchgang weiter, und mit dem Asset ist das Zeichen weg. Über dem
+   * nächsten Asset steht nie ein Zeichen des vorigen. Blättern, Rückgängig und das Ende nehmen es sofort weg.
    */
-  const [trail, setTrail] = useState<{
-    id: number;
-    assetId: string;
-    at: string;
-    kind: "ring" | "cross";
-  }>();
-  const trails = useRef(0);
+  const [drawing, setDrawing] = useState<{ id: number; assetId: string; kind: "ring" | "cross" }>();
+  const draws = useRef(0);
+  /** Weiter zum nächsten offenen Asset nach dem aktuellen, gibt es keins, zum Ende; aus dem jüngsten Stand der Urteile. */
+  const advanceRef = useRef(() => {});
   useEffect(() => {
-    if (!trail) return;
-    const timer = setTimeout(
-      () => setTrail((now) => (now?.id === trail.id ? undefined : now)),
-      MARK_TRAIL_MS,
-    );
+    if (!drawing) return;
+    const timer = setTimeout(() => {
+      setDrawing((now) => (now?.id === drawing.id ? undefined : now));
+      // Nur, wenn das Asset noch dasteht und beurteilt ist (Rückgängig während des Zeichnens hält den Durchgang an).
+      const judgedHere =
+        isJudged(marksRef.current.get(drawing.assetId)) &&
+        !endedRef.current &&
+        listRef.current[indexRef.current]?.assetId === drawing.assetId;
+      if (judgedHere) advanceRef.current();
+    }, PASS_TIMING.markDrawMs);
     return () => clearTimeout(timer);
-  }, [trail]);
+  }, [drawing]);
 
   const [chosen, setChosen] = useState<number>();
   /** Steht der Durchgang am Ende (nach dem letzten Urteil, mit `→` hinter dem letzten Asset oder „Durchgang beenden“)? */
@@ -308,11 +311,14 @@ export function PassPage({
       search: { type: search.type },
     });
   const list = entries ?? [];
+  const listRef = useRef(list);
+  listRef.current = list;
   const allJudged = (state: PassMarks) =>
     list.length > 0 && list.every((entry) => isJudged(state.get(entry.assetId)));
   const goTo = (i: number, focus = true) => {
     const entry = list[i];
     if (!entry) return;
+    setDrawing(undefined);
     setChosen(i);
     setEnded(false);
     own.current.push(entry.slug);
@@ -324,6 +330,7 @@ export function PassPage({
   goToRef.current = goTo;
   /** Zum Ende; die Stelle (`?at=`) bleibt, `←` führt von dort zurück zum letzten Asset. */
   const end = () => {
+    setDrawing(undefined);
     setEnded(true);
     setAnnouncement(t("pass.end.title", { count: passSummary(list, marksRef.current).judged }));
     setFocusNext(true);
@@ -335,6 +342,12 @@ export function PassPage({
     if (next === list.length) end();
     else goTo(next);
   };
+  const advance = () => {
+    const after = nextOpen(list, marksRef.current, indexRef.current);
+    if (after !== undefined) goTo(after);
+    else end();
+  };
+  advanceRef.current = advance;
 
   // Solange das Blatt „Andere“ offen ist, gehört `Esc` ihm (es schließt sich). Am Ende blättern die Pfeile hier (die Tasten
   // eines Assets hängen an `PassAsset`).
@@ -403,16 +416,10 @@ export function PassPage({
     // Aus dem jüngsten Stand, nicht aus dem dieses Renderns (der Kommentar meldet sich erst nach der Antwort des Servers).
     const next = new Map(marksRef.current).set(entry.assetId, mark);
     putMarks(next);
-    const after = nextOpen(list, next, indexRef.current);
     const kind = verdictMarkKind(mark);
-    const at = after === undefined ? undefined : list[after];
-    setTrail(
-      kind && at
-        ? { id: ++trails.current, assetId: entry.assetId, at: at.assetId, kind }
-        : undefined,
-    );
-    if (after !== undefined) goTo(after);
-    else end();
+    if (kind && PASS_TIMING.markDrawMs > 0) {
+      setDrawing({ id: ++draws.current, assetId: entry.assetId, kind });
+    } else advance();
   };
   const current = list[Math.min(index, list.length - 1)] as CastEntry;
   // Die Einträge des Abzugs (aller Typen) ohne Urteil in diesem Durchgang: so viele markiert „Rest als gesehen markieren“.
@@ -433,6 +440,8 @@ export function PassPage({
   };
 
   return (
+    // Am Rechner eine Spalte in Fensterhöhe (`min-h-full` des scrollenden `main`): Kopfzeile, Asset und Fortschritt; die
+    // Bühne des Assets nimmt, was bleibt (#419).
     // Oben Platz für die Hinweise der Urteile (fest am oberen Rand), solange einer dasteht: Sie verdecken weder Namen noch
     // Zusammenfassung, auch nicht mehrere (`useNoticeRoom`). Die Projektfarbe (`data-crate`) gilt für die ganze Seite.
     // biome-ignore lint/a11y/noStaticElementInteractions: fängt nur die Klicks der Schaltflächen darin ab (Fokus), keine eigene Bedienung
@@ -441,7 +450,7 @@ export function PassPage({
       ref={setPage}
       data-slot="pass-page"
       data-crate={project.color}
-      className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)] gap-3 max-lg:min-h-full max-lg:grid-rows-[auto_auto_1fr]"
+      className="grid min-h-full w-full min-w-0 grid-cols-[minmax(0,1fr)] gap-3 max-lg:grid-rows-[auto_auto_1fr] lg:flex lg:flex-col"
       style={noticeRoom > 0 ? { paddingTop: noticeRoom } : undefined}
       onClick={refocus}
     >
@@ -500,9 +509,9 @@ export function PassPage({
           focus={focusNext}
           autoplay={gestured.current}
           mark={marks.get(current.assetId)}
-          trail={
-            trail && trail.at === current.assetId && isJudged(marks.get(trail.assetId))
-              ? trail
+          drawing={
+            drawing?.assetId === current.assetId && isJudged(marks.get(current.assetId))
+              ? drawing.kind
               : undefined
           }
           verdicts={verdicts}

@@ -52,8 +52,39 @@ for (const size of [
     expect(stageBox && tabsBox && stageBox.x + stageBox.width <= tabsBox.x).toBe(true);
     // Die Reiter sind etwa 380 px breit.
     expect(tabsBox && Math.abs(tabsBox.width - 380) <= 8).toBe(true);
+    // Die Bühne nimmt den Rest der Spalte (#419): mindestens 18 rem, und die Seite scrollt nicht.
+    expect(stageBox?.height ?? 0).toBeGreaterThanOrEqual(288);
+    expect(
+      await page.getByRole("main").evaluate((main) => main.scrollHeight - main.clientHeight),
+    ).toBeLessThanOrEqual(0);
   });
 }
+
+test("asset page with a 3D model at 1440 × 900 and 1280 × 720: the stage takes the rest of the column, the version strip stays in the window, the page does not scroll (#419)", async ({
+  page,
+  baseURL,
+}) => {
+  await setupAdmin(page);
+  const data = seed(baseURL);
+  await data.createProject("Moon Base");
+  await data.createHull("moon-base", "Hull");
+  for (const size of [
+    { width: 1440, height: 900 },
+    { width: 1280, height: 720 },
+  ]) {
+    await page.setViewportSize(size);
+    await page.goto("/p/moon-base/a/hull");
+    const stage = page.getByRole("application", { name: "3D view: Hull" });
+    await expect(stage.locator("canvas")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole("navigation", { name: "Version strip" })).toBeInViewport({
+      ratio: 1,
+    });
+    expect((await stage.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(288);
+    expect(
+      await page.getByRole("main").evaluate((main) => main.scrollHeight - main.clientHeight),
+    ).toBeLessThanOrEqual(0);
+  }
+});
 
 test("asset page: the menu holds the rare actions; tabs and keys work from every tab; a / r only on this page", async ({
   page,

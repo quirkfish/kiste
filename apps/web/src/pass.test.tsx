@@ -21,8 +21,10 @@ import {
 let played: string[] = [];
 beforeEach(() => {
   played = [];
-  // Die Sperre der Urteilstasten (300 ms nach dem Erscheinen) prüft ein eigener Test; sonst urteilen die Tests sofort.
+  // Die Sperre der Urteilstasten (300 ms nach dem Erscheinen) und das Zeichnen vor dem Weiterschalten (0,4 s) prüfen eigene
+  // Tests; sonst urteilen und wechseln die Tests sofort.
   PASS_TIMING.verdictKeyDelayMs = 0;
+  PASS_TIMING.markDrawMs = 0;
   vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
   vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (
     this: HTMLMediaElement,
@@ -141,12 +143,11 @@ const verdictCalls = (calls: Call[]) =>
     .map((c) => ({ route: c.route, body: c.body }));
 /** Der Zähler unter dem Fortschritt. */
 const tally = () => document.querySelector("[data-slot=pass-tally]")?.textContent;
-/** Die Fettstift-Zeichen auf der Bühne: Art, ob gezogen, ob über dem Wechsel. */
+/** Die Fettstift-Zeichen auf der Bühne: Art und ob gezogen. */
 const stageMarks = () =>
   [...document.querySelectorAll("[data-slot=pass-marks] [data-slot=verdict-mark]")].map((mark) => ({
     kind: mark.getAttribute("data-kind"),
     draw: mark.hasAttribute("data-draw"),
-    trail: mark.classList.contains("verdict-trail"),
   }));
 const progress = () =>
   within(screen.getByRole("navigation", { name: "Progress" }))
@@ -452,7 +453,8 @@ test("Wahl ≠ Favorit: Die aktuelle Version ist die Kopie der Wahl #5, nicht de
   ).toBe("false");
 });
 
-test("Fettstift-Zeichen: Das Urteil läuft als Zeichen über dem Wechsel aus, ohne ihn zu bremsen; zurückgeblättert steht es fertig; der Zähler zählt mit", async () => {
+test("Fettstift-Zeichen: Das Urteil wird 0,4 s auf seinem Asset gezogen, dann schaltet der Durchgang weiter, und über dem nächsten steht keins; zurückgeblättert steht es fertig; der Zähler zählt mit", async () => {
+  PASS_TIMING.markDrawMs = 400;
   fakeTimers();
   server();
   renderApp("/p/space-boys/durchgang");
@@ -460,28 +462,88 @@ test("Fettstift-Zeichen: Das Urteil läuft als Zeichen über dem Wechsel aus, oh
   expect(stageMarks()).toEqual([]);
   expect(tally()).toBe("4 open");
   press("Enter");
-  // Das nächste Asset ist sofort da; der Ring des vorigen wird darüber gezogen.
-  await asset("Zisch");
-  expect(stageMarks()).toEqual([{ kind: "ring", draw: true, trail: true }]);
+  // Der Ring wird auf dem beurteilten Asset gezogen; solange ruhen die Urteilstasten.
+  expect(stageMarks()).toEqual([{ kind: "ring", draw: true }]);
   expect(tally()).toBe("1 confirmed · 3 open");
-  await elapse(1000);
+  press("x");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await elapse(400);
+  // Das nächste Asset ist da, ohne Zeichen des vorigen.
+  await asset("Zisch");
   expect(stageMarks()).toEqual([]);
 
   press("x");
   const reject = within(await screen.findByRole("dialog", { name: /^Reject/ }));
   fireEvent.click(reject.getByRole("button", { name: "Reject" }));
-  await asset("Knall");
-  expect(stageMarks()).toEqual([{ kind: "cross", draw: true, trail: true }]);
+  await waitFor(() => expect(stageMarks()).toEqual([{ kind: "cross", draw: true }]));
+  expect(screen.getByRole("heading", { level: 1, name: "Zisch" })).toBeTruthy();
   expect(tally()).toBe("1 confirmed · 1 none fits · 2 open");
+  // Blättern während des Zeichnens schaltet sofort und nimmt das Zeichen mit.
+  press("ArrowRight");
+  await asset("Knall");
+  expect(stageMarks()).toEqual([]);
+  await elapse(400);
+  expect(screen.getByRole("heading", { level: 1, name: "Knall" })).toBeTruthy();
 
   // Zurückgeblättert steht das Zeichen des Assets fertig da, ohne Zeichnen.
   press("ArrowLeft");
   await asset("Zisch");
-  expect(stageMarks()).toEqual([{ kind: "cross", draw: false, trail: false }]);
+  expect(stageMarks()).toEqual([{ kind: "cross", draw: false }]);
   press("ArrowLeft");
   await asset("Boom");
-  expect(stageMarks()).toEqual([{ kind: "ring", draw: false, trail: false }]);
+  expect(stageMarks()).toEqual([{ kind: "ring", draw: false }]);
   expect(screen.getByText("Your verdict: Looks good")).toBeTruthy();
+});
+
+test("Fettstift-Zeichen: Ein zweiter Klick auf „Looks good“ während des Zeichnens bleibt ohne Wirkung; es bleibt bei einem Urteil", async () => {
+  PASS_TIMING.markDrawMs = 400;
+  fakeTimers();
+  const calls = server();
+  renderApp("/p/space-boys/durchgang");
+  await asset("Boom");
+  const looksGood = () =>
+    within(screen.getByRole("group", { name: "Verdict on Boom" })).getByRole("button", {
+      name: /^Looks good/,
+    });
+  mouseClick(looksGood());
+  expect(stageMarks()).toEqual([{ kind: "ring", draw: true }]);
+  mouseClick(looksGood());
+  await elapse(400);
+  await asset("Zisch");
+  expect(document.querySelectorAll("[data-slot=held-notice]")).toHaveLength(1);
+  await elapse(HOLD_MS * 2);
+  expect(verdictCalls(calls)).toHaveLength(1);
+});
+
+test("Fettstift-Zeichen: „Rückgängig“ während des Zeichnens lässt den Durchgang auf dem Asset und nimmt das Zeichen weg", async () => {
+  PASS_TIMING.markDrawMs = 400;
+  fakeTimers();
+  server();
+  renderApp("/p/space-boys/durchgang");
+  await asset("Boom");
+  press("Enter");
+  expect(stageMarks()).toEqual([{ kind: "ring", draw: true }]);
+  const notice = document.querySelector("[data-slot=held-notice]") as HTMLElement;
+  fireEvent.click(within(notice).getByRole("button", { name: "Undo" }));
+  await waitFor(() => expect(stageMarks()).toEqual([]));
+  await elapse(400);
+  expect(screen.getByRole("heading", { level: 1, name: "Boom" })).toBeTruthy();
+  expect(stageMarks()).toEqual([]);
+  expect(tally()).toBe("4 open");
+});
+
+test("Fettstift-Zeichen: Beim letzten Asset kommt die Zusammenfassung nach dem Zeichnen, ohne Zeichen", async () => {
+  PASS_TIMING.markDrawMs = 400;
+  fakeTimers();
+  server([ZISCH]);
+  renderApp("/p/space-boys/durchgang");
+  await asset("Zisch");
+  press("Enter");
+  expect(stageMarks()).toEqual([{ kind: "ring", draw: true }]);
+  expect(screen.queryByRole("heading", { level: 1, name: "1 asset judged" })).toBeNull();
+  await elapse(400);
+  expect(await screen.findByRole("heading", { level: 1, name: "1 asset judged" })).toBeTruthy();
+  expect(stageMarks()).toEqual([]);
 });
 
 test("?at= stellt die Stelle nach dem Neuladen wieder her; ein Slug, der nicht mehr neu ist, beginnt vorn", async () => {

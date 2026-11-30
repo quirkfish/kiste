@@ -97,7 +97,15 @@ for (const mime of ["image/svg+xml", "image/svg+xml;charset=utf-8"]) {
     // Die Farben stammen aus einem Screenshot: Das Bild muss ganz zu sehen sein, sonst reichen Rahmen und Grund der Seite
     // in den Ausschnitt.
     await logo.scrollIntoViewIfNeeded();
-    expect(await colorsIn(page, await box(logo))).toEqual(["238,17,17"]); // das rote Rechteck des SVG
+    // Ohne die äußeren 8 px: Füllt das Bild die Höhe der Bühne, liegen seine Ecken in deren runden Ecken (#419).
+    const logoBox = await box(logo);
+    const inner = {
+      x: logoBox.x + 8,
+      y: logoBox.y + 8,
+      width: logoBox.width - 16,
+      height: logoBox.height - 16,
+    };
+    expect(await colorsIn(page, inner)).toEqual(["238,17,17"]); // das rote Rechteck des SVG
     // Das Vektorbild bleibt auch bei starkem Zoom geglättet.
     await page.getByRole("button", { name: "Zoom in" }).click();
     await expect(logo).not.toHaveCSS("image-rendering", "pixelated");
@@ -528,9 +536,9 @@ for (const colorScheme of ["light", "dark"] as const) {
   });
 }
 
-// Solange Viewer oder Renditions laden, steht schon die dunkle Bühne in ihrer späteren Größe (`StageSkeleton`): Im hellen
+// Solange Viewer oder Renditions laden, steht schon die dunkle Bühne an ihrem späteren Platz (`StageSkeleton`): Im hellen
 // Theme blitzt keine helle Fläche auf, und die Seite springt nicht.
-test("image viewer: while loading, a dark stage placeholder of the same size stands in", async ({
+test("image viewer: while loading, a dark stage placeholder stands in the place of the stage", async ({
   page,
   baseURL,
 }) => {
@@ -552,12 +560,18 @@ test("image viewer: while loading, a dark stage placeholder of the same size sta
   await expect(placeholder).toBeVisible();
   await expect(placeholder).toHaveAttribute("aria-busy", "true");
   await expect(placeholder).toHaveCSS("background-color", "rgb(13, 13, 15)");
+  const main = page.getByRole("main");
+  const overflow = () => main.evaluate((element) => element.scrollHeight - element.clientHeight);
   const before = await box(placeholder);
+  expect(await overflow()).toBeLessThanOrEqual(0);
   release();
   const stage = stageOf(page, "Holey");
   await expect(imageOf(page, "Holey")).toHaveJSProperty("naturalWidth", 64);
   await expect(placeholder).toHaveCount(0);
   const after = await box(stage);
-  expect(Math.round(after.height)).toBe(Math.round(before.height));
+  // Die Seite springt nicht: Platzhalter und Bühne sind gleich breit und stehen beide im Fenster, ohne dass die Seite
+  // länger wird. Die Höhe kommt aus dem Layout (#419): Die Bühne teilt sie danach mit der Werkzeugleiste darüber.
   expect(Math.round(after.width)).toBe(Math.round(before.width));
+  expect(after.height).toBeLessThanOrEqual(before.height);
+  expect(await overflow()).toBeLessThanOrEqual(0);
 });

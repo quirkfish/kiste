@@ -232,11 +232,10 @@ const markAnimations = (mark: Locator) =>
   mark.evaluate((element) =>
     element.getAnimations({ subtree: true }).map((animation) => ({
       duration: Number(animation.effect?.getComputedTiming().duration ?? 0),
-      running: animation.playState === "running",
     })),
   );
 
-test("verdict marks: the next asset is there at once while the ring of the judged one runs out over the change; None fits is a cross; going back shows the mark without drawing; Undo removes it", async ({
+test("verdict marks: the ring is drawn on the judged asset for 0.4 s, then the pass moves on and the next asset carries no mark; None fits is a cross; going back shows the mark without drawing; Undo removes it", async ({
   page,
   baseURL,
 }) => {
@@ -247,22 +246,23 @@ test("verdict marks: the next asset is there at once while the ring of the judge
   const first = (await heading(page).textContent()) ?? "";
 
   await pressVerdict(page, "Enter");
-  // Sofort das nächste Asset, darüber wird der Ring noch gezogen: Der Durchgang wartet nicht.
-  await expect(page.getByText("2 of 3", { exact: true })).toBeVisible();
+  // Der Ring wird auf dem beurteilten Asset gezogen (0,4 s), dann schaltet der Durchgang weiter.
   const ring = marks(page);
   await expect(ring).toHaveCount(1);
+  await expect(heading(page)).toHaveText(first);
   await expect(ring).toHaveAttribute("data-kind", "ring");
   await expect(ring).toHaveAttribute("data-draw", "");
-  expect((await markAnimations(ring)).some((animation) => animation.running)).toBe(true);
+  expect((await markAnimations(ring)).map((animation) => animation.duration)).toEqual([400]);
+  await expect(page.getByText("2 of 3", { exact: true })).toBeVisible();
+  // Über dem nächsten Asset steht kein Zeichen des vorigen, auch nicht kurz.
+  expect(await marks(page).count()).toBe(0);
   await expect(tally(page)).toHaveText("1 confirmed · 2 open");
-  // Nach dem Auslaufen ist es weg.
-  await expect(marks(page)).toHaveCount(0);
   const second = (await heading(page).textContent()) ?? "";
 
   await pressVerdict(page, "x");
   await page.getByRole("dialog").getByRole("button", { name: "Reject" }).click();
   await expect(page.getByText("3 of 3", { exact: true })).toBeVisible();
-  await expect(marks(page)).toHaveAttribute("data-kind", "cross");
+  expect(await marks(page).count()).toBe(0);
   await expect(tally(page)).toHaveText("1 confirmed · 1 none fits · 1 open");
 
   // Zurückgeblättert: das Zeichen des Assets, fertig, ohne Zeichnen.
@@ -289,7 +289,7 @@ test("verdict marks: the next asset is there at once while the ring of the judge
   await expect(tally(page)).toHaveText("1 confirmed · 2 open");
 });
 
-test("verdict marks with reduced motion: the mark stands at once without drawing, and still runs out", async ({
+test("verdict marks with reduced motion: the mark stands at once without drawing and leaves with the change", async ({
   page,
   baseURL,
 }) => {
@@ -298,7 +298,6 @@ test("verdict marks with reduced motion: the mark stands at once without drawing
   await page.goto("/p/kritzel/durchgang");
   await expect(page.getByText("1 of 2", { exact: true })).toBeVisible();
   await pressVerdict(page, "Enter");
-  await expect(page.getByText("2 of 2", { exact: true })).toBeVisible();
   const ring = marks(page);
   await expect(ring).toHaveAttribute("data-kind", "ring");
   // Keine Zeichenbewegung: jede Animation dauert praktisch nichts, das Zeichen steht voll da.
@@ -306,7 +305,8 @@ test("verdict marks with reduced motion: the mark stands at once without drawing
     expect(animation.duration).toBeLessThan(1);
   }
   expect(await ring.evaluate((element) => getComputedStyle(element).opacity)).toBe("1");
-  await expect(marks(page)).toHaveCount(0);
+  await expect(page.getByText("2 of 2", { exact: true })).toBeVisible();
+  expect(await marks(page).count()).toBe(0);
 });
 
 test("progress up to 40 assets: a stroke per asset in the colour of its verdict, the current one outlined; a click jumps there; the tally counts", async ({
@@ -556,12 +556,15 @@ for (const [where, viewport] of [
   });
 }
 
-test("at 1440 × 900 one asset is one screen: heading, stage, variants, Looks good and the progress fit without scrolling, for an image, a 3D model, a video and a text", async ({
+// #419: Die Bühne bekommt am Rechner die Höhe aus dem Layout; Tasten, Filmstreifen und Fortschritt liegen im Fenster.
+const LONG_NAME =
+  "Held mit dem sehr langen Namen, der über die Breite der Seite hinaus in eine zweite Zeile umbricht";
+
+test("one asset is one screen at 1440 × 900 and 1280 × 720: heading, stage, variants, Looks good and the progress fit without scrolling, for images (with candidates, a long note, a two-line title), a 3D model, a video and a text; the stage takes the rest", async ({
   page,
   baseURL,
 }) => {
   test.slow();
-  await page.setViewportSize({ width: 1440, height: 900 });
   await setupAdmin(page);
   const data = seed(baseURL);
   await data.createProject("Kritzel");
@@ -574,6 +577,14 @@ test("at 1440 × 900 one asset is one screen: heading, stage, variants, Looks go
       4,
     ),
   );
+  // Ein Lauf mit Kandidaten im Filmstreifen.
+  const agent = await seedAsAgent(baseURL, "claude", "Claude");
+  const { set } = await agent.createCandidateSet("kritzel", "Held, Lauf 1", 3, {
+    target: "kritzel/held",
+  });
+  await agent.setFavorite(set.id, 1);
+  await data.createImage("kritzel", "Bild");
+  await data.createImage("kritzel", LONG_NAME);
   await data.createHull("kritzel", "Rumpf");
   await data.createFile("kritzel", "Clip", {
     path: "clip.webm",
@@ -585,38 +596,69 @@ test("at 1440 × 900 one asset is one screen: heading, stage, variants, Looks go
       type: "text/plain",
     }),
   });
-  await page.goto("/p/kritzel/durchgang");
-  for (let i = 0; i < 4; i++) {
-    await expect(page.getByText(`${i + 1} of 4`, { exact: true })).toBeVisible();
-    const name = (await heading(page).textContent()) ?? "";
-    // Erst wenn der Viewer steht, hat die Bühne ihre Höhe.
-    if (name === "Held") await expect(stage(page).locator("img").first()).toBeVisible();
-    if (name === "Rumpf")
-      await expect(stage(page).locator("canvas")).toBeVisible({ timeout: 15_000 });
-    if (name === "Clip") await expect(stage(page).locator("video")).toBeVisible();
-    if (name === "Notiz")
-      await expect(stage(page).getByText("Zeile 1", { exact: true })).toBeVisible();
-    const looksGood = page
-      .getByRole("group", { name: `Verdict on ${name}` })
-      .getByRole("button", { name: "Looks good" });
-    for (const [what, target] of [
-      ["heading", heading(page)],
-      ["variants", variants(page)],
-      ["Looks good", looksGood],
-      ["progress", page.getByRole("navigation", { name: "Progress" })],
-      ["tally", tally(page)],
-    ] as const) {
-      const rect = await box(target);
-      expect(rect.y, `${name}: ${what} below the top`).toBeGreaterThanOrEqual(0);
-      expect(rect.y + rect.height, `${name}: ${what} inside the window`).toBeLessThanOrEqual(900);
+  const total = 6;
+  for (const size of [
+    { width: 1440, height: 900 },
+    { width: 1280, height: 720 },
+  ]) {
+    await page.setViewportSize(size);
+    await page.goto("/p/kritzel/durchgang");
+    for (let i = 0; i < total; i++) {
+      await expect(page.getByText(`${i + 1} of ${total}`, { exact: true })).toBeVisible();
+      const name = (await heading(page).textContent()) ?? "";
+      const where = `${name.slice(0, 12)} at ${size.width} × ${size.height}`;
+      // Erst wenn der Viewer steht, hat die Bühne ihre Höhe.
+      if (name === "Rumpf")
+        await expect(stage(page).locator("canvas")).toBeVisible({ timeout: 15_000 });
+      else if (name === "Clip") await expect(stage(page).locator("video")).toBeVisible();
+      else if (name === "Notiz")
+        await expect(stage(page).getByText("Zeile 1", { exact: true })).toBeVisible();
+      else await expect(stage(page).locator("img").first()).toBeVisible();
+      const looksGood = page
+        .getByRole("group", { name: `Verdict on ${name}` })
+        .getByRole("button", { name: "Looks good" });
+      for (const [what, target] of [
+        ["heading", heading(page)],
+        ["variants", variants(page)],
+        ["Looks good", looksGood],
+        ["progress", page.getByRole("navigation", { name: "Progress" })],
+        ["tally", tally(page)],
+      ] as const) {
+        const rect = await box(target);
+        expect(rect.y, `${where}: ${what} below the top`).toBeGreaterThanOrEqual(0);
+        expect(rect.y + rect.height, `${where}: ${what} inside the window`).toBeLessThanOrEqual(
+          size.height,
+        );
+      }
+      expect(
+        await page.evaluate(() => document.querySelector("main")?.scrollTop ?? 0),
+        `${where}: not scrolled`,
+      ).toBe(0);
+      // Die Bühne nimmt den Rest: mindestens ihre Mindesthöhe (10 rem), und zwischen dem Viewer (Werkzeugleiste, Bühne,
+      // Knöpfe des Videos) und dem Filmstreifen bleibt kein leerer Platz (höchstens der Abstand der Spalte).
+      if (name !== "Notiz") {
+        const area = await box(stage(page).locator("[data-slot=stage]").first());
+        expect(area.height, `${where}: stage height`).toBeGreaterThanOrEqual(160);
+        const [viewer, film] = [await box(stage(page)), await box(variants(page))];
+        const gap = film.y - (viewer.y + viewer.height);
+        expect(gap, `${where}: the viewer ends above the variants`).toBeGreaterThanOrEqual(0);
+        expect(gap, `${where}: the viewer reaches the variants`).toBeLessThanOrEqual(16);
+      }
+      // Die Fläche der Bühne (`useStageFit`) läuft nicht über: Alles im Viewer passt hinein, ohne dass sie scrollt.
+      expect(
+        await stage(page).evaluate((element) => {
+          const slot = element.parentElement?.parentElement;
+          return slot ? slot.scrollHeight - slot.clientHeight : Number.NaN;
+        }),
+        `${where}: the stage area does not scroll`,
+      ).toBeLessThanOrEqual(0);
+      // Ohne Notiz und mit kurzem Namen ist die Bühne eines Bilds bei 1440 × 900 mindestens so hoch wie vor ADR 0029.
+      if (name === "Bild" && size.height === 900) {
+        expect(Math.round((await box(stage(page))).height), where).toBeGreaterThanOrEqual(508);
+      }
+      await page.keyboard.press("ArrowRight");
     }
-    expect(
-      await page.evaluate(() => document.querySelector("main")?.scrollTop ?? 0),
-      `${name}: not scrolled`,
-    ).toBe(0);
-    await looksGood.click();
   }
-  await expect(page.getByRole("heading", { level: 1, name: "4 assets judged" })).toBeVisible();
 });
 
 // Nachtrag zu ADR 0025 (Gesamtprüfung, #369): Der Durchgang hat ein Ende, auch wenn nicht jedes Asset ein Urteil hat.

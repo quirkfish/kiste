@@ -95,7 +95,7 @@ function Tile({
         state.picked && "border-signal",
       )}
     >
-      <div className="relative">
+      <div data-slot="tile-media" className="relative">
         <Link
           to="/p/$project/sets/$set"
           params={{ project: set.projectSlug, set: set.slug }}
@@ -157,6 +157,68 @@ function Tile({
 }
 
 /**
+ * Wie hoch das Bild einer Kachel im Kontaktabzug mit `fill` höchstens sein darf, damit eine Reihe ins Fenster passt (#419):
+ * die Höhe des scrollenden `main` (ohne Ränder) abzüglich dessen, was in der Spalte der Seite neben der Bühne steht (Kopf,
+ * Band, Schalter, Leiste, Hinweis, mit den Abständen), des Rands der Bühne und dessen, was eine Kachel außer dem Bild hat
+ * (Dateiname, Marken, Knöpfe). Alles gemessen, nichts davon hängt von der Größe der Kacheln ab: Die Rechnung schwingt nicht.
+ * Schreibt `--tile-height` an die Liste; die Breite des Rasters folgt daraus (Bilder im Verhältnis 4:3).
+ */
+function useFillHeight(list: RefObject<HTMLUListElement | null>, active: boolean) {
+  useLayoutEffect(() => {
+    const ul = list.current;
+    const stage = ul?.closest<HTMLElement>("[data-slot=stage]");
+    const column = stage?.parentElement;
+    const main = column?.closest("main");
+    if (!active || !ul || !stage || !column || !main) return;
+    const height = (element: Element) => element.getBoundingClientRect().height;
+    const fit = () => {
+      const tile = ul.firstElementChild;
+      const media = tile?.querySelector("[data-slot=tile-media]");
+      if (!tile || !media) return;
+      const inFlow = [...column.children].filter((child) => {
+        const { position, display } = getComputedStyle(child);
+        return display !== "none" && position !== "absolute" && position !== "fixed";
+      });
+      const others = inFlow
+        .filter((child) => child !== stage)
+        .reduce((sum, child) => sum + height(child), 0);
+      const gaps = (Number.parseFloat(getComputedStyle(column).rowGap) || 0) * (inFlow.length - 1);
+      const { paddingTop, paddingBottom } = getComputedStyle(main);
+      const room =
+        main.clientHeight -
+        Number.parseFloat(paddingTop) -
+        Number.parseFloat(paddingBottom) -
+        others -
+        gaps -
+        (height(stage) - height(ul)) -
+        (height(tile) - height(media));
+      const next = `${Math.max(0, Math.floor(room))}px`;
+      if (ul.style.getPropertyValue("--tile-height") !== next)
+        ul.style.setProperty("--tile-height", next);
+    };
+    fit();
+    if (typeof ResizeObserver === "undefined") return;
+    const resize = new ResizeObserver(fit);
+    const watch = () => {
+      resize.disconnect();
+      for (const element of [main, ul, ...column.children]) resize.observe(element);
+    };
+    watch();
+    // Ein Band oder Hinweis, der dazukommt, ist ein neues Kind der Spalte.
+    const mutation = new MutationObserver(() => {
+      watch();
+      fit();
+    });
+    mutation.observe(column, { childList: true });
+    return () => {
+      resize.disconnect();
+      mutation.disconnect();
+      ul.style.removeProperty("--tile-height");
+    };
+  }, [list, active]);
+}
+
+/**
  * Raster der Kandidaten: Kacheln nach Nummer, die Kachelgröße ab `sm` wählbar oder `fill` (bis sechs Kacheln teilen sich die
  * Breite, höchstens so groß, dass eine Reihe ins Fenster passt), auf dem Handy zwei Spalten. Bilder laden erst, wenn sie
  * ins Bild kommen. Eine Kachel (`cursor`, ihre Nummer) ist hervorgehoben: Auf sie wirken die Tastenkürzel. Sie kommt beim
@@ -198,6 +260,7 @@ export function CandidateGrid({
   const list = useRef<HTMLUListElement>(null);
   const focusOnMount = useRef(focusCursor);
   const focusLost = useRef(false);
+  useFillHeight(list, size === "fill");
 
   useEffect(() => {
     const tile = list.current?.querySelector<HTMLElement>(`[data-number="${cursor}"]`);
@@ -225,11 +288,11 @@ export function CandidateGrid({
       ref={list}
       aria-label={t("sets.grid")}
       className={cn("grid grid-cols-2 gap-3", GRID[size])}
-      // 26rem: Kopf, Leiste unten, Dateiname, Marken und Knöpfe der Kachel. Das Bild hat 4:3, also passt so eine Reihe ins
+      // `--tile-height` (`useFillHeight`): so hoch darf das Bild einer Kachel sein. Es hat 4:3, also passt so eine Reihe ins
       // Fenster. 40rem: In einem sehr flachen Fenster (Handy quer) gäbe das sonst ein schmales oder gar kein Raster.
       style={
         size === "fill"
-          ? { maxWidth: `max(40rem, ${candidates.length} * (100dvh - 26rem) * 4 / 3)` }
+          ? { maxWidth: `max(40rem, ${candidates.length} * var(--tile-height) * 4 / 3)` }
           : undefined
       }
     >

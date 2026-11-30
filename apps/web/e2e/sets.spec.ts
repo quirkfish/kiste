@@ -626,7 +626,7 @@ test("set page on the stage (#401): contact sheet and large view on the stage; t
   ).toBeVisible();
 });
 
-test("set page on the stage (#401): at 1440 × 900 and 1280 × 720 the verdict keys of the large view are in the window without scrolling, also with the band Decided and the raw-material hint", async ({
+test("set page on the stage (#401, #419): at 1440 × 900 and 1280 × 720 the verdict keys of the large view are in the window without scrolling, also with the band Decided and the raw-material hint; the stage keeps its minimum height", async ({
   page,
   baseURL,
 }) => {
@@ -665,6 +665,46 @@ test("set page on the stage (#401): at 1440 × 900 and 1280 × 720 the verdict k
       expect(box.y, `${size.width} × ${size.height}`).toBeGreaterThanOrEqual(0);
       expect(box.y + box.height, `${size.width} × ${size.height}`).toBeLessThanOrEqual(size.height);
     }
+    // Die Bühne bekommt aus dem Layout, was neben Kopf und Leiste bleibt (#419), mindestens 10 rem.
+    const stage = await page.getByRole("application", { name: /^Image view/ }).boundingBox();
+    expect(stage?.height ?? 0, `${size.width} × ${size.height}`).toBeGreaterThanOrEqual(160);
+  }
+});
+
+test("set page with a model set (#419): at 1440 × 900 and 1280 × 720 the bar of the large view is in the window and the 3D stage keeps its minimum height", async ({
+  page,
+  baseURL,
+}) => {
+  test.setTimeout(90_000);
+  await setupAdmin(page);
+  const data = seed(baseURL);
+  await data.createProject("Moon Base");
+  const comfy = await seedAsAgent(baseURL, "comfy-bot", "ComfyUI");
+  const { set } = await comfy.createModelCandidateSet("moon-base", "Hull Run", 3);
+  await comfy.setFavorite(set.id, 1);
+  for (const size of [
+    { width: 1440, height: 900 },
+    { width: 1280, height: 720 },
+  ]) {
+    await page.setViewportSize(size);
+    await page.goto("/p/moon-base/sets/hull-run?c=2");
+    await expect(page.getByRole("heading", { name: "Candidate 2 of 3" })).toBeVisible();
+    const stage = page.getByRole("application", { name: /^3D view/ });
+    await expect(stage.locator("canvas")).toBeVisible({ timeout: 20_000 });
+    for (const key of [
+      bar(page).getByRole("button", { name: /^Looks good/ }),
+      bar(page).getByRole("button", { name: /^None fits/ }),
+      bar(page).getByRole("group", { name: "Filmstrip of the candidates" }),
+    ]) {
+      const rect = await key.boundingBox();
+      expect(rect, `${size.width} × ${size.height}`).not.toBeNull();
+      if (!rect) continue;
+      expect(rect.y, `${size.width} × ${size.height}`).toBeGreaterThanOrEqual(0);
+      expect(rect.y + rect.height, `${size.width} × ${size.height}`).toBeLessThanOrEqual(
+        size.height,
+      );
+    }
+    expect((await stage.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(160);
   }
 });
 

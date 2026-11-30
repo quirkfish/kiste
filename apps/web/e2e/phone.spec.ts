@@ -538,10 +538,10 @@ test.describe("phone, 390 × 844", () => {
     // Das Bild in der großen Ansicht, dann Passt: die Zusammenfassung.
     await expect(page.getByRole("heading", { level: 1, name: "Held" })).toBeVisible();
     await expect(page.locator("[data-slot=pass-stage] img").first()).toBeVisible();
-    // Über dem Wechsel läuft der Ring des vorigen aus; er verbreitert nichts. Der Fortschritt unter der Kopfzeile ist ein
-    // Streifen ohne Sprung mit dem Zähler darunter.
-    await expect(page.locator("[data-slot=verdict-mark]")).toHaveCount(1);
-    await expectPhoneFit(page, "pass, verdict mark over the change");
+    // Das Zeichen des vorigen ging mit dem Wechsel (#419). Der Fortschritt unter der Kopfzeile ist ein Streifen ohne Sprung
+    // mit dem Zähler darunter.
+    await expect(page.locator("[data-slot=verdict-mark]")).toHaveCount(0);
+    await expectPhoneFit(page, "pass, after a verdict");
     await expect(page.locator("[data-slot=pass-progress-bar]")).toBeVisible();
     await expect(page.locator("[data-slot=pass-tally]")).toHaveText("1 repicked · 1 open");
     await page

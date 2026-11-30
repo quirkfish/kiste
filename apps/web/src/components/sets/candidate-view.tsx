@@ -7,6 +7,7 @@ import { MetadataPanel } from "@/components/asset-detail/metadata-panel";
 import { OrientationEditProvider } from "@/components/asset-detail/model-orientation";
 import { VersionByline } from "@/components/asset-detail/version-byline";
 import { Viewer } from "@/components/asset-detail/viewer";
+import { STAGE_SLOT, useStageFit } from "@/components/asset-detail/viewer-ui";
 import { CommentsPanel } from "@/components/comments/comments-panel";
 import { Pins, PinsProvider } from "@/components/pins/pins-provider";
 import { CandidateBadges, Kbd } from "@/components/sets/candidate-badges";
@@ -15,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import type { CandidateState } from "@/lib/candidates";
 import { fileName } from "@/lib/candidates";
 import { useFocusOnMount } from "@/lib/hooks";
+import { cn } from "@/lib/utils";
 import { seedOf, viewableImage } from "@/lib/version-info";
 
 /**
@@ -112,11 +114,17 @@ export function CandidateView({
   useFocusOnMount(focusHeading, heading);
   const seed = seedOf(candidate);
   const name = fileName(candidate);
+  const stageSlot = useRef<HTMLDivElement>(null);
+  const stageContent = useRef<HTMLDivElement>(null);
+  useStageFit(stageSlot, stageContent);
 
   return (
     // Am Handy ohne eigene Boxen (`contents`): Die Leiste klebt dann im Rahmen der ganzen Seite, nicht nur unter dem Kopf
     // dieser Ansicht. Quer hielte sie sonst der Rand des Rasters zu tief (sie ist höher als der Platz darunter).
-    <div data-slot="candidate-view" className="grid min-w-0 gap-3 max-lg:contents">
+    <div
+      data-slot="candidate-view"
+      className="grid min-w-0 gap-3 max-lg:contents lg:flex lg:flex-1 lg:flex-col"
+    >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <Button type="button" variant="outline" aria-keyshortcuts="Escape" onClick={onBack}>
           <LayoutGridIcon />
@@ -141,28 +149,33 @@ export function CandidateView({
         <VersionByline version={candidate} />
       </div>
       <PinsProvider asset={set} shown={candidate}>
-        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-4 max-lg:contents lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_1fr]">
-          {/* Am Rechner passen Kopf, Bühne, Filmstreifen und Tasten in ein Fenster (ab 900 px Höhe): Die Bühne bekommt
-              die Höhe, die neben ihnen bleibt (`STAGE_SIZE` liest `--stage-height`, wie im Durchgang). */}
-          <div className="grid min-w-0 gap-2 lg:[--stage-height:calc(100dvh-37rem)]">
-            {before && (
-              <p data-slot="set-before" className="text-muted-foreground text-sm">
-                {t("sets.before.showing", {
-                  before: before.name,
-                  target: before.target.name,
-                  number: candidate.number,
-                })}
-              </p>
-            )}
-            <CandidateStage
-              set={set}
-              candidate={candidate}
-              candidates={candidates}
-              before={before}
-            />
+        {/* Am Rechner füllt dieses Raster den Platz unter dem Kopf (`basis-0 grow`): links die Bühne mit dem Rest neben
+            „Bisher“-Satz, Werkzeugleiste und Leiste (`useStageFit`), rechts Metadaten und Kommentare, die darin scrollen.
+            Beide Spalten tragen nichts zur Höhe bei (`h-0 min-h-full`), so kommt sie nie aus dem Inhalt. Die Zeile der Bühne
+            ist mindestens 15 rem hoch (Werkzeugleiste, „Bisher“-Satz und 10 rem Bühne); darunter scrollt die Seite, statt dass die Bühne
+            unter die Leiste rutscht (#419). */}
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-4 max-lg:contents lg:grow lg:basis-0 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[minmax(15rem,1fr)_auto]">
+          <div ref={stageSlot} className={cn("min-w-0 lg:h-0 lg:min-h-full", STAGE_SLOT)}>
+            <div ref={stageContent} className="grid min-w-0 gap-2">
+              {before && (
+                <p data-slot="set-before" className="text-muted-foreground text-sm">
+                  {t("sets.before.showing", {
+                    before: before.name,
+                    target: before.target.name,
+                    number: candidate.number,
+                  })}
+                </p>
+              )}
+              <CandidateStage
+                set={set}
+                candidate={candidate}
+                candidates={candidates}
+                before={before}
+              />
+            </div>
           </div>
           {/* Quer bei geringer Höhe folgt der Filmstreifen der Leiste gleich auf die Bühne; Angaben und Kommentare danach. */}
-          <div className="grid min-w-0 gap-4 lg:row-span-2 max-lg:[@media(max-height:30rem)]:order-1">
+          <div className="grid min-w-0 content-start gap-4 lg:row-span-2 lg:-mx-1 lg:h-0 lg:min-h-full lg:overflow-y-auto lg:px-1 lg:pb-1 max-lg:[@media(max-height:30rem)]:order-1">
             <MetadataPanel version={candidate} />
             {/* Mit `key`: Ein angefangener Kommentar gehört zu diesem Kandidaten, nicht zum nächsten, zu dem man blättert. */}
             <CommentsPanel key={candidate.id} asset={set} versions={candidates} shown={candidate} />

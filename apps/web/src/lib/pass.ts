@@ -11,10 +11,12 @@ import type { HeldAction } from "@/lib/held-actions";
 
 /**
  * Zeiten des Durchgangs. `verdictKeyDelayMs`: So lange nach dem Erscheinen eines Assets gelten seine Urteilstasten (Enter, `X`,
- * `C`) noch nicht; zwei schnelle Enter beurteilten sonst das nächste Asset ungesehen (ADR 0025, Nachtrag). Veränderlich nur
- * für Tests, die ohne Wartezeit urteilen.
+ * `C`) noch nicht; zwei schnelle Enter beurteilten sonst das nächste Asset ungesehen (ADR 0025, Nachtrag). `markDrawMs`: So
+ * lange steht ein Urteil mit Fettstift-Zeichen noch auf seinem Asset, während das Zeichen gezogen wird (0,4 s, `index.css`),
+ * dann schaltet der Durchgang weiter, und das Zeichen ist mit dem Asset weg; über dem nächsten stünde es wie dessen Urteil
+ * (#419). Veränderlich nur für Tests, die ohne Wartezeit urteilen.
  */
-export const PASS_TIMING = { verdictKeyDelayMs: 300 };
+export const PASS_TIMING = { verdictKeyDelayMs: 300, markDrawMs: 400 };
 
 export type PassSearch = {
   /** Nur dieser Typ (wie der Filter der Liste). */
@@ -190,9 +192,3 @@ export function verdictMarkKind(mark: PassMark | undefined): "ring" | "cross" | 
   if (mark.verdict === "none") return "cross";
   return mark.verdict === "commented" ? undefined : "ring";
 }
-
-/**
- * So lange (ms) steht das Zeichen eines eben gefällten Urteils noch über dem Wechsel: 0,5 s gezeichnet, kurz gehalten,
- * dann ausgeblendet. Der Durchgang wartet nicht darauf.
- */
-export const MARK_TRAIL_MS = 1000;
