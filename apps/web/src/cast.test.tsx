@@ -580,6 +580,35 @@ test("Seitenleiste: der Name des Projekts und „n new“ sind durch ein Komma g
   ).toBeTruthy();
 });
 
+test("Seitenleiste: „n new“ je Projekt ist `counts.new` von `GET /cast/counts`; die übrigen Zustände und der Abgleich ändern es nicht", async () => {
+  const kritzel = project("kritzel", { name: "Kritzel" });
+  const stift = (name: string, fields: Partial<CastEntry> = {}) =>
+    castEntry("kritzel", name, fields);
+  const calls = server(ALL, {
+    projects: [SPACE, kritzel],
+    cast: {
+      "space-boys": { items: ALL, syncedAt: SYNCED },
+      kritzel: {
+        items: [
+          stift("Wartet", { state: "waiting", reasons: ["mentioned"] }),
+          stift("Neu 1", { state: "new" }),
+          stift("Neu 2", { state: "new" }),
+          stift("Neu 3", { state: "new" }),
+          stift("Nie 1"),
+        ],
+        syncedAt: null,
+      },
+    },
+  });
+  renderApp("/p/space-boys");
+  const nav = within(await screen.findByRole("navigation", { name: "Projects" }));
+  // Space Boys hat acht Einträge in fünf Zuständen, davon einen neuen (Boom).
+  expect(await nav.findByRole("link", { name: "Kritzel, 3 new" })).toBeTruthy();
+  expect(nav.getByRole("link", { name: "Space Boys, 1 new" })).toBeTruthy();
+  // Die Zahlen kommen aus der Abfrage für alle Projekte, nicht aus der Besetzung jedes Projekts.
+  expect(calls.filter((c) => c.route === "GET /projects/kritzel/cast")).toEqual([]);
+});
+
 test("Alles gesehen: ohne Neues gibt es keine Schaltfläche", async () => {
   server([ANKER, HELD]);
   renderApp("/p/space-boys");

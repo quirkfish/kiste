@@ -139,7 +139,10 @@ describe("PUT /projects/{project}/seen", () => {
     expect((await api("GET", "/audit?limit=200")).body.items).toHaveLength(auditBefore);
     const counts = await vera.request("GET", "/cast/counts");
     expect(counts.body.items).toEqual([
-      expect.objectContaining({ projectSlug: "space-boys", new: 0 }),
+      expect.objectContaining({
+        projectSlug: "space-boys",
+        counts: expect.objectContaining({ new: 0 }),
+      }),
     ]);
   });
 
@@ -173,26 +176,80 @@ describe("PUT /projects/{project}/seen", () => {
 });
 
 describe("GET /cast/counts", () => {
-  test("je Benutzer und Projekt, nur sichtbare Projekte, mit Token wie beim Eingang", async () => {
-    const { vera, rainer, anna, bot, token, agent, asset, png } = await setup();
+  const NONE = { waiting: 0, new: 0, in_game: 0, needed: 0, left_game: 0, never: 0 };
+
+  test("je Benutzer und Projekt jeder Zustand und der Abgleich: dieselben Zahlen wie die Besetzung des Projekts", async () => {
+    const { vera, rainer, asset, png, wav } = await setup();
+    const anker = await asset("Anker", png, "anker.png");
+    const bug = await asset("Bug", png, "bug.png");
+    const knall = await asset("Knall", wav, "knall.wav");
+
+    // Ohne Abgleich: alles Unbeurteilte ist neu, `syncedAt` fehlt.
+    const first = await vera.request("GET", "/cast/counts");
+    expect(first.status).toBe(200);
+    expect(first.body.items).toEqual([
+      {
+        projectId: expect.any(String),
+        projectSlug: "space-boys",
+        counts: { ...NONE, new: 3 },
+        syncedAt: null,
+      },
+    ]);
+
+    // Anker und Bug kommen ins Spiel, Bug fällt wieder heraus; Knall wird freigegeben.
+    const sync = (...inGame: { slug: string }[]) =>
+      rainer.request("PUT", "/projects/space-boys/usage", {
+        entries: inGame.map((a) => ({ asset: a.slug, version: 1, path: `${a.slug}.png` })),
+      });
+    expect((await sync(anker, bug)).status).toBe(200);
+    const synced = await sync(anker);
+    expect(synced.status).toBe(200);
+    const approved = await rainer.request("POST", `/assets/${knall.id}/versions/1/status`, {
+      status: "approved",
+    });
+    expect(approved.status).toBe(200);
+    // Vera macht den Durchgang; `asOf` liegt 1 ms vor der Abfrage und muss hinter dem Abgleich liegen.
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const before = await vera.request("GET", "/projects/space-boys/cast");
+    await vera.request("PUT", "/projects/space-boys/seen", { until: before.body.asOf });
+    await asset("Neu", png, "neu.png");
+
+    const forVera = await vera.request("GET", "/cast/counts");
+    expect(forVera.body.items).toEqual([
+      {
+        projectId: expect.any(String),
+        projectSlug: "space-boys",
+        counts: { waiting: 0, new: 1, in_game: 1, needed: 0, left_game: 1, never: 1 },
+        syncedAt: synced.body.syncedAt,
+      },
+    ]);
+    const cast = await vera.request("GET", "/projects/space-boys/cast");
+    expect(forVera.body.items[0].counts).toEqual(cast.body.counts);
+    expect(forVera.body.items[0].syncedAt).toBe(cast.body.syncedAt);
+    expect(typeof forVera.body.items[0].syncedAt).toBe("string");
+
+    // Die Zahlen sind die des Benutzers: Rainer hat keinen Durchgang gemacht, ihm ist alles Unbeurteilte neu (Knall hat er
+    // selbst freigegeben).
+    const forRainer = await rainer.request("GET", "/cast/counts");
+    const castForRainer = await rainer.request("GET", "/projects/space-boys/cast");
+    expect(forRainer.body.items[0].counts).toEqual(castForRainer.body.counts);
+    expect(forRainer.body.items[0].counts).toEqual({ ...NONE, new: 3, never: 1 });
+    expect(forRainer.body.items[0].syncedAt).toBe(forVera.body.items[0].syncedAt);
+  });
+
+  test("nur sichtbare Projekte, mit Token wie beim Eingang; ohne Benutzer oder ohne `read` 403", async () => {
+    const { vera, rainer, anna, bot, token, agent, asset, png, api } = await setup();
     await asset("Anker", png, "anker.png");
     await asset("Bug", png, "bug.png");
 
-    const forVera = await vera.request("GET", "/cast/counts");
-    expect(forVera.status).toBe(200);
-    expect(forVera.body.items).toEqual([
-      { projectId: expect.any(String), projectSlug: "space-boys", new: 2 },
-    ]);
     const cast = await vera.request("GET", "/projects/space-boys/cast");
-    expect(forVera.body.items[0].new).toBe(cast.body.counts.new);
-
-    // Die Marke ist persönlich: Rainer sieht weiter 2.
+    // Die Marke ist persönlich: Vera sieht danach 0, Rainer weiter 2.
     await vera.request("PUT", "/projects/space-boys/seen", { until: cast.body.asOf });
-    expect((await vera.request("GET", "/cast/counts")).body.items[0].new).toBe(0);
-    expect((await rainer.request("GET", "/cast/counts")).body.items[0].new).toBe(2);
+    expect((await vera.request("GET", "/cast/counts")).body.items[0].counts.new).toBe(0);
+    expect((await rainer.request("GET", "/cast/counts")).body.items[0].counts.new).toBe(2);
 
     expect((await anna.request("GET", "/cast/counts")).body.items).toEqual([
-      expect.objectContaining({ projectSlug: "andere", new: 0 }),
+      expect.objectContaining({ projectSlug: "andere", counts: NONE, syncedAt: null }),
     ]);
 
     // Ein Agent-Token sieht alle Projekte, ein beschränktes nur seine.
@@ -203,5 +260,7 @@ describe("GET /cast/counts", () => {
     ]);
     const writeOnly = token(agent("schreiber").id, { scopes: ["write"] });
     expect((await writeOnly.request("GET", "/cast/counts")).status).toBe(403);
+    // Das Admin-Token hat keinen Benutzer, dem die Zahlen gehören könnten.
+    expect((await api("GET", "/cast/counts")).status).toBe(403);
   });
 });

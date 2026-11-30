@@ -1,11 +1,12 @@
-// Besetzung unter Last (N-3, ADR 0025, #346): eine Seite der Besetzung samt Zählern und die Zähler der Seitenleiste bei
-// 100.000 Versionen, nach dem Muster von `reach-load.test.ts`. Zuerst mit dem Seed auf 50 Projekte verteilt (rund 490
-// Assets je Projekt), dann mit allen Assets in einem Projekt als schlimmstem Fall.
+// Besetzung unter Last (N-3, ADR 0025, #346): eine Seite der Besetzung samt Zählern und die Zähler aller Projekte (Start
+// und Seitenleiste, ADR 0029, #390) bei 100.000 Versionen, nach dem Muster von `reach-load.test.ts`. Zuerst mit dem Seed
+// auf 50 Projekte verteilt (rund 490 Assets je Projekt), dann mit allen Assets in einem Projekt als schlimmstem Fall.
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeAll, describe, expect, test } from "vitest";
 import { LOAD_ASSETS, type LoadSeed, loadProjectId, seedLoad } from "../../test/load-seed.ts";
+import { CAST_STATES } from "../index.ts";
 import { cast, castCounts, type Db, openDb } from "./index.ts";
 
 const PROJECTS = 50;
@@ -85,8 +86,26 @@ function calls(project: string) {
     imSpiel: () => cast(db, { userId, project, state: "in_game" }),
     bilder: () => cast(db, { userId, project, type: "image" }),
     handeln: () => cast(db, { userId, project, actionableProjectIds: seed.projectIds }),
-    seitenleiste: () => castCounts(db, { userId }),
+    zaehlerAllerProjekte: () => castCounts(db, { userId }),
   };
+}
+
+/**
+ * Die Zähler aller Projekte in einer Rechnung (`castCounts`, für Start und Seitenleiste) sind je Projekt die der
+ * Besetzung (`cast(…).counts`, eine Rechnung je Projekt), mit dem Abgleich. Liefert die Zähler.
+ */
+function expectCountsLikeCast() {
+  const userId = seed.human.id;
+  const counts = castCounts(db, { userId });
+  // Der Seed nennt die Projekte so, dass die Reihenfolge nach Name die der IDs ist.
+  expect(counts.map((c) => c.projectId)).toEqual(seed.projectIds);
+  for (const entry of counts) {
+    const single = cast(db, { userId, project: entry.projectId });
+    expect(entry.counts, entry.projectSlug).toEqual(single.counts);
+    expect(entry.syncedAt, entry.projectSlug).toEqual(single.syncedAt);
+    expect(entry.syncedAt, entry.projectSlug).not.toBeNull();
+  }
+  return counts;
 }
 
 function measure(project: string) {
@@ -120,10 +139,23 @@ describe("Besetzung unter Last (N-3, #346)", () => {
     expect(result.nextCursor).not.toBeNull();
   });
 
-  test(`eine Seite samt Zählern und die Seitenleiste bleiben bei ${PROJECTS} Projekten unter ${LIMIT_MS} ms`, {
+  test(`eine Seite samt Zählern und die Zähler aller Projekte (Start, Seitenleiste) bleiben bei ${PROJECTS} Projekten unter ${LIMIT_MS} ms`, {
     timeout: 60_000,
   }, () => {
     measure(MEASURED);
+  });
+
+  test(`die Zähler aller ${PROJECTS} Projekte sind je Projekt die der Besetzung, und jeder Zustand kommt vor`, {
+    timeout: 60_000,
+  }, () => {
+    const counts = expectCountsLikeCast();
+    expect(counts).toHaveLength(PROJECTS);
+    for (const state of CAST_STATES) {
+      expect(
+        counts.some((c) => c.counts[state] > 0),
+        state,
+      ).toBe(true);
+    }
   });
 
   test(`… und mit allen ${LOAD_ASSETS} Assets in einem Projekt`, { timeout: 60_000 }, () => {
@@ -132,5 +164,9 @@ describe("Besetzung unter Last (N-3, #346)", () => {
     const result = cast(db, { userId: seed.human.id, project: MEASURED });
     expect(Object.values(result.counts).reduce((a, b) => a + b, 0)).toBe(LOAD_ASSETS + 1);
     measure(MEASURED);
+    // Auch die Zähler aller Projekte stimmen: Das eine hat alle Assets, die übrigen höchstens ihr wartendes Set.
+    const counts = expectCountsLikeCast();
+    const measured = counts.find((c) => c.projectId === MEASURED);
+    expect(Object.values(measured?.counts ?? {}).reduce((a, b) => a + b, 0)).toBe(LOAD_ASSETS + 1);
   });
 });

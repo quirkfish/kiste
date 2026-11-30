@@ -5958,8 +5958,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Neue Assets je Projekt für die Seitenleiste
-         * @description So viele Assets haben die Besetzungen der Projekte im Zustand `new` (dieselbe Rechnung wie `counts.new` von `GET /projects/{project}/cast` ohne `type`), mit derselben Projektbeschränkung wie `GET /inbox/counts`; nur sichtbare, aktive Projekte, nach Name.
+         * Besetzungszahlen je Projekt für Start und Seitenleiste
+         * @description So viele Assets haben die Besetzungen der Projekte in jedem Zustand (`counts`, alle sechs; dieselbe Rechnung wie `counts` von `GET /projects/{project}/cast` ohne `type` und `state`) und wann das Projekt zuletzt mit dem Spiel abgeglichen wurde (`syncedAt`, `null`: nie), mit derselben Projektbeschränkung wie `GET /inbox/counts`; nur sichtbare, aktive Projekte, nach Name. Eine Abfrage für alle Projekte, damit der Start nicht je Projekt fragt. Mit Session oder Token (`read`); das Admin-Token hat keinen Benutzer und bekommt 403.
          */
         get: {
             parameters: {
@@ -10235,8 +10235,17 @@ export interface components {
                 projectId: string;
                 /** @example space-boys */
                 projectSlug: string;
-                /** @description Neue Assets des Projekts für den Benutzer */
-                new: number;
+                /** @description Einträge je Zustand für den Benutzer, alle sechs, ohne `type`: dieselben wie `counts` von `GET /projects/{project}/cast` ohne `type` und `state` */
+                counts: {
+                    waiting: number;
+                    new: number;
+                    in_game: number;
+                    needed: number;
+                    left_game: number;
+                    never: number;
+                };
+                /** @description Letzter `kiste sync` des Projekts; `null`: nie abgeglichen (dann sagen `in_game`, `left_game` und `never` nichts über das Spiel) */
+                syncedAt: string | null;
             }[];
         };
         UserListItem: components["schemas"]["UserRef"] & {

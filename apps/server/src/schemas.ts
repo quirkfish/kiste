@@ -42,6 +42,7 @@ import type {
   Candidate,
   CandidateSet,
   Cast,
+  CastCount,
   CastEntry,
   Comment,
   FeedbackGroup,
@@ -1614,6 +1615,16 @@ export const CastEntrySchema = z
   })
   .openapi("CastEntry");
 
+/** Die Einträge je Zustand, alle sechs (`CAST_STATES`); `Cast.counts` und `CastCount.counts` in core. */
+const castStateCounts = z.object({
+  waiting: z.number().int(),
+  new: z.number().int(),
+  in_game: z.number().int(),
+  needed: z.number().int(),
+  left_game: z.number().int(),
+  never: z.number().int(),
+});
+
 export const CastSchema = z
   .object({
     items: z.array(CastEntrySchema),
@@ -1621,18 +1632,9 @@ export const CastSchema = z
       .string()
       .nullable()
       .openapi({ description: "Nächste Seite (als `cursor`); `null` auf der letzten" }),
-    counts: z
-      .object({
-        waiting: z.number().int(),
-        new: z.number().int(),
-        in_game: z.number().int(),
-        needed: z.number().int(),
-        left_game: z.number().int(),
-        never: z.number().int(),
-      })
-      .openapi({
-        description: "Einträge je Zustand; folgen `type`, aber nicht `state`",
-      }),
+    counts: castStateCounts.openapi({
+      description: "Einträge je Zustand; folgen `type`, aber nicht `state`",
+    }),
     asOf: z.string().openapi({
       description:
         "1 ms vor dem Beginn der Abfrage: der Wert, den „Alles gesehen“ als `until` an `PUT /projects/{project}/seen` gibt",
@@ -1757,8 +1759,24 @@ export const CastCountsSchema = z
       z.object({
         projectId: z.string(),
         projectSlug: Slug,
-        new: z.number().int().openapi({ description: "Neue Assets des Projekts für den Benutzer" }),
+        counts: castStateCounts.openapi({
+          description:
+            "Einträge je Zustand für den Benutzer, alle sechs, ohne `type`: dieselben wie `counts` von `GET /projects/{project}/cast` ohne `type` und `state`",
+        }),
+        syncedAt: z.string().nullable().openapi({
+          description:
+            "Letzter `kiste sync` des Projekts; `null`: nie abgeglichen (dann sagen `in_game`, `left_game` und `never` nichts über das Spiel)",
+        }),
       }),
     ),
   })
   .openapi("CastCounts");
+
+export const toCastCountsDto = (counts: CastCount[]): z.infer<typeof CastCountsSchema> => ({
+  items: counts.map((c) => ({
+    projectId: c.projectId,
+    projectSlug: c.projectSlug,
+    counts: c.counts,
+    syncedAt: c.syncedAt?.toISOString() ?? null,
+  })),
+});

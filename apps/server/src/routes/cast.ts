@@ -15,6 +15,7 @@ import {
   CastSeenSchema,
   CastTrashBody,
   CastTrashSchema,
+  toCastCountsDto,
   toCastDto,
 } from "../schemas.ts";
 
@@ -133,9 +134,9 @@ export function castRoutes(db: Db, publicUrl: string) {
       method: "get",
       path: "/cast/counts",
       tags,
-      summary: "Neue Assets je Projekt für die Seitenleiste",
+      summary: "Besetzungszahlen je Projekt für Start und Seitenleiste",
       description:
-        "So viele Assets haben die Besetzungen der Projekte im Zustand `new` (dieselbe Rechnung wie `counts.new` von `GET /projects/{project}/cast` ohne `type`), mit derselben Projektbeschränkung wie `GET /inbox/counts`; nur sichtbare, aktive Projekte, nach Name.",
+        "So viele Assets haben die Besetzungen der Projekte in jedem Zustand (`counts`, alle sechs; dieselbe Rechnung wie `counts` von `GET /projects/{project}/cast` ohne `type` und `state`) und wann das Projekt zuletzt mit dem Spiel abgeglichen wurde (`syncedAt`, `null`: nie), mit derselben Projektbeschränkung wie `GET /inbox/counts`; nur sichtbare, aktive Projekte, nach Name. Eine Abfrage für alle Projekte, damit der Start nicht je Projekt fragt. Mit Session oder Token (`read`); das Admin-Token hat keinen Benutzer und bekommt 403.",
       responses: { 200: json(CastCountsSchema, "Zähler je Projekt"), ...errorResponses() },
     }),
     (c) => {
@@ -145,7 +146,7 @@ export function castRoutes(db: Db, publicUrl: string) {
         projectIds: allowedProjects(actor),
         actionableProjectIds: actionableProjects(actor),
       });
-      return c.json({ items }, 200);
+      return c.json(toCastCountsDto(items), 200);
     },
   );
 

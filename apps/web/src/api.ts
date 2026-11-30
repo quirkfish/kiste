@@ -446,9 +446,10 @@ export const castCountsQuery = (project: string, type: AssetType | undefined) =>
 const INBOX_POLL_MS = 60_000;
 
 /**
- * Neue Assets je Projekt (ADR 0025, `GET /cast/counts`) für die Seitenleiste, die Schaltfläche „Alles gesehen“ und den
- * Leerzustand des Eingangs. Liegt unter `ASSETS_KEY`: Urteile, Uploads und „Alles gesehen“ ändern die Zahlen, und wer sie
- * ändert, frischt sie mit auf.
+ * Die Besetzungszahlen je Projekt (ADR 0025 und 0029, `GET /cast/counts`): `counts` je Zustand und `syncedAt` für alle
+ * sichtbaren aktiven Projekte in einer Abfrage. Die Seitenleiste, die Schaltfläche „Alles gesehen“ und der Leerzustand des
+ * Eingangs lesen daraus `counts.new` (über `useProjectNew`); der Start braucht alle Zustände. Liegt unter `ASSETS_KEY`:
+ * Urteile, Uploads und „Alles gesehen“ ändern die Zahlen, und wer sie ändert, frischt sie mit auf.
  */
 export const castSidebarQuery = queryOptions({
   queryKey: [...ASSETS_KEY, "cast", "sidebar"],

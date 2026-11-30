@@ -4012,15 +4012,51 @@
                   "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
                   "example": "space-boys"
                 },
-                "new": {
-                  "type": "integer",
-                  "description": "Neue Assets des Projekts für den Benutzer"
+                "counts": {
+                  "type": "object",
+                  "properties": {
+                    "waiting": {
+                      "type": "integer"
+                    },
+                    "new": {
+                      "type": "integer"
+                    },
+                    "in_game": {
+                      "type": "integer"
+                    },
+                    "needed": {
+                      "type": "integer"
+                    },
+                    "left_game": {
+                      "type": "integer"
+                    },
+                    "never": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "waiting",
+                    "new",
+                    "in_game",
+                    "needed",
+                    "left_game",
+                    "never"
+                  ],
+                  "description": "Einträge je Zustand für den Benutzer, alle sechs, ohne `type`: dieselben wie `counts` von `GET /projects/{project}/cast` ohne `type` und `state`"
+                },
+                "syncedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Letzter `kiste sync` des Projekts; `null`: nie abgeglichen (dann sagen `in_game`, `left_game` und `never` nichts über das Spiel)"
                 }
               },
               "required": [
                 "projectId",
                 "projectSlug",
-                "new"
+                "counts",
+                "syncedAt"
               ]
             }
           }
@@ -12296,8 +12332,8 @@
         "tags": [
           "Besetzung"
         ],
-        "summary": "Neue Assets je Projekt für die Seitenleiste",
-        "description": "So viele Assets haben die Besetzungen der Projekte im Zustand `new` (dieselbe Rechnung wie `counts.new` von `GET /projects/{project}/cast` ohne `type`), mit derselben Projektbeschränkung wie `GET /inbox/counts`; nur sichtbare, aktive Projekte, nach Name.",
+        "summary": "Besetzungszahlen je Projekt für Start und Seitenleiste",
+        "description": "So viele Assets haben die Besetzungen der Projekte in jedem Zustand (`counts`, alle sechs; dieselbe Rechnung wie `counts` von `GET /projects/{project}/cast` ohne `type` und `state`) und wann das Projekt zuletzt mit dem Spiel abgeglichen wurde (`syncedAt`, `null`: nie), mit derselben Projektbeschränkung wie `GET /inbox/counts`; nur sichtbare, aktive Projekte, nach Name. Eine Abfrage für alle Projekte, damit der Start nicht je Projekt fragt. Mit Session oder Token (`read`); das Admin-Token hat keinen Benutzer und bekommt 403.",
         "responses": {
           "200": {
             "description": "Zähler je Projekt",

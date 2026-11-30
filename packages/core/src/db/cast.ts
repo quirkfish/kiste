@@ -149,8 +149,15 @@ export type CastFilter = {
   limit?: number;
 };
 
-/** Neue Assets je sichtbarem aktivem Projekt, für die Seitenleiste. */
-export type CastCount = { projectId: string; projectSlug: string; new: number };
+/** Die Besetzungszahlen eines sichtbaren aktiven Projekts, für den Start und die Seitenleiste (`castCounts`). */
+export type CastCount = {
+  projectId: string;
+  projectSlug: string;
+  /** Einträge je Zustand, alle sechs: dieselben wie `Cast.counts` des Projekts ohne `type` und `state`. */
+  counts: Record<CastState, number>;
+  /** `projects.usage_synced_at`: letzter `kiste sync`, `null`, solange nie gemeldet wurde (wie `Cast.syncedAt`). */
+  syncedAt: Date | null;
+};
 
 // ---------------------------------------------------------------- Zustände ohne Inhalt
 
@@ -794,8 +801,10 @@ export function trashCast(
 }
 
 /**
- * Wie viele Assets je sichtbarem aktivem Projekt für `userId` neu sind (dieselbe Rechnung wie `cast(…).counts.new` ohne
- * `type`), nach Projektname. `projectIds` ist die Reichweite (undefiniert: alle), `actionableProjectIds` wie bei `cast`.
+ * Die Zahl der Assets je Zustand der Besetzung für `userId` in jedem sichtbaren aktiven Projekt (`counts`: dieselbe
+ * Rechnung wie `cast(…).counts` ohne `type`) und der letzte Abgleich mit dem Spiel (`syncedAt`), nach Projektname. Alle
+ * Projekte in einer Rechnung (`castRows` mit allen Projekt-IDs), nicht eine je Projekt: Der Start fragt alle auf einmal.
+ * `projectIds` ist die Reichweite (undefiniert: alle), `actionableProjectIds` wie bei `cast`.
  */
 export function castCounts(
   db: Conn,
@@ -812,11 +821,20 @@ export function castCounts(
     (projectId) => seen.get(projectId) ?? null,
     undefined,
   );
-  const fresh = new Map<string, number>();
+  const result = visible.map(
+    (p): CastCount => ({
+      projectId: p.id,
+      projectSlug: p.slug,
+      counts: emptyCounts(),
+      syncedAt: p.usageSyncedAt,
+    }),
+  );
+  const byProject = new Map(result.map((entry) => [entry.projectId, entry]));
   for (const row of rows) {
-    if (row.state === "new") fresh.set(row.projectId, (fresh.get(row.projectId) ?? 0) + 1);
+    const entry = byProject.get(row.projectId);
+    if (entry) entry.counts[row.state]++;
   }
-  return visible.map((p) => ({ projectId: p.id, projectSlug: p.slug, new: fresh.get(p.id) ?? 0 }));
+  return result;
 }
 
 /**

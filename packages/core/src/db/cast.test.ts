@@ -19,6 +19,7 @@ import {
   createVersion,
   type Db,
   decideSet,
+  moveAsset,
   openDb,
   registerBlob,
   removeConsumer,
@@ -207,7 +208,7 @@ describe("Zustände", () => {
       leer: "never",
       voll: "new",
     });
-    expect(castCounts(db, { userId: rainer.id })[0]?.new).toBe(1);
+    expect(castCounts(db, { userId: rainer.id })[0]?.counts.new).toBe(1);
   });
 
   test("eine ungebaute Wahl eines Menschen nach der aktuellen Version macht das Ziel nicht `new`; gebaut oder überholt schon (ADR 0025, Nachtrag)", () => {
@@ -244,7 +245,7 @@ describe("Zustände", () => {
     takeTwo();
     // Der Agent ist dran: Er baut #2.
     expect(states(view(rainer.id, project.id))).toEqual([["ziel", "never"]]);
-    expect(castCounts(db, { userId: rainer.id })[0]?.new).toBe(0);
+    expect(castCounts(db, { userId: rainer.id })[0]?.counts.new).toBe(0);
 
     // Lädt er eine Version hoch, ist die Wahl älter als die aktuelle Version: wieder neu.
     at(2000);
@@ -829,7 +830,9 @@ describe("Sortierung und Blättern", () => {
 });
 
 describe("Sichtbarkeit und Zähler je Projekt", () => {
-  test("ein Projekt außerhalb der Reichweite ist `not_found`; `castCounts` zählt das Neue je sichtbarem aktivem Projekt", () => {
+  const NONE = { waiting: 0, new: 0, in_game: 0, needed: 0, left_game: 0, never: 0 };
+
+  test("ein Projekt außerhalb der Reichweite ist `not_found`; `castCounts` nennt nur sichtbare aktive Projekte, nach Name", () => {
     const { project, bot, rainer, anna } = seed();
     asset(project.id, "Anker", bot.id);
     const anker = asset(project.id, "Kabine", bot.id);
@@ -843,18 +846,190 @@ describe("Sichtbarkeit und Zähler je Projekt", () => {
     expect(() => view(rainer.id, other.id, { projectIds: [project.id] })).toThrow(
       expect.objectContaining({ code: "not_found" }),
     );
-    // Kabine wartet und zählt darum nicht als neu.
+    // Kabine wartet und zählt darum nicht als neu; ohne Abgleich gibt es kein Spiel.
     expect(castCounts(db, { userId: rainer.id })).toEqual([
-      { projectId: other.id, projectSlug: "kritzel", new: 1 },
-      { projectId: project.id, projectSlug: "space-boys", new: 1 },
+      { projectId: other.id, projectSlug: "kritzel", counts: { ...NONE, new: 1 }, syncedAt: null },
+      {
+        projectId: project.id,
+        projectSlug: "space-boys",
+        counts: { ...NONE, waiting: 1, new: 1 },
+        syncedAt: null,
+      },
     ]);
     expect(castCounts(db, { userId: rainer.id, projectIds: [project.id] })).toEqual([
-      { projectId: project.id, projectSlug: "space-boys", new: 1 },
+      {
+        projectId: project.id,
+        projectSlug: "space-boys",
+        counts: { ...NONE, waiting: 1, new: 1 },
+        syncedAt: null,
+      },
     ]);
     expect(castCounts(db, { userId: rainer.id, projectIds: [] })).toEqual([]);
     at(1000);
     setProjectSeen(db, rainer.id, other.id, new Date(T0 + 1000));
-    expect(castCounts(db, { userId: rainer.id }).map((c) => c.new)).toEqual([0, 1]);
+    expect(castCounts(db, { userId: rainer.id }).map((c) => c.counts.new)).toEqual([0, 1]);
+  });
+
+  /**
+   * Die Wand des Starts (ADR 0029) mit allem, was die Zahlen ändert: Space Boys hat für Rainer jeden Zustand (dazu ein
+   * archiviertes Asset, eines im Papierkorb und beurteilte), Kritzel hat keinen Abgleich, Leer keine Assets und einen
+   * leeren Abgleich, Alt ist archiviert.
+   */
+  function seedWall() {
+    const { project, bot, rainer, anna } = seed();
+    const kritzel = createProject(db, { name: "Kritzel" });
+    const leer = createProject(db, { name: "Leer" });
+    const alt = createProject(db, { name: "Alt" });
+    for (const other of [kritzel, leer]) {
+      addMember(db, other.id, rainer, "editor");
+      addMember(db, other.id, anna, "editor");
+    }
+
+    asset(project.id, "Anker", bot.id); // im Spiel
+    asset(project.id, "Boje", bot.id); // nicht mehr im Spiel
+    const fracht = asset(project.id, "Fracht", bot.id);
+    setVersionStatus(db, { userId: rainer.id }, fracht.id, 1, { status: "approved" });
+    const deck = asset(project.id, "Deck", bot.id);
+    setVersionStatus(db, { userId: rainer.id }, deck.id, 1, { status: "rejected" });
+    const hort = asset(project.id, "Hort", bot.id);
+    createComment(db, anna.actor, { assetId: hort.id, body: "heller" }); // beurteilt durch einen Thread
+    setNeeded(db, asset(project.id, "Elster", bot.id).id, { purpose: "itch", by: null });
+    const kabine = asset(project.id, "Kabine", bot.id);
+    createComment(db, anna.actor, { assetId: kabine.id, body: "@rainer schau" }); // wartet auf Rainer
+    const lauf = createCandidateSet(db, { project: project.id, name: "Freier Lauf" });
+    addCandidates(db, lauf.id, [{ files }], bot.id); // ein Set ohne Ziel wartet auf eine Wahl
+    setAssetArchived(db, asset(project.id, "Archiviert", bot.id).id, true);
+    trashAsset(db, asset(project.id, "Geloescht", bot.id).id, rainer.id);
+
+    asset(kritzel.id, "Stift", bot.id);
+    const pinsel = asset(kritzel.id, "Pinsel", bot.id);
+    setVersionStatus(db, { userId: rainer.id }, pinsel.id, 1, { status: "approved" });
+    const farbe = asset(kritzel.id, "Farbe", bot.id);
+    setVersionStatus(db, { userId: rainer.id }, farbe.id, 1, { status: "approved" });
+    setNeeded(db, farbe.id, { purpose: "website", by: null });
+
+    asset(alt.id, "Weg", bot.id);
+    db.$client.prepare("UPDATE projects SET archived_at = 1 WHERE id = ?").run(alt.id);
+
+    at(1000);
+    syncUsage(db, project.slug, [
+      { asset: "anker", version: 1, path: "anker.png" },
+      { asset: "boje", version: 1, path: "boje.png" },
+    ]);
+    at(2000);
+    syncUsage(db, project.slug, [{ asset: "anker", version: 1, path: "anker.png" }]);
+    syncUsage(db, leer.slug, []);
+    at(3000);
+    // Der Durchgang ist persönlich: Rainer in Space Boys, Anna in Kritzel.
+    setProjectSeen(db, rainer.id, project.id, new Date(T0 + 3000));
+    setProjectSeen(db, anna.id, kritzel.id, new Date(T0 + 3000));
+    at(4000);
+    asset(project.id, "Neu 1", bot.id);
+    asset(project.id, "Neu 2", bot.id);
+    return { project, kritzel, leer, alt, bot, rainer, anna };
+  }
+
+  test("`castCounts` zählt je Projekt dasselbe wie `cast(…).counts`: jeder Zustand, ohne Papierkorb und Archiv, für jeden Benutzer", () => {
+    const { project, kritzel, rainer, anna } = seedWall();
+
+    const forRainer = castCounts(db, { userId: rainer.id });
+    // Nach Name; das archivierte Projekt Alt fehlt.
+    expect(forRainer.map((c) => [c.projectSlug, c.counts])).toEqual([
+      ["kritzel", { waiting: 0, new: 1, in_game: 0, needed: 1, left_game: 0, never: 1 }],
+      ["leer", NONE],
+      ["space-boys", { waiting: 2, new: 2, in_game: 1, needed: 1, left_game: 1, never: 3 }],
+    ]);
+    for (const user of [rainer, anna]) {
+      const entries = castCounts(db, { userId: user.id });
+      expect(entries).toHaveLength(3);
+      for (const entry of entries) {
+        const single = view(user.id, entry.projectId);
+        expect(entry.counts, `${user.handle} in ${entry.projectSlug}`).toEqual(single.counts);
+        expect(entry.syncedAt, `${user.handle} in ${entry.projectSlug}`).toEqual(single.syncedAt);
+      }
+    }
+    // Die Zahlen sind die des Betrachters: Anna hat in Kritzel den Durchgang gemacht, Rainer in Space Boys.
+    const newOf = (entries: ReturnType<typeof castCounts>, projectId: string) =>
+      entries.find((c) => c.projectId === projectId)?.counts.new;
+    const forAnna = castCounts(db, { userId: anna.id });
+    expect(newOf(forRainer, kritzel.id)).toBe(1);
+    expect(newOf(forAnna, kritzel.id)).toBe(0);
+    expect(newOf(forRainer, project.id)).toBe(2);
+    expect(newOf(forAnna, project.id)).toBeGreaterThan(2);
+    // Jeder Eintrag der Besetzung zählt in genau einem Zustand.
+    for (const entry of forRainer) {
+      const all = view(rainer.id, entry.projectId, { limit: 200 });
+      expect(Object.values(entry.counts).reduce((a, b) => a + b, 0)).toBe(all.items.length);
+    }
+  });
+
+  test("mit Reichweite und ohne Handlungsrecht rechnet `castCounts` wie `cast`: das Set ohne Ziel wartet dann nicht", () => {
+    const { project, kritzel, rainer } = seedWall();
+    const scope = { projectIds: [project.id, kritzel.id], actionableProjectIds: [] };
+
+    const entries = castCounts(db, { userId: rainer.id, ...scope });
+    expect(entries.map((c) => c.projectSlug)).toEqual(["kritzel", "space-boys"]);
+    for (const entry of entries) {
+      expect(entry.counts, entry.projectSlug).toEqual(
+        view(rainer.id, entry.projectId, scope).counts,
+      );
+    }
+    // Die Erwähnung wartet weiter, nur `candidates` fehlt.
+    expect(entries.find((c) => c.projectId === project.id)?.counts.waiting).toBe(1);
+  });
+
+  test("ein Set in einem anderen Projekt als sein Ziel lässt weder das Ziel noch das Projekt des Sets warten, in einer Rechnung für alle wie je Projekt", () => {
+    const { project, bot, rainer } = seed();
+    const other = createProject(db, { name: "Andere" });
+    const ziel = asset(project.id, "Ziel", bot.id);
+    const lauf = createCandidateSet(db, {
+      project: project.id,
+      name: "Ziel-Lauf",
+      target: ziel.id,
+    });
+    addCandidates(db, lauf.id, [{ files }, { files }], bot.id);
+    const anker = asset(project.id, "Anker", bot.id);
+    const second = createCandidateSet(db, {
+      project: project.id,
+      name: "Anker-Lauf",
+      target: anker.id,
+    });
+    addCandidates(db, second.id, [{ files }], bot.id);
+    // Beide Ziele warten auf ihre Läufe.
+    expect(castCounts(db, { userId: rainer.id }).map((c) => c.counts.waiting)).toEqual([0, 2]);
+
+    // Das Set wandert weg von seinem Ziel, bzw. das Ziel weg von seinem Set: Im Projekt des Ziels wartet nichts mehr, im
+    // anderen Projekt kennt das Set sein Ziel nicht.
+    moveAsset(db, lauf.id, other.id);
+    moveAsset(db, anker.id, other.id);
+    const entries = castCounts(db, { userId: rainer.id });
+    expect(entries.map((c) => [c.projectSlug, c.counts])).toEqual([
+      ["andere", { ...NONE, new: 1 }],
+      ["space-boys", { ...NONE, new: 1 }],
+    ]);
+    for (const entry of entries) {
+      expect(entry.counts, entry.projectSlug).toEqual(view(rainer.id, entry.projectId).counts);
+    }
+  });
+
+  test("`syncedAt` ist der letzte Abgleich des Projekts: ohne `null`, auch ein leerer zählt; er gehört dem Projekt, nicht dem Betrachter", () => {
+    const { project, kritzel, rainer, anna } = seedWall();
+    const syncedAt = (userId: string) =>
+      Object.fromEntries(castCounts(db, { userId }).map((c) => [c.projectSlug, c.syncedAt]));
+    const expected = {
+      kritzel: null,
+      leer: new Date(T0 + 2000),
+      "space-boys": new Date(T0 + 2000),
+    };
+    expect(syncedAt(rainer.id)).toEqual(expected);
+    expect(syncedAt(anna.id)).toEqual(expected);
+
+    // Ein neuer Abgleich ändert nur das Projekt, das ihn meldet.
+    at(5000);
+    syncUsage(db, kritzel.slug, []);
+    expect(syncedAt(rainer.id)).toEqual({ ...expected, kritzel: new Date(T0 + 5000) });
+    expect(view(rainer.id, kritzel.id).syncedAt).toEqual(new Date(T0 + 5000));
+    expect(view(rainer.id, project.id).syncedAt).toEqual(new Date(T0 + 2000));
   });
 });
 

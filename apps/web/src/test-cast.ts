@@ -94,9 +94,16 @@ const afterSeen = (cast: FakeCast): CastEntry[] =>
       )
     : cast.items;
 
+/** Die Einträge je Zustand, alle sechs wie `counts` des Servers. */
+const countStates = (items: CastEntry[]) =>
+  Object.fromEntries(
+    CAST_STATES.map((state) => [state, items.filter((entry) => entry.state === state).length]),
+  );
+
 /**
- * `GET /projects/{project}/cast?state=&type=&cursor=&limit=`, `PUT /projects/{project}/seen` und `GET /cast/counts`; ohne
- * eigene Besetzung eines Projekts die aus den Assets (`derivedCast`). Das Setzen der Marke ändert die Besetzung des Fakes.
+ * `GET /projects/{project}/cast?state=&type=&cursor=&limit=`, `PUT /projects/{project}/seen` und `GET /cast/counts` (je
+ * Projekt `counts` aller Zustände ohne `type` und `syncedAt`); ohne eigene Besetzung eines Projekts die aus den Assets
+ * (`derivedCast`). Das Setzen der Marke ändert die Besetzung des Fakes.
  */
 export function castApi(
   casts: Record<string, FakeCast>,
@@ -115,7 +122,8 @@ export function castApi(
           return {
             projectId: p.id,
             projectSlug: p.slug,
-            new: afterSeen(cast).filter((entry) => entry.state === "new").length,
+            counts: countStates(afterSeen(cast)),
+            syncedAt: cast.syncedAt ?? null,
           };
         }),
     });
@@ -135,9 +143,7 @@ export function castApi(
   const items = afterSeen(cast);
   const type = query.get("type");
   const typed = items.filter((entry) => !type || entry.type === type);
-  const counts = Object.fromEntries(
-    CAST_STATES.map((state) => [state, typed.filter((entry) => entry.state === state).length]),
-  );
+  const counts = countStates(typed);
   const state = query.get("state");
   const entries = typed.filter((entry) => !state || entry.state === state);
   const start = Number(query.get("cursor") ?? 0);
