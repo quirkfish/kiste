@@ -1101,7 +1101,6 @@
       "hint": "Aus dem gewählten Kandidaten baut der Agent das Asset. Kiste kopiert keinen Kandidaten ins Asset.",
       "unbuilt": "Das Asset bleibt, wie es ist, bis der Agent daraus eine neue Version gebaut hat."
     },
-    "backToProject": "Zum Projekt",
     "film": "Filmstreifen der Kandidaten",
     "before": {
       "label": "Bisher · v{{version}}",

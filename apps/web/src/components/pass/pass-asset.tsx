@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import type { TFunction } from "i18next";
 import { MessageSquareIcon, StarIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -16,21 +15,24 @@ import { useStageBox, VerdictMark } from "@/components/pass/verdict-mark";
 import { PhoneSheet } from "@/components/phone-sheet";
 import { useShortcuts } from "@/components/shortcuts";
 import { Button } from "@/components/ui/button";
-import { VerdictKey } from "@/components/ui/verdict-key";
+import { PHONE_VERDICT_KEY, SHORT_PHONE_BAR, VerdictKey } from "@/components/ui/verdict-key";
 import { candidateState, canTake } from "@/lib/candidates";
 import { type CastEntry, castUsageLabel } from "@/lib/cast";
 import type { HeldAction } from "@/lib/held-actions";
 import { useWide } from "@/lib/hooks";
-import { enterChoice, markOf, PASS_TIMING, type PassMark, verdictMarkKind } from "@/lib/pass";
+import {
+  enterChoice,
+  markLabel,
+  markOf,
+  PASS_TIMING,
+  type PassMark,
+  verdictMarkKind,
+} from "@/lib/pass";
 import type { Shortcut } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 
-/**
- * Die Urteilstasten: am Rechner in einer Zeile mittig unter der Bühne, am Handy drei gleich breite von 56 px mit dem Symbol
- * über der Beschriftung (ADR 0015).
- */
-const VERDICT_KEY =
-  "lg:min-w-40 max-lg:h-14 max-lg:min-w-0 max-lg:flex-1 max-lg:flex-col max-lg:gap-1 max-lg:rounded-xl max-lg:px-2 max-lg:text-[12.5px] max-lg:[&_svg]:size-5";
+/** Die Urteilstasten: am Rechner in einer Zeile mittig unter der Bühne, am Handy siehe `PHONE_VERDICT_KEY`. */
+const VERDICT_KEY = cn("lg:min-w-40", PHONE_VERDICT_KEY);
 
 /**
  * Die Höhe der Bühne am Rechner je Typ (`--stage-height`, siehe `STAGE_SIZE`): das Fenster abzüglich dessen, was über und
@@ -98,10 +100,6 @@ function useOldThumbnail(entry: CastEntry) {
   });
   return renditions.data?.items.find((r) => r.kind === "thumb-256")?.sha256 ?? null;
 }
-
-/** Der Satz zu einem Urteil des Durchgangs („Gewählt: #2“). */
-export const markLabel = (t: TFunction, mark: PassMark) =>
-  t(`pass.verdict.${mark.verdict}`, { number: mark.number });
 
 /**
  * Ein Asset im Durchgang (ADR 0025, Abschnitt 4; ADR 0029, Abschnitt 5): Name, Pfad im Spiel, Notiz (zwei Zeilen,
@@ -394,9 +392,13 @@ export function PassAsset({
           },
         ]),
   ];
+  // Mit einem Lauf gibt es im Streifen kein Stück „Aktuell“: Solange nichts gewählt ist, zeigt die Bühne die aktuelle
+  // Version, und die ist die Kopie der Wahl des Laufs (sonst des Favoriten); dieses Stück trägt den weißen Rahmen.
+  const shown: PassVariant =
+    variant === "current" && run ? (run.pick ?? run.favorite ?? "current") : variant;
   const film = variants.map((item) => ({
     ...item,
-    selected: !item.disabled && variant === item.variant,
+    selected: !item.disabled && shown === item.variant,
   }));
   const select = (id: string) => {
     const v = film.find((item) => item.id === id)?.variant;
@@ -423,12 +425,14 @@ export function PassAsset({
       data-keys={keysOn ? "on" : "off"}
       className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 max-lg:flex max-lg:flex-col"
     >
-      <div className="grid min-w-0 gap-1">
+      {/* `wrap-anywhere` und die Spur `minmax(0,1fr)`: Ein langer Name ohne Leerzeichen bricht um, statt die Spalte und damit
+          die Seite zu verbreitern (`break-words` senkt die Mindestbreite nicht). */}
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1">
         <h1
           ref={name}
           id="pass-asset-name"
           tabIndex={-1}
-          className="break-words type-page-title outline-none max-lg:text-2xl"
+          className="wrap-anywhere type-page-title outline-none max-lg:text-2xl"
         >
           {entry.name}
         </h1>
@@ -482,10 +486,11 @@ export function PassAsset({
         )}
       </div>
 
-      {/* Am Handy klebt dieser Teil unten am Rand (wie die Leiste der Auswahl), gepolstert um den Home-Balken. */}
+      {/* Am Handy klebt dieser Teil unten am Rand (wie die Leiste der Auswahl), gepolstert um den Home-Balken. Quer bei
+          geringer Höhe klebt nur die Zeile der Tasten, der Filmstreifen scrollt mit (`contents`, `SHORT_PHONE_BAR`). */}
       <div
         data-slot="pass-bar"
-        className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 max-lg:sticky max-lg:mt-auto max-lg:-bottom-[max(1rem,env(safe-area-inset-bottom))] max-lg:z-10 max-lg:-mx-4 max-lg:-mb-[max(1rem,env(safe-area-inset-bottom))] max-lg:gap-2 max-lg:border-t max-lg:bg-card max-lg:px-4 max-lg:pt-2.5 max-lg:pb-[max(0.875rem,env(safe-area-inset-bottom))]"
+        className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 max-lg:sticky max-lg:mt-auto max-lg:-bottom-[max(1rem,env(safe-area-inset-bottom))] max-lg:z-10 max-lg:-mx-4 max-lg:-mb-[max(1rem,env(safe-area-inset-bottom))] max-lg:gap-2 max-lg:border-t max-lg:bg-card max-lg:px-4 max-lg:pt-2.5 max-lg:pb-[max(0.875rem,env(safe-area-inset-bottom))] max-lg:[@media(max-height:30rem)]:contents"
       >
         <Filmstrip label={t("pass.variants")} items={film} onSelect={select}>
           {!run && entry.runs > 0 && (
@@ -500,7 +505,12 @@ export function PassAsset({
         </Filmstrip>
 
         {(mayWrite || mayComment) && (
-          <fieldset className="relative flex min-w-0 flex-wrap items-center justify-center gap-3 max-lg:gap-2">
+          <fieldset
+            className={cn(
+              "relative flex min-w-0 flex-wrap items-center justify-center gap-3 max-lg:gap-2",
+              SHORT_PHONE_BAR,
+            )}
+          >
             <legend className="sr-only">{t("cast.verdict.label", { name: entry.name })}</legend>
             {mayWrite && (
               <VerdictKey

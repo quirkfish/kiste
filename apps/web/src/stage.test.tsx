@@ -67,22 +67,20 @@ function components(dir = join(import.meta.dirname, "components")): string[] {
 /**
  * Erlaubt: die Bühne selbst, das Farbfeld „Dunkel“ der Hintergrundwahl des Sprite-Players (zeigt die Bühnenfarbe als
  * Wahl, 16 px), und die durchscheinenden Abdunkelungen hinter Dialogen und Blättern (`bg-black/40`) und auf der Kiste.
- * Der Filmstreifen ist eine `Stage` mit der Fläche `stage-film` (ADR 0029, Abschnitt 5); seine gelbe Marke des Favoriten
- * ist keine dunkle Fläche, ebenso die Marke des Favoriten im Kontaktabzug der Set-Seite.
+ * Die Fläche des Filmstreifens (`stage-film`) setzt `Stage` selbst (`surface="film"`, ADR 0029, Abschnitt 5). Die gelbe
+ * Marke des Favoriten (`bg-stage-favorite`) ist keine dunkle Fläche; das Muster zählt sie nicht.
  */
 const ALLOWED = [
   "components/ui/stage.tsx: bg-stage",
+  "components/ui/stage.tsx: bg-stage-film",
   "components/sprite/sprite-player.tsx: bg-stage",
-  "components/pass/filmstrip.tsx: bg-stage-film",
-  "components/pass/filmstrip.tsx: bg-stage-favorite",
-  "components/sets/candidate-badges.tsx: bg-stage-favorite",
 ];
 
 test("Dunkle Flächen entstehen nur über Stage: keine dunklen Hintergründe ad hoc unter components/", () => {
   const found = components().flatMap((file) =>
     [
       ...read(file).matchAll(
-        /\bbg-(?:stage[\w-]*|black|neutral-\d+|zinc-\d+|gray-\d+|slate-\d+|stone-\d+|\[#[^\]]*\])(?!\/)/g,
+        /\bbg-(?:stage(?!-favorite)[\w-]*|black|neutral-\d+|zinc-\d+|gray-\d+|slate-\d+|stone-\d+|\[#[^\]]*\])(?!\/)/g,
       ),
     ].map((m) => `${file}: ${m[0]}`),
   );

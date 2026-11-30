@@ -31,21 +31,10 @@ export function AssetHeader({
   /** Die Datei, die jemand als neue Version wählt. */
   onUpload: (files: File[]) => void;
 }) {
-  const projects = useQuery(projectsQuery);
-  const projectName =
-    projects.data?.find((project) => project.slug === asset.projectSlug)?.name ?? asset.projectSlug;
-
   return (
     <header className="grid min-w-0 gap-2">
       <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-        <Link
-          to="/p/$project"
-          params={{ project: asset.projectSlug }}
-          className="inline-flex w-fit max-w-full items-center gap-0.5 text-muted-foreground text-sm hover:underline max-lg:min-h-11"
-        >
-          <ChevronLeftIcon className="size-4 shrink-0" aria-hidden />
-          <span className="truncate">{projectName}</span>
-        </Link>
+        <ProjectBackLink project={asset.projectSlug} />
         <div className="flex min-w-0 flex-1 basis-72 flex-wrap items-center gap-x-3 gap-y-1.5">
           {/* Höchstens zwei Zeilen, damit Bühne und Versionsleiste im Fenster bleiben; beim Bearbeiten steht er ganz da. */}
           <AssetName asset={asset} className="line-clamp-2 text-xl lg:text-2xl" />
@@ -59,6 +48,22 @@ export function AssetHeader({
       <TrashNotice asset={asset} />
       <RoleNotice project={asset.projectSlug} />
     </header>
+  );
+}
+
+/** Zurück zur Projektseite, beschriftet mit dem Namen des Projekts („‹ Kritzel“); auch auf der Seite eines Sets. */
+export function ProjectBackLink({ project }: { project: string }) {
+  const projects = useQuery(projectsQuery);
+  const name = projects.data?.find((p) => p.slug === project)?.name ?? project;
+  return (
+    <Link
+      to="/p/$project"
+      params={{ project }}
+      className="inline-flex w-fit max-w-full items-center gap-0.5 text-muted-foreground text-sm hover:underline max-lg:min-h-11"
+    >
+      <ChevronLeftIcon className="size-4 shrink-0" aria-hidden />
+      <span className="truncate">{name}</span>
+    </Link>
   );
 }
 

@@ -104,6 +104,12 @@ const SHEET: Partial<Record<Control, (page: Page) => Locator>> = {
   none: (page) => sheetBar(page).getByRole("button", { name: /^None fits/ }),
 };
 
+/** Das Menü „…“ im Kopf des Sets (#422): dieselben Rechte wie vorher die Knöpfe; Papierkorb wie Archivieren ab Bearbeiter. */
+const SET_MENU: Partial<Record<Control, (page: Page) => Locator>> = {
+  move: (page) => page.getByRole("menuitem", { name: "Move", exact: true }),
+  archive: (page) => page.getByRole("menuitem", { name: "Archive", exact: true }),
+};
+
 const status = (page: Page, version: number) =>
   page.getByRole("group", { name: `Status of version ${version}` });
 const comments = (page: Page) => page.getByRole("region", { name: "Comments", exact: true });
@@ -312,6 +318,15 @@ for (const role of ROLES) {
     await expect(member.locator('li[data-number="1"]').getByText("Agent's favorite")).toBeVisible();
     await roleLoaded(member, role, takeButton(member));
     await expectControls(member, SHEET, visible);
+    // Kopf des Sets: das Menü „…“ wie auf der Asset-Seite; ohne einen Eintrag fehlt es.
+    const setMore = member.getByRole("button", { name: "More actions" });
+    if (Object.keys(SET_MENU).some((control) => visible.includes(control as Control))) {
+      await setMore.click();
+      await expectControls(member, SET_MENU, visible);
+      await expect(member.getByRole("menuitem", { name: "Move to trash" })).toBeVisible();
+      await member.keyboard.press("Escape");
+      await expect(member.getByRole("menu")).toHaveCount(0);
+    } else await expect(setMore).toHaveCount(0);
     if (role === "viewer") {
       for (const key of ["n", "b", "p", "x"]) await member.keyboard.press(key);
       await expect(member.locator("[data-slot=held-notice]")).toHaveCount(0);

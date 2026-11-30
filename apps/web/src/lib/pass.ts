@@ -5,6 +5,7 @@
 // Der Durchgang arbeitet auf einem Abzug der neuen Einträge, der beim Öffnen entsteht: Reihenfolge und „3 von 8“ bleiben
 // stehen, auch wenn beurteilte Einträge die Liste des Servers verlassen. Neu laden (mit `?at=`) nimmt einen neuen Abzug.
 import { ASSET_TYPES, type AssetType } from "@kiste/core";
+import type { TFunction } from "i18next";
 import { type CastEntry, castGroups } from "@/lib/cast";
 import type { HeldAction } from "@/lib/held-actions";
 
@@ -59,6 +60,10 @@ export type PassMark = {
 };
 
 export type PassMarks = ReadonlyMap<string, PassMark>;
+
+/** Der Satz zu einem Urteil des Durchgangs („Gewählt: #2“). */
+export const markLabel = (t: TFunction, mark: PassMark) =>
+  t(`pass.verdict.${mark.verdict}`, { number: mark.number });
 
 /** Hat das Asset ein Urteil? Ein gescheitertes zählt nicht (der Hinweis bietet „Erneut versuchen“). */
 export const isJudged = (mark: PassMark | undefined) =>

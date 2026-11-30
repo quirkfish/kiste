@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { reportFix, seed, seedAsAgent, seedAsHuman, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
 import {
@@ -552,6 +552,48 @@ test.describe("phone, 390 × 844", () => {
     await expectPhoneFit(page, "pass, end screen");
   });
 
+  test("pass (#422): a long name without spaces wraps instead of widening the page, held upright and sideways", async ({
+    page,
+    baseURL,
+  }) => {
+    await setupAdmin(page);
+    const data = seed(baseURL);
+    await data.createProject("Kritzel");
+    const name = `tavern_ambience_loop_variant_${"0123456789".repeat(6)}`;
+    await data.createFile("kritzel", name, { path: "lang.png", data: picture(RUST, TEAL) });
+
+    await page.goto("/p/kritzel/durchgang");
+    const title = page.getByRole("heading", { level: 1, name });
+    await expect(title).toBeVisible();
+    await expect(page.locator("[data-slot=pass-stage] img").first()).toBeVisible();
+    await expectPhoneFit(page, "pass, long name");
+    // Quer gilt weiter die Fassung für das Handy (unter `lg`).
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect(title).toBeVisible();
+    await expectPhoneFit(page, "pass, long name, sideways");
+  });
+
+  test("asset page with tags (#422): “Remove tag” has a target of 44 px; tags and field fit", async ({
+    page,
+    baseURL,
+  }) => {
+    await setupAdmin(page);
+    const data = seed(baseURL);
+    await data.createProject("Kritzel");
+    const asset = await data.createImage("kritzel", "Held", ["ui", "hero", "tavern-night"]);
+
+    await page.goto(`/p/kritzel/a/${asset.slug}`);
+    const tags = page.getByRole("list", { name: "Tags" });
+    await expect(tags.getByRole("listitem")).toHaveCount(3);
+    await expectPhoneFit(page, "asset page with tags");
+    const remove = tags.getByRole("button", { name: "Remove tag hero" });
+    const rect = await box(remove);
+    expect(Math.round(rect.width)).toBeGreaterThanOrEqual(44);
+    expect(Math.round(rect.height)).toBeGreaterThanOrEqual(44);
+    await remove.tap();
+    await expect(tags.getByRole("listitem")).toHaveCount(2);
+  });
+
   test("cast: a long name without spaces wraps in the row and stays in the card, in the list and the grid, on the phone and the desktop", async ({
     page,
     baseURL,
@@ -626,8 +668,20 @@ const SIZES = [
   { width: 740, height: 360 },
 ];
 
+/**
+ * Quer gehalten (niedrig, bis 30rem) bleibt über der haftenden Zeile der Tasten mehr als die Hälfte des Bildschirms für
+ * Titel, Werkzeuge und Bühne (#422; vorher klebten Filmstreifen und Tasten mit 166 px, übrig blieben 168 bzw. 138 px).
+ */
+async function expectRoomAboveKeys(page: Page, key: Locator, height: number) {
+  const header = await box(page.locator("header").first());
+  const keyBox = await box(key);
+  const room = keyBox.y - (header.y + header.height);
+  expect(room).toBeGreaterThanOrEqual(height * 0.55);
+}
+
 for (const size of SIZES) {
   const where = `${size.width} × ${size.height}`;
+  const low = size.height <= 480;
   test.describe(`phone, ${where}`, () => {
     test.use({ viewport: size, hasTouch: true, isMobile: true });
 
@@ -683,29 +737,37 @@ for (const size of SIZES) {
       await page.keyboard.press("Escape");
       await expect(dialog).toBeHidden();
 
-      // Die große Ansicht quer (#401): Filmstreifen und Tasten kleben unten und liegen im Bild, frei von den Kerben.
+      // Die große Ansicht (#401): Filmstreifen und Tasten kleben unten und liegen im Bild, frei von den Kerben. Quer
+      // (niedrig, #422) klebt nur die Zeile der Tasten mit 44 px; der Filmstreifen folgt im Fluss auf die Bühne.
       await page.goto("/p/space-boys/sets/wing-run-1?c=1");
       await expect(page.getByRole("heading", { name: "Candidate 1 of 5" })).toBeVisible();
       const bar = page.getByRole("region", { name: "Decision" });
       const film = bar.getByRole("group", { name: "Filmstrip of the candidates" });
       await expect(film.getByRole("button", { name: /^Candidate 1/ })).toBeVisible();
       await expectPhoneFit(page, `candidate view, ${where}`);
+      const noneFits = bar.getByRole("button", { name: /^None fits/ });
+      const decisionKeys = [noneFits, bar.getByRole("button", { name: "Take candidate 1" })];
+      if (low) {
+        await expectRoomAboveKeys(page, noneFits, size.height);
+        await film.evaluate((el) => el.scrollIntoView({ block: "center" }));
+      }
       for (const target of [
         film,
         film.getByRole("button", { name: /^Candidate 2/ }),
-        bar.getByRole("button", { name: /^None fits/ }),
-        bar.getByRole("button", { name: "Take candidate 1" }),
+        ...decisionKeys,
       ]) {
         const rect = await box(target);
         expect(rect.x).toBeGreaterThanOrEqual(side);
         expect(rect.x + rect.width).toBeLessThanOrEqual(size.width - side);
         expect(rect.y + rect.height).toBeLessThanOrEqual(size.height);
       }
-      for (const key of [
-        bar.getByRole("button", { name: /^None fits/ }),
-        bar.getByRole("button", { name: "Take candidate 1" }),
-      ]) {
-        expect((await box(key)).height).toBeGreaterThanOrEqual(44);
+      // Die Tasten verdecken den Streifen nicht.
+      const filmBox = await box(film);
+      for (const key of decisionKeys) {
+        const rect = await box(key);
+        expect(rect.height).toBeGreaterThanOrEqual(44);
+        if (low) expect(Math.round(rect.height)).toBe(44);
+        expect(filmBox.y + filmBox.height).toBeLessThanOrEqual(rect.y);
       }
     });
 
@@ -750,9 +812,29 @@ for (const size of SIZES) {
           ).map((button) => box(button)),
         );
         expect(keys).toHaveLength(3);
+        // Quer (niedrig, #422): Die Tasten sind einzeilig, nur sie kleben; der Streifen scrollt mit unter die Bühne.
+        if (low) {
+          await expectRoomAboveKeys(
+            page,
+            page
+              .getByRole("group", { name: `Verdict on ${name}` })
+              .getByRole("button")
+              .first(),
+            size.height,
+          );
+          // In die Mitte: Unten am Rand läge er unter der haftenden Zeile.
+          await strip.evaluate((el) => el.scrollIntoView({ block: "center" }));
+        }
         const stripBox = await box(strip);
-        for (const rect of keys) {
-          expect(Math.round(rect.height)).toBe(56);
+        for (const rect of await Promise.all(
+          (
+            await page
+              .getByRole("group", { name: `Verdict on ${name}` })
+              .getByRole("button")
+              .all()
+          ).map((button) => box(button)),
+        )) {
+          expect(Math.round(rect.height)).toBe(low ? 44 : 56);
           expect(rect.x).toBeGreaterThanOrEqual(side);
           expect(rect.x + rect.width).toBeLessThanOrEqual(size.width - side);
           expect(rect.y + rect.height).toBeLessThanOrEqual(size.height);

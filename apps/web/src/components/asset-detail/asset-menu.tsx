@@ -35,7 +35,8 @@ type MenuDialog = "guest" | "move" | "needed";
  * im Kopf stand; was die Rolle nicht erlaubt, fehlt, und ohne einen Eintrag fehlt das Menü. Die Dialoge sind dieselben
  * wie vorher, nur ihr Auslöser ist der Eintrag. Ein Dialog öffnet erst, wenn das Menü zu ist und den Fokus an seinen Knopf
  * zurückgegeben hat: Dorthin kehrt er nach dem Dialog zurück. `version` ist die angezeigte Version (Vorbelegung des
- * Gast-Links), `onUpload` bekommt die Datei für die neue Version.
+ * Gast-Links), `onUpload` bekommt die Datei für die neue Version; ohne `onUpload` fehlt „Neue Version“ (die Seite eines
+ * Sets nutzt dasselbe Menü: Verschieben, Archivieren, Papierkorb).
  */
 export function AssetMenu({
   asset,
@@ -44,7 +45,7 @@ export function AssetMenu({
 }: {
   asset: Asset;
   version?: number;
-  onUpload: (files: File[]) => void;
+  onUpload?: (files: File[]) => void;
 }) {
   const { t } = useTranslation();
   const mayWrite = useCan(asset.projectSlug, "write");
@@ -91,10 +92,12 @@ export function AssetMenu({
             pending.current = null;
           }}
         >
-          <DropdownMenuItem onSelect={() => file.current?.click()}>
-            <UploadIcon />
-            {t("uploads.chooseVersion")}
-          </DropdownMenuItem>
+          {onUpload && (
+            <DropdownMenuItem onSelect={() => file.current?.click()}>
+              <UploadIcon />
+              {t("uploads.chooseVersion")}
+            </DropdownMenuItem>
+          )}
           {guestLink && (
             <DropdownMenuItem onSelect={open("guest")}>
               <Link2Icon />
@@ -136,17 +139,19 @@ export function AssetMenu({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-      <input
-        ref={file}
-        type="file"
-        hidden
-        onChange={(event) => {
-          // Die Liste vor dem Zurücksetzen kopieren; erst das Zurücksetzen lässt dieselbe Datei erneut wählen.
-          const files = Array.from(event.target.files ?? []);
-          event.target.value = "";
-          if (files.length > 0) onUpload(files);
-        }}
-      />
+      {onUpload && (
+        <input
+          ref={file}
+          type="file"
+          hidden
+          onChange={(event) => {
+            // Die Liste vor dem Zurücksetzen kopieren; erst das Zurücksetzen lässt dieselbe Datei erneut wählen.
+            const files = Array.from(event.target.files ?? []);
+            event.target.value = "";
+            if (files.length > 0) onUpload(files);
+          }}
+        />
+      )}
       {guestLink && version !== undefined && (
         <GuestLinkDialog asset={asset} version={version} {...dialogProps("guest")} />
       )}

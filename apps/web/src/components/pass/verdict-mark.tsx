@@ -1,9 +1,13 @@
 import { type RefObject, useId, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
-/** Die Striche (Mockup, Richtung D) in einem Feld von 200 × 120; sie werden auf die Größe der Bühne gestreckt. */
+/**
+ * Die Striche (Mockup, Richtung D) in einem Feld von 200 × 120; sie werden auf die Größe der Bühne gestreckt. Der Ring
+ * endet oben ein Stück hinter seinem Anfang, wie ein Stift, der übers Ziel läuft: Ein Ende knapp neben dem Anfang ließ
+ * gestreckt und vom Filter verschoben eine Lücke.
+ */
 const PATHS = {
-  ring: ["M100 10C46 6 8 34 12 62c4 34 52 52 98 48 50-4 84-28 78-62C184 22 148 8 102 12"],
+  ring: ["M100 10C46 6 8 34 12 62c4 34 52 52 98 48 50-4 84-28 78-62C184 22 152 6 84 13"],
   cross: ["M20 14 184 106", "M184 16 18 104"],
 };
 

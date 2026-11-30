@@ -263,7 +263,7 @@ test("verdict marks: the next asset is there at once while the ring of the judge
   await page.getByRole("dialog").getByRole("button", { name: "Reject" }).click();
   await expect(page.getByText("3 of 3", { exact: true })).toBeVisible();
   await expect(marks(page)).toHaveAttribute("data-kind", "cross");
-  await expect(tally(page)).toHaveText("1 confirmed · 1 rejected · 1 open");
+  await expect(tally(page)).toHaveText("1 confirmed · 1 none fits · 1 open");
 
   // Zurückgeblättert: das Zeichen des Assets, fertig, ohne Zeichnen.
   await page.keyboard.press("ArrowLeft");
@@ -438,6 +438,8 @@ test("the filmstrip selects a variant by click and by digit without taking the a
   const first = strip.getByRole("button", { name: "Candidate 1, favorite of Claude" });
   const second = strip.getByRole("button", { name: "Candidate 2" });
   await expect(first.locator("[data-slot=filmstrip-favorite]")).toBeVisible();
+  // Anfangs zeigt die Bühne die aktuelle Version, die Kopie des Favoriten: Er trägt den weißen Rahmen (#422).
+  await expect(first).toHaveAttribute("aria-pressed", "true");
   await expect(second).toHaveAttribute("aria-pressed", "false");
 
   // Klick: gewählt und gespielt; Enter bleibt danach das Urteil („#2 nehmen“).
@@ -662,4 +664,24 @@ test("a pass with skipped assets reaches the end with → and with End pass; the
     page.getByRole("navigation", { name: "States" }).getByRole("link", { name: /^New/ }),
   ).toHaveText(/New\s*0/);
   await expect(page.getByRole("link", { name: /^Start pass/ })).toHaveCount(0);
+});
+
+test("a long name without spaces wraps on the desktop: main does not scroll sideways and the heading stays inside (#422)", async ({
+  page,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await setupAdmin(page);
+  const data = seed(baseURL);
+  await data.createProject("Kritzel");
+  const name = `tavern_ambience_loop_variant_${"0123456789".repeat(6)}`;
+  await data.createImage("kritzel", name);
+  await page.goto("/p/kritzel/durchgang");
+  await expect(heading(page)).toHaveText(name);
+  const main = page.locator("main");
+  const overflow = await main.evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+  const title = await box(heading(page));
+  const area = await box(main);
+  expect(title.x + title.width).toBeLessThanOrEqual(area.x + area.width);
 });

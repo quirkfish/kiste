@@ -63,9 +63,11 @@ export function AssetTags({ asset }: { asset: Asset }) {
 
   if (!editable && asset.tags.length === 0) return null;
   return (
-    <div className="grid gap-2">
+    <div className="grid gap-2 max-lg:gap-4">
       {asset.tags.length > 0 && (
-        <ul className="flex flex-wrap gap-1" aria-label={t("assets.tags")}>
+        // Am Handy hat „Tag entfernen“ 44 px (ADR 0015) und ragt oben und unten über die Marke hinaus; der Zeilenabstand
+        // hält die Flächen zweier Zeilen auseinander.
+        <ul className="flex flex-wrap gap-1 max-lg:gap-y-5" aria-label={t("assets.tags")}>
           {asset.tags.map((tag) => (
             <li key={tag}>
               <Badge className={editable ? "gap-1 pr-0.5 font-mono" : "font-mono"}>
@@ -76,7 +78,7 @@ export function AssetTags({ asset }: { asset: Asset }) {
                     aria-label={t("assetDetail.tags.remove", { tag })}
                     disabled={save.isPending}
                     onClick={() => save.mutate(asset.tags.filter((existing) => existing !== tag))}
-                    className="grid size-4 place-items-center rounded-sm hover:bg-foreground/10 disabled:opacity-50"
+                    className="grid size-4 place-items-center rounded-sm outline-none hover:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 max-lg:-my-3 max-lg:size-11"
                   >
                     <XIcon className="size-3" aria-hidden />
                   </button>

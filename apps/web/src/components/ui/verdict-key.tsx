@@ -23,6 +23,22 @@ const ICONS: Record<Verdict, React.ComponentType<{ "aria-hidden"?: boolean }>> =
 };
 
 /**
+ * Die Urteilstasten am Handy (unter `lg`, ADR 0015), im Durchgang und auf der Set-Seite: gleich breit, 56 px hoch, das Symbol
+ * über der Beschriftung. Quer bei geringer Höhe (bis 30rem) einzeilig mit 44 px, Symbol neben dem Text: Die Leiste unten
+ * ließe Titel und Bühne sonst nur einen Schlitz (#422).
+ */
+export const PHONE_VERDICT_KEY =
+  "max-lg:h-14 max-lg:min-w-0 max-lg:flex-1 max-lg:flex-col max-lg:gap-1 max-lg:rounded-xl max-lg:px-2 max-lg:text-[12.5px] max-lg:[&_svg]:size-5 max-lg:[@media(max-height:30rem)]:h-11 max-lg:[@media(max-height:30rem)]:flex-row max-lg:[@media(max-height:30rem)]:gap-1.5 max-lg:[@media(max-height:30rem)]:text-[13px] max-lg:[@media(max-height:30rem)]:[&_svg]:size-4";
+
+/**
+ * Quer bei geringer Höhe (unter `lg`, bis 30rem) klebt nur die Zeile der Urteilstasten unten am Rand, der Filmstreifen
+ * scrollt mit der Seite (#422): Die Leiste hier trägt die Klassen, die sonst ihr Behälter mit dem Filmstreifen hat; der
+ * Behälter wird dort `contents`.
+ */
+export const SHORT_PHONE_BAR =
+  "max-lg:[@media(max-height:30rem)]:sticky max-lg:[@media(max-height:30rem)]:-bottom-[max(1rem,env(safe-area-inset-bottom))] max-lg:[@media(max-height:30rem)]:z-10 max-lg:[@media(max-height:30rem)]:mt-auto max-lg:[@media(max-height:30rem)]:-mx-4 max-lg:[@media(max-height:30rem)]:-mb-[max(1rem,env(safe-area-inset-bottom))] max-lg:[@media(max-height:30rem)]:border-t max-lg:[@media(max-height:30rem)]:bg-card max-lg:[@media(max-height:30rem)]:px-4 max-lg:[@media(max-height:30rem)]:pt-2.5 max-lg:[@media(max-height:30rem)]:pb-[max(0.875rem,env(safe-area-inset-bottom))]";
+
+/**
  * Das Kürzel für `aria-keyshortcuts` aus der Beschriftung: ein Buchstabe oder eine Ziffer wie gedrückt (`X` → `x`),
  * `↵` als `Enter`. Andere Beschriftungen (`1–9`) brauchen `keys` ausdrücklich.
  */
@@ -35,10 +51,12 @@ function keysOf(shortcut: string | undefined) {
  * Die Urteilstaste (ADR 0029): eine Taste der Hülle mit Kante, die 80 ms nachgibt, mit Symbol und eingeprägtem Kürzel.
  * Das Kürzel gehört nicht zum Namen (`aria-hidden`) und steht erst ab `lg` (ADR 0015); Hilfsmitteln sagt es
  * `aria-keyshortcuts` an (aus `keys` oder aus der Beschriftung, siehe `keysOf`). Unter `lg` gilt die 44-px-Regel
- * des Buttons auch für die kleine Größe.
+ * des Buttons auch für die kleine Größe. `icon` ersetzt das Symbol des Urteils (etwa `+` für „Behalten“ in der Art von
+ * `other`).
  */
 function VerdictKey({
   verdict,
+  icon,
   shortcut,
   keys = keysOf(shortcut),
   size = "default",
@@ -47,13 +65,15 @@ function VerdictKey({
   ...props
 }: React.ComponentProps<"button"> & {
   verdict: Verdict;
+  /** Ein anderes Symbol als das des Urteils. */
+  icon?: React.ComponentType<{ "aria-hidden"?: boolean }>;
   /** Das Kürzel, wie es auf der Taste steht (`↵`, `X`, `1–9`). */
   shortcut?: string;
   /** Der Wert für `aria-keyshortcuts` (`Enter`, `x`, `1 2 3`), wenn er sich nicht aus `shortcut` ergibt. */
   keys?: string;
   size?: "default" | "sm";
 }) {
-  const Icon = ICONS[verdict];
+  const Icon = icon ?? ICONS[verdict];
   return (
     <button
       type="button"

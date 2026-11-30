@@ -14,18 +14,22 @@ import { cn } from "@/lib/utils";
  * läge unter dem Inhalt. Mit `asChild` trägt das eine Kind (etwa ein Knopf) die Bühne; dessen eigene Klassen hängt `Slot`
  * nur an, statt sie mit `cn` zusammenzuführen. Wer eine Klasse der Bühne ersetzen will (Fläche, Radius), gibt sie deshalb
  * als `className` an `Stage`, nicht ans Kind.
+ *
+ * `surface="film"` ist die Fläche des Filmstreifens (`stage-film`, eine Stufe heller als die Bühne); sonst `stage`.
  */
 function Stage({
   className,
   asChild = false,
+  surface = "stage",
   ...props
-}: React.ComponentProps<"div"> & { asChild?: boolean }) {
+}: React.ComponentProps<"div"> & { asChild?: boolean; surface?: "stage" | "film" }) {
   const Comp = asChild ? Slot.Root : "div";
   return (
     <Comp
       data-slot="stage"
       className={cn(
-        "stage relative overflow-clip rounded-tile border bg-stage text-foreground outline-none focus-visible:outline-solid focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-ring",
+        "stage relative overflow-clip rounded-tile border text-foreground outline-none focus-visible:outline-solid focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-ring",
+        surface === "film" ? "bg-stage-film" : "bg-stage",
         className,
       )}
       {...props}

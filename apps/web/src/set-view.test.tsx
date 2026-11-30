@@ -8,8 +8,10 @@ import { afterEach, expect, test, vi } from "vitest";
 import { heldActions } from "./components/sets/held";
 import { HOLD_MS } from "./lib/held-actions";
 import {
+  assetMenu,
   type Call,
   candidate,
+  chooseAssetAction,
   comment,
   type FakeChoices,
   type FakeState,
@@ -85,6 +87,7 @@ const PUSHED_ASIDE = {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 const server = (extra: Partial<FakeState> = {}) =>
@@ -1036,19 +1039,39 @@ test("? nennt die Kürzel der Ansicht: im Raster mit Enter, n, b, p und x, in de
   expect(single).not.toContain("Enter");
 });
 
+test("Kopf wie auf der Asset-Seite: zurück mit dem Namen des Projekts, das Menü „…“ mit Verschieben, Archivieren und Papierkorb", async () => {
+  await open();
+  expect(screen.getByRole("link", { name: "Space Boys" }).getAttribute("href")).toBe(
+    "/p/space-boys",
+  );
+  const menu = await assetMenu();
+  expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+    "Move",
+    "Archive",
+    "Move to trash",
+  ]);
+  // Keine Tasten dieser Aktionen mehr im Kopf.
+  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  for (const name of ["Move", "Archive", "Move to trash"]) {
+    expect(screen.queryByRole("button", { name })).toBeNull();
+  }
+});
+
 test("Kopf: archivieren kennzeichnet das Set; Behalten an einem archivierten scheitert verständlich", async () => {
   fakeTimers();
   await open();
   const header = () =>
     within(screen.getByRole("heading", { level: 1 }).closest("header") as HTMLElement);
   expect(header().queryByText("Archived")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+  // Archivieren steht wie auf der Asset-Seite im Menü „…“.
+  await chooseAssetAction("Archive");
   expect(await header().findByText("Archived")).toBeTruthy();
   // Das Set bleibt lesbar; Behalten lehnt der Server ab, der Hinweis sagt, was zu tun ist.
   fireEvent.click(within(tile(1)).getByRole("button", { name: "Keep candidate 1" }));
   await elapse();
   expect(await notice().findByText("This set is archived. Restore it first.")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+  await chooseAssetAction("Restore");
   await waitFor(() => expect(header().queryByText("Archived")).toBeNull());
 });
 
@@ -1359,7 +1382,7 @@ test("Kopf: verschieben in ein anderes Projekt öffnet das Set unter der neuen A
   const { calls, router } = await open(PATH, {
     projects: [SPACE, project("moon-base", { name: "Moon Base" })],
   });
-  fireEvent.click(screen.getByRole("button", { name: "Move" }));
+  await chooseAssetAction("Move");
   const dialog = within(await screen.findByRole("dialog"));
   expect(dialog.getByRole("heading", { name: "Move candidate set" })).toBeTruthy();
   fireEvent.change(dialog.getByLabelText("Target project"), { target: { value: "moon-base" } });
@@ -1412,6 +1435,9 @@ test("Filmstreifen: wählt den Kandidaten (ersetzt den Verlaufseintrag), der gez
 });
 
 test("Bisher: die aktuelle Version des Ziels steht vorn im Filmstreifen; sie und `v` schalten den Vergleich, ein Kandidat beendet ihn", async () => {
+  // Rahmen und Bild haben eine Größe (jsdom misst nicht); sonst zeichnet der Schieberegler nichts.
+  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
   await openSingle(3, FAVORITE);
   const before = await film().findByRole("button", {
     name: "Before · v1, the current version of Anchor",
@@ -1430,6 +1456,8 @@ test("Bisher: die aktuelle Version des Ziels steht vorn im Filmstreifen; sie und
   expect(third().getAttribute("aria-pressed")).toBe("false");
   // Die Urteilstasten gelten weiter dem Kandidaten.
   expect(screen.getByRole("button", { name: "Take candidate 3" })).toBeTruthy();
+  // Im Schieberegler sagt der Alt-Text der rechten Seite, wessen Kandidat sie ist (der Chip am Regler bleibt „#3“).
+  expect(await screen.findByRole("img", { name: "Candidate 3 of Anchor Run" })).toBeTruthy();
 
   key("v");
   expect(note()).toBeUndefined();

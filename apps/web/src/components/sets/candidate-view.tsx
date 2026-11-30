@@ -40,6 +40,7 @@ function CandidateStage({
   candidates: readonly Candidate[];
   before?: SetBefore;
 }) {
+  const { t } = useTranslation();
   if (before) {
     if (viewableImage(before.version) && viewableImage(candidate)) {
       return (
@@ -50,6 +51,7 @@ function CandidateStage({
           b={candidate}
           bAsset={set}
           names={{ a: before.name, b: `#${candidate.number}` }}
+          bAlt={t("sets.origin.candidate", { number: candidate.number, name: set.name })}
         />
       );
     }
@@ -159,7 +161,8 @@ export function CandidateView({
               before={before}
             />
           </div>
-          <div className="grid min-w-0 gap-4 lg:row-span-2">
+          {/* Quer bei geringer Höhe folgt der Filmstreifen der Leiste gleich auf die Bühne; Angaben und Kommentare danach. */}
+          <div className="grid min-w-0 gap-4 lg:row-span-2 max-lg:[@media(max-height:30rem)]:order-1">
             <MetadataPanel version={candidate} />
             {/* Mit `key`: Ein angefangener Kommentar gehört zu diesem Kandidaten, nicht zum nächsten, zu dem man blättert. */}
             <CommentsPanel key={candidate.id} asset={set} versions={candidates} shown={candidate} />

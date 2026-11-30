@@ -73,7 +73,7 @@ export function AssetDescription({ asset }: { asset: Asset }) {
           {asset.description}
         </p>
       ) : (
-        <p className="text-muted-foreground/70 text-sm italic">{t("assetDetail.noDescription")}</p>
+        <p className="text-muted-foreground text-sm italic">{t("assetDetail.noDescription")}</p>
       )}
     </EditableText>
   );

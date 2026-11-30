@@ -361,7 +361,8 @@ test("Der Filmstreifen: Favorit mit Marke, Kürzel je Bild, ein Tab-Halt je Bild
       ]),
   ).toEqual([
     ["b", "false", 0],
-    ["1", "false", 0],
+    // Anfangs zeigt die Bühne die aktuelle Version, die Kopie der Wahl #1: Sie trägt den Rahmen.
+    ["1", "true", 0],
     ["2", "false", 0],
     ["3", "false", 0],
   ]);
@@ -377,6 +378,78 @@ test("Der Filmstreifen: Favorit mit Marke, Kürzel je Bild, ein Tab-Halt je Bild
   expect(second.getAttribute("aria-pressed")).toBe("false");
   press("ArrowRight");
   await asset("Zisch");
+});
+
+test("Mit einem Lauf ist anfangs das Stück gewählt, dessen Kopie die aktuelle Version ist: bei 41 Kandidaten der Favorit #3, beim Ton mit zwei Kandidaten #2", async () => {
+  const pressed = () =>
+    variants()
+      .getAllByRole("button")
+      .filter((b) => b.getAttribute("aria-pressed") === "true")
+      .map((b) => b.getAttribute("aria-label") ?? b.textContent);
+  const bigRun = { ...BILD_RUN, candidates: 41, favorite: 3, pick: 3 };
+  const big = castEntry("space-boys", "Bild", {
+    state: "new",
+    type: "image",
+    currentVersion: 2,
+    compareVersion: 1,
+    currentRun: bigRun,
+    runs: 1,
+  });
+  const duoRun = { ...RUN, candidates: 2, favorite: 2, pick: 2 };
+  const duo = { ...BOOM, currentRun: duoRun };
+  typesServer([duo, big], {
+    versions: {
+      [BOOM.assetId]: [1, 2, 3].map((n) => wav(BOOM.assetId, n, "boom")),
+      [RUN.id]: [1, 2].map(wavCandidate),
+      [BILD.assetId]: [1, 2].map((n) => png(BILD.assetId, n)),
+      [BILD_RUN.id]: Array.from({ length: 41 }, (_, i) => candidate(BILD_RUN.id, i + 1)),
+    },
+    choices: { [RUN.id]: { favorite: 2, pick: 2 }, [BILD_RUN.id]: { favorite: 3, pick: 3 } },
+  });
+  renderApp("/p/space-boys/durchgang");
+  await asset("Boom");
+  await variants().findByRole("button", { name: /^Candidate 2/ });
+  expect(pressed()).toEqual(["Candidate 2, favorite of Agent"]);
+  press("ArrowRight");
+  await asset("Bild");
+  await variants().findByRole("button", { name: "Candidate 41" });
+  expect(pressed()).toEqual(["Candidate 3, favorite of Agent"]);
+  // Eine andere Wahl nimmt den Rahmen mit; Enter hieße dann „#5 nehmen“.
+  press("5");
+  expect(pressed()).toEqual(["Candidate 5"]);
+});
+
+test("Wahl ≠ Favorit: Die aktuelle Version ist die Kopie der Wahl #5, nicht des Favoriten #3; #5 trägt den Rahmen", async () => {
+  const run = { ...BILD_RUN, candidates: 6, favorite: 3, pick: 5 };
+  const entry = castEntry("space-boys", "Bild", {
+    state: "new",
+    type: "image",
+    currentVersion: 2,
+    compareVersion: 1,
+    currentRun: run,
+    runs: 1,
+  });
+  typesServer([entry], {
+    versions: {
+      [BILD.assetId]: [1, 2].map((n) => png(BILD.assetId, n)),
+      [BILD_RUN.id]: Array.from({ length: 6 }, (_, i) => candidate(BILD_RUN.id, i + 1)),
+    },
+    choices: { [BILD_RUN.id]: { favorite: 3, pick: 5 } },
+  });
+  renderApp("/p/space-boys/durchgang");
+  await asset("Bild");
+  await variants().findByRole("button", { name: "Candidate 6" });
+  const pressed = variants()
+    .getAllByRole("button")
+    .filter((b) => b.getAttribute("aria-pressed") === "true")
+    .map((b) => b.getAttribute("aria-label"));
+  expect(pressed).toEqual(["Candidate 5"]);
+  // Der Favorit trägt weiter nur seine Marke.
+  expect(
+    variants()
+      .getByRole("button", { name: "Candidate 3, favorite of Agent" })
+      .getAttribute("aria-pressed"),
+  ).toBe("false");
 });
 
 test("Fettstift-Zeichen: Das Urteil läuft als Zeichen über dem Wechsel aus, ohne ihn zu bremsen; zurückgeblättert steht es fertig; der Zähler zählt mit", async () => {
@@ -399,7 +472,7 @@ test("Fettstift-Zeichen: Das Urteil läuft als Zeichen über dem Wechsel aus, oh
   fireEvent.click(reject.getByRole("button", { name: "Reject" }));
   await asset("Knall");
   expect(stageMarks()).toEqual([{ kind: "cross", draw: true, trail: true }]);
-  expect(tally()).toBe("1 confirmed · 1 rejected · 2 open");
+  expect(tally()).toBe("1 confirmed · 1 none fits · 2 open");
 
   // Zurückgeblättert steht das Zeichen des Assets fertig da, ohne Zeichnen.
   press("ArrowLeft");
@@ -668,12 +741,11 @@ test("Bild: der Viewer in der großen Ansicht; B schaltet den Schieberegler mit 
   await waitFor(() =>
     expect(stageImages()).toContain(`/api/v1/assets/${BILD_RUN.id}/versions/2/files/2.png`),
   );
-  // In der Übersicht der Tasten steht, was die Tasten beim Bild tun.
-  press("?");
-  const help = within(await screen.findByRole("dialog", { name: "Keyboard shortcuts" }));
-  expect(help.getByText("Slider with the version before, on or off")).toBeTruthy();
-  expect(help.getAllByText("Show a candidate").length).toBeGreaterThan(0);
-  expect(help.queryByText("Play or pause")).toBeNull();
+  // In der Übersicht der Tasten steht, was die Tasten beim Bild tun: `b` ist der Schieberegler, die Ziffern zeigen.
+  const rows = await helpRows();
+  expect(rows).toContainEqual(["b", "Slider with the version before, on or off"]);
+  expect(rows).toContainEqual(["1–2", "Show a candidate"]);
+  expect(rows.map(([key]) => key)).not.toContain("Space");
 });
 
 test("Video: Leertaste spielt und hält an; nach einem Urteil spielt das Video nicht von selbst", async () => {

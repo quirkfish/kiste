@@ -134,7 +134,8 @@ type CompareVersion = Pick<Version, "number"> & ViewerVersion;
 
 /**
  * Die Seiten des Vergleichs: `b` liegt unter `bAsset` (ohne: unter `asset`), etwa ein Kandidat neben der aktuellen Version
- * des Ziels auf der Seite eines Sets. `names` ersetzt die Namen der Seiten („Version 2“) auf dem Bild und am Regler.
+ * des Ziels auf der Seite eines Sets. `names` ersetzt die Namen der Seiten („Version 2“) am Regler und, ohne `bAlt`, den
+ * Alt-Text der rechten Seite; `bAlt` gibt ihr einen eigenen, wenn der kurze Name allein nichts sagt („#3“).
  */
 type CompareProps = {
   asset: CompareAsset;
@@ -142,6 +143,7 @@ type CompareProps = {
   b: CompareVersion;
   bAsset?: CompareAsset;
   names?: { a: string; b: string };
+  bAlt?: string;
 };
 
 function Images({
@@ -150,6 +152,7 @@ function Images({
   b,
   bAsset = asset,
   names,
+  bAlt,
   previews,
 }: CompareProps & { previews: [string | undefined, string | undefined] }) {
   const { t } = useTranslation();
@@ -164,7 +167,7 @@ function Images({
     bAsset,
     b,
     previewB,
-    names?.b ?? alt(bAsset, b),
+    bAlt ?? names?.b ?? alt(bAsset, b),
   );
   if (!first || !second) return null;
 

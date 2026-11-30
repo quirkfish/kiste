@@ -529,8 +529,8 @@
       "confirmed_other": "{{count}} confirmed",
       "repicked_one": "{{count}} repicked",
       "repicked_other": "{{count}} repicked",
-      "none_one": "{{count}} rejected",
-      "none_other": "{{count}} rejected",
+      "none_one": "{{count}} none fits",
+      "none_other": "{{count}} none fits",
       "commented_one": "{{count}} commented",
       "commented_other": "{{count}} commented",
       "open_one": "{{count}} open",
@@ -1101,7 +1101,6 @@
       "hint": "The agent builds the asset from the picked candidate. Kiste never copies a candidate into the asset.",
       "unbuilt": "The asset stays as it is until the agent has built a new version from it."
     },
-    "backToProject": "Back to project",
     "film": "Filmstrip of the candidates",
     "before": {
       "label": "Before · v{{version}}",

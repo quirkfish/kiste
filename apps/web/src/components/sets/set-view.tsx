@@ -1,11 +1,12 @@
 import type { Asset, Candidate, CandidatesPromote, SetDecisionInput } from "@kiste/api";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
-import { ChevronLeftIcon, LayoutGridIcon, PlusIcon } from "lucide-react";
+import { LayoutGridIcon, PlusIcon } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { candidateSetQuery, renditionsQuery, versionsQuery } from "@/api";
-import { ArchiveButton, MoveDialog } from "@/components/asset-detail/asset-actions";
+import { ProjectBackLink } from "@/components/asset-detail/asset-header";
+import { AssetMenu } from "@/components/asset-detail/asset-menu";
 import { AssetTitle } from "@/components/asset-detail/asset-title";
 import { TrashNotice } from "@/components/asset-detail/trash-controls";
 import { Filmstrip, type FilmstripItem } from "@/components/pass/filmstrip";
@@ -26,7 +27,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Stage } from "@/components/ui/stage";
-import { VerdictKey } from "@/components/ui/verdict-key";
+import { PHONE_VERDICT_KEY, SHORT_PHONE_BAR, VerdictKey } from "@/components/ui/verdict-key";
 import { isAudio, toggleAudioIn } from "@/lib/audio";
 import { useCan } from "@/lib/can";
 import {
@@ -54,7 +55,7 @@ import { cn } from "@/lib/utils";
 
 /**
  * Kopf der Seite eines Sets wie bei einem Asset: Name und Beschreibung lassen sich an Ort und Stelle ändern (`AssetTitle`),
- * das Set lässt sich verschieben und archivieren (das sperren die Bausteine selbst nach Rolle); darunter die Marken, ein
+ * Verschieben, Archivieren und Papierkorb stehen im Menü „…“ der Asset-Seite (`AssetMenu`, sperrt nach Rolle); darunter die Marken, ein
  * archiviertes Set trägt „Archiviert“, ein Rohmaterial-Set (`raw`, ADR 0021) „Rohmaterial“ mit einem kurzen Hinweis, und
  * für Betrachter und Kommentatoren der Rollenhinweis.
  */
@@ -65,8 +66,7 @@ function SetHeader({ set, raw }: { set: Asset; raw: boolean }) {
       <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
         <AssetTitle asset={set} />
         <div className="flex flex-wrap items-center gap-2">
-          <MoveDialog asset={set} />
-          <ArchiveButton asset={set} />
+          <AssetMenu asset={set} />
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
@@ -88,12 +88,8 @@ function SetHeader({ set, raw }: { set: Asset; raw: boolean }) {
   );
 }
 
-/**
- * Die Urteilstasten: am Rechner in einer Zeile, am Handy gleich breit, 56 px hoch, das Symbol über der Beschriftung
- * (ADR 0015, wie im Durchgang).
- */
-const VERDICT_KEY =
-  "max-lg:h-14 max-lg:min-w-0 max-lg:flex-1 max-lg:flex-col max-lg:gap-1 max-lg:rounded-xl max-lg:px-2 max-lg:text-[12.5px] max-lg:[&_svg]:size-5";
+/** Die Urteilstasten: am Rechner in einer Zeile, am Handy wie im Durchgang (`PHONE_VERDICT_KEY`). */
+const VERDICT_KEY = PHONE_VERDICT_KEY;
 
 /**
  * Die Leiste der Entscheidung (ADR 0020, ADR 0021; ADR 0029, Abschnitt 5): oben `film` (in der großen Ansicht der
@@ -106,7 +102,8 @@ const VERDICT_KEY =
  *
  * Sie klebt in beiden Ansichten am unteren Rand: am Rechner als Karte (in der großen Ansicht reichen Kopf, Bühne und
  * Leiste in einem niedrigen Fenster oder mit Band und Hinweisen im Kopf sonst unter den Rand), am Handy über die ganze
- * Breite, gepolstert um den Home-Balken.
+ * Breite, gepolstert um den Home-Balken. Quer bei geringer Höhe klebt mit Filmstreifen nur die Zeile der Tasten
+ * (`SHORT_PHONE_BAR`), der Streifen steht im Fluss gleich unter der Bühne (`order`, siehe `CandidateView`).
  */
 function SetBar({
   pick,
@@ -137,12 +134,18 @@ function SetBar({
         "z-10 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3",
         "lg:sticky lg:bottom-2 lg:rounded-panel lg:border lg:bg-card lg:p-2 lg:shadow-edge",
         "max-lg:sticky max-lg:-bottom-[max(1rem,env(safe-area-inset-bottom))] max-lg:-mx-4 max-lg:-mb-[max(1rem,env(safe-area-inset-bottom))] max-lg:gap-2 max-lg:border-t max-lg:bg-card max-lg:px-4 max-lg:pt-2.5 max-lg:pb-[max(0.875rem,env(safe-area-inset-bottom))]",
+        film && "max-lg:[@media(max-height:30rem)]:contents",
         className,
       )}
     >
       {film}
       {(onPass || onNone || take || keep) && (
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 max-lg:gap-2">
+        <div
+          className={cn(
+            "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 max-lg:gap-2",
+            film && [SHORT_PHONE_BAR, "max-lg:[@media(max-height:30rem)]:order-2"],
+          )}
+        >
           <p className="min-w-0 flex-1 px-1 text-[13.5px] max-lg:basis-full max-lg:text-xs [@media(max-height:30rem)]:hidden">
             {pick === null ? (
               <span className="text-muted-foreground">{t("sets.bar.noPick")}</span>
@@ -178,23 +181,16 @@ function SetBar({
               </VerdictKey>
             )}
             {shown && keep && (
-              <Button
-                type="button"
-                variant="outline"
+              <VerdictKey
+                verdict="other"
+                icon={PlusIcon}
+                shortcut="B"
                 aria-label={t("sets.action.keepLabel", { number: shown.candidate.number })}
-                aria-keyshortcuts="b"
-                className={cn("h-[46px] gap-2 px-4 font-bold", VERDICT_KEY)}
+                className={VERDICT_KEY}
                 onClick={shown.onKeep}
               >
-                <PlusIcon aria-hidden />
                 {t("sets.action.keep")}
-                <kbd
-                  aria-hidden
-                  className="ml-1 inline-grid h-[22px] min-w-6 place-items-center rounded-[7px] bg-current/12 px-1.5 font-sans font-semibold text-[11px] leading-none max-lg:hidden"
-                >
-                  B
-                </kbd>
-              </Button>
+              </VerdictKey>
             )}
             {onNone && (
               <VerdictKey verdict="none" shortcut="X" className={VERDICT_KEY} onClick={onNone}>
@@ -532,14 +528,7 @@ export function SetView({
     // Spalte, die die Fläche füllt: Die Leiste sitzt unten, auch wenn wenig zu sehen ist.
     <div className="flex min-h-full flex-1 flex-col gap-4">
       <header className="grid min-w-0 gap-2">
-        <Link
-          to="/p/$project"
-          params={{ project: set.projectSlug }}
-          className="inline-flex w-fit items-center gap-0.5 text-muted-foreground text-sm hover:underline max-lg:min-h-11"
-        >
-          <ChevronLeftIcon className="size-4" aria-hidden />
-          {t("sets.backToProject")}
-        </Link>
+        <ProjectBackLink project={set.projectSlug} />
         <SetHeader set={set} raw={raw} />
         {data && (
           <>

@@ -1,8 +1,13 @@
 import { useTranslation } from "react-i18next";
-import { markLabel } from "@/components/pass/pass-asset";
 import type { CastEntry } from "@/lib/cast";
 import { useWide } from "@/lib/hooks";
-import { type PassMarks, type ProgressTone, progressTally, progressTone } from "@/lib/pass";
+import {
+  markLabel,
+  type PassMarks,
+  type ProgressTone,
+  progressTally,
+  progressTone,
+} from "@/lib/pass";
 import { cn } from "@/lib/utils";
 
 /**

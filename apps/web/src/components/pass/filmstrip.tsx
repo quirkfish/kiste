@@ -68,7 +68,8 @@ export function Filmstrip({
       role="group"
       aria-label={label}
       data-slot="filmstrip"
-      className={cn("film-perforation min-w-0 rounded-[18px] bg-stage-film", className)}
+      surface="film"
+      className={cn("film-perforation min-w-0 rounded-[18px]", className)}
     >
       {/* `relative`: Ein `sr-only` im Scroller verbreiterte sonst die Seite. */}
       <div
