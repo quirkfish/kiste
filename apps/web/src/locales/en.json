@@ -975,6 +975,7 @@
   },
   "sets": {
     "kind": "Candidate set",
+    "facts": "About this set",
     "count_one": "{{count}} candidate",
     "count_other": "{{count}} candidates",
     "candidate": "Candidate {{number}}",

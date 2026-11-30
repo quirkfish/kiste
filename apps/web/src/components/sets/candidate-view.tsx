@@ -77,8 +77,9 @@ function CandidateStage({
 /**
  * Große Ansicht eines Kandidaten (F-21, F-23; ADR 0029, Abschnitt 5): oben der Weg zurück zum Kontaktabzug (Esc), die
  * Überschrift, die Marken (Favorit des Agenten, Gewählt, Behalten), Dateiname, Seed und Herkunft; darunter links die Bühne
- * mit dem Kandidaten (oder dem Vergleich mit „Bisher“) und unter ihr `bar` (Filmstreifen und Urteilstasten), rechts
- * Metadaten und die Kommentare mit Punkten zu diesem Kandidaten. Am Handy steht alles in einer Spalte, `bar` als letztes,
+ * mit dem Kandidaten (oder dem Vergleich mit „Bisher“), rechts `facts` (die Angaben zum Set), Metadaten und die Kommentare
+ * mit Punkten zu diesem Kandidaten, unter beiden über die ganze Breite `bar` (Filmstreifen und Urteilstasten, so in
+ * einer Zeile, #427). Am Handy steht alles in einer Spalte, `bar` als letztes,
  * damit es unten am Rand kleben kann. Kommt die Ansicht aus dem Raster (`focusHeading`), nimmt ihre Überschrift den
  * Fokus: Die Kachel, auf der er lag, ist verschwunden, und der Screenreader liest, wo er ist.
  */
@@ -89,6 +90,7 @@ export function CandidateView({
   state,
   target,
   before,
+  facts,
   bar,
   focusHeading = false,
   onBack,
@@ -102,7 +104,9 @@ export function CandidateView({
   target: string | null;
   /** Mit „Bisher“ steht der Vergleich auf der Bühne. */
   before?: SetBefore;
-  /** Unter der Bühne: Filmstreifen und Urteilstasten; als Kind des Rasters setzt es seine Lage selbst (`lg:col-start-1`). */
+  /** Oben in der rechten Spalte, über den Metadaten: die Angaben zum Set (am Rechner, #427). */
+  facts?: ReactNode;
+  /** Unter Bühne und rechter Spalte: Filmstreifen und Urteilstasten; als Kind des Rasters setzt es seine Lage selbst (`lg:col-span-2`). */
   bar?: ReactNode;
   /** Der Fokus geht beim Erscheinen auf die Überschrift (nur der Wert beim ersten Rendern zählt). */
   focusHeading?: boolean;
@@ -125,32 +129,45 @@ export function CandidateView({
       data-slot="candidate-view"
       className="grid min-w-0 gap-3 max-lg:contents lg:flex lg:flex-1 lg:flex-col"
     >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <Button type="button" variant="outline" aria-keyshortcuts="Escape" onClick={onBack}>
-          <LayoutGridIcon />
-          {/* Auf dem Handy nur das Symbol: Der Platz gehört dem Titel. */}
-          <span className="max-md:sr-only">{t("sets.single.back")}</span>
-          <Kbd>Esc</Kbd>
-        </Button>
-        {/* `tabIndex={-1}`: fokussierbar per Programm, nicht in der Tab-Reihenfolge; ohne Rahmen, es ist keine Bedienfläche. */}
-        <h2 ref={heading} tabIndex={-1} className="type-row-title outline-none">
-          {t("sets.single.title", { number: candidate.number, total: candidates.length })}
-        </h2>
-        <CandidateBadges candidate={candidate} state={state} target={target} />
-      </div>
-      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-        {name && <p className="mono text-muted-foreground">{name}</p>}
-        {seed && (
-          <p>
-            <span className="text-muted-foreground">{t("assetDetail.metadata.fact.seed")} </span>
-            <span className="font-medium font-mono">{seed}</span>
-          </p>
-        )}
-        <VersionByline version={candidate} />
+      {/* Am Rechner eine Zeile, wo die Breite reicht: Zurück, Überschrift, Marken, Dateiname, Seed und Herkunft (#427). Am
+          Handy zwei Zeilen wie zuvor (`contents`). */}
+      <div className="min-w-0 max-lg:contents lg:flex lg:items-center lg:gap-x-4">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 lg:shrink-0">
+          <Button type="button" variant="outline" aria-keyshortcuts="Escape" onClick={onBack}>
+            <LayoutGridIcon />
+            {/* Auf dem Handy nur das Symbol: Der Platz gehört dem Titel. */}
+            <span className="max-md:sr-only">{t("sets.single.back")}</span>
+            <Kbd>Esc</Kbd>
+          </Button>
+          {/* `tabIndex={-1}`: fokussierbar per Programm, nicht in der Tab-Reihenfolge; ohne Rahmen, es ist keine Bedienfläche. */}
+          <h2 ref={heading} tabIndex={-1} className="type-row-title outline-none">
+            {t("sets.single.title", { number: candidate.number, total: candidates.length })}
+          </h2>
+          <CandidateBadges candidate={candidate} state={state} target={target} />
+        </div>
+        {/* Am Rechner einzeilig: Ein langer Dateiname wird gekürzt (ganz im `title` und für Screenreader), statt die Zeile
+            umzubrechen und die Bühne kleiner zu machen (#427). */}
+        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-sm lg:flex-1 lg:flex-nowrap lg:justify-end">
+          {name && (
+            <p title={name} className="mono text-muted-foreground lg:min-w-0 lg:truncate">
+              {name}
+            </p>
+          )}
+          {seed && (
+            <p className="lg:shrink-0 lg:whitespace-nowrap">
+              <span className="text-muted-foreground">{t("assetDetail.metadata.fact.seed")} </span>
+              <span className="font-medium font-mono">{seed}</span>
+            </p>
+          )}
+          <div className="lg:shrink-0 lg:whitespace-nowrap">
+            <VersionByline version={candidate} />
+          </div>
+        </div>
       </div>
       <PinsProvider asset={set} shown={candidate}>
         {/* Am Rechner füllt dieses Raster den Platz unter dem Kopf (`basis-0 grow`): links die Bühne mit dem Rest neben
-            „Bisher“-Satz, Werkzeugleiste und Leiste (`useStageFit`), rechts Metadaten und Kommentare, die darin scrollen.
+            „Bisher“-Satz und Werkzeugleiste (`useStageFit`), rechts Angaben, Metadaten und Kommentare, die darin scrollen;
+            darunter die Leiste über beide Spalten.
             Beide Spalten tragen nichts zur Höhe bei (`h-0 min-h-full`), so kommt sie nie aus dem Inhalt. Die Zeile der Bühne
             ist mindestens 15 rem hoch (Werkzeugleiste, „Bisher“-Satz und 10 rem Bühne); darunter scrollt die Seite, statt dass die Bühne
             unter die Leiste rutscht (#419). */}
@@ -175,7 +192,8 @@ export function CandidateView({
             </div>
           </div>
           {/* Quer bei geringer Höhe folgt der Filmstreifen der Leiste gleich auf die Bühne; Angaben und Kommentare danach. */}
-          <div className="grid min-w-0 content-start gap-4 lg:row-span-2 lg:-mx-1 lg:h-0 lg:min-h-full lg:overflow-y-auto lg:px-1 lg:pb-1 max-lg:[@media(max-height:30rem)]:order-1">
+          <div className="grid min-w-0 content-start gap-4 lg:relative lg:-mx-1 lg:h-0 lg:min-h-full lg:overflow-y-auto lg:px-1 lg:pb-1 max-lg:[@media(max-height:30rem)]:order-1">
+            {facts}
             <MetadataPanel version={candidate} />
             {/* Mit `key`: Ein angefangener Kommentar gehört zu diesem Kandidaten, nicht zum nächsten, zu dem man blättert. */}
             <CommentsPanel key={candidate.id} asset={set} versions={candidates} shown={candidate} />

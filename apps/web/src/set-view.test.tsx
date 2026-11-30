@@ -7,6 +7,7 @@ import i18n from "i18next";
 import { afterEach, expect, test, vi } from "vitest";
 import { heldActions } from "./components/sets/held";
 import { HOLD_MS } from "./lib/held-actions";
+import { roleLoaded } from "./test-roles";
 import {
   assetMenu,
   type Call,
@@ -1321,9 +1322,42 @@ test("am ersten und letzten Kandidaten tun die Pfeile nichts", async () => {
 test("Einzelansicht eines Kandidaten, den es nicht gibt: Hinweis und Weg zurück", async () => {
   const { router } = await openHeader(`${PATH}?c=99`);
   expect(await screen.findByText("Candidate 99 does not exist")).toBeTruthy();
+  // Ohne Kandidaten keine rechte Spalte: Der Kopf trägt die Beschreibung wie im Kontaktabzug (#427).
+  const header = screen.getByRole("heading", { name: "Anchor Run", level: 1 }).closest("header");
+  expect(
+    within(header as HTMLElement).getByRole("button", { name: "Edit description" }),
+  ).toBeTruthy();
   fireEvent.click(screen.getByRole("link", { name: "Back to overview" }));
   await screen.findByRole("list", { name: "Candidates" });
   expect(router.state.location.search.c).toBeUndefined();
+});
+
+test("große Ansicht am Rechner (#427): die Beschreibung steht in „About this set“ und ist dort bearbeitbar, für Betrachter nicht", async () => {
+  const { calls } = await openSingle(3);
+  const facts = within(screen.getByRole("region", { name: "About this set" }));
+  fireEvent.click(facts.getByRole("button", { name: "Edit description" }));
+  const description = facts.getByRole("textbox", { name: "Description" });
+  fireEvent.change(description, { target: { value: "Seeds 1001–1012" } });
+  fireEvent.click(facts.getByRole("button", { name: "Save" }));
+  expect(await facts.findByText("Seeds 1001–1012")).toBeTruthy();
+  expect(calls.filter((c) => c.route === "PATCH /assets/set1").map((c) => c.body)).toEqual([
+    { description: "Seeds 1001–1012" },
+  ]);
+  // Der Kopf darüber ist einzeilig: ohne Beschreibung.
+  const header = screen.getByRole("heading", { name: "Anchor Run", level: 1 }).closest("header");
+  expect(
+    within(header as HTMLElement).queryByRole("button", { name: "Edit description" }),
+  ).toBeNull();
+  cleanup();
+
+  await openSingle(3, {
+    me: { isAdmin: false },
+    projects: [project("space-boys", { name: "Space Boys", role: "viewer" })],
+  });
+  await roleLoaded("Space Boys");
+  const read = within(screen.getByRole("region", { name: "About this set" }));
+  expect(read.getByText("No description")).toBeTruthy();
+  expect(read.queryByRole("button", { name: "Edit description" })).toBeNull();
 });
 
 test("Kommentare an Kandidaten: ein neuer Kommentar gehört zur Nummer des Kandidaten", async () => {

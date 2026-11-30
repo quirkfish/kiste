@@ -1,4 +1,10 @@
-import type { Asset, Candidate, CandidatesPromote, SetDecisionInput } from "@kiste/api";
+import type {
+  Asset,
+  Candidate,
+  CandidateSet,
+  CandidatesPromote,
+  SetDecisionInput,
+} from "@kiste/api";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
 import { LayoutGridIcon, PlusIcon } from "lucide-react";
@@ -7,7 +13,7 @@ import { useTranslation } from "react-i18next";
 import { candidateSetQuery, renditionsQuery, versionsQuery } from "@/api";
 import { ProjectBackLink } from "@/components/asset-detail/asset-header";
 import { AssetMenu } from "@/components/asset-detail/asset-menu";
-import { AssetTitle } from "@/components/asset-detail/asset-title";
+import { AssetDescription, AssetName, AssetTitle } from "@/components/asset-detail/asset-title";
 import { TrashNotice } from "@/components/asset-detail/trash-controls";
 import { Filmstrip, type FilmstripItem } from "@/components/pass/filmstrip";
 import { VariantPreview } from "@/components/pass/pass-asset";
@@ -50,41 +56,86 @@ import {
 } from "@/lib/candidates";
 import { hardError } from "@/lib/errors";
 import { type HeldKind, keepingNumbers } from "@/lib/held-actions";
+import { useWide } from "@/lib/hooks";
 import { versionSheet } from "@/lib/sprite-sheet";
 import { cn } from "@/lib/utils";
 
+/** Die Marken des Sets: „Kandidaten-Set“, bei einem Rohmaterial-Set (`raw`, ADR 0021) „Rohmaterial“, dazu „Archiviert“ oder „Papierkorb“. */
+function SetBadges({ set, raw, className }: { set: Asset; raw: boolean; className?: string }) {
+  const { t } = useTranslation();
+  return (
+    <div className={cn("flex flex-wrap items-center gap-1.5", className)}>
+      <Badge className="gap-1 bg-violet-100 text-violet-900 dark:bg-violet-500/20 dark:text-violet-200">
+        <LayoutGridIcon className="size-3" aria-hidden />
+        {t("sets.kind")}
+      </Badge>
+      {raw && <RawBadge />}
+      {set.deletedAt ? (
+        <Badge className="bg-destructive/10 text-destructive">{t("trash.badge")}</Badge>
+      ) : (
+        set.archivedAt && <Badge>{t("assets.archived")}</Badge>
+      )}
+    </div>
+  );
+}
+
 /**
- * Kopf der Seite eines Sets wie bei einem Asset: Name und Beschreibung lassen sich an Ort und Stelle ändern (`AssetTitle`),
- * Verschieben, Archivieren und Papierkorb stehen im Menü „…“ der Asset-Seite (`AssetMenu`, sperrt nach Rolle); darunter die Marken, ein
- * archiviertes Set trägt „Archiviert“, ein Rohmaterial-Set (`raw`, ADR 0021) „Rohmaterial“ mit einem kurzen Hinweis, und
- * für Betrachter und Kommentatoren der Rollenhinweis.
+ * Kopf der Seite eines Sets wie bei einem Asset: Zurück zum Projekt, Name und Beschreibung lassen sich an Ort und Stelle
+ * ändern (`AssetTitle`), Verschieben, Archivieren und Papierkorb stehen im Menü „…“ der Asset-Seite (`AssetMenu`, sperrt
+ * nach Rolle); darunter die Marken (`SetBadges`), bei einem Rohmaterial-Set ein kurzer Hinweis, und für Betrachter und
+ * Kommentatoren der Rollenhinweis.
+ *
+ * `compact` (die große Ansicht am Rechner, #427): eine Zeile wie der Kopf der Asset-Seite (Zurück, Name höchstens einzeilig,
+ * Marken, Menü); Beschreibung und Hinweis stehen dann in der rechten Spalte (`SetFacts`), damit die Bühne Platz hat.
  */
-function SetHeader({ set, raw }: { set: Asset; raw: boolean }) {
+function SetHeader({ set, raw, compact }: { set: Asset; raw: boolean; compact: boolean }) {
   const { t } = useTranslation();
   return (
     <>
-      <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
-        <AssetTitle asset={set} />
-        <div className="flex flex-wrap items-center gap-2">
+      {compact ? (
+        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+          <ProjectBackLink project={set.projectSlug} />
+          {/* Ein langer Name wird gekürzt (ganz im `title`), die Marken bleiben in derselben Zeile (#427). */}
+          <div className="flex min-w-0 flex-1 basis-72 items-center gap-x-3">
+            <AssetName asset={set} className="truncate text-xl" />
+            <SetBadges set={set} raw={raw} className="shrink-0 flex-nowrap" />
+          </div>
           <AssetMenu asset={set} />
         </div>
-      </div>
-      <div className="flex flex-wrap items-center gap-1.5">
-        <Badge className="gap-1 bg-violet-100 text-violet-900 dark:bg-violet-500/20 dark:text-violet-200">
-          <LayoutGridIcon className="size-3" aria-hidden />
-          {t("sets.kind")}
-        </Badge>
-        {raw && <RawBadge />}
-        {set.deletedAt ? (
-          <Badge className="bg-destructive/10 text-destructive">{t("trash.badge")}</Badge>
-        ) : (
-          set.archivedAt && <Badge>{t("assets.archived")}</Badge>
-        )}
-      </div>
-      {raw && <p className="text-muted-foreground text-sm">{t("sets.raw.hint")}</p>}
+      ) : (
+        <>
+          <ProjectBackLink project={set.projectSlug} />
+          <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
+            <AssetTitle asset={set} />
+            <div className="flex flex-wrap items-center gap-2">
+              <AssetMenu asset={set} />
+            </div>
+          </div>
+          <SetBadges set={set} raw={raw} />
+          {raw && <p className="text-muted-foreground text-sm">{t("sets.raw.hint")}</p>}
+        </>
+      )}
       <TrashNotice asset={set} />
       <RoleNotice project={set.projectSlug} />
     </>
+  );
+}
+
+/**
+ * Die Angaben zum Set in der großen Ansicht am Rechner (#427), oben in der rechten Spalte statt über der Bühne: das
+ * Band „Entschieden“ zuerst (beim Laden sichtbar, auch über einer langen Beschreibung), dann die Beschreibung
+ * (bearbeitbar), der Hinweis zum Rohmaterial und die Herkunft.
+ */
+function SetFacts({ set, raw, data }: { set: Asset; raw: boolean; data: CandidateSet }) {
+  const { t } = useTranslation();
+  return (
+    <section aria-label={t("sets.facts")} className="grid min-w-0 gap-2">
+      {/* Das Band zuerst: Die Entscheidung ist beim Laden zu sehen, auch über einer langen Beschreibung. */}
+      {data.decision && <DecidedBand decision={data.decision} pick={data.pick} raw={raw} />}
+      <AssetDescription asset={set} />
+      {raw && <p className="text-muted-foreground text-sm">{t("sets.raw.hint")}</p>}
+      <OriginTrail set={set} direct={data.derivedFrom} />
+    </section>
   );
 }
 
@@ -100,8 +151,9 @@ const VERDICT_KEY = PHONE_VERDICT_KEY;
  * hochgeladen hat; es schickt die Nummer der angezeigten Wahl, auch wenn der Agent inzwischen einen anderen Favoriten
  * gesetzt hat. Der zweite Klick eines Doppelklicks auf Passt und Nehmen zählt nicht (`firstClickOnly`).
  *
- * Sie klebt in beiden Ansichten am unteren Rand: am Rechner als Karte (in der großen Ansicht reichen Kopf, Bühne und
- * Leiste in einem niedrigen Fenster oder mit Band und Hinweisen im Kopf sonst unter den Rand), am Handy über die ganze
+ * Sie klebt in beiden Ansichten am unteren Rand: am Rechner als Karte (in der großen Ansicht über die ganze Breite unter
+ * Bühne und rechter Spalte, damit Wahl und Tasten in eine Zeile passen, #427; reichen Kopf, Bühne und Leiste in einem
+ * sehr niedrigen Fenster unter den Rand, hält sie die Tasten im Bild), am Handy über die ganze
  * Breite, gepolstert um den Home-Balken. Quer bei geringer Höhe klebt mit Filmstreifen nur die Zeile der Tasten
  * (`SHORT_PHONE_BAR`), der Streifen steht im Fluss gleich unter der Bühne (`order`, siehe `CandidateView`).
  */
@@ -223,7 +275,8 @@ function useBeforeThumbnail(target: { id: string } | null, number: number | unde
  * Filmstreifen, der den Kandidaten wählt (Favorit des Agenten mit gelber Marke, der gezeigte mit weißem Rahmen), vorn
  * „Bisher“, wenn das Ziel eine Version hat: Das legt die aktuelle Version des Ziels neben den Kandidaten (bei Bildern der
  * Schieberegler, sonst „Bisher“ allein auf der Bühne). Darunter dieselben Urteilstasten, dazu Nehmen und Behalten für den
- * gezeigten Kandidaten. Ein entschiedenes Set zeigt oben ein schlankes Band; alle Aktionen bleiben. In einem
+ * gezeigten Kandidaten. Ein entschiedenes Set zeigt oben ein schlankes Band (in der großen Ansicht am Rechner rechts
+ * neben der Bühne, `SetFacts`); alle Aktionen bleiben. In einem
  * Rohmaterial-Set (`raw`, ADR 0021) macht Nehmen einen nicht gebauten Kandidaten nur zur Wahl, ohne das Ziel zu ändern:
  * Kopf, Band und Hinweis sagen das, und an einer nicht gebauten Wahl gibt es kein Nehmen. Der Zustand `search` gehört der
  * Adresse; ob „Bisher“ gezeigt wird, nicht (es gilt nur für den Kandidaten, an dem man es gewählt hat).
@@ -251,6 +304,7 @@ export function SetView({
 }) {
   const { t } = useTranslation();
   const mayWrite = useCan(set.projectSlug, "write");
+  const wide = useWide();
   const detail = useQuery(candidateSetQuery(set.id));
   const keeping = keepingNumbers(useHeldActions(), set.id);
   // Nummer der hervorgehobenen Kachel im Raster; ohne Wert die erste.
@@ -299,6 +353,9 @@ export function SetView({
   const byNumber = new Map(all.map((candidate) => [candidate.number, candidate]));
   const inSingle = search.c !== undefined;
   const single = search.c === undefined ? undefined : byNumber.get(search.c);
+  // Die große Ansicht am Rechner hat einen schlanken Kopf; die Angaben zum Set stehen dann neben der Bühne (#427).
+  // Ohne gezeigten Kandidaten (Nummer unbekannt, Fehler) gibt es keine rechte Spalte: dann der volle Kopf.
+  const compact = inSingle && wide && (single !== undefined || detail.isPending);
   const highlighted = all[cursorIndex(all, cursor)];
   // Auf diesen Kandidaten wirken die Tasten.
   const active = inSingle ? single : highlighted;
@@ -528,9 +585,8 @@ export function SetView({
     // Spalte, die die Fläche füllt: Die Leiste sitzt unten, auch wenn wenig zu sehen ist.
     <div className="flex min-h-full flex-1 flex-col gap-4">
       <header className="grid min-w-0 gap-2">
-        <ProjectBackLink project={set.projectSlug} />
-        <SetHeader set={set} raw={raw} />
-        {data && (
+        <SetHeader set={set} raw={raw} compact={compact} />
+        {data && !compact && (
           <>
             <OriginTrail set={set} direct={data.derivedFrom} />
             {data.decision && <DecidedBand decision={data.decision} pick={pick} raw={raw} />}
@@ -555,9 +611,10 @@ export function SetView({
             before={before}
             focusHeading={enteringSingle}
             onBack={back}
+            facts={compact && data ? <SetFacts set={set} raw={raw} data={data} /> : undefined}
             bar={
               <SetBar
-                className="max-lg:order-last lg:col-start-1"
+                className="max-lg:order-last lg:col-span-2"
                 pick={pick}
                 favorite={favorite}
                 film={<Filmstrip label={t("sets.film")} items={film} onSelect={select} />}

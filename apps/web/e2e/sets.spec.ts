@@ -626,48 +626,139 @@ test("set page on the stage (#401): contact sheet and large view on the stage; t
   ).toBeVisible();
 });
 
-test("set page on the stage (#401, #419): at 1440 × 900 and 1280 × 720 the verdict keys of the large view are in the window without scrolling, also with the band Decided and the raw-material hint; the stage keeps its minimum height", async ({
+test("set page on the stage (#401, #419, #427): in the large view the stage takes the window height beside a compact header; the bar is in the window and does not cover it, also with the band Decided and the raw-material hint, a long name, file name and description", async ({
   page,
   baseURL,
 }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   await setupAdmin(page);
   const data = seed(baseURL);
   await data.createProject("Moon Base");
   const comfy = await seedAsAgent(baseURL, "comfy-bot", "ComfyUI");
-  // Der längste Kopf: Rohmaterial-Marke und -Hinweis, dazu nach „Passt“ das Band „Entschieden“ mit dem Satz zum Bau.
+  // Ein offenes Set mit Wahl (alle vier Tasten) und der längste Kopf: Rohmaterial-Marke und -Hinweis, dazu nach „Passt“
+  // das Band „Entschieden“.
+  const { set } = await comfy.createCandidateSet("moon-base", "Wing", 4);
+  await comfy.setFavorite(set.id, 2);
   const target = await comfy.createImage("moon-base", "Thirst");
   await comfy.createRawCandidateSet("moon-base", "Thirst, recordings", 3, target.id);
   await page.goto("/p/moon-base/sets/thirst-recordings");
   await expect(grid(page).getByRole("listitem")).toHaveCount(3);
   await page.keyboard.press("p");
   await expect(page.getByRole("region", { name: "Decided" })).toBeVisible(SENT);
+  // Ein langer Name (daraus lange Dateinamen) und eine lange Beschreibung, entschieden: Der Kopf bleibt einzeilig, das
+  // Band steht über der Beschreibung.
+  const long = await comfy.createCandidateSet(
+    "moon-base",
+    "Hangar door final candidates for the north wall including weathering passes and decal layout options v3",
+    3,
+  );
+  await comfy.setFavorite(long.set.id, 1);
+  await data.client.api.PATCH("/assets/{id}", {
+    params: { path: { id: long.set.id } },
+    body: {
+      description: "This set collects the hangar door candidates for the north wall. ".repeat(10),
+    },
+  });
+  await page.goto(`/p/moon-base/sets/${long.set.slug}`);
+  await expect(grid(page).getByRole("listitem")).toHaveCount(3);
+  await page.keyboard.press("p");
+  await expect(page.getByRole("region", { name: "Decided" })).toBeVisible(SENT);
 
-  for (const size of [
-    { width: 1440, height: 900 },
-    { width: 1280, height: 720 },
-  ]) {
+  // Mindesthöhe der Bühne beim offenen Set (#427); mit Band und Hinweis höchstens 40 px weniger.
+  const sizes = [
+    { width: 1440, height: 900, stage: 400 },
+    { width: 1440, height: 800, stage: 320 },
+    { width: 1280, height: 720, stage: 240 },
+  ];
+  const sets = [
+    {
+      url: "/p/moon-base/sets/wing?c=3",
+      heading: "Candidate 3 of 4",
+      take: 3,
+      less: 0,
+      decided: false,
+    },
+    {
+      url: "/p/moon-base/sets/thirst-recordings?c=2",
+      heading: "Candidate 2 of 3",
+      take: 2,
+      less: 40,
+      decided: true,
+    },
+    {
+      url: `/p/moon-base/sets/${long.set.slug}?c=2`,
+      heading: "Candidate 2 of 3",
+      take: 2,
+      // Langer Name und Dateiname kosten keine Höhe (einzeilig gekürzt): die vollen Ziele.
+      less: 0,
+      decided: true,
+    },
+  ];
+  for (const size of sizes) {
     await page.setViewportSize(size);
-    await page.goto("/p/moon-base/sets/thirst-recordings?c=2");
-    await expect(page.getByRole("heading", { name: "Candidate 2 of 3" })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Decided" })).toBeVisible();
-    await expect(page.getByText("Raw material", { exact: true })).toBeVisible();
-    await expect(page.getByRole("application", { name: /^Image view/ })).toBeVisible();
-    for (const key of [
-      bar(page).getByRole("button", { name: /^Looks good/ }),
-      bar(page).getByRole("button", { name: "Take candidate 2" }),
-      bar(page).getByRole("button", { name: /^None fits/ }),
-      bar(page).getByRole("group", { name: "Filmstrip of the candidates" }),
-    ]) {
-      const box = await key.boundingBox();
-      expect(box, `${size.width} × ${size.height}`).not.toBeNull();
-      if (!box) continue;
-      expect(box.y, `${size.width} × ${size.height}`).toBeGreaterThanOrEqual(0);
-      expect(box.y + box.height, `${size.width} × ${size.height}`).toBeLessThanOrEqual(size.height);
+    for (const shown of sets) {
+      const at = `${shown.url} at ${size.width} × ${size.height}`;
+      await page.goto(shown.url);
+      await expect(page.getByRole("heading", { name: shown.heading })).toBeVisible();
+      const stage = page.getByRole("application", { name: /^Image view/ });
+      await expect(stage).toBeVisible();
+      if (shown.decided) {
+        // Das Band steht weiter auf der Seite, nur nicht mehr über der Bühne: beim Laden im sichtbaren Teil der Spalte.
+        const band = page.getByRole("region", { name: "About this set" }).getByRole("region", {
+          name: "Decided",
+        });
+        await expect(band).toBeInViewport();
+        const column = await band.evaluate((el) => {
+          let box = el.parentElement;
+          while (box && getComputedStyle(box).overflowY !== "auto") box = box.parentElement;
+          return box?.getBoundingClientRect().bottom ?? 0;
+        });
+        const bandBox = await band.boundingBox();
+        expect((bandBox?.y ?? 0) + (bandBox?.height ?? 0), at).toBeLessThanOrEqual(column);
+      }
+      if (shown.url.includes("thirst")) {
+        await expect(page.getByText("Raw material", { exact: true })).toBeVisible();
+        await expect(
+          page.getByRole("region", { name: "About this set" }).getByText(/^The agent builds/),
+        ).toBeVisible();
+      }
+      // Weder das Fenster noch die Fläche scrollt (auch kein unsichtbarer Text, der aus der Spalte ragt).
+      expect(
+        await page.evaluate(() => {
+          const main = document.querySelector("main");
+          const root = document.scrollingElement;
+          return [
+            (root?.scrollHeight ?? 0) - (root?.clientHeight ?? 0),
+            (main?.scrollHeight ?? 0) - (main?.clientHeight ?? 0),
+          ];
+        }),
+        at,
+      ).toEqual([0, 0]);
+      const keys = [
+        bar(page).getByRole("button", { name: /^Looks good/ }),
+        bar(page).getByRole("button", { name: `Take candidate ${shown.take}` }),
+        bar(page).getByRole("button", { name: `Keep candidate ${shown.take}` }),
+        bar(page).getByRole("button", { name: /^None fits/ }),
+        bar(page).getByRole("group", { name: "Filmstrip of the candidates" }),
+      ];
+      for (const key of keys) {
+        const box = await key.boundingBox();
+        expect(box, at).not.toBeNull();
+        if (!box) continue;
+        expect(box.y, at).toBeGreaterThanOrEqual(0);
+        expect(box.y + box.height, at).toBeLessThanOrEqual(size.height);
+      }
+      // Gemessen wird der Teil der Bühne, den die Leiste frei lässt (#427), nicht nur ihre Höhe.
+      const stageBox = await stage.boundingBox();
+      const barBox = await bar(page).boundingBox();
+      expect(stageBox, at).not.toBeNull();
+      expect(barBox, at).not.toBeNull();
+      if (!stageBox || !barBox) continue;
+      const stageBottom = stageBox.y + stageBox.height;
+      expect(stageBottom, `${at}: the bar does not cover the stage`).toBeLessThanOrEqual(barBox.y);
+      const free = Math.min(stageBottom, barBox.y, size.height) - Math.max(stageBox.y, 0);
+      expect(free, at).toBeGreaterThanOrEqual(size.stage - shown.less);
     }
-    // Die Bühne bekommt aus dem Layout, was neben Kopf und Leiste bleibt (#419), mindestens 10 rem.
-    const stage = await page.getByRole("application", { name: /^Image view/ }).boundingBox();
-    expect(stage?.height ?? 0, `${size.width} × ${size.height}`).toBeGreaterThanOrEqual(160);
   }
 });
 
