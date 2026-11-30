@@ -1,15 +1,16 @@
 import type { Page } from "@playwright/test";
 import { seed, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
-import { agentNav, hitRow, libraryFilters, mainNav, projectNav, sidebar } from "./helpers.ts";
+import { expectPhoneFit, hitRow, libraryFilters, mainNav, projectNav, sidebar } from "./helpers.ts";
 
-/** Zwei Projekte mit je einer Notiz und ein Agent: genug für die Seitenleiste. */
+/** Zwei Projekte mit je einer Notiz, ein leeres und ein Agent: genug für die Seitenleiste. */
 async function seedShell(baseURL: string) {
   const data = seed(baseURL);
   await data.createProject("Moon Base");
   await data.createProject("Mars Base");
   await data.createNote("moon-base", "Hull");
   await data.createNote("mars-base", "Dome");
+  await data.createProject("Empty Box");
   await data.createAgent("comfy-bot", "ComfyUI");
 }
 
@@ -18,30 +19,46 @@ const library = (page: Page) => page.getByRole("heading", { name: "Library", lev
 const card = hitRow;
 const searchField = (page: Page) => page.getByRole("searchbox", { name: "Search text" });
 
-test("sidebar: from the start to the library, a project and an agent", async ({
+test("sidebar: from the start to the library and a project; empty projects only counted", async ({
   page,
   baseURL,
 }) => {
   await setupAdmin(page);
   await seedShell(baseURL);
 
-  // Die Startseite ist der Start (ADR 0029), er steht oben in der Seitenleiste; die Bibliothek folgt über „All assets“.
+  // Die Startseite ist der Start (ADR 0029), er steht oben in der Seitenleiste, darunter die Bibliothek; sonst nichts.
   await page.goto("/");
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();
-  await expect(mainNav(page).getByRole("heading", { name: "Workshop" })).toBeVisible();
   await expect(mainNav(page).getByRole("link", { name: "Start" })).toHaveAttribute(
     "aria-current",
     "page",
   );
-  await expect(mainNav(page).getByRole("link", { name: /Waiting for agents/ })).toHaveCount(0);
-  const all = mainNav(page).getByRole("link", { name: "All assets" });
+  await expect(mainNav(page).getByRole("link")).toHaveText(["Start", /^Library/]);
+  await expect(mainNav(page).getByRole("button")).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Agents" })).toHaveCount(0);
+  const all = mainNav(page).getByRole("link", { name: "Library" });
   await expect(all).not.toHaveAttribute("aria-current", "page");
+
+  // Die Projekte mit Assets nach Name, je in Projektfarbe; das leere zählt die Zeile darunter, sie führt zum Start.
+  await expect(projectNav(page).getByRole("link")).toHaveText([
+    /^Mars Base/,
+    /^Moon Base/,
+    "1 empty project",
+  ]);
+  await expect(projectNav(page).getByRole("link", { name: "Moon Base" })).toHaveAttribute(
+    "data-crate",
+    /\w+/,
+  );
+  await expect(projectNav(page).getByRole("link", { name: "1 empty project" })).toHaveAttribute(
+    "href",
+    "/",
+  );
+
   await all.click();
   await expect(page).toHaveURL(/\/bibliothek$/);
   await expect(library(page)).toBeVisible();
   await expect(all).toHaveAttribute("aria-current", "page");
-  await expect(mainNav(page).getByRole("heading", { name: "Library" })).toBeVisible();
   await expect(card(page, "Hull")).toBeVisible();
   await expect(card(page, "Dome")).toBeVisible();
 
@@ -68,19 +85,26 @@ test("sidebar: from the start to the library, a project and an agent", async ({
   await expect(card(page, "Dome")).toBeVisible();
   await expect(all).toHaveAttribute("aria-current", "page");
 
-  // Auch auf den Seiten eines Projekts bleibt es markiert.
+  // Auch auf den Seiten eines Projekts bleibt es markiert, in seiner Farbe.
   await page.goto("/p/moon-base");
   await expect(page.getByRole("heading", { name: "Moon Base", level: 1 })).toBeVisible();
   await expect(moon).toHaveAttribute("aria-current", "page");
+  const ink = await moon.evaluate((link) => {
+    const style = getComputedStyle(link);
+    return { bg: style.backgroundColor, crate: style.getPropertyValue("--crate").trim() };
+  });
+  expect(ink.crate).not.toBe("");
+  expect(ink.bg).not.toBe("rgba(0, 0, 0, 0)");
 
-  // Ein Agent führt zu dem, was er angelegt hat.
-  const comfy = agentNav(page).getByRole("link", { name: "ComfyUI" });
-  await comfy.click();
-  await expect(page).toHaveURL(/\/bibliothek\?creator=comfy-bot$/);
-  await expect(comfy).toHaveAttribute("aria-current", "page");
+  // Ein leeres Projekt steht da, solange man auf seinen Seiten ist.
+  await page.goto("/p/empty-box");
+  await expect(projectNav(page).getByRole("link", { name: "Empty Box" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(projectNav(page).getByRole("link", { name: /empty project/ })).toHaveCount(0);
 
-  // „Manage“ gibt es nicht mehr; die alte Adresse der Projektliste führt zum Start.
-  await expect(projectNav(page).getByRole("link", { name: "Manage" })).toHaveCount(0);
+  // Die alte Adresse der Projektliste führt zum Start.
   await page.goto("/projekte");
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();
@@ -138,11 +162,10 @@ test("language: the switch translates the sidebar and the page and survives a re
   await page.getByRole("button", { name: "Auf Deutsch umschalten" }).click();
   await expect(page.getByRole("heading", { name: "Bibliothek", level: 1 })).toBeVisible();
   const german = page.getByRole("navigation", { name: "Hauptnavigation" });
-  await expect(german.getByRole("link", { name: "Alle Assets" })).toBeVisible();
-  await expect(german.getByRole("button", { name: "Suche" })).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Projekte" })).toBeVisible();
+  await expect(german.getByRole("link", { name: "Bibliothek" })).toBeVisible();
   await expect(german.getByRole("link", { name: "Start" })).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Agenten" })).toBeVisible();
+  const projects = page.getByRole("navigation", { name: "Projekte" });
+  await expect(projects.getByRole("link", { name: "1 leeres Projekt" })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("lang", "de");
 
   await page.reload();
@@ -183,12 +206,12 @@ test("⌘K: from any page into the search field of the library", async ({ page, 
   await expect(card(page, "Dome")).toBeVisible();
   await expect(card(page, "Hull")).toBeHidden();
 
-  // Der Eintrag „Search“ der Seitenleiste tut dasselbe.
-  await page.goto("/account");
-  await expect(page.getByRole("heading", { name: "Account", level: 1 })).toBeVisible();
-  await mainNav(page).getByRole("button", { name: "Search" }).click();
-  await expect(page).toHaveURL(/\/bibliothek$/);
-  await expect(searchField(page)).toBeFocused();
+  // Die Seitenleiste nennt das Kürzel an der Bibliothek.
+  await expect(mainNav(page).getByRole("link", { name: "Library" })).toHaveAttribute(
+    "aria-keyshortcuts",
+    "Control+K Meta+K",
+  );
+  await expect(mainNav(page).getByRole("link", { name: "Library" })).toContainText(/K$/);
 });
 
 test("projects: create on the start, rename and archive in the settings, restore on the start; the sidebar follows", async ({
@@ -204,7 +227,9 @@ test("projects: create on the start, rename and archive in the settings, restore
   await create.getByLabel("Name").fill("Moon Base");
   await create.getByRole("button", { name: "Save" }).click();
   await expect(create).toBeHidden();
-  await expect(link("Moon Base")).toHaveAttribute("href", "/p/moon-base");
+  // Noch leer: In der Seitenleiste nur gezählt (ADR 0029), auf seinen Seiten steht es da.
+  await expect(link("1 empty project")).toBeVisible();
+  await expect(link("Moon Base")).toHaveCount(0);
 
   await page.goto("/p/moon-base/settings");
   const section = page.getByRole("main").getByRole("region", { name: "Project" });
@@ -225,7 +250,7 @@ test("projects: create on the start, rename and archive in the settings, restore
   await page.goto("/");
   await page.getByText("Archived (1)").click();
   await page.getByRole("button", { name: "Restore Moon Colony" }).click();
-  await expect(link("Moon Colony")).toBeVisible();
+  await expect(link("1 empty project")).toBeVisible();
 });
 
 test("fonts: Bricolage Grotesque, Hanken Grotesk and JetBrains Mono come from our own server and nothing else is requested", async ({
@@ -313,6 +338,22 @@ test.describe("phone", () => {
       }
     }
     expect(small).toEqual([]);
+    await expect(projectNav(page).getByRole("link", { name: "1 empty project" })).toBeVisible();
+    await expectPhoneFit(page, "drawer");
+
+    // Das Benutzermenü geht aus der Schublade auf, mit Verwaltung, Tokens, Konto und Abmelden.
+    await page.getByRole("button", { name: "User menu" }).click();
+    const userMenu = page.getByRole("menu");
+    await expect(userMenu.getByRole("menuitem")).toHaveText([
+      "Administration",
+      "My tokens",
+      "Account",
+      "Sign out",
+    ]);
+    await expectPhoneFit(page, "user menu");
+    await page.keyboard.press("Escape");
+    await expect(userMenu).toBeHidden();
+    await expect(drawer).toBeVisible();
 
     // Ein Projekt zu wählen schließt die Schublade; Esc schließt sie auch.
     await projectNav(page).getByRole("link", { name: "Moon Base" }).click();

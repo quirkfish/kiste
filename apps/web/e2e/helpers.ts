@@ -3,14 +3,12 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect } from "./fixtures.ts";
 
-/** Die Seitenleiste: Hauptnavigation, Projekte und Agenten sind darin je eine eigene Navigation. */
+/** Die Seitenleiste: Hauptnavigation und Projekte sind darin je eine eigene Navigation. */
 export const sidebar = (page: Page) => page.locator("#sidebar");
 /** Hauptnavigation der Seitenleiste: Start und Bibliothek. */
 export const mainNav = (page: Page) => page.getByRole("navigation", { name: "Main" });
 /** Die Projekte der Seitenleiste. */
 export const projectNav = (page: Page) => page.getByRole("navigation", { name: "Projects" });
-/** Die Agenten der Seitenleiste. */
-export const agentNav = (page: Page) => page.getByRole("navigation", { name: "Agents" });
 /**
  * Die Hinweise zu den Aktionen an Kandidaten-Sets am oberen Rand (ADR 0020): „Taken: #3 · Set · Undo“, solange die Aktion
  * zurückgehalten wird, danach kurz „Open asset“, gescheitert „Try again“. `data-state` ist `held`, `sending`, `failed` oder

@@ -9,7 +9,7 @@ const NOW = "2026-01-01T00:00:00.000Z";
 const error = (status: number, code: string, message = code) =>
   Response.json({ error: { code, message } }, { status });
 
-/** Agent mit Standardwerten: aktiv, Name wie Handle; `id` folgt aus dem Handle. */
+/** Agent mit Standardwerten: aktiv, Name wie Handle, nie aktiv gewesen; `id` folgt aus dem Handle. */
 export function agent(handle: string, fields: Partial<Agent> = {}): Agent {
   return {
     id: `agent-${handle}`,
@@ -17,6 +17,7 @@ export function agent(handle: string, fields: Partial<Agent> = {}): Agent {
     name: handle,
     disabledAt: null,
     createdAt: NOW,
+    lastActiveAt: null,
     ...fields,
   };
 }

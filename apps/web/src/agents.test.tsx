@@ -92,17 +92,21 @@ test("Agentenliste lässt sich nicht laden: Meldung mit „Try again“", async 
   await card("Comfy Bot");
 }, 15_000);
 
-test("Admin: Agenten mit Handle und Datum, nach Handle sortiert, deaktivierte gekennzeichnet", async () => {
-  fakeServer({ loggedIn: true, agents: [OLD, COMFY] });
+test("Admin: Agenten mit Handle, Datum und letzter Aktivität, nach Handle sortiert, deaktivierte gekennzeichnet", async () => {
+  // Die letzte Aktivität stand bis ADR 0029 in der Seitenleiste; jetzt sehen globale Admins sie hier.
+  const active = { ...COMFY, lastActiveAt: new Date(Date.now() - 2 * 60 * 60_000).toISOString() };
+  fakeServer({ loggedIn: true, agents: [OLD, active] });
   renderApp("/admin/agents");
 
   const comfy = await card("Comfy Bot");
   expect(comfy.getByText("@comfy-bot")).toBeTruthy();
   expect(comfy.getByText("Created Jan 1, 2026")).toBeTruthy();
+  expect(comfy.getByText("last active 2 hours ago")).toBeTruthy();
   expect(comfy.queryByText("Disabled")).toBeNull();
   expect(comfy.getByRole("button", { name: "Disable Comfy Bot" })).toBeTruthy();
   const old = await card("Old Bot");
   expect(old.getByText("Disabled")).toBeTruthy();
+  expect(old.getByText("never active")).toBeTruthy();
   expect(old.getByRole("button", { name: "Enable Old Bot" })).toBeTruthy();
   // Nach Handle sortiert.
   const list = within(screen.getByRole("list", { name: "Agents" }));

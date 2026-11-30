@@ -325,6 +325,12 @@ describe("Agenten", () => {
     expect(byHandle().get("comfy-bot")?.lastActiveAt).toEqual(new Date(5000));
     revokeApiToken(db, bot.id, second.apiToken.id);
     expect(byHandle().get("comfy-bot")?.lastActiveAt).toEqual(new Date(5000));
+    // Dieselbe Zeit steht in der Verwaltung der Agenten (`listAgents`, `getAgent`).
+    expect(listAgents(db).map((a) => [a.handle, a.lastActiveAt])).toEqual([
+      ["comfy-bot", new Date(5000)],
+      ["idle-bot", null],
+    ]);
+    expect(getAgent(db, bot.id).lastActiveAt).toEqual(new Date(5000));
 
     // Bei Menschen fehlt das Feld ganz.
     expect(byHandle().get("anna")).toEqual({

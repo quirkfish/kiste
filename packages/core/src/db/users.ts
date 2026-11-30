@@ -379,6 +379,8 @@ export function deleteSession(db: Conn, token: string) {
 export type Agent = Pick<User, "id" | "handle" | "name"> & {
   disabledAt: Date | null;
   createdAt: Date;
+  /** Jüngste Nutzung eines seiner Tokens, auch widerrufener oder abgelaufener; `null`, solange keines benutzt wurde. */
+  lastActiveAt: Date | null;
 };
 
 const agentColumns = {
@@ -387,6 +389,11 @@ const agentColumns = {
   name: users.name,
   disabledAt: users.disabledAt,
   createdAt: users.createdAt,
+  // `users.id` ausgeschrieben wie in `selectAccounts`; `max` überspringt NULL (unbenutzte Tokens), `mapWith` macht ein Datum daraus.
+  lastActiveAt:
+    sql<Date | null>`(SELECT max(t.last_used_at) FROM api_tokens t WHERE t.user_id = users.id)`.mapWith(
+      apiTokens.lastUsedAt,
+    ),
 };
 
 function checkName(name: string) {

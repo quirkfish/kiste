@@ -1,23 +1,49 @@
-// Bausteine der Seitenleiste, die Hauptnavigation, Projekte und Agenten teilen.
+// Bausteine der Seitenleiste (ADR 0029, Abschnitt 1 und 4), die Hauptnavigation und Projekte teilen.
 import { useLocation } from "@tanstack/react-router";
 import { type ReactNode, useId } from "react";
 import { navScope } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 
+/** Was jede Zeile der Seitenleiste hat: auf dem Handy mindestens 44 px hoch, Fokusring, Text abgeschnitten statt umbrochen. */
+const NAV_ROW = cn(
+  "group flex min-h-11 w-full min-w-0 items-center gap-2.5 rounded-button px-2.5 text-left font-semibold text-sm",
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+);
+
 /**
- * Eine Zeile der Seitenleiste: auf dem Handy mindestens 44 px hoch, am Rechner 36 px. Der aktuelle Eintrag
- * (`aria-current`) liegt hell auf dem Grund. Als Link und als Knopf zu verwenden.
+ * Start und Bibliothek: am Rechner 42 px hoch; der aktuelle Eintrag (`aria-current`) liegt als helle Fläche mit Kante auf
+ * dem Grund. Als Link und als Knopf zu verwenden.
  */
 export const NAV_ITEM = cn(
-  "flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2.5 text-left font-medium text-sidebar-foreground text-sm lg:min-h-9",
-  "focus-visible:outline-2 focus-visible:outline-ring",
-  "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-  "aria-[current=page]:bg-card aria-[current=page]:font-semibold aria-[current=page]:text-foreground aria-[current=page]:shadow-xs aria-[current=page]:ring-1 aria-[current=page]:ring-sidebar-border",
+  NAV_ROW,
+  "text-sidebar-foreground/80 hover:bg-accent hover:text-foreground lg:min-h-[42px]",
+  "aria-[current=page]:bg-card aria-[current=page]:text-foreground aria-[current=page]:shadow-edge aria-[current=page]:ring-1 aria-[current=page]:ring-border",
+);
+
+/**
+ * Ein Projekt (ADR 0029, Abschnitt 3 und 4): eine Fläche, leicht in Projektfarbe getönt, mit Kante darunter; das aktuelle
+ * (`aria-current`) ganz in Projektfarbe mit `--crate-ink`. Die Farbe setzt `data-crate` am Eintrag; ohne bekannte Farbe
+ * steht die Zeile neutral.
+ */
+export const PROJECT_ITEM = cn(
+  NAV_ROW,
+  "gap-3 pr-3 pl-[11px] text-foreground lg:min-h-[50px]",
+  "bg-[color-mix(in_oklab,var(--crate,var(--muted-foreground))_15%,var(--secondary))] shadow-edge [--tw-shadow-color:color-mix(in_oklab,var(--crate,var(--muted-foreground))_38%,var(--edge))]",
+  "hover:bg-[color-mix(in_oklab,var(--crate,var(--muted-foreground))_28%,var(--secondary))]",
+  "aria-[current=page]:bg-[var(--crate,var(--card))] aria-[current=page]:text-[var(--crate-ink,var(--foreground))] aria-[current=page]:[--tw-shadow-color:color-mix(in_oklab,var(--crate,var(--edge))_58%,black)]",
+);
+
+/**
+ * Eine leise Zeile ohne Fläche, wie „n leere Projekte“. Sie markiert sich nicht: Zeigt sie auf den Start, setzt der Router
+ * dort zwar `aria-current` (richtig, es ist die Seite), die Markierung trägt aber „Start“ oben.
+ */
+export const QUIET_ITEM = cn(
+  NAV_ROW,
+  "font-medium text-[13px] text-muted-foreground hover:bg-accent hover:text-foreground lg:min-h-[34px]",
 );
 
 /** Überschrift einer Gruppe der Seitenleiste. */
-export const NAV_LABEL =
-  "px-2.5 pb-1.5 font-semibold text-muted-foreground text-xs uppercase tracking-wide";
+export const NAV_LABEL = "px-3 pt-2 pb-1.5 font-semibold text-muted-foreground text-xs";
 
 /** Gruppe der Seitenleiste als eigene Navigation, benannt nach ihrer Überschrift. */
 export function NavSection({ label, children }: { label: string; children: ReactNode }) {
@@ -40,8 +66,9 @@ export function useNavScope() {
 
 /**
  * Eine Zahl als Marke am Eintrag der Seitenleiste; bei 0 oder solange sie fehlt, steht nichts da. Mit `label` steht es
- * dahinter („3 neu“). Dunkel (`calm` aus) ruft: die „Fragen an dich“ am Start; sonst ist sie zurückhaltend, wie
- * „n neu“ an den Projekten.
+ * dahinter („3 neu“). Dunkel (`calm` aus) ruft: die „Fragen an dich“ am Start; sonst ist sie zurückhaltend im Ton „neu“,
+ * wie „n neu“ an den Projekten, und auf der Fläche des aktuellen Projekts ein dunklerer Ton derselben Farbe. Sie
+ * schrumpft nie, auch nicht dreistellig: Abgeschnitten wird der Name daneben.
  */
 export function Count({
   value,
@@ -56,8 +83,10 @@ export function Count({
   return (
     <span
       className={cn(
-        "mono ml-auto inline-flex h-5 min-w-[22px] shrink-0 items-center justify-center whitespace-nowrap rounded-full px-[7px] font-semibold text-xs",
-        calm ? "bg-sidebar-border text-foreground" : "bg-primary text-primary-foreground",
+        "mono ml-auto inline-flex h-5 min-w-6 shrink-0 items-center justify-center whitespace-nowrap rounded-full px-[7px] font-semibold text-[11.5px] tabular-nums",
+        calm
+          ? "bg-state-new text-state-new-fg group-aria-[current=page]:bg-black/20 group-aria-[current=page]:text-inherit"
+          : "bg-primary text-primary-foreground",
       )}
     >
       {label ? (

@@ -4258,6 +4258,13 @@
           },
           "createdAt": {
             "type": "string"
+          },
+          "lastActiveAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Jüngste Nutzung eines seiner Tokens (auch widerrufener); `null`, solange keines benutzt wurde"
           }
         },
         "required": [
@@ -4265,7 +4272,8 @@
           "handle",
           "name",
           "disabledAt",
-          "createdAt"
+          "createdAt",
+          "lastActiveAt"
         ]
       },
       "AgentCreate": {

@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import i18n from "i18next";
 import { afterEach, expect, test, vi } from "vitest";
+import { castEntry } from "./test-cast";
 import {
   fakeServer,
   hit,
@@ -15,6 +16,7 @@ import {
 const SPACE = project("space-boys", { name: "Space Boys" });
 const MOON = project("moon-base", { name: "Moon Base" });
 const OLD = project("old-stuff", { name: "Old Stuff", archivedAt: "2026-01-02T00:00:00.000Z" });
+const EMPTY = project("empty-box", { name: "Empty Box" });
 // `GET /users` liefert Menschen und Agenten nach Handle sortiert.
 const BLENDER = { id: "u-blender", handle: "blender", name: "Blender", kind: "agent" } as const;
 const COMFY = { id: "u-comfy", handle: "comfy-bot", name: "ComfyUI", kind: "agent" } as const;
@@ -22,6 +24,11 @@ const RAINER = { id: "u1", handle: "rainer", name: "Rainer", kind: "human" } as 
 
 const HULL = hit("space-boys", "Hull");
 const CABIN = hit("moon-base", "Cabin");
+/** Je ein entschiedenes Asset: Die Projekte sind nicht leer und haben nichts Neues (die Seitenleiste zeigt „n new“). */
+const STOCK = [
+  hit("space-boys", "Anchor", { status: "approved" }),
+  hit("moon-base", "Dome", { status: "approved" }),
+];
 
 afterEach(() => {
   cleanup();
@@ -35,10 +42,11 @@ const searches = (calls: { route: string; query: URLSearchParams }[]) =>
   calls.filter((c) => c.route === "GET /search");
 
 // Der erste Test der Datei lädt die Routen-Chunks kalt; auf dem NAS-Runner braucht er dafür mehrere Sekunden.
-test("Seitenleiste: Start mit dem Zähler der Fragen, Bibliothek, aktive Projekte und nur die Agenten", async () => {
+test("Seitenleiste: Start mit dem Zähler der Fragen, Bibliothek, die Projekte mit Assets nach Name, die leeren gezählt", async () => {
   fakeServer({
     loggedIn: true,
-    projects: [SPACE, MOON, OLD],
+    projects: [SPACE, MOON, OLD, EMPTY],
+    assets: STOCK,
     users: [BLENDER, COMFY, RAINER],
     inbox: {
       me: [inboxEntry("space-boys", "Hull"), inboxEntry("moon-base", "Cabin")],
@@ -49,34 +57,37 @@ test("Seitenleiste: Start mit dem Zähler der Fragen, Bibliothek, aktive Projekt
 
   const main = await nav("Main");
   // Der Start mit der Zahl der „Fragen an dich“ (ADR 0029); für „Bei Claude“ gibt es keinen Zähler und keinen Eintrag.
-  expect(main.getByRole("heading", { name: "Workshop" })).toBeTruthy();
   const start = await main.findByRole("link", { name: "Start 2" });
   expect(start.getAttribute("href")).toBe("/");
-  expect(main.queryByRole("link", { name: /Waiting for agents/ })).toBeNull();
   // Auf der Bibliothek ist er nicht die aktuelle Ansicht.
   expect(start.getAttribute("aria-current")).toBeNull();
-
-  expect(main.getByRole("heading", { name: "Library" })).toBeTruthy();
-  expect(main.getByRole("link", { name: "All assets" }).getAttribute("href")).toBe("/bibliothek");
-  expect(main.getByRole("button", { name: "Search" })).toBeTruthy();
+  // Die Bibliothek ist ein Eintrag; „Search“, „All assets“ und die Gruppen „Workshop“ und „Library“ gibt es nicht mehr.
+  const library = main.getByRole("link", { name: "Library" });
+  expect(library.getAttribute("href")).toBe("/bibliothek");
+  expect(library.getAttribute("aria-keyshortcuts")).toBe("Control+K Meta+K");
+  expect(main.getAllByRole("link")).toHaveLength(2);
+  expect(main.queryByRole("button")).toBeNull();
+  expect(main.queryByRole("heading")).toBeNull();
 
   const projects = await nav("Projects");
-  const link = (name: string) => projects.getByRole("link", { name }).getAttribute("href");
-  await projects.findByRole("link", { name: "Space Boys" });
-  // Projekte führen auf ihre Seite, die Besetzung (ADR 0025).
-  expect(link("Moon Base")).toBe("/p/moon-base");
-  expect(link("Space Boys")).toBe("/p/space-boys");
-  expect(projects.queryByRole("link", { name: "Old Stuff" })).toBeNull();
-  expect(projects.getAllByRole("link")).toHaveLength(2);
+  // Projekte führen auf ihre Seite, die Besetzung (ADR 0025), nach Name; das leere zählt die Zeile darunter, sie führt
+  // zum Start mit den Chips „Leer“. Archiviertes steht nicht da.
+  await projects.findByRole("link", { name: "1 empty project" });
+  expect(projects.getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")])).toEqual(
+    [
+      ["Moon Base", "/p/moon-base"],
+      ["Space Boys", "/p/space-boys"],
+      ["1 empty project", "/"],
+    ],
+  );
+  // Der volle Name steht auch als `title` da, falls die Breite ihn kürzt; die Kiste ist Schmuck.
+  expect(projects.getByText("Moon Base").getAttribute("title")).toBe("Moon Base");
+  expect(projects.getByRole("link", { name: "Moon Base" }).getAttribute("data-crate")).toBe(
+    "amber",
+  );
 
-  const agents = await nav("Agents");
-  const agentLinks = await agents.findAllByRole("link");
-  expect(agentLinks.map((a) => a.getAttribute("href"))).toEqual([
-    "/bibliothek?creator=blender",
-    "/bibliothek?creator=comfy-bot",
-  ]);
-  expect(agents.getByRole("link", { name: /^ComfyUI/ })).toBeTruthy();
-  expect(agents.queryByRole("link", { name: /^Rainer/ })).toBeNull();
+  // Die Gruppe „Agents“ gibt es nicht mehr (ADR 0029); die Agenten stehen in der Verwaltung.
+  expect(screen.queryByRole("navigation", { name: "Agents" })).toBeNull();
 }, 30_000);
 
 test("ohne Fragen steht kein Zähler am Start", async () => {
@@ -87,85 +98,64 @@ test("ohne Fragen steht kein Zähler am Start", async () => {
   expect(await main.findByRole("link", { name: "Start" })).toBeTruthy();
 });
 
-test("Agenten: „aktiv vor …“ aus der letzten Nutzung, ein Punkt für „gerade aktiv“", async () => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date("2026-10-20T12:00:00.000Z"));
-  const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+test("Zähler: „n new“ am Projekt, auch dreistellig; ohne leere Projekte keine Zeile dafür", async () => {
   fakeServer({
     loggedIn: true,
-    users: [
-      { ...BLENDER, lastActiveAt: ago(120) },
-      { ...COMFY, lastActiveAt: ago(2) },
-      { id: "u-claude", handle: "claude", name: "Claude", kind: "agent", lastActiveAt: null },
-      RAINER,
-    ],
+    projects: [SPACE, MOON],
+    assets: STOCK,
+    cast: {
+      "space-boys": {
+        items: Array.from({ length: 280 }, (_, i) =>
+          castEntry("space-boys", `New ${i}`, { state: "new" }),
+        ),
+      },
+    },
   });
   renderApp("/bibliothek");
 
-  const agents = await nav("Agents");
-  const comfy = await agents.findByRole("link", { name: /^ComfyUI/ });
-  expect(comfy.textContent).toContain("active 2 minutes ago");
-  expect(comfy.querySelector("[data-active=true]")).toBeTruthy();
-  const blender = agents.getByRole("link", { name: /^Blender/ });
-  expect(blender.textContent).toContain("active 2 hours ago");
-  expect(blender.querySelector("[data-active=false]")).toBeTruthy();
-  const claude = agents.getByRole("link", { name: /^Claude/ });
-  expect(claude.textContent).toContain("never active");
-  expect(claude.querySelector("[data-active=false]")).toBeTruthy();
-  // Der Name des Links beginnt mit dem Agenten; die Marke (abgerundetes Quadrat) ist Schmuck, die Überschrift sagt „Agents“.
-  expect(comfy.textContent).toMatch(/^ComfyUI active/);
-  expect(within(comfy).queryByRole("img")).toBeNull();
+  const projects = await nav("Projects");
+  expect(await projects.findByRole("link", { name: "Space Boys, 280 new" })).toBeTruthy();
+  expect(projects.getByRole("link", { name: "Moon Base" })).toBeTruthy();
+  expect(projects.queryByRole("link", { name: /empty/ })).toBeNull();
 });
 
-test("ohne Agenten gibt es den Abschnitt „Agents“ nicht", async () => {
-  fakeServer({ loggedIn: true, projects: [SPACE], users: [RAINER] });
-  renderApp("/bibliothek");
-
-  await (await nav("Projects")).findByRole("link", { name: "Space Boys" });
-  await waitFor(() => expect(screen.queryByRole("status", { name: "Loading …" })).toBeNull());
-  expect(screen.queryByRole("navigation", { name: "Agents" })).toBeNull();
-});
-
-test("Agenten: Ladefehler zeigen sich im Abschnitt, „Try again“ lädt sie", async () => {
-  const state = { loggedIn: true, users: [COMFY], failing: ["GET /users"] };
-  fakeServer(state);
-  renderApp("/bibliothek");
-
-  const agents = await nav("Agents");
-  const alert = await agents.findByRole("alert");
-  expect(alert.textContent).toBe("Internal server errorTry again");
-
-  state.failing = [];
-  fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
-  await agents.findByRole("link", { name: /^ComfyUI/ });
-  expect(screen.queryByRole("alert")).toBeNull();
-}, 15_000); // das Wiederholen der Abfrage wartet eine Sekunde, ehe sie aufgibt
-
-test("markiert ist genau ein Eintrag: Alle Assets, das Projekt oder der Agent der Adresse", async () => {
-  fakeServer({ loggedIn: true, projects: [SPACE], users: [COMFY] });
+test("markiert ist genau ein Eintrag: die Bibliothek oder das Projekt der Adresse", async () => {
+  fakeServer({ loggedIn: true, projects: [SPACE], assets: STOCK });
   const router = renderApp("/bibliothek?q=hull");
 
-  const all = await screen.findByRole("link", { name: "All assets" });
+  const library = await screen.findByRole("link", { name: "Library" });
   const space = await screen.findByRole("link", { name: "Space Boys" });
-  const comfy = await screen.findByRole("link", { name: /^ComfyUI/ });
-  const marked = () =>
-    [all, space, comfy].map((link) => link.getAttribute("aria-current") === "page");
+  const marked = () => [library, space].map((link) => link.getAttribute("aria-current") === "page");
 
-  // Suchbegriff und Filter ändern nichts daran, welche Ansicht gemeint ist.
-  expect(marked()).toEqual([true, false, false]);
+  // Suchbegriff, Filter und Ersteller ändern nichts daran, welche Ansicht gemeint ist.
+  expect(marked()).toEqual([true, false]);
   router.history.push("/bibliothek?type=image");
-  await waitFor(() => expect(marked()).toEqual([true, false, false]));
+  await waitFor(() => expect(marked()).toEqual([true, false]));
+  router.history.push("/bibliothek?creator=comfy-bot");
+  await waitFor(() => expect(marked()).toEqual([true, false]));
 
   router.history.push("/bibliothek?project=space-boys&type=image");
-  await waitFor(() => expect(marked()).toEqual([false, true, false]));
-  router.history.push("/bibliothek?creator=comfy-bot");
-  await waitFor(() => expect(marked()).toEqual([false, false, true]));
+  await waitFor(() => expect(marked()).toEqual([false, true]));
   // In einem Projekt (seine Seite) bleibt es markiert, wie bisher.
   router.history.push("/p/space-boys");
-  await waitFor(() => expect(marked()).toEqual([false, true, false]));
+  await waitFor(() => expect(marked()).toEqual([false, true]));
   // Anderswo ist nichts markiert.
   router.history.push("/account");
-  await waitFor(() => expect(marked()).toEqual([false, false, false]));
+  await waitFor(() => expect(marked()).toEqual([false, false]));
+});
+
+test("ein leeres Projekt steht in der Seitenleiste, solange man auf seinen Seiten ist", async () => {
+  fakeServer({ loggedIn: true, projects: [SPACE, EMPTY], assets: STOCK });
+  const router = renderApp("/p/empty-box");
+
+  const projects = await nav("Projects");
+  const empty = await projects.findByRole("link", { name: "Empty Box" });
+  expect(empty.getAttribute("aria-current")).toBe("page");
+  expect(projects.queryByRole("link", { name: /empty project/ })).toBeNull();
+
+  router.history.push("/bibliothek");
+  await projects.findByRole("link", { name: "1 empty project" });
+  expect(projects.queryByRole("link", { name: "Empty Box" })).toBeNull();
 });
 
 test("`/` ist der Start, und die Seitenleiste markiert ihn; alte Adressen des Eingangs landen auch dort", async () => {
@@ -176,7 +166,7 @@ test("`/` ist der Start, und die Seitenleiste markiert ihn; alte Adressen des Ei
   expect(router.state.location.pathname).toBe("/");
   const main = await nav("Main");
   const marked = () =>
-    ["Start", "All assets"].map(
+    ["Start", "Library"].map(
       (name) => main.getByRole("link", { name }).getAttribute("aria-current") === "page",
     );
   expect(marked()).toEqual([true, false]);
@@ -303,17 +293,6 @@ test("⌘K gilt nicht in einem offenen Dialog: Die Seite dahinter bleibt, wo sie
   expect(router.state.location.pathname).toBe("/");
 });
 
-test("der Eintrag „Search“ in der Seitenleiste tut dasselbe wie ⌘K", async () => {
-  fakeServer({ loggedIn: true });
-  const router = renderApp("/account");
-
-  fireEvent.click(await (await nav("Main")).findByRole("button", { name: "Search" }));
-
-  await waitFor(() => expect(router.state.location.pathname).toBe("/bibliothek"));
-  const field = await screen.findByRole("searchbox", { name: "Search text" });
-  await waitFor(() => expect(document.activeElement).toBe(field));
-});
-
 test("Hell/Dunkel: der Schalter unten in der Seitenleiste setzt die Klasse und merkt sich die Wahl", async () => {
   fakeServer({ loggedIn: true });
   renderApp("/bibliothek");
@@ -333,20 +312,16 @@ test("Hell/Dunkel: der Schalter unten in der Seitenleiste setzt die Klasse und m
 });
 
 test("Sprache: die Seitenleiste folgt dem Umschalter", async () => {
-  fakeServer({ loggedIn: true, projects: [SPACE], users: [COMFY] });
+  fakeServer({ loggedIn: true, projects: [SPACE], assets: STOCK });
   renderApp("/bibliothek");
 
   try {
     fireEvent.click(await screen.findByRole("button", { name: "Auf Deutsch umschalten" }));
-    const library = await nav("Hauptnavigation");
-    expect(library.getByRole("heading", { name: "Werkstatt" })).toBeTruthy();
-    expect(library.getByRole("link", { name: "Start" })).toBeTruthy();
-    expect(library.getByRole("heading", { name: "Bibliothek" })).toBeTruthy();
-    expect(library.getByRole("link", { name: "Alle Assets" })).toBeTruthy();
-    expect(library.getByRole("button", { name: "Suche" })).toBeTruthy();
+    const main = await nav("Hauptnavigation");
+    expect(main.getByRole("link", { name: "Start" })).toBeTruthy();
+    expect(main.getByRole("link", { name: "Bibliothek" })).toBeTruthy();
     const projects = await nav("Projekte");
     expect(await projects.findByRole("link", { name: "Space Boys" })).toBeTruthy();
-    expect(await nav("Agenten")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Bibliothek", level: 1 })).toBeTruthy();
   } finally {
     await i18n.changeLanguage("en");

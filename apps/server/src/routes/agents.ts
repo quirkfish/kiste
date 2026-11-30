@@ -30,6 +30,10 @@ const AgentSchema = z
       .nullable()
       .openapi({ description: "Gesetzt, solange der Agent deaktiviert ist" }),
     createdAt: z.string(),
+    lastActiveAt: z.string().nullable().openapi({
+      description:
+        "Jüngste Nutzung eines seiner Tokens (auch widerrufener); `null`, solange keines benutzt wurde",
+    }),
   })
   .openapi("Agent");
 
@@ -39,6 +43,7 @@ const toAgentDto = (a: Agent): z.infer<typeof AgentSchema> => ({
   name: a.name,
   disabledAt: a.disabledAt?.toISOString() ?? null,
   createdAt: a.createdAt.toISOString(),
+  lastActiveAt: a.lastActiveAt?.toISOString() ?? null,
 });
 
 const AgentParam = z.object({

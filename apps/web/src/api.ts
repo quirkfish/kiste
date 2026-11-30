@@ -641,21 +641,6 @@ export const agentsQuery = queryOptions({
   queryFn: async ({ signal }) => unwrap(await client.api.GET("/agents", { signal })).items,
 });
 
-/**
- * Die Agenten für die Seitenleiste, nach Handle, ohne deaktivierte. Jede angemeldete Person darf sie sehen (anders als
- * `agentsQuery`, nur für Admins). Liegt unter `AGENTS_KEY`: Wer Agenten anlegt, umbenennt oder deaktiviert, frischt sie auf.
- * ponytail: `GET /users` kennt keinen Filter nach Art; die Abfrage holt die ersten 100 Benutzer (das Maximum) und behält die
- * Agenten. Gibt es einmal mehr als 100 Menschen und Agenten, braucht der Server einen Filter `kind`.
- */
-export const agentNavQuery = queryOptions({
-  queryKey: [...AGENTS_KEY, "nav"],
-  queryFn: async ({ signal }) =>
-    unwrap(
-      await client.api.GET("/users", { params: { query: { limit: 100 } }, signal }),
-    ).items.filter((user) => user.kind === "agent"),
-  staleTime: 60_000,
-});
-
 /** Wurzel der Konto-Queries; wer ein Konto deaktiviert, aktiviert oder sein Admin-Recht ändert, macht damit die Liste ungültig. */
 export const ACCOUNTS_KEY = ["accounts"] as const;
 
@@ -748,7 +733,7 @@ export const membersQuery = (project: string) =>
  * Die Benutzer, unter denen „Mitglied hinzufügen“ wählt: alle, die die angemeldete Person sieht (globale Admins jeden
  * aktiven Menschen, Projekt-Admins die Mitglieder ihrer anderen Projekte, #184); Agenten und Mitglieder filtert die Seite.
  * ponytail: `GET /users` liefert höchstens 100 und kennt keinen Filter nach Art; mit mehr Menschen und Agenten fehlen
- * welche in der Auswahl. Dann braucht der Server einen Filter `kind` (wie bei `agentNavQuery`) oder die Auswahl eine Suche.
+ * welche in der Auswahl. Dann braucht der Server einen Filter `kind` oder die Auswahl eine Suche.
  */
 export const memberCandidatesQuery = queryOptions({
   queryKey: [...MEMBERS_KEY, "candidates"],

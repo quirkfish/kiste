@@ -303,21 +303,21 @@ test("wall: tiles with strip, legend and “Start pass”; empty projects as chi
   const empty = page.getByRole("list", { name: "Empty" });
   await expect(empty.getByRole("link")).toHaveText(["Moon Base"]);
 
-  // Neues Projekt (globaler Admin): Es steht danach unter „Leer“ und in der Seitenleiste.
+  // Neues Projekt (globaler Admin): Es steht danach unter „Leer“ und in der Seitenleiste unter den leeren gezählt.
   await page.getByRole("button", { name: "New project" }).click();
   const create = page.getByRole("dialog", { name: "New project" });
   await create.getByLabel("Name").fill("Asteroids");
   await create.getByRole("button", { name: "Save" }).click();
   await expect(create).toBeHidden();
   await expect(empty.getByRole("link", { name: "Asteroids" })).toBeVisible();
-  await expect(projectNav(page).getByRole("link", { name: "Asteroids" })).toBeVisible();
+  await expect(projectNav(page).getByRole("link", { name: "2 empty projects" })).toBeVisible();
 
   // Archiviert (1): zugeklappt; Wiederherstellen bringt das Projekt zurück.
   await page.getByText("Archived (1)").click();
   await page.getByRole("button", { name: "Restore Old Stuff" }).click();
   await expect(page.getByText(/^Archived/)).toHaveCount(0);
   await expect(empty.getByRole("link", { name: "Old Stuff" })).toBeVisible();
-  await expect(projectNav(page).getByRole("link", { name: "Old Stuff" })).toBeVisible();
+  await expect(projectNav(page).getByRole("link", { name: "3 empty projects" })).toBeVisible();
 
   // Ein Klick auf die Kachel öffnet das Projekt.
   await tile.getByRole("link", { name: "Space Boys" }).click();

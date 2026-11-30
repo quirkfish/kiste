@@ -76,7 +76,8 @@ test("a project admin restores their archived project on the start, not another 
   await expect(main(page).getByRole("button", { name: "Restore Moon Base" })).toHaveCount(0);
   await expect(main(page).getByRole("button", { name: "New project" })).toHaveCount(0);
   await main(page).getByRole("button", { name: "Restore Space Boys" }).click();
-  await expect(projectNav(page).getByRole("link", { name: "Space Boys" })).toBeVisible();
+  // Ohne Assets zählt die Seitenleiste es unter den leeren (ADR 0029).
+  await expect(projectNav(page).getByRole("link", { name: "1 empty project" })).toBeVisible();
   await expect(main(page).getByText("Archived (1)")).toBeVisible();
 });
 

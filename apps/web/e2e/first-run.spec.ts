@@ -40,7 +40,9 @@ test("first run: set up, sign out, sign in, create a project", async ({ page }) 
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toBeHidden();
 
-  // Das neue Projekt steht in der Seitenleiste als Filter der Bibliothek, mit dem Slug aus dem Namen in der Adresse.
-  const link = projectNav(page).getByRole("link", { name: "Moon Base" });
+  // Das neue Projekt ist noch leer: Es steht als Chip unter „Leer“ auf dem Start, mit dem Slug aus dem Namen in der
+  // Adresse; die Seitenleiste zählt es nur (ADR 0029).
+  const link = page.getByRole("list", { name: "Empty" }).getByRole("link", { name: "Moon Base" });
   await expect(link).toHaveAttribute("href", "/p/moon-base");
+  await expect(projectNav(page).getByRole("link", { name: "1 empty project" })).toBeVisible();
 });

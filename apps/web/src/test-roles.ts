@@ -15,10 +15,12 @@ export function asRole(role: ProjectRole, slug = "space-boys"): Pick<FakeState, 
 
 /**
  * Wartet, bis die Seitenleiste das Projekt `name` zeigt: Sie teilt `projectsQuery` mit `useCan`, ab dann kennt die
- * Oberfläche die Rolle. Vorher bestünde ein Test auf fehlende Knöpfe auch ohne Rollenprüfung.
+ * Oberfläche die Rolle. Vorher bestünde ein Test auf fehlende Knöpfe auch ohne Rollenprüfung. Ein Projekt ohne Assets
+ * steht dort nur als Zahl in „n empty projects“ (ADR 0029), außer man ist auf seinen Seiten.
  */
 export async function roleLoaded(name: string) {
-  const nav = await screen.findByRole("navigation", { name: "Projects" });
+  const nav = within(await screen.findByRole("navigation", { name: "Projects" }));
   // Hinter dem Namen kann die ruhige Marke „n neu“ stehen (ADR 0025).
-  await within(nav).findByRole("link", { name: new RegExp(`^${name}(, \\d+ new)?$`) });
+  const link = new RegExp(`^(${name}(, \\d+ new)?|\\d+ empty projects?)$`);
+  await nav.findAllByRole("link", { name: link });
 }

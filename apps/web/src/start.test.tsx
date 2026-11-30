@@ -305,7 +305,8 @@ test("archivierte Projekte lassen sich aufklappen und wiederherstellen", async (
   fireEvent.click(await main.findByText("Archived (1)"));
   fireEvent.click(main.getByRole("button", { name: "Restore Old Stuff" }));
 
-  await sidebar().findByRole("link", { name: "Old Stuff" });
+  // Beide ohne Assets: Die Seitenleiste zählt sie unter „n empty projects“ (ADR 0029).
+  await sidebar().findByRole("link", { name: "2 empty projects" });
   expect(calls.map((c) => c.route)).toContain("POST /projects/id-old-stuff/unarchive");
   // Nichts Archiviertes mehr: Der Abschnitt verschwindet, das Projekt steht unter „Leer“ (es hat keine Assets).
   await waitFor(() => expect(main.queryByText(/^Archived/)).toBeNull());
@@ -335,11 +336,11 @@ test("Projekt anlegen: Slug folgt dem Namen, bis er von Hand geändert wird", as
     slug: "rumpf",
     description: "Das Wrack",
   });
-  const link = await sidebar().findByRole("link", { name: "Bergeschlepper Rumpf 2" });
-  expect(link.getAttribute("href")).toBe("/p/rumpf");
-  // Noch ohne Assets: ein Chip unter „Leer“.
+  // Noch ohne Assets: ein Chip unter „Leer“, in der Seitenleiste nur gezählt (ADR 0029).
   const empty = within(await (await page()).findByRole("list", { name: "Empty" }));
-  expect(await empty.findByRole("link", { name: "Bergeschlepper Rumpf 2" })).toBeTruthy();
+  const link = await empty.findByRole("link", { name: "Bergeschlepper Rumpf 2" });
+  expect(link.getAttribute("href")).toBe("/p/rumpf");
+  expect(sidebar().getByRole("link", { name: "1 empty project" }).getAttribute("href")).toBe("/");
 });
 
 test("vergebener Slug: Fehlermeldung, Dialog bleibt mit den Eingaben offen", async () => {
@@ -512,7 +513,7 @@ test("unbekanntes Projekt: 404-Seite im App-Rahmen, ohne Wiederholungen", async 
   renderApp("/p/gibt-es-nicht");
 
   await screen.findByRole("heading", { name: "Page not found" });
-  expect(sidebar().getByRole("link", { name: "Space Boys" })).toBeTruthy();
+  expect(await sidebar().findByRole("link", { name: "1 empty project" })).toBeTruthy();
   expect(calls.filter((c) => c.route === "GET /projects/gibt-es-nicht").length).toBe(1);
 });
 
@@ -535,7 +536,11 @@ test("unbekannte Adresse ohne Anmeldung führt zum Login mit Rücksprung", async
 });
 
 test("Handy: Menü öffnet die Seitenleiste, ein Projekt schließt sie wieder", async () => {
-  fakeServer({ loggedIn: true, projects: [SPACE] });
+  fakeServer({
+    loggedIn: true,
+    projects: [SPACE],
+    cast: { "space-boys": castOf("space-boys", { never: 1 }) },
+  });
   const router = renderApp("/");
 
   const menu = await screen.findByRole("button", { name: "Menu" });

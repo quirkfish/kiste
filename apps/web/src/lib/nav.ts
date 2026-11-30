@@ -1,64 +1,53 @@
-// Die Seitenleiste als Liste (ADR 0012): Gruppen mit Einträgen, die sich einzeln ein- und ausschalten lassen. Die
-// Darstellung steht in `components/sidebar.tsx`; hier liegt, was sich ohne React prüfen lässt.
-import { HomeIcon, LayoutGridIcon, type LucideIcon, SearchIcon } from "lucide-react";
+// Die Seitenleiste (ADR 0029, Abschnitt 1): Start, Bibliothek und die Projekte. Die Darstellung steht in
+// `components/sidebar.tsx`; hier liegt, was sich ohne React prüfen lässt.
+import type { Project } from "@kiste/api";
 import { parseAssetSearch } from "@/lib/asset-search";
+import { inventoryTotal, type StateCounts } from "@/lib/inventory";
 
 /** Die Bibliothek: alle Assets, mit `?project=` nur die eines Projekts. */
 export const LIBRARY = "/bibliothek";
 
-/** `id` des Suchfelds der Bibliothek; ⌘K und der Eintrag „Suche“ fokussieren es. */
+/** `id` des Suchfelds der Bibliothek; ⌘K fokussiert es. */
 export const SEARCH_FIELD_ID = "library-search";
 
-export type NavItem = {
-  /** Schlüssel des Textes `nav.<id>`. */
-  id: string;
-  icon: LucideIcon;
-  to: "/" | typeof LIBRARY;
-  /** Aus: Der Eintrag erscheint nicht, bis seine Seite gebaut ist. */
-  enabled: boolean;
-  /** Ein Knopf statt eines Links: geht zur Bibliothek und fokussiert das Suchfeld (⌘K). */
-  focusSearch?: true;
-  /** Zeigt die Zahl der „Fragen an dich“ (`GET /inbox/counts`, `me`), solange sie über 0 steht (ADR 0029). */
-  count?: true;
-};
-
-export type NavGroup = { id: string; items: readonly NavItem[] };
-
-export const NAV: readonly NavGroup[] = [
-  {
-    id: "workshop",
-    items: [{ id: "start", icon: HomeIcon, to: "/", enabled: true, count: true }],
-  },
-  {
-    id: "library",
-    items: [
-      { id: "assets", icon: LayoutGridIcon, to: LIBRARY, enabled: true },
-      { id: "search", icon: SearchIcon, to: LIBRARY, enabled: true, focusSearch: true },
-    ],
-  },
-];
-
-/** Die Gruppen mit den eingeschalteten Einträgen; eine Gruppe ohne sichtbaren Eintrag entfällt. */
-export function visibleNav(groups: readonly NavGroup[] = NAV): NavGroup[] {
-  return groups
-    .map((group) => ({ ...group, items: group.items.filter((item) => item.enabled) }))
-    .filter((group) => group.items.length > 0);
-}
-
 /**
- * Welcher Eintrag der Seitenleiste die aktuelle Ansicht ist: ein Projekt (auf seinen Seiten und in der Bibliothek mit
- * `?project=`), ein Agent (Bibliothek mit `?creator=`) oder „Alle Assets“ (`{}`). Suchbegriff und Filter ändern daran
- * nichts. Anderswo ist keiner markiert (`undefined`); „Verwalten“ markiert sich selbst als aktiver Link.
+ * Welches Projekt der Seitenleiste zur aktuellen Ansicht gehört: auf seinen Seiten und in der Bibliothek mit `?project=`.
+ * In der Bibliothek ohne Projekt `{}` (dort ist „Bibliothek“ der aktuelle Eintrag, auch mit Suchbegriff oder Filtern),
+ * anderswo `undefined`.
  */
 export function navScope(
   pathname: string,
   search: Record<string, unknown>,
-): { project?: string; creator?: string } | undefined {
+): { project?: string } | undefined {
   const inProject = /^\/p\/([^/]+)/.exec(pathname)?.[1];
   if (inProject) return { project: inProject };
   if (pathname !== LIBRARY) return undefined;
-  const { project, creator } = parseAssetSearch(search);
-  return project ? { project } : creator ? { creator } : {};
+  const { project } = parseAssetSearch(search);
+  return project ? { project } : {};
+}
+
+/**
+ * Die Projekte der Seitenleiste: die aktiven mit Assets, nach Name, dazu das aktuelle (`current`, Slug), auch wenn es leer
+ * ist, damit man sieht, wo man ist. Die übrigen leeren zählt `empty` für die Zeile „n leere Projekte“; leer heißt lauter
+ * Nullen in `counts` (ein wartendes Set ohne Ziel zählt). Solange die Zahlen fehlen (`counts` undefiniert, lädt oder
+ * gescheitert), stehen alle aktiven da und `empty` ist 0: Lieber eine Zeile zu viel als ein verschwundenes Projekt.
+ */
+export function sidebarProjects(
+  projects: readonly Project[],
+  counts: readonly { projectId: string; counts: StateCounts }[] | undefined,
+  current?: string,
+): { listed: Project[]; empty: number } {
+  const filled =
+    counts &&
+    new Set(counts.filter((item) => inventoryTotal(item.counts) > 0).map((item) => item.projectId));
+  // Ein Projekt ohne Eintrag in `counts` ist leer, wie auf dem Start.
+  const hidden = (project: Project) =>
+    filled !== undefined && !filled.has(project.id) && project.slug !== current;
+  const active = projects.filter((project) => !project.archivedAt);
+  return {
+    listed: active.filter((p) => !hidden(p)).sort((a, b) => a.name.localeCompare(b.name)),
+    empty: active.filter(hidden).length,
+  };
 }
 
 /**

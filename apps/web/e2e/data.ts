@@ -321,7 +321,7 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
     async createProject(name: string) {
       return unwrap(await client.api.POST("/projects", { body: { name } }));
     },
-    /** Agent (eigene Identität ohne Passwort); er steht danach in der Seitenleiste. */
+    /** Agent (eigene Identität ohne Passwort); er steht danach in der Verwaltung. */
     async createAgent(handle: string, name: string) {
       return unwrap(await client.api.POST("/agents", { body: { handle, name } }));
     },

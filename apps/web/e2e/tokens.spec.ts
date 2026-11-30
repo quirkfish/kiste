@@ -65,6 +65,7 @@ test("agent → token → the token works against the API → revoke → 401", a
   await expect(agentDialog).toBeHidden();
   const comfy = card(page, "Comfy Bot");
   await expect(comfy.getByText("@comfy-bot")).toBeVisible();
+  await expect(comfy.getByText("never active")).toBeVisible();
 
   // Token ohne „Comment“ (vorbelegt sind alle drei Scopes) und nur für Moon Base.
   await comfy.getByRole("button", { name: "Tokens of Comfy Bot" }).click();
@@ -141,6 +142,8 @@ test("agent → token → the token works against the API → revoke → 401", a
   await expect(workstation).toContainText("Moon Base");
   await expect(workstation).toContainText("ReadWrite");
   await expect(workstation).toContainText(/Last used\s*(this minute|1 minute ago)/);
+  // Die letzte Aktivität des Agenten sehen globale Admins hier (ADR 0029; früher in der Seitenleiste).
+  await expect(comfy.getByText(/^last active (this minute|1 minute ago)$/)).toBeVisible();
 
   // Widerrufen fragt nach, danach gilt das Token sofort nicht mehr.
   await workstation.getByRole("button", { name: "Revoke token Workstation" }).click();

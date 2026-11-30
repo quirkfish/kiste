@@ -3,15 +3,11 @@
     "menu": "Menü",
     "close": "Menü schließen",
     "main": "Hauptnavigation",
-    "workshop": "Werkstatt",
     "start": "Start",
     "library": "Bibliothek",
-    "assets": "Alle Assets",
-    "search": "Suche",
     "projects": "Projekte",
-    "agents": "Agenten",
-    "agentActive": "aktiv {{when}}",
-    "agentNeverActive": "noch nie aktiv"
+    "emptyProjects_one": "{{count}} leeres Projekt",
+    "emptyProjects_other": "{{count}} leere Projekte"
   },
   "start": {
     "title": "Start",

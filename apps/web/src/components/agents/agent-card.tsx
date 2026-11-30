@@ -10,7 +10,7 @@ import { TokenDialog } from "@/components/tokens/token-dialog";
 import { TokenList } from "@/components/tokens/token-list";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatRelative } from "@/lib/format";
 import { NEVER_PAUSE } from "@/lib/mutation-mode";
 
 /**
@@ -55,6 +55,14 @@ export function AgentCard({ agent }: { agent: Agent }) {
           <p className="break-all font-mono text-muted-foreground text-xs">@{agent.handle}</p>
           <p className="text-muted-foreground text-xs">
             {t("agents.created", { date: formatDate(agent.createdAt, i18n.resolvedLanguage) })}
+          </p>
+          {/* Wann er zuletzt ein Token benutzt hat (F-73); stand bis ADR 0029 in der Seitenleiste. */}
+          <p className="text-muted-foreground text-xs">
+            {agent.lastActiveAt
+              ? t("users.lastActive", {
+                  when: formatRelative(agent.lastActiveAt, i18n.resolvedLanguage),
+                })
+              : t("users.neverActive")}
           </p>
         </div>
         {disabled && <Badge>{t("agents.disabled")}</Badge>}

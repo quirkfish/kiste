@@ -10303,6 +10303,8 @@ export interface components {
             /** @description Gesetzt, solange der Agent deaktiviert ist */
             disabledAt: string | null;
             createdAt: string;
+            /** @description Jüngste Nutzung eines seiner Tokens (auch widerrufener); `null`, solange keines benutzt wurde */
+            lastActiveAt: string | null;
         };
         AgentCreate: {
             /** @description Für Login und @Erwähnungen; klein, `a-z`, `0-9`, `-` */

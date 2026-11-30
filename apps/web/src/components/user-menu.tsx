@@ -1,6 +1,7 @@
 import { unwrap } from "@kiste/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouteContext } from "@tanstack/react-router";
+import { KeyRoundIcon, LogOutIcon, SettingsIcon, UserRoundIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { client, meQuery } from "@/api";
@@ -28,8 +29,9 @@ import { errorText } from "@/lib/errors";
 import { createResumeStore } from "@/lib/resume-store";
 
 /**
- * Menü der angemeldeten Person am Fuß der Seitenleiste: Konto, Tokens, Verwaltung (nur für Admins) und Abmelden, mit
- * Rückfrage, solange Uploads laufen.
+ * Menü der angemeldeten Person am Fuß der Seitenleiste (ADR 0029, Abschnitt 1): die Verwaltung (nur für globale Admins;
+ * ein Eintrag, Benutzer, Agenten und Audit-Log sind dort Reiter), Tokens, Konto (mit Passwort) und Abmelden, mit
+ * Rückfrage, solange Uploads laufen. Auf dem Handy steht es am Fuß der Schublade.
  */
 export function UserMenu() {
   const { t } = useTranslation();
@@ -122,24 +124,40 @@ export function UserMenu() {
             </span>
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent side="top" align="start" className="w-56">
-          <DropdownMenuLabel>{me.name}</DropdownMenuLabel>
+        <DropdownMenuContent side="top" align="start" className="w-60">
+          <DropdownMenuLabel className="grid">
+            <span className="truncate">{me.name}</span>
+            <span className="truncate font-normal text-muted-foreground text-xs">@{me.handle}</span>
+          </DropdownMenuLabel>
           <DropdownMenuSeparator />
-          <DropdownMenuItem asChild>
-            <Link to="/account">{t("userMenu.account")}</Link>
-          </DropdownMenuItem>
-          <DropdownMenuItem asChild>
-            <Link to="/tokens">{t("userMenu.tokens")}</Link>
-          </DropdownMenuItem>
-          {/* Der Verwaltungsbereich nur für Admins; die Route und der Server sperren ihn auch (ADR 0008). */}
+          {/* Die Verwaltung nur für globale Admins; die Route und der Server sperren sie auch (ADR 0008). */}
           {me.isAdmin && (
-            <DropdownMenuItem asChild>
-              <Link to="/admin">{t("userMenu.admin")}</Link>
-            </DropdownMenuItem>
+            <>
+              <DropdownMenuItem asChild>
+                <Link to="/admin">
+                  <SettingsIcon aria-hidden />
+                  {t("userMenu.admin")}
+                </Link>
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
           )}
+          <DropdownMenuItem asChild>
+            <Link to="/tokens">
+              <KeyRoundIcon aria-hidden />
+              {t("userMenu.tokens")}
+            </Link>
+          </DropdownMenuItem>
+          <DropdownMenuItem asChild>
+            <Link to="/account">
+              <UserRoundIcon aria-hidden />
+              {t("userMenu.account")}
+            </Link>
+          </DropdownMenuItem>
           <DropdownMenuSeparator />
           {/* Mit laufenden Uploads erst nach Rückfrage: Abmelden würde sie abbrechen. */}
           <DropdownMenuItem onSelect={() => (uploading ? setConfirming(true) : void logout())}>
+            <LogOutIcon aria-hidden />
             {t("userMenu.logout")}
           </DropdownMenuItem>
         </DropdownMenuContent>

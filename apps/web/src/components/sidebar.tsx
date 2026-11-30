@@ -1,16 +1,15 @@
 import { PRODUCT_NAME } from "@kiste/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { ArchiveIcon, MoonIcon, SunIcon } from "lucide-react";
+import { ArchiveIcon, HomeIcon, LayoutGridIcon, MoonIcon, SunIcon } from "lucide-react";
 import { useCallback, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { inboxCountsQuery } from "@/api";
-import { AgentNav } from "@/components/agent-nav";
-import { Count, NAV_ITEM, NAV_LABEL, useNavScope } from "@/components/nav-parts";
+import { Count, NAV_ITEM, useNavScope } from "@/components/nav-parts";
 import { ProjectNav } from "@/components/project-nav";
 import { Button } from "@/components/ui/button";
 import { UserMenu } from "@/components/user-menu";
-import { focusSearchField, LIBRARY, visibleNav } from "@/lib/nav";
+import { focusSearchField, LIBRARY } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 
 /** Das Kürzel für die Suche, wie die Plattform es schreibt. */
@@ -53,78 +52,58 @@ function useSearchShortcut(focusSearch: () => void) {
   }, [focusSearch]);
 }
 
-/** Hauptnavigation: die Gruppen der Liste `NAV` mit ihren eingeschalteten Einträgen. */
+/** Hauptnavigation: Start mit den „Fragen an dich“ und die Bibliothek mit dem Hinweis auf ⌘K (ADR 0029, Abschnitt 1). */
 function MainNav({ onNavigate }: { onNavigate: () => void }) {
   const { t } = useTranslation();
   const scope = useNavScope();
   const counts = useQuery(inboxCountsQuery).data;
-  const focusSearch = useFocusSearch();
-  // „Alle Assets“ ist die Bibliothek ohne Projekt und ohne Agenten; Suche und Filter ändern daran nichts.
-  const allAssets = scope !== undefined && !scope.project && !scope.creator;
+  // Die Bibliothek ohne Projekt ist der aktuelle Eintrag, mit Suche, Filtern und Ersteller; mit `?project=` ist es das Projekt.
+  const library = scope !== undefined && !scope.project;
 
   return (
-    <nav aria-label={t("nav.main")} className="grid gap-4">
-      {visibleNav().map((group) => (
-        <div key={group.id}>
-          <h2 className={NAV_LABEL}>{t(`nav.${group.id}`)}</h2>
-          <ul className="grid gap-0.5">
-            {group.items.map((item) => (
-              <li key={item.id}>
-                {item.focusSearch ? (
-                  <button
-                    type="button"
-                    aria-keyshortcuts="Control+K Meta+K"
-                    className={NAV_ITEM}
-                    onClick={() => {
-                      onNavigate();
-                      void focusSearch();
-                    }}
-                  >
-                    <item.icon className="size-4 shrink-0" aria-hidden />
-                    {t(`nav.${item.id}`)}
-                    <kbd
-                      aria-hidden
-                      className="mono ml-auto rounded border bg-card px-1.5 py-0.5 text-muted-foreground text-xs max-lg:hidden"
-                    >
-                      {SEARCH_SHORTCUT}
-                    </kbd>
-                  </button>
-                ) : item.to === "/" ? (
-                  // Der Start: Der Zähler nennt die „Fragen an dich“ und hält sie auf jeder Seite sichtbar (ADR 0029).
-                  <Link
-                    to="/"
-                    activeOptions={{ exact: true, includeSearch: false }}
-                    onClick={onNavigate}
-                    className={NAV_ITEM}
-                  >
-                    <item.icon className="size-4 shrink-0" aria-hidden />
-                    {t(`nav.${item.id}`)} {item.count && <Count value={counts?.me} calm={false} />}
-                  </Link>
-                ) : (
-                  <Link
-                    to={item.to}
-                    activeOptions={{ exact: true }}
-                    aria-current={item.to === LIBRARY && allAssets ? "page" : undefined}
-                    onClick={onNavigate}
-                    className={NAV_ITEM}
-                  >
-                    <item.icon className="size-4 shrink-0" aria-hidden />
-                    {t(`nav.${item.id}`)}
-                  </Link>
-                )}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
+    <nav aria-label={t("nav.main")}>
+      <ul className="grid grid-cols-[minmax(0,1fr)] gap-0.5">
+        <li>
+          {/* Der Zähler nennt die „Fragen an dich“ und hält sie auf jeder Seite sichtbar. */}
+          <Link
+            to="/"
+            activeOptions={{ exact: true, includeSearch: false }}
+            onClick={onNavigate}
+            className={NAV_ITEM}
+          >
+            <HomeIcon className="size-4 shrink-0" aria-hidden />
+            {t("nav.start")} <Count value={counts?.me} calm={false} />
+          </Link>
+        </li>
+        <li>
+          <Link
+            to={LIBRARY}
+            activeOptions={{ exact: true }}
+            aria-current={library ? "page" : undefined}
+            aria-keyshortcuts="Control+K Meta+K"
+            onClick={onNavigate}
+            className={NAV_ITEM}
+          >
+            <LayoutGridIcon className="size-4 shrink-0" aria-hidden />
+            {t("nav.library")}
+            <kbd
+              aria-hidden
+              className="ml-auto inline-grid h-5 min-w-5 place-items-center rounded-[7px] bg-secondary px-1.5 font-sans font-semibold text-[11px] text-muted-foreground leading-none shadow-[0_1px_0_var(--edge)] max-lg:hidden"
+            >
+              {SEARCH_SHORTCUT}
+            </kbd>
+          </Link>
+        </li>
+      </ul>
     </nav>
   );
 }
 
 /**
- * Die Seitenleiste auf dem Grund: Logo, Hauptnavigation (Werkstatt und Bibliothek), Projekte, Agenten und unten
- * Benutzer, Sprache und Hell/Dunkel. Am Rechner steht sie neben der Seite, auf dem Handy ist sie eine Schublade
- * (`open`); geschlossen ist sie unsichtbar und damit auch aus der Tab-Reihenfolge.
+ * Die Seitenleiste auf dem Grund (ADR 0029, Abschnitt 1): Marke, Start, Bibliothek, die Projekte und unten Benutzer
+ * (mit Konto, Tokens, Verwaltung und Abmelden im Menü), Sprache und Hell/Dunkel. Am Rechner steht sie neben der
+ * Seite, auf dem Handy ist sie eine Schublade (`open`); geschlossen ist sie unsichtbar und damit auch aus der
+ * Tab-Reihenfolge.
  */
 export function Sidebar({ open, onNavigate }: { open: boolean; onNavigate: () => void }) {
   const { t, i18n } = useTranslation();
@@ -136,7 +115,7 @@ export function Sidebar({ open, onNavigate }: { open: boolean; onNavigate: () =>
       id="sidebar"
       className={cn(
         "absolute inset-y-0 left-0 z-20 flex w-72 max-w-[85vw] flex-col gap-3 border-r bg-sidebar p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-sidebar-foreground shadow-xl transition-[transform,visibility] motion-reduce:transition-none",
-        "lg:static lg:w-54 lg:max-w-none lg:shrink-0 lg:translate-x-0 lg:border-0 lg:bg-transparent lg:p-1.5 lg:shadow-none",
+        "lg:static lg:w-64 lg:max-w-none lg:shrink-0 lg:translate-x-0 lg:border-0 lg:bg-transparent lg:p-1.5 lg:shadow-none",
         open ? "translate-x-0" : "-translate-x-full max-lg:invisible",
       )}
     >
@@ -153,11 +132,11 @@ export function Sidebar({ open, onNavigate }: { open: boolean; onNavigate: () =>
         </span>
         {PRODUCT_NAME}
       </Link>
-      {/* Nur die Mitte scrollt, wenn es viele Projekte sind; der Rand gibt dem Fokusrahmen Platz. */}
-      <div className="-mx-1.5 flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-1.5 py-1">
-        <MainNav onNavigate={onNavigate} />
+      <MainNav onNavigate={onNavigate} />
+      {/* Nur die Projekte scrollen, wenn es viele sind; Start und Bibliothek bleiben stehen. Der Rand gibt Fokusrahmen und
+          Kante Platz. */}
+      <div className="-mx-1.5 min-h-0 flex-1 overflow-y-auto px-1.5 py-1">
         <ProjectNav onNavigate={onNavigate} />
-        <AgentNav onNavigate={onNavigate} />
       </div>
       <div className="flex shrink-0 items-center gap-1">
         <UserMenu />

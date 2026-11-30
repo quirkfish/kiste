@@ -3,15 +3,11 @@
     "menu": "Menu",
     "close": "Close menu",
     "main": "Main",
-    "workshop": "Workshop",
     "start": "Start",
     "library": "Library",
-    "assets": "All assets",
-    "search": "Search",
     "projects": "Projects",
-    "agents": "Agents",
-    "agentActive": "active {{when}}",
-    "agentNeverActive": "never active"
+    "emptyProjects_one": "{{count}} empty project",
+    "emptyProjects_other": "{{count}} empty projects"
   },
   "start": {
     "title": "Start",
