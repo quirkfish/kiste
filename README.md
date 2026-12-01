@@ -103,10 +103,14 @@ Repository layout:
 - `packages/api` – OpenAPI specification and generated TypeScript client
 - `packages/cli` – the `kiste` CLI
 
-Database migrations (`packages/core/drizzle/`) are generated from the schema, never written by hand: `pnpm --filter @kiste/core db:generate --name <name>`. Commit messages follow Conventional Commits; project rules are in [CLAUDE.md](CLAUDE.md).
+Database migrations (`packages/core/drizzle/`) are generated from the schema, never written by hand: `pnpm --filter @kiste/core db:generate --name <name>`. How to contribute: [CONTRIBUTING.md](CONTRIBUTING.md); project rules are in [CLAUDE.md](CLAUDE.md).
 
 ## License
 
 Kiste is licensed under the [GNU Affero General Public License v3.0 only](LICENSE) (`AGPL-3.0-only`). The API client in `packages/api` is licensed under the [MIT License](packages/api/LICENSE), so you can use it in your own tools, including closed ones. See [ADR 0030](docs/decisions/0030-license.md) for the reasons.
 
-Contributions are accepted under the Developer Certificate of Origin: sign off each commit (`git commit -s`).
+Third-party licenses: the web app serves the notices of everything it bundles at `/third-party-licenses.txt`; the CLI bundle carries them at its end; the Docker image keeps each package's own license files.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md): setup, checks, Conventional Commits and the Developer Certificate of Origin (sign off each commit with `git commit -s`). Security problems: [SECURITY.md](SECURITY.md). Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).

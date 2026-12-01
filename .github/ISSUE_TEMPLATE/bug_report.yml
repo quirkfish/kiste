@@ -1,0 +1,35 @@
+name: Bug report
+description: Something does not work as described.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. …
+        2. …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Release, image tag or commit.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options: [Web UI, Server / API, CLI, MCP, Docker / deployment, Docs]
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Browser, OS, how you run Kiste (Docker, reverse proxy …), relevant logs.
