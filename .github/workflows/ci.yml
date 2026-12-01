@@ -12,37 +12,38 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+
 jobs:
   check:
-    # Self-hosted runner: PRs from forks never run here (foreign code on the runner host).
-    # Fork PRs would need a GitHub-hosted runner.
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, tnas]
-    # `timeout-minutes` caps hanging runs; it is not a target. Rule: whoever noticeably lengthens the run time (new E2E
-    # specs, load tests, many Argon2 hashes) states the duration of `check` and `e2e` before and after in the PR
-    # description.
+    # GitHub-hosted runner: pull requests from forks run here too; they get a read-only token and no secrets.
+    runs-on: ubuntu-latest
+    # `timeout-minutes` caps hanging runs; it is not a target. Whoever noticeably lengthens the run time (new E2E specs,
+    # load tests, many Argon2 hashes) states the duration of `check` and `e2e` before and after in the PR description.
     timeout-minutes: 15
     container:
       image: node:24
-      # Named volume on the runner: the pnpm store and Corepack persist between runs.
-      volumes:
-        - kiste-ci-cache:/cache
-    env:
-      COREPACK_HOME: /cache/corepack
-      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - run: corepack enable
-      - run: pnpm install --frozen-lockfile --store-dir /cache/pnpm-store
+      - id: store
+        run: echo "dir=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: ${{ steps.store.outputs.dir }}
+          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-
+      - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm typecheck
       # `schema.ts` and `packages/core/drizzle` must not drift apart. How to generate a migration and what to watch out for
       # (three files, rebase, PR order, the `when` trap): header comment in packages/core/drizzle.config.ts.
       - name: Migrations match the schema
         run: |
-          # The runner executes `run:` with `sh -e` (dash): no `pipefail`, no bash syntax in this step.
+          # The container runs `run:` with `sh -e` (dash): no `pipefail`, no bash syntax in this step.
           # `check` first: it exits with 1 for two migrations with the same predecessor. `generate` reports the same
           # collision but exits with 0.
           pnpm --filter @kiste/core exec drizzle-kit check
@@ -70,9 +71,9 @@ jobs:
           REPO: ${{ github.repository }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: node packages/core/test/check-journal-base.ts
-      # The runner occasionally stalls for several seconds (even a 10×10 PNG test once took 8.8 s). Hence 20 s per test
-      # here; locally Vitest's limit of 5 s stays so truly slow tests stand out. The hooks (`hookTimeout`) are set in the
-      # project configurations: the command line option does not apply there.
+      # Shared runners stall now and then for a few seconds. Hence 20 s per test here; locally Vitest's limit of 5 s stays
+      # so truly slow tests stand out. The hooks (`hookTimeout`) are set in the project configurations: the command line
+      # option does not apply there.
       - run: pnpm test --testTimeout=20000
       - run: pnpm build
       - name: Generated API client matches the server
@@ -82,25 +83,25 @@ jobs:
   # not downloaded on every run. The version in the tag must match the version of @playwright/test in
   # apps/web/package.json exactly (bump both together); otherwise Playwright reports that the browser is missing. The
   # image runs Node 24 like the `check` job.
-  # A red E2E test turns the job red and, via `docker`, also holds up `automerge`.
   e2e:
     needs: check
-    runs-on: [self-hosted, tnas]
-    # Run time rule: see the `check` job.
-    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     container:
       image: mcr.microsoft.com/playwright:v1.64.1-noble
-      volumes:
-        - kiste-ci-cache:/cache
-    env:
-      COREPACK_HOME: /cache/corepack
-      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - run: corepack enable
-      - run: pnpm install --frozen-lockfile --store-dir /cache/pnpm-store
+      - id: store
+        run: echo "dir=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: ${{ steps.store.outputs.dir }}
+          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-
+      - run: pnpm install --frozen-lockfile
       # Builds the web app and starts a server with an empty data directory per test.
       - run: pnpm e2e
       # Trace (trace.zip) and screenshots of the failed tests: `pnpm exec playwright show-trace`.
@@ -112,69 +113,17 @@ jobs:
           retention-days: 7
 
   docker:
-    needs: [check, e2e]
-    runs-on: [self-hosted, tnas]
+    needs: check
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      # Build only, do not publish. The runner is X64, so the image is amd64.
+      # Build only, do not publish.
       - run: docker build -t kiste:ci .
       # The CLI is in the image (ADR 0010) and runs on the runtime image's Node: its ENTRYPOINT is `node`, and the image
       # has no shell. The path is coupled to the `COPY` in the Dockerfile and to `cliBundle` in apps/server/src/index.ts.
       # The step only shows that the file is in the image and runs, not that the server serves it from there; route and
       # bundle are checked by `apps/server/src/cli.e2e.test.ts` (job `check`).
       - run: docker run --rm kiste:ci /app/packages/cli/dist/kiste.mjs --version | grep -Eq '^kiste [0-9]'
-
-  # Replacement for GitHub auto-merge (not available in a private free repo): PRs with the `automerge` label are
-  # squash-merged after green CI. Limitation: merges with GITHUB_TOKEN do not trigger a CI run on main; that would need
-  # a dedicated token as a secret.
-  automerge:
-    needs: [check, docker]
-    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
-    runs-on: [self-hosted, tnas]
-    timeout-minutes: 5
-    container:
-      image: node:24
-    permissions:
-      contents: write
-      pull-requests: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      REPO: ${{ github.repository }}
-      PR: ${{ github.event.pull_request.number }}
-      SHA: ${{ github.event.pull_request.head.sha }}
-    steps:
-      - run: |
-          node --input-type=module -e '
-          const { GH_TOKEN, REPO, PR, SHA } = process.env;
-          const api = async (path, init = {}) => {
-            const res = await fetch(`https://api.github.com/repos/${REPO}${path}`, {
-              ...init,
-              headers: { authorization: `Bearer ${GH_TOKEN}`, accept: "application/vnd.github+json" },
-            });
-            if (!res.ok) throw new Error(`${init.method ?? "GET"} ${path}: ${res.status} ${await res.text()}`);
-            return res.json();
-          };
-          // Read the label only now: it is usually set shortly after the PR is opened.
-          const pr = await api(`/pulls/${PR}`);
-          if (!pr.labels.some((l) => l.name === "automerge")) {
-            console.log("No automerge label, no merge.");
-            process.exit(0);
-          }
-          // Our own text instead of GitHub's default: only the commits' subject lines, no Co-authored-by lines.
-          const commits = await api(`/pulls/${PR}/commits?per_page=100`);
-          const message = commits.map((c) => `* ${c.commit.message.split("\n")[0]}`).join("\n");
-          // sha: only merge if the checked state is still the current one.
-          await api(`/pulls/${PR}/merge`, {
-            method: "PUT",
-            body: JSON.stringify({
-              merge_method: "squash",
-              sha: SHA,
-              commit_title: `${pr.title} (#${PR})`,
-              commit_message: message,
-            }),
-          });
-          console.log(`#${PR} merged.`);
-          '

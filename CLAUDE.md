@@ -17,7 +17,7 @@
 1. Feature branch `<number>-<short-name>` from the current `main`.
 2. Implement, write tests, run `pnpm lint && pnpm typecheck && pnpm test` locally until green.
 3. Pull request with `Closes #<number>` and a short description of what and why.
-4. Squash merge; the title is the pull request title (Conventional Commit). While CI is switched off, the local run from step 2 is the gate.
+4. CI (`.github/workflows/ci.yml`: lint, typecheck, tests, migrations, E2E, Docker build) must be green; then squash merge, the title is the pull request title (Conventional Commit).
 
 ## Code
 - TypeScript `strict`; no `any` without a comment giving the reason.

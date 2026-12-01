@@ -178,7 +178,7 @@ Everything else serves this loop. Kiste should stay **simple**: one container, l
 - N-4 (done) Security: passwords with Argon2id; tokens stored only as hashes (API tokens as well as invitation, reset and guest link tokens); CSRF protection (origin check, also on public `POST` routes such as login and accepting an invitation or reset link); uploaded files are never executed on the server; Content Security Policy for viewers (especially SVG and HTML). An independent security review is still open (see Roadmap).
 - N-5 (done) Data sovereignty: no telemetry; no external services needed. The web UI loads nothing from foreign hosts; its fonts are self-hosted (Bricolage Grotesque, Hanken Grotesk, JetBrains Mono, all OFL-1.1).
 - N-6 (done) API stability: versioned API (`/api/v1`); the OpenAPI specification is the source of the generated client.
-- N-7 (partial) Testability: unit and integration tests (Vitest), end-to-end tests for the main flows (Playwright). The CI workflow runs on a self-hosted runner and skips pull requests from forks; public contributions need a hosted runner.
+- N-7 (done) Testability: unit and integration tests (Vitest), end-to-end tests for the main flows (Playwright). CI runs both on GitHub-hosted runners for every pull request, including pull requests from forks.
 - N-8 (done) AI-friendly development: clear module boundaries, `CLAUDE.md` with rules, ADRs.
 - N-9 (partial) License hygiene: only dependencies with an OSI license that fits the project license (AGPL-3.0). A full license check of dependencies, fonts and fixtures is still open ([ADR 0030](decisions/0030-license.md)).
 
