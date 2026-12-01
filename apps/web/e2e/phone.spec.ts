@@ -747,28 +747,30 @@ for (const size of SIZES) {
       await expectPhoneFit(page, `candidate view, ${where}`);
       const noneFits = bar.getByRole("button", { name: /^None fits/ });
       const decisionKeys = [noneFits, bar.getByRole("button", { name: "Take candidate 1" })];
-      if (low) {
-        await expectRoomAboveKeys(page, noneFits, size.height);
-        await film.evaluate((el) => el.scrollIntoView({ block: "center" }));
-      }
-      for (const target of [
-        film,
-        film.getByRole("button", { name: /^Candidate 2/ }),
-        ...decisionKeys,
-      ]) {
-        const rect = await box(target);
-        expect(rect.x).toBeGreaterThanOrEqual(side);
-        expect(rect.x + rect.width).toBeLessThanOrEqual(size.width - side);
-        expect(rect.y + rect.height).toBeLessThanOrEqual(size.height);
-      }
-      // The keys do not cover the strip.
-      const filmBox = await box(film);
-      for (const key of decisionKeys) {
-        const rect = await box(key);
-        expect(rect.height).toBeGreaterThanOrEqual(44);
-        if (low) expect(Math.round(rect.height)).toBe(44);
-        expect(filmBox.y + filmBox.height).toBeLessThanOrEqual(rect.y);
-      }
+      if (low) await expectRoomAboveKeys(page, noneFits, size.height);
+      // Scroll and measure again until the page has settled: on a slow runner the image and its metadata finish loading
+      // after the first scroll and push the strip down.
+      await expect(async () => {
+        if (low) await film.evaluate((el) => el.scrollIntoView({ block: "center" }));
+        for (const target of [
+          film,
+          film.getByRole("button", { name: /^Candidate 2/ }),
+          ...decisionKeys,
+        ]) {
+          const rect = await box(target);
+          expect(rect.x).toBeGreaterThanOrEqual(side);
+          expect(rect.x + rect.width).toBeLessThanOrEqual(size.width - side);
+          expect(rect.y + rect.height).toBeLessThanOrEqual(size.height);
+        }
+        // The keys do not cover the strip.
+        const filmBox = await box(film);
+        for (const key of decisionKeys) {
+          const rect = await box(key);
+          expect(rect.height).toBeGreaterThanOrEqual(44);
+          if (low) expect(Math.round(rect.height)).toBe(44);
+          expect(filmBox.y + filmBox.height).toBeLessThanOrEqual(rect.y);
+        }
+      }).toPass();
     });
 
     test("pass on the stage: nothing sticks out, the filmstrip and the three keys stay in the picture, also held sideways", async ({
